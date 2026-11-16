@@ -53,8 +53,20 @@ import kotlinx.coroutines.withContext
  * A locked file asks first, because the key the QR carries opens it without the lock code.
  */
 @Composable
-fun FastShareSheet(vm: BrowserViewModel, nodes: List<VNode>, onClose: () -> Unit) {
-    val nearby = vm.nearby
+fun FastShareSheet(vm: BrowserViewModel, nodes: List<VNode>, onClose: () -> Unit) =
+    FastShareSheet(vm.nearby, { text, message -> vm.copyText(text, message) }, nodes, onClose)
+
+/**
+ * The fast share dialogue with only what it uses, so it can be drawn over another app by
+ * [FastShareTarget] as well as inside Filet: the nearby service, and how to copy the link.
+ */
+@Composable
+fun FastShareSheet(
+    nearby: NearbyManager,
+    copyText: (text: String, message: String) -> Unit,
+    nodes: List<VNode>,
+    onClose: () -> Unit,
+) {
     val entries = nearby.shared.entries.value
     val locked = remember(nodes) {
         nodes.any { n -> entries.any { e -> e.locked && (e.path == n.path || e.path.contains(n.path)) } }
@@ -152,7 +164,7 @@ fun FastShareSheet(vm: BrowserViewModel, nodes: List<VNode>, onClose: () -> Unit
             }
         }
         DlgFooter {
-            DlgBtn("Copy link", BtnKind.PRIMARY, enabled = link.isNotEmpty()) { vm.copyText(link, "Link copied") }
+            DlgBtn("Copy link", BtnKind.PRIMARY, enabled = link.isNotEmpty()) { copyText(link, "Link copied") }
         }
     }
 }

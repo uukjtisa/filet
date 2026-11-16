@@ -26,11 +26,11 @@ class NearbyShareTarget : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val uris = urisOf(intent)
+        val uris = ShareIntake.urisOf(intent)
         if (uris.isEmpty()) { finish(); return }
         val app = applicationContext
         scope.launch {
-            val nodes = withContext(Dispatchers.IO) { uris.mapNotNull { node(it) } }
+            val nodes = withContext(Dispatchers.IO) { uris.mapNotNull { ShareIntake.node(app, it) } }
             val nearby = FiletApp.graphOf(app).nearby
             nodes.forEach { nearby.shared.share(it) }
             if (nodes.isNotEmpty() && !nearby.isRunning()) nearby.start()
@@ -47,28 +47,40 @@ class NearbyShareTarget : Activity() {
         }
     }
 
-    private suspend fun node(uri: Uri): VNode? {
-        val graph = FiletApp.graphOf(applicationContext)
+    private companion object {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    }
+}
+
+/**
+ * What another app's share sheet hands Filet, as files Filet can act on. Shared by the Nearby
+ * and Fast share targets.
+ *
+ * A file with a real path on this phone is used where it is. One that only arrives as content (a
+ * photo from a messaging app) is copied into Filet's own received store first, because the
+ * permission to read it ends when the target closes.
+ */
+internal object ShareIntake {
+    @Suppress("DEPRECATION")
+    fun urisOf(intent: Intent?): List<Uri> = when (intent?.action) {
+        Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM))
+        Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+        else -> emptyList()
+    }
+
+    /** Off the main thread. */
+    suspend fun node(context: android.content.Context, uri: Uri): VNode? {
+        val graph = FiletApp.graphOf(context)
+        val resolver = context.contentResolver
         val path = when (uri.scheme) {
             "file" -> uri.path?.let { VPath.of("local", it) }
             "content" -> dev.niccc2007.filet.vfs.provider.SafProvider.pathOfDocumentUri(uri) ?: runCatching {
-                val file = graph.files.newInboxFile(dev.niccc2007.filet.data.incomingNameOf(contentResolver, uri))
-                contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+                val file = graph.files.newInboxFile(dev.niccc2007.filet.data.incomingNameOf(resolver, uri))
+                resolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
                 graph.files.vpath(file)
             }.getOrNull()
             else -> null
         } ?: return null
         return runCatching { graph.vfs.stat(path) }.getOrNull()
-    }
-
-    private companion object {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-
-        @Suppress("DEPRECATION")
-        fun urisOf(intent: Intent?): List<Uri> = when (intent?.action) {
-            Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra(Intent.EXTRA_STREAM))
-            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
-            else -> emptyList()
-        }
     }
 }

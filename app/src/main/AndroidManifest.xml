@@ -213,8 +213,8 @@
 
         <!--
           Filet's two targets in another app's share sheet, beside Filet itself. Nearby adds the
-          file to the Share page and stays in that app; Fast share is Filet, opening its fast share
-          sheet (MainActivity tells them apart by this alias's name).
+          file to the Share page and stays in that app; Fast share draws its dialogue over that
+          app and ends with it. Neither opens Filet.
         -->
         <activity
             android:name=".nearby.NearbyShareTarget"
@@ -235,11 +235,15 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
-        <activity-alias
-            android:name=".FastShareTarget"
-            android:targetActivity=".MainActivity"
+        <activity
+            android:name=".nearby.FastShareTarget"
             android:exported="true"
-            android:label="Fast share">
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:noHistory="true"
+            android:label="Fast share"
+            android:icon="@mipmap/ic_launcher"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -250,7 +254,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
             </intent-filter>
-        </activity-alias>
+        </activity>
 
         <!--
           Filet's launcher entries: one per app icon design and colour, exactly one enabled. The

@@ -373,25 +373,18 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_EDIT -> intent.data?.let {
                 browser.openIncoming(it, intent.type, edit = true)
             }
-            // Fast share in another app's share sheet is this activity under another name: the
-            // same files, to the fast share sheet instead of the clipboard.
+            // Fast share in another app's share sheet is its own activity now, drawn over that
+            // app: see nearby/FastShareTarget.
             Intent.ACTION_SEND -> {
                 val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-                if (uri != null) {
-                    if (fastShareTarget(intent)) browser.fastShareIncoming(listOf(uri)) else browser.acceptIncoming(listOf(uri))
-                }
+                if (uri != null) browser.acceptIncoming(listOf(uri))
             }
             Intent.ACTION_SEND_MULTIPLE -> {
                 val uris = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
-                if (!uris.isNullOrEmpty()) {
-                    if (fastShareTarget(intent)) browser.fastShareIncoming(uris) else browser.acceptIncoming(uris)
-                }
+                if (!uris.isNullOrEmpty()) browser.acceptIncoming(uris)
             }
         }
     }
-
-    private fun fastShareTarget(intent: Intent): Boolean =
-        intent.component?.className?.endsWith(".FastShareTarget") == true
 
     /**
      * Share the selection.

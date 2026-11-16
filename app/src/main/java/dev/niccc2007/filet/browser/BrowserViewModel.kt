@@ -5178,14 +5178,6 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
-    /** Fast share, picked in another app's share sheet: the sheet, over Filet. */
-    fun fastShareIncoming(uris: List<android.net.Uri>) {
-        viewModelScope.launch {
-            val nodes = uris.mapNotNull { incomingNode(it) }
-            if (nodes.isEmpty()) toast("Nothing usable was shared.") else openFastShare(nodes)
-        }
-    }
-
     private suspend fun incomingNode(uri: android.net.Uri): VNode? {
         val path = when (uri.scheme) {
             "file" -> uri.path?.let { VPath.of("local", it) }
