@@ -87,4 +87,23 @@ class InAppPickTest {
         val r: PickResult = PickResult.Cancelled
         assertTrue(r !is PickResult.Picked)
     }
+
+    @Test
+    fun `a new archive's pick takes folders as well as files, and gives back both`() {
+        val items = PickSpec("x", Want.ITEMS)
+        // A folder still walks on a tap: it is a hold or a slide that selects it.
+        assertEquals(RowState.FOLDER, items.rowState(dir("Pictures")))
+        assertTrue(items.selectable(dir("Pictures")))
+        assertTrue(items.selectable(file("a.mp3")))
+        val result = items.resultFor(null, listOf(dir("Pictures"), file("a.mp3")))
+        assertEquals(listOf(dir("Pictures").path, file("a.mp3").path), result!!.paths)
+        assertEquals(listOf(dir("Pictures")), items.chosenAfter(emptyList(), dir("Pictures")))
+    }
+
+    @Test
+    fun `a file pick never hands back a folder`() {
+        val files = PickSpec("x", Want.FILES)
+        assertTrue(!files.selectable(dir("Pictures")))
+        assertNull(files.resultFor(null, listOf(dir("Pictures"))))
+    }
 }

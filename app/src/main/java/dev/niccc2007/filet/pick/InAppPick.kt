@@ -62,6 +62,12 @@ data class PickSpec(
         /** One or more files, selected and then confirmed. */
         FILES,
 
+        /**
+         * Files and folders together, selected and then confirmed: what goes into a new archive.
+         * A tap on a folder still walks into it; a hold or a slide selects it.
+         */
+        ITEMS,
+
         /** The folder that is open, taken by the confirm button. */
         FOLDER,
 
@@ -80,7 +86,7 @@ data class PickSpec(
          * Exhaustive, so a fifth kind of pick cannot be added without deciding where its card goes.
          */
         val isPlace: Boolean get() = when (this) {
-            FILE, FILES -> false
+            FILE, FILES, ITEMS -> false
             FOLDER, SAVE -> true
         }
     }
@@ -111,6 +117,10 @@ data class PickSpec(
         accept.accepts(node) -> RowState.ACCEPTED
         else -> RowState.DIMMED
     }
+
+    /** Whether [node] can be in this pick's answer: an accepted file, or any folder for [Want.ITEMS]. */
+    fun selectable(node: VNode): Boolean =
+        rowState(node) == RowState.ACCEPTED || (want == Want.ITEMS && node.isDir)
 
     /** Why a dimmed file cannot be taken, said when it is tapped rather than doing nothing. */
     fun refusal(node: VNode): String = when {
@@ -151,7 +161,7 @@ data class PickSpec(
     fun chosenAfter(chosen: List<VNode>, node: VNode): List<VNode> = when (want) {
         // Tapping a chosen file again un-chooses it. The only way back out of a tap, now that
         // the row is not a pane selection with a bar offering to clear it.
-        Want.FILES ->
+        Want.FILES, Want.ITEMS ->
             if (chosen.any { it.path == node.path }) chosen.filterNot { it.path == node.path }
             else chosen + node
 
@@ -171,8 +181,8 @@ data class PickSpec(
         Want.SAVE -> folderOf(cwd, active)
             ?.takeIf { PickName.problem(name) == null }
             ?.let { PickResult.Picked(listOf(it.child(PickName.fitted(name, saveExtension)))) }
-        Want.FILE, Want.FILES -> {
-            val taken = selection.filter { rowState(it) == RowState.ACCEPTED }.map { it.path }
+        Want.FILE, Want.FILES, Want.ITEMS -> {
+            val taken = selection.filter { selectable(it) }.map { it.path }
             val kept = if (want == Want.FILE) taken.take(1) else taken
             if (kept.isEmpty()) null else PickResult.Picked(kept)
         }

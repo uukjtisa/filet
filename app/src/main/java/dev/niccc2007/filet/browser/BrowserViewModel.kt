@@ -1843,12 +1843,15 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         format: ArchiveFormat,
         suffix: String = format.suffix,
         options: ArchiveOptions = ArchiveOptions.NONE,
-    ) = withSelection { items ->
+    ) {
+        val items = compressItems()
+        if (items.isEmpty()) return
         // `target`, not `cwd`. With tree view on a pane's `cwd` stays at the volume root and
         // only `active` moves as somebody opens branches - so `cwd` is not "where the user is",
         // and reading it here put the result at the top of the storage instead of in the folder
         // they were looking at. See `PaneState.target`.
-        val dest = selectionFolder() ?: return@withSelection
+        val dest = compressing?.into ?: selectionFolder() ?: return
+        compressing = null
         // Said before any work starts, because the work may finish in a tenth of a second or
         // run for a minute and the reader cannot tell which in advance. The job row is where
         // the progress is; this is the pointer to it.
@@ -1878,8 +1881,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * magnitude rather than an exact figure, and walking a selection of folders to get an exact
      * one would make opening the Compress dialog a job of its own.
      */
-    fun selectionBytes(): Long =
-        focusedPane()?.selectedNodes()?.sumOf { it.size.coerceAtLeast(0L) } ?: 0L
+    fun selectionBytes(): Long = compressItems().sumOf { it.size.coerceAtLeast(0L) }
 
     /**
      * Name and size for everything selected, for the output-size estimate.
@@ -1888,8 +1890,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * something, and a folder counted as zero bytes would turn an unknown into a confident
      * wrong answer.
      */
-    fun selectionSizes(): List<Pair<String, Long>> =
-        focusedPane()?.selectedNodes()?.map { it.name to if (it.isDir) -1L else it.size } ?: emptyList()
+    fun selectionSizes(): List<Pair<String, Long>> = compressItems().map { it.name to if (it.isDir) -1L else it.size }
 
     /** Every format Compress offers, in the order the table declares them. */
     val archiveFormats: List<ArchiveFormat> get() = Archives.creatable
@@ -2669,12 +2670,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     private fun pickRun(add: List<VNode>, remove: Set<VPath>, target: VNode?) {
         val spec = activePickSpec() ?: return
-        if (spec.want != dev.niccc2007.filet.pick.PickSpec.Want.FILES) {
+        if (spec.want != dev.niccc2007.filet.pick.PickSpec.Want.FILES && spec.want != dev.niccc2007.filet.pick.PickSpec.Want.ITEMS) {
             if (target != null && !target.isDir && !isPickChosen(target.path)) pickTap(target)
             return
         }
         _pickChosen.update {
-            PickRun.after(it, add, remove) { n -> spec.rowState(n) == dev.niccc2007.filet.pick.PickSpec.RowState.ACCEPTED }
+            PickRun.after(it, add, remove) { n -> spec.selectable(n) }
         }
         if (target != null) pickAnchor = target.path
     }
@@ -2722,6 +2723,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     dev.niccc2007.filet.pick.PickSpec.Want.FOLDER -> "Open a folder first"
                     dev.niccc2007.filet.pick.PickSpec.Want.FILE,
                     dev.niccc2007.filet.pick.PickSpec.Want.FILES -> "Select ${live.spec.accept.what} first"
+                    dev.niccc2007.filet.pick.PickSpec.Want.ITEMS -> "Hold a file or folder to select it first"
                 },
             )
             return
@@ -3159,7 +3161,54 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
     fun askNewFile() = _dialog.update { Dialog.NewFile }
     fun askRename(node: VNode) = _dialog.update { Dialog.Rename(node) }
+    /**
+     * What New archive was given to compress when nothing was selected: the files and folders
+     * picked for it, and the folder it was asked for in, where the archive goes. Null while the
+     * selection is what compresses.
+     */
+    private data class Compressing(val items: List<VNode>, val into: VPath)
+    private var compressing: Compressing? = null
+
+    /** What Compress acts on: what New archive picked, else the selection. */
+    private fun compressItems(): List<VNode> = compressing?.items ?: focusedPane()?.selectedNodes().orEmpty()
+
     fun askCompress() {
+        // Bug identified here: New archive in the + menu opened Compress with nothing selected,
+        // and Compress acts on the selection, so the button did nothing at all. With nothing
+        // selected it now asks what goes in first, through Filet's own picker, and the archive
+        // is made in the folder New archive was tapped in.
+        compressing = null
+        if (focusedPane()?.selectedNodes().isNullOrEmpty()) {
+            val into = focusedPane()?.state?.value?.target
+            if (into == null) {
+                toast("Open a folder first: the new archive is made in it.")
+                return
+            }
+            writeBlockReason(into)?.let { toast(it); return }
+            pick(
+                dev.niccc2007.filet.pick.PickSpec(
+                    title = "Choose what goes into the new archive",
+                    want = dev.niccc2007.filet.pick.PickSpec.Want.ITEMS,
+                    confirmLabel = "Use these",
+                    verb = "put in",
+                    subject = "a new archive",
+                ),
+            ) { result ->
+                val picked = (result as? dev.niccc2007.filet.pick.PickResult.Picked)?.paths ?: return@pick
+                viewModelScope.launch {
+                    val nodes = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        picked.mapNotNull { p -> runCatching { graph.vfs.stat(p) }.getOrNull() }
+                    }
+                    if (nodes.isEmpty()) {
+                        toast("Those could not be read.")
+                        return@launch
+                    }
+                    compressing = Compressing(nodes, into)
+                    _dialog.update { Dialog.Compress }
+                }
+            }
+            return
+        }
         // Asked before the dialog, not after it: refusing once a name has been typed wastes
         // the typing. Only reachable off a folder - a folder pane always has somewhere to write.
         if (selectionFolder() == null) {
@@ -3209,9 +3258,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** Named after the folder, which is what a zip of a selection is nearly always for. */
     fun suggestedArchiveName(): String {
         val pane = focusedPane() ?: return "archive.zip"
-        val sel = pane.selectedNodes()
+        val sel = compressItems()
         val stem = if (sel.size == 1) sel[0].name.substringBeforeLast('.')
-        else pane.state.value.cwd?.name?.ifEmpty { "archive" } ?: "archive"
+        else (compressing?.into ?: pane.state.value.cwd)?.name?.ifEmpty { "archive" } ?: "archive"
         return "$stem.zip"
     }
 

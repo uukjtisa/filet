@@ -198,7 +198,7 @@ fun BoxScope.PickDock(vm: BrowserViewModel, pane: PaneController, onHeight: (Int
                     when (want) {
                         PickSpec.Want.FOLDER -> FiletIcons.FolderOpen
                         PickSpec.Want.SAVE -> FiletIcons.Save
-                        PickSpec.Want.FILE, PickSpec.Want.FILES -> FiletIcons.File
+                        PickSpec.Want.FILE, PickSpec.Want.FILES, PickSpec.Want.ITEMS -> FiletIcons.File
                     },
                     null,
                     tint = Filet.colors.accent,

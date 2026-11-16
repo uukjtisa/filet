@@ -87,6 +87,16 @@ data class PickSentence(
                     hint = "Hold a file to select — one or more",
                     confirm = "Use these",
                 )
+
+                PickSpec.Want.ITEMS -> PickSentence(
+                    headline = buildString {
+                        append("Choose files and folders")
+                        if (verb.isNotBlank()) append(" to ").append(verb)
+                        if (subject.isNotBlank()) append(' ').append(subject)
+                    },
+                    hint = "Hold a file or folder to select it — one or more",
+                    confirm = "Use these",
+                )
             }
         }
 
