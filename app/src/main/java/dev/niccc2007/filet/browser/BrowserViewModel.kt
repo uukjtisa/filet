@@ -3305,6 +3305,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     confirmLabel = "Use these",
                     verb = "put in",
                     subject = "a new archive",
+                    // Where New archive was pressed: what goes into an archive is usually
+                    // beside where it is made. See PickSpec.startIn.
+                    start = into,
                 ),
             ) { result ->
                 val picked = (result as? dev.niccc2007.filet.pick.PickResult.Picked)?.paths ?: return@pick

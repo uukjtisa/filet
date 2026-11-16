@@ -104,7 +104,10 @@ data class PickSpec(
      * folder is open, a place pick's card says so rather than confirming.
      *
      * The exception is an operation that comes from a place: a file saved out of an archive
-     * starts beside the archive, because that is where whoever opened it was working.
+     * starts beside the archive, and New archive starts in the folder it was pressed in, because
+     * that is where whoever pressed it was working. Bug identified here: New archive's pick
+     * opened on Home, so the files beside the new archive were a walk away from where it was
+     * pressed.
      */
     fun startIn(): VPath? = start
 
