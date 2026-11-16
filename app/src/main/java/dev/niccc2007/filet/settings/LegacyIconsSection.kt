@@ -91,15 +91,26 @@ internal fun AnchoredList.legacyIconsSection() {
             s.copy(files = s.files.copy(files = IconStyle.entries[i]))
         }
     }
-    item { GroupLabel("Gallery", "The grid views and the category galleries.") }
+    item { GroupLabel("Grid", "The grid views: folders and files as tiles.") }
     item {
-        LookRow("Folders", FOLDERS, { it.gallery.folders.ordinal }, "Folders in the grid views. $FOLDERS_HINT", sub = true) { s, i ->
-            s.copy(gallery = s.gallery.copy(folders = FolderDrawing.entries[i]))
+        LookRow("Folders", FOLDERS, { it.grid.folders.ordinal }, "Folders in the grid views. $FOLDERS_HINT", sub = true) { s, i ->
+            s.copy(grid = s.grid.copy(folders = FolderDrawing.entries[i]))
         }
     }
     item {
-        LookRow("Files", TWO, { it.gallery.files.ordinal }, "Files with no picture, in the grids and galleries.", sub = true) { s, i ->
-            s.copy(gallery = s.gallery.copy(files = IconStyle.entries[i]))
+        LookRow("Files", TWO, { it.grid.files.ordinal }, "Files with no picture, in the grid views.", sub = true) { s, i ->
+            s.copy(grid = s.grid.copy(files = IconStyle.entries[i]))
+        }
+    }
+    item {
+        LookRow(
+            "Gallery",
+            TWO,
+            { it.gallery.ordinal },
+            "Files with no thumbnail in the category galleries. Drawn: the file-type icon. Legacy: the plain " +
+                "line icon of the kind, a picture for a picture.",
+        ) { s, i ->
+            s.copy(gallery = IconStyle.entries[i])
         }
     }
     item {
@@ -188,7 +199,7 @@ private fun LegacySample() {
         }
         Sample("Folder") { Thing(SAMPLE_FOLDER, styles.files, 30.dp) }
         Sample("File") { Thing(SAMPLE_FILE, styles.files, 30.dp) }
-        Sample("Gallery") { Thing(SAMPLE_FOLDER, styles.gallery, 34.dp) }
+        Sample("Grid") { Thing(SAMPLE_FOLDER, styles.grid, 34.dp) }
         Sample("Shortcut") {
             if (styles.shortcuts == IconStyle.LEGACY) {
                 dev.niccc2007.filet.shortcuts.GlyphTile(tabGlyph(TabTarget.PLAYLISTS))

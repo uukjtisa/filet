@@ -5,7 +5,7 @@
  *   node tools/make-settings-index.mjs           regenerate settings/SettingsIndex.kt
  *   node tools/make-settings-index.mjs --check   exit 1 if the file is not what this would write
  *
- * Every row that names its preference - `key = ...` on a ToggleRow, SliderRow, SegmentRow,
+ * Every row that names its preference - `key = ...` on a ToggleRow, SliderRow, SegmentRow, TickLine,
  * BarRow or HoldHint - becomes one entry: the key, the row's title, the tab and section it sits
  * in, and every word written into its declaration (title, hints, option labels). So the search
  * cannot be missing a row that is on the page: adding one changes what this writes, and
@@ -23,7 +23,7 @@ export const HELPERS = [
 ];
 export const OUT = "app/src/main/java/dev/niccc2007/filet/settings/SettingsIndex.kt";
 
-const ROWS = ["ToggleRow", "SliderRow", "SegmentRow", "BarRow", "HoldHint"];
+const ROWS = ["ToggleRow", "SliderRow", "SegmentRow", "BarRow", "HoldHint", "TickLine"];
 
 /**
  * Walk Kotlin source, calling [visit] with each index that is code - not inside a string, a char

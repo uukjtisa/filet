@@ -482,9 +482,11 @@ private fun GalleryTile(
         ) {
             // The component every list and tile uses, so a picture decoded here is already
             // cached for the list, the file browser and the Home card.
-            // The galleries wear the Gallery look, as the grid views do. See IconStyles.
+            // The galleries wear the Gallery look, apart from the grid views. See IconStyles.
             androidx.compose.runtime.CompositionLocalProvider(
-                dev.niccc2007.filet.icons.LocalPlaceLook provides dev.niccc2007.filet.icons.LocalIconStyles.current.gallery,
+                dev.niccc2007.filet.icons.LocalPlaceLook provides dev.niccc2007.filet.icons.PlaceLook(
+                    files = dev.niccc2007.filet.icons.LocalIconStyles.current.gallery,
+                ),
             ) {
                 FileThumb(node = node, size = side, fallbackTint = colors.fg3, glyphSize = side * 0.28f)
             }

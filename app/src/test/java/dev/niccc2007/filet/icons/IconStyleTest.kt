@@ -13,7 +13,8 @@ class IconStyleTest {
         val styles = IconStyles()
         assertEquals(IconStyle.DRAWN, styles.tabs)
         assertEquals(IconStyle.DRAWN, styles.shortcuts)
-        for (p in listOf(styles.files, styles.gallery)) {
+        assertEquals(IconStyle.DRAWN, styles.gallery)
+        for (p in listOf(styles.files, styles.grid)) {
             assertEquals(FolderDrawing.DRAWN, p.folders)
             assertEquals(IconStyle.DRAWN, p.files)
         }
@@ -27,7 +28,8 @@ class IconStyleTest {
         val one = IconStyles(files = PlaceLook(folders = FolderDrawing.OUTLINE))
         assertEquals(FolderDrawing.OUTLINE, one.files.folders)
         assertEquals(IconStyle.DRAWN, one.files.files)
-        assertEquals(PlaceLook.DRAWN, one.gallery)
+        assertEquals(PlaceLook.DRAWN, one.grid)
+        assertEquals(IconStyle.DRAWN, one.gallery)
         assertEquals(IconStyle.DRAWN, one.tabs)
         assertEquals(IconStyle.DRAWN, one.shortcuts)
     }
@@ -43,7 +45,8 @@ class IconStyleTest {
             val styles = IconStyles(
                 tabs = s,
                 files = PlaceLook(f, s),
-                gallery = PlaceLook(FolderDrawing.entries[(f.ordinal + 1) % FolderDrawing.entries.size], s),
+                grid = PlaceLook(FolderDrawing.entries[(f.ordinal + 1) % FolderDrawing.entries.size], s),
+                gallery = s,
                 shortcuts = s,
             )
             assertEquals(styles, IconStyles.fromJson(styles.toJson()))
@@ -54,9 +57,22 @@ class IconStyleTest {
         assertEquals(IconStyles.DRAWN, IconStyles.fromJson(null))
         assertEquals(IconStyles.DRAWN, IconStyles.fromJson("not json"))
         assertEquals(IconStyles.DRAWN, IconStyles.fromJson("""{"tabs":"PLAIN","files":{"folders":"SPARKLY"}}"""))
-        val partial = IconStyles.fromJson("""{"gallery":{"files":"LEGACY"}}""")
-        assertEquals(PlaceLook(FolderDrawing.DRAWN, IconStyle.LEGACY), partial.gallery)
+        val partial = IconStyles.fromJson("""{"grid":{"files":"LEGACY"}}""")
+        assertEquals(PlaceLook(FolderDrawing.DRAWN, IconStyle.LEGACY), partial.grid)
         assertEquals(PlaceLook.DRAWN, partial.files)
+        assertEquals(IconStyle.DRAWN, partial.gallery)
+    }
+
+    @Test fun `a look stored before Grid and Gallery split keeps meaning both`() {
+        val old = IconStyles.fromJson("""{"gallery":{"folders":"OUTLINE","files":"LEGACY"}}""")
+        assertEquals(PlaceLook(FolderDrawing.OUTLINE, IconStyle.LEGACY), old.grid)
+        assertEquals(IconStyle.LEGACY, old.gallery)
+    }
+
+    @Test fun `Gallery switches without touching Grid`() {
+        val s = IconStyles(gallery = IconStyle.LEGACY)
+        assertEquals(PlaceLook.DRAWN, s.grid)
+        assertEquals(s, IconStyles.fromJson(s.toJson()))
     }
 
     // ── what a folder draws as ──

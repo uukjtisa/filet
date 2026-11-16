@@ -50,7 +50,7 @@ that surface which is easiest to lose on the way across.
 | **Storage tool** | `app/src/main/java/dev/niccc2007/filet/storage/DiskMapViews.kt:69` | `storHTML` | N57 | Built as Disk map, a mode of the file list rather than a screen: largest first with share bars, Largest files, By type. Clean up is the list's own delete. See docs/design/mockups/filet-storage-mock.html. |
 | **Appoint tray** | _new, nothing to replace_ | `.tray` | N80 | Tap to appoint as well as drag. Side panel in landscape, collapsed when empty. |
 | **Theme picker** | `app/src/main/java/dev/niccc2007/filet/settings/SettingsPage.kt:235` | `appearanceHTML` | N84 | Twelve palettes plus a custom setter. Names describe the palette, never its source. |
-| **App icon picker** | `app/src/main/java/dev/niccc2007/filet/settings/LegacyIconsSection.kt:271` | `APP_ICONS` | N84 | Launcher aliases. Switching one drops home-screen shortcuts to the old alias. |
+| **App icon picker** | `app/src/main/java/dev/niccc2007/filet/settings/LegacyIconsSection.kt:282` | `APP_ICONS` | N84 | Launcher aliases. Switching one drops home-screen shortcuts to the old alias. |
 | **App intro** | _new, nothing to replace_ | `IntroPolicy` | N42 | Off by default. A hard failsafe finishes it whatever the animation is doing. |
 
 ## Not found in the app

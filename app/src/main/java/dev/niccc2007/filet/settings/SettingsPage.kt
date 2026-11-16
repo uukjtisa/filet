@@ -1830,7 +1830,8 @@ fun SettingsPage(vm: BrowserViewModel) {
                 "Keep finished jobs",
                 choices.map(dev.niccc2007.filet.jobs.JobHistory::keepLabel),
                 choices.indexOf(keep).takeIf { it >= 0 } ?: choices.indexOf(dev.niccc2007.filet.jobs.JobHistory.DEFAULT_KEEP_DAYS),
-                hint = "How long Activity lists a job after it ends. Running jobs are never removed.",
+                hint = "How long a finished copy, download or other job stays in the Activity list. " +
+                    "Jobs still running always stay.",
                 key = Prefs.K_JOBS_KEEP_DAYS,
             ) { i -> prefs.setJobsKeepDays(choices[i]) }
         }
@@ -1842,12 +1843,16 @@ fun SettingsPage(vm: BrowserViewModel) {
         item {
             SettingsSection(
                 "Cards and messages",
-                "A card when work starts, a message when it ends. Activity lists every job either way.",
+                "When a job starts, a small card says so. When it ends, a short message says how it went.",
             )
         }
         anchor(Prefs.K_NOTICES)
         item {
-            HoldHint("Which kinds of work pop up. A failure always shows its message.", key = Prefs.K_NOTICES) {
+            HoldHint(
+                "Switch the card or the message off for any kind of job. The job still runs and is " +
+                    "still listed in Activity. If something fails, the message shows anyway.",
+                key = Prefs.K_NOTICES,
+            ) {
                 NoticeColumns("Kinds of work")
             }
         }
@@ -1861,147 +1866,150 @@ fun SettingsPage(vm: BrowserViewModel) {
                 ) { prefs.setNotices(it) }
             }
         }
-        item { SettingsSection("Started cards", "") }
+        // The three started-card settings are one row: they all tune the same card.
         anchor(ActivityKeys.LIFE)
-        item {
-            val life = dev.niccc2007.filet.jobs.Notices.LIFE_CHOICES
-            SegmentRow(
-                "Stays for",
-                life.map { "${it / 1000} s" },
-                life.indexOf(notices.lifeMs).coerceAtLeast(0),
-                hint = "How long a card stays. The line along its bottom counts it down.",
-                key = ActivityKeys.LIFE,
-            ) { prefs.setNotices(notices.copy(lifeMs = life[it])) }
-        }
         anchor(ActivityKeys.PLACE)
-        item {
-            val places = dev.niccc2007.filet.jobs.CardPlace.entries
-            SegmentRow(
-                "Sits at",
-                places.map {
-                    when (it) {
-                        dev.niccc2007.filet.jobs.CardPlace.TOP_END -> "Top right"
-                        dev.niccc2007.filet.jobs.CardPlace.TOP_START -> "Top left"
-                        dev.niccc2007.filet.jobs.CardPlace.BOTTOM_END -> "Bottom right"
-                        dev.niccc2007.filet.jobs.CardPlace.BOTTOM_START -> "Bottom left"
-                    }
-                },
-                notices.place.ordinal,
-                hint = "At the bottom, cards stack upward from just above the finished message.",
-                key = ActivityKeys.PLACE,
-            ) { prefs.setNotices(notices.copy(place = places[it])) }
-        }
         anchor(ActivityKeys.STACK)
         item {
+            val life = dev.niccc2007.filet.jobs.Notices.LIFE_CHOICES
+            val places = dev.niccc2007.filet.jobs.CardPlace.entries
             val stacks = dev.niccc2007.filet.jobs.Notices.STACK_CHOICES
-            SegmentRow(
-                "Stacks up to",
-                stacks.map { it.toString() },
-                stacks.indexOf(notices.stack).coerceAtLeast(0),
-                hint = "Cards on screen at once. One more pushes the oldest out early.",
-                key = ActivityKeys.STACK,
-            ) { prefs.setNotices(notices.copy(stack = stacks[it])) }
+            HoldHint(
+                "The card that says a job has started. Stays: how long it shows before sliding away, " +
+                    "with a line along its bottom counting down. Corner: where it appears. At the " +
+                    "bottom, cards stack upward from just above the finished message. At once: how " +
+                    "many show together; one more pushes the oldest out early.",
+                key = ActivityKeys.LIFE,
+            ) {
+                ChoiceGroups(
+                    "Started cards",
+                    listOf(
+                        ChoiceGroup("Stays", life.map { "${it / 1000} s" }, life.indexOf(notices.lifeMs).coerceAtLeast(0)) {
+                            prefs.setNotices(notices.copy(lifeMs = life[it]))
+                        },
+                        ChoiceGroup(
+                            "Corner",
+                            places.map {
+                                when (it) {
+                                    dev.niccc2007.filet.jobs.CardPlace.TOP_END -> "Top right"
+                                    dev.niccc2007.filet.jobs.CardPlace.TOP_START -> "Top left"
+                                    dev.niccc2007.filet.jobs.CardPlace.BOTTOM_END -> "Bottom right"
+                                    dev.niccc2007.filet.jobs.CardPlace.BOTTOM_START -> "Bottom left"
+                                }
+                            },
+                            notices.place.ordinal,
+                        ) { prefs.setNotices(notices.copy(place = places[it])) },
+                        ChoiceGroup("At once", stacks.map { it.toString() }, stacks.indexOf(notices.stack).coerceAtLeast(0)) {
+                            prefs.setNotices(notices.copy(stack = stacks[it]))
+                        },
+                    ),
+                )
+            }
         }
         // ── a send from another Filet ──
         //
         // Decision: here, beside the other things that pop up, rather than on the Share page or in
-        // a tab of its own. Five options do not earn a tab, and the Share page held them behind a
-        // dialogue while Pop-ups sat on the page beside it - two places for one question, how a
-        // send asks. The Share page keeps one row that jumps here (see SettingsJump).
+        // a tab of its own. The Share page keeps one row that jumps here (see SettingsJump).
+        //
+        // Three rows, one question each: whether a send asks, how it asks, and how a file looks
+        // before it is taken. What only refines a row is a line inside it. See PopupRows.
         item {
             SettingsSection(
                 "Nearby",
-                "How a send from another Filet asks: the same card inside Filet and over other apps.",
+                "When another phone with Filet sends you something.",
             )
         }
         anchor(dev.niccc2007.filet.nearby.PushInbox.KEY_POPUPS)
+        anchor(dev.niccc2007.filet.nearby.IncomingStore.KEY_READY)
         item {
             val inbox = vm.nearby.inbox
             val popups by inbox.popups.collectAsState()
-            SegmentRow(
-                "Pop-ups",
-                listOf("On", "Off for an hour", "Off"),
-                popups.ordinal,
-                hint = "Whether another Filet's send asks at all. While off, sends wait on the Share page.",
-                status = if (popups == dev.niccc2007.filet.nearby.Popups.OFF_HOUR) {
-                    "Back on at " + dev.niccc2007.filet.nearby.backAt(inbox.popupsBackAt())
-                } else {
-                    null
-                },
-                key = dev.niccc2007.filet.nearby.PushInbox.KEY_POPUPS,
-            ) { inbox.setPopups(dev.niccc2007.filet.nearby.Popups.entries[it]) }
-        }
-        anchor(dev.niccc2007.filet.nearby.IncomingStore.KEY_READY)
-        item {
             val store = vm.nearby.incoming
             val s by store.settings.collectAsState()
-            ToggleRow(
-                "Ready while Filet is closed",
-                "Hears a send with Filet in the background. Its notification sits folded and swipes away.",
-                checked = s.ready,
-                key = dev.niccc2007.filet.nearby.IncomingStore.KEY_READY,
-            ) { store.setReady(it) }
+            Column {
+                SegmentRow(
+                    "Sends ask you",
+                    listOf("On", "Off for an hour", "Off"),
+                    popups.ordinal,
+                    hint = "On: a send pops up and asks before anything arrives. Off: nothing pops up; " +
+                        "sends wait on the Share page until you look.",
+                    status = if (popups == dev.niccc2007.filet.nearby.Popups.OFF_HOUR) {
+                        "Back on at " + dev.niccc2007.filet.nearby.backAt(inbox.popupsBackAt())
+                    } else {
+                        null
+                    },
+                    key = dev.niccc2007.filet.nearby.PushInbox.KEY_POPUPS,
+                ) { inbox.setPopups(dev.niccc2007.filet.nearby.Popups.entries[it]) }
+                TickLine(
+                    "Also while Filet is closed",
+                    s.ready,
+                    hint = "Filet keeps listening in the background, so a send can ask even when Filet " +
+                        "is not open. A quiet notification says it is listening; swipe it away any time.",
+                    key = dev.niccc2007.filet.nearby.IncomingStore.KEY_READY,
+                ) { store.setReady(it) }
+            }
         }
         anchor(dev.niccc2007.filet.nearby.IncomingStore.KEY_ASK)
-        item {
-            val store = vm.nearby.incoming
-            val s by store.settings.collectAsState()
-            SegmentRow(
-                "How a send asks",
-                dev.niccc2007.filet.nearby.AskStyle.entries.map { it.label },
-                s.ask.ordinal,
-                hint = "Side card: in the corner, the screen stays usable. Full dialog: in the middle, " +
-                    "each file previewed. Notification: never drawn over other apps.",
-                key = dev.niccc2007.filet.nearby.IncomingStore.KEY_ASK,
-            ) { store.setAsk(dev.niccc2007.filet.nearby.AskStyle.entries[it]) }
-        }
         anchor(dev.niccc2007.filet.nearby.IncomingStore.KEY_ONE_FILE)
+        anchor(ActivityKeys.OVERLAY)
         item {
+            val ctx = LocalContext.current
             val store = vm.nearby.incoming
             val s by store.settings.collectAsState()
-            SegmentRow(
-                "One file asks with",
-                dev.niccc2007.filet.nearby.OneFileStyle.entries.map { it.label },
-                s.oneFile.ordinal,
-                hint = "A send of a single file: a card with the file shown large, or the look chosen above.",
-                key = dev.niccc2007.filet.nearby.IncomingStore.KEY_ONE_FILE,
-            ) { store.setOneFile(dev.niccc2007.filet.nearby.OneFileStyle.entries[it]) }
+            val overlay = dev.niccc2007.filet.nearby.rememberOverlayAllowed()
+            Column {
+                SegmentRow(
+                    "How a send asks",
+                    dev.niccc2007.filet.nearby.AskStyle.entries.map { it.label },
+                    s.ask.ordinal,
+                    hint = "Side card: a card in the corner, and you can keep using the screen. Full " +
+                        "dialog: in the middle, with every file shown. Notification: just a " +
+                        "notification, nothing drawn over other apps.",
+                    key = dev.niccc2007.filet.nearby.IncomingStore.KEY_ASK,
+                ) { store.setAsk(dev.niccc2007.filet.nearby.AskStyle.entries[it]) }
+                TickLine(
+                    "A single file gets a card of its own",
+                    s.oneFile == dev.niccc2007.filet.nearby.OneFileStyle.MINI,
+                    hint = "When only one file is sent, it asks with a card showing that file large. " +
+                        "Off: it asks the same way as several files.",
+                    key = dev.niccc2007.filet.nearby.IncomingStore.KEY_ONE_FILE,
+                ) {
+                    store.setOneFile(
+                        if (it) dev.niccc2007.filet.nearby.OneFileStyle.MINI else dev.niccc2007.filet.nearby.OneFileStyle.SAME,
+                    )
+                }
+                if (!overlay) {
+                    ActionLine(
+                        "Android has not let Filet show over other apps yet, so outside Filet a send " +
+                            "asks with a notification.",
+                        "Allow",
+                    ) { dev.niccc2007.filet.nearby.openOverlaySettings(ctx) }
+                }
+            }
         }
+        anchor(dev.niccc2007.filet.nearby.IncomingStore.KEY_VIEW)
         anchor(dev.niccc2007.filet.nearby.IncomingStore.KEY_MUTED)
         item {
             val store = vm.nearby.incoming
             val s by store.settings.collectAsState()
-            ToggleRow(
-                "Play media muted at first",
-                "Video and sound viewed before accepting start without sound. A tap turns it on.",
-                checked = s.muted,
-                key = dev.niccc2007.filet.nearby.IncomingStore.KEY_MUTED,
-            ) { store.setMuted(it) }
-        }
-        anchor(dev.niccc2007.filet.nearby.IncomingStore.KEY_VIEW)
-        item {
-            val store = vm.nearby.incoming
-            val s by store.settings.collectAsState()
-            SegmentRow(
-                "View opens",
-                dev.niccc2007.filet.nearby.ViewStyle.entries.map { it.label },
-                s.view.ordinal,
-                hint = "A file viewed before accepting: over the whole screen, or in a window that can " +
-                    "be dragged and sized while the app beneath stays in use.",
-                key = dev.niccc2007.filet.nearby.IncomingStore.KEY_VIEW,
-            ) { store.setView(dev.niccc2007.filet.nearby.ViewStyle.entries[it]) }
-        }
-        anchor(ActivityKeys.OVERLAY)
-        item {
-            val ctx = LocalContext.current
-            val overlay = dev.niccc2007.filet.nearby.rememberOverlayAllowed()
-            ToggleRow(
-                "Show over other apps",
-                "Granted once in Android's settings. Without it, a send asks with a notification.",
-                checked = overlay,
-                status = if (overlay) null else "Not granted: sends ask with a notification",
-                key = ActivityKeys.OVERLAY,
-            ) { dev.niccc2007.filet.nearby.openOverlaySettings(ctx) }
+            Column {
+                SegmentRow(
+                    "Looking before you accept",
+                    dev.niccc2007.filet.nearby.ViewStyle.entries.map { it.label },
+                    s.view.ordinal,
+                    hint = "Tap View on a send to see a file before taking it. Full screen covers the " +
+                        "screen. Floating window can be dragged and resized while the app under it " +
+                        "stays in use.",
+                    key = dev.niccc2007.filet.nearby.IncomingStore.KEY_VIEW,
+                ) { store.setView(dev.niccc2007.filet.nearby.ViewStyle.entries[it]) }
+                TickLine(
+                    "Start videos and sounds muted",
+                    s.muted,
+                    hint = "A video or a song looked at before accepting starts with no sound. A tap " +
+                        "turns the sound on.",
+                    key = dev.niccc2007.filet.nearby.IncomingStore.KEY_MUTED,
+                ) { store.setMuted(it) }
+            }
         }
         }
         if (group == SettingsGroup.MAINTENANCE) {

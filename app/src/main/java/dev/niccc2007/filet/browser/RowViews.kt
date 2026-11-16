@@ -836,8 +836,8 @@ fun FileTile(
     val quick = remember(base) { RowTaps.QuickPress(base) }
     CompositionLocalProvider(
         LocalViewConfiguration provides quick,
-        // A tile is the grid view's: it wears the Gallery look. See IconStyles.
-        dev.niccc2007.filet.icons.LocalPlaceLook provides dev.niccc2007.filet.icons.LocalIconStyles.current.gallery,
+        // A tile is the grid view's: it wears the Grid look. See IconStyles.
+        dev.niccc2007.filet.icons.LocalPlaceLook provides dev.niccc2007.filet.icons.LocalIconStyles.current.grid,
     ) {
         Box {
             FileTileBody(node, metrics, selected, dropTarget, modifier, thumbnails, selecting, onClick, onLongClick, onDoubleClick, onTaps, listensFor)

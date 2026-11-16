@@ -95,6 +95,19 @@ object FolderShortcutIcon {
     }
 
     /** Draw again every pinned folder shortcut among [paths], or all of them when null. */
+    /**
+     * Whether a folder's pinned shortcut wearing [worn] is drawn as a folder, and so redrawn here.
+     *
+     * Bug identified here: every pinned folder was redrawn as a folder, whatever its shortcut was
+     * given on the sheet. An emblem on its own was placed correctly, then replaced a moment later
+     * by a folder carrying that emblem, the first time the folder was looked at again. Picking the
+     * emblem a second time appeared to fix it only because the edit came after the redraw. Only a
+     * folder icon follows the folder; an emblem, a drawing, a picture or Filet's own stays as it
+     * was chosen. A record whose icon this build cannot read was made before the sheet had
+     * choices, when every folder shortcut wore the folder, so it still follows.
+     */
+    internal fun followsFolder(worn: ShortcutIcon?): Boolean = worn == null || worn is ShortcutIcon.Folder
+
     fun refresh(context: Context, paths: Collection<VPath>? = null) {
         val app = context.applicationContext
         scope.launch { runCatching { refreshNow(app, paths?.map { it.toString() }?.toSet()) } }
@@ -113,8 +126,11 @@ object FolderShortcutIcon {
         for (record in folders) {
             val path = runCatching { VPath.parse(record.target) }.getOrNull() ?: continue
             val node = runCatching { graph.vfs.stat(path) }.getOrNull()?.takeIf { it.isDir } ?: continue
-            // A look of its own, set on the shortcut sheet, rather than the folder's.
-            val own = (ShortcutIcon.parse(record.icon) as? ShortcutIcon.Folder)?.own
+            // A look of its own, set on the shortcut sheet, rather than the folder's - and nothing
+            // at all for a shortcut wearing something other than a folder. See [followsFolder].
+            val worn = ShortcutIcon.parse(record.icon)
+            if (!followsFolder(worn)) continue
+            val own = (worn as? ShortcutIcon.Folder)?.own
             val look = own ?: lookFor(styles, path)
             val peek = runCatching { graph.folderPeek.of(path, node.mtime) }.getOrNull() ?: continue
             val inside = insideOf(peek) { n -> runCatching { Thumbnails.get(context, graph.vfs, n.path, n.size, n.mtime, PICTURE_PX) }.getOrNull() }

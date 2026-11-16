@@ -571,95 +571,82 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         title = "Keep finished jobs",
         tab = SettingsGroup.ACTIVITY,
         section = "Activity",
-        text = "Keep finished jobs How long Activity lists a job after it ends. Running jobs " +
-            "are never removed.",
+        text = "Keep finished jobs How long a finished copy, download or other job stays in " +
+            "the Activity list. Jobs still running always stay.",
     ),
     SettingsEntry(
         key = Prefs.K_NOTICES,
         title = "Kinds of work",
         tab = SettingsGroup.ACTIVITY,
         section = "Cards and messages",
-        text = "Which kinds of work pop up. A failure always shows its message. Kinds of " +
-            "work",
+        text = "Switch the card or the message off for any kind of job. The job still runs " +
+            "and is still listed in Activity. If something fails, the message shows " +
+            "anyway. Kinds of work",
     ),
     SettingsEntry(
         key = ActivityKeys.LIFE,
-        title = "Stays for",
+        title = "Started cards",
         tab = SettingsGroup.ACTIVITY,
-        section = "Started cards",
-        text = "Stays for How long a card stays. The line along its bottom counts it down.",
-    ),
-    SettingsEntry(
-        key = ActivityKeys.PLACE,
-        title = "Sits at",
-        tab = SettingsGroup.ACTIVITY,
-        section = "Started cards",
-        text = "Sits at Top right Top left Bottom right Bottom left At the bottom, cards " +
-            "stack upward from just above the finished message.",
-    ),
-    SettingsEntry(
-        key = ActivityKeys.STACK,
-        title = "Stacks up to",
-        tab = SettingsGroup.ACTIVITY,
-        section = "Started cards",
-        text = "Stacks up to Cards on screen at once. One more pushes the oldest out early.",
+        section = "Cards and messages",
+        text = "The card that says a job has started. Stays: how long it shows before " +
+            "sliding away, with a line along its bottom counting down. Corner: where it " +
+            "appears. At the bottom, cards stack upward from just above the finished " +
+            "message. At once: how many show together; one more pushes the oldest out " +
+            "early. Started cards Stays Corner Top right Top left Bottom right Bottom " +
+            "left At once",
     ),
     SettingsEntry(
         key = dev.niccc2007.filet.nearby.PushInbox.KEY_POPUPS,
-        title = "Pop-ups",
+        title = "Sends ask you",
         tab = SettingsGroup.ACTIVITY,
         section = "Nearby",
-        text = "Pop-ups On Off for an hour Off Whether another Filet's send asks at all. " +
-            "While off, sends wait on the Share page. Back on at",
+        text = "Sends ask you On Off for an hour Off On: a send pops up and asks before " +
+            "anything arrives. Off: nothing pops up; sends wait on the Share page until " +
+            "you look. Back on at",
     ),
     SettingsEntry(
         key = dev.niccc2007.filet.nearby.IncomingStore.KEY_READY,
-        title = "Ready while Filet is closed",
+        title = "Also while Filet is closed",
         tab = SettingsGroup.ACTIVITY,
         section = "Nearby",
-        text = "Ready while Filet is closed Hears a send with Filet in the background. Its " +
-            "notification sits folded and swipes away.",
+        text = "Also while Filet is closed Filet keeps listening in the background, so a " +
+            "send can ask even when Filet is not open. A quiet notification says it is " +
+            "listening; swipe it away any time.",
     ),
     SettingsEntry(
         key = dev.niccc2007.filet.nearby.IncomingStore.KEY_ASK,
         title = "How a send asks",
         tab = SettingsGroup.ACTIVITY,
         section = "Nearby",
-        text = "How a send asks Side card: in the corner, the screen stays usable. Full " +
-            "dialog: in the middle, each file previewed. Notification: never drawn over " +
-            "other apps.",
+        text = "How a send asks Side card: a card in the corner, and you can keep using the " +
+            "screen. Full dialog: in the middle, with every file shown. Notification: " +
+            "just a notification, nothing drawn over other apps.",
     ),
     SettingsEntry(
         key = dev.niccc2007.filet.nearby.IncomingStore.KEY_ONE_FILE,
-        title = "One file asks with",
+        title = "A single file gets a card of its own",
         tab = SettingsGroup.ACTIVITY,
         section = "Nearby",
-        text = "One file asks with A send of a single file: a card with the file shown " +
-            "large, or the look chosen above.",
-    ),
-    SettingsEntry(
-        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_MUTED,
-        title = "Play media muted at first",
-        tab = SettingsGroup.ACTIVITY,
-        section = "Nearby",
-        text = "Play media muted at first Video and sound viewed before accepting start " +
-            "without sound. A tap turns it on.",
+        text = "A single file gets a card of its own When only one file is sent, it asks " +
+            "with a card showing that file large. Off: it asks the same way as several " +
+            "files.",
     ),
     SettingsEntry(
         key = dev.niccc2007.filet.nearby.IncomingStore.KEY_VIEW,
-        title = "View opens",
+        title = "Looking before you accept",
         tab = SettingsGroup.ACTIVITY,
         section = "Nearby",
-        text = "View opens A file viewed before accepting: over the whole screen, or in a " +
-            "window that can be dragged and sized while the app beneath stays in use.",
+        text = "Looking before you accept Tap View on a send to see a file before taking it. " +
+            "Full screen covers the screen. Floating window can be dragged and resized " +
+            "while the app under it stays in use.",
     ),
     SettingsEntry(
-        key = ActivityKeys.OVERLAY,
-        title = "Show over other apps",
+        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_MUTED,
+        title = "Start videos and sounds muted",
         tab = SettingsGroup.ACTIVITY,
         section = "Nearby",
-        text = "Show over other apps Granted once in Android's settings. Without it, a send " +
-            "asks with a notification. Not granted: sends ask with a notification",
+        text = "Start videos and sounds muted A video or a song looked at before accepting " +
+            "starts with no sound. A tap turns the sound on.",
     ),
     SettingsEntry(
         key = Prefs.K_UPD_OFF,

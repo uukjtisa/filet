@@ -567,12 +567,12 @@ fun PlayerOverflow(
                             if (file != null) {
                                 PanelAction("This file", FiletIcons.Folder, trailing = "") { page = PanelPage.FILE }
                             } else {
-                                PanelAction("Open in another app", FiletIcons.Open) {
+                                PanelAction("Open with", FiletIcons.Open) {
                                     open = false
                                     onExternal()
                                 }
-                                PanelAction("Share", FiletIcons.Share) { open = false; onShare() }
-                                PanelAction("Properties", FiletIcons.Info) {
+                                PanelAction("Share", FiletIcons.Share, trailing = "") { open = false; onShare() }
+                                PanelAction("Details", FiletIcons.Info) {
                                     open = false
                                     onProperties()
                                 }

@@ -42,20 +42,28 @@ data class PlaceLook(
  *
  * @param tabs the tab strip's chips and the bottom bar's picker list.
  * @param files folders and files in the lists and pickers.
- * @param gallery the six category galleries and the grid views.
+ * @param grid the grid views: folders and files as tiles.
+ * @param gallery the category galleries' files with no thumbnail: the file-type icon, or Legacy's
+ *   plain line icon of the kind.
  * @param shortcuts the rows of the Shortcuts tab.
+ *
+ * Bug identified here: one option named Gallery set the grid views AND the galleries, so the name
+ * said one place and the switch changed another. Grid is the grid views; Gallery is the galleries
+ * alone. A setting stored before the split keeps meaning both, so nobody's look changes.
  */
 data class IconStyles(
     val tabs: IconStyle = IconStyle.DRAWN,
     val files: PlaceLook = PlaceLook.DRAWN,
-    val gallery: PlaceLook = PlaceLook.DRAWN,
+    val grid: PlaceLook = PlaceLook.DRAWN,
+    val gallery: IconStyle = IconStyle.DRAWN,
     val shortcuts: IconStyle = IconStyle.DRAWN,
 ) {
     /** The stored form. Only what differs from drawn is written, so the default is `{}`. */
     fun toJson(): String = JSONObject().apply {
         if (tabs != IconStyle.DRAWN) put("tabs", tabs.name)
         placeJson(files)?.let { put("files", it) }
-        placeJson(gallery)?.let { put("gallery", it) }
+        placeJson(grid)?.let { put("grid", it) }
+        if (gallery != IconStyle.DRAWN) put("gallery", gallery.name)
         if (shortcuts != IconStyle.DRAWN) put("shortcuts", shortcuts.name)
     }.toString()
 
@@ -69,7 +77,10 @@ data class IconStyles(
             return IconStyles(
                 tabs = styleOf(o.optString("tabs")),
                 files = placeOf(o.optJSONObject("files")),
-                gallery = placeOf(o.optJSONObject("gallery")),
+                // Before the split, "gallery" was the grid views' place and the galleries' files.
+                grid = placeOf(o.optJSONObject("grid") ?: o.optJSONObject("gallery")),
+                gallery = o.optJSONObject("gallery")?.let { styleOf(it.optString("files")) }
+                    ?: styleOf(o.optString("gallery")),
                 shortcuts = styleOf(o.optString("shortcuts")),
             )
         }
