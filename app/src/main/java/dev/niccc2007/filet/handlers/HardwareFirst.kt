@@ -131,8 +131,8 @@ internal object HardwareFirst {
 
         /**
          * Every start written down with the setup it was given: the half of a refusal the
-         * platform's message leaves out. A decoder the test start found to start only with no rate
-         * declared is set up that way here - see [HardwareProbe.Start.UNDECLARED].
+         * platform's message leaves out. A decoder the test start found to start only a later way
+         * is set up that way here - see [HardwareProbe.Start].
          */
         override fun getMediaCodecConfiguration(
             codecInfo: MediaCodecInfo,
@@ -141,10 +141,11 @@ internal object HardwareFirst {
             codecOperatingRate: Float,
         ): MediaCodecAdapter.Configuration {
             val config = super.getMediaCodecConfiguration(codecInfo, format, crypto, codecOperatingRate)
-            val undeclared = HardwareProbe.undeclared(codecInfo.name, format)
-            if (undeclared) HardwareProbe.undeclare(config.mediaFormat)
+            val way = HardwareProbe.setup(codecInfo.name, format)
+            if (way != null) HardwareProbe.adjust(config.mediaFormat, way)
             dev.niccc2007.filet.log.FiletLog.i("video") {
-                "starting ${codecInfo.name}" + (if (undeclared) " with no rate declared" else "") + ": ${config.mediaFormat}"
+                "starting ${codecInfo.name}" + (if (way != null && way != HardwareProbe.Start.DECLARED) " ${way.how}" else "") +
+                    ": ${config.mediaFormat}"
             }
             return config
         }

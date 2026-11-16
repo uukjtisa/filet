@@ -83,6 +83,20 @@ class HardwareFirstTest {
         assertEquals("d|null|0x0|0", HardwareProbe.key("d", null, 0, 0, -1f))
     }
 
+    @Test fun `a decoder that refuses is asked three ways, from API 29, and Media3's way below it`() {
+        assertEquals(
+            listOf(HardwareProbe.Start.DECLARED, HardwareProbe.Start.UNDECLARED, HardwareProbe.Start.SIDEWAYS),
+            HardwareProbe.ladder(34),
+        )
+        assertEquals(listOf(HardwareProbe.Start.DECLARED), HardwareProbe.ladder(28))
+    }
+
+    @Test fun `only the sideways way turns the size, and the area stays the same`() {
+        assertEquals(3402 to 2160, HardwareProbe.size(2160, 3402, HardwareProbe.Start.SIDEWAYS))
+        assertEquals(2160 to 3402, HardwareProbe.size(2160, 3402, HardwareProbe.Start.UNDECLARED))
+        assertEquals(2160 to 3402, HardwareProbe.size(2160, 3402, HardwareProbe.Start.DECLARED))
+    }
+
     @Test fun `an answer is kept for the run, a busy one only for the opening that got it`() {
         assertTrue(HardwareProbe.keep(busy = false, ageMs = 0))
         assertTrue(HardwareProbe.keep(busy = false, ageMs = 3L * 24 * 60 * 60 * 1000))

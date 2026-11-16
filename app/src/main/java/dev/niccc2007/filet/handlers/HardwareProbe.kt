@@ -45,6 +45,17 @@ import kotlin.math.roundToInt
  * [HardwareFirst.VideoRenderer]. Declaring the rate is still the first choice, because it tells
  * the chip what clocks to start at instead of leaving it to work that out over the first frames.
  *
+ * ## A third way, for a decoder that refuses both
+ *
+ * Bug identified here: on a second phone both of its hardware decoders refused the same 2160 x
+ * 3402 file both ways, and the picture fell to software at seven frames a second. The test start
+ * carries no size hints and, the second time, no rate, so what was left to refuse was the size
+ * itself: a decoder's largest size is often declared for a landscape picture, and a portrait one
+ * of the same area is refused by its height alone. So the ladder goes on to the size turned
+ * sideways ([Start.SIDEWAYS]), with no rate and without Media3's largest-size hints, which it rounds
+ * up past the file. The decoder reads the true size from the stream itself; the size in the setup
+ * is what it budgets for, which is the same area either way round.
+ *
  * The test start has no surface, so it is a test of the decoder and of its share of the chip, not
  * of the screen. A decoder that starts here and then fails beside a surface is told apart in the
  * log: the test says it started, and the player's own start says it did not.
@@ -52,17 +63,31 @@ import kotlin.math.roundToInt
 @OptIn(UnstableApi::class)
 internal object HardwareProbe {
 
-    /** How a decoder starts on a kind of file, if it does. */
-    enum class Start {
+    /** How a decoder starts on a kind of file, if it does. Each way after the first keeps what the one before it took out. */
+    enum class Start(val how: String) {
         /** With the rate and priority declared, as Media3 sets a decoder up. */
-        DECLARED,
+        DECLARED("as Media3 asks"),
 
         /** Only with neither declared, as VLC sets a decoder up. */
-        UNDECLARED,
+        UNDECLARED("without the rate declared"),
+
+        /** Only with the size turned sideways as well, and no size hints. */
+        SIDEWAYS("with the size turned sideways"),
 
         /** Not at all. */
-        REFUSED,
+        REFUSED("not at all"),
     }
+
+    /**
+     * The ways a decoder is tried, in order. Pure. Every way past the first takes a key out of the
+     * setup, which Android allows from API 29; below it only Media3's own way can be asked.
+     */
+    fun ladder(sdk: Int): List<Start> =
+        if (sdk >= 29) listOf(Start.DECLARED, Start.UNDECLARED, Start.SIDEWAYS) else listOf(Start.DECLARED)
+
+    /** The width and height a setup gives for a [width] x [height] file started [start]. Pure. */
+    fun size(width: Int, height: Int, start: Start): Pair<Int, Int> =
+        if (start == Start.SIDEWAYS) height to width else width to height
 
     private class Answer(val start: Start, val busy: Boolean, val atMs: Long, val words: String)
 
@@ -97,12 +122,17 @@ internal object HardwareProbe {
     fun refused(decoder: String, format: Format): Boolean? = fresh(keyOf(decoder, format))?.let { it.start == Start.REFUSED }
 
     /**
-     * Whether [decoder] was last found to start on files like [format] only with no rate declared.
-     * Read however old the answer is: a decoder set up that way also starts where it would have
-     * started with the rate declared, so an answer gone stale costs a clock hint at worst, while a
-     * stale "declared" sends the player back to the setup that was refused.
+     * The way [decoder] was last found to start on files like [format], or null when it was not
+     * tried or did not start. Read however old the answer is: a decoder set up a later way also
+     * starts where it would have started an earlier one, so an answer gone stale costs a clock
+     * hint at worst, while a stale "declared" sends the player back to the setup that was refused.
      */
-    fun undeclared(decoder: String, format: Format): Boolean = known[keyOf(decoder, format)]?.start == Start.UNDECLARED
+    fun setup(decoder: String, format: Format): Start? =
+        known[keyOf(decoder, format)]?.start?.takeIf { it != Start.REFUSED }
+
+    /** Whether [decoder] starts on files like [format] only with no rate declared, in any of the later ways. */
+    fun undeclared(decoder: String, format: Format): Boolean =
+        setup(decoder, format).let { it != null && it != Start.DECLARED }
 
     /** Whether [decoder] starts on files like [format] one way or the other, trying when not tried lately. */
     fun starts(decoder: String, format: Format): Boolean = answer(decoder, format) != Start.REFUSED
@@ -112,20 +142,23 @@ internal object HardwareProbe {
         val key = keyOf(decoder, format)
         fresh(key)?.let { return it.start }
         val began = now()
-        val declared = tryStart(decoder, declaredFormat(format))
-        val undeclared = if (declared != null && Build.VERSION.SDK_INT >= 29) tryStart(decoder, undeclaredFormat(format)) else null
-        val start = when {
-            declared == null -> Start.DECLARED
-            Build.VERSION.SDK_INT >= 29 && undeclared == null -> Start.UNDECLARED
-            else -> Start.REFUSED
+        var start = Start.REFUSED
+        val failed = ArrayList<Pair<Start, Failure>>()
+        for (way in ladder(Build.VERSION.SDK_INT)) {
+            val failure = tryStart(decoder, formatFor(format, way))
+            if (failure == null) {
+                start = way
+                break
+            }
+            failed += way to failure
         }
-        val busy = listOfNotNull(declared, undeclared).any { it.busy }
+        val busy = failed.any { it.second.busy }
         val ms = now() - began
+        val why = failed.joinToString("; ") { (way, f) -> "${way.how}: ${f.words}" }
         val words = when (start) {
             Start.DECLARED -> "started, $ms ms"
-            Start.UNDECLARED -> "refused with the rate declared (${declared?.words}), started without it, $ms ms"
-            Start.REFUSED -> "refused (${declared?.words})" +
-                (undeclared?.let { "; without the rate declared too (${it.words})" } ?: "") + ", $ms ms"
+            Start.REFUSED -> "refused ($why), $ms ms"
+            else -> "refused ($why), started ${start.how}, $ms ms"
         }
         known[key] = Answer(start, busy, now(), words)
         dev.niccc2007.filet.log.FiletLog.i("video") {
@@ -164,16 +197,35 @@ internal object HardwareProbe {
             tried.joinToString("; ") { (name, words) -> name + ": " + (words ?: "not tried") }
         }
 
-    /** [format] as Media3 hands it to the decoder: the frame rate, an operating rate equal to it, realtime priority. */
-    private fun declaredFormat(format: Format): MediaFormat =
+    /**
+     * [format] as the test start hands it to the decoder [way]: as Media3 declares it - the frame
+     * rate, an operating rate equal to it, realtime priority - less what [adjust] takes out of the
+     * player's own setup for that way.
+     */
+    private fun formatFor(format: Format, way: Start): MediaFormat =
         MediaFormatUtil.createMediaFormatFromFormat(format).apply {
             setInteger(MediaFormat.KEY_PRIORITY, 0)
             if (format.frameRate > 0f) setFloat(MediaFormat.KEY_OPERATING_RATE, format.frameRate)
+            adjust(this, way)
         }
 
-    /** [format] as VLC hands it to the decoder: none of the three. API 29 and up, where a key can be taken out. */
-    private fun undeclaredFormat(format: Format): MediaFormat =
-        MediaFormatUtil.createMediaFormatFromFormat(format).apply { undeclare(this) }
+    /**
+     * [format], a decoder setup, changed to start [way]. API 29 and up, where a key can be taken
+     * out; below it every way is Media3's own. The player's renderer calls this on its real setup,
+     * so the player asks exactly what the test start found to work.
+     */
+    fun adjust(format: MediaFormat, way: Start) {
+        if (Build.VERSION.SDK_INT < 29 || way == Start.DECLARED || way == Start.REFUSED) return
+        undeclare(format)
+        if (way != Start.SIDEWAYS) return
+        format.removeKey(MediaFormat.KEY_MAX_WIDTH)
+        format.removeKey(MediaFormat.KEY_MAX_HEIGHT)
+        if (format.containsKey(MediaFormat.KEY_WIDTH) && format.containsKey(MediaFormat.KEY_HEIGHT)) {
+            val (w, h) = size(format.getInteger(MediaFormat.KEY_WIDTH), format.getInteger(MediaFormat.KEY_HEIGHT), way)
+            format.setInteger(MediaFormat.KEY_WIDTH, w)
+            format.setInteger(MediaFormat.KEY_HEIGHT, h)
+        }
+    }
 
     /** Takes out of [format] everything that declares a rate or a priority. API 29 and up. */
     fun undeclare(format: MediaFormat) {
