@@ -59,7 +59,6 @@ internal fun selectionIcon(id: String): ImageVector = when (id) {
     "move" -> FiletIcons.Cut
     "rename" -> FiletIcons.Rename
     "delete" -> FiletIcons.Delete
-    "send" -> FiletIcons.Share
     "compress" -> FiletIcons.Zip
     "openwith" -> FiletIcons.Open
     "foldericon" -> FiletIcons.FolderOpen
@@ -176,11 +175,9 @@ private fun InMore(bar: List<String>, onAdd: (String) -> Unit) {
     val colors = Filet.colors
     val off = SelectionBarConfig.CHOOSABLE.filterNot { it.first in bar }
     if (off.isEmpty()) return
-    // Full means no add at all, and the heading says why: an add that silently pushed the first
-    // one off would be a switch that turns another one off.
-    val full = SelectionBarConfig.full(bar)
+    // No limit to say no with: the bar slides, so anything can go on it.
     Text(
-        if (full) "IN MORE · THE BAR IS FULL, TAKE ONE OFF TO ADD" else "IN MORE · TAP TO ADD AT THE END",
+        "IN MORE · TAP TO ADD AT THE END",
         fontSize = 9.sp,
         letterSpacing = 1.3.sp,
         color = colors.fg3,
@@ -195,7 +192,7 @@ private fun InMore(bar: List<String>, onAdd: (String) -> Unit) {
                 Modifier
                     .fillMaxWidth()
                     .height(46.dp)
-                    .clickable(enabled = !full, onClickLabel = "Add to the bar") { onAdd(id) }
+                    .clickable(onClickLabel = "Add to the bar") { onAdd(id) }
                     .padding(start = 36.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -204,11 +201,11 @@ private fun InMore(bar: List<String>, onAdd: (String) -> Unit) {
                 Text(
                     label,
                     fontSize = 13.sp,
-                    color = if (full) colors.fg3 else MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                 )
-                if (!full) Text("Add", fontSize = 11.sp, color = colors.accent, modifier = Modifier.padding(end = 8.dp))
+                Text("Add", fontSize = 11.sp, color = colors.accent, modifier = Modifier.padding(end = 8.dp))
             }
         }
     }

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.DecayAnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -22,14 +24,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import dev.niccc2007.filet.ui.ScrollEdgeCue
+import dev.niccc2007.filet.ui.CAP_GUTTER
+import dev.niccc2007.filet.ui.ScrollCap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -54,6 +60,16 @@ class TreeSlide {
     /** How far it may go, from the deepest row on screen. See [TreeScale.maxSlideDp]. */
     var maxPx by mutableFloatStateOf(0f)
         private set
+
+    /**
+     * How much of each row's sliding part is cut off at its start and its end, in pixels, so a
+     * cap standing in that gutter has nothing under it. Set by [TreeSlideCues] as its caps fade,
+     * read by [treeCut] at draw time.
+     */
+    var startCutPx by mutableFloatStateOf(0f)
+        internal set
+    var endCutPx by mutableFloatStateOf(0f)
+        internal set
 
     private var settling: Job? = null
 
@@ -91,6 +107,17 @@ class TreeSlide {
         }
     }
 
+    /** Eases to [target], inside the limits: a tap on a cap, to the end it points at. */
+    fun slideTo(target: Float, scope: CoroutineScope) {
+        stop()
+        val from = offsetPx
+        val to = target.coerceIn(0f, maxPx)
+        if (from == to) return
+        settling = scope.launch {
+            animate(from, to, animationSpec = tween(SETTLE_MS, easing = FastOutSlowInEasing)) { v, _ -> offsetPx = v }
+        }
+    }
+
     /** Carries on after the finger lifts, and stops at either end. */
     fun fling(velocity: Float, decay: DecayAnimationSpec<Float>, scope: CoroutineScope) {
         stop()
@@ -125,6 +152,14 @@ fun Modifier.treeSlid(slide: TreeSlide, needDp: Float): Modifier = layout { meas
         // Read here, in placement, so a drag re-places the row and recomposes nothing.
         placeable.placeRelative(-slide.offsetPx.roundToInt(), 0)
     }
+}
+
+/**
+ * Draws a row's sliding part short of the gutters the caps stand in. See [TreeSlide.startCutPx].
+ * Read at draw time, so the gutter growing as a cap fades in redraws rows and recomposes none.
+ */
+fun Modifier.treeCut(slide: TreeSlide): Modifier = drawWithContent {
+    clipRect(left = slide.startCutPx, right = size.width - slide.endCutPx) { this@drawWithContent.drawContent() }
 }
 
 /**
@@ -180,19 +215,33 @@ fun Modifier.treeDrag(slide: TreeSlide): Modifier = composed {
 }
 
 /**
- * The cues for a tree that has more to one side: a dissolve and a chevron at the left edge once
- * it has slid, and at the right edge of the sliding part while more is hidden there. The right
- * one stops short of the column pinned at each row's end, so it never fades a size or a date.
+ * The caps for a tree that has more to one side: at the left edge once it has slid, and at the
+ * right edge of the sliding part while more is hidden there, as `HScroll` draws them. Every row
+ * stops its sliding part a gutter short of a cap that is showing (see [treeCut]), so a cap stands
+ * on the rows' own fill, a highlighted row's included, and never on a name. The right one stands
+ * clear of the column pinned at each row's end, so it never covers a size or a date.
  *
- * @param endDp the width pinned at the end of a row. See `treeTrailingDp`.
+ * A tap on a cap slides the tree to the end it points at: the deepest names, or back to the left
+ * edge.
+ *
+ * @param endDp the width pinned at the end of a row, with the list's own end inset. See
+ *   `treeTrailingDp`.
  */
 @Composable
 fun BoxScope.TreeSlideCues(slide: TreeSlide, ground: Color, endDp: Float) {
     val left by remember(slide) { derivedStateOf { slide.offsetPx > CUE_EDGE_PX } }
     val right by remember(slide) { derivedStateOf { slide.maxPx - slide.offsetPx > CUE_EDGE_PX } }
-    ScrollEdgeCue(visible = left, ground = ground, atStart = true)
+    val before by animateFloatAsState(if (left) 1f else 0f, label = "tree cap before")
+    val after by animateFloatAsState(if (right) 1f else 0f, label = "tree cap after")
+    val gutter = with(LocalDensity.current) { CAP_GUTTER.toPx() }
+    SideEffect {
+        slide.startCutPx = gutter * before
+        slide.endCutPx = gutter * after
+    }
+    val scope = rememberCoroutineScope()
+    ScrollCap(before, ground, atStart = true, pillOnly = true) { slide.slideTo(0f, scope) }
     Box(Modifier.matchParentSize().padding(end = endDp.dp)) {
-        ScrollEdgeCue(visible = right, ground = ground, atStart = false)
+        ScrollCap(after, ground, atStart = false, pillOnly = true) { slide.slideTo(slide.maxPx, scope) }
     }
 }
 

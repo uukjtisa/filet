@@ -834,7 +834,7 @@ fun SettingsPage(vm: BrowserViewModel) {
             val bar = dev.niccc2007.filet.browser.SelectionBarConfig.normalise(selectionBar)
             SettingsSection(
                 "Selection bar",
-                "${bar.size} of ${dev.niccc2007.filet.browser.SelectionBarConfig.MAX_ON_BAR} on the bar",
+                if (bar.size == 1) "1 on the bar" else "${bar.size} on the bar",
             )
         }
         // The bottom bar's editor, not a second kind: the pill as it will look, the buttons on it

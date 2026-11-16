@@ -41,7 +41,7 @@ class ContextMenuTest {
 
     @Test fun the_icon_row_is_the_five_verbs_in_windows_order() {
         val (quick, _) = splitForContextMenu(actions())
-        assertEquals(listOf("copy", "move", "rename", "send", "delete"), quick.map { it.id })
+        assertEquals(listOf("copy", "move", "rename", "share", "delete"), quick.map { it.id })
     }
 
     @Test fun nothing_appears_in_both_halves() {

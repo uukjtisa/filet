@@ -1672,7 +1672,8 @@ private fun FolderBody(
                 }
             }
         }
-        if (tree) TreeSlideCues(slide, ground = MaterialTheme.colorScheme.background, endDp = slideEnd)
+        // The list is inset at its end (padEnd), and the rows' pinned column sits inside that.
+        if (tree) TreeSlideCues(slide, ground = MaterialTheme.colorScheme.background, endDp = slideEnd + padEnd.value)
         }
     }
 
@@ -2141,6 +2142,7 @@ private fun PaneContextMenu(
         shape = SelectionShape.of(pane.selectedNodes()),
         elsewhere = vm.selectionIsElsewhere(),
         locker = vm.selectionInLocker(),
+        local = vm.selectionIsLocal(),
     )
 
     // "Select" is gone, and it had to go for two reasons rather than one. It was asked to be

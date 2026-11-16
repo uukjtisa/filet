@@ -49,10 +49,6 @@ import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.humanSize
-import dev.niccc2007.filet.ui.dialogs.Dlg
-import dev.niccc2007.filet.ui.dialogs.DlgBody
-import dev.niccc2007.filet.ui.dialogs.DlgHeader
-import dev.niccc2007.filet.ui.dialogs.DlgPick
 import dev.niccc2007.filet.ui.theme.Filet
 
 /**
@@ -162,16 +158,16 @@ fun HandlerHost(vm: BrowserViewModel, content: @Composable () -> Unit) {
             }
         }
 
-        // Where a viewer's Share goes. Bug identified: it handed straight to Android's share
-        // sheet, so Filet's own network share was the one destination its own button could
-        // not reach. Only shown when there is a real choice - see shareTargets.
+        // The one share dialogue, for every Share with no submenu beside it: the viewers, the
+        // categories, New files and the selection bar. Only shown when there is a real choice -
+        // see shareTargets and BrowserViewModel.share.
         val shareFor by vm.shareChoice.collectAsState()
         AnimatedVisibility(
             visible = shareFor != null,
             enter = fadeIn() + slideInVertically { it / 3 },
             exit = fadeOut() + slideOutVertically { it / 3 },
         ) {
-            shareFor?.let { ask -> ShareChoiceSheet(vm, ask) }
+            shareFor?.let { ask -> dev.niccc2007.filet.browser.ShareSheet(ask, vm::shareVia, vm::dismissShareChoice) }
         }
 
         // The second dialogue: not "what can Filet do with this" but "which installed app".
@@ -198,44 +194,6 @@ fun HandlerHost(vm: BrowserViewModel, content: @Composable () -> Unit) {
             update?.let { u ->
                 BackHandler(enabled = true) { vm.dismissUpdate() }
                 dev.niccc2007.filet.update.UpdateSheet(vm, u)
-            }
-        }
-    }
-}
-
-/**
- * Where to send a file.
- *
- * Two destinations, and the network one is Filet's own: a link any browser on this network can
- * open, with nothing installed at the other end. Handing the file to another app stays first
- * because it is still right most of the time.
- *
- * Was a hand-rolled scrim and sheet with its own paddings; now on the shared kit, so it agrees
- * with every other dialogue about what a row and a header are.
- */
-@Composable
-private fun ShareChoiceSheet(vm: BrowserViewModel, ask: BrowserViewModel.ShareAsk) {
-    Dlg(onDismiss = vm::dismissShareChoice) {
-        DlgHeader(
-            icon = FiletIcons.Share,
-            title = "Share ${ask.title}",
-            sub = if (ask.items.size > 1) "${ask.items.size} files" else null,
-            onClose = vm::dismissShareChoice,
-        )
-        DlgBody {
-            for (target in ask.targets) {
-                DlgPick(
-                    icon = when (target) {
-                        ShareTarget.NETWORK -> FiletIcons.Wifi
-                        ShareTarget.FAST -> FiletIcons.Scan
-                        ShareTarget.PORTAL -> FiletIcons.Link
-                        ShareTarget.APPS -> FiletIcons.Share
-                    },
-                    label = target.label,
-                    detail = target.detail,
-                    ours = target != ShareTarget.APPS,
-                    tag = if (target != ShareTarget.APPS) "Filet" else null,
-                ) { vm.shareVia(target) }
             }
         }
     }

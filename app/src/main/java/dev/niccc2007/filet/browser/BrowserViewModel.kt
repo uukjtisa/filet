@@ -4013,33 +4013,48 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     data class ShareAsk(
         val items: List<VNode>,
         val targets: List<dev.niccc2007.filet.handlers.ShareTarget>,
+        /** Asked from the selection bar, so a way that sends the selection off also ends it. */
+        val fromSelection: Boolean = false,
     ) {
+        /** How many of [items] are files: what Send to can hand over. */
+        val files: Int get() = items.count { !it.isDir }
+
         /** What to call this on the sheet: the file, or how many of them. */
-        val title: String get() =
-            if (items.size == 1) items.first().name else "${items.size} files"
+        val title: String get() = when {
+            items.size == 1 -> items.first().name
+            files == items.size -> "${items.size} files"
+            files == 0 -> "${items.size} folders"
+            else -> "${items.size} items"
+        }
     }
 
     private val _shareChoice = MutableStateFlow<ShareAsk?>(null)
     val shareChoice: StateFlow<ShareAsk?> = _shareChoice.asStateFlow()
 
     /**
-     * Share these files, asking where only when there is a real choice.
+     * Share these, asking how only when there is a real choice.
      *
-     * The single entry point for every Share press in the app that offers one destination
-     * button. Folders are dropped rather than refused: selecting a folder alongside files and
-     * pressing Share should send the files, not stop and explain itself.
+     * The single entry point for every Share press in the app that has no submenu beside it,
+     * the selection bar's among them: they all open the one share dialogue, `ShareSheet`, with
+     * the ways `shareTargets` gives, which are the ways the Share submenu gives.
      *
-     * **Every file has to be local for the network option to appear, not merely one of them.**
-     * A mixed selection would serve some and silently drop the rest, and a share that quietly
-     * sends four of six files is worse than one that only offers the sheet.
+     * Folders are kept. Portal, Fast share and the Share page all take a folder; only Send to
+     * cannot, and it says how many files it will hand over. Folders used to be dropped before
+     * the ways were chosen, so a folder on its own answered "Select a file to share" while the
+     * menu beside it offered three ways to share that folder.
+     *
+     * **Every item has to be local for the ways that serve from this phone, not merely one of
+     * them.** See [dev.niccc2007.filet.handlers.shareTargets].
      */
-    fun share(items: List<VNode>) {
-        val files = items.filterNot { it.isDir }
-        if (files.isEmpty()) { toast("Select a file to share."); return }
-        val local = files.all { graph.vfs.osPath(it.path) != null }
-        val targets = dev.niccc2007.filet.handlers.shareTargets(local)
-        if (targets.size == 1) { shareToApps(files); return }
-        _shareChoice.value = ShareAsk(files, targets)
+    fun share(items: List<VNode>, fromSelection: Boolean = false) {
+        if (items.isEmpty()) { toast("Select something to share."); return }
+        val files = items.count { !it.isDir }
+        val local = items.all { graph.vfs.osPath(it.path) != null }
+        val targets = dev.niccc2007.filet.handlers.shareTargets(files, items.size - files, local)
+        val ask = ShareAsk(items, targets, fromSelection)
+        _shareChoice.value = ask
+        // A menu over one way is a tap nobody asked for.
+        targets.singleOrNull()?.let { shareVia(it) }
     }
 
     /** One file. */
@@ -4050,9 +4065,15 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun shareVia(target: dev.niccc2007.filet.handlers.ShareTarget) {
         val ask = _shareChoice.value ?: return
         _shareChoice.value = null
+        // The way the same rows end a selection when they run from the Share submenu: Filet's
+        // own ways send it off and close it, Send to leaves it, as Send always did.
+        if (ask.fromSelection && target != dev.niccc2007.filet.handlers.ShareTarget.APPS) {
+            focusedPane()?.clearSelection()
+        }
         when (target) {
-            dev.niccc2007.filet.handlers.ShareTarget.APPS -> shareToApps(ask.items)
-            dev.niccc2007.filet.handlers.ShareTarget.NETWORK -> ask.items.forEach { shareOneNearby(it) }
+            dev.niccc2007.filet.handlers.ShareTarget.APPS -> shareToApps(ask.items.filterNot { it.isDir })
+            // All at once, with one toast. It was one toast per file.
+            dev.niccc2007.filet.handlers.ShareTarget.NETWORK -> shareNearby(ask.items)
             dev.niccc2007.filet.handlers.ShareTarget.FAST -> openFastShare(ask.items)
             dev.niccc2007.filet.handlers.ShareTarget.PORTAL -> portalSend(ask.items)
         }
@@ -4061,13 +4082,6 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** Straight to Android's sheet, no question asked. For buttons that say that is what they do. */
     fun shareToApps(items: List<VNode>) {
         onShare?.invoke(items) ?: toast("Sharing is unavailable right now.")
-    }
-
-    /** One file into the shared set, starting the server if it is not already up. */
-    fun shareOneNearby(node: VNode) {
-        graph.nearby.shared.share(node)
-        if (!graph.nearby.isRunning()) graph.nearby.start()
-        toast("Shared — open Nearby for the link")
     }
 
     // ── file content, for the viewers ──
@@ -5178,20 +5192,20 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
+    /** Share the selection, asking how: the selection bar's Share, which has no room for a submenu. */
+    fun shareSelection() = share(focusedPane()?.selectedNodes().orEmpty(), fromSelection = true)
+
     /**
-     * Share the selection, asking where.
-     *
-     * For the context menu, which offers a single "Share" and nothing beside it - so if this
-     * did not ask, network sharing would be unreachable from there entirely.
+     * True when every selected item has a real path on this device, which decides whether the
+     * ways that serve from this phone are offered. See [dev.niccc2007.filet.handlers.shareTargets].
      */
-    fun shareSelection() = share(focusedPane()?.selectedNodes().orEmpty())
+    fun selectionIsLocal(): Boolean =
+        focusedPane()?.selectedNodes().orEmpty().all { graph.vfs.osPath(it.path) != null }
 
     /**
      * Share the selection to another app, without asking.
      *
-     * For the selection bar's **Send**, which sits next to its own **Nearby** button. Both
-     * destinations are already one press away there, so a chooser would put the sheet two
-     * presses behind a menu whose first entry is what the button already said it does.
+     * For Send to under Share, which has already said where it goes.
      */
     fun shareSelectionToApps() {
         val items = focusedPane()?.selectedNodes().orEmpty().filterNot { it.isDir }

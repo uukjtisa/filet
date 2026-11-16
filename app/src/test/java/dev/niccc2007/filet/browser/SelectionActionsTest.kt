@@ -2,6 +2,9 @@ package dev.niccc2007.filet.browser
 
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import dev.niccc2007.filet.handlers.SHARE_INTERNET
+import dev.niccc2007.filet.handlers.SHARE_NEARBY
+import dev.niccc2007.filet.handlers.SHARE_OTHER
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -127,26 +130,30 @@ class SelectionActionsTest {
         assertEquals("Add to gallery · 1 of 3", some.getValue("gallery").label)
     }
 
-    @Test fun send_and_open_with_are_for_files_not_folders() {
-        val folder = actions(1, shape = SelectionShape(1, folders = 1)).map { it.id }
-        assertTrue("send" !in folder)
-        assertTrue("openwith" !in folder)
-        // But a folder can still be renamed, described, shortcut and bookmarked.
-        for (id in listOf("rename", "details", "shortcut", "bookmark", "copy", "move", "compress")) {
-            assertTrue("$id applies to a folder", id in folder)
+    @Test fun send_to_and_open_with_are_for_files_not_folders() {
+        val folder = actions(1, shape = SelectionShape(1, folders = 1))
+        assertTrue("send" !in ways(folder).map { it.id })
+        assertTrue("openwith" !in folder.map { it.id })
+        // But a folder can still be renamed, described, shortcut, bookmarked and shared.
+        for (id in listOf("rename", "details", "shortcut", "bookmark", "copy", "move", "compress", "share")) {
+            assertTrue("$id applies to a folder", id in folder.map { it.id })
         }
-        val mixed = actions(3, shape = SelectionShape(3, folders = 1)).associateBy { it.id }
-        assertEquals("Send · 2 of 3", mixed.getValue("send").label)
+        val mixed = ways(actions(3, shape = SelectionShape(3, folders = 1))).associateBy { it.id }
+        assertEquals("Send to\u2026 · 2 of 3", mixed.getValue("send").label)
     }
+
+    /** The rows under Share. */
+    private fun ways(all: List<SelectionAction>) = all.single { it.id == "share" }.children
 
     @Test fun a_read_only_volume_blocks_everything_that_writes_and_nothing_that_does_not() {
         val ro = actions(1, readOnly = "This volume is read-only").associateBy { it.id }
         for (id in listOf("move", "delete", "compress", "rename")) {
             assertNotNull("$id writes and must be blocked", ro.getValue(id).blocked)
         }
-        for (id in listOf("copy", "send", "details", "bookmark", "shortcut")) {
+        for (id in listOf("copy", "share", "details", "bookmark", "shortcut")) {
             assertNull("$id only reads and must stay available", ro.getValue(id).blocked)
         }
+        for (way in ro.getValue("share").children) assertNull("${way.id} only reads", way.blocked)
     }
 
     @Test fun read_only_blocks_rename_for_one_file_and_the_multi_rule_still_removes_it() {
@@ -182,14 +189,45 @@ class SelectionActionsTest {
     /** The rows that run: a row with a submenu runs nothing itself, its rows do. */
     private fun leaves(all: List<SelectionAction>) = all.flatMap { if (it.children.isEmpty()) listOf(it) else it.children }
 
-    @Test fun share_holds_filets_own_ways_under_two_headings() {
+    @Test fun share_holds_every_way_under_three_headings_with_send_to_last() {
         val wired = callbacks.copy(portal = { ran = "portal" }, fastShare = { ran = "fastShare" })
         val share = selectionActions(count = 1, readOnly = null, icons = icons, on = wired).single { it.id == "share" }
-        assertEquals(listOf("portal", "fastshare", "nearby"), share.children.map { it.id })
-        assertEquals(listOf(SHARE_INTERNET, SHARE_NEARBY, SHARE_NEARBY), share.children.map { it.section })
-        // One entry, not three scattered: none of its rows is also a row of the menu.
+        assertEquals(listOf("portal", "fastshare", "nearby", "send"), share.children.map { it.id })
+        assertEquals(listOf(SHARE_INTERNET, SHARE_NEARBY, SHARE_NEARBY, SHARE_OTHER), share.children.map { it.section })
+        // One entry, not four scattered: none of its rows is also a row of the menu. Send was.
         val top = selectionActions(count = 1, readOnly = null, icons = icons, on = wired).map { it.id }
         for (child in share.children) assertTrue(child.id !in top)
+    }
+
+    @Test fun share_rows_are_the_dialogue_rows() {
+        // The submenu and the share dialogue are both built from ShareTarget, so the same
+        // selection gets the same ways under the same names in the same order in both.
+        val wired = callbacks.copy(portal = {}, fastShare = {})
+        for (shape in listOf(SelectionShape(1), SelectionShape(2, folders = 2), SelectionShape(3, folders = 1))) {
+            for (local in listOf(true, false)) {
+                val rows = selectionActions(shape.count, null, icons, wired, shape = shape, local = local)
+                    .single { it.id == "share" }.children
+                val dialogue = dev.niccc2007.filet.handlers.shareTargets(shape.files, shape.folders, local)
+                assertEquals("$shape local=$local", dialogue.map { it.id }, rows.map { it.id })
+                assertEquals(dialogue.map { it.section }, rows.map { it.section })
+            }
+        }
+    }
+
+    @Test fun away_from_this_phone_the_ways_that_serve_from_it_are_absent() {
+        val wired = callbacks.copy(portal = {}, fastShare = {})
+        val ids = selectionActions(1, null, icons, wired, local = false).single { it.id == "share" }.children.map { it.id }
+        assertEquals(listOf("portal", "send"), ids)
+    }
+
+    @Test fun the_bar_opens_the_dialogue_where_one_is_wired() {
+        var opened = false
+        val share = selectionActions(1, null, icons, callbacks.copy(share = { opened = true }))
+            .single { it.id == "share" }
+        share.opens!!.invoke()
+        assertTrue(opened)
+        // The menus pass no dialogue, and open the submenu.
+        assertNull(actions(1).single { it.id == "share" }.opens)
     }
 
     @Test fun no_two_actions_share_a_callback() {
@@ -283,7 +321,7 @@ class SelectionActionsTest {
         // screen: a picker you cannot search, copy a path from or look at properties in is a
         // worse file manager than the one it was called to replace.
         val ids = actions(1, picking = true).map { it.id }
-        for (id in listOf("copy", "send", "openwith", "details", "bookmark", "shortcut")) {
+        for (id in listOf("copy", "share", "openwith", "details", "bookmark", "shortcut")) {
             assertTrue("$id should survive a pick", id in ids)
         }
     }

@@ -145,8 +145,11 @@ fun ContextMenu(
     }
 }
 
-/** The five verbs that go across the top, in Windows' order. */
-val QUICK_IDS = listOf("copy", "move", "rename", "send", "delete")
+/**
+ * The five that go across the top, in Windows' order. Share where Send was: Send went under it
+ * as Send to, and a Share pressed here opens its submenu beside the menu as any row with one does.
+ */
+val QUICK_IDS = listOf("copy", "move", "rename", "share", "delete")
 
 /**
  * Split one action list into the icon row and the rest, preserving order.

@@ -28,6 +28,8 @@ import { join } from "node:path";
 const MOCK = process.env.FILET_MOCK || join(import.meta.dirname, "..", "docs", "design", "mockups", "old", "filet-redesign-mock.html");
 const ACTIONS = "app/src/main/java/dev/niccc2007/filet/browser/SelectionActions.kt";
 const CTX = "app/src/main/java/dev/niccc2007/filet/browser/ContextMenu.kt";
+/** The ways under Share, which SelectionActions builds from this list rather than spelling out. */
+const SHARE = "app/src/main/java/dev/niccc2007/filet/handlers/ShareTarget.kt";
 
 /**
  * Labels the redesign deliberately does not carry, each with the reason.
@@ -60,15 +62,31 @@ const SINCE_THE_MOCK = {
   "Filet Portal": "Portal came after the mock; drawn in the submenus mock, under Share",
   "Add to nearby share": "Nearby renamed when it went under Share; drawn in the submenus mock",
   "PDF password": "came after the mock; the file list's way to the PDF reader's own Lock, Change and Remove rows",
+  "Send to…": "Send, moved under Share as its last way, under Other, so Share is every way to share; drawn in the menus survey mock",
+};
+
+/**
+ * Icon-row places that changed hands after the mock, each with the reason. The row is QUICK_IDS
+ * and the mock's row is the record of one round, so a new verb in a place is a decision to write
+ * down, as a drop is.
+ */
+const QUICK_SINCE_THE_MOCK = {
+  share: "took Send's place when Send went under Share as Send to; a Share pressed in the row opens its submenu beside the menu",
 };
 
 /** Things the redesign adds that the app has no action for yet. Not failures; new work. */
 const ADDED = ["Copy path", "Edit metadata"];
 
-/** Pull every `SelectionAction("id", "Label"` out of the Kotlin. */
-export function appLabels(actionsSrc) {
+/**
+ * Pull every `SelectionAction("id", "Label"` out of the Kotlin, and every way under Share out
+ * of ShareTarget's entries, `NAME("id", "Label"`, which are rows of the same menus.
+ */
+export function appLabels(actionsSrc, shareSrc = "") {
   const out = [];
   for (const m of actionsSrc.matchAll(/SelectionAction\(\s*"([a-z_]+)"\s*,\s*"([^"]+)"/g)) {
+    out.push({ id: m[1], label: m[2].replace(/\\u2026/g, "…") });
+  }
+  for (const m of shareSrc.matchAll(/^\s*[A-Z]+\(\s*"([a-z_]+)"\s*,\s*"([^"]+)"/gm)) {
     out.push({ id: m[1], label: m[2].replace(/\\u2026/g, "…") });
   }
   return out;
@@ -90,9 +108,9 @@ export function mockText(html) {
     .replace(/&amp;/g, "&");
 }
 
-export function problems({ actionsSrc, ctxSrc, html }) {
+export function problems({ actionsSrc, ctxSrc, html, shareSrc = "" }) {
   const found = [];
-  const labels = appLabels(actionsSrc);
+  const labels = appLabels(actionsSrc, shareSrc);
   if (labels.length < 10) {
     found.push(`only ${labels.length} actions read out of ${ACTIONS}; the parser has gone stale`);
     return found;
@@ -117,6 +135,7 @@ export function problems({ actionsSrc, ctxSrc, html }) {
   const bar = /function ctxbarHTML[\s\S]{0,900}?\n}/.exec(html)?.[0] ?? "";
   const quickBlock = /const QUICK = \[[\s\S]*?\];/.exec(html)?.[0] ?? "";
   for (const id of quick) {
+    if (QUICK_SINCE_THE_MOCK[id]) continue;
     if (!quickBlock.includes(`"${id}"`)) {
       found.push(`the icon row is missing ${id}, which QUICK_IDS says belongs in it`);
     }
@@ -185,9 +204,33 @@ if (process.argv.includes("--selftest")) {
       bad++;
     }
   }
+  // The ways under Share are read from ShareTarget, so one added there is held to the same rule.
+  const SHARE_CASES = [
+    ["a way recorded since the mock", '    APPS("send", "Send to\\u2026", "x", SHARE_OTHER),', false],
+    ["an unknown way the mock never shows", '    BEAM("beam", "Beam it", "x", SHARE_OTHER),', true],
+  ];
+  for (const [name, shareSrc, expect] of SHARE_CASES) {
+    const got = problems({ actionsSrc, ctxSrc, html: good, shareSrc }).length > 0;
+    if (got !== expect) {
+      console.error(`SELFTEST FAILED: ${name} - expected ${expect ? "caught" : "clean"}`);
+      bad++;
+    }
+  }
+  // Share in Send's place in the row is on the record; an unrecorded newcomer is not.
+  for (const [name, row, expect] of [
+    ["share in the row, recorded", '"copy", "move", "rename", "share", "delete"', false],
+    ["an unrecorded verb in the row", '"copy", "move", "rename", "bookmark", "delete"', true],
+  ]) {
+    const got = problems({ actionsSrc, ctxSrc: `val QUICK_IDS = listOf(${row})`, html: good }).length > 0;
+    if (got !== expect) {
+      console.error(`SELFTEST FAILED: ${name} - expected ${expect ? "caught" : "clean"}`);
+      bad++;
+    }
+  }
   if (bad) process.exit(1);
-  const neg = CASES.filter((c) => c[2]).length;
-  console.log(`DIALOGUES SELFTEST OK  (${neg} negative controls, ${CASES.length - neg} positive)`);
+  const neg = CASES.filter((c) => c[2]).length + 2;
+  const total = CASES.length + SHARE_CASES.length + 2;
+  console.log(`DIALOGUES SELFTEST OK  (${neg} negative controls, ${total - neg} positive)`);
   process.exit(0);
 }
 
@@ -195,7 +238,7 @@ if (!existsSync(MOCK)) {
   console.log(`SKIP: the working mock is not on this machine (${MOCK}). Set FILET_MOCK to point at it.`);
   process.exit(2);
 }
-for (const f of [ACTIONS, CTX]) {
+for (const f of [ACTIONS, CTX, SHARE]) {
   if (!existsSync(f)) {
     console.error(`${f} is missing; this checker reads the app's own action list`);
     process.exit(1);
@@ -203,9 +246,10 @@ for (const f of [ACTIONS, CTX]) {
 }
 const actionsSrc = readFileSync(ACTIONS, "utf8");
 const ctxSrc = readFileSync(CTX, "utf8");
+const shareSrc = readFileSync(SHARE, "utf8");
 const html = readFileSync(MOCK, "utf8");
 
-const found = problems({ actionsSrc, ctxSrc, html });
+const found = problems({ actionsSrc, ctxSrc, html, shareSrc });
 if (found.length) {
   console.error("The redesign drops something the app offers:\n");
   for (const p of found) console.error("  " + p);
@@ -215,7 +259,7 @@ if (found.length) {
   );
   process.exit(1);
 }
-const n = appLabels(actionsSrc).length;
+const n = appLabels(actionsSrc, shareSrc).length;
 console.log(
   `DIALOGUES OK  (${n} actions in the app, every one shown or listed as dropped; ` +
     `${ADDED.length} added by the redesign, ` +

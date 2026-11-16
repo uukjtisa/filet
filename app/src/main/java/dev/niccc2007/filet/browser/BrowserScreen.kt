@@ -1594,6 +1594,8 @@ private fun SelectionBar(
                     vm.portalSend(items)
                 }
             },
+            // No room for a submenu here: Share opens the one share dialogue.
+            share = { vm.shareSelection() },
             toLocker = { vm.moveToLockerSelection() },
             release = { vm.releaseSelection() },
             shortcut = { vm.shortcutSelection() },
@@ -1630,6 +1632,7 @@ private fun SelectionBar(
         announceable = vm.selectionIsOnThisDevice(),
         elsewhere = vm.selectionIsElsewhere(),
         locker = vm.selectionInLocker(),
+        local = vm.selectionIsLocal(),
     )
 
     // A pill as wide as its actions, not a band across the screen: it floats, so it can be.
@@ -1721,7 +1724,10 @@ private fun SelectionBar(
                             if (action.danger) colors.bad else colors.fg2,
                             blocked = action.blocked,
                             onBlocked = vm::toast,
-                            onClick = if (action.children.isEmpty()) action.run else ({ choice = action }),
+                            onClick = when {
+                                action.children.isEmpty() -> action.run
+                                else -> action.opens ?: { choice = action }
+                            },
                         )
                     }
                 }
@@ -1757,7 +1763,7 @@ private fun SelectionBar(
     }
 
     choice?.let { a ->
-        ActionChoiceDialog(a, if (a.id == "share") SHARE_SUB else null, vm::toast) { choice = null }
+        ActionChoiceDialog(a, vm::toast) { choice = null }
     }
 
     if (moreOpen) {

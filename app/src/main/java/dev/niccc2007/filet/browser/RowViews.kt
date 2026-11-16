@@ -3,7 +3,6 @@ package dev.niccc2007.filet.browser
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -266,6 +265,8 @@ private fun FileRowBody(
         label = "rowBackground",
     )
     val step = metrics.step
+    // What a tree row keeps at its end, the same on every row of the tree. See treeTrailingDp.
+    val treeTrailing = if (slide != null) treeTrailingDp(display, metrics) else 0f
     // The outline ARRIVES rather than being there.
     //
     // Drawn at full strength on the frame the branch opens, it reads as a box snapping into
@@ -316,10 +317,17 @@ private fun FileRowBody(
                     // The guides slide with the names they lead to; the fill above and the
                     // outline below stay put. Read here, in draw, so a slide recomposes nothing.
                     val slid = slide?.offsetPx ?: 0f
-                    if (slid == 0f) {
+                    val cutStart = slide?.startCutPx ?: 0f
+                    val cutEnd = slide?.endCutPx ?: 0f
+                    if (slid == 0f && cutStart == 0f && cutEnd == 0f) {
                         treeGuides(depth, spines, lastOfSiblings, openInPlace, steps, accent)
                     } else {
-                        clipRect { translate(left = -slid) { treeGuides(depth, spines, lastOfSiblings, openInPlace, steps, accent) } }
+                        // Inside the sliding part, short of any cap's gutter, as the names are: a
+                        // guide line beside a cap is something under it.
+                        val right = size.width - treeTrailing.dp.toPx() - cutEnd
+                        clipRect(left = cutStart, right = right) {
+                            translate(left = -slid) { treeGuides(depth, spines, lastOfSiblings, openInPlace, steps, accent) }
+                        }
                     }
                 }
                 heldEdge?.takeIf { lit > 0.01f }?.let { activeRail(it, accent, lit) }
@@ -478,9 +486,10 @@ private fun FileRowBody(
             }
         }
         // In a tree, the part that slides: laid out at the width it needs rather than squeezed,
-        // and clipped where the column at the row's end begins. See TreeSlide.
+        // and cut where the column at the row's end begins, and short of a cap that is showing.
+        // See TreeSlide.
         if (slide != null) {
-            Box(Modifier.weight(1f).clipToBounds()) {
+            Box(Modifier.weight(1f).treeCut(slide)) {
                 Row(
                     Modifier
                         .treeSlid(slide, TreeScale.needDp(depth, steps, metrics.icon))
@@ -494,6 +503,13 @@ private fun FileRowBody(
         // The column beside the name: one thing, or nothing. See `SideColumn` for why it is one
         // slot rather than the two independent booleans it replaced, and why a file and a folder
         // choose separately.
+        //
+        // In a tree the column takes the width of the widest, a file's or a folder's, on every
+        // row, so every row's sliding part ends on one line and the right-hand cap stands clear
+        // of all of them. Bug identified here: each row ended where its own column began, and a
+        // size is narrower than "1 item", so file names ran on past the cue a folder row stopped
+        // at, and the cue covered them.
+        val treeSide = if (slide != null) (treeTrailing - 10f).coerceAtLeast(0f) else 0f
         if (side != null && sideFits) {
             val text = remember(side, node.isDir, node.size, node.mtime, count, node.name, display, total) {
                 RowDetails.one(
@@ -507,15 +523,24 @@ private fun FileRowBody(
                     total = total,
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            SideCell(
-                text = text,
-                pending = side == DetailPart.TOTAL,
-                total = total,
-                widthDp = sideWidthDp(side, node.isDir, display, step.metaSize),
-                size = step.metaSize,
-                colour = colors.fg3,
-            )
+            val cell = @Composable {
+                SideCell(
+                    text = text,
+                    pending = side == DetailPart.TOTAL,
+                    total = total,
+                    widthDp = sideWidthDp(side, node.isDir, display, step.metaSize),
+                    size = step.metaSize,
+                    colour = colors.fg3,
+                )
+            }
+            if (slide != null) {
+                Box(Modifier.width(treeSide.dp), contentAlignment = Alignment.CenterEnd) { cell() }
+            } else {
+                Spacer(Modifier.width(8.dp))
+                cell()
+            }
+        } else if (treeSide > 0f) {
+            Spacer(Modifier.width(treeSide.dp))
         }
     }
 }

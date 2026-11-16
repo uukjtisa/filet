@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -55,15 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import dev.niccc2007.filet.ui.dialogs.BtnKind
 import dev.niccc2007.filet.ui.dialogs.Dlg
-import dev.niccc2007.filet.ui.dialogs.DlgAction
-import dev.niccc2007.filet.ui.dialogs.DlgBody
-import dev.niccc2007.filet.ui.dialogs.DlgBtn
-import dev.niccc2007.filet.ui.dialogs.DlgFooter
-import dev.niccc2007.filet.ui.dialogs.DlgHeader
-import dev.niccc2007.filet.ui.dialogs.DlgSection
-import dev.niccc2007.filet.ui.dialogs.DlgSpacer
 import dev.niccc2007.filet.ui.theme.Filet
 import kotlin.math.roundToInt
 
@@ -342,7 +336,7 @@ private fun SubMenuPanel(
 
 /** A submenu's heading: the group its next rows belong to. */
 @Composable
-private fun MenuHeading(label: String) {
+internal fun MenuHeading(label: String) {
     Text(
         label.uppercase(),
         fontSize = 10.sp,
@@ -369,30 +363,22 @@ internal fun MenuEntry(
     val colors = Filet.colors
     var row by remember { mutableStateOf(Rect.Zero) }
     val open = subs.isOpen(level, action.id)
-    val tint = when {
-        action.blocked != null -> colors.fg3
-        action.danger -> colors.bad
-        open -> MaterialTheme.colorScheme.onSurface
-        else -> colors.fg2
-    }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .onGloballyPositioned { row = it.boundsInRoot() }
-            .background(if (open) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-            .clickable { pressed(action, level, row, subs, onBlocked, onDone) }
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    MenuRow(
+        icon = action.icon,
+        label = action.label,
+        // The reason lives in the menu rather than in a toast after the tap, so somebody can see
+        // why a row is dim without committing to it.
+        under = action.blocked ?: action.detail,
+        tint = when {
+            action.blocked != null -> colors.fg3
+            action.danger -> colors.bad
+            open -> MaterialTheme.colorScheme.onSurface
+            else -> colors.fg2
+        },
+        lit = open,
+        modifier = Modifier.onGloballyPositioned { row = it.boundsInRoot() },
+        onClick = { pressed(action, level, row, subs, onBlocked, onDone) },
     ) {
-        Icon(action.icon, null, tint = tint, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(action.label, fontSize = 13.sp, color = tint)
-            // The reason lives in the menu rather than in a toast after the tap, so somebody can
-            // see why a row is dim without committing to it.
-            val under = action.blocked ?: action.detail
-            if (under != null) Text(under, fontSize = 10.sp, lineHeight = 12.5.sp, color = colors.fg3)
-        }
         if (action.children.isNotEmpty()) {
             Spacer(Modifier.width(8.dp))
             Icon(
@@ -402,6 +388,40 @@ internal fun MenuEntry(
                 modifier = Modifier.size(14.dp),
             )
         }
+    }
+}
+
+/**
+ * How a menu row looks: the glyph, the name, the line under it, and whatever [end] adds.
+ * Shared by the menus, their submenus and [MenuDialog], so a submenu drawn as a dialogue is the
+ * same rows rather than a second drawing of them.
+ */
+@Composable
+internal fun MenuRow(
+    icon: ImageVector,
+    label: String,
+    under: String?,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    lit: Boolean = false,
+    onClick: () -> Unit,
+    end: @Composable () -> Unit = {},
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(if (lit) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 13.sp, color = tint)
+            if (under != null) Text(under, fontSize = 10.sp, lineHeight = 12.5.sp, color = Filet.colors.fg3)
+        }
+        end()
     }
 }
 
@@ -429,37 +449,91 @@ internal fun pressed(
 }
 
 /**
- * A row's submenu as Filet's standard dialogue, for a bar or a panel with no menu to sit beside:
- * the same rows under the same headings.
+ * A row's submenu as a dialogue, for a bar or a panel with no menu to sit beside: the same rows
+ * under the same headings, in [MenuDialog].
  */
 @Composable
 internal fun ActionChoiceDialog(
     action: SelectionAction,
-    sub: String?,
     onBlocked: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Dlg(onDismiss = onDismiss) {
-        DlgHeader(action.icon, action.label, sub = sub, onClose = onDismiss)
-        DlgBody {
-            var heading: String? = null
-            for (child in action.children) {
-                val section = child.section
-                if (section != null && section != heading) DlgSection(section)
-                heading = section
-                DlgAction(child.icon, child.label, sub = child.blocked ?: child.detail, danger = child.danger) {
+    MenuDialog(action.icon, action.label, sub = null, onDismiss = onDismiss) {
+        var heading: String? = null
+        for (child in action.children) {
+            val section = child.section
+            if (section != null && section != heading) MenuHeading(section)
+            heading = section
+            MenuRow(
+                icon = child.icon,
+                label = child.label,
+                under = child.blocked ?: child.detail,
+                tint = when {
+                    child.blocked != null -> Filet.colors.fg3
+                    child.danger -> Filet.colors.bad
+                    else -> Filet.colors.fg2
+                },
+                onClick = {
                     onDismiss()
                     val why = child.blocked
                     if (why != null) onBlocked(why) else child.run()
-                }
-            }
-        }
-        DlgFooter {
-            DlgSpacer()
-            DlgBtn("Cancel", BtnKind.PLAIN, fill = false, onClick = onDismiss)
+                },
+            )
         }
     }
 }
 
-/** The Share dialogue's line under its title. */
-internal const val SHARE_SUB = "Filet's own ways. Send hands files to another app."
+/**
+ * A submenu in a card of its own: the panel's header line, then its headings and rows, and
+ * nothing else. No icon tile, no footer and no Cancel beside the cross - the scrim, Back and the
+ * cross all close it - because a choice of four should take the room of four rows.
+ *
+ * It was Filet's standard dialogue, with a header tile, rows with a tile each and a footer, and
+ * it took half the screen to ask what the submenu beside a menu asks in a third of it.
+ */
+@Composable
+internal fun MenuDialog(
+    icon: ImageVector,
+    title: String,
+    sub: String?,
+    onDismiss: () -> Unit,
+    rows: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = Filet.colors
+    Dlg(onDismiss = onDismiss) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, tint = colors.accent, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                if (sub != null) {
+                    Text(
+                        sub,
+                        fontSize = 10.sp,
+                        lineHeight = 12.5.sp,
+                        color = colors.fg3,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Close", onClick = onDismiss),
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) {
+                Icon(FiletIcons.Close, "Close", tint = colors.fg2, modifier = Modifier.size(16.dp))
+            }
+        }
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.lineSoft))
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp), content = rows)
+    }
+}

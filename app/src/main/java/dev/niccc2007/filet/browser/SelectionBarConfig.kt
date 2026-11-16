@@ -40,7 +40,6 @@ object SelectionBarConfig {
         "move" to "Move",
         "rename" to "Rename",
         "delete" to "Delete",
-        "send" to "Send",
         "compress" to "Compress",
         "openwith" to "Open with",
         "foldericon" to "Change icon",
@@ -63,16 +62,15 @@ object SelectionBarConfig {
     val DEFAULT = listOf("copy", "move", "rename", "delete")
 
     /**
-     * Past this many there is no room for More, which is the one button that must never be
-     * pushed off the edge - everything not on the bar is behind it.
-     */
-    const val MAX_ON_BAR = 5
-
-    /**
      * Read a stored bar, dropping anything that no longer exists.
      *
      * Duplicates collapse rather than reject: two copies of one button is a bar that looks
      * broken, and a stored value can pick them up from a bad edit.
+     *
+     * Any number. The bar used to stop at five, because past five there was no room left for
+     * More, the one button that must never be pushed off the edge. The buttons slide sideways
+     * now, between ends that stay where they are, so More cannot be pushed anywhere and the
+     * limit only got in the way of somebody who wants more of them a tap away.
      */
     fun normalise(stored: String?): List<String> {
         val parsed = stored.orEmpty()
@@ -82,17 +80,17 @@ object SelectionBarConfig {
             .filter { it.isNotEmpty() }
             .filter { it in IDS }
             .distinct()
-            .take(MAX_ON_BAR)
         // An empty bar is a mistake rather than a configuration - most likely every stored id
         // having been renamed. Falling back beats a strip with nothing in it.
         return parsed.ifEmpty { DEFAULT }
     }
 
     /**
-     * Ids that became another. Nearby and Fast share went under one Share entry, so a bar
-     * that held either holds Share in that place rather than losing the button.
+     * Ids that became another. Nearby and Fast share went under one Share entry, and Send
+     * followed them as Send to, so a bar that held any of them holds Share in that place rather
+     * than losing the button. Two of them on one bar make one Share, where the first stood.
      */
-    private val RENAMED = mapOf("nearby" to "share", "fastshare" to "share")
+    private val RENAMED = mapOf("nearby" to "share", "fastshare" to "share", "send" to "share")
 
     fun encode(ids: List<String>): String = ids.joinToString(",")
 
@@ -100,18 +98,14 @@ object SelectionBarConfig {
      * Add or remove one entry.
      *
      * Removing the last is refused: a bar with nothing on it is one More button and a count,
-     * which reads as a failure to load. Adding past [MAX_ON_BAR] is refused too, rather than
-     * silently dropping the oldest - a switch that turns itself back off is worse than one that
-     * says no.
+     * which reads as a failure to load. Adding is never refused; see [normalise].
      */
     fun toggled(ids: List<String>, id: String): List<String> = when {
         id !in IDS -> ids
-        id !in ids -> if (ids.size >= MAX_ON_BAR) ids else ids + id
+        id !in ids -> ids + id
         ids.size <= 1 -> ids
         else -> ids - id
     }
-
-    fun full(ids: List<String>): Boolean = ids.size >= MAX_ON_BAR
 
     /**
      * Move one entry, for the up and down buttons in Settings.
@@ -134,7 +128,9 @@ object SelectionBarConfig {
      * The same verbs in the same order as the bar, once the bar has been arranged: the setting
      * says which actions are worth one tap, and two surfaces holding those verbs in two orders
      * means neither position is ever learnt. Topped up from [QUICK_IDS] to its length, because
-     * the row is a fixed width and a bar of two would otherwise leave it mostly empty.
+     * the row is a fixed width and a bar of two would otherwise leave it mostly empty, and cut
+     * to that length too: the bar slides and holds any number, the row does not slide and
+     * splits its width between its buttons, so a bar of nine there would be nine slivers.
      *
      * Never arranged - the key absent - is the row exactly as it was. "Never configured" is
      * the absence of the key, as for the bottom bar, so nobody's Delete moves under their
@@ -143,7 +139,7 @@ object SelectionBarConfig {
     fun contextQuick(stored: String?): List<String> {
         if (stored.isNullOrBlank()) return QUICK_IDS
         val bar = normalise(stored)
-        return (bar + QUICK_IDS.filterNot { it in bar }).take(maxOf(QUICK_IDS.size, bar.size))
+        return (bar + QUICK_IDS.filterNot { it in bar }).take(QUICK_IDS.size)
     }
 
     /**

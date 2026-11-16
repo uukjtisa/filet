@@ -17,7 +17,7 @@ class SelectionBarConfigTest {
     )
 
     private val live = listOf(
-        "copy", "move", "send", "compress", "rename", "openwith",
+        "copy", "move", "compress", "rename", "openwith",
         "details", "bookmark", "share", "shortcut", "delete",
     ).map(::action)
 
@@ -65,9 +65,10 @@ class SelectionBarConfigTest {
     }
 
     @Test
-    fun `a stored bar cannot exceed the cap`() {
-        val tooMany = SelectionBarConfig.IDS.joinToString(",")
-        assertEquals(SelectionBarConfig.MAX_ON_BAR, SelectionBarConfig.normalise(tooMany).size)
+    fun `a stored bar holds any number`() {
+        // The bar slides now, so there is no five to stop at.
+        val all = SelectionBarConfig.IDS.joinToString(",")
+        assertEquals(SelectionBarConfig.IDS, SelectionBarConfig.normalise(all))
     }
 
     @Test
@@ -84,11 +85,9 @@ class SelectionBarConfigTest {
     }
 
     @Test
-    fun `adding past the cap is refused rather than silently dropping one`() {
-        val full = SelectionBarConfig.IDS.take(SelectionBarConfig.MAX_ON_BAR)
-        val after = SelectionBarConfig.toggled(full, SelectionBarConfig.IDS.last())
-        assertEquals(full, after)
-        assertTrue(SelectionBarConfig.full(full))
+    fun `adding is never refused`() {
+        val most = SelectionBarConfig.IDS.dropLast(1)
+        assertEquals(SelectionBarConfig.IDS, SelectionBarConfig.toggled(most, SelectionBarConfig.IDS.last()))
     }
 
     @Test
@@ -167,14 +166,23 @@ class SelectionBarConfigTest {
     }
 
     @Test
-    fun `a bar that held Nearby or Fast share holds Share in that place`() {
+    fun `a bar that held Nearby, Fast share or Send holds Share in that place`() {
         assertEquals(listOf("copy", "share", "delete"), SelectionBarConfig.normalise("copy,nearby,fastshare,delete"))
         assertEquals(listOf("share"), SelectionBarConfig.normalise("fastshare"))
+        // Send went under Share as Send to: a bar that had it keeps a button where it stood.
+        assertEquals(listOf("copy", "share", "delete"), SelectionBarConfig.normalise("copy,send,delete"))
+        assertEquals(listOf("share", "copy"), SelectionBarConfig.normalise("send,copy,share"))
+        assertEquals(listOf("share"), SelectionBarConfig.normalise("send"))
     }
 
     @Test
-    fun `the default bar is valid and fits`() {
-        assertTrue(SelectionBarConfig.DEFAULT.size <= SelectionBarConfig.MAX_ON_BAR)
+    fun `send is no longer a button of its own`() {
+        assertTrue("send" !in SelectionBarConfig.IDS)
+        assertTrue("send" !in QUICK_IDS)
+    }
+
+    @Test
+    fun `the default bar is valid`() {
         for (id in SelectionBarConfig.DEFAULT) {
             assertNotNull("$id has no label", SelectionBarConfig.labelFor(id))
             assertTrue("$id is not choosable", id in SelectionBarConfig.IDS)

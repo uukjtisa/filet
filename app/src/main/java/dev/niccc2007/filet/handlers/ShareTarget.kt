@@ -1,48 +1,66 @@
 package dev.niccc2007.filet.handlers
 
 /**
- * Where "Share" can send a file from inside a viewer.
+ * Every way Filet can share something, in the one order and under the one set of headings that
+ * every Share in the app shows: the Share submenu of the file list's menus, the viewers' menu,
+ * and the share dialogue that the selection bar, the viewers' buttons, the categories and New
+ * files open.
  *
- * Bug identified: the share button in the image, video, audio and text viewers handed straight
- * to Android's own share sheet, so the one kind of sharing Filet actually implements - a link
- * any browser on the network can open, with nothing installed at the other end - was the one
- * thing that button could not reach. The app's own feature was missing from the app's own
- * button.
+ * One list because there were two. The dialogue had its own four entries, with its own names
+ * and its own order, beside the submenu's three, and the selection bar opened a third drawing
+ * of the submenu's rows. Two dialogues for one job, which disagreed about what the job was
+ * called. Each entry's [id] is the row id the menus use, so a menu row and a dialogue row are
+ * the same entry.
  *
- * It is a choice and not a replacement: handing a file to another app is still right most of
- * the time, and it stays first for that reason.
+ * Handing files to another app sits last, under Other, rather than first. It was first while it
+ * was the only way most people knew, and as Send it was a button of its own beside Share,
+ * which said Share was something else. It is one more way to share, so it lives here.
  */
-enum class ShareTarget(val label: String, val detail: String) {
-    /** Android's share sheet. Whatever is installed. */
-    APPS("Share to another app", "The Android share sheet"),
-
-    /**
-     * Filet's own network share.
-     *
-     * Not "nearby" in the Android sense - this is Filet's HTTP share, which needs no app on the
-     * other end and works to a laptop, a console browser, anything that can open a URL.
-     */
-    NETWORK("Share over your network", "A link any browser can open"),
+enum class ShareTarget(val id: String, val label: String, val detail: String, val section: String) {
+    /** Sealed and sent over the internet: a link that works anywhere, for a while. */
+    PORTAL("portal", "Filet Portal", "A link that works anywhere, for a while", SHARE_INTERNET),
 
     /** A QR any camera downloads at once, or a push to a Filet on this network. */
-    FAST("Fast share", "A QR, or straight to a Filet nearby"),
+    FAST("fastshare", "Fast share", "A QR, or straight to a Filet nearby", SHARE_NEARBY),
 
-    /** Sealed and sent over the internet: a link that works anywhere, for a while. */
-    PORTAL("Filet Portal", "A link that works over the internet"),
+    /**
+     * Filet's own network share: the Share page, which needs no app on the other end and works
+     * to a laptop, a console browser, anything that can open a URL.
+     */
+    NETWORK("nearby", "Add to nearby share", "On the Share page for phones nearby", SHARE_NEARBY),
+
+    /** Android's share sheet, to whatever is installed. Files only: a folder cannot be handed over. */
+    APPS("send", "Send to…", "Another app, through Android's share sheet", SHARE_OTHER),
+}
+
+/** The headings the ways are grouped under, wherever they are listed. */
+const val SHARE_INTERNET = "Over the internet"
+const val SHARE_NEARBY = "Nearby"
+const val SHARE_OTHER = "Other"
+
+/**
+ * The ways to share [files] files and [folders] folders, in [ShareTarget] order.
+ *
+ * @param local whether every one of them has a real path on this device. Inside an archive or
+ *   on a remote, the two ways that serve from this phone are left out: offering something that
+ *   cannot work is worse than not offering it (PLAN.md R1). Every one and not merely some,
+ *   because a share that quietly serves four of six is worse than one that is not offered.
+ */
+fun shareTargets(files: Int, folders: Int = 0, local: Boolean = true): List<ShareTarget> {
+    if (files + folders <= 0) return emptyList()
+    return ShareTarget.entries.filter { t ->
+        when (t) {
+            ShareTarget.PORTAL -> true
+            ShareTarget.FAST, ShareTarget.NETWORK -> local
+            ShareTarget.APPS -> files > 0
+        }
+    }
 }
 
 /**
- * What a viewer's share button should offer for this file.
- *
- * @param local whether the file has a real path on this device. A file inside an archive or on
- *   a remote has nothing to serve, so the network option would fail after being offered - and
- *   offering something that cannot work is worse than not offering it (PLAN.md R1).
- * @return the targets to show, best first. A single-element result means there is no choice to
- *   make and the button should just do it rather than opening a menu over one option.
+ * What a row for this way says, for [files] files out of [count] things. A folder cannot be
+ * handed to another app, so Send to on a mixed selection says how many go, as every row that
+ * acts on part of a selection does: "Send to… · 2 of 3".
  */
-fun shareTargets(local: Boolean): List<ShareTarget> =
-    if (local) listOf(ShareTarget.APPS, ShareTarget.NETWORK, ShareTarget.FAST, ShareTarget.PORTAL)
-    else listOf(ShareTarget.APPS, ShareTarget.PORTAL)
-
-/** Whether the button has a real choice to present, or should act straight away. */
-fun needsShareChoice(local: Boolean): Boolean = shareTargets(local).size > 1
+fun ShareTarget.labelFor(files: Int, count: Int): String =
+    if (this == ShareTarget.APPS && files < count) "$label · $files of $count" else label

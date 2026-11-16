@@ -37,9 +37,11 @@ class ViewerMenuTest {
     fun `a viewer drops what means nothing for one open file`() {
         val ids = forViewer(one(), unsaved = false).map { it.id }
         for (gone in NOT_IN_VIEWERS) assertFalse(gone, gone in ids)
-        assertTrue("send" in ids && "details" in ids && "delete" in ids && "share" in ids)
+        assertTrue("details" in ids && "delete" in ids && "share" in ids)
+        // Send to is a way under Share, as in every other menu, not a row of its own.
+        assertFalse("send" in ids)
         val share = forViewer(one(), unsaved = false).single { it.id == "share" }
-        assertTrue("fastshare" in share.children.map { it.id })
+        assertTrue("fastshare" in share.children.map { it.id } && "send" in share.children.map { it.id })
     }
 
     @Test

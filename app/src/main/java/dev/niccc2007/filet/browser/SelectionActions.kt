@@ -1,5 +1,8 @@
 package dev.niccc2007.filet.browser
 
+import dev.niccc2007.filet.handlers.ShareTarget
+import dev.niccc2007.filet.handlers.labelFor
+import dev.niccc2007.filet.handlers.shareTargets
 import dev.niccc2007.filet.ui.Labels
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -38,6 +41,12 @@ data class SelectionAction(
      * (see SubMenu.kt), a bar as a dialogue, so the parent's [run] is never called.
      */
     val children: List<SelectionAction> = emptyList(),
+    /**
+     * What a surface with no room for a submenu opens in its place, when the rows already have a
+     * dialogue of their own: Share's is the one share dialogue every Share in the app opens.
+     * Null draws [children] as a dialogue.
+     */
+    val opens: (() -> Unit)? = null,
     val run: () -> Unit,
 ) {
     enum class Group { FILE, EDIT, PLACE }
@@ -129,10 +138,11 @@ data class SelectionShape(
  *   search hit, a category, New files - so Open location is a step somewhere rather than a
  *   step to where it already is.
  * @param locker the selection is inside the Locker. Only the rows in [IN_LOCKER] are kept, and
- *   Release is added: every other row either hands the file to something outside Filet (Send,
- *   Open with, Nearby, Fast share, Add to gallery) or writes its path into something Filet keeps
- *   in plain settings (Bookmark, Shortcut, playlists, the queue, folder icons, beat maps) - and
- *   either one undoes what the Locker is for.
+ *   Release is added: every other row either hands the file to something outside Filet (Share
+ *   and every way under it, Open with, Add to gallery) or writes its path into something Filet
+ *   keeps in plain settings (Bookmark, Shortcut, playlists, the queue, folder icons, beat maps) -
+ *   and either one undoes what the Locker is for.
+ * @param local every selected item has a real path on this device. See [shareTargets].
  */
 fun selectionActions(
     count: Int,
@@ -148,6 +158,7 @@ fun selectionActions(
     shape: SelectionShape = SelectionShape.files(count),
     elsewhere: Boolean = false,
     locker: Boolean = false,
+    local: Boolean = true,
 ): List<SelectionAction> {
     val single = shape.count == 1
     val oneFile = single && shape.files == 1
@@ -167,10 +178,6 @@ fun selectionActions(
         // Copy and Move apply to anything that can be selected.
         add(SelectionAction("copy", "Copy", icons.copy, run = on.copy))
         add(SelectionAction("move", "Move", icons.cut, blocked = readOnly, run = on.move))
-        // Send hands FILES to another app; a folder cannot be handed over and is skipped.
-        if (shape.files > 0) {
-            add(SelectionAction("send", partOf("Send", shape.files), icons.share, run = on.send))
-        }
         // Install: one package. A `.xapk` opens the archive browser when tapped, so this row is
         // the only route to installing one.
         if (single && installable) {
@@ -335,46 +342,43 @@ fun selectionActions(
                 group = SelectionAction.Group.PLACE, run = on.bookmark,
             ),
         )
-        // Filet's own ways to share, under one entry rather than scattered: over the internet
-        // with Portal, or to phones nearby. Send, which hands files to another app, stays apart.
-        // Portal and Fast share only where the surface has wired them, so neither is ever a row
-        // that does nothing.
-        val ways = buildList {
-            on.portal?.let { run ->
-                add(
-                    SelectionAction(
-                        "portal", "Filet Portal", icons.link ?: icons.share,
-                        group = SelectionAction.Group.PLACE,
-                        detail = "A link that works anywhere, for a while",
-                        section = SHARE_INTERNET, run = run,
-                    ),
-                )
-            }
-            on.fastShare?.let { run ->
-                add(
-                    SelectionAction(
-                        "fastshare", "Fast share", icons.fast ?: icons.share,
-                        group = SelectionAction.Group.PLACE,
-                        detail = "A QR, or straight to a Filet nearby",
-                        section = SHARE_NEARBY, run = run,
-                    ),
-                )
-            }
+        // Every way to share, under one entry: over the internet with Portal, to phones nearby,
+        // and Send to another app under Other. The ways, their order and their headings are
+        // ShareTarget's, the same list the share dialogue draws, so a submenu and the dialogue
+        // can never offer different things. Portal and Fast share only where the surface has
+        // wired them, so neither is ever a row that does nothing.
+        //
+        // Send was a button of its own beside this one, which said Share was something else.
+        val ways = shareTargets(shape.files, shape.folders, local).mapNotNull { way ->
+            val run = when (way) {
+                ShareTarget.PORTAL -> on.portal
+                ShareTarget.FAST -> on.fastShare
+                ShareTarget.NETWORK -> on.nearby
+                ShareTarget.APPS -> on.send
+            } ?: return@mapNotNull null
+            SelectionAction(
+                way.id,
+                way.labelFor(shape.files, shape.count),
+                when (way) {
+                    ShareTarget.PORTAL -> icons.link ?: icons.share
+                    ShareTarget.FAST -> icons.fast ?: icons.share
+                    ShareTarget.NETWORK -> icons.wifi
+                    ShareTarget.APPS -> icons.share
+                },
+                group = SelectionAction.Group.PLACE,
+                detail = way.detail,
+                section = way.section,
+                run = run,
+            )
+        }
+        if (ways.isNotEmpty()) {
             add(
                 SelectionAction(
-                    "nearby", "Add to nearby share", icons.wifi,
-                    group = SelectionAction.Group.PLACE,
-                    detail = "On the Share page for phones nearby",
-                    section = SHARE_NEARBY, run = on.nearby,
+                    "share", "Share", icons.nodes ?: icons.wifi,
+                    group = SelectionAction.Group.PLACE, children = ways, opens = on.share, run = {},
                 ),
             )
         }
-        add(
-            SelectionAction(
-                "share", "Share", icons.nodes ?: icons.wifi,
-                group = SelectionAction.Group.PLACE, children = ways, run = {},
-            ),
-        )
         // Into the Locker, from anywhere outside it. Blocked where the files cannot be taken
         // away, since a move that cannot delete is a copy left in the open.
         if (!picking && !locker) {
@@ -416,10 +420,6 @@ fun selectionActions(
     }.let { all -> if (locker) all.filter { it.id in IN_LOCKER } else all }
 }
 
-/** The Share submenu's two headings. */
-const val SHARE_INTERNET = "Over the internet"
-const val SHARE_NEARBY = "Nearby"
-
 /** The rows a selection inside the Locker keeps. See the `locker` parameter of [selectionActions]. */
 val IN_LOCKER = setOf("reveal", "copy", "move", "rename", "details", "copypath", "invert", "release", "delete")
 
@@ -446,7 +446,7 @@ data class SelectionIcons(
     val lock: ImageVector? = null,
     /** Filet Portal. */
     val link: ImageVector? = null,
-    /** The Share entry: Filet's own ways, apart from Send's glyph. */
+    /** The Share entry, apart from the glyph of Send to under it. */
     val nodes: ImageVector? = null,
 )
 
@@ -454,6 +454,7 @@ data class SelectionIcons(
 data class SelectionCallbacks(
     val copy: () -> Unit,
     val move: () -> Unit,
+    /** Send to another app: the way under Share, Other. */
     val send: () -> Unit,
     val delete: () -> Unit,
     val compress: () -> Unit,
@@ -467,6 +468,11 @@ data class SelectionCallbacks(
     val fastShare: (() -> Unit)? = null,
     /** Send with Filet Portal: null where the surface does not offer it. */
     val portal: (() -> Unit)? = null,
+    /**
+     * Opens the one share dialogue for the selection, for a surface with no room for the Share
+     * submenu: the selection bar. Null where the submenu opens instead.
+     */
+    val share: (() -> Unit)? = null,
     val extractHere: () -> Unit = {},
     val extractToOtherPane: () -> Unit = {},
     val install: () -> Unit = {},
