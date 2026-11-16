@@ -2,125 +2,573 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Filet - Disk map: the file list by size (mock)</title>
+<title>Filet - Disk map, round 3: a focused list, TreeSize with Tree view, By type you can act on (mock)</title>
 <style>
-/* Palette: Palette.kt SLATE, as the drives mock. */
+/* Palette: Palette.kt SLATE. Screen 360 dp wide, the narrow phone every layout here has to fit. */
 :root { --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
   --line:#2E2E2A; --lineSoft:#232320; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860;
-  --accent:#7FA8B8; --accentDim:#31434B; --warn:#C9A36A; --bad:#C97F7F; --sel:#243036; }
+  --accent:#7FA8B8; --accentDim:#31434B; --warn:#C9A36A; --bad:#C97F7F; --sel:#243036;
+  --rowH:54px; --ic:32px; --ind:16px; }
 * { box-sizing:border-box; }
 body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; background:#0b0b0a; color:#ddd;
   display:flex; gap:28px; padding:24px; align-items:flex-start; }
-.panel { width:330px; flex:none; }
+.panel { width:340px; flex:none; }
 .panel h1 { font-size:16px; margin:0 0 4px; color:#fff; }
-.panel h2 { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:#8a8; margin:16px 0 6px; }
+.panel h2 { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:#8a8; margin:14px 0 6px; }
 .btns { display:flex; flex-wrap:wrap; gap:6px; }
-.btns button { background:#222; color:#ddd; border:1px solid #333; border-radius:8px; padding:7px 10px; font:12px "Segoe UI"; cursor:pointer; }
+.btns button { background:#222; color:#ddd; border:1px solid #333; border-radius:8px; padding:6px 10px; font:12px "Segoe UI"; cursor:pointer; }
 .btns button.on { background:#7FA8B8; color:#0E1417; border-color:#7FA8B8; font-weight:600; }
+.note { color:#888; font-size:11.5px; margin-top:5px; }
 .caption { margin-top:18px; border-top:1px solid #333; padding-top:12px; color:#aaa; font-size:12px; }
-.caption p { margin:0 0 8px; } .caption b { color:#ddd; }
-.phone { width:412px; height:880px; flex:none; border-radius:30px; border:8px solid #000; position:relative; overflow:hidden;
-  background:var(--bg); color:var(--fg); }
-.status { height:26px; padding:0 16px; display:flex; align-items:center; justify-content:space-between; font-size:11px; color:var(--fg2); background:var(--sunken); }
-.path { height:44px; display:flex; align-items:center; padding:0 12px; gap:6px; font-size:13px; border-bottom:1px solid var(--lineSoft); }
-.path .crumb { color:var(--fg2); } .path .here { color:var(--fg); font-weight:600; }
-/* The Disk map strip: under the path bar while the mode is on. */
-.strip { padding:10px 14px 9px; background:var(--surface); border-bottom:1px solid var(--line); }
-.strip .top { display:flex; align-items:baseline; gap:8px; }
-.strip .total { font-size:20px; font-weight:600; letter-spacing:-.3px; }
-.strip .of { color:var(--fg2); font-size:11.5px; flex:1; }
-.strip .x { color:var(--fg3); font-size:16px; cursor:pointer; padding:0 2px; }
-.drive { height:6px; border-radius:3px; background:var(--high); margin:8px 0 5px; display:flex; overflow:hidden; }
+.caption p { margin:0 0 7px; } .caption b { color:#ddd; } .caption s { color:#666; }
+.phone { width:376px; height:796px; flex:none; border-radius:28px; border:8px solid #000; position:relative; overflow:hidden;
+  background:var(--bg); color:var(--fg); display:flex; flex-direction:column; }
+.status { height:24px; flex:none; padding:0 14px; display:flex; align-items:center; justify-content:space-between; font-size:11px; color:var(--fg2); background:var(--sunken); }
+.path { height:44px; flex:none; display:flex; align-items:center; padding:0 6px 0 12px; gap:4px; font-size:13px; border-bottom:1px solid var(--lineSoft); }
+.path .crumb { color:var(--fg2); cursor:pointer; } .path .here { color:var(--fg); font-weight:600; }
+.path .kebab { margin-left:auto; width:36px; height:36px; display:grid; place-items:center; color:var(--fg2); cursor:pointer; border-radius:18px; font-size:18px; }
+.path .kebab:hover { background:var(--raised); }
+
+/* The strip: two lines and the drive bar between them. */
+.strip { flex:none; padding:8px 12px 7px; background:var(--surface); border-bottom:1px solid var(--line); }
+.l1 { display:flex; align-items:baseline; gap:7px; white-space:nowrap; }
+.l1 .total { font-size:18px; font-weight:600; letter-spacing:-.3px; }
+.l1 .of { color:var(--fg2); font-size:11px; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.l1 .link { color:var(--accent); font-size:11.5px; cursor:pointer; }
+.l1 .link.on { color:var(--fg); background:var(--accentDim); border-radius:10px; padding:1px 8px; }
+.l1 .x { color:var(--fg3); font-size:16px; cursor:pointer; padding:0 2px 0 6px; }
+.drive { height:6px; border-radius:3px; background:var(--high); margin:7px 0 5px; display:flex; overflow:hidden; position:relative; }
 .drive i { display:block; height:100%; }
-.legend { font-size:10.5px; color:var(--fg3); display:flex; gap:10px; }
-.legend b { font-weight:500; color:var(--fg2); }
-.views { display:flex; gap:6px; margin-top:9px; }
-.chip { font-size:11px; padding:4px 10px; border-radius:12px; border:1px solid var(--line); color:var(--fg2); cursor:pointer; }
-.chip.on { background:var(--accentDim); border-color:var(--accentDim); color:var(--fg); }
-.walk { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--warn); margin-top:8px; }
-.walk .stop { margin-left:auto; color:var(--accent); cursor:pointer; }
-.arc { width:11px; height:11px; border-radius:50%; border:2px solid var(--warn); border-right-color:transparent; animation:t 0.9s linear infinite; }
-@keyframes t { to { transform:rotate(360deg); } }
-/* Rows: the list's own row, with the share bar under the name. */
-.row { display:flex; align-items:center; gap:11px; padding:8px 14px; border-bottom:1px solid var(--lineSoft); }
-.ico { width:34px; height:34px; border-radius:8px; flex:none; display:grid; place-items:center; font-size:11px; color:#0e1417; font-weight:700; }
+.drive .apps { background:repeating-linear-gradient(135deg, #4a4842 0 3px, #36352f 3px 6px); }
+.drive .run { position:absolute; top:0; bottom:0; width:40px; background:linear-gradient(90deg, transparent, rgba(232,230,225,.35), transparent); animation:sweep 1.3s linear infinite; }
+@keyframes sweep { from { left:-40px; } to { left:100%; } }
+.l2 { display:flex; align-items:center; gap:9px; font-size:10.5px; color:var(--fg3); white-space:nowrap; overflow:hidden; }
+.l2 .k { display:inline-flex; align-items:center; gap:4px; }
+.l2 .k i { width:7px; height:7px; border-radius:2px; display:inline-block; }
+.l2 b { font-weight:500; color:var(--fg2); }
+.l2.walk { color:var(--warn); }
+.l2 .stop { margin-left:auto; color:var(--accent); cursor:pointer; }
+
+/* The column header: names the sort and what the % is of. */
+.head { flex:none; height:24px; display:flex; align-items:center; padding:0 12px; font-size:9.5px; letter-spacing:.9px; color:var(--fg3);
+  border-bottom:1px solid var(--lineSoft); background:var(--bg); text-transform:uppercase; }
+.head span { cursor:pointer; } .head span.on { color:var(--fg2); }
+.head .grow { flex:1; }
+.head .back { color:var(--accent); letter-spacing:.4px; text-transform:none; font-size:11.5px; }
+
+.list { flex:1; overflow-y:auto; overflow-x:hidden; position:relative; }
+.list::-webkit-scrollbar { width:0; }
+
+/* Focused list rows: the list's own row, sized by the view-size slider. */
+.row { display:flex; align-items:center; gap:10px; height:var(--rowH); padding:0 12px; border-bottom:1px solid var(--lineSoft); cursor:default; }
+.row.dir { cursor:pointer; }
+.row.lit { background:linear-gradient(90deg, rgba(127,168,184,var(--a)) var(--p), transparent var(--p)); }
 .mid { flex:1; min-width:0; }
 .name { font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.bar { height:4px; border-radius:2px; background:var(--high); margin-top:6px; overflow:hidden; }
-.bar i { display:block; height:100%; border-radius:2px; }
-.side { text-align:right; flex:none; width:78px; }
+.meta { font-size:10.5px; color:var(--fg3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+.compact .meta { display:none; }
+.bar { height:4px; border-radius:2px; background:var(--high); margin-top:5px; overflow:hidden; }
+.bar i { display:block; height:100%; border-radius:2px; background:var(--accent); }
+.side { text-align:right; flex:none; width:70px; }
 .size { font-size:12.5px; font-variant-numeric:tabular-nums; }
 .pct { font-size:10.5px; color:var(--fg3); font-variant-numeric:tabular-nums; }
 .floor { color:var(--fg2); }
-.type { display:flex; align-items:center; gap:10px; padding:9px 14px; border-bottom:1px solid var(--lineSoft); }
-.dot { width:10px; height:10px; border-radius:3px; flex:none; }
+.ic { width:var(--ic); height:var(--ic); flex:none; }
+.fic { width:calc(var(--ic) * .82); height:var(--ic); flex:none; border-radius:3px 9px 3px 3px; background:#3b3a35; position:relative; display:grid; place-items:end center; margin:0 calc(var(--ic) * .09); }
+.fic::after { content:""; position:absolute; top:0; right:0; width:9px; height:9px; background:#55534b; border-radius:0 0 0 3px; }
+.fic span { font-size:7.5px; font-weight:700; color:#cfccc4; margin-bottom:4px; letter-spacing:.3px; }
+
+/* Grid: each card lit from the bottom up to its share. */
+.grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; padding:10px 12px; }
+.cell { border-radius:12px; border:1px solid var(--line); background:var(--surface); padding:9px 9px 8px; min-height:100px;
+  display:flex; flex-direction:column; justify-content:space-between; cursor:pointer; }
+.cell.lit { background:linear-gradient(0deg, rgba(127,168,184,var(--a)) var(--p), var(--surface) var(--p)); }
+.cell .name { font-size:12px; margin-top:6px; } .cell .size { font-size:11.5px; } .cell .pct { font-size:10px; }
+.cell .ic { width:26px; height:26px; } .cell .fic { width:22px; height:26px; margin:0 2px; }
+
+/* TreeSize: the list's own row card at every level. The fill is the whole card and stays put;
+   only the names slide sideways, and the size and share stay at the row's end. */
+.tree { position:relative; display:flex; min-height:100%; }
+.tfills { position:absolute; left:0; right:0; top:0; pointer-events:none; }
+.tfill { height:var(--rowH); border-bottom:1px solid var(--lineSoft); position:relative; }
+.tfill.lit { background:linear-gradient(90deg, rgba(127,168,184,var(--a)) var(--p), transparent var(--p)); }
+.tfill .b { position:absolute; left:0; bottom:0; height:3px; background:var(--accent); border-radius:0 2px 2px 0; display:block; }
+/* The parent's share of the same whole: a faint band the child's fill sits inside, ended by a thin edge.
+   Rows of one parent share one band, so they read as a group, and a child is never wider than its parent. */
+.tfill .band { position:absolute; left:0; top:0; bottom:0; background:rgba(127,168,184,.075); display:block; }
+.tfill .edge { position:absolute; bottom:0; height:7px; width:2px; background:rgba(127,168,184,.7); border-radius:1px 1px 0 0; display:block; }
+.tfill .track { position:absolute; left:0; bottom:0; height:3px; background:rgba(127,168,184,.18); border-radius:0 2px 2px 0; display:block; }
+.trow .meta b { font-weight:500; color:var(--fg2); }
+/* 3d: the fill starts at the row's own icon and follows it sideways; its length is the share of
+   what is left of the row from there, so a child's bar sits under its parent's and is shorter. */
+.tfill .ff { position:absolute; top:0; bottom:0; display:block; border-radius:0 3px 3px 0; }
+.tfill .ff.barf { top:auto; height:3px; }
+/* The focused branch: the rail Filet already draws round an unfolded folder. */
+.tfill.rail::before { content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--accent); opacity:.75; }
+.tfill.head { background:rgba(127,168,184,.06); }
+.trow.out .meta, .trow.out .name { color:var(--fg2); }
+.tnames { flex:1; min-width:0; overflow-x:auto; overflow-y:hidden; cursor:grab; position:relative; }
+.tnames::-webkit-scrollbar { height:0; }
+/* The scroll cue: names fade out at the edge they run past, whatever the card is lit with. */
+.tnames.cueR { -webkit-mask-image:linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image:linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+.tnames.cueL { -webkit-mask-image:linear-gradient(90deg, transparent, #000 28px); mask-image:linear-gradient(90deg, transparent, #000 28px); }
+.tnames.cueL.cueR { -webkit-mask-image:linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image:linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.tinner { width:max-content; min-width:100%; }
+.trow { height:var(--rowH); display:flex; align-items:center; gap:8px; position:relative; padding-right:22px; white-space:nowrap; border-bottom:1px solid transparent; }
+.trow.dir { cursor:pointer; }
+.trow .guide { position:absolute; top:0; bottom:0; width:1px; background:rgba(232,230,225,.16); }
+.trow .caret { width:18px; height:18px; flex:none; color:var(--fg2); display:grid; place-items:center; }
+.trow .caret svg { width:16px; height:16px; transition:transform .15s ease-out; }
+.trow .caret.open svg { transform:rotate(90deg); }
+.trow .name, .trow .meta { overflow:visible; }
+.tside { flex:none; width:80px; position:relative; }
+.tsrow { height:var(--rowH); display:flex; flex-direction:column; justify-content:center; align-items:flex-end; padding-right:12px; border-bottom:1px solid transparent; }
+
+/* By type: types open to extensions, extensions to files. */
+.ty { display:flex; align-items:center; gap:9px; padding:0 12px; height:50px; border-bottom:1px solid var(--lineSoft); cursor:pointer; }
+.ty.lit { background:linear-gradient(90deg, rgba(127,168,184,var(--a)) var(--p), transparent var(--p)); }
+.ty .caret { width:12px; color:var(--fg3); font-size:10px; flex:none; }
+.ty.ext { height:44px; padding-left:34px; }
+.ty.ext .name { font-size:13px; }
+.glyph { width:28px; height:28px; border-radius:8px; background:var(--accentDim); color:var(--accent); display:grid; place-items:center; font-size:10px; font-weight:700; flex:none; }
+.selall { display:flex; align-items:center; gap:8px; height:34px; padding-left:56px; font-size:11.5px; color:var(--accent); border-bottom:1px solid var(--lineSoft); cursor:pointer; }
+.ext + .selall, .selall.deep { padding-left:78px; }
+.selall .chk { width:16px; height:16px; }
+.fr { display:flex; align-items:center; gap:9px; height:46px; padding:0 12px 0 78px; border-bottom:1px solid var(--lineSoft); cursor:pointer; }
+.fr.on { background:var(--sel); }
+.chk { width:18px; height:18px; border-radius:9px; border:1.5px solid var(--fg3); flex:none; display:grid; place-items:center; font-size:11px; color:#0e1417; }
+.chk.on { background:var(--accent); border-color:var(--accent); }
+.fr .meta { margin-top:0; }
+.more { height:34px; display:flex; align-items:center; padding-left:105px; font-size:10.5px; color:var(--fg3); border-bottom:1px solid var(--lineSoft); }
+
+/* The selection bar, as the list's. */
+.pill { position:absolute; left:10px; right:10px; bottom:12px; height:52px; border-radius:26px; background:var(--raised); border:1px solid var(--line);
+  display:flex; align-items:center; gap:4px; padding:0 8px 0 14px; box-shadow:0 6px 20px rgba(0,0,0,.45); }
+.pill .n { color:var(--accent); font-weight:600; font-size:14px; }
+.pill .by { color:var(--fg3); font-size:10.5px; margin:0 4px 0 2px; }
+.pill .x { color:var(--fg2); cursor:pointer; padding:0 4px; }
+.pill .fb { display:flex; flex-direction:column; align-items:center; font-size:9.5px; color:var(--fg2); padding:0 7px; gap:1px; }
+.pill .fb b { font-size:15px; font-weight:400; color:var(--fg); }
+.pill .grow { flex:1; }
+
+/* The view menu: where Show as and Layout live now. */
+.menu { position:absolute; right:10px; top:66px; width:236px; background:var(--raised); border:1px solid var(--line); border-radius:14px;
+  box-shadow:0 10px 30px rgba(0,0,0,.5); padding:6px 0; z-index:5; }
+.menu .mr { display:flex; align-items:center; height:40px; padding:0 14px; font-size:13px; cursor:pointer; }
+.menu .mr:hover { background:var(--high); }
+.menu .mr .tick { margin-left:auto; color:var(--accent); }
+.menu .mh { font-size:9.5px; letter-spacing:1px; color:var(--fg3); padding:8px 14px 5px; text-transform:uppercase; }
+.menu .seg { display:flex; margin:0 12px 6px; border:1px solid var(--line); border-radius:9px; overflow:hidden; }
+.menu .seg span { flex:1; text-align:center; padding:6px 0; font-size:11.5px; color:var(--fg2); cursor:pointer; }
+.menu .seg span.on { background:var(--accentDim); color:var(--fg); }
+.menu .seg.off { opacity:.4; pointer-events:none; }
+.menu .foot { font-size:10.5px; color:var(--fg3); padding:6px 14px 4px; border-top:1px solid var(--lineSoft); margin-top:4px; }
+.plain .side .pct { display:none; }
 </style>
 </head>
 <body>
 <div class="panel">
-  <h1>Disk map</h1>
-  <div style="color:#999">The file list as a disk map: same rows, same actions, ordered by what they take.</div>
-  <h2>View</h2>
-  <div class="btns" id="views">
-    <button data-v="folders" class="on">Folders</button><button data-v="files">Largest files</button><button data-v="types">By type</button>
-  </div>
+  <h1>Disk map, round 3</h1>
+  <div style="color:#999">Your list, your sort, with sizes on it. Tree view on top of it turns it into TreeSize.</div>
+  <h2>Look</h2>
+  <div class="btns" id="modes"><button data-m="list" class="on">Disk map</button><button data-m="tree">Disk map + Tree view</button><button data-m="plain">Tree view only</button></div>
+  <h2>Tree look</h2>
+  <div class="btns"><button data-r="focus" class="on">Focus, bar from the icon (3d)</button><button data-r="whole">One ruler + parent band (3c)</button><button data-r="parent">Each against its parent (3b)</button></div>
+  <div class="note">3d: tap a folder row to focus it (its chevron opens and closes it). Only the focused branch keeps bars and sizes, all against the focused folder.</div>
+  <h2>Sort (the list's own)</h2>
+  <div class="btns" id="sorts"><button data-o="name" class="on">Name</button><button data-o="size">Size</button><button data-o="date">Date</button></div>
+  <h2>Disk map shows (in ⋮ and Settings)</h2>
+  <div class="btns"><button data-s="lit" class="on">Lit card</button><button data-s="bar">Bar under the name</button><button data-s="size">Size only</button></div>
+  <h2>Layout (in ⋮ and Settings)</h2>
+  <div class="btns"><button data-l="list" class="on">List</button><button data-l="grid">Grid</button></div>
+  <div class="note">Tree view is always a list, so Grid only applies to the focused list.</div>
+  <h2>View size slider</h2>
+  <div class="btns"><button data-z="compact">Compact list</button><button data-z="list" class="on">List</button><button data-z="comfy">Comfortable</button></div>
   <h2>Walk</h2>
-  <div class="btns" id="walks"><button data-w="1" class="on">Measuring</button><button data-w="0">Settled</button></div>
+  <div class="btns"><button data-w="1" class="on">Measuring</button><button data-w="0">Settled</button></div>
+  <h2>Screen</h2>
+  <div class="btns"><button data-t="0" class="on">The list</button><button data-t="1">By type</button><button id="openMenu">Open ⋮</button></div>
+  <div class="note">Tap a folder row to go in; tap a crumb to go up. By type always covers the folder you are in.</div>
   <div class="caption">
-    <p><b>Decisions, in order.</b></p>
-    <p>1. A mode of the file list, not a page. Turned on from the view menu's Disk map (in the folder being shown) or a drive card's hold menu (at the drive's top). It stays on while you walk in and out of folders, until the × on its strip.</p>
-    <p>2. One walk per drive measures every folder on the way, so going into a folder shows its sizes at once. Rows show a floor with + until the walk has reached them, and are never shown as final before it has.</p>
-    <p>3. Largest first. The bar under each name is its share of the folder it is in; the strip's bar is the drive.</p>
-    <p>4. Three views from the same walk: Folders (the tree), Largest files (the biggest files anywhere below, flat), By type (what kinds take the space).</p>
-    <p>5. Every action the list has works here: select, delete, move, copy, share. A delete takes its size off every folder above it at once.</p>
-    <p>6. Every drive Filet opens, network shares included. On a share the strip says the walk reads every folder over the network, and Stop is always there.</p>
-    <p>7. Nothing is deleted or suggested automatically. It shows; you choose.</p>
+    <p><b>Round 3, 2026-11-15, from your Q&amp;A, newest first.</b></p>
+    <p>000. <b>Round 3d: focus, and bars from the icon.</b> Tap a folder in the tree and it becomes the focus, outlined with the rail Filet already draws round an unfolded folder. Only the focused branch keeps its bars and sizes, all measured against the focused folder, and the header names it ("% of Movies"). Every row outside it loses its bar and size, so a 66% never sits under another 66%. Each bar starts at its own row's icon and follows it sideways; its length is its share of what is left of the row from there, so a child's bar sits under its parent's and is shorter. With nothing focused, the folder you are in is the whole. Tree view without Disk map slides sideways the same way (try "Tree view only"). 3c and 3b stay in the panel to compare.</p>
+    <p>00. <b>Round 3c: one ruler, with the parent behind it.</b> A sub-folder at 66% under a parent at 66% read as the same size. Now every row in the tree is measured against <b>the folder you are in</b>, the same whole the header names, so a child is never wider than its parent. Behind each child, its parent's share shows as a faint band with an edge; rows of one parent share that band, so siblings read as a group. Its share of the parent is named under the name ("66% of 2025"). The % at the row's end means "% of Download" in both looks. The panel keeps 3b to compare.</p>
+    <p>0. <b>Round 3b: the tree is the same card.</b> The first tree had a column table, and its bar sat in a small cell. Now every level is the list's own row card, and the <b>whole card</b> is lit by its share of its parent. The fill stays put; only the names slide sideways. Size and share sit at the row's end, the file count under the name, and the row follows the view-size slider.</p>
+    <p>1. <b>One mode, two looks.</b> Disk map alone is the focused list: your rows, a size and a share on each. With Tree view on as well, it is TreeSize: folders open in place, indented with guide lines, and the names drag sideways when they run deep (the sideways-tree rule: 12/16/20 dp a level by view size, up to two screen widths, deeper levels stop indenting).</p>
+    <p>2. <b>Your sort, not ours.</b> Disk map no longer forces largest first. Name, Size and Date come from the sort menu or the column header; Size uses the measured folder totals.</p>
+    <p>3. <b>The strip is two lines.</b> Line one: the folder's total, its share of the drive, By type, ×. Under the drive bar, line two: what the bar is made of, or the walk with Stop.</p>
+    <p>4. <b>The drive bar adds up.</b> This folder, other folders, Apps &amp; system (Android 11+ hides apps and Android/data from file managers, so it is the used space less everything Filet measured), and free. The vague "Elsewhere" is gone.</p>
+    <p>5. <b>The % says what it is of.</b> The header names it: "% of Download" in the list, "% of parent" in the tree. Tapping Name, Date or Size there sorts.</p>
+    <p>6. <b>Rows don't jump.</b> In Size order, the order holds while the walk runs and settles once, when it ends. Unmeasured sizes show as at least that, with a +.</p>
+    <p>7. <b>One solid colour.</b> Every fill and bar is the accent; the length carries the size. No green-to-red: length already says it, red reads as an error, and red/green is the pair colour-blind eyes lose.</p>
+    <p>8. <b>No buttons on the strip but By type.</b> The Folders / Largest files / By type chips are gone ("Folders" showed files too). Show as and Layout moved to ⋮ and Settings; L4130 had put them on the strip, and your later "no unnecessary buttons" overrides it.</p>
+    <p>9. <b>By type you can act on</b>, covering only the folder you are in and below (the storage root = everything, DCIM = only DCIM). All files comes first (it replaces Largest files), then each type opens to its extensions, which open to their files, largest first. Select all at every level hands the files to the normal selection bar: Delete, Move, Share. "Where it lives" was dropped, since Open location already does that.</p>
+    <p>10. <b>Phase 2, not drawn:</b> Treemap layout, Compare with last time, Delete basket, Duplicate finder.</p>
+    <p>11. <b>Speed is L4120's job:</b> sizes that are proactive, live and accurate, in Disk map and in Row details' folder size. That's the size engine, not this screen.</p>
+    <p><b>Round 2 (L4130), kept:</b> Lit card, Bar under the name, or Size only; List or Grid; remembered. <s>Switched on the strip itself</s> moved to ⋮.</p>
+    <p><b>Round 1, kept:</b> a mode of the file list, not a page; one walk per drive; every action of the list works here; network shares with Stop; nothing deleted or suggested automatically. <s>Largest first. Three views: Folders, Largest files, By type.</s></p>
   </div>
 </div>
-<div class="phone">
+
+<div class="phone" id="phone">
   <div class="status"><span>14:32</span><span>87%</span></div>
-  <div class="path"><span class="crumb">Internal ›</span><span class="here">Download</span></div>
-  <div class="strip">
-    <div class="top"><span class="total">39.2 GB</span><span class="of">31% of Internal · 76.4 of 128 GB used</span><span class="x" title="Close Disk map">×</span></div>
-    <div class="drive"><i style="width:31%;background:var(--accent)"></i><i style="width:29%;background:var(--fg3)"></i></div>
-    <div class="legend"><span><b>Download</b> 39.2 GB</span><span><b>Elsewhere</b> 37.2 GB</span><span><b>Free</b> 51.6 GB</span></div>
-    <div class="views" id="chips"><span class="chip on" data-v="folders">Folders</span><span class="chip" data-v="files">Largest files</span><span class="chip" data-v="types">By type</span></div>
-    <div class="walk" id="walk"><span class="arc"></span><span>Measuring · 12,340 files read</span><span class="stop">Stop</span></div>
-  </div>
-  <div id="list"></div>
+  <div class="path" id="path"></div>
+  <div class="strip" id="strip"></div>
+  <div class="head" id="head"></div>
+  <div class="list" id="list"></div>
+  <div id="over"></div>
 </div>
+
 <script>
-const folders = [
-  ["Movies", "F", 21.4e9, 1], ["Telegram", "F", 8.9e9, 1], ["ubuntu-24.04.iso", "ISO", 6.1e9, 0],
-  ["Camera backup", "F", 1.6e9, 0], ["Seed demo.mp4", "MP4", 0.71e9, 0], ["Books", "F", 0.31e9, 0], ["notes.zip", "ZIP", 0.09e9, 0]];
-const files = [["ubuntu-24.04.iso","ISO",6.1e9,"Download"],["Night drive.mkv","MKV",4.4e9,"Movies"],["Concert.mp4","MP4",3.9e9,"Movies"],
-  ["Lecture 12.mp4","MP4",2.2e9,"Telegram/Video"],["Seed demo.mp4","MP4",0.71e9,"Download"],["Archive 2024.zip","ZIP",0.66e9,"Camera backup"]];
-const types = [["Videos","#C9A36A",31.9e9],["Everything else","#7FA8B8",6.1e9],["Archives","#9B8BC9",0.8e9],["Pictures","#8FB894",0.3e9],["Documents","#C97F7F",0.1e9]];
-const total = 39.2e9;
-const gb = b => b >= 1e9 ? (b/1e9).toFixed(1)+" GB" : Math.round(b/1e6)+" MB";
-const colour = k => k==="F" ? "var(--accent)" : "var(--fg3)";
-let view = "folders", walking = true;
-function draw() {
-  const L = document.getElementById("list"); let h = "";
-  if (view === "folders") for (const [n,k,b,f] of folders) {
-    const floor = walking && f, pct = Math.round(b/total*100);
-    h += `<div class="row"><div class="ico" style="background:${k==="F"?"#7FA8B8":"#4a4842"};color:${k==="F"?"#0e1417":"#ddd"}">${k==="F"?"":k}</div>
-      <div class="mid"><div class="name">${n}</div><div class="bar"><i style="width:${pct}%;background:${colour(k)};opacity:${floor?.5:1}"></i></div></div>
-      <div class="side"><div class="size ${floor?"floor":""}">${gb(b)}${floor?"+":""}</div><div class="pct">${floor?"measuring":pct+"%"}</div></div></div>`;
-  }
-  if (view === "files") for (const [n,k,b,w] of files) h += `<div class="row"><div class="ico" style="background:#4a4842;color:#ddd">${k}</div>
-      <div class="mid"><div class="name">${n}</div><div class="pct" style="text-align:left;margin-top:2px">${w}</div></div>
-      <div class="side"><div class="size">${gb(b)}</div><div class="pct">${Math.round(b/total*100)}%</div></div></div>`;
-  if (view === "types") for (const [n,c,b] of types) h += `<div class="type"><span class="dot" style="background:${c}"></span>
-      <div class="mid"><div class="name">${n}</div><div class="bar"><i style="width:${Math.round(b/total*100)}%;background:${c}"></i></div></div>
-      <div class="side"><div class="size">${gb(b)}</div><div class="pct">${Math.round(b/total*100)}%</div></div></div>`;
-  L.innerHTML = h;
-  document.getElementById("walk").style.display = walking ? "flex" : "none";
-  document.querySelectorAll("[data-v]").forEach(e => e.classList.toggle("on", e.dataset.v === view));
-  document.querySelectorAll("[data-w]").forEach(e => e.classList.toggle("on", (e.dataset.w === "1") === walking));
+const GB = 1e9, MB = 1e6;
+/* Download on a 128 GB phone. Folders with `mix` hold files Filet counted but this mock does not list. */
+const ROOT = { n:"Download", d:"11-15", kids:[
+  { n:"Movies", d:"10-02", kids:[
+    { n:"2025", d:"09-30", kids:[
+      { n:"Trips", d:"09-28", kids:[
+        { n:"Japan", d:"09-20", kids:[
+          { n:"Day 3 - Kyoto, Gion at night", d:"09-18", kids:[
+            { n:"Night drive.mkv", x:"MKV", b:4.4*GB, d:"09-18" },
+            { n:"Gion walk.mp4", x:"MP4", b:1.2*GB, d:"09-18" } ] },
+          { n:"Shrine.mp4", x:"MP4", b:1.9*GB, d:"09-17" } ] },
+        { n:"Beach.mp4", x:"MP4", b:2.8*GB, d:"08-02" } ] },
+      { n:"Concert.mp4", x:"MP4", b:3.8*GB, d:"06-14" } ] },
+    { n:"Old", d:"03-11", mix:{ mkv:[4.6*GB, 5, [["Graduation.mkv", 2.1*GB]]], mp4:[1.0*GB, 9, [["Recital.mp4", 0.4*GB]]] } },
+    { n:"Concert 2024.mp4", x:"MP4", b:1.7*GB, d:"01-06" } ] },
+  { n:"Telegram", d:"11-14", wait:1, kids:[
+    { n:"Telegram Video", d:"11-14", mix:{ mp4:[6.2*GB, 310, [["Lecture 12.mp4", 2.2*GB], ["Lecture 11.mp4", 1.1*GB]]] } },
+    { n:"Telegram Documents", d:"11-13", mix:{ pdf:[1.2*GB, 402, [["Datasheets.pdf", 0.09*GB]]], docx:[0.4*GB, 180], zip:[0.3*GB, 58, [["Lab files.zip", 0.12*GB]]] } },
+    { n:"Telegram Images", d:"11-12", mix:{ jpg:[0.7*GB, 230], png:[0.1*GB, 24] } } ] },
+  { n:"Camera backup", d:"03-03", wait:1, kids:[
+    { n:"2024", d:"03-03", mix:{ jpg:[1.1*GB, 380], mp4:[0.5*GB, 32, [["Birthday.mp4", 0.21*GB]]] } } ] },
+  { n:"Books", d:"01-21", mix:{ epub:[0.21*GB, 18], pdf:[0.1*GB, 4] } },
+  { n:"ubuntu-24.04.iso", x:"ISO", b:6.1*GB, d:"08-28" },
+  { n:"Seed demo.mp4", x:"MP4", b:0.71*GB, d:"11-11" },
+  { n:"notes.zip", x:"ZIP", b:0.09*GB, d:"09-09" },
+  { n:"Receipt.pdf", x:"PDF", b:2.1*MB, d:"11-15" } ] };
+const DRIVE = { label:"Internal", total:128*GB, used:76.4*GB, apps:15.1*GB };
+const KINDS = [["Videos", "▶", ["mp4","mkv"]], ["Disk images", "ISO", ["iso"]], ["Archives", "ZIP", ["zip"]],
+  ["Pictures", "▣", ["jpg","png"]], ["Documents", "≡", ["pdf","docx","epub"]]];
+
+(function fin(n, path, parent, wait) {
+  n.path = path; n.parent = parent; n.wait = wait || !!n.wait;
+  if (n.kids) { n.dir = true; n.b = 0; n.files = 0; for (const k of n.kids) { fin(k, path + "/" + k.n, n, n.wait); n.b += k.b; n.files += k.files; } }
+  else if (n.mix) { n.dir = true; n.b = 0; n.files = 0; for (const [, [b, c]] of Object.entries(n.mix)) { n.b += b; n.files += c; } }
+  else { n.dir = false; n.files = 1; }
+})(ROOT, "Download", null, false);
+
+let st = { ruler:"focus", focus:null, mode:"list", sort:"name", show:"lit", lay:"list", zoom:"list", walking:true, types:false, menu:false, on:true,
+  cwd:ROOT, open:new Set(["Download/Movies","Download/Movies/2025","Download/Movies/2025/Trips","Download/Movies/2025/Trips/Japan","Download/Movies/2025/Trips/Japan/Day 3 - Kyoto, Gion at night"]),
+  topen:new Set(["Videos","Videos/mp4"]), selG:new Set(), selF:new Set() };
+
+const hs = b => b >= GB ? (b/GB).toFixed(1) + " GB" : b >= MB ? Math.round(b/MB) + " MB" : Math.round(b/1e3) + " KB";
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const day = d => `${+d.slice(3)} ${MON[+d.slice(0,2)-1]}`;
+const pctTxt = (b, t) => !t ? "" : b <= 0 ? "0%" : b*100/t < 1 ? "<1%" : Math.min(100, Math.round(b*100/t)) + "%";
+const pctNum = (b, t) => !t ? 0 : Math.max(b > 0 ? 0.8 : 0, Math.min(100, b*100/t));
+/* What the walk has shown so far: a folder it has not reached reads as at least what it has counted. */
+function S(n) {
+  if (!n.dir) return { v:n.b, pend:false };
+  if (st.walking && n.wait) return { v:Math.round(n.b*0.55), pend:true };
+  if (n.kids) { let v = 0, pend = false; for (const k of n.kids) { const s = S(k); v += s.v; pend = pend || s.pend; } return { v, pend }; }
+  return { v:n.b, pend:false };
 }
-document.querySelectorAll("[data-v]").forEach(e => e.onclick = () => { view = e.dataset.v; draw(); });
-document.querySelectorAll("[data-w]").forEach(e => e.onclick = () => { walking = e.dataset.w === "1"; draw(); });
+const kids = n => n.kids || [];
+function sorted(list) {
+  const a = [...list], nm = (x, y) => x.n.localeCompare(y.n, undefined, { numeric:true, sensitivity:"base" });
+  if (st.sort === "name") a.sort((x, y) => (y.dir - x.dir) || nm(x, y));
+  else if (st.sort === "size") a.sort((x, y) => S(y).v - S(x).v || nm(x, y));
+  else a.sort((x, y) => y.d.localeCompare(x.d) || nm(x, y));
+  return a;
+}
+const FOLDER = `<svg viewBox="0 0 24 24" class="ic"><path d="M2 6.6A2.6 2.6 0 0 1 4.6 4h4.3l2.1 2.2h8.4A2.6 2.6 0 0 1 22 8.8v9.6a2.6 2.6 0 0 1-2.6 2.6H4.6A2.6 2.6 0 0 1 2 18.4z" fill="#4E7382"/><path d="M2 10a1.6 1.6 0 0 1 1.6-1.6h16.8A1.6 1.6 0 0 1 22 10v8.4a2.6 2.6 0 0 1-2.6 2.6H4.6A2.6 2.6 0 0 1 2 18.4z" fill="#7FA8B8"/><path d="M2 10a1.6 1.6 0 0 1 1.6-1.6h16.8A1.6 1.6 0 0 1 22 10v1.2H2z" fill="#9CC0CE" opacity=".55"/></svg>`;
+const CHEV = `<svg viewBox="0 0 24 24"><path d="M9 5.5l6.5 6.5L9 18.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const icon = n => n.dir ? FOLDER : `<div class="fic"><span>${n.x}</span></div>`;
+const lit = (p, pend) => ` lit" style="--p:${p}%;--a:${pend ? .09 : .2}`;
+
+function draw() {
+  const ph = document.getElementById("phone"), z = { compact:[44,24,12], list:[54,32,16], comfy:[66,40,20] }[st.zoom];
+  ph.style.setProperty("--rowH", z[0] + "px"); ph.style.setProperty("--ic", z[1] + "px");
+  ph.style.setProperty("--ind", z[2] + "px");
+  ph.classList.toggle("compact", st.zoom === "compact");
+  const here = st.cwd, hS = S(here);
+  // Path bar.
+  const chain = []; for (let n = here; n; n = n.parent) chain.unshift(n);
+  document.getElementById("path").innerHTML = `<span class="crumb" data-up="-1">${DRIVE.label} ›</span>` +
+    chain.map((n, i) => i < chain.length - 1 ? `<span class="crumb" data-up="${i}">${n.n} ›</span>` : `<span class="here">${n.n}</span>`).join("") +
+    `<span class="kebab" id="kebab">⋮</span>`;
+  // Strip.
+  const strip = document.getElementById("strip"), head = document.getElementById("head");
+  strip.style.display = st.on ? "" : "none";
+  if (st.on) {
+    const measured = DRIVE.used - DRIVE.apps, other = Math.max(0, measured - hS.v);
+    const w = b => (b / DRIVE.total * 100).toFixed(2) + "%";
+    strip.innerHTML = `<div class="l1"><span class="total">${hs(hS.v)}${hS.pend ? "+" : ""}</span>
+        <span class="of">${here.n} · ${pctTxt(hS.v, DRIVE.total)} of ${DRIVE.label}</span>
+        <span class="link${st.types ? " on" : ""}" id="bytype">By type ${st.types ? "✓" : "›"}</span><span class="x" id="close" title="Close Disk map">×</span></div>
+      <div class="drive"><i style="width:${w(hS.v)};background:var(--accent)"></i><i style="width:${w(other)};background:var(--fg3)"></i><i class="apps" style="width:${w(DRIVE.apps)}"></i>${st.walking ? `<span class="run"></span>` : ""}</div>` +
+      (st.walking
+        ? `<div class="l2 walk"><span>Measuring · 12,340 files read${st.sort === "size" ? " · order settles when done" : ""}</span><span class="stop" id="stop">Stop</span></div>`
+        : `<div class="l2"><span class="k"><i style="background:var(--accent)"></i><b>Here</b></span><span class="k"><i style="background:var(--fg3)"></i>Other ${hs(other)}</span><span class="k"><i class="apps" style="background:repeating-linear-gradient(135deg,#6b6860 0 2px,#36352f 2px 4px)"></i>Apps &amp; system ${hs(DRIVE.apps)}</span><span class="k">${hs(DRIVE.total - DRIVE.used)} free</span></div>`);
+  }
+  // Header.
+  const arrow = o => st.sort === o ? (o === "name" ? " ↑" : " ↓") : "";
+  const on = o => st.sort === o ? " on" : "";
+  if (!st.on) head.style.display = "none";
+  else if (st.types) { head.style.display = ""; head.innerHTML = `<span class="back" id="tback">‹ The list</span><span class="grow"></span><span>Under ${here.n} · largest first</span>`; }
+  else { head.style.display = ""; head.innerHTML = `<span class="${on("name")}" data-o="name">Name${arrow("name")}</span><span style="margin-left:12px" class="${on("date")}" data-o="date">Date${arrow("date")}</span><span class="grow"></span><span class="${on("size")}" data-o="size">Size${arrow("size")}</span><span style="margin-left:6px">· % of ${st.mode !== "tree" ? here.n : st.ruler === "parent" ? "parent" : st.ruler === "focus" && focusNode() ? focusNode().n : here.n}</span>`; }
+  // Body.
+  const L = document.getElementById("list"); L.classList.toggle("plain", !st.on);
+  const was = document.getElementById("tn"); if (was) st.tx = was.scrollLeft;
+  if (st.on && st.types) L.innerHTML = typesHtml(here);
+  else if (st.mode === "tree") L.innerHTML = treeHtml(here);
+  else if (st.on && st.lay === "grid") L.innerHTML = `<div class="grid">${sorted(kids(here)).map(n => cellHtml(n, hS.v)).join("")}</div>`;
+  else L.innerHTML = sorted(kids(here)).map(n => rowHtml(n, hS.v)).join("");
+  const tn = document.getElementById("tn");
+  if (tn) { tn.scrollLeft = st.tx || 0; tn.onscroll = () => { cue(); placeFills(); }; cue(); placeFills(); }
+  over();
+  sync();
+}
+function meta(n, s) {
+  if (!n.dir) return `${n.x} · ${day(n.d)}`;
+  return s.pend ? `measuring… · ${day(n.d)}` : `${n.files.toLocaleString()} files · ${day(n.d)}`;
+}
+function rowHtml(n, total) {
+  const s = S(n), p = pctNum(s.v, total);
+  if (!st.on) return `<div class="row${n.dir ? " dir" : ""}" data-p="${n.path}">${icon(n)}<div class="mid"><div class="name">${n.n}</div><div class="meta">${n.dir ? day(n.d) : n.x + " · " + day(n.d)}</div></div><div class="side"><div class="size" style="color:var(--fg2)">${n.dir ? "" : hs(n.b)}</div></div></div>`;
+  return `<div class="row${n.dir ? " dir" : ""}${st.show === "lit" ? lit(p, s.pend) : ""}" data-p="${n.path}">${icon(n)}
+    <div class="mid"><div class="name">${n.n}</div><div class="meta">${meta(n, s)}</div>${st.show === "bar" ? `<div class="bar"><i style="width:${p}%;opacity:${s.pend ? .45 : 1}"></i></div>` : ""}</div>
+    <div class="side"><div class="size${s.pend ? " floor" : ""}">${hs(s.v)}${s.pend ? "+" : ""}</div><div class="pct">${s.pend ? "…" : pctTxt(s.v, total)}</div></div></div>`;
+}
+function cellHtml(n, total) {
+  const s = S(n), p = pctNum(s.v, total);
+  return `<div class="cell${st.show === "lit" ? lit(p, s.pend) : ""}" data-p="${n.path}">${icon(n)}<div><div class="name">${n.n}</div>${st.show === "bar" ? `<div class="bar"><i style="width:${p}%"></i></div>` : ""}
+    <div class="size${s.pend ? " floor" : ""}">${hs(s.v)}${s.pend ? "+" : ""}</div><div class="pct">${s.pend ? "measuring" : pctTxt(s.v, total)}</div></div></div>`;
+}
+/* TreeSize: rows from the folder you are in, opened in place. */
+/* The focus: the folder tapped last, while it is still open and still under the folder you are in. */
+function focusNode() {
+  const f = st.focus;
+  if (!f || !st.open.has(f.path) || !(f.path.startsWith(st.cwd.path + "/"))) return null;
+  for (let n = f.parent; n && n !== st.cwd; n = n.parent) if (!st.open.has(n.path)) return null;
+  return f;
+}
+/* TreeSize: rows from the folder you are in, opened in place. */
+function treeHtml(root) {
+  const rows = [];
+  (function walk(n, depth) { for (const k of sorted(kids(n))) { rows.push([k, depth]); if (k.kids && st.open.has(k.path)) walk(k, depth + 1); } })(root, 0);
+  const ind = parseInt(getComputedStyle(document.getElementById("phone")).getPropertyValue("--ind")), cap = 2 * 360;
+  let fills = "", names = "", side = "";
+  const rootV = S(root).v, look = st.ruler, focus = look === "focus" ? focusNode() : null;
+  const ruler = focus || root, rulerV = S(ruler).v;
+  const inFocus = n => !focus || n === focus || n.path.startsWith(focus.path + "/");
+  for (const [n, depth] of rows) {
+    const x = Math.min(depth * ind, cap), s = S(n), ps = S(n.parent);
+    let guides = ""; for (let l = 0; l < depth; l++) guides += `<span class="guide" style="left:${Math.min(l * ind, cap) + 13}px"></span>`;
+    const caret = `<span class="caret${n.kids && st.open.has(n.path) ? " open" : ""}"${n.kids ? ` data-x="${n.path}"` : ""}>${n.kids ? CHEV : ""}</span>`;
+    // The plain tree: Tree view without Disk map, no sizes on folders, sliding the same way.
+    if (!st.on) {
+      fills += `<div class="tfill"></div>`;
+      names += `<div class="trow${n.kids ? ` dir" data-fx="${n.path}` : ""}" style="padding-left:${x + 4}px">${guides}${caret}${icon(n)}<div><div class="name">${n.n}</div><div class="meta">${n.dir ? day(n.d) : n.x + " · " + day(n.d)}</div></div></div>`;
+      side += `<div class="tsrow"><div class="size" style="color:var(--fg2)">${n.dir ? "" : hs(n.b)}</div></div>`;
+      continue;
+    }
+    if (look === "focus") {
+      // 3d: the focused branch keeps its bars and sizes, every row against the focused folder;
+      // everything outside it loses both. With nothing focused, the folder you are in is the whole.
+      const shown = inFocus(n), head = n === focus, sh = s.v / Math.max(1, rulerV);
+      const ix = x + 4 + 18 + 8;
+      const f = !shown || head || st.show === "size" ? "" :
+        `<i class="ff${st.show === "bar" ? " barf" : ""}" data-ix="${ix}" data-sh="${Math.min(1, sh)}" style="background:${st.show === "bar" ? `rgba(127,168,184,${s.pend ? .45 : 1})` : `rgba(127,168,184,${s.pend ? .09 : .2})`}"></i>`;
+      fills += `<div class="tfill${focus && shown ? " rail" : ""}${head ? " head" : ""}">${f}</div>`;
+      names += `<div class="trow${n.kids ? ` dir" data-fx="${n.path}` : ""}${shown ? "" : " out"}" style="padding-left:${x + 4}px">${guides}${caret}${icon(n)}<div><div class="name">${n.n}</div><div class="meta">${meta(n, s)}</div></div></div>`;
+      side += shown ? `<div class="tsrow"><div class="size${s.pend ? " floor" : ""}">${hs(s.v)}${s.pend ? "+" : ""}</div><div class="pct">${s.pend ? "…" : head ? "the whole" : pctTxt(s.v, rulerV)}</div></div>` : `<div class="tsrow"></div>`;
+      continue;
+    }
+    const whole = look === "whole", of = whole ? rootV : ps.v, p = pctNum(s.v, of);
+    // 3c: every row on one ruler, the folder you are in, inside its parent's band. 3b: each row against its parent.
+    const band = whole && depth > 0 ? pctNum(ps.v, rootV) : 0;
+    const behind = st.show === "lit" && band ? `<i class="band" style="width:${band}%"></i><i class="edge" style="left:calc(${band}% - 1px)"></i>` : "";
+    const bar = st.show === "bar" ? (band ? `<i class="track" style="width:${band}%"></i>` : "") + `<i class="b" style="width:${p}%;opacity:${s.pend ? .45 : 1}"></i>` : "";
+    fills += `<div class="tfill${st.show === "lit" ? lit(p, s.pend) : ""}">${behind}${bar}</div>`;
+    const ofParent = whole && depth > 0 && !s.pend && !S(n.parent).pend ? `<b>${pctTxt(s.v, ps.v)} of ${n.parent.n}</b> · ` : "";
+    names += `<div class="trow${n.kids ? ` dir" data-fx="${n.path}` : ""}" style="padding-left:${x + 4}px">${guides}${caret}${icon(n)}<div><div class="name">${n.n}</div><div class="meta">${ofParent}${meta(n, s)}</div></div></div>`;
+    side += `<div class="tsrow"><div class="size${s.pend ? " floor" : ""}">${hs(s.v)}${s.pend ? "+" : ""}</div><div class="pct">${s.pend ? "…" : pctTxt(s.v, of)}</div></div>`;
+  }
+  return `<div class="tree"><div class="tfills" id="tf">${fills}</div><div class="tnames" id="tn"><div class="tinner">${names}</div></div><div class="tside">${side}</div></div>`;
+}
+/* The 3d fills: each starts at its icon, wherever the names have slid, and runs its share of the rest of the row. */
+function placeFills() {
+  const tn = document.getElementById("tn"), tf = document.getElementById("tf"); if (!tn || !tf) return;
+  const sl = tn.scrollLeft, w = tf.clientWidth;
+  tf.querySelectorAll(".ff").forEach(e => {
+    const left = Math.max(0, +e.dataset.ix - sl);
+    e.style.left = left + "px";
+    e.style.width = Math.max(0, (w - left) * +e.dataset.sh) + "px";
+  });
+}
+/* The names keep their sideways place across redraws, and fade at whichever edge they run past. */
+function cue() {
+  const tn = document.getElementById("tn"); if (!tn) return;
+  tn.classList.toggle("cueR", tn.scrollWidth - tn.clientWidth - tn.scrollLeft > 2);
+  tn.classList.toggle("cueL", tn.scrollLeft > 2);
+}
+/* By type: what is under the folder you are in, and nothing else. */
+function collect(n, acc) {
+  if (n.kids) n.kids.forEach(k => collect(k, acc));
+  else if (n.mix) for (const [e, [b, c, top]] of Object.entries(n.mix)) {
+    const a = acc[e] ??= { b:0, c:0, files:[], rest:0, restB:0 };
+    a.b += b; a.c += c; const t = top || [];
+    t.forEach(([nm, fb]) => a.files.push({ n:nm, b:fb, at:n.path }));
+    a.rest += c - t.length; a.restB += b - t.reduce((s, [, fb]) => s + fb, 0);
+  } else { const e = n.x.toLowerCase(), a = acc[e] ??= { b:0, c:0, files:[], rest:0, restB:0 }; a.b += n.b; a.c += 1; a.files.push({ n:n.n, b:n.b, at:n.parent.path }); }
+}
+function typesOf(root) {
+  const acc = {}; collect(root, acc);
+  const out = [];
+  for (const [label, g, exts] of KINDS) {
+    const es = exts.filter(e => acc[e]).map(e => ({ e, ...acc[e], files:acc[e].files.sort((a, b) => b.b - a.b) })).sort((a, b) => b.b - a.b);
+    if (es.length) out.push({ label, g, es, b:es.reduce((s, x) => s + x.b, 0), c:es.reduce((s, x) => s + x.c, 0) });
+  }
+  return out.sort((a, b) => b.b - a.b);
+}
+const fkey = (e, f) => e + "|" + f.at + "/" + f.n;
+function picked(t, e, f) { return st.selG.has("*") || st.selG.has(t) || (e && st.selG.has(t + "/" + e)) || (f && st.selF.has(fkey(e, f))); }
+function selCount(types) {
+  let c = 0, b = 0;
+  for (const t of types) {
+    if (st.selG.has("*") || st.selG.has(t.label)) { c += t.c; b += t.b; continue; }
+    for (const x of t.es) {
+      if (st.selG.has(t.label + "/" + x.e)) { c += x.c; b += x.b; continue; }
+      for (const f of x.files) if (st.selF.has(fkey(x.e, f))) { c++; b += f.b; }
+    }
+  }
+  return [c, b];
+}
+const rel = (root, at) => at === root.path ? "Here" : at.slice(root.path.length + 1);
+function typesHtml(root) {
+  const types = typesOf(root), total = S(root).v, all = types.reduce((s, t) => s + t.c, 0);
+  const allB = types.reduce((s, t) => s + t.b, 0);
+  let h = "";
+  // All files: the old Largest files, as the first row.
+  const big = types.flatMap(t => t.es.flatMap(x => x.files.map(f => ({ ...f, e:x.e, t:t.label })))).sort((a, b) => b.b - a.b).slice(0, 8);
+  const aOpen = st.topen.has("*");
+  h += `<div class="ty${st.show === "lit" ? lit(100, false) : ""}" data-tt="*"><span class="caret">${aOpen ? "▾" : "▸"}</span><span class="glyph">ALL</span>
+    <div class="mid"><div class="name">All files</div><div class="meta">${all.toLocaleString()} files</div></div><div class="side"><div class="size">${hs(allB)}</div><div class="pct">${pctTxt(allB, total)}</div></div></div>`;
+  if (aOpen) {
+    h += `<div class="selall" data-sg="*"><span class="chk${st.selG.has("*") ? " on" : ""}">${st.selG.has("*") ? "✓" : ""}</span>Select all ${all.toLocaleString()} · ${hs(allB)}</div>`;
+    for (const f of big) h += fileRow(f.t, f.e, f, root);
+    h += `<div class="more">+ ${(all - big.length).toLocaleString()} smaller files, loaded as you scroll</div>`;
+  }
+  for (const t of types) {
+    const o = st.topen.has(t.label), p = pctNum(t.b, total);
+    h += `<div class="ty${st.show === "lit" ? lit(p, false) : ""}" data-tt="${t.label}"><span class="caret">${o ? "▾" : "▸"}</span><span class="glyph">${t.g}</span>
+      <div class="mid"><div class="name">${t.label}</div><div class="meta">${t.c.toLocaleString()} files · ${t.es.map(x => "." + x.e).join(" ")}</div>${st.show === "bar" ? `<div class="bar"><i style="width:${p}%"></i></div>` : ""}</div>
+      <div class="side"><div class="size">${hs(t.b)}</div><div class="pct">${pctTxt(t.b, total)}</div></div></div>`;
+    if (!o) continue;
+    const g = st.selG.has(t.label) || st.selG.has("*");
+    h += `<div class="selall" data-sg="${t.label}"><span class="chk${g ? " on" : ""}">${g ? "✓" : ""}</span>Select all ${t.c.toLocaleString()} ${t.label.toLowerCase()} · ${hs(t.b)}</div>`;
+    for (const x of t.es) {
+      const k = t.label + "/" + x.e, xo = st.topen.has(k), xp = pctNum(x.b, t.b);
+      h += `<div class="ty ext${st.show === "lit" ? lit(xp, false) : ""}" data-tt="${k}"><span class="caret">${xo ? "▾" : "▸"}</span>
+        <div class="mid"><div class="name">.${x.e}</div><div class="meta">${x.c.toLocaleString()} files · ${pctTxt(x.b, t.b)} of ${t.label.toLowerCase()}</div></div>
+        <div class="side"><div class="size">${hs(x.b)}</div><div class="pct">${pctTxt(x.b, total)}</div></div></div>`;
+      if (!xo) continue;
+      const xg = g || st.selG.has(k);
+      h += `<div class="selall deep" data-sg="${k}"><span class="chk${xg ? " on" : ""}">${xg ? "✓" : ""}</span>Select all ${x.c.toLocaleString()} .${x.e} · ${hs(x.b)}</div>`;
+      for (const f of x.files) h += fileRow(t.label, x.e, f, root);
+      if (x.rest > 0) h += `<div class="more">+ ${x.rest.toLocaleString()} smaller .${x.e} files · ${hs(x.restB)}</div>`;
+    }
+  }
+  return h + `<div style="height:80px"></div>`;
+}
+function fileRow(t, e, f, root) {
+  const on = picked(t, e, f);
+  return `<div class="fr${on ? " on" : ""}" data-f="${fkey(e, f)}"><span class="chk${on ? " on" : ""}">${on ? "✓" : ""}</span>
+    <div class="mid"><div class="name">${f.n}</div><div class="meta">${rel(root, f.at)}</div></div><div class="side"><div class="size">${hs(f.b)}</div></div></div>`;
+}
+function over() {
+  const o = document.getElementById("over"); let h = "";
+  if (st.on && st.types) {
+    const [c, b] = selCount(typesOf(st.cwd));
+    if (c) h += `<div class="pill"><span class="n">${c.toLocaleString()}</span><span class="by">${hs(b)}</span><span class="x" id="clr">✕</span><span class="grow"></span>
+      <span class="fb"><b>⇢</b>Move</span><span class="fb"><b>⧉</b>Copy</span><span class="fb"><b>⌫</b>Delete</span><span class="fb"><b>⋯</b>More</span></div>`;
+  }
+  if (st.menu) h += `<div class="menu" id="menu">
+      <div class="mr" data-mm="dm">Disk map<span class="tick">${st.on ? "✓" : ""}</span></div>
+      <div class="mr" data-mm="tree">Tree view<span class="tick">${st.mode === "tree" ? "✓" : ""}</span></div>
+      <div class="mh">Disk map shows</div><div class="seg"><span data-s="lit">Lit card</span><span data-s="bar">Bar</span><span data-s="size">Size only</span></div>
+      <div class="mh">Layout</div><div class="seg${st.mode === "tree" ? " off" : ""}"><span data-l="list">List</span><span data-l="grid">Grid</span></div>
+      <div class="foot">${st.mode === "tree" ? "Tree view is always a list. " : ""}Also in Settings › View.</div></div>`;
+  o.innerHTML = h;
+}
+function sync() {
+  const m = { r:st.ruler, m:st.on ? st.mode : (st.mode === "tree" ? "plain" : ""), o:st.sort, s:st.show, l:st.lay, z:st.zoom, w:st.walking ? "1" : "0", t:st.types ? "1" : "0" };
+  document.querySelectorAll("[data-r],[data-m],[data-o],[data-s],[data-l],[data-z],[data-w],[data-t]").forEach(e => {
+    for (const k of Object.keys(m)) if (e.dataset[k] !== undefined && e.tagName !== "DIV") e.classList.toggle("on", e.dataset[k] === m[k]);
+  });
+}
+function find(path) { let n = ROOT; for (const part of path.split("/").slice(1)) n = n.kids.find(k => k.n === part); return n; }
+document.addEventListener("click", e => {
+  if (dragged) { dragged = false; return; }
+  const chev = e.target.closest(".caret[data-x]");
+  const t = e.target.closest("[data-fx],[data-r],[data-m],[data-o],[data-s],[data-l],[data-z],[data-w],[data-t],[data-up],[data-p],[data-tt],[data-sg],[data-f],[data-mm],[data-x],#bytype,#close,#stop,#tback,#kebab,#openMenu,#clr");
+  if (!t) { if (st.menu && !e.target.closest("#menu")) { st.menu = false; draw(); } return; }
+  const d = chev ? chev.dataset : t.dataset;
+  if (d.x) {
+    const n = find(d.x);
+    if (st.open.has(d.x)) { st.open.delete(d.x); if (st.focus && (st.focus === n || st.focus.path.startsWith(d.x + "/"))) st.focus = n.parent !== st.cwd && st.open.has(n.parent.path) ? n.parent : null; }
+    else { st.open.add(d.x); st.focus = n; }
+  }
+  else if (d.fx) { const n = find(d.fx); st.open.add(d.fx); st.focus = n; }
+  else if (d.r) { st.ruler = d.r; st.mode = "tree"; st.types = false; st.on = true; }
+  else if (d.m === "plain") { st.mode = "tree"; st.types = false; st.on = false; }
+  else if (d.m) { st.mode = d.m; st.types = false; st.on = true; }
+  else if (d.o) st.sort = d.o;
+  else if (d.s) st.show = d.s;
+  else if (d.l) st.lay = d.l;
+  else if (d.z) st.zoom = d.z;
+  else if (d.w) st.walking = d.w === "1";
+  else if (d.t !== undefined) st.types = d.t === "1" && st.on;
+  else if (d.up !== undefined) { const i = +d.up; if (i >= 0) { let chain = []; for (let n = st.cwd; n; n = n.parent) chain.unshift(n); st.cwd = chain[i]; } }
+  else if (d.p) { const n = find(d.p); if (n && n.kids) { st.cwd = n; st.selG.clear(); st.selF.clear(); } }
+  else if (d.tt) { st.topen.has(d.tt) ? st.topen.delete(d.tt) : st.topen.add(d.tt); }
+  else if (d.sg) { st.selG.has(d.sg) ? st.selG.delete(d.sg) : st.selG.add(d.sg); }
+  else if (d.f) { st.selF.has(d.f) ? st.selF.delete(d.f) : st.selF.add(d.f); }
+  else if (d.mm === "dm") { st.on = !st.on; if (!st.on) st.types = false; st.menu = false; }
+  else if (d.mm === "tree") { st.mode = st.mode === "tree" ? "list" : "tree"; st.types = false; }
+  else if (t.id === "bytype") st.types = !st.types;
+  else if (t.id === "tback") st.types = false;
+  else if (t.id === "close") { st.on = false; st.types = false; }
+  else if (t.id === "stop") st.walking = false;
+  else if (t.id === "kebab" || t.id === "openMenu") st.menu = !st.menu;
+  else if (t.id === "clr") { st.selG.clear(); st.selF.clear(); }
+  draw();
+});
+/* Free drag on the tree's names, as a finger does. A drag is not a tap, so it opens nothing. */
+let dragged = false;
+document.addEventListener("pointerdown", e => {
+  const tn = e.target.closest("#tn"); if (!tn) return;
+  const x0 = e.clientX, s0 = tn.scrollLeft;
+  const mv = ev => { if (Math.abs(ev.clientX - x0) > 5) dragged = true; tn.scrollLeft = s0 - (ev.clientX - x0); };
+  const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); setTimeout(() => dragged = false, 0); };
+  addEventListener("pointermove", mv); addEventListener("pointerup", up);
+});
+/* Screenshot states: #tree, #size, #date, #bar, #sizeonly, #grid, #compact, #comfy, #settled, #types, #menu, #sel, #movies, #off, combined with "-". */
+st.focus = find("Download/Movies");
+for (const k of location.hash.slice(1).split("-").filter(Boolean)) {
+  if (k === "tree") st.mode = "tree"; else if (k === "size" || k === "date") st.sort = k;
+  else if (k === "bar") st.show = "bar"; else if (k === "sizeonly") st.show = "size"; else if (k === "grid") st.lay = "grid";
+  else if (k === "compact" || k === "comfy") st.zoom = k; else if (k === "settled") st.walking = false;
+  else if (k === "types") st.types = true; else if (k === "menu") st.menu = true; else if (k === "off") st.on = false;
+  else if (k === "movies") st.cwd = find("Download/Movies");
+  else if (k === "slid") st.tx = 110;
+  else if (k === "parent") st.ruler = "parent";
+  else if (k === "whole") st.ruler = "whole";
+  else if (k === "plain") { st.mode = "tree"; st.on = false; }
+  else if (k === "nofocus") st.focus = null;
+  else if (k === "sel") { st.types = true; st.selG.add("Videos/mkv"); }
+}
 draw();
 </script>
 </body>

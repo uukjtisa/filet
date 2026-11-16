@@ -228,13 +228,16 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
                 val open by prefs.drawerTools.collectAsState()
                 SwitcherGroup(
                     "Tools",
-                    detail = plural(rows.size + if (trawl) 1 else 0, "tool", "tools"),
+                    detail = plural(rows.size + 1 + if (trawl) 1 else 0, "tool", "tools"),
                     open = open,
                     onToggle = { prefs.setDrawerTools(!open) },
                     onLongClick = hold(id),
                 ) {
                     Rows(rows, vm, bookmarks.size, i, reduced, onGo)
                     i += rows.size
+                    // The storage analyzer: the file list with Disk map on, not a page of its own,
+                    // so it opens where the list is and Back leaves it (hub, 2026-11-15).
+                    SwitcherRow(FiletIcons.DiskMap, "Disk map", i++, reduced) { vm.openDiskMapTool(); onGo() }
                     // Trawl is a different app, so it sits with the tools; only when installed,
                     // because an entry that opens a store page is an advertisement.
                     if (trawl) SwitcherRow(FiletIcons.Trawl, "Trawl", i++, reduced) { vm.openTrawl(); onGo() }

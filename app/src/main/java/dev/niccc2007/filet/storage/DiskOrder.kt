@@ -1,31 +1,58 @@
 package dev.niccc2007.filet.storage
 
-import dev.niccc2007.filet.browser.naturalCompare
+import dev.niccc2007.filet.browser.sortedBy
+import dev.niccc2007.filet.data.SortKey
+import dev.niccc2007.filet.data.SortSpec
 import dev.niccc2007.filet.vfs.VNode
+import dev.niccc2007.filet.vfs.VPath
 
 /**
  * The order of a folder in Disk map, and the share each row is of it. Pure.
  *
- * Largest first, whatever the list's own sort says: the question Disk map answers is "what is
- * taking the space", and every other order hides the answer below the fold. Folders and files are
- * mixed, because a 6 GB file beside a 2 GB folder is the thing to see, and grouping folders first
- * would put it after every small folder.
+ * The list's own sort, not one of Disk map's: the normal ordering with the sizes on it, and Size
+ * in the sort menu is how to get largest first. Bug identified here: Disk map forced largest first
+ * whatever the sort said, so the sort menu was overruled without a word. What Disk map adds is that Size means the
+ * measured total for a folder, where the plain list has no figure for one and sorts it by name.
  */
 object DiskOrder {
 
     /**
-     * Largest first by [sizeOf]. A row the walk has not reached yet (null) goes after every row it
-     * has, so the top of the list never jumps as unread folders arrive below it; ties and unread
-     * rows are in name order, so two redraws never order the same rows two ways.
+     * [rows] in [spec]'s order, a folder's size being [sizeOf] it. A row with no figure yet goes
+     * after every row that has one, whichever way Size runs, so the top of the list never fills
+     * in from below as unread folders arrive. Any other key is the plain list's sort, unchanged.
      */
-    fun sorted(rows: List<VNode>, sizeOf: (VNode) -> Long?): List<VNode> {
-        val sizes = rows.associateWith(sizeOf)
-        return rows.sortedWith(
-            compareBy<VNode> { if (sizes[it] == null) 1 else 0 }
-                .thenByDescending { sizes[it] ?: 0L }
-                .then(Comparator { a, b -> naturalCompare(a.name, b.name) }),
-        )
+    fun sorted(rows: List<VNode>, spec: SortSpec, sizeOf: (VNode) -> Long?): List<VNode> {
+        val folderKey = if (spec.foldersFirst) spec.folderKey else null
+        if (spec.key != SortKey.SIZE && folderKey != SortKey.SIZE) return rows.sortedBy(spec)
+        // The figure stands in for the size the comparator reads, and an unknown one is pushed
+        // to the end of whichever direction its group runs in.
+        val back = HashMap<VPath, VNode>(rows.size * 2)
+        val stood = rows.map { n ->
+            back[n.path] = n
+            val folderSide = n.isDir && folderKey != null
+            val descending = if (folderSide) spec.folderDescending ?: spec.descending else spec.descending
+            val b = sizeOf(n) ?: if (descending) Long.MIN_VALUE else Long.MAX_VALUE
+            n.copy(size = b)
+        }
+        return stood.sortedBy(spec).map { back.getValue(it.path) }
     }
+
+    /**
+     * [sorted] put back into the order of [previous] while the walk runs, so rows do not jump as
+     * each folder's figure grows. Rows still here keep their places; rows new since then follow
+     * in [sorted]'s order. The order settles once, when the walk ends and this is no longer asked.
+     */
+    fun held(sorted: List<VNode>, previous: List<VPath>): List<VNode> {
+        if (previous.isEmpty()) return sorted
+        val at = HashMap<VPath, Int>(previous.size * 2)
+        previous.forEachIndexed { i, p -> at[p] = i }
+        val kept = sorted.filter { it.path in at }.sortedBy { at.getValue(it.path) }
+        return kept + sorted.filter { it.path !in at }
+    }
+
+    /** Whether [spec] orders anything by size, the one order a walk can move. */
+    fun bySize(spec: SortSpec): Boolean =
+        spec.key == SortKey.SIZE || (spec.foldersFirst && spec.folderKey == SortKey.SIZE)
 
     /** [bytes] as a share of [total], from 0 to 1. Zero when either is missing. */
     fun share(bytes: Long?, total: Long?): Float {

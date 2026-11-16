@@ -204,6 +204,34 @@ fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
                 PopRow(FiletIcons.DiskMap, "Disk map", active = paneState.diskMap) {
                     vm.setDiskMap(pane, !paneState.diskMap)
                 }
+                // How it draws a row's share, and List or Grid: here and in Settings › View, not
+                // on the strip (approved storage mock, round 3). Only while it is on, since they
+                // change nothing otherwise.
+                if (paneState.diskMap) {
+                    val show by vm.diskLook.show.collectAsState()
+                    val layout by vm.diskLook.layout.collectAsState()
+                    MenuHeading("Disk map shows")
+                    dev.niccc2007.filet.storage.DiskSeg(
+                        options = dev.niccc2007.filet.storage.DiskShow.entries.map { it.label },
+                        selected = show.ordinal,
+                        onPick = { vm.diskLook.setShow(dev.niccc2007.filet.storage.DiskShow.entries[it]) },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                    )
+                    MenuHeading("Layout")
+                    dev.niccc2007.filet.storage.DiskSeg(
+                        options = dev.niccc2007.filet.storage.DiskLayout.entries.map { it.label },
+                        selected = layout.ordinal,
+                        enabled = !tree,
+                        onPick = { vm.diskLook.setLayout(dev.niccc2007.filet.storage.DiskLayout.entries[it]) },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                    )
+                    Text(
+                        (if (tree) "Tree view is always a list. " else "") + "Also in Settings › View.",
+                        fontSize = 10.5.sp,
+                        color = colors.fg3,
+                        modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 4.dp),
+                    )
+                }
             }
             if (tree && paneState != null) {
                 if (paneState.open.isNotEmpty()) {

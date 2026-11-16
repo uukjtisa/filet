@@ -1,5 +1,11 @@
 package dev.niccc2007.filet.storage
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,8 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,105 +24,144 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.VolumeInfo
 import dev.niccc2007.filet.browser.humanSize
+import dev.niccc2007.filet.data.SortKey
+import dev.niccc2007.filet.data.SortSpec
 import dev.niccc2007.filet.ui.theme.Filet
-import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
-/** What Disk map shows under its strip. All three come from the one walk. */
-enum class DiskView(val label: String) {
-    FOLDERS("Folders"),
-    LARGEST("Largest files"),
-    KINDS("By type"),
+/**
+ * What the strip says, read out of the walk at one moment. Pure figures, no lock held.
+ *
+ * @param here the folder the strip is about: the one you are in, or the tree's focus.
+ * @param measured the whole drive as far as the walk has read it.
+ */
+data class StripFigures(
+    val here: Long?,
+    val hereSettled: Boolean,
+    val filesRead: Int,
+    val measured: Long?,
+)
+
+/**
+ * The drive bar's four parts, in bytes, and what the legend says about them. Pure.
+ *
+ * It adds up (round 3, flaw 4): this folder, the other folders Filet measured, what Filet cannot
+ * read, and free. Since Android 11 a file manager cannot see the apps or Android/data, so on the
+ * phone's own storage the used space less everything measured is named "Apps & system". On any
+ * other drive the gap is filesystem overhead and is drawn but not named. The vague "Elsewhere"
+ * it replaced said neither.
+ */
+data class DriveParts(val here: Long, val other: Long, val unread: Long, val free: Long, val total: Long) {
+    companion object {
+        fun of(f: StripFigures, total: Long?, free: Long?): DriveParts? {
+            if (total == null || total <= 0) return null
+            val freeB = (free ?: 0L).coerceIn(0L, total)
+            val used = total - freeB
+            val here = (f.here ?: 0L).coerceIn(0L, used)
+            val measured = (f.measured ?: here).coerceIn(here, used)
+            return DriveParts(here, measured - here, used - measured, freeB, total)
+        }
+    }
 }
 
 /**
- * The strip along the top of a pane in Disk map: this folder's total and its share of the drive,
- * the drive's own bar, the three views, the walk's progress with Stop, and the way out.
+ * The strip along the top of a pane in Disk map: two lines with the drive bar between them
+ * (round 3, flaw 1).
  *
- * Every figure here is the walk's: nothing is asked of the drive while the strip is drawn. The
- * drive's size and free space are the ones the Home card already holds.
+ * Line one is this folder's total, its share of the drive, By type and the way out. Line two is
+ * what the bar is made of or, while the walk runs, the walk with Stop. The three view chips are
+ * gone: "Folders" showed files too, and the look choices live in the view menu and Settings.
  */
 @Composable
 fun DiskStrip(
     map: DiskMap,
     folder: VPath,
-    /** The pane's figures, read off the main thread on each tick - see DiskSizes. */
-    sizes: StateFlow<DiskSizes?>,
+    folderName: String,
     volume: VolumeInfo?,
-    view: DiskView,
-    onView: (DiskView) -> Unit,
+    /** The list is in Size order, whose rows hold still until the walk ends. */
+    sizeOrder: Boolean,
+    byType: Boolean,
+    onByType: () -> Unit,
     onClose: () -> Unit,
 ) {
     val colors = Filet.colors
     val walking by map.walking.collectAsState()
+    val rev by map.revision.collectAsState()
+    val here = folder.toString()
+    val root = map.root.toString()
+    // Read off the main thread, as everything from the walk is: the read takes the walk's lock.
+    val read by produceState<Pair<String, StripFigures>?>(null, map, rev, here) {
+        value = here to withContext(Dispatchers.Default) {
+            map.read { m -> StripFigures(m.bytes(here), m.settled(here), m.filesRead, m.bytes(root)) }
+        }
+    }
     // Figures read for another folder are the moment before this one's arrive: shown as not yet
     // known rather than as this folder's.
-    val snap = sizes.collectAsState().value?.takeIf { it.folder == folder }
-    val bytes = snap?.total
-    val settled = snap?.settledHere == true
-    val files = snap?.filesRead ?: 0
-    val filesHere = snap?.filesHere ?: 0
-    val total = volume?.total
-    val used = total?.let { t -> volume.free?.let { t - it } }
-    val isRoot = folder == map.root
+    val f = read?.takeIf { it.first == here }?.second
+    val parts = f?.let { DriveParts.of(it, volume?.total, volume?.free) }
+    val pending = f != null && !f.hereSettled
 
     Column(
         Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
-            .padding(start = 14.dp, end = 10.dp, top = 9.dp, bottom = 8.dp),
+            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 7.dp),
     ) {
-        Row(verticalAlignment = Alignment.Bottom) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                bytes?.let { humanSize(it) + if (!settled) "+" else "" } ?: "…",
-                fontSize = 19.sp,
+                f?.here?.let { humanSize(it) + if (pending) "+" else "" } ?: "…",
+                fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
             )
-            Spacer(Modifier.width(8.dp))
-            val of = when {
-                total == null -> null
-                isRoot && used != null -> "${humanSize(used)} of ${humanSize(total)} used"
-                else -> DiskOrder.percent(bytes, total).takeIf { it.isNotEmpty() }?.let { p ->
-                    "$p of ${volume?.label ?: "the drive"}" + (used?.let { " · ${humanSize(it)} of ${humanSize(total)} used" } ?: "")
-                }
-            }
+            Spacer(Modifier.width(7.dp))
+            val share = DiskOrder.percent(f?.here, volume?.total)
             Text(
-                of ?: "",
+                folderName + if (share.isEmpty()) "" else " · $share of ${volume?.label ?: "the drive"}",
                 fontSize = 11.sp,
                 color = colors.fg2,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(bottom = 3.dp),
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (byType) "By type ✓" else "By type ›",
+                fontSize = 11.5.sp,
+                color = if (byType) MaterialTheme.colorScheme.onSurface else colors.accent,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .then(if (byType) Modifier.background(colors.accent.copy(alpha = 0.22f)) else Modifier)
+                    .clickable(onClick = onByType)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
             )
             Icon(
                 FiletIcons.Close,
@@ -125,98 +170,304 @@ fun DiskStrip(
                 modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClose).padding(7.dp),
             )
         }
-        // The drive: this folder, the rest of what is used, and what is free.
-        if (total != null && total > 0) {
-            Row(
-                Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(colors.high),
-            ) {
-                val mine = DiskOrder.share(bytes, total)
-                val rest = (DiskOrder.share(used, total) - mine).coerceAtLeast(0f)
-                if (mine > 0f) Box(Modifier.weight(mine).fillMaxHeight().background(colors.accent))
-                if (rest > 0f) Box(Modifier.weight(rest).fillMaxHeight().background(colors.fg3))
-                val free = (1f - mine - rest).coerceAtLeast(0f)
-                if (free > 0f) Spacer(Modifier.weight(free))
-            }
-        }
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (v in DiskView.entries) {
-                val on = v == view
-                Text(
-                    v.label,
-                    fontSize = 11.sp,
-                    color = if (on) MaterialTheme.colorScheme.onSurface else colors.fg2,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .then(if (on) Modifier.background(colors.accent.copy(alpha = 0.22f)) else Modifier.border(1.dp, colors.lineSoft, RoundedCornerShape(12.dp)))
-                        .clickable { onView(v) }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-            }
-        }
-        // The walk: running with Stop, otherwise Walk again. Always offered once it has
-        // finished, because a delete is taken off the map at once but a move or a download made
-        // elsewhere is not, and the way to catch up is to read the drive again.
-        val note = when {
-            // A share is read folder by folder over the network, which is slow and costs the
-            // other end something, so the strip says so while it runs.
-            walking && volume?.remote == true -> "Reading every folder over the network · ${"%,d".format(files)} files"
-            walking -> "Measuring · ${"%,d".format(files)} files read"
-            map.stopped -> "Stopped part way. Sizes with + are at least that."
-            map.unreadable > 0 -> "${map.unreadable} folder${if (map.unreadable > 1) "s" else ""} could not be read and are not counted."
-            else -> "Measured · ${"%,d".format(filesHere)} files here"
-        }
-        run {
-            Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (walking) {
-                    CircularProgressIndicator(Modifier.size(11.dp), strokeWidth = 1.6.dp, color = colors.warn)
-                    Spacer(Modifier.width(7.dp))
+        DriveBar(parts, walking)
+        // Line two: the walk while it runs, else what the bar is made of.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            when {
+                walking -> {
+                    val files = "%,d".format(f?.filesRead ?: 0)
+                    // A share is read folder by folder over the network, which is slow and costs
+                    // the other end something, so the strip says so while it runs.
+                    val what = if (volume?.remote == true) "Reading every folder over the network · $files files" else "Measuring · $files files read"
+                    LineText(what + if (sizeOrder) " · order settles when done" else "", colors.warn, Modifier.weight(1f))
+                    LineAct("Stop") { map.stop() }
                 }
-                Text(note, fontSize = 10.5.sp, color = if (walking) colors.warn else colors.fg3, modifier = Modifier.weight(1f))
-                val act = if (walking) "Stop" else "Walk again"
-                run {
-                    Text(
-                        act,
-                        fontSize = 11.sp,
-                        color = colors.accent,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { if (walking) map.stop() else map.walk() }
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
+                map.stopped -> {
+                    LineText("Stopped part way. Sizes with + are at least that.", colors.fg3, Modifier.weight(1f))
+                    LineAct("Walk again") { map.walk() }
+                }
+                else -> {
+                    Row(
+                        Modifier.weight(1f).clipToBounds(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        if (parts != null) Legend(parts, primary = volume?.removable == null && volume?.remote != true)
+                        if (map.unreadable > 0) LineText("${map.unreadable} not readable", colors.fg3)
+                    }
+                    // A delete is taken off at once, but a move or a download made elsewhere is
+                    // not, and the way to catch up is to read the drive again.
+                    LineAct("Walk again") { map.walk() }
                 }
             }
         }
     }
 }
 
-/**
- * The share bar under a row: how much of the folder it is in this row takes. Starts where the
- * row's name starts, so it reads as part of the row rather than a rule between rows.
- *
- * [sizes] is read in the draw pass for the bar and through a derived state for the percent, so
- * a tick of the walk repaints the bar and recomposes nothing unless the whole percent moved. It
- * used to be handed the share as a figure and eased to it, which made every bar on screen part
- * of every tick's recomposition. The bar now steps with the walk instead of gliding; four steps
- * a second reads as moving.
- */
 @Composable
-fun DiskShareBar(sizes: State<DiskSizes?>, node: VNode, folder: Boolean, inset: Dp) {
+private fun DriveBar(parts: DriveParts?, walking: Boolean) {
     val colors = Filet.colors
-    val percent by remember(sizes, node) { derivedStateOf { sizes.value?.percent(node).orEmpty() } }
-    val fill = if (folder) colors.accent else colors.fg3
-    Row(
-        Modifier.fillMaxWidth().padding(start = inset, end = 14.dp, bottom = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(colors.high).drawBehind {
-                val share = sizes.value?.share(node) ?: 0f
-                if (share > 0f) {
-                    drawRoundRect(fill, size = Size(size.width * share, size.height), cornerRadius = CornerRadius(2.dp.toPx()))
+    val still = dev.niccc2007.filet.ui.reduceMotion()
+    val sweep = if (walking && !still) {
+        val t = rememberInfiniteTransition(label = "driveSweep")
+        t.animateFloat(0f, 1f, infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart), label = "sweep")
+    } else {
+        null
+    }
+    val shine = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+    Box(
+        Modifier
+            .padding(top = 7.dp, bottom = 5.dp)
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(colors.high)
+            .drawBehind {
+                if (parts != null) {
+                    var x = 0f
+                    fun part(bytes: Long, draw: DrawScope.(Float, Float) -> Unit) {
+                        val w = size.width * (bytes.toDouble() / parts.total).toFloat()
+                        if (w > 0f) draw(x, w)
+                        x += w
+                    }
+                    part(parts.here) { at, w -> drawRect(colors.accent, Offset(at, 0f), Size(w, size.height)) }
+                    part(parts.other) { at, w -> drawRect(colors.fg3, Offset(at, 0f), Size(w, size.height)) }
+                    part(parts.unread) { at, w -> hatch(at, w, colors.fg3) }
+                }
+                sweep?.let { s ->
+                    val band = 40.dp.toPx()
+                    val left = -band + (size.width + band) * s.value
+                    drawRect(
+                        Brush.horizontalGradient(listOf(Color.Transparent, shine, Color.Transparent), startX = left, endX = left + band),
+                        Offset(left, 0f),
+                        Size(band, size.height),
+                    )
                 }
             },
+    )
+}
+
+/** What Filet cannot read, striped so it does not read as a folder: the mock's 135° hatch. */
+private fun DrawScope.hatch(at: Float, w: Float, ink: Color) {
+    drawRect(ink.copy(alpha = 0.35f), Offset(at, 0f), Size(w, size.height))
+    val step = 6.dp.toPx()
+    clipRect(left = at, right = at + w) {
+        var x = at - size.height
+        while (x < at + w) {
+            drawLine(ink.copy(alpha = 0.7f), Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 3.dp.toPx() / 2f)
+            x += step
+        }
+    }
+}
+
+@Composable
+private fun RowScope.Legend(parts: DriveParts, primary: Boolean) {
+    val colors = Filet.colors
+    Key(colors.accent, "Here", strong = true)
+    Key(colors.fg3, "Other " + humanSize(parts.other))
+    if (parts.unread > 0) Key(colors.fg3.copy(alpha = 0.55f), (if (primary) "Apps & system " else "Not counted ") + humanSize(parts.unread))
+    LineText(humanSize(parts.free) + " free", colors.fg3)
+}
+
+@Composable
+private fun Key(ink: Color, text: String, strong: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).clip(RoundedCornerShape(2.dp)).background(ink))
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text,
+            fontSize = 10.5.sp,
+            color = if (strong) Filet.colors.fg2 else Filet.colors.fg3,
+            fontWeight = if (strong) FontWeight.Medium else null,
+            maxLines = 1,
+            softWrap = false,
         )
-        Text(percent, fontSize = 9.5.sp, color = colors.fg3, modifier = Modifier.width(34.dp).padding(start = 6.dp))
+    }
+}
+
+@Composable
+private fun LineText(text: String, ink: Color, modifier: Modifier = Modifier) {
+    Text(text, fontSize = 10.5.sp, color = ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = modifier)
+}
+
+@Composable
+private fun LineAct(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        fontSize = 11.sp,
+        color = Filet.colors.accent,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 3.dp),
+    )
+}
+
+/**
+ * The column header under the strip: it names the sort and what the percent is of (round 3,
+ * flaw 2). Name, Date and Size sort the list, tapped twice they turn round; "% of Download" is
+ * the folder every share is measured against, or the tree's focus.
+ */
+@Composable
+fun DiskHead(spec: SortSpec, ofName: String, onSort: (SortKey) -> Unit) {
+    val colors = Filet.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(24.dp)
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HeadKey("Name", SortKey.NAME, spec, onSort)
+        Spacer(Modifier.width(12.dp))
+        HeadKey("Date", SortKey.MODIFIED, spec, onSort)
+        Spacer(Modifier.weight(1f))
+        HeadKey("Size", SortKey.SIZE, spec, onSort)
+        Text(
+            " · % OF " + ofName.uppercase(),
+            fontSize = 9.5.sp,
+            letterSpacing = 0.9.sp,
+            color = colors.fg3,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false),
+        )
+    }
+}
+
+@Composable
+private fun HeadKey(label: String, key: SortKey, spec: SortSpec, onSort: (SortKey) -> Unit) {
+    val on = spec.key == key
+    // The arrow says which way it runs: up for A to Z, down for newest or largest first.
+    val arrow = when {
+        !on -> ""
+        key == SortKey.NAME -> if (spec.descending) " ↑" else " ↓"
+        else -> if (spec.descending) " ↓" else " ↑"
+    }
+    Text(
+        label.uppercase() + arrow,
+        fontSize = 9.5.sp,
+        letterSpacing = 0.9.sp,
+        color = if (on) Filet.colors.fg2 else Filet.colors.fg3,
+        maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onSort(key) }.padding(horizontal = 2.dp, vertical = 4.dp),
+    )
+}
+
+/** What a tap on a header key does to the sort: that key, or the same key turned round. Pure. */
+object DiskSort {
+    fun tapped(spec: SortSpec, key: SortKey): SortSpec =
+        if (spec.key == key) spec.copy(descending = !spec.descending) else spec.copy(key = key, descending = true)
+}
+
+/** The header while By type is open: the way back, and what it covers. */
+@Composable
+fun DiskTypesHead(folderName: String, back: String, onBack: () -> Unit) {
+    val colors = Filet.colors
+    Row(
+        Modifier.fillMaxWidth().height(24.dp).background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "‹ $back",
+            fontSize = 11.5.sp,
+            color = colors.accent,
+            maxLines = 1,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onBack).padding(horizontal = 2.dp, vertical = 3.dp),
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            "UNDER " + folderName.uppercase() + " · LARGEST FIRST",
+            fontSize = 9.5.sp,
+            letterSpacing = 0.9.sp,
+            color = colors.fg3,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * A segmented choice, for the view menu and Settings: Lit card · Bar · Size only, List · Grid.
+ * Off when it cannot apply, with the reason said beside it by the caller rather than hidden.
+ */
+@Composable
+fun DiskSeg(options: List<String>, selected: Int, enabled: Boolean = true, onPick: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val colors = Filet.colors
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(9.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(9.dp)),
+    ) {
+        options.forEachIndexed { i, label ->
+            val on = i == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .then(if (on) Modifier.background(colors.accent.copy(alpha = 0.22f)) else Modifier)
+                    .then(if (enabled) Modifier.clickable { onPick(i) } else Modifier)
+                    .padding(vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    fontSize = 11.5.sp,
+                    color = when {
+                        !enabled -> colors.fg3.copy(alpha = 0.5f)
+                        on -> MaterialTheme.colorScheme.onSurface
+                        else -> colors.fg2
+                    },
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * By type, for the folder on screen and below it: All files first, then each kind. Interim, on
+ * the walk's own figures, until the sizes engine's queries land and the approved By type screens
+ * (kinds opening to extensions, Select all at every level) are built on them.
+ */
+@Composable
+fun DiskTypes(map: DiskMap, folder: VPath, onAllFiles: () -> Unit) {
+    val colors = Filet.colors
+    val rev by map.revision.collectAsState()
+    val here = folder.toString()
+    val read = rememberRead(map, rev, here) { it.kinds(here) to it.bytes(here) } ?: return
+    val (kinds, total) = read
+    if (kinds.isEmpty()) {
+        Empty(if (map.walking.value) "Reading…" else "No files here.")
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        item(key = "all") { TypeRow("All files", "Largest first, anywhere under here", total, total, colors.accent, onAllFiles) }
+        items(kinds, key = { it.first.name }) { (kind, bytes) -> TypeRow(kind.label, DiskOrder.percent(bytes, total) + " of this folder", bytes, total, null, null) }
+    }
+}
+
+@Composable
+private fun TypeRow(name: String, sub: String, bytes: Long?, total: Long?, ink: Color?, onClick: (() -> Unit)?) {
+    val colors = Filet.colors
+    val share = DiskOrder.share(bytes, total)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .drawBehind { if (share > 0f) drawRect(colors.accent.copy(alpha = LIT_ALPHA), size = Size(size.width * share, size.height)) }
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, fontSize = 13.5.sp, color = ink ?: MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            Text(sub, fontSize = 10.5.sp, color = colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(72.dp)) {
+            Text(bytes?.let(::humanSize) ?: "", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            Text(DiskOrder.percent(bytes, total), fontSize = 10.5.sp, color = colors.fg3, maxLines = 1)
+        }
     }
 }
 
@@ -239,11 +490,13 @@ fun DiskLargest(map: DiskMap, folder: VPath, onGo: (VPath) -> Unit) {
         items(big, key = { it.path }) { b ->
             val name = b.path.substringAfterLast('/')
             val where = b.path.removePrefix(here).trimStart('/').substringBeforeLast('/', "").ifEmpty { "Here" }
+            val share = DiskOrder.share(b.bytes, total)
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .drawBehind { if (share > 0f) drawRect(colors.accent.copy(alpha = LIT_ALPHA), size = Size(size.width * share, size.height)) }
                     .clickable { onGo(VPath.parse(b.path)) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -256,55 +509,6 @@ fun DiskLargest(map: DiskMap, folder: VPath, onGo: (VPath) -> Unit) {
                 }
             }
         }
-    }
-}
-
-/** What kinds of file take the space under [folder], largest first. */
-@Composable
-fun DiskKinds(map: DiskMap, folder: VPath) {
-    val colors = Filet.colors
-    val rev by map.revision.collectAsState()
-    val here = folder.toString()
-    val read = rememberRead(map, rev, here) { it.kinds(here) to it.bytes(here) } ?: return
-    val (kinds, total) = read
-    if (kinds.isEmpty()) {
-        Empty(if (map.walking.value) "Reading…" else "No files here.")
-        return
-    }
-    LazyColumn(Modifier.fillMaxSize()) {
-        items(kinds, key = { it.first.name }) { (kind, bytes) ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(kindColour(kind)))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(kind.label, fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurface)
-                    Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(colors.high)) {
-                        val share = DiskOrder.share(bytes, total)
-                        if (share > 0f) Box(Modifier.fillMaxWidth(share).fillMaxHeight().background(kindColour(kind)))
-                    }
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(72.dp)) {
-                    Text(humanSize(bytes), fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface)
-                    Text(DiskOrder.percent(bytes, total), fontSize = 10.5.sp, color = colors.fg3)
-                }
-            }
-        }
-    }
-}
-
-/** One colour per kind, from the theme's own so it follows light and dark. */
-@Composable
-private fun kindColour(kind: SizeKind): Color {
-    val c = Filet.colors
-    return when (kind) {
-        SizeKind.VIDEOS -> c.warn
-        SizeKind.PICTURES -> c.good
-        SizeKind.AUDIO -> c.accent
-        SizeKind.ARCHIVES -> c.bad
-        SizeKind.PACKAGES -> c.accent.copy(alpha = 0.6f)
-        SizeKind.DOCUMENTS -> c.fg2
-        SizeKind.OTHER -> c.fg3
     }
 }
 

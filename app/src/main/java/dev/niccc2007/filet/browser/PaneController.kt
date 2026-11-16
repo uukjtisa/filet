@@ -564,7 +564,12 @@ class PaneController(
         // Written under whichever view was on then, drawn under the one on now: a folder left in
         // the list comes back as a focus in its drive's tree, and a focus left in the tree comes
         // back as that folder in the list.
-        val s = shaped(entry)
+        //
+        // Disk map is not part of what is returned to. Bug identified here: every entry saved
+        // while it was on carried it, so once Back had left Disk map, the next Back put it up
+        // again on whichever folder came back - the storage analyzer reopening itself. It is a
+        // state of the list, like picking, and stays as it is now.
+        val s = shaped(entry).copy(diskMap = _state.value.diskMap)
         val now = _state.value
         if (FocusHistory.isFocusStep(now.kind == PaneKind.FOLDER, now.cwd, s.kind == PaneKind.FOLDER, s.cwd)) {
             restoreFocus(s)
@@ -1430,10 +1435,19 @@ class PaneController(
         val showHidden = prefs.showHidden.value
         val spec: SortSpec = prefs.sort.value
         val filtered = if (showHidden) raw else raw.filterNot { it.hidden || it.name.startsWith(".") }
-        // Disk map orders by what each row takes, whatever the list's sort - see DiskOrder.
+        // Disk map keeps the list's own sort, with a folder's measured total as its size - see
+        // DiskOrder. In Size order the rows hold still while the walk runs and settle once, when
+        // it ends (round 3, flaw 3): an order that moved four times a second could not be read.
         val sizes = if (s.diskMap) diskSizesFor(s) else null
         val sorted = if (sizes != null) {
-            dev.niccc2007.filet.storage.DiskOrder.sorted(filtered, sizes::sizeOf)
+            val fresh = dev.niccc2007.filet.storage.DiskOrder.sorted(filtered, spec, sizes::sizeOf)
+            val hold = sizes.walking && dev.niccc2007.filet.storage.DiskOrder.bySize(spec) &&
+                diskHeldFor == s.cwd && diskHeldSpec == spec
+            (if (hold) dev.niccc2007.filet.storage.DiskOrder.held(fresh, diskHeld) else fresh).also { order ->
+                diskHeld = order.map { it.path }
+                diskHeldFor = s.cwd
+                diskHeldSpec = spec
+            }
         } else {
             filtered.sortedBy(spec)
         }
@@ -1443,6 +1457,11 @@ class PaneController(
     }
 
     private val _disk = MutableStateFlow<dev.niccc2007.filet.storage.DiskSizes?>(null)
+
+    /** The order Disk map last drew, for which folder and sort: held while the walk runs. */
+    private var diskHeld: List<VPath> = emptyList()
+    private var diskHeldFor: VPath? = null
+    private var diskHeldSpec: SortSpec? = null
 
     /**
      * Disk map's figures for the folder showing, copied out of the drive's walk - see

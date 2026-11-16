@@ -89,13 +89,13 @@ import dev.niccc2007.filet.ui.HScroll
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
-import dev.niccc2007.filet.storage.DiskKinds
+import kotlinx.coroutines.flow.collectLatest
 import dev.niccc2007.filet.storage.DiskLargest
+import dev.niccc2007.filet.storage.DiskMap
+import dev.niccc2007.filet.storage.DiskPage
 import dev.niccc2007.filet.storage.DiskSizes
 import dev.niccc2007.filet.storage.DiskTotals
-import dev.niccc2007.filet.storage.DiskShareBar
 import dev.niccc2007.filet.storage.DiskStrip
-import dev.niccc2007.filet.storage.DiskView
 import kotlin.math.roundToInt
 
 /**
@@ -129,6 +129,7 @@ fun PaneView(
     val app by vm.state.collectAsState()
     val viewStep by vm.prefs.viewStep.collectAsState()
     val treeWanted by vm.prefs.treeView.collectAsState()
+    val diskLayout by vm.diskLook.layout.collectAsState()
     val reach by vm.prefs.reachMode.collectAsState()
     val colors = Filet.colors
     val paneKey = "pane-${pane.id}"
@@ -150,8 +151,16 @@ fun PaneView(
         // of them is nearest to what was asked for. The slider still works; it just cannot
         // take the tree somewhere a tree cannot go.
         val asked = ViewStep.of(viewStep)
-        // Disk map clamps the same way: its share bars sit under a row, and a tile has no under.
-        val step = if (treeWanted || s.diskMap) ViewStep.entries[asked.ordinal.coerceAtMost(TREE_MAX_STEP)] else asked
+        // Disk map follows its own Layout choice (approved storage mock, round 2): List clamps as
+        // the tree does, Grid lays the cards out at the grid step asked for, or the middle one
+        // when the slider is on a list step. A tree is always a list, Disk map or not.
+        val step = when {
+            treeWanted -> ViewStep.entries[asked.ordinal.coerceAtMost(TREE_MAX_STEP)]
+            s.diskMap && diskLayout == dev.niccc2007.filet.storage.DiskLayout.LIST ->
+                ViewStep.entries[asked.ordinal.coerceAtMost(TREE_MAX_STEP)]
+            s.diskMap -> if (asked.isGrid) asked else ViewStep.MEDIUM_GRID
+            else -> asked
+        }
         // Issue #11: a long name wraps rather than scrolling past. The row's own shape still
         // has the last word - see `nameLineCount`.
         val nameLines by vm.prefs.nameLines.collectAsStateWithLifecycle()
@@ -248,18 +257,43 @@ fun PaneView(
             // frame instead of on the first tick of the walk.
             val diskRoot = if (s.diskMap && s.kind == PaneKind.FOLDER) s.cwd?.let { pane.driveRootOf(it) } else null
             val diskMap = diskRoot?.let { r -> remember(r) { vm.diskMaps.of(r) } }
-            var diskView by remember(pane) { mutableStateOf(DiskView.FOLDERS) }
-            val diskHere = s.cwd
+            // The list, By type, or By type's All files. Interim By type: see DiskTypes.
+            var diskTypes by remember(pane) { mutableStateOf(DiskPage.LIST) }
+            // In a tree the shares are of its focus, the folder you are working in, which the
+            // tree draws its rail round (round 3d); in a list, of the folder you are in.
+            val diskTree = treeWanted && !s.search.active
+            val diskHere = if (diskTree) s.active ?: s.cwd else s.cwd
+            val diskVolume = app.volumes.firstOrNull { it.node.path == diskRoot }
+            val diskName = diskHere?.let { if (it == diskRoot) diskVolume?.label ?: it.name else it.name }.orEmpty()
+            // Back leaves Disk map for where it was opened from, never a folder up inside it: it
+            // is a state of the list, like picking, not a place in the history (hub, 2026-11-15).
+            // Search and a selection close first, as they do everywhere: the browser asks inner
+            // claims before either, so this one stands aside for them.
+            InnerBack(
+                vm,
+                enabled = diskMap != null && focused && !s.selecting && !s.search.open,
+            ) {
+                if (diskTypes != DiskPage.LIST) diskTypes = DiskPage.LIST else vm.leaveDiskMap(pane)
+            }
             if (diskMap != null && diskHere != null && !s.search.active) {
+                val sort by vm.prefs.sort.collectAsState()
                 DiskStrip(
                     map = diskMap,
                     folder = diskHere,
-                    sizes = pane.disk,
-                    volume = app.volumes.firstOrNull { it.node.path == diskRoot },
-                    view = diskView,
-                    onView = { diskView = it },
-                    onClose = { vm.setDiskMap(pane, false) },
+                    folderName = diskName,
+                    volume = diskVolume,
+                    sizeOrder = dev.niccc2007.filet.storage.DiskOrder.bySize(sort),
+                    byType = diskTypes != DiskPage.LIST,
+                    onByType = { diskTypes = if (diskTypes == DiskPage.LIST) DiskPage.TYPES else DiskPage.LIST },
+                    onClose = { diskTypes = DiskPage.LIST; vm.setDiskMap(pane, false) },
                 )
+                when (diskTypes) {
+                    DiskPage.LIST -> dev.niccc2007.filet.storage.DiskHead(sort, diskName) { key ->
+                        vm.prefs.setSort(dev.niccc2007.filet.storage.DiskSort.tapped(sort, key))
+                    }
+                    DiskPage.TYPES -> dev.niccc2007.filet.storage.DiskTypesHead(diskName, "The list") { diskTypes = DiskPage.LIST }
+                    DiskPage.ALL_FILES -> dev.niccc2007.filet.storage.DiskTypesHead(diskName, "By type") { diskTypes = DiskPage.TYPES }
+                }
             }
             // The Locker: the gate in place of the listing while it is locked, so nothing of
             // the folder is drawn, and the strip above it while it is open.
@@ -307,18 +341,35 @@ fun PaneView(
                     // drew the Home overview - so a correct answer was never on screen.
                     // `s.visible` already returns the hits during a search, so FolderBody needs
                     // no cwd and needs no special case.
-                    diskMap != null && diskHere != null && !s.search.active && diskView == DiskView.LARGEST ->
-                        DiskLargest(diskMap, diskHere) { vm.diskGoTo(pane, it); diskView = DiskView.FOLDERS }
-                    diskMap != null && diskHere != null && !s.search.active && diskView == DiskView.KINDS ->
-                        DiskKinds(diskMap, diskHere)
+                    diskMap != null && diskHere != null && !s.search.active && diskTypes == DiskPage.ALL_FILES ->
+                        DiskLargest(diskMap, diskHere) { vm.diskGoTo(pane, it); diskTypes = DiskPage.LIST }
+                    diskMap != null && diskHere != null && !s.search.active && diskTypes == DiskPage.TYPES ->
+                        dev.niccc2007.filet.storage.DiskTypes(diskMap, diskHere) { diskTypes = DiskPage.ALL_FILES }
                     s.kind == PaneKind.FOLDER || SearchReach.showsResults(s.kind, s.search.active) ->
                         if (diskMap != null && !s.search.active) {
                             // The walk's totals in place of the index's: one reader for as long as
                             // the map is on, which each row follows for its own figure, so a folder's
                             // figure grows while the walk is under it and loses its + the moment the
                             // walk leaves it, and nothing else on screen redraws for it. See DiskTotals.
-                            val totals = remember(pane) { DiskTotals(pane.disk) }
-                            CompositionLocalProvider(LocalFolderBytes provides totals) {
+                            //
+                            // In a tree the rows run deeper than the folder's own, so the figures
+                            // are read for every folder the tree shows, against its focus.
+                            val flatSizes = pane.disk.collectAsState()
+                            val treeSizes = if (diskTree) rememberTreeSizes(diskMap, s, diskHere ?: s.cwd) else null
+                            val totals = remember(pane, treeSizes) { DiskTotals(treeSizes ?: pane.disk) }
+                            val show by vm.diskLook.show.collectAsState()
+                            val treeState = treeSizes?.collectAsState()
+                            val look = remember(show, treeState, flatSizes, diskHere, diskTree) {
+                                dev.niccc2007.filet.storage.DiskLook(
+                                    show = show,
+                                    sizes = treeState ?: flatSizes,
+                                    focus = if (diskTree) diskHere else null,
+                                )
+                            }
+                            CompositionLocalProvider(
+                                LocalFolderBytes provides totals,
+                                dev.niccc2007.filet.storage.LocalDiskLook provides look,
+                            ) {
                                 FolderBody(pane, vm, s, app, metrics, side, registry, onGhost, reach, pane.disk)
                             }
                         } else {
@@ -866,6 +917,30 @@ private fun appendToken(query: String, token: String): String {
     return if (query.isBlank()) token else query.trimEnd() + " " + token
 }
 
+/**
+ * Disk map's figures for every folder a tree shows, measured against [focus], read off the main
+ * thread on each tick of the walk. The pane's own figures cover only the folder's own rows, and a
+ * tree's run deeper.
+ */
+@Composable
+private fun rememberTreeSizes(map: DiskMap, s: PaneState, focus: VPath?): kotlinx.coroutines.flow.StateFlow<DiskSizes?>? {
+    if (focus == null) return null
+    val dirs = remember(s.visible, s.open, s.branches) {
+        TreeRows.flatten(s.visible, s.open, s.branches)
+            .filter { it.node.isDir && !it.loading && !it.empty }
+            .map { it.node.path to it.node.path.toString() }
+    }
+    val flow = remember(map) { kotlinx.coroutines.flow.MutableStateFlow<DiskSizes?>(null) }
+    LaunchedEffect(map, focus, dirs) {
+        map.revision.collectLatest {
+            flow.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                map.read { m -> DiskSizes.read(m, focus, focus.toString(), dirs + (focus to focus.toString()), map.walking.value) }
+            }
+        }
+    }
+    return flow
+}
+
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun FolderBody(
@@ -878,7 +953,7 @@ private fun FolderBody(
     registry: DropRegistry,
     onGhost: (Offset?) -> Unit,
     reach: Boolean = false,
-    /** Disk map's figures while it is on. Read only inside each row's share bar - see DiskShareBar. */
+    /** Disk map's figures while it is on; non-null means Disk map is on. Rows read them through LocalDiskLook. */
     disk: kotlinx.coroutines.flow.StateFlow<DiskSizes?>? = null,
 ) {
     // The real selection, as a State that is only ever READ inside a row. Read here, it would
@@ -1021,11 +1096,28 @@ private fun FolderBody(
     // view is on and nothing is being searched - a search result's row already says where it
     // is, and indenting hits under folders they are not in would be a lie. See `TreeRows`.
     val treeOn by vm.prefs.treeView.collectAsState()
-    // Off in Disk map, whose list is in size order: a tree's rows are in folder order, and a
-    // branch opened under a 2 GB folder would sit above the 20 GB one beside it.
-    val tree = treeOn && !s.search.active && disk == null
-    val treeRows = remember(rows, s.open, s.branches, tree) {
-        if (tree) TreeRows.flatten(rows, s.open, s.branches) else emptyList()
+    // In Disk map too, where it is TreeSize (approved storage mock, round 3): Disk map keeps the
+    // list's own sort now, so a tree's folder order is no longer at odds with it.
+    val tree = treeOn && !s.search.active
+    // In Disk map's Size order every level of the tree is in that order too, by the measured
+    // totals - once the walk has ended, as the folder's own rows are, so nothing jumps while it
+    // runs. Read through a derived state that only moves when the walk settles or a settled
+    // figure changes, not on every tick.
+    val diskLook = dev.niccc2007.filet.storage.LocalDiskLook.current
+    val sortSpec by vm.prefs.sort.collectAsState()
+    val settledSizes by remember(diskLook) {
+        androidx.compose.runtime.derivedStateOf { diskLook?.sizes?.value?.takeIf { !it.walking } }
+    }
+    val branches = remember(s.branches, sortSpec, settledSizes, tree) {
+        val sizes = settledSizes
+        if (!tree || sizes == null || !dev.niccc2007.filet.storage.DiskOrder.bySize(sortSpec)) {
+            s.branches
+        } else {
+            s.branches.mapValues { (_, kids) -> dev.niccc2007.filet.storage.DiskOrder.sorted(kids, sortSpec, sizes::sizeOf) }
+        }
+    }
+    val treeRows = remember(rows, s.open, branches, tree) {
+        if (tree) TreeRows.flatten(rows, s.open, branches) else emptyList()
     }
     val listKeys = remember(tree, rows, treeRows) { rowKeys(tree, rows, treeRows) }
     // Which folder a drop on each tree row lands in. See `TreeDrop`.
@@ -1274,11 +1366,10 @@ private fun FolderBody(
     val display = remember(listDisplay, disk != null) {
         if (disk == null) listDisplay else listDisplay.copy(sideFile = DetailPart.SIZE, sideFolder = DetailPart.TOTAL)
     }
-    // Held as a State and never read here. Bug identified here: this body used to read the
-    // walk's revision itself, so the whole list - every row on screen - was recomposed four
-    // times a second while the walk ran, to move bars that only need a redraw. Only each row's
-    // share bar reads the figures now, in its draw pass.
-    val diskSizes = disk?.collectAsState()
+    // The figures themselves are never read here. Bug identified here: this body used to read
+    // the walk's revision itself, so the whole list - every row on screen - was recomposed four
+    // times a second while the walk ran, to move bars that only need a redraw. Each row reads
+    // them through LocalDiskLook, in its draw pass.
 
     val grid = metrics.step.isGrid
     val pull = Modifier.edgePullRefresh(
@@ -1661,14 +1752,6 @@ private fun FolderBody(
                         onTaps = { n, at -> tapRow(node, n, at) },
                         listensFor = tapSet.listensFor(node.isDir),
                     )
-                    if (diskSizes != null) {
-                        DiskShareBar(
-                            sizes = diskSizes,
-                            node = node,
-                            folder = node.isDir,
-                            inset = (steps.startDp + metrics.icon + 10).dp,
-                        )
-                    }
                 }
             }
         }

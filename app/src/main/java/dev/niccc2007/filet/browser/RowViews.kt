@@ -245,6 +245,8 @@ private fun FileRowBody(
     val colors = Filet.colors
     val accent = colors.accent
     val kind = FileKind.of(node)
+    // Disk map's look while it is on, else null. See storage/DiskLook.kt.
+    val look = dev.niccc2007.filet.storage.LocalDiskLook.current
     // Held as the State object, NOT delegated with `by`, and that is the whole point.
     //
     // `by` unwraps an animation in the COMPOSITION scope, so the row that reads it recomposes on
@@ -308,6 +310,24 @@ private fun FileRowBody(
                 // exactly as `.background()` did.
                 val fill = bg.value
                 if (fill != Color.Transparent) drawRect(fill)
+                // Disk map's share: from the row's edge in a list, from the row's own icon in a
+                // tree, following it sideways as the names slide (round 3d).
+                if (look != null) {
+                    val iconX = if (treeRow) {
+                        ((steps.at(depth) + 26f).dp.toPx() - (slide?.offsetPx ?: 0f)).coerceAtLeast(slide?.startCutPx ?: 0f)
+                    } else {
+                        steps.at(depth).dp.toPx()
+                    }
+                    with(dev.niccc2007.filet.storage.DiskRowDraw) {
+                        drawDisk(
+                            look, node, accent,
+                            from = if (treeRow) iconX else 0f,
+                            barFrom = if (treeRow) iconX else iconX + (metrics.icon + 10).dp.toPx(),
+                            end = size.width - (treeTrailing + 10f).dp.toPx(),
+                            track = if (treeRow) null else colors.high,
+                        )
+                    }
+                }
                 val lit = framed.value
                 // The folder you are in, lit while it is unfolded (#12): the head of the rail's
                 // block, under the guides, fading with the rail.
@@ -510,8 +530,10 @@ private fun FileRowBody(
         // size is narrower than "1 item", so file names ran on past the cue a folder row stopped
         // at, and the cue covered them.
         val treeSide = if (slide != null) (treeTrailing - 10f).coerceAtLeast(0f) else 0f
+        // In a Disk map tree, a row outside the focused branch loses its size (round 3d).
+        val outOfFocus = look != null && !look.inFocus(node)
         if (side != null && sideFits) {
-            val text = remember(side, node.isDir, node.size, node.mtime, count, node.name, display, total) {
+            val text = if (outOfFocus) "" else remember(side, node.isDir, node.size, node.mtime, count, node.name, display, total) {
                 RowDetails.one(
                     part = side,
                     isDir = node.isDir,
@@ -523,21 +545,27 @@ private fun FileRowBody(
                     total = total,
                 )
             }
+            val cellWidth = sideWidthDp(side, node.isDir, display, step.metaSize)
             val cell = @Composable {
                 SideCell(
                     text = text,
                     pending = side == DetailPart.TOTAL,
                     total = total,
-                    widthDp = sideWidthDp(side, node.isDir, display, step.metaSize),
+                    widthDp = cellWidth,
                     size = step.metaSize,
                     colour = colors.fg3,
                 )
+                // Disk map names the share under the size: what the percent is of is in the
+                // header above the list.
+                if (look != null && !outOfFocus) dev.niccc2007.filet.storage.DiskPercentText(look, node, cellWidth, step.metaSize)
             }
             if (slide != null) {
-                Box(Modifier.width(treeSide.dp), contentAlignment = Alignment.CenterEnd) { cell() }
+                Box(Modifier.width(treeSide.dp), contentAlignment = Alignment.CenterEnd) {
+                    Column(horizontalAlignment = Alignment.End) { cell() }
+                }
             } else {
                 Spacer(Modifier.width(8.dp))
-                cell()
+                Column(horizontalAlignment = Alignment.End) { cell() }
             }
         } else if (treeSide > 0f) {
             Spacer(Modifier.width(treeSide.dp))
@@ -869,6 +897,7 @@ private fun FileTileBody(
     val colors = Filet.colors
     val kind = FileKind.of(node)
     val step = metrics.step
+    val look = dev.niccc2007.filet.storage.LocalDiskLook.current
     // Draw-phase read, for the reason given in FileRow: a selection fade must cost a redraw
     // rather than a recomposition of every tile on screen.
     val bg = animateColorAsState(
@@ -893,6 +922,8 @@ private fun FileTileBody(
             .drawBehind {
                 val fill = bg.value
                 if (fill != Color.Transparent) drawRect(fill)
+                // Disk map's grid: the card lit from the bottom up to its share.
+                if (look != null) with(dev.niccc2007.filet.storage.DiskRowDraw) { drawTile(look, node, colors.accent, colors.high) }
             }
             .rowTaps(selecting, onTap = onClick, onLongClick = onLongClick, onDoubleTap = onDoubleClick, listensFor = listensFor, onTaps = onTaps)
             .then(modifier)
@@ -923,8 +954,11 @@ private fun FileTileBody(
             modifier = Modifier.fillMaxWidth(),
         )
         // Folders deliberately print nothing here: a bare em dash where a size would be
-        // reads as a failed lookup rather than as "not applicable".
-        if (!node.isDir && metrics.showSize) {
+        // reads as a failed lookup rather than as "not applicable". Disk map is the exception:
+        // a folder's measured total is the point of it.
+        if (look != null) {
+            dev.niccc2007.filet.storage.DiskTileFoot(look, node, step.metaSize)
+        } else if (!node.isDir && metrics.showSize) {
             Text(
                 remember(node.size) { humanSize(node.size) },
                 fontSize = step.metaSize.sp,

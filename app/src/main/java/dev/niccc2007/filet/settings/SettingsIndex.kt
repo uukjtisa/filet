@@ -125,6 +125,22 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         text = "Folders first Lists folders above files in every sort order.",
     ),
     SettingsEntry(
+        key = dev.niccc2007.filet.storage.DiskLookPrefs.K_DISK_SHOW,
+        title = "Disk map shows",
+        tab = SettingsGroup.BROWSING,
+        section = "Viewing options",
+        text = "Disk map shows How a row shows its share: lit up to it, a bar under it, or " +
+            "the size alone.",
+    ),
+    SettingsEntry(
+        key = dev.niccc2007.filet.storage.DiskLookPrefs.K_DISK_LAYOUT,
+        title = "Disk map layout",
+        tab = SettingsGroup.BROWSING,
+        section = "Viewing options",
+        text = "Disk map layout Rows, or cards lit from the bottom. With Tree view on it is " +
+            "always rows.",
+    ),
+    SettingsEntry(
         key = Prefs.K_FEED_RULES,
         title = "Content exclusion list",
         tab = SettingsGroup.BROWSING,

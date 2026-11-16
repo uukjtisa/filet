@@ -323,6 +323,16 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** Each pane's link to the walk of the drive it is on, while its Disk map is on. */
     private val diskLinks = HashMap<Int, kotlinx.coroutines.Job>()
 
+    /** Disk map's look choices: Lit card, Bar or Size only; List or Grid. See storage/DiskLook.kt. */
+    val diskLook = dev.niccc2007.filet.storage.DiskLookPrefs(graph.prefs)
+
+    /**
+     * Panes that Disk map moved to get there - from Tools or a drive card, out of Home or another
+     * page - so Back can take them back. Disk map is a state of the list, like picking, not a
+     * place in the history (hub, 2026-11-15): Back leaves it rather than walking up inside it.
+     */
+    private val diskCameFrom = HashSet<Int>()
+
     /**
      * Disk map on or off in [pane]. On, the pane follows the walk of whichever drive it is on -
      * walking into another drive switches to that drive's walk - and orders its rows again each
@@ -331,6 +341,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun setDiskMap(pane: PaneController, on: Boolean) {
         diskLinks.remove(pane.id)?.cancel()
         if (!on) {
+            diskCameFrom.remove(pane.id)
             pane.followDisk(null)
             pane.setDiskMap(false)
             return
@@ -379,8 +390,37 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** Disk map from a drive card: the drive's top, in the focused pane, with the map on. */
     fun openDiskMap(root: VPath) {
         val pane = focusedPane() ?: return
+        val moved = pane.state.value.cwd != root
         pane.jumpTo(root)
         setDiskMap(pane, true)
+        if (moved) diskCameFrom += pane.id
+    }
+
+    /**
+     * Disk map from Tools: on in place when the focused pane is already in a folder, otherwise
+     * the phone's own storage from its top. The bug this answers was Back reopening the
+     * analyzer: Back now leaves it - see [leaveDiskMap].
+     */
+    fun openDiskMapTool() {
+        val pane = focusedPane() ?: return
+        val now = pane.state.value
+        if (now.kind == PaneKind.FOLDER && now.cwd != null) {
+            setDiskMap(pane, true)
+            return
+        }
+        val root = _state.value.volumes.firstOrNull()?.node?.path ?: return
+        openDiskMap(root)
+    }
+
+    /**
+     * Back in Disk map: off, and back to where it was opened from when opening it moved the pane.
+     * Never a folder up inside it, and never Disk map again: the history entry it was opened on
+     * top of is the one returned to, with the map off.
+     */
+    fun leaveDiskMap(pane: PaneController) {
+        val moved = pane.id in diskCameFrom
+        setDiskMap(pane, false)
+        if (moved) pane.goBack()
     }
 
     // ── Locker ──

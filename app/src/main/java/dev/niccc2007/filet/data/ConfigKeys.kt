@@ -145,6 +145,9 @@ object ConfigKeys {
         act("view.tap.gallery", ConfigType.STRING),
         act("view.tap.tree", ConfigType.STRING),
         look("view.list.iconScale", ConfigType.FLOAT),
+        // Disk map: how a row's share is drawn, and List or Grid. See storage/DiskLook.kt.
+        look("view.disk.show", ConfigType.STRING),
+        look("view.disk.layout", ConfigType.STRING),
         // Whether a document fetches its pictures from the web: what the phone does, not how it looks.
         act("read.webPictures", ConfigType.BOOL),
         act("view.reachMode", ConfigType.BOOL),

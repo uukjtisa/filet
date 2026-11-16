@@ -638,6 +638,31 @@ fun SettingsPage(vm: BrowserViewModel) {
                 prefs.setSort(sort.copy(foldersFirst = it))
             }
         }
+        // Disk map's two look choices, also in the view menu while it is on.
+        anchor(dev.niccc2007.filet.storage.DiskLookPrefs.K_DISK_SHOW)
+        item {
+            val show by vm.diskLook.show.collectAsState()
+            SegmentRow(
+                "Disk map shows",
+                dev.niccc2007.filet.storage.DiskShow.entries.map { it.label },
+                show.ordinal,
+                fresh = true,
+                hint = "How a row shows its share: lit up to it, a bar under it, or the size alone.",
+                key = dev.niccc2007.filet.storage.DiskLookPrefs.K_DISK_SHOW,
+            ) { vm.diskLook.setShow(dev.niccc2007.filet.storage.DiskShow.entries[it]) }
+        }
+        anchor(dev.niccc2007.filet.storage.DiskLookPrefs.K_DISK_LAYOUT)
+        item {
+            val layout by vm.diskLook.layout.collectAsState()
+            SegmentRow(
+                "Disk map layout",
+                dev.niccc2007.filet.storage.DiskLayout.entries.map { it.label },
+                layout.ordinal,
+                fresh = true,
+                hint = "Rows, or cards lit from the bottom. With Tree view on it is always rows.",
+                key = dev.niccc2007.filet.storage.DiskLookPrefs.K_DISK_LAYOUT,
+            ) { vm.diskLook.setLayout(dev.niccc2007.filet.storage.DiskLayout.entries[it]) }
+        }
         item { SettingsSection("New files", "") }
         anchor(Prefs.K_FEED_RULES)
         item { FeedRulesCard(vm) }
