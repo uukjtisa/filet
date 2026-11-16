@@ -5,9 +5,13 @@ package dev.niccc2007.filet.browser
  * Pure, so the one-selection rule is a test.
  *
  * Decision: while a pick is live, the pick's list is the only selection. A file goes to it,
- * however it was selected; a folder goes nowhere, because no pick that lists files holds one,
- * and a pane selection started beside the pick is the second selection this exists to prevent.
- * A folder pick takes the open folder from its card, so it loses nothing by this.
+ * however it was selected. A folder goes to it only in a pick for files and folders together
+ * (New archive, Portal, sharing); in any other pick it goes nowhere, because that pick holds no
+ * folders, and a pane selection started beside the pick is the second selection this exists to
+ * prevent. A folder pick takes the open folder from its card, so it loses nothing by this.
+ *
+ * Bug identified here: a folder went nowhere in every pick, the files-and-folders one included,
+ * so a held folder was never picked there and only its files could go into a new archive.
  */
 internal enum class PickRoute {
     /** No pick is live: the pane selects as it always does. */
@@ -21,9 +25,9 @@ internal enum class PickRoute {
     ;
 
     companion object {
-        fun of(pickLive: Boolean, isDir: Boolean): PickRoute = when {
+        fun of(pickLive: Boolean, isDir: Boolean, takesFolders: Boolean = false): PickRoute = when {
             !pickLive -> PANE
-            isDir -> NOTHING
+            isDir && !takesFolders -> NOTHING
             else -> PICK
         }
     }

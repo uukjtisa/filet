@@ -1109,6 +1109,10 @@ class PaneController(
     private fun openChecked(node: VNode) {
         val kind = FileKind.of(node)
         when {
+            // A folder already picked: a tap takes it back out rather than walking into it, so a
+            // picked folder answers the tap the way a picked file does. Walking through folders
+            // that are not picked stays a plain tap, and never picks them.
+            node.isDir && pick.live() && node.path in pick.chosen() -> pick.take(node)
             node.isDir -> navigateTo(node.path)
             kind.isContainer -> onOpened(node, emptyList())      // routed by the ViewModel: archive or APK mount
             // The rows as drawn, search results or the listing, so a viewer swipes in the order
@@ -1194,7 +1198,7 @@ class PaneController(
      * @param put what the pick does with a file: [PickPort.take] for a toggle, an add for
      *   [selectOnly], a range for [extendSelectionTo].
      */
-    private inline fun pickTook(node: VNode, put: () -> Unit): Boolean = when (PickRoute.of(pick.live(), node.isDir)) {
+    private inline fun pickTook(node: VNode, put: () -> Unit): Boolean = when (PickRoute.of(pick.live(), node.isDir, pick.takesFolders())) {
         PickRoute.PANE -> false
         PickRoute.PICK -> { put(); true }
         PickRoute.NOTHING -> true

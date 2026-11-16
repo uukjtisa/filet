@@ -17,5 +17,13 @@ class PickRouteTest {
 
     @Test fun `a folder during a pick starts no second selection`() {
         assertEquals(PickRoute.NOTHING, PickRoute.of(pickLive = true, isDir = true))
+        assertEquals(PickRoute.NOTHING, PickRoute.of(pickLive = true, isDir = true, takesFolders = false))
+    }
+
+    @Test
+    fun `a folder goes to a pick for files and folders`() {
+        assertEquals(PickRoute.PICK, PickRoute.of(pickLive = true, isDir = true, takesFolders = true))
+        assertEquals(PickRoute.PICK, PickRoute.of(pickLive = true, isDir = false, takesFolders = true))
+        assertEquals(PickRoute.PANE, PickRoute.of(pickLive = false, isDir = true, takesFolders = true))
     }
 }

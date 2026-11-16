@@ -2683,6 +2683,18 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * A file that does not qualify says why instead of doing nothing; one that does is taken at
      * once for a single in-app pick, and selected otherwise so the bar's Use button confirms.
      */
+    /**
+     * A folder into a pick for files and folders, or out of it if it was in. Reached by a hold or
+     * the folder's icon - see [PickRoute] - and by a tap on a folder already picked; never by the
+     * tap that walks into it.
+     */
+    private fun pickFolder(node: VNode) {
+        val spec = activePickSpec() ?: return
+        if (spec.want != dev.niccc2007.filet.pick.PickSpec.Want.ITEMS) return
+        _pickChosen.update { spec.chosenAfter(it, node) }
+        pickAnchor = node.path
+    }
+
     fun pickTap(node: VNode): Boolean {
         val spec = activePickSpec() ?: return false
         if (node.isDir) return false
@@ -2746,7 +2758,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         override fun live() = pickingAnything
         override fun chosen() = _pickChosen.value.mapTo(HashSet()) { it.path }
         override fun anchor() = pickAnchor
-        override fun take(node: VNode) { pickTap(node) }
+        override fun takesFolders() = activePickSpec()?.want == dev.niccc2007.filet.pick.PickSpec.Want.ITEMS
+        override fun take(node: VNode) { if (node.isDir) pickFolder(node) else pickTap(node) }
         override fun run(add: List<VNode>, remove: Set<VPath>, target: VNode?) = pickRun(add, remove, target)
     }
 
@@ -6340,8 +6353,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     fun pickToPortal() {
         val spec = dev.niccc2007.filet.pick.PickSpec(
-            title = "Choose files to send with Portal",
-            want = dev.niccc2007.filet.pick.PickSpec.Want.FILES,
+            title = "Choose files and folders to send with Portal",
+            want = dev.niccc2007.filet.pick.PickSpec.Want.ITEMS,
             subject = "Filet Portal",
         )
         pick(spec) { result ->
@@ -6370,8 +6383,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** The Share page's Add files and Fast share: files picked in Filet's own browser. */
     fun pickToShare(fast: Boolean) {
         val spec = dev.niccc2007.filet.pick.PickSpec(
-            title = if (fast) "Choose files to fast share" else "Choose files to share on this network",
-            want = dev.niccc2007.filet.pick.PickSpec.Want.FILES,
+            title = if (fast) "Choose files and folders to fast share" else "Choose files and folders to share on this network",
+            want = dev.niccc2007.filet.pick.PickSpec.Want.ITEMS,
             subject = if (fast) "a fast share" else "the Share page",
         )
         pick(spec) { result ->
@@ -6543,6 +6556,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     private fun watchHostIdle() {
         if (hostIdleWatch?.isActive == true) return
         hostIdleWatch = viewModelScope.launch {
+        // Files and folders: Portal sends a folder as a zip it makes first.
             while (graph.davState.value.running) {
                 kotlinx.coroutines.delay(30_000)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -6573,6 +6587,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             toast("Stopped hosting")
         }
     }
+        // Files and folders: a shared folder is offered whole, and a browser gets it as a zip.
 
     /** Bring up every share that asked to open with Filet. Called once, at startup. */
     fun startAutoHosting() {

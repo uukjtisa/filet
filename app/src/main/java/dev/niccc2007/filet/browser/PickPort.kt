@@ -29,7 +29,13 @@ interface PickPort {
     /** The last file put into the pick or out of it deliberately, which a range extends from. */
     fun anchor(): VPath?
 
-    /** One file, as a tap on it: into the pick, or out of it if it was in. */
+    /**
+     * Whether the live pick holds folders as well as files: a pick for files and folders
+     * together. A folder in it is picked by a hold or its icon, never by the tap that opens it.
+     */
+    fun takesFolders(): Boolean = false
+
+    /** One file, or a folder in a pick that takes folders, as a tap on it: in, or out if it was in. */
     fun take(node: VNode)
 
     /**
