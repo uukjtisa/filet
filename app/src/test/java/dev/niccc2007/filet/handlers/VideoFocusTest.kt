@@ -8,6 +8,32 @@ import org.junit.Test
 
 class VideoFocusTest {
 
+    @Test
+    fun `leaving pauses a playing video and coming back plays it again`() {
+        val s = LeaveSteps()
+        assertEquals(FocusStep.PAUSE, s.left(ignoring = false, playing = true))
+        assertEquals(FocusStep.RESUME, s.back(playing = false))
+        assertEquals(FocusStep.NONE, s.back(playing = false))
+    }
+
+    @Test
+    fun `leaving with uninterruptible on, or while paused, changes nothing`() {
+        val s = LeaveSteps()
+        assertEquals(FocusStep.NONE, s.left(ignoring = true, playing = true))
+        assertEquals(FocusStep.NONE, s.back(playing = true))
+        assertEquals(FocusStep.NONE, s.left(ignoring = false, playing = false))
+        assertEquals(FocusStep.NONE, s.back(playing = false))
+    }
+
+    @Test
+    fun `a call ending while away waits for Filet to come back`() {
+        val s = LeaveSteps()
+        s.hold()
+        assertTrue(s.pausedForLeaving)
+        assertEquals(FocusStep.RESUME, s.back(playing = false))
+        assertFalse(s.pausedForLeaving)
+    }
+
     private val loss = AudioManager.AUDIOFOCUS_LOSS
     private val passing = AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
     private val duck = AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK

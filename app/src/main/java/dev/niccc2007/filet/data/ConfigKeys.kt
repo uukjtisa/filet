@@ -171,6 +171,7 @@ object ConfigKeys {
         act("play.uninterrupted", ConfigType.BOOL),
         act("play.videoUninterrupted", ConfigType.BOOL),
         act("play.videoNext", ConfigType.BOOL),
+        act("play.videoLoop", ConfigType.BOOL),
         act("play.videoSkip", ConfigType.INT),
         act("viewer.onlyKind", ConfigType.BOOL),
         act("play.videoPip", ConfigType.BOOL),

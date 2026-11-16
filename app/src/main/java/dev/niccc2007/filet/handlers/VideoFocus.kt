@@ -94,6 +94,46 @@ internal class FocusSteps {
 }
 
 /**
+ * Filet leaving the screen, with no Android in it: the same shape as [FocusSteps].
+ *
+ * Bug identified here: only a loss of audio focus could pause a video, and switching to another
+ * app takes no focus, so with uninterruptible off a video played its sound on behind whatever
+ * came up. Leaving now pauses it, and coming back plays it again when leaving was what paused
+ * it - the same undo a call's end gets.
+ *
+ * Nothing while uninterruptible is on, or while the sound is being handed to the music player.
+ * Picture-in-picture needs no case of its own: the window keeps the screen started, so leaving
+ * into it is never a stop, and closing the window is one, which pauses it.
+ */
+internal class LeaveSteps {
+
+    var pausedForLeaving = false
+        private set
+
+    /** Filet has left the screen. [ignoring] as in [FocusSteps.on]. */
+    fun left(ignoring: Boolean, playing: Boolean): FocusStep {
+        if (ignoring || !playing) return FocusStep.NONE
+        pausedForLeaving = true
+        return FocusStep.PAUSE
+    }
+
+    /** Filet is back in front. */
+    fun back(playing: Boolean): FocusStep {
+        val again = pausedForLeaving && !playing
+        pausedForLeaving = false
+        return if (again) FocusStep.RESUME else FocusStep.NONE
+    }
+
+    /**
+     * A resume that arrived while Filet was away - a call ending after Filet was left - waits
+     * for Filet to come back instead of starting the sound behind another app.
+     */
+    fun hold() {
+        pausedForLeaving = true
+    }
+}
+
+/**
  * The Android half: one focus request, made and given back by the screen.
  *
  * The listener reads [ignoring] and [playing] when a change arrives rather than when the request

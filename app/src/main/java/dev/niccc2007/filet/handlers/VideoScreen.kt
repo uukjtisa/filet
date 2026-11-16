@@ -375,7 +375,9 @@ private fun VideoPlayer(
     var boxWidth by remember(node.path) { mutableIntStateOf(0) }
     // Off means follow the phone, which is what it did before and is still the default.
     var lockedOrientation by remember(node.path) { mutableStateOf<Int?>(null) }
-    var repeating by remember(node.path) { mutableStateOf(true) }
+    // Kept, not per screen. It was per screen once, so every video opened with it on again after
+    // it had been switched off.
+    var repeating by remember(node.path) { mutableStateOf(vm.prefs.videoLoop.value) }
 
     /**
      * True from the moment Play as audio is pressed until this screen goes away.
@@ -621,6 +623,8 @@ private fun VideoPlayer(
     // Who else may play over this video, and what pauses it. `VideoView` is told to ask for no
     // focus of its own (see the factory), so this is the only request. The listener reads the
     // state as it is when a change arrives: all of it is per file, like this.
+    val leave = remember(node.path) { LeaveSteps() }
+    val screenLife = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val focus = remember(node.path) {
         VideoFocus(
             context,
@@ -630,7 +634,13 @@ private fun VideoPlayer(
             val v = handle.engine ?: return@VideoFocus
             when (step) {
                 FocusStep.PAUSE -> { runCatching { v.pause() }; playing = false }
-                FocusStep.RESUME -> { runCatching { v.start() }; playing = true }
+                FocusStep.RESUME ->
+                    if (!screenLife.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                        leave.hold()
+                    } else {
+                        runCatching { v.start() }
+                        playing = true
+                    }
                 FocusStep.NONE -> Unit
             }
         }
@@ -804,8 +814,26 @@ private fun VideoPlayer(
     // process is killed.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, node.path) {
+        // Leaving also pauses, with uninterruptible off. See LeaveSteps.
         val watch = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) saveResume()
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    val ignoring = vm.prefs.videoUninterrupted.value || handingOver
+                    if (leave.left(ignoring, playing) == FocusStep.PAUSE) {
+                        runCatching { handle.engine?.pause() }
+                        playing = false
+                    }
+                    saveResume()
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME ->
+                    if (leave.back(playing) == FocusStep.RESUME) {
+                        handle.engine?.let {
+                            runCatching { it.start() }
+                            playing = true
+                        }
+                    }
+                else -> Unit
+            }
         }
         lifecycle.addObserver(watch)
         onDispose { lifecycle.removeObserver(watch) }
@@ -2002,7 +2030,7 @@ private fun VideoPlayer(
                                 FiletIcons.Repeat,
                                 if (repeating) "Repeat is on" else "Repeat is off",
                                 active = repeating,
-                            ) { repeating = !repeating; wake() }
+                            ) { repeating = !repeating; vm.prefs.setVideoLoop(repeating); wake() }
                             OverlayAction(
                                 SoundSheetGlyph,
                                 "Speed and sound",

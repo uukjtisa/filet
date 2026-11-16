@@ -438,6 +438,18 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     }
 
     /**
+     * Whether a video starts over at its end. On until it is switched off in the player, and then
+     * off for every video after.
+     */
+    private val _videoLoop = stored { sp.getBoolean(K_VIDEO_LOOP, true) }
+    val videoLoop: StateFlow<Boolean> = _videoLoop.asStateFlow()
+
+    fun setVideoLoop(on: Boolean) {
+        _videoLoop.value = on
+        sp.edit().putBoolean(K_VIDEO_LOOP, on).apply()
+    }
+
+    /**
      * Whether a video reached by a run's arrows or its swipe starts playing at once, rather than
      * waiting under its preview for a tap the way an opened one does. Off by default: moving
      * through a gallery stays quiet unless asked. See `VideoStart`.
@@ -1963,6 +1975,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_UPD_OFF = "update.notificationsOff"
         const val K_MUSIC_UNINTERRUPTED = "play.uninterrupted"
         const val K_VIDEO_UNINTERRUPTED = "play.videoUninterrupted"
+        const val K_VIDEO_LOOP = "play.videoLoop"
 
         /**
          * Give the video player its own uninterruptible setting, from the one the two players
