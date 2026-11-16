@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet · Stage · design record</title>
+<style>
+:root {
+  --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+  --line:#2E2E2A; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860;
+  --accent:#7FA8B8; --onAccent:#0E1417; --sel:#243036; --warn:#D9A65B; --bad:#D9776B; --ok:#8DBF8B;
+}
+* { box-sizing:border-box; }
+body { margin:0; font:14px/1.45 Roboto, "Segoe UI", system-ui, sans-serif; color:#D9D6CF; background:#0D0D0C; }
+.page { max-width:1180px; margin:0 auto; padding:26px 22px 60px; }
+h1 { font-size:20px; margin:0 0 4px; color:#EDEAE3; font-weight:600; }
+h2 { font-size:15px; margin:34px 0 4px; color:#EDEAE3; font-weight:600; }
+.sub { color:#9A968D; max-width:940px; margin:0 0 14px; font-size:13px; }
+.row { display:flex; flex-wrap:wrap; gap:26px; align-items:flex-start; }
+.cap2 { font-size:11.5px; color:var(--fg3); width:340px; margin-top:6px; }
+.phone { width:340px; height:700px; background:var(--bg); border:1px solid var(--line); border-radius:22px; overflow:hidden; position:relative; color:var(--fg); }
+.phone.short { height:auto; padding-bottom:12px; }
+
+/* Stage */
+.bar { display:flex; align-items:center; gap:4px; padding:12px 8px 8px; background:#10100F; border-bottom:1px solid var(--line); position:relative; z-index:3; }
+.bar .nm { flex:1; min-width:0; padding:0 6px; }
+.bar .nm b { display:block; font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.bar .nm i { display:block; font-style:normal; font-size:10.5px; color:var(--fg3); }
+.ib { width:30px; height:30px; border-radius:8px; display:grid; place-items:center; color:var(--fg2); font-size:14px; }
+.ib.on { color:var(--accent); background:var(--sel); }
+.canvas { position:absolute; inset:52px 0 0 0; background:
+  radial-gradient(circle, #2a2a26 1px, transparent 1.3px) 0 0/22px 22px, #0B0B0A; overflow:hidden; }
+.tile { position:absolute; border-radius:10px; overflow:hidden; background:#000; box-shadow:0 6px 18px #000a; }
+.tile.sel { outline:2px solid var(--accent); outline-offset:2px; }
+.vid { background:linear-gradient(135deg,#3b5a66,#1b2a30 60%,#0f1518); }
+.vid.b { background:linear-gradient(160deg,#6b4f3a,#2a1f18 70%); }
+.vid.c { background:linear-gradient(120deg,#3f4a2c,#1a2014 70%); }
+.pic { background:linear-gradient(200deg,#b8a27a,#6c5a3e 55%,#2d261b); }
+.lbl { position:absolute; left:6px; top:5px; font-size:9.5px; color:#fffc; text-shadow:0 1px 2px #000; }
+.chrome { position:absolute; left:0; right:0; bottom:0; padding:14px 6px 5px; background:linear-gradient(transparent,#000c); }
+.seek { height:3px; border-radius:2px; background:#ffffff33; position:relative; margin:0 2px 5px; }
+.seek::before { content:""; position:absolute; left:0; top:0; bottom:0; width:var(--p,40%); background:var(--accent); border-radius:2px; }
+.ctl { display:flex; align-items:center; gap:2px; font-size:11px; color:#fff; }
+.ctl .t { flex:1; font-size:9.5px; color:#fffb; padding-left:3px; }
+.ctl span { width:20px; height:20px; display:grid; place-items:center; border-radius:5px; }
+.ctl .on { color:var(--accent); }
+.dots { position:absolute; right:4px; top:3px; width:20px; height:20px; display:grid; place-items:center; color:#fff; font-size:13px; background:#0007; border-radius:6px; }
+.grip { position:absolute; width:9px; height:9px; border:2px solid var(--accent); background:#0B0B0A; border-radius:2px; }
+.snapv { position:absolute; top:0; bottom:0; width:0; border-left:1px dashed var(--warn); opacity:.8; }
+.snaph { position:absolute; left:0; right:0; height:0; border-top:1px dashed var(--warn); opacity:.8; }
+.angle { position:absolute; font-size:10px; padding:2px 6px; border-radius:8px; background:var(--warn); color:#1a1408; font-weight:600; }
+.wait { position:absolute; inset:0; display:grid; place-items:center; text-align:center; font-size:10px; color:#fffd; background:#0008; padding:6px; }
+.music { position:absolute; display:flex; align-items:center; gap:7px; padding:6px 8px; border-radius:22px; background:#1d2326; border:1px solid #34424a; box-shadow:0 6px 18px #000a; }
+.music .art { width:26px; height:26px; border-radius:50%; background:radial-gradient(#d29a6a,#5b3a22); flex:none; }
+.music .mt { flex:1; min-width:0; }
+.music .mt b { display:block; font-size:10.5px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.music .mt .seek { margin:3px 0 0; }
+.music span { font-size:11px; color:#fff; width:18px; text-align:center; }
+.zoom { position:absolute; left:10px; bottom:12px; font-size:10.5px; color:var(--fg2); background:#161614cc; border:1px solid var(--line); border-radius:10px; padding:3px 8px; }
+.fab { position:absolute; right:14px; bottom:14px; width:48px; height:48px; border-radius:16px; background:var(--accent); color:var(--onAccent); display:grid; place-items:center; font-size:24px; box-shadow:0 6px 16px #000a; }
+
+/* menus and sheets */
+.menu { width:220px; background:var(--raised); border:1px solid var(--line); border-radius:12px; padding:5px 0; color:var(--fg); font-size:12.5px; box-shadow:0 10px 30px #000c; }
+.menu .m { display:flex; align-items:center; gap:9px; padding:7px 12px; }
+.menu .m .k { width:16px; text-align:center; color:var(--fg2); }
+.menu .m .sp { flex:1; }
+.menu .m .v { font-size:11px; color:var(--fg3); }
+.menu .hr { height:1px; background:var(--line); margin:4px 0; }
+.menu .m.bad { color:var(--bad); } .menu .m.bad .k { color:var(--bad); }
+.menu .hd2 { font-size:10px; letter-spacing:1.1px; text-transform:uppercase; color:var(--fg3); padding:6px 12px 2px; }
+.sw { width:28px; height:16px; border-radius:9px; background:var(--accent); position:relative; flex:none; }
+.sw::after { content:""; position:absolute; right:2px; top:2px; width:12px; height:12px; border-radius:50%; background:var(--onAccent); }
+.sw.off { background:var(--high); } .sw.off::after { left:2px; right:auto; background:var(--fg3); }
+.vol { flex:1; height:3px; background:var(--high); border-radius:2px; position:relative; }
+.vol::before { content:""; position:absolute; left:0; top:0; bottom:0; width:70%; background:var(--accent); border-radius:2px; }
+.sheet { position:absolute; left:0; right:0; bottom:0; background:var(--surface); border-top:1px solid var(--line); border-radius:18px 18px 0 0; padding:8px 0 14px; z-index:5; }
+.handle { width:36px; height:4px; border-radius:2px; background:var(--high); margin:2px auto 8px; }
+.sheet h3 { margin:0; padding:0 15px 2px; font-size:15px; } .sheet .s { font-size:11px; color:var(--fg3); padding:0 15px 8px; }
+.sec { font-size:10px; letter-spacing:1.2px; text-transform:uppercase; color:var(--fg3); padding:10px 15px 5px; }
+.strip { display:flex; gap:6px; padding:0 15px; overflow:hidden; }
+.th { width:64px; height:64px; border-radius:8px; flex:none; position:relative; }
+.th.add::after { content:"+"; position:absolute; right:3px; bottom:3px; width:18px; height:18px; border-radius:50%; background:var(--accent); color:var(--onAccent); font-size:13px; display:grid; place-items:center; }
+.th.chk { outline:2px solid var(--accent); }
+.th.chk::before { content:"✓"; position:absolute; left:4px; top:3px; width:16px; height:16px; border-radius:50%; background:var(--accent); color:var(--onAccent); font-size:10px; display:grid; place-items:center; }
+.r { display:flex; align-items:center; gap:10px; padding:8px 15px; }
+.r .ic { width:30px; height:30px; border-radius:8px; background:var(--high); display:grid; place-items:center; font-size:14px; color:var(--accent); flex:none; }
+.r .t { flex:1; min-width:0; } .r .t b { display:block; font-weight:500; font-size:13px; } .r .t i { display:block; font-style:normal; font-size:11px; color:var(--fg3); }
+.btn { font-size:12px; padding:6px 12px; border:1px solid var(--line); border-radius:9px; color:var(--fg2); background:var(--raised); }
+.btn.p { background:var(--accent); color:var(--onAccent); border-color:var(--accent); }
+.foot { display:flex; gap:8px; justify-content:flex-end; padding:10px 15px 0; }
+
+/* Stages page */
+.hd { display:flex; align-items:center; padding:14px 15px 8px; font-size:17px; font-weight:600; gap:8px; }
+.hd .sp { flex:1; }
+.card { margin:6px 12px; border:1px solid var(--line); border-radius:14px; background:var(--surface); display:flex; gap:10px; padding:9px; align-items:center; }
+.card.held { border-color:var(--accent); background:var(--sel); }
+.mini { width:96px; height:72px; border-radius:8px; background:#0B0B0A; position:relative; overflow:hidden; flex:none; border:1px solid #262622; }
+.mini i { position:absolute; border-radius:3px; }
+.card .t { flex:1; min-width:0; } .card .t b { display:block; font-size:13.5px; font-weight:500; } .card .t i { display:block; font-style:normal; font-size:11px; color:var(--fg3); }
+.pill { display:inline-block; font-size:10px; padding:1px 7px; border-radius:9px; margin-top:4px; background:var(--high); color:var(--fg2); }
+.pill.live { background:#20332a; color:var(--ok); }
+.ctxwrap { position:absolute; right:14px; top:184px; z-index:6; }
+
+.dec { margin-top:30px; font-size:12.5px; color:#B7B3AA; max-width:940px; }
+.dec li { margin:4px 0; }
+.dec code { font-size:11.5px; color:var(--fg2); }
+</style>
+</head>
+<body>
+<div class="page">
+<h1>Stage</h1>
+<p class="sub">Several videos, pictures and songs playing together on one dark board. Each tile floats, resizes and turns on its own and carries the video player's controls, shrunk to its size. Sound from every tile plays at once; any of them can be muted. Each Stage is kept, and the Stages page lists them all. Media only: a document's scrolling and typing would fight the board's drag, resize and turn.</p>
+
+<h2>1 · A Stage</h2>
+<p class="sub">The board is bigger than the screen: drag the empty dark to move around it, pinch it to zoom, and Fit all brings every tile back into view. Tap a tile and its controls fade in, then go after a few seconds. The bar at the top acts on every tile at once.</p>
+<div class="row">
+<div>
+<div class="phone">
+  <div class="bar">
+    <span class="ib">←</span>
+    <div class="nm"><b>Evening wall</b><i>4 videos · 1 picture · 1 song</i></div>
+    <span class="ib" title="Pause all">❚❚</span>
+    <span class="ib" title="Mute all">🔊</span>
+    <span class="ib" title="Restart together">⟲</span>
+    <span class="ib" title="Fit all">⤢</span>
+    <span class="ib">⋮</span>
+  </div>
+  <div class="canvas">
+    <!-- tile A: chrome shown, selected, being resized -->
+    <div class="tile vid sel" style="left:14px;top:18px;width:196px;height:118px;">
+      <span class="lbl">beach-0412.mp4</span>
+      <span class="dots">⋮</span>
+      <div class="chrome">
+        <div class="seek" style="--p:38%"></div>
+        <div class="ctl"><span>❚❚</span><span class="t">0:41 / 1:48</span><span class="on" title="Loop">⟳</span><span>🔊</span><span>⛶</span></div>
+      </div>
+    </div>
+    <span class="grip" style="left:205px;top:131px;"></span>
+    <span class="grip" style="left:9px;top:13px;"></span>
+    <span class="grip" style="left:205px;top:13px;"></span>
+    <span class="grip" style="left:9px;top:131px;"></span>
+    <!-- snap guide: B's top lines up with A's top -->
+    <div class="snaph" style="top:18px;"></div>
+    <!-- tile B: plain, playing -->
+    <div class="tile vid b" style="left:222px;top:18px;width:104px;height:150px;"><span class="lbl">vlog-2.mp4</span></div>
+    <!-- tile C: being turned, angle chip -->
+    <div class="tile vid c" style="left:30px;top:178px;width:150px;height:96px;transform:rotate(-8deg);"><span class="lbl">drone.mov</span></div>
+    <span class="angle" style="left:150px;top:166px;">−8°  · snaps at 0°</span>
+    <!-- picture -->
+    <div class="tile pic" style="left:196px;top:188px;width:130px;height:160px;transform:rotate(90deg) translate(10px,-6px);transform-origin:center;"><span class="lbl">sunset.jpg</span></div>
+    <!-- tile D: over the phone's limit -->
+    <div class="tile vid" style="left:14px;top:300px;width:160px;height:96px;filter:saturate(.4);">
+      <span class="lbl">match-cam.mp4</span>
+      <div class="wait">Paused<br>This phone plays 4 videos at once.<br>Tap to play this one instead.</div>
+    </div>
+    <!-- music bar -->
+    <div class="music" style="left:14px;top:418px;width:250px;">
+      <div class="art"></div>
+      <div class="mt"><b>Night Drive · Kites</b><div class="seek" style="--p:62%"></div></div>
+      <span>❚❚</span><span style="color:var(--accent)">⟳</span><span>🔇</span><span>⋮</span>
+    </div>
+    <span class="zoom">72%</span>
+    <span class="fab">+</span>
+  </div>
+</div>
+<div class="cap2">Shown at once for the drawing: a selected tile with its controls and corners (A), a snap line as B lines up with A, a tile mid-turn with its angle (C), a picture turned 90°, a tile over the phone's limit (D), and a song as a slim bar.</div>
+</div>
+
+<div>
+<div class="menu">
+  <div class="hd2">beach-0412.mp4</div>
+  <div class="m"><span class="k">⟳</span>Loop<span class="sp"></span><span class="sw"></span></div>
+  <div class="m"><span class="k">🔊</span><span class="vol"></span><span class="v">70%</span></div>
+  <div class="m"><span class="k">🔇</span>Mute</div>
+  <div class="m"><span class="k">⏩</span>Speed<span class="sp"></span><span class="v">1×</span></div>
+  <div class="hr"></div>
+  <div class="m"><span class="k">↻</span>Turn 90°</div>
+  <div class="m"><span class="k">▣</span>Fill the tile<span class="sp"></span><span class="v">Fit</span></div>
+  <div class="m"><span class="k">⇧</span>Bring to front</div>
+  <div class="m"><span class="k">⛶</span>Fill the screen</div>
+  <div class="hr"></div>
+  <div class="m"><span class="k">▶</span>Open in the player</div>
+  <div class="m"><span class="k">ⓘ</span>Details</div>
+  <div class="m bad"><span class="k">✕</span>Take off the Stage</div>
+</div>
+<div class="cap2" style="width:220px">A video tile's ⋮. A picture's has Turn, Fill, Bring to front, Fill the screen, Open in the viewer, Details, Take off. A song's has Loop, volume, Mute, Speed, Open in the player, Take off.</div>
+</div>
+</div>
+
+<h2>2 · Adding to a Stage</h2>
+<p class="sub">Three ways in. Inside a Stage, + opens this tray. From a file list, the selection's More and the hold menu offer Add to Stage ›. From the video player, its ⋮ offers Move to Stage ›, which carries the video on from where it was.</p>
+<div class="row">
+<div class="phone short" style="height:420px;">
+  <div class="sheet" style="position:relative;border-radius:18px;">
+    <div class="handle"></div>
+    <h3>Add to Evening wall</h3>
+    <div class="s">Tap to pick, then Add. Each lands in the free space nearest the middle of the screen.</div>
+    <div class="sec">Recent videos</div>
+    <div class="strip">
+      <div class="th vid chk"></div><div class="th vid b"></div><div class="th vid c chk"></div><div class="th vid"></div>
+    </div>
+    <div class="sec">Recent pictures</div>
+    <div class="strip">
+      <div class="th pic"></div><div class="th pic" style="filter:hue-rotate(140deg)"></div><div class="th pic chk" style="filter:hue-rotate(250deg)"></div><div class="th pic" style="filter:hue-rotate(60deg)"></div>
+    </div>
+    <div class="r" style="margin-top:6px;"><span class="ic">▤</span><div class="t"><b>Browse files</b><i>Filet's own picker: videos, pictures, songs</i></div></div>
+    <div class="foot"><span class="btn">Cancel</span><span class="btn p">Add 3</span></div>
+  </div>
+</div>
+
+<div>
+<div class="menu">
+  <div class="m"><span class="k">↗</span>Share<span class="sp"></span><span class="v">›</span></div>
+  <div class="m"><span class="k">♪</span>Music<span class="sp"></span><span class="v">›</span></div>
+  <div class="m"><span class="k">▦</span>Add to Stage<span class="sp"></span><span class="v">›</span></div>
+  <div class="m"><span class="k">ⓘ</span>Details</div>
+</div>
+<div class="menu" style="margin:-70px 0 0 150px;position:relative;">
+  <div class="m"><span class="k">＋</span>New Stage</div>
+  <div class="hr"></div>
+  <div class="m"><span class="k">▦</span>Evening wall<span class="sp"></span><span class="v">6</span></div>
+  <div class="m"><span class="k">▦</span>Gym screens<span class="sp"></span><span class="v">3</span></div>
+  <div class="m"><span class="k">▦</span>Trip edit<span class="sp"></span><span class="v">8</span></div>
+</div>
+<div class="cap2" style="width:370px">A selection's More (or a hold menu) with Add to Stage ›, and its submenu. Shown only when everything selected is a video, a picture or a song. The video player's ⋮ has the same submenu as Move to Stage ›.</div>
+</div>
+</div>
+
+<h2>3 · The Stages page</h2>
+<p class="sub">Every Stage is kept and opens exactly as it was left: tiles, sizes, turns, mutes and where each video had got to. Holding a card gives its controls without opening it, Stop all among them.</p>
+<div class="row">
+<div class="phone" style="height:560px;">
+  <div class="hd">Stages<span class="sp"></span><span class="btn p">＋ New Stage</span></div>
+  <div class="card">
+    <div class="mini"><i class="vid" style="left:4px;top:4px;width:50px;height:30px"></i><i class="vid b" style="left:58px;top:4px;width:30px;height:40px"></i><i class="vid c" style="left:6px;top:38px;width:40px;height:26px"></i><i class="pic" style="left:52px;top:48px;width:38px;height:20px"></i></div>
+    <div class="t"><b>Evening wall</b><i>4 videos · 1 picture · 1 song</i><span class="pill live">Playing</span></div>
+  </div>
+  <div class="card held">
+    <div class="mini"><i class="vid" style="left:6px;top:8px;width:40px;height:56px"></i><i class="vid b" style="left:50px;top:8px;width:40px;height:56px"></i></div>
+    <div class="t"><b>Gym screens</b><i>2 videos · 1 song</i><span class="pill live">Playing</span></div>
+  </div>
+  <div class="card">
+    <div class="mini"><i class="pic" style="left:4px;top:4px;width:28px;height:28px"></i><i class="pic" style="left:34px;top:4px;width:28px;height:28px;filter:hue-rotate(120deg)"></i><i class="vid" style="left:64px;top:4px;width:28px;height:28px"></i><i class="vid c" style="left:4px;top:36px;width:88px;height:30px"></i></div>
+    <div class="t"><b>Trip edit</b><i>5 videos · 3 pictures</i><span class="pill">Paused · yesterday</span></div>
+  </div>
+  <div class="ctxwrap">
+    <div class="menu" style="width:196px">
+      <div class="hd2">Gym screens</div>
+      <div class="m"><span class="k">▦</span>Open</div>
+      <div class="m"><span class="k">❚❚</span>Pause all</div>
+      <div class="m"><span class="k">■</span>Stop all</div>
+      <div class="m"><span class="k">🔇</span>Mute all</div>
+      <div class="hr"></div>
+      <div class="m"><span class="k">✎</span>Rename</div>
+      <div class="m"><span class="k">⧉</span>Duplicate</div>
+      <div class="m bad"><span class="k">🗑</span>Delete</div>
+    </div>
+  </div>
+</div>
+<div class="cap2" style="margin-top:0">The page is a place like any other: addable to the bottom bar, listed in Tools and in the side bar. Its cards show each Stage's layout in miniature. Stop all stops every tile and puts each video back to its start; Pause all keeps where they are.</div>
+</div>
+
+<div class="dec">
+<b>Decisions, in order</b>
+<ol>
+<li>Name: <b>Stage</b>, and the page that lists them <b>Stages</b>.</li>
+<li>Media only: videos, pictures (a GIF moves) and songs, the last as a slim bar. Documents stay out: their scrolling and typing would fight the board's drag, resize and turn.</li>
+<li>Tiles float anywhere and snap: edges to each other's edges and to a soft grid when close.</li>
+<li>Sound: every tile plays its own at once; each has Mute and its own volume in ⋮.</li>
+<li>A tile has the video player's controls shrunk to fit, shown on a tap and gone after a few seconds, and a ⋮ of its own.</li>
+<li>Turning: two fingers twist freely and click to 0°, 90°, 180° and 270° when close; ⋮ also has Turn 90° for one hand.</li>
+<li>The board is larger than the screen, moved by dragging the empty dark and zoomed by pinching it; Fit all brings every tile into view.</li>
+<li>The Stage's bar: Play all / Pause all, Mute all / Unmute all, Restart together, Fit all.</li>
+<li>Kept automatically and reopened exactly as left. The Stages page lists every one; holding a card offers Open, Pause all, Stop all, Mute all, Rename, Duplicate, Delete.</li>
+<li>Loop: <b>on</b> for every new tile on a Stage, switched per tile in its ⋮, and remembered for that tile on that Stage. It is its own setting and shares nothing with the video player's Loop.</li>
+<li>Ways in: + inside a Stage (a tray of recent media and Filet's picker), Add to Stage › on a selection or a hold menu, Move to Stage › in the video player's ⋮.</li>
+</ol>
+<b>Decided without asking</b>
+<ul>
+<li>A phone decodes only a few videos at once; how many is read from the phone. Past that, the tile touched longest ago pauses on its frame and says why, and tapping it swaps it in. Without this, the extra videos stutter or fail to start, which reads as Stage being broken.</li>
+<li>Leaving Filet follows the video player's Uninterruptible switch: off, the Stage pauses when Filet leaves the screen; on, it plays on.</li>
+<li>Fill the screen (in ⋮, or a double tap) brings one tile to the whole screen with the full player controls; a second double tap puts it back where it was.</li>
+<li>New tiles land in the free space nearest the middle of what is on screen, never on top of another tile.</li>
+<li>A file that is moved or deleted leaves its tile in place, dimmed, with "Missing" and Take off the Stage, rather than the Stage dropping it silently.</li>
+</ul>
+</div>
+</div>
+</body>
+</html>
