@@ -509,7 +509,7 @@ private fun FileRowBody(
         // and cut where the column at the row's end begins, and short of a cap that is showing.
         // See TreeSlide.
         if (slide != null) {
-            Box(Modifier.weight(1f).treeCut(slide)) {
+            Box(Modifier.weight(1f).treeCut(slide).treeEdge(slide, colors.lineSoft, on = side != null && sideFits)) {
                 Row(
                     Modifier
                         .treeSlid(slide, TreeScale.needDp(depth, steps, metrics.icon))

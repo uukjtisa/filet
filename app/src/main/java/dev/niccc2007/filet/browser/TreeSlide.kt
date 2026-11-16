@@ -163,6 +163,27 @@ fun Modifier.treeCut(slide: TreeSlide): Modifier = drawWithContent {
 }
 
 /**
+ * A hairline down the end of a row's sliding part, where the column beside it begins, drawn only
+ * while the tree can slide sideways. One per row, so down the list it reads as one line.
+ *
+ * Bug identified here: the only sign that a tree had become wider than the screen was the arrow
+ * cue at its edge, which is small and easy to read as part of a row; the list sliding sideways
+ * went unnoticed. A divider between the names and the details says that the names are a strip of
+ * their own, which is what slides. Read at draw time, so it appears and goes without recomposing.
+ *
+ * @param on whether the row has a column beside its names for the line to divide it from.
+ */
+fun Modifier.treeEdge(slide: TreeSlide, color: androidx.compose.ui.graphics.Color, on: Boolean): Modifier =
+    if (!on) this else drawWithContent {
+        drawContent()
+        if (slide.maxPx > 0f) {
+            val w = 1.dp.toPx()
+            val x = size.width - w / 2f
+            drawLine(color, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), strokeWidth = w)
+        }
+    }
+
+/**
  * The tree's sideways drag, on the list as a whole rather than per row, so there is one offset
  * and one gesture however many rows are on screen.
  *
