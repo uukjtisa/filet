@@ -553,10 +553,19 @@ private fun VideoPlayer(
     LaunchedEffect(remembered) { remembered?.let { speed = it.speed } }
     var speedOpen by remember(node.path) { mutableStateOf(false) }
     var speedCeiling by remember(node.path) { mutableFloatStateOf(dev.niccc2007.filet.playback.MAX_SPEED) }
+    // The rate this video's player opened at, and a reopen asked for by a refused rate. See
+    // SpeedRefusal: a player opened slower refuses what a player opened at the rate plays.
+    var openedAt by remember(node.path) { mutableFloatStateOf(1f) }
+    var reopenAsked by remember(node.path) { mutableStateOf(false) }
+    var reopened by remember(node.path) { mutableIntStateOf(0) }
+    var startPaused by remember(node.path) { mutableStateOf(false) }
     val generalPitch = dev.niccc2007.filet.playback.PitchMode.of(
         vm.prefs.pitchMode.collectAsStateWithLifecycle().value,
     )
     val pitchMode = remembered?.pitch ?: generalPitch
+    // For the player's prepare, which is a callback made once per player and would otherwise
+    // keep the pitch mode it was made with.
+    val pitchNow by rememberUpdatedState(pitchMode)
 
     // The video player's own sound - read here only to light the sheet's button. The sheet
     // reads and writes it itself, and `Sound` applies it to this video's session.
@@ -597,6 +606,12 @@ private fun VideoPlayer(
             speed, pitchMode.pitchFor(speed), soundRate, speedCeiling,
         )
         val ok = engine.setSpeed(played, pitch) ?: return@LaunchedEffect
+        if (!ok && dev.niccc2007.filet.playback.SpeedRefusal.reopens(played, openedAt)) {
+            // Opened slower than this: the same place in a player opened at this rate.
+            startPaused = !wasPlaying
+            reopenAsked = true
+            return@LaunchedEffect
+        }
         if (!ok) {
             // The fastest this video's player takes, found rather than guessed; the speed stays
             // as set, and is played at the ceiling. See SpeedSearch.
@@ -1263,6 +1278,15 @@ private fun VideoPlayer(
         return at
     }
 
+    // A rate the open player refused: the same player kind again, a new one, opened at the rate.
+    LaunchedEffect(reopenAsked) {
+        if (!reopenAsked) return@LaunchedEffect
+        reopenAsked = false
+        dev.niccc2007.filet.log.FiletLog.i("video") { "$rung reopened for ${speed}x" }
+        moveTo(rung)
+        reopened++
+    }
+
     /** What a failure on the player now playing offers. Read before the engine is let go. */
     fun offersNow(): List<VideoRung> =
         VideoLadder.offers(rung, FfmpegDecoders.available, handle.engine?.pictureByFfmpeg == true)
@@ -1385,7 +1409,7 @@ private fun VideoPlayer(
             )
 
             // Keyed on the rung: moving to the next player is a new view with a new engine in it.
-            else -> androidx.compose.runtime.key(rung) { AndroidView(
+            else -> androidx.compose.runtime.key(rung, reopened) { AndroidView(
                 // The zoom lives HERE and only here. The requirement is explicit: "the
                 // controls are still on the proper size and orientation.. so it's like I'm only
                 // zooming the playback". The transport, the seek bar, the flash readout and the
@@ -1449,11 +1473,25 @@ private fun VideoPlayer(
                                 position = resumeAt
                                 resumeAt = 0L
                             }
+                            // The speed before the start, so the sound opens sized for it: a
+                            // rate raised after it opens is refused past what its buffer holds.
+                            // See SpeedRefusal.
+                            val (atRate, atPitch) = dev.niccc2007.filet.playback.SoundMaths.played(
+                                speed, pitchNow.pitchFor(speed), soundRate, speedCeiling,
+                            )
+                            openedAt = atRate
+                            if (atRate != 1f || atPitch != 1f) engine.setSpeed(atRate, atPitch)
                             engine.start()
                             // And once more now that it is playing: an effect made before the
                             // session's first start is dropped by some phones. See `SoundLink`.
                             handle.sound?.reattach()
                             playing = true
+                            // A reopen for speed made while paused stays paused.
+                            if (startPaused) {
+                                startPaused = false
+                                engine.pause()
+                                playing = false
+                            }
                         }
 
                         override fun onCompletion() {

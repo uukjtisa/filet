@@ -607,6 +607,8 @@ class Playback(
         if (at > 0L) seekTo(at)
         // A new player has a new audio track, and what the last one refused this one may take.
         _maxSpeed.value = MAX_SPEED
+        // Applied before the start, so the sound opens sized for this rate. See SpeedRefusal.
+        openedAt = playedRate()
         applySpeed(prepared)
         if (restart) resume()
         then?.invoke()
@@ -763,6 +765,56 @@ class Playback(
     val maxSpeedFlow: StateFlow<Float> = _maxSpeed.asStateFlow()
     private val maxSpeed: Float get() = _maxSpeed.value
 
+    /** The rate the current player's sound was opened at. See [SpeedRefusal]. */
+    private var openedAt = 1f
+
+    /** True while [reopenForSpeed] is preparing a player, so a drag does not start a second. */
+    private var reopening = false
+
+    /** The rate the decoder is asked for now, the sheet's tape rate included. */
+    private fun playedRate(): Float {
+        val rate = _speed.value
+        return SoundMaths.played(rate, _pitch.value.pitchFor(rate), sound?.rate ?: 1f, MAX_SPEED).first
+    }
+
+    /**
+     * The track open again at the place it has reached, with the speed set before its sound
+     * opens, so a rate the open player refused plays. See [SpeedRefusal]. The old player plays
+     * on until the new one is ready; a load in the meantime wins, and the new one is let go.
+     */
+    private fun reopenForSpeed() {
+        if (reopening) return
+        val old = player ?: return
+        val uri = _source.value ?: return
+        val gen = loadGen
+        reopening = true
+        scope.launch {
+            val fresh = withContext(NonCancellable + Dispatchers.IO) {
+                runCatching {
+                    MediaPlayer().apply {
+                        setAudioAttributes(attributes)
+                        if (session > 0) setAudioSessionId(session)
+                        setDataSource(app, uri)
+                        prepare()
+                    }
+                }.getOrNull()
+            }
+            withContext(NonCancellable + Dispatchers.Main.immediate) {
+                reopening = false
+                if (fresh == null || gen != loadGen || player !== old) {
+                    runCatching { fresh?.release() }
+                    return@withContext
+                }
+                // Read at the swap, not when the reopen began: the track has moved on meanwhile,
+                // and a pause pressed meanwhile is kept.
+                val at = runCatching { old.currentPosition.toLong() }.getOrDefault(_state.value.positionMs)
+                val wasPlaying = _state.value.playing
+                releasePlayer()
+                handOver(fresh, uri, at, null, null, restart = wasPlaying, then = null)
+            }
+        }
+    }
+
     private fun applySpeed(p: MediaPlayer) {
         val rate = _speed.value
         // Nightcore and Vaporwave multiply both, so they ride on whatever the sheet is set to.
@@ -795,6 +847,12 @@ class Playback(
         // refusing a rate, and taking it for one lowered the ceiling for nothing.
         if (failed is IllegalStateException) return
         if (failed != null) {
+            // Refused by a player opened slower: opened again at this rate, it takes it.
+            if (SpeedRefusal.reopens(played, openedAt)) {
+                if (!wasPlaying) runCatching { p.pause() }
+                reopenForSpeed()
+                return
+            }
             // The device refused this rate. Find the fastest it does take and play at that,
             // leaving the speed as it was set: the next track's player may take it.
             if (played > 1f) {

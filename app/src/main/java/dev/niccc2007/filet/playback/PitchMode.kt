@@ -153,6 +153,30 @@ const val MIN_SPEED = 0.1f
 const val MAX_SPEED = 4.0f
 
 /**
+ * What a refused playback rate means: a player to open again at that rate, or the phone's true
+ * ceiling. Pure, so the rule is a test.
+ *
+ * Bug identified here: the speed stopped short of 4x on most files, at a different place on each
+ * - about 2x on one, 1.5x on another - and the slider's top end read as broken. The ceiling found
+ * was not the phone's. Android sizes a player's sound buffer for the speed it has when its sound
+ * opens, and a buffer sized for 1x holds too little to be read four times as fast, so a rate
+ * raised after the sound is open is refused where the same rate set before it opens plays. How
+ * far it gets depends on the file's sample rate and the output's latency, which is why the
+ * ceiling moved from file to file and was lower over Bluetooth.
+ *
+ * Decision: a refused rate above the one the player opened at reopens it at the same place with
+ * the rate set before the sound opens. Only a player already opened at the rate it refuses has
+ * hit the phone's real limit, and only then is the ceiling searched for. The alternative, opening
+ * every player sized for 4x, makes every player's sound sit later behind its buffer whether
+ * anyone touches the speed or not.
+ */
+object SpeedRefusal {
+    /** True when [refused] is faster than the rate the player was opened at, [openedAt]. */
+    fun reopens(refused: Float, openedAt: Float): Boolean =
+        refused > 1f && refused > openedAt + SpeedSearch.GRAIN / 2f
+}
+
+/**
  * The fastest rate a player takes, found by halving the gap between the fastest it has taken and
  * the slowest it has refused, to a twentieth.
  *

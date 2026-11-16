@@ -3,11 +3,31 @@ package dev.niccc2007.filet.playback
 import dev.niccc2007.filet.handlers.speedAt
 import dev.niccc2007.filet.handlers.speedFraction
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SpeedSearchTest {
+
+    @Test
+    fun `a rate refused after opening slower reopens the player`() {
+        assertTrue(SpeedRefusal.reopens(refused = 4f, openedAt = 1f))
+        assertTrue(SpeedRefusal.reopens(refused = 2.5f, openedAt = 2f))
+    }
+
+    @Test
+    fun `a rate refused by a player opened at it is the ceiling`() {
+        assertFalse(SpeedRefusal.reopens(refused = 4f, openedAt = 4f))
+        // Opened faster than the refused rate: the buffer was never the reason.
+        assertFalse(SpeedRefusal.reopens(refused = 3f, openedAt = 4f))
+    }
+
+    @Test
+    fun `slowing down never reopens`() {
+        assertFalse(SpeedRefusal.reopens(refused = 0.5f, openedAt = 1f))
+        assertFalse(SpeedRefusal.reopens(refused = 1f, openedAt = 1f))
+    }
 
     @Test
     fun `a phone that refuses 2x but takes 1,9x is held to 1,9x, not 1,5x`() {
