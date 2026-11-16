@@ -191,6 +191,23 @@ class PortalManifestTest {
     )
 
     @Test
+    fun `a download of some files takes only those, in their order`() {
+        val m = PortalManifest(
+            "Phone", 1L, 2L,
+            listOf(
+                ManifestFile("a.jpg", 10, emptyList()),
+                ManifestFile("b.mp4", 20, emptyList()),
+                ManifestFile("c.txt", 30, emptyList()),
+            ),
+        )
+        assertEquals(listOf("a.jpg", "c.txt"), m.only(setOf(2, 0)).files.map { it.name })
+        assertEquals(40L, m.only(setOf(0, 2)).total)
+        assertTrue(m.only(emptySet()).files.isEmpty())
+        // An index past the end chooses nothing.
+        assertEquals(listOf("b.mp4"), m.only(setOf(1, 7)).files.map { it.name })
+    }
+
+    @Test
     fun `a manifest reads back as written`() {
         assertEquals(m, PortalManifest.of(m.json()))
     }

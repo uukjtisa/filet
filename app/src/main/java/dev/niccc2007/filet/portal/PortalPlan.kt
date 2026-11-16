@@ -82,6 +82,13 @@ data class PortalManifest(val from: String, val at: Long, val expires: Long, val
 
     val total: Long get() = files.sumOf { it.size }
 
+    /**
+     * The same send with only the files at [chosen], in their order. What a download takes when
+     * some files are unticked: the web page lets a file be chosen, and Filet downloaded every file
+     * whatever was wanted.
+     */
+    fun only(chosen: Set<Int>): PortalManifest = copy(files = files.filterIndexed { i, _ -> i in chosen })
+
     companion object {
         const val MAX_FILES = 5000
         const val MAX_PARTS = 20000

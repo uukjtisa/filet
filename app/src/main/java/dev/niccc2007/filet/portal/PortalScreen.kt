@@ -231,6 +231,8 @@ fun PortalReceiveSheet(vm: BrowserViewModel, link: PortalLink, onClose: () -> Un
     val portal = vm.portal
     var manifest by remember(link) { mutableStateOf<PortalManifest?>(null) }
     var problem by remember(link) { mutableStateOf<String?>(null) }
+    // Which files to download, by place in the list. All of them until one is unticked.
+    var chosen by remember(link) { mutableStateOf<Set<Int>?>(null) }
     val into by vm.portalInto.collectAsState()
     LaunchedEffect(link) {
         runCatching { portal.look(link) }
@@ -260,14 +262,32 @@ fun PortalReceiveSheet(vm: BrowserViewModel, link: PortalLink, onClose: () -> Un
                     Text("Opening the list of files…", fontSize = 12.sp, color = colors.fg2)
                 }
                 else -> {
-                    for (f in m.files.take(20)) {
+                    val picked = chosen ?: m.files.indices.toSet()
+                    if (m.files.size > 1) {
+                        val some = m.only(picked)
+                        DlgCaption(
+                            "${some.files.size} of ${m.files.size} chosen · ${humanSize(some.total)} · tap a file to leave it out",
+                        )
+                    }
+                    m.files.take(SHOWN_FILES).forEachIndexed { i, f ->
                         DlgPick(
                             FileKind.of(VNode(VPath.of("local", "/" + f.name), isDir = false, size = f.size, mtime = 0)).icon,
                             f.name,
                             detail = humanSize(f.size),
-                        ) {}
+                            selected = i in picked,
+                        ) {
+                            // Only a send of several files has a choice to make.
+                            if (m.files.size > 1) chosen = if (i in picked) picked - i else picked + i
+                        }
                     }
-                    if (m.files.size > 20) DlgCaption("and ${m.files.size - 20} more")
+                    if (m.files.size > SHOWN_FILES) DlgCaption("and ${m.files.size - SHOWN_FILES} more, in or out with Choose all and Choose none")
+                    if (m.files.size > 1) {
+                        val all = picked.size == m.files.size
+                        DlgPick(
+                            FiletIcons.Check,
+                            if (all) "Choose none" else "Choose all",
+                        ) { chosen = if (all) emptySet() else m.files.indices.toSet() }
+                    }
                     DlgSection("Save to")
                     DlgPick(FiletIcons.Folder, "Filet/Received", selected = into == null) { vm.setPortalInto(null) }
                     DlgPick(
@@ -282,9 +302,15 @@ fun PortalReceiveSheet(vm: BrowserViewModel, link: PortalLink, onClose: () -> Un
         DlgFooter {
             DlgBtn("Not now", onClick = onClose)
             if (m != null) {
-                DlgBtn("Download", BtnKind.PRIMARY) {
+                val picked = chosen ?: m.files.indices.toSet()
+                val some = m.only(picked)
+                DlgBtn(
+                    if (picked.size == m.files.size || m.files.size == 1) "Download" else "Download ${some.files.size}",
+                    BtnKind.PRIMARY,
+                    enabled = some.files.isNotEmpty(),
+                ) {
                     val target = into ?: portal.inbox
-                    portal.download(link, m, target)
+                    portal.download(link, some, target)
                     vm.toast("Downloading to " + (into?.name ?: "Filet/Received"))
                     onClose()
                 }
@@ -292,6 +318,12 @@ fun PortalReceiveSheet(vm: BrowserViewModel, link: PortalLink, onClose: () -> Un
         }
     }
 }
+
+/**
+ * How many files the receive sheet lists one by one. A send can hold thousands; the ones past
+ * this are named as a count, and go in or out with Choose all and Choose none.
+ */
+private const val SHOWN_FILES = 200
 
 /** Portal's sheets, wherever Filet is. */
 @Composable
