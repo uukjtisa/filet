@@ -261,7 +261,7 @@ private val debugBuild: Boolean get() = dev.niccc2007.filet.BuildConfig.DEBUG
 private fun designName(c: AppIconSwitch.Choice) = AppIconSet.DESIGNS.firstOrNull { it.first == c.design }?.second ?: c.design
 
 /** The palette colour each icon colour is named for, for its swatch. */
-private val SWATCH = mapOf("slate" to 0xFF4E7382, "ember" to 0xFFAC5C1E, "moss" to 0xFF4C7A4E, "ink" to 0xFF6A6A67)
+private val SWATCH: Map<String, Long> = dev.niccc2007.filet.shortcuts.TabIconRes.COLOURS.mapValues { it.value.first }
 
 /**
  * The picker: the icon now and the one picked, the designs six across, the four colours, two

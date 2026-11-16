@@ -60,4 +60,45 @@ class BrandToneTest {
             }
         }
     }
+
+    @Test
+    fun `every palette lands Filet's two blues on its own two colours, and Slate moves nothing`() {
+        assertEquals(null, BrandTone.forPalette("slate"))
+        for ((key, pair) in TabIconRes.COLOURS) {
+            if (key == "slate") continue
+            val tone = BrandTone.forPalette(key)!!
+            assertEquals(key, pair.first, tone.of(TabIconRes.BRAND_FROM_SHADE))
+            assertEquals(key, pair.second, tone.of(TabIconRes.BRAND_FROM_LIGHT))
+        }
+    }
+
+    @Test
+    fun `a folder painted a colour of its own keeps it in every palette`() {
+        for ((key, _) in TabIconRes.COLOURS) {
+            val tone = BrandTone.forPalette(key) ?: continue
+            for ((name, a) in ACCENTS) {
+                if (name == "steel") continue
+                for (c in listOf(a.light, a.mid, a.deep)) assertEquals("$key/$name", c, tone.of(c))
+            }
+        }
+    }
+
+    @Test
+    fun `every palette in the settings has art colours`() {
+        for (spec in dev.niccc2007.filet.ui.theme.PaletteSpec.entries) {
+            assertTrue(spec.name, TabIconRes.COLOURS.containsKey(spec.artKey))
+        }
+    }
+
+    @Test
+    fun `a home-screen drawing keeps its own turn whatever the palette`() {
+        BrandTone.usePalette("ember")
+        try {
+            assertEquals(null, BrandTone.drawing(null) { BrandTone.drawingIn() })
+            assertTrue(BrandTone.drawingIn() != null)
+        } finally {
+            BrandTone.usePalette("slate")
+        }
+        assertEquals(null, BrandTone.drawingIn())
+    }
 }

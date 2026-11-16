@@ -116,15 +116,62 @@ class BrandTone(fromShade: Long, fromLight: Long, toShade: Long, toLight: Long) 
             context.getColor(R.color.brand_light).toLong() and 0xFFFFFFFFL,
         ).also { built = it }
 
-        private val current = ThreadLocal<BrandTone?>()
+        /**
+         * The turn a palette gives Filet's blues, from [TabIconRes.COLOURS]: null for Slate, whose
+         * colours the art is drawn in, and for a key that names no palette colour.
+         *
+         * Decision: the palette recolours the BLUE parts of every drawing and nothing else. A gold
+         * page, a red emblem and a folder somebody painted green keep their colours; only what is
+         * Filet's own colour follows the palette. Recolouring everything to one hue was the
+         * alternative, and it erases the difference between a picture folder and a music folder.
+         */
+        fun forPalette(key: String): BrandTone? {
+            val (shade, light) = TabIconRes.COLOURS[key] ?: return null
+            return BrandTone(TabIconRes.BRAND_FROM_SHADE, TabIconRes.BRAND_FROM_LIGHT, shade, light)
+                .takeUnless { it.isIdentity }
+        }
 
-        /** The turn the drawing on this thread is in, or null for the app's own blues. */
-        internal fun drawingIn(): BrandTone? = current.get()
+        /**
+         * The palette's turn for everything drawn inside the app.
+         *
+         * Snapshot state, and read in the draw phase by [drawingIn]: a Canvas that read it redraws
+         * when the palette changes, with nothing above it recomposed. Bug identified here: the art
+         * was drawn in fixed blues, so the palette changed the theme's colours and left every
+         * folder, file icon and tab icon blue beside them.
+         */
+        private val inApp = androidx.compose.runtime.mutableStateOf<BrandTone?>(null)
+
+        /** Set by the theme when the palette is chosen. See [forPalette]. */
+        fun usePalette(key: String) {
+            // Once per change: the theme calls this on every pass, and a fresh turn each time
+            // would redraw every icon in the app for nothing.
+            if (key == inAppKey) return
+            inAppKey = key
+            inApp.value = forPalette(key)
+        }
+
+        @Volatile private var inAppKey = "slate"
+
+        /** The palette's turn, for a swatch or a drawing that is not made through [drawingIn]. */
+        fun palette(): BrandTone? = inApp.value
+
+        /**
+         * A home-screen drawing's own turn, set by [drawing]. A one-element box so that "drawing
+         * for the home screen, in the release build's own blue" (a box holding null) is told apart
+         * from "not drawing for the home screen" (no box), which falls back to the palette.
+         */
+        private val current = ThreadLocal<Array<BrandTone?>?>()
+
+        /** The turn the drawing on this thread is in, or null for the art's own blues. */
+        internal fun drawingIn(): BrandTone? {
+            val set = current.get()
+            return if (set != null) set[0] else inApp.value
+        }
 
         /** Draw [block] with Filet's blues turned by [tone]: a home-screen icon in the build's colours. */
         fun <T> drawing(tone: BrandTone?, block: () -> T): T {
             val was = current.get()
-            current.set(tone?.takeUnless { it.isIdentity })
+            current.set(arrayOf(tone?.takeUnless { it.isIdentity }))
             try {
                 return block()
             } finally {

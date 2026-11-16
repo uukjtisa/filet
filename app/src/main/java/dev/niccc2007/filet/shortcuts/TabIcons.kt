@@ -36,8 +36,13 @@ import dev.niccc2007.filet.vfs.types.FileTypes
 /** The home-screen icon for a tab or action, by its id in the tab icon mock. Filet's own for anything else. */
 fun launcherIcon(art: String?): Int = art?.let { TabIconRes.LAUNCHER[it] } ?: R.mipmap.ic_launcher
 
-/** The art alone, on its 108-unit canvas, in Filet blue as the app draws it, or null for an id the mock does not have. */
-fun artDrawable(art: String?): Int? = art?.let { TabIconRes.ART[it] }
+/**
+ * The art alone, on its 108-unit canvas, in the palette's colour [palette] (a key of
+ * [TabIconRes.COLOURS]), or null for an id the mock does not have. Slate, and a palette with no
+ * art of its own, is the art as drawn.
+ */
+fun artDrawable(art: String?, palette: String = "slate"): Int? =
+    art?.let { TabIconRes.ART_IN[palette]?.get(it) ?: TabIconRes.ART[it] }
 
 /** The art as the home screen will show it, in this build's colours, for a preview before placing. */
 fun homeArt(art: String?): Int? = art?.let { TabIconRes.HOME[it] }
@@ -64,7 +69,7 @@ fun tabOfPane(kind: PaneKind, category: MediaCategory?): TabTarget? =
  */
 @Composable
 fun TabArt(art: String, size: Dp, modifier: Modifier = Modifier) {
-    val res = artDrawable(art) ?: return
+    val res = artDrawable(art, dev.niccc2007.filet.ui.theme.LocalPaletteSpec.current.artKey) ?: return
     Box(modifier.size(size).clipToBounds(), contentAlignment = Alignment.Center) {
         Image(painterResource(res), contentDescription = null, modifier = Modifier.requiredSize(size * (108f / 60f)))
     }

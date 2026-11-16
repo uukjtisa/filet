@@ -451,10 +451,13 @@ private fun EmblemCell(e: Emblem?, on: Boolean, modifier: Modifier, onClick: () 
 internal fun Colours(chosen: String, tone: BrandTone? = null, onPick: (String) -> Unit) {
     val colors = Filet.colors
     HScroll(spacing = 3.dp) {
+        // A swatch for a folder in the app shows the palette's turn of Filet blue, which is what
+        // the folder will be drawn in.
+        val turn = tone ?: BrandTone.palette()
         for (id in COLOUR_IDS) {
             val a = accent(id)
-            val light = tone?.of(a.light) ?: a.light
-            val deep = tone?.of(a.deep) ?: a.deep
+            val light = turn?.of(a.light) ?: a.light
+            val deep = turn?.of(a.deep) ?: a.deep
             val on = id == chosen
             Box(
                 Modifier

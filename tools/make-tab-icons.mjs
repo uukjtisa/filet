@@ -531,6 +531,7 @@ const monoMarkup = (icon) =>
   `<g transform="translate(32 32) scale(1.8333)" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">` +
   icon.mono.map((d) => `<path d="${d}"/>`).join("") + `</g>`;
 
+const APP_COLOURS = [["slate", "Slate", "#4E7382", "#7FA8B8"], ["ember", "Ember", "#AC5C1E", "#EE9B5F"], ["moss", "Moss", "#4C7A4E", "#8FBE8C"], ["ink", "Ink", "#6A6A67", "#A0A098"]];
 // ── write ──
 const files = new Map();
 const put = (rel, text) => files.set(rel, text);
@@ -544,6 +545,13 @@ for (const icon of ICONS) {
   // In the app the art is Filet blue, beside the blue folders. On a home screen it is beside
   // Filet's own icon, so its blues are colour resources each build sets to its icon's colours.
   put(`drawable/ic_tab_${icon.id}_art.xml`, vector(art.xml, `${icon.label}: the art, as the app draws it.`));
+  // Inside the app the art follows the palette: its blues turned to each palette colour, the same
+  // turn BrandTone gives every drawing made at run time. Slate is the art as drawn.
+  for (const [c, , shade, light] of APP_COLOURS) {
+    if (c === "slate") continue;
+    const tone = brandTone(ANCHORS.main, [colour(shade), colour(light)]);
+    put(`drawable/ic_tab_${icon.id}_art_${c}.xml`, vector(convert(resolve(icon), { refOf: tone }).xml, `${icon.label}: the art in the ${c} palette.`));
+  }
   put(`drawable/ic_tab_${icon.id}_fg.xml`, vector(convert(resolve(icon), { brandRefs: true }).xml, `${icon.label}: the art on a home screen, in this build's colours.`));
   put(`drawable/ic_tab_${icon.id}_mono.xml`, vector(convert(monoMarkup(icon)).xml, `${icon.label}: the themed glyph.`));
   put(`mipmap-anydpi/ic_tab_${icon.id}.xml`, `<?xml version="1.0" encoding="utf-8"?>
@@ -567,7 +575,6 @@ for (const icon of ICONS) {
 // FILETS, as the Legacy icons mock's picker offers them. The aliases are written into the manifest
 // between its APP ICON markers, and icons/AppIconSet.kt names them for the switcher.
 const APP_DESIGNS = [["legacy", "Legacy"], ["r4tile", "Tile"], ["r5tuck", "Ribbon"], ["r4pics", "Picture"], ["r4lit", "Lit"], ["f", "Letter"], ["fan", "Fan"], ["page", "Page"]];
-const APP_COLOURS = [["slate", "Slate", "#4E7382", "#7FA8B8"], ["ember", "Ember", "#AC5C1E", "#EE9B5F"], ["moss", "Moss", "#4C7A4E", "#8FBE8C"], ["ink", "Ink", "#6A6A67", "#A0A098"]];
 const APP_DEFAULT = ["legacy", "slate"];
 const appBrand = new Set();
 const appRef = (col) => (c) => { appBrand.add(c); return `@color/appicon_${col}_${c.slice(1).toLowerCase()}`; };
@@ -714,6 +721,20 @@ const kt = [
   "    /** The art alone, on the 108-unit canvas, in Filet blue, for drawing inside the app. */",
   "    val ART: Map<String, Int> = mapOf(",
   ...rows.map((i) => `        "${i.id}" to R.drawable.ic_tab_${i.id}_art,`),
+  "    )",
+  "",
+  "    /** The art in each palette but Slate, whose art is [ART]: the palette colour's key, then the icon's id. */",
+  "    val ART_IN: Map<String, Map<String, Int>> = mapOf(",
+  ...APP_COLOURS.filter(([c]) => c !== "slate").flatMap(([c]) => [
+    `        "${c}" to mapOf(`,
+    ...rows.map((i) => `            "${i.id}" to R.drawable.ic_tab_${i.id}_art_${c},`),
+    "        ),",
+  ]),
+  "    )",
+  "",
+  "    /** Each palette colour's shade and light: where Filet's blues land in that palette. The one declaration of them. */",
+  "    val COLOURS: Map<String, Pair<Long, Long>> = mapOf(",
+  ...APP_COLOURS.map(([c, , shade, light]) => `        "${c}" to (${hex(colour(shade))} to ${hex(colour(light))}),`),
   "    )",
   "",
   "    /** The art as a home screen shows it, in this build's colours, for previewing an icon before it is placed. */",

@@ -130,6 +130,9 @@ enum class PaletteSpec(val light: PaletteSide, val dark: PaletteSide) {
         ),
     );
 
+    /** This palette's colour in [dev.niccc2007.filet.shortcuts.TabIconRes.COLOURS], which the drawn art is turned to. */
+    val artKey: String get() = name.lowercase()
+
     companion object {
         fun of(choice: AccentChoice): PaletteSpec = when (choice) {
             AccentChoice.SLATE -> SLATE
@@ -202,6 +205,8 @@ fun FiletTheme(
     }
     val spec = PaletteSpec.of(accent)
     val palette = if (dark) spec.dark else spec.light
+    // The drawn art follows the palette too. See BrandTone.forPalette.
+    androidx.compose.runtime.SideEffect { dev.niccc2007.filet.icons.BrandTone.usePalette(spec.artKey) }
     CompositionLocalProvider(LocalFiletColors provides palette.extras, LocalPaletteSpec provides spec) {
         MaterialTheme(
             colorScheme = palette.scheme,
