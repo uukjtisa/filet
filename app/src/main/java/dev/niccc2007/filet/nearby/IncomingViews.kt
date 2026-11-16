@@ -5,10 +5,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,8 +25,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -93,12 +97,13 @@ internal fun FullDialog(
     offer: PushOffer,
     settings: IncomingSettings,
     thumbs: Map<String, ImageBitmap>,
-    onAccept: () -> Unit,
+    onAccept: (always: Boolean) -> Unit,
     onDecline: () -> Unit,
     onClose: () -> Unit,
     onView: (Int) -> Unit,
 ) {
     val colors = Filet.colors
+    var always by remember(offer.id) { mutableStateOf(false) }
     val peeked by rememberPeek(offer)
     val files = peeked?.map { it.file } ?: offer.files
     var index by remember(offer.id) { mutableIntStateOf(0) }
@@ -122,21 +127,24 @@ internal fun FullDialog(
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
         ) {
             val f = files.getOrNull(at)
-            val token = peeked?.getOrNull(at)?.token
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(200.dp)
-                    .background(Color.Black)
-                    .swipeBetween(files.size, { index }, { index = it }),
+                    .background(Color.Black),
             ) {
-                if (f != null) {
-                    Stage(
-                        offer, f, token, thumbs[f.name], muted,
-                        onView = { onView(at) },
-                        modifier = Modifier.fillMaxSize(),
-                        controls = true,
-                    )
+                StagePager(files.size, at, { index = it }, Modifier.fillMaxSize()) { i, current ->
+                    val pf = files[i]
+                    if (current) {
+                        Stage(
+                            offer, pf, peeked?.getOrNull(i)?.token, thumbs[pf.name], muted,
+                            onView = { onView(i) },
+                            modifier = Modifier.fillMaxSize(),
+                            controls = true,
+                        )
+                    } else {
+                        Still(pf, thumbs[pf.name], Modifier.fillMaxSize())
+                    }
                 }
                 if (files.size > 1) Badge(IncomingRules.pager(at, files.size), Modifier.align(Alignment.TopStart).padding(8.dp)) {}
                 if (f != null && IncomingRules.preview(f.name, f.dir).let { it == PreviewKind.VIDEO || it == PreviewKind.SOUND }) {
@@ -144,8 +152,12 @@ internal fun FullDialog(
                 }
             }
             if (files.size > 1) {
+                // The strip keeps the file on the stage in view as the stage moves.
+                val strip = rememberLazyListState()
+                LaunchedEffect(at) { strip.animateScrollToItem((at - 2).coerceAtLeast(0)) }
                 LazyRow(
                     Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    state = strip,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     itemsIndexed(files) { i, file ->
@@ -169,10 +181,12 @@ internal fun FullDialog(
                     Text(IncomingRules.detail(offer.name, f) { humanSize(it) }, fontSize = 11.sp, color = colors.fg2, modifier = Modifier.padding(top = 2.dp))
                 }
             }
-            Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DialogButton("Decline", primary = false, Modifier.weight(1f), onDecline)
-                DialogButton(if (files.size == 1) "Accept" else "Accept all", primary = true, Modifier.weight(1f), onAccept)
+                DialogButton(if (files.size == 1) "Accept" else "Accept all", primary = true, Modifier.weight(1f)) { onAccept(always) }
             }
+            AlwaysTick(offer, always, Modifier.padding(start = 14.dp, top = 9.dp)) { always = it }
+            Spacer(Modifier.height(14.dp))
         }
     }
 }
@@ -201,14 +215,20 @@ internal fun FullViewer(
     val at = index.coerceIn(0, (files.size - 1).coerceAtLeast(0))
     var muted by remember(offer.id) { mutableStateOf(settings.muted) }
     val f = files.getOrNull(at)
-    Box(Modifier.fillMaxSize().background(Color.Black).swipeBetween(files.size, { index }, { index = it })) {
-        if (f != null) {
-            Stage(
-                offer, f, peeked?.getOrNull(at)?.token, thumbs[f.name], muted,
-                onView = null,
-                modifier = Modifier.fillMaxSize().padding(top = 60.dp, bottom = 90.dp),
-                controls = true,
-            )
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        StagePager(files.size, at, { index = it }, Modifier.fillMaxSize()) { i, current ->
+            val pf = files[i]
+            val room = Modifier.fillMaxSize().padding(top = 60.dp, bottom = 90.dp)
+            if (current) {
+                Stage(
+                    offer, pf, peeked?.getOrNull(i)?.token, thumbs[pf.name], muted,
+                    onView = null,
+                    modifier = room,
+                    controls = true,
+                )
+            } else {
+                Still(pf, thumbs[pf.name], room)
+            }
         }
         Row(
             Modifier
@@ -345,7 +365,7 @@ private fun Stage(
                 }
             }
             kind == PreviewKind.VIDEO || kind == PreviewKind.SOUND ->
-                Playing(IncomingPeek.url(offer.base, offer.key, token!!), video = kind == PreviewKind.VIDEO, muted, controls, onView)
+                Playing(IncomingPeek.url(offer.base, offer.key, token!!), video = kind == PreviewKind.VIDEO, muted, controls, onView, art = thumb)
             kind == PreviewKind.TEXT -> {
                 val text by produceState<String?>(null, offer.id, token) {
                     value = withContext(Dispatchers.IO) { IncomingPeek.text(offer.base, offer.key, token!!) }
@@ -369,9 +389,23 @@ private fun Stage(
     }
 }
 
-/** Video or sound streamed from the sending phone, looping; without sound while [muted]. */
+/**
+ * Video or sound streamed from the sending phone, looping; without sound while [muted]. With
+ * [controls], a bar that seeks by a tap or a drag, and ten-second skips either side of play.
+ *
+ * @param art a sound's cover, the same picture its tile shows. Bug identified here: a sound drew
+ *   a note glyph on the stage while its tile in the strip showed the album art, because the art
+ *   was read for the tiles and never handed to the stage.
+ */
 @Composable
-private fun Playing(url: String, video: Boolean, muted: Boolean, controls: Boolean, onView: (() -> Unit)?) {
+private fun Playing(
+    url: String,
+    video: Boolean,
+    muted: Boolean,
+    controls: Boolean,
+    onView: (() -> Unit)?,
+    art: ImageBitmap? = null,
+) {
     val context = LocalContext.current
     val colors = Filet.colors
     val player = remember(url) {
@@ -413,11 +447,18 @@ private fun Playing(url: String, video: Boolean, muted: Boolean, controls: Boole
         contentAlignment = Alignment.Center,
     ) {
         if (video) {
-            AndroidView(
-                factory = { TextureView(it).also { v -> player.setVideoTextureView(v) } },
-                modifier = Modifier.aspectRatio(aspect),
-                onRelease = { v -> player.clearVideoTextureView(v) },
-            )
+            // Keyed on the file. Bug identified here: the view was made once and stayed attached
+            // to the first file's player, so the next file's player had nowhere to draw and the
+            // stage held the first file's last frame.
+            androidx.compose.runtime.key(url) {
+                AndroidView(
+                    factory = { TextureView(it).also { v -> player.setVideoTextureView(v) } },
+                    modifier = Modifier.aspectRatio(aspect),
+                    onRelease = { v -> player.clearVideoTextureView(v) },
+                )
+            }
+        } else if (art != null) {
+            Image(art, null, Modifier.fillMaxSize(0.62f).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
         } else {
             Text("♫", fontSize = 44.sp, color = colors.accent)
         }
@@ -430,12 +471,32 @@ private fun Playing(url: String, video: Boolean, muted: Boolean, controls: Boole
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(if (playing) FiletIcons.Pause else FiletIcons.Play, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(8.dp))
-                Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF))) {
-                    val share = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
-                    Box(Modifier.fillMaxWidth(share).height(3.dp).background(colors.accent))
+                fun skip(by: Long) {
+                    val to = (player.currentPosition + by).coerceIn(0L, (duration - 500L).coerceAtLeast(0L))
+                    player.seekTo(to)
+                    position = to
                 }
+                SkipButton("−10") { skip(-SKIP_MS) }
+                Icon(
+                    if (playing) FiletIcons.Pause else FiletIcons.Play, if (playing) "Pause" else "Play",
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp).clip(CircleShape)
+                        .clickable { if (player.isPlaying) player.pause() else player.play() }
+                        .padding(6.dp),
+                )
+                SkipButton("+10") { skip(SKIP_MS) }
+                Spacer(Modifier.width(6.dp))
+                SeekBar(
+                    fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
+                    onSeek = { share ->
+                        if (duration > 0) {
+                            val to = (share * duration).toLong()
+                            player.seekTo(to)
+                            position = to
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
                 Spacer(Modifier.width(8.dp))
                 Text("${clock(position)} / ${clock(duration)}", color = Color.White, fontSize = 11.sp)
                 if (onView != null) {
@@ -523,24 +584,99 @@ private fun rememberPeek(offer: PushOffer) = produceState<List<IncomingPeek.Peek
     value = withContext(Dispatchers.IO) { IncomingPeek.files(offer.base, offer.key) }
 }
 
-/** A sideways swipe past [SWIPE_PX] moves to the next or the previous file. */
-private fun Modifier.swipeBetween(count: Int, index: () -> Int, set: (Int) -> Unit): Modifier =
-    if (count < 2) this else composed {
-        var dx by remember { mutableFloatStateOf(0f) }
-        draggable(
-            rememberDraggableState { d -> dx += d },
-            Orientation.Horizontal,
-            onDragStopped = {
-                val step = when {
-                    dx < -SWIPE_PX -> 1
-                    dx > SWIPE_PX -> -1
-                    else -> 0
-                }
-                dx = 0f
-                if (step != 0) set((index() + step).coerceIn(0, count - 1))
-            },
-        )
+/**
+ * The files of a send side by side, each on its own page: the stage follows the finger and
+ * slides to the next file, and a tile tapped in the strip slides there too.
+ *
+ * Bug identified here: the stage was one view whose file changed when a swipe ended past a
+ * threshold. Nothing moved under the finger, so a swipe read as ignored until it suddenly jumped,
+ * and the view was reused across files, which is what froze the picture on the first one.
+ *
+ * Decision: only the settled page plays ([page] gets `current`); the page sliding in shows its
+ * still until it lands. Two pages playing at once would be two sounds over each other mid-swipe.
+ */
+@Composable
+private fun StagePager(
+    count: Int,
+    index: Int,
+    onIndex: (Int) -> Unit,
+    modifier: Modifier,
+    page: @Composable (i: Int, current: Boolean) -> Unit,
+) {
+    if (count <= 0) return
+    val pager = rememberPagerState(initialPage = index.coerceIn(0, count - 1)) { count }
+    val latest by rememberUpdatedState(onIndex)
+    LaunchedEffect(index) { if (index != pager.currentPage) pager.animateScrollToPage(index) }
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { latest(it) } }
+    HorizontalPager(state = pager, modifier = modifier, pageSpacing = 8.dp) { i ->
+        page(i, i == pager.settledPage)
     }
+}
+
+/** A page that is not playing: its picture, or its kind. */
+@Composable
+private fun Still(f: PushFile, thumb: ImageBitmap?, modifier: Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        if (thumb != null) {
+            Image(thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        } else {
+            Icon(kindIcon(f), null, tint = Filet.colors.fg2, modifier = Modifier.size(36.dp))
+        }
+    }
+}
+
+/** A ten-second step either side of play. */
+@Composable
+private fun SkipButton(label: String, onClick: () -> Unit) {
+    Text(
+        label, color = Color.White, fontSize = 11.sp,
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 6.dp),
+    )
+}
+
+/**
+ * The preview's track: a tap seeks there, a drag seeks where it lets go and shows where it is on
+ * the way. Tall enough to land a finger on, drawn thin. Its drag is its own, so the stage's
+ * sideways swipe does not start from the bar.
+ */
+@Composable
+private fun SeekBar(fraction: Float, onSeek: (Float) -> Unit, modifier: Modifier) {
+    val colors = Filet.colors
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val latest by rememberUpdatedState(onSeek)
+    val shown = dragging ?: fraction
+    Box(
+        modifier
+            .height(28.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { o -> latest((o.x / size.width).coerceIn(0f, 1f)) }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> dragging = (o.x / size.width).coerceIn(0f, 1f) },
+                    onDragEnd = {
+                        dragging?.let { latest(it) }
+                        dragging = null
+                    },
+                    onDragCancel = { dragging = null },
+                ) { change, _ ->
+                    change.consume()
+                    dragging = (change.position.x / size.width).coerceIn(0f, 1f)
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF)))
+        Box(Modifier.fillMaxWidth(shown).height(3.dp).clip(RoundedCornerShape(2.dp)).background(colors.accent))
+        Box(
+            Modifier
+                .fillMaxWidth(shown)
+                .wrapContentWidth(Alignment.End),
+        ) {
+            Box(Modifier.size(if (dragging != null) 12.dp else 9.dp).clip(CircleShape).background(Color.White))
+        }
+    }
+}
 
 /** Drags reported as they happen, for the floating window's move and resize. */
 private fun Modifier.dragBy(onDrag: (Float, Float) -> Unit): Modifier = composed {
@@ -593,26 +729,36 @@ internal fun SideCard(
             CardButton("Decline", primary = false, Modifier.weight(1f), onDecline)
             CardButton("Accept", primary = true, Modifier.weight(1f)) { onAccept(always) }
         }
-        // A phone that has not paired cannot be trusted by name, so the tick is not offered.
-        if (offer.paired) {
-            Row(
-                Modifier.padding(top = 9.dp).clip(RoundedCornerShape(6.dp)).clickable { always = !always }.padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .size(14.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (always) colors.accent else Color.Transparent)
-                        .border(1.5.dp, if (always) colors.accent else colors.fg3, RoundedCornerShape(4.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (always) Icon(FiletIcons.Check, null, tint = Color(0xFF10100F), modifier = Modifier.size(10.dp))
-                }
-                Spacer(Modifier.width(7.dp))
-                Text("Always accept from this phone", fontSize = 11.sp, color = colors.fg2)
-            }
+        AlwaysTick(offer, always, Modifier.padding(top = 9.dp)) { always = it }
+    }
+}
+
+/**
+ * "Always accept from this phone", under the buttons of every look that asks: the side card, the
+ * file card and the full dialog. One composable, so the three cannot drift. Only the side card
+ * had it, so a single file - which asks with the file card - could never be trusted from its ask.
+ * A phone that has not paired cannot be trusted by name, so the tick is not offered for one.
+ */
+@Composable
+internal fun AlwaysTick(offer: PushOffer, always: Boolean, modifier: Modifier, onChange: (Boolean) -> Unit) {
+    if (!offer.paired) return
+    val colors = Filet.colors
+    Row(
+        modifier.clip(RoundedCornerShape(6.dp)).clickable { onChange(!always) }.padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(14.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(if (always) colors.accent else Color.Transparent)
+                .border(1.5.dp, if (always) colors.accent else colors.fg3, RoundedCornerShape(4.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (always) Icon(FiletIcons.Check, null, tint = Color(0xFF10100F), modifier = Modifier.size(10.dp))
         }
+        Spacer(Modifier.width(7.dp))
+        Text("Always accept from this phone", fontSize = 11.sp, color = colors.fg2)
     }
 }
 
@@ -653,8 +799,9 @@ private fun CardHeading(offer: PushOffer, onClose: () -> Unit) {
  * room for the picture.
  */
 @Composable
-internal fun MiniCard(offer: PushOffer, onGet: () -> Unit, onDecline: () -> Unit, onClose: () -> Unit, onView: (Int) -> Unit) {
+internal fun MiniCard(offer: PushOffer, onGet: (always: Boolean) -> Unit, onDecline: () -> Unit, onClose: () -> Unit, onView: (Int) -> Unit) {
     val colors = Filet.colors
+    var always by remember(offer.id) { mutableStateOf(false) }
     val f = offer.files.first()
     val thumbs = rememberThumbs(offer)
     Column(
@@ -686,8 +833,9 @@ internal fun MiniCard(offer: PushOffer, onGet: () -> Unit, onDecline: () -> Unit
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CardButton("Decline", primary = false, Modifier.weight(1f), onDecline)
-            CardButton("Accept", primary = true, Modifier.weight(1f), onGet)
+            CardButton("Accept", primary = true, Modifier.weight(1f)) { onGet(always) }
         }
+        AlwaysTick(offer, always, Modifier.padding(top = 9.dp)) { always = it }
     }
 }
 
@@ -816,4 +964,4 @@ private fun clock(ms: Long): String {
     return "%d:%02d".format(s / 60, s % 60)
 }
 
-private const val SWIPE_PX = 120f
+private const val SKIP_MS = 10_000L

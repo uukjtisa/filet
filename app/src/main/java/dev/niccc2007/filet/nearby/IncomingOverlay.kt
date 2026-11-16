@@ -174,7 +174,7 @@ class IncomingOverlay(private val context: Context, private val prefs: Prefs) {
             val v = compose(back = { inbox.later() }) {
                 FullDialog(
                     offer, settings, rememberThumbs(offer),
-                    onAccept = { inbox.accept(offer, always = false) },
+                    onAccept = { always -> inbox.accept(offer, always) },
                     onDecline = { inbox.decline(offer) },
                     onClose = { inbox.later() },
                     onView = { openLook(it) },

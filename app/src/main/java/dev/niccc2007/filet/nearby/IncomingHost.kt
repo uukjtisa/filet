@@ -100,7 +100,7 @@ fun IncomingHost(vm: BrowserViewModel) {
                     BackHandler { inbox.later() }
                     FullDialog(
                         offer, settings, thumbs,
-                        onAccept = { inbox.accept(offer, always = false) },
+                        onAccept = { always -> inbox.accept(offer, always) },
                         onDecline = { inbox.decline(offer) },
                         onClose = { inbox.later() },
                         onView = { viewing = it },
@@ -137,7 +137,7 @@ internal fun AskCard(offer: PushOffer, look: AskLook, inbox: PushInbox, onView: 
     val later = { inbox.later() }
     Box(Modifier.swipeAway(SwipeEdge.END, later)) {
         if (look == AskLook.MINI) {
-            MiniCard(offer, onGet = { inbox.accept(offer, always = false) }, onDecline = { inbox.decline(offer) }, onClose = later, onView = onView)
+            MiniCard(offer, onGet = { always -> inbox.accept(offer, always) }, onDecline = { inbox.decline(offer) }, onClose = later, onView = onView)
         } else {
             SideCard(
                 offer,

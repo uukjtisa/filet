@@ -246,7 +246,7 @@ object ConfigKeys {
         // Share › Incoming files: ready with Filet closed, and how a send asks.
         sharing("nearby.incoming.ready", ConfigType.BOOL),
         sharing("nearby.incoming.ask", ConfigType.STRING),
-        sharing("nearby.incoming.oneFile", ConfigType.STRING),
+        sharing("nearby.incoming.overApps", ConfigType.BOOL),
         sharing("nearby.incoming.muted", ConfigType.BOOL),
         sharing("nearby.incoming.view", ConfigType.STRING),
         sharing("portal.hosts", ConfigType.STRING),
@@ -276,6 +276,7 @@ object ConfigKeys {
         "nearby.lockCode" to "this phone's lock code for locked shared files",
         "nearby.fast" to "the keys this phone's fast shares handed out",
         "nearby.blocked" to "phones this phone turns pushes away from, by their install id",
+        "nearby.incoming.oneFile" to "retired: one file always asks with the file card",
         "nearby.alwaysAccept" to "paired phones this phone takes pushes from without asking",
         "portal.sends.v1" to "every Portal link sent, keys included, which must not leave the phone",
         "signing.defaultAlias" to "names a key in this phone's keystore, which never leaves it",

@@ -96,7 +96,7 @@ internal object IncomingWords {
     fun row(s: IncomingSettings, overlay: Boolean, popups: Popups = Popups.ON): String {
         if (popups != Popups.ON) return "Pop-ups off · sends wait here"
         val how = when {
-            s.ask == AskStyle.NOTICE || !overlay -> "a notification"
+            !s.overApps || !overlay -> "a notification"
             s.ask == AskStyle.DIALOG -> "the full dialog"
             else -> "a side card"
         }

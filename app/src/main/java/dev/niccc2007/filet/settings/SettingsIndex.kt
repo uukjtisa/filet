@@ -634,18 +634,18 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         title = "How a send asks",
         tab = SettingsGroup.ACTIVITY,
         section = "Nearby",
-        text = "How a send asks Side card: a card in the corner, and you can keep using the " +
-            "screen. Full dialog: in the middle, with every file shown. Notification: " +
-            "just a notification, nothing drawn over other apps.",
+        text = "How a send asks When several files are sent. Side card: a card in the " +
+            "corner, and you can keep using the screen. Full dialog: in the middle, with " +
+            "every file shown. One file always asks with a card showing that file large.",
     ),
     SettingsEntry(
-        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_ONE_FILE,
-        title = "A single file gets a card of its own",
+        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_OVER_APPS,
+        title = "Ask over other apps",
         tab = SettingsGroup.ACTIVITY,
         section = "Nearby",
-        text = "A single file gets a card of its own When only one file is sent, it asks " +
-            "with a card showing that file large. Off: it asks the same way as several " +
-            "files.",
+        text = "Ask over other apps Outside Filet, the card is drawn over the app you are " +
+            "in. Off: a notification with Accept and Decline asks instead, and nothing is " +
+            "drawn over other apps. Inside Filet the card always asks.",
     ),
     SettingsEntry(
         key = dev.niccc2007.filet.nearby.IncomingStore.KEY_VIEW,

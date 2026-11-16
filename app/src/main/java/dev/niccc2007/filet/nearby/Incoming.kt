@@ -7,31 +7,26 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** How a send from another Filet asks while Filet is not on screen. */
+/**
+ * How a send of several files asks, inside Filet and over other apps alike.
+ *
+ * Decision: two looks, and where it asks is a separate switch ([IncomingSettings.overApps]).
+ * Notification used to be a third choice here, and in most places it drew exactly what Side card
+ * drew: inside Filet both are the card, and without permission to draw over apps both are a
+ * notification. It differed only outside Filet with that permission, so a choice that seemed to
+ * do nothing was really a switch about drawing over other apps, and it is that switch now. A
+ * stored "notice" reads as the card with the switch off.
+ */
 enum class AskStyle(val stored: String, val label: String) {
     /** A card sliding in from the right edge over the app in use. The default. */
     CARD("card", "Side card"),
 
     /** A dialog in the middle of the screen with the files previewed: seen and played before accepting. */
     DIALOG("dialog", "Full dialog"),
-
-    /** A notification with Accept and Decline: no drawing over other apps at all. */
-    NOTICE("notice", "Notification"),
     ;
 
     companion object {
         fun of(stored: String?): AskStyle = entries.firstOrNull { it.stored == stored } ?: CARD
-    }
-}
-
-/** How a send of a single file asks: the one-line card, or the same as several files. */
-enum class OneFileStyle(val stored: String, val label: String) {
-    MINI("mini", "File card"),
-    SAME("same", "Same as above"),
-    ;
-
-    companion object {
-        fun of(stored: String?): OneFileStyle = entries.firstOrNull { it.stored == stored } ?: MINI
     }
 }
 
@@ -51,7 +46,8 @@ data class IncomingSettings(
     /** The inbox stays open with Filet in the background. Off unless turned on. */
     val ready: Boolean = false,
     val ask: AskStyle = AskStyle.CARD,
-    val oneFile: OneFileStyle = OneFileStyle.MINI,
+    /** Outside Filet, the card or dialog is drawn over the app in use; off, a notification asks. */
+    val overApps: Boolean = true,
     /** Video and sound in the full dialog and the viewer start without sound. */
     val muted: Boolean = true,
     val view: ViewStyle = ViewStyle.FULL,
@@ -98,20 +94,20 @@ object IncomingRules {
      */
     fun place(inFront: Boolean, canOverlay: Boolean, s: IncomingSettings): AskPlace = when {
         inFront -> AskPlace.IN_FILET
-        !canOverlay || s.ask == AskStyle.NOTICE -> AskPlace.NOTIFICATION
+        !canOverlay || !s.overApps -> AskPlace.NOTIFICATION
         else -> AskPlace.OVER_APPS
     }
 
     /**
      * How a send of [files] files looks, in either place.
      *
-     * Every push comes from a fast share, so the one-line card is for a push of one file and the
-     * side card for several - the mini card has no room to show more than one, and a single file
-     * gains nothing from the larger one. Notification as the setting draws the side card inside
-     * Filet (see [place]).
+     * One file always asks with the file card, which shows that file large; [AskStyle] is how
+     * several ask. The mini card has no room for more than one, and a single file gains nothing
+     * from the larger looks. It was a setting once, and the one-file card was the answer every
+     * time, so it is the rule.
      */
     fun look(s: IncomingSettings, files: Int): AskLook = when {
-        files == 1 && s.oneFile == OneFileStyle.MINI -> AskLook.MINI
+        files == 1 -> AskLook.MINI
         s.ask == AskStyle.DIALOG -> AskLook.DIALOG
         else -> AskLook.CARD
     }
@@ -276,14 +272,15 @@ class IncomingStore(private val prefs: Prefs) {
 
     fun setReady(on: Boolean) = write(_settings.value.copy(ready = on))
     fun setAsk(a: AskStyle) = write(_settings.value.copy(ask = a))
-    fun setOneFile(o: OneFileStyle) = write(_settings.value.copy(oneFile = o))
+    fun setOverApps(on: Boolean) = write(_settings.value.copy(overApps = on))
     fun setMuted(on: Boolean) = write(_settings.value.copy(muted = on))
     fun setView(v: ViewStyle) = write(_settings.value.copy(view = v))
 
     private fun read() = IncomingSettings(
         ready = prefs.getBool(KEY_READY, false),
         ask = AskStyle.of(prefs.getString(KEY_ASK)),
-        oneFile = OneFileStyle.of(prefs.getString(KEY_ONE_FILE)),
+        // Notification was once a choice of look; chosen, it meant this switch off. See AskStyle.
+        overApps = prefs.getBool(KEY_OVER_APPS, prefs.getString(KEY_ASK) != NOTICE_STORED),
         muted = prefs.getBool(KEY_MUTED, true),
         view = ViewStyle.of(prefs.getString(KEY_VIEW)),
     )
@@ -291,7 +288,7 @@ class IncomingStore(private val prefs: Prefs) {
     private fun write(s: IncomingSettings) {
         prefs.putBool(KEY_READY, s.ready)
         prefs.putString(KEY_ASK, s.ask.stored)
-        prefs.putString(KEY_ONE_FILE, s.oneFile.stored)
+        prefs.putBool(KEY_OVER_APPS, s.overApps)
         prefs.putBool(KEY_MUTED, s.muted)
         prefs.putString(KEY_VIEW, s.view.stored)
         _settings.value = s
@@ -301,7 +298,8 @@ class IncomingStore(private val prefs: Prefs) {
         private const val PREFIX = "nearby.incoming."
         const val KEY_READY = "nearby.incoming.ready"
         const val KEY_ASK = "nearby.incoming.ask"
-        const val KEY_ONE_FILE = "nearby.incoming.oneFile"
+        const val KEY_OVER_APPS = "nearby.incoming.overApps"
+        private const val NOTICE_STORED = "notice"
         const val KEY_MUTED = "nearby.incoming.muted"
         const val KEY_VIEW = "nearby.incoming.view"
     }

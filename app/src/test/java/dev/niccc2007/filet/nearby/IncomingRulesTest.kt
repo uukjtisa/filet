@@ -15,30 +15,31 @@ class IncomingRulesTest {
     @Test
     fun `on screen the card is drawn inside Filet whatever the setting or the permission`() {
         assertEquals(AskPlace.IN_FILET, IncomingRules.place(inFront = true, canOverlay = true, card))
-        assertEquals(AskPlace.IN_FILET, IncomingRules.place(inFront = true, canOverlay = false, card.copy(ask = AskStyle.NOTICE)))
+        assertEquals(AskPlace.IN_FILET, IncomingRules.place(inFront = true, canOverlay = false, card.copy(overApps = false)))
     }
 
     @Test
-    fun `away it is drawn over other apps, or a notification without leave to draw or when asked for one`() {
+    fun `away it is drawn over other apps, or a notification without leave to draw or with the switch off`() {
         assertEquals(AskPlace.OVER_APPS, IncomingRules.place(false, true, card))
         assertEquals(AskPlace.OVER_APPS, IncomingRules.place(false, true, card.copy(ask = AskStyle.DIALOG)))
         assertEquals(AskPlace.NOTIFICATION, IncomingRules.place(false, canOverlay = false, card))
-        assertEquals(AskPlace.NOTIFICATION, IncomingRules.place(false, true, card.copy(ask = AskStyle.NOTICE)))
+        assertEquals(AskPlace.NOTIFICATION, IncomingRules.place(false, true, card.copy(overApps = false)))
+        assertEquals(AskPlace.NOTIFICATION, IncomingRules.place(false, true, card.copy(ask = AskStyle.DIALOG, overApps = false)))
     }
 
     @Test
     fun `several files get the side card and one file the mini card, in either place`() {
         assertEquals(AskLook.CARD, IncomingRules.look(card, 3))
         assertEquals(AskLook.MINI, IncomingRules.look(card, 1))
-        assertEquals(AskLook.CARD, IncomingRules.look(card.copy(oneFile = OneFileStyle.SAME), 1))
+        assertEquals(AskLook.MINI, IncomingRules.look(card.copy(overApps = false), 1))
     }
 
     @Test
-    fun `the full dialog is a look of its own, and Notification draws the side card inside Filet`() {
+    fun `the full dialog is for several files, and one file always gets the file card`() {
         assertEquals(AskLook.DIALOG, IncomingRules.look(card.copy(ask = AskStyle.DIALOG), 3))
         assertEquals(AskLook.MINI, IncomingRules.look(card.copy(ask = AskStyle.DIALOG), 1))
-        assertEquals(AskLook.DIALOG, IncomingRules.look(card.copy(ask = AskStyle.DIALOG, oneFile = OneFileStyle.SAME), 1))
-        assertEquals(AskLook.CARD, IncomingRules.look(card.copy(ask = AskStyle.NOTICE), 3))
+        // The switch is about where it asks, never how it looks.
+        assertEquals(AskLook.DIALOG, IncomingRules.look(card.copy(ask = AskStyle.DIALOG, overApps = false), 3))
     }
 
     @Test
@@ -106,12 +107,11 @@ class IncomingRulesTest {
 
     @Test
     fun `stored values read back, and anything unknown is the default`() {
-        assertEquals(AskStyle.NOTICE, AskStyle.of("notice"))
+        // The retired Notification look reads as the card; the store turns its switch off.
+        assertEquals(AskStyle.CARD, AskStyle.of("notice"))
         assertEquals(AskStyle.CARD, AskStyle.of(null))
         assertEquals(AskStyle.DIALOG, AskStyle.of("dialog"))
         assertEquals(AskStyle.CARD, AskStyle.of("sheet"))
-        assertEquals(OneFileStyle.SAME, OneFileStyle.of("same"))
-        assertEquals(OneFileStyle.MINI, OneFileStyle.of("?"))
     }
 
     @Test
@@ -119,6 +119,7 @@ class IncomingRulesTest {
         assertEquals("Only while Filet is open · asks with a side card", IncomingWords.row(card, overlay = true))
         assertEquals("Ready while closed · asks with a notification", IncomingWords.row(card.copy(ready = true), overlay = false))
         assertEquals("Only while Filet is open · asks with the full dialog", IncomingWords.row(card.copy(ask = AskStyle.DIALOG), overlay = true))
+        assertEquals("Only while Filet is open · asks with a notification", IncomingWords.row(card.copy(overApps = false), overlay = true))
         assertEquals("Pop-ups off · sends wait here", IncomingWords.row(card, overlay = true, popups = Popups.OFF_HOUR))
         assertEquals("Pop-ups off · sends wait here", IncomingWords.row(card, overlay = true, popups = Popups.OFF))
     }

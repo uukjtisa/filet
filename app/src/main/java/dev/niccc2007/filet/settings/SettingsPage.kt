@@ -1975,7 +1975,7 @@ fun SettingsPage(vm: BrowserViewModel) {
             }
         }
         anchor(dev.niccc2007.filet.nearby.IncomingStore.KEY_ASK)
-        anchor(dev.niccc2007.filet.nearby.IncomingStore.KEY_ONE_FILE)
+        anchor(dev.niccc2007.filet.nearby.IncomingStore.KEY_OVER_APPS)
         anchor(ActivityKeys.OVERLAY)
         item {
             val ctx = LocalContext.current
@@ -1987,22 +1987,19 @@ fun SettingsPage(vm: BrowserViewModel) {
                     "How a send asks",
                     dev.niccc2007.filet.nearby.AskStyle.entries.map { it.label },
                     s.ask.ordinal,
-                    hint = "Side card: a card in the corner, and you can keep using the screen. Full " +
-                        "dialog: in the middle, with every file shown. Notification: just a " +
-                        "notification, nothing drawn over other apps.",
+                    hint = "When several files are sent. Side card: a card in the corner, and you can " +
+                        "keep using the screen. Full dialog: in the middle, with every file shown. " +
+                        "One file always asks with a card showing that file large.",
                     key = dev.niccc2007.filet.nearby.IncomingStore.KEY_ASK,
                 ) { store.setAsk(dev.niccc2007.filet.nearby.AskStyle.entries[it]) }
                 TickLine(
-                    "A single file gets a card of its own",
-                    s.oneFile == dev.niccc2007.filet.nearby.OneFileStyle.MINI,
-                    hint = "When only one file is sent, it asks with a card showing that file large. " +
-                        "Off: it asks the same way as several files.",
-                    key = dev.niccc2007.filet.nearby.IncomingStore.KEY_ONE_FILE,
-                ) {
-                    store.setOneFile(
-                        if (it) dev.niccc2007.filet.nearby.OneFileStyle.MINI else dev.niccc2007.filet.nearby.OneFileStyle.SAME,
-                    )
-                }
+                    "Ask over other apps",
+                    s.overApps,
+                    hint = "Outside Filet, the card is drawn over the app you are in. Off: a " +
+                        "notification with Accept and Decline asks instead, and nothing is drawn " +
+                        "over other apps. Inside Filet the card always asks.",
+                    key = dev.niccc2007.filet.nearby.IncomingStore.KEY_OVER_APPS,
+                ) { store.setOverApps(it) }
                 if (!overlay) {
                     ActionLine(
                         "Android has not let Filet show over other apps yet, so outside Filet a send " +
