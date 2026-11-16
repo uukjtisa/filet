@@ -28,8 +28,14 @@ data class ScriptPermissions(
     val network: Boolean = false,
     /** Wall-clock ceiling. A runaway loop must end by itself, not by the user force-stopping. */
     val timeoutMs: Long = 15_000,
+    /**
+     * What a file or folder picked through `ui.pick…` grants for the rest of the run. A pick is
+     * a person choosing, which is consent of its own, but the header still has to ask for it:
+     * the header is the sandbox, and a script that never declared it cannot pick at all.
+     */
+    val pick: PickGrant = PickGrant.NONE,
 ) {
-    val isEmpty: Boolean get() = read.isEmpty() && write.isEmpty() && !network
+    val isEmpty: Boolean get() = read.isEmpty() && write.isEmpty() && !network && pick == PickGrant.NONE
 
     /** Plain words for the confirmation dialog. Never jargon: this is a consent screen. */
     fun describe(): List<String> = buildList {
@@ -40,7 +46,12 @@ data class ScriptPermissions(
         if (write.isEmpty()) add("Cannot change any files")
         else write.forEach { add("Create, change and delete inside ${it.path}") }
         if (network) add("Reach the network")
-        add("Stops itself after ${timeoutMs / 1000} seconds")
+        when (pick) {
+            PickGrant.NONE -> Unit
+            PickGrant.READ -> add("Ask you to pick files or folders, and read what you pick")
+            PickGrant.WRITE -> add("Ask you to pick files or folders, and read and change what you pick")
+        }
+        add("Stops itself after ${timeoutMs / 1000} seconds, not counting time it waits for you")
     }
 
     companion object {
@@ -63,6 +74,7 @@ data class ScriptPermissions(
             val write = ArrayList<VPath>()
             var network = false
             var timeout = 15_000L
+            var pick = PickGrant.NONE
             for (raw in source.lineSequence().take(40)) {
                 val line = raw.trim()
                 if (!line.startsWith("--")) {
@@ -79,9 +91,10 @@ data class ScriptPermissions(
                     "write" -> runCatching { VPath.parse(value) }.getOrNull()?.let { write += it }
                     "network" -> network = value.equals("true", true)
                     "timeout" -> timeout = (value.toLongOrNull() ?: 15L).coerceIn(1, 300) * 1000
+                    "pick" -> pick = PickGrant.of(value)
                 }
             }
-            return name to ScriptPermissions(read, write, network, timeout)
+            return name to ScriptPermissions(read, write, network, timeout, pick)
         }
 
         /** Identity of a script *as written*. Approving one version never approves the next. */
@@ -105,14 +118,34 @@ class ScriptDenied(val path: VPath, val what: String) :
  */
 class GuardedVfs(private val real: Vfs, val permissions: ScriptPermissions) {
 
-    private fun checkRead(path: VPath) {
-        if (permissions.read.none { it.contains(path) } && permissions.write.none { it.contains(path) }) {
+    /** Paths picked during this run, with what the header's `@pick` grants on them. Never saved. */
+    private val pickedRead = java.util.concurrent.CopyOnWriteArrayList<VPath>()
+    private val pickedWrite = java.util.concurrent.CopyOnWriteArrayList<VPath>()
+
+    /**
+     * Grant what `@pick` allows on [path], which a person has just picked. Refused when the
+     * header never asked: the pick still happened, but it grants nothing.
+     */
+    fun grantPicked(path: VPath) {
+        when (permissions.pick) {
+            PickGrant.NONE -> throw SecurityException("script denied: pick (add -- @pick read to the header)")
+            PickGrant.READ -> pickedRead += path
+            PickGrant.WRITE -> { pickedRead += path; pickedWrite += path }
+        }
+    }
+
+    fun checkRead(path: VPath) {
+        if (permissions.read.none { it.contains(path) } && permissions.write.none { it.contains(path) } &&
+            pickedRead.none { it.contains(path) }
+        ) {
             throw ScriptDenied(path, "read")
         }
     }
 
-    private fun checkWrite(path: VPath) {
-        if (permissions.write.none { it.contains(path) }) throw ScriptDenied(path, "write")
+    fun checkWrite(path: VPath) {
+        if (permissions.write.none { it.contains(path) } && pickedWrite.none { it.contains(path) }) {
+            throw ScriptDenied(path, "write")
+        }
     }
 
     suspend fun list(path: VPath): List<VNode> { checkRead(path); return real.list(path) }
@@ -139,5 +172,19 @@ class GuardedVfs(private val real: Vfs, val permissions: ScriptPermissions) {
 
     fun requireNetwork() {
         if (!permissions.network) throw SecurityException("script denied: network")
+    }
+}
+
+/** What `-- @pick` grants on what a person picks for a script. */
+enum class PickGrant {
+    NONE, READ, WRITE;
+
+    companion object {
+        /** `read`, `write`, or anything else - which grants nothing, so a typo cannot widen a grant. */
+        fun of(s: String): PickGrant = when (s.trim().lowercase()) {
+            "read" -> READ
+            "write" -> WRITE
+            else -> NONE
+        }
     }
 }

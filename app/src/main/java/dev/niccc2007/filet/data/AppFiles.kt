@@ -58,6 +58,30 @@ class AppFiles(private val context: Context) {
 
     fun scriptFile(id: String): File = File(scriptsDir, "$id.lua")
 
+    /** Whether [path] is one of the scripts in [scriptsDir], and which: its name without `.lua`. */
+    fun scriptIdOf(path: VPath): String? =
+        path.takeIf { it.name.endsWith(".lua") && it.parent == vpath(scriptsDir) }?.name?.removeSuffix(".lua")
+
+    /**
+     * The scripts' run history, as text. App-private rather than beside the scripts: the Scripts
+     * folder is one a person browses, and a history file in it would look like a script.
+     */
+    fun readScriptRuns(): String? =
+        runCatching { File(context.filesDir, SCRIPT_RUNS).takeIf { it.isFile }?.readText() }.getOrNull()
+
+    /** Written beside and swapped in, so a write cut short leaves the last history whole. */
+    fun writeScriptRuns(text: String) {
+        runCatching {
+            val f = File(context.filesDir, SCRIPT_RUNS)
+            val tmp = File(context.filesDir, "$SCRIPT_RUNS.tmp")
+            tmp.writeText(text)
+            if (!tmp.renameTo(f)) {
+                f.delete()
+                tmp.renameTo(f)
+            }
+        }
+    }
+
     /** The VPath for an app-private file, so the rest of the app can address it normally. */
     fun vpath(file: File): VPath = VPath.of("local", file.absolutePath.replace(File.separatorChar, '/'))
 
@@ -106,4 +130,8 @@ class AppFiles(private val context: Context) {
     fun lastModified(file: File): Long = file.lastModified()
 
     fun nameWithoutExtension(file: File): String = file.nameWithoutExtension
+
+    private companion object {
+        const val SCRIPT_RUNS = "script-runs.json"
+    }
 }

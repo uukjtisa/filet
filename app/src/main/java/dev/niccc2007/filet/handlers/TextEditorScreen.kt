@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -101,6 +103,25 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
     var dirty by remember(node.path) { mutableStateOf(false) }
     // Remembered across files and restarts: a setting of how text is read, not of this file.
     val wrap by vm.prefs.editorWrap.collectAsState()
+    // A Lua file is a script: Run, and the terminal under the text. See script/ScriptConsole.
+    val isScript = remember(node.path) { node.extension.equals("lua", ignoreCase = true) }
+    var consoleOpen by remember(node.path) { mutableStateOf(false) }
+    var consoleHeight by remember { mutableStateOf(260.dp) }
+    val liveRun by vm.scriptLive.collectAsState()
+    // The suggestions: settings, what they are drawn from, and where the caret is.
+    val assist = remember { EditorAssistPrefs.of(vm.prefs) }
+    val suggestOn by assist.on.collectAsState()
+    val suggestScope by assist.scope.collectAsState()
+    val indexed by assist.extra.collectAsState()
+    val vocab = remember(node.path) { Vocabulary.forExtension(node.extension) }
+    var caretTick by remember(node.path) { androidx.compose.runtime.mutableIntStateOf(0) }
+    var textTick by remember(node.path) { androidx.compose.runtime.mutableIntStateOf(0) }
+    // Where the person last typed. A suggestion shows only there: moving the caret to read is not
+    // asking for one.
+    var typedAt by remember(node.path) { mutableStateOf<Pair<Int, Int>?>(null) }
+    var fileWords by remember(node.path) { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var indexWords by remember(node.path) { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    val pathKids = remember(node.path) { androidx.compose.runtime.mutableStateMapOf<String, List<Pair<String, Boolean>>>() }
     var findOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var editor by remember(node.path) { mutableStateOf<CodeEditor?>(null) }
@@ -249,6 +270,53 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
     // Replace is offered only where the file can be written; Save as new always is.
     val blocked = remember(node.path) { node.path.parent?.let { vm.writeBlockReason(it) } }
 
+    /** Run the text as it is on screen, and open the terminal under it. */
+    fun runScript() {
+        val ed = editor ?: return
+        vm.runScriptText(node, ed.text.toString())
+        consoleOpen = true
+    }
+
+    /**
+     * A path from Filet's own picker, put in at the caret: quoted in code, bare inside a string
+     * or on a header line, where the quotes are already there or not wanted.
+     */
+    fun insertPath(folder: Boolean) {
+        vm.pick(
+            dev.niccc2007.filet.pick.PickSpec(
+                title = if (folder) "Choose a folder to put its path in " + node.name else "Choose a file to put its path in " + node.name,
+                want = if (folder) dev.niccc2007.filet.pick.PickSpec.Want.FOLDER else dev.niccc2007.filet.pick.PickSpec.Want.FILE,
+                confirmLabel = if (folder) "Use this folder" else "",
+            ),
+        ) { r ->
+            val p = (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.first ?: return@pick
+            val ed = editor ?: return@pick
+            val c = ed.cursor
+            val line = c.leftLine
+            val col = c.leftColumn
+            val lineText = ed.text.getLineString(line)
+            val bare = Suggest.stringAt(lineText, col) != null || lineText.trimStart().startsWith("--")
+            val put = if (bare) p.toString() else "\"" + p + "\""
+            if (c.isSelected) ed.deleteText()
+            val at = ed.cursor
+            ed.text.insert(at.leftLine, at.leftColumn, put)
+            ed.restartInput()
+        }
+    }
+
+    /** Another folder whose files of this type feed the suggestions: another project's names. */
+    fun indexFolder() {
+        vm.pick(
+            dev.niccc2007.filet.pick.PickSpec(
+                title = "Choose a folder whose ." + node.extension + " files the suggestions learn from",
+                want = dev.niccc2007.filet.pick.PickSpec.Want.FOLDER,
+                confirmLabel = "Index this folder",
+            ),
+        ) { r ->
+            (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.first?.let { assist.addExtra(it) }
+        }
+    }
+
     val guard = rememberLeaveGuardTo(
         dirty = dirty,
         name = node.name,
@@ -310,6 +378,8 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
             if (rendering) {
                 if (markdown) MarkdownPageActions(page)
             } else {
+                // A script runs from here, its terminal under the text: edit, run, read, in one place.
+                if (isScript) ViewerAction(FiletIcons.Play, "Run", enabled = !loading && error == null) { runScript() }
                 // Find, Undo, Redo and Save are the bar; Wrap is a setting of the view and lives
                 // with the modes under the three-dot menu, so it is not here a second time.
                 ViewerAction(FiletIcons.Search, "Find", enabled = !loading) { findOpen = !findOpen }
@@ -346,6 +416,45 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
                             dev.niccc2007.filet.ui.dialogs.PanelRow("Wrap lines", Filet.colors.accent, on = wrap) {
                                 vm.prefs.setEditorWrap(!wrap)
                                 editor?.setWordwrap(!wrap)
+                            }
+                            if (isScript) {
+                                dev.niccc2007.filet.ui.dialogs.PanelRow("Terminal", Filet.colors.accent, on = consoleOpen) {
+                                    consoleOpen = !consoleOpen
+                                }
+                            }
+                            // The suggestions: on or off, and what they learn from. Detected from the
+                            // file's type - Lua gets Filet's API and Lua's library, every language
+                            // its own words - then this file, this folder, and folders added here.
+                            dev.niccc2007.filet.ui.dialogs.PanelRule()
+                            dev.niccc2007.filet.ui.dialogs.PanelRow("Suggestions", Filet.colors.accent, on = suggestOn) {
+                                assist.setOn(!suggestOn)
+                            }
+                            if (suggestOn) {
+                                dev.niccc2007.filet.ui.dialogs.PanelRow(
+                                    "Learn from this folder too",
+                                    Filet.colors.accent,
+                                    on = suggestScope == SuggestScope.FOLDER,
+                                ) {
+                                    assist.setScope(if (suggestScope == SuggestScope.FOLDER) SuggestScope.FILE else SuggestScope.FOLDER)
+                                }
+                                dev.niccc2007.filet.ui.dialogs.PanelRow("Learn from another folder…", Filet.colors.accent, null, FiletIcons.Folder) {
+                                    close()
+                                    indexFolder()
+                                }
+                                indexed.forEach { p ->
+                                    dev.niccc2007.filet.ui.dialogs.PanelRow("Forget " + p.name, Filet.colors.fg2, null, FiletIcons.Close) {
+                                        assist.removeExtra(p)
+                                    }
+                                }
+                            }
+                            dev.niccc2007.filet.ui.dialogs.PanelRule()
+                            dev.niccc2007.filet.ui.dialogs.PanelRow("Insert a file path…", Filet.colors.accent, null, FiletIcons.File) {
+                                close()
+                                insertPath(folder = false)
+                            }
+                            dev.niccc2007.filet.ui.dialogs.PanelRow("Insert a folder path…", Filet.colors.accent, null, FiletIcons.Folder) {
+                                close()
+                                insertPath(folder = true)
                             }
                         }
                     }
@@ -386,7 +495,8 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
             error != null -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
                 Text(error!!, fontSize = 13.sp, color = colors.fg2)
             }
-            else -> Box(Modifier.fillMaxSize()) {
+            else -> Column(Modifier.fillMaxSize().imePadding()) {
+            Box(Modifier.fillMaxWidth().weight(1f)) {
                 AndroidView(
                     // Two fixes, both about where the text can actually be seen.
                     //
@@ -402,9 +512,10 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
                     // the wrap was computed for - the same fault as an italic terminal overhanging its
                     // own box. A few pixels of reserve costs nothing and is simpler than fighting the
                     // measurement.
+                    // (The keyboard inset is on the column around this, so a terminal under the
+                    // text is lifted with it.)
                     modifier = Modifier
                         .fillMaxSize()
-                        .imePadding()
                         .padding(end = 4.dp)
                         // Hidden, not removed, while the page is up - see the class note.
                         .graphicsLayer { alpha = if (rendering) 0f else 1f },
@@ -421,6 +532,9 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
                                 lineNumber = colors.fg3.toArgb(),
                                 selection = colors.sel.toArgb(),
                                 currentLine = colors.hover.toArgb(),
+                                // Filet's API and the language's library: between the accent and
+                                // the text, so it reads as given rather than as a keyword.
+                                api = androidx.compose.ui.graphics.lerp(colors.accent, scheme.onSurface, 0.45f).toArgb(),
                             )
                             setTypefaceText(Typeface.MONOSPACE)
                             setTextSize(13f)
@@ -451,7 +565,14 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
                                 }
                                 if (change != null) history.push(change, android.os.SystemClock.uptimeMillis())
                                 sync()
+                                textTick++
+                                if (e.action == io.github.rosemoe.sora.event.ContentChangeEvent.ACTION_INSERT) {
+                                    typedAt = e.changeEnd.line to e.changeEnd.column
+                                } else if (e.action == io.github.rosemoe.sora.event.ContentChangeEvent.ACTION_DELETE) {
+                                    typedAt = e.changeStart.line to e.changeStart.column
+                                }
                             }
+                            subscribeAlways(io.github.rosemoe.sora.event.SelectionChangeEvent::class.java) { caretTick++ }
                             // Kept as it moves, so the spot can be saved after the editor is gone.
                             // From where the scroll ENDS: a fling announces itself once, at its
                             // start, with its end in the event, and the screen read at that moment
@@ -463,12 +584,35 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
                                 where.first = lineAt(e.endY)
                                 where.last = lineAt(e.endY + height)
                                 where.count = lineCount
+                                caretTick++
                             }
                             editor = this
                         }
                     },
                     onRelease = { it.release(); editor = null },
                 )
+                // The suggestion, faint after the caret; a tap locks it in.
+                if (suggestOn && !rendering && !findOpen) {
+                    GhostLayer(
+                        editor = editor,
+                        caretTick = caretTick,
+                        textTick = textTick,
+                        typedAt = typedAt,
+                        vocab = vocab,
+                        fileWords = fileWords,
+                        indexWords = indexWords,
+                        pathKids = pathKids,
+                        loadKids = { folder ->
+                            scope.launch {
+                                val kids = withContext(Dispatchers.IO) {
+                                    runCatching { dev.niccc2007.filet.vfs.VPath.parse(folder).let { vm.vfs.list(it) } }.getOrNull()
+                                }
+                                pathKids[folder] = kids?.map { it.name to it.isDir }.orEmpty()
+                            }
+                        },
+                        onAccepted = { line, col -> typedAt = line to col },
+                    )
+                }
                 // Under the page when it is up, which covers it: the card is the source's.
                 SpotCard(lineCard, Modifier.align(Alignment.TopEnd)) { s ->
                     editor?.let { ed -> ed.scrollToLine(ReadingSpots.goal(s, node.mtime, ed.lineCount).item) }
@@ -495,8 +639,60 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
                     }
                 }
             }
+            // The terminal, under the text. Its top edge is dragged to size it.
+            if (isScript && consoleOpen && !rendering) {
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(colors.high)
+                        .draggable(
+                            orientation = androidx.compose.foundation.gestures.Orientation.Vertical,
+                            state = androidx.compose.foundation.gestures.rememberDraggableState { d ->
+                                consoleHeight = (consoleHeight - with(density) { d.toDp() }).coerceIn(110.dp, 640.dp)
+                            },
+                        )
+                        .padding(vertical = 5.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(width = 36.dp, height = 4.dp).background(colors.fg3.copy(alpha = 0.5f), androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
+                }
+                dev.niccc2007.filet.script.ScriptConsole(
+                    vm,
+                    liveRun,
+                    compact = true,
+                    modifier = Modifier.fillMaxWidth().height(consoleHeight),
+                    onRunAgain = { runScript() },
+                    onLine = { line ->
+                        editor?.let { ed ->
+                            val l = (line - 1).coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+                            ed.setSelection(l, 0)
+                            ed.ensurePositionVisible(l, 0)
+                        }
+                    },
+                    onClose = { consoleOpen = false },
+                )
+            }
+            }
         }
     }
+
+    // What the suggestions learn from: this file as it is typed, and the folders chosen for it.
+    LaunchedEffect(textTick, suggestOn) {
+        if (!suggestOn) return@LaunchedEffect
+        kotlinx.coroutines.delay(400)
+        val t = editor?.text?.toString() ?: return@LaunchedEffect
+        fileWords = withContext(Dispatchers.Default) { Suggest.wordsOf(t) }
+    }
+    LaunchedEffect(node.path, suggestOn, suggestScope, indexed) {
+        indexWords = if (!suggestOn) {
+            emptyMap()
+        } else {
+            withContext(Dispatchers.IO) { EditorIndex.gather(vm.vfs, node.path, node.extension, suggestScope, indexed) }
+        }
+    }
+    // A script run from here asks for consent and its questions here.
+    if (isScript) dev.niccc2007.filet.script.ScriptDialogs(vm)
 
     DisposableEffect(node.path) {
         onDispose { editor?.let { runCatching { it.release() } }; editor = null }
@@ -533,7 +729,7 @@ private fun CodeEditor.scrollToLine(line: Int) {
  */
 private fun filetScheme(
     bg: Int, fg: Int, accent: Int, comment: Int, literal: Int,
-    annotation: Int, lineNumber: Int, selection: Int, currentLine: Int,
+    annotation: Int, lineNumber: Int, selection: Int, currentLine: Int, api: Int,
 ): EditorColorScheme = EditorColorScheme().apply {
     setColor(EditorColorScheme.WHOLE_BACKGROUND, bg)
     setColor(EditorColorScheme.LINE_NUMBER_BACKGROUND, bg)
@@ -548,7 +744,7 @@ private fun filetScheme(
     setColor(EditorColorScheme.ATTRIBUTE_VALUE, literal)
     setColor(EditorColorScheme.IDENTIFIER_NAME, fg)
     setColor(EditorColorScheme.IDENTIFIER_VAR, fg)
-    setColor(EditorColorScheme.FUNCTION_NAME, fg)
+    setColor(EditorColorScheme.FUNCTION_NAME, api)
     setColor(EditorColorScheme.LINE_NUMBER, lineNumber)
     setColor(EditorColorScheme.LINE_NUMBER_CURRENT, accent)
     setColor(EditorColorScheme.LINE_DIVIDER, lineNumber)

@@ -42,14 +42,77 @@ class ScriptStore(
     private val files: dev.niccc2007.filet.data.AppFiles = dev.niccc2007.filet.data.AppFiles(context),
 ) {
 
-    private val _scripts = MutableStateFlow(load())
+    private val _scripts = MutableStateFlow(migrated().let { load() })
     val scripts: StateFlow<List<Script>> = _scripts.asStateFlow()
+
+    /** Every run, newest first. In Filet's private storage, not in the scripts folder. */
+    val runs = ScriptRunLog(read = files::readScriptRuns, write = files::writeScriptRuns)
 
     fun reload() { _scripts.value = load() }
 
+    /** Whether [path] is one of the scripts in Filet's own folder, and which. */
+    fun idOf(path: dev.niccc2007.filet.vfs.VPath): String? = files.scriptIdOf(path)
+
+    private fun ids(): Set<String> = files.listLua().mapTo(HashSet()) { files.nameWithoutExtension(it) }
+
+    /** A new script called [name], with its file named the same. */
+    fun create(name: String, source: String): Script = save(null, ScriptNames.withName(source, name))
+
+    /**
+     * A new name for [script], in its `@name` line and on its file. Its approval goes with it:
+     * the one line that changed was written by Filet, not by whatever else could edit the file,
+     * and asking again for a rename would teach that the question means nothing.
+     */
+    fun rename(script: Script, name: String): Script {
+        val source = ScriptNames.withName(script.source, name)
+        val base = ScriptNames.fileName(name)
+        val id = if (base.equals(script.id, ignoreCase = true)) script.id else ScriptNames.unique(base, ids() - script.id)
+        val wasApproved = isApproved(script)
+        files.write(files.scriptFile(id), source)
+        if (id != script.id) {
+            files.delete(files.scriptFile(script.id))
+            revoke(script.id)
+            _scripts.value = _scripts.value.filterNot { it.id == script.id }
+        }
+        if (wasApproved) prefs.putString(approvalKey(id), ScriptPermissions.fingerprint(source))
+        return save(id, source)
+    }
+
+    /** A copy under "[name] copy", not approved: a copy is a new script. */
+    fun duplicate(script: Script): Script =
+        create(ScriptNames.unique(script.name + " copy", _scripts.value.mapTo(HashSet()) { it.name }), script.source)
+
+    /**
+     * Old timestamp files renamed after their `@name`, once, when the store starts and nothing
+     * can have one open. The approval moves with the file.
+     */
+    private fun migrated() {
+        val all = files.listLua()
+        val taken = all.mapTo(HashSet()) { files.nameWithoutExtension(it) }
+        for (f in all) {
+            val id = files.nameWithoutExtension(f)
+            if (!ScriptNames.isLegacy(id)) continue
+            runCatching {
+                val source = files.read(f)
+                val name = ScriptPermissions.parse(source).first
+                if (name.isEmpty()) return@runCatching
+                val next = ScriptNames.unique(ScriptNames.fileName(name), taken - id)
+                val target = files.scriptFile(next)
+                if (target.exists() || !f.renameTo(target)) return@runCatching
+                taken -= id
+                taken += next
+                val approved = prefs.getString(approvalKey(id))
+                if (approved != null) {
+                    prefs.putString(approvalKey(next), approved)
+                    prefs.putString(approvalKey(id), null)
+                }
+            }
+        }
+    }
+
     fun save(id: String?, source: String): Script {
         val (declaredName, perms) = ScriptPermissions.parse(source)
-        val fileId = id ?: "s" + System.currentTimeMillis()
+        val fileId = id ?: ScriptNames.unique(ScriptNames.fileName(declaredName), ids())
         files.write(files.scriptFile(fileId), source)
         val script = Script(
             id = fileId,

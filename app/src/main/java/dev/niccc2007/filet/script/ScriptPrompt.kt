@@ -10,10 +10,13 @@ package dev.niccc2007.filet.script
  * So it states the *whole* surface, the parts that differ from stock Lua, and - most
  * importantly - the permission header, since a script that forgets it is refused before its
  * first line runs and the model would have no idea why.
+ *
+ * The API section is [ScriptApi.reference], not text kept here: a call added to the engine is in
+ * the prompt the same day, and one this text forgot cannot exist.
  */
 object ScriptPrompt {
 
-    val TEXT: String = """
+    private val SHAPE = """
         You are writing a Lua script for **Filet**, an Android file manager. Read this whole
         brief before writing anything, then write ONE script that does what I ask at the end.
 
@@ -27,21 +30,27 @@ object ScriptPrompt {
             -- @name    Sort downloads by type
             -- @read    local:///storage/emulated/0/Download
             -- @write   local:///storage/emulated/0/Download
-            -- @network false
+            -- @pick    read
             -- @timeout 30
 
-        * `@name` shows in the script list. One short line.
+        * `@name` shows in the script list, and names its file. One short line.
         * `@read` / `@write` may each appear several times, one path per line. `@write` also
           covers create, delete and rename inside that subtree. Reading is NOT implied by
           writing - grant both if the script needs both.
+        * `@pick read` (or `@pick write`) lets the script ask me to pick files or folders with
+          `ui.pickfile`, `ui.pickfiles` and `ui.pickfolder`. What I pick is then readable (and
+          writable, with `write`) for that run only. Without it the pick calls are refused.
+          Prefer a pick to a hard-coded path when the script is about files I choose.
         * `@timeout` is seconds. The script is stopped when it expires, mid-loop if need be.
+          Time spent waiting for me to answer a `ui` question does not count.
         * Grant the narrowest paths that do the job. `local:///storage/emulated/0` is the
           whole of internal storage and is almost never the right answer.
 
         ## Addressing
 
         Paths are `scheme:///path`, never bare. That is the point of the API: the same script
-        works everywhere Filet can reach.
+        works everywhere Filet can reach. `paths.download` and its neighbours spell out the
+        usual folders.
 
         * `local:///storage/emulated/0/Download` — internal storage
         * `zip:///storage/emulated/0/a.zip!/inner/file.txt` — inside an archive (read-only)
@@ -49,41 +58,26 @@ object ScriptPrompt {
         * `smb:///<connectionId>/share/file` and `dav:`, `sftp:`, `ftp:` — network shares
         * `saf:///…` — a folder granted through the system picker
 
-        ## The `fs` table — this is the whole API
+        ## The API — this is all of it
 
-            fs.list(path)            -> array of { name, path, dir, size, mtime, ext }
-            fs.exists(path)          -> boolean
-            fs.isdir(path)           -> boolean
-            fs.size(path)            -> number of bytes, -1 if unknown
-            fs.read(path)            -> the file's contents as a string
-            fs.write(path, text)     -> replaces the file, creating it if needed
-            fs.append(path, text)
-            fs.mkdir(path)
-            fs.delete(path)          -> recursive for a folder
-            fs.rename(path, newName) -> name only, not a path
-            fs.copy(from, intoDir)
-            fs.move(from, intoDir)
-            fs.join(dir, name)       -> a path, with the separator handled
-            fs.parent(path)
-            fs.name(path)            -> the last segment
-            fs.ext(path)             -> lowercase extension, no dot, "" if none
-            fs.walk(root, depth, fn) -> calls fn(entry) for everything under root
+        `fs` is the only way to storage. `print(...)` writes a line to the terminal I watch the
+        run in, and I can copy it from there.
+    """.trimIndent()
 
-        Other globals: `args` (an array of strings the caller passed) and `print(...)`, whose
-        output I see after the run.
-
+    private val RULES = """
         ## What is NOT available, and do not try to work around it
 
         `io`, `os.execute`, `os.remove`, `os.rename`, `os.exit`, `os.getenv`, `require`,
         `dofile`, `loadfile`, `package.loadlib`, `luajava` and `debug` are all removed. They
         are removed because each one is a way out of the sandbox. Use `fs` for everything that
         touches storage. `os.time`, `os.date` and `os.clock` are still there. The rest of
-        standard Lua - `string`, `table`, `math`, `pcall` - works normally.
+        standard Lua - `string`, `table`, `math`, `pcall` - works normally. There is no network
+        access.
 
         ## House rules
 
         * Never delete anything I did not clearly ask you to delete. When in doubt, move it to
-          a folder and `print` what you did.
+          a folder and `print` what you did, or ask first with `ui.confirm`.
         * `print` a one-line summary at the end - how many files, what happened. A script that
           runs silently is a script I cannot trust.
         * Wrap anything that can fail per-file in `pcall` so one bad file does not abandon the
@@ -93,6 +87,7 @@ object ScriptPrompt {
         * Output ONLY the script, header included, with no surrounding prose or code fences.
 
         ## What I want
+    """.trimIndent()
 
-    """.trimIndent() + "\n\n"
+    val TEXT: String = SHAPE + "\n\n" + ScriptApi.reference() + "\n\n" + RULES + "\n\n"
 }

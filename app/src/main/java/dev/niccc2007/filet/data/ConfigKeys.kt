@@ -107,6 +107,11 @@ object ConfigKeys {
         look("rail.width", ConfigType.INT),
         look("viewer.grey", ConfigType.BOOL),
         look("editor.wrap", ConfigType.BOOL),
+        // The editor's suggestions: on or off, what they learn from, and the other folders they
+        // learn from - storage paths, which read the same on the next phone.
+        act("editor.suggest", ConfigType.BOOL),
+        act("editor.suggest.scope", ConfigType.STRING, values = listOf("FILE", "FOLDER")),
+        act("editor.suggest.extra", ConfigType.STRING),
         // How documents read: the same for every document, so they travel with the look.
         look("read.size", ConfigType.INT),
         look("read.column", ConfigType.BOOL),
@@ -271,12 +276,12 @@ object ConfigKeys {
         "cache.remindDismissedAt" to "a reminder dismissed at this phone's cache size",
         "play.pulseLead" to "retired: the lateness is measured now, see BeatLatency",
         "drag.behaviour" to "retired: dragging between panes always asks",
+        "nearby.incoming.oneFile" to "retired: one file always asks with the file card",
         "dav.root" to "superseded by dav.shares, which folds it in on upgrade",
         "nearby.fixedPin" to "this phone's pairing pin",
         "nearby.lockCode" to "this phone's lock code for locked shared files",
         "nearby.fast" to "the keys this phone's fast shares handed out",
         "nearby.blocked" to "phones this phone turns pushes away from, by their install id",
-        "nearby.incoming.oneFile" to "retired: one file always asks with the file card",
         "nearby.alwaysAccept" to "paired phones this phone takes pushes from without asking",
         "portal.sends.v1" to "every Portal link sent, keys included, which must not leave the phone",
         "signing.defaultAlias" to "names a key in this phone's keystore, which never leaves it",

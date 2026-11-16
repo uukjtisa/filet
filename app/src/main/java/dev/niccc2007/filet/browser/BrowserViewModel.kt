@@ -5800,46 +5800,222 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     val scripts get() = graph.scripts
 
+    /** Every run, newest first, kept across restarts. See script/ScriptRuns.kt. */
+    val scriptRuns: StateFlow<List<dev.niccc2007.filet.script.ScriptRun>> get() = graph.scripts.runs.runs
+
     private val _scriptRunning = MutableStateFlow<String?>(null)
     val scriptRunning: StateFlow<String?> = _scriptRunning.asStateFlow()
 
-    private val _scriptResult = MutableStateFlow<dev.niccc2007.filet.script.ScriptResult?>(null)
-    val scriptResult: StateFlow<dev.niccc2007.filet.script.ScriptResult?> = _scriptResult.asStateFlow()
+    /**
+     * The run the terminal shows while it goes, its output growing, and as it ended. Holds the
+     * whole output, where the history keeps the end of it.
+     */
+    private val _scriptLive = MutableStateFlow<dev.niccc2007.filet.script.ScriptRun?>(null)
+    val scriptLive: StateFlow<dev.niccc2007.filet.script.ScriptRun?> = _scriptLive.asStateFlow()
+
+    /** What a running script has asked and is waiting on: `ui.confirm`, `ui.ask`, `ui.choose`. */
+    val scriptQuestions = dev.niccc2007.filet.script.ScriptQuestions()
+
+    /** A script waiting for consent before it runs, and where it was started from. See ScriptDialogs. */
+    private val _scriptAsk = MutableStateFlow<Pair<dev.niccc2007.filet.script.Script, String>?>(null)
+    val scriptAsk: StateFlow<Pair<dev.niccc2007.filet.script.Script, String>?> = _scriptAsk.asStateFlow()
+
+    private var scriptJob: kotlinx.coroutines.Job? = null
 
     /**
-     * Runs a script the user has already consented to.
+     * Run [script], asking first when this exact version has not been approved.
      *
      * The consent itself lives in the UI, because it must be an explicit, unambiguous act -
      * an intent may OFFER a script, only a person may run one (PLAN.md L4).
+     *
+     * @param from where it was started, as the history says it: "Scripts" or "Editor".
      */
-    fun runScript(script: dev.niccc2007.filet.script.Script) {
-        if (_scriptRunning.value != null) return
-        viewModelScope.launch {
-            _scriptRunning.value = script.id
+    fun requestRun(script: dev.niccc2007.filet.script.Script, from: String = dev.niccc2007.filet.script.RUN_FROM_LIST) {
+        if (graph.scripts.isApproved(script)) runScript(script, from) else _scriptAsk.value = script to from
+    }
+
+    /** The consent card's answer: null for Cancel, true for Always allow, false for Run once. */
+    fun answerScriptAsk(always: Boolean?) {
+        val (script, from) = _scriptAsk.value ?: return
+        _scriptAsk.value = null
+        if (always == null) return
+        if (always) graph.scripts.approve(script)
+        runScript(script, from)
+    }
+
+    /**
+     * A .lua file run from the editor, as it is on screen, unsaved edits included. One of Filet's
+     * own scripts keeps its id, so its approval and history are its own; a file anywhere else is
+     * known by its path.
+     */
+    fun runScriptText(node: VNode, source: String) {
+        val id = graph.scripts.idOf(node.path) ?: ("file:" + node.path)
+        val (name, perms) = dev.niccc2007.filet.script.ScriptPermissions.parse(source)
+        val script = dev.niccc2007.filet.script.Script(
+            id = id,
+            name = name.ifEmpty { node.name },
+            source = source,
+            permissions = perms,
+            fingerprint = dev.niccc2007.filet.script.ScriptPermissions.fingerprint(source),
+            modifiedAt = System.currentTimeMillis(),
+        )
+        requestRun(script, dev.niccc2007.filet.script.RUN_FROM_EDITOR)
+    }
+
+    /** Stop the running script: the engine's hook ends it at its next instruction. */
+    fun stopScript() {
+        scriptJob?.cancel()
+    }
+
+    /** Runs a script the user has already consented to. */
+    fun runScript(script: dev.niccc2007.filet.script.Script, from: String = dev.niccc2007.filet.script.RUN_FROM_LIST) {
+        if (_scriptRunning.value != null) {
+            toast("A script is already running. Stop it first.")
+            return
+        }
+        val startedAt = System.currentTimeMillis()
+        val base = dev.niccc2007.filet.script.ScriptRun(startedAt, script.id, script.name, from, startedAt)
+        graph.scripts.runs.put(base)
+        _scriptLive.value = base
+        _scriptRunning.value = script.id
+        scriptJob = viewModelScope.launch {
             val jobId = ledger.start(
                 "Running script", script.name,
                 cancel = coroutineContext[kotlinx.coroutines.Job],
                 kind = dev.niccc2007.filet.jobs.JobKind.SCRIPT,
-                runAgain = { runScript(script) },
+                runAgain = { requestRun(script, from) },
             )
-            val result = graph.scriptEngine.run(script.source, script.permissions)
-            _scriptResult.value = result
-            _scriptRunning.value = null
-            if (result.ok) ledger.finish(jobId, "${result.elapsedMs} ms")
-            else ledger.fail(jobId, result.error ?: "failed")
-            ended(dev.niccc2007.filet.jobs.JobKind.SCRIPT, !result.ok, if (result.ok) "Script finished" else "Script failed")
-            refreshPanes()
+            // Printed text gathered on the script's thread and shown at most every 80 ms, so a
+            // script printing in a tight loop updates the terminal smoothly instead of once per
+            // line, and a script that prints then waits still shows what it printed.
+            val printed = StringBuilder()
+            val fresh = java.util.concurrent.atomic.AtomicBoolean(false)
+            val ticker = launch {
+                while (true) {
+                    kotlinx.coroutines.delay(80)
+                    if (fresh.getAndSet(false)) {
+                        _scriptLive.value = base.copy(
+                            output = synchronized(printed) { printed.toString() },
+                            elapsedMs = System.currentTimeMillis() - startedAt,
+                        )
+                    }
+                }
+            }
+            var result: dev.niccc2007.filet.script.ScriptResult? = null
+            try {
+                result = graph.scriptEngine.run(
+                    script.source, script.permissions,
+                    host = scriptHost, name = script.name,
+                    onOutput = { s ->
+                        synchronized(printed) { printed.append(s) }
+                        fresh.set(true)
+                    },
+                )
+            } finally {
+                ticker.cancel()
+                val r = result
+                val end = when {
+                    r == null || r.stopped -> dev.niccc2007.filet.script.RunEnd.STOPPED
+                    r.timedOut -> dev.niccc2007.filet.script.RunEnd.TIMED_OUT
+                    r.ok -> dev.niccc2007.filet.script.RunEnd.DONE
+                    else -> dev.niccc2007.filet.script.RunEnd.FAILED
+                }
+                val done = base.copy(
+                    elapsedMs = r?.elapsedMs ?: (System.currentTimeMillis() - startedAt),
+                    end = end,
+                    error = r?.error ?: if (r == null) "Stopped." else null,
+                    output = r?.output ?: synchronized(printed) { printed.toString() },
+                )
+                graph.scripts.runs.put(done)
+                _scriptLive.value = done
+                _scriptRunning.value = null
+                scriptJob = null
+                when (end) {
+                    dev.niccc2007.filet.script.RunEnd.DONE -> ledger.finish(jobId, "${done.elapsedMs} ms")
+                    dev.niccc2007.filet.script.RunEnd.STOPPED -> ledger.cancel(jobId)
+                    else -> ledger.fail(jobId, done.error ?: "failed")
+                }
+                if (end != dev.niccc2007.filet.script.RunEnd.STOPPED) {
+                    val ok = end == dev.niccc2007.filet.script.RunEnd.DONE
+                    ended(dev.niccc2007.filet.jobs.JobKind.SCRIPT, !ok, if (ok) "Script finished" else "Script failed")
+                }
+                refreshPanes()
+            }
+        }
+    }
+
+    /** A finished run to show in the terminal: from the history, or the one just run. */
+    fun showScriptRun(id: Long) {
+        if (_scriptLive.value?.id == id) return
+        graph.scripts.runs.get(id)?.let { _scriptLive.value = it }
+    }
+
+    fun clearScriptRuns(scriptId: String? = null) {
+        graph.scripts.runs.clear(scriptId)
+        toast(if (scriptId == null) "History cleared" else "This script's history cleared")
+    }
+
+    /**
+     * The app as a script sees it: `filet.*` and `ui.*`. Everything it is handed has already been
+     * checked against the script's grants by the engine; nothing here reads storage for it.
+     */
+    private val scriptHost = object : dev.niccc2007.filet.script.ScriptHost {
+        override suspend fun toast(text: String) = withContext(Dispatchers.Main) { this@BrowserViewModel.toast(text) }
+
+        override suspend fun open(path: VPath) = withContext(Dispatchers.Main) { followLink(path) }
+
+        override suspend fun go(path: VPath) = withContext(Dispatchers.Main) {
+            focusedPane()?.jumpTo(path)
+            Unit
+        }
+
+        override suspend fun share(paths: List<VPath>) {
+            val nodes = paths.mapNotNull { runCatching { graph.vfs.stat(it) }.getOrNull() }
+            if (nodes.isNotEmpty()) withContext(Dispatchers.Main) { share(nodes) }
+        }
+
+        override suspend fun copy(text: String) = withContext(Dispatchers.Main) { copyText(text, "Copied by the script") }
+
+        override suspend fun refresh() = withContext(Dispatchers.Main) { refreshPanes() }
+
+        override suspend fun ask(q: dev.niccc2007.filet.script.ScriptQuestion): dev.niccc2007.filet.script.ScriptAnswer {
+            if (q !is dev.niccc2007.filet.script.ScriptQuestion.Pick) return scriptQuestions.ask(q)
+            // A pick is Filet's own picker, the same as every other pick in the app.
+            val want = when (q.kind) {
+                dev.niccc2007.filet.script.PickKind.FILE -> dev.niccc2007.filet.pick.PickSpec.Want.FILE
+                dev.niccc2007.filet.script.PickKind.FILES -> dev.niccc2007.filet.pick.PickSpec.Want.FILES
+                dev.niccc2007.filet.script.PickKind.FOLDER -> dev.niccc2007.filet.pick.PickSpec.Want.FOLDER
+            }
+            val answer = kotlinx.coroutines.CompletableDeferred<dev.niccc2007.filet.pick.PickResult>()
+            withContext(Dispatchers.Main) {
+                pick(
+                    dev.niccc2007.filet.pick.PickSpec(
+                        title = q.title + " (for " + q.script + ")",
+                        want = want,
+                        confirmLabel = if (want == dev.niccc2007.filet.pick.PickSpec.Want.FOLDER) "Use this folder" else "Use these",
+                    ),
+                ) { answer.complete(it) }
+            }
+            val r = try {
+                answer.await()
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) {
+                    if (_inAppPick.value != null) finishPick(dev.niccc2007.filet.pick.PickResult.Cancelled)
+                }
+                throw c
+            }
+            return dev.niccc2007.filet.script.ScriptAnswer.Paths((r as? dev.niccc2007.filet.pick.PickResult.Picked)?.paths.orEmpty())
         }
     }
 
     /**
-     * Create a script and open it in the editor.
+     * Create a script called [name] and open it in the editor.
      *
      * Seeded with a working header rather than an empty file: the permission block is the one
      * part of a Filet script that is not guessable, and a blank editor is where a new script
-     * goes to die.
+     * goes to die. Named first, so its file carries its name from the start.
      */
-    fun newScript() {
+    fun newScript(name: String) {
         val stub = """
             -- @name    My script
             -- @read    local:///storage/emulated/0/Download
@@ -5848,13 +6024,14 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             -- @timeout 30
             --
             -- Delete what you do not need. Every path this script may touch has to be
-            -- listed above, and you approve that list before it runs.
+            -- listed above, and you approve that list before it runs. The API page in the
+            -- Scripts tab lists every call; the editor suggests them as you type.
 
-            for _, item in ipairs(fs.list("local:///storage/emulated/0/Download")) do
+            for _, item in ipairs(fs.list(paths.download)) do
               print(item.name)
             end
         """.trimIndent()
-        val script = graph.scripts.save(null, stub)
+        val script = graph.scripts.create(name.trim().ifEmpty { "My script" }, stub)
         editScript(script)
         toast("New script created")
     }
@@ -5873,6 +6050,32 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             if (node == null) toast("That script file has gone missing.")
             else _openRequest.value = OpenRequest(node, HandlerId.TEXT)
         }
+    }
+
+    /** The script's file in the Scripts folder, selected: Open location for a script. */
+    fun revealScript(script: dev.niccc2007.filet.script.Script) {
+        val path = graph.files.vpath(graph.files.scriptFile(script.id))
+        viewModelScope.launch {
+            val node = runCatching { graph.vfs.stat(path) }.getOrNull()
+            if (node == null) toast("That script file has gone missing.") else revealInFolder(node)
+        }
+    }
+
+    fun renameScript(script: dev.niccc2007.filet.script.Script, name: String) {
+        val n = name.trim()
+        if (n.isEmpty() || n == script.name) return
+        graph.scripts.rename(script, n)
+        toast("Renamed to " + n)
+    }
+
+    fun duplicateScript(script: dev.niccc2007.filet.script.Script) {
+        val copy = graph.scripts.duplicate(script)
+        toast("Duplicated as " + copy.name)
+    }
+
+    fun revokeScript(script: dev.niccc2007.filet.script.Script) {
+        graph.scripts.revoke(script.id)
+        toast("Approval removed. It asks again next run.")
     }
 
     fun deleteScript(script: dev.niccc2007.filet.script.Script) {
@@ -6352,6 +6555,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     fun pickToPortal() {
+        // Files and folders: Portal sends a folder as a zip it makes first.
         val spec = dev.niccc2007.filet.pick.PickSpec(
             title = "Choose files and folders to send with Portal",
             want = dev.niccc2007.filet.pick.PickSpec.Want.ITEMS,
@@ -6382,6 +6586,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     /** The Share page's Add files and Fast share: files picked in Filet's own browser. */
     fun pickToShare(fast: Boolean) {
+        // Files and folders: a shared folder is offered whole, and a browser gets it as a zip.
         val spec = dev.niccc2007.filet.pick.PickSpec(
             title = if (fast) "Choose files and folders to fast share" else "Choose files and folders to share on this network",
             want = dev.niccc2007.filet.pick.PickSpec.Want.ITEMS,
@@ -6556,7 +6761,6 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     private fun watchHostIdle() {
         if (hostIdleWatch?.isActive == true) return
         hostIdleWatch = viewModelScope.launch {
-        // Files and folders: Portal sends a folder as a zip it makes first.
             while (graph.davState.value.running) {
                 kotlinx.coroutines.delay(30_000)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -6587,7 +6791,6 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             toast("Stopped hosting")
         }
     }
-        // Files and folders: a shared folder is offered whole, and a browser gets it as a zip.
 
     /** Bring up every share that asked to open with Filet. Called once, at startup. */
     fun startAutoHosting() {

@@ -28,6 +28,14 @@ data class Syntax(
     val annotationPrefix: Char? = null,
     /** XML and HTML colour tags and attributes rather than keywords. */
     val markup: Boolean = false,
+    /**
+     * Tables and globals the script API and the language's library provide, coloured apart from
+     * the script's own names; a name right after one of them and a dot is its member and is
+     * coloured the same (`fs.list`).
+     */
+    val builtins: Set<String> = emptySet(),
+    /** `-- @read` and the rest: a header tag in a line comment is coloured as an annotation. */
+    val headerTags: Boolean = false,
 ) {
     companion object {
         private val C_LIKE = setOf(
@@ -51,6 +59,12 @@ data class Syntax(
             "function", "end", "local", "if", "then", "else", "elseif", "for", "while", "do",
             "repeat", "until", "return", "break", "nil", "true", "false", "and", "or", "not", "in", "pairs", "ipairs",
         )
+        /** Filet's API tables and globals, and Lua's library tables and functions. */
+        private val LUA_BUILTINS: Set<String> by lazy {
+            val api = dev.niccc2007.filet.script.ScriptApi.ENTRIES.map { it.table.ifEmpty { it.name } }
+            val std = dev.niccc2007.filet.script.ScriptApi.LUA_STANDARD.map { it.first.substringBefore('.') }
+            (api + std).filter { it.isNotEmpty() }.toSet() - LUA
+        }
         private val SHELL = setOf(
             "if", "then", "else", "elif", "fi", "for", "while", "do", "done", "case", "esac",
             "function", "return", "export", "local", "in", "echo", "cd", "set", "unset", "source",
@@ -74,7 +88,7 @@ data class Syntax(
             "c", "h", "cpp", "hpp", "cc", "cs", "go", "rs", "swift" -> Syntax(C_LIKE)
             "js", "ts", "jsx", "tsx", "json" -> Syntax(JS)
             "py" -> Syntax(PYTHON, lineComment = "#", blockStart = null, blockEnd = null, hashComment = true, annotationPrefix = '@')
-            "lua" -> Syntax(LUA, lineComment = "--", blockStart = "--[[", blockEnd = "]]")
+            "lua" -> Syntax(LUA, lineComment = "--", blockStart = "--[[", blockEnd = "]]", builtins = LUA_BUILTINS, headerTags = true)
             "sh", "bash", "zsh" -> Syntax(SHELL, lineComment = "#", blockStart = null, blockEnd = null, hashComment = true)
             "smali" -> Syntax(SMALI, lineComment = "#", blockStart = null, blockEnd = null, hashComment = true)
             "xml", "html", "htm", "svg" -> Syntax(emptySet(), lineComment = null, blockStart = "<!--", blockEnd = "-->", markup = true)
@@ -152,6 +166,18 @@ class FiletAnalyzer(private val syntax: Syntax) : SimpleAnalyzeManager<Unit>() {
             val lc = syntax.lineComment
             if (lc != null && text.startsWith(lc, i)) {
                 span(COMMENT)
+                if (syntax.headerTags) {
+                    // `-- @read`: the tag stands out from the comment it is in.
+                    var j = i + lc.length
+                    var at = column + lc.length
+                    while (j < n && text[j] == ' ') { j++; at++ }
+                    if (j < n && text[j] == '@') {
+                        builder.addIfNeeded(line, at, ANNOTATION)
+                        j++; at++
+                        while (j < n && text[j].isLetter()) { j++; at++ }
+                        builder.addIfNeeded(line, at, COMMENT)
+                    }
+                }
                 while (i < n && text[i] != '\n') { i++; column++ }
                 continue
             }
@@ -201,6 +227,7 @@ class FiletAnalyzer(private val syntax: Syntax) : SimpleAnalyzeManager<Unit>() {
                     syntax.annotationPrefix != null && word.firstOrNull() == syntax.annotationPrefix -> ANNOTATION
                     word in syntax.keywords -> KEYWORD
                     word.lowercase(Locale.US) in syntax.keywords -> KEYWORD
+                    syntax.builtins.isNotEmpty() && (word in syntax.builtins || ownerOf(text, start) in syntax.builtins) -> FUNCTION
                     else -> NORMAL
                 }
                 builder.addIfNeeded(line, startCol, style)
@@ -223,7 +250,16 @@ class FiletAnalyzer(private val syntax: Syntax) : SimpleAnalyzeManager<Unit>() {
         return Styles(builder.build())
     }
 
+    /** The name before a dot that ends right before [start], or null: `fs` for `fs.list`. */
+    private fun ownerOf(text: StringBuilder, start: Int): String? {
+        if (start < 2 || text[start - 1] != '.') return null
+        var j = start - 1
+        while (j > 0 && (text[j - 1].isLetterOrDigit() || text[j - 1] == '_')) j--
+        return if (j < start - 1) text.substring(j, start - 1) else null
+    }
+
     private companion object {
+        val FUNCTION = TextStyle.makeStyle(EditorColorScheme.FUNCTION_NAME)
         val NORMAL = TextStyle.makeStyle(EditorColorScheme.TEXT_NORMAL)
         val KEYWORD = TextStyle.makeStyle(EditorColorScheme.KEYWORD, 0, true, false, false)
         val COMMENT = TextStyle.makeStyle(EditorColorScheme.COMMENT, 0, false, true, false)
