@@ -45,6 +45,12 @@ enum class PaneKind {
     /** Kept queues, and the Favourites the heart writes into. */
     PLAYLISTS,
 
+    /**
+     * Every Stage: boards of videos, pictures and songs playing at once. The page that lists
+     * them; a Stage itself opens over everything, as the video player does. See `stage/`.
+     */
+    STAGES,
+
     /** Installed apps, and extracting their APK back out. */
     APPS,
 

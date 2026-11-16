@@ -797,6 +797,7 @@ private fun tabIcon(s: PaneState) = when (s.kind) {
     PaneKind.SETTINGS -> FiletIcons.Cog
     PaneKind.BOOKMARKS -> FiletIcons.Star
     PaneKind.PLAYLISTS -> FiletIcons.Audio
+    PaneKind.STAGES -> FiletIcons.Stage
     PaneKind.RESUME -> FiletIcons.Clock
     PaneKind.CATEGORY -> FiletIcons.Image
     PaneKind.RECENT -> FiletIcons.Clock

@@ -23,6 +23,12 @@ interface StageFiles {
     /** Moves [id]'s file aside as `<id>.broken.json`, so a file that cannot be read is never lost. */
     fun setAside(id: String)
 
+    /** The files set aside, by the name they were set aside under, less `.broken.json`. */
+    fun brokenIds(): List<String>
+
+    /** Deletes a file set aside. Only ever on a person's word, from the Stages page. */
+    fun dropBroken(id: String)
+
     fun delete(id: String)
 }
 
@@ -34,7 +40,10 @@ sealed interface StageEntry {
         override val id: String get() = stage.id
     }
 
-    /** A file that could not be read. It is set aside, not deleted, and the page says so. */
+    /**
+     * A file that could not be read. It is set aside, not deleted, and listed on every load
+     * until it is deleted from the Stages page, so it cannot disappear unremarked after one look.
+     */
     data class Broken(override val id: String) : StageEntry
 }
 
@@ -56,15 +65,15 @@ class StageStore(private val files: StageFiles, private val now: () -> Long = Sy
         val out = ArrayList<StageEntry>()
         for (id in files.ids()) {
             val text = files.read(id) ?: continue
-            val read = StageCodec.read(text)
+            val read = StageCodec.read(text)?.takeIf { it.first.id == id }
             if (read == null) {
                 files.setAside(id)
-                out += StageEntry.Broken(id)
             } else {
-                raw[read.first.id] = read.second
+                raw[id] = read.second
                 out += StageEntry.Ok(read.first)
             }
         }
+        files.brokenIds().forEach { out += StageEntry.Broken(it) }
         publish(out)
         return _entries.value
     }
@@ -120,6 +129,13 @@ class StageStore(private val files: StageFiles, private val now: () -> Long = Sy
         files.delete(id)
         raw.remove(id)
         publish(_entries.value.filterNot { it.id == id })
+    }
+
+    /** Deletes a file that could not be read. See [StageEntry.Broken]. */
+    @Synchronized
+    fun dropBroken(id: String) {
+        files.dropBroken(id)
+        publish(_entries.value.filterNot { it is StageEntry.Broken && it.id == id })
     }
 
     private fun publish(list: List<StageEntry>) {

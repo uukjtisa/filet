@@ -166,7 +166,7 @@ Found by grepping a sibling (`PaneKind.PLAYLISTS`, and the Playlists tab target)
 | `data/ConfigKeys.kt` | The decoder limit, declared with its reason in `NEVER` ("this phone's decoders"), beside `playlists.v1`. Nothing else in Stage is a setting. |
 | Export / Import (`data/SettingsTransfer.kt`) | Nothing, section 4. |
 | `settings/SettingsIndex.kt` | Nothing: Stage has no settings rows. If one is added later, regenerate with `node tools/make-settings-index.mjs`. |
-| `docs/early_mockups_preDev/REDESIGN-SPEC.md` | Two new surfaces, the Stage and the Stages page. Regenerate with `node tools/make-redesign-spec.mjs`. |
+| `docs/early_mockups_preDev/REDESIGN-SPEC.md` | Nothing. Corrected while building: that file maps the redesign mock's surfaces to their round-16 gates, and Stage answers to neither. Its mock is `filet-stage-mock.html` and this file is its translation spec. Only regenerate it, since the new pane shifts lines it cites. |
 | Activity | Nothing. A Stage is not a job. |
 
 ## 7. Pure rules and their tests

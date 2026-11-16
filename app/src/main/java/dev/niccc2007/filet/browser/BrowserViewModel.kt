@@ -1223,6 +1223,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 graph.trackCards.clear()
             }
             RefreshTarget.RECENTS -> graph.recents.reload()
+            RefreshTarget.STAGES -> graph.stages.reload()
 
             // Nothing cached to drop either: the list is a snapshot of the store taken when
             // the pane composed, so re-reading it is all a refresh here can mean. The flow is
@@ -7513,7 +7514,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             TabTarget.ACTIVITY -> openActivity()
             TabTarget.PHOTOS, TabTarget.VIDEOS, TabTarget.AUDIO, TabTarget.PACKAGES,
             TabTarget.DOCUMENTS, TabTarget.ARCHIVES -> target.category?.let { pane?.openCategory(it) }
-            TabTarget.BOOKMARKS, TabTarget.OPENED, TabTarget.PLAYLISTS, TabTarget.CARRY_ON,
+            TabTarget.BOOKMARKS, TabTarget.OPENED, TabTarget.PLAYLISTS, TabTarget.STAGES, TabTarget.CARRY_ON,
             TabTarget.REMOTES, TabTarget.SHARE, TabTarget.PORTAL, TabTarget.APPS, TabTarget.SHORTCUTS,
             TabTarget.SCRIPTS, TabTarget.SCAN, TabTarget.SETTINGS -> pane?.openSpecial(target.kind, target.label)
         }
@@ -7865,6 +7866,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * since it reads the disk and a menu decides all its rows at once as it opens. A menu that
      * opens before the answer shows the row as it always did, and pressing it checks again.
      */
+
+    /** Every Stage, and the one open over the app. See `stage/StageHub`. */
+    val stages get() = graph.stages
     data class BeatMapped(val tracks: Set<VPath>, val mapped: Int) {
         /** [mapped], when it was counted for exactly [nodes]' tracks; null otherwise. */
         fun countFor(nodes: List<VNode>): Int? {

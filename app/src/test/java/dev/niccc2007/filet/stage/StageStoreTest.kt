@@ -17,6 +17,8 @@ class StageStoreTest {
         override fun read(id: String) = kept[id]
         override fun write(id: String, text: String) { kept[id] = text }
         override fun setAside(id: String) { kept.remove(id)?.let { aside[id] = it } }
+        override fun brokenIds() = aside.keys.toList()
+        override fun dropBroken(id: String) { aside.remove(id) }
         override fun delete(id: String) { kept.remove(id) }
     }
 
@@ -66,9 +68,22 @@ class StageStoreTest {
     fun `a broken file is set aside, not deleted, and listed as broken`() {
         val files = Memory()
         files.write("bad", "{not json")
-        val read = StageStore(files).load()
-        assertEquals(listOf(StageEntry.Broken("bad")), read)
+        val store = StageStore(files)
+        assertEquals(listOf(StageEntry.Broken("bad")), store.load())
         assertEquals("{not json", files.aside["bad"])
+        // Still listed the next time, until it is deleted on purpose.
+        assertEquals(listOf(StageEntry.Broken("bad")), store.load())
+        store.dropBroken("bad")
+        assertTrue(store.entries.value.isEmpty())
+        assertTrue(files.aside.isEmpty())
+    }
+
+    @Test
+    fun `a file whose id is not its name is set aside rather than read as another Stage`() {
+        val files = Memory()
+        files.write("a", StageCodec.write(stage, null).toString())
+        val read = StageStore(files).load()
+        assertEquals(listOf(StageEntry.Broken("a")), read)
     }
 
     @Test

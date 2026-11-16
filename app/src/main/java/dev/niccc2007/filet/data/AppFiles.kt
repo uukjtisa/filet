@@ -124,6 +124,17 @@ class AppFiles(private val context: Context) {
             f.renameTo(to)
         }
 
+        override fun brokenIds(): List<String> =
+            dir.listFiles().orEmpty()
+                .filter { it.isFile && it.name.endsWith(BROKEN) }
+                .map { it.name.removeSuffix(BROKEN) }
+                .filter { STAGE_ID.matches(it) }
+
+        override fun dropBroken(id: String) {
+            require(STAGE_ID.matches(id)) { "not a Stage id" }
+            File(dir, "$id$BROKEN").delete()
+        }
+
         override fun delete(id: String) {
             of(id).delete()
         }

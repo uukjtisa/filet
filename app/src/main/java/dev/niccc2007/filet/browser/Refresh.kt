@@ -54,6 +54,9 @@ enum class RefreshTarget {
     /** Kept queues, which the heart on the player screen writes into. */
     PLAYLISTS,
 
+    /** The Stages, read from their files again: one copied in or set aside since shows. */
+    STAGES,
+
     /** The recently-opened list. */
     RECENTS,
 
@@ -137,6 +140,7 @@ fun refreshPlan(kind: PaneKind): RefreshPlan = when (kind) {
     PaneKind.APPS -> RefreshPlan(setOf(RefreshTarget.INSTALLED_APPS), "Apps")
     PaneKind.BOOKMARKS -> RefreshPlan(setOf(RefreshTarget.BOOKMARKS), "Bookmarks")
     PaneKind.PLAYLISTS -> RefreshPlan(setOf(RefreshTarget.PLAYLISTS), "Playlists")
+    PaneKind.STAGES -> RefreshPlan(setOf(RefreshTarget.STAGES), "Stages")
     PaneKind.RESUME -> RefreshPlan(setOf(RefreshTarget.RESUME_POINTS), "Carry on")
     PaneKind.CATEGORY -> RefreshPlan(setOf(RefreshTarget.CATEGORY), "Category")
     PaneKind.SCAN -> RefreshPlan(setOf(RefreshTarget.CAMERA), "Scanner")

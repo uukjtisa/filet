@@ -155,6 +155,8 @@ object FiletIcons {
     val StarFilled = filled("starfilled", "m12 4 2.4 5 5.6.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.6-.8z")
     val Jobs = stroke("jobs", "M4 18V9M9.5 18V5M15 18v-6M20.5 18v-9")
     val Script = stroke("script", "M6 4h9l4 4v12H6z", "m10 12 2 2-2 2M13.5 16h2.5")
+    /** A Stage: the board, a video, a picture and a song bar. The tab icon mock's line glyph. */
+    val Stage = stroke("stage", "M3 5h18v14H3z", "M6 8h7v5H6z", "M15.5 8.5h3v3h-3z", "M6 16h12")
     val Cog = stroke("cog", "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0", "M12 3v2.5M12 18.5V21M4.2 7.5l2.2 1.3M17.6 15.2l2.2 1.3M4.2 16.5l2.2-1.3M17.6 8.8l2.2-1.3")
     val Pin = stroke("pin", "M9 4h6l-1 6 3 3H7l3-3z", "M12 13v7")
     val Copy = stroke("copy", "M9 9h11v11H9z", "M5 15V6a2 2 0 0 1 2-2h8")

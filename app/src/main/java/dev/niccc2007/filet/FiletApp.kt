@@ -71,6 +71,8 @@ class FiletGraph(context: Context) {
     val files = dev.niccc2007.filet.data.AppFiles(app)
     val bookmarks = Bookmarks(prefs)
     val playlists = dev.niccc2007.filet.playback.Playlists(prefs)
+    /** Every Stage. Lazy, and read from its files the first time the Stages page asks. */
+    val stages by lazy { dev.niccc2007.filet.stage.StageHub(files.stageFiles) }
     /** Tags for list rows. Lazy: a phone that never opens a playlist never builds it. */
     val trackCards by lazy { dev.niccc2007.filet.playback.TrackCards(app, vfs) }
 

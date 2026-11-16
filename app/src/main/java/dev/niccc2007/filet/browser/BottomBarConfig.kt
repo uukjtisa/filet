@@ -32,6 +32,7 @@ enum class BarItem(val id: String, val label: String, val tab: TabTarget? = null
      */
     NEW_FILES(TabTarget.NEW_FILES),
     PLAYLISTS(TabTarget.PLAYLISTS),
+    STAGES(TabTarget.STAGES),
 
     /** What was part way through, with its position. See `ResumeStore`. */
     RESUME(TabTarget.CARRY_ON),

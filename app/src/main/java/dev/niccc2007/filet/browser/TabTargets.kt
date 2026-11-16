@@ -57,6 +57,7 @@ enum class TabTarget(
     NEW_FILES("newfiles", "New files", TabGroup.PLACES, PaneKind.HISTORY),
 
     PLAYLISTS("playlists", "Playlists", TabGroup.COLLECTIONS, PaneKind.PLAYLISTS, home = "Filet Playlists"),
+    STAGES("stages", "Stages", TabGroup.COLLECTIONS, PaneKind.STAGES, home = "Filet Stages"),
     CARRY_ON("resume", "Carry on", TabGroup.COLLECTIONS, PaneKind.RESUME),
 
     PHOTOS("cat.images", "Photos", TabGroup.CATEGORIES, PaneKind.CATEGORY, MediaCategory.IMAGES, home = "Filet Photos"),
@@ -89,6 +90,7 @@ enum class TabTarget(
             OPENED -> "opened"
             NEW_FILES -> "newfiles"
             PLAYLISTS -> "playlists"
+            STAGES -> "stages"
             CARRY_ON -> "carryon"
             PHOTOS -> "photos"
             VIDEOS -> "videos"
@@ -123,6 +125,7 @@ fun tabGlyph(target: TabTarget): androidx.compose.ui.graphics.vector.ImageVector
     TabTarget.OPENED -> FiletIcons.Clock
     TabTarget.NEW_FILES -> FiletIcons.Download
     TabTarget.PLAYLISTS -> FiletIcons.Audio
+    TabTarget.STAGES -> FiletIcons.Stage
     TabTarget.CARRY_ON -> FiletIcons.Clock
     TabTarget.PHOTOS, TabTarget.VIDEOS, TabTarget.AUDIO, TabTarget.PACKAGES,
     TabTarget.DOCUMENTS, TabTarget.ARCHIVES -> target.category!!.icon
