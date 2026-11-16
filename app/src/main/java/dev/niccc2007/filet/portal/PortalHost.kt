@@ -20,26 +20,37 @@ enum class PortalHost(
     val domains: List<String>,
     private val endpoint: String,
     private val fileField: String,
+    /**
+     * Whether a web page may read its files: the host answers a cross-site read. The Portal page
+     * in a browser can fetch a part only from such a host; Filet itself reads from any of them.
+     * Only Litterbox was found to (site/README.md, checked 2026-11-15); the rest stay false
+     * until checked, since a wrong true is a file the page cannot open.
+     */
+    val browserReads: Boolean,
 ) {
     LITTERBOX(
         "litterbox", "Litterbox", 1_000_000_000L, 72 * HOUR,
         listOf("litter.catbox.moe"),
         "https://litterbox.catbox.moe/resources/internals/api.php", "fileToUpload",
+        browserReads = true,
     ),
     ZERO_X0(
         "0x0", "0x0.st", 512L * 1024 * 1024, 30 * DAY,
         listOf("0x0.st"),
         "https://0x0.st", "file",
+        browserReads = false,
     ),
     UGUU(
         "uguu", "Uguu", 128L * 1024 * 1024, 3 * HOUR,
         listOf("uguu.se"),
         "https://uguu.se/upload?output=text", "files[]",
+        browserReads = false,
     ),
     TMPFILES(
         "tmpfiles", "tmpfiles", 100L * 1024 * 1024, 1 * HOUR,
         listOf("tmpfiles.org"),
         "https://tmpfiles.org/api/v1/upload", "file",
+        browserReads = false,
     );
 
     /** Whether the host keeps a file at least [wanted] milliseconds. */

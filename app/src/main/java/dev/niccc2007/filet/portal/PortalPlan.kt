@@ -9,10 +9,17 @@ data class PlanPart(val file: Int, val offset: Long, val length: Long, val hosts
 /**
  * How a send is spread over the hosts.
  *
- * Every file is cut into parts no bigger than the largest host takes, and the parts are dealt out
- * round the hosts in turn, so one host is never asked for everything and a busy host's refusal
- * moves only its own part. Scatter cuts every file small and deals the pieces over all hosts, so
- * no host holds even the ciphertext of a whole file.
+ * Every file is cut into parts no bigger than the largest host takes. Each part tries first the
+ * hosts a web page can read from ([PortalHost.browserReads]), in turn, and only then the others,
+ * in turn. Scatter cuts every file small and deals the pieces over all hosts, so no host holds
+ * even the ciphertext of a whole file.
+ *
+ * Bug identified here: parts were dealt round all the hosts in turn, so the second file of a send
+ * went to a host whose files a browser is not allowed to read. Filet opened the link fine, and the
+ * Portal page in a browser - the page somebody without Filet gets - said it could not reach the
+ * file. A link is opened in a browser as often as in Filet, so a host the page can read comes
+ * first for every part, and the others are where a part goes when that host refuses it. Scatter
+ * still deals over every host: spreading is what it is for, and its links say they open in Filet.
  */
 object PortalPlan {
     /** A scattered piece: small enough that every host takes it, large enough not to be thousands. */
@@ -25,13 +32,19 @@ object PortalPlan {
         val cut = if (scatter) minOf(SCATTER_PART, smallest) else biggest
         var turn = 0
         val out = ArrayList<PlanPart>()
+        val readable = hosts.filter { it.browserReads }
+        val others = hosts.filterNot { it.browserReads }
+        fun inTurn(group: List<PortalHost>): List<PortalHost> =
+            if (group.isEmpty()) emptyList() else group.indices.map { group[(turn + it) % group.size] }
         sizes.forEachIndexed { file, size ->
             var offset = 0L
             do {
                 val length = minOf(cut, (size - offset).coerceAtLeast(0))
                 val sealed = PortalCrypto.sealedSize(length)
-                // This turn's host first, then the rest in turn; only hosts the part fits on.
-                val order = hosts.indices.map { hosts[(turn + it) % hosts.size] }.filter { it.maxBytes >= sealed }
+                // This turn's host first, then the rest in turn; only hosts the part fits on. Out
+                // of scatter, the hosts a browser can read from come before the rest.
+                val order = (if (scatter) inTurn(hosts) else inTurn(readable) + inTurn(others))
+                    .filter { it.maxBytes >= sealed }
                 out += PlanPart(file, offset, length, order)
                 turn++
                 offset += length

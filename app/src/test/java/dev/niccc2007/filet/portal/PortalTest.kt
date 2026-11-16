@@ -158,9 +158,18 @@ class PortalPlanTest {
     }
 
     @Test
-    fun `parts take turns over the hosts`() {
+    fun `every part tries a host a browser can read first, the rest after it in turn`() {
         val plan = PortalPlan.plan(listOf(10L, 10L, 10L), hosts, scatter = false)
-        assertEquals(hosts, plan.map { it.hosts.first() })
+        assertEquals(List(3) { PortalHost.LITTERBOX }, plan.map { it.hosts.first() })
+        // The others are the fallback, and they still take turns.
+        assertEquals(listOf(PortalHost.ZERO_X0, PortalHost.UGUU, PortalHost.ZERO_X0), plan.map { it.hosts[1] })
+    }
+
+    @Test
+    fun `with no host a browser can read, parts take turns over the rest`() {
+        val rest = listOf(PortalHost.ZERO_X0, PortalHost.UGUU)
+        val plan = PortalPlan.plan(listOf(10L, 10L), rest, scatter = false)
+        assertEquals(rest, plan.map { it.hosts.first() })
     }
 
     @Test

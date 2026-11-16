@@ -11,9 +11,11 @@ The two public files Filet's links depend on. Neither holds anything secret.
 copy here is the source, and a change to it is copied there as its own commit.
 
 A browser can download a Portal file only from a host that allows cross-site reads. Litterbox does
-(checked 2026-11-15), and it is the first host a send tries for the list of files, so the list
-always opens when Litterbox is on. A file kept on a host that does not fails on the page with that
-reason, and on Android the page points to Open in Filet. The page's Content-Security-Policy lets it reach
+(checked 2026-11-15), and it is the first host a send tries for the list of files and for every
+file, so a send opens whole in a browser when Litterbox is on and takes it. The other hosts are the
+fallback when Litterbox refuses a part, and Scatter spreads over all of them on purpose. A file
+kept on a host that does not allow it fails on the page with that reason, and on Android the page
+points to Open in Filet. The page's Content-Security-Policy lets it reach
 those four hosts and nothing else.
 
 The second one has to be at the root of the `uukjtisa.github.io` host, which GitHub Pages serves
