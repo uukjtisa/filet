@@ -51,7 +51,6 @@ object SelectionBarConfig {
         "metadata" to "Metadata",
         "gallery" to "Add to gallery",
         "copypath" to "Copy as path",
-        "invert" to "Invert selection",
     )
 
     val IDS: List<String> = CHOOSABLE.map { it.first }

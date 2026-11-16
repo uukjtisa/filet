@@ -275,6 +275,20 @@ internal object MenuPlace {
     )
 
     /**
+     * A menu opened from a control at the foot of the screen, the selection pill's More: its
+     * right edge on the control's, its bottom [gap] above the control's top, pushed in from any
+     * edge it would cross. Over the control rather than on it, so the control stays readable.
+     */
+    fun over(anchorTop: Int, anchorRight: Int, width: Int, height: Int, room: MenuRoom, gap: Int): IntOffset = IntOffset(
+        (anchorRight - width).coerceIn(room.left, maxOf(room.left, room.right - width)),
+        (minOf(anchorTop - gap, room.bottom) - height).coerceAtLeast(room.top),
+    )
+
+    /** How tall a menu opened by [over] may be: from the room's top to just above the control. */
+    fun roomOver(anchorTop: Int, gap: Int, room: MenuRoom): Int =
+        (minOf(anchorTop - gap, room.bottom) - room.top).coerceAtLeast(0)
+
+    /**
      * The rect a submenu lands in: from its parent panel, the top of the row that opened it, its
      * own size and the room. Never off the screen, at any depth.
      *
@@ -378,6 +392,14 @@ internal fun MenuLayer(
             SubMenuStack(subs, onBlocked, onDismiss)
         }
     }
+}
+
+/** Place the menu over a control at the foot of the screen. See [MenuPlace.over]. */
+internal fun Modifier.overAnchor(top: Int, right: Int, gap: Int, room: MenuRoom): Modifier = layout { m, c ->
+    val p = m.measure(
+        Constraints(maxWidth = room.width.coerceAtLeast(0), maxHeight = MenuPlace.roomOver(top, gap, room)),
+    )
+    layout(c.maxWidth, c.maxHeight) { p.place(MenuPlace.over(top, right, p.width, p.height, room, gap)) }
 }
 
 /** Place the menu at a press inside [room], the press in this layer's own coordinates. */

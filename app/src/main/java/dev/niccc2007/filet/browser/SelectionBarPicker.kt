@@ -33,13 +33,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.niccc2007.filet.ui.HScroll
 import dev.niccc2007.filet.ui.theme.Filet
 
 /**
  * Settings > Selection bar, built the way the bottom bar's editor is: the pill as it will look,
  * the buttons on it in order, each with its icon, a grip to slide it and a cross, then everything
- * behind More with an Add, in the More card's two groups.
+ * behind More with an Add, in two groups.
  *
  * The list it replaces had up and down buttons and no icons, so finding a button meant reading
  * every name, and moving one to the front meant pressing up once per place.
@@ -68,14 +67,13 @@ internal fun selectionIcon(id: String): ImageVector = when (id) {
     "shortcut" -> FiletIcons.Home
     "install" -> FiletIcons.Apk
     "metadata" -> FiletIcons.Cog
-    "invert" -> FiletIcons.Check
     else -> FiletIcons.More
 }
 
-/** The More card's second group: what puts the selection somewhere. Everything else acts on it. */
+/** The second group of what is in More: what puts the selection somewhere. The rest act on it. */
 private val PUT_SOMEWHERE = setOf("bookmark", "share", "shortcut")
 
-/** The pill as it will look over a selection of three, More at the end. */
+/** The pill as it will look over a selection of three: the strip, the buttons, More at the end. */
 @Composable
 private fun PillPreview(bar: List<String>) {
     val colors = Filet.colors
@@ -94,30 +92,33 @@ private fun PillPreview(bar: List<String>) {
             color = colors.fg3,
             modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
         )
-        Row(
+        Column(
             Modifier
                 .clip(PillShape)
                 .background(colors.raised)
-                .border(1.dp, colors.lineSoft, PillShape)
-                .padding(start = 4.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .border(1.dp, colors.lineSoft, PillShape),
         ) {
-            Text(
-                "3",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.accent,
-                modifier = Modifier.padding(start = 10.dp, end = 6.dp),
-            )
-            Icon(FiletIcons.Close, null, tint = colors.fg2, modifier = Modifier.size(18.dp))
-            Box(Modifier.weight(1f, fill = false).padding(start = 6.dp)) {
-                HScroll(ground = colors.raised, spacing = 6.dp) {
-                    for (id in bar) {
-                        FootButton(selectionIcon(id), SelectionBarConfig.labelFor(id) ?: id, onClick = {})
+            SelectionStrip(weight = "4.2 MB", canAll = true, onAll = {}, onInvert = {})
+            Row(
+                Modifier.padding(start = 4.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "3",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.accent,
+                    modifier = Modifier.padding(start = 10.dp, end = 6.dp),
+                )
+                Icon(FiletIcons.Close, null, tint = colors.fg2, modifier = Modifier.size(18.dp))
+                Box(Modifier.weight(1f, fill = false).padding(start = 6.dp)) {
+                    val labels = bar.map { SelectionBarConfig.labelFor(it) ?: it }
+                    PillButtons(labels, ground = colors.raised) { i, cell, fit ->
+                        FootButton(selectionIcon(bar[i]), labels[i], cell = cell, fit = fit, onClick = {})
                     }
                 }
+                Icon(FiletIcons.More, null, tint = colors.fg2, modifier = Modifier.padding(horizontal = 8.dp).size(18.dp))
             }
-            Icon(FiletIcons.More, null, tint = colors.fg2, modifier = Modifier.padding(horizontal = 8.dp).size(18.dp))
         }
     }
 }

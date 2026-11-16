@@ -58,8 +58,8 @@ data class ViewerRows(val quick: List<SelectionAction>, val thisFile: SelectionA
         )
 
         /**
-         * Rows of the hold menu that no viewer offers, each for a reason. Invert selection and
-         * Change icon mean nothing for one open file. Compress asks for a name in a dialogue that
+         * Rows of the hold menu that no viewer offers, each for a reason. Change icon means
+         * nothing for one open file. Compress asks for a name in a dialogue that
          * reads the pane's selection when confirmed, so from a viewer it would compress whatever
          * is selected behind it. Extract walks the browser to where the files go, and the viewer
          * covers the browser. Install is the APK inspector's own button. PDF password is the PDF
@@ -69,7 +69,7 @@ data class ViewerRows(val quick: List<SelectionAction>, val thisFile: SelectionA
          * Every row of the registry is in [QUICK], [THIS_FILE], some kind's [ViewerKind.kindRows]
          * or here; `ViewerRowsTest` fails when a new one is in none of them.
          */
-        val LEFT_OUT = setOf("invert", "foldericon", "compress", "extract", "extractother", "install", "pdfpassword", "music")
+        val LEFT_OUT = setOf("foldericon", "compress", "extract", "extractother", "install", "pdfpassword", "music")
 
         /**
          * Rows that close the viewer or change which file it is. With an edit unsaved each would

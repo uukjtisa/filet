@@ -319,7 +319,7 @@ private val VIEWER_ICONS = SelectionIcons(
     wifi = FiletIcons.Wifi, home = FiletIcons.Home,
     apk = FiletIcons.Apk, cog = FiletIcons.Cog,
     audio = FiletIcons.Audio, rows = FiletIcons.Rows,
-    folder = FiletIcons.FolderOpen, invert = FiletIcons.Check,
+    folder = FiletIcons.FolderOpen,
     fast = FiletIcons.Scan, lock = FiletIcons.Lock,
     link = FiletIcons.Link, nodes = FiletIcons.ShareNodes,
 )

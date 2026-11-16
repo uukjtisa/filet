@@ -109,7 +109,7 @@ class SelectionBarConfigTest {
         val on = SelectionCallbacks(
             copy = {}, move = {}, send = {}, delete = {}, compress = {}, rename = {},
             openWith = {}, details = {}, bookmark = {}, nearby = {}, shortcut = {},
-            copyPath = {}, invert = {}, folderIcon = {},
+            copyPath = {}, folderIcon = {},
         )
         // Folders get their own rows (Change icon), which a selection of files never shows.
         val forFolders = selectionActions(

@@ -319,14 +319,9 @@ fun selectionActions(
         on.copyPath?.let { run ->
             add(SelectionAction("copypath", "Copy as path", icons.copy, group = SelectionAction.Group.EDIT, run = run))
         }
-        // Here and not in the top bar's menu, which carried it, with Copy as path, Select all and
-        // the create rows, all through a selection. Bug identified here: the selection had two
-        // menus offering overlapping halves of one list, and the top one also offered New file
-        // in the middle of choosing files. The selection's actions are this list, wherever it
-        // is drawn.
-        on.invert?.let { run ->
-            add(SelectionAction("invert", "Invert selection", icons.invert, group = SelectionAction.Group.EDIT, run = run))
-        }
+        // Invert selection is not in this list. It changes the selection rather than acting on
+        // it, so it sits with Select all in the strip over the selection pill (SelectionStrip),
+        // which is on screen whenever a selection is, this menu included.
         // Bookmark and Share take any number of files and folders.
         add(
             SelectionAction(
@@ -413,7 +408,7 @@ fun selectionActions(
 }
 
 /** The rows a selection inside the Locker keeps. See the `locker` parameter of [selectionActions]. */
-val IN_LOCKER = setOf("reveal", "copy", "move", "rename", "details", "copypath", "invert", "release", "delete")
+val IN_LOCKER = setOf("reveal", "copy", "move", "rename", "details", "copypath", "release", "delete")
 
 /** The icons, passed in so this file stays free of the icon set and testable on the JVM. */
 data class SelectionIcons(
@@ -433,7 +428,6 @@ data class SelectionIcons(
     val audio: ImageVector,
     val rows: ImageVector,
     val folder: ImageVector = open,
-    val invert: ImageVector = rows,
     val fast: ImageVector? = null,
     val lock: ImageVector? = null,
     /** Filet Portal. */
@@ -476,7 +470,6 @@ data class SelectionCallbacks(
     // Null where a surface does not offer the row at all, rather than an empty lambda that would
     // draw a row which does nothing.
     val copyPath: (() -> Unit)? = null,
-    val invert: (() -> Unit)? = null,
     val reveal: (() -> Unit)? = null,
     val folderIcon: (() -> Unit)? = null,
     /** Move to Locker, from outside it; null where a surface does not offer it. */

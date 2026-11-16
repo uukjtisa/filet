@@ -93,6 +93,7 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -1559,14 +1560,26 @@ private fun SelectionBar(
     // A bar button with rows of its own (Share) opens them as a dialogue: a bar at the bottom of
     // the screen has no menu to sit beside.
     var choice by remember { mutableStateOf<SelectionAction?>(null) }
-    // How far up from the bottom of the window the pill's top edge is: More's card opens there,
-    // over the pill, wherever the bars under it have put it.
-    var above by remember { mutableStateOf(0.dp) }
-    val density = LocalDensity.current
+    // Where the pill is on the screen: More's card opens just above it, wherever the bars under
+    // it have put it.
+    var pillOnScreen by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     // Music ›'s beat-map gate reads the disk, so it is counted as the selection changes rather
     // than as a menu opens. See BrowserViewModel.noteSelectionGates.
     val selected = vm.focusedPane()?.selectedNodes().orEmpty()
     LaunchedEffect(selected.map { it.path }) { vm.noteSelectionGates(selected) }
+    // What the selection weighs, for the strip: files by their size, folders by what the folder
+    // sizes already know, never by a walk started from here. See SelectionWeight.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var weight by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(selected.map { it.path }) {
+        weight = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val measure = FolderMeasure.of(dev.niccc2007.filet.FiletApp.graphOf(context))
+            val folders = selected.filter { it.isDir }.map {
+                runCatching { measure.total(it.path) }.getOrDefault(FolderTotal.Unknown)
+            }
+            SelectionWeight.label(SelectionWeight.of(selected.filter { !it.isDir }.map { it.size }, folders))
+        }
+    }
     val beatMapped by vm.beatMapped.collectAsState()
 
     val actions = selectionActions(
@@ -1579,7 +1592,7 @@ private fun SelectionBar(
             wifi = FiletIcons.Wifi, home = FiletIcons.Home, fast = FiletIcons.Scan,
             apk = FiletIcons.Apk, cog = FiletIcons.Cog,
             audio = FiletIcons.Audio, rows = FiletIcons.Rows,
-            folder = FiletIcons.FolderOpen, invert = FiletIcons.Check, lock = FiletIcons.Lock,
+            folder = FiletIcons.FolderOpen, lock = FiletIcons.Lock,
             link = FiletIcons.Link, nodes = FiletIcons.ShareNodes,
         ),
         on = SelectionCallbacks(
@@ -1615,7 +1628,6 @@ private fun SelectionBar(
             makeBeatMaps = { vm.makeBeatMapsForSelection() },
             enqueue = { vm.enqueueSelection() },
             copyPath = { vm.copyPathsOfSelection() },
-            invert = { vm.focusedPane()?.invertSelection() },
             reveal = { vm.revealSelection() },
             folderIcon = {
                 vm.focusedPane()?.let { p ->
@@ -1649,14 +1661,22 @@ private fun SelectionBar(
             .widthIn(max = PILL_MAX_WIDTH)
             .onGloballyPositioned { c ->
                 onHeight(c.size.height)
-                val window = c.findRootCoordinates().size.height
-                above = with(density) { (window - c.boundsInWindow().top).toDp() }
+                val at = c.positionOnScreen()
+                pillOnScreen = androidx.compose.ui.geometry.Rect(
+                    at.x, at.y, at.x + c.size.width, at.y + c.size.height,
+                )
             }
             .shadow(6.dp, PillShape)
             .clip(PillShape)
             .background(colors.raised)
             .border(1.dp, colors.lineSoft, PillShape),
     ) {
+        SelectionStrip(
+            weight = weight,
+            canAll = count < total,
+            onAll = { vm.focusedPane()?.selectAll() },
+            onInvert = { vm.focusedPane()?.invertSelection() },
+        )
         // Everything not on the bar, behind one button. The bar cannot hold fifteen actions and
         // a menu puts the four anybody uses two taps away, so the split is the answer and WHICH
         // four is the setting. Taken out here because the trailing group needs it too: More is
@@ -1704,8 +1724,9 @@ private fun SelectionBar(
             BarGlyph(FiletIcons.Close, "Clear selection") { vm.focusedPane()?.clearSelection() }
             FootDivider()
             /**
-             * The actions SCROLL. They used to be inflexible children of a `fillMaxWidth` Row,
-             * and that is the whole of the reported fault.
+             * Up to five actions squeeze into equal cells and past five they SCROLL (see
+             * [PillFit]). They used to be inflexible children of a `fillMaxWidth` Row, and that
+             * was the whole of the first fault.
              *
              * A Row with no room left does not stop laying out - it squeezes whatever cannot
              * flex. The buttons shrank, then `More` was handed a box narrower than the word,
@@ -1714,54 +1735,31 @@ private fun SelectionBar(
              * Seen on a 320dp screen; it is a function of how many actions are on the bar, so
              * a wider phone with more of them reaches the same place.
              *
-             * `HScroll` is the house component for this and carries the edge cue that
+             * `HScroll` is the house component for sliding and carries the edge cue that
              * `check-scrollcue.mjs` requires, so the row says there is more of it. It takes
              * what the two ends leave, and the ends are never squeezed: they hold the way out.
+             * Select all is not here any more: it changes the selection rather than acting on
+             * it, so it is in the strip above, with Invert.
              */
             // Not filled: with few actions the pill closes up around them, and only past the
-            // width it is allowed does the row take what is left and scroll.
+            // width it is allowed does the row take what is left.
             Box(Modifier.weight(1f, fill = false)) {
-                dev.niccc2007.filet.ui.HScroll(
-                    ground = colors.raised,
-                    spacing = 6.dp,
-                ) {
-                    for (action in barActions) {
-                        FootButton(
-                            action.icon,
-                            action.label,
-                            if (action.danger) colors.bad else colors.fg2,
-                            blocked = action.blocked,
-                            onBlocked = vm::toast,
-                            onClick = when {
-                                action.children.isEmpty() -> action.run
-                                else -> action.opens ?: { choice = action }
-                            },
-                        )
-                    }
+                PillButtons(barActions.map { it.label }, ground = colors.raised) { i, cell, fit ->
+                    val action = barActions[i]
+                    FootButton(
+                        action.icon,
+                        action.label,
+                        if (action.danger) colors.bad else colors.fg2,
+                        blocked = action.blocked,
+                        onBlocked = vm::toast,
+                        cell = cell,
+                        fit = fit,
+                        onClick = when {
+                            action.children.isEmpty() -> action.run
+                            else -> action.opens ?: { choice = action }
+                        },
+                    )
                 }
-            }
-            // Select all, pinned beside More rather than mixed into the actions.
-            //
-            // Having picked one file you often want the lot, and the only way to say so was the
-            // toolbar overflow - a menu that is not where you are looking, in a bar that exists
-            // because a selection is running. Copy and Delete act on the selection; All and the
-            // cross CHANGE it.
-            //
-            // Gone once everything is already in, because then it does nothing. A control that
-            // is present and inert teaches people to stop reading the bar.
-            if (count < total) {
-                Text(
-                    "All",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.fg2,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .clickable { vm.focusedPane()?.selectAll() }
-                        .padding(horizontal = 9.dp, vertical = 6.dp),
-                )
             }
             // Drawn only when there is something behind it.
             if (more.isNotEmpty()) {
@@ -1776,16 +1774,26 @@ private fun SelectionBar(
 
     if (moreOpen) {
         val (_, more) = SelectionBarConfig.split(actions, onBar)
-        ActionsPopup(
+        // The hold menu's header, as the hold menu words it: the one file, or how many.
+        val one = selected.singleOrNull()
+        SelectionMoreMenu(
+            title = one?.name ?: "$count items",
+            subtitle = one?.path?.path?.substringBeforeLast('/') ?: "",
+            meta = when {
+                one == null -> "$count selected" + (weight?.let { " · $it" } ?: "")
+                one.isDir -> "Folder"
+                else -> humanSize(one.size)
+            },
+            thumb = one,
             actions = more,
+            pill = pillOnScreen,
             onBlocked = vm::toast,
             onDismiss = { moreOpen = false },
-            above = above,
         )
     }
 }
 
-/** The selection pill's corners, and the card its More opens, so the two read as one thing. */
+/** The selection pill's corners. */
 internal val PILL_CORNER = 18.dp
 internal val PillShape = RoundedCornerShape(PILL_CORNER)
 
@@ -1861,6 +1869,10 @@ internal fun FootButton(
     tint: Color = Filet.colors.fg2,
     blocked: String? = null,
     onBlocked: (String) -> Unit = {},
+    /** The width of a squeezed cell, or null for the button's own width. See [PillButtons]. */
+    cell: androidx.compose.ui.unit.Dp? = null,
+    /** How the name fits that cell. */
+    fit: LabelFit.Fit? = null,
     onClick: () -> Unit,
 ) {
     val colors = Filet.colors
@@ -1878,24 +1890,35 @@ internal fun FootButton(
     // doing the work the circle used to do, 10sp of caption, and tighter padding, which
     // measures 49dp against the mock - 7dp over the pill, 7dp under the original, and with
     // the nav bar now stepping aside the total chrome is still well down on the complaint.
+    //
+    // Squeezed, every cell is one width and as tall as the tallest, so a name on two lines does
+    // not leave one button standing taller than the rest.
+    val size = if (cell != null) {
+        Modifier.width(cell).fillMaxHeight().padding(start = SQUEEZED_SIDE, end = SQUEEZED_SIDE, top = 5.dp, bottom = 4.dp)
+    } else {
+        Modifier.widthIn(min = FOOT_BUTTON_MIN).padding(start = FOOT_BUTTON_SIDE, end = FOOT_BUTTON_SIDE, top = 5.dp, bottom = 4.dp)
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
             .background(if (enabled) colors.high else Color.Transparent)
             .clickable { if (enabled) onClick() else onBlocked(blocked!!) }
-            .widthIn(min = 52.dp)
-            .padding(start = 9.dp, end = 9.dp, top = 5.dp, bottom = 4.dp),
+            .then(size),
     ) {
         Icon(icon, label, tint = shown, modifier = Modifier.size(19.dp))
         Spacer(Modifier.height(2.dp))
+        val lines = fit?.lines ?: listOf(label)
+        val sp = fit?.sp ?: LabelFit.BASE
         Text(
-            label,
-            fontSize = 9.5.sp,
-            lineHeight = 11.sp,
+            lines.joinToString("\n"),
+            fontSize = sp.sp,
+            lineHeight = (sp + 1.5f).sp,
             color = if (enabled) colors.fg3 else shown,
-            maxLines = 1,
+            maxLines = lines.size,
             softWrap = false,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
 }

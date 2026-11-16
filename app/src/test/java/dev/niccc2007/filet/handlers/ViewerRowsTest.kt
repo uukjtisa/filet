@@ -17,7 +17,7 @@ import org.junit.Test
  * What each viewer's three-dot menu holds: the approved survey in
  * `docs/design/mockups/filet-viewer-menu-mock.html`, as rules.
  *
- * Reported 2026-11-16: every viewer had the hold menu's whole list, so the video's ran off the
+ * Bug identified here: every viewer had the hold menu's whole list, so the video's ran off the
  * screen and an editor offered to delete the file being edited.
  */
 class ViewerRowsTest {
@@ -26,7 +26,7 @@ class ViewerRowsTest {
     private val on = SelectionCallbacks(
         copy = {}, move = {}, send = {}, delete = {}, compress = {}, rename = {},
         openWith = {}, details = {}, bookmark = {}, nearby = {}, shortcut = {},
-        fastShare = {}, portal = {}, copyPath = {}, invert = {}, reveal = {}, folderIcon = {}, toLocker = {},
+        fastShare = {}, portal = {}, copyPath = {}, reveal = {}, folderIcon = {}, toLocker = {},
         release = {}, pdfPassword = {},
     )
 

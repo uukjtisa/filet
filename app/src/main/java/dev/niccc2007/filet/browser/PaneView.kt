@@ -2170,7 +2170,7 @@ private fun PaneContextMenu(
             wifi = FiletIcons.Wifi, home = FiletIcons.Home,
             apk = FiletIcons.Apk, cog = FiletIcons.Cog,
             audio = FiletIcons.Audio, rows = FiletIcons.Rows,
-            folder = FiletIcons.FolderOpen, invert = FiletIcons.Check,
+            folder = FiletIcons.FolderOpen,
             fast = FiletIcons.Scan, lock = FiletIcons.Lock,
             link = FiletIcons.Link, nodes = FiletIcons.ShareNodes,
         ),
@@ -2203,7 +2203,6 @@ private fun PaneContextMenu(
             enqueue = { vm.enqueueSelection() },
             announce = { vm.announceSelectionToMedia() },
             copyPath = { vm.copyPathsOfSelection() },
-            invert = { pane.invertSelection() },
             reveal = { vm.revealSelection() },
             folderIcon = {
                 dev.niccc2007.filet.icons.FolderIconAsk.open(pane.selectedNodes())

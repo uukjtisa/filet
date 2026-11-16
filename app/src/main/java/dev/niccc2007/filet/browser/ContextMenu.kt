@@ -74,21 +74,56 @@ fun ContextMenu(
     offsetX: Int,
     offsetY: Int,
 ) {
-    val colors = Filet.colors
     val subs = rememberSubMenus()
     // The press is measured in the app's window; the layer is a window of its own.
     val host = androidx.compose.ui.platform.LocalView.current
     val hostOnScreen = remember(host) { IntArray(2).also(host::getLocationOnScreen) }
     MenuLayer(subs = subs, onDismiss = onDismiss, onBlocked = onBlocked) { room, layerOnScreen ->
+        HoldMenuCard(
+            title = title,
+            subtitle = subtitle,
+            meta = meta,
+            thumb = thumb,
+            quick = quick,
+            rest = rest,
+            subs = subs,
+            onBlocked = onBlocked,
+            onDismiss = onDismiss,
+            // At the press, pushed in from any edge it would cross. The layer is the whole
+            // window, so a submenu can sit beside this wherever it is.
+            place = Modifier.atPress(
+                offsetX + hostOnScreen[0] - layerOnScreen.x,
+                offsetY + hostOnScreen[1] - layerOnScreen.y,
+                room,
+            ),
+        )
+    }
+}
+
+/**
+ * The hold menu's card: the header, the icon row, and the rows in their groups, with submenus
+ * opening beside it. Drawn at a press by [ContextMenu] and over the selection pill by its More
+ * ([SelectionMoreMenu]), so the two menus a selection has are one design and one set of rows.
+ *
+ * @param place where the card goes in its [MenuLayer], which also bounds its height.
+ */
+@Composable
+internal fun HoldMenuCard(
+    title: String,
+    subtitle: String?,
+    meta: String?,
+    thumb: dev.niccc2007.filet.vfs.VNode?,
+    quick: List<SelectionAction>,
+    rest: List<SelectionAction>,
+    subs: SubMenus,
+    onBlocked: (String) -> Unit,
+    onDismiss: () -> Unit,
+    place: Modifier,
+) {
+    val colors = Filet.colors
+    run {
         Column(
-            Modifier
-                // At the press, pushed in from any edge it would cross. The layer is the whole
-                // window, so a submenu can sit beside this wherever it is.
-                .atPress(
-                    offsetX + hostOnScreen[0] - layerOnScreen.x,
-                    offsetY + hostOnScreen[1] - layerOnScreen.y,
-                    room,
-                )
+            place
                 .onGloballyPositioned { subs.panels[0] = it.boundsInRoot() }
                 // Wider than it was. The header now carries a path, and 300dp ellipsised a
                 // path down to almost nothing on the screen where the path matters most.
