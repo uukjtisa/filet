@@ -36,6 +36,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.niccc2007.filet.browser.BrowserViewModel
+import dev.niccc2007.filet.ui.SwipeEdge
+import dev.niccc2007.filet.ui.swipeAway
 import dev.niccc2007.filet.ui.theme.DarkGround
 import kotlin.math.roundToInt
 
@@ -133,7 +135,7 @@ fun IncomingHost(vm: BrowserViewModel) {
 @Composable
 internal fun AskCard(offer: PushOffer, look: AskLook, inbox: PushInbox, onView: (Int) -> Unit) {
     val later = { inbox.later() }
-    Swipeable(onGone = later) {
+    Box(Modifier.swipeAway(SwipeEdge.END, later)) {
         if (look == AskLook.MINI) {
             MiniCard(offer, onGet = { inbox.accept(offer, always = false) }, onDecline = { inbox.decline(offer) }, onClose = later, onView = onView)
         } else {

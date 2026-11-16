@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.systemBars
+import dev.niccc2007.filet.ui.SwipeEdge
 import dev.niccc2007.filet.ui.clearOfHoles
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.offset
@@ -61,6 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.snapshotFlow
+import dev.niccc2007.filet.ui.swipeAway
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -1948,6 +1950,7 @@ private fun Toast(message: String, onDone: () -> Unit) {
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.inverseOnSurface,
             modifier = Modifier
+                .swipeAway(SwipeEdge.EITHER, onDone)
                 .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.inverseSurface)
                 .padding(horizontal = 14.dp, vertical = 7.dp),

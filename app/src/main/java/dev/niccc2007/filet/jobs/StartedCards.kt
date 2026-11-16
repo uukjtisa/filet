@@ -42,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.FiletIcons
+import dev.niccc2007.filet.ui.SwipeEdge
+import dev.niccc2007.filet.ui.swipeAway
 import dev.niccc2007.filet.ui.theme.Filet
 import kotlinx.coroutines.delay
 
@@ -173,7 +175,8 @@ fun StartedCardStack(
 
 /**
  * One card. Slides in from its side in 180 ms, leaves the same way in 160 ms, after its
- * life (Settings > Activity > Stays for), on its ×, on a tap, or when one too many pushes it out.
+ * life (Settings > Activity > Stays for), on its ×, on a tap, swiped back toward its side, or
+ * when one too many pushes it out.
  *
  * The life is a timer, not the hairline's animation: with animations turned off in the system the
  * line jumps, and the card must still leave at three seconds.
@@ -202,6 +205,7 @@ private fun StartedCard(c: Shown, lifeMs: Long, fromStart: Boolean, onGone: () -
 
     Row(
         Modifier
+            .swipeAway(if (fromStart) SwipeEdge.START else SwipeEdge.END) { gone() }
             .graphicsLayer {
                 translationX = (1f - shown.value) * size.width * 1.1f * if (fromStart) -1f else 1f
                 alpha = shown.value

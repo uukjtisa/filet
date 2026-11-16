@@ -553,26 +553,6 @@ private fun Modifier.dragBy(onDrag: (Float, Float) -> Unit): Modifier = composed
     }
 }
 
-/**
- * Swiped toward the edge it came from, it goes, and the send waits on the Share page as the
- * close button leaves it. A short drag springs back.
- */
-@Composable
-internal fun Swipeable(onGone: () -> Unit, content: @Composable () -> Unit) {
-    var dx by remember { mutableFloatStateOf(0f) }
-    var width by remember { mutableFloatStateOf(1f) }
-    Box(
-        Modifier
-            .offset { IntOffset(dx.roundToInt(), 0) }
-            .draggable(
-                rememberDraggableState { d -> dx = (dx + d).coerceAtLeast(0f) },
-                Orientation.Horizontal,
-                onDragStopped = { if (dx > width * 0.35f) onGone() else dx = 0f },
-            )
-            .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) },
-    ) { content() }
-}
-
 @Composable
 internal fun SideCard(
     offer: PushOffer,

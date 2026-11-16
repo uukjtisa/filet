@@ -41,9 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FiletIcons
+import dev.niccc2007.filet.ui.SwipeEdge
 import dev.niccc2007.filet.ui.dialogs.PopMenu
 import dev.niccc2007.filet.ui.dialogs.PopRow
 import dev.niccc2007.filet.ui.dialogs.PopSeparator
+import dev.niccc2007.filet.ui.swipeAway
 import dev.niccc2007.filet.ui.tabs.EmptyTab
 import dev.niccc2007.filet.ui.tabs.SectionRow
 import dev.niccc2007.filet.ui.theme.Filet
@@ -224,6 +226,7 @@ fun ResumeScreen(vm: BrowserViewModel) {
                 vm.bumpResume()
                 undo = null
             },
+            onClose = { undo = null },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
@@ -730,9 +733,9 @@ private fun CheckCircle(on: Boolean) {
     }
 }
 
-/** `.snack`: what was forgotten, and Undo, for [UNDO_MS]. */
+/** `.snack`: what was forgotten, and Undo, for [UNDO_MS]. Swiped off, the forget stands. */
 @Composable
-private fun UndoBar(gone: List<ResumeStore.Point>?, onUndo: () -> Unit, modifier: Modifier) {
+private fun UndoBar(gone: List<ResumeStore.Point>?, onUndo: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
     val colors = Filet.colors
     // Kept while the bar leaves, so the words do not go blank during the fade.
     var last by remember { mutableStateOf(gone) }
@@ -748,6 +751,7 @@ private fun UndoBar(gone: List<ResumeStore.Point>?, onUndo: () -> Unit, modifier
         val shape = RoundedCornerShape(12.dp)
         Row(
             Modifier
+                .swipeAway(SwipeEdge.EITHER, onClose)
                 .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
                 .fillMaxWidth()
                 .shadow(8.dp, shape)

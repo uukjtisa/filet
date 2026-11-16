@@ -127,7 +127,7 @@ export function structure(md, exists = existsSync) {
 /** The last commit that touched a path, in milliseconds, or null. */
 export function committedAt(p, run = execSync) {
   try {
-    const out = run(`git log -1 --format=%ct -- "${p}"`, { encoding: "utf8" }).trim();
+    const out = run(`git --no-optional-locks log -1 --format=%ct -- "${p}"`, { encoding: "utf8" }).trim();
     return out ? Number(out) * 1000 : null;
   } catch {
     return null;
@@ -146,7 +146,7 @@ export function committedAt(p, run = execSync) {
  */
 export function changedAt(p, run = execSync) {
   try {
-    const dirty = run(`git status --porcelain -- "${p}"`, { encoding: "utf8" }).trim();
+    const dirty = run(`git --no-optional-locks status --porcelain -- "${p}"`, { encoding: "utf8" }).trim();
     if (dirty && existsSync(p)) return statSync(p).mtimeMs;
   } catch {
     // Not a repository - fall through to the commit, which will also be null.

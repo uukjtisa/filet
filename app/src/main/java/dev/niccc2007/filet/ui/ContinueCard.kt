@@ -40,7 +40,7 @@ import kotlinx.coroutines.delay
  * music players' place - so they look and behave as one thing.
  *
  * Small and to one side so it covers a corner of the first screen, not the first line of it. It
- * slides in from the right after what it sits over is up.
+ * slides in from the right after what it sits over is up, and swipes back off the same way.
  *
  * @param key what is being offered; null shows nothing. A new key shows the card again.
  * @param title the first line, what the card is about.
@@ -81,6 +81,7 @@ fun ContinueCard(
         val shape = RoundedCornerShape(10.dp)
         Row(
             Modifier
+                .swipeAway(SwipeEdge.END) { shown = false }
                 .padding(top = 10.dp, end = 10.dp)
                 .widthIn(max = 280.dp)
                 .clip(shape)

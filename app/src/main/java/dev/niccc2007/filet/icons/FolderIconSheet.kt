@@ -58,6 +58,7 @@ import dev.niccc2007.filet.browser.FolderIcon
 import dev.niccc2007.filet.browser.PeekKind
 import dev.niccc2007.filet.browser.rememberFolderPeek
 import dev.niccc2007.filet.ui.HScroll
+import dev.niccc2007.filet.ui.SwipeEdge
 import dev.niccc2007.filet.ui.dialogs.BtnKind
 import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.dialogs.DlgBody
@@ -66,6 +67,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgFooter
 import dev.niccc2007.filet.ui.dialogs.DlgHeader
 import dev.niccc2007.filet.ui.dialogs.DlgSection
 import dev.niccc2007.filet.ui.dialogs.DlgTick
+import dev.niccc2007.filet.ui.swipeAway
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
@@ -486,6 +488,7 @@ private fun UndoToast(done: FolderIconAsk.Done) {
     ) {
         Row(
             Modifier
+                .swipeAway(SwipeEdge.EITHER) { FolderIconAsk.clearDone(done) }
                 .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.inverseSurface)
                 .padding(start = 14.dp, end = 4.dp),
