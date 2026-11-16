@@ -284,7 +284,10 @@ internal class Media3Engine(
 
     override fun setSpeed(speed: Float, pitch: Float): Boolean? {
         if (!prepared || released) return null
-        return runCatching { player.playbackParameters = PlaybackParameters(speed, pitch) }.isSuccess
+        val failed = runCatching { player.playbackParameters = PlaybackParameters(speed, pitch) }.exceptionOrNull()
+        // A player between states is not a refusal of the rate. See SpeedSearch.
+        if (failed is IllegalStateException) return null
+        return failed == null
     }
 
     /**

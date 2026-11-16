@@ -589,7 +589,7 @@ private fun VideoPlayer(
     // a crash in the middle of a drag. Caught, it is the device telling us where its ceiling
     // is, so the rail shortens to what this phone can actually do instead of keeping a
     // position that plays nothing.
-    LaunchedEffect(speed, pitchMode, ready, soundRate) {
+    LaunchedEffect(speed, pitchMode, ready, soundRate, speedCeiling) {
         val engine = handle.engine ?: return@LaunchedEffect
         val wasPlaying = playing
         // Nightcore and Vaporwave multiply both, so they ride on whatever the sheet is set to.
@@ -598,12 +598,20 @@ private fun VideoPlayer(
         )
         val ok = engine.setSpeed(played, pitch) ?: return@LaunchedEffect
         if (!ok) {
+            // The fastest this video's player takes, found rather than guessed; the speed stays
+            // as set, and is played at the ceiling. See SpeedSearch.
             if (played > 1f) {
-                speedCeiling = maxOf(1f, played - dev.niccc2007.filet.playback.SPEED_BACKOFF)
-                speed = minOf(speed, speedCeiling)
+                speedCeiling = dev.niccc2007.filet.playback.SpeedSearch.find(1f, played) { r ->
+                    val s = r / soundRate
+                    val (tr, tp) = dev.niccc2007.filet.playback.SoundMaths.played(
+                        s, pitchMode.pitchFor(s), soundRate, dev.niccc2007.filet.playback.MAX_SPEED,
+                    )
+                    engine.setSpeed(tr, tp) == true
+                }
             } else {
                 speed = 1f
             }
+            if (!wasPlaying) runCatching { engine.pause() }
             return@LaunchedEffect
         }
         // Documented quirk: on some devices writing `playbackParams` STARTS a paused player.

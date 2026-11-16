@@ -605,6 +605,8 @@ class Playback(
         val asked = startAt?.invoke() ?: startAtMs
         val at = if (asked > 0L) asked else remembered ?: 0L
         if (at > 0L) seekTo(at)
+        // A new player has a new audio track, and what the last one refused this one may take.
+        _maxSpeed.value = MAX_SPEED
         applySpeed(prepared)
         if (restart) resume()
         then?.invoke()
@@ -771,7 +773,7 @@ class Playback(
         if (played == 1f && pitch == 1f && !speedTouched) return
         speedTouched = true
         val wasPlaying = _state.value.playing
-        val ok = runCatching {
+        val failed = runCatching {
             p.playbackParams = p.playbackParams
                 .setSpeed(played)
                 // The whole of the smoothness question, and it is one number.
@@ -788,16 +790,23 @@ class Playback(
                 // Which of the two it gets is [PitchMode]'s decision, and the default is
                 // the resampler: the pitch goes with the speed. See PitchMode.
                 .setPitch(pitch)
-        }.isSuccess
-        if (!ok) {
-            // The device refused this rate. Remember the fastest it DID take and fall back
-            // to it, rather than leaving the slider somewhere that plays nothing.
+        }.exceptionOrNull()
+        // A player between states says so with IllegalStateException. That is not the phone
+        // refusing a rate, and taking it for one lowered the ceiling for nothing.
+        if (failed is IllegalStateException) return
+        if (failed != null) {
+            // The device refused this rate. Find the fastest it does take and play at that,
+            // leaving the speed as it was set: the next track's player may take it.
             if (played > 1f) {
-                _maxSpeed.value = maxOf(1f, (played - SPEED_BACKOFF))
-                _speed.value = minOf(rate, _maxSpeed.value)
-                val again = SoundMaths.played(_speed.value, 1f, tape, _maxSpeed.value).first
-                runCatching { p.playbackParams = p.playbackParams.setSpeed(again).setPitch(1f) }
+                _maxSpeed.value = SpeedSearch.find(1f, played) { r ->
+                    val s = r / tape
+                    val (tr, tp) = SoundMaths.played(s, _pitch.value.pitchFor(s), tape, MAX_SPEED)
+                    runCatching { p.playbackParams = p.playbackParams.setSpeed(tr).setPitch(tp) }.isSuccess
+                }
+                val (again, againPitch) = SoundMaths.played(rate, _pitch.value.pitchFor(rate), tape, maxSpeed)
+                runCatching { p.playbackParams = p.playbackParams.setSpeed(again).setPitch(againPitch) }
             }
+            if (!wasPlaying) runCatching { p.pause() }
             return
         }
         // Documented quirk: on some devices writing `playbackParams` STARTS a paused player.

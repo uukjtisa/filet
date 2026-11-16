@@ -152,5 +152,36 @@ enum class PitchMode(val id: String, val label: String, val about: String) {
 const val MIN_SPEED = 0.1f
 const val MAX_SPEED = 4.0f
 
-/** How far the ceiling drops on a refusal. Coarse on purpose: this is a search, not a tune. */
-const val SPEED_BACKOFF = 0.5f
+/**
+ * The fastest rate a player takes, found by halving the gap between the fastest it has taken and
+ * the slowest it has refused, to a twentieth.
+ *
+ * Bug identified here: a refusal used to drop the ceiling a flat half step below the refused
+ * rate, so a phone that turned down 2x was held to 1.5x though it plays 1.9x. And the speed
+ * rail was scaled to that ceiling, so the drop rescaled the rail under the finger mid-drag: the
+ * thumb jumped and the top of the rail read 1.5x. The rail keeps one scale now (see
+ * `speedFraction`), and the ceiling is this search's answer, a handful of tries.
+ */
+object SpeedSearch {
+
+    /** How close the answer gets to the refused rate. */
+    const val GRAIN = 0.05f
+
+    /** The next rate to try between [taken] and [refused], or null when the gap is closed. */
+    fun next(taken: Float, refused: Float): Float? {
+        if (refused - taken <= GRAIN + 0.0001f) return null
+        val mid = (taken + refused) / 2f
+        val down = (kotlin.math.floor(mid / GRAIN + 0.0001f) * GRAIN)
+        return down.takeIf { it > taken + 0.0001f && it < refused - 0.0001f }
+    }
+
+    /** The fastest rate [tries] takes, between [taken], known good, and [refused]. */
+    inline fun find(taken: Float, refused: Float, tries: (Float) -> Boolean): Float {
+        var lo = taken
+        var hi = refused
+        while (true) {
+            val t = next(lo, hi) ?: return lo
+            if (tries(t)) lo = t else hi = t
+        }
+    }
+}

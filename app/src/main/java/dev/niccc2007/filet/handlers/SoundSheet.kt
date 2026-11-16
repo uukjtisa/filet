@@ -582,20 +582,30 @@ private fun SpeedRail(
 ) {
     val live = rememberUpdatedState(onSpeed)
     val top = rememberUpdatedState(maxSpeed)
+    // One scale, 0.1x to 4x, whatever this phone takes. Bug identified here: the rail was scaled
+    // to the phone's ceiling, and a refusal mid-drag lowered the ceiling, so the whole rail
+    // rescaled under the finger and its top end read the new ceiling. The ceiling is a mark on
+    // the rail now, and the thumb stops there.
+    val shown = speed.coerceAtMost(maxSpeed)
     val stops = SPEED_STOPS.filter { it <= maxSpeed + 0.001f }.map { stop ->
         RailStop(
-            speedFraction(stop, maxSpeed),
+            speedFraction(stop),
             if (stop in SPEED_LABELLED) speedLabel(stop) else null,
-            on = abs(stop - speed) < 0.005f,
+            on = abs(stop - shown) < 0.005f,
         ) { onSpeed(stop) }
     }
     StopRail(
-        fraction = speedFraction(speed, maxSpeed),
-        bubble = speedLabel(speed),
+        fraction = speedFraction(shown),
+        bubble = speedLabel(shown),
         stops = stops,
         tint = tint,
         onTint = onTint,
-    ) { f -> live.value(snapSpeed(speedAt(f, top.value), top.value)) }
+        limit = speedFraction(maxSpeed),
+    ) { f -> live.value(snapSpeed(speedAt(f)).coerceAtMost(top.value)) }
+    if (maxSpeed < MAX_SPEED - 0.001f) {
+        Spacer(Modifier.height(4.dp))
+        Note("This phone plays this file up to ${speedLabel(maxSpeed)}.")
+    }
 }
 
 /** The three answers to what the pitch does, as one segmented row. */
@@ -1255,6 +1265,8 @@ private class RailStop(val fraction: Float, val label: String?, val on: Boolean,
  * are not.
  *
  * @param from where the fill starts: 0 for a level, the middle for a gain that cuts or boosts.
+ * @param limit how far along the travel can be reached, 0 to 1; past it the track is drawn
+ *   faint and ends in a bar. The rail keeps its scale either side of it.
  * @param onAt a touch, as a point 0 to 1 along the travel. The caller snaps it.
  */
 @Composable
@@ -1267,6 +1279,7 @@ private fun StopRail(
     modifier: Modifier = Modifier,
     from: Float = 0f,
     dim: Boolean = false,
+    limit: Float = 1f,
     onAt: (Float) -> Unit,
 ) {
     val colors = Filet.colors
@@ -1341,12 +1354,28 @@ private fun StopRail(
                     // most, and a control that loses its handle there reads as clipped.
                     val x0 = knobPx
                     val run = (size.width - knobPx * 2f).coerceAtLeast(1f)
+                    val reach = limit.coerceIn(0f, 1f)
                     drawRoundRect(
                         colors.high,
                         topLeft = Offset(x0, mid - track / 2f),
-                        size = Size(run, track),
+                        size = Size(run * reach, track),
                         cornerRadius = CornerRadius(track, track),
                     )
+                    if (reach < 1f) {
+                        // Past what this phone takes: faint, so the scale reads on and the end
+                        // that cannot be reached is plain, with a bar where it stops.
+                        drawRoundRect(
+                            colors.high.copy(alpha = 0.35f),
+                            topLeft = Offset(x0 + run * reach, mid - track / 4f),
+                            size = Size(run * (1f - reach), track / 2f),
+                            cornerRadius = CornerRadius(track, track),
+                        )
+                        drawRect(
+                            colors.fg3,
+                            topLeft = Offset(x0 + run * reach - 1.dp.toPx(), mid - 6.dp.toPx()),
+                            size = Size(2.dp.toPx(), 12.dp.toPx()),
+                        )
+                    }
                     val lo = min(from, f)
                     val hi = max(from, f)
                     drawRoundRect(
@@ -1488,14 +1517,14 @@ fun effectsHeard(sound: SoundSettings): List<String> =
  * 0.1-to-4 range leaves usable resolution around 1.0: linearly, 1.0 would sit at a quarter of
  * the travel with half the rail spent between 2x and 4x.
  */
-fun speedFraction(speed: Float, maxSpeed: Float): Float {
+fun speedFraction(speed: Float, maxSpeed: Float = MAX_SPEED): Float {
     val top = maxSpeed.coerceAtLeast(MIN_SPEED * 2f)
     val v = speed.coerceIn(MIN_SPEED, top)
     return (ln(v / MIN_SPEED) / ln(top / MIN_SPEED)).toFloat().coerceIn(0f, 1f)
 }
 
 /** The inverse: what speed a point on the rail means. */
-fun speedAt(fraction: Float, maxSpeed: Float): Float {
+fun speedAt(fraction: Float, maxSpeed: Float = MAX_SPEED): Float {
     val top = maxSpeed.coerceAtLeast(MIN_SPEED * 2f)
     val f = fraction.coerceIn(0f, 1f)
     return (MIN_SPEED * exp(f * ln(top / MIN_SPEED))).toFloat().coerceIn(MIN_SPEED, top)
