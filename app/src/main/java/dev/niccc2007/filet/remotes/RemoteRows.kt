@@ -48,13 +48,16 @@ import dev.niccc2007.filet.ui.dialogs.PanelRule
 import dev.niccc2007.filet.ui.dialogs.PanelSide
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.provider.net.NetConnection
+import dev.niccc2007.filet.vfs.provider.net.NetProtocol
 
 /**
- * What a saved share's row says, and what a test says when it ends.
+ * What a saved share's row says: its address and when it was last opened, and the tag at its side.
  *
- * The row is the address and when it was last opened, as it was before the file-list rows: the
- * kind is in the address's scheme, and the plain-text warning and a test's verdict were tags on
- * every row that read as noise (his note, 2026-11-16). A verdict is said once, when it arrives.
+ * Bug identified here: a round of changes took the tag and the Test button off every saved share,
+ * so a test could only be started from the hold card and its answer was a toast that was gone in
+ * two seconds. A share's state is something to read at a glance, the way the Found on this network
+ * rows read "saved", and the row is where it is read. The tag and the button are back as they
+ * were; the hold card and the selection stay, and so does each line keeping to one line.
  */
 internal object RemoteMeta {
     /** Between the pieces of a row's second line, as the file list spaces its own. */
@@ -65,36 +68,35 @@ internal object RemoteMeta {
         c.protocol.scheme + "://" + c.host + if (c.share.isNotEmpty()) "/" + c.share else ""
 
     /**
-     * The address, then "opened 3h ago" when it has been. Nothing, and not "never opened", for a
+     * The address, then "3h ago" when it has been opened. Nothing, and not "never opened", for a
      * share not used yet: that is the ordinary state of one just added, and labelling it is a
-     * reproach rather than information. "Opened" because the stamp is written when the share is
-     * opened, not when opening it worked.
+     * reproach rather than information.
      */
     fun sub(c: NetConnection, now: Long): String {
         val ago = agoWords(c.lastUsedAt, now)
-        return address(c) + if (ago.isEmpty()) "" else GAP + "opened " + ago
+        return address(c) + if (ago.isEmpty()) "" else GAP + ago
     }
 
-    /** One share's answer, by the name its row shows. */
-    data class Heard(val name: String, val verdict: RemoteProbe.Verdict)
+    /** How a tag reads: the colour of its kind. */
+    enum class Tone { RUNNING, GOOD, BAD, PLAIN }
 
-    /** The toast when every share answered: by name for one, as a count for several. */
-    fun allWorked(heard: List<Heard>): String {
-        if (heard.size == 1) {
-            val h = heard.single()
-            return h.name + " is reachable" + if (h.verdict.detail.isEmpty()) "." else " " + h.verdict.detail + "."
-        }
-        return if (heard.size == 2) "Both are reachable." else "All ${heard.size} are reachable."
-    }
+    data class Tag(val label: String, val tone: Tone)
 
-    /** The heading of the card that names what failed. */
-    fun failedTitle(heard: List<Heard>): String {
-        val failed = heard.filterNot { it.verdict.ok }
-        return when {
-            heard.size == 1 -> heard.single().name + ": " + heard.single().verdict.label
-            failed.size == heard.size -> if (heard.size == 2) "Neither answered" else "None of ${heard.size} answered"
-            else -> "${failed.size} of ${heard.size} did not answer"
-        }
+    /**
+     * The tag beside a saved share: what is KNOWN about it, and no more.
+     *
+     * While it is dialled, "dialling". After a test, what the dial returned: "reachable", or the
+     * failure's own short name. Untested, only what is certain from the form: "plain HTTP" or
+     * "plain FTP" for a share that sends its password unencrypted, otherwise the protocol's name.
+     * "Connected" on an untested share would be a guess dressed as a fact.
+     */
+    fun tag(c: NetConnection, verdict: RemoteProbe.Verdict?, busy: Boolean): Tag = when {
+        busy -> Tag("dialling", Tone.RUNNING)
+        verdict != null && verdict.ok -> Tag("reachable", Tone.GOOD)
+        verdict != null -> Tag(verdict.label, Tone.BAD)
+        !c.useTls && c.protocol == NetProtocol.FTP -> Tag("plain FTP", Tone.RUNNING)
+        !c.useTls && c.protocol == NetProtocol.WEBDAV -> Tag("plain HTTP", Tone.RUNNING)
+        else -> Tag(c.protocol.name, Tone.PLAIN)
     }
 }
 

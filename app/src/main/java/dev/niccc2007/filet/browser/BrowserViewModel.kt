@@ -6846,25 +6846,6 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * The classification is `RemoteProbe`, which is pure and tested. Nothing here has an
      * opinion about what an exception means.
      */
-    /**
-     * Every share in [cs], dialled at once; [onDone] hears them all together, on the main thread,
-     * when the last answers. One already being dialled is not asked again and not reported.
-     */
-    fun testConnections(
-        cs: List<dev.niccc2007.filet.vfs.provider.net.NetConnection>,
-        onDone: (List<Pair<dev.niccc2007.filet.vfs.provider.net.NetConnection, dev.niccc2007.filet.remotes.RemoteProbe.Verdict>>) -> Unit,
-    ) {
-        val asked = cs.filter { it.id !in _remoteTesting.value }
-        if (asked.isEmpty()) return
-        val heard = ArrayList<Pair<dev.niccc2007.filet.vfs.provider.net.NetConnection, dev.niccc2007.filet.remotes.RemoteProbe.Verdict>>()
-        asked.forEach { c ->
-            testConnection(c) { v ->
-                heard += c to v
-                if (heard.size == asked.size) onDone(asked.map { a -> heard.first { it.first.id == a.id } })
-            }
-        }
-    }
-
     fun testConnection(
         c: dev.niccc2007.filet.vfs.provider.net.NetConnection,
         onDone: ((dev.niccc2007.filet.remotes.RemoteProbe.Verdict) -> Unit)? = null,

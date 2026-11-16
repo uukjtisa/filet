@@ -123,7 +123,7 @@
 <div class="notes">
   <h3>What changes</h3>
   <ul>
-    <li><b>Rows, pass 2 (2026-11-16): back to the compact rows.</b> The drawn tile rows above were built and went back: a saved share is drawn as the Found on this network rows are, a 17dp glyph, the name at 12.5sp, and one mono line, <i>scheme://address · opened 3h ago</i>. No tags and no Test button on the row. Every line stays on one line: it shrinks a point at a time, the name to 10.5sp and the address to 8sp, then fades at the end. While a test runs the glyph is a small ring. A test that worked says so in a toast; one that failed opens a card with the reason and, for one share, Edit.</li>
+    <li><b>Rows: as they were.</b> A saved share keeps the row it had before this round: the glyph, the name, one mono line <i>scheme://address · 3h ago</i>, and at the side its tag and a Test button. The tag says what is known: <i>dialling</i> while a test runs, then <i>reachable</i> or the failure's name, and untested only <i>plain HTTP</i> or <i>plain FTP</i> for a share that sends its password unencrypted, otherwise the protocol. A test's sentence sits under the row. What is new on the row: each line stays on one line (it shrinks a point at a time, the name to 10.5sp and the address to 8sp, then fades at the end), the glyph is the selection's target and wears its tick, and the row is lit while its hold card is open. The tile rows drawn in the first version of this mock were built, and taken back.</li>
     <li><b>Hold menu.</b> The same panel as the mini player's Background glow and the viewers' More. It opens at the held row, below it, or above when there is no room. It holds Open location, Test, Edit, Duplicate, Select, the index switch, and Forget in red.</li>
     <li><b>Selection.</b> Tapping a row's tile, or choosing Select in the hold menu, starts a selection. While selecting, a tap toggles a row. The pill is the file list's own: the count, Clear, a divider, then captioned buttons (Open, Test, Edit, Duplicate, Forget) and All. Open, Edit and Duplicate work on one share; with two picked they grey out and say why when pressed. Back clears the selection.</li>
     <li><b>Unchanged.</b> Found on this network, Add a place, Hosting and the Root card.</li>
@@ -160,14 +160,14 @@ function prop(state) {
   const picked = state==="select" ? [0,1] : [];
   let h = `<div class="sec">Saved shares</div>`;
   shares.forEach((s,i) => {
-    const st = (s.plain ? `<span class="run">unencrypted</span>  ·  ` : "") + (s.state ? `<span class="${s.state[1]}">${s.state[0]}</span>  ·  ` : "");
-    h += `<div class="frow${picked.includes(i)?" sel":""}" id="r${i}"><div class="tile">${use(s.g,18)}<span class="mark"><svg width="10" height="10"><use href="#chk"/></svg></span></div>
-      <div class="txt"><div class="name">${s.name}</div><div class="meta">${s.kind}  ·  ${st}${s.addr}</div></div></div>`;
-    if (s.why) h += `<div class="why">${s.why}</div>`;
+    const on = picked.includes(i);
+    const pill = !s.state ? `<span class="pill run">plain FTP</span>` : s.state[1]==="ok" ? `<span class="pill good">reachable</span>` : s.state[1]==="bad" ? `<span class="pill" style="color:var(--bad)">${s.state[0]}</span>` : `<span class="pill">${s.kind.toUpperCase()}</span>`;
+    h += `<div class="nrow" id="r${i}" style="${on?"background:var(--sel)":""}"><span style="color:var(--accent);position:relative">${use(s.g)}<span class="mark" style="display:${on?"flex":"none"};width:12px;height:12px"><svg width="8" height="8"><use href="#chk"/></svg></span></span><div style="flex:1;min-width:0"><div class="t">${s.name}</div><div class="s">${s.kind.toLowerCase()}://${s.addr}</div></div>${pill}<span class="sbtn">Test</span></div>`;
+    if (s.why) h += `<div class="why" style="padding-left:50px">${s.why}</div>`;
     if (state==="hold" && i===0) {
-      h += `<div class="panel" style="top:${13+28+60+4}px">
+      h += `<div class="panel" style="top:${13+28+40+4}px">
         <div class="ph">Living room PC</div>
-        <div class="pr">${use("open",16)}<span class="l">Open</span></div>
+        <div class="pr">${use("open",16)}<span class="l">Open location</span></div>
         <div class="pr">${use("test",16)}<span class="l">Test</span></div>
         <div class="pr">${use("edit",16)}<span class="l">Edit</span></div>
         <div class="pr">${use("dup",16)}<span class="l">Duplicate</span></div>
