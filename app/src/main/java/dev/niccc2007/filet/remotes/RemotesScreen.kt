@@ -55,8 +55,6 @@ import dev.niccc2007.filet.ui.dialogs.DlgHeader
 import dev.niccc2007.filet.ui.dialogs.DlgPick
 import dev.niccc2007.filet.ui.dialogs.DlgSpacer
 import dev.niccc2007.filet.ui.tabs.EmptyTab
-import dev.niccc2007.filet.ui.tabs.NLead
-import dev.niccc2007.filet.ui.tabs.NRow
 import dev.niccc2007.filet.ui.tabs.Pill
 import dev.niccc2007.filet.ui.tabs.PillTone
 import dev.niccc2007.filet.ui.tabs.SectionRow
@@ -98,8 +96,17 @@ fun RemotesScreen(vm: BrowserViewModel) {
     val list = remember(saved, query) {
         saved.filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.label, it.host, it.share, it.protocol.scheme) }
     }
-    val tests by vm.remoteTests.collectAsState()
     val testing by vm.remoteTesting.collectAsState()
+    // What a test found, when something failed: said once, in a card, rather than kept as a tag
+    // on the row. A verdict's value is the sentence naming what to change, and a row has no room.
+    var failed by remember { mutableStateOf<List<Pair<NetConnection, RemoteProbe.Verdict>>>(emptyList()) }
+    fun test(cs: List<NetConnection>) = vm.testConnections(cs) { heard ->
+        if (heard.all { it.second.ok }) {
+            vm.toast(RemoteMeta.allWorked(heard.map { RemoteMeta.Heard(it.first.label.ifEmpty { it.first.host }, it.second) }))
+        } else {
+            failed = heard
+        }
+    }
     var editing by remember { mutableStateOf<NetConnection?>(null) }
     // The held row, by id, so the menu's index switch shows the saved value after it changes.
     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -153,6 +160,40 @@ fun RemotesScreen(vm: BrowserViewModel) {
     // offering to link one to an SFTP entry would be offering something that cannot work.
     val linkable = remember(revision) { list.filter { it.protocol == NetProtocol.WEBDAV } }
     var linking by remember { mutableStateOf<DavHost?>(null) }
+
+    // What failed, each with the sentence that says what to change. One share also offers its
+    // form, since that is where the fix is made.
+    if (failed.isNotEmpty()) {
+        val heard = failed
+        val bad = heard.filterNot { it.second.ok }
+        val one = bad.singleOrNull()?.first
+        Dlg(onDismiss = { failed = emptyList() }) {
+            DlgHeader(
+                icon = FiletIcons.Wifi,
+                title = RemoteMeta.failedTitle(heard.map { RemoteMeta.Heard(it.first.label.ifEmpty { it.first.host }, it.second) }),
+                sub = if (heard.size == bad.size) "Test" else "${heard.size - bad.size} reachable",
+                onClose = { failed = emptyList() },
+            )
+            DlgBody {
+                bad.forEachIndexed { i, (c, v) ->
+                    if (i > 0) Spacer(Modifier.height(10.dp))
+                    if (heard.size > 1) {
+                        Text(
+                            c.label.ifEmpty { c.host } + RemoteMeta.GAP + v.label,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.bad,
+                        )
+                    }
+                    if (v.detail.isNotEmpty()) DlgCaption(v.detail)
+                }
+            }
+            DlgFooter {
+                if (one != null) DlgBtn("Edit", BtnKind.PLAIN) { failed = emptyList(); editing = one }
+                DlgBtn("Close", BtnKind.PRIMARY) { failed = emptyList() }
+            }
+        }
+    }
 
     // Confirmed, because it takes a password with it and there is no undo. Everything else in
     // that menu is reversible by doing it again.
@@ -230,7 +271,7 @@ fun RemotesScreen(vm: BrowserViewModel) {
                     list.firstOrNull { it.host == s.host && it.protocol == s.protocol }
                 }
             }
-            NRow(
+            RemoteLine(
                 title = s.name,
                 sub = buildString {
                     append(s.protocol.scheme).append("://").append(s.host).append(':').append(s.port)
@@ -238,8 +279,9 @@ fun RemotesScreen(vm: BrowserViewModel) {
                     host?.scope?.takeIf { it.isNotEmpty() }?.let { append("  ·  ").append(it) }
                     if (s.byName) append("  ·  announced itself")
                 },
-                lead = NLead.Glyph(if (host != null) FiletIcons.Wifi else iconFor(s.protocol)),
-                mono = true,
+                icon = if (host != null) FiletIcons.Wifi else iconFor(s.protocol),
+                // The row does what its first button does, so the whole row is a target.
+                onClick = { if (already != null) vm.openConnection(already) else editing = vm.connectionFromFound(s) },
                 trailing = {
                     if (already != null) {
                         Pill("saved", PillTone.Good)
@@ -324,9 +366,11 @@ fun RemotesScreen(vm: BrowserViewModel) {
         items(list.size, key = { list[it].id }) { i ->
             val c = list[i]
             val selecting = picked.isNotEmpty()
-            RemoteRow(
-                c = c,
-                verdict = tests[c.id],
+            val now = remember(c.lastUsedAt) { System.currentTimeMillis() }
+            RemoteLine(
+                title = c.label.ifEmpty { c.host },
+                sub = RemoteMeta.sub(c, now),
+                icon = iconFor(c.protocol),
                 busy = c.id in testing,
                 selected = c.id in pickedIds,
                 held = menuFor == c.id,
@@ -340,7 +384,7 @@ fun RemotesScreen(vm: BrowserViewModel) {
                         c = c,
                         onDismiss = { menuFor = null },
                         onOpen = { menuFor = null; vm.openConnection(c) },
-                        onTest = { menuFor = null; vm.testConnection(c) },
+                        onTest = { menuFor = null; test(listOf(c)) },
                         onEdit = { menuFor = null; editing = c },
                         onDuplicate = { menuFor = null; editing = vm.duplicateConnection(c) },
                         onSelect = { menuFor = null; pickedIds = pickedIds + c.id },
@@ -408,7 +452,7 @@ fun RemotesScreen(vm: BrowserViewModel) {
             onClear = { pickedIds = emptySet() },
             onAll = { pickedIds = pickedIds + list.map { it.id } },
             onOpen = { one?.let { pickedIds = emptySet(); vm.openConnection(it) } },
-            onTest = { picked.forEach { vm.testConnection(it) } },
+            onTest = { test(picked) },
             onEdit = { one?.let { pickedIds = emptySet(); editing = it } },
             onDuplicate = { one?.let { pickedIds = emptySet(); editing = vm.duplicateConnection(it) } },
             onForget = { forgetting = picked },

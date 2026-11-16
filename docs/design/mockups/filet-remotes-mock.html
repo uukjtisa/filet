@@ -123,8 +123,8 @@
 <div class="notes">
   <h3>What changes</h3>
   <ul>
-    <li><b>Rows.</b> Each saved share is drawn like a folder in a file list at the Comfortable step: a 34dp tile, the name at 14sp Medium, and one 11sp meta line. The meta line reads <i>kind · unencrypted (FTP or WebDAV without TLS) · last-known state · address</i>. The state is this session's test (green reachable, red failed, amber dialling), else when it was last opened; a share never opened shows no state at all. A failed test keeps its one-sentence reason under the row.</li>
-    <li><b>Hold menu.</b> The same panel as the mini player's Background glow and the viewers' More. It opens at the held row, below it, or above when there is no room. It holds Open, Test, Edit, Duplicate, Select, the index switch, and Forget in red.</li>
+    <li><b>Rows, pass 2 (2026-11-16): back to the compact rows.</b> The drawn tile rows above were built and went back: a saved share is drawn as the Found on this network rows are, a 17dp glyph, the name at 12.5sp, and one mono line, <i>scheme://address · opened 3h ago</i>. No tags and no Test button on the row. Every line stays on one line: it shrinks a point at a time, the name to 10.5sp and the address to 8sp, then fades at the end. While a test runs the glyph is a small ring. A test that worked says so in a toast; one that failed opens a card with the reason and, for one share, Edit.</li>
+    <li><b>Hold menu.</b> The same panel as the mini player's Background glow and the viewers' More. It opens at the held row, below it, or above when there is no room. It holds Open location, Test, Edit, Duplicate, Select, the index switch, and Forget in red.</li>
     <li><b>Selection.</b> Tapping a row's tile, or choosing Select in the hold menu, starts a selection. While selecting, a tap toggles a row. The pill is the file list's own: the count, Clear, a divider, then captioned buttons (Open, Test, Edit, Duplicate, Forget) and All. Open, Edit and Duplicate work on one share; with two picked they grey out and say why when pressed. Back clears the selection.</li>
     <li><b>Unchanged.</b> Found on this network, Add a place, Hosting and the Root card.</li>
   </ul>

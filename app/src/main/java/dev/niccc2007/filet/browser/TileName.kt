@@ -145,16 +145,19 @@ object ListName {
     /** The smallest a list name gets before it fades. */
     const val FLOOR_SP = 11f
 
-    /** From [startSp] down to [FLOOR_SP] a point at a time, all at [lines]. */
-    fun ladder(startSp: Float, lines: Int): List<TileName.Step> {
-        if (startSp <= FLOOR_SP) return listOf(TileName.Step(startSp, lines))
+    /**
+     * From [startSp] down to [floorSp] a point at a time, all at [lines]. A row whose lines start
+     * below the list floor - a small address under a name - passes its own, lower one.
+     */
+    fun ladder(startSp: Float, lines: Int, floorSp: Float = FLOOR_SP): List<TileName.Step> {
+        if (startSp <= floorSp) return listOf(TileName.Step(startSp, lines))
         val out = ArrayList<TileName.Step>()
         var sp = startSp
-        while (sp > FLOOR_SP) {
+        while (sp > floorSp) {
             out += TileName.Step(sp, lines)
             sp -= 1f
         }
-        out += TileName.Step(FLOOR_SP, lines)
+        out += TileName.Step(floorSp, lines)
         return out
     }
 }
@@ -222,11 +225,12 @@ fun ListNameText(
     lineHeightFor: (Float) -> Float = { it + 4f },
     fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
     align: TextAlign = TextAlign.Start,
+    floorSp: Float = ListName.FLOOR_SP,
 ) = FittedName(
     text = text,
     color = color,
-    ladderKey = startSp to lines,
-    ladderFor = { ListName.ladder(startSp, lines) },
+    ladderKey = Triple(startSp, lines, floorSp),
+    ladderFor = { ListName.ladder(startSp, lines, floorSp) },
     realSizes = false,
     fixedArea = false,
     align = align,
