@@ -181,6 +181,8 @@ internal fun VideoPreview(
                         node,
                         close = { menu = false },
                         onGone = { if (runPage != null) runPage.drop() else vm.closeHandler() },
+                        // The bar along the bottom carries both, as the picture viewer's does.
+                        skip = setOf("share", "delete"),
                     )
                 }
             }

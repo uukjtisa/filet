@@ -7,13 +7,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
 import dev.niccc2007.filet.apk.BundleRoute
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FiletIcons
+import dev.niccc2007.filet.browser.LocalSideMenu
 import dev.niccc2007.filet.browser.SelectionAction
 import dev.niccc2007.filet.browser.SelectionCallbacks
 import dev.niccc2007.filet.browser.SelectionIcons
 import dev.niccc2007.filet.browser.SelectionShape
+import dev.niccc2007.filet.browser.SideMenuHost
 import dev.niccc2007.filet.browser.selectionActions
 import dev.niccc2007.filet.locker.LockerPaths
 import dev.niccc2007.filet.media.MediaAnnounce
@@ -23,34 +28,47 @@ import dev.niccc2007.filet.ui.dialogs.PanelPopover
 import dev.niccc2007.filet.ui.dialogs.PanelRow
 import dev.niccc2007.filet.ui.dialogs.PanelRule
 import dev.niccc2007.filet.ui.dialogs.PanelSide
+import dev.niccc2007.filet.ui.dialogs.PopRow
+import dev.niccc2007.filet.ui.dialogs.PopSeparator
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VNode
 
 /**
- * A viewer's More: what can be done to the file it has open, and whatever the viewer adds about
- * how it shows it.
+ * A viewer's More: the viewer's own rows, a few quick rows for the file, then **This file ›**.
  *
- * The file's rows are [selectionActions], the list the hold menu and the selection bar draw, so
- * an action added there is here too and gated the same way. What differs is only what each row
- * acts on: the viewer's own file, never the selection in the pane behind it. Borrowing that
- * selection would leave it changed when the viewer closes, and an action that reads the
+ * Reported 2026-11-16, of the video player: "the job was lazily done". Every viewer had been
+ * handed the hold menu's whole list, so the video's menu ran off the bottom of the screen, an
+ * editor offered to delete the file being edited, and Copy and Move put the file on a clipboard
+ * that nothing under the viewer showed. What each viewer gets now is [ViewerRows]: Share ›, Open
+ * location, Details and Open with at the top, at most two rows that fit the kind, and everything
+ * else in This file ›, a card that opens beside the menu (see `SideMenuHost`) so every level
+ * stays on the screen.
+ *
+ * The rows act on the viewer's own file, never the selection in the pane behind it. Borrowing
+ * that selection would leave it changed when the viewer closes, and an action that reads the
  * selection when its dialogue is confirmed would act on whatever was selected by then.
  *
+ * @param kind which viewer this is; see [ViewerKind].
  * @param side [PanelSide.BELOW] for a button in the top bar, [PanelSide.ABOVE] for one at the
  *   bottom.
  * @param unsaved the viewer holds an edit not yet saved. The rows that would close the viewer or
  *   change which file it is stay listed and say to save first, rather than losing the edit.
- * @param onGone what happens once the file is deleted: out of the viewer, or on to the next
- *   picture in a run.
+ * @param editing the file can be changed here now; by default, when [kind] is an editor.
+ * @param onGone what happens once the file is deleted or moved away: out of the viewer, or on to
+ *   the next picture in a run.
+ * @param skip rows the screen's own bar already carries, so the menu does not offer them twice.
  * @param view the viewer's own rows, drawn first under [viewHeading]. Each is given `close`.
  */
 @Composable
 internal fun ViewerMore(
     vm: BrowserViewModel,
     node: VNode,
+    kind: ViewerKind,
     side: PanelSide = PanelSide.BELOW,
     unsaved: Boolean = false,
+    editing: Boolean = kind.edits,
     onGone: () -> Unit = { vm.closeHandler() },
+    skip: Set<String> = emptySet(),
     viewHeading: String = "View",
     /** Told when the panel opens and closes, for a viewer whose controls wait on its menus. */
     onOpen: (Boolean) -> Unit = {},
@@ -71,22 +89,28 @@ internal fun ViewerMore(
                 open = false
                 onOpen(false)
             }
-            val actions = remember(node.path, unsaved) { viewerActions(vm, node, unsaved, onGone) }
-            PanelPopover(side = side, onDismiss = close, heading = if (view != null) viewHeading else FILE) {
+            val inRun = LocalViewerRun.current != null
+            val rows = remember(node.path, unsaved, editing, inRun) {
+                viewerRows(vm, node, kind, unsaved = unsaved, editing = editing, onGone = onGone, skip = skip, inRun = inRun)
+            }
+            PanelPopover(side = side, onDismiss = close, heading = if (view != null) viewHeading else null) {
                 if (view != null) {
                     view(close)
                     PanelRule()
-                    PanelHeading(FILE, first = false)
                 }
-                FileRows(actions, close, vm::toast)
+                PanelFileRows(rows, close, vm::toast)
             }
         }
     }
 }
 
 /**
- * The file's rows inside a panel a screen already has: the music player's, whose file is the
- * track playing now rather than the one it was opened on.
+ * The file's rows on a page of a panel a screen already has: the music player's This file page,
+ * whose file is the track playing now rather than the one it was opened on.
+ *
+ * The page IS This file, so its rows are drawn on it rather than behind another level. Open
+ * location and Metadata lead it: they are quick rows in every other viewer, and the player's
+ * panel above the page carries the other three (Share, Details, Open with) itself.
  */
 @Composable
 internal fun ColumnScope.ViewerFileRows(
@@ -95,13 +119,23 @@ internal fun ColumnScope.ViewerFileRows(
     close: () -> Unit,
     onGone: () -> Unit = { vm.closeHandler() },
 ) {
-    val actions = remember(node.path) { viewerActions(vm, node, unsaved = false, onGone = onGone) }
-    FileRows(actions, close, vm::toast)
+    // Rename does not move the player onto the new name: the queue holds the track by its path,
+    // and the player follows the queue, not the request it was opened with.
+    val rows = remember(node.path) { viewerRows(vm, node, ViewerKind.MUSIC, onGone = onGone, renameFollows = false) }
+    val lifted = rows.quick.filter { it.id !in PLAYER_PANEL_HAS }
+    for (a in lifted) PanelEntry(a, null, close, vm::toast)
+    val file = rows.thisFile?.children.orEmpty()
+    if (lifted.isNotEmpty() && file.isNotEmpty()) PanelRule()
+    for (a in file) PanelEntry(a, null, close, vm::toast)
 }
+
+/** The quick rows the music player's own panel already has, in its own words. */
+private val PLAYER_PANEL_HAS = setOf("share", "details", "openwith")
 
 /**
  * The same rows as items of a [dev.niccc2007.filet.ui.dialogs.PopMenu], for the video player,
- * whose three-dot menu is one already and carries the player's own choices above them.
+ * whose three-dot menu is one already and carries the player's own choices above them. This
+ * file › and Share › open beside it.
  */
 @Composable
 internal fun ColumnScope.ViewerFilePopRows(
@@ -109,17 +143,96 @@ internal fun ColumnScope.ViewerFilePopRows(
     node: VNode,
     close: () -> Unit,
     onGone: () -> Unit = { vm.closeHandler() },
+    kind: ViewerKind = ViewerKind.VIDEO,
+    skip: Set<String> = emptySet(),
 ) {
-    val actions = remember(node.path) { viewerActions(vm, node, unsaved = false, onGone = onGone) }
-    var last: SelectionAction.Group? = null
-    for (a in actions) {
-        if (last != null && a.group != last) dev.niccc2007.filet.ui.dialogs.PopSeparator()
-        last = a.group
-        dev.niccc2007.filet.ui.dialogs.PopRow(a.icon, a.label, detail = a.blocked, danger = a.danger) {
-            val why = a.blocked
-            if (why != null) {
-                vm.toast(why)
-            } else {
+    val inRun = LocalViewerRun.current != null
+    val rows = remember(node.path, inRun) { viewerRows(vm, node, kind, onGone = onGone, skip = skip, inRun = inRun) }
+    val host = LocalSideMenu.current
+    for (a in rows.quick) PopEntry(a, host, close, vm::toast)
+    rows.thisFile?.let {
+        PopSeparator()
+        PopEntry(it, host, close, vm::toast)
+    }
+}
+
+/** Quick rows, a rule, This file ›. */
+@Composable
+private fun ColumnScope.PanelFileRows(rows: ViewerRows, close: () -> Unit, say: (String) -> Unit) {
+    val host = LocalSideMenu.current
+    for (a in rows.quick) PanelEntry(a, host, close, say)
+    rows.thisFile?.let {
+        PanelRule()
+        PanelEntry(it, host, close, say)
+    }
+}
+
+/**
+ * One row of a viewer's panel. A row with rows of its own opens them beside the panel; without a
+ * panel to open them beside ([host] null) it opens them under itself.
+ */
+@Composable
+private fun ColumnScope.PanelEntry(a: SelectionAction, host: SideMenuHost?, close: () -> Unit, say: (String) -> Unit) {
+    val colors = Filet.colors
+    val parent = a.children.isNotEmpty()
+    var row by remember { mutableStateOf(Rect.Zero) }
+    var unfolded by remember { mutableStateOf(false) }
+    val lit = if (host != null) host.subs.isOpen(0, a.id) else unfolded
+    PanelRow(
+        a.label,
+        tint = colors.accent,
+        on = null,
+        icon = a.icon,
+        ink = if (a.danger) colors.bad else null,
+        dim = a.blocked != null,
+        chevron = parent,
+        lit = parent && lit,
+        modifier = if (host != null) Modifier.onGloballyPositioned { row = host.subs.measure(it) } else Modifier,
+    ) {
+        // A blocked row answers with its reason and leaves the panel open.
+        val why = a.blocked
+        when {
+            why != null -> say(why)
+            parent && host != null -> host.open(a, row, say)
+            parent -> unfolded = !unfolded
+            else -> {
+                close()
+                a.run()
+            }
+        }
+    }
+    if (parent && host == null && unfolded) {
+        var heading: String? = null
+        for (child in a.children) {
+            val section = child.section
+            if (section != null && section != heading) PanelHeading(section, first = false)
+            heading = section
+            PanelEntry(child, null, close, say)
+        }
+    }
+}
+
+/** One row of a pop menu, opening its own rows beside the menu when it has some. */
+@Composable
+private fun PopEntry(a: SelectionAction, host: SideMenuHost?, close: () -> Unit, say: (String) -> Unit) {
+    val parent = a.children.isNotEmpty()
+    var row by remember { mutableStateOf(Rect.Zero) }
+    PopRow(
+        a.icon,
+        a.label,
+        detail = a.blocked ?: a.detail,
+        danger = a.danger,
+        active = parent && host?.subs?.isOpen(0, a.id) == true,
+        chevron = parent,
+        modifier = if (host != null) Modifier.onGloballyPositioned { row = host.subs.measure(it) } else Modifier,
+    ) {
+        val why = a.blocked
+        when {
+            why != null -> say(why)
+            parent && host != null -> host.open(a, row, say)
+            // A pop menu always provides a host; nothing to open beside without one.
+            parent -> Unit
+            else -> {
                 close()
                 a.run()
             }
@@ -127,86 +240,40 @@ internal fun ColumnScope.ViewerFilePopRows(
     }
 }
 
-/** The file's rows, a rule wherever the group changes, as the hold menu divides them. */
-@Composable
-private fun ColumnScope.FileRows(actions: List<SelectionAction>, close: () -> Unit, say: (String) -> Unit) {
-    val colors = Filet.colors
-    var last: SelectionAction.Group? = null
-    // A row with rows of its own (Share) opens them under itself, inside the panel: a panel is
-    // anchored to its bar and has no menu edge for a submenu to sit beside.
-    var expanded by remember { mutableStateOf<String?>(null) }
-    for (a in actions) {
-        if (last != null && a.group != last) PanelRule()
-        last = a.group
-        val open = expanded == a.id
-        PanelRow(
-            a.label,
-            tint = colors.accent,
-            on = null,
-            icon = a.icon,
-            ink = if (a.danger) colors.bad else if (open) colors.accent else null,
-            dim = a.blocked != null,
-        ) {
-            // A blocked row answers with its reason and leaves the panel open.
-            val why = a.blocked
-            when {
-                why != null -> say(why)
-                a.children.isNotEmpty() -> expanded = if (open) null else a.id
-                else -> {
-                    close()
-                    a.run()
-                }
-            }
-        }
-        if (open) {
-            var heading: String? = null
-            for (child in a.children) {
-                val section = child.section
-                if (section != null && section != heading) PanelHeading(section, first = false)
-                heading = section
-                PanelRow(child.label, tint = colors.accent, on = null, icon = child.icon, dim = child.blocked != null) {
-                    val why = child.blocked
-                    if (why != null) {
-                        say(why)
-                    } else {
-                        close()
-                        child.run()
-                    }
-                }
-            }
-        }
-    }
-}
-
 /**
- * [selectionActions] for one open file, each row bound to [node].
+ * [ViewerRows] for one open file: the hold menu's rows for it ([selectionActions]), each bound to
+ * [node], sorted into quick rows and This file ›.
  *
- * The gates are worked out from the file itself, as the pane works them out from a selection
- * of one. "Open location" is always offered: from a viewer the folder is always somewhere else.
+ * The gates are worked out from the file itself, as the pane works them out from a selection of
+ * one. Open location is always offered: from a viewer the folder is always somewhere else.
  */
-internal fun viewerActions(
+internal fun viewerRows(
     vm: BrowserViewModel,
     node: VNode,
-    unsaved: Boolean,
+    kind: ViewerKind,
+    unsaved: Boolean = false,
+    editing: Boolean = kind.edits,
     onGone: () -> Unit,
-): List<SelectionAction> {
+    skip: Set<String> = emptySet(),
+    inRun: Boolean = false,
+    renameFollows: Boolean = true,
+): ViewerRows {
     val one = listOf(node)
     val all = selectionActions(
         count = 1,
         readOnly = vm.writeBlockReason(node.path.parent),
         icons = VIEWER_ICONS,
         on = SelectionCallbacks(
-            copy = { vm.copyNodes(one) },
-            move = { vm.cutNodes(one) },
+            // Into a folder picked in Filet, done at once. They used to put the file on Filet's
+            // clipboard, which nothing under a viewer shows, so pressing them seemed to do nothing.
+            copy = { vm.copyOpenTo(node, move = false) },
+            move = { vm.copyOpenTo(node, move = true, onMoved = onGone) },
             send = { vm.shareToApps(one) },
             delete = { vm.confirmDeleteOf(one) { onGone() } },
-            // Not offered here; see NOT_IN_VIEWERS.
+            // Not offered here; see ViewerRows.LEFT_OUT.
             compress = {},
-            // Out of the viewer first: it would go on showing, and saving to, the old name.
-            rename = {
-                vm.closeHandler()
-                vm.askRename(node)
-            },
+            // Asked over the viewer, which stays on the file under its new name.
+            rename = { if (renameFollows) vm.renameOpen(node) else vm.askRename(node) },
             openWith = { vm.openChooser(node) },
             details = { vm.showProperties(node) },
             bookmark = { vm.bookmarkNodes(one) },
@@ -242,32 +309,8 @@ internal fun viewerActions(
         elsewhere = true,
         locker = LockerPaths.isPrivate(node.path),
     )
-    return forViewer(all, unsaved)
+    return ViewerRows.of(kind, all, FiletIcons.File, editing = editing, unsaved = unsaved, skip = skip, inRun = inRun)
 }
-
-/** The registry's rows as a viewer offers them. Pure, so the rule is tested without a screen. */
-internal fun forViewer(all: List<SelectionAction>, unsaved: Boolean): List<SelectionAction> =
-    all.filter { it.id !in NOT_IN_VIEWERS }.map { a ->
-        if (unsaved && a.id in LOSES_EDITS) a.copy(blocked = SAVE_FIRST) else a
-    }
-
-/**
- * Rows a viewer leaves out. Invert selection and Change icon mean nothing for one open file.
- * Extract walks the browser to where the files go, and the viewer covers the browser. Compress
- * asks for a name in a dialogue that reads the pane's selection when it is confirmed, so from a
- * viewer it would compress whatever is selected behind it.
- */
-internal val NOT_IN_VIEWERS = setOf("invert", "foldericon", "compress", "extract", "extractother")
-
-/**
- * Rows that close the viewer or change which file it is. With an edit unsaved, each would either
- * drop it or leave it to be saved under a name that no longer exists.
- */
-internal val LOSES_EDITS = setOf("reveal", "rename", "delete", "metadata", "tolocker", "release")
-
-internal const val SAVE_FIRST = "Save or discard your changes first."
-
-private const val FILE = "File"
 
 private val VIEWER_ICONS = SelectionIcons(
     copy = FiletIcons.Copy, cut = FiletIcons.Cut, share = FiletIcons.Share,

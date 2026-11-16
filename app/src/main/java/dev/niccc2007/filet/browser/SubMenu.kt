@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -36,14 +37,18 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -52,11 +57,15 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.theme.Filet
 import kotlin.math.roundToInt
@@ -74,12 +83,16 @@ import kotlin.math.roundToInt
  * Closing: the submenu's own back row, Back (newest first, then the menu), or the row that opened
  * it. A tap outside every menu closes them all.
  *
- * Everything is drawn in one full-window layer, so every menu and every row is measured in the
- * same coordinates and placing one beside another is arithmetic rather than a guess about where
- * another window ended up.
+ * The hold menu draws everything in one full-window layer, so every menu and every row is measured
+ * in the same coordinates and placing one beside another is arithmetic rather than a guess about
+ * where another window ended up. A menu that is a popup of its own - a viewer's ⋮ - measures in
+ * screen coordinates instead ([onScreen]) and opens each submenu as a popup beside it; see
+ * [SideMenuCards].
+ *
+ * @param onScreen bounds are the screen's rather than the layer's.
  */
 @Stable
-internal class SubMenus {
+internal class SubMenus(val onScreen: Boolean = false) {
     /** One open submenu: what opened it, and that row's bounds in the layer. */
     class Level(val action: SelectionAction, val row: Rect)
 
@@ -89,13 +102,38 @@ internal class SubMenus {
     /** Where each panel is in the layer, by panel number. */
     val panels = mutableStateMapOf<Int, Rect>()
 
+    /** A row's or a panel's bounds, in whichever coordinates these menus are placed in. */
+    fun measure(c: LayoutCoordinates): Rect =
+        if (onScreen) Rect(c.positionOnScreen(), c.size.toSize()) else c.boundsInRoot()
+
     fun isOpen(level: Int, id: String): Boolean = levels.getOrNull(level)?.action?.id == id
 
-    /** Open [action]'s submenu from panel [level], or close it if it is the one open there. */
-    fun toggle(level: Int, action: SelectionAction, row: Rect) {
+    /**
+     * Open [action]'s submenu from panel [level], or close it if it is the one open there.
+     *
+     * A submenu that a touch outside it has just closed is not opened again by the same tap. A
+     * popup submenu closes when a finger goes down anywhere else, which includes the row that
+     * opened it, and that row's tap lands a moment later: without this, tapping the row to close
+     * its submenu would close it and open it again.
+     */
+    fun toggle(level: Int, action: SelectionAction, row: Rect, now: Long = System.nanoTime() / 1_000_000L) {
         val was = isOpen(level, action.id)
+        if (!was && action.id == shutId && now - shutAt < REOPEN_GUARD_MS) {
+            shutId = null
+            return
+        }
         close(level)
         if (!was) levels.add(Level(action, row))
+    }
+
+    private var shutId: String? = null
+    private var shutAt = 0L
+
+    /** A touch landed outside the submenu opened from panel [level]: close it and those above it. */
+    fun shutFromOutside(level: Int, now: Long = System.nanoTime() / 1_000_000L) {
+        shutId = levels.getOrNull(level)?.action?.id ?: return
+        shutAt = now
+        close(level)
     }
 
     /** Close every submenu opened from panel [level] or above it. */
@@ -112,8 +150,114 @@ internal class SubMenus {
     }
 }
 
+/** How long after a touch outside closed a submenu its own row's tap is taken as that touch. */
+private const val REOPEN_GUARD_MS = 500L
+
 @Composable
 internal fun rememberSubMenus(): SubMenus = remember { SubMenus() }
+
+/**
+ * Submenus for a menu that is a popup of its own: a viewer's ⋮, drawn by `PopMenu` or
+ * `PanelPopover`. The menu provides one through [LocalSideMenu]; a row inside it with children
+ * calls [open], and the card opens beside the menu by the hold menu's rules ([MenuPlace.land]),
+ * drawn by the hold menu's own [SubMenuPanel].
+ *
+ * Why not inside the menu: the plan for the viewers' This file › is a card BESIDE the menu, the
+ * same one the hold menu opens, so every level stays on screen whatever the menu's height. A row
+ * that unfolded under itself made the menu longer, which is the fault being fixed.
+ */
+@Stable
+internal class SideMenuHost {
+    val subs = SubMenus(onScreen = true)
+
+    /** Says why a dim row cannot run: the toast of whichever screen opened the card. */
+    var onBlocked: (String) -> Unit = {}
+        private set
+
+    /** From a row of the menu itself: open [action]'s card beside the menu, or close it. */
+    fun open(action: SelectionAction, row: Rect, onBlocked: (String) -> Unit) {
+        this.onBlocked = onBlocked
+        subs.toggle(0, action, row)
+    }
+}
+
+/** The submenu host of the popup menu this is drawn in, or null outside one. */
+internal val LocalSideMenu = staticCompositionLocalOf<SideMenuHost?> { null }
+
+/** Records the menu's own card as the panel its submenus open beside. */
+internal fun Modifier.sideMenuParent(host: SideMenuHost): Modifier =
+    onGloballyPositioned { host.subs.panels[0] = host.subs.measure(it) }
+
+/**
+ * [host]'s open submenus, each a popup beside the panel it came from.
+ *
+ * Called inside the menu's own popup, so each card is a popup nested in it and Compose places it
+ * in screen coordinates - which is what [SubMenus.onScreen] measures in, so the arithmetic is
+ * [MenuPlace.land]'s, unchanged, against the part of the screen the system bars leave.
+ *
+ * Not focusable, which is what makes it behave like the hold menu's: a touch on the menu below
+ * reaches the menu (and closes the card, being outside it), a touch outside everything reaches the
+ * menu's own popup and closes the lot, and Back stays with the menu.
+ *
+ * @param onDone a row ran: close the whole menu.
+ */
+@Composable
+internal fun SideMenuCards(host: SideMenuHost, onDone: () -> Unit) {
+    val subs = host.subs
+    if (subs.levels.isEmpty()) return
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val margin = with(density) { MENU_MARGIN.roundToPx() }
+    val overlap = with(density) { OVERLAP.roundToPx() }
+    val frame = android.graphics.Rect().also(view::getWindowVisibleDisplayFrame)
+    val room = MenuRoom(frame.left + margin, frame.top + margin, frame.right - margin, frame.bottom - margin)
+    val tallest = with(density) { room.height.coerceAtLeast(0).toDp() }
+    subs.levels.toList().forEachIndexed { i, level ->
+        key(i, level.action.id) {
+            val place = remember(i, room, overlap) {
+                object : PopupPositionProvider {
+                    override fun calculatePosition(
+                        anchorBounds: IntRect,
+                        windowSize: IntSize,
+                        layoutDirection: LayoutDirection,
+                        popupContentSize: IntSize,
+                    ): IntOffset {
+                        // Read here, not captured: both arrive after the card is first measured,
+                        // and reading them is what places it again when they do.
+                        val open = subs.levels.getOrNull(i) ?: return IntOffset.Zero
+                        val parent = subs.panels[i] ?: open.row
+                        return MenuPlace.land(
+                            parent = IntRect(
+                                parent.left.roundToInt(), parent.top.roundToInt(),
+                                parent.right.roundToInt(), parent.bottom.roundToInt(),
+                            ),
+                            rowTop = open.row.top.roundToInt(),
+                            size = popupContentSize,
+                            room = room,
+                            overlap = overlap,
+                        ).topLeft
+                    }
+                }
+            }
+            Popup(
+                popupPositionProvider = place,
+                onDismissRequest = { subs.shutFromOutside(i) },
+                properties = PopupProperties(focusable = false),
+            ) {
+                SubMenuPanel(
+                    panel = i + 1,
+                    action = level.action,
+                    subs = subs,
+                    onBlocked = host.onBlocked,
+                    onDone = onDone,
+                    modifier = Modifier
+                        .heightIn(max = tallest)
+                        .onGloballyPositioned { subs.panels[i + 1] = subs.measure(it) },
+                )
+            }
+        }
+    }
+}
 
 /** The part of the layer a menu may use: the screen less the system bars and a margin. */
 internal data class MenuRoom(val left: Int, val top: Int, val right: Int, val bottom: Int) {
@@ -286,7 +430,7 @@ internal fun SubMenuStack(subs: SubMenus, onBlocked: (String) -> Unit, onDone: (
 
 /** One submenu: a back row named for what opened it, then its rows under their headings. */
 @Composable
-private fun SubMenuPanel(
+internal fun SubMenuPanel(
     panel: Int,
     action: SelectionAction,
     subs: SubMenus,
@@ -376,7 +520,7 @@ internal fun MenuEntry(
             else -> colors.fg2
         },
         lit = open,
-        modifier = Modifier.onGloballyPositioned { row = it.boundsInRoot() },
+        modifier = Modifier.onGloballyPositioned { row = subs.measure(it) },
         onClick = { pressed(action, level, row, subs, onBlocked, onDone) },
     ) {
         if (action.children.isNotEmpty()) {

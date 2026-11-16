@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -48,6 +49,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import dev.niccc2007.filet.browser.LocalSideMenu
+import dev.niccc2007.filet.browser.SideMenuCards
+import dev.niccc2007.filet.browser.SideMenuHost
+import dev.niccc2007.filet.browser.sideMenuParent
 import dev.niccc2007.filet.ui.theme.Filet
 
 /**
@@ -68,6 +73,9 @@ import dev.niccc2007.filet.ui.theme.Filet
  * @param above open upwards, for a button along the bottom of the screen.
  * @param centred centre the card on the button rather than lining up their end edges - a button
  *   in the middle of a bar, where an end-aligned card would run off the other side.
+ *
+ * A row with rows of its own opens them in a card beside this one ([SideMenuHost], provided to
+ * the rows through `LocalSideMenu`): the video player's This file › and Share ›.
  */
 @Composable
 fun PopMenu(
@@ -92,6 +100,7 @@ fun PopMenu(
     // off, with nothing to scroll. The video player's menu, with the file's rows under the
     // player's, lost its last six on a phone. Held to the window less the edges, and scrolled.
     val tallest = LocalConfiguration.current.screenHeightDp.dp - PopPlace.EDGE * 2
+    val cards = remember { SideMenuHost() }
     Popup(
         popupPositionProvider = remember(gap, above, centred, side, edge) {
             object : PopupPositionProvider {
@@ -110,11 +119,13 @@ fun PopMenu(
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {
+        CompositionLocalProvider(LocalSideMenu provides cards) {
         Column(
             Modifier
                 .padding(end = if (centred) 0.dp else 4.dp)
                 .widthIn(min = 200.dp, max = 280.dp)
                 .heightIn(max = tallest)
+                .sideMenuParent(cards)
                 .graphicsLayer {
                     alpha = shown.value
                     val s = 0.94f + 0.06f * shown.value
@@ -134,6 +145,8 @@ fun PopMenu(
                 .padding(6.dp),
             content = content,
         )
+        }
+        SideMenuCards(cards, onDone = onDismiss)
     }
 }
 
@@ -235,6 +248,9 @@ fun PopRow(
     danger: Boolean = false,
     active: Boolean = false,
     checked: Boolean? = null,
+    /** Opens rows of its own beside the menu: a chevron at the end says so. */
+    chevron: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val colors = Filet.colors
@@ -244,7 +260,7 @@ fun PopRow(
         else -> MaterialTheme.colorScheme.onSurface
     }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(9.dp))
             .clickable(onClick = onClick)
@@ -269,6 +285,10 @@ fun PopRow(
                     Icon(dev.niccc2007.filet.browser.FiletIcons.Check, "On", tint = colors.accent, modifier = Modifier.size(16.dp))
                 }
             }
+        }
+        if (chevron) {
+            Spacer(Modifier.width(8.dp))
+            Icon(dev.niccc2007.filet.browser.FiletIcons.Chevron, null, tint = colors.fg3, modifier = Modifier.size(14.dp))
         }
     }
 }

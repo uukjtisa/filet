@@ -71,7 +71,8 @@ import java.util.Locale
 sealed interface Dialog {
     data object NewFolder : Dialog
     data object NewFile : Dialog
-    data class Rename(val node: VNode) : Dialog
+    /** @param open the file is open in a viewer, which stays on it under the new name. */
+    data class Rename(val node: VNode, val open: Boolean = false) : Dialog
     data object Compress : Dialog
     /**
      * @param items what to delete when it is not the focused pane's selection - a gallery tile
@@ -206,7 +207,7 @@ fun FiletDialogs(vm: BrowserViewModel) {
         ) { vm.createFolder(it) }
         is Dialog.NewFile -> NameDialog("New file", "", "Create", vm::dismissDialog) { vm.createFile(it) }
         is Dialog.Rename -> NameDialog("Rename", d.node.name, "Rename", vm::dismissDialog, selectStem = true) {
-            vm.rename(d.node.path, it)
+            vm.rename(d.node.path, it, follow = d.open)
         }
         is Dialog.Compress -> CompressDialog(vm)
         is Dialog.ConfirmDelete -> ConfirmDialog(

@@ -120,6 +120,9 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
         ) {
             ViewerAction(FiletIcons.Zip, "Browse inside") { vm.browseApk(node) }
             ViewerAction(FiletIcons.Share, "Share") { vm.share(node) }
+            // It had none, so Open location, Details and Rename could not be reached from it.
+            // Install stays the button in its body.
+            dev.niccc2007.filet.handlers.ViewerMore(vm, node, dev.niccc2007.filet.handlers.ViewerKind.APK, skip = setOf("share"))
         }
 
         when {

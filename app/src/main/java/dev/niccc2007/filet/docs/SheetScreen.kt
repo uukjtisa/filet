@@ -127,7 +127,7 @@ fun SheetScreen(vm: BrowserViewModel, node: VNode) {
     // under the clock - the bar is also what keeps a viewer clear of the status bar.
     Column(Modifier.fillMaxSize()) {
         ViewerBar(title = node.name, subtitle = node.path.parent?.path.orEmpty(), onClose = { vm.closeHandler() }) {
-            dev.niccc2007.filet.handlers.ViewerMore(vm, node)
+            dev.niccc2007.filet.handlers.ViewerMore(vm, node, dev.niccc2007.filet.handlers.ViewerKind.SHEET)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val o = opened) {

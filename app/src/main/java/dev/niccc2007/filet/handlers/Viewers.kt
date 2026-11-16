@@ -243,7 +243,7 @@ fun HexViewerScreen(vm: BrowserViewModel, node: VNode) {
             )
             // Page and Code are the other screen, which reads the file as saved: an unsaved
             // byte asks first, as leaving does. Details is in the file rows below.
-            ViewerMore(vm, node, unsaved = !edits.isEmpty) { close ->
+            ViewerMore(vm, node, ViewerKind.HEX, unsaved = !edits.isEmpty) { close ->
                 ModeRows(ViewModes.of(node.extension), ViewMode.HEX, close) { m ->
                     guard { vm.switchViewer(node, ViewModes.handlerFor(m, node.extension)) }
                 }

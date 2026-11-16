@@ -114,4 +114,33 @@ class SubMenuTest {
         subs.toggle(0, b, Rect.Zero)
         assertEquals(listOf("b"), subs.levels.map { it.action.id })
     }
+
+    @Test
+    fun `a submenu a touch outside just closed is not opened again by that same tap`() {
+        // A popup submenu closes as a finger goes down outside it, which includes the row that
+        // opened it; the row's own tap lands a moment later and must not open it again.
+        val subs = SubMenus(onScreen = true)
+        val a = row("a", listOf(row("a1")))
+        subs.toggle(0, a, Rect.Zero, now = 1_000)
+        subs.shutFromOutside(0, now = 2_000)
+        subs.toggle(0, a, Rect.Zero, now = 2_150)
+        assertTrue(subs.levels.isEmpty())
+        // Once only: the next tap opens it.
+        subs.toggle(0, a, Rect.Zero, now = 2_300)
+        assertEquals(listOf("a"), subs.levels.map { it.action.id })
+    }
+
+    @Test
+    fun `a different row, or the same one later, opens as usual after a touch outside`() {
+        val subs = SubMenus(onScreen = true)
+        val a = row("a", listOf(row("a1")))
+        val b = row("b", listOf(row("b1")))
+        subs.toggle(0, a, Rect.Zero, now = 1_000)
+        subs.shutFromOutside(0, now = 2_000)
+        subs.toggle(0, b, Rect.Zero, now = 2_100)
+        assertEquals(listOf("b"), subs.levels.map { it.action.id })
+        subs.shutFromOutside(0, now = 3_000)
+        subs.toggle(0, b, Rect.Zero, now = 3_900)
+        assertEquals(listOf("b"), subs.levels.map { it.action.id })
+    }
 }

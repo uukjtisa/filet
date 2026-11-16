@@ -117,4 +117,15 @@ class ViewerRunTest {
         assertEquals(2, run.items.size)
         assertEquals("2 / 2", run.label)
     }
+
+    @Test
+    fun `a file renamed from inside the viewer keeps its place in the run`() {
+        val run = ViewerRun(listOf(file("a.jpg"), file("b.jpg"), file("c.jpg")), 1)
+        val renamed = run.renamed(file("b.jpg").path, file("beach.jpg"))
+        assertEquals(listOf("a.jpg", "beach.jpg", "c.jpg"), renamed.items.map { it.name })
+        assertEquals(1, renamed.index)
+        assertEquals("beach.jpg", renamed.current.name)
+        // Not in the run: nothing changes.
+        assertEquals(run, run.renamed(file("z.jpg").path, file("y.jpg")))
+    }
 }

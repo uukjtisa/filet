@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -45,6 +46,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import dev.niccc2007.filet.browser.LocalSideMenu
+import dev.niccc2007.filet.browser.SideMenuCards
+import dev.niccc2007.filet.browser.SideMenuHost
+import dev.niccc2007.filet.browser.sideMenuParent
 import dev.niccc2007.filet.ui.theme.Filet
 
 /**
@@ -58,6 +63,9 @@ import dev.niccc2007.filet.ui.theme.Filet
  *
  * Right-aligned to its button and on the [side] asked for, unless that side has no room and the
  * other has. A list taller than the screen allows scrolls inside the card.
+ *
+ * A row with rows of its own opens them in a card beside this one, as the hold menu's submenus
+ * open beside it: a viewer's This file › and Share ›. See [SideMenuHost].
  */
 @Composable
 fun PanelPopover(
@@ -73,15 +81,18 @@ fun PanelPopover(
     val gapPx = with(LocalDensity.current) { gap.roundToPx() }
     val tallest = (LocalConfiguration.current.screenHeightDp * 0.8f).dp
     val place = remember(side, gapPx) { PanelPlace(side, gapPx) }
+    val cards = remember { SideMenuHost() }
     Popup(
         popupPositionProvider = place,
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {
+        CompositionLocalProvider(LocalSideMenu provides cards) {
         Column(
             Modifier
                 .width(PANEL_WIDTH)
                 .heightIn(max = tallest)
+                .sideMenuParent(cards)
                 .shadow(22.dp, PANEL_SHAPE)
                 .clip(PANEL_SHAPE)
                 .background(colors.raised)
@@ -92,6 +103,8 @@ fun PanelPopover(
             heading?.let { PanelHeading(it) }
             content()
         }
+        }
+        SideMenuCards(cards, onDone = onDismiss)
     }
 }
 
@@ -141,6 +154,11 @@ fun PanelRow(
     icon: ImageVector? = null,
     ink: Color? = null,
     dim: Boolean = false,
+    /** Opens rows of its own beside the panel: a chevron at the end says so. */
+    chevron: Boolean = false,
+    /** Lit while the rows it opened are showing. */
+    lit: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val colors = Filet.colors
@@ -150,8 +168,9 @@ fun PanelRow(
         else -> colors.fg2
     }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
+            .background(if (lit) colors.accent.copy(alpha = 0.12f) else Color.Transparent)
             .clickable(onClick = onClick)
             .alpha(if (dim) 0.45f else 1f)
             .padding(horizontal = 17.dp, vertical = 5.dp),
@@ -170,6 +189,10 @@ fun PanelRow(
             modifier = Modifier.weight(1f),
         )
         if (on != null) PanelSwitch(on, tint)
+        if (chevron) {
+            Spacer(Modifier.width(8.dp))
+            Icon(dev.niccc2007.filet.browser.FiletIcons.Chevron, null, tint = if (lit) tint else colors.fg3, modifier = Modifier.size(14.dp))
+        }
     }
 }
 

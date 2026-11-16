@@ -55,11 +55,16 @@ class SelectionActionsTest {
         picking: Boolean = false,
         shape: SelectionShape = SelectionShape.files(count),
         announceable: Boolean = false,
+        beatMapped: Int? = null,
     ) = selectionActions(
         count, readOnly, icons, callbacks, archive, otherPane, picking,
         announceable = announceable,
         shape = shape,
+        beatMapped = beatMapped,
     )
+
+    /** Music ›'s rows, by id. */
+    private fun music(list: List<SelectionAction>) = list.single { it.id == "music" }.children.associateBy { it.id }
 
     private val extractIds = listOf("extract", "extractother")
 
@@ -99,24 +104,38 @@ class SelectionActionsTest {
 
     // -- the gates, per type --
 
-    @Test fun playlist_and_queue_exist_only_when_something_selected_can_play() {
-        val pdf = actions(1, shape = SelectionShape(1)).map { it.id }
-        assertTrue("playlist" !in pdf && "queue" !in pdf)
-        val folder = actions(1, shape = SelectionShape(1, folders = 1)).map { it.id }
-        assertTrue("playlist" !in folder && "queue" !in folder)
-        val song = actions(1, shape = SelectionShape(1, playable = 1, media = 1)).associateBy { it.id }
+    @Test fun music_exists_only_when_audio_is_selected() {
+        for (shape in listOf(SelectionShape(1), SelectionShape(1, folders = 1), SelectionShape(1, playable = 1, media = 1))) {
+            // A PDF, a folder, and - since Music › - a video on its own.
+            assertTrue(shape.toString(), "music" !in actions(1, shape = shape).map { it.id })
+        }
+        val song = music(actions(1, shape = SelectionShape(1, playable = 1, media = 1, audio = 1)))
         assertEquals("Add to playlist", song.getValue("playlist").label)
         assertEquals("Add to queue", song.getValue("queue").label)
+        assertEquals("Make beat maps", song.getValue("beatmap").label)
+    }
+
+    @Test fun the_music_rows_are_never_at_the_top_level() {
+        val ids = actions(3, shape = SelectionShape(3, playable = 3, media = 3, audio = 3)).map { it.id }
+        for (id in listOf("playlist", "queue", "beatmap")) assertTrue("$id is under Music", id !in ids)
     }
 
     @Test fun a_mixed_selection_keeps_the_row_and_says_how_many_it_takes() {
         // Eleven songs and a screenshot: the music actions stay, and do not claim the screenshot.
-        val mixed = actions(12, shape = SelectionShape(12, playable = 11, media = 12), announceable = true)
-            .associateBy { it.id }
+        val all = actions(12, shape = SelectionShape(12, playable = 11, media = 12, audio = 11), announceable = true)
+        val mixed = music(all)
         assertEquals("Add to playlist · 11 of 12", mixed.getValue("playlist").label)
         assertEquals("Add to queue · 11 of 12", mixed.getValue("queue").label)
         // All twelve are media, so the gallery row is unqualified.
-        assertEquals("Add to gallery", mixed.getValue("gallery").label)
+        assertEquals("Add to gallery", all.associateBy { it.id }.getValue("gallery").label)
+    }
+
+    @Test fun make_beat_maps_goes_once_every_track_has_one() {
+        val three = SelectionShape(3, playable = 3, media = 3, audio = 3)
+        assertTrue("beatmap" !in music(actions(3, shape = three, beatMapped = 3)))
+        assertEquals("Make beat maps · 2 of 3", music(actions(3, shape = three, beatMapped = 1)).getValue("beatmap").label)
+        // Not known yet: offered for every track, as before; the press checks again.
+        assertEquals("Make beat maps", music(actions(3, shape = three, beatMapped = null)).getValue("beatmap").label)
     }
 
     @Test fun gallery_needs_media_on_this_device() {

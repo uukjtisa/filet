@@ -160,6 +160,8 @@ fun MetadataScreen(vm: BrowserViewModel, node: VNode) {
             onClose = leave,
         ) {
             ViewerAction(FiletIcons.Check, "Save", enabled = dirty && !busy && format != null) { save() }
+            // An editor: no Delete, since the tags being written are in that file.
+            dev.niccc2007.filet.handlers.ViewerMore(vm, node, dev.niccc2007.filet.handlers.ViewerKind.METADATA, unsaved = dirty)
         }
 
 

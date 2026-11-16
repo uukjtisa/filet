@@ -333,6 +333,7 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
             ViewerMore(
                 vm,
                 node,
+                kind = ViewerKind.CODE,
                 unsaved = dirty,
                 view = if (loading) {
                     null

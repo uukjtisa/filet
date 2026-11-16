@@ -2143,6 +2143,8 @@ private fun PaneContextMenu(
         elsewhere = vm.selectionIsElsewhere(),
         locker = vm.selectionInLocker(),
         local = vm.selectionIsLocal(),
+        // Counted as the selection changed, under the bar; null if the menu opened first.
+        beatMapped = vm.beatMapped.collectAsState().value?.countFor(pane.selectedNodes()),
     )
 
     // "Select" is gone, and it had to go for two reasons rather than one. It was asked to be

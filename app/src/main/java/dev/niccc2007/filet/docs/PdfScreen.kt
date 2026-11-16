@@ -173,6 +173,7 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
             ViewerMore(
                 vm,
                 node,
+                dev.niccc2007.filet.handlers.ViewerKind.PDF,
                 viewHeading = "PDF",
                 view = if (current == null) {
                     null

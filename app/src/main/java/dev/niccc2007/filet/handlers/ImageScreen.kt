@@ -1603,8 +1603,11 @@ private fun PictureActions(
         ViewerMore(
             vm,
             node,
+            kind = ViewerKind.PICTURE,
             side = dev.niccc2007.filet.ui.dialogs.PanelSide.ABOVE,
             onGone = onGone,
+            // The bar beside it carries both, and its Share opens the same ways.
+            skip = setOf("share", "delete"),
             onOpen = { onMenu(if (it) PicMenu.MORE else null) },
         ) { close ->
             val tint = dev.niccc2007.filet.ui.theme.Filet.colors.accent

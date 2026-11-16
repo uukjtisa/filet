@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Filet · one screen per file · design record</title>
+<title>Filet · viewer menus and one screen per file · design record</title>
 <style>
 :root {
   --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
@@ -48,10 +48,165 @@ h2 { font-size:15px; margin:30px 0 4px; color:#EDEAE3; font-weight:600; }
 .opt.on { border-color:var(--accent); color:var(--accent); }
 ul.log { font-size:12.5px; color:#9A968D; max-width:940px; }
 ul.log b { color:#D9D6CF; font-weight:500; }
+/* ── Round 2: the three-dot menu, viewer by viewer ── */
+.r2pick { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 8px; }
+.vchip { font-size:12px; padding:6px 11px; border:1px solid var(--line); border-radius:99px; color:var(--fg2); cursor:pointer; background:#151513; }
+.vchip.ed { border-style:dashed; }
+.vchip.on { border-color:var(--accent); color:var(--accent); background:#18201f; }
+.r2tog { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 14px; align-items:center; }
+.r2tog .gap { width:14px; }
+.tg, .tg2 { font-size:11.5px; padding:5px 10px; border-radius:99px; color:var(--fg2); cursor:pointer; background:var(--sunken); border:1px solid transparent; }
+.tg.on, .tg2.on { color:var(--accent); background:var(--accentDim); }
+.r2phone { height:600px; }
+.r2body { position:absolute; left:0; right:0; top:53px; bottom:0; display:flex; align-items:center; justify-content:center; color:var(--fg3); font-size:11px; }
+.r2phone[data-bar="bottom"] .r2body { bottom:58px; }
+.r2body.art-picture, .r2body.art-picedit { background:linear-gradient(160deg,#3b4a52 0%,#55636a 38%,#8a7b63 70%,#2b2a26 100%); }
+.r2body.art-video { background:linear-gradient(180deg,#000 0%,#1d2a30 30%,#3c4f57 60%,#000 100%); }
+.r2body.art-music { background:radial-gradient(circle at 50% 42%,#2a2a26 0 70px,#1c1c1a 71px 74px,#161614 75px); }
+.r2body.art-code, .r2body.art-hex, .r2body.art-manifest { background:repeating-linear-gradient(180deg,transparent 0 17px,#1f1f1c 17px 18px); }
+.r2body.art-pdf, .r2body.art-doc, .r2body.art-sheet, .r2body.art-web { background:linear-gradient(180deg,#161614 0 16px,#e9e6df 16px calc(100% - 16px),#161614 0); margin:0 22px; }
+.r2bottom { position:absolute; left:0; right:0; bottom:0; border-top:1px solid var(--lineSoft); border-bottom:0; justify-content:space-around; padding:8px 4px 10px; background:var(--bg); }
+.r2bottom .bb { font-size:10.5px; color:var(--fg2); display:flex; flex-direction:column; align-items:center; gap:2px; }
+.r2bottom .bb.on { color:var(--accent); }
+.r2panel { width:236px; max-height:calc(100% - 70px); overflow:auto; }
+.r2panel.side-bottom { top:auto; bottom:64px; }
+.r2panel.pop { top:46px; right:6px; border-radius:14px; padding:8px 0; width:244px; }
+.r2panel.side-sheet { left:6px; right:6px; width:auto; top:auto; bottom:6px; max-height:calc(100% - 60px); }
+.r2panel.today.pop { max-height:none; overflow:visible; }
+.r2panel.today.pop::after { content:"runs off the screen here"; position:absolute; left:0; right:0; top:calc(100% + 0px); }
+.r2phone .r2panel.today.pop { box-shadow:0 14px 40px rgba(0,0,0,.55), 0 0 0 1px rgba(201,127,127,.35); }
+.r2sub { width:214px; display:none; max-height:calc(100% - 12px); overflow:auto; z-index:3; }
+.r2sub.open { display:block; }
+.pr em { display:block; font-style:normal; font-size:10px; color:var(--fg3); line-height:1.3; margin-top:1px; }
+.pr .l { flex:1; min-width:0; }
+.pr.dim { opacity:.5; }
+.pr.lit, .pr.lit .g { color:var(--accent); }
+.pr.lit { background:rgba(127,168,184,.08); }
+.ph.back { cursor:pointer; color:var(--accent); }
+.r2side { flex:1; min-width:320px; max-width:560px; }
+.r2note, .r2rules { background:#151513; border:1px solid var(--line); border-radius:14px; padding:12px 16px; font-size:12.5px; color:var(--fg2); margin-bottom:12px; }
+.r2note .h, .r2rules .h { color:#EDEAE3; font-weight:600; margin-bottom:6px; }
+.r2note p { margin:0; }
+.r2rules ul { margin:0; padding-left:18px; }
+.r2rules li { margin:3px 0; }
+.r2rules b { color:#D9D6CF; font-weight:500; }
+.r2scroll { overflow-x:auto; max-width:100%; }
+.r2scroll.grow { flex:1; min-width:0; max-width:760px; }
+.r2t { border-collapse:collapse; font-size:12px; color:var(--fg2); }
+.r2t th, .r2t td { border:1px solid var(--line); padding:6px 9px; vertical-align:top; text-align:left; }
+.r2t th { color:#D9D6CF; font-weight:600; background:#151513; }
+.r2t th i { display:block; font-style:normal; font-weight:400; font-size:10px; color:var(--fg3); }
+.r2t th.ed { border-bottom:2px dashed var(--fg3); }
+.r2t ul { margin:0; padding-left:15px; }
+.r2t li { margin:1px 0; }
+.matrix { min-width:1900px; }
+.matrix td { width:140px; }
+.matrix td.arch { width:150px; color:var(--fg3); font-style:italic; }
+.assess { max-width:1000px; }
+.assess td.yes { color:#8FB894; white-space:nowrap; }
+.gates tr.off td { opacity:.3; }
+.gates td:first-child { white-space:nowrap; }
+.ind { color:var(--fg3); }
+.k { color:var(--accent); font-weight:600; }
+.none { color:var(--fg3); }
+.bad { color:var(--bad); }
+.pill { font-size:9.5px; padding:2px 7px; border-radius:99px; background:var(--sunken); color:var(--fg2); white-space:nowrap; }
+.pill.new { background:#24332a; color:#8FB894; }
+.pill.gate { background:var(--accentDim); color:var(--accent); }
+.r2hold { height:600px; }
+.r2holdhead { padding:14px 17px 8px; border-bottom:1px solid var(--lineSoft); }
+.r2holdhead b { display:block; font-size:13px; font-weight:500; }
+.r2holdhead i { font-style:normal; font-size:10px; color:var(--fg3); }
+#r2-hold { position:absolute; left:10px; right:10px; top:60px; padding:8px 0; max-height:calc(100% - 70px); overflow:auto; background:var(--raised); border:1px solid var(--lineSoft); border-radius:18px; }
+.round { font-size:11px; letter-spacing:1.2px; text-transform:uppercase; color:var(--fg3); margin:46px 0 6px; border-top:1px solid var(--line); padding-top:18px; }
+code { font:11.5px Consolas, monospace; color:#C9C5BC; }
 </style>
 </head>
 <body>
 <div class="page">
+<h1>The three-dot menu, viewer by viewer</h1>
+<p class="sub">Round 2 · 2026-11-16 · a survey before any code. Hub entry "Viewers and editors: a three-dot menu with the file's actions…", the approved plan's step 4. Part 1 is every viewer and editor's ⋮: what it has of its own, a few quick rows, and a <b>This file ›</b> submenu with the rest. Part 2 is the hold menu and the selection bar's More: every row, when it shows, and where. Round 1, one screen per file, is further down and unchanged.</p>
+
+<h2>The fault</h2>
+<p class="sub"><code>handlers/ViewerMenu.kt</code> <code>viewerActions</code> hands every viewer the whole <code>selectionActions</code> registry minus <code>NOT_IN_VIEWERS</code> (invert, change icon, compress, extract). A video gets 17 file rows under its own 8, and the video player's <code>ViewerFilePopRows</code> lists all of them in one PopMenu, which runs off the screen. Pick a viewer, then switch <b>Today</b> and <b>Proposed</b>.</p>
+
+<div class="r2pick" id="r2-viewers"></div>
+<div class="r2tog">
+  <span class="tg on" data-k="when" data-v="prop">Proposed</span><span class="tg" data-k="when" data-v="today">Today</span>
+  <span class="gap"></span>
+  <span class="tg" data-k="unsaved">An edit not saved</span>
+  <span class="tg" data-k="run">In a run</span>
+  <span class="tg" data-k="locker">In the Locker</span>
+</div>
+<div class="row">
+  <div>
+    <div class="phone r2phone" id="r2-phone">
+      <div class="bar" id="r2-top"></div>
+      <div class="r2body" id="r2-body"></div>
+      <div class="bar r2bottom" id="r2-bottom"></div>
+      <div class="panel r2panel open" id="r2-panel"></div>
+      <div class="panel r2sub" id="r2-sub"></div>
+    </div>
+    <p class="cap" id="r2-cap"></p>
+  </div>
+  <div class="r2side">
+    <div class="r2note" id="r2-note"></div>
+    <div class="r2rules">
+      <div class="h">Rules every viewer follows</div>
+      <ul>
+        <li><b>Own rows first</b>, as today: how this viewer shows the file.</li>
+        <li><b>Quick rows</b>, at the top level: Share ›, Open location, Details, Open with, and at most two for the kind of file.</li>
+        <li><b>This file ›</b> holds the rest. It opens beside the menu through <code>SubMenu</code> and <code>MenuPlace.land</code>, so every level stays on screen: left of a menu at the right edge, moved up rather than off the bottom.</li>
+        <li><b>Delete never shows in an editor</b> (code, hex, picture editing, metadata, manifest): the file being edited can't be deleted from under itself. Pure viewers keep it, last in This file ›, never at the top level.</li>
+        <li><b>Copy to… / Move to…</b> use the in-app folder pick (PickDock) and finish at once. Move closes the viewer.</li>
+        <li><b>Rename</b> is a dialog over the viewer, which stays on the same file under its new name.</li>
+        <li>With an edit not saved, the rows that close the viewer or change which file it is stay listed and say "Save or discard your changes first", as <code>LOSES_EDITS</code> does today.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<h2>Copy, Move and Rename inside a viewer</h2>
+<p class="sub">From inside a file, which of the list's own actions are worth having in the ⋮ for convenience? The recommendation for each:</p>
+<table class="r2t assess">
+  <tr><th>Row</th><th>Earns a place?</th><th>Where, and why</th></tr>
+  <tr><td><b>Rename</b></td><td class="yes">Yes, first</td><td>First row of This file ›, in viewers and editors alike. Naming a download or a photo while it's on screen is the most common of the three. A dialog over the viewer; the viewer stays on the file. In an editor it waits for Save.</td></tr>
+  <tr><td><b>Move to…</b></td><td class="yes">Yes</td><td>Second in This file ›. Closes the viewer, as decided. One recommendation: in a picture or video <i>run</i>, go on to the next file instead, as Delete already does. Sorting a run into folders is what Move is for there, and closing after every photo would turn it into a chore. Blocked while an edit is unsaved.</td></tr>
+  <tr><td><b>Copy to…</b></td><td class="yes">Yes, not quick</td><td>Third in This file ›. Copying what you're looking at is occasional, and with the folder pick it finishes without leaving the viewer. It doesn't earn a top-level slot over Share or Open with.</td></tr>
+</table>
+
+<h2>Survey: one column per viewer and editor</h2>
+<p class="sub">What each has today, and what it gets. <span class="k">†</span> = blocked while an edit is unsaved. <span class="k">*</span> = shown only when its gate says so (Part 2). Scroll sideways.</p>
+<div class="r2scroll"><table class="r2t matrix" id="r2-matrix"></table></div>
+
+<h2>Part 2 · the hold menu and the selection bar's More</h2>
+<p class="sub">One list, <code>browser/SelectionActions.kt</code>, drawn by both: the bar shows the buttons chosen for it and More shows the rest. Every row, its gate, and where it sits. Rows marked <span class="pill new">new</span> or <span class="pill gate">real gate</span> are the changes; everything else is today's rule, written down.</p>
+<div class="r2tog">
+  <span class="tg2 on" data-s="all">Everything</span><span class="tg2" data-s="audio">3 songs</span><span class="tg2" data-s="mapped">3 songs, all with beat maps</span><span class="tg2" data-s="photos">Photos in the gallery</span><span class="tg2" data-s="unindexed">Photos the gallery can't see</span><span class="tg2" data-s="hidden">A photo in a .nomedia folder</span><span class="tg2" data-s="folder">One folder</span><span class="tg2" data-s="pdf">One PDF</span><span class="tg2" data-s="locker">A file in the Locker</span>
+</div>
+<div class="row">
+  <div class="r2scroll grow"><table class="r2t gates" id="r2-gates"></table></div>
+  <div>
+    <div class="phone r2hold"><div class="r2holdhead" id="r2-holdhead"></div><div id="r2-hold"></div><div class="panel r2sub" id="r2-holdsub"></div></div>
+    <p class="cap">The hold menu for the selection picked above. Rows that would not show are gone, as the menu's rule says: absent when meaningless, blocked only when a different moment could fix it.</p>
+  </div>
+</div>
+
+<h2>Decided in this round</h2>
+<ul class="log">
+  <li><b>Share › is the same everywhere: Over the internet, Nearby, then Other with Send to… last.</b> Changed after this round, on his note of 2026-11-16: Send is not a row of its own anywhere, in the hold menu, the bar or a viewer. It is Send to… under Other, the same in the submenu and the share dialogue.</li>
+  <li><b>The picture viewer's ⋮ leaves out Share › and Delete</b>, because its bottom bar already carries both. Its Share button opens the same Share ›.</li>
+  <li><b>The music player keeps "This file" as a page of its panel</b>, not a side submenu: that panel already pages (The look, Glow and beat, The record), and a side card over it would be the odd one out. Its "Share" becomes Share ›, "Properties" becomes Details, and Open location is added.</li>
+  <li><b>The APK inspector, the manifest editor and the metadata editor get a ⋮.</b> They have none today, so Open location, Details and Rename are unreachable from them. Install stays the inspector's own button in its body, not a menu row.</li>
+  <li><b>Archives have no column of their own.</b> An archive opens as a folder in the list, so its menu is the hold menu (Part 2).</li>
+  <li><b>Picture editing has no ⋮ while editing.</b> The bar is Undo, Done and Details, and an edit is saved as a copy. Done returns to the viewer and its menu.</li>
+  <li><b>A document is a viewer, except while Edit text is on.</b> Then it follows the editor rule: no Delete, and the † rows wait for Save.</li>
+  <li><b>Music › counts what it can act on.</b> Add to playlist and Add to queue keep counting audio and video ("· 3 of 4"), but the submenu only appears when audio is selected. So a selection of videos alone no longer offers them. Worth reversing if videos in playlists turn out to matter.</li>
+  <li><b>The Locker has no sharing rows, as before.</b> Changed in the build: sending a Locker file to another app writes it in the clear into Filet's play cache, which is what the Locker exists to prevent, and Fast share serves only files with a path on the phone, which a Locker file has not. Sharing from the Locker waits for a way that streams without a copy.</li>
+  <li><b>Gates that need the disk are worked out when the selection changes, not when the menu opens.</b> That covers whether the gallery can see a file, whether a folder has a .nomedia, and whether a track has a beat map. The menu still decides every row at once. If it opens before an answer, the row shows under today's rule, and pressing it checks again ("Already in the gallery").</li>
+</ul>
+
+<div class="round">Round 1 · 2026-11-15</div>
 <h1>One screen per file</h1>
 <p class="sub">Hub entry "Viewers and editors: a three-dot menu with the file's actions, Go to location, and view and edit in one screen", part B. Part A, the three-dot menu in every viewer, is built. This is the part still to decide: an HTML or Markdown file opening into ONE screen that has a page view and a code view, instead of a viewer and an editor reached from each other through Open with.</p>
 
@@ -136,6 +291,12 @@ on foot.<span class="t">&lt;/p&gt;</span></div>
   <li><b>Open with keeps the separate entries.</b> "HTML viewer" and "Code editor" stay listed so a default can still be set to either; both open this one screen, in that mode.</li>
   <li><b>Unsaved edits across modes.</b> Switching to Page renders the unsaved text; leaving still asks Save / Discard / Keep editing through the shared leave guard.</li>
 </ul>
+
+<h2>Rounds, newest first</h2>
+<ul class="log">
+  <li><b>Round 2, 2026-11-16.</b> The ⋮ surveyed viewer by viewer, and the proposal: own rows, quick rows, This file ›. Copy, Move and Rename assessed. The hold menu and the selection bar's More gate table, with Music ›, a real gate on Add to gallery and Make beat maps, Hide from gallery apps, PDF password, and the Locker's sharing rows.</li>
+  <li><b>Round 1, 2026-11-15.</b> One screen per file: Page, Code and Hex as modes of one screen, in its three-dot menu (B, built).</li>
+</ul>
 </div>
 <script>
 let way = 'menu', mode = 'page';
@@ -170,6 +331,388 @@ $('codeview').oninput = () => { $('save').style.display = 'flex'; $('sub').textC
 // Save: the edit is the file now. The check mark goes, the unsaved mark goes, and Page shows it.
 $('save').onclick = (ev) => { ev.stopPropagation(); render(); $('save').style.display = 'none'; $('sub').textContent = 'Download  ·  saved'; };
 paint();
+</script>
+<script>
+(() => {
+const el = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+// ── Part 1: the viewers ────────────────────────────────────────────────────────────────────
+// Glyphs stand in for FiletIcons; labels are the app's own.
+const G = {
+  share: '&#8599;', nodes: '&#9740;', folder: '&#128193;', info: '&#8505;', open: '&#8689;', meta: '&#9881;',
+  rename: '&#9998;', copy: '&#10697;', cut: '&#9986;', star: '&#9733;', home: '&#8962;', path: '&#9776;',
+  gallery: '&#9733;', lock: '&#128274;', del: '&#128465;', audio: '&#9835;', rows: '&#9776;', key: '&#9919;',
+  more: '&#8942;', file: '&#128196;', send: '&#8599;', fast: '&#9641;', link: '&#128279;', wifi: '&#8776;',
+};
+// Today's file rows for one open file, as viewerActions builds them (elsewhere = true).
+function todayFileRows(v) {
+  const r = [['Open location', G.folder], ['Copy', G.copy], ['Move', G.cut], ['Send', G.send]];
+  if (v.apk) r.push(['Install', '&#11015;']);
+  if (v.tagged) r.push(['Metadata', G.meta]);
+  if (v.media) r.push(['Add to gallery', G.gallery]);
+  r.push('|', ['Rename', G.rename], ['Open with', G.open]);
+  if (v.playable) r.push(['Add to playlist', G.audio], ['Add to queue', G.rows]);
+  if (v.audio) r.push(['Make beat maps', G.audio]);
+  r.push(['Details', G.info], ['Copy as path', G.path], '|', ['Bookmark', G.star], ['Share ›', G.nodes],
+    ['Move to Locker', G.lock], ['Shortcut', G.home], ['Delete', G.del, 'bad']);
+  return r;
+}
+const LOCKER_TODAY = ['Open location', 'Copy', 'Move', 'Rename', 'Details', 'Copy as path', 'Release', 'Delete'];
+
+const QUICK = [['Share ›', G.nodes, 'share'], ['Open location', G.folder, 'reveal'], ['Details', G.info], ['Open with', G.open]];
+// This file ›, in order. `edit: true` rows are † in an editor; `gate` rows show only when their gate says so.
+const THIS_FILE = [
+  ['Rename', G.rename, { edit: true }],
+  ['Move to…', G.cut, { edit: true }],
+  ['Copy to…', G.copy],
+  ['Bookmark', G.star],
+  ['Shortcut', G.home],
+  ['Copy as path', G.path],
+  ['Add to gallery', G.gallery, { gate: 'media' }],
+  ['Move to Locker', G.lock, { edit: true }],
+  ['Delete', G.del, { viewerOnly: true, bad: true }],
+];
+const V = [
+  { id: 'picture', name: 'Picture', file: 'IMG_2041.jpg', where: 'DCIM/Camera', role: 'viewer', bar: 'bottom', media: true, tagged: true,
+    barIcons: ['&#8599; Share', '&#8635; Rotate', '&#9998; Edit', '&#128465; Delete', '&#8942; More'],
+    own: { head: 'View', rows: [['Only photos · videos', '&#9707;', 'run'], ['Grey background', '&#9681;'], ['Fit to screen', '&#10530;', 'zoomed']] },
+    kind: [['Metadata', G.meta]], skipQuick: ['share'], skipFile: ['Delete'],
+    todayOwn: ['Only photos · videos (in a run)', 'Grey background', 'Fit to screen (while zoomed)'],
+    note: 'The bottom bar keeps Share, Rotate, Edit and Delete. The ⋮ drops Share › and Delete, which the bar already has. Its Share button opens the same Share ›.' },
+  { id: 'picedit', name: 'Picture · editing', file: 'IMG_2041.jpg', where: 'DCIM/Camera', role: 'editor', bar: 'top', none: true,
+    barIcons: ['&#8630;', '&#10005;', '&#8505;'],
+    todayOwn: ['(no ⋮) Undo, Done editing, Details in the bar; Crop, Draw, Turn, Flip, Resize as tools'],
+    note: 'Crop, draw, turn and resize. No ⋮ while editing, today or proposed: the bar is Undo, Done and Details, and the edit is saved as a copy. Done returns to the viewer and its menu.' },
+  { id: 'video', name: 'Video', file: 'Lisbon tram.mp4', where: 'Movies', role: 'viewer', bar: 'pop', media: true, tagged: true, playable: true,
+    barIcons: ['&#9638;'],
+    own: { head: null, rows: [['Play as music', '&#9835;'], ['Picture-in-picture', '&#9635;'], ['Uninterruptible', '&#9711;'], '|', ['PLAYER'], ["Filet's player", '&#9654;', null, 'on'], ["The phone's player", '&#9647;'], ['Playback stats', '&#8505;'], '|', ['Next video', '&#9197;', 'run']] },
+    kind: [['Metadata', G.meta]],
+    todayOwn: ['Play as music', 'Picture-in-picture', 'Uninterruptible', "Player: Filet's / The phone's", 'Playback stats', 'Next video (in a run)'],
+    note: 'Its ⋮ is a PopMenu, so This file › is a real SubMenu beside it, landed by MenuPlace.land. This is the screen that ran off the bottom. In a run, Delete goes on to the next video, as it does today.' },
+  { id: 'music', name: 'Music', file: 'Harbour lights.flac', where: 'Music/Albums', role: 'viewer', bar: 'sheet', media: true, tagged: true, playable: true, audio: true,
+    barIcons: ['&#9835; Queue', '&#8942; More'],
+    own: { head: 'Now playing', rows: [['Add to a playlist', G.audio], ['Save the queue', '&#128190;'], '|', ['Uninterruptible', '&#9711;'], ['Glow and beat ›', '&#10022;'], ['The record ›', '&#9673;']] },
+    kind: [['Metadata', G.meta]], page: true,
+    todayOwn: ['Add to a playlist', 'Save the queue', 'Uninterruptible', 'Glow and beat ›', 'The record ›', 'This file › (page)', 'Open in another app', 'Share (Send)', 'Properties'],
+    note: 'Already the shape everyone else is getting: a short panel and a This file page. It keeps the page. "Share" becomes Share ›, "Properties" becomes Details, "Open in another app" becomes Open with, and Open location is added. Add to a playlist is its own row, so it isn\'t repeated as a kind row.' },
+  { id: 'code', name: 'Code editor', file: 'notes.md', where: 'Documents', role: 'editor', bar: 'top',
+    barIcons: ['&#9906;', '&#8630;', '&#8631;', '&#10003;'],
+    own: { head: 'Show as', rows: [['Page', '&#9673;'], ['Code', '&lt;/&gt;', null, 'on'], ['Hex', '#'], '|', ['Wrap lines', '&#8644;', null, 'on']] },
+    kind: [], todayOwn: ['Show as: Page / Code / Hex', 'Wrap lines'],
+    note: 'Text, Markdown and HTML, in one screen since round 1. An editor, so no Delete. With an edit not saved, Open location, Rename, Move to… and Move to Locker wait for Save.' },
+  { id: 'hex', name: 'Hex', file: 'boot.img', where: 'Download', role: 'editor', bar: 'top',
+    barIcons: ['&#8630;', '&#8631;', '&#10003;'],
+    own: { head: 'Show as', rows: [['Code', '&lt;/&gt;'], ['Hex', '#', null, 'on'], ['Discard edits', '&#8630;', 'unsaved']] },
+    kind: [], todayOwn: ['Show as: Page / Code / Hex', 'Discard edits (while unsaved)'],
+    note: 'An editor: no Delete. Its own rows are unchanged.' },
+  { id: 'pdf', name: 'PDF', file: 'Lease 2026.pdf', where: 'Documents', role: 'viewer', bar: 'top',
+    barIcons: [],
+    own: { head: 'PDF', rows: [['Lock with a password', G.lock]] },
+    kind: [], todayOwn: ['Lock with a password, or Change / Remove password'],
+    note: 'The password rows stay its own. A file opened with a password shows Change password and Remove password instead of Lock.' },
+  { id: 'doc', name: 'Document', file: 'Report.docx', where: 'Documents', role: 'viewer', bar: 'top', editWhile: true,
+    barIcons: ['&#9998;'],
+    own: null, kind: [], todayOwn: ['(none in the ⋮) Edit text in the bar'],
+    note: 'DOCX and PPTX. A viewer, so Delete is last in This file ›. While Edit text is on, it follows the editor rule: no Delete, and the † rows wait for Save.' },
+  { id: 'sheet', name: 'Sheet', file: 'Budget.xlsx', where: 'Documents', role: 'viewer', bar: 'top',
+    barIcons: [], own: null, kind: [], todayOwn: ['(none)'],
+    note: 'XLSX, XLSM and ODS. No rows of its own: quick rows and This file › only.' },
+  { id: 'web', name: 'Web preview', file: 'site-export.html', where: 'Download', role: 'viewer', bar: 'top',
+    barIcons: ['&lt;/&gt;'], own: null, kind: [], todayOwn: ['(none in the ⋮) Show the source in the bar'],
+    note: 'An HTML file too large for the editor, read-only. Show the source stays a bar button.' },
+  { id: 'apk', name: 'APK / XAPK', file: 'Termux_0.119.apk', where: 'Download', role: 'viewer', bar: 'top', apk: true, noToday: true,
+    barIcons: ['&#128230;', '&#8599;'], own: null, kind: [], todayOwn: ['(no ⋮) Browse inside, Share in the bar'],
+    note: 'No ⋮ today, so Open location, Details and Rename can\'t be reached from it. Install stays the button in its body. The bar\'s Share opens Share ›.' },
+  { id: 'manifest', name: 'Manifest editor', file: 'Termux_0.119.apk', where: 'Download', role: 'editor', bar: 'top', noToday: true,
+    barIcons: ['&#10003;'], own: null, kind: [], todayOwn: ['(no ⋮) Apply in the bar'],
+    note: 'No ⋮ today. An editor, so no Delete, and the † rows wait for Apply.' },
+  { id: 'metadata', name: 'Metadata', file: 'Harbour lights.flac', where: 'Music/Albums', role: 'editor', bar: 'top', media: true, noToday: true,
+    barIcons: ['&#10003;'], own: null, kind: [], todayOwn: ['(no ⋮) Save in the bar'],
+    note: 'No ⋮ today. An editor: no Delete, since the tags being written are in that file.' },
+];
+
+let cur = V[0];
+const st = { when: 'prop', unsaved: false, run: false, locker: false };
+const SAVE_FIRST = 'Save or discard your changes first.';
+
+function editing() { return cur.role === 'editor' || (cur.editWhile && st.unsaved); }
+function pr(label, glyph, cls = '', extra = '') {
+  return `<div class="pr ${cls}"${extra}><span class="g">${glyph}</span><span class="l">${label}</span></div>`;
+}
+function rowsOf(list) {
+  return list.map((r) => {
+    if (r === '|') return '<div class="rule"></div>';
+    if (r.length === 1) return `<div class="ph later">${esc(r[0])}</div>`;
+    const [label, glyph, when, on] = r;
+    if (when === 'run' && !st.run) return '';
+    if (when === 'unsaved' && !st.unsaved) return '';
+    if (when === 'zoomed') return '';
+    return pr(label, glyph, on === 'on' ? 'on' : '');
+  }).join('');
+}
+
+function paintPhone() {
+  const p = el('r2-phone');
+  p.dataset.bar = cur.bar;
+  el('r2-top').innerHTML = cur.bar === 'bottom'
+    ? `<span class="ic">&#8592;</span><div class="ttl"><b>${esc(cur.file)}</b><i>${esc(cur.where)}</i></div>`
+    : `<span class="ic">&#8592;</span><div class="ttl"><b>${esc(cur.file)}</b><i>${esc(cur.where)}${st.unsaved && cur.role !== 'viewer' || (cur.editWhile && st.unsaved) ? '  ·  unsaved' : ''}</i></div>`
+      + cur.barIcons.map((b) => `<span class="ic">${b}</span>`).join('') + (cur.none ? '' : `<span class="ic on" id="r2-more">${G.more}</span>`);
+  el('r2-bottom').innerHTML = cur.bar === 'bottom' ? cur.barIcons.map((b, i) => `<span class="bb${i === cur.barIcons.length - 1 ? ' on' : ''}">${b}</span>`).join('') : '';
+  el('r2-bottom').style.display = cur.bar === 'bottom' ? 'flex' : 'none';
+  el('r2-body').className = 'r2body art-' + cur.id;
+  const panel = el('r2-panel'), sub = el('r2-sub');
+  sub.classList.remove('open');
+  panel.className = 'panel r2panel open side-' + cur.bar + (cur.bar === 'pop' ? ' pop' : '');
+  if (cur.none) { panel.classList.remove('open'); el('r2-cap').textContent = 'No ⋮ while editing.'; return; }
+
+  let h = '';
+  if (st.when === 'today') {
+    if (cur.noToday) {
+      panel.classList.remove('open');
+      el('r2-cap').textContent = 'Today: no ⋮ at all. ' + cur.todayOwn.join(', ');
+      return;
+    }
+    if (cur.own) h += (cur.own.head ? `<div class="ph">${esc(cur.own.head)}</div>` : '') + rowsOf(cur.own.rows) + '<div class="rule"></div>';
+    if (cur.page) {
+      h += pr('This file ›', G.folder) + pr('Open in another app', G.open) + pr('Share', G.share) + pr('Properties', G.info);
+      el('r2-cap').textContent = 'Today: the music player already pages. Its This file page lists the whole registry, as every other viewer does.';
+    } else {
+      h += '<div class="ph later">File</div>';
+      const rows = st.locker ? LOCKER_TODAY.map((l) => [l, G.file]) : todayFileRows(cur);
+      h += rows.map((r) => r === '|' ? '<div class="rule"></div>' : pr(r[0], r[1], r[2] === 'bad' ? 'bad' : '')).join('');
+      const n = rows.filter((r) => r !== '|').length;
+      el('r2-cap').textContent = `Today: ${n} file rows under the viewer's own, all at one level. ${cur.bar === 'pop' ? 'In the video player they are one PopMenu, and the bottom of it is off the screen.' : 'The panel scrolls; the file rows are the bulk of it.'}`;
+    }
+    panel.innerHTML = h;
+    panel.classList.add('today');
+    return;
+  }
+  panel.classList.remove('today');
+  if (cur.own) h += (cur.own.head ? `<div class="ph">${esc(cur.own.head)}</div>` : '') + rowsOf(cur.own.rows) + '<div class="rule"></div>';
+  const quick = st.locker
+    ? [['Open location', G.folder, 'reveal'], ['Details', G.info]]
+    : QUICK.filter((q) => !(cur.skipQuick || []).includes(q[2])).concat(cur.kind || []);
+  h += quick.map(([l, g, id]) => {
+    const blocked = editing() && st.unsaved && id === 'reveal';
+    return pr(l + (blocked ? `<em>${SAVE_FIRST}</em>` : ''), g, blocked ? 'dim' : '', l === 'Share ›' ? ' data-sub="share"' : '');
+  }).join('');
+  h += '<div class="rule"></div>' + pr('This file ›', G.file, 'opener', ' data-sub="file"');
+  panel.innerHTML = h;
+  el('r2-cap').textContent = cur.page
+    ? 'Proposed: the panel stays short. This file opens as a page of the panel, like The look and The record.'
+    : 'Proposed: own rows, quick rows, then This file ›. Tap This file › or Share ›.';
+  panel.querySelectorAll('[data-sub]').forEach((r) => r.onclick = (ev) => { ev.stopPropagation(); openSub(r, r.dataset.sub); });
+}
+
+function fileRows() {
+  return THIS_FILE.filter(([l, , o = {}]) => {
+    if ((cur.skipFile || []).includes(l)) return false;
+    if (o.viewerOnly && editing()) return false;
+    if (o.gate === 'media' && !cur.media) return false;
+    if (st.locker && !['Rename', 'Move to…', 'Copy to…', 'Copy as path', 'Delete'].includes(l)) return false;
+    return true;
+  }).map(([l, g, o = {}]) => {
+    const blocked = o.edit && editing() && st.unsaved;
+    let label = l;
+    if (o.gate) label += ' <span class="k">*</span>';
+    if (l === 'Delete' && st.run) label += '<em>Then the next one</em>';
+    if (l === 'Move to…' && !blocked) label += st.run ? '<em>Closes the viewer (see the note on runs)</em>' : '<em>Closes the viewer</em>';
+    if (blocked) label += `<em>${SAVE_FIRST}</em>`;
+    return pr(label, g, (o.bad ? 'bad ' : '') + (blocked ? 'dim' : ''));
+  }).join('') + (st.locker ? pr('Release', G.lock) : '');
+}
+function shareRows() {
+  return '<div class="ph">Over the internet</div>' + pr('Filet Portal<em>A link that works anywhere, for a while</em>', G.link)
+    + '<div class="ph later">Nearby</div>' + pr('Fast share<em>A QR, or straight to a Filet nearby</em>', G.fast)
+    + pr('Add to nearby share<em>On the Share page for phones nearby</em>', G.wifi)
+    + '<div class="ph later">Other</div>' + pr('Send to…<em>Another app, through Android&rsquo;s share sheet</em>', G.send);
+}
+
+// MenuPlace.land, as SubMenu.kt has it: beside the parent, right first and then left, reaching
+// over its edge by 4; with room on neither side (a phone), from whichever screen edge leaves
+// more of the parent showing. Level with its row's top, moved up rather than past the bottom.
+function land(phone, panel, row, card) {
+  const P = phone.getBoundingClientRect(), A = panel.getBoundingClientRect(), R = row.getBoundingClientRect();
+  card.style.left = '0px'; card.style.top = '0px'; card.classList.add('open');
+  const M = 8, overlap = 4;
+  const room = { left: M, right: P.width - M, top: M, bottom: P.height - M };
+  const w = Math.min(card.offsetWidth, room.right - room.left), h = Math.min(card.offsetHeight, room.bottom - room.top);
+  const pl = A.left - P.left, prt = A.right - P.left;
+  const right = prt - overlap, left = pl - w + overlap;
+  let x;
+  if (right + w <= room.right) x = right;
+  else if (left >= room.left) x = left;
+  else {
+    const atRight = room.right - w;
+    x = (prt - (room.left + w)) > (atRight - pl) ? room.left : atRight;
+  }
+  const y = Math.max(room.top, Math.min(R.top - P.top, room.bottom - h));
+  card.style.left = x + 'px'; card.style.top = y + 'px';
+}
+function openSub(row, which) {
+  const sub = el('r2-sub'), panel = el('r2-panel');
+  panel.querySelectorAll('.pr').forEach((r) => r.classList.remove('lit'));
+  row.classList.add('lit');
+  if (cur.page && which === 'file') {
+    panel.innerHTML = `<div class="ph back" id="r2-back">‹ This file</div>` + fileRows();
+    el('r2-back').onclick = (ev) => { ev.stopPropagation(); paintPhone(); };
+    return;
+  }
+  sub.innerHTML = `<div class="ph back">‹ ${which === 'file' ? 'This file' : 'Share'}</div>` + (which === 'file' ? fileRows() : shareRows());
+  sub.querySelector('.back').onclick = (ev) => { ev.stopPropagation(); sub.classList.remove('open'); row.classList.remove('lit'); };
+  land(el('r2-phone'), panel, row, sub);
+}
+
+function paintPicker() {
+  el('r2-viewers').innerHTML = V.map((v) => `<span class="vchip${v === cur ? ' on' : ''}${v.role === 'editor' ? ' ed' : ''}" data-id="${v.id}">${esc(v.name)}</span>`).join('');
+  el('r2-viewers').querySelectorAll('.vchip').forEach((c) => c.onclick = () => { cur = V.find((v) => v.id === c.dataset.id); paintAll(); });
+  el('r2-note').innerHTML = `<div class="h">${esc(cur.name)} · ${cur.role === 'editor' ? 'an editor' : cur.editWhile ? 'a viewer, an editor while editing' : 'a viewer'}</div><p>${esc(cur.note)}</p>`;
+}
+function paintAll() { paintPicker(); paintPhone(); }
+document.querySelectorAll('.tg').forEach((t) => t.onclick = () => {
+  if (t.dataset.k === 'when') {
+    document.querySelectorAll('.tg[data-k="when"]').forEach((x) => x.classList.toggle('on', x === t));
+    st.when = t.dataset.v;
+  } else {
+    st[t.dataset.k] = !st[t.dataset.k];
+    t.classList.toggle('on', st[t.dataset.k]);
+  }
+  paintPhone();
+});
+el('r2-phone').addEventListener('click', (ev) => {
+  const sub = el('r2-sub');
+  if (sub.classList.contains('open') && !sub.contains(ev.target)) { sub.classList.remove('open'); el('r2-panel').querySelectorAll('.pr').forEach((r) => r.classList.remove('lit')); }
+});
+
+// The survey matrix: one column per viewer.
+function matrix() {
+  const head = '<tr><th></th>' + V.map((v) => `<th class="${v.role === 'editor' ? 'ed' : ''}">${esc(v.name)}<i>${v.role === 'editor' ? 'editor' : v.editWhile ? 'viewer · editor while editing' : 'viewer'}</i></th>`).join('') + '<th>Archive<i>no viewer</i></th></tr>';
+  const cell = (v, f) => `<td>${f(v)}</td>`;
+  const list = (a) => a.length ? '<ul>' + a.map((x) => `<li>${x}</li>`).join('') + '</ul>' : '<span class="none">none</span>';
+  const own = (v) => list(v.todayOwn.map(esc));
+  const quick = (v) => v.none ? '<span class="none">no ⋮ while editing</span>'
+    : list(QUICK.filter((q) => !(v.skipQuick || []).includes(q[2])).map((q) => esc(q[0]) + (v.role === 'editor' && q[2] === 'reveal' ? ' <span class="k">†</span>' : '')).concat((v.kind || []).map((k) => '<b>' + esc(k[0]) + '</b>')));
+  const file = (v) => v.none ? '<span class="none">-</span>' : list(THIS_FILE.filter(([l, , o = {}]) => !(v.skipFile || []).includes(l) && !(o.viewerOnly && v.role === 'editor') && !(o.gate === 'media' && !v.media))
+    .map(([l, , o = {}]) => esc(l) + ((o.edit && v.role === 'editor') || (o.edit && v.editWhile) ? ' <span class="k">†</span>' : '') + (o.gate ? ' <span class="k">*</span>' : '') + (l === 'Delete' && v.editWhile ? ' (not while editing)' : '')));
+  const today = (v) => v.noToday || v.none ? '<span class="bad">no ⋮</span>' : v.page ? 'whole registry, on its This file page' : `<span class="bad">${todayFileRows(v).filter((r) => r !== '|').length} rows, one level</span>`;
+  const how = (v) => esc(v.bar === 'bottom' ? 'panel above the bottom bar' : v.bar === 'pop' ? 'PopMenu + SubMenu' : v.bar === 'sheet' ? 'paged panel' : 'panel under the top bar');
+  const arch = ['An archive opens as a folder in the list. Its menu is the hold menu: see Part 2.'];
+  el('r2-matrix').innerHTML = head
+    + '<tr><th>Its own rows, today</th>' + V.map((v) => cell(v, own)).join('') + `<td rowspan="5" class="arch">${arch}</td></tr>`
+    + '<tr><th>File rows, today</th>' + V.map((v) => cell(v, today)).join('') + '</tr>'
+    + '<tr><th>Quick rows</th>' + V.map((v) => cell(v, quick)).join('') + '</tr>'
+    + '<tr><th>This file ›</th>' + V.map((v) => cell(v, file)).join('') + '</tr>'
+    + '<tr><th>Drawn as</th>' + V.map((v) => cell(v, how)).join('') + '</tr>';
+}
+
+// ── Part 2: the gate table ─────────────────────────────────────────────────────────────────
+// Each row: id, label, gate (words), where, change, test(sel) -> null (absent) | '' (shown) | 'label override' | {dim}
+const S = {
+  all: { label: 'Everything at once (the table only)', all: true },
+  audio: { n: 3, files: 3, audio: 3, playable: 3, media: 3, unmapped: 3, indexed: true, device: true },
+  mapped: { n: 3, files: 3, audio: 3, playable: 3, media: 3, unmapped: 0, indexed: true, device: true },
+  photos: { n: 4, files: 4, media: 4, indexed: true, device: true, tagged: true },
+  unindexed: { n: 4, files: 4, media: 4, unindexed: 3, device: true },
+  hidden: { n: 1, files: 1, media: 1, nomedia: 'Download/Private', device: true, tagged: true },
+  folder: { n: 1, folders: 1, device: true },
+  pdf: { n: 1, files: 1, pdf: 1, device: true },
+  locker: { n: 1, files: 1, locker: true },
+};
+const one = (s) => s.n === 1;
+const GATES = [
+  ['reveal', 'Open location', 'One item, and it lives somewhere other than the folder on screen (a search hit, a category, New files).', 'top', '', (s) => one(s) && s.elsewhere ? '' : null],
+  ['copy', 'Copy', 'Always.', 'top', '', () => ''],
+  ['move', 'Move', 'Always. Blocked on a read-only volume.', 'top', '', () => ''],
+  ['share', 'Share ›', 'Any selection. Holds Filet Portal (Over the internet), Fast share and Add to nearby share (Nearby), and Send to… (Other). Not in the Locker.', 'top · submenu', 'Locker', (s) => s.locker ? null : ''],
+  ['send', '  Send to…', 'Under Share ›, last, under Other. Any files; folders are skipped and the label says "· 2 of 3".', 'Share ›', 'moved', (s) => s.files && !s.locker ? '' : null],
+  ['install', 'Install', 'Exactly one installable package (APK, APKS, XAPK).', 'top', '', () => null],
+  ['rename', 'Rename', 'One item. Blocked on a read-only volume.', 'top', '', (s) => one(s) ? '' : null],
+  ['openwith', 'Open with', 'One file.', 'top', '', (s) => one(s) && s.files ? '' : null],
+  ['extract', 'Extract', 'Exactly one archive Filet can read; Extract to the other pane as well in a split view.', 'top', '', () => null],
+  ['compress', 'Compress', 'Always. Blocked on a read-only volume.', 'top', '', (s) => s.locker ? null : ''],
+  ['pdfpassword', 'PDF password', 'Exactly one PDF, not in the Locker. Blocked on a read-only volume. Whether it has a password is read when pressed.', 'top', 'new', (s) => one(s) && s.pdf && !s.locker ? '' : null],
+  ['metadata', 'Metadata', 'One file whose format the tag writer reads.', 'top', '', (s) => one(s) && s.tagged ? '' : null],
+  ['foldericon', 'Change icon', 'Folders only, any number, nothing else selected. Not blocked by read-only: the look is kept in Filet.', 'top', '', (s) => s.folders && !s.files ? '' : null],
+  ['nomedia', 'Hide from gallery apps', 'Folders only, on this phone\'s storage, writable. Writes a .nomedia; "Show in gallery apps" removes it when every selected folder has one.', 'top', 'new', (s) => s.folders && !s.files && s.device ? '' : null],
+  ['gallery', 'Add to gallery', 'Pictures, video or audio on this phone\'s storage that the media index has no row for, or a stale one (size 0, no media type), and that no .nomedia hides. Counts "· 3 of 4". Pressing it scans at once and reports how many were added.', 'top', 'real gate', (s) => s.unindexed ? (s.unindexed < s.n ? `Add to gallery · ${s.unindexed} of ${s.n}` : '') : null],
+  ['hiddenby', 'Hidden from gallery by this folder', 'In place of Add to gallery, when what is selected sits under a folder with a .nomedia. Dim; pressing it says which folder, and that its menu has Show in gallery apps.', 'top (dim)', 'new', (s) => s.nomedia ? { dim: s.nomedia } : null],
+  ['music', 'Music ›', 'Any audio in the selection. Holds Add to playlist, Add to queue and Make beat maps.', 'top · submenu', 'new', (s) => s.audio && !s.locker ? '' : null],
+  ['playlist', '  Add to playlist', 'Under Music ›. Counts audio and video: "· 3 of 4".', 'Music ›', 'moved', (s) => s.audio ? '' : null],
+  ['queue', '  Add to queue', 'Under Music ›. Counts audio and video.', 'Music ›', 'moved', (s) => s.audio ? '' : null],
+  ['beatmap', '  Make beat maps', 'Under Music ›, and only while some selected track has no beat map. Counts the tracks without one: "· 2 of 3".', 'Music ›', 'real gate', (s) => s.audio && s.unmapped ? '' : null],
+  ['details', 'Details', 'Always.', 'top', '', () => ''],
+  ['copypath', 'Copy as path', 'Where the surface wires it (the hold menu and the bar do).', 'top', '', () => ''],
+  ['invert', 'Invert selection', 'Where the surface wires it.', 'top', '', (s) => s.locker ? '' : ''],
+  ['bookmark', 'Bookmark', 'Any selection, not in the Locker.', 'top', '', (s) => s.locker ? null : ''],
+  ['tolocker', 'Move to Locker', 'Outside the Locker, not while picking. Blocked on a read-only volume.', 'top', '', (s) => s.locker ? null : ''],
+  ['release', 'Release', 'Inside the Locker.', 'top', '', (s) => s.locker ? '' : null],
+  ['shortcut', 'Shortcut', 'One item, not in the Locker.', 'top', '', (s) => one(s) && !s.locker ? '' : null],
+  ['delete', 'Delete', 'Not while picking, last and on its own. Blocked on a read-only volume.', 'top', '', () => ''],
+];
+const LOCKER_KEEP = ['reveal', 'copy', 'move', 'rename', 'details', 'copypath', 'invert', 'release', 'delete'];
+let sel = 'all';
+function gates() {
+  const s = S[sel];
+  const pill = (c) => c === 'new' ? '<span class="pill new">new</span>' : c === 'real gate' ? '<span class="pill gate">real gate</span>' : c === 'moved' ? '<span class="pill">moved</span>' : c === 'Locker' ? '<span class="pill">Locker rule</span>' : '';
+  el('r2-gates').innerHTML = '<tr><th>Row</th><th>Shows when</th><th>Where</th><th></th></tr>' + GATES.map(([id, label, gate, where, change, test]) => {
+    let on = s.all ? true : test(s) !== null;
+    if (!s.all && s.locker && !LOCKER_KEEP.includes(id)) on = false;
+    return `<tr class="${on ? '' : 'off'}"><td>${label.startsWith('  ') ? '<span class="ind">›</span> ' + esc(label.trim()) : '<b>' + esc(label) + '</b>'}</td><td>${esc(gate)}</td><td>${esc(where)}</td><td>${pill(change)}</td></tr>`;
+  }).join('');
+  // The hold menu for that selection.
+  const hold = el('r2-hold'), sub = el('r2-holdsub');
+  sub.classList.remove('open');
+  if (s.all) { el('r2-holdhead').textContent = 'Pick a selection above'; hold.innerHTML = ''; return; }
+  const what = { audio: '3 songs', mapped: '3 songs', photos: '4 photos', unindexed: '4 photos', hidden: 'IMG_0007.jpg', folder: 'Receipts', pdf: 'Lease 2026.pdf', locker: 'passport.jpg' }[sel];
+  el('r2-holdhead').innerHTML = `<b>${what}</b><i>${s.n === 1 ? 'one item' : s.n + ' items'}</i>`;
+  let h = '';
+  for (const [id, label, , , , test] of GATES) {
+    if (label.startsWith('  ')) continue;
+    if (s.locker && !LOCKER_KEEP.includes(id)) continue;
+    const r = test(s);
+    if (r === null) continue;
+    const text = typeof r === 'string' && r ? r : label;
+    if (r && r.dim) { h += pr(`${esc(label)}<em>${esc(r.dim)}</em>`, G.gallery, 'dim'); continue; }
+    h += pr(esc(text), G.file, (id === 'delete' ? 'bad' : '') + (id === 'music' || id === 'share' ? ' opener' : ''), id === 'music' || id === 'share' ? ` data-hs="${id}"` : '');
+  }
+  hold.innerHTML = h;
+  hold.querySelectorAll('[data-hs]').forEach((r) => r.onclick = (ev) => {
+    ev.stopPropagation();
+    hold.querySelectorAll('.pr').forEach((x) => x.classList.remove('lit'));
+    r.classList.add('lit');
+    sub.innerHTML = r.dataset.hs === 'music'
+      ? pr('Add to playlist', G.audio) + pr('Add to queue', G.rows) + (s.unmapped ? pr(`Make beat maps${s.unmapped < s.audio ? ` · ${s.unmapped} of ${s.audio}` : ''}`, G.audio) : '')
+      : '<div class="ph">Over the internet</div>' + pr('Filet Portal', G.link) + '<div class="ph later">Nearby</div>' + pr('Fast share', G.fast) + pr('Add to nearby share', G.wifi)
+        + (s.files ? '<div class="ph later">Other</div>' + pr('Send to…', G.send) : '');
+    const phone = hold.parentElement;
+    land(phone, hold, r, sub);
+  });
+}
+document.querySelectorAll('.tg2').forEach((t) => t.onclick = () => {
+  document.querySelectorAll('.tg2').forEach((x) => x.classList.toggle('on', x === t));
+  sel = t.dataset.s; gates();
+});
+document.querySelector('.r2hold').addEventListener('click', (ev) => {
+  const sub = el('r2-holdsub');
+  if (!sub.contains(ev.target)) { sub.classList.remove('open'); el('r2-hold').querySelectorAll('.pr').forEach((r) => r.classList.remove('lit')); }
+});
+
+// A state from the address, so a link (or a screenshot) can open on it:
+// #v=video&when=today, #v=code&unsaved&sub=file, #sel=unindexed&hs=music.
+const q = new URLSearchParams(location.hash.slice(1));
+if (q.get('v')) cur = V.find((v) => v.id === q.get('v')) || cur;
+if (q.get('when') === 'today') st.when = 'today';
+for (const k of ['unsaved', 'run', 'locker']) if (q.has(k)) st[k] = true;
+document.querySelectorAll('.tg').forEach((t) => t.classList.toggle('on', t.dataset.k === 'when' ? t.dataset.v === st.when : !!st[t.dataset.k]));
+if (q.get('sel') && S[q.get('sel')]) { sel = q.get('sel'); document.querySelectorAll('.tg2').forEach((x) => x.classList.toggle('on', x.dataset.s === sel)); }
+paintAll();
+matrix();
+gates();
+if (q.get('sub')) { const r = el('r2-panel').querySelector(`[data-sub="${q.get('sub')}"]`); if (r) openSub(r, q.get('sub')); }
+if (q.get('hs')) { const r = el('r2-hold').querySelector(`[data-hs="${q.get('hs')}"]`); if (r) r.click(); }
+})();
 </script>
 </body>
 </html>

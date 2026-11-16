@@ -1780,7 +1780,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
-    fun rename(target: VPath, newName: String) {
+    /**
+     * @param follow the file is open in a viewer: the viewer moves to the new name with it.
+     */
+    fun rename(target: VPath, newName: String, follow: Boolean = false) {
         if (newName.isBlank() || newName == target.name) return
         creditUse(target.parent)
         viewModelScope.launch {
@@ -1793,10 +1796,24 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     // sorts it somewhere else entirely.
                     target.parent?.child(newName.trim())?.let { renamed ->
                         _tabs.value.forEach { p -> p.noteGone(target); p.noteArrived(listOf(renamed)) }
+                        if (follow) followRename(target, renamed)
                     }
                     toast("Renamed"); refreshPanes()
                 },
             ) { graph.vfs.rename(target, newName.trim()) }
+        }
+    }
+
+    /**
+     * The viewer open on [from] is on [to] now: same screen, the file under its new name, and in
+     * a run the run's entry for it renamed too, so a swipe away and back finds it.
+     */
+    private fun followRename(from: VPath, to: VPath) {
+        viewModelScope.launch {
+            val node = withContext(Dispatchers.IO) { runCatching { graph.vfs.stat(to) }.getOrNull() } ?: return@launch
+            val r = _openRequest.value ?: return@launch
+            if (r.node.path != from) return@launch
+            _openRequest.value = r.copy(node = node, run = r.run?.renamed(from, node))
         }
     }
 
@@ -3161,6 +3178,62 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
     fun askNewFile() = _dialog.update { Dialog.NewFile }
     fun askRename(node: VNode) = _dialog.update { Dialog.Rename(node) }
+
+    /**
+     * Rename the file open in a viewer, asked over the viewer. The viewer stays on the file under
+     * its new name. It used to close first, so as not to go on showing, and saving to, a name
+     * that was gone; [rename] now moves the open viewer to the new name instead.
+     */
+    fun renameOpen(node: VNode) = _dialog.update { Dialog.Rename(node, open = true) }
+
+    /**
+     * The file open in a viewer, copied or moved into a folder picked in Filet, done at once.
+     *
+     * From a viewer, Copy and Move used to load Filet's clipboard, which nothing under a viewer
+     * shows: the press seemed to do nothing, and the paste was left for later, in a browser the
+     * viewer covered. The pick parks the viewer, and the viewer comes back when it ends. The
+     * folder's selection is left alone, as everything a viewer's menu does leaves it.
+     *
+     * @param onMoved the file is no longer where the viewer is: out of it, or on to the next one
+     *   in a run.
+     */
+    fun copyOpenTo(node: VNode, move: Boolean, onMoved: () -> Unit = {}) {
+        val verb = if (move) "Move" else "Copy"
+        pick(
+            dev.niccc2007.filet.pick.PickSpec(
+                "$verb ${node.name} to",
+                dev.niccc2007.filet.pick.PickSpec.Want.FOLDER,
+                confirmLabel = "$verb here",
+                verb = verb.lowercase(),
+                subject = node.name,
+            ),
+        ) pick@{ r ->
+            val dest = (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.first ?: return@pick
+            writeBlockReason(dest)?.let {
+                toast(it)
+                return@pick
+            }
+            if (move && dest == node.path.parent) {
+                toast("${node.name} is already in that folder.")
+                return@pick
+            }
+            creditUse(dest)
+            viewModelScope.launch {
+                val done = if (move) graph.ops.move(listOf(node.path), dest) else graph.ops.copy(listOf(node.path), dest)
+                val kind = if (move) dev.niccc2007.filet.jobs.JobKind.MOVE else dev.niccc2007.filet.jobs.JobKind.COPY
+                val where = dest.name.ifEmpty { dest.path }
+                val denial = done.denial
+                when {
+                    denial != null -> showDenial(denial)
+                    done.failed.isNotEmpty() -> ended(kind, true, "${node.name}: ${done.failed.first().second}")
+                    else -> ended(kind, false, if (move) "Moved to $where" else "Copied to $where")
+                }
+                done.landed[node.path]?.let { landed -> _tabs.value.forEach { p -> p.noteArrived(listOf(landed)) } }
+                refreshPanes()
+                if (move && done.succeeded > 0) onMoved()
+            }
+        }
+    }
     /**
      * What New archive was given to compress when nothing was selected: the files and folders
      * picked for it, and the folder it was asked for in, where the archive goes. Null while the
@@ -7528,6 +7601,48 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
+    /**
+     * How many of a selection's tracks already have a beat map, for Music ›'s Make beat maps.
+     *
+     * Worked out when the selection changes ([noteSelectionGates]) rather than when a menu opens,
+     * since it reads the disk and a menu decides all its rows at once as it opens. A menu that
+     * opens before the answer shows the row as it always did, and pressing it checks again.
+     */
+    data class BeatMapped(val tracks: Set<VPath>, val mapped: Int) {
+        /** [mapped], when it was counted for exactly [nodes]' tracks; null otherwise. */
+        fun countFor(nodes: List<VNode>): Int? {
+            val audio = nodes.filter { FileKind.of(it) == FileKind.AUDIO }.map { it.path }.toSet()
+            return if (audio.isNotEmpty() && audio == tracks) mapped else null
+        }
+    }
+
+    private val _beatMapped = MutableStateFlow<BeatMapped?>(null)
+    val beatMapped: StateFlow<BeatMapped?> = _beatMapped.asStateFlow()
+    private var gateCount: Job? = null
+
+    /**
+     * The selection is now [nodes]: count its tracks' beat maps, off the main thread. Only a
+     * track on this phone's storage is looked up; one elsewhere counts as having none, which
+     * offers the row, and the press finds out.
+     */
+    fun noteSelectionGates(nodes: List<VNode>) {
+        val audio = nodes.filter { FileKind.of(it) == FileKind.AUDIO }
+        if (audio.isEmpty()) return
+        val key = audio.map { it.path }.toSet()
+        if (_beatMapped.value?.tracks == key) return
+        gateCount?.cancel()
+        gateCount = viewModelScope.launch(Dispatchers.IO) {
+            var mapped = 0
+            for (node in audio) {
+                ensureActive()
+                val p = osPathOf(node) ?: continue
+                val stored = runCatching { graph.beatMaker.isStored(graph.files.localUri(graph.files.fileAt(p))) }
+                if (stored.getOrDefault(false)) mapped++
+            }
+            _beatMapped.value = BeatMapped(key, mapped)
+        }
+    }
+
     fun makeBeatMapsForSelection() {
         val items = focusedPane()?.selectedNodes().orEmpty()
         if (items.none { FileKind.of(it) == FileKind.AUDIO }) return
@@ -7535,19 +7650,32 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         makeBeatMaps(items)
     }
 
-    /** Measure the beat of the tracks among [nodes]; anything else is left out. */
+    /**
+     * Measure the beat of the tracks among [nodes]; anything else is left out, and so is any
+     * track that already has a map. Music › hides the row when every selected track has one, but
+     * a menu can open before that is known, so the press checks again.
+     */
     fun makeBeatMaps(nodes: List<VNode>) {
         val items = nodes.filter { FileKind.of(it) == FileKind.AUDIO }
         if (items.isEmpty()) return
+        // What was counted is about to change.
+        _beatMapped.value = null
         viewModelScope.launch {
-            val tracks = items.mapNotNull { node ->
+            val readable = items.mapNotNull { node ->
                 val uri = runCatching {
                     dev.niccc2007.filet.playback.TrackMedia.uriFor(graph.vfs, graph.files, node)
                 }.getOrNull() ?: return@mapNotNull null
                 uri to node.name
             }
-            if (tracks.isEmpty()) {
+            if (readable.isEmpty()) {
                 toast("Those could not be read.")
+                return@launch
+            }
+            val tracks = withContext(Dispatchers.IO) {
+                readable.filterNot { runCatching { graph.beatMaker.isStored(it.first) }.getOrDefault(false) }
+            }
+            if (tracks.isEmpty()) {
+                toast(if (readable.size == 1) "It has a beat map already." else "They all have beat maps already.")
                 return@launch
             }
             if (tracks.size == 1) {

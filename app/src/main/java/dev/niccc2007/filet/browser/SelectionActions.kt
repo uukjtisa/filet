@@ -143,6 +143,8 @@ data class SelectionShape(
  *   keeps in plain settings (Bookmark, Shortcut, playlists, the queue, folder icons, beat maps) -
  *   and either one undoes what the Locker is for.
  * @param local every selected item has a real path on this device. See [shareTargets].
+ * @param beatMapped how many of the selected tracks already have a beat map, or null while that
+ *   is not known. See [MusicRows].
  */
 fun selectionActions(
     count: Int,
@@ -159,6 +161,7 @@ fun selectionActions(
     elsewhere: Boolean = false,
     locker: Boolean = false,
     local: Boolean = true,
+    beatMapped: Int? = null,
 ): List<SelectionAction> {
     val single = shape.count == 1
     val oneFile = single && shape.files == 1
@@ -284,35 +287,24 @@ fun selectionActions(
                 )
             }
         }
-        // Playlist and queue: the tracks in the selection, and nothing else.
-        if (shape.playable > 0) {
-            add(
-                SelectionAction(
-                    "playlist", partOf("Add to playlist", shape.playable), icons.audio,
-                    group = SelectionAction.Group.EDIT, run = on.addToPlaylist,
-                ),
-            )
-            add(
-                SelectionAction(
-                    "queue", partOf("Add to queue", shape.playable), icons.rows,
-                    group = SelectionAction.Group.EDIT, run = on.enqueue,
-                ),
-            )
-        }
-        // Measuring the beat, for audio alone.
+        // Music ›: the playlist, the queue and the beat, under one row that shows only when audio
+        // is selected. They were three rows at the top level, and Make beat maps stayed after
+        // every track had its map. The rules are MusicRows'.
         //
-        // Here rather than only inside the player, which is where it used to be reachable and
-        // only for the track already open: the useful moment is before anything is playing,
-        // over a folder of tracks, so the pulse is ready when they are opened rather than
-        // measured one at a time while somebody waits. It runs away from any screen - see
-        // `BeatMaker` - so this row starts it and nothing has to stay open.
-        if (shape.audio > 0) {
-            add(
-                SelectionAction(
-                    "beatmap", partOf("Make beat maps", shape.audio), icons.audio,
-                    group = SelectionAction.Group.EDIT, run = on.makeBeatMaps,
-                ),
-            )
+        // Measuring the beat is here rather than only inside the player, which is where it used
+        // to be reachable and only for the track already open: the useful moment is before
+        // anything is playing, over a folder of tracks, so the pulse is ready when they are
+        // opened rather than measured one at a time while somebody waits. It runs away from any
+        // screen - see `BeatMaker` - so this row starts it and nothing has to stay open.
+        MusicRows.of(shape, beatMapped)?.let { music ->
+            val rows = buildList {
+                add(SelectionAction("playlist", music.playlist, icons.audio, group = SelectionAction.Group.EDIT, run = on.addToPlaylist))
+                add(SelectionAction("queue", music.queue, icons.rows, group = SelectionAction.Group.EDIT, run = on.enqueue))
+                music.beatMaps?.let {
+                    add(SelectionAction("beatmap", it, icons.audio, group = SelectionAction.Group.EDIT, run = on.makeBeatMaps))
+                }
+            }
+            add(SelectionAction("music", "Music", icons.audio, group = SelectionAction.Group.EDIT, children = rows, run = {}))
         }
         // Details describe one item, or sum up several: their size together, and the type,
         // folder and dates they share.

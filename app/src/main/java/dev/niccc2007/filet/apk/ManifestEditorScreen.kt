@@ -77,6 +77,8 @@ fun ManifestEditorScreen(vm: BrowserViewModel, node: VNode) {
                 vm.applyManifest(node)
                 dirty = false
             }
+            // An editor: no Delete, and what would lose the edit waits for Apply.
+            dev.niccc2007.filet.handlers.ViewerMore(vm, node, dev.niccc2007.filet.handlers.ViewerKind.MANIFEST, unsaved = dirty)
         }
 
         val d = draft

@@ -62,6 +62,16 @@ data class ViewerRun(
     /** Where [node] is in the run, or -1. */
     fun indexOf(node: VNode): Int = items.indexOfFirst { it.path == node.path }
 
+    /**
+     * The run with the file at [from] renamed to [to] where it stands, from inside the viewer, so
+     * a swipe away and back still finds it. This run when [from] is not in it.
+     */
+    fun renamed(from: dev.niccc2007.filet.vfs.VPath, to: VNode): ViewerRun {
+        val at = items.indexOfFirst { it.path == from }
+        if (at < 0) return this
+        return copy(items = items.mapIndexed { i, n -> if (i == at) to else n })
+    }
+
     /** Whether the run has more than one kind in it, pictures and videos, as [kindOf] tells them. */
     fun mixed(kindOf: (VNode) -> Any?): Boolean = items.asSequence().map(kindOf).distinct().take(2).count() > 1
 

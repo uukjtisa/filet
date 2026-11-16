@@ -1563,6 +1563,11 @@ private fun SelectionBar(
     // over the pill, wherever the bars under it have put it.
     var above by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
+    // Music ›'s beat-map gate reads the disk, so it is counted as the selection changes rather
+    // than as a menu opens. See BrowserViewModel.noteSelectionGates.
+    val selected = vm.focusedPane()?.selectedNodes().orEmpty()
+    LaunchedEffect(selected.map { it.path }) { vm.noteSelectionGates(selected) }
+    val beatMapped by vm.beatMapped.collectAsState()
 
     val actions = selectionActions(
         count = count,
@@ -1630,11 +1635,12 @@ private fun SelectionBar(
         picking = vm.pickingAnything,
         installable = vm.selectionIsInstallable(),
         hasMetadata = vm.selectionHasMetadata(),
-        shape = SelectionShape.of(vm.focusedPane()?.selectedNodes().orEmpty()),
+        shape = SelectionShape.of(selected),
         announceable = vm.selectionIsOnThisDevice(),
         elsewhere = vm.selectionIsElsewhere(),
         locker = vm.selectionInLocker(),
         local = vm.selectionIsLocal(),
+        beatMapped = beatMapped?.countFor(selected),
     )
 
     // A pill as wide as its actions, not a band across the screen: it floats, so it can be.
