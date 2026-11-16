@@ -8,6 +8,29 @@ import org.junit.Test
 /** A push row tells the truth when the push's own reply goes missing. See [PushRow], [NetHost]. */
 class PushRowTest {
 
+    private fun offer(from: String, key: String) = PushOffer(from, from, "http://x", key, listOf(PushFile("a.jpg", 1, false)), 0, false)
+
+    @Test fun `the other phone's ask reads as sent and waiting, never as no answer`() {
+        assertEquals("Sent: waiting for them to accept", PushRow.detail("ask", null, paired = false))
+        assertEquals("Sent: waiting for them to accept", PushRow.detail("asked", null, paired = false))
+        assertTrue(PushRow.answered("ask", null))
+    }
+
+    @Test fun `a new send from a phone replaces what it had waiting`() {
+        val old1 = offer("A", "k1")
+        val other = offer("B", "k2")
+        val new = offer("A", "k3")
+        assertEquals(listOf(other, new), PushRules.arrive(listOf(old1, other), new))
+    }
+
+    @Test fun `answering one never brings back a send that was put off`() {
+        val a = offer("A", "k1")
+        val b = offer("B", "k2")
+        assertEquals(b, PushRules.next(listOf(a, b), putOff = setOf(a.id)))
+        assertEquals(null, PushRules.next(listOf(a), putOff = setOf(a.id)))
+    }
+
+
     @Test
     fun `a lost reply no longer reads as no answer when the other phone took the files`() {
         // The negative control: with nothing seen, a reply that never came still says so.
@@ -19,8 +42,8 @@ class PushRowTest {
 
     @Test
     fun `the other phone asking about the share means it holds the offer`() {
-        assertEquals("Asked: waiting for them to accept", PushRow.detail(PushReply.UNANSWERED, FastSeen.ASKED, paired = true))
-        assertEquals("Asked: waiting for them to accept", PushRow.detail(PushReply.SENDING, FastSeen.ASKED, paired = true))
+        assertEquals("Sent: waiting for them to accept", PushRow.detail(PushReply.UNANSWERED, FastSeen.ASKED, paired = true))
+        assertEquals("Sent: waiting for them to accept", PushRow.detail(PushReply.SENDING, FastSeen.ASKED, paired = true))
         // A specific answer it gave is kept over the general one.
         assertEquals("Waiting: their pop-ups are off", PushRow.detail("held", FastSeen.ASKED, paired = true))
     }

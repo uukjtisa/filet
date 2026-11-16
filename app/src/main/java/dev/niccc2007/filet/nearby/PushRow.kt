@@ -36,7 +36,7 @@ object PushRow {
         said == "blocked" -> "They are not taking pushes from this phone"
         said == "accepted" -> "Sent: it arrives without asking"
         said == "held" -> "Waiting: their pop-ups are off"
-        said == "asked" || seen == FastSeen.ASKED -> "Asked: waiting for them to accept"
+        asked(said) || seen == FastSeen.ASKED -> "Sent: waiting for them to accept"
         said == PushReply.SENDING -> "Sending…"
         said == PushReply.UNANSWERED -> "Sent, no reply yet"
         said == PushReply.UNREACHED -> "Could not reach it. Is Filet open on it? Tap to try again"
@@ -46,7 +46,17 @@ object PushRow {
 
     /** Whether the row shows as answered: the other phone has the offer or the files. */
     fun answered(said: String?, seen: FastSeen?): Boolean =
-        seen != null || said == "asked" || said == "accepted" || said == "held"
+        seen != null || asked(said) || said == "accepted" || said == "held"
+
+    /**
+     * Whether the other phone is showing the question.
+     *
+     * Bug identified here: the other phone answers with its [PushAnswer] in lower case, "ask",
+     * and this row looked for "asked". Every push that landed and put a card on the other phone's
+     * screen fell through to "No answer. Is Filet open on it?" the moment it was sent. Both words
+     * are read, so a Filet of either age is understood.
+     */
+    private fun asked(said: String?) = said == "ask" || said == "asked"
 }
 
 /** Addresses as they go into a link. Pure. */

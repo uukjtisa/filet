@@ -634,8 +634,8 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         title = "One file asks with",
         tab = SettingsGroup.ACTIVITY,
         section = "Nearby",
-        text = "One file asks with A send of a single file: the one-line mini card, or the " +
-            "look chosen above.",
+        text = "One file asks with A send of a single file: a card with the file shown " +
+            "large, or the look chosen above.",
     ),
     SettingsEntry(
         key = dev.niccc2007.filet.nearby.IncomingStore.KEY_MUTED,

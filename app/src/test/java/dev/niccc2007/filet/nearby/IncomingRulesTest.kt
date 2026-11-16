@@ -66,11 +66,35 @@ class IncomingRulesTest {
     }
 
     @Test
-    fun `pictures and videos are asked for a thumbnail, others are not`() {
+    fun `whatever the sender can draw is asked for a thumbnail, nothing else`() {
         assertTrue(IncomingRules.hasThumb("IMG.JPG"))
         assertTrue(IncomingRules.hasThumb("clip.mp4"))
+        assertTrue(IncomingRules.hasThumb("song.mp3"))
+        assertTrue(IncomingRules.hasThumb("app.apk"))
         assertFalse(IncomingRules.hasThumb("notes.md"))
-        assertFalse(IncomingRules.hasThumb("song.mp3"))
+    }
+
+    private val room = IncomingRules.Area(0, 0, 1080, 2400)
+
+    @Test
+    fun `a floating viewer opens under its card, lined up with the card's edge`() {
+        val card = IncomingRules.Area(300, 100, 1056, 600)
+        assertEquals(Pair(1056 - 720, 624), IncomingRules.floatAt(room, card, 720, 450, 24))
+    }
+
+    @Test
+    fun `with no room below it opens above, and with neither it opens beside`() {
+        val low = IncomingRules.Area(300, 1900, 1056, 2350)
+        assertEquals(Pair(336, 1900 - 24 - 450), IncomingRules.floatAt(room, low, 720, 450, 24))
+        val wide = IncomingRules.Area(0, 0, 2400, 1080)
+        val tall = IncomingRules.Area(1600, 80, 2376, 1000)
+        assertEquals(Pair(1600 - 24 - 720, 80), IncomingRules.floatAt(wide, tall, 720, 450, 24))
+    }
+
+    @Test
+    fun `a card on the left lines the viewer up with its left edge, and no card means the middle`() {
+        assertEquals(24, IncomingRules.floatAt(room, IncomingRules.Area(24, 100, 780, 600), 720, 450, 24).first)
+        assertEquals(Pair(180, 975), IncomingRules.floatAt(room, null, 720, 450, 24))
     }
 
     @Test

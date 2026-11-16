@@ -1963,7 +1963,7 @@ fun SettingsPage(vm: BrowserViewModel) {
                 "One file asks with",
                 dev.niccc2007.filet.nearby.OneFileStyle.entries.map { it.label },
                 s.oneFile.ordinal,
-                hint = "A send of a single file: the one-line mini card, or the look chosen above.",
+                hint = "A send of a single file: a card with the file shown large, or the look chosen above.",
                 key = dev.niccc2007.filet.nearby.IncomingStore.KEY_ONE_FILE,
             ) { store.setOneFile(dev.niccc2007.filet.nearby.OneFileStyle.entries[it]) }
         }

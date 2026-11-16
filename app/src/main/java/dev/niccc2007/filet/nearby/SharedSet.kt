@@ -52,12 +52,36 @@ data class FastShare(
     val expires: Long = 0,
     /** One folder, which a browser gets as a zip of its own. */
     val oneFolder: Boolean = false,
-    /** The [tokens] this fast share put on the Share page itself, which leave it when it stops. */
+    /**
+     * Saved by an earlier Filet: the [tokens] that fast share put on the Share page itself. A
+     * fast share now puts nothing there - see [items] - so this is only read, to take them off.
+     */
     val added: List<String> = emptyList(),
+    /**
+     * The fast share's own entries, one per file handed out, opened by its key alone.
+     *
+     * Bug identified here: a fast share shared each file on the Share page as well, so a hand-over
+     * meant for one phone left the files in the list of shared files - on the network, to every
+     * paired phone, until the day ran out - unless Stop was pressed on the sheet that started it.
+     * A fast share is a one-off; its files live here and go with it.
+     */
+    val items: List<SharedEntry> = emptyList(),
 ) {
     fun isExpired(now: Long): Boolean = expires in 1..now
 
     companion object {
+        /**
+         * A fast share saved by an earlier Filet, moved over: its files become its own entries,
+         * found by its tokens among the Share page's [entries], and the second of the pair is what
+         * comes off the Share page - only what that fast share put there itself.
+         */
+        fun adopt(old: FastShare, entries: List<SharedEntry>): Pair<FastShare, Set<String>> {
+            if (old.items.isNotEmpty() || old.added.isEmpty()) return old to emptySet()
+            val byToken = entries.associateBy { it.token }
+            val items = old.tokens.mapNotNull { byToken[it] }.map { it.copy(expires = old.expires) }
+            return old.copy(items = items, added = emptyList()) to old.added.toSet()
+        }
+
         /**
          * What stopping [stopped] takes off the Share page: what it put there itself, unless a
          * fast share still running hands it out too. A file that was shared before the fast share
@@ -110,6 +134,19 @@ class SharedSet(
 
     private val _fast = MutableStateFlow(loadFast())
     val fast: StateFlow<List<FastShare>> = _fast.asStateFlow()
+
+    init {
+        // Fast shares saved by an earlier Filet still have their files on the Share page; they
+        // move into the fast share itself, and the Share page is left with what was shared there.
+        val moved = _fast.value.map { FastShare.adopt(it, _entries.value) }
+        val off = moved.flatMap { it.second }.toSet()
+        if (off.isNotEmpty()) {
+            _fast.value = moved.map { it.first }
+            saveFast()
+            _entries.value = _entries.value.filterNot { it.token in off }
+            save()
+        }
+    }
 
     /**
      * The lock code: what a locked file asks for, on top of the access code. One per phone,
@@ -177,19 +214,22 @@ class SharedSet(
     fun governing(token: String): SharedEntry? {
         byToken(token)?.let { return it }
         val path = resolve(token) ?: return null
-        return _entries.value.filter { it.path == path || it.path.contains(path) }.maxByOrNull { it.path.toString().length }
+        return (_entries.value + liveFastItems()).filter { it.path == path || it.path.contains(path) }.maxByOrNull { it.path.toString().length }
     }
 
+    /** Every running fast share's own entries; none of them is on the Share page. */
+    private fun liveFastItems(now: Long = System.currentTimeMillis()): List<SharedEntry> =
+        _fast.value.filter { !it.isExpired(now) }.flatMap { it.items }
+
     /**
-     * Hand [nodes] out under one new key. Each is shared as well, kept until [expires] when it
-     * was not shared already; one that was keeps its own expiry.
+     * Hand [nodes] out under one new key until [expires]. Nothing is added to the Share page: the
+     * files are the fast share's own entries ([FastShare.items]), opened by its key and gone with it.
      */
     fun fastShare(nodes: List<VNode>, expires: Long): FastShare {
-        val before = nodes.map { isShared(it.path) }
-        val tokens = nodes.map { n -> share(n, expires = expires).token }
-        val added = tokens.filterIndexed { i, _ -> !before[i] }
-        val f = FastShare(newToken().take(12), tokens, System.currentTimeMillis(), expires, oneFolder = nodes.size == 1 && nodes[0].isDir, added = added)
-        _fast.value = _fast.value.filterNot { it.isExpired(f.at) } + f
+        val now = System.currentTimeMillis()
+        val items = nodes.map { SharedEntry(newToken(), it.path, it.name, now, linked = true, expires = expires) }
+        val f = FastShare(newToken().take(12), items.map { it.token }, now, expires, oneFolder = nodes.size == 1 && nodes[0].isDir, items = items)
+        _fast.value = _fast.value.filterNot { it.isExpired(now) } + f
         saveFast()
         return f
     }
@@ -222,7 +262,9 @@ class SharedSet(
 
     fun isShared(path: VPath) = _entries.value.any { it.path == path }
 
-    fun byToken(token: String): SharedEntry? = _entries.value.firstOrNull { it.token == token }
+    /** The Share page's entry for [token], or a running fast share's own. */
+    fun byToken(token: String): SharedEntry? =
+        _entries.value.firstOrNull { it.token == token } ?: liveFastItems().firstOrNull { it.token == token }
 
     /**
      * Everything a peer or browser may see: the real folder's contents plus the proxies.
@@ -377,9 +419,15 @@ class SharedSet(
             val o = arr.getJSONObject(i)
             val t = o.getJSONArray("tokens")
             val a = o.optJSONArray("added")
+            val its = o.optJSONArray("items")
             FastShare(
                 o.getString("key"), (0 until t.length()).map { t.getString(it) }, o.optLong("at"), o.optLong("expires"), o.optBoolean("folder"),
                 added = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) },
+                items = if (its == null) emptyList() else (0 until its.length()).mapNotNull { i ->
+                    val e = its.getJSONObject(i)
+                    val p = runCatching { VPath.parse(e.getString("path")) }.getOrNull() ?: return@mapNotNull null
+                    SharedEntry(e.getString("token"), p, e.optString("alias", p.name), e.optLong("at"), linked = true, expires = e.optLong("expires"))
+                },
             )
         }
     }.getOrElse { emptyList() }
@@ -387,7 +435,14 @@ class SharedSet(
     private fun saveFast() {
         val arr = JSONArray()
         for (f in _fast.value) {
-            arr.put(JSONObject().put("key", f.key).put("tokens", JSONArray(f.tokens)).put("at", f.at).put("expires", f.expires).put("folder", f.oneFolder).put("added", JSONArray(f.added)))
+            val items = JSONArray()
+            for (e in f.items) {
+                items.put(JSONObject().put("token", e.token).put("path", e.path.toString()).put("alias", e.alias).put("at", e.addedAt).put("expires", e.expires))
+            }
+            arr.put(
+                JSONObject().put("key", f.key).put("tokens", JSONArray(f.tokens)).put("at", f.at).put("expires", f.expires)
+                    .put("folder", f.oneFolder).put("added", JSONArray(f.added)).put("items", items),
+            )
         }
         prefs.putString(KEY_FAST, if (_fast.value.isEmpty()) null else arr.toString())
     }

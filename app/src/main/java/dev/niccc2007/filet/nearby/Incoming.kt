@@ -26,7 +26,7 @@ enum class AskStyle(val stored: String, val label: String) {
 
 /** How a send of a single file asks: the one-line card, or the same as several files. */
 enum class OneFileStyle(val stored: String, val label: String) {
-    MINI("mini", "Mini card"),
+    MINI("mini", "File card"),
     SAME("same", "Same as above"),
     ;
 
@@ -199,6 +199,35 @@ object IncomingRules {
     /** How many more a third tile stands for, or 0 when it is a file of its own. */
     fun moreOnLast(files: Int): Int = if (files > 3) files - 2 else 0
 
+    /** A rectangle in pixels, for [floatAt]; free of any UI type so the rule is tested off the device. */
+    data class Area(val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+    /**
+     * Where the floating viewer opens, as its top-left corner inside [room].
+     *
+     * Bug identified here: it always opened in the screen's bottom corner, the far end of the
+     * screen from the card it was opened from, so the eye had to go looking for it. It now opens
+     * beside its card: under it, lined up with the card's own edge; above it when there is no
+     * room below; to its side when there is room neither way (a phone on its side). With no card
+     * - the full dialog, which steps aside for the viewer - it opens in the middle.
+     */
+    fun floatAt(room: Area, card: Area?, w: Int, h: Int, gap: Int): Pair<Int, Int> {
+        val maxX = (room.right - w).coerceAtLeast(room.left)
+        val maxY = (room.bottom - h).coerceAtLeast(room.top)
+        if (card == null) {
+            return Pair(((room.left + room.right - w) / 2).coerceIn(room.left, maxX), ((room.top + room.bottom - h) / 2).coerceIn(room.top, maxY))
+        }
+        val endSide = card.left + card.right >= room.left + room.right
+        val lined = (if (endSide) card.right - w else card.left).coerceIn(room.left, maxX)
+        val below = card.bottom + gap
+        val above = card.top - gap - h
+        return when {
+            below + h <= room.bottom -> Pair(lined, below)
+            above >= room.top -> Pair(lined, above)
+            else -> Pair((if (endSide) card.left - gap - w else card.right + gap).coerceIn(room.left, maxX), card.top.coerceIn(room.top, maxY))
+        }
+    }
+
     /** The sender's initial, for the round badge: the first letter or digit of its name. */
     fun initial(name: String): String = name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "?"
 
@@ -214,8 +243,16 @@ object IncomingRules {
         }
     }
 
-    /** Whether the sender can be asked for a thumbnail of [name]: a picture or a video. */
-    fun hasThumb(name: String): Boolean = kindOf(name).let { it == TypeKind.IMAGE || it == TypeKind.VIDEO }
+    /**
+     * Whether the sender can be asked for a thumbnail of [name]: anything its thumbnailer can
+     * draw - a picture, a video, a song's cover, an app's icon. A sender with nothing to show
+     * says so, and the tile keeps the file's kind.
+     *
+     * Bug identified here: only pictures and videos were asked for, so a song or an APK sat on the
+     * card as a bare kind icon although the sending phone shows its cover or icon everywhere else.
+     */
+    fun hasThumb(name: String): Boolean =
+        kindOf(name).let { it == TypeKind.IMAGE || it == TypeKind.VIDEO || it == TypeKind.AUDIO || it == TypeKind.APK }
 
     fun isVideo(name: String): Boolean = kindOf(name) == TypeKind.VIDEO
 

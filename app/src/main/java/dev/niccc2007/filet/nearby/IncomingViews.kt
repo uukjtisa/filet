@@ -586,35 +586,15 @@ internal fun SideCard(
     val thumbs = rememberThumbs(offer)
     Column(
         Modifier
-            .padding(end = 8.dp, bottom = 16.dp, start = 16.dp)
-            .width(256.dp)
+            .padding(end = CARD_END, bottom = cardBottom(AskLook.CARD), start = 16.dp)
+            .width(CARD_W)
             .shadow(14.dp, RoundedCornerShape(20.dp))
             .clip(RoundedCornerShape(20.dp))
             .background(Brush.verticalGradient(listOf(CARD_TOP, CARD_BOTTOM)))
             .border(1.dp, CARD_LINE, RoundedCornerShape(20.dp))
             .padding(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(Color(0xFF9CC3D2), Color(0xFF4E7787)))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(IncomingRules.initial(offer.name), color = Color(0xFF0E1418), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(offer.name, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(IncomingRules.wants(offer.files.size), fontSize = 11.sp, color = colors.fg2)
-            }
-            Icon(
-                FiletIcons.Close, "Later",
-                tint = colors.fg3,
-                modifier = Modifier.align(Alignment.Top).size(22.dp).clip(CircleShape).clickable(onClick = onClose).padding(4.dp),
-            )
-        }
+        CardHeading(offer, onClose)
         Row(Modifier.padding(top = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val n = IncomingRules.tiles(offer.files.size)
             for (i in 0 until n) {
@@ -656,46 +636,78 @@ internal fun SideCard(
     }
 }
 
-/** `.mini`: one line, one tile, Get or dismiss. */
+/** The sender's badge and name over what it wants to send, with Later: the top of both cards. */
 @Composable
-internal fun MiniCard(offer: PushOffer, onGet: () -> Unit, onClose: () -> Unit, onView: (Int) -> Unit) {
+private fun CardHeading(offer: PushOffer, onClose: () -> Unit) {
     val colors = Filet.colors
-    val f = offer.files.first()
-    val thumbs = rememberThumbs(offer)
-    Row(
-        Modifier
-            .padding(end = 8.dp, bottom = 12.dp, start = 12.dp)
-            .width(256.dp)
-            .shadow(10.dp, RoundedCornerShape(16.dp))
-            .clip(RoundedCornerShape(16.dp))
-            .background(Brush.verticalGradient(listOf(CARD_TOP, CARD_BOTTOM)))
-            .border(1.dp, CARD_LINE, RoundedCornerShape(16.dp))
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Tile(f, thumbs[f.name], 0, Modifier.size(40.dp), eye = false) { onView(0) }
-        Spacer(Modifier.width(9.dp))
-        Column(Modifier.weight(1f)) {
-            Text(f.name + if (f.dir) ".zip" else "", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                buildString {
-                    append(offer.name).append(" · fast share")
-                    if (!f.dir && f.size > 0) append(" · ").append(humanSize(f.size))
-                },
-                fontSize = 10.5.sp, color = colors.fg2, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(Brush.radialGradient(listOf(Color(0xFF9CC3D2), Color(0xFF4E7787)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(IncomingRules.initial(offer.name), color = Color(0xFF0E1418), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         }
-        Spacer(Modifier.width(9.dp))
-        Text(
-            "Get",
-            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF0E1418),
-            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(colors.accent).clickable(onClick = onGet).padding(horizontal = 10.dp, vertical = 6.dp),
-        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(offer.name, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(IncomingRules.wants(offer.files.size), fontSize = 11.sp, color = colors.fg2)
+        }
         Icon(
             FiletIcons.Close, "Later",
             tint = colors.fg3,
-            modifier = Modifier.padding(start = 4.dp).size(24.dp).clip(CircleShape).clickable(onClick = onClose).padding(4.dp),
+            modifier = Modifier.align(Alignment.Top).size(22.dp).clip(CircleShape).clickable(onClick = onClose).padding(4.dp),
         )
+    }
+}
+
+/**
+ * The card for one file: the side card's frame and heading, with the file large beside its
+ * name and size, and Decline or Accept.
+ *
+ * Decision: it replaces a one-line card that held a 40 dp tile and a lone Get. That was too small
+ * to see what was coming and offered no way to say no except putting it off, while the side card
+ * for several files showed both. One file now gets the same frame and the same two answers, with
+ * room for the picture.
+ */
+@Composable
+internal fun MiniCard(offer: PushOffer, onGet: () -> Unit, onDecline: () -> Unit, onClose: () -> Unit, onView: (Int) -> Unit) {
+    val colors = Filet.colors
+    val f = offer.files.first()
+    val thumbs = rememberThumbs(offer)
+    Column(
+        Modifier
+            .padding(end = CARD_END, bottom = cardBottom(AskLook.MINI), start = 12.dp)
+            .width(CARD_W)
+            .shadow(14.dp, RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(Brush.verticalGradient(listOf(CARD_TOP, CARD_BOTTOM)))
+            .border(1.dp, CARD_LINE, RoundedCornerShape(20.dp))
+            .padding(12.dp),
+    ) {
+        CardHeading(offer, onClose)
+        Row(Modifier.padding(top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tile(f, thumbs[f.name], 0, Modifier.size(84.dp)) { onView(0) }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    f.name + if (f.dir) ".zip" else "",
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    IncomingRules.summary(offer.files) { humanSize(it) },
+                    fontSize = 11.sp, color = colors.fg2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CardButton("Decline", primary = false, Modifier.weight(1f), onDecline)
+            CardButton("Accept", primary = true, Modifier.weight(1f), onGet)
+        }
     }
 }
 
@@ -773,13 +785,43 @@ internal fun Tile(
 @Composable
 internal fun rememberThumbs(offer: PushOffer): Map<String, ImageBitmap> {
     val px = (64 * LocalContext.current.resources.displayMetrics.density).roundToInt()
+    // Bug identified here: the first three files were asked for once, all together, when the card
+    // came up. An ask that failed - the sending phone a moment behind its own offer, or the network
+    // waking - left every tile bare until View, which asked again and found them. Now each file the
+    // sender can preview is asked for in the order shown and appears as it arrives, and the asks
+    // that did not get through are made again; a file the sender has no preview of is not.
     val state = produceState<Map<String, ImageBitmap>>(emptyMap(), offer.id) {
-        val wanted = offer.files.take(3).filter { !it.dir && IncomingRules.hasThumb(it.name) }
-        if (wanted.isEmpty()) return@produceState
-        value = withContext(Dispatchers.IO) { IncomingPeek.thumbs(offer.base, offer.key, wanted.map { it.name }.toSet(), px) }
+        var left = offer.files.filter { !it.dir && IncomingRules.hasThumb(it.name) }.map { it.name }.distinct().take(MAX_THUMBS)
+        for (wait in THUMB_RETRY_MS) {
+            if (left.isEmpty()) break
+            delay(wait)
+            val tokens = withContext(Dispatchers.IO) { IncomingPeek.files(offer.base, offer.key) }
+                ?.associate { it.file.name to it.token } ?: continue
+            val failed = ArrayList<String>()
+            for (name in left) {
+                val token = tokens[name] ?: continue
+                when (val a = withContext(Dispatchers.IO) { IncomingPeek.thumb(offer.base, offer.key, token, px) }) {
+                    is IncomingPeek.Thumb.Got -> value = value + (name to a.bitmap)
+                    IncomingPeek.Thumb.NONE -> Unit
+                    IncomingPeek.Thumb.FAILED -> failed += name
+                }
+            }
+            left = failed
+        }
     }
     return state.value
 }
+
+/** Asked again after these waits when an ask did not get through; the first is at once. */
+private val THUMB_RETRY_MS = longArrayOf(0, 1_500, 4_000)
+
+/** A send of hundreds of pictures is not asked for hundreds of thumbnails before any answer. */
+private const val MAX_THUMBS = 30
+
+/** The cards' width and the room they leave around them, shared with where a floating viewer opens. */
+internal val CARD_W = 256.dp
+internal val CARD_END = 8.dp
+internal fun cardBottom(look: AskLook) = if (look == AskLook.MINI) 12.dp else 16.dp
 
 /** The card's ground: drawn dark whatever the theme, since it floats over apps of any colour. */
 internal val CARD_TOP = Color(0xFF22262A)

@@ -28,6 +28,24 @@ class FastEndTest {
         assertEquals(setOf("a"), FastShare.toRevoke(f, listOf(f, other)))
     }
 
+    @Test fun `a fast share saved by an earlier Filet moves its files off the Share page`() {
+        val page = listOf(entry("a", "/x/a.jpg"), entry("b", "/x/b.jpg"), entry("c", "/x/c.jpg"))
+        val old = FastShare("k1", tokens = listOf("a", "b"), at = 0, expires = 99, added = listOf("b"))
+        val (moved, off) = FastShare.adopt(old, page)
+        assertEquals(listOf("a", "b"), moved.items.map { it.token })
+        assertEquals(setOf("b"), off)
+        assertTrue(moved.added.isEmpty())
+        assertTrue(moved.items.all { it.expires == 99L })
+    }
+
+    @Test fun `a fast share made now is left as it is`() {
+        val now = FastShare("k1", tokens = listOf("a"), at = 0, items = listOf(entry("a", "/x/a.jpg")))
+        assertEquals(now to emptySet<String>(), FastShare.adopt(now, emptyList()))
+    }
+
+    private fun entry(token: String, path: String) =
+        SharedEntry(token, dev.niccc2007.filet.vfs.VPath.of("local", path), path.substringAfterLast('/'), 0, linked = true)
+
     @Test fun `a fast share saved before it kept what it added takes nothing off`() {
         val old = FastShare("k1", tokens = listOf("a"), at = 0)
         assertEquals(emptySet<String>(), FastShare.toRevoke(old, listOf(old)))

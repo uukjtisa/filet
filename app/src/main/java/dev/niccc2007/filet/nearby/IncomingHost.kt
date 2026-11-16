@@ -27,8 +27,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.niccc2007.filet.browser.BrowserViewModel
@@ -64,14 +68,19 @@ fun IncomingHost(vm: BrowserViewModel) {
     var full by remember(offer.id) { mutableStateOf(false) }
     val look = IncomingRules.look(settings, offer.files.size)
     val thumbs = rememberThumbs(offer)
+    val floating = viewing != null && settings.view == ViewStyle.FLOAT && !full
+    // Where the card is, in the screen's own coordinates, so a floating viewer opens beside it.
+    var cardAt by remember(offer.id) { mutableStateOf<Rect?>(null) }
 
     DarkGround(CARD_BOTTOM) {
         Box(Modifier.fillMaxSize()) {
             val v = viewing
             when {
                 !up -> Unit
-                v != null && settings.view == ViewStyle.FLOAT && !full -> FloatInFilet(
+                v != null && floating -> FloatInFilet(
                     offer, v, settings, thumbs,
+                    card = if (look == AskLook.DIALOG) null else cardAt,
+                    look = look,
                     onClose = { viewing = null },
                     onFull = { full = true },
                 )
@@ -97,14 +106,16 @@ fun IncomingHost(vm: BrowserViewModel) {
                 }
                 else -> Unit
             }
-            // The card stays composed while it slides out, and while a viewer is open it is
-            // hidden rather than gone, so closing the viewer brings it straight back.
+            // The card stays composed while it slides out, and while a full-screen viewer is open
+            // it is hidden rather than gone, so closing the viewer brings it straight back. Beside a
+            // floating viewer it stays up, so the send can be answered while it is looked at.
             AnimatedVisibility(
-                visible = up && viewing == null && look != AskLook.DIALOG,
+                visible = up && (viewing == null || floating) && look != AskLook.DIALOG,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = 8.dp),
+                    .padding(top = 8.dp)
+                    .onGloballyPositioned { if (it.size.width > 0) cardAt = it.boundsInRoot() },
                 enter = slideInHorizontally(tween(SLIDE_MS, easing = SLIDE)) { (it * 1.2f).roundToInt() } +
                     fadeIn(tween(SLIDE_MS, easing = SLIDE)),
                 exit = slideOutHorizontally(tween(EXIT_MS)) { (it * 1.2f).roundToInt() } + fadeOut(tween(EXIT_MS)),
@@ -124,7 +135,7 @@ internal fun AskCard(offer: PushOffer, look: AskLook, inbox: PushInbox, onView: 
     val later = { inbox.later() }
     Swipeable(onGone = later) {
         if (look == AskLook.MINI) {
-            MiniCard(offer, onGet = { inbox.accept(offer, always = false) }, onClose = later, onView = onView)
+            MiniCard(offer, onGet = { inbox.accept(offer, always = false) }, onDecline = { inbox.decline(offer) }, onClose = later, onView = onView)
         } else {
             SideCard(
                 offer,
@@ -139,7 +150,7 @@ internal fun AskCard(offer: PushOffer, look: AskLook, inbox: PushInbox, onView: 
 
 /**
  * The floating viewer inside Filet: a box over the screen, dragged by its body and sized by its
- * corner, starting in the bottom corner clear of the bars.
+ * corner, opening beside the card it came from (see [IncomingRules.floatAt]).
  *
  * Decision: drawn in Filet's own layout rather than in a window of its own. A window moved under
  * the finger reports the finger against where the window now is, so every step of a drag partly
@@ -153,21 +164,40 @@ private fun FloatInFilet(
     start: Int,
     settings: IncomingSettings,
     thumbs: Map<String, ImageBitmap>,
+    card: Rect?,
+    look: AskLook,
     onClose: () -> Unit,
     onFull: () -> Unit,
 ) {
     BackHandler(onBack = onClose)
+    val density = LocalDensity.current
+    val dir = LocalLayoutDirection.current
+    // This box sits inside the safe area, so the card's place on the screen is moved by the same.
+    val insetLeft = WindowInsets.safeDrawing.getLeft(density, dir)
+    val insetTop = WindowInsets.safeDrawing.getTop(density)
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        val density = LocalDensity.current
         val roomW = constraints.maxWidth.toFloat()
         val roomH = constraints.maxHeight.toFloat()
-        val margin = with(density) { 12.dp.toPx() }
         val minW = with(density) { FLOAT_MIN_W.toPx() }
         val minH = with(density) { FLOAT_MIN_H.toPx() }
         var w by remember { mutableFloatStateOf(with(density) { FLOAT_W.toPx() }.coerceAtMost(roomW)) }
         var h by remember { mutableFloatStateOf(with(density) { FLOAT_H.toPx() }.coerceAtMost(roomH)) }
-        var x by remember { mutableFloatStateOf((roomW - w - margin).coerceAtLeast(0f)) }
-        var y by remember { mutableFloatStateOf((roomH - h - margin).coerceAtLeast(0f)) }
+        val first = remember {
+            val seen = card?.let {
+                // The card that is seen, without the margin its slot keeps around it.
+                val right = it.right - with(density) { CARD_END.toPx() } - insetLeft
+                IncomingRules.Area(
+                    (right - with(density) { CARD_W.toPx() }).roundToInt(), (it.top - insetTop).roundToInt(),
+                    right.roundToInt(), (it.bottom - with(density) { cardBottom(look).toPx() } - insetTop).roundToInt(),
+                )
+            }
+            IncomingRules.floatAt(
+                IncomingRules.Area(0, 0, roomW.roundToInt(), roomH.roundToInt()), seen,
+                w.roundToInt(), h.roundToInt(), with(density) { 10.dp.toPx() }.roundToInt(),
+            )
+        }
+        var x by remember { mutableFloatStateOf(first.first.toFloat()) }
+        var y by remember { mutableFloatStateOf(first.second.toFloat()) }
         Box(
             Modifier
                 .offset { IntOffset(x.roundToInt(), y.roundToInt()) }

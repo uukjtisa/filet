@@ -214,12 +214,19 @@ class IncomingOverlay(private val context: Context, private val prefs: Prefs) {
     private fun openLook(index: Int, full: Boolean = false) {
         val offer = offer ?: return
         val inbox = inbox ?: return
-        ask?.let { remove(it) }
-        ask = null
-        visible = null
         lookWin?.let { remove(it) }
         lookWin = null
+        // A card stays up beside its floating viewer, so the send can be answered while it is
+        // looked at; the full dialog steps aside for it, and a full-screen viewer covers both.
+        if (look == AskLook.DIALOG) {
+            ask?.let { remove(it) }
+            ask = null
+            visible = null
+        }
         if (full || settings.view == ViewStyle.FULL) {
+            ask?.let { remove(it) }
+            ask = null
+            visible = null
             val v = compose(back = { closeLook() }) {
                 FullViewer(
                     offer, index, settings, rememberThumbs(offer),
@@ -234,12 +241,13 @@ class IncomingOverlay(private val context: Context, private val prefs: Prefs) {
             val m = context.resources.displayMetrics
             val w = (FLOAT_W.value * m.density).roundToInt()
             val h = (FLOAT_H.value * m.density).roundToInt()
-            val margin = (12 * m.density).roundToInt()
+            val gap = (10 * m.density).roundToInt()
+            val room = IncomingRules.Area(0, 0, m.widthPixels, m.heightPixels - statusBar())
+            val (fx, fy) = IncomingRules.floatAt(room, cardArea(), w, h, gap)
             val lp = params(w, h, focusable = false).apply {
                 gravity = Gravity.TOP or Gravity.START
-                x = (m.widthPixels - w - margin).coerceAtLeast(0)
-                // Above the navigation bar, roughly: the first drag puts it anywhere.
-                y = (m.heightPixels - h - margin - (48 * m.density).roundToInt()).coerceAtLeast(0)
+                x = fx
+                y = fy
             }
             val content = compose(back = null) {
                 FloatViewer(
@@ -260,6 +268,23 @@ class IncomingOverlay(private val context: Context, private val prefs: Prefs) {
             frame.addView(content.view)
             lookWin = add(Shown(frame, content.owner), lp)
         }
+    }
+
+    /**
+     * Where the card is drawn, in the same window coordinates a floating viewer is placed by, or
+     * null when no card is up. The card's own margin inside its window is left out, so the viewer
+     * lines up with the card that is seen rather than with its invisible window.
+     */
+    private fun cardArea(): IncomingRules.Area? {
+        val s = ask ?: return null
+        if (look == AskLook.DIALOG || s.view.width == 0) return null
+        val lp = s.view.layoutParams as? WindowManager.LayoutParams ?: return null
+        val d = context.resources.displayMetrics.density
+        val right = context.resources.displayMetrics.widthPixels - lp.x - (CARD_END.value * d).roundToInt()
+        return IncomingRules.Area(
+            right - (CARD_W.value * d).roundToInt(), lp.y,
+            right, lp.y + s.view.height - (cardBottom(look).value * d).roundToInt(),
+        )
     }
 
     /** Back from the viewer: the ask returns while the send still waits. */
@@ -296,6 +321,15 @@ class IncomingOverlay(private val context: Context, private val prefs: Prefs) {
     }
 
     private fun add(s: Shown, lp: WindowManager.LayoutParams): Shown? {
+        // Bug identified here: the owners were set on the ComposeView alone. Compose looks for
+        // them from the window's root upward, and where Back had to be answered the root was the
+        // BackFrame around it (for the floating viewer, the FloatFrame), which had none - so the
+        // full dialog and both viewers over other apps closed Filet the moment they were shown,
+        // while the cards, whose root is the ComposeView itself, worked. Whatever the root is, it
+        // carries them now.
+        s.view.setViewTreeLifecycleOwner(s.owner)
+        s.view.setViewTreeSavedStateRegistryOwner(s.owner)
+        s.view.setViewTreeViewModelStoreOwner(s.owner)
         if (runCatching { wm.addView(s.view, lp) }.isFailure) {
             s.owner.stop()
             return null
@@ -468,14 +502,11 @@ internal object IncomingPeek {
     data class Peeked(val token: String, val file: PushFile)
 
     /** Thumbnails for the files named in [names], by name. Blocking. */
-    fun thumbs(base: String, key: String, names: Set<String>, px: Int): Map<String, ImageBitmap> {
-        val files = files(base, key) ?: return emptyMap()
-        val out = HashMap<String, ImageBitmap>()
-        for (p in files) {
-            if (p.file.name !in names) continue
-            thumb(base, key, p.token, px)?.let { out[p.file.name] = it }
-        }
-        return out
+    /** One thumbnail asked for: the picture, none to be had, or an ask that did not get through. */
+    sealed interface Thumb {
+        class Got(val bitmap: ImageBitmap) : Thumb
+        data object NONE : Thumb
+        data object FAILED : Thumb
     }
 
     /** The offered files in the order sent, each with its token, or null when the share has gone. Blocking. */
@@ -533,16 +564,23 @@ internal object IncomingPeek {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
     }
 
-    private fun thumb(base: String, key: String, token: String, px: Int): ImageBitmap? = runCatching {
+    /**
+     * The sender's thumbnail of one file. Blocking. NONE is the sender saying it has no preview,
+     * which is final; FAILED is an ask that did not get through, worth making again.
+     */
+    fun thumb(base: String, key: String, token: String, px: Int): Thumb = runCatching {
         val conn = open("$base/t/${enc(token)}?k=${enc(key)}")
         try {
-            if (conn.responseCode != 200) return null
-            val bytes = conn.inputStream.use { it.readNBytesCompat(MAX_THUMB) } ?: return null
-            decode(bytes, px)
+            when (conn.responseCode) {
+                200 -> conn.inputStream.use { it.readNBytesCompat(MAX_THUMB) }
+                    ?.let { decode(it, px) }?.let { Thumb.Got(it) } ?: Thumb.NONE
+                in 400..499 -> Thumb.NONE
+                else -> Thumb.FAILED
+            }
         } finally {
             conn.disconnect()
         }
-    }.getOrNull()
+    }.getOrElse { Thumb.FAILED }
 
     /** At most [max] bytes from the start of the stream; the rest is never read. */
     private fun java.io.InputStream.readUpTo(max: Int): ByteArray {

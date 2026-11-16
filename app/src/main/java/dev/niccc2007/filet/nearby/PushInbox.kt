@@ -101,6 +101,25 @@ object PushRules {
 
     fun stale(at: Long, now: Long, misses: Int): Boolean = now - at > STALE_MS || misses >= MISSES
 
+    /**
+     * The waiting list once [incoming] has arrived: it replaces whatever the same phone had
+     * waiting. A phone hands over one fast share at a time, and what it offered before is what
+     * it has since moved on from.
+     *
+     * Bug identified here: every push stayed in the list for up to ten minutes, and answering one
+     * put the next on screen. A new send from a phone therefore brought its earlier sends back the
+     * moment Get was tapped, one after another, as though they had just been sent.
+     */
+    fun arrive(waiting: List<PushOffer>, incoming: PushOffer): List<PushOffer> =
+        waiting.filterNot { it.from == incoming.from || it.id == incoming.id } + incoming
+
+    /**
+     * What asks next once one has been answered: the oldest still waiting that has not been put
+     * off already. A send closed with Later stays on the Share page and is not pushed back on
+     * screen by answering another.
+     */
+    fun next(waiting: List<PushOffer>, putOff: Set<String>): PushOffer? = waiting.firstOrNull { it.id !in putOff }
+
     /** What a paired sender sends to prove it holds the pairing, without sending the pairing itself. */
     fun proof(token: String, key: String): String =
         MessageDigest.getInstance("SHA-256").digest("$token:$key".toByteArray()).joinToString("") { "%02x".format(it) }
@@ -161,6 +180,9 @@ class PushInbox(
 
     private val misses = HashMap<String, Int>()
     private var checking: Job? = null
+
+    /** Sends closed with Later: they wait on the Share page and do not come back on screen by themselves. */
+    private val putOff = HashSet<String>()
 
     // ── settings ──
 
@@ -231,8 +253,12 @@ class PushInbox(
             PushAnswer.BLOCKED -> log("Turned away a push from ${offer.name}", "blocked on the Share page")
             PushAnswer.ACCEPTED -> fetch(offer.base, offer.key, offer.name)
             PushAnswer.ASK, PushAnswer.HELD -> {
-                _offers.value = _offers.value.filterNot { it.id == offer.id } + offer
-                if (answer == PushAnswer.ASK && _asking.value == null) _asking.value = offer
+                val before = _offers.value
+                _offers.value = PushRules.arrive(before, offer)
+                (before - _offers.value.toSet()).forEach { misses.remove(it.id); putOff.remove(it.id) }
+                // A newer send from the phone already on screen takes its place there.
+                val shown = _asking.value
+                if (answer == PushAnswer.ASK && (shown == null || shown.from == offer.from)) _asking.value = offer
                 keepChecking()
             }
         }
@@ -266,10 +292,16 @@ class PushInbox(
     }
 
     /** The pop-up closed without an answer: the push stays in the Devices list. */
-    fun later() { _asking.value = null }
+    fun later() {
+        _asking.value?.let { putOff += it.id }
+        _asking.value = null
+    }
 
     /** A held push's row on the Share page, tapped: the pop-up for it. */
-    fun show(offer: PushOffer) { _asking.value = offer }
+    fun show(offer: PushOffer) {
+        putOff -= offer.id
+        _asking.value = offer
+    }
 
     fun answerPair(ask: PairAsk, ok: Boolean) {
         if (ok) PairedPeers.remember(context, ask.from, ask.name, ask.token)
@@ -279,7 +311,8 @@ class PushInbox(
     private fun drop(offer: PushOffer) {
         _offers.value = _offers.value.filterNot { it.id == offer.id }
         misses.remove(offer.id)
-        if (_asking.value?.id == offer.id) _asking.value = if (popupsOn()) _offers.value.firstOrNull() else null
+        putOff.remove(offer.id)
+        if (_asking.value?.id == offer.id) _asking.value = if (popupsOn()) PushRules.next(_offers.value, putOff) else null
     }
 
     /**
