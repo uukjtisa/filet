@@ -82,6 +82,53 @@ class AppFiles(private val context: Context) {
         }
     }
 
+    /**
+     * Where Stages are kept: `stages/<id>.json` in app-private storage, each written beside and
+     * swapped in, so a write cut short leaves the last copy whole.
+     *
+     * Decision: the folder listing is the index. A separate index file is a second record of the
+     * same thing, and after a write cut short it can name a Stage that is not there or miss one
+     * that is. An id is only ever letters, digits, `-` and `_`, so it cannot reach out of the folder.
+     */
+    val stageFiles: dev.niccc2007.filet.stage.StageFiles = object : dev.niccc2007.filet.stage.StageFiles {
+        private val dir: File get() = File(context.filesDir, STAGES).apply { mkdirs() }
+
+        private fun of(id: String): File {
+            require(STAGE_ID.matches(id)) { "not a Stage id" }
+            return File(dir, "$id.json")
+        }
+
+        override fun ids(): List<String> =
+            dir.listFiles().orEmpty()
+                .filter { it.isFile && it.name.endsWith(".json") && !it.name.endsWith(BROKEN) }
+                .map { it.name.removeSuffix(".json") }
+                .filter { STAGE_ID.matches(it) }
+
+        override fun read(id: String): String? = runCatching { of(id).takeIf { it.isFile }?.readText() }.getOrNull()
+
+        override fun write(id: String, text: String) {
+            val f = of(id)
+            val tmp = File(dir, "$id.json.tmp")
+            tmp.writeText(text)
+            if (!tmp.renameTo(f)) {
+                f.delete()
+                if (!tmp.renameTo(f)) error("the Stage could not be saved")
+            }
+        }
+
+        override fun setAside(id: String) {
+            val f = of(id)
+            var to = File(dir, "$id$BROKEN")
+            var n = 2
+            while (to.exists()) to = File(dir, "$id-$n$BROKEN").also { n++ }
+            f.renameTo(to)
+        }
+
+        override fun delete(id: String) {
+            of(id).delete()
+        }
+    }
+
     /** The VPath for an app-private file, so the rest of the app can address it normally. */
     fun vpath(file: File): VPath = VPath.of("local", file.absolutePath.replace(File.separatorChar, '/'))
 
@@ -133,5 +180,8 @@ class AppFiles(private val context: Context) {
 
     private companion object {
         const val SCRIPT_RUNS = "script-runs.json"
+        const val STAGES = "stages"
+        const val BROKEN = ".broken.json"
+        val STAGE_ID = Regex("[A-Za-z0-9_-]{1,64}")
     }
 }

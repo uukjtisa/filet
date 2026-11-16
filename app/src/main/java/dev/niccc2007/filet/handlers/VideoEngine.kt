@@ -32,8 +32,28 @@ import android.widget.VideoView
  */
 internal interface VideoEngine {
 
-    /** The picture, on screen. */
-    val surface: SurfaceView
+    /**
+     * Where the picture is drawn: a `SurfaceView`, which costs least for one video over the whole
+     * screen, or a `TextureView`, which turns, scales and clips with the layout it is in.
+     *
+     * Decision: the video player keeps [SURFACE]; Stage asks for [TEXTURE]. A `SurfaceView` is a
+     * layer of its own behind the window, so a tile that is turned or zoomed on a Stage would draw
+     * its picture unturned and in the wrong place.
+     */
+    enum class Output { SURFACE, TEXTURE }
+
+    /** The picture's view, to be placed on screen, whichever [Output] it was made with. */
+    val picture: android.view.View
+
+    /**
+     * The picture as a `SurfaceView`, for the three readers that need one: picture-in-picture's
+     * window, the still Back leaves behind, and the frame-step log's print. Null for an engine
+     * made with [Output.TEXTURE].
+     */
+    val surface: SurfaceView?
+
+    /** Fill the view, cropping the picture, rather than fit it with bars. Only a texture can. */
+    fun setFill(on: Boolean) {}
 
     /** Where it is now in ms, or null when it cannot say: not prepared yet, or released. */
     val position: Long?
@@ -178,6 +198,8 @@ internal class VideoViewEngine(context: Context, uri: Uri, events: VideoEngine.E
     }
 
     override val surface: SurfaceView get() = view
+
+    override val picture: android.view.View get() = view
 
     override val position: Long?
         get() = runCatching { player?.currentPosition?.toLong() }.getOrNull()
@@ -363,13 +385,25 @@ internal object VideoEngines {
     /** The rung a video starts on: the chosen engine's. See [VideoLadder]. */
     fun firstRung(context: Context): VideoRung = VideoLadder.first(chosen(context))
 
-    /** The engine for one video on [rung]. On the main thread, where both players want to be made. */
-    fun open(context: Context, uri: Uri, events: VideoEngine.Events, rung: VideoRung): VideoEngine {
-        dev.niccc2007.filet.log.FiletLog.i("video") { "opened on $rung" }
+    /**
+     * The engine for one video on [rung]. On the main thread, where both players want to be made.
+     * A [VideoEngine.Output.TEXTURE] engine is never the phone's own player, which draws only to a
+     * `SurfaceView`: the platform rung is Filet's player for it.
+     */
+    fun open(
+        context: Context,
+        uri: Uri,
+        events: VideoEngine.Events,
+        rung: VideoRung,
+        output: VideoEngine.Output = VideoEngine.Output.SURFACE,
+    ): VideoEngine {
+        dev.niccc2007.filet.log.FiletLog.i("video") { "opened on $rung" + if (output == VideoEngine.Output.TEXTURE) ", to a texture" else "" }
         return when (rung) {
-            VideoRung.PLATFORM -> VideoViewEngine(context, uri, events)
-            VideoRung.MEDIA3 -> Media3Engine(context, uri, events, forcePicture = false)
-            VideoRung.FFMPEG -> Media3Engine(context, uri, events, forcePicture = true)
+            VideoRung.PLATFORM ->
+                if (output == VideoEngine.Output.TEXTURE) Media3Engine(context, uri, events, forcePicture = false, output = output)
+                else VideoViewEngine(context, uri, events)
+            VideoRung.MEDIA3 -> Media3Engine(context, uri, events, forcePicture = false, output = output)
+            VideoRung.FFMPEG -> Media3Engine(context, uri, events, forcePicture = true, output = output)
         }
     }
 }

@@ -924,13 +924,13 @@ private fun VideoPlayer(
         playing = false
         val from = livePosition()
         val to = frameList?.step(from, by) ?: FrameStep.target(from, duration, fps, by)
-        val before = if (first && measuredSteps < MEASURED_STEPS) surfacePrint(v) else null
+        val before = if (v != null && first && measuredSteps < MEASURED_STEPS) surfacePrint(v) else null
         steppedAt = System.currentTimeMillis()
         seekTo(to)
         if (before != null) {
             measuredSteps++
             val askedAt = handle.seekAskedAt
-            scope.launch { reportStep(v, before, from, to, askedAt) }
+            if (v != null) scope.launch { reportStep(v, before, from, to, askedAt) }
         }
     }
 
@@ -1544,7 +1544,7 @@ private fun VideoPlayer(
                     // Made only in the branch where the file is staged: `uri` is set by then. The
                     // rung starts at the chosen player and moves on when that one cannot play the
                     // file, or when the player menu switches.
-                    VideoEngines.open(ctx, checkNotNull(uri), events, rung).also { handle.engine = it }.surface
+                    VideoEngines.open(ctx, checkNotNull(uri), events, rung).also { handle.engine = it }.picture
                 },
             ) }
         }

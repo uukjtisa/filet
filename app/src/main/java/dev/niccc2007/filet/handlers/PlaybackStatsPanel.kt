@@ -57,7 +57,7 @@ internal fun PlaybackStatsPanel(key: Any, engine: () -> VideoEngine?, modifier: 
             lines = if (now == null) {
                 listOf("Picture" to "this player keeps no figures")
             } else {
-                val hz = runCatching { e.surface.display?.refreshRate }.getOrNull()
+                val hz = runCatching { e.picture.display?.refreshRate }.getOrNull()
                 val heat = if (Build.VERSION.SDK_INT >= 29) {
                     runCatching { power?.currentThermalStatus }.getOrNull()?.let { PlaybackStats.heat(it) }
                 } else {

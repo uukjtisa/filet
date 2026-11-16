@@ -48,9 +48,12 @@ internal class Media3Engine(
     private val events: VideoEngine.Events,
     /** FFmpeg decodes the picture rather than the phone. See [FfmpegDecoders] and [VideoLadder]. */
     forcePicture: Boolean = false,
+    /** Where the picture is drawn. See [VideoEngine.Output]. */
+    output: VideoEngine.Output = VideoEngine.Output.SURFACE,
 ) : VideoEngine {
 
-    private val view = FittedSurface(context)
+    private val view: FittedSurface? = if (output == VideoEngine.Output.SURFACE) FittedSurface(context) else null
+    private val texture: FittedTexture? = if (output == VideoEngine.Output.TEXTURE) FittedTexture(context) else null
 
     // FFmpeg where the build has it, Media3's own factory where it does not (F-Droid, x86) - with
     // the hardware decoder first in both. See HardwareFirst.
@@ -176,7 +179,8 @@ internal class Media3Engine(
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
-            view.fit(videoSize)
+            view?.fit(videoSize)
+            texture?.fit(videoSize)
         }
 
         override fun onRenderedFirstFrame() {
@@ -205,7 +209,7 @@ internal class Media3Engine(
         // Before prepare, on this thread, which is the player's: the manager applies its modes by
         // turning renderers on and off in the track selector.
         ffmpeg?.attach(player)
-        player.setVideoSurfaceView(view)
+        if (view != null) player.setVideoSurfaceView(view) else player.setVideoTextureView(texture)
         player.setMediaItem(MediaItem.fromUri(uri))
         player.prepare()
     }
@@ -228,7 +232,13 @@ internal class Media3Engine(
         )
     }
 
-    override val surface: SurfaceView get() = view
+    override val surface: SurfaceView? get() = view
+
+    override val picture: android.view.View get() = view ?: checkNotNull(texture)
+
+    override fun setFill(on: Boolean) {
+        texture?.fill = on
+    }
 
     override val position: Long?
         get() = if (prepared && !released) player.currentPosition else null
@@ -367,6 +377,66 @@ internal class Media3Engine(
                     2_000,
                 )
                 .build()
+    }
+}
+
+/**
+ * How a picture of [picture] width over height sits in a view of [box] width over height: the
+ * scale on each axis, about the centre, of a picture first stretched to the whole view. Pure.
+ * Fitted, one axis is 1 and the other shrinks to leave bars; filled, one axis is 1 and the other
+ * grows past the view, which clips it. An unknown shape on either side leaves the picture as it is.
+ */
+internal object PictureFit {
+    fun scale(box: Float, picture: Float, fill: Boolean): Pair<Float, Float> {
+        if (box <= 0f || picture <= 0f) return 1f to 1f
+        val wider = box > picture
+        return when {
+            wider != fill -> picture / box to 1f
+            else -> 1f to box / picture
+        }
+    }
+}
+
+/**
+ * The picture as a texture, for a Stage tile: fills the space it is given, and fits or fills the
+ * video inside it by a transform (see [PictureFit]) rather than by its own size, so the tile
+ * around it decides the size and the turn.
+ */
+private class FittedTexture(context: Context) : android.view.TextureView(context) {
+
+    private var aspect = 0f
+
+    var fill = false
+        set(on) {
+            if (field != on) {
+                field = on
+                place()
+            }
+        }
+
+    fun fit(size: VideoSize) {
+        val (w, h) = FittedSurface.shown(size)
+        val next = if (w > 0 && h > 0) w.toFloat() / h else 0f
+        if (next != aspect) {
+            aspect = next
+            place()
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        place()
+    }
+
+    private fun place() {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (aspect <= 0f || w <= 0f || h <= 0f) {
+            setTransform(null)
+            return
+        }
+        val (sx, sy) = PictureFit.scale(w / h, aspect, fill)
+        setTransform(android.graphics.Matrix().apply { setScale(sx, sy, w / 2f, h / 2f) })
     }
 }
 
