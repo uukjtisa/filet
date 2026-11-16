@@ -169,6 +169,8 @@ object FileTypes {
         code("scss", null, icon = "style")
         code("gradlew", null, icon = "shell")
         code("json", "application/json", icon = "json")
+        // Filet's link files: JSON, so the editor opens one as it is. See links/FiletLink.kt.
+        code("ft_lnk", "application/json", icon = "json")
         code("xml", "text/xml", icon = "xml")
         code("html", "text/html", icon = "markup"); code("htm", "text/html", icon = "markup")
         code("css", "text/css", icon = "style")

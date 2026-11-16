@@ -1421,6 +1421,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // from outside the pane. So the folder branch is always an arrival, and using
             // `navigateTo` here re-rooted the tree on every folder opened from a search.
             node.isDir -> pane.jumpTo(node.path)
+            // A link file opens what it points at. See links/FiletLink.kt.
+            dev.niccc2007.filet.links.LinkFormat.isLink(node) -> openLink(node)
             // Routed through BundleRoute so the bundle formats stop falling into the archive
             // branch unnoticed. A tap on one still opens the browser; what changed is that
             // Install is now offered for it in the menu, which it never was.
@@ -4018,6 +4020,209 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 else -> openNode(target, back = _openRequest.value?.copy(returning = false))
             }
         }
+    }
+
+    // ── link files (.ft_lnk) ── see links/FiletLink.kt ──────────────────────────────────────
+
+    private val links by lazy { dev.niccc2007.filet.links.Links.of(graph) }
+
+    /** The hold menu's Link file, for the one selected item. */
+    fun linkFileSelection() {
+        val pane = focusedPane() ?: return
+        val node = pane.selectedNodes().singleOrNull() ?: return
+        pane.clearSelection()
+        askLink(node)
+    }
+
+    fun askLink(target: VNode) {
+        if (dev.niccc2007.filet.links.LinkFormat.isLink(target)) {
+            toast("That is a link already. Make one to what it opens instead.")
+            return
+        }
+        _dialog.update { Dialog.MakeLink(target) }
+    }
+
+    /** The top of the drive [p] is on, and its name: where a new link goes first. */
+    fun linkTop(p: dev.niccc2007.filet.vfs.VPath): Pair<dev.niccc2007.filet.vfs.VPath, String> {
+        val vols = _state.value.volumes
+        val root = TreeShape.rootFor(p, vols.map { it.node.path })
+        val v = vols.firstOrNull { it.node.path == root }
+        if (root != null && v != null) return root to v.label
+        val drive = dev.niccc2007.filet.links.LinkPaths.driveOf(p)
+        return drive to dev.niccc2007.filet.links.LinkPaths.where(drive)
+    }
+
+    /** Make a link's dialogue again, with a choice changed: its Put it in chip. */
+    fun askLinkAgain(d: Dialog.MakeLink) = _dialog.update { d }
+
+    /** Make a link's Other folder: the pick, then the same dialogue back with the folder in it. */
+    fun pickLinkPlace(d: Dialog.MakeLink) {
+        _dialog.update { null }
+        pick(
+            dev.niccc2007.filet.pick.PickSpec(
+                title = "Choose where the link goes",
+                want = dev.niccc2007.filet.pick.PickSpec.Want.FOLDER,
+                confirmLabel = "Put it here",
+                start = d.place ?: d.target.path.parent,
+            ),
+        ) { r ->
+            val place = (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.first
+            _dialog.update { d.copy(place = place ?: d.place) }
+        }
+    }
+
+    fun makeLink(target: VNode, place: dev.niccc2007.filet.vfs.VPath, name: String, reach: dev.niccc2007.filet.links.LinkReach) {
+        _dialog.update { null }
+        viewModelScope.launch {
+            val link = dev.niccc2007.filet.links.LinkFormat.make(
+                place, target.path, target.isDir, reach, links.idOf(target.path), null, System.currentTimeMillis(),
+            )
+            if (link == null) {
+                toast("Only Anywhere reaches it from there.")
+                return@launch
+            }
+            val taken = withContext(Dispatchers.IO) { runCatching { graph.vfs.list(place).map { it.name } }.getOrDefault(emptyList()) }
+            val made = place.child(dev.niccc2007.filet.links.LinkFormat.unique(name, taken))
+            runAction(
+                dev.niccc2007.filet.vfs.FileAction.CREATE_FILE,
+                place,
+                onDone = { _: Unit ->
+                    focusedPane()?.noteArrived(listOf(made))
+                    toast("Link made in " + linkTop(place).let { (top, label) -> if (place == top) label else place.name })
+                    refreshPanes()
+                },
+            ) {
+                graph.vfs.create(made, isDir = false)
+                links.write(made, link)
+            }
+        }
+    }
+
+    /** The dock's New link: a blank link in the folder on screen, then where it points. */
+    fun newLink() {
+        val pane = focusedPane() ?: return
+        val dest = pane.state.value.target ?: return
+        creditUse(dest)
+        viewModelScope.launch {
+            val taken = withContext(Dispatchers.IO) { runCatching { graph.vfs.list(dest).map { it.name } }.getOrDefault(emptyList()) }
+            val made = dest.child(dev.niccc2007.filet.links.LinkFormat.unique("New link", taken))
+            runAction(
+                dev.niccc2007.filet.vfs.FileAction.CREATE_FILE,
+                dest,
+                onDone = { node: VNode ->
+                    pane.noteArrived(listOf(made))
+                    refreshPanes()
+                    _dialog.update { Dialog.PointLink(node) }
+                },
+            ) { graph.vfs.create(made, isDir = false) }
+        }
+    }
+
+    /**
+     * A tap on a link file: what it points at opens in place, and Back returns to the folder the
+     * link is in. A new one asks where it points; a broken one offers to find it.
+     */
+    fun openLink(node: VNode) {
+        viewModelScope.launch {
+            when (val v = links.view(node)) {
+                dev.niccc2007.filet.links.LinkView.Blank -> _dialog.update { Dialog.PointLink(node) }
+                dev.niccc2007.filet.links.LinkView.Unreadable ->
+                    toast("Not a link Filet can read. Open with the text editor to see inside.")
+                is dev.niccc2007.filet.links.LinkView.Missing -> _dialog.update { Dialog.BrokenLink(node) }
+                is dev.niccc2007.filet.links.LinkView.Unreachable -> toast("Can't reach ${v.target.name} right now.")
+                is dev.niccc2007.filet.links.LinkView.Ok -> {
+                    val t = v.target
+                    // A link to a link could lead back round to itself; one step is all it takes.
+                    if (dev.niccc2007.filet.links.LinkFormat.isLink(t)) {
+                        toast("It points at another link, which Filet does not follow.")
+                        return@launch
+                    }
+                    openNode(t)
+                    val q = v.link.query
+                    if (v.link.kind == dev.niccc2007.filet.links.LinkKind.SEARCH && q != null) {
+                        focusedPane()?.let { p ->
+                            p.openSearch(true)
+                            p.setReach(dev.niccc2007.filet.index.Reach.Subtree)
+                            p.setQuery(q)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Point [file] at something picked: a new link, or one pointed elsewhere. With [query], a
+     * folder to search in, and the link is a saved search.
+     */
+    fun pointLink(file: VNode, reach: dev.niccc2007.filet.links.LinkReach, query: String?) {
+        _dialog.update { null }
+        val folder = file.path.parent ?: return
+        val search = !query.isNullOrBlank()
+        pick(
+            dev.niccc2007.filet.pick.PickSpec(
+                title = if (search) "Choose the folder to search in" else "Choose what the link opens",
+                want = if (search) dev.niccc2007.filet.pick.PickSpec.Want.FOLDER else dev.niccc2007.filet.pick.PickSpec.Want.ITEMS,
+                confirmLabel = if (search) "Search here" else "Link to this",
+                start = folder,
+            ),
+        ) { r ->
+            val picked = (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.paths ?: return@pick
+            if (picked.size != 1) {
+                toast("Pick one folder or one file.")
+                return@pick
+            }
+            val p = picked.first()
+            viewModelScope.launch {
+                val st = withContext(Dispatchers.IO) { runCatching { graph.vfs.stat(p) }.getOrNull() }
+                when {
+                    st == null -> toast("${p.name} is not there.")
+                    dev.niccc2007.filet.links.LinkFormat.isLink(st) -> toast("A link cannot point at another link.")
+                    !dev.niccc2007.filet.links.LinkPaths.allows(folder, p, reach) ->
+                        toast("That is outside the link's folder. Choose Anywhere to reach it.")
+                    else -> {
+                        val link = dev.niccc2007.filet.links.LinkFormat.make(
+                            folder, p, st.isDir, reach, links.idOf(p), query, System.currentTimeMillis(),
+                        ) ?: return@launch
+                        runAction(
+                            dev.niccc2007.filet.vfs.FileAction.WRITE,
+                            file.path,
+                            onDone = { _: Unit ->
+                                toast("It opens ${dev.niccc2007.filet.links.LinkPaths.where(p)} now.")
+                                refreshPanes()
+                            },
+                        ) { links.write(file.path, link) }
+                    }
+                }
+            }
+        }
+    }
+
+    /** A broken link's Point elsewhere: the pick again, keeping how far it reaches. */
+    fun pointLinkElsewhere(file: VNode) {
+        viewModelScope.launch {
+            val old = (links.text(file.path) as? dev.niccc2007.filet.links.LinkText.Read)?.link
+            pointLink(file, old?.reach ?: dev.niccc2007.filet.links.LinkReach.INSIDE, old?.query)
+        }
+    }
+
+    /** A broken link's Find it: by its id, then by its name in the index. */
+    fun findLinkTarget(file: VNode) {
+        _dialog.update { null }
+        viewModelScope.launch {
+            val found = links.find(file)
+            if (found == null) {
+                toast("Not found. Point it elsewhere, or delete it.")
+            } else {
+                toast("Found at ${dev.niccc2007.filet.links.LinkPaths.where(found)}. The link opens it now.")
+                refreshPanes()
+            }
+        }
+    }
+
+    fun deleteLink(file: VNode) {
+        _dialog.update { null }
+        confirmDeleteOf(listOf(file))
     }
 
     /**
@@ -7661,6 +7866,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     // store - the rules live there, where they can be tested.
 
     val playlists get() = graph.playlists
+
+    /** Every Stage, and the one open over the app. See `stage/StageHub`. */
+    val stages get() = graph.stages
     val trackCards get() = graph.trackCards
 
     /** The file picker the "Add to playlist" dialogue is open for, or null. */
@@ -7866,9 +8074,6 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * since it reads the disk and a menu decides all its rows at once as it opens. A menu that
      * opens before the answer shows the row as it always did, and pressing it checks again.
      */
-
-    /** Every Stage, and the one open over the app. See `stage/StageHub`. */
-    val stages get() = graph.stages
     data class BeatMapped(val tracks: Set<VPath>, val mapped: Int) {
         /** [mapped], when it was counted for exactly [nodes]' tracks; null otherwise. */
         fun countFor(nodes: List<VNode>): Int? {

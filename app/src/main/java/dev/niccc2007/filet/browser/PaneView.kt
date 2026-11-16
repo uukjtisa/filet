@@ -2195,6 +2195,7 @@ private fun PaneContextMenu(
             toLocker = { vm.moveToLockerSelection() },
             release = { vm.releaseSelection() },
             shortcut = { vm.shortcutSelection() },
+            linkFile = { vm.linkFileSelection() },
             install = { vm.installSelection() },
             metadata = { vm.metadataForSelection() },
             extractHere = { vm.extractSelection() },

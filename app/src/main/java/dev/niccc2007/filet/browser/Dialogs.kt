@@ -91,6 +91,23 @@ sealed interface Dialog {
     data class PropertiesMany(val nodes: List<VNode>) : Dialog
     /** A Wi-Fi network from a code turned out to be saved already. See `WifiSavedDialog`. */
     data class WifiSaved(val ssid: String, val password: String) : Dialog
+
+    /**
+     * Make a link file to [target]. [place], [name] and [reach] carry what was chosen across the
+     * folder pick, which closes the dialogue while it runs. See links/LinkSheets.kt.
+     */
+    data class MakeLink(
+        val target: VNode,
+        val place: dev.niccc2007.filet.vfs.VPath? = null,
+        val name: String? = null,
+        val reach: dev.niccc2007.filet.links.LinkReach = dev.niccc2007.filet.links.LinkReach.INSIDE,
+    ) : Dialog
+
+    /** Where a link file points: a new one, or one pointed elsewhere. */
+    data class PointLink(val file: VNode) : Dialog
+
+    /** A link file whose target is gone. */
+    data class BrokenLink(val file: VNode) : Dialog
 }
 
 @Composable
@@ -220,9 +237,17 @@ fun FiletDialogs(vm: BrowserViewModel) {
             vm.deleteSelection(d.items)
             d.then?.invoke()
         }
-        is Dialog.Properties -> PropertiesDialog(vm, d.node, vm::dismissDialog)
+        is Dialog.Properties ->
+            if (dev.niccc2007.filet.links.LinkFormat.isLink(d.node)) {
+                dev.niccc2007.filet.links.LinkDetailsDialog(vm, d.node, vm::dismissDialog)
+            } else {
+                PropertiesDialog(vm, d.node, vm::dismissDialog)
+            }
         is Dialog.PropertiesMany -> PropertiesManyDialog(d.nodes, vm::dismissDialog)
         is Dialog.WifiSaved -> dev.niccc2007.filet.qr.WifiSavedDialog(d.ssid, d.password, vm, vm::dismissDialog)
+        is Dialog.MakeLink -> dev.niccc2007.filet.links.MakeLinkDialog(vm, d, vm::dismissDialog)
+        is Dialog.PointLink -> dev.niccc2007.filet.links.PointLinkDialog(vm, d.file, vm::dismissDialog)
+        is Dialog.BrokenLink -> dev.niccc2007.filet.links.BrokenLinkDialog(vm, d.file, vm::dismissDialog)
     }
 }
 

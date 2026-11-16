@@ -142,6 +142,9 @@ fun Dock(
         ) {
             // Top to bottom in the layout, so the delays run bottom-up: the leaf nearest the
             // button moves first, which is what makes it read as unfolding FROM the button.
+            DockLeaf("New link", FiletIcons.Link, open, delay = 120) {
+                open = false; vm.newLink()
+            }
             DockLeaf("New archive", FiletIcons.Archive, open, delay = 90) {
                 open = false; vm.askCompress()
             }

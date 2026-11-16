@@ -86,7 +86,7 @@ data class Syntax(
             "kt", "kts" -> Syntax(KOTLIN, annotationPrefix = '@')
             "java" -> Syntax(C_LIKE, annotationPrefix = '@')
             "c", "h", "cpp", "hpp", "cc", "cs", "go", "rs", "swift" -> Syntax(C_LIKE)
-            "js", "ts", "jsx", "tsx", "json" -> Syntax(JS)
+            "js", "ts", "jsx", "tsx", "json", "ft_lnk" -> Syntax(JS)
             "py" -> Syntax(PYTHON, lineComment = "#", blockStart = null, blockEnd = null, hashComment = true, annotationPrefix = '@')
             "lua" -> Syntax(LUA, lineComment = "--", blockStart = "--[[", blockEnd = "]]", builtins = LUA_BUILTINS, headerTags = true)
             "sh", "bash", "zsh" -> Syntax(SHELL, lineComment = "#", blockStart = null, blockEnd = null, hashComment = true)

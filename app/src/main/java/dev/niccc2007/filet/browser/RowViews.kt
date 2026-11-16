@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -204,11 +205,13 @@ fun FileRow(
     // arrives in `modifier` reads it too, which is the press that starts every selection.
     val base = LocalViewConfiguration.current
     val quick = remember(base) { RowTaps.QuickPress(base) }
+    // A link file draws as what it points at. See links/LinkRow.kt.
+    val link = dev.niccc2007.filet.links.rememberLinkLook(node)
     CompositionLocalProvider(LocalViewConfiguration provides quick) {
         FileRowBody(
             node, metrics, selected, dropTarget, modifier, thumbnails, display, count, depth, spines,
             lastOfSiblings, treeRow, edge, steps, openInPlace, onOpenInPlace, selecting, onIconClick,
-            onClick, onLongClick, onDoubleClick, onTaps, listensFor, included, slide,
+            onClick, onLongClick, onDoubleClick, onTaps, listensFor, included, slide, link,
         )
     }
 }
@@ -241,10 +244,15 @@ private fun FileRowBody(
     listensFor: Int,
     included: Boolean,
     slide: TreeSlide?,
+    link: dev.niccc2007.filet.links.LinkLook?,
 ) {
     val colors = Filet.colors
     val accent = colors.accent
-    val kind = FileKind.of(node)
+    // What the icon, the details and the column are read from: a link's target, else the file.
+    // The selection, the taps and Disk map stay on the row's own file.
+    val shown = link?.shown ?: node
+    val rowCount = link?.count ?: count
+    val kind = FileKind.of(shown)
     // Disk map's look while it is on, else null. See storage/DiskLook.kt.
     val look = dev.niccc2007.filet.storage.LocalDiskLook.current
     // Held as the State object, NOT delegated with `by`, and that is the whole point.
@@ -370,9 +378,9 @@ private fun FileRowBody(
         // Read, never measured; see `FolderBytes`. The suspend read is cheap after the first
         // one per crawl generation, which is what `FolderMeasure.indexTally` is for.
         val bytes = LocalFolderBytes.current
-        val side = SideColumn.slotFor(display, node.isDir)
+        val side = SideColumn.slotFor(display, shown.isDir)
         val sideFits = SideColumn.fits(side, metrics)
-        val wantsTotal = node.isDir && bytes != null && (
+        val wantsTotal = shown.isDir && bytes != null && (
             (step.twoLine && DetailPart.TOTAL in display.parts) ||
                 (side == DetailPart.TOTAL && sideFits)
             )
@@ -389,27 +397,27 @@ private fun FileRowBody(
         // attempts so a device with indexing switched off is not polled for ever, and when the
         // row leaves the list, which cancels the coroutine. Every attempt after the first is a
         // map lookup, so the cost of watching is a timer rather than work.
-        val total by produceState<FolderTotal>(FolderTotal.Unknown, node.path, wantsTotal, bytes) {
+        val total by produceState<FolderTotal>(FolderTotal.Unknown, shown.path, wantsTotal, bytes) {
             if (!wantsTotal) {
                 value = FolderTotal.Unknown
                 return@produceState
             }
             // A source that says when the figure moves is followed rather than polled: Disk map's
             // walk changes many figures a second, and none of the three stops above fit it.
-            bytes.watch(node.path)?.let { live ->
+            bytes.watch(shown.path)?.let { live ->
                 live.collect { value = it }
                 return@produceState
             }
             var tries = 0
             while (tries < SETTLE_TRIES) {
-                val next = runCatching { bytes.of(node.path) }.getOrDefault(FolderTotal.Unknown)
+                val next = runCatching { bytes.of(shown.path) }.getOrDefault(FolderTotal.Unknown)
                 value = next
                 if (next is FolderTotal.Settled) return@produceState
                 // Ask for the real thing. The index can only ever offer a floor, so without
                 // this the row would show "703 MB+" for ever and never the 39 GB that is
                 // actually there. The request is de-duplicated and queued one at a time, so
                 // asking again on every tick costs a set lookup.
-                if (next.wantsWalk()) bytes.measure(node.path)
+                if (next.wantsWalk()) bytes.measure(shown.path)
                 tries++
                 delay(SETTLE_POLL_MS)
             }
@@ -458,11 +466,18 @@ private fun FileRowBody(
                 },
             ) {
                 FileThumb(
-                    node = node,
+                    node = shown,
                     size = metrics.icon.dp,
                     fallbackTint = iconTint(kind, colors.accent, MaterialTheme.colorScheme.onSurfaceVariant, colors.fg2),
-                    enabled = thumbnails,
+                    modifier = if (link?.faded == true) Modifier.graphicsLayer { alpha = LINK_FADED } else Modifier,
+                    enabled = thumbnails && link?.faded != true,
                 )
+                if (link != null) {
+                    dev.niccc2007.filet.links.LinkBadge(
+                        (metrics.icon * 0.42f).coerceIn(11f, 16f).dp,
+                        Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp),
+                    )
+                }
                 SelectMark(
                     (selected || included) && onIconClick != null,
                     Modifier
@@ -472,31 +487,47 @@ private fun FileRowBody(
                 )
             }
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).then(if (link?.faded == true) Modifier.graphicsLayer { alpha = LINK_FADED } else Modifier)) {
                 // Whole, never dotted: it gives up size down to 11sp, then fades before its
                 // extension. See ListName.
-                ListNameText(
-                    name = node.name,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    startSp = step.nameSize.toFloat(),
-                    lines = nameLineCount(step.twoLine, metrics.oneLineName, metrics.nameLines),
-                    isDir = node.isDir,
-                    fontWeight = if (node.isDir) FontWeight.Medium else FontWeight.Normal,
-                )
-                if (step.twoLine && display.parts.isNotEmpty()) {
+                val name = @Composable { m: Modifier ->
+                    ListNameText(
+                        name = link?.name ?: node.name,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        startSp = step.nameSize.toFloat(),
+                        lines = nameLineCount(step.twoLine, metrics.oneLineName, metrics.nameLines),
+                        modifier = m,
+                        isDir = shown.isDir,
+                        fontWeight = if (shown.isDir) FontWeight.Medium else FontWeight.Normal,
+                    )
+                }
+                val tag = link?.tag
+                if (tag != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        name(Modifier.weight(1f, fill = false))
+                        Spacer(Modifier.width(6.dp))
+                        dev.niccc2007.filet.links.LinkTagChip(tag)
+                    }
+                } else {
+                    name(Modifier)
+                }
+                val linkLine = link?.line
+                if (step.twoLine && linkLine != null) {
+                    Text(linkLine, fontSize = step.metaSize.sp, color = colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else if (step.twoLine && display.parts.isNotEmpty()) {
                     // Remembered, not recomputed. Formatting a date is cheap once and expensive four
                     // hundred times a second: this is a list row, so the body below runs for every
                     // visible row on every recomposition, and a fling recomposes constantly. The
                     // keys are everything the line is derived from, so a row whose file has not
                     // changed formats its line exactly once.
-                    val pieces = remember(node.isDir, node.size, node.mtime, display, count, node.name, total) {
+                    val pieces = remember(shown.isDir, shown.size, shown.mtime, display, rowCount, shown.name, total) {
                         RowDetails.pieces(
                             parts = display.parts,
-                            isDir = node.isDir,
-                            size = node.size,
-                            at = node.mtime,
-                            count = count,
-                            name = node.name,
+                            isDir = shown.isDir,
+                            size = shown.size,
+                            at = shown.mtime,
+                            count = rowCount,
+                            name = shown.name,
                             display = display,
                             total = total,
                         )
@@ -533,19 +564,19 @@ private fun FileRowBody(
         // In a Disk map tree, a row outside the focused branch loses its size (round 3d).
         val outOfFocus = look != null && !look.inFocus(node)
         if (side != null && sideFits) {
-            val text = if (outOfFocus) "" else remember(side, node.isDir, node.size, node.mtime, count, node.name, display, total) {
+            val text = if (outOfFocus) "" else remember(side, shown.isDir, shown.size, shown.mtime, rowCount, shown.name, display, total) {
                 RowDetails.one(
                     part = side,
-                    isDir = node.isDir,
-                    size = node.size,
-                    at = node.mtime,
-                    count = count,
-                    name = node.name,
+                    isDir = shown.isDir,
+                    size = shown.size,
+                    at = shown.mtime,
+                    count = rowCount,
+                    name = shown.name,
                     display = display,
                     total = total,
                 )
             }
-            val cellWidth = sideWidthDp(side, node.isDir, display, step.metaSize)
+            val cellWidth = sideWidthDp(side, shown.isDir, display, step.metaSize)
             val cell = @Composable {
                 SideCell(
                     text = text,
@@ -867,8 +898,9 @@ fun FileTile(
         // A tile is the grid view's: it wears the Grid look. See IconStyles.
         dev.niccc2007.filet.icons.LocalPlaceLook provides dev.niccc2007.filet.icons.LocalIconStyles.current.grid,
     ) {
+        val link = dev.niccc2007.filet.links.rememberLinkLook(node)
         Box {
-            FileTileBody(node, metrics, selected, dropTarget, modifier, thumbnails, selecting, onClick, onLongClick, onDoubleClick, onTaps, listensFor)
+            FileTileBody(node, metrics, selected, dropTarget, modifier, thumbnails, selecting, onClick, onLongClick, onDoubleClick, onTaps, listensFor, link)
             // Only while selecting, as in Photos and Files. On every tile at rest it read as a
             // pick already in progress.
             if (onIconClick != null && selecting) {
@@ -893,9 +925,12 @@ private fun FileTileBody(
     onDoubleClick: (Offset) -> Unit,
     onTaps: ((Int, Offset) -> Unit)?,
     listensFor: Int,
+    link: dev.niccc2007.filet.links.LinkLook?,
 ) {
     val colors = Filet.colors
-    val kind = FileKind.of(node)
+    // A link's target, as in FileRow.
+    val shown = link?.shown ?: node
+    val kind = FileKind.of(shown)
     val step = metrics.step
     val look = dev.niccc2007.filet.storage.LocalDiskLook.current
     // Draw-phase read, for the reason given in FileRow: a selection fade must cost a redraw
@@ -934,19 +969,26 @@ private fun FileTileBody(
         // and a tile without one would otherwise be shorter than its neighbours.
         Box(Modifier.size(picture.slot.dp), contentAlignment = Alignment.Center) {
             FileThumb(
-                node = node,
+                node = shown,
                 size = picture.slot.dp,
                 glyphSize = picture.glyph.dp,
                 fallbackTint = iconTint(kind, colors.accent, MaterialTheme.colorScheme.onSurfaceVariant, colors.fg2),
-                enabled = thumbnails,
+                modifier = if (link?.faded == true) Modifier.graphicsLayer { alpha = LINK_FADED } else Modifier,
+                enabled = thumbnails && link?.faded != true,
             )
+            if (link != null) {
+                dev.niccc2007.filet.links.LinkBadge(
+                    (picture.glyph * 0.36f).coerceIn(13f, 20f).dp,
+                    Modifier.align(Alignment.BottomEnd),
+                )
+            }
         }
         Spacer(Modifier.height(7.dp))
         // Whole, at whatever size it fits, in an area the same height on every tile - see
         // TileName. Five or more across is a wide screen, which keeps a higher floor.
         TileNameText(
-            name = node.name,
-            isDir = node.isDir,
+            name = link?.name ?: node.name,
+            isDir = shown.isDir,
             startSp = TileName.startFor(step),
             color = MaterialTheme.colorScheme.onSurface,
             wide = step.tile != null &&
@@ -958,9 +1000,11 @@ private fun FileTileBody(
         // a folder's measured total is the point of it.
         if (look != null) {
             dev.niccc2007.filet.storage.DiskTileFoot(look, node, step.metaSize)
-        } else if (!node.isDir && metrics.showSize) {
+        } else if (link?.tag == dev.niccc2007.filet.links.LinkTag.MISSING) {
+            dev.niccc2007.filet.links.LinkTagChip(link.tag)
+        } else if (!shown.isDir && shown.size >= 0 && metrics.showSize) {
             Text(
-                remember(node.size) { humanSize(node.size) },
+                remember(shown.size) { humanSize(shown.size) },
                 fontSize = step.metaSize.sp,
                 color = colors.fg3,
             )
@@ -1105,6 +1149,9 @@ fun EmptyNote(text: String, modifier: Modifier = Modifier) {
 
 /** How strongly a row a selected folder takes in is drawn, against a selected row. */
 private const val INCLUDED_ALPHA = 0.45f
+
+/** A broken link's icon and name: `.file.broken { opacity:.55 }` in the links mock. */
+private const val LINK_FADED = 0.55f
 
 /**
  * Which part of the rail beside the focused branch a row is responsible for.

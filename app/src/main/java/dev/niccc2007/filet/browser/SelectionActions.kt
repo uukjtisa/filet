@@ -392,6 +392,12 @@ fun selectionActions(
                     group = SelectionAction.Group.PLACE, run = on.shortcut,
                 ),
             )
+            // Beside it, a link file: a shortcut kept in a folder rather than on the home screen.
+            if (!picking && !locker) {
+                on.linkFile?.let { run ->
+                    add(SelectionAction("linkfile", "Link file", icons.link ?: icons.home, group = SelectionAction.Group.PLACE, run = run))
+                }
+            }
         }
         // Last and on its own, because it cannot be undone - which is also why it is absent
         // entirely while picking rather than merely blocked.
@@ -450,6 +456,8 @@ data class SelectionCallbacks(
     val bookmark: () -> Unit,
     val nearby: () -> Unit,
     val shortcut: () -> Unit,
+    /** Make a link file to it: null where a surface does not offer the row. */
+    val linkFile: (() -> Unit)? = null,
     /** Fast share: null where the surface does not offer it. */
     val fastShare: (() -> Unit)? = null,
     /** Send with Filet Portal: null where the surface does not offer it. */
