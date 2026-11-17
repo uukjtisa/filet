@@ -63,9 +63,10 @@ fun QrContent.kindLabel(): String = when (this) {
     is QrContent.WifiDevice -> "Wi-Fi device setup"
     is QrContent.Esim -> "eSIM"
     is QrContent.Crypto -> "Crypto payment"
-    is QrContent.Text -> "Text"
+    is QrContent.Text -> "Message"
     is QrContent.Drive -> dev.niccc2007.filet.link.LinkKind.DRIVE.label
     is QrContent.Portal -> dev.niccc2007.filet.link.LinkKind.PORTAL.label
+    is QrContent.Locked -> dev.niccc2007.filet.link.LinkKind.MESSAGE.label
 }
 
 private fun QrContent.icon(): ImageVector = when (this) {
@@ -85,6 +86,7 @@ private fun QrContent.icon(): ImageVector = when (this) {
     is QrContent.Text -> FiletIcons.Doc
     is QrContent.Drive -> FiletIcons.Storage
     is QrContent.Portal -> FiletIcons.Download
+    is QrContent.Locked -> FiletIcons.Lock
 }
 
 /**
@@ -96,7 +98,8 @@ private fun QrContent.icon(): ImageVector = when (this) {
  */
 @Composable
 fun QrDialog(content: QrContent, vm: BrowserViewModel, fromPicture: Boolean, onClose: () -> Unit) {
-    var plain by remember { mutableStateOf(content is QrContent.Text) }
+    // A text code is its message card; the raw text would only say it twice.
+    var plain by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     val go: (Intent) -> Unit = { i -> onClose(); vm.onIntent?.invoke(i) }
     val copy: (String, String) -> Unit = { text, what -> vm.copyText(text, "$what copied") }
@@ -113,7 +116,7 @@ fun QrDialog(content: QrContent, vm: BrowserViewModel, fromPicture: Boolean, onC
         DlgHeader(
             icon = content.icon(),
             title = content.kindLabel(),
-            sub = summary(content),
+            sub = summary(content).ifEmpty { null },
             tone = if (warn) DlgTone.WARN else DlgTone.NORMAL,
             onClose = onClose,
         )
@@ -232,7 +235,9 @@ fun QrDialog(content: QrContent, vm: BrowserViewModel, fromPicture: Boolean, onC
                     }
                     DlgPick(FiletIcons.Copy, "Copy the address") { copy(content.address, "Address") }
                 }
+                is QrContent.Locked -> LockedMessage(content.message, vm)
                 is QrContent.Text -> {
+                    MessageCard(content.raw)
                     DlgPick(FiletIcons.Copy, "Copy text") { copy(content.raw, "Text") }
                     DlgPick(FiletIcons.Share, "Share text") {
                         go(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, content.raw), null))
@@ -324,6 +329,7 @@ private fun Facts(content: QrContent, onCopy: (label: String, value: String) -> 
                 hidden("Access code", content.drive.share.substringAfterLast('/'))
             }
             is QrContent.Portal -> line("Held on", host(content.portal.manifest), copy = false)
+            is QrContent.Locked -> Unit
             is QrContent.Phone -> line("Number", content.number)
             is QrContent.Sms -> { line("To", content.number); line("Message", content.body) }
             is QrContent.Email -> { line("To", content.to); line("Subject", content.subject); line("Message", content.body) }
@@ -618,9 +624,10 @@ private fun summary(c: QrContent): String = when (c) {
     is QrContent.WifiDevice -> c.info.ifEmpty { c.mac.ifEmpty { "A device" } }
     is QrContent.Esim -> c.server
     is QrContent.Crypto -> c.coin
-    is QrContent.Text -> c.raw.take(60)
+    is QrContent.Text -> ""
     is QrContent.Drive -> c.drive.name
     is QrContent.Portal -> "Files sent over the internet"
+    is QrContent.Locked -> "Made in Filet, opened with its passphrase"
 }
 
 private fun host(url: String): String = runCatching { Uri.parse(url).host }.getOrNull()?.ifEmpty { null } ?: url.take(60)

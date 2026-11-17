@@ -144,6 +144,8 @@ fun refreshPlan(kind: PaneKind): RefreshPlan = when (kind) {
     PaneKind.RESUME -> RefreshPlan(setOf(RefreshTarget.RESUME_POINTS), "Carry on")
     PaneKind.CATEGORY -> RefreshPlan(setOf(RefreshTarget.CATEGORY), "Category")
     PaneKind.SCAN -> RefreshPlan(setOf(RefreshTarget.CAMERA), "Scanner")
+    // A network drive's code carries this phone's addresses, which move with the network.
+    PaneKind.QR_MAKER -> RefreshPlan(setOf(RefreshTarget.REMOTES), "QR maker")
     PaneKind.PORTAL -> RefreshPlan(setOf(RefreshTarget.PORTAL), "Portal")
     PaneKind.RECENT -> RefreshPlan(setOf(RefreshTarget.RECENTS), "Opened")
 

@@ -54,6 +54,8 @@ fun searchPlan(kind: PaneKind): SearchMode = when (kind) {
     PaneKind.CATEGORY -> SearchMode.FILTER
     // A camera frame has nothing in it to narrow.
     PaneKind.SCAN -> SearchMode.NONE
+    // A form being filled in has nothing to narrow.
+    PaneKind.QR_MAKER -> SearchMode.NONE
 
     // Home searches the device.
     //

@@ -17,6 +17,9 @@ enum class LinkKind(val path: String, val label: String) {
 
     /** Files sent over the internet with Filet Portal: where the sealed manifest is, and its key. */
     PORTAL("portal", "Filet Portal"),
+
+    /** A text message locked with a passphrase, made by the QR maker. Only Filet opens it. */
+    MESSAGE("msg", "Locked message"),
 }
 
 /**
@@ -160,5 +163,33 @@ data class PortalLink(val manifest: String, val key: String) {
         }
 
         private val KEY = Regex("""^[A-Za-z0-9_\-]{43}$""")
+    }
+}
+
+/**
+ * A locked message as a link carries it: the text sealed with a key made from a passphrase.
+ *
+ * Nothing here is secret on its own - [salt] and [nonce] are there so the same passphrase never
+ * makes the same key twice, and [sealed] is the text with its tag - and none of it is the
+ * passphrase. [rounds] is how hard the key was to make, carried so it can be raised later
+ * without breaking codes already printed. All three byte fields are base64url without padding.
+ */
+data class MessageLink(val salt: String, val nonce: String, val sealed: String, val rounds: Int) {
+
+    fun link(): FiletLink = FiletLink(
+        LinkKind.MESSAGE,
+        mapOf("s" to salt, "n" to nonce, "c" to sealed, "r" to rounds.toString()),
+    )
+
+    companion object {
+        fun of(link: FiletLink): MessageLink? {
+            if (link.kind != LinkKind.MESSAGE) return null
+            val f = link.fields
+            val salt = f["s"]?.takeIf { it.isNotBlank() } ?: return null
+            val nonce = f["n"]?.takeIf { it.isNotBlank() } ?: return null
+            val sealed = f["c"]?.takeIf { it.isNotBlank() } ?: return null
+            val rounds = f["r"]?.toIntOrNull()?.takeIf { it > 0 } ?: return null
+            return MessageLink(salt, nonce, sealed, rounds)
+        }
     }
 }

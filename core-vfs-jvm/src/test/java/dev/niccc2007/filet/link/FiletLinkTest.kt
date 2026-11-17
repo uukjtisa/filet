@@ -75,4 +75,16 @@ class FiletLinkTest {
         assertNull(l("https://litter.catbox.moe/x.bin", "short"))
         assertNull(l("https://litter.catbox.moe/x.bin", "A".repeat(42) + "="))
     }
+
+    @Test
+    fun `a locked message reads back, and one missing a part or its rounds is not one`() {
+        val m = MessageLink("c2FsdA", "bm9uY2U", "c2VhbGVk-_x", 150_000)
+        val web = m.link().web()
+        assertTrue(web, web.startsWith(FiletLink.WEB))
+        assertEquals(m, MessageLink.of(FiletLink.parse(web)!!))
+        assertEquals(m, MessageLink.of(FiletLink.parse(m.link().app())!!))
+        assertNull(MessageLink.of(FiletLink(LinkKind.MESSAGE, mapOf("s" to "a", "n" to "b", "r" to "1"))))
+        assertNull(MessageLink.of(FiletLink(LinkKind.MESSAGE, mapOf("s" to "a", "n" to "b", "c" to "c", "r" to "0"))))
+        assertNull(MessageLink.of(FiletLink(LinkKind.DRIVE, m.link().fields)))
+    }
 }

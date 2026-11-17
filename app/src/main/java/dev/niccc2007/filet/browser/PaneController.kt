@@ -76,6 +76,9 @@ enum class PaneKind {
      * dialog a code found in a photo does, so the two can never disagree about what a code is.
      */
     SCAN,
+
+    /** Making a QR code: a message, a Wi-Fi network, a contact and the rest. See `qr/QrMakerScreen.kt`. */
+    QR_MAKER,
 }
 
 data class SearchUi(

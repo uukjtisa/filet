@@ -168,6 +168,18 @@ class AppFiles(private val context: Context) {
         FileProvider.getUriForFile(context, context.packageName + ".files", file)
     }.getOrNull()
 
+    /**
+     * A picture Filet made - a QR code - written to the cache and handed out as a grantable URI.
+     * One file a name, replaced each time: a shared picture is read once by the app it goes to.
+     */
+    fun madePicture(name: String, png: ByteArray): Uri? = runCatching {
+        val dir = File(context.cacheDir, "made").apply { mkdirs() }
+        val safe = name.map { if (it in "\\/:*?\"<>|") ' ' else it }.joinToString("").trim().ifEmpty { "picture" }
+        val f = File(dir, "$safe.png")
+        f.writeBytes(png)
+        shareUri(f)
+    }.getOrNull()
+
     /** A `file://` URI for in-process consumers such as `VideoView`, which cannot take a stream. */
     fun localUri(file: File): Uri = Uri.fromFile(file)
 

@@ -1871,6 +1871,7 @@ private fun SpecialBodyContent(pane: PaneController, vm: BrowserViewModel, s: Pa
         PaneKind.REMOTES -> dev.niccc2007.filet.remotes.RemotesScreen(vm)
         PaneKind.SHORTCUTS -> dev.niccc2007.filet.shortcuts.ShortcutsScreen(vm)
         PaneKind.SCAN -> dev.niccc2007.filet.qr.ScanScreen(vm, pane)
+        PaneKind.QR_MAKER -> dev.niccc2007.filet.qr.QrMakerScreen(vm, pane)
         // Tapping a finished job goes where its work landed - the folder an archive was
         // extracted into, the archive that was written. See `JobLedger.Job.opened`.
         PaneKind.ACTIVITY -> dev.niccc2007.filet.jobs.ActivityBody(

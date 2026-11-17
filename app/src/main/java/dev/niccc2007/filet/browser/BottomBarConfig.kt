@@ -51,6 +51,7 @@ enum class BarItem(val id: String, val label: String, val tab: TabTarget? = null
     SHORTCUTS(TabTarget.SHORTCUTS),
     SCRIPTS(TabTarget.SCRIPTS),
     SCAN(TabTarget.SCAN),
+    QR_MAKER(TabTarget.QR_MAKER),
     ACTIVITY(TabTarget.ACTIVITY),
     SETTINGS(TabTarget.SETTINGS),
 

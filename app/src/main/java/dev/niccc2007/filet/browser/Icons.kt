@@ -418,6 +418,9 @@ object FiletIcons {
         "M8 8h3v3H8z", "M13 8h3v3h-3z", "M8 13h3v3H8z", "M13.5 13.5h1v1h-1zM15.5 15.5h.5v.5h-.5z",
     )
 
+    /** A code with a pencil on it: the QR maker. */
+    val QrMake = stroke("qrmake", "M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "m13 21 1-3 6-6 2 2-6 6z")
+
     /** The scanner's light. */
     val Torch = stroke("torch", "M8 3h8v4l-2 3v11h-4V10L8 7z", "M8 7h8", "M12 13.5v2.5")
 }

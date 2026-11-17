@@ -122,6 +122,9 @@ sealed interface QrContent {
 
     /** Files sent with Filet Portal, from Filet's own link. */
     data class Portal(override val raw: String, val portal: dev.niccc2007.filet.link.PortalLink) : QrContent
+
+    /** A message locked with a passphrase by Filet's QR maker. See [QrLock]. */
+    data class Locked(override val raw: String, val message: dev.niccc2007.filet.link.MessageLink) : QrContent
 }
 
 object QrParse {
@@ -138,6 +141,8 @@ object QrParse {
                     dev.niccc2007.filet.link.PortalLink.of(link)
                         ?.takeIf { dev.niccc2007.filet.portal.PortalHost.anyOwns(it.manifest) }
                         ?.let { return QrContent.Portal(t, it) }
+                dev.niccc2007.filet.link.LinkKind.MESSAGE ->
+                    dev.niccc2007.filet.link.MessageLink.of(link)?.let { return QrContent.Locked(t, it) }
             }
         }
         val upper = t.uppercase()

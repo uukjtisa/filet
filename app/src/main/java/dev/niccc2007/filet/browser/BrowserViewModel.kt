@@ -7721,7 +7721,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             TabTarget.DOCUMENTS, TabTarget.ARCHIVES -> target.category?.let { pane?.openCategory(it) }
             TabTarget.BOOKMARKS, TabTarget.OPENED, TabTarget.PLAYLISTS, TabTarget.STAGES, TabTarget.CARRY_ON,
             TabTarget.REMOTES, TabTarget.SHARE, TabTarget.PORTAL, TabTarget.APPS, TabTarget.SHORTCUTS,
-            TabTarget.SCRIPTS, TabTarget.SCAN, TabTarget.SETTINGS -> pane?.openSpecial(target.kind, target.label)
+            TabTarget.SCRIPTS, TabTarget.SCAN, TabTarget.QR_MAKER, TabTarget.SETTINGS -> pane?.openSpecial(target.kind, target.label)
         }
     }
 
@@ -8426,6 +8426,51 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     fun linkClosed() {
         _linkFound.value = null
+    }
+
+    // ── QR maker ── see qr/QrMakerScreen.kt ──────────────────────────────────────────────────
+
+    /** A made code saved as a PNG, wherever the save picker says and under the name typed there. */
+    fun saveQrPicture(png: ByteArray, name: String) {
+        pick(
+            dev.niccc2007.filet.pick.PickSpec(
+                title = "Save the QR code",
+                want = dev.niccc2007.filet.pick.PickSpec.Want.SAVE,
+                confirmLabel = "Save",
+                name = "$name.png",
+                saveExtension = "png",
+                verb = "save",
+                subject = "the QR code",
+            ),
+        ) { r ->
+            val target = (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.first ?: return@pick
+            viewModelScope.launch {
+                runCatching { writePicture(target, png) }
+                    .onSuccess {
+                        pictureWritten(target)
+                        toast("Saved as " + target.name)
+                        refreshPanes()
+                    }
+                    .onFailure { toast("Could not save: " + dev.niccc2007.filet.ops.FileOperations.readable(it)) }
+            }
+        }
+    }
+
+    /** A made code handed to another app as a picture. */
+    fun shareQrPicture(png: ByteArray, name: String) {
+        viewModelScope.launch {
+            val uri = withContext(Dispatchers.IO) { graph.files.madePicture(name, png) }
+            if (uri == null) {
+                toast("Could not share the picture.")
+                return@launch
+            }
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                .setType("image/png")
+                .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            onIntent?.invoke(android.content.Intent.createChooser(send, null))
+                ?: toast("Sharing is unavailable right now.")
+        }
     }
 
     /**
