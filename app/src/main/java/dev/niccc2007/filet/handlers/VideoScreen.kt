@@ -605,6 +605,13 @@ private fun VideoPlayer(
         val (played, pitch) = dev.niccc2007.filet.playback.SoundMaths.played(
             speed, pitchMode.pitchFor(speed), soundRate, speedCeiling,
         )
+        // Back to normal from a player opened faster: opened again at the rate, so its sound
+        // path is a fresh one. See SpeedRefusal.reopensBack.
+        if (dev.niccc2007.filet.playback.SpeedRefusal.reopensBack(played, openedAt)) {
+            startPaused = !wasPlaying
+            reopenAsked = true
+            return@LaunchedEffect
+        }
         val ok = engine.setSpeed(played, pitch) ?: return@LaunchedEffect
         if (!ok && dev.niccc2007.filet.playback.SpeedRefusal.reopens(played, openedAt)) {
             // Opened slower than this: the same place in a player opened at this rate.

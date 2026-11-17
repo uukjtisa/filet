@@ -174,6 +174,20 @@ object SpeedRefusal {
     /** True when [refused] is faster than the rate the player was opened at, [openedAt]. */
     fun reopens(refused: Float, openedAt: Float): Boolean =
         refused > 1f && refused > openedAt + SpeedSearch.GRAIN / 2f
+
+    /**
+     * True when a player opened faster than normal is being brought back to normal speed or
+     * slower, and so is opened again at the new rate.
+     *
+     * Bug identified here: a video taken to 4x lost its sound, and set back to 1x it stayed
+     * silent until it was closed and opened again. Whatever the sound path did at 4x, the player
+     * kept it, because only a refusal ever reopened the player and slowing down is never refused.
+     * A player opened at the rate being returned to starts from a fresh sound path, so coming
+     * back to normal always brings the sound back with it. Only the return to normal reopens: a
+     * step from 4x to 3x stays in the player that has a buffer for both.
+     */
+    fun reopensBack(played: Float, openedAt: Float): Boolean =
+        openedAt > 1f + SpeedSearch.GRAIN / 2f && played <= 1f + SpeedSearch.GRAIN / 2f
 }
 
 /**

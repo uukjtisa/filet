@@ -24,6 +24,16 @@ class SpeedSearchTest {
     }
 
     @Test
+    fun `back to normal from a player opened faster reopens it`() {
+        assertTrue(SpeedRefusal.reopensBack(played = 1f, openedAt = 4f))
+        assertTrue(SpeedRefusal.reopensBack(played = 0.5f, openedAt = 2f))
+        // Still faster than normal: the buffer holds it, no gap.
+        assertFalse(SpeedRefusal.reopensBack(played = 3f, openedAt = 4f))
+        // Opened at normal speed: nothing to come back from.
+        assertFalse(SpeedRefusal.reopensBack(played = 1f, openedAt = 1f))
+    }
+
+    @Test
     fun `slowing down never reopens`() {
         assertFalse(SpeedRefusal.reopens(refused = 0.5f, openedAt = 1f))
         assertFalse(SpeedRefusal.reopens(refused = 1f, openedAt = 1f))

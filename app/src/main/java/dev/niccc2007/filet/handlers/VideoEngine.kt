@@ -232,7 +232,13 @@ internal class VideoViewEngine(context: Context, uri: Uri, events: VideoEngine.E
 
     override fun setSpeed(speed: Float, pitch: Float): Boolean? {
         val mp = player ?: return null
-        return runCatching { mp.playbackParams = mp.playbackParams.setSpeed(speed).setPitch(pitch) }.isSuccess
+        // Refused rather than muted. Left to the default, a rate the phone cannot stretch the
+        // sound to may be played in silence, which reads as the sound being lost; refused, it
+        // reopens the player or finds the ceiling, as any refusal does. See SpeedRefusal.
+        return runCatching {
+            mp.playbackParams = mp.playbackParams.setSpeed(speed).setPitch(pitch)
+                .setAudioFallbackMode(android.media.PlaybackParams.AUDIO_FALLBACK_MODE_FAIL)
+        }.isSuccess
     }
 
     override fun release() {
