@@ -34,7 +34,7 @@ enum class ViewerKind {
      */
     val kindRows: List<String>
         get() = when (this) {
-            PICTURE, VIDEO, MUSIC -> listOf("metadata")
+            PICTURE, VIDEO, MUSIC -> listOf("metadata", "tostage")
             CODE, HEX, PDF, DOCUMENT, SHEET, WEB, APK, MANIFEST, METADATA -> emptyList()
         }
 }

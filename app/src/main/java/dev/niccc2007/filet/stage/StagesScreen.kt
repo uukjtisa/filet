@@ -107,6 +107,7 @@ fun StagesScreen(vm: BrowserViewModel, @Suppress("UNUSED_PARAMETER") pane: PaneC
                         onRename = { renaming = e.stage },
                         onDuplicate = { hub.write { duplicate(e.stage.id, StageHub.newId()) } },
                         onDelete = { deleting = e },
+                        onChange = { f -> hub.change(e.stage.id, f) },
                     )
                     is StageEntry.Broken -> BrokenCard(onDelete = { deleting = e })
                 }
@@ -223,9 +224,11 @@ private fun StageCard(
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
+    onChange: ((Stage) -> Stage) -> Unit,
 ) {
     val colors = Filet.colors
     var menu by remember(stage.id) { mutableStateOf(false) }
+    val sounding = stage.tiles.filter { it.kind != TileKind.PICTURE }
     Box {
         Row(
             Modifier
@@ -256,6 +259,23 @@ private fun StageCard(
         }
         PopMenu(expanded = menu, onDismiss = { menu = false }, below = 8.dp) {
             PopRow(FiletIcons.Open, "Open") { menu = false; onOpen() }
+            if (sounding.isNotEmpty()) {
+                PopSeparator()
+                // Kept on the Stage for when it is next opened: nothing plays from this page.
+                val anyOn = sounding.any { it.playing }
+                PopRow(if (anyOn) FiletIcons.Pause else FiletIcons.PlaySolid, if (anyOn) "Pause all" else "Play all") {
+                    menu = false
+                    onChange { st -> st.copy(tiles = st.tiles.map { if (it.kind != TileKind.PICTURE) it.copy(playing = !anyOn) else it }) }
+                }
+                PopRow(FiletIcons.Undo, "Stop all", detail = "Every tile back to its start") {
+                    menu = false
+                    onChange { st -> st.copy(tiles = st.tiles.map { if (it.kind != TileKind.PICTURE) it.copy(playing = false, positionMs = 0L) else it }) }
+                }
+                PopRow(if (stage.allMuted) FiletIcons.Volume else FiletIcons.VolumeOff, if (stage.allMuted) "Unmute all" else "Mute all") {
+                    menu = false
+                    onChange { it.copy(allMuted = !it.allMuted) }
+                }
+            }
             PopSeparator()
             PopRow(FiletIcons.Rename, "Rename") { menu = false; onRename() }
             PopRow(FiletIcons.Copy, "Duplicate") { menu = false; onDuplicate() }

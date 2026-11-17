@@ -286,6 +286,7 @@ object ConfigKeys {
         "portal.sends.v1" to "every Portal link sent, keys included, which must not leave the phone",
         "signing.defaultAlias" to "names a key in this phone's keystore, which never leaves it",
         "playlists.v1" to "kept in playlists.json, a file of its own",
+        "stage.decoderLimit" to "how many videos this phone's decoders play at once, read from it",
         "shortcuts.reports.v1" to "whether this phone's launcher reports what is on its home screen",
         "shortcuts.folds.v1" to "which lists on this phone's Shortcuts tab are folded",
         "folder.styles.phone" to "marks which install made the file ids kept with chosen folder icons",

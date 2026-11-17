@@ -253,6 +253,15 @@ sealed interface PickFilter {
         override val what: String get() = request.what
     }
 
+    /**
+     * What a Stage can show: videos, pictures and songs. Decided by [dev.niccc2007.filet.stage.StageRules.kindOf],
+     * the one gate on everything that goes on a Stage, so the picker and Add to Stage agree.
+     */
+    data object StageMedia : PickFilter {
+        override fun accepts(node: VNode) = dev.niccc2007.filet.stage.StageRules.kindOf(node.path.name, node.isDir) != null
+        override val what = "a video, a picture or a song"
+    }
+
     companion object {
         /** The pictures a cover can be. The same list the metadata writer can embed. */
         val PICTURES = Extensions(setOf("jpg", "jpeg", "png", "webp", "gif"), "a picture Filet can attach")

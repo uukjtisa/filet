@@ -70,6 +70,21 @@ fun HandlerHost(vm: BrowserViewModel, content: @Composable () -> Unit) {
 
         val r = request
         val parked = vm.inAppPick.collectAsState().value != null
+
+        // A Stage, over the browser as a viewer is. Drawn before the viewer, so one opened from a
+        // tile (Open in the player) is over it and Back closes that first; the Stage meanwhile
+        // pauses and lets its decoders go. Parked like a viewer while a pick it started runs, so
+        // its tiles and players are kept.
+        val stageOpen by vm.stages.open.collectAsState()
+        stageOpen?.let { id ->
+            Box(
+                if (parked) Modifier.requiredSize(0.dp)
+                else Modifier.fillMaxSize().background(dev.niccc2007.filet.stage.BOARD).swallowPointers(),
+            ) {
+                dev.niccc2007.filet.stage.StageScreen(vm, id, parked = parked, covered = r != null)
+            }
+        }
+
         if (r != null) {
             BackHandler(enabled = !parked) { vm.closeHandler() }
             ParkWhilePicking(parked)

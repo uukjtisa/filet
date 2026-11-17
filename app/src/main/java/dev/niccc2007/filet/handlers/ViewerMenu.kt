@@ -145,9 +145,10 @@ internal fun ColumnScope.ViewerFilePopRows(
     onGone: () -> Unit = { vm.closeHandler() },
     kind: ViewerKind = ViewerKind.VIDEO,
     skip: Set<String> = emptySet(),
+    moveAt: (() -> Long)? = null,
 ) {
     val inRun = LocalViewerRun.current != null
-    val rows = remember(node.path, inRun) { viewerRows(vm, node, kind, onGone = onGone, skip = skip, inRun = inRun) }
+    val rows = remember(node.path, inRun) { viewerRows(vm, node, kind, onGone = onGone, skip = skip, inRun = inRun, moveAt = moveAt) }
     val host = LocalSideMenu.current
     for (a in rows.quick) PopEntry(a, host, close, vm::toast)
     rows.thisFile?.let {
@@ -257,6 +258,7 @@ internal fun viewerRows(
     skip: Set<String> = emptySet(),
     inRun: Boolean = false,
     renameFollows: Boolean = true,
+    moveAt: (() -> Long)? = null,
 ): ViewerRows {
     val one = listOf(node)
     val all = selectionActions(
@@ -301,6 +303,15 @@ internal fun viewerRows(
                 vm.closeHandler()
                 vm.release(one)
             },
+            // Out of every viewer and onto the Stage. The video player moves the video, carrying
+            // it on from where it was; the others add the file.
+            toStage = dev.niccc2007.filet.stage.StageWays.offer(
+                vm,
+                nodes = { one },
+                label = if (moveAt != null) "Move to Stage" else "Add to Stage",
+                before = { vm.leaveHandlers() },
+                positionOf = { moveAt?.invoke() ?: 0L },
+            ),
         ),
         installable = !node.isDir && BundleRoute.installable(node.name),
         hasMetadata = !node.isDir && MetadataSupport.forExtension(node.extension).isNotEmpty(),
@@ -322,4 +333,5 @@ private val VIEWER_ICONS = SelectionIcons(
     folder = FiletIcons.FolderOpen,
     fast = FiletIcons.Scan, lock = FiletIcons.Lock,
     link = FiletIcons.Link, nodes = FiletIcons.ShareNodes,
+    stage = FiletIcons.Stage,
 )

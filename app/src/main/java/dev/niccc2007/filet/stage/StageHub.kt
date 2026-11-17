@@ -43,6 +43,11 @@ class StageHub(files: StageFiles) {
         reload()
     }
 
+    /** Starts reading the Stages in [scope] if nothing has yet, so a menu built a moment later lists them. */
+    fun preload(scope: CoroutineScope) {
+        if (!loaded) scope.launch { ensureLoaded() }
+    }
+
     /** Reads every Stage again. */
     suspend fun reload() = withContext(Dispatchers.IO) {
         store.load()
@@ -54,13 +59,49 @@ class StageHub(files: StageFiles) {
         queue.launch { runCatching { store.block() } }
     }
 
-    /** A new, empty Stage, opened. */
-    fun createAndOpen() {
+    /** A file on its way to a Stage, and where in it to start playing. */
+    data class Arrival(val path: String, val positionMs: Long = 0L)
+
+    private val arrivals = HashMap<String, MutableList<Arrival>>()
+
+    private val _arrived = MutableStateFlow(0)
+
+    /** Counts up each time files are brought to a Stage, so an open one picks them up. */
+    val arrived: StateFlow<Int> = _arrived.asStateFlow()
+
+    /**
+     * Queues [items] for Stage [id]. They are placed by the Stage itself once it is on screen,
+     * because a new tile lands in the free space nearest the middle of what is shown, and only
+     * the open Stage knows what that is.
+     */
+    fun bring(id: String, items: List<Arrival>) {
+        if (items.isEmpty()) return
+        synchronized(arrivals) { arrivals.getOrPut(id) { mutableListOf() } += items }
+        _arrived.value++
+    }
+
+    /** What is waiting for Stage [id], handed over once. */
+    fun take(id: String): List<Arrival> = synchronized(arrivals) { arrivals.remove(id).orEmpty() }
+
+    /** A new Stage holding [items], opened. */
+    fun createAndOpen(items: List<Arrival> = emptyList()) {
         val id = newId()
+        bring(id, items)
         write {
             create(id)
             _open.value = id
         }
+    }
+
+    /** [items] added to Stage [id], which opens to show them where they landed. */
+    fun addAndOpen(id: String, items: List<Arrival>) {
+        bring(id, items)
+        open(id)
+    }
+
+    /** Changes the stored Stage [id] without opening it, as the Stages page hold menu does. */
+    fun change(id: String, f: (Stage) -> Stage) {
+        write { get(id)?.let { save(f(it)) } }
     }
 
     fun open(id: String) {

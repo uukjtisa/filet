@@ -1684,6 +1684,7 @@ private fun VideoPlayer(
                         node,
                         close = { overflow = false },
                         onGone = { if (run != null) run.drop() else vm.closeHandler() },
+                        moveAt = { handle.engine?.position ?: 0L },
                     )
                 }
             }

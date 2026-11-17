@@ -2174,8 +2174,10 @@ private fun PaneContextMenu(
             folder = FiletIcons.FolderOpen,
             fast = FiletIcons.Scan, lock = FiletIcons.Lock,
             link = FiletIcons.Link, nodes = FiletIcons.ShareNodes,
+            stage = FiletIcons.Stage,
         ),
         on = SelectionCallbacks(
+            toStage = dev.niccc2007.filet.stage.StageWays.offer(vm, nodes = { pane.selectedNodes() }, before = { pane.clearSelection() }),
             copy = { vm.copySelection() },
             move = { vm.cutSelection() },
             send = { vm.shareSelectionToApps() },

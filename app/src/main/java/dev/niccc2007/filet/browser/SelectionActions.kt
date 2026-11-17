@@ -77,6 +77,8 @@ data class SelectionShape(
     val audio: Int = 0,
     /** How many are PDFs, by name, as the reader is chosen. */
     val pdf: Int = 0,
+    /** Every one of them can go on a Stage. Decided by StageRules.addable and nowhere else. */
+    val stageable: Boolean = false,
 ) {
     /** How many are files rather than folders. */
     val files: Int get() = count - folders
@@ -96,7 +98,8 @@ data class SelectionShape(
                 if (kind == FileKind.AUDIO || kind == FileKind.VIDEO || kind == FileKind.IMAGE) media++
                 if (kind != FileKind.FOLDER && n.extension.equals("pdf", ignoreCase = true)) pdf++
             }
-            return SelectionShape(nodes.size, folders, playable, media, audio, pdf)
+            val stageable = dev.niccc2007.filet.stage.StageRules.addable(nodes.map { it.name to it.isDir })
+            return SelectionShape(nodes.size, folders, playable, media, audio, pdf, stageable)
         }
 
         /** [count] plain files, none of them media. What a caller with no nodes in hand means. */
@@ -366,6 +369,28 @@ fun selectionActions(
                 ),
             )
         }
+        // Add to Stage ›: New Stage, then each Stage. Only when every one selected can go on a
+        // Stage, which the shape knows from StageRules.addable, so this menu, the picker and the
+        // Stage itself never disagree about what a Stage takes.
+        if (!picking && !locker && shape.stageable) {
+            on.toStage?.let { offer ->
+                val rows = buildList {
+                    add(SelectionAction("stage:new", "New Stage", icons.stage ?: icons.folder, group = SelectionAction.Group.PLACE, run = { offer.run(null) }))
+                    for (st in offer.stages) {
+                        add(
+                            SelectionAction(
+                                "stage:" + st.id, st.name, icons.stage ?: icons.folder,
+                                group = SelectionAction.Group.PLACE,
+                                detail = if (st.tiles == 1) "1 tile" else "${st.tiles} tiles",
+                                section = "Stages",
+                                run = { offer.run(st.id) },
+                            ),
+                        )
+                    }
+                }
+                add(SelectionAction("tostage", offer.label, icons.stage ?: icons.folder, group = SelectionAction.Group.PLACE, children = rows, run = {}))
+            }
+        }
         // Into the Locker, from anywhere outside it. Blocked where the files cannot be taken
         // away, since a move that cannot delete is a copy left in the open.
         if (!picking && !locker) {
@@ -440,9 +465,24 @@ data class SelectionIcons(
     val link: ImageVector? = null,
     /** The Share entry, apart from the glyph of Send to under it. */
     val nodes: ImageVector? = null,
+    /** Add to Stage. */
+    val stage: ImageVector? = null,
 )
 
 /** What each action does. Separate from the list so the list can be built in a test. */
+/**
+ * Add to Stage ›, as a surface offers it: what the row says (the video player says Move to
+ * Stage), the Stages to list, and what choosing one does. A null id is New Stage.
+ */
+data class StageOffer(
+    val label: String,
+    val stages: List<StageChoice>,
+    val run: (String?) -> Unit,
+)
+
+/** One Stage in Add to Stage ›. */
+data class StageChoice(val id: String, val name: String, val tiles: Int)
+
 data class SelectionCallbacks(
     val copy: () -> Unit,
     val move: () -> Unit,
@@ -458,6 +498,8 @@ data class SelectionCallbacks(
     val shortcut: () -> Unit,
     /** Make a link file to it: null where a surface does not offer the row. */
     val linkFile: (() -> Unit)? = null,
+    /** Add to Stage ›: null where a surface does not offer it. */
+    val toStage: StageOffer? = null,
     /** Fast share: null where the surface does not offer it. */
     val fastShare: (() -> Unit)? = null,
     /** Send with Filet Portal: null where the surface does not offer it. */
