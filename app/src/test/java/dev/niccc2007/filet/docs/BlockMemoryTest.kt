@@ -85,4 +85,27 @@ class BlockMemoryTest {
         assertTrue(doc.slot(Picture(at = 3, src = "https://example.org/badge.svg")).allowed)
         assertFalse(doc.slot(Picture(at = 9, src = "https://example.org/other.svg")).allowed)
     }
+
+    @Test
+    fun `a table is measured once while the page is open, not on every return`() {
+        val memory = BlockMemory()
+        val table = Any()
+        var measured = 0
+        val widths = listOf(40f) to listOf(120f)
+        repeat(5) { assertSame(widths, memory.tableBounds(table, TableMode.FIT) { measured++; widths }) }
+        assertEquals(1, measured)
+    }
+
+    @Test
+    fun `another mode or another block at the index is measured again`() {
+        val memory = BlockMemory()
+        val table = Any()
+        var measured = 0
+        memory.tableBounds(table, TableMode.FIT) { measured++; listOf(1f) to listOf(2f) }
+        memory.tableBounds(table, TableMode.COMFORTABLE) { measured++; listOf(1f) to listOf(2f) }
+        assertEquals(2, measured)
+        // The document read again after an edit: same index, a new block.
+        memory.tableBounds(Any(), TableMode.COMFORTABLE) { measured++; listOf(1f) to listOf(2f) }
+        assertEquals(3, measured)
+    }
 }

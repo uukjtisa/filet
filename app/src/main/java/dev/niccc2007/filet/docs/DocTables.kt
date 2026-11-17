@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -22,7 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -188,19 +189,36 @@ internal fun TableView(block: Block.Table, env: DocEnv) {
     val look = lookOf(mode)
     val measurer = rememberTextMeasurer(cacheSize = 0)
     val columns = remember(block) { TableLayout.columnsOf(block.rows, block.colSpans) }
-    val bounds = remember(block, mode) {
+    // Kept in the page's memory, not in a remember: the list drops a block's composition when it
+    // scrolls off, and a remember went with it.
+    //
+    // Bug identified here: every time a table scrolled back into view, every cell was measured
+    // again - its whole text and its two longest words, three text layouts a cell, uncached - all
+    // inside the one frame the table arrived in. A docx with a few big tables stalled on each
+    // of them, both ways, which is the clunky scrolling. Measured once a table and mode now.
+    //
+    // In the measurer's own density, which carries the zoom, so the widths come out the same at
+    // any zoom. They were divided by the page's unzoomed density, so a table first drawn while
+    // zoomed in was laid out that much wider.
+    val zoomed = LocalDensity.current.density
+    val bounds = memory.tableBounds(block, mode) {
         val body = TextStyle(fontSize = look.size, lineHeight = look.line)
         val head = body.copy(fontWeight = FontWeight.SemiBold)
         val pad = 2 * look.padX.value + 1f
+        fun width(text: String, style: TextStyle) =
+            measurer.measure(text, style, softWrap = false, constraints = Constraints()).size.width / zoomed
         val cells = block.rows.mapIndexed { r, row ->
             val style = if (block.header && r == 0) head else body
             row.mapIndexed { c, text ->
                 val pictures = block.rich.getOrNull(r)?.getOrNull(c)?.pictures.orEmpty()
                 val plain = text.replace("￼", "")
-                val widest = if (plain.isBlank()) 0f else env.dp(measurer.measure(plain, style, softWrap = false, constraints = Constraints()).size.width)
-                val words = TableLayout.longestWords(plain).maxOfOrNull { w ->
-                    env.dp(measurer.measure(w, style, softWrap = false, constraints = Constraints()).size.width)
-                } ?: 0f
+                val widest = if (plain.isBlank()) 0f else width(plain, style)
+                // A cell of one word - a number, a date, a code - is its own longest word.
+                val words = if (plain.none { it == ' ' || it == '\n' || it == '\t' }) {
+                    widest
+                } else {
+                    TableLayout.longestWords(plain).maxOfOrNull { w -> width(w, style) } ?: 0f
+                }
                 val pic = pictures.maxOfOrNull { if (it.width > 0) it.width.toFloat() else CELL_PICTURE_DP } ?: 0f
                 val picsRow = pictures.sumOf { (if (it.width > 0) it.width.toFloat() else CELL_PICTURE_DP).toDouble() }.toFloat()
                 (maxOf(words, pic) + pad) to (widest + picsRow + pad)
@@ -245,21 +263,47 @@ internal fun TableView(block: Block.Table, env: DocEnv) {
                 // row is what a Column of scrollable Rows gives and it comes apart when touched.
                 dev.niccc2007.filet.ui.HScroll(ground = MaterialTheme.colorScheme.background, state = memory.across, contentPadding = 0.dp) {
                     Column {
+                        val headFill = colors.high
+                        val rule = colors.lineSoft
                         for ((r, row) in block.rows.withIndex()) {
                             val head = block.header && r == 0
-                            Row(Modifier.height(IntrinsicSize.Min)) {
-                                var col = 0
-                                for ((c, cellText) in row.withIndex()) {
-                                    if (col >= columns) break
-                                    val span = block.colSpans.getOrNull(r)?.getOrNull(c)?.coerceAtLeast(1) ?: 1
-                                    val w = (col until minOf(col + span, columns)).sumOf { widths.columns.getOrElse(it) { 0f }.toDouble() }
+                            // The cells this row draws - index, width, first column - before any is.
+                            val cells = ArrayList<Triple<Int, Float, Int>>(row.size)
+                            var at = 0
+                            for (c in row.indices) {
+                                if (at >= columns) break
+                                val span = block.colSpans.getOrNull(r)?.getOrNull(c)?.coerceAtLeast(1) ?: 1
+                                val w = (at until minOf(at + span, columns)).sumOf { widths.columns.getOrElse(it) { 0f }.toDouble() }.toFloat()
+                                cells += Triple(c, w, at)
+                                at += span
+                            }
+                            // The row draws its cells' fill and their 0.5dp edges itself, at the
+                            // row's full height. Each cell used to fill the row's height for its
+                            // border, which needed the row's intrinsic height first: every cell's
+                            // text laid out twice, once to ask and once to draw. Now once.
+                            Row(
+                                Modifier.drawBehind {
+                                    if (head) drawRect(headFill)
+                                    val edge = 0.5.dp.toPx()
+                                    var x = 0f
+                                    for (cell in cells) {
+                                        val w = cell.second.dp.toPx()
+                                        drawRect(
+                                            rule,
+                                            topLeft = Offset(x + edge / 2, edge / 2),
+                                            size = Size((w - edge).coerceAtLeast(0f), (this.size.height - edge).coerceAtLeast(0f)),
+                                            style = Stroke(edge),
+                                        )
+                                        x += w
+                                    }
+                                },
+                            ) {
+                                for ((c, w, col) in cells) {
+                                    val cellText = row[c]
                                     val rich = block.rich.getOrNull(r)?.getOrNull(c) ?: Rich()
                                     Box(
                                         Modifier
-                                            .width(w.toFloat().dp)
-                                            .fillMaxHeight()
-                                            .background(if (head) colors.high else Color.Transparent)
-                                            .border(0.5.dp, colors.lineSoft)
+                                            .width(w.dp)
                                             .padding(horizontal = look.padX, vertical = look.padY),
                                     ) {
                                         RichText(
@@ -275,7 +319,6 @@ internal fun TableView(block: Block.Table, env: DocEnv) {
                                             modifier = Modifier.fillMaxWidth(),
                                         )
                                     }
-                                    col += span
                                 }
                             }
                         }

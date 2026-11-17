@@ -271,7 +271,9 @@ fun DocReader(
                     )
                 }
             }
-            items(visible.size, key = { visible[it] }) { v ->
+            // By kind, so the list hands a block scrolling in the composition of one of its own
+            // kind that scrolled out - a table's to a table - rather than building it from nothing.
+            items(visible.size, key = { visible[it] }, contentType = { doc.blocks[visible[it]].javaClass }) { v ->
                 val i = visible[v]
                 val block = doc.blocks[i]
                 val frame = frames[i]

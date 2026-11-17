@@ -83,6 +83,19 @@ internal class BlockMemory {
     val down = ScrollState(0)
     val across = ScrollState(0)
 
+    /** A table's measured column bounds, for the block and mode they were measured for. */
+    private var bounds: Triple<Any, TableMode, Pair<List<Float>, List<Float>>>? = null
+
+    /**
+     * A table's narrowest and widest column widths, measured once and kept while the page is open.
+     * Measured again only for another layout mode, or another block at this index - the same
+     * document read again after an edit.
+     */
+    fun tableBounds(block: Any, mode: TableMode, measure: () -> Pair<List<Float>, List<Float>>): Pair<List<Float>, List<Float>> {
+        bounds?.let { (b, m, got) -> if (b === block && m == mode) return got }
+        return measure().also { bounds = Triple(block, mode, it) }
+    }
+
     /** The Collapse chip: whatever is shorter than whole opens whole, and whole folds. */
     fun fold() {
         if (BlockFold.folded(collapsed, size.height)) {
