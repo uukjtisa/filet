@@ -185,6 +185,7 @@ fun LockerUnlockForm(vm: BrowserViewModel, onCancel: (() -> Unit)? = null) {
         Text(
             when (vm.locker.failure) {
                 LockerVault.Failure.KEY_DAMAGED -> "The Locker's key file is damaged, and so is its copy, so no password can be checked."
+                LockerVault.Failure.TIED_ELSEWHERE -> "This Locker is tied to another phone's secure chip. Its recovery key opens it here."
                 else -> "That is not the password."
             },
             fontSize = 12.sp, color = colors.bad, modifier = Modifier.padding(bottom = 10.dp),

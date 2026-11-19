@@ -3,10 +3,6 @@ package dev.niccc2007.filet.locker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
-import java.io.DataOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -21,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * ```
  * <app files>/locker/
- *   key        the file key, sealed under the password; the rounds and salt beside it in clear
+ *   key        the file key, sealed once per way in: the password, the recovery key (see LockerKeyFile)
  *   key.bak    the same, kept so one damaged or missing file does not cost every sealed file
  *   bio        the file key, sealed under a fingerprint-held key, when that is on
  *   index      every name, folder and origin, sealed under the file key
@@ -59,6 +55,8 @@ class LockerVault(
     val scratch: File,
     private val rounds: Int = LockerCrypto.ROUNDS,
     private val now: () -> Long = System::currentTimeMillis,
+    /** This phone's secure chip, for a Locker tied to it; null where there is none to ask. */
+    private val bind: LockerBind? = null,
 ) {
     private val keyFile = File(dir, "key")
     private val keyBak = File(dir, "key.bak")
@@ -113,7 +111,13 @@ class LockerVault(
     var onLocked: () -> Unit = {}
 
     /** Why the last [unlock] that failed did. */
-    enum class Failure { WRONG_PASSWORD, KEY_DAMAGED }
+    enum class Failure {
+        WRONG_PASSWORD,
+        KEY_DAMAGED,
+
+        /** The password slot is tied to a secure chip this phone does not have: another phone's. */
+        TIED_ELSEWHERE,
+    }
 
     @Volatile var failure: Failure? = null
         private set
@@ -160,14 +164,16 @@ class LockerVault(
      * Sets the Locker up with [password]. Refuses when one exists, and when sealed files of an
      * earlier one are still here: either way the new key would orphan them.
      */
-    fun create(password: CharArray) = synchronized(gate) {
+    fun create(password: CharArray, tie: Boolean = false) = synchronized(gate) {
         check(!keyFile.isFile) { "a Locker already exists" }
         check(sealedCount() == 0) { "sealed files from an earlier Locker are still here" }
+        check(!tie || bind != null) { "no secure chip to tie to" }
         blobs.mkdirs()
         // A fingerprint key sealed for an earlier Locker opens nothing here.
         bioFile.delete()
+        if (tie) bind!!.create()
         val k = LockerCrypto.newKey()
-        writeKey(password, k)
+        writeKey(password, k, tie, keep = emptyList())
         key = k
         index = LockerIndex()
         adopt = false
@@ -191,6 +197,9 @@ class LockerVault(
     fun unlock(password: CharArray): Boolean {
         val k = try {
             keyFrom(password)
+        } catch (e: TiedElsewhere) {
+            failure = Failure.TIED_ELSEWHERE
+            return false
         } catch (e: IllegalArgumentException) {
             failure = Failure.KEY_DAMAGED
             return false
@@ -357,13 +366,96 @@ class LockerVault(
         AutoCloseable { if (once.compareAndSet(false, true)) end() }
     }
 
-    /** True when [old] is right; the files are untouched, only the sealed key is written again. */
+    /**
+     * True when [old] is right; the files are untouched, only the password's slot is written again.
+     * It stays tied if it was, and every other way in is kept.
+     */
     fun changePassword(old: CharArray, new: CharArray): Boolean {
         val k = runCatching { keyFrom(old) }.getOrNull() ?: return false
-        synchronized(gate) { writeKey(new, k) }
-        k.fill(0)
+        try {
+            synchronized(gate) {
+                val slots = slots()
+                writeKey(new, k, tie = slots.any { it.kind == LockerKeyFile.Kind.PASSWORD && it.tied }, keep = slots)
+            }
+        } finally {
+            k.fill(0)
+        }
         return true
     }
+
+    // ── the recovery key ──
+
+    /** Whether a recovery key can open this Locker. */
+    fun hasRecovery(): Boolean = runCatching { slots().any { it.kind == LockerKeyFile.Kind.RECOVERY } }.getOrDefault(false)
+
+    /**
+     * A new recovery key, replacing any earlier one, which stops opening the Locker. Returned once
+     * and kept nowhere: only its seal of the file key is written. Needs the Locker open.
+     */
+    fun makeRecovery(): String = synchronized(gate) {
+        val k = key ?: throw Locked()
+        val code = LockerRecovery.newCode()
+        val salt = LockerCrypto.randomBytes(16)
+        val wrap = LockerRecovery.keyOf(LockerRecovery.normalize(code)!!, salt)
+        val aad = LockerKeyFile.aadOf(LockerKeyFile.Kind.RECOVERY, false, 0, salt)
+        val slot = LockerKeyFile.Slot(LockerKeyFile.Kind.RECOVERY, tied = false, rounds = 0, salt = salt, sealed = LockerCrypto.seal(wrap, k, aad))
+        wrap.fill(0)
+        writeSlots(slots().filter { it.kind != LockerKeyFile.Kind.RECOVERY } + slot)
+        code
+    }
+
+    /** Stops the recovery key opening the Locker. */
+    fun removeRecovery() = synchronized(gate) {
+        val left = slots().filter { it.kind != LockerKeyFile.Kind.RECOVERY }
+        if (left.isNotEmpty()) writeSlots(left)
+    }
+
+    /** Opens with the recovery key [typed]. False when it is not this Locker's. */
+    fun unlockWithRecovery(typed: String): Boolean {
+        val k = recoveryKey(typed) ?: run {
+            failure = Failure.WRONG_PASSWORD
+            return false
+        }
+        return try {
+            openIndex(k, keyKnown = true)
+        } finally {
+            k.fill(0)
+        }
+    }
+
+    /**
+     * Opens with the recovery key and sets [password] in place of the old one, tied to this phone
+     * when [tie]. What a forgotten password, or a Locker carried from another phone, comes to.
+     */
+    fun resetPassword(typed: String, password: CharArray, tie: Boolean = false): Boolean {
+        val k = recoveryKey(typed) ?: return false
+        try {
+            synchronized(gate) {
+                if (tie) bind!!.create()
+                writeKey(password, k, tie, keep = slots())
+            }
+            return openIndex(k, keyKnown = true)
+        } finally {
+            k.fill(0)
+        }
+    }
+
+    private fun recoveryKey(typed: String): ByteArray? {
+        val code = LockerRecovery.normalize(typed) ?: return null
+        for (slot in runCatching { slots() }.getOrDefault(emptyList())) {
+            if (slot.kind != LockerKeyFile.Kind.RECOVERY) continue
+            val wrap = LockerRecovery.keyOf(code, slot.salt)
+            try {
+                LockerCrypto.open(wrap, slot.sealed, slot.aad())?.let { return it }
+            } finally {
+                wrap.fill(0)
+            }
+        }
+        return null
+    }
+
+    /** Whether the password is tied to this phone's secure chip. */
+    fun tied(): Boolean = runCatching { slots().any { it.kind == LockerKeyFile.Kind.PASSWORD && it.tied } }.getOrDefault(false)
 
     /** A copy of the file key while open, for sealing under a fingerprint. Null when locked. */
     fun fileKey(): ByteArray? = key?.copyOf()
@@ -520,55 +612,71 @@ class LockerVault(
      * The file key under [password], from the key file or its copy. Null when the password is
      * wrong; throws [IllegalArgumentException] when neither file can be read as a key at all.
      */
+    /**
+     * The file key under [password], from the key file or its copy. Null when the password is
+     * wrong; throws [IllegalArgumentException] when neither file can be read as a key at all, and
+     * [TiedElsewhere] when the password's slot needs a secure chip this phone does not have.
+     */
     private fun keyFrom(password: CharArray): ByteArray? {
         var damaged = 0
         for (f in listOf(keyFile, keyBak)) {
             val raw = runCatching { f.readBytes() }.getOrNull() ?: continue
-            val parts = runCatching { parseKey(raw) }.getOrNull()
-            if (parts == null) {
+            val slots = runCatching { LockerKeyFile.decode(raw) }.getOrNull()
+            if (slots == null) {
                 damaged++
                 continue
             }
-            val (r, salt, sealed) = parts
-            val derived = LockerCrypto.derive(password, salt, r)
-            try {
-                // The first readable file decides: the copy is the same key, so a wrong password
-                // is wrong for both and is not stretched twice.
-                return LockerCrypto.open(derived, sealed, KEY_AAD)
-            } finally {
-                derived.fill(0)
+            // The first readable file decides: the copy is the same key, so a wrong password
+            // is wrong for both and is not stretched twice.
+            for (slot in slots.filter { it.kind == LockerKeyFile.Kind.PASSWORD }) {
+                val derived = LockerCrypto.derive(password, slot.salt, slot.rounds)
+                val wrap = if (slot.tied) {
+                    bind?.mix(derived).also { derived.fill(0) } ?: throw TiedElsewhere()
+                } else {
+                    derived
+                }
+                try {
+                    LockerCrypto.open(wrap, slot.sealed, slot.aad())?.let { return it }
+                } finally {
+                    wrap.fill(0)
+                }
             }
+            return null
         }
         require(damaged == 0) { "the Locker's key file is damaged" }
         return null
     }
 
-    private fun parseKey(raw: ByteArray): Triple<Int, ByteArray, ByteArray> = DataInputStream(ByteArrayInputStream(raw)).use { i ->
-        require(i.readInt() == KEY_MAGIC) { "not a Locker key" }
-        require(i.readInt() == 1) { "Locker key version" }
-        val r = i.readInt()
-        require(r in 1..100_000_000) { "Locker key rounds" }
-        val salt = ByteArray(i.readInt().also { require(it in 1..1024) }).also { i.readFully(it) }
-        val sealed = ByteArray(i.readInt().also { require(it in 1..4096) }).also { i.readFully(it) }
-        Triple(r, salt, sealed)
+    /** The slots of the key file, else of its copy. */
+    private fun slots(): List<LockerKeyFile.Slot> {
+        for (f in listOf(keyFile, keyBak)) {
+            val raw = runCatching { f.readBytes() }.getOrNull() ?: continue
+            runCatching { LockerKeyFile.decode(raw) }.getOrNull()?.let { return it }
+        }
+        throw IllegalArgumentException("the Locker's key file is damaged")
     }
 
-    private fun writeKey(password: CharArray, fileKey: ByteArray) {
+    /**
+     * Writes [password]'s slot in place of the old password slot, keeping the other ways in from
+     * [keep]. The first-format file is replaced by the slotted one here.
+     */
+    private fun writeKey(password: CharArray, fileKey: ByteArray, tie: Boolean, keep: List<LockerKeyFile.Slot>) {
         val salt = LockerCrypto.randomBytes(16)
-        val derived = LockerCrypto.derive(password, salt, rounds)
-        val sealed = LockerCrypto.seal(derived, fileKey, KEY_AAD)
-        derived.fill(0)
-        val out = ByteArrayOutputStream()
-        DataOutputStream(out).use { o ->
-            o.writeInt(KEY_MAGIC)
-            o.writeInt(1)
-            o.writeInt(rounds)
-            o.writeInt(salt.size)
-            o.write(salt)
-            o.writeInt(sealed.size)
-            o.write(sealed)
+        val r = rounds
+        val derived = LockerCrypto.derive(password, salt, r)
+        val wrap = if (tie) {
+            bind?.mix(derived).also { derived.fill(0) } ?: throw TiedElsewhere()
+        } else {
+            derived
         }
-        val bytes = out.toByteArray()
+        val aad = LockerKeyFile.aadOf(LockerKeyFile.Kind.PASSWORD, tie, r, salt)
+        val slot = LockerKeyFile.Slot(LockerKeyFile.Kind.PASSWORD, tie, r, salt, LockerCrypto.seal(wrap, fileKey, aad))
+        wrap.fill(0)
+        writeSlots(listOf(slot) + keep.filter { it.kind != LockerKeyFile.Kind.PASSWORD })
+    }
+
+    private fun writeSlots(slots: List<LockerKeyFile.Slot>) {
+        val bytes = LockerKeyFile.encode(slots)
         writeAtomically(keyFile, bytes)
         writeAtomically(keyBak, bytes)
     }
@@ -706,6 +814,9 @@ class LockerVault(
     /** The Locker is locked; open it first. */
     class Locked : java.io.IOException("the Locker is locked")
 
+    /** The password's slot is tied to a secure chip that is not on this phone. */
+    class TiedElsewhere : Exception("the Locker is tied to another phone")
+
     companion object {
         /** Typed to erase a Locker that cannot be opened. A word, so it cannot be tapped by accident. */
         const val ERASE_WORD = "erase"
@@ -724,7 +835,7 @@ class LockerVault(
         fun at(context: android.content.Context): LockerVault {
             val scratch = dev.niccc2007.filet.data.FiletStore.privateRoot(context)
             scratch.deleteRecursively()
-            return LockerVault(File(context.filesDir, "locker"), scratch)
+            return LockerVault(File(context.filesDir, "locker"), scratch, bind = KeystoreBind())
         }
 
         /**
@@ -739,8 +850,6 @@ class LockerVault(
             "/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su", "/system/app/Superuser.apk", "/data/adb/magisk",
         )
 
-        private const val KEY_MAGIC = 0x464c4b4b // "FLKK"
-        private val KEY_AAD = "filet-locker-key".toByteArray()
         private val INDEX_AAD = "filet-locker-index".toByteArray()
 
         /** A snapshot with its generation in front, written since the journal. */
