@@ -122,7 +122,9 @@ private fun QuestionDialog(q: ScriptQuestion, answer: (ScriptAnswer) -> Unit) {
                 DlgHeader(FiletIcons.Script, q.title.ifEmpty { q.script }, sub = if (q.title.isEmpty()) null else q.script)
                 DlgBody { Text(q.text, fontSize = 13.sp, lineHeight = 18.sp) }
                 DlgFooter {
+                    // STANDARD OK: the script wrote the question, so Filet cannot name its action.
                     DlgBtn("No") { answer(ScriptAnswer.Yes(false)) }
+                    // STANDARD OK: the script wrote the question, so Filet cannot name its action.
                     DlgBtn("Yes", kind = BtnKind.PRIMARY) { answer(ScriptAnswer.Yes(true)) }
                 }
             }
@@ -132,7 +134,7 @@ private fun QuestionDialog(q: ScriptQuestion, answer: (ScriptAnswer) -> Unit) {
                 DlgBody { DlgField("", text, { text = it }) }
                 DlgFooter {
                     DlgBtn("Cancel", onClick = none)
-                    DlgBtn("OK", kind = BtnKind.PRIMARY) { answer(ScriptAnswer.Text(text)) }
+                    DlgBtn("Done", kind = BtnKind.PRIMARY) { answer(ScriptAnswer.Text(text)) }
                 }
             }
             is ScriptQuestion.Line -> {

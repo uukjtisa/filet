@@ -14,10 +14,13 @@ the AI prompt and the editor's suggestions; `ScriptApiTest` fails when it and th
 | What a file is | `fs.type`: kind and type from the first bytes, the name where they say nothing, and whether the two agree | `@read` |
 | How much a folder holds | `fs.total`: bytes and files under it, and whether the count reached the end | `@read` |
 | Paths | `fs.join parent name ext`, `paths.*` | - |
-| The app | `filet.toast open go share copy refresh` | `@read` for a path |
+| The app | `filet.toast notify open go share copy refresh` | `@read` for a path |
 | Asking | `ui.confirm ask choose pickfile pickfiles pickfolder` | `@pick` for picks |
 | The terminal | `print`, `io.write`, `io.read`, `input` | - |
 | The internet | `net.get post download search encode` | `@network true` (+ `@write` to download) |
+| Archives | `zip.list extract make`: every format Filet browses; zip and the tar family made | `@read` on the archive, `@write` where it goes |
+| What a photo or song says | `media.info`: when it was taken, its size, its length, title, artist, album, every tag | `@read` |
+| Values kept between runs | `store.get set`, the script's own, up to 256 KB | - |
 | Data | `json.encode decode`, Lua's `string`, `table`, `math`, `os.date/time/clock` | - |
 
 ### Decisions behind the latest calls
@@ -40,6 +43,29 @@ the AI prompt and the editor's suggestions; `ScriptApiTest` fails when it and th
   would be honest only if every redirect were checked against it too; not worth it yet.
 * **Downloads are leashed.** Stop and the time limit reach a download between chunks, which they
   cannot do inside a blocking read, and a failed download leaves no half file behind.
+* **Archives go through the browser's own readers and writers.** A script lists and extracts
+  every format Filet browses, and makes zip and the tar family, the ones a writer can stream. 7z
+  is not offered: it has to be built in scratch space and copied, which is the Compress dialog's
+  job. The archive has to be on the phone's own storage, as it does for the browser.
+* **Reading inside an archive is reading the archive.** `zip.list` gives each member's path, and
+  `fs.read` accepts it when the script may read the archive. Writing a member stays a write on the
+  archive's own path.
+* **`zip.extract` makes a new folder**, named after the archive and numbered when taken, as
+  Extract does. Extracting straight into a folder would replace same-named files, silently, every
+  time the script ran. A member named to climb out (`../..`) is refused. One extraction may write
+  up to 2 GB, so a zip bomb ends there and not on a full phone. `zip.make` refuses a name that is
+  already there. A failure, Stop or the time limit leaves no half archive and no half folder.
+* **`media.info` reads the file's own tags with the Details screen's readers**, so a script and
+  the screen never disagree. A video's length and frame size and a song's length come from
+  Android's reader, for a file with a path on the phone. `taken` is in seconds, the unit of
+  `os.time` and `os.date`, read in the phone's time zone as the camera wrote it. A photo turned a
+  quarter by its EXIF gives its width and height as it is seen.
+* **`store` needs no header line.** It is one small file per script in Filet's private storage,
+  reaching nothing a person keeps. It is read on the first call and written once when the run
+  ends, however it ends, so a counter set in a loop writes one file. Deleting the script forgets it.
+* **`filet.notify` is one notification per script.** It is tagged with the script's name, so
+  "50%" then "Done" updates it rather than stacking, and two scripts never replace each other's.
+  It returns false when notifications are off for Filet, so a script can fall back to a toast.
 
 ## Measured against other tools
 
@@ -51,8 +77,8 @@ the AI prompt and the editor's suggestions; `ScriptApiTest` fails when it and th
 * **Python's standard library** (`os`, `shutil`, `zipfile`, `hashlib`, `datetime`, `re`,
   `urllib`, `input`): what a person who has written one script before expects to find.
 
-Filet already covers files, hashing, dates, JSON, input and the web. What follows is what it
-does not.
+Filet already covers files, hashing, dates, JSON, input, the web, archives, media facts, kept
+values and notifications. What follows is what it does not.
 
 ## Still missing, in the order worth building
 
@@ -60,28 +86,18 @@ does not.
    selection bar or the hold menu. The largest gap: scripts are about the files in front of the
    person, and today they reach them only through a pick. A selection is a person choosing, so it
    grants like `@pick` and needs the same header line. Needs a "Run script" entry on a selection.
-2. **Archives: `zip.make(paths, into)`, `zip.extract(archive, into)`, `zip.list(archive)`.**
-   Filet reads and writes archives already; a script can only read inside one, through `zip:///`.
-3. **Media facts: `media.info(path)`.** When a photo was taken (EXIF), its size in pixels, a
-   video's or song's length, a song's title and artist. Sorting photos by when they were taken
-   rather than when they were copied is the script everyone writes first.
-4. **Kept values: `store.get(key)`, `store.set(key, value)`.** A small store per script that
-   outlives the run: the last time it ran, a counter, a list of what it already handled. Today a
-   script needs `@write` somewhere just to remember one number.
-5. **Notifications: `filet.notify(title, text)`.** A result that outlives the screen, for a long
-   run or one started from a shortcut.
-6. **Clipboard in: `filet.paste()`.** The text on the clipboard. Android allows it only to the
+2. **Clipboard in: `filet.paste()`.** The text on the clipboard. Android allows it only to the
    app in front, which a running script is.
-7. **Drive space: `fs.free(path)`.** Free and total bytes of the drive a path is on.
-8. **CSV: `csv.read(text)`, `csv.write(rows)`.** Lua patterns cover most text work; CSV with
+3. **Drive space: `fs.free(path)`.** Free and total bytes of the drive a path is on.
+4. **CSV: `csv.read(text)`, `csv.write(rows)`.** Lua patterns cover most text work; CSV with
    quotes and commas inside fields is the one people get wrong by hand.
-9. **Triggers.** Run a script when a file arrives in a folder (the New files watcher already
+5. **Triggers.** Run a script when a file arrives in a folder (the New files watcher already
    sees it), at a time, or on Share to Filet. The largest piece: a run nobody started needs its
    own consent - the header approved once for unattended runs, and a log of each one.
-10. **Images: `image.convert(path, format, into)`, `image.resize(...)`.** Useful, heavier, and
-    Filet's image pipeline exists to build on.
-11. **One script calling another: `script.run(name, args)`.** Composition, with the callee's own
-    header still in force.
+6. **Images: `image.convert(path, format, into)`, `image.resize(...)`.** Useful, heavier, and
+   Filet's image pipeline exists to build on.
+7. **One script calling another: `script.run(name, args)`.** Composition, with the callee's own
+   header still in force.
 
 Never: a shell. `os.execute` and `luajava` stay out, because each one is a way round every
 permission above.

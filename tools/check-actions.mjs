@@ -35,6 +35,7 @@ const OWN_THREADS = {
   "nearby/HttpServer.kt": "serves on its own socket threads; never touched from a composable",
   "webdav/WebDavServer.kt": "serves each connection on its own pool thread; no composable calls it",
   "script/ScriptEngine.kt": "the Lua interpreter runs on a worker; every call is already blocking",
+  "script/ScriptZip.kt": "the engine's zip table, called only from the Lua interpreter on its worker",
   "media/Thumbnails.kt": "decodes on the thumbnail pool",
   "bridge/FiletBridgeProvider.kt": "a ContentProvider; Android calls it on a binder thread",
   "apk/SplitInstall.kt": "writes into a PackageInstaller session, not the VFS",

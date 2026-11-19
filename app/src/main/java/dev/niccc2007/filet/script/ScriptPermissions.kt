@@ -4,6 +4,7 @@ import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
 import dev.niccc2007.filet.vfs.VfsException
+import dev.niccc2007.filet.vfs.provider.ArchiveProvider
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
@@ -135,12 +136,29 @@ class GuardedVfs(private val real: Vfs, val permissions: ScriptPermissions) {
     }
 
     fun checkRead(path: VPath) {
-        if (permissions.read.none { it.contains(path) } && permissions.write.none { it.contains(path) } &&
-            pickedRead.none { it.contains(path) }
-        ) {
-            throw ScriptDenied(path, "read")
-        }
+        if (!readable(path) && !archive(path).let { it != null && readable(it) }) throw ScriptDenied(path, "read")
     }
+
+    private fun readable(path: VPath): Boolean =
+        permissions.read.any { it.contains(path) } || permissions.write.any { it.contains(path) } ||
+            pickedRead.any { it.contains(path) }
+
+    /**
+     * The archive file a path inside an archive belongs to, as the grants spell it, or null for a
+     * path that is not inside one.
+     *
+     * Decision: reading inside an archive the script may read is reading the archive. `zip.list`
+     * hands back paths inside it, and a script that may read `photos.zip` would otherwise be
+     * refused `fs.read` on a member it was just given. Reads only: changing a member rewrites the
+     * archive, and that stays a write on the archive's own path, granted as one.
+     */
+    private fun archive(path: VPath): VPath? {
+        if (path.scheme != ArchiveProvider.SCHEME) return null
+        return runCatching { VPath.of("local", ArchiveProvider.split(path).first) }.getOrNull()
+    }
+
+    /** The phone's own path for [path], for Android's media reader; null where there is none. */
+    fun osPath(path: VPath): String? { checkRead(path); return real.osPath(path) }
 
     fun checkWrite(path: VPath) {
         if (permissions.write.none { it.contains(path) } && pickedWrite.none { it.contains(path) }) {

@@ -40,10 +40,13 @@ object ScriptApi {
     val TABLES: List<Pair<String, String>> = listOf(
         "fs" to "Files and folders. The only way a script reaches storage, and every call is checked against the header.",
         "paths" to "Where the usual folders are, so a script need not spell them out.",
-        "filet" to "Filet itself: a message, a file opened, a folder gone to, a share, the clipboard.",
+        "filet" to "Filet itself: a message, a notification, a file opened, a folder gone to, a share, the clipboard.",
         "ui" to "Asking you something while the script runs. The clock stops while it waits for you.",
         "io" to "The terminal: text written to it without a line break, and a line typed into it.",
         "net" to "The internet: a page fetched, data sent, a file downloaded, the web searched. Needs -- @network true.",
+        "zip" to "Archives: listed, extracted and made. Every format Filet opens; zip and the tar family to make.",
+        "media" to "What a photo, a video or a song says about itself: when it was taken, its size, its length, its title.",
+        "store" to "Values a script keeps between runs, in Filet's own storage. No header line needed.",
         "json" to "Reading and writing JSON text.",
         "" to "Globals.",
     )
@@ -103,6 +106,10 @@ object ScriptApi {
         ApiEntry("filet", "go", "folder", "nothing", "The list goes to the folder.", "filet.go(paths.download)", "@read"),
         ApiEntry("filet", "share", "path or array of paths", "nothing", "Opens the share sheet for them.", "filet.share({ a, b })", "@read"),
         ApiEntry("filet", "copy", "text", "nothing", "Puts the text on the clipboard.", "filet.copy(fs.hash(p))"),
+        ApiEntry("filet", "notify", "title, text", "boolean",
+            "A notification, which stays when the screen is gone: for a long run, or one started from a shortcut. One per script; " +
+                "the next replaces it. False when notifications are off for Filet.",
+            "filet.notify(\"Sorted\", n .. \" photos moved\")"),
         ApiEntry("filet", "refresh", "", "nothing", "Reads the open folders again. Filet also does this when the script ends.", "filet.refresh()"),
 
         // ── ui ──
@@ -141,6 +148,33 @@ object ScriptApi {
             "for _, r in ipairs(net.search(\"lua string patterns\")) do print(r.title, r.url) end", "@network true"),
         ApiEntry("net", "encode", "text", "string", "The text as it goes inside an address, spaces and all. Needs no network.",
             "net.get(\"https://example.com/?q=\" .. net.encode(q))"),
+
+        // ── zip ──
+        ApiEntry("zip", "list", "archive", "array of entries",
+            "What is inside, folders included: each entry is { name, path, dir, size, mtime, ext, inner }, where inner is its path inside the archive. " +
+                "fs.read reads a member's path. The archive must be on this phone's storage.",
+            "for _, e in ipairs(zip.list(p)) do print(e.inner, e.size) end", "@read"),
+        ApiEntry("zip", "extract", "archive, intoFolder", "folder, files",
+            "Extracts into a new folder named after the archive inside intoFolder, numbered when the name is taken, as Filet's Extract does. " +
+                "Gives the new folder's path and how many files. A failure leaves nothing half-extracted.",
+            "local dir = zip.extract(p, paths.download)\nfilet.go(dir)", "@read + @write"),
+        ApiEntry("zip", "make", "paths, archive", "archive, files",
+            "Makes an archive of a file, a folder or an array of them. Its name says the type: .zip, .tar, .tar.gz, .tar.bz2 or .tar.xz. " +
+                "Refuses a name that is already there. A failure leaves no half archive.",
+            "zip.make({ a, b }, fs.join(paths.download, \"photos.zip\"))", "@read + @write"),
+
+        // ── media ──
+        ApiEntry("media", "info", "path", "table or nil",
+            "{ kind, mime, width, height, taken, takenText, camera, duration, title, artist, album, tags }, each one present when the file says it. " +
+                "taken is when a photo or video was taken, in seconds as os.time gives them; duration is in seconds; tags holds every tag by name.",
+            "local m = media.info(p)\nif m.taken then print(os.date(\"%Y-%m\", m.taken)) end", "@read"),
+
+        // ── store ──
+        ApiEntry("store", "get", "key", "value or nil", "What this script kept under the key on an earlier run, or nil.",
+            "local runs = (store.get(\"runs\") or 0) + 1"),
+        ApiEntry("store", "set", "key, value", "nothing",
+            "Keeps a string, number, boolean or table under the key for the next run; nil forgets it. Up to 256 KB a script.",
+            "store.set(\"runs\", runs)"),
 
         // ── json ──
         ApiEntry("json", "encode", "value", "string", "A table, string, number or boolean as JSON text. A table with keys 1 to n is an array.",

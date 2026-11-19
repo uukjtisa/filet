@@ -54,6 +54,12 @@ object Notifications {
     /** Ready for incoming files with Filet closed. A foreground service at the lowest importance. */
     const val INBOX = 4701
 
+    /**
+     * What a script posts with `filet.notify`. Posted with the script's name as its tag, so each
+     * script has one notification of its own under this id and none replaces another's.
+     */
+    const val SCRIPT = 4801
+
     /** Every id above, for the checker and for a test to assert they are distinct. */
     val ALL: List<Pair<String, Int>> = listOf(
         "NEARBY" to NEARBY,
@@ -62,5 +68,6 @@ object Notifications {
         "PLAYBACK" to PLAYBACK,
         "INCOMING" to INCOMING,
         "INBOX" to INBOX,
+        "SCRIPT" to SCRIPT,
     )
 }

@@ -186,7 +186,9 @@ class FiletGraph(context: Context) {
         dev.niccc2007.filet.media.MediaAnnounce.announce(app, touched)
     }
     val scripts = dev.niccc2007.filet.script.ScriptStore(app, prefs)
-    val scriptEngine = dev.niccc2007.filet.script.ScriptEngine(vfs)
+    // Kept values, notifications and Android's media reader: what a script reaches that is
+    // neither storage nor the screen. See script/ScriptServices.kt.
+    val scriptEngine = dev.niccc2007.filet.script.ScriptEngine(vfs, dev.niccc2007.filet.script.ScriptServices.of(app))
     val signingKeys = dev.niccc2007.filet.apk.SigningKeys(app, prefs)
     /** Local copies of remote files, for the operations that cannot take a stream. */
     /** Opening rows in Activity for files that take a while to open. See OpenWatch. */

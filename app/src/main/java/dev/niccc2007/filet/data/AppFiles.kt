@@ -140,6 +140,38 @@ class AppFiles(private val context: Context) {
         }
     }
 
+    /**
+     * What scripts keep between runs (`store`): `script-kept/<id>.json` in app-private storage,
+     * beside the run history and not in the Scripts folder a person browses. Each written beside
+     * and swapped in, so a write cut short leaves the last copy whole. An id is 32 hex digits
+     * (ScriptKept.idOf), so it cannot reach out of the folder.
+     */
+    val keptFiles: dev.niccc2007.filet.script.KeptFiles = object : dev.niccc2007.filet.script.KeptFiles {
+        private val dir: File get() = File(context.filesDir, SCRIPT_KEPT)
+
+        private fun of(id: String): File {
+            require(KEPT_ID.matches(id)) { "not a kept-values id" }
+            return File(dir, "$id.json")
+        }
+
+        override fun read(id: String): String? = of(id).takeIf { it.isFile }?.readText()
+
+        override fun write(id: String, text: String) {
+            val f = of(id)
+            dir.mkdirs()
+            val tmp = File(dir, "$id.json.tmp")
+            tmp.writeText(text)
+            if (!tmp.renameTo(f)) {
+                f.delete()
+                if (!tmp.renameTo(f)) error("the kept values could not be saved")
+            }
+        }
+
+        override fun delete(id: String) {
+            of(id).delete()
+        }
+    }
+
     /** The VPath for an app-private file, so the rest of the app can address it normally. */
     fun vpath(file: File): VPath = VPath.of("local", file.absolutePath.replace(File.separatorChar, '/'))
 
@@ -204,7 +236,9 @@ class AppFiles(private val context: Context) {
     private companion object {
         const val SCRIPT_RUNS = "script-runs.json"
         const val STAGES = "stages"
+        const val SCRIPT_KEPT = "script-kept"
         const val BROKEN = ".broken.json"
         val STAGE_ID = Regex("[A-Za-z0-9_-]{1,64}")
+        val KEPT_ID = Regex("[0-9a-f]{32}")
     }
 }

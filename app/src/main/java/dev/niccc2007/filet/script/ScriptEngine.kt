@@ -52,7 +52,11 @@ data class ScriptResult(
  * The surface a script does get is written down once, in [ScriptApi]: `ScriptApiTest` holds what
  * is installed here and that list equal.
  */
-class ScriptEngine(private val vfs: Vfs) {
+class ScriptEngine(
+    private val vfs: Vfs,
+    /** Kept values, notifications and the media reader. [ScriptServices.BARE] where there is no app. */
+    private val services: ScriptServices = ScriptServices.BARE,
+) {
 
     /**
      * Run [source] under [permissions].
@@ -80,6 +84,8 @@ class ScriptEngine(private val vfs: Vfs) {
         val job = currentCoroutineContext()[Job]
         val halt = AtomicBoolean(false)
         val chunkName = CHUNK
+        // What the script keeps between runs, written once when the run ends, however it ends.
+        val kept = ScriptKept(services.kept, name)
 
         // The script runs on its own coroutine, watched from this one. Two clocks, because they
         // catch different things. The instruction hook stops a runaway Lua loop - nothing else
@@ -89,7 +95,7 @@ class ScriptEngine(private val vfs: Vfs) {
         // return. Neither counts time the script spends waiting on a person.
         val work = CoroutineScope(Dispatchers.IO + SupervisorJob()).async {
             runCatching {
-                val globals = sandbox(guarded, out, args, clock, host, job, name, onOutput) { halt.get() || job?.isCancelled == true }
+                val globals = sandbox(guarded, out, args, clock, host, job, name, onOutput, kept) { halt.get() || job?.isCancelled == true }
                 globals.load(source, chunkName).call()
             }
         }
@@ -106,6 +112,8 @@ class ScriptEngine(private val vfs: Vfs) {
         } catch (c: CancellationException) {
             halt.set(true)
             throw c
+        } finally {
+            kept.flush()
         }
 
         val elapsed = System.currentTimeMillis() - started
@@ -161,9 +169,16 @@ class ScriptEngine(private val vfs: Vfs) {
         job: Job?,
         name: String,
         onOutput: ((String) -> Unit)?,
+        kept: ScriptKept,
         stopped: () -> Boolean,
     ): Globals {
         val g: Globals = JsePlatform.standardGlobals()
+        // Asked between the pieces of long work - each member of an archive, each chunk copied -
+        // where the instruction hook cannot reach, because the script is inside one call.
+        val leash = Leash {
+            if (stopped()) throw LuaError(STOP_MARKER)
+            if (!clock.waiting && System.currentTimeMillis() > clock.until) throw LuaError(TIMEOUT_MARKER)
+        }
 
         // The instruction hook is what makes the time limit real. Installing DebugLib routes
         // every VM instruction through onInstruction; the `debug` table itself is then hidden,
@@ -228,7 +243,7 @@ class ScriptEngine(private val vfs: Vfs) {
 
         g.set("fs", fsLibrary(guarded))
         g.set("paths", pathsLibrary())
-        g.set("filet", filetLibrary(guarded, host))
+        g.set("filet", filetLibrary(guarded, host, name))
         g.set("ui", uiLibrary(guarded, host, clock, job, name))
         g.set("json", jsonLibrary())
         // The terminal, both ways. `io` comes back with only `write` and `read` in it: what was
@@ -241,6 +256,9 @@ class ScriptEngine(private val vfs: Vfs) {
                     ?.let { LuaValue.valueOf(it) } ?: LuaValue.NIL
         })
         g.set("net", netLibrary(guarded, clock, stopped))
+        g.set("zip", ScriptZip(guarded, leash, ::entry, ::vpath).library())
+        g.set("media", mediaLibrary(guarded))
+        g.set("store", kept.library())
         return g
     }
 
@@ -717,6 +735,63 @@ class ScriptEngine(private val vfs: Vfs) {
         recurse(root, 0)
     }
 
+    /**
+     * The `media` table: what a photo, a video or a song says about itself. See [ScriptMedia] for
+     * where each fact comes from.
+     */
+    private fun mediaLibrary(vfs: GuardedVfs): LuaTable {
+        val t = LuaTable()
+        t.set("info", object : OneArgFunction() {
+            override fun call(arg: LuaValue): LuaValue {
+                val p = vpath(arg)
+                val node = runBlocking { vfs.stat(p) } ?: return LuaValue.NIL
+                if (node.isDir) return LuaValue.NIL
+                val whole = node.size in 0..ScriptMedia.WHOLE_UP_TO
+                val bytes = runBlocking {
+                    vfs.openRead(p).use { if (whole) it.readBytes() else head(it, ScriptMedia.HEAD_ONLY) }
+                }
+                val type = ScriptTypes.of(node.name, if (bytes.size > ScriptTypes.HEAD) bytes.copyOf(ScriptTypes.HEAD) else bytes)
+                val tags = metadata.read(dev.niccc2007.filet.vfs.types.FileTypes.extensionOf(node.name), bytes).toMap()
+                // Android's reader only where the tags cannot say: a length, a video's frame.
+                val probe = if (type.kind == "video" || type.kind == "audio") {
+                    vfs.osPath(p)?.let { services.probe.probe(it) }
+                } else {
+                    null
+                }
+
+                var size = if (type.kind == "image") ScriptMedia.imageSize(bytes) else null
+                if (size != null && ScriptMedia.quarterTurned(tags["Orientation"])) size = size.second to size.first
+                if (size == null && probe?.width != null && probe.height != null) size = probe.width to probe.height
+                val taken = tags["Date taken"]?.let { ScriptMedia.exifSeconds(it) }
+                    ?: probe?.date?.let { ScriptMedia.retrieverSeconds(it) }
+
+                return LuaTable().apply {
+                    set("kind", LuaValue.valueOf(type.kind))
+                    set("mime", LuaValue.valueOf(type.mime))
+                    size?.let { (w, h) ->
+                        set("width", LuaValue.valueOf(w))
+                        set("height", LuaValue.valueOf(h))
+                    }
+                    taken?.let {
+                        set("taken", LuaValue.valueOf(it.toDouble()))
+                        set("takenText", LuaValue.valueOf(ScriptMedia.text(it)))
+                    }
+                    tags["Camera"]?.let { set("camera", LuaValue.valueOf(it)) }
+                    probe?.durationMs?.let { set("duration", LuaValue.valueOf(it / 1000.0)) }
+                    (tags["Title"] ?: probe?.title)?.let { set("title", LuaValue.valueOf(it)) }
+                    (tags["Artist"] ?: probe?.artist)?.let { set("artist", LuaValue.valueOf(it)) }
+                    (tags["Album"] ?: probe?.album)?.let { set("album", LuaValue.valueOf(it)) }
+                    // Everything the file's tags say, by the names the Details screen gives them.
+                    set("tags", LuaTable().also { all -> for ((k, v) in tags) all.set(k, LuaValue.valueOf(v)) })
+                }
+            }
+        })
+        return t
+    }
+
+    /** The file's own tags, read by the same readers as the Details screen. Reaches no storage. */
+    private val metadata = dev.niccc2007.filet.metadata.MetadataStore(vfs)
+
     /** The usual folders. Values, not calls: there is nothing to work out. */
     private fun pathsLibrary(): LuaTable {
         val t = LuaTable()
@@ -732,8 +807,14 @@ class ScriptEngine(private val vfs: Vfs) {
         return runBlocking { block(h) }
     }
 
-    private fun filetLibrary(vfs: GuardedVfs, host: ScriptHost?): LuaTable {
+    private fun filetLibrary(vfs: GuardedVfs, host: ScriptHost?, script: String): LuaTable {
         val t = LuaTable()
+        t.set("notify", object : TwoArgFunction() {
+            override fun call(title: LuaValue, text: LuaValue): LuaValue {
+                val post = services.notify ?: throw LuaError("filet.notify is not available here")
+                return LuaValue.valueOf(post(script, title.tojstring(), if (text.isnil()) "" else text.tojstring()))
+            }
+        })
         t.set("toast", object : OneArgFunction() {
             override fun call(arg: LuaValue): LuaValue {
                 hostCall(host, "filet.toast") { it.toast(arg.tojstring()) }
@@ -907,7 +988,9 @@ class ScriptEngine(private val vfs: Vfs) {
         private const val STOP_MARKER = "filet:script-stopped"
         const val OUTPUT_CAP = 256 * 1024
         private const val READ_CAP = 8 * 1024 * 1024
-        private const val WALK_CAP = 50_000
+
+        /** The most entries a walk visits, here and in `zip`: a phone's worth, and no runaway. */
+        const val WALK_CAP = 50_000
 
         /** How deep `fs.total` goes: every folder a phone really has, and no cycle forever. */
         private const val TOTAL_DEPTH = 64
@@ -1015,5 +1098,33 @@ object LuaJson {
         is org.json.JSONArray -> LuaTable().also { t -> for (i in 0 until v.length()) t.set(i + 1, toLua(v.opt(i))) }
         is org.json.JSONObject -> LuaTable().also { t -> v.keys().forEach { k -> t.set(k, toLua(v.opt(k))) } }
         else -> LuaValue.valueOf(v.toString())
+    }
+}
+
+/**
+ * Stop and the time limit, asked between the pieces of long work. The instruction hook cannot
+ * reach a script that is inside one call - extracting an archive, copying a member - so the call
+ * asks for itself, here.
+ */
+internal fun interface Leash {
+    /** Throws when the run has been stopped or is out of time. */
+    fun check()
+
+    /**
+     * [input] into [output], asking between chunks. [already] bytes were counted before this one,
+     * and the total may not pass [cap]; [what] names it when it does. Returns the new total.
+     */
+    fun copy(input: java.io.InputStream, output: java.io.OutputStream, already: Long, cap: Long, what: String): Long {
+        val buf = ByteArray(64 * 1024)
+        var total = already
+        while (true) {
+            check()
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > cap) throw LuaError("$what came to more than ${cap / (1024 * 1024 * 1024)} GB")
+            output.write(buf, 0, n)
+        }
+        return total
     }
 }

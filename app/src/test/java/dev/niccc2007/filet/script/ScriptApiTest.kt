@@ -19,10 +19,14 @@ class ScriptApiTest {
 
     private val engine = ScriptEngine(Vfs(listOf(LocalProvider(listOf(File(System.getProperty("java.io.tmpdir")))))))
 
+    /** Every table the reference page lists, so a table added there is checked here too. */
+    private val tables = ScriptApi.TABLES.map { it.first }.filter { it.isNotEmpty() }
+
     private suspend fun installed(): Map<String, Set<String>> {
+        val list = tables.joinToString(", ") { "\"$it\"" }
         val r = engine.run(
             """
-            for _, t in ipairs({ "fs", "paths", "filet", "ui", "io", "net", "json" }) do
+            for _, t in ipairs({ $list }) do
               local names = {}
               for k in pairs(_G[t]) do names[#names + 1] = k end
               table.sort(names)
@@ -44,7 +48,8 @@ class ScriptApiTest {
 
     @Test fun every_table_the_engine_installs_is_written_down_and_nothing_else() = runTest {
         val got = installed()
-        for (table in listOf("fs", "paths", "filet", "ui", "io", "net", "json")) {
+        assertTrue(tables.containsAll(listOf("fs", "paths", "filet", "ui", "io", "net", "json", "zip", "media", "store")))
+        for (table in tables) {
             assertEquals("table $table", ScriptApi.names(table), got[table])
         }
         assertEquals(setOf("print", "sleep", "args", "input"), got[""])

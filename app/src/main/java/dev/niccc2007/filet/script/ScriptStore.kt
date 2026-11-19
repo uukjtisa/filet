@@ -134,6 +134,8 @@ class ScriptStore(
     }
 
     fun delete(id: String) {
+        // What it kept goes with it: a new script given the same name starts empty.
+        _scripts.value.firstOrNull { it.id == id }?.let { ScriptKept.forget(files.keptFiles, it.name) }
         files.delete(files.scriptFile(id))
         _scripts.value = _scripts.value.filterNot { it.id == id }
         revoke(id)
