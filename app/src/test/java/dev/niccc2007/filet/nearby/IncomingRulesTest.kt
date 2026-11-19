@@ -31,6 +31,14 @@ class IncomingRulesTest {
     fun `several files get the side card and one file the mini card, in either place`() {
         assertEquals(AskLook.CARD, IncomingRules.look(card, 3))
         assertEquals(AskLook.MINI, IncomingRules.look(card, 1))
+        // Choose on the card opens the dialog for several files; one file has nothing to choose.
+        assertEquals(AskLook.DIALOG, IncomingRules.look(card, 3, choosing = true))
+        assertEquals(AskLook.MINI, IncomingRules.look(card, 1, choosing = true))
+        assertEquals("Accept 4 of 9", IncomingRules.acceptLabel(4, 9, "Accept all"))
+        assertEquals("Accept all", IncomingRules.acceptLabel(9, 9, "Accept all"))
+        assertEquals("Accept", IncomingRules.acceptLabel(0, 9, "Accept"))
+        assertEquals("2 of 3 ticked", IncomingRules.chosenLine(2, 3))
+        assertEquals(null, IncomingRules.chosenLine(3, 3))
         assertEquals(AskLook.MINI, IncomingRules.look(card.copy(overApps = false), 1))
     }
 

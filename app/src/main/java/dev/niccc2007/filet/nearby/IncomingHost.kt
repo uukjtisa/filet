@@ -60,6 +60,8 @@ fun IncomingHost(vm: BrowserViewModel) {
     val asking by inbox.asking.collectAsState()
     val pairing by inbox.pairing.collectAsState()
     val settings by vm.nearby.incoming.settings.collectAsState()
+    val skippedAll by inbox.skipped.collectAsState()
+    val choosing by inbox.choosing.collectAsState()
     // The last offer, so the card can slide out with what it said once it has been answered.
     var last by remember { mutableStateOf<PushOffer?>(null) }
     asking?.let { if (last?.id != it.id) last = it }
@@ -68,7 +70,10 @@ fun IncomingHost(vm: BrowserViewModel) {
     val up = asking != null && pairing == null
     var viewing by remember(offer.id) { mutableStateOf<Int?>(null) }
     var full by remember(offer.id) { mutableStateOf(false) }
-    val look = IncomingRules.look(settings, offer.files.size)
+    val chose = choosing == offer.id
+    val look = IncomingRules.look(settings, offer.files.size, chose)
+    // Closing a dialog opened to choose goes back to the card; closing the send's own dialog puts it off.
+    val closeDialog = { if (chose) inbox.doneChoosing() else inbox.later() }
     val thumbs = rememberThumbs(offer)
     val floating = viewing != null && settings.view == ViewStyle.FLOAT && !full
     // Where the card is, in the screen's own coordinates, so a floating viewer opens beside it.
@@ -97,13 +102,15 @@ fun IncomingHost(vm: BrowserViewModel) {
                     )
                 }
                 look == AskLook.DIALOG -> {
-                    BackHandler { inbox.later() }
+                    BackHandler { closeDialog() }
                     FullDialog(
                         offer, settings, thumbs,
                         onAccept = { always -> inbox.accept(offer, always) },
                         onDecline = { inbox.decline(offer) },
-                        onClose = { inbox.later() },
+                        onClose = closeDialog,
                         onView = { viewing = it },
+                        skipped = skippedAll[offer.id].orEmpty(),
+                        onTick = { inbox.toggle(offer, it) },
                     )
                 }
                 else -> Unit
@@ -135,6 +142,7 @@ fun IncomingHost(vm: BrowserViewModel) {
 @Composable
 internal fun AskCard(offer: PushOffer, look: AskLook, inbox: PushInbox, onView: (Int) -> Unit) {
     val later = { inbox.later() }
+    val skipped by inbox.skipped.collectAsState()
     Box(Modifier.swipeAway(SwipeEdge.END, later)) {
         if (look == AskLook.MINI) {
             MiniCard(offer, onGet = { always -> inbox.accept(offer, always) }, onDecline = { inbox.decline(offer) }, onClose = later, onView = onView)
@@ -145,6 +153,9 @@ internal fun AskCard(offer: PushOffer, look: AskLook, inbox: PushInbox, onView: 
                 onDecline = { inbox.decline(offer) },
                 onClose = later,
                 onView = onView,
+                skipped = skipped[offer.id].orEmpty(),
+                onTick = { inbox.toggle(offer, it) },
+                onChoose = { inbox.choose(offer.id) },
             )
         }
     }

@@ -56,7 +56,7 @@ class NearbyManager(
         onEvent = { _state.value = it },
         onServed = { s -> logServed(s) },
         onSending = { name, who, total -> sending(name, who, total) },
-        onInbox = { p, b, a -> inbox.handle(p, b, a) },
+        onInbox = { p, b, a -> if (p == "/api/push/answer") fastAnswered(b, a) else inbox.handle(p, b, a) },
         onFastHit = { k, a, fetching -> fastHit(k, a, fetching) },
     )
 
@@ -67,6 +67,30 @@ class NearbyManager(
      * address that asked. The fast share sheet reads it beside each push's own reply.
      */
     val fastSeen: StateFlow<Map<String, Map<String, FastSeen>>> = _fastSeen.asStateFlow()
+
+    private val _fastAnswers = MutableStateFlow<Map<String, Map<String, FastAnswer>>>(emptyMap())
+
+    /** Each push's answer as the other phone told it back: by the share's key, then by address. */
+    val fastAnswers: StateFlow<Map<String, Map<String, FastAnswer>>> = _fastAnswers.asStateFlow()
+
+    /**
+     * An answer told back by a phone this one pushed to. Kept only for a fast share still
+     * running: knowing its key is what shows the answer is about this push.
+     */
+    private fun fastAnswered(body: org.json.JSONObject, address: String): org.json.JSONObject {
+        val key = body.optString("key")
+        val told = PushRow.answerOf(body.optString("answer"), body.optInt("taken"), body.optInt("of"))
+        if (told != null && shared.fastByKey(key) != null) {
+            val host = NetHost.plain(address)
+            _fastAnswers.update { all -> all + (key to (all[key].orEmpty() + (host to told))) }
+        }
+        return org.json.JSONObject().put("ok", true)
+    }
+
+    /** A push sent again starts without the answer to the last one. */
+    fun forgetAnswer(key: String, host: String) {
+        _fastAnswers.update { all -> all[key]?.let { all + (key to (it - NetHost.plain(host))) } ?: all }
+    }
 
     private fun fastHit(key: String, address: String, fetching: Boolean) {
         val host = NetHost.plain(address)
@@ -109,7 +133,8 @@ class NearbyManager(
     init {
         // One place decides where a send asks: inside Filet, over other apps, or in the shade.
         scope.launch(Dispatchers.Main.immediate) {
-            combine(inbox.asking, front, incoming.settings) { a, f, s -> Triple(a, f, s) }
+            // Choosing is read inside: it changes the look, and only for the send being chosen from.
+            combine(inbox.asking, front, incoming.settings, inbox.choosing) { a, f, s, _ -> Triple(a, f, s) }
                 .collect { (offer, inFront, settings) -> present(offer, inFront, settings) }
         }
         // Ready while Filet is closed, however it was changed: the switch, the settings file or
@@ -144,7 +169,7 @@ class NearbyManager(
             AskPlace.OVER_APPS -> {
                 IncomingNotice.cancel(context)
                 noticed = null
-                overlay.show(offer, IncomingRules.look(settings, offer.files.size), settings, inbox)
+                overlay.show(offer, IncomingRules.look(settings, offer.files.size, inbox.choosing.value == offer.id), settings, inbox)
             }
         }
     }
@@ -269,6 +294,7 @@ class NearbyManager(
         val now = System.currentTimeMillis()
         if (FastEnd.stopsSharing(startedForFast, shared.fast.value.count { !it.isExpired(now) })) stop()
         _fastSeen.update { it - key }
+        _fastAnswers.update { it - key }
         val to = pushedTo.remove(key) ?: return
         scope.launch(Dispatchers.IO) {
             val body = org.json.JSONObject().put("from", PairedPeers.serviceName(context)).put("key", key)

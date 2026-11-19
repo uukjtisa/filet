@@ -339,9 +339,9 @@ class NearbyHttpServer(
                 marking(address, ClientActivity.DOWNLOADING) { serveZip(out, f.tokens, headers, address, keyOk = true) }
             }
 
-            // Another Filet pushing, cancelling a push, or asking to pair. No access code: the
-            // inbox decides, and a push only ever fetches from the phone that sent it.
-            method == "POST" && (path == "/api/push" || path == "/api/push/cancel" || path == "/api/pair") -> {
+            // Another Filet pushing, cancelling a push, answering one, or asking to pair. No access
+            // code: the inbox decides, and a push only ever fetches from the phone that sent it.
+            method == "POST" && (path == "/api/push" || path == "/api/push/cancel" || path == "/api/push/answer" || path == "/api/pair") -> {
                 val n = headers["content-length"]?.toIntOrNull() ?: 0
                 val body = if (n in 1..PushListener.MAX_BODY) readBody(input, n) else null
                 val answer = body?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { onInbox(path, it, address) }

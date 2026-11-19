@@ -47,6 +47,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -171,13 +172,19 @@ class IncomingOverlay(private val context: Context, private val prefs: Prefs) {
         val offer = offer ?: return
         val inbox = inbox ?: return
         if (look == AskLook.DIALOG) {
-            val v = compose(back = { inbox.later() }) {
+            // Opened from the card's Choose: closing it brings the card back rather than putting
+            // the send off.
+            val close = { if (inbox.choosing.value == offer.id) inbox.doneChoosing() else inbox.later() }
+            val v = compose(back = close) {
+                val skipped = inbox.skipped.collectAsState().value
                 FullDialog(
                     offer, settings, rememberThumbs(offer),
                     onAccept = { always -> inbox.accept(offer, always) },
                     onDecline = { inbox.decline(offer) },
-                    onClose = { inbox.later() },
+                    onClose = close,
                     onView = { openLook(it) },
+                    skipped = skipped[offer.id].orEmpty(),
+                    onTick = { inbox.toggle(offer, it) },
                 )
             }
             ask = add(v, fullScreen(focusable = true))

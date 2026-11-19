@@ -106,9 +106,10 @@ object IncomingRules {
      * from the larger looks. It was a setting once, and the one-file card was the answer every
      * time, so it is the rule.
      */
-    fun look(s: IncomingSettings, files: Int): AskLook = when {
+    fun look(s: IncomingSettings, files: Int, choosing: Boolean = false): AskLook = when {
         files == 1 -> AskLook.MINI
-        s.ask == AskStyle.DIALOG -> AskLook.DIALOG
+        // Choose on a card: the dialog has every file to tick, where the card has three tiles.
+        choosing || s.ask == AskStyle.DIALOG -> AskLook.DIALOG
         else -> AskLook.CARD
     }
 
@@ -184,6 +185,17 @@ object IncomingRules {
             else -> "${names[0]} and ${files.size - 1} more"
         }
         return if (total > 0) "$head · ${size(total)}" else head
+    }
+
+    /** Accept's label when only some files are ticked; [whole] otherwise. */
+    fun acceptLabel(chosen: Int, total: Int, whole: String): String =
+        if (chosen in 1 until total) "Accept $chosen of $total" else whole
+
+    /** The card's line once some files are unticked, in place of the summary; null while all are. */
+    fun chosenLine(chosen: Int, total: Int): String? = when {
+        total <= 1 || chosen == total -> null
+        chosen == 0 -> "None ticked"
+        else -> "$chosen of $total ticked"
     }
 
     /** What the card's heading says under the sender's name. */

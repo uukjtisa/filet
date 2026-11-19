@@ -31,7 +31,7 @@ object IncomingNotice {
             Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = Notification.Builder(context, CHANNEL)
+        val b = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("${offer.name} ${IncomingRules.wants(offer.files.size)}")
             .setContentText(IncomingRules.summary(offer.files) { humanSize(it) })
@@ -39,8 +39,18 @@ object IncomingNotice {
             .setContentIntent(open)
             .setAutoCancel(true)
             .addAction(action(context, offer, ACTION_DECLINE, "Decline", 2))
-            .addAction(action(context, offer, ACTION_ACCEPT, "Accept", 3))
-            .build()
+        // Several files: Choose opens Filet on the full dialog, where each one is ticked. The
+        // shade cannot hold a tick per file, and a broadcast may not start an activity.
+        if (offer.files.size > 1) {
+            val choose = PendingIntent.getActivity(
+                context, 4,
+                Intent(context, MainActivity::class.java).setAction(ACTION_CHOOSE).putExtra(EXTRA_CHOOSE, offer.id)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            b.addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Choose", choose).build())
+        }
+        val n = b.addAction(action(context, offer, ACTION_ACCEPT, "Accept", 3)).build()
         runCatching { manager.notify(ID, n) }
     }
 
@@ -68,6 +78,8 @@ object IncomingNotice {
     const val ACTION_ACCEPT = "dev.niccc2007.filet.nearby.INCOMING_ACCEPT"
     const val ACTION_DECLINE = "dev.niccc2007.filet.nearby.INCOMING_DECLINE"
     const val EXTRA_ID = "offer"
+    const val ACTION_CHOOSE = "dev.niccc2007.filet.nearby.INCOMING_CHOOSE"
+    const val EXTRA_CHOOSE = "dev.niccc2007.filet.nearby.choose"
     private const val CHANNEL = "filet.incoming"
     private val ID = dev.niccc2007.filet.Notifications.INCOMING
 }

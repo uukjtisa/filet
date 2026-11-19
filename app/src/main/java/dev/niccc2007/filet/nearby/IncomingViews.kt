@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -101,9 +102,14 @@ internal fun FullDialog(
     onDecline: () -> Unit,
     onClose: () -> Unit,
     onView: (Int) -> Unit,
+    skipped: Set<Int> = emptySet(),
+    onTick: (Int) -> Unit = {},
 ) {
     val colors = Filet.colors
     var always by remember(offer.id) { mutableStateOf(false) }
+    val chosen = PushRules.taken(offer.files.size, skipped).size
+    // Ticks only where there is a choice, and only for files the send itself listed.
+    val tickable = { i: Int -> offer.files.size > 1 && i < offer.files.size }
     val peeked by rememberPeek(offer)
     val files = peeked?.map { it.file } ?: offer.files
     var index by remember(offer.id) { mutableIntStateOf(0) }
@@ -161,29 +167,47 @@ internal fun FullDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     itemsIndexed(files) { i, file ->
-                        PreviewTile(
-                            file, thumbs[file.name],
-                            Modifier
-                                .size(46.dp)
-                                .then(if (i == at) Modifier.border(2.dp, colors.accent, RoundedCornerShape(10.dp)) else Modifier)
-                                .clickable { index = i },
-                        )
+                        Box {
+                            PreviewTile(
+                                file, thumbs[file.name],
+                                Modifier
+                                    .size(46.dp)
+                                    .then(if (i == at) Modifier.border(2.dp, colors.accent, RoundedCornerShape(10.dp)) else Modifier)
+                                    .clickable { index = i },
+                            )
+                            if (tickable(i)) {
+                                if (i in skipped) Box(Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x77000000)))
+                                ChooseTick(i !in skipped, Modifier.align(Alignment.TopStart), small = true) { onTick(i) }
+                            }
+                        }
                     }
                 }
             }
             if (f != null) {
-                Column(Modifier.padding(start = 14.dp, end = 14.dp, top = if (files.size > 1) 2.dp else 10.dp)) {
-                    Text(
-                        f.name + if (f.dir) ".zip" else "",
-                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(IncomingRules.detail(offer.name, f) { humanSize(it) }, fontSize = 11.sp, color = colors.fg2, modifier = Modifier.padding(top = 2.dp))
+                Row(
+                    Modifier.padding(start = 14.dp, end = 14.dp, top = if (files.size > 1) 2.dp else 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (tickable(at)) {
+                        ChooseTick(at !in skipped, Modifier) { onTick(at) }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            f.name + if (f.dir) ".zip" else "",
+                            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(IncomingRules.detail(offer.name, f) { humanSize(it) }, fontSize = 11.sp, color = colors.fg2, modifier = Modifier.padding(top = 2.dp))
+                    }
                 }
             }
             Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DialogButton("Decline", primary = false, Modifier.weight(1f), onDecline)
-                DialogButton(if (files.size == 1) "Accept" else "Accept all", primary = true, Modifier.weight(1f)) { onAccept(always) }
+                DialogButton("Decline", primary = false, Modifier.weight(1f), onClick = onDecline)
+                DialogButton(
+                    IncomingRules.acceptLabel(chosen, offer.files.size, if (files.size == 1) "Accept" else "Accept all"),
+                    primary = true, Modifier.weight(1f), enabled = chosen > 0,
+                ) { onAccept(always) }
             }
             AlwaysTick(offer, always, Modifier.padding(start = 14.dp, top = 9.dp)) { always = it }
             Spacer(Modifier.height(14.dp))
@@ -553,10 +577,15 @@ private fun Badge(text: String, modifier: Modifier, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DialogButton(label: String, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun DialogButton(label: String, primary: Boolean, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val colors = Filet.colors
     Box(
-        modifier.clip(RoundedCornerShape(10.dp)).background(if (primary) colors.accent else colors.raised).clickable(onClick = onClick).padding(vertical = 9.dp),
+        modifier
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (primary) colors.accent else colors.raised)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -696,10 +725,14 @@ internal fun SideCard(
     onDecline: () -> Unit,
     onClose: () -> Unit,
     onView: (Int) -> Unit,
+    skipped: Set<Int> = emptySet(),
+    onTick: (Int) -> Unit = {},
+    onChoose: () -> Unit = {},
 ) {
     val colors = Filet.colors
     var always by remember(offer.id) { mutableStateOf(false) }
     val thumbs = rememberThumbs(offer)
+    val chosen = PushRules.taken(offer.files.size, skipped).size
     Column(
         Modifier
             .padding(end = CARD_END, bottom = cardBottom(AskLook.CARD), start = 16.dp)
@@ -715,19 +748,37 @@ internal fun SideCard(
             val n = IncomingRules.tiles(offer.files.size)
             for (i in 0 until n) {
                 val more = if (i == n - 1) IncomingRules.moreOnLast(offer.files.size) else 0
-                Tile(offer.files[i], thumbs[offer.files[i].name], more, Modifier.weight(1f)) { onView(i) }
+                Tile(
+                    offer.files[i], thumbs[offer.files[i].name], more, Modifier.weight(1f),
+                    ticked = if (offer.files.size > 1 && more == 0) i !in skipped else null,
+                    onTick = { onTick(i) },
+                ) { onView(i) }
             }
             // One or two files keep their tiles the size three would have.
             for (i in n until 3) Spacer(Modifier.weight(1f))
         }
-        Text(
-            IncomingRules.summary(offer.files) { humanSize(it) },
-            fontSize = 11.sp, color = colors.fg2, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(bottom = 10.dp),
-        )
+        Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                IncomingRules.chosenLine(chosen, offer.files.size) ?: IncomingRules.summary(offer.files) { humanSize(it) },
+                fontSize = 11.sp, color = colors.fg2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            // Every file, to tick: the card shows three.
+            Text(
+                "Choose", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = colors.accent,
+                modifier = Modifier
+                    .padding(start = 6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onChoose)
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardButton("Decline", primary = false, Modifier.weight(1f), onDecline)
-            CardButton("Accept", primary = true, Modifier.weight(1f)) { onAccept(always) }
+            CardButton("Decline", primary = false, Modifier.weight(1f), onClick = onDecline)
+            CardButton(
+                IncomingRules.acceptLabel(chosen, offer.files.size, "Accept"),
+                primary = true, Modifier.weight(1f), enabled = chosen > 0,
+            ) { onAccept(always) }
         }
         AlwaysTick(offer, always, Modifier.padding(top = 9.dp)) { always = it }
     }
@@ -832,7 +883,7 @@ internal fun MiniCard(offer: PushOffer, onGet: (always: Boolean) -> Unit, onDecl
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardButton("Decline", primary = false, Modifier.weight(1f), onDecline)
+            CardButton("Decline", primary = false, Modifier.weight(1f), onClick = onDecline)
             CardButton("Accept", primary = true, Modifier.weight(1f)) { onGet(always) }
         }
         AlwaysTick(offer, always, Modifier.padding(top = 9.dp)) { always = it }
@@ -840,13 +891,14 @@ internal fun MiniCard(offer: PushOffer, onGet: (always: Boolean) -> Unit, onDecl
 }
 
 @Composable
-internal fun CardButton(label: String, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun CardButton(label: String, primary: Boolean, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val colors = Filet.colors
     Box(
         modifier
+            .alpha(if (enabled) 1f else 0.45f)
             .clip(RoundedCornerShape(10.dp))
             .background(if (primary) colors.accent else colors.raised)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -866,6 +918,9 @@ internal fun Tile(
     more: Int,
     modifier: Modifier,
     eye: Boolean = true,
+    /** Whether the file is ticked to be taken; null where there is nothing to choose. */
+    ticked: Boolean? = null,
+    onTick: () -> Unit = {},
     onView: () -> Unit,
 ) {
     val colors = Filet.colors
@@ -890,6 +945,8 @@ internal fun Tile(
         if (more == 0 && IncomingRules.isVideo(f.name)) {
             Icon(FiletIcons.Play, null, tint = Color.White, modifier = Modifier.size(18.dp))
         }
+        if (ticked == false) Box(Modifier.fillMaxSize().background(Color(0x77000000)))
+        if (ticked != null) ChooseTick(ticked, Modifier.align(Alignment.TopStart), small = true, onToggle = onTick)
         if (more > 0) {
             Box(Modifier.fillMaxSize().background(Color(0xAA000000)), contentAlignment = Alignment.Center) {
                 Text("+$more", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 13.sp)
@@ -905,6 +962,35 @@ internal fun Tile(
                     .background(Color(0xAA000000))
                     .padding(horizontal = 5.dp, vertical = 1.dp),
             )
+        }
+    }
+}
+
+/**
+ * A file's tick in a send: the ticked files are the ones Accept takes. Every file starts ticked,
+ * so a send nobody touched is taken whole. [small] is the corner of a tile, with the touch area
+ * kept larger than the circle drawn.
+ */
+@Composable
+internal fun ChooseTick(on: Boolean, modifier: Modifier, small: Boolean = false, onToggle: () -> Unit) {
+    val colors = Filet.colors
+    val dot = if (small) 17.dp else 20.dp
+    Box(
+        modifier
+            .clip(CircleShape)
+            .clickable(onClick = onToggle)
+            .padding(if (small) 4.dp else 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(dot)
+                .clip(CircleShape)
+                .background(if (on) colors.accent else Color(0x99000000))
+                .border(1.5.dp, if (on) colors.accent else Color.White, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (on) Icon(FiletIcons.Check, "Ticked", tint = Color(0xFF10100F), modifier = Modifier.size(dot * 0.65f))
         }
     }
 }

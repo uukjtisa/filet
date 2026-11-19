@@ -84,4 +84,35 @@ class PushRowTest {
         assertEquals("2001:db8::7", NetHost.plain("2001:db8::7"))
         assertEquals("fe80::1c2", NetHost.plain("fe80::1c2%wlan0"))
     }
+
+    @Test
+    fun `the answer told back outranks what was guessed`() {
+        val declined = PushRow.answerOf("declined", 0, 9)
+        assertEquals("Declined", PushRow.detail("ask", FastSeen.ASKED, paired = false, told = declined))
+        assertFalse(PushRow.answered("ask", FastSeen.ASKED, declined))
+        val some = PushRow.answerOf("accepted", 4, 9)
+        assertEquals("Accepted 4 of 9", PushRow.detail("ask", FastSeen.FETCHING, paired = false, told = some))
+        assertTrue(PushRow.answered("ask", null, some))
+        val all = PushRow.answerOf("accepted", 9, 9)
+        assertEquals("Accepted", PushRow.detail("ask", FastSeen.ASKED, paired = false, told = all))
+        assertEquals("Answered: taking the files", PushRow.detail("ask", FastSeen.FETCHING, paired = false, told = all))
+    }
+
+    @Test
+    fun `anything that is not an answer is ignored`() {
+        assertEquals(null, PushRow.answerOf("maybe", 1, 3))
+        assertEquals(null, PushRow.answerOf("accepted", 1, 0))
+        // A count past what was sent is held to it.
+        assertEquals(FastAnswer(false, 3, 3), PushRow.answerOf("accepted", 7, 3))
+    }
+
+    @Test
+    fun `the ticked files are taken, and names match once each`() {
+        assertEquals(listOf(0, 2), PushRules.taken(3, setOf(1)))
+        assertEquals(listOf(0, 1, 2), PushRules.taken(3, emptySet()))
+        // Two files named alike: asking for one takes the first only.
+        assertEquals(listOf(0, 2), PushRules.pick(listOf("a.jpg", "a.jpg", "b.mp4"), listOf("a.jpg", "b.mp4")))
+        assertEquals(listOf(0, 1), PushRules.pick(listOf("a.jpg", "a.jpg"), listOf("a.jpg", "a.jpg")))
+        assertEquals(emptyList<Int>(), PushRules.pick(listOf("a.jpg"), listOf("gone.png")))
+    }
 }

@@ -95,6 +95,8 @@ fun FastShareSheet(
     val answers = remember(fast) { mutableStateMapOf<String, Pair<String, String>>() }
     val seenAll by nearby.fastSeen.collectAsState()
     val seen = seenAll[fast.key].orEmpty()
+    val toldAll by nearby.fastAnswers.collectAsState()
+    val told = toldAll[fast.key].orEmpty()
     DisposableEffect(Unit) {
         if (LocalNetwork.allowed(context)) nearby.startScan()
         onDispose { nearby.stopScan() }
@@ -150,13 +152,15 @@ fun FastShareSheet(
             for (p in peers) {
                 val said = answers[p.uuid]?.takeIf { it.first == p.base }?.second
                 val heard = seen[NetHost.plain(p.host)]
+                val back = told[NetHost.plain(p.host)]
                 DlgPick(
                     FiletIcons.Device,
                     p.label,
-                    detail = PushRow.detail(said, heard, p.paired),
-                    selected = PushRow.answered(said, heard),
+                    detail = PushRow.detail(said, heard, p.paired, back),
+                    selected = PushRow.answered(said, heard, back),
                 ) {
                     if (link.isEmpty() || said == PushReply.SENDING) return@DlgPick
+                    nearby.forgetAnswer(fast.key, p.host)
                     val base = p.base
                     answers[p.uuid] = base to PushReply.SENDING
                     scope.launch { answers[p.uuid] = base to (nearby.push(p, fast) ?: "none") }

@@ -318,6 +318,11 @@ class MainActivity : ComponentActivity() {
      * verbs and are deliberately not collapsed: one opens a viewer, the other starts a paste.
      */
     private fun handleIncoming(intent: Intent?, browser: BrowserViewModel) {
+        // The incoming notification's Choose: Filet comes up on the send's full dialog.
+        intent?.getStringExtra(dev.niccc2007.filet.nearby.IncomingNotice.EXTRA_CHOOSE)?.let {
+            FiletApp.graphOf(this).nearby.inbox.choose(it)
+            return
+        }
         // An update notification. Checked before the shortcut routing because it carries
         // neither a target nor an action and would otherwise fall through to "open the app and
         // do nothing", which is the shape of the bug that took two reports to find below.

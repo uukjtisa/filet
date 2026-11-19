@@ -10,6 +10,9 @@ package dev.niccc2007.filet.nearby
  */
 enum class FastSeen { ASKED, FETCHING }
 
+/** The other phone's answer to a push, told back once it was given: declined, or [taken] of [of]. */
+data class FastAnswer(val declined: Boolean, val taken: Int, val of: Int)
+
 /** The states a push row has before the other phone answers, beside the answers it sends. */
 object PushReply {
     const val SENDING = "sending"
@@ -31,8 +34,12 @@ object PushRow {
      * on it?" while the other phone was showing the pop-up or already taking the files. What the
      * server sees from that phone now outranks a reply that went missing.
      */
-    fun detail(said: String?, seen: FastSeen?, paired: Boolean): String = when {
+    fun detail(said: String?, seen: FastSeen?, paired: Boolean, told: FastAnswer? = null): String = when {
+        // What the other phone said once it answered outranks what was guessed before it did.
+        told?.declined == true -> "Declined"
+        told != null && told.taken < told.of -> "Accepted ${told.taken} of ${told.of}"
         seen == FastSeen.FETCHING -> "Answered: taking the files"
+        told != null -> "Accepted"
         said == "blocked" -> "They are not taking pushes from this phone"
         said == "accepted" -> "Sent: it arrives without asking"
         said == "held" -> "Waiting: their pop-ups are off"
@@ -45,8 +52,16 @@ object PushRow {
     }
 
     /** Whether the row shows as answered: the other phone has the offer or the files. */
-    fun answered(said: String?, seen: FastSeen?): Boolean =
-        seen != null || asked(said) || said == "accepted" || said == "held"
+    fun answered(said: String?, seen: FastSeen?, told: FastAnswer? = null): Boolean =
+        told?.declined != true && (told != null || seen != null || asked(said) || said == "accepted" || said == "held")
+
+    /** The answer a phone told back, or null for anything that is not one. */
+    fun answerOf(answer: String?, taken: Int, of: Int): FastAnswer? = when {
+        of <= 0 -> null
+        answer == "declined" -> FastAnswer(true, 0, of)
+        answer == "accepted" -> FastAnswer(false, taken.coerceIn(1, of), of)
+        else -> null
+    }
 
     /**
      * Whether the other phone is showing the question.

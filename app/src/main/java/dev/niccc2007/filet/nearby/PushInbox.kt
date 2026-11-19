@@ -124,6 +124,25 @@ object PushRules {
     fun proof(token: String, key: String): String =
         MessageDigest.getInstance("SHA-256").digest("$token:$key".toByteArray()).joinToString("") { "%02x".format(it) }
 
+    /**
+     * Which of a send's files are taken, from the ones left unticked. Every file is ticked when a
+     * send arrives, so a send nobody touched is taken whole.
+     */
+    fun taken(count: Int, skipped: Set<Int>): List<Int> = (0 until count).filter { it !in skipped }
+
+    /**
+     * The files of a fast share, by position in [names], that match [wanted]. Each wanted name is
+     * used once, so two files of the same name are told apart by how many of them were asked for.
+     */
+    fun pick(names: List<String>, wanted: List<String>): List<Int> {
+        val left = wanted.groupingBy { it }.eachCount().toMutableMap()
+        return names.indices.filter { i ->
+            val n = left[names[i]] ?: 0
+            if (n > 0) left[names[i]] = n - 1
+            n > 0
+        }
+    }
+
     /** [name] made safe to save, and kept clear of what is already there. */
     fun landName(name: String, taken: (String) -> Boolean): String {
         val safe = name.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_").trim().ifEmpty { "file" }.take(120)
@@ -177,6 +196,16 @@ class PushInbox(
 
     private val _always = MutableStateFlow(readSet(KEY_ALWAYS))
     val always: StateFlow<Set<String>> = _always.asStateFlow()
+
+    private val _skipped = MutableStateFlow<Map<String, Set<Int>>>(emptyMap())
+
+    /** The files of each waiting send left unticked, by the send's id. Every file starts ticked. */
+    val skipped: StateFlow<Map<String, Set<Int>>> = _skipped.asStateFlow()
+
+    private val _choosing = MutableStateFlow<String?>(null)
+
+    /** The send being chosen from, which asks with the full dialog whatever the look is. */
+    val choosing: StateFlow<String?> = _choosing.asStateFlow()
 
     private val misses = HashMap<String, Int>()
     private var checking: Job? = null
@@ -279,22 +308,72 @@ class PushInbox(
 
     // ── answers ──
 
-    /** The pop-up's Accept. Always accept is kept only for a paired phone. */
+    /** The pop-up's Accept: the ticked files. Always accept is kept only for a paired phone. */
     fun accept(offer: PushOffer, always: Boolean) {
+        val take = PushRules.taken(offer.files.size, _skipped.value[offer.id].orEmpty())
+        if (take.isEmpty()) {
+            decline(offer)
+            return
+        }
         if (always && offer.paired) setAlways(offer.from, true)
         drop(offer)
-        fetch(offer.base, offer.key, offer.name)
+        tell(offer, declined = false, taken = take.size)
+        fetch(offer.base, offer.key, offer.name, only = if (take.size == offer.files.size) null else take.map { offer.files[it].name })
     }
 
     fun decline(offer: PushOffer) {
         drop(offer)
+        tell(offer, declined = true, taken = 0)
         log("Declined ${offer.title} from ${offer.name}")
+    }
+
+    /**
+     * The answer, told to the phone that sent the push, so its row can say Declined or how many
+     * were taken.
+     *
+     * Bug identified here: a decline went nowhere. The sending phone went on saying it was
+     * waiting for an answer that had already been given, and a send taken in part read the same
+     * as one taken whole. Best effort: a Filet too old to have the door ignores it, and its row
+     * reads as it did.
+     */
+    private fun tell(offer: PushOffer, declined: Boolean, taken: Int) {
+        val body = JSONObject()
+            .put("from", PairedPeers.serviceName(context))
+            .put("key", offer.key)
+            .put("answer", if (declined) "declined" else "accepted")
+            .put("taken", taken)
+            .put("of", offer.files.size)
+        scope.launch(Dispatchers.IO) { post("${offer.base}/api/push/answer", body) }
+    }
+
+    /** Ticks or unticks file [index] of [offer]. */
+    fun toggle(offer: PushOffer, index: Int) {
+        if (index !in offer.files.indices) return
+        val now = _skipped.value[offer.id].orEmpty()
+        _skipped.value = _skipped.value + (offer.id to if (index in now) now - index else now + index)
+    }
+
+    /**
+     * The full dialog on the send [id], to choose its files: from the card's Choose or the
+     * notification's. The card has room for three tiles; the dialog has every file.
+     */
+    fun choose(id: String) {
+        val offer = _offers.value.firstOrNull { it.id == id } ?: return
+        putOff -= id
+        _choosing.value = id
+        _asking.value = offer
+    }
+
+    /** The dialog opened to choose closed: the send asks with its own look again. */
+    fun doneChoosing() {
+        _choosing.value = null
     }
 
     /** The pop-up closed without an answer: the push stays in the Devices list. */
     fun later() {
         _asking.value?.let { putOff += it.id }
         _asking.value = null
+        _choosing.value = null
     }
 
     /** A held push's row on the Share page, tapped: the pop-up for it. */
@@ -312,6 +391,8 @@ class PushInbox(
         _offers.value = _offers.value.filterNot { it.id == offer.id }
         misses.remove(offer.id)
         putOff.remove(offer.id)
+        _skipped.value = _skipped.value - offer.id
+        if (_choosing.value == offer.id) _choosing.value = null
         if (_asking.value?.id == offer.id) _asking.value = if (popupsOn()) PushRules.next(_offers.value, putOff) else null
     }
 
@@ -344,10 +425,11 @@ class PushInbox(
      * from an accepted push, or from Filet's own scanner reading a fast share's QR. A folder
      * arrives as its zip.
      *
+     * @param only the names of the files to take, when some were left unticked; null takes all.
      * @return false, having started nothing, when this share is already being fetched. A second
      *   copy of the same files is never what was meant - it was a repeated tap or a repeated scan.
      */
-    fun fetch(base: String, key: String, fromName: String): Boolean {
+    fun fetch(base: String, key: String, fromName: String, only: List<String>? = null): Boolean {
         val once = "$base|$key"
         if (!fetching.begin(once)) return false
         val l = ledger
@@ -360,8 +442,10 @@ class PushInbox(
                 val m = JSONObject(text)
                 val who = m.optString("device").ifEmpty { fromName }
                 val arr = m.optJSONArray("files") ?: JSONArray()
-                val files = (0 until arr.length()).map { arr.getJSONObject(it) }
-                if (files.isEmpty()) error("nothing is left in it")
+                val all = (0 until arr.length()).map { arr.getJSONObject(it) }
+                // The ticked files only, when some were left out. See PushRules.pick.
+                val files = if (only == null) all else PushRules.pick(all.map { it.optString("name") }, only).map { all[it] }
+                if (files.isEmpty()) error(if (only == null) "nothing is left in it" else "none of the chosen files are left in it")
                 val total = files.sumOf { it.optLong("size").coerceAtLeast(0) }
                 val first = files.first().optString("name")
                 runCatching { if (vfs.stat(received) == null) vfs.create(received, isDir = true) }
