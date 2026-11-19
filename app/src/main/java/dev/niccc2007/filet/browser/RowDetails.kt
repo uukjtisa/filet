@@ -19,8 +19,12 @@ package dev.niccc2007.filet.browser
  *
  * Only what a row can already answer from what it is holding: whether it is a folder, its size,
  * its modified time, its name, and - for a folder - how many things are in it. Nothing here
- * costs a query. A part that needed one would stall a fling, because this renders for every
- * visible row.
+ * costs a query while the line is drawn. A part that needed one would stall a fling, because this
+ * renders for every visible row.
+ *
+ * [BITRATE] is the one part that is in the file rather than in the row, and it keeps that rule by
+ * arriving late: the row is drawn without it and reads it once it has settled on screen, as a
+ * thumbnail is made. See `rememberBitrate`.
  */
 enum class DetailPart(val id: String, val label: String, val note: String) {
     /**
@@ -36,6 +40,7 @@ enum class DetailPart(val id: String, val label: String, val note: String) {
     COUNT("count", "Item count", "Items in a folder, also shown on the right."),
     DATE("date", "Date", "Last modified, in the date format below."),
     KIND("kind", "Type", "File type, such as PDF or JPG."),
+    BITRATE("bitrate", "Bitrate", "A song's bitrate, such as 320 kbps."),
     ;
 
     /**
@@ -53,6 +58,9 @@ enum class DetailPart(val id: String, val label: String, val note: String) {
         COUNT -> isDir
         DATE -> true
         KIND -> !isDir
+        // Any file: what it prints for one that is not audio is nothing, as a bitrate that was
+        // never read prints nothing. Whether a file is audio is the reader's question, not this.
+        BITRATE -> !isDir
     }
 
     companion object {
@@ -206,8 +214,9 @@ object RowDetails {
         display: EntryDisplay,
         total: FolderTotal = FolderTotal.Unknown,
         now: Long = System.currentTimeMillis(),
+        bitrate: Int? = null,
     ): List<Piece> = parts
-        .map { part -> Piece(part, one(part, isDir, size, at, count, name, display, total, now)) }
+        .map { part -> Piece(part, one(part, isDir, size, at, count, name, display, total, now, bitrate)) }
         .filter { it.text.isNotEmpty() }
 
     /** The whole line as one string, which is what a row with nothing pending draws. */
@@ -221,8 +230,9 @@ object RowDetails {
         display: EntryDisplay,
         total: FolderTotal = FolderTotal.Unknown,
         now: Long = System.currentTimeMillis(),
+        bitrate: Int? = null,
     ): String =
-        pieces(parts, isDir, size, at, count, name, display, total, now)
+        pieces(parts, isDir, size, at, count, name, display, total, now, bitrate)
             .joinToString(JOIN) { it.text }
 
     /**
@@ -249,6 +259,8 @@ object RowDetails {
         display: EntryDisplay,
         total: FolderTotal = FolderTotal.Unknown,
         now: Long = System.currentTimeMillis(),
+        /** Bits a second, for an audio file whose bitrate has been read; null prints nothing. */
+        bitrate: Int? = null,
     ): String {
         if (!part.appliesTo(isDir)) return ""
         return when (part) {
@@ -257,6 +269,7 @@ object RowDetails {
             DetailPart.COUNT -> countOf(count)
             DetailPart.DATE -> EntryFormat.date(at, display, now)
             DetailPart.KIND -> kindOf(isDir, name)
+            DetailPart.BITRATE -> bitrate?.takeIf { it > 0 }?.let { dev.niccc2007.filet.media.AudioFacts.kbps(it) } ?: ""
         }
     }
 

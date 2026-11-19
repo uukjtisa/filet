@@ -205,6 +205,7 @@ private fun Preview(
         CompositionLocalProvider(
             LocalSampleInside provides { node -> inside[node.path] },
             LocalFolderBytes provides totals,
+            dev.niccc2007.filet.browser.LocalSampleBitrate provides { node -> Sample.bitrateOf(node) },
         ) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val metrics = PaneMetrics.forWidth(maxWidth.value.toInt(), shown)
@@ -387,12 +388,18 @@ private class Sample(
             ),
             Sample(VNode(path("Trail map.pdf"), isDir = false, size = 685_056L, mtime = at(now, 3, 18, 47)), null, FolderTotal.Unknown, null),
             Sample(VNode(path("site-backup.zip"), isDir = false, size = 197_632L, mtime = at(now, 12, 7, 15)), null, FolderTotal.Unknown, null),
-            Sample(VNode(path("Reading list.docx"), isDir = false, size = 36_966L, mtime = at(now, 41, 21, 3)), null, FolderTotal.Unknown, null),
+            // A song, so a bitrate turned on shows on a row rather than on none of them.
+            Sample(VNode(path("Night drive.mp3"), isDir = false, size = 8_421_376L, mtime = at(now, 41, 21, 3)), null, FolderTotal.Unknown, null),
         )
 
         /** What [part] prints for the first sample it applies to: the value beside its name. */
+        /** The sample song's bitrate; nothing for the rest. */
+        fun bitrateOf(node: VNode): Int? = if (dev.niccc2007.filet.media.AudioFacts.isAudio(node)) 320_000 else null
+
         fun valueOf(part: DetailPart, samples: List<Sample>, entry: EntryDisplay): String {
-            val s = samples.firstOrNull { part.appliesTo(it.node.isDir) } ?: return ""
+            val s = samples.firstOrNull {
+                part.appliesTo(it.node.isDir) && (part != DetailPart.BITRATE || bitrateOf(it.node) != null)
+            } ?: return ""
             return RowDetails.one(
                 part = part,
                 isDir = s.node.isDir,
@@ -402,6 +409,7 @@ private class Sample(
                 name = s.node.name,
                 display = entry,
                 total = s.total,
+                bitrate = bitrateOf(s.node),
             )
         }
     }

@@ -62,7 +62,7 @@ class SideColumnTest {
 
     @Test fun `each side is offered nothing first, then only what it can answer`() {
         assertEquals(
-            listOf(null, DetailPart.SIZE, DetailPart.DATE, DetailPart.KIND),
+            listOf(null, DetailPart.SIZE, DetailPart.DATE, DetailPart.KIND, DetailPart.BITRATE),
             SideColumn.optionsFor(isDir = false),
         )
         assertEquals(
@@ -74,11 +74,12 @@ class SideColumnTest {
     @Test fun `every offered part prints something for an entry of that kind`() {
         // The dead-switch rule as a test: no chip in Settings leads to an empty column on every
         // row it governs. A folder total with nothing measured prints the dash, which counts -
-        // it is a place held for a figure, not a column left blank.
+        // it is a place held for a figure, not a column left blank. A bitrate is a song's, so it
+        // is asked of a song whose bitrate has been read.
         val d = EntryDisplay(relative = false)
         for (isDir in listOf(false, true)) {
             for (part in SideColumn.optionsFor(isDir).filterNotNull()) {
-                val text = RowDetails.one(part, isDir, 2048L, 1_600_000_000_000L, 3, "Report.pdf", d, FolderTotal.Unknown)
+                val text = RowDetails.one(part, isDir, 2048L, 1_600_000_000_000L, 3, "Report.pdf", d, FolderTotal.Unknown, bitrate = 320_000)
                 assertTrue("$part prints nothing with isDir=$isDir", text.isNotEmpty())
             }
         }

@@ -380,6 +380,12 @@ private fun FileRowBody(
         val bytes = LocalFolderBytes.current
         val side = SideColumn.slotFor(display, shown.isDir)
         val sideFits = SideColumn.fits(side, metrics)
+        // A song's bitrate, when either surface shows it. Read once the row settles; see
+        // rememberBitrate.
+        val bitrate = rememberBitrate(
+            shown,
+            (step.twoLine && DetailPart.BITRATE in display.parts) || (side == DetailPart.BITRATE && sideFits),
+        )
         val wantsTotal = shown.isDir && bytes != null && (
             (step.twoLine && DetailPart.TOTAL in display.parts) ||
                 (side == DetailPart.TOTAL && sideFits)
@@ -520,7 +526,7 @@ private fun FileRowBody(
                     // visible row on every recomposition, and a fling recomposes constantly. The
                     // keys are everything the line is derived from, so a row whose file has not
                     // changed formats its line exactly once.
-                    val pieces = remember(shown.isDir, shown.size, shown.mtime, display, rowCount, shown.name, total) {
+                    val pieces = remember(shown.isDir, shown.size, shown.mtime, display, rowCount, shown.name, total, bitrate) {
                         RowDetails.pieces(
                             parts = display.parts,
                             isDir = shown.isDir,
@@ -530,6 +536,7 @@ private fun FileRowBody(
                             name = shown.name,
                             display = display,
                             total = total,
+                            bitrate = bitrate,
                         )
                     }
                     DetailLine(pieces = pieces, total = total, size = step.metaSize, colour = colors.fg3)
@@ -564,7 +571,7 @@ private fun FileRowBody(
         // In a Disk map tree, a row outside the focused branch loses its size (round 3d).
         val outOfFocus = look != null && !look.inFocus(node)
         if (side != null && sideFits) {
-            val text = if (outOfFocus) "" else remember(side, shown.isDir, shown.size, shown.mtime, rowCount, shown.name, display, total) {
+            val text = if (outOfFocus) "" else remember(side, shown.isDir, shown.size, shown.mtime, rowCount, shown.name, display, total, bitrate) {
                 RowDetails.one(
                     part = side,
                     isDir = shown.isDir,
@@ -574,6 +581,7 @@ private fun FileRowBody(
                     name = shown.name,
                     display = display,
                     total = total,
+                    bitrate = bitrate,
                 )
             }
             val tight = slide != null && SideColumn.tightTree(metrics.widthDp)

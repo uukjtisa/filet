@@ -486,6 +486,27 @@ fun ConfirmDialog(
     }
 }
 
+/**
+ * A song's length, bitrate and sample rate, read from the file when Details opens. Nothing at all
+ * for a file the reader cannot parse, rather than three rows saying "unknown".
+ */
+@Composable
+private fun SoundFacts(vm: BrowserViewModel, node: VNode) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var facts by remember(node.path) { mutableStateOf(dev.niccc2007.filet.media.AudioFacts.known(node)) }
+    LaunchedEffect(node.path) {
+        if (facts == null) {
+            facts = runCatching { dev.niccc2007.filet.media.AudioFacts.read(context, vm.vfs, node, anyDrive = true) }.getOrNull()
+        }
+    }
+    val f = facts ?: return
+    if (f.bitrate == null && f.durationMs == null && f.sampleRate == null) return
+    DlgSection("Sound")
+    f.durationMs?.let { DlgKv("Length", dev.niccc2007.filet.media.AudioFacts.length(it)) }
+    f.bitrate?.let { DlgKv("Bitrate", dev.niccc2007.filet.media.AudioFacts.kbps(it)) }
+    f.sampleRate?.let { DlgKv("Sample rate", dev.niccc2007.filet.media.AudioFacts.khz(it)) }
+}
+
 @Composable
 private fun PropertiesDialog(vm: BrowserViewModel, node: VNode, onDismiss: () -> Unit) {
     val colors = Filet.colors
@@ -521,6 +542,7 @@ private fun PropertiesDialog(vm: BrowserViewModel, node: VNode, onDismiss: () ->
             DlgKv("Writable", if (node.writable) "yes" else "no")
             if (node.hidden) DlgKv("Hidden", "yes")
             MemoryFacts(node)
+            if (dev.niccc2007.filet.media.AudioFacts.isAudio(node)) SoundFacts(vm, node)
 
             // The Source block, kept whole and kept last.
             //

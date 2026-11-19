@@ -198,7 +198,7 @@ class RowDetailsTest {
     @Test fun `every part has a stable id, because the ids are what get stored`() {
         // Renaming one silently resets that part for everybody who had chosen it.
         assertEquals(
-            listOf("total", "size", "count", "date", "kind"),
+            listOf("total", "size", "count", "date", "kind", "bitrate"),
             DetailPart.entries.map { it.id },
         )
         assertEquals(DetailPart.entries.size, DetailPart.entries.map { it.id }.distinct().size)
@@ -239,7 +239,7 @@ class RowDetailsTest {
         // the side chooser to never offer it. Pinned whole so a change to it is a decision.
         val files = DetailPart.entries.filter { it.appliesTo(isDir = false) }
         val folders = DetailPart.entries.filter { it.appliesTo(isDir = true) }
-        assertEquals(listOf(DetailPart.SIZE, DetailPart.DATE, DetailPart.KIND), files)
+        assertEquals(listOf(DetailPart.SIZE, DetailPart.DATE, DetailPart.KIND, DetailPart.BITRATE), files)
         assertEquals(listOf(DetailPart.TOTAL, DetailPart.COUNT, DetailPart.DATE), folders)
     }
 
@@ -247,8 +247,8 @@ class RowDetailsTest {
         // Even with every input present. The applies-to gate comes first, so a folder that
         // happens to carry a size, or a file handed a count, still says nothing it cannot mean.
         for (part in DetailPart.entries) {
-            val asFile = RowDetails.one(part, false, 100L, 1_600_000_000_000L, 4, "a.pdf", d, FolderTotal.Settled(900L))
-            val asFolder = RowDetails.one(part, true, 100L, 1_600_000_000_000L, 4, "a.pdf", d, FolderTotal.Settled(900L))
+            val asFile = RowDetails.one(part, false, 100L, 1_600_000_000_000L, 4, "a.pdf", d, FolderTotal.Settled(900L), bitrate = 320_000)
+            val asFolder = RowDetails.one(part, true, 100L, 1_600_000_000_000L, 4, "a.pdf", d, FolderTotal.Settled(900L), bitrate = 320_000)
             assertEquals("$part on a file", part.appliesTo(false), asFile.isNotEmpty())
             assertEquals("$part on a folder", part.appliesTo(true), asFolder.isNotEmpty())
         }

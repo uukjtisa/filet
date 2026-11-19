@@ -135,6 +135,8 @@ object SideColumn {
         null -> 0
         DetailPart.DATE -> dateWidthDp(display, measure)
         DetailPart.KIND -> 44
+        // "1411 kbps", the widest a song gets: a CD's own rate, as a WAV or a FLAC can report.
+        DetailPart.BITRATE -> 62
         DetailPart.COUNT -> 68
         DetailPart.TOTAL -> 68
         DetailPart.SIZE -> if (isDir) 68 else 62
@@ -254,7 +256,7 @@ object SideColumn {
     fun fits(part: DetailPart?, metrics: PaneMetrics): Boolean = when (part) {
         null -> false
         DetailPart.DATE -> metrics.showDate
-        DetailPart.TOTAL, DetailPart.SIZE, DetailPart.COUNT, DetailPart.KIND -> metrics.showSize
+        DetailPart.TOTAL, DetailPart.SIZE, DetailPart.COUNT, DetailPart.KIND, DetailPart.BITRATE -> metrics.showSize
     }
 
     /** Which slot a row of this kind reads. */
