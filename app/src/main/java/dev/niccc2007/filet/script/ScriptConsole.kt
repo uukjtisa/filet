@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +67,14 @@ fun ScriptConsole(
     onClose: (() -> Unit)? = null,
 ) {
     val colors = Filet.colors
+    // While this run is live, a line `input` asks for is typed here rather than on a card.
+    val live = run?.running == true
+    androidx.compose.runtime.DisposableEffect(live) {
+        val gone = if (live) vm.scriptQuestions.terminalShown() else null
+        onDispose { gone?.invoke() }
+    }
+    val question by vm.scriptQuestions.shown.collectAsState()
+    val line = (question as? ScriptQuestion.Line)?.takeIf { live }
     Column(modifier.background(colors.sunken)) {
         // ── the controls ──
         Row(
@@ -144,6 +154,63 @@ fun ScriptConsole(
                 )
             }
         }
+        // ── a line the script is waiting for ──
+        if (line != null) TerminalInput(line) { vm.scriptQuestions.answer(ScriptAnswer.Text(it)) }
+    }
+}
+
+/**
+ * The line under the output while a script waits for `input` or `io.read`: typed and sent, and
+ * echoed into the output by the script's side, as a terminal shows what was typed.
+ */
+@Composable
+private fun TerminalInput(q: ScriptQuestion.Line, onSend: (String) -> Unit) {
+    val colors = Filet.colors
+    var text by remember(q) { mutableStateOf("") }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(q) { runCatching { focus.requestFocus() } }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.raised)
+            .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("›", fontSize = 14.sp, color = colors.accent, fontFamily = FontFamily.Monospace)
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (text.isEmpty()) {
+                Text(
+                    q.title.ifEmpty { "Type here, then Send" },
+                    fontSize = 13.sp,
+                    color = colors.fg3,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            androidx.compose.foundation.text.BasicTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.accent),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Send,
+                ),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { onSend(text) }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)
+                    .focusRequester(focus),
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        ConsoleChip("Send") { onSend(text) }
     }
 }
 

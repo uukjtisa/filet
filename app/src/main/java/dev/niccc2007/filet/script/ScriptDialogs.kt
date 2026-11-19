@@ -54,7 +54,12 @@ fun ScriptDialogs(vm: BrowserViewModel) {
         )
     }
     val question by vm.scriptQuestions.shown.collectAsState()
-    question?.let { QuestionDialog(it) { a -> vm.scriptQuestions.answer(a) } }
+    // A line for `input` is typed into the terminal when one is on screen; a card only without.
+    val terminals by vm.scriptQuestions.terminals.collectAsState()
+    question?.let { q ->
+        if (q is ScriptQuestion.Line && terminals > 0) return@let
+        QuestionDialog(q) { a -> vm.scriptQuestions.answer(a) }
+    }
 }
 
 private object Hosts {
@@ -128,6 +133,16 @@ private fun QuestionDialog(q: ScriptQuestion, answer: (ScriptAnswer) -> Unit) {
                 DlgFooter {
                     DlgBtn("Cancel", onClick = none)
                     DlgBtn("OK", kind = BtnKind.PRIMARY) { answer(ScriptAnswer.Text(text)) }
+                }
+            }
+            is ScriptQuestion.Line -> {
+                // Started from somewhere with no terminal showing: the same line, on a card.
+                var text by remember(q) { mutableStateOf("") }
+                DlgHeader(FiletIcons.Script, q.title.ifEmpty { "Type a line" }, sub = q.script)
+                DlgBody { DlgField("", text, { text = it }) }
+                DlgFooter {
+                    DlgBtn("Cancel", onClick = none)
+                    DlgBtn("Send", kind = BtnKind.PRIMARY) { answer(ScriptAnswer.Text(text)) }
                 }
             }
             is ScriptQuestion.Choose -> {

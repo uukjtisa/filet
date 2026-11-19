@@ -197,4 +197,64 @@ class ScriptSandboxTest {
         assertTrue(lines.any { it.contains("/b") })
         assertTrue(lines.any { it.contains("network") })
     }
+
+    // ── the terminal and the internet ──
+
+    @Test fun io_keeps_only_the_terminal() = runTest {
+        val r = engine.run(
+            "print(io.open, io.lines, io.popen, io.input, io.output, type(io.write), type(io.read))",
+            perms(),
+        )
+        assertTrue(r.error ?: "", r.ok)
+        assertEquals("nil	nil	nil	nil	nil	function	function", r.output.trim())
+    }
+
+    @Test fun io_write_has_no_line_break() = runTest {
+        val r = engine.run("io.write('a', 1, 'b') print('c')", perms())
+        assertEquals("a1bc", r.output.trim())
+    }
+
+    @Test fun input_with_nobody_to_answer_says_so() = runTest {
+        val r = engine.run("local s = input('Name: ')", perms())
+        assertFalse(r.ok)
+        assertTrue(r.error ?: "", r.error!!.contains("not available here"))
+    }
+
+    @Test fun the_network_is_refused_without_the_header() = runTest {
+        for (call in listOf("net.get('https://example.com')", "net.search('x')", "net.download('https://example.com/a', '${vpath(allowed)}')")) {
+            val r = engine.run(call, perms(write = listOf(allowed)))
+            assertFalse(call, r.ok)
+            assertTrue(r.error ?: "", r.error!!.contains("@network true"))
+        }
+    }
+
+    @Test fun encoding_for_an_address_needs_no_network() = runTest {
+        val r = engine.run("print(net.encode('a b&c'))", perms())
+        assertTrue(r.error ?: "", r.ok)
+        assertEquals("a+b%26c", r.output.trim())
+    }
+
+    @Test fun a_misnamed_photo_is_found_by_its_bytes() = runTest {
+        File(allowed, "photo.bin").writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0, 0x10))
+        val r = engine.run(
+            "local t = fs.type('${vpath(File(allowed, "photo.bin"))}') print(t.kind, t.mime, t.by, tostring(t.agrees))",
+            perms(),
+        )
+        assertTrue(r.error ?: "", r.ok)
+        assertEquals("image	image/jpeg	content	false", r.output.trim())
+    }
+
+    @Test fun the_type_of_something_outside_the_grant_is_refused() = runTest {
+        val r = engine.run("fs.type('${vpath(File(secret, "passwords.txt"))}')", perms())
+        assertFalse(r.ok)
+    }
+
+    @Test fun a_folder_total_adds_up_everything_under_it() = runTest {
+        File(allowed, "sub").mkdirs()
+        File(allowed, "sub/two.txt").writeText("12345")
+        val r = engine.run("local b, n, whole = fs.total('${vpath(allowed)}') print(b, n, tostring(whole))", perms())
+        assertTrue(r.error ?: "", r.ok)
+        // note.txt is "hello", five bytes, and sub/two.txt five more.
+        assertEquals("10	2	true", r.output.trim())
+    }
 }

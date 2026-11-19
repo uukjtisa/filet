@@ -42,6 +42,8 @@ object ScriptApi {
         "paths" to "Where the usual folders are, so a script need not spell them out.",
         "filet" to "Filet itself: a message, a file opened, a folder gone to, a share, the clipboard.",
         "ui" to "Asking you something while the script runs. The clock stops while it waits for you.",
+        "io" to "The terminal: text written to it without a line break, and a line typed into it.",
+        "net" to "The internet: a page fetched, data sent, a file downloaded, the web searched. Needs -- @network true.",
         "json" to "Reading and writing JSON text.",
         "" to "Globals.",
     )
@@ -68,6 +70,14 @@ object ScriptApi {
             "for _, e in ipairs(fs.find(paths.dcim, \"*.mp4\")) do print(e.path) end", "@read"),
         ApiEntry("fs", "walk", "root, depth, fn", "number visited", "Calls fn(entry) for everything under root, folders included.",
             "fs.walk(paths.download, 4, function(e) print(e.path) end)", "@read"),
+        ApiEntry("fs", "type", "path", "table or nil",
+            "What the file is, from its first bytes where they say and its name where they do not: { kind, mime, ext, by, agrees }. " +
+                "kind is image, video, audio, document, code, text, archive, package, dex, binary, folder or other; by is \"content\" or \"name\"; " +
+                "agrees is false when the bytes and the name disagree, a photo saved as .bin for instance.",
+            "local t = fs.type(p)\nif t.kind == \"image\" and not t.agrees then print(\"misnamed\", p) end", "@read"),
+        ApiEntry("fs", "total", "path", "bytes, files, whole",
+            "Everything under a folder added up: its size in bytes and how many files. whole is false when the folder was too big to count to the end, and the figures are a floor. A file gives its own size.",
+            "local bytes, files = fs.total(paths.download)\nprint(files .. \" files\", bytes)", "@read"),
         ApiEntry("fs", "hash", "path, algorithm", "string", "The file's checksum in hex: \"sha256\" (the default), \"sha1\" or \"md5\". Reads the whole file.",
             "print(fs.hash(p, \"md5\"))", "@read"),
         ApiEntry("fs", "join", "folder, name", "path", "A path inside a folder, with the separator handled.", "local p = fs.join(paths.download, \"a.txt\")"),
@@ -109,6 +119,29 @@ object ScriptApi {
         ApiEntry("ui", "pickfolder", "title", "path or nil", "A folder, chosen in Filet's own picker, granted with everything in it.",
             "local dir = ui.pickfolder(\"Sort which folder?\")", "@pick"),
 
+        // ── io ──
+        ApiEntry("io", "write", "...", "nothing", "Text in the terminal with no line break after it: a prompt, or a line built in pieces.",
+            "io.write(\"Folder name: \")"),
+        ApiEntry("io", "read", "format", "string, number or nil",
+            "A line typed into the terminal. \"n\" reads it as a number, \"L\" keeps its line break. Nil when it is dismissed. The clock stops while it waits.",
+            "io.write(\"How many? \")\nlocal n = io.read(\"n\")"),
+
+        // ── net ──
+        ApiEntry("net", "get", "url, headers", "body, status",
+            "Fetches the page or data at the address: its body as text, and the status. A status of 400 or more is not an error, so check it. headers is an optional table. Up to 8 MB; use net.download for files.",
+            "local body, status = net.get(\"https://example.com\")\nif status == 200 then print(#body) end", "@network true"),
+        ApiEntry("net", "post", "url, body, type, headers", "body, status",
+            "Sends the body - JSON, a form - and gives back the reply as net.get does. type is the body's type, plain text when left out.",
+            "local reply = net.post(url, json.encode(t), \"application/json\")", "@network true"),
+        ApiEntry("net", "download", "url, intoFolder, name, headers", "path or nil, status",
+            "Saves what is at the address into a folder, under the name given or the server's. Nil and the status when it fails; nothing half-written is left behind. Stop and the time limit reach it mid-download.",
+            "local p = net.download(url, paths.download)\nif p then filet.open(p) end", "@network true + @write"),
+        ApiEntry("net", "search", "query, count", "array of results",
+            "Searches the web through DuckDuckGo, with no account and no key. Each result is { title, url, snippet }. count defaults to 10, at most 30.",
+            "for _, r in ipairs(net.search(\"lua string patterns\")) do print(r.title, r.url) end", "@network true"),
+        ApiEntry("net", "encode", "text", "string", "The text as it goes inside an address, spaces and all. Needs no network.",
+            "net.get(\"https://example.com/?q=\" .. net.encode(q))"),
+
         // ── json ──
         ApiEntry("json", "encode", "value", "string", "A table, string, number or boolean as JSON text. A table with keys 1 to n is an array.",
             "fs.write(p, json.encode({ count = n, names = list }))"),
@@ -118,6 +151,9 @@ object ScriptApi {
         // ── globals ──
         ApiEntry("", "print", "...", "nothing", "A line in the terminal. Several values are separated by tabs.", "print(\"moved\", n)"),
         ApiEntry("", "sleep", "milliseconds", "nothing", "Waits. Counts towards the time limit, and Stop still stops it.", "sleep(500)"),
+        ApiEntry("", "input", "prompt", "string or nil",
+            "Prints the prompt and reads a line typed into the terminal, as Python's input does. Nil when it is dismissed. The clock stops while it waits.",
+            "local name = input(\"Your name: \")"),
         ApiEntry("", "args", null, "array of strings", "What the script was started with, if anything.", "print(args[1])"),
     )
 

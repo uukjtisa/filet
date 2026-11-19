@@ -22,14 +22,14 @@ class ScriptApiTest {
     private suspend fun installed(): Map<String, Set<String>> {
         val r = engine.run(
             """
-            for _, t in ipairs({ "fs", "paths", "filet", "ui", "json" }) do
+            for _, t in ipairs({ "fs", "paths", "filet", "ui", "io", "net", "json" }) do
               local names = {}
               for k in pairs(_G[t]) do names[#names + 1] = k end
               table.sort(names)
               print(t .. "=" .. table.concat(names, ","))
             end
             local g = {}
-            for _, n in ipairs({ "print", "sleep", "args" }) do
+            for _, n in ipairs({ "print", "sleep", "args", "input" }) do
               if _G[n] ~= nil then g[#g + 1] = n end
             end
             print("=" .. table.concat(g, ","))
@@ -44,11 +44,11 @@ class ScriptApiTest {
 
     @Test fun every_table_the_engine_installs_is_written_down_and_nothing_else() = runTest {
         val got = installed()
-        for (table in listOf("fs", "paths", "filet", "ui", "json")) {
+        for (table in listOf("fs", "paths", "filet", "ui", "io", "net", "json")) {
             assertEquals("table $table", ScriptApi.names(table), got[table])
         }
-        assertEquals(setOf("print", "sleep", "args"), got[""])
-        assertEquals(ScriptApi.names(""), setOf("print", "sleep", "args"))
+        assertEquals(setOf("print", "sleep", "args", "input"), got[""])
+        assertEquals(ScriptApi.names(""), setOf("print", "sleep", "args", "input"))
     }
 
     @Test fun every_table_has_its_line_on_the_page() {

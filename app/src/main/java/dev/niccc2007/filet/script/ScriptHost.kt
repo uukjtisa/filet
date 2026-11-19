@@ -5,6 +5,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * What a script can ask of the app around it: the `filet` and `ui` tables.
@@ -46,6 +47,13 @@ sealed interface ScriptQuestion {
     data class Choose(override val script: String, override val title: String, val options: List<String>) : ScriptQuestion
 
     data class Pick(override val script: String, override val title: String, val kind: PickKind) : ScriptQuestion
+
+    /**
+     * A line typed in the terminal, for `input` and `io.read`. Answered in the terminal itself when
+     * one is on screen, as a script's own prompt would be anywhere else; as a card when the run has
+     * no terminal showing, so a script started from a shortcut can still be answered.
+     */
+    data class Line(override val script: String, override val title: String) : ScriptQuestion
 }
 
 enum class PickKind { FILE, FILES, FOLDER }
@@ -70,6 +78,20 @@ class ScriptQuestions {
     private val _now = MutableStateFlow<Live?>(null)
     private val _shown = MutableStateFlow<ScriptQuestion?>(null)
     val shown: StateFlow<ScriptQuestion?> = _shown.asStateFlow()
+
+    /**
+     * How many terminals are on screen. A [ScriptQuestion.Line] is typed into one of them while
+     * there is one, and asked on a card when there is none.
+     */
+    private val _terminals = MutableStateFlow(0)
+    val terminals: StateFlow<Int> = _terminals.asStateFlow()
+
+    /** A terminal came on screen; the returned function is called when it leaves. */
+    fun terminalShown(): () -> Unit {
+        _terminals.update { it + 1 }
+        var gone = false
+        return { if (!gone) { gone = true; _terminals.update { it - 1 } } }
+    }
 
     suspend fun ask(q: ScriptQuestion): ScriptAnswer {
         val live = Live(q, CompletableDeferred())

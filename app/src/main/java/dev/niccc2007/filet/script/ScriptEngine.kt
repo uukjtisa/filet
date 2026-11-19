@@ -192,23 +192,18 @@ class ScriptEngine(private val vfs: Vfs) {
         // the process, including the unguarded Vfs. It is the single largest hole here.
         g.set("luajava", LuaValue.NIL)
 
+        val printed = Printed(out, onOutput)
         g.set("print", object : VarArgFunction() {
             override fun invoke(varargs: Varargs): Varargs {
-                val line = buildString {
-                    for (i in 1..varargs.narg()) {
-                        if (i > 1) append('\t')
-                        append(varargs.arg(i).tojstring())
-                    }
-                    append('\n')
-                }
-                val kept = synchronized(out) {
-                    val room = OUTPUT_CAP - out.length
-                    if (room <= 0) return LuaValue.NONE
-                    val piece = if (line.length > room) line.take(room) else line
-                    out.append(piece)
-                    piece
-                }
-                onOutput?.invoke(kept)
+                printed.emit(
+                    buildString {
+                        for (i in 1..varargs.narg()) {
+                            if (i > 1) append('\t')
+                            append(varargs.arg(i).tojstring())
+                        }
+                        append('\n')
+                    },
+                )
                 return LuaValue.NONE
             }
         })
@@ -236,7 +231,228 @@ class ScriptEngine(private val vfs: Vfs) {
         g.set("filet", filetLibrary(guarded, host))
         g.set("ui", uiLibrary(guarded, host, clock, job, name))
         g.set("json", jsonLibrary())
+        // The terminal, both ways. `io` comes back with only `write` and `read` in it: what was
+        // removed above is its file half, which went round GuardedVfs; writing to the terminal
+        // and reading a line typed into it reach nothing but the terminal.
+        g.set("io", ioLibrary(printed, host, clock, job, name))
+        g.set("input", object : OneArgFunction() {
+            override fun call(prompt: LuaValue): LuaValue =
+                readLine(printed, host, clock, job, name, if (prompt.isnil()) "" else prompt.tojstring())
+                    ?.let { LuaValue.valueOf(it) } ?: LuaValue.NIL
+        })
+        g.set("net", netLibrary(guarded, clock, stopped))
         return g
+    }
+
+    /**
+     * What a script prints, kept and passed on as it comes: print, io.write, and the echo of a line
+     * typed into the terminal, all capped together.
+     */
+    private class Printed(private val out: StringBuilder, private val onOutput: ((String) -> Unit)?) {
+        /** What follows the last line break: the prompt a card shows when there is no terminal. */
+        @Volatile var tail: String = ""
+            private set
+
+        fun emit(text: String) {
+            val kept = synchronized(out) {
+                val room = OUTPUT_CAP - out.length
+                if (room <= 0) {
+                    null
+                } else {
+                    val piece = if (text.length > room) text.take(room) else text
+                    out.append(piece)
+                    tail = (tail + piece).substringAfterLast('\n').takeLast(PROMPT_CAP)
+                    piece
+                }
+            }
+            if (kept != null) onOutput?.invoke(kept)
+        }
+    }
+
+    /**
+     * A line typed into the terminal, or nil when it was dismissed. [prompt] is printed first, and
+     * what was typed is echoed after it, so the output reads as the exchange it was.
+     */
+    private fun readLine(printed: Printed, host: ScriptHost?, clock: RunClock, job: Job?, script: String, prompt: String): String? {
+        if (prompt.isNotEmpty()) printed.emit(prompt)
+        val a = waitFor(host, clock, job, "input", ScriptQuestion.Line(script, printed.tail.trim()))
+        val line = (a as? ScriptAnswer.Text)?.text
+        printed.emit((line ?: "") + "\n")
+        return line
+    }
+
+    /** `io.write` and `io.read`, the terminal's half of Lua's `io`. */
+    private fun ioLibrary(printed: Printed, host: ScriptHost?, clock: RunClock, job: Job?, script: String): LuaTable {
+        val t = LuaTable()
+        t.set("write", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                printed.emit(buildString { for (i in 1..args.narg()) append(args.arg(i).tojstring()) })
+                return LuaValue.NONE
+            }
+        })
+        t.set("read", object : OneArgFunction() {
+            override fun call(format: LuaValue): LuaValue {
+                val f = if (format.isnil()) "l" else format.tojstring().removePrefix("*")
+                if (f != "l" && f != "L" && f != "n") {
+                    throw LuaError("io.read reads a line (\"l\") or a number (\"n\"), not \"$f\"")
+                }
+                val line = readLine(printed, host, clock, job, script, "") ?: return LuaValue.NIL
+                return when (f) {
+                    "n" -> line.trim().toDoubleOrNull()?.let { LuaValue.valueOf(it) } ?: LuaValue.NIL
+                    "L" -> LuaValue.valueOf(line + "\n")
+                    else -> LuaValue.valueOf(line)
+                }
+            }
+        })
+        return t
+    }
+
+    /**
+     * The `net` table: the internet, for a script whose header says `-- @network true`. Each call
+     * is refused before anything is sent when it does not. See [ScriptNet].
+     */
+    private fun netLibrary(vfs: GuardedVfs, clock: RunClock, stopped: () -> Boolean): LuaTable {
+        val t = LuaTable()
+
+        fun allowed(what: String) {
+            if (!vfs.permissions.network) throw LuaError("$what needs -- @network true in the header")
+            vfs.requireNetwork()
+        }
+
+        fun headersOf(v: LuaValue): Map<String, String> {
+            if (v.isnil()) return emptyMap()
+            val table = v.checktable()
+            val out = LinkedHashMap<String, String>()
+            var k = LuaValue.NIL
+            while (true) {
+                val next = table.next(k)
+                k = next.arg1()
+                if (k.isnil()) break
+                out[k.tojstring()] = next.arg(2).tojstring()
+            }
+            return out
+        }
+
+        /** A failure the script can read, rather than a Java exception's class name. */
+        fun <T> reached(block: () -> T): T = try {
+            block()
+        } catch (e: LuaError) {
+            throw e
+        } catch (e: java.net.UnknownHostException) {
+            throw LuaError("network: no such host ${e.message.orEmpty()} (is the phone online?)")
+        } catch (e: java.net.SocketTimeoutException) {
+            throw LuaError("network: no answer in time")
+        } catch (e: java.io.IOException) {
+            throw LuaError("network: " + (e.message ?: e::class.simpleName.orEmpty()))
+        } catch (e: IllegalArgumentException) {
+            throw LuaError(e.message ?: "bad request")
+        } catch (e: IllegalStateException) {
+            throw LuaError(e.message ?: "bad reply")
+        }
+
+        fun reply(r: ScriptNet.Reply): Varargs =
+            LuaValue.varargsOf(LuaValue.valueOf(String(r.body, Charsets.UTF_8)), LuaValue.valueOf(r.status))
+
+        t.set("get", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                allowed("net.get")
+                val url = args.checkjstring(1)
+                return reply(reached { ScriptNet.request(url, "GET", null, null, headersOf(args.arg(2))) })
+            }
+        })
+
+        t.set("post", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                allowed("net.post")
+                val url = args.checkjstring(1)
+                val body = args.optjstring(2, "").toByteArray(Charsets.UTF_8)
+                val type = if (args.arg(3).isnil()) null else args.tojstring(3)
+                return reply(reached { ScriptNet.request(url, "POST", body, type, headersOf(args.arg(4))) })
+            }
+        })
+
+        t.set("download", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                allowed("net.download")
+                val url = args.checkjstring(1)
+                val folder = vpath(args.arg(2))
+                vfs.checkWrite(folder)
+                val given = if (args.arg(3).isnil()) {
+                    null
+                } else {
+                    ScriptNet.safeName(args.tojstring(3)) ?: throw LuaError("not a file name: ${args.tojstring(3)}")
+                }
+                var saved: VPath? = null
+                val (status, _) = reached {
+                    ScriptNet.download(url, headersOf(args.arg(4))) { serverName, input ->
+                        val target = folder.child(given ?: serverName)
+                        saved = target
+                        try {
+                            runBlocking { vfs.openWrite(target) }.use { o -> copyLeashed(input, o, clock, stopped) }
+                        } catch (e: Throwable) {
+                            // Half a file is worse than none: it reads as the whole one later.
+                            runCatching { runBlocking { vfs.delete(target) } }
+                            saved = null
+                            throw e
+                        }
+                    }
+                }
+                val path = saved
+                if (status !in 200..299 || path == null) return LuaValue.varargsOf(LuaValue.NIL, LuaValue.valueOf(status))
+                return LuaValue.varargsOf(LuaValue.valueOf(path.toString()), LuaValue.valueOf(status))
+            }
+        })
+
+        t.set("search", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                allowed("net.search")
+                val query = args.checkjstring(1)
+                val max = args.optint(2, 10).coerceIn(1, SEARCH_MAX)
+                val r = reached { ScriptNet.request(WebSearch.url(query), "GET", null, null, emptyMap()) }
+                val html = String(r.body, Charsets.UTF_8)
+                val hits = WebSearch.parse(html, max)
+                if (hits.isEmpty() && (r.status != 200 || WebSearch.refused(html))) {
+                    throw LuaError("net.search: the search engine refused this request (status ${r.status}); try again in a while")
+                }
+                val out = LuaTable()
+                hits.forEachIndexed { i, h ->
+                    out.set(
+                        i + 1,
+                        LuaTable().apply {
+                            set("title", LuaValue.valueOf(h.title))
+                            set("url", LuaValue.valueOf(h.url))
+                            set("snippet", LuaValue.valueOf(h.snippet))
+                        },
+                    )
+                }
+                return out
+            }
+        })
+
+        // No network needed for this one: it only spells text the way an address carries it.
+        t.set("encode", object : OneArgFunction() {
+            override fun call(text: LuaValue): LuaValue = LuaValue.valueOf(ScriptNet.encode(text.checkjstring()))
+        })
+        return t
+    }
+
+    /**
+     * A download's bytes, copied while the run is still allowed to run: Stop and the time limit
+     * reach a script mid-download here, between chunks, where they cannot reach a blocking read.
+     */
+    private fun copyLeashed(input: java.io.InputStream, output: java.io.OutputStream, clock: RunClock, stopped: () -> Boolean): Long {
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            if (stopped()) throw LuaError(STOP_MARKER)
+            if (!clock.waiting && System.currentTimeMillis() > clock.until) throw LuaError(TIMEOUT_MARKER)
+            val n = input.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > ScriptNet.DOWNLOAD_CAP) throw LuaError("the download is larger than ${ScriptNet.DOWNLOAD_CAP / (1024 * 1024 * 1024)} GB")
+            output.write(buf, 0, n)
+        }
+        return total
     }
 
     private fun entry(n: VNode): LuaTable = LuaTable().apply {
@@ -397,6 +613,49 @@ class ScriptEngine(private val vfs: Vfs) {
             }
         })
 
+        t.set("type", object : OneArgFunction() {
+            override fun call(arg: LuaValue): LuaValue {
+                val p = vpath(arg)
+                val node = runBlocking { vfs.stat(p) } ?: return LuaValue.NIL
+                val info = if (node.isDir) {
+                    ScriptTypes.FOLDER
+                } else {
+                    ScriptTypes.of(node.name, runBlocking { vfs.openRead(p).use { head(it, ScriptTypes.HEAD) } })
+                }
+                return LuaTable().apply {
+                    set("kind", LuaValue.valueOf(info.kind))
+                    set("mime", LuaValue.valueOf(info.mime))
+                    set("ext", LuaValue.valueOf(info.ext))
+                    set("by", LuaValue.valueOf(info.by))
+                    set("agrees", LuaValue.valueOf(info.agrees))
+                }
+            }
+        })
+
+        t.set("total", object : VarArgFunction() {
+            override fun invoke(args: Varargs): Varargs {
+                val root = vpath(args.arg1())
+                val node = runBlocking { vfs.stat(root) } ?: return LuaValue.NIL
+                if (!node.isDir) {
+                    return LuaValue.varargsOf(arrayOf(LuaValue.valueOf(node.size.coerceAtLeast(0).toDouble()), LuaValue.valueOf(1), LuaValue.TRUE))
+                }
+                var bytes = 0L
+                var files = 0
+                var visited = 0
+                walk(vfs, root, TOTAL_DEPTH) { n ->
+                    visited++
+                    if (!n.isDir) {
+                        files++
+                        if (n.size > 0) bytes += n.size
+                    }
+                    visited <= WALK_CAP
+                }
+                // Past the walk's cap the figure is a floor, and the third value says so.
+                val whole = visited <= WALK_CAP
+                return LuaValue.varargsOf(arrayOf(LuaValue.valueOf(bytes.toDouble()), LuaValue.valueOf(files), LuaValue.valueOf(whole)))
+            }
+        })
+
         t.set("walk", object : ThreeArgFunction() {
             override fun call(root: LuaValue, maxDepth: LuaValue, fn: LuaValue): LuaValue {
                 val limit = if (maxDepth.isnil()) 8 else maxDepth.toint()
@@ -427,6 +686,18 @@ class ScriptEngine(private val vfs: Vfs) {
         })
 
         return t
+    }
+
+    /** Up to [n] bytes from the start of [input]: fewer only when the file is shorter. */
+    private fun head(input: java.io.InputStream, n: Int): ByteArray {
+        val buf = ByteArray(n)
+        var got = 0
+        while (got < n) {
+            val r = input.read(buf, got, n - got)
+            if (r < 0) break
+            got += r
+        }
+        return if (got == n) buf else buf.copyOf(got)
     }
 
     /** Depth-first under [root]; [each] returns false to stop. A folder that cannot be read is skipped. */
@@ -518,19 +789,7 @@ class ScriptEngine(private val vfs: Vfs) {
      * each wait is a child of the run's own coroutine, so Stop still ends it.
      */
     private fun uiLibrary(vfs: GuardedVfs, host: ScriptHost?, clock: RunClock, job: Job?, script: String): LuaTable {
-        fun ask(what: String, q: ScriptQuestion): ScriptAnswer {
-            val h = host ?: throw LuaError("$what is not available here")
-            clock.waiting = true
-            val t0 = System.currentTimeMillis()
-            try {
-                return runBlocking(job ?: EmptyCoroutineContext) { h.ask(q) }
-            } catch (c: CancellationException) {
-                throw LuaError(STOP_MARKER)
-            } finally {
-                clock.until += System.currentTimeMillis() - t0
-                clock.waiting = false
-            }
-        }
+        fun ask(what: String, q: ScriptQuestion): ScriptAnswer = waitFor(host, clock, job, what, q)
 
         fun picked(what: String, kind: PickKind, title: LuaValue, fallback: String): List<VPath> {
             // Refused before anything is shown: a pick that could grant nothing is not offered.
@@ -593,6 +852,24 @@ class ScriptEngine(private val vfs: Vfs) {
         return t
     }
 
+    /**
+     * Waits for a person to answer [q]: the clock stopped while it waits, and the wait a child of
+     * the run's own coroutine, so Stop still ends it.
+     */
+    private fun waitFor(host: ScriptHost?, clock: RunClock, job: Job?, what: String, q: ScriptQuestion): ScriptAnswer {
+        val h = host ?: throw LuaError("$what is not available here")
+        clock.waiting = true
+        val t0 = System.currentTimeMillis()
+        try {
+            return runBlocking(job ?: EmptyCoroutineContext) { h.ask(q) }
+        } catch (c: CancellationException) {
+            throw LuaError(STOP_MARKER)
+        } finally {
+            clock.until += System.currentTimeMillis() - t0
+            clock.waiting = false
+        }
+    }
+
     private fun vpath(v: LuaValue): VPath {
         val raw = v.tojstring()
         return runCatching { VPath.parse(raw) }.getOrElse {
@@ -631,6 +908,15 @@ class ScriptEngine(private val vfs: Vfs) {
         const val OUTPUT_CAP = 256 * 1024
         private const val READ_CAP = 8 * 1024 * 1024
         private const val WALK_CAP = 50_000
+
+        /** How deep `fs.total` goes: every folder a phone really has, and no cycle forever. */
+        private const val TOTAL_DEPTH = 64
+
+        /** The most results `net.search` returns, one page of them. */
+        private const val SEARCH_MAX = 30
+
+        /** How much of an unfinished line a prompt card shows. */
+        private const val PROMPT_CAP = 200
         private const val WATCH_MS = 50L
         private const val GRACE_MS = 2_000L
         private const val MAX_SLEEP_MS = 300_000L

@@ -41,6 +41,8 @@ object ScriptPrompt {
           `ui.pickfile`, `ui.pickfiles` and `ui.pickfolder`. What I pick is then readable (and
           writable, with `write`) for that run only. Without it the pick calls are refused.
           Prefer a pick to a hard-coded path when the script is about files I choose.
+        * `@network true` lets the script reach the internet through `net`: fetch a page, post
+          data, download a file, search the web. Without it every `net` call is refused.
         * `@timeout` is seconds. The script is stopped when it expires, mid-loop if need be.
           Time spent waiting for me to answer a `ui` question does not count.
         * Grant the narrowest paths that do the job. `local:///storage/emulated/0` is the
@@ -67,12 +69,14 @@ object ScriptPrompt {
     private val RULES = """
         ## What is NOT available, and do not try to work around it
 
-        `io`, `os.execute`, `os.remove`, `os.rename`, `os.exit`, `os.getenv`, `require`,
-        `dofile`, `loadfile`, `package.loadlib`, `luajava` and `debug` are all removed. They
-        are removed because each one is a way out of the sandbox. Use `fs` for everything that
-        touches storage. `os.time`, `os.date` and `os.clock` are still there. The rest of
-        standard Lua - `string`, `table`, `math`, `pcall` - works normally. There is no network
-        access.
+        `io.open`, `io.lines` and the rest of `io`'s files, `os.execute`, `os.remove`,
+        `os.rename`, `os.exit`, `os.getenv`, `require`, `dofile`, `loadfile`,
+        `package.loadlib`, `luajava` and `debug` are all removed. They are removed because each
+        one is a way out of the sandbox. Use `fs` for everything that touches storage. `io.write`
+        and `io.read` are there, for the terminal only, and so is `input`. `os.time`, `os.date`
+        and `os.clock` are still there. The rest of standard Lua - `string`, `table`, `math`,
+        `pcall` - works normally. The internet is reached only through `net`, with
+        `@network true` in the header.
 
         ## House rules
 

@@ -45,7 +45,7 @@ data class ScriptPermissions(
         }
         if (write.isEmpty()) add("Cannot change any files")
         else write.forEach { add("Create, change and delete inside ${it.path}") }
-        if (network) add("Reach the network")
+        if (network) add("Reach the network: fetch pages, send data, download files and search the web")
         when (pick) {
             PickGrant.NONE -> Unit
             PickGrant.READ -> add("Ask you to pick files or folders, and read what you pick")
