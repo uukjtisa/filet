@@ -1138,9 +1138,17 @@ private fun FolderBody(
             s.branches.mapValues { (_, kids) -> dev.niccc2007.filet.storage.DiskOrder.sorted(kids, sortSpec, sizes::sizeOf) }
         }
     }
-    val treeRows = remember(rows, s.open, branches, tree) {
+    val freshTree = remember(rows, s.open, branches, tree) {
         if (tree) TreeRows.flatten(rows, s.open, branches) else emptyList()
     }
+    // A folder opening or closing in place is animated; everything else the tree does lands at
+    // once. While a fold is being armed the rows on screen stay a frame or two. See TreeMotion.
+    // Disk map's tree is this list too, so it moves the same way.
+    val treeMotion = remember { TreeMotion() }
+    val treeMoves = tree && !dev.niccc2007.filet.ui.reduceMotion()
+    val treeNow = remember(freshTree, s.cwd) { TreeMotion.inputsOf(s.cwd, rows, s.open, branches, freshTree) }
+    val treeRows = treeMotion.rows(freshTree, treeNow, treeMoves)
+    LaunchedEffect(treeMotion, treeNow) { treeMotion.settle(freshTree, treeNow, treeMoves) }
     val listKeys = remember(tree, rows, treeRows) { rowKeys(tree, rows, treeRows) }
     // Which folder a drop on each tree row lands in. See `TreeDrop`.
     val treeHomes = remember(treeRows, s.cwd) { TreeDrop.homes(treeRows, s.cwd) }
@@ -1685,6 +1693,18 @@ private fun FolderBody(
             ) { i ->
                 val row = if (tree) treeRows[i] else null
                 val node = row?.node ?: rows[i]
+                // A tree row's way in, out and along. The specs are null - no animation - except
+                // around a fold, so nothing else the list does moves. See TreeMotion.
+                val armed = tree && treeMotion.armed
+                val moves = if (tree) {
+                    Modifier.animateItem(
+                        fadeInSpec = TreeMotion.fadeIn.takeIf { armed },
+                        placementSpec = TreeMotion.move.takeIf { armed },
+                        fadeOutSpec = TreeMotion.fadeOut.takeIf { armed },
+                    )
+                } else {
+                    Modifier
+                }
                 // Only asked in a tree, and only of folders: everywhere else the answer is
                 // not used and the read would be waste.
                 val emptyFolder = tree && node.isDir &&
@@ -1692,9 +1712,9 @@ private fun FolderBody(
                 // What this row opens into in a tree: a folder, or an archive's mount.
                 val branch = if (tree) TreeBranch.keyOf(node) else null
                 if (row?.loading == true) {
-                    BranchLoading(row.depth, steps, slide, dropZone(registry, "branch-${row.node.path}", branch ?: row.node.path))
+                    BranchLoading(row.depth, steps, slide, moves.then(dropZone(registry, "branch-${row.node.path}", branch ?: row.node.path)))
                 } else if (row?.empty == true) {
-                    BranchEmpty(row.depth, steps, slide, dropZone(registry, "branch-${row.node.path}", branch ?: row.node.path))
+                    BranchEmpty(row.depth, steps, slide, moves.then(dropZone(registry, "branch-${row.node.path}", branch ?: row.node.path)))
                 } else if (s.search.active) {
                     hitRow(node)
                 } else {
@@ -1704,10 +1724,12 @@ private fun FolderBody(
                         selected = rowSelected(node.path, selection),
                         included = rowIncluded(node.path, selection),
                         dropTarget = (app.drag?.over as? DropTarget.Folder)?.path == (branch ?: node.path),
-                        modifier = dragModifier(
-                            node, pane, vm, side, registry, onGhost, onHeldStill, peekTile, unpeekTile,
-                            into = if (row != null) treeHomes.getOrNull(i) else node.path.takeIf { node.isDir },
-                            hold = holdDoes,
+                        modifier = moves.then(
+                            dragModifier(
+                                node, pane, vm, side, registry, onGhost, onHeldStill, peekTile, unpeekTile,
+                                into = if (row != null) treeHomes.getOrNull(i) else node.path.takeIf { node.isDir },
+                                hold = holdDoes,
+                            ),
                         ).then(pickDim(vm, node)),
                         // Below ~20 dp the glyph is a few pixels across and a photo in it is
                         // an unreadable smear; the icon says more at that size.
