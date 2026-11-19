@@ -34,6 +34,9 @@ enum class JobKind {
 
     /** Files sent over the internet with Filet Portal. */
     UPLOAD,
+
+    /** A file that is taking a while to open. Gone once it is open. See [OpenWatch]. */
+    OPEN,
     OTHER;
 
     companion object {

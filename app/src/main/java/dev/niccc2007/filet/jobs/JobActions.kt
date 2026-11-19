@@ -62,6 +62,8 @@ object JobActions {
         JobKind.SERVED -> Result.NONE
         // Files sent away: they were already here, and what came of it is a link, on the Portal page.
         JobKind.UPLOAD -> Result.NONE
+        // The file is on screen once its row has gone; a row left behind is one that failed.
+        JobKind.OPEN -> Result.NONE
     }
 
     /** Everything [job] offers now, in the order the buttons stand. */

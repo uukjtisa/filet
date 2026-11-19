@@ -54,6 +54,12 @@ object TrackMedia {
             // Off the main thread: the first link binds the server's socket.
             return withContext(Dispatchers.IO) { dev.niccc2007.filet.stream.StreamServer.of(vfs).linkFor(node) }
         }
+        // A document from another app's drive plays from its own link: the player seeks in it
+        // through the descriptor that app hands back. Bug identified here: it was copied into the
+        // play cache first, whole and in silence, and refused past the cap - so a big video on
+        // Google Drive sat on a black screen while it arrived twice, once into Drive's cache and
+        // once into this one, or never played at all.
+        if (!private) runCatching { vfs.contentUri(node.path) }.getOrNull()?.let { return Uri.parse(it) }
         if (node.size > CACHE_COPY_LIMIT) return null
         return withContext(Dispatchers.IO) {
             val out = files.playCache(node.name, node.path)

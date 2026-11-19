@@ -80,6 +80,7 @@ fun JobKind.label(): Pair<String, String?> = when (this) {
     JobKind.SERVED -> "Downloads by others" to "from your Nearby share"
     JobKind.RECEIVED -> "Files received" to "from another Filet, nearby or by Portal"
     JobKind.UPLOAD -> "Portal sends" to "over the internet"
+    JobKind.OPEN -> "Opening files" to "while one takes a while to arrive"
     JobKind.OTHER -> "Everything else" to null
 }
 
@@ -102,6 +103,8 @@ fun JobKind.notice(): Notice = when (this) {
     JobKind.SERVED, JobKind.RECEIVED -> Notice(NoticeGroup.NETWORK, ends = true)
     // A send ends with its link ready to hand over, which is worth hearing about elsewhere.
     JobKind.UPLOAD -> Notice(NoticeGroup.NETWORK, ends = true)
+    // Most of the waiting is for a drive somewhere else. No end message: the file opening is it.
+    JobKind.OPEN -> Notice(NoticeGroup.NETWORK, ends = false)
     JobKind.SAVE -> Notice(NoticeGroup.SAVING, ends = true)
     JobKind.INDEX, JobKind.MEASURE, JobKind.BEAT -> Notice(NoticeGroup.BACKGROUND, ends = false)
     JobKind.SCRIPT, JobKind.APK -> Notice(NoticeGroup.TOOLS, ends = true)

@@ -28,7 +28,8 @@ import java.io.File
  */
 class RemoteStaging(
     private val vfs: Vfs,
-    private val ledger: JobLedger,
+    /** Says a slow copy in Activity, as the open it is part of. */
+    private val opens: dev.niccc2007.filet.jobs.OpenWatch,
     /**
      * Where staged copies go.
      *
@@ -47,12 +48,14 @@ class RemoteStaging(
      *   this is worth announcing.
      * @param mtime the remote file's modification time, which is the other half of the key.
      *
-     * @return the local file, or null when [path] is not remote - a caller can then use the
-     *   real path it already had, and never pays for a copy of a file that is already here.
+     * @return the local file, or null when [path] has a real path or is the Locker's - a caller
+     *   can then use the path it already had, and never pays for a copy of a file already here.
+     *   See StageRule.
      */
     suspend fun stage(path: VPath, size: Long, mtime: Long): File? = withContext(Dispatchers.IO) {
-        if (!vfs.isRemote(path)) {
-            dev.niccc2007.filet.log.FiletLog.d("staging", "not remote, nothing to stage: " + path)
+        val private = dev.niccc2007.filet.locker.LockerPaths.isPrivate(path)
+        if (!StageRule.needsCopy(hasPath = vfs.osPath(path) != null, private = private)) {
+            dev.niccc2007.filet.log.FiletLog.d("staging", "has a path or is the Locker's, nothing to stage: " + path)
             return@withContext null
         }
 
@@ -64,19 +67,10 @@ class RemoteStaging(
         }
         dev.niccc2007.filet.log.FiletLog.i("staging", "fetching " + path.name + " (" + size + " bytes)")
 
-        // Announced only when the wait is long enough to wonder about. A small file arriving in
-        // under a second produces a job row that appears and vanishes, which reads as a glitch.
-        // With its coroutine, so a slow fetch from a share can be stopped from Activity.
-        val id = if (size >= ANNOUNCE_ABOVE) {
-            ledger.start(
-                "Fetching ${path.name}",
-                cancel = currentCoroutineContext()[kotlinx.coroutines.Job],
-                kind = dev.niccc2007.filet.jobs.JobKind.FETCH,
-                from = path.toString(),
-            )
-        } else {
-            null
-        }
+        // Said in Activity once it has taken a moment, with a bar, the time gone and Stop, which
+        // ends this coroutine. See OpenWatch: a quick copy shows nothing, a slow one of any size
+        // says so, where a size threshold let a slow small file wait in silence.
+        val opening = opens.begin(path.name, from = path.toString(), cancel = currentCoroutineContext()[kotlinx.coroutines.Job])
 
         // Written beside the target and moved into place, so an interrupted fetch can never be
         // mistaken for a complete copy by the length check above.
@@ -93,9 +87,7 @@ class RemoteStaging(
                         if (n < 0) break
                         out.write(buf, 0, n)
                         done += n
-                        if (id != null && size > 0) {
-                            ledger.progress(id, done.toFloat() / size, path.name, doneBytes = done, totalBytes = size)
-                        }
+                        opening.progress(done, size)
                     }
                 }
             }
@@ -103,12 +95,12 @@ class RemoteStaging(
         }.onFailure {
             part.delete()
             dev.niccc2007.filet.log.FiletLog.e("staging", "fetch failed for " + path, it)
-            id?.let { j -> ledger.fail(j, FileOperations.readable(it)) }
+            opening.failed(FileOperations.readable(it))
             throw it
         }
         dev.niccc2007.filet.log.FiletLog.i("staging", "fetched " + target.length() + " bytes to " + target.name)
-        id?.let { ledger.finish(it) }
-        evictDownTo()
+        opening.done()
+        evictDownTo(keep = target)
         target
     }
 
@@ -143,9 +135,12 @@ class RemoteStaging(
      * Last-modified rather than last-accessed: Android does not reliably update access times,
      * so sorting by them evicts essentially at random.
      */
-    private fun evictDownTo() {
-        val files = dir().listFiles()?.filter { it.isFile }.orEmpty()
-        var total = files.sumOf { it.length() }
+    private fun evictDownTo(keep: File) {
+        // Never the copy just made. Bug identified here: oldest first until under the ceiling also
+        // took the newest when it alone was over it, so a zip bigger than the ceiling was deleted
+        // the moment it arrived and the folder it was about to open was gone.
+        val files = dir().listFiles()?.filter { it.isFile && it != keep }.orEmpty()
+        var total = files.sumOf { it.length() } + keep.length()
         if (total <= MAX_BYTES) return
         for (f in files.sortedBy { it.lastModified() }) {
             if (total <= MAX_BYTES) break
@@ -157,8 +152,5 @@ class RemoteStaging(
     companion object {
         /** The ceiling for staged copies together. */
         const val MAX_BYTES = 512L * 1024 * 1024
-
-        /** Below this, a fetch is quick enough that announcing it is noise. */
-        const val ANNOUNCE_ABOVE = 2L * 1024 * 1024
     }
 }

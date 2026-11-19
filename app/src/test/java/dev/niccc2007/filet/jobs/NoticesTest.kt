@@ -17,10 +17,13 @@ class NoticesTest {
     }
 
     @Test
-    fun `the kinds that have always ended in silence have no finished message`() {
+    fun `the kinds that end in silence have no finished message, an opening file among them`() {
         val silent = JobKind.entries.filterNot { it.notice().ends }.toSet()
         assertEquals(
-            setOf(JobKind.INDEX, JobKind.MEASURE, JobKind.BEAT, JobKind.FETCH, JobKind.DOWNLOAD, JobKind.OTHER),
+            setOf(
+                JobKind.INDEX, JobKind.MEASURE, JobKind.BEAT, JobKind.FETCH, JobKind.DOWNLOAD, JobKind.OPEN,
+                JobKind.OTHER,
+            ),
             silent,
         )
     }

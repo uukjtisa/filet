@@ -173,4 +173,13 @@ interface FileSystemProvider {
      * correctly answers null and the caller degrades to polling instead of guessing.
      */
     fun osPath(path: VPath): String? = null
+
+    /**
+     * A `content://` link to [path] that this app can hand to its own player, or null.
+     *
+     * A document from another app's provider has one. The player opens it through the descriptor
+     * that app gives back and can seek in it, where the stream from [openRead] only runs forward.
+     * A string, so this layer keeps clear of Android's types.
+     */
+    suspend fun contentUri(path: VPath): String? = null
 }

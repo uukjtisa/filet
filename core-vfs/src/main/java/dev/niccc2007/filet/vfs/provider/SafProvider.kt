@@ -229,6 +229,10 @@ class SafProvider(private val context: Context) : FileSystemProvider {
         }
     }
 
+    override suspend fun contentUri(path: VPath): String? = withContext(Dispatchers.IO) {
+        resolve(path)?.let { (tree, docId) -> DocumentsContract.buildDocumentUriUsingTree(tree, docId).toString() }
+    }
+
     override suspend fun openRead(path: VPath): InputStream = withContext(Dispatchers.IO) {
         val (tree, docId) = resolveOrThrow(path)
         context.contentResolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, docId))

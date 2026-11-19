@@ -1013,6 +1013,11 @@ private fun VideoPlayer(
      */
     var takingOver by remember(node.path) { mutableStateOf(false) }
 
+    // The wait before the picture, said in Activity once it runs long: a file on another app's
+    // drive or a share can take a while to arrive. See OpenWatch.
+    val opening = remember(node.path) { vm.beginOpening(node) }
+    DisposableEffect(opening) { onDispose { opening.done() } }
+
     LaunchedEffect(node.path) {
         // The sound is NOT stopped here.
         //
@@ -1439,6 +1444,7 @@ private fun VideoPlayer(
                         var drew = false
 
                         override fun onPrepared(prepared: VideoEngine.Prepared) {
+                            opening.done()
                             val engine = handle.engine ?: return
                             videoSize = prepared.width to prepared.height
                             // Linked per prepare: a prepare is a new player on the session, and
@@ -1523,6 +1529,7 @@ private fun VideoPlayer(
                             dev.niccc2007.filet.log.FiletLog.i("video") { "$rung failed: error $what/$extra; offered ${offersNow()}" }
                             offers = offersNow()
                             error = VideoLadder.failure(rung, what, extra)
+                            error?.let { opening.failed(it) }
                             ready = false
                         }
 

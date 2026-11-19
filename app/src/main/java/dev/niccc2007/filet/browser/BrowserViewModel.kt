@@ -4493,6 +4493,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     val localCopy: dev.niccc2007.filet.ops.LocalCopy get() = graph.localCopy
 
+    /** An Opening row for [node] if its open runs long. See OpenWatch; end it with done or failed. */
+    fun beginOpening(node: VNode): dev.niccc2007.filet.jobs.OpenWatch.Opening =
+        graph.opens.begin(node.name, from = node.path.toString())
+
     /**
      * Say why a reader got nothing, which is this layer's half of the job.
      *

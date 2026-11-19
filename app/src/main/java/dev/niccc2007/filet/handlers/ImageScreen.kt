@@ -249,6 +249,8 @@ private fun ImageViewerContent(
     }
 
     LaunchedEffect(node.path, revision) {
+        // Said in Activity when the picture takes a while to arrive. See OpenWatch.
+        val opening = vm.beginOpening(node)
         runCatching {
             withContext(Dispatchers.IO) {
                 if (SvgPicture.handles(node.extension)) {
@@ -293,6 +295,8 @@ private fun ImageViewerContent(
             sourceSize = "$sw x $sh"
             sourceDims = sw to sh
         }.onFailure { error = it.message ?: "Could not read this image." }
+        // Reached on leaving too: runCatching holds the cancellation as well.
+        opening.done()
     }
 
     // After the still, never instead of it: the first frame is on screen at once, and the file

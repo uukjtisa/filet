@@ -189,7 +189,9 @@ class FiletGraph(context: Context) {
     val scriptEngine = dev.niccc2007.filet.script.ScriptEngine(vfs)
     val signingKeys = dev.niccc2007.filet.apk.SigningKeys(app, prefs)
     /** Local copies of remote files, for the operations that cannot take a stream. */
-    val staging = dev.niccc2007.filet.ops.RemoteStaging(vfs, ledger) {
+    /** Opening rows in Activity for files that take a while to open. See OpenWatch. */
+    val opens = dev.niccc2007.filet.jobs.OpenWatch(ledger, scope)
+    val staging = dev.niccc2007.filet.ops.RemoteStaging(vfs, opens) {
         dev.niccc2007.filet.data.FiletStore.dir(app, dev.niccc2007.filet.data.FiletStore.Area.REMOTE)
     }
 

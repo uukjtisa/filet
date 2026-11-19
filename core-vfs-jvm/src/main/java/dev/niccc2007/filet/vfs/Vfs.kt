@@ -124,6 +124,9 @@ class Vfs(providers: List<FileSystemProvider>) {
     /** The OS path behind [path], or null when this backend has none. See the provider doc. */
     fun osPath(path: VPath): String? = p(path).osPath(path)
 
+    /** A `content://` link to [path], or null when its backend has none. See the provider doc. */
+    suspend fun contentUri(path: VPath): String? = p(path).contentUri(path)
+
     /**
      * What the backend behind [path] can do.
      *

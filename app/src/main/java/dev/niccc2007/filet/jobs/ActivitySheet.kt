@@ -481,5 +481,6 @@ internal fun jobIcon(job: Job): ImageVector = when (job.kind) {
     JobKind.APK -> FiletIcons.Apk
     JobKind.FETCH, JobKind.DOWNLOAD, JobKind.RECEIVED -> FiletIcons.Download
     JobKind.SERVED, JobKind.UPLOAD -> FiletIcons.Share
+    JobKind.OPEN -> FiletIcons.Open
     JobKind.OTHER -> FiletIcons.Jobs
 }

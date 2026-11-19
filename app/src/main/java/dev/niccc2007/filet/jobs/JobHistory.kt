@@ -196,12 +196,20 @@ object JobText {
         if (!job.running) return null
         if (job.paused) return listOfNotNull(job.progress?.let { percent(it) }, "paused").joinToString(" · ")
         val parts = listOfNotNull(
+            // An open says how long it has waited: what it waits on may give no size at all.
+            if (job.kind == JobKind.OPEN) elapsed(now - job.startedAt) else null,
             job.progress?.let { percent(it) },
             amount(job) ?: items(job),
             job.bytesPerSec?.takeIf { it > 1.0 }?.let(::rate),
             JobRate.etaMs(job, now)?.let(::eta),
         )
         return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    }
+
+    /** Time gone, as a running clock reads it: "12 s", then "1:05". */
+    fun elapsed(ms: Long): String {
+        val s = (ms / 1000).coerceAtLeast(0)
+        return if (s < 60) "$s s" else "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
     }
 
     /** A fraction as a whole percentage, never 100 before it is done. */

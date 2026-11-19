@@ -93,7 +93,11 @@ class ApkTools(
             if (staged != null) return staged.absolutePath
             throw IllegalArgumentException("Inspect APKs from local storage.")
         }
-        val on = vfs.osPath(apk) ?: throw IllegalArgumentException("Inspect bundles from local storage.")
+        // A bundle with no path here - on a share, or on another app's drive - is read from a
+        // copy of the whole bundle, since its members are reached by seeking.
+        val on = vfs.osPath(apk)
+            ?: runCatching { vfs.stat(apk) }.getOrNull()?.let { staging?.stage(apk, it.size, it.mtime)?.absolutePath }
+            ?: throw IllegalArgumentException("Inspect bundles from local storage.")
         val mount = ArchiveProvider.mount(on)
         val members = runCatching { vfs.list(mount) }.getOrElse {
             throw IllegalArgumentException("This bundle could not be read: ${it.message ?: "unreadable"}")
