@@ -81,4 +81,19 @@ class DiskOrderTest {
         assertEquals(0.5f, DiskOrder.share(50, 100), 0f)
         assertEquals(0f, DiskOrder.share(5, 0), 0f)
     }
+
+    @Test
+    fun `a header tap orders the folders too when they have an order of their own`() {
+        val split = SortSpec(key = SortKey.MODIFIED, descending = true, foldersFirst = true, folderKey = SortKey.NAME, folderDescending = true)
+        val bySize = DiskSort.tapped(split, SortKey.SIZE)
+        assertEquals(SortKey.SIZE, bySize.key)
+        assertEquals(SortKey.SIZE, bySize.folderKey)
+        assertEquals(true, bySize.folderDescending)
+        val turned = DiskSort.tapped(bySize, SortKey.SIZE)
+        assertFalse(turned.descending)
+        assertEquals(false, turned.folderDescending)
+        // One order for everything stays one order.
+        val uniform = DiskSort.tapped(SortSpec(key = SortKey.NAME, foldersFirst = true), SortKey.SIZE)
+        assertEquals(null, uniform.folderKey)
+    }
 }

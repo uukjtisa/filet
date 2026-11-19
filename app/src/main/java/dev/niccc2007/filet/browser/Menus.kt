@@ -202,7 +202,7 @@ fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
             // on for a while and then off. Only in a folder, where there is a drive to walk.
             if (pane != null && paneState?.kind == PaneKind.FOLDER) {
                 PopRow(FiletIcons.DiskMap, "Disk map", active = paneState.diskMap) {
-                    vm.setDiskMap(pane, !paneState.diskMap)
+                    vm.setDiskMapView(!paneState.diskMap)
                 }
                 // How it draws a row's share, and List or Grid: here and in Settings › View, not
                 // on the strip (approved storage mock, round 3). Only while it is on, since they

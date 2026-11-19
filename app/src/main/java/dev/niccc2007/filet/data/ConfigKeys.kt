@@ -153,6 +153,8 @@ object ConfigKeys {
         // Disk map: how a row's share is drawn, and List or Grid. See storage/DiskLook.kt.
         look("view.disk.show", ConfigType.STRING),
         look("view.disk.layout", ConfigType.STRING),
+        // Disk map on or off: a view every file tab follows, like view.tree.
+        act("view.disk.on", ConfigType.STRING, values = listOf("on", "off")),
         // Whether a document fetches its pictures from the web: what the phone does, not how it looks.
         act("read.webPictures", ConfigType.BOOL),
         act("view.reachMode", ConfigType.BOOL),

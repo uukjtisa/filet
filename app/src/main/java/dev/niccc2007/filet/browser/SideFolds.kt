@@ -235,8 +235,8 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
                 ) {
                     Rows(rows, vm, bookmarks.size, i, reduced, onGo)
                     i += rows.size
-                    // The storage analyzer: the file list with Disk map on, not a page of its own,
-                    // so it opens where the list is and Back leaves it (hub, 2026-11-15).
+                    // The storage analyzer: switches the Disk map view on, where the list is or at
+                    // Internal storage. A view, so Back afterwards is ordinary Back.
                     SwitcherRow(FiletIcons.DiskMap, "Disk map", i++, reduced) { vm.openDiskMapTool(); onGo() }
                     // Trawl is a different app, so it sits with the tools; only when installed,
                     // because an entry that opens a store page is an advertisement.

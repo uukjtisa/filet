@@ -151,14 +151,16 @@ fun PaneView(
         // of them is nearest to what was asked for. The slider still works; it just cannot
         // take the tree somewhere a tree cannot go.
         val asked = ViewStep.of(viewStep)
+        // Only a folder is drawn as Disk map; the view stays on through Home and the pages.
+        val diskView = s.diskMap && s.kind == PaneKind.FOLDER
         // Disk map follows its own Layout choice (approved storage mock, round 2): List clamps as
         // the tree does, Grid lays the cards out at the grid step asked for, or the middle one
         // when the slider is on a list step. A tree is always a list, Disk map or not.
         val step = when {
             treeWanted -> ViewStep.entries[asked.ordinal.coerceAtMost(TREE_MAX_STEP)]
-            s.diskMap && diskLayout == dev.niccc2007.filet.storage.DiskLayout.LIST ->
+            diskView && diskLayout == dev.niccc2007.filet.storage.DiskLayout.LIST ->
                 ViewStep.entries[asked.ordinal.coerceAtMost(TREE_MAX_STEP)]
-            s.diskMap -> if (asked.isGrid) asked else ViewStep.MEDIUM_GRID
+            diskView -> if (asked.isGrid) asked else ViewStep.MEDIUM_GRID
             else -> asked
         }
         // Issue #11: a long name wraps rather than scrolling past. The row's own shape still
@@ -265,15 +267,15 @@ fun PaneView(
             val diskHere = if (diskTree) s.active ?: s.cwd else s.cwd
             val diskVolume = app.volumes.firstOrNull { it.node.path == diskRoot }
             val diskName = diskHere?.let { if (it == diskRoot) diskVolume?.label ?: it.name else it.name }.orEmpty()
-            // Back leaves Disk map for where it was opened from, never a folder up inside it: it
-            // is a state of the list, like picking, not a place in the history (hub, 2026-11-15).
+            // Disk map is a view, so Back is ordinary Back: up through the folders, the map
+            // staying on. By type is a page over the list, so Back from it returns to the list.
             // Search and a selection close first, as they do everywhere: the browser asks inner
             // claims before either, so this one stands aside for them.
             InnerBack(
                 vm,
-                enabled = diskMap != null && focused && !s.selecting && !s.search.open,
+                enabled = diskMap != null && diskTypes != DiskPage.LIST && focused && !s.selecting && !s.search.open,
             ) {
-                if (diskTypes != DiskPage.LIST) diskTypes = DiskPage.LIST else vm.leaveDiskMap(pane)
+                diskTypes = DiskPage.LIST
             }
             if (diskMap != null && diskHere != null && !s.search.active) {
                 val sort by vm.prefs.sort.collectAsState()
@@ -285,7 +287,7 @@ fun PaneView(
                     sizeOrder = dev.niccc2007.filet.storage.DiskOrder.bySize(sort),
                     byType = diskTypes != DiskPage.LIST,
                     onByType = { diskTypes = if (diskTypes == DiskPage.LIST) DiskPage.TYPES else DiskPage.LIST },
-                    onClose = { diskTypes = DiskPage.LIST; vm.setDiskMap(pane, false) },
+                    onClose = { diskTypes = DiskPage.LIST; vm.setDiskMapView(false) },
                 )
                 when (diskTypes) {
                     DiskPage.LIST -> dev.niccc2007.filet.storage.DiskHead(sort, diskName) { key ->
@@ -341,40 +343,60 @@ fun PaneView(
                     // drew the Home overview - so a correct answer was never on screen.
                     // `s.visible` already returns the hits during a search, so FolderBody needs
                     // no cwd and needs no special case.
-                    diskMap != null && diskHere != null && !s.search.active && diskTypes == DiskPage.ALL_FILES ->
-                        DiskLargest(diskMap, diskHere) { vm.diskGoTo(pane, it); diskTypes = DiskPage.LIST }
-                    diskMap != null && diskHere != null && !s.search.active && diskTypes == DiskPage.TYPES ->
-                        dev.niccc2007.filet.storage.DiskTypes(diskMap, diskHere) { diskTypes = DiskPage.ALL_FILES }
-                    s.kind == PaneKind.FOLDER || SearchReach.showsResults(s.kind, s.search.active) ->
-                        if (diskMap != null && !s.search.active) {
-                            // The walk's totals in place of the index's: one reader for as long as
-                            // the map is on, which each row follows for its own figure, so a folder's
-                            // figure grows while the walk is under it and loses its + the moment the
-                            // walk leaves it, and nothing else on screen redraws for it. See DiskTotals.
-                            //
-                            // In a tree the rows run deeper than the folder's own, so the figures
-                            // are read for every folder the tree shows, against its focus.
+                    s.kind == PaneKind.FOLDER || SearchReach.showsResults(s.kind, s.search.active) -> Box(Modifier.fillMaxSize()) {
+                        val diskBody = diskMap != null && !s.search.active
+                        // The walk's totals in place of the index's: one reader for as long as
+                        // the map is on, which each row follows for its own figure, so a folder's
+                        // figure grows while the walk is under it and loses its + the moment the
+                        // walk leaves it, and nothing else on screen redraws for it. See DiskTotals.
+                        //
+                        // In a tree the rows run deeper than the folder's own, so the figures
+                        // are read for every folder the tree shows, against its focus.
+                        var totals: FolderBytes? = null
+                        var look: dev.niccc2007.filet.storage.DiskLook? = null
+                        if (diskBody && diskMap != null) {
                             val flatSizes = pane.disk.collectAsState()
                             val treeSizes = if (diskTree) rememberTreeSizes(diskMap, s, diskHere ?: s.cwd) else null
-                            val totals = remember(pane, treeSizes) { DiskTotals(treeSizes ?: pane.disk) }
+                            totals = remember(pane, treeSizes) { DiskTotals(treeSizes ?: pane.disk) }
                             val show by vm.diskLook.show.collectAsState()
                             val treeState = treeSizes?.collectAsState()
-                            val look = remember(show, treeState, flatSizes, diskHere, diskTree) {
+                            look = remember(show, treeState, flatSizes, diskHere, diskTree) {
                                 dev.niccc2007.filet.storage.DiskLook(
                                     show = show,
                                     sizes = treeState ?: flatSizes,
                                     focus = if (diskTree) diskHere else null,
                                 )
                             }
-                            CompositionLocalProvider(
-                                LocalFolderBytes provides totals,
-                                dev.niccc2007.filet.storage.LocalDiskLook provides look,
-                            ) {
-                                FolderBody(pane, vm, s, app, metrics, side, registry, onGhost, reach, pane.disk)
-                            }
-                        } else {
-                            FolderBody(pane, vm, s, app, metrics, side, registry, onGhost, reach)
                         }
+                        // ONE call site for the listing, Disk map on or off, with By type laid
+                        // over it rather than in its place.
+                        //
+                        // Bug identified here: By type and its All files replaced the listing, and
+                        // Disk map on and off called it from two different places - each of which
+                        // threw the listing away with its scroll position, so switching By type
+                        // off, or coming back from it, landed at the top of the tree. Kept
+                        // composed underneath, the list is where it was left.
+                        CompositionLocalProvider(
+                            LocalFolderBytes provides (totals ?: LocalFolderBytes.current),
+                            dev.niccc2007.filet.storage.LocalDiskLook provides look,
+                        ) {
+                            FolderBody(pane, vm, s, app, metrics, side, registry, onGhost, reach, if (diskBody) pane.disk else null)
+                        }
+                        if (diskBody && diskMap != null && diskHere != null && diskTypes != DiskPage.LIST) {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.background)
+                                    // Nothing under the page takes a touch meant for it.
+                                    .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+                            ) {
+                                when (diskTypes) {
+                                    DiskPage.ALL_FILES -> DiskLargest(diskMap, diskHere) { vm.diskGoTo(pane, it); diskTypes = DiskPage.LIST }
+                                    else -> dev.niccc2007.filet.storage.DiskTypes(diskMap, diskHere) { diskTypes = DiskPage.ALL_FILES }
+                                }
+                            }
+                        }
+                    }
                     else -> SpecialBody(pane, vm, s, widthDp)
                 }
                 }

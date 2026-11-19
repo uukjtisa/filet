@@ -620,6 +620,17 @@ fun SettingsPage(vm: BrowserViewModel) {
                 key = Prefs.K_TREE_VIEW,
             ) { prefs.setTreeView(it) }
         }
+        // Disk map is a view like the tree: on in every file tab until it is switched off.
+        anchor(dev.niccc2007.filet.storage.DiskLookPrefs.K_DISK_ON)
+        item {
+            val diskOn by vm.diskLook.on.collectAsState()
+            ToggleRow(
+                "Disk map",
+                "Shows what each folder and file takes, over List, Grid or Tree.",
+                diskOn,
+                key = dev.niccc2007.filet.storage.DiskLookPrefs.K_DISK_ON,
+            ) { vm.setDiskMapView(it) }
+        }
         anchor(Prefs.K_LIST_ICON_SCALE)
         item {
             // The slider runs 0..1; the scale it stands for runs from LIST_ICON_MIN to MAX.

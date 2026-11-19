@@ -110,6 +110,13 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         text = "Tree view Shows folders as an expandable tree.",
     ),
     SettingsEntry(
+        key = dev.niccc2007.filet.storage.DiskLookPrefs.K_DISK_ON,
+        title = "Disk map",
+        tab = SettingsGroup.BROWSING,
+        section = "Viewing options",
+        text = "Disk map Shows what each folder and file takes, over List, Grid or Tree.",
+    ),
+    SettingsEntry(
         key = Prefs.K_LIST_ICON_SCALE,
         title = "Icon size",
         tab = SettingsGroup.BROWSING,

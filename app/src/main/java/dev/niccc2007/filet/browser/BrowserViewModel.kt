@@ -326,40 +326,49 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** Disk map's look choices: Lit card, Bar or Size only; List or Grid. See storage/DiskLook.kt. */
     val diskLook = dev.niccc2007.filet.storage.DiskLookPrefs(graph.prefs)
 
-    /**
-     * Panes that Disk map moved to get there - from Tools or a drive card, out of Home or another
-     * page - so Back can take them back. Disk map is a state of the list, like picking, not a
-     * place in the history (hub, 2026-11-15): Back leaves it rather than walking up inside it.
-     */
-    private val diskCameFrom = HashSet<Int>()
+    init {
+        // Disk map is a view every file tab follows, as List, Grid and Tree are: on, every tab -
+        // the ones open now, new ones, the ones put back at launch - is linked to its drive's
+        // walk; off, none is. A closed tab's link goes with it.
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(diskLook.on, _tabs) { on, tabs -> on to tabs }.collect { (on, tabs) ->
+                val ids = tabs.mapTo(HashSet()) { it.id }
+                diskLinks.keys.filter { it !in ids }.forEach { diskLinks.remove(it)?.cancel() }
+                for (pane in tabs) {
+                    if (on && pane.id !in diskLinks) linkDiskMap(pane, true)
+                    if (!on && (pane.id in diskLinks || pane.state.value.diskMap)) linkDiskMap(pane, false)
+                }
+            }
+        }
+    }
+
+    /** Disk map on or off: in every file tab, and kept, like the other views. */
+    fun setDiskMapView(on: Boolean) = diskLook.setOn(on)
 
     /**
-     * Disk map on or off in [pane]. On, the pane follows the walk of whichever drive it is on -
+     * One pane's link to Disk map. On, the pane follows the walk of whichever drive it is on -
      * walking into another drive switches to that drive's walk - and orders its rows again each
-     * time the walk moves. Off, the walk keeps what it found, so turning it on again is instant.
+     * time the walk moves. Out of the folders, on Home or a page, it follows nothing and the map
+     * waits, still on, for the next folder. Off, the walk keeps what it found, so turning it on
+     * again is instant.
      */
-    fun setDiskMap(pane: PaneController, on: Boolean) {
+    private fun linkDiskMap(pane: PaneController, on: Boolean) {
         diskLinks.remove(pane.id)?.cancel()
         if (!on) {
-            diskCameFrom.remove(pane.id)
             pane.followDisk(null)
             pane.setDiskMap(false)
             return
         }
         pane.setDiskMap(true)
         diskLinks[pane.id] = viewModelScope.launch {
-            // Ends when the pane leaves the folders for Home or a special pane: the map is about
-            // the drive it was walking, and finding it still on after opening another drive from
-            // Home reads as a setting that stuck. Turning it off cancels this whole link.
-            launch {
-                pane.state.first { it.kind != PaneKind.FOLDER }
-                setDiskMap(pane, false)
-            }
             pane.state
-                .map { s -> s.cwd?.let { pane.driveRootOf(it) } }
+                .map { s -> if (s.kind == PaneKind.FOLDER) s.cwd?.let { pane.driveRootOf(it) } else null }
                 .distinctUntilChanged()
                 .collectLatest { root ->
-                    if (root == null) return@collectLatest
+                    if (root == null) {
+                        pane.followDisk(null)
+                        return@collectLatest
+                    }
                     val map = diskMaps.of(root)
                     pane.followDisk(map::sizes)
                     // Each tick's figures are read off the main thread, under one hold of the
@@ -387,40 +396,29 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
-    /** Disk map from a drive card: the drive's top, in the focused pane, with the map on. */
+    /**
+     * Disk map from a drive card: the drive's top, in the focused pane, with the view on. A step
+     * in the history like any other, so Back goes back to where the card was.
+     */
     fun openDiskMap(root: VPath) {
         val pane = focusedPane() ?: return
-        val moved = pane.state.value.cwd != root
         pane.jumpTo(root)
-        setDiskMap(pane, true)
-        if (moved) diskCameFrom += pane.id
+        setDiskMapView(true)
     }
 
     /**
-     * Disk map from Tools: on in place when the focused pane is already in a folder, otherwise
-     * the phone's own storage from its top. The bug this answers was Back reopening the
-     * analyzer: Back now leaves it - see [leaveDiskMap].
+     * Disk map from Tools: the view switched on, in place when the focused pane is in a folder,
+     * otherwise at the phone's own storage. Back afterwards is ordinary Back.
      */
     fun openDiskMapTool() {
         val pane = focusedPane() ?: return
         val now = pane.state.value
         if (now.kind == PaneKind.FOLDER && now.cwd != null) {
-            setDiskMap(pane, true)
+            setDiskMapView(true)
             return
         }
         val root = _state.value.volumes.firstOrNull()?.node?.path ?: return
         openDiskMap(root)
-    }
-
-    /**
-     * Back in Disk map: off, and back to where it was opened from when opening it moved the pane.
-     * Never a folder up inside it, and never Disk map again: the history entry it was opened on
-     * top of is the one returned to, with the map off.
-     */
-    fun leaveDiskMap(pane: PaneController) {
-        val moved = pane.id in diskCameFrom
-        setDiskMap(pane, false)
-        if (moved) pane.goBack()
     }
 
     // ── Locker ──

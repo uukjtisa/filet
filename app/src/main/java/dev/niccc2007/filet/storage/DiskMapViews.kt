@@ -354,10 +354,21 @@ private fun HeadKey(label: String, key: SortKey, spec: SortSpec, onSort: (SortKe
     )
 }
 
-/** What a tap on a header key does to the sort: that key, or the same key turned round. Pure. */
+/**
+ * What a tap on a header key does to the sort: that key, or the same key turned round. Pure.
+ *
+ * Bug identified here: with Folders first and a separate order for folders, a tap changed only the
+ * files' order. A drive's top is nearly all folders, so Name, Date and Size moved nothing on
+ * screen. A header orders the rows under it, so a tap orders the folders too: a separate folder
+ * order follows the key tapped, and stays separate for the menu to change again.
+ */
 object DiskSort {
-    fun tapped(spec: SortSpec, key: SortKey): SortSpec =
-        if (spec.key == key) spec.copy(descending = !spec.descending) else spec.copy(key = key, descending = true)
+    fun tapped(spec: SortSpec, key: SortKey): SortSpec {
+        val turned = spec.key == key
+        val descending = if (turned) !spec.descending else true
+        val next = spec.copy(key = key, descending = descending)
+        return if (spec.foldersFirst && spec.folderKey != null) next.copy(folderKey = key, folderDescending = descending) else next
+    }
 }
 
 /** The header while By type is open: the way back, and what it covers. */

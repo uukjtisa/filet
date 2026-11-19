@@ -420,7 +420,10 @@ class PaneController(
         scope.launch {
             combine(prefs.sort, prefs.showHidden) { sort, hidden -> sort to hidden }
                 .drop(1)
-                .collect { reapply() }
+                .collect { (sort, _) ->
+                    reapply()
+                    resortBranches(sort)
+                }
         }
     }
 
@@ -575,9 +578,8 @@ class PaneController(
         // back as that folder in the list.
         //
         // Disk map is not part of what is returned to. Bug identified here: every entry saved
-        // while it was on carried it, so once Back had left Disk map, the next Back put it up
-        // again on whichever folder came back - the storage analyzer reopening itself. It is a
-        // state of the list, like picking, and stays as it is now.
+        // while it was on carried it, so Back turned it on or off with the folder. It is a view,
+        // like the tree, and stays as it is now.
         val s = shaped(entry).copy(diskMap = _state.value.diskMap)
         val now = _state.value
         if (FocusHistory.isFocusStep(now.kind == PaneKind.FOLDER, now.cwd, s.kind == PaneKind.FOLDER, s.cwd)) {
@@ -821,8 +823,10 @@ class PaneController(
             val acc = ArrayList<VNode>()
             var lastPush = 0L
             val showHidden = prefs.showHidden.value
-            val sort = prefs.sort.value
             suspend fun publish() {
+                // The sort now, not the one the read began under: a sort changed while a big
+                // branch streams in would be undone by its next publish.
+                val sort = prefs.sort.value
                 // Sorted OFF the main thread. Bug identified here: `vfs.list` hands its chunks
                 // back on the caller's dispatcher, which for a pane is the main thread, so every
                 // paced publish sorted the whole branch so far - a natural-order sort of a few
@@ -1443,6 +1447,29 @@ class PaneController(
 
     /** Re-applies sort and the hidden-file filter to the cached listing. No disk access. */
     fun reapply() = _state.update { render(it) }
+
+    /**
+     * Every open fold's children put in [spec]'s order, sorted off the main thread as a read is.
+     *
+     * Bug identified here: a fold's children were sorted once, when it was read, so in Tree view
+     * Name, Date and Size reordered the top level and nothing inside an open folder - and in Disk
+     * map's tree, where the open folders are most of the screen, the sort looked dead. A fold read
+     * again meanwhile keeps its new read, which is already in the new order.
+     */
+    private fun resortBranches(spec: SortSpec) {
+        val before = _state.value.branches
+        if (before.isEmpty()) return
+        scope.launch {
+            val sorted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                before.mapValues { (_, kids) -> kids.sortedBy(spec) }
+            }
+            // A later change is on its way and will sort again.
+            if (prefs.sort.value != spec) return@launch
+            _state.update { s ->
+                s.copy(branches = s.branches.mapValues { (k, kids) -> if (kids === before[k]) sorted.getValue(k) else kids })
+            }
+        }
+    }
 
     private fun render(s: PaneState): PaneState {
         val showHidden = prefs.showHidden.value

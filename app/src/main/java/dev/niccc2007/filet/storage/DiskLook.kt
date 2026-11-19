@@ -68,9 +68,28 @@ class DiskLookPrefs(private val prefs: Prefs) {
         prefs.putString(K_DISK_LAYOUT, v.name)
     }
 
+    /**
+     * Disk map on or off: a view, like List, Grid and Tree, laid over whichever of them is on.
+     * One setting every file tab follows, kept until it is switched off.
+     *
+     * Bug identified here: it was a state of one pane, entered from Tools and left by Back, and
+     * Back then left Disk map instead of going up a folder - normal browsing stopped working
+     * while it was on. As a view, Back moves through the folders and the map stays on.
+     */
+    private val _on = MutableStateFlow(prefs.getString(K_DISK_ON) == ON)
+    val on: StateFlow<Boolean> = _on.asStateFlow()
+
+    fun setOn(v: Boolean) {
+        _on.value = v
+        prefs.putString(K_DISK_ON, if (v) ON else OFF)
+    }
+
     companion object {
         const val K_DISK_SHOW = "view.disk.show"
         const val K_DISK_LAYOUT = "view.disk.layout"
+        const val K_DISK_ON = "view.disk.on"
+        private const val ON = "on"
+        private const val OFF = "off"
     }
 }
 
