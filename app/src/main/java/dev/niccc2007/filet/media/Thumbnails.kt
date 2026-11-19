@@ -342,11 +342,18 @@ object Thumbnails {
     /**
      * [source] brought to [px] - on its short edge and cropped to the middle square when
      * [square], on its long edge otherwise - recycling what it replaces. See [ThumbSize].
+     *
+     * @param owned false when [source] belongs to someone else, as a drawable's bitmap does: then
+     *   it is never recycled, and what comes back is always a new bitmap rather than [source].
      */
-    private fun fit(source: Bitmap, px: Int, square: Boolean): Bitmap {
+    private fun fit(source: Bitmap, px: Int, square: Boolean, owned: Boolean = true): Bitmap {
         val (w, h) = ThumbSize.scaled(source.width, source.height, px, square)
-        val scaled = if (w == source.width && h == source.height) source
-        else Bitmap.createScaledBitmap(source, w, h, true).also { if (it !== source) source.recycle() }
+        val scaled = when {
+            w != source.width || h != source.height ->
+                Bitmap.createScaledBitmap(source, w, h, true).also { if (owned && it !== source) source.recycle() }
+            owned -> source
+            else -> source.copy(source.config ?: Bitmap.Config.ARGB_8888, false)
+        }
         if (!square || scaled.width == scaled.height) return scaled
         val (left, top, side) = ThumbSize.crop(scaled.width, scaled.height)
         val cropped = Bitmap.createBitmap(scaled, left, top, side, side)
@@ -468,8 +475,20 @@ object Thumbnails {
         return drawable.toBitmap(px)
     }
 
-    private fun Drawable.toBitmap(px: Int): Bitmap {
-        if (this is BitmapDrawable && bitmap != null) return fit(bitmap, px, square = false)
+    /**
+     * Bug identified here: a [BitmapDrawable]'s bitmap went straight into [fit], which recycles its
+     * source once it has scaled it. That bitmap is the drawable's, and Android keeps loaded icon
+     * drawables and hands the same bitmap out again, so the next APK whose icon came from that
+     * store reached [fit] with a freed bitmap and Filet crashed ("cannot use a recycled source").
+     * It is now read as borrowed, and one already freed by something else gives no icon rather
+     * than a crash.
+     */
+    private fun Drawable.toBitmap(px: Int): Bitmap? {
+        if (this is BitmapDrawable && bitmap != null) {
+            val b = bitmap
+            if (b.isRecycled) return null
+            return fit(b, px, square = false, owned = false)
+        }
         val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         setBounds(0, 0, px, px)
