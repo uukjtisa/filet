@@ -106,6 +106,24 @@ data class Syntax(
 }
 
 /**
+ * Which lines are coloured.
+ *
+ * Bug identified here: a file that is one line - minified JSON, a bundled script - laid out with
+ * Wrap lines became thousands of rows on screen, and drawing each row walked that line's colour
+ * spans from its start, so the editor slowed to a crawl on a 395 KB one-line JSON. A line longer
+ * than [COLOURED] is drawn in the plain text colour, which leaves it nothing to walk.
+ *
+ * Decision: 20,000 characters, VS Code's own limit for colouring a line
+ * (`editor.maxTokenizationLineLength`), past which no hand-written code is still being read line
+ * by line.
+ */
+object LongLines {
+    const val COLOURED = 20_000
+
+    fun coloured(length: Int): Boolean = length <= COLOURED
+}
+
+/**
  * A hand-written highlighter on sora's [SimpleAnalyzeManager].
  *
  * Runs on sora's own analysis thread and checks [SimpleAnalyzeManager.Delegate.isCancelled]
@@ -124,7 +142,17 @@ class FiletAnalyzer(private val syntax: Syntax) : SimpleAnalyzeManager<Unit>() {
 
         fun span(style: Long) = builder.addIfNeeded(line, column, style)
 
+        /** Past a line too long to colour, leaving [i] on its line break. See [LongLines]. */
+        fun skipLongLine() {
+            var end = i
+            while (end < n && text[end] != '\n') end++
+            if (LongLines.coloured(end - i)) return
+            column += end - i
+            i = end
+        }
+
         span(NORMAL)
+        skipLongLine()
         while (i < n) {
             if (delegate.isCancelled) break
             val c = text[i]
@@ -135,6 +163,7 @@ class FiletAnalyzer(private val syntax: Syntax) : SimpleAnalyzeManager<Unit>() {
                 i++
                 // Every line must start with a span or sora renders it unstyled.
                 span(if (inBlockComment) COMMENT else NORMAL)
+                skipLongLine()
                 continue
             }
 
