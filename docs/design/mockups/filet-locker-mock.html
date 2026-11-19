@@ -53,6 +53,43 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
 .dlg h4 { margin:0 0 2px; font-size:15px; } .dlg .s { font-size:12px; color:var(--fg2); margin-bottom:10px; }
 .ev { display:flex; gap:10px; padding:6px 0; } .ev .w { width:66px; font-size:11px; } .ev .w.a { color:var(--accent); } .ev .w.r { color:var(--good); }
 .ev .p { font-size:11px; color:var(--fg3); }
+/* Round 2. */
+.new { outline:2px dashed #7FA8B8; outline-offset:2px; }
+.hdr { padding:14px 14px 10px; background:var(--surface); border-bottom:1px solid var(--line); }
+.hdr .st { font-size:12px; color:var(--good); }
+.hdr .big { font-size:18px; font-weight:600; margin:2px 0 8px; }
+.chips { display:flex; gap:6px; flex-wrap:wrap; }
+.chip { border:1px solid var(--line); border-radius:16px; padding:6px 11px; font-size:12px; background:var(--raised); }
+.chip.p { background:var(--accentDim); border-color:var(--accentDim); color:var(--fg); }
+.sec { font-size:11px; letter-spacing:.8px; text-transform:uppercase; color:var(--fg3); padding:12px 14px 6px; }
+.cats { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; padding:0 12px; }
+.cat { background:var(--raised); border-radius:11px; padding:9px 4px; text-align:center; font-size:11px; color:var(--fg2); }
+.cat b { display:block; font-size:15px; color:var(--fg); }
+.thumbs { display:flex; gap:6px; padding:0 12px; } .thumbs div { width:72px; height:72px; border-radius:9px; background:var(--high); }
+.sheet { position:absolute; left:0; right:0; bottom:0; background:var(--raised); border-radius:18px 18px 0 0; padding:16px; }
+.sheet h4 { margin:0 0 2px; font-size:15px; } .sheet .s { font-size:12px; color:var(--fg2); margin-bottom:10px; }
+.wheels { display:flex; justify-content:center; gap:10px; margin:6px 0 12px; }
+.wheel { width:70px; text-align:center; background:var(--sunken); border-radius:10px; padding:4px 0; }
+.wheel div { padding:4px 0; color:var(--fg3); }
+.wheel .on { color:var(--fg); font-size:20px; font-weight:600; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+.wheel small { display:block; font-size:10px; color:var(--fg3); }
+.lever { display:flex; background:var(--sunken); border-radius:11px; padding:3px; margin-bottom:8px; }
+.lever div { flex:1; text-align:center; padding:8px; border-radius:9px; font-size:12px; color:var(--fg2); }
+.lever .on { background:var(--accent); color:#0E1417; font-weight:600; }
+.note { font-size:12px; color:var(--fg2); margin-bottom:12px; }
+.meter { display:flex; gap:3px; margin:-6px 0 4px; } .meter i { flex:1; height:4px; border-radius:2px; background:var(--line); }
+.meter i.f { background:var(--warn); } .meter i.g { background:var(--good); }
+.mtxt { font-size:11px; color:var(--fg2); margin-bottom:12px; }
+.tick { display:flex; gap:10px; align-items:flex-start; padding:8px 0; font-size:13px; }
+.tick .bx { width:18px; height:18px; border-radius:5px; border:2px solid var(--accent); flex:none; margin-top:1px; }
+.tick .bx.on { background:var(--accent); } .tick small { display:block; color:var(--fg3); font-size:11px; }
+.code { font:600 16px Consolas, monospace; letter-spacing:1px; background:var(--sunken); border:1px solid var(--line); border-radius:10px; padding:12px; text-align:center; margin-bottom:12px; }
+.set { padding:11px 0; border-bottom:1px solid var(--lineSoft); display:flex; gap:10px; align-items:center; }
+.set .t { flex:1; } .set small { display:block; color:var(--fg3); font-size:11px; }
+.sw { width:34px; height:20px; border-radius:10px; background:var(--line); position:relative; flex:none; }
+.sw::after { content:""; position:absolute; top:3px; left:3px; width:14px; height:14px; border-radius:7px; background:var(--fg2); }
+.sw.on { background:var(--accent); } .sw.on::after { left:17px; background:#0E1417; }
+.grp { font-size:11px; color:var(--accent); padding:12px 0 0; }
 </style>
 </head>
 <body>
@@ -67,7 +104,20 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
     <button data-v="open">Open</button>
     <button data-v="history">History</button>
   </div>
+  <h2>Round 2</h2>
+  <div class="btns" id="pick2">
+    <button data-v="lhome">Locker Home</button>
+    <button data-v="keep">Keep unlocked</button>
+    <button data-v="setup2">Set-up</button>
+    <button data-v="recovery">Recovery key</button>
+    <button data-v="tries">Wrong tries</button>
+    <button data-v="health">Cannot open</button>
+    <button data-v="cards">Home card</button>
+    <button data-v="settings">Locker settings</button>
+    <button data-v="backup">Backup file</button>
+  </div>
   <div class="caption">
+    <p><b>Round 2.</b> New surfaces are outlined. The design underneath: the password key is mixed with a key held in this phone's secure chip, so a copied Locker folder cannot be guessed on a PC; a recovery key and a sealed backup file are the two ways out to another phone. Nothing is ever deleted on its own, and a lock is immediate for anything being viewed.</p>
     <p><b>Round 1.</b> The gate is drawn in the pane, not over it, so a locked tab shows nothing of the folder behind it. The strip carries the count, History and Lock. Selection inside the Locker keeps only rows that stay inside Filet, plus Release.</p>
   </div>
 </div>
@@ -107,6 +157,117 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
     <div class="file"><div class="i"></div><div class="n">clip.mp4<div class="m">45.5 MB · 12 Nov</div></div></div>
   </div>
 
+  <div class="view" id="v-lhome">
+    <div class="hdr new">
+      <div class="st">&#x1F513; Open · 12:34 left · Everywhere</div>
+      <div class="big">214 files · 3.2 GB</div>
+      <div class="chips"><span class="chip p">Lock</span><span class="chip">Keep unlocked</span><span class="chip">History</span><span class="chip">&#x22EE;</span></div>
+    </div>
+    <div class="warn" style="margin:10px 12px 0">3 wrong tries since you last opened it · today 08:41, 08:42, 08:42</div>
+    <div class="sec">Categories</div>
+    <div class="cats new"><div class="cat"><b>128</b>Pictures</div><div class="cat"><b>19</b>Videos</div><div class="cat"><b>31</b>Audio</div><div class="cat"><b>24</b>Docs</div><div class="cat"><b>12</b>Other</div></div>
+    <div class="sec">New in the Locker</div>
+    <div class="thumbs new"><div></div><div></div><div></div><div></div><div></div></div>
+    <div class="sec">Files</div>
+    <div class="file"><div class="i"></div><div class="n">Scans<div class="m">Folder · 2 items</div></div></div>
+    <div class="file"><div class="i"></div><div class="n">passport.jpg<div class="m">3.1 MB · 14 Nov</div></div></div>
+  </div>
+
+  <div class="view" id="v-keep">
+    <div class="strip"><span>&#x1F513;</span><span class="t">Locker · 214 files</span><a>Lock</a></div>
+    <div class="sheet new">
+      <h4>Keep unlocked</h4><div class="s">How long the Locker stays open without asking again.</div>
+      <div class="wheels">
+        <div class="wheel"><div>0</div><div class="on">1</div><div>2</div><small>hours</small></div>
+        <div class="wheel"><div>29</div><div class="on">30</div><div>31</div><small>minutes</small></div>
+        <div class="wheel"><div>59</div><div class="on">00</div><div>01</div><small>seconds</small></div>
+      </div>
+      <div class="lever"><div>In Filet</div><div class="on">Everywhere</div></div>
+      <div class="note">&#x24D8; <b>Everywhere</b> keeps it open after Filet is closed, until the time is up. Anyone holding your unlocked phone gets in until then. Restarting the phone always locks it, and a notification shows while it is open, with Lock now.</div>
+      <div class="row2"><div class="b">Cancel</div><div class="b p">Start</div></div>
+    </div>
+  </div>
+
+  <div class="view" id="v-setup2"><div class="gate">
+    <div class="ic">&#x1F512;</div><h3>Set up the Locker</h3>
+    <div class="sub">Files moved here are sealed with your password, and leave only when you release them.</div>
+    <div class="field"><span class="lbl">Password</span>••••••••••</div>
+    <div class="meter new"><i class="f"></i><i class="f"></i><i></i><i></i></div>
+    <div class="mtxt new">Safe on this phone. If a copy left it, a PC would need about 3 days.</div>
+    <div class="field"><span class="lbl">Password again</span>••••••••••</div>
+    <div class="new" style="margin-bottom:10px">
+      <div class="tick"><div class="bx on"></div><div>Tie it to this phone<small>Its secure chip joins your password, so a copy of the Locker is useless anywhere else.</small></div></div>
+      <div class="tick"><div class="bx"></div><div>Unlock with fingerprint<small>The password still works, and is asked again if the phone's fingerprints change.</small></div></div>
+    </div>
+    <div class="row2"><div class="b p">Next</div></div>
+  </div></div>
+
+  <div class="view" id="v-recovery"><div class="gate new">
+    <div class="ic">&#x1F511;</div><h3>Make a recovery key</h3>
+    <div class="sub">It opens the Locker if the password is forgotten, and on another phone if this one is lost. Write it down or keep it in a password manager. It is shown once.</div>
+    <div class="code">7KQM-2XRD-H9WP-4TBN-C3LF-V8JA</div>
+    <div class="row2"><div class="b">Copy</div><div class="b">Save as file</div></div>
+    <div class="warn" style="margin-top:14px">Skip it, and the Locker opens only on this phone and only with the password.</div>
+    <div class="row2"><div class="b">Skip</div><div class="b p">Kept it</div></div>
+  </div></div>
+
+  <div class="view" id="v-tries"><div class="gate">
+    <div class="ic">&#x1F512;</div><h3>The Locker is locked</h3>
+    <div class="field"><span class="lbl">Password</span>&nbsp;</div>
+    <div class="warn bad new">6 wrong tries. Try again in 0:27.</div>
+    <div class="row2"><div class="b">Fingerprint</div><div class="b p" style="opacity:.4">Unlock</div></div>
+    <div class="dlg new" style="margin:22px 0 0">
+      <h4>Forgot the password?</h4><div class="s">Open the Locker with its recovery key, then set a new password. The files stay as they are.</div>
+      <div class="row2"><div class="b">Not now</div><div class="b p">Use the recovery key</div></div>
+    </div>
+  </div></div>
+
+  <div class="view" id="v-health"><div class="gate new">
+    <div class="ic">&#x26A0;</div><h3>This Locker belongs to another phone</h3>
+    <div class="sub">Its files came across, but the key in the old phone's secure chip did not. The recovery key or a backup file opens it here.</div>
+    <div class="row2"><div class="b p">Use the recovery key</div></div>
+    <div class="row2" style="margin-top:8px"><div class="b">Open a backup file</div></div>
+    <div class="caption" style="margin-top:22px;color:var(--fg2)">The same screen, worded for each case: <b>key missing</b> (sealed files, nothing to open them), <b>key damaged</b> (both copies unreadable), <b>list damaged</b> (opened from its copy, newer files under Recovered). Each ends in the recovery key, then a backup file, then Erase behind a typed word. None deletes anything by itself.</div>
+  </div></div>
+
+  <div class="view" id="v-cards">
+    <div class="tiles new">
+      <div class="tile lock"><div class="k">Locker</div><div class="v">Locked</div><div class="c">Files sealed with your password</div></div>
+      <div class="tile lock"><div class="k">Locker</div><div class="v">214 files</div><div class="c">3.2 GB · locked</div></div>
+      <div class="tile"><div class="k">&#x1F513; Locker</div><div class="v">214 files</div><div class="c">3.2 GB · open</div></div>
+      <div class="tile"><div class="k">&#x1F513; Locker</div><div class="v">12:34 left</div><div class="c">Open everywhere · Lock</div></div>
+    </div>
+    <div class="caption" style="margin:0 14px">Locked shows only "Locked" until <b>Show count and size while locked</b> is on. Then the figures come from the sealed files' sizes, without opening anything.</div>
+  </div>
+
+  <div class="view" id="v-settings">
+    <div class="sheet new" style="top:70px;overflow:hidden">
+      <h4>Locker settings</h4><div class="s">The same rows as Settings › Storage › Locker.</div>
+      <div class="grp">Locking</div>
+      <div class="set"><div class="t">Lock when you leave the Locker<small>Another tab or folder locks it.</small></div><div class="sw on"></div></div>
+      <div class="set"><div class="t">Lock when Filet is put away<small>Home, another app, or the screen going off.</small></div><div class="sw on"></div></div>
+      <div class="set"><div class="t">Unlock with fingerprint</div><div class="sw on"></div></div>
+      <div class="grp">Privacy</div>
+      <div class="set"><div class="t">Block screenshots<small>And hide the Locker in recent apps.</small></div><div class="sw on"></div></div>
+      <div class="set"><div class="t">Show count and size while locked</div><div class="sw"></div></div>
+      <div class="grp">Getting back in</div>
+      <div class="set"><div class="t">Recovery key<small>Made 14 Nov. Replace or remove.</small></div></div>
+      <div class="set"><div class="t">Backup file<small>Every file, sealed, in one file you can keep anywhere.</small></div></div>
+      <div class="set"><div class="t">Change password</div></div>
+    </div>
+  </div>
+
+  <div class="view" id="v-backup"><div class="gate new">
+    <div class="ic">&#x1F4E6;</div><h3>Back up the Locker</h3>
+    <div class="sub">One sealed file holding every file, folder and name. It opens on any phone with its password, so it can be guessed away from this phone: give it a strong one.</div>
+    <div class="tick"><div class="bx"></div><div>Use the Locker's password<small>Or set one for this file only.</small></div></div>
+    <div class="field"><span class="lbl">Backup password</span>••••••••••••••</div>
+    <div class="meter"><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i></div>
+    <div class="mtxt">A PC would need longer than a lifetime.</div>
+    <div class="sub">214 files · 3.2 GB. Runs in Activity; the files are copied as they are sealed, so it takes as long as a copy.</div>
+    <div class="row2"><div class="b">Cancel</div><div class="b p">Save to…</div></div>
+  </div></div>
+
   <div class="view" id="v-history">
     <div class="dlg">
       <h4>Locker history</h4><div class="s">Added and released, newest first.</div>
@@ -117,11 +278,11 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
   </div>
 </div>
 <script>
-const where = { home:"Home", setup:"Locker", locked:"Locker", open:"Locker", history:"Locker" };
-document.querySelectorAll("#pick button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("#pick button").forEach(x => x.classList.toggle("on", x === b));
+const where = { home:"Home", cards:"Home" };
+document.querySelectorAll("#pick button, #pick2 button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#pick button, #pick2 button").forEach(x => x.classList.toggle("on", x === b));
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + b.dataset.v));
-  document.getElementById("where").textContent = where[b.dataset.v];
+  document.getElementById("where").textContent = where[b.dataset.v] || "Locker";
 });
 </script>
 </body>
