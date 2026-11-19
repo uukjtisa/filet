@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -1482,7 +1483,12 @@ private fun FolderBody(
         FollowBackToTop(gridState)
         LazyVerticalGrid(
             columns = TileGrid.cells(metrics.step.tile!!.dp),
-            modifier = Modifier.fillMaxSize().then(measure).then(pull),
+            modifier = Modifier
+                .upOnEmptyDoubleTap(!s.search.active, {
+                    val info = gridState.layoutInfo
+                    info.visibleItemsInfo.map { EmptyTap.span(it.offset.y, it.size.height, info.viewportStartOffset) }
+                }) { pane.goUp() }
+                .fillMaxSize().then(measure).then(pull),
             state = gridState,
             verticalArrangement = anchor,
             contentPadding = PaddingValues(
@@ -1637,14 +1643,19 @@ private fun FolderBody(
         FollowBackToTop(listState)
         Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize().then(measure).then(pull).then(if (tree) Modifier.treeDrag(slide) else Modifier)
+            Modifier
+                .upOnEmptyDoubleTap(!s.search.active, {
+                    val info = listState.layoutInfo
+                    info.visibleItemsInfo.map { EmptyTap.span(it.offset, it.size, info.viewportStartOffset) }
+                }) { pane.goUp() }
+                .fillMaxSize().then(measure).then(pull).then(if (tree) Modifier.treeDrag(slide) else Modifier)
                 // The line between the names and the column beside them, while the tree slides;
                 // none when nothing is beside the name. See treeDivider.
                 .then(if (tree && slideEnd > 10f) Modifier.treeDivider(slide, listState, Filet.colors.lineSoft, padEnd.value + slideEnd) else Modifier),
             state = listState,
             verticalArrangement = anchor,
             // The pick card's height is added to the bottom inset rather than drawn over the
-            // list. Reported as the last row being barely tappable while choosing a
+            // list. Bug identified here: the last row was barely tappable while choosing a
             // destination - the card floats above the listing, so without this the rows it
             // covers simply cannot be reached.
             //
@@ -2520,4 +2531,27 @@ private fun rowIncluded(path: dev.niccc2007.filet.vfs.VPath, selection: State<Se
 private fun rowSelected(path: dev.niccc2007.filet.vfs.VPath, selection: State<Set<dev.niccc2007.filet.vfs.VPath>>): Boolean {
     val selected by remember(path, selection) { derivedStateOf { path in selection.value } }
     return selected || isChosenForPick(path)
+}
+
+/**
+ * A double tap on the part of a folder with no row in it: up one folder. See [EmptyTap] for what
+ * counts as empty.
+ *
+ * On the list itself, outside the rows, so a row's own taps reach the row first and a scroll or a
+ * pull to refresh takes the finger before this sees a tap. Off while a search shows results,
+ * which are not the folder's rows and have no folder above them to go to.
+ *
+ * Read live: the rows and the folder move under a list that keeps its gesture handler, the same
+ * freeze tools/check-deadswitch.mjs guards against.
+ */
+@Composable
+private fun Modifier.upOnEmptyDoubleTap(on: Boolean, rows: () -> List<LongRange>, up: () -> Unit): Modifier {
+    val liveRows = rememberUpdatedState(rows)
+    val liveUp = rememberUpdatedState(up)
+    if (!on) return this
+    return pointerInput(Unit) {
+        detectTapGestures(
+            onDoubleTap = { at -> if (EmptyTap.empty(at.y, liveRows.value())) liveUp.value() },
+        )
+    }
 }
