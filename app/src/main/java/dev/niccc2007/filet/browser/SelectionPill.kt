@@ -78,8 +78,32 @@ internal fun SelectionStrip(
         if (canAll) StripButton(FiletIcons.Check, "All", onAll)
         StripButton(FiletIcons.Invert, "Invert", onInvert)
     }
-    Spacer(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(1.dp).background(colors.lineSoft))
+    // The seam between the strip and the pill's buttons, fading out towards both ends so it reads
+    // as a join in the pill rather than a rule drawn across it.
+    //
+    // Bug identified here: it was drawn in lineSoft, which in every dark palette is the pill's own
+    // raised colour to the digit, so on a dark phone there was no line at all and the strip ran
+    // straight into the buttons. `line` is barely lighter than raised in the dark palettes and far
+    // darker in the light ones; the quiet text colour at this strength is the same step in both.
+    val seam = colors.fg3.copy(alpha = SEAM_ALPHA)
+    Spacer(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp)
+            .height(1.dp)
+            .background(
+                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    0.18f to seam,
+                    0.82f to seam,
+                    1f to Color.Transparent,
+                ),
+            ),
+    )
 }
+
+/** The seam's strength over the pill: about the step `line` takes from the ground in a light palette. */
+private const val SEAM_ALPHA = 0.28f
 
 /** How thin the strip is: one line of small text and its tap target, nothing more. */
 internal val STRIP_HEIGHT = 26.dp
