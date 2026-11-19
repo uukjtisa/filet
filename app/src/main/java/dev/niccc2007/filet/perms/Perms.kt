@@ -78,6 +78,8 @@ object Perms {
     /** Android 17's local network: asked for on Remotes and Nearby only. See LocalNetwork. */
     const val LOCAL_NETWORK = dev.niccc2007.filet.nearby.LocalNetwork.PERMISSION
     const val INSTALL_APPS = "android.permission.REQUEST_INSTALL_PACKAGES"
+    /** Drawing over other apps: how a send from another Filet shows over the app in front. */
+    const val OVERLAY = "android.permission.SYSTEM_ALERT_WINDOW"
     const val READ_STORAGE = "android.permission.READ_EXTERNAL_STORAGE"
     const val WRITE_STORAGE = "android.permission.WRITE_EXTERNAL_STORAGE"
 
@@ -88,7 +90,7 @@ object Perms {
         Entry(
             ALL_FILES, "All files access",
             "Without it, only granted folders are visible.",
-            Kind.SPECIAL, minSdk = 30,
+            Kind.SPECIAL, minSdk = 30, optional = false,
         ),
         Entry(
             BATTERY, "Unrestricted battery",
@@ -114,6 +116,11 @@ object Perms {
             INSTALL_APPS, "Install apps",
             "Without it, APKs can be inspected but not installed.",
             Kind.SPECIAL, minSdk = 26,
+        ),
+        Entry(
+            OVERLAY, "Display over other apps",
+            "Without it, a send from another Filet waits in a notification instead.",
+            Kind.SPECIAL, minSdk = 23,
         ),
         Entry(
             READ_STORAGE, "Read storage",
@@ -151,6 +158,79 @@ object Perms {
             Kind.INSTALL, revocable = false,
         ),
     )
+
+    /** How an entry is asked for. */
+    enum class Way {
+        /** Android's own dialogue, in place. */
+        DIALOGUE,
+
+        /** A settings page of its own, which the app leaves for. */
+        PAGE,
+
+        /** Nothing to ask: held from install. */
+        NONE,
+    }
+
+    /**
+     * The way [entry] is asked for, read off its kind.
+     *
+     * Bug identified here: Grant on Notifications, Camera and Nearby devices in Settings said
+     * "This phone has no settings page for that." Those are runtime permissions, asked for with
+     * Android's dialogue, and the card only knew how to open a settings page; a runtime entry had
+     * no page, and the empty list fell through to the toast. Every entry now has a way, and
+     * PermsTest holds every askable entry to having one.
+     */
+    fun way(entry: Entry): Way = when (entry.kind) {
+        Kind.RUNTIME -> Way.DIALOGUE
+        Kind.SPECIAL -> Way.PAGE
+        Kind.INSTALL -> Way.NONE
+    }
+
+    /** One settings page: its action, and whether it is opened on Filet's own entry. */
+    data class Page(val action: String, val withPackage: Boolean)
+
+    /**
+     * The settings pages that grant one special entry, best first.
+     *
+     * Each per-app page carries a fallback without the package, because some OEM builds refuse
+     * the per-app form and the generic list is better than a dead button. Empty for anything that
+     * is not special.
+     */
+    fun pages(id: String): List<Page> = when (id) {
+        ALL_FILES -> listOf(
+            Page(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, true),
+            Page(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION, false),
+        )
+        INSTALL_APPS -> listOf(
+            Page(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, true),
+            Page(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, false),
+        )
+        OVERLAY -> listOf(
+            Page(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, true),
+            Page(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, false),
+        )
+        // ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS shows a yes/no dialogue and needs a
+        // permission in the manifest that Play reviews; the settings LIST needs neither and is
+        // one more tap. Worth the tap not to carry a reviewed permission for a setting most people
+        // never touch.
+        BATTERY -> listOf(
+            Page(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, false),
+            Page(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, true),
+        )
+        else -> emptyList()
+    }
+
+    /**
+     * Whether a runtime ask was refused without Android showing its dialogue at all.
+     *
+     * After a second "Don't allow" Android stops asking and answers no at once, and the only
+     * switch left is on Filet's page in Settings. It cannot be read directly; what can is the
+     * rationale flag, which is true between the first refusal and the last. Not granted, with the
+     * flag false both before and after the ask, is that state: a first ask that is refused turns
+     * the flag on, and a second refusal that ends the asking found it on before.
+     */
+    fun refusedForGood(granted: Boolean, rationaleBefore: Boolean, rationaleAfter: Boolean): Boolean =
+        !granted && !rationaleBefore && !rationaleAfter
 
     /** The entries that mean anything on this API level. */
     fun shownOn(sdk: Int): List<Entry> =

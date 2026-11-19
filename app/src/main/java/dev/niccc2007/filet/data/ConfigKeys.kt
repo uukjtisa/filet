@@ -129,6 +129,8 @@ object ConfigKeys {
         // The app icon. Android holds which one is on, so it is never stored; Export reads it
         // and Import asks before switching. Not in filet.json: a file could only drift from it.
         look(dev.niccc2007.filet.icons.AppIconSwitch.EXPORT_KEY, ConfigType.STRING, inFile = false),
+        // The opening that animates that icon. A look choice, so it travels with it.
+        look(dev.niccc2007.filet.signet.LaunchIntro.KEY_INTRO, ConfigType.BOOL),
         look("details.memory", ConfigType.BOOL),
 
         // ── sorting and behaviour ──

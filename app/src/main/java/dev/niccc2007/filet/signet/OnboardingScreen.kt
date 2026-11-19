@@ -8,6 +8,8 @@
  *   - RoutesPage (Trawl's download-resolver page) replaced with HowItWorksPage
  *   - permission set swapped: internet/battery/overlay dropped, all-files access added
  *   - Trawl's mark drawables replaced with FiletIcons
+ *   - 2026-11-20: the permissions page reads Filet's own permission catalogue (perms/), so it
+ *     lists everything Settings does, Display over other apps included
  *
  * The structure, the pager, the staged motion (MaskRise, stagger), the dot indicator and the
  * permission-queue mechanics are Trawl's and are deliberately unchanged - keeping the two apps
@@ -34,7 +36,6 @@ package dev.niccc2007.filet.signet
 // start state lives in the animation's initial value -- so if animation is unavailable the page
 // still renders assembled rather than invisible.
 
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -93,62 +94,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.R
 import dev.niccc2007.filet.browser.FiletIcons
-import dev.niccc2007.filet.vfs.provider.StorageAccess
-import android.content.pm.PackageManager
+import dev.niccc2007.filet.perms.Perms
+import dev.niccc2007.filet.perms.rememberGrantedPermissions
+import dev.niccc2007.filet.perms.rememberPermissionAsker
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.Lifecycle
-import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.clickable
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.rememberLauncherForActivityResult
-import android.provider.Settings
 import android.os.Build
-import android.net.Uri
-import android.content.Intent
-import android.Manifest
 
 /**
  * Where the author line points. A handle, not a legal name -- whoever wrote this is findable
  * as the GitHub account the source lives on, which is the identity of any use to a reader.
  */
 private const val AUTHOR_URL = "https://github.com/uukjtisa"
-
-/** What a permission row can be asked to do. */
-private enum class Grant {
-    /** Nothing to ask for: an install-time permission, already held. */
-    NONE,
-    NOTIFICATIONS,
-    /** MANAGE_EXTERNAL_STORAGE - the one that makes a file manager a file manager. */
-    ALL_FILES,
-    /** The ordinary runtime storage permission, where this OS version still has one. */
-    STORAGE,
-}
-
-private data class Permission(
-    // Material glyphs here, not Trawl's marks. The hero pages carry the branding; a permissions
-    // list needs a reader to recognise "notification" and "folder" at 18dp, and two different
-    // shield outlines are indistinguishable at that size -- which is exactly how the first cut
-    // drew Notifications and Display-over-other-apps.
-    val icon: ImageVector,
-    val name: Int,
-    val why: Int,
-    val optional: Boolean,
-    val grant: Grant,
-)
 
 private object FiletTokens {
     val accent: Color @Composable get() = MaterialTheme.colorScheme.primary
@@ -164,7 +131,8 @@ fun OnboardingScreen(onFinish: () -> Unit) {
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AmbientWash()
-        SwimmingFish()
+        // A loop forever on screen, so it is the first thing to go when the phone asks for stillness.
+        if (!dev.niccc2007.filet.ui.reduceMotion()) SwimmingFish()
 
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
             HorizontalPager(state = pagerState, modifier = Modifier.weight(1f)) { page ->
@@ -334,87 +302,24 @@ private fun RoutesPage(active: Boolean) {
 @Composable
 private fun PermissionsPage(active: Boolean) {
     val context = LocalContext.current
-    // Bumped by every launcher callback and by ON_RESUME, because three of these four are granted
-    // on a system screen we do not control and there is no callback that carries the answer.
-    var refresh by remember { mutableIntStateOf(0) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) refresh++ }
-        lifecycleOwner.lifecycle.addObserver(obs)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
-    }
+    // Every permission Settings lists, from the same catalogue and asked for by the same asker.
+    //
+    // Bug identified here: this page kept its own list of three, so Display over other apps,
+    // the camera, the battery exemption and installing apps were asked for in Settings and never
+    // here. One catalogue means a permission added for Settings is on this page too.
+    val sdk = Build.VERSION.SDK_INT
+    val entries = remember { Perms.shownOn(sdk).filter { it.kind != Perms.Kind.INSTALL } }
 
-    // "Grant all" cannot fire four system screens at once, so it queues them and advances as each
-    // one returns. Empty means nothing is in flight.
-    var queue by remember { mutableStateOf(listOf<Grant>()) }
-
-    val notifyLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            refresh++
-            queue = queue.drop(1)
-        }
-    val settingsLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            refresh++
-            queue = queue.drop(1)
-        }
-
-    val perms =
-        listOf(
-            Permission(FiletIcons.Folder, R.string.perm_all_files, R.string.perm_all_files_why, false, Grant.ALL_FILES),
-            Permission(FiletIcons.File, R.string.perm_storage, R.string.perm_storage_why, true, Grant.STORAGE),
-            Permission(FiletIcons.Paste, R.string.perm_notify, R.string.perm_notify_why, true, Grant.NOTIFICATIONS),
-        )
-
-    fun granted(g: Grant): Boolean =
-        when (g) {
-            Grant.NONE -> true
-            Grant.ALL_FILES -> StorageAccess.hasAllFiles()
-            Grant.STORAGE -> StorageAccess.hasLegacy(context)
-            Grant.NOTIFICATIONS ->
-                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                    ContextCompat.checkSelfPermission(
-                        context,
-                        "android.permission.POST_NOTIFICATIONS",
-                    ) == PackageManager.PERMISSION_GRANTED
-        }
-
-    /** Not applicable on this OS version, so showing it as "missing" would be a lie. */
-    fun relevant(g: Grant): Boolean =
-        when (g) {
-            Grant.NOTIFICATIONS -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-            Grant.STORAGE -> StorageAccess.legacyPermission() != null
-            Grant.ALL_FILES -> true
-            Grant.NONE -> false
-        }
-
-    fun ask(g: Grant) {
-        when (g) {
-            Grant.NONE -> queue = queue.drop(1)
-            Grant.ALL_FILES -> {
-                // Never fire an unresolvable intent: some OEM builds have no per-app all-files
-                // screen, and ActivityNotFoundException reads to the user as a crash.
-                val intent = StorageAccess.resolvableRequestIntent(context)
-                if (intent == null) queue = queue.drop(1)
-                else runCatching { settingsLauncher.launch(intent) }
-                    .onFailure { queue = queue.drop(1) }
-            }
-            Grant.STORAGE -> {
-                val p = StorageAccess.legacyPermission()
-                if (p != null) notifyLauncher.launch(p) else queue = queue.drop(1)
-            }
-            Grant.NOTIFICATIONS ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    notifyLauncher.launch("android.permission.POST_NOTIFICATIONS")
-                } else queue = queue.drop(1)
-        }
-    }
-
-    // Drives the queue: whenever its head changes, ask for that one.
-    LaunchedEffect(queue.firstOrNull()) { queue.firstOrNull()?.let { ask(it) } }
-
-    val outstanding =
-        remember(refresh) { perms.map { it.grant }.filter { relevant(it) && !granted(it) } }
+    // "Grant all" cannot open every page at once, so it queues them and moves on as each answer
+    // comes in. Empty means nothing is in flight.
+    var queue by remember { mutableStateOf(listOf<Perms.Entry>()) }
+    val asker = rememberPermissionAsker(
+        say = { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() },
+        onAnswered = { queue = queue.drop(1) },
+    )
+    val granted = rememberGrantedPermissions(asker.answers)
+    LaunchedEffect(queue.firstOrNull()) { queue.firstOrNull()?.let { asker.ask(it) } }
+    val outstanding = Perms.requestQueue(sdk, granted)
 
     PageScaffold(scroll = true) {
         MaskRise(active = active, delayMs = 120) { Title(stringResource(R.string.onboard_3_title)) }
@@ -453,19 +358,33 @@ private fun PermissionsPage(active: Boolean) {
         )
         Spacer(Modifier.height(18.dp))
 
-        perms.forEachIndexed { i, p ->
-            val isRelevant = p.grant == Grant.NONE || relevant(p.grant)
-            if (isRelevant) {
-                PermissionRow(
-                    p = p,
-                    alpha = stagger(active, 520 + i * 100),
-                    granted = remember(refresh) { granted(p.grant) },
-                    onGrant = { if (queue.isEmpty()) queue = listOf(p.grant) },
-                )
-                Spacer(Modifier.height(10.dp))
-            }
+        entries.forEachIndexed { i, e ->
+            PermissionRow(
+                entry = e,
+                alpha = stagger(active, 520 + i * 70),
+                granted = e.id in granted,
+                onGrant = { if (queue.isEmpty()) asker.ask(e) },
+            )
+            Spacer(Modifier.height(10.dp))
         }
     }
+}
+
+/**
+ * The glyph for a permission on this page. A reader has to recognise "camera" and "folder" at
+ * 18dp, so these are the app's plainest glyphs, not its marks.
+ */
+private fun glyphFor(id: String): ImageVector = when (id) {
+    Perms.ALL_FILES -> FiletIcons.Folder
+    Perms.BATTERY -> FiletIcons.Power
+    Perms.NOTIFICATIONS -> FiletIcons.Jobs
+    Perms.CAMERA -> FiletIcons.Scan
+    Perms.LOCAL_NETWORK -> FiletIcons.Wifi
+    Perms.INSTALL_APPS -> FiletIcons.Apk
+    Perms.OVERLAY -> FiletIcons.Layers
+    Perms.READ_STORAGE -> FiletIcons.File
+    Perms.WRITE_STORAGE -> FiletIcons.Save
+    else -> FiletIcons.Shield
 }
 
 @Composable
@@ -599,8 +518,7 @@ private fun RouteRow(label: String, engine: String, alpha: Float) {
 }
 
 @Composable
-private fun PermissionRow(p: Permission, alpha: Float, granted: Boolean, onGrant: () -> Unit) {
-    val tappable = !granted && p.grant != Grant.NONE
+private fun PermissionRow(entry: Perms.Entry, alpha: Float, granted: Boolean, onGrant: () -> Unit) {
     Row(
         modifier =
             Modifier.fillMaxWidth()
@@ -610,12 +528,12 @@ private fun PermissionRow(p: Permission, alpha: Float, granted: Boolean, onGrant
                 // Selective grant: a row that still needs something asks for that one thing.
                 // A granted row is inert, because a tap that reopens a settings screen you have
                 // already dealt with reads as the app not having noticed.
-                .then(if (tappable) Modifier.clickable { onGrant() } else Modifier)
+                .then(if (!granted) Modifier.clickable { onGrant() } else Modifier)
                 .padding(vertical = 2.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Icon(
-            imageVector = p.icon,
+            imageVector = glyphFor(entry.id),
             contentDescription = null,
             tint = FiletTokens.accent,
             modifier = Modifier.size(18.dp).padding(top = 2.dp),
@@ -624,11 +542,11 @@ private fun PermissionRow(p: Permission, alpha: Float, granted: Boolean, onGrant
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = stringResource(p.name),
+                    text = entry.label,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                if (p.optional) {
+                if (entry.optional) {
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.perm_optional),
@@ -639,7 +557,7 @@ private fun PermissionRow(p: Permission, alpha: Float, granted: Boolean, onGrant
                 }
             }
             Text(
-                text = stringResource(p.why),
+                text = entry.needed,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
             )
@@ -652,7 +570,7 @@ private fun PermissionRow(p: Permission, alpha: Float, granted: Boolean, onGrant
                 tint = FiletTokens.ok,
                 modifier = Modifier.size(18.dp),
             )
-        } else if (p.grant != Grant.NONE) {
+        } else {
             Text(
                 text = stringResource(R.string.perm_grant),
                 style = MaterialTheme.typography.labelMedium,

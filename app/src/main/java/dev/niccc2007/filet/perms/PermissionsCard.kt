@@ -20,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,15 +47,15 @@ import dev.niccc2007.filet.ui.theme.Filet
  *     missing and what that costs, and then stops.
  */
 @Composable
-fun PermissionsCard(onIntents: (List<android.content.Intent>) -> Unit) {
+fun PermissionsCard(say: (String) -> Unit, modifier: Modifier = Modifier) {
     val colors = Filet.colors
-    val context = LocalContext.current
-    val granted = rememberGrantedPermissions()
+    val asker = rememberPermissionAsker(say)
+    val granted = rememberGrantedPermissions(asker.answers)
     val sdk = android.os.Build.VERSION.SDK_INT
     val shown = Perms.shownOn(sdk)
     val queue = Perms.requestQueue(sdk, granted)
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
         Text(
             Perms.summary(sdk, granted),
             fontSize = 11.sp,
@@ -70,8 +69,8 @@ fun PermissionsCard(onIntents: (List<android.content.Intent>) -> Unit) {
             PermissionRow(
                 entry = entry,
                 granted = entry.id in granted,
-                onGrant = { onIntents(grantIntentFor(context, entry.id)) },
-                onManage = { onIntents(listOf(appSettingsIntent(context))) },
+                onGrant = { asker.ask(entry) },
+                onManage = { asker.manage() },
             )
             Spacer(Modifier.height(6.dp))
         }

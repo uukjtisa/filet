@@ -22,6 +22,14 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         text = "Palette Slate Ember Moss Ink",
     ),
     SettingsEntry(
+        key = dev.niccc2007.filet.signet.LaunchIntro.KEY_INTRO,
+        title = "Opening animation",
+        tab = SettingsGroup.APPEARANCE,
+        section = "Appearance",
+        text = "Opening animation Your app icon, animated, as Filet opens from the home " +
+            "screen. A tap skips it.",
+    ),
+    SettingsEntry(
         key = Prefs.K_TAB_SIZE,
         title = "Tab size",
         tab = SettingsGroup.APPEARANCE,

@@ -401,6 +401,20 @@ fun SettingsPage(vm: BrowserViewModel) {
                 prefs.setAccent(AccentChoice.entries[it])
             }
         }
+        anchor(dev.niccc2007.filet.signet.LaunchIntro.KEY_INTRO)
+        item {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            var intro by remember { mutableStateOf(dev.niccc2007.filet.signet.LaunchIntro.enabled(ctx)) }
+            ToggleRow(
+                "Opening animation",
+                hint = "Your app icon, animated, as Filet opens from the home screen. A tap skips it.",
+                checked = intro,
+                key = dev.niccc2007.filet.signet.LaunchIntro.KEY_INTRO,
+            ) {
+                intro = it
+                dev.niccc2007.filet.signet.LaunchIntro.setEnabled(ctx, it)
+            }
+        }
         item {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
                 Row {
@@ -2052,7 +2066,7 @@ fun SettingsPage(vm: BrowserViewModel) {
         item {
             // Re-read whenever the app comes back to the front, which is the only moment a
             // permission can have changed - see PermissionWatch for why that beats a timer.
-            dev.niccc2007.filet.perms.PermissionsCard { intents -> vm.openFirstThatResolves(intents) }
+            dev.niccc2007.filet.perms.PermissionsCard(say = { vm.toast(it) })
         }
         // Only on the flavour that has an updater at all. R1, no dead switches: on F-Droid
         // this would be a control over something that is compiled out.

@@ -129,6 +129,20 @@ class MainActivity : ComponentActivity() {
             FiletTheme(theme = theme, accent = accent) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val ctx = LocalContext.current
+                    // The opening, over everything here, onboarding included. Composed first so
+                    // onboarding's early return cannot skip it; it lifts itself above the rest.
+                    // Decided once per process: see LaunchIntro.wanted.
+                    var intro by remember {
+                        mutableStateOf(
+                            dev.niccc2007.filet.signet.LaunchIntro.wanted(
+                                ctx,
+                                dev.niccc2007.filet.signet.LaunchIntro.fromLauncher(this@MainActivity.intent),
+                            ),
+                        )
+                    }
+                    if (intro) {
+                        dev.niccc2007.filet.signet.LaunchIntro { intro = false }
+                    }
                     var onboarded by remember { mutableStateOf(onboardingComplete(ctx)) }
 
                     if (!onboarded) {

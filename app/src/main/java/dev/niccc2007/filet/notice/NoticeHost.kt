@@ -13,6 +13,7 @@ import dev.niccc2007.filet.BuildConfig
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.PaneKind
+import dev.niccc2007.filet.perms.PermissionsCard
 import dev.niccc2007.filet.ui.dialogs.BtnKind
 import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.dialogs.DlgAction
@@ -47,6 +48,7 @@ fun NoticeHost(vm: BrowserViewModel) {
                     FirstRun.markShown(ctx)
                     Notices.done(NoticeKind.WELCOME)
                 },
+                say = { vm.toast(it) },
             )
 
             NoticeKind.UPDATE -> {
@@ -67,17 +69,36 @@ fun NoticeHost(vm: BrowserViewModel) {
 }
 
 /**
- * The first-run welcome: one card, three pointers, dismissed in one tap.
+ * The first-run welcome: one card, four pointers, dismissed in one tap.
  *
  * Not a tour and not a wall. It appears over a file manager somebody installed to look at files,
- * so it says where the About page is and what lives there, and gets out of the way. The scrim and
- * the back gesture both dismiss it, and either way it never returns.
+ * so it says what Filet may do and where the About page is, and gets out of the way. The scrim
+ * and the back gesture both dismiss it, and either way it never returns.
+ *
+ * Decision: Manage permissions turns this same card into the permissions list from Settings
+ * rather than leaving for Settings. A fresh install is the moment the list matters most, and a
+ * card that goes elsewhere is a welcome that never finishes.
  */
 @Composable
-private fun WelcomeDialog(updater: Boolean, onAbout: () -> Unit, onDismiss: () -> Unit) {
+private fun WelcomeDialog(updater: Boolean, onAbout: () -> Unit, onDismiss: () -> Unit, say: (String) -> Unit) {
+    var perms by remember { mutableStateOf(false) }
     Dlg(onDismiss = onDismiss) {
-        DlgHeader(FiletIcons.Info, "Welcome to Filet", sub = "Everything below lives on the About page.", onClose = onDismiss)
+        if (perms) {
+            DlgHeader(FiletIcons.Shield, "Permissions", sub = "What Filet may do on this phone.", onClose = onDismiss)
+            DlgBody(padded = false) { PermissionsCard(say = say) }
+            DlgFooter {
+                DlgBtn("Back") { perms = false }
+                DlgBtn("Done", kind = BtnKind.PRIMARY, onClick = onDismiss)
+            }
+            return@Dlg
+        }
+        DlgHeader(FiletIcons.Info, "Welcome to Filet", sub = "What Filet may do, and where the rest lives.", onClose = onDismiss)
         DlgBody {
+            DlgAction(
+                FiletIcons.Shield, "Manage permissions",
+                sub = "Storage, notifications, the camera and more: grant or change each one.",
+                onClick = { perms = true },
+            )
             DlgAction(
                 FiletIcons.Download, "Updates",
                 sub = if (updater) "Filet checks for new versions itself and tells you." else "Updates come from where you installed Filet.",
@@ -85,7 +106,7 @@ private fun WelcomeDialog(updater: Boolean, onAbout: () -> Unit, onDismiss: () -
             )
             DlgAction(FiletIcons.Warn, "Report a bug", sub = "The source and its issue tracker are linked there.", onClick = onAbout)
             DlgAction(FiletIcons.Heart, "Support Filet", sub = "Free and open source, kept going by people who chip in.", onClick = onAbout)
-            DlgCaption("About is in the menu, at the end of the list.")
+            DlgCaption("These three are on the About page, at the end of the menu.")
         }
         DlgFooter {
             DlgBtn("Not now", onClick = onDismiss)

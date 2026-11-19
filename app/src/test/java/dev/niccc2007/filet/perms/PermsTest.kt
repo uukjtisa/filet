@@ -75,6 +75,51 @@ class PermsTest {
     }
 
     @Test
+    fun `everything that can be asked for has a way to be asked`() {
+        // The fault this holds shut: Notifications, Camera and Nearby devices had no settings
+        // page, and Grant on them said the phone had none. A runtime entry is asked in place; a
+        // special one needs at least one page.
+        for (sdk in listOf(23, 29, 30, 33, 34, 37)) {
+            for (e in Perms.shownOn(sdk).filter { it.kind != Perms.Kind.INSTALL }) {
+                when (Perms.way(e)) {
+                    Perms.Way.DIALOGUE -> assertEquals(Perms.Kind.RUNTIME, e.kind)
+                    Perms.Way.PAGE -> assertTrue("${e.id} has no settings page", Perms.pages(e.id).isNotEmpty())
+                    Perms.Way.NONE -> throw AssertionError("${e.id} can be asked for but has no way")
+                }
+            }
+        }
+        assertEquals(Perms.Way.NONE, Perms.way(Perms.CATALOGUE.first { it.kind == Perms.Kind.INSTALL }))
+    }
+
+    @Test
+    fun `display over other apps is listed and opened on its own page`() {
+        val e = Perms.shownOn(34).first { it.id == Perms.OVERLAY }
+        assertEquals(Perms.Kind.SPECIAL, e.kind)
+        val pages = Perms.pages(Perms.OVERLAY)
+        assertTrue(pages.first().withPackage)
+        assertTrue("a fallback without the package", pages.any { !it.withPackage })
+        assertFalse(Perms.OVERLAY in Perms.shownOn(22).map { it.id })
+    }
+
+    @Test
+    fun `a refusal is for good only when Android asked nothing`() {
+        // First ask, refused: the rationale flag turns on, Android will ask again.
+        assertFalse(Perms.refusedForGood(granted = false, rationaleBefore = false, rationaleAfter = true))
+        // Second refusal: the flag was on before, so the dialogue was shown and answered.
+        assertFalse(Perms.refusedForGood(granted = false, rationaleBefore = true, rationaleAfter = false))
+        // Every ask after that: off before and after, and no dialogue at all.
+        assertTrue(Perms.refusedForGood(granted = false, rationaleBefore = false, rationaleAfter = false))
+        // Granted is never refused.
+        assertFalse(Perms.refusedForGood(granted = true, rationaleBefore = false, rationaleAfter = false))
+    }
+
+    @Test
+    fun `all files access is the one the page does not call optional`() {
+        val required = Perms.CATALOGUE.filter { !it.optional }.map { it.id }
+        assertEquals(listOf(Perms.ALL_FILES), required)
+    }
+
+    @Test
     fun `the battery exemption is carried as a setting, not pretended to be a permission`() {
         val e = Perms.CATALOGUE.first { it.id == Perms.BATTERY }
         // Deliberately not an `android.permission.` id: it is a device setting, and a fake

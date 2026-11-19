@@ -45,7 +45,7 @@ that surface which is easiest to lose on the way across.
 | **XAPK inspector** | _new, nothing to replace_ | `DIALOGS.xapk` | N64 | New. Says plainly it is not an archive, which is why it could not be installed before. |
 | **Metadata writer** | _new, nothing to replace_ | `metaHTML` | N46 | Fields first, support matrix folded away. Needs a full-screen form as well. |
 | **Update sheet** | `app/src/main/java/dev/niccc2007/filet/update/UpdateSheet.kt:64` | `DIALOGS.update` | N68 | Keeps every element it has; the notes get the room and the chrome gets out of the way. |
-| **Onboarding** | `app/src/main/java/dev/niccc2007/filet/signet/OnboardingScreen.kt:159` | `DIALOGS.onboard` | N69 | Stays a slideshow. The permission slide is the one that cannot become advertising. |
+| **Onboarding** | `app/src/main/java/dev/niccc2007/filet/signet/OnboardingScreen.kt:126` | `DIALOGS.onboard` | N69 | Stays a slideshow. The permission slide is the one that cannot become advertising. |
 | **Crash** | `app/src/main/java/dev/niccc2007/filet/crash/CrashActivity.kt:132` | `DIALOGS.crash` | N65 | Taller, names the file it wrote, and offers to open it. |
 | **Storage tool** | `app/src/main/java/dev/niccc2007/filet/storage/DiskMapViews.kt:103` | `storHTML` | N57 | Built as Disk map, a mode of the file list rather than a screen: largest first with share bars, Largest files, By type. Clean up is the list's own delete. See docs/design/mockups/filet-storage-mock.html. |
 | **Appoint tray** | _new, nothing to replace_ | `.tray` | N80 | Tap to appoint as well as drag. Side panel in landscape, collapsed when empty. |

@@ -20,13 +20,7 @@ This is early, and it is a one-person project. Expect rough edges.</string>
     <string name="perm_grant">GRANT</string>
     <string name="perm_grant_all">Grant all</string>
     <string name="perm_none_required">You can skip any of these. Filet still opens without them.</string>
-    <string name="perm_notify">Notifications</string>
-    <string name="perm_notify_why">Progress for long jobs — copying, indexing, signing. Optional.</string>
     <string name="perm_optional">OPTIONAL</string>
-    <string name="perm_storage">Storage</string>
-    <string name="perm_storage_why">The ordinary storage permission, on Android versions that still have one.</string>
-    <string name="perm_all_files">All files access</string>
-    <string name="perm_all_files_why">Browse, move and edit anything on this device. Android asks for this on its own Settings screen, so you will be sent there and back. Without it, only folders you pick by hand are visible.</string>
     <string name="perm_bridge_label">Filet bridge</string>
     <string name="perm_bridge_desc">Lets apps signed with the same key read and write file provenance and the shared job ledger.</string>
     <string name="widget_empty">Nothing here</string>

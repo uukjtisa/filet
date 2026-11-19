@@ -13,7 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -41,12 +41,17 @@ import androidx.lifecycle.LifecycleEventObserver
  * than no record at all, and every read below is a cheap in-process call.
  */
 
-/** The ids currently granted, re-read whenever the app comes back to the front. */
+/**
+ * The ids currently granted, re-read whenever the app comes back to the front, and whenever
+ * [answers] changes: a count of answers from [PermissionAsker], so a reply is read even on a
+ * phone whose permission dialogue does not pause the screen behind it.
+ */
 @Composable
-fun rememberGrantedPermissions(): Set<String> {
+fun rememberGrantedPermissions(answers: Int = 0): Set<String> {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var granted by remember { mutableStateOf(grantedNow(context)) }
+    androidx.compose.runtime.LaunchedEffect(answers) { granted = grantedNow(context) }
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) granted = grantedNow(context)
@@ -83,6 +88,9 @@ fun grantedNow(context: Context): Set<String> {
                     ?.isIgnoringBatteryOptimizations(context.packageName) == true
             }.getOrDefault(false)
 
+            Perms.OVERLAY ->
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
+
             else -> when (entry.kind) {
                 // Install-time permissions are in the manifest and therefore held. Asking the
                 // package manager would also answer yes; this skips the call.
@@ -95,40 +103,12 @@ fun grantedNow(context: Context): Set<String> {
 }
 
 /**
- * The Settings page that grants one special permission, or null when there is none.
- *
- * Each carries a fallback without the package URI. Some OEM builds refuse the per-app form
- * and the generic list is better than a dead button - which is the same rule the all-files
- * request already follows elsewhere in the app.
+ * The Settings pages that grant one special permission, best first; empty when there are none.
+ * Which pages, and why each has a fallback, is decided in [Perms.pages].
  */
 fun grantIntentFor(context: Context, id: String): List<Intent> {
     val pkg = Uri.parse("package:" + context.packageName)
-    return when (id) {
-        Perms.ALL_FILES ->
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) emptyList()
-            else listOf(
-                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg),
-                Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
-            )
-
-        Perms.INSTALL_APPS ->
-            listOf(
-                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkg),
-                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES),
-            )
-
-        // ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS shows a yes/no dialogue and needs a
-        // permission in the manifest that Play reviews; the settings LIST needs neither and
-        // is one more tap. Worth the tap not to carry a reviewed permission for a setting
-        // most people never touch.
-        Perms.BATTERY ->
-            listOf(
-                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg),
-            )
-
-        else -> emptyList()
-    }
+    return Perms.pages(id).map { p -> if (p.withPackage) Intent(p.action, pkg) else Intent(p.action) }
 }
 
 /** Filet's own page in system Settings: the only place anything can be revoked. */
