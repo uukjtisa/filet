@@ -1,0 +1,454 @@
+# The Filet standard
+
+How every dialogue, sheet, menu, submenu, hold menu, card, bar, row, chip and empty state in
+Filet is built. It is written from the app as it stands, every surface read, and it is the measure
+a new screen is built to and checked against.
+
+Two kinds of rule are here. **Mechanical** rules, marked **[M]**, are checked on every run by
+`tools/check-standard.mjs`, which `check-all` runs with its selftest. The rest need eyes, and
+review is where they are held. Where the app and this page disagree, the page says what new work
+does; §9 lists every place the app does not follow it yet, and the checker's baseline
+(`tools/check-standard.baseline.json`) holds that list, so it can shrink and never grow.
+
+Paths are under `app/src/main/java/dev/niccc2007/filet/`.
+
+---
+
+## 0. A new screen, in ten lines
+
+1. Questions and choices are a **`Dlg`**. It is a sheet on a phone and a card on a tablet. Never a
+   window of its own. [M windows]
+2. Menus are one of three: the **hold menu** at the finger, **`PopMenu`** anchored to its button,
+   or **`PanelPopover`** for a viewer's More. Never a hand-made `Popup`. [M windows]
+3. Colours come from **`Filet.colors`** and the scheme, never typed in as hex. [M colours]
+4. Text sizes, corners and icon sizes come from the ladders in §1. Corners off the ladder fail.
+   [M corners]
+5. A hairline is the **seam**, `fg3` at 28%, never a fill of `lineSoft`. [M separators]
+6. Anything that loops for ever asks **`reduceMotion()`** first. [M stillness]
+7. Buttons: the filled one is **last**. A destructive confirmation is red, with no close cross.
+   [M footer, M confirm]
+8. Text fields are **`DlgField`** or `BasicTextField`, never Material's. [M material]
+9. Every list has an **empty state** that names what is empty and the one way to fill it. A
+   wait is not an empty state. [M loading]
+10. Words: British spelling, sentence case, a verb on every button [M verbs], and a name in
+    “curly quotes” [M quotes]. Copy fits the prose budget (`check-prose`).
+
+---
+
+## 1. Foundations
+
+### 1.1 Colour
+
+The palette is `ui/theme/Palette.kt`. There are four palettes, Slate, Ember, Moss and Ink, each
+with a light and a dark side. Code reads them through `Filet.colors` (13 roles) and
+`MaterialTheme.colorScheme` (the other six).
+
+| Role | Read as | For |
+|---|---|---|
+| ground | `colorScheme.background` | the screen behind everything |
+| surface | `colorScheme.surface` | the top bar, strips, the viewer's band |
+| raised | `colors.raised` | dialogues, menus, cards on the ground, the bottom bar, the pill |
+| sunken | `colors.sunken` | fields, wells, the tab strip, a note inside a card |
+| high | `colors.high` | the hold menu, a card floating over content, a quiet chip |
+| line | `colorScheme.outline` | a border on raised: dialogues, buttons, tiles |
+| lineSoft | `colors.lineSoft` | a card's or field's edge against the ground. **Never a line drawn inside raised** |
+| fg | `colorScheme.onSurface` | titles and names |
+| fg2 | `colors.fg2` | labels, menu rows, icons at rest |
+| fg3 | `colors.fg3` | captions, details, headings in capitals, the seam |
+| accent | `colors.accent` | the one thing to press, what is on, the selection count |
+| good, warn, bad | `colors.good` / `warn` / `bad` | done, careful, destructive |
+| sel, hover, drop | `colors.sel` / `hover` / `drop` | selected rows, the pointer, a drop target |
+
+**Rules**
+
+- No hex in UI code. A colour that is not a role is a new role in the palette, defined
+  light-first, or it is art (the generated icon colours). [M colours]
+- **`lineSoft` equals `raised` in every dark palette** (Slate `#232320`, Ember `#28211B`, Moss
+  `#202420`, Ink `#212120`). A rule or border in `lineSoft` on anything raised disappears in the
+  dark. A hairline is therefore the seam: `colors.fg3.copy(alpha = 0.28f)`, faded in over the
+  first 18% and out over the last when it spans a bar. That is `SelectionPill`'s seam, the first
+  one fixed.
+  [M separators]
+- A scrim is black at 52%, and only `Dlg` draws one.
+- Text on a filled button is `colorScheme.onPrimary` on accent and `onError` on bad.
+
+### 1.2 Type
+
+The system face for everything. Monospace (`FontFamily.Monospace`) for paths, sizes, hashes and
+code. Fraunces only on the signature card (see `ui/theme/FiletType.kt`).
+
+| Role | Size | Weight | Colour |
+|---|---|---|---|
+| row name (by view step) | 12 / 13 / 14 sp | Normal | fg |
+| row detail | 10 / 11 / 11 sp | Normal | fg3 |
+| dialogue title | 14.5 sp | Medium | fg |
+| dialogue subtitle | 11 sp | Normal | fg3 |
+| button | 12.5 sp | Medium (Normal for PLAIN) | — |
+| menu row | 13 sp, detail 10–11 sp | Normal | fg2, fg3 |
+| section heading in a list or dialogue | 9.5 sp, capitals, spacing 1.1–1.2 | SemiBold | fg3 |
+| section heading in Settings | 13.5 sp | SemiBold | fg2 |
+| caption, hint, status | 10.5–11 sp | Normal | fg3 |
+| chip | 11–11.5 sp | Normal | fg2, or onPrimary when filled |
+| label under an icon in a bar | 9.5 sp | Normal | fg3 |
+| badge, tag | 8–9 sp | Bold | onPrimary on accent, or fg3 |
+
+Sizes below 9.5 sp are for badges and tags only. A squeezed label shrinks by `LabelFit` and never by a new
+literal.
+
+### 1.3 Corners
+
+Every radius is a role. Off the ladder fails. [M corners]
+
+| Radius | Role |
+|---|---|
+| 1–5 dp | marks: bars, handles, progress, tick boxes |
+| 6 dp | text button, badge, status pill |
+| 7 dp | action chip, the tab chip |
+| 8 dp | control: path bar, a segmented group, square icon button, tag |
+| 9 dp | field, menu row, the icon tile in a dialogue header |
+| 10 dp | button, a row card, a settings card |
+| 11 dp | option row (`DlgPick`, `DlgTick`, `DlgAction`), a note |
+| 12 dp | content card in a list, an empty-state card |
+| 14 dp | menu card, a card floating over content, a tile, a category chip |
+| 18 dp | the selection pill, a centred dialogue card |
+| 20 dp | a sheet's top corners |
+| 22 dp | panel popover |
+| full | round buttons, avatars, the dock, pill ends |
+
+`RoundedCornerShape(50)` and `CircleShape` are "full".
+
+### 1.4 Space
+
+- Side padding: **14 dp** for rows in lists and Settings, **16 dp** inside a dialogue, **15 dp**
+  for tab-list rows (`TRow`, `SectionRow`).
+- Gaps: **6 dp** between buttons in a bar, **8 dp** between dialogue buttons and between cards,
+  **10–12 dp** from an icon to its text.
+- A list's last row is never flush with whatever floats over it. `LocalSelectionInset`,
+  `LocalPickInset` and `PaneInsets` reserve the room; `PaneInsetsTest` holds them.
+
+### 1.5 Motion
+
+`ui/Motion.kt` has the tokens: `Motion.FAST` 140 ms, `MID` 220, `SLOW` 340, the `Out` easing for
+things arriving, `Push` for things handed over. The five rules from `docs/TEMPLATE.md` apply
+everywhere:
+
+1. The finished state is the default. A screen that cannot animate is drawn whole, never blank.
+2. The phone's own "remove animations" is obeyed: `reduceMotion()`. Anything that loops for ever
+   asks it first. [M stillness]
+3. Nothing strands anyone: every sequence that covers the app ends on a tap, on Back and on a
+   failsafe (see `signet/LaunchIntro.kt`).
+4. Measured, not guessed: travel comes from measured positions, never from offsets tuned to one
+   phone.
+5. One clock per surface: rows that pulse together share `RowPulse`.
+
+New durations use the tokens. A raw `tween(180)` in new code needs a reason in a comment.
+
+### 1.6 Icons
+
+`FiletIcons` only (`browser/Icons.kt`), drawn on a 24 grid with a 1.7 stroke. No Material icons.
+
+| Size | Where |
+|---|---|
+| 12–14 dp | inside chips and inline with text |
+| 16 dp | menu rows, a hold menu's rows |
+| 17 dp | dialogue actions, a dialogue header's tile (in a 32 dp tile) |
+| 19 dp | the bottom bar |
+| 20 dp | the top bar (a 34 dp button with 7 dp padding) |
+
+Tint: `fg2` at rest, `fg3` quiet, `accent` when on, `bad` for destructive. An icon beside a label
+has no `contentDescription`; an icon alone has one.
+
+### 1.7 Words
+
+- British spelling (dialogue, colour, licence), sentence case everywhere, capitals only for the
+  9.5 sp headings, which are capitalised in code with `.uppercase()`.
+- **Buttons are verbs**: Create, Rename, Delete, Save, Open, Pair. "OK", "Yes" and "No" are not
+  buttons. [M verbs] **Cancel**
+  dismisses a question, **Close** an information card, **Done** ends a task already done.
+- A confirmation title is the question, ending in "?": "Delete “photo.jpg”?".
+- A name in a sentence is in curly quotes, “like this”. [M quotes]
+- An ellipsis only on a row that opens a picker ("Move to…"). Rows that open a dialogue have none.
+- The same action has one name everywhere: **Open with**, **Open location** (`ui/Labels.kt`),
+  **Add to home screen**.
+- What a setting or permission does is said as what is lost without it.
+- Copy on a control surface fits 96 characters; anything longer goes behind a `DlgNote`
+  (`check-prose`).
+- A row that cannot run now says why, in its detail line.
+
+---
+
+## 2. Dialogues — `Dlg` (`ui/dialogs/DlgKit.kt`)
+
+One component for every question, choice and form. On a phone (under 600 dp of room) it is a
+sheet from the bottom with 20 dp top corners, up to 88% of the height. Wider, it is a centred card
+up to 420 dp wide with 18 dp corners, up to 92%. Its surface is `raised` with a 1 dp `outline`
+border. It sits inside `safeDrawing`, so the keyboard, bars and cutout never cover it. It counts
+itself into `OverlayHold`, so a viewer behind keeps its controls up.
+
+**Anatomy**, top to bottom:
+
+1. **`DlgHeader(icon, title, sub, tone, onClose)`**. A 32 dp tile with the icon, the title at
+   14.5 sp, and an optional subtitle. The close cross is there when `onClose` is passed.
+2. **`DlgBody { }`**, which scrolls. `scroll = false` only when the body is itself a list. Inside
+   it:
+   - `DlgField`, `DlgTick`, `DlgPick`, `DlgAction`, `DlgKv`
+   - `DlgSection` for headings
+   - `DlgCaption` for a quiet line
+   - at most **one** `DlgWarn`
+   - long text behind a shut `DlgNote`
+3. **`DlgFooter { }`**, holding `DlgBtn`s 8 dp apart.
+
+**Rules**
+
+- **The filled button is last.** Either `Cancel` then the primary, both stretched, or `DlgSpacer`,
+  `Cancel`, then the primary. A destructive *alternative* in an editor goes far left, before the
+  spacer: Delete, spacer, Cancel, Save. [M footer]
+- **A destructive confirmation** (its main answer deletes, forgets, stops or removes) has
+  `tone = DlgTone.BAD`, the destructive glyph, a `BtnKind.DANGER` button, and **no close cross**.
+  Cancel is the way out, so the cross does not sit beside the red button as a second "no".
+  `ConfirmDialog` (`browser/Dialogs.kt`) is the model. [M confirm]
+- **`dismissOnScrim = false`** when there is typed input or work in progress. Back still works.
+- **Validation**: the primary is disabled while the input cannot be used. A reason, when there is
+  one, shows under the field in `bad` at 10.5 sp, as `NameDialog` does. (`DlgField` has no error
+  state yet; see §8.)
+- A dialogue never opens a dialogue on top of itself. It turns into the next step, as the welcome
+  card turns into the permission list.
+- **Menu-style choices** (`MenuDialog`, `ActionChoiceDialog`) are `Dlg` too. They are used where
+  a bar has no menu to sit beside.
+
+## 3. Sheets
+
+A sheet is a `Dlg` on a phone. There is no second sheet component, and no Material
+`ModalBottomSheet`. [M windows]
+
+- **A handle** is drawn only where it does something, as on the update notes, which it resizes: a
+  34 × 4 dp grip with 2 dp corners in `fg3` at 45%, inside 7 dp of touch room above and below
+  (`update/UpdateSheet.kt`).
+- **A sheet drawn in the layout** rather than as a window is allowed only when it must live inside
+  its screen. The player's queue slides within the player, and the update notes pane can be
+  resized. It then copies `Dlg`:
+  - scrim 52%
+  - 20 dp top corners
+  - `raised`
+  - `safeDrawing`
+  - its own `BackHandler`
+  - `OverlayHold.Hold()`
+
+## 4. Menus
+
+Four kinds, each for one situation:
+
+| Kind | Component | Opens | Surface |
+|---|---|---|---|
+| **Hold menu** | `ContextMenu` / `HoldMenuCard` | at the finger, on a long press | `high`, 14 dp, 1 dp `lineSoft` border, no shadow, 248–330 dp |
+| **Submenu** | `SubMenuPanel` | beside its row (`MenuPlace.land`) | the same card as its parent |
+| **Overflow menu** | `PopMenu` | anchored to the button that opened it (`PopPlace`) | `raised`, 14 dp, shadow 10 dp, 200–280 dp, a 140 ms fade and scale |
+| **Panel** | `PanelPopover` | a viewer's More, a screen's settings | `raised`, 22 dp, shadow 22 dp, 238 dp |
+
+**The hold menu**
+
+- `DlgCtxHead` heads it, with the name, the path, and the count for a selection.
+- The icon row (`DlgIconBar`) follows, with the commonest actions.
+- Then the groups FILE, EDIT, PLACE, with a divider where the group changes. Delete is last.
+- It is never a dialogue sheet. A hold on a bookmark, a drive, a job or a section is the same menu.
+
+**Submenus**
+
+- Open beside their row: right first, then left, level with the row, moved up rather than off the
+  screen.
+- They reach 4 dp over the edge of the menu they came from.
+- They nest to any depth, and a back row heads each level.
+
+**Rows**
+
+- `MenuEntry`, `PopRow` and `PanelRow`: a 16 dp icon, then the label and, where the name alone
+  does not say what the row does, a detail line (§1.2).
+- A submenu row ends in a chevron.
+- A checked row has the accent tick at its end, in a slot kept even when off, so labels do not
+  shift.
+- On/off in a panel is `PanelSwitch`.
+
+**Rules**
+
+- **Absent, not greyed**, when a row means nothing here. **Blocked** (`fg3`, reason in the detail
+  line) when it is only impossible now. A tap on a blocked row says the reason and keeps the menu
+  open.
+- **Destructive rows** are `bad`, last, after a divider.
+- **Order:** Open first where there is an Open, then the actions on the thing, then where it goes,
+  then destructive. Copy before Move.
+- An open submenu's row is marked with `primaryContainer`, one way everywhere.
+- Headings are `PopGroup` / `MenuHeading` / `PanelHeading`, in capitals, `fg3`.
+- Dividers are the seam. [M separators]
+
+## 5. Cards
+
+No Material `Card`. [M material] Four kinds:
+
+| Kind | Example | Surface | Corner | Shadow |
+|---|---|---|---|---|
+| **Tile** | `StorageTile` | its own art | 14 dp | none |
+| **Card in a list** | `ShortcutsEmpty`, `IndexStatusCard` (a settings card, 10 dp) | `raised`, 1 dp `lineSoft` edge | 12 dp | none |
+| **Floating card** | the pick dock (`PickDock`) | `high` | 14 dp | 8 dp |
+| **Note** | `WarnNote`, `DlgWarn` | the tone at 12%, its border at about 35% | 11 dp | none |
+
+**Rules**
+
+- A card in the flow of a list has no shadow. Only a card floating over content has one, and it
+  is in dp (8 dp), never a raw pixel figure.
+- A card's colours are the theme's, in dark and in light. A card that must look the same over any
+  app (the incoming send card) uses the theme's dark side, not hex. [M colours]
+
+## 6. Bars
+
+| Bar | Ground | Measure | Inset |
+|---|---|---|---|
+| tab strip | `sunken` | by `TabSize` | none of its own |
+| top bar | `surface` | about 40 dp; 34 dp buttons | none of its own |
+| bottom bar | `raised` | 19 dp icon, 9.5 sp label | the browser's one bottom strip |
+| selection pill | `raised`, 18 dp corners, shadow 6 dp, 1 dp `lineSoft` | up to 640 dp wide; a 26 dp strip above its seam | lists reserve its height |
+| viewer top / bottom bar | a gradient of the ground, 92% to clear | — | cutout and status / navigation |
+| now playing | — | 56 dp | the browser's one bottom strip |
+
+**Rules**
+
+- **Insets** are taken once. In the browser, a single strip after the last bar clears the
+  navigation bar, and no bar adds its own (`check-insets`).
+- **Overflow:** a bar that can hold more than fits scrolls sideways with the scroll cue (`HScroll`,
+  `check-scrollcue`):
+  - The bottom bar fits 6 and scrolls from 7.
+  - The pill fits 5 and scrolls from 6.
+  - A viewer's bottom bar holds what fits, and the rest goes in More.
+- **Labels under icons** are 9.5 sp. Squeezed, they shrink by `LabelFit` to 7.5 sp, then wrap,
+  and never cut inside a word.
+- **One icon-button size per bar**: on the top bar, 34 dp with 8 dp corners and 7 dp padding.
+
+## 7. Rows, chips, empty states
+
+**Rows**
+
+- **File rows** are `FileRow`, sized by `ViewStep` alone (`data/Prefs.kt`).
+- **Tab lists** use `TRow` (avatar, name, detail) and `NRow` (dot, thumbnail or glyph).
+- **Headings** are `SectionRow`.
+- **Settings rows** are `ToggleRow`, `SliderRow` and `SegmentRow`, each inside `HoldHint` and each
+  naming its `key`, so Settings search finds it (`check-settingsindex`).
+- One on/off control per kind of surface:
+  - `CompactSwitch` in Settings
+  - `PanelSwitch` in a panel
+  - the tick in a menu
+
+**Chips**
+
+- **Action chip:** 7 dp corners, 10 × 5 dp padding, 11–11.5 sp, as `ConsoleChip`. Quiet in
+  `fg2`; a primary one in `accent` with `onPrimary` text.
+- **Text button:** `SmallBtn`, 6 dp corners.
+- **Status:** `Pill`.
+- **A choice of two to four:** a segmented control (`SegmentRow`): an 8 dp group with a 1 dp
+  `lineSoft` edge.
+- A new chip uses these and never adds a private `Chip`.
+
+**Empty states**
+
+- `EmptyTab`: the glyph at 30 dp, what is empty (12.5 sp Medium), then the one way to fill it, in
+  a few words ("Tap the star in any folder").
+- A screen with more than one way in uses the card form (`ShortcutsEmpty`).
+- **Waiting is not empty**. "Looking…" is a progress row with a spinner, never an `EmptyTab`.
+  [M loading]
+- **A failure** says what failed and what to do, in the same place.
+
+## 8. Gaps in the kit
+
+These are what the kit lacks for the rules above. Each is a change to the kit, not to the screens:
+
+1. **`DlgField` has no error state.** Validation copies `NameDialog` by hand, and two dialogues
+   still use Material's `OutlinedTextField` for it.
+2. **The seams in the kit are `lineSoft`:** `DlgSection`, `PanelRule`, `PopSeparator` and
+   `DlgIconBar`. They vanish on raised in the dark, and about 75 call sites inherit them. Changing
+   these four to the seam fixes every dialogue and menu at once. (`PopSeparator` reads `lineSoft`
+   through a local, so the checker does not see it; the other three are in its baseline.)
+3. **`DlgBtn`'s filled text is near-black hex** (`0xFF10100F`), and its comment says light.
+   It should be `onPrimary` / `onError`.
+4. **No shared chip.** About 18 private `Chip`s differ in every measure. One `FiletChip(kind)` in
+   `ui/tabs/TabKit.kt` would replace them.
+5. **`DlgPick` has no `danger`.** "Remove bookmark" and "Remove access" cannot be red.
+6. **On/off is drawn five ways in menus.** The tick in `PopRow` should be the one.
+7. **`check-theme` checks `ui/theme/Slate.kt`, which nothing uses.** The live palette is
+   `Palette.kt`. `docs/TEMPLATE.md` names `#1A1A18` as the ground, but it is `#161614`.
+
+## 9. Known deviations
+
+The baseline of `check-standard`. Each line is a file and the rule it breaks; fixing one lowers
+the count, and `--write-baseline` locks the lower count in.
+
+### By rule (mechanical)
+
+- **windows (5 in 4 files)**
+  - the music player's More is a raw `Popup` (`handlers/PlayerParts.kt`), and should be a
+    `PanelPopover`
+  - the grid peek is a raw `Dialog` (`handlers/TilePeek.kt`)
+  - Material date pickers in `home/FileHistoryScreen.kt` and `qr/QrMakerScreen.kt`
+- **confirm (6)**
+  - no red header: Shutdown Filet (`browser/StopDialog.kt`), Remove password (`docs/PdfPassword.kt`),
+    Forget a remote (`remotes/RemotesScreen.kt`)
+  - a close cross beside the red button: `playback/PlaylistsScreen.kt`, `stage/StageScreen.kt`,
+    `stage/StagesScreen.kt`
+- **quotes (1)**: straight quotes round a name, `browser/Dialogs.kt` (Make a copy)
+- **verbs (4 in 2 files)**
+  - "OK" on the Not allowed card (`browser/Dialogs.kt`, `DeniedDialog`), which should be Close
+  - the script prompts' OK, Yes and No (`script/ScriptDialogs.kt`). OK becomes Done. Yes and No
+    answer the script's own question, which Filet cannot name, so they take a `STANDARD OK`
+- **material (8 in 6 files)**: `OutlinedTextField` in
+  - `apk/ManifestEditorScreen.kt` ×2
+  - `browser/ArchiveOptionsUi.kt`
+  - `browser/Dialogs.kt` ×2 (Compress)
+  - `remotes/RemotesScreen.kt`
+  - `report/ReportActivity.kt`
+  - `settings/SettingsPage.kt`
+- **loading (2)**: "Looking" (`home/FileHistoryScreen.kt`) and "Looking for devices…"
+  (`nearby/NearbyScreen.kt`) as empty states
+- **stillness (5)**: loops that ignore `reduceMotion()`
+  - the bottom bar's work ring (`browser/BrowserScreen.kt`)
+  - Home's scanning dots (`home/HomeOverview.kt`)
+  - Nearby's share light (`nearby/NearbyScreen.kt`)
+  - the player's marquee (`playback/PlayerChrome.kt`)
+  - the playlist equaliser (`playback/PlaylistsScreen.kt`)
+- **corners (18 in 11 files)**
+  - 13 dp: `browser/ClipTraySheet.kt` ×2, `home/DriveTiles.kt`, `ui/tabs/TabKit.kt` (the storage
+    tile)
+  - 15 dp: `home/HomeEdit.kt`
+  - 16 dp: `icons/FolderIconSheet.kt`, `nearby/IncomingViews.kt` ×3,
+    `playback/PlaylistsScreen.kt` ×3, `qr/ScanScreen.kt`, `shortcuts/HoldMenuSection.kt` ×3,
+    `stage/StagesScreen.kt`
+  - 24 dp: `handlers/VideoScreen.kt`
+- **separators (32 in 22 files)**
+  - the kit's own: `DlgSection`, `DlgIconBar` and `PanelRule` (§8.2)
+  - then the browser's bars and pane header, the hold menu's group divider, `SubMenu`'s back row,
+    the viewers, Settings; the rest are in the baseline file
+- **colours (102 in 19 files)**
+  - the incoming send card (`nearby/IncomingViews.kt`, 28)
+  - the Stage screens (20)
+  - the hold-menu chooser (`shortcuts/HoldMenuSection.kt`, 9)
+  - document alerts (`docs/DocAlerts.kt`, 10)
+  - the folder art (`icons/FolderArt.kt`, 8). Art may keep its colours in an art table, as the
+    generated icons do.
+  - the rest are in the baseline file
+
+### Seen in the survey, held by review
+
+- **Sheets drawn in the layout that do not copy `Dlg`** (§3), each with its own scrim and corner:
+  - `update/UpdateSheet.kt` (45%, 18 dp, on `surface`)
+  - `handlers/PlayerParts.kt` (`QueueSheet`, 42%, 20 dp)
+  - `stage/StageScreen.kt` (`AddTray`, 40%, 18 dp, with no Back handling)
+- **Hold menus drawn as dialogue sheets**:
+  - bookmarks (`browser/Places.kt`)
+  - drives (`home/DriveMenu.kt`)
+  - jobs (`jobs/ActivitySheet.kt`)
+  - sections (`browser/SectionEditor.kt`)
+  - Home's file row (`home/HomeOverview.kt`)
+- **The hold menu's divider is edge to edge**, and "Add to gallery" (group PLACE) sits between
+  FILE rows, so it is fenced by two dividers. Delete has no divider before it.
+- **"Open with" has three names**, "Shortcut" and "Add to home screen" are two, and three screens
+  spell out "Open location" rather than using `Labels`.
+- **The tab chip's drag shadow is `14f` pixels**, the one shadow not in dp.
+- **Empty states with no way in**: Scripts, Remotes, Nearby, Recent, Activity and Categories.
+- **Blocked menu rows behave differently on each menu surface.**
+- **`PanelPlace` has no RTL handling and no edge margin**, unlike `PopPlace`.

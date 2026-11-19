@@ -1,0 +1,99 @@
+{
+  "colours": {
+    "docs/DocAlerts.kt": 10,
+    "docs/DocText.kt": 2,
+    "handlers/AudioScreen.kt": 1,
+    "handlers/ImageScreen.kt": 6,
+    "handlers/ViewerChrome.kt": 2,
+    "icons/Art.kt": 1,
+    "icons/FolderArt.kt": 8,
+    "icons/FolderIconSheet.kt": 1,
+    "nearby/IncomingViews.kt": 28,
+    "playback/CoverMosaic.kt": 1,
+    "playback/PlayerChrome.kt": 2,
+    "qr/FiletQr.kt": 3,
+    "shortcuts/HoldMenuSection.kt": 9,
+    "shortcuts/ShortcutArt.kt": 2,
+    "shortcuts/ShortcutSheet.kt": 4,
+    "stage/StageScreen.kt": 6,
+    "stage/StageTiles.kt": 4,
+    "stage/StagesScreen.kt": 10,
+    "ui/dialogs/DlgKit.kt": 2
+  },
+  "confirm": {
+    "browser/StopDialog.kt": 1,
+    "docs/PdfPassword.kt": 1,
+    "playback/PlaylistsScreen.kt": 1,
+    "remotes/RemotesScreen.kt": 1,
+    "stage/StageScreen.kt": 1,
+    "stage/StagesScreen.kt": 1
+  },
+  "corners": {
+    "browser/ClipTraySheet.kt": 2,
+    "handlers/VideoScreen.kt": 1,
+    "home/DriveTiles.kt": 1,
+    "home/HomeEdit.kt": 1,
+    "icons/FolderIconSheet.kt": 1,
+    "nearby/IncomingViews.kt": 3,
+    "playback/PlaylistsScreen.kt": 3,
+    "qr/ScanScreen.kt": 1,
+    "shortcuts/HoldMenuSection.kt": 3,
+    "stage/StagesScreen.kt": 1,
+    "ui/tabs/TabKit.kt": 1
+  },
+  "loading": {
+    "home/FileHistoryScreen.kt": 1,
+    "nearby/NearbyScreen.kt": 1
+  },
+  "material": {
+    "apk/ManifestEditorScreen.kt": 2,
+    "browser/ArchiveOptionsUi.kt": 1,
+    "browser/Dialogs.kt": 2,
+    "remotes/RemotesScreen.kt": 1,
+    "report/ReportActivity.kt": 1,
+    "settings/SettingsPage.kt": 1
+  },
+  "quotes": {
+    "browser/Dialogs.kt": 1
+  },
+  "separators": {
+    "browser/BrowserScreen.kt": 4,
+    "browser/ContextMenu.kt": 1,
+    "browser/DriveHeader.kt": 1,
+    "browser/PaneView.kt": 2,
+    "browser/SideEdge.kt": 1,
+    "browser/SubMenu.kt": 2,
+    "docs/DocScreen.kt": 2,
+    "handlers/PlayerParts.kt": 1,
+    "handlers/Viewers.kt": 2,
+    "home/HomeOverview.kt": 1,
+    "nearby/NearbyScreen.kt": 1,
+    "playback/FastScroller.kt": 1,
+    "playback/NowPlayingStrip.kt": 1,
+    "playback/ResumeScreen.kt": 1,
+    "remotes/HostingCard.kt": 1,
+    "script/ScriptsScreen.kt": 1,
+    "settings/RowDetailCard.kt": 2,
+    "settings/SettingsPage.kt": 2,
+    "shortcuts/ShortcutsScreen.kt": 1,
+    "ui/dialogs/DlgKit.kt": 2,
+    "ui/dialogs/PanelPopover.kt": 1,
+    "ui/tabs/TabKit.kt": 1
+  },
+  "stillness": {
+    "browser/BrowserScreen.kt": 1,
+    "home/HomeOverview.kt": 1,
+    "nearby/NearbyScreen.kt": 1,
+    "playback/PlayerChrome.kt": 1,
+    "playback/PlaylistsScreen.kt": 1
+  },
+  "verbs": {
+    "browser/Dialogs.kt": 1
+  },
+  "windows": {
+    "handlers/PlayerParts.kt": 1,
+    "handlers/TilePeek.kt": 1,
+    "home/FileHistoryScreen.kt": 1,
+    "qr/QrMakerScreen.kt": 2
+  }
+}
