@@ -99,17 +99,19 @@ object IncomingRules {
     }
 
     /**
-     * How a send of [files] files looks, in either place.
+     * How a send of [files] files looks, in either place: the look [AskStyle] chose, for one file
+     * as for several.
      *
-     * One file always asks with the file card, which shows that file large; [AskStyle] is how
-     * several ask. The mini card has no room for more than one, and a single file gains nothing
-     * from the larger looks. It was a setting once, and the one-file card was the answer every
-     * time, so it is the rule.
+     * Decision: one file follows the setting too. It used to ask with the file card whatever was
+     * chosen, so choosing the full dialog still showed a card for every single file, which read as
+     * the setting not working. The side card for one file is the file card, which shows that file
+     * large. Choose on a card opens the dialog for the send whatever the setting, since the dialog
+     * has every file to tick where the card has three.
      */
     fun look(s: IncomingSettings, files: Int, choosing: Boolean = false): AskLook = when {
+        choosing && files > 1 -> AskLook.DIALOG
+        s.ask == AskStyle.DIALOG -> AskLook.DIALOG
         files == 1 -> AskLook.MINI
-        // Choose on a card: the dialog has every file to tick, where the card has three tiles.
-        choosing || s.ask == AskStyle.DIALOG -> AskLook.DIALOG
         else -> AskLook.CARD
     }
 

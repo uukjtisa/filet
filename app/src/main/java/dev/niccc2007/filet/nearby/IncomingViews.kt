@@ -870,14 +870,20 @@ internal fun MiniCard(offer: PushOffer, onGet: (always: Boolean) -> Unit, onDecl
             Tile(f, thumbs[f.name], 0, Modifier.size(84.dp)) { onView(0) }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
-                Text(
+                // Bug identified here: a long name was cut with dots after three lines, and the line
+                // under it was the name again, cut too, so the size and kind were the part lost.
+                // The name now shrinks to fit and then fades, keeping its extension, as names do in
+                // the lists; the line under it says how big and what kind.
+                dev.niccc2007.filet.browser.ListNameText(
                     f.name + if (f.dir) ".zip" else "",
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    MaterialTheme.colorScheme.onSurface,
+                    startSp = 13f,
+                    lines = 3,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    IncomingRules.summary(offer.files) { humanSize(it) },
-                    fontSize = 11.sp, color = colors.fg2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    IncomingRules.detail(offer.name, f) { humanSize(it) },
+                    fontSize = 11.sp, color = colors.fg2, maxLines = 2,
                     modifier = Modifier.padding(top = 3.dp),
                 )
             }

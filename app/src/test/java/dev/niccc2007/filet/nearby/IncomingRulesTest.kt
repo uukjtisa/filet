@@ -43,9 +43,9 @@ class IncomingRulesTest {
     }
 
     @Test
-    fun `the full dialog is for several files, and one file always gets the file card`() {
+    fun `the full dialog is the full dialog for one file as for several`() {
         assertEquals(AskLook.DIALOG, IncomingRules.look(card.copy(ask = AskStyle.DIALOG), 3))
-        assertEquals(AskLook.MINI, IncomingRules.look(card.copy(ask = AskStyle.DIALOG), 1))
+        assertEquals(AskLook.DIALOG, IncomingRules.look(card.copy(ask = AskStyle.DIALOG), 1))
         // The switch is about where it asks, never how it looks.
         assertEquals(AskLook.DIALOG, IncomingRules.look(card.copy(ask = AskStyle.DIALOG, overApps = false), 3))
     }

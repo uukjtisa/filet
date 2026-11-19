@@ -1998,9 +1998,8 @@ fun SettingsPage(vm: BrowserViewModel) {
                     "How a send asks",
                     dev.niccc2007.filet.nearby.AskStyle.entries.map { it.label },
                     s.ask.ordinal,
-                    hint = "When several files are sent. Side card: a card in the corner, and you can " +
-                        "keep using the screen. Full dialog: in the middle, with every file shown. " +
-                        "One file always asks with a card showing that file large.",
+                    hint = "Side card: a card in the corner, and you can keep using the screen; one " +
+                        "file shows large on it. Full dialog: in the middle, with every file shown.",
                     key = dev.niccc2007.filet.nearby.IncomingStore.KEY_ASK,
                 ) { store.setAsk(dev.niccc2007.filet.nearby.AskStyle.entries[it]) }
                 TickLine(

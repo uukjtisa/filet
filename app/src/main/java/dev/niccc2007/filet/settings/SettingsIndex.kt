@@ -641,9 +641,9 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         title = "How a send asks",
         tab = SettingsGroup.ACTIVITY,
         section = "Nearby",
-        text = "How a send asks When several files are sent. Side card: a card in the " +
-            "corner, and you can keep using the screen. Full dialog: in the middle, with " +
-            "every file shown. One file always asks with a card showing that file large.",
+        text = "How a send asks Side card: a card in the corner, and you can keep using the " +
+            "screen; one file shows large on it. Full dialog: in the middle, with every " +
+            "file shown.",
     ),
     SettingsEntry(
         key = dev.niccc2007.filet.nearby.IncomingStore.KEY_OVER_APPS,
