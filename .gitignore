@@ -100,3 +100,6 @@ report-api/.env*.local
 # Competitor research: prices, ratings and claims as observed on a date, kept on disk only.
 /docs/COMPETITORS.md
 /docs/COMPETITORS-FILEMANAGERS.md
+# Agent config and worktree setup (local only)
+.claude/
+.worktree-copy
