@@ -39,6 +39,10 @@ data class PortalSend(
     val running: Boolean = false,
     val error: String = "",
     val doneBytes: Long = 0,
+    /** While it runs: what it is doing now, the file it is on, and how much of that file has gone. */
+    val doing: String = "",
+    val current: Int = -1,
+    val currentDone: Long = 0,
 ) {
     val total: Long get() = files.sumOf { it.size }
     val failed: List<SentFile> get() = files.filter { it.failed }
@@ -122,8 +126,9 @@ class Portal(
             try {
                 if (hosts.isEmpty()) error("No host is on that keeps files that long. Turn one on, or keep files for less time.")
                 // A folder goes as a zip made first, because a host is told the size before the upload.
-                val items = nodes.map { n ->
+                val items = nodes.mapIndexed { i, n ->
                     if (n.isDir) {
+                        note(id, "Packing ${n.name} into a zip", i, 0)
                         val zip = files.portalStage("$id-${n.name}.zip")
                         temps += zip
                         vfs.openWrite(zip).buffered().use { zipFolder(n.path, it) }
@@ -149,15 +154,22 @@ class Portal(
                 val used = HashMap<Int, MutableSet<PortalHost>>()
                 val failed = HashSet<Int>()
                 val refused = HashMap<PortalHost, Int>()
+                // Where each file starts in the running count, and how many pieces it is in.
+                val starts = items.runningFold(0L) { at, it -> at + it.size }
+                val pieces = plan.groupingBy { it.file }.eachCount()
+                val piece = HashMap<Int, Int>()
                 var done = 0L
                 var shown = 0L
                 for (part in plan) {
                     if (!coroutineContext.isActive) error("stopped")
                     if (part.file in failed) { done += part.length; continue }
                     val item = items[part.file]
+                    val k = (piece[part.file] ?: 0) + 1
+                    piece[part.file] = k
                     var url: String? = null
                     for (host in PortalPlan.tryOrder(part.hosts, refused)) {
                         val before = done
+                        note(id, PortalProgress.sending(item.name, k, pieces[part.file] ?: 1, host.label), part.file, done - starts[part.file])
                         url = runCatching {
                             // Straight from where the file is, a network drive too: no copy first.
                             vfs.openReadAt(item.path, part.offset).use { input ->
@@ -167,7 +179,9 @@ class Portal(
                                         if (done - shown >= SHOW_EVERY || done >= total) {
                                             shown = done
                                             ledger.progress(jobId, if (total > 0) done.toFloat() / total else null, item.name, doneItems = part.file, doneBytes = done, totalBytes = total)
-                                            _sends.value = _sends.value.map { if (it.id == id) it.copy(doneBytes = done) else it }
+                                            _sends.value = _sends.value.map {
+                                                if (it.id == id) it.copy(doneBytes = done, currentDone = done - starts[part.file]) else it
+                                            }
                                         }
                                     }
                                 }
@@ -186,6 +200,7 @@ class Portal(
                     selfName(), now, now + keepFor,
                     okFiles.map { i -> ManifestFile(items[i].name, items[i].size, parts[i].orEmpty()) },
                 )
+                note(id, "Sending the list of files", items.size, 0)
                 val sealed = PortalCrypto.sealBytes(key, manifest.json().toByteArray())
                 var where: String? = null
                 var manifestHost: PortalHost? = null
@@ -198,14 +213,14 @@ class Portal(
                 val link = PortalLink(where, PortalCrypto.keyText(key)).link().web()
                 update(id) { s ->
                     s.copy(
-                        at = now, expires = now + lasts, link = link, running = false,
+                        at = now, expires = now + lasts, link = link, running = false, doing = "", current = -1,
                         files = items.mapIndexed { i, it -> SentFile(it.name, it.origin, it.size, used[i].orEmpty().map { h -> h.label }, i in failed) },
                     )
                 }
                 ledger.finish(jobId, if (failed.isEmpty()) "Link ready on the Portal page" else "${failed.size} of ${items.size} did not go · Portal page")
             } catch (e: Throwable) {
                 val why = e.message ?: "could not be sent"
-                update(id) { it.copy(running = false, error = why) }
+                update(id) { it.copy(running = false, error = why, doing = "", current = -1) }
                 if (jobId >= 0) ledger.fail(jobId, why)
             } finally {
                 withContext(NonCancellable) { temps.forEach { runCatching { vfs.delete(it) } } }
@@ -256,6 +271,11 @@ class Portal(
     /** A name that says nothing: the host sees this and ciphertext, never the file's own name. */
     private fun randomName(): String =
         PortalCrypto.keyText(PortalCrypto.newKey()).take(12).replace('-', 'x').replace('_', 'y') + ".bin"
+
+    /** What a running send is doing now. Shown, never saved: a send that stops is gone. */
+    private fun note(id: Long, doing: String, current: Int, currentDone: Long) {
+        _sends.value = _sends.value.map { if (it.id == id) it.copy(doing = doing, current = current, currentDone = currentDone) else it }
+    }
 
     private fun update(id: Long, change: (PortalSend) -> PortalSend) {
         _sends.value = _sends.value.map { if (it.id == id) change(it) else it }

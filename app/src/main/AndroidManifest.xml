@@ -212,9 +212,10 @@
         </activity>
 
         <!--
-          Filet's two targets in another app's share sheet, beside Filet itself. Nearby adds the
-          file to the Share page and stays in that app; Fast share draws its dialogue over that
-          app and ends with it. Neither opens Filet.
+          Filet's targets in another app's share sheet, beside Filet itself. Nearby adds the file
+          to the Share page and stays in that app; Fast share draws its dialogue over that app and
+          ends with it; Filet Portal starts the send and draws its sheet over that app, and the
+          send carries on after the sheet is minimized. None of them opens Filet.
         -->
         <activity
             android:name=".nearby.NearbyShareTarget"
@@ -242,6 +243,26 @@
             android:taskAffinity=""
             android:noHistory="true"
             android:label="Fast share"
+            android:icon="@mipmap/ic_launcher"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".portal.PortalShareTarget"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:noHistory="true"
+            android:label="Filet Portal"
             android:icon="@mipmap/ic_launcher"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>

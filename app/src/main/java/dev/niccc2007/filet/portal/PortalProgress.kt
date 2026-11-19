@@ -1,0 +1,37 @@
+package dev.niccc2007.filet.portal
+
+/**
+ * What a running send says about itself: the time it has left, and the line naming what it is
+ * doing now. Pure, so the wording and the arithmetic are tested off the device.
+ */
+object PortalProgress {
+    /** Too early for the rate to mean anything: the first seconds are a connection being made. */
+    const val SETTLE_MS = 3_000L
+
+    /**
+     * "about 40 s left", "about 3 min left", "about 1 h 20 min left", or null while there is no
+     * honest figure: before [SETTLE_MS], before a byte has gone, or once it is done.
+     *
+     * Decision: from the average since the start, not the last few seconds. A send goes host by
+     * host and piece by piece, with a pause at each new piece while it connects, so a recent rate
+     * swings between zero and fast and the figure would jump on every piece. The average settles.
+     */
+    fun left(done: Long, total: Long, elapsedMs: Long): String? {
+        if (elapsedMs < SETTLE_MS || done <= 0 || done >= total) return null
+        val ms = (total - done).toDouble() * elapsedMs / done
+        val s = (ms / 1000).toLong().coerceAtLeast(1)
+        return "about " + when {
+            s < 10 -> "$s s"
+            s < 60 -> "${(s + 4) / 5 * 5} s"
+            s < 3600 -> "${(s + 30) / 60} min"
+            else -> {
+                val m = (s + 30) / 60
+                if (m % 60 == 0L) "${m / 60} h" else "${m / 60} h ${m % 60} min"
+            }
+        } + " left"
+    }
+
+    /** "Sealing photo.jpg · piece 3 of 12 · to x0.at"; a file in one piece leaves the count out. */
+    fun sending(name: String, piece: Int, pieces: Int, host: String): String =
+        "Sealing $name" + (if (pieces > 1) " · piece $piece of $pieces" else "") + " · to $host"
+}

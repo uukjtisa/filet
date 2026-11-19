@@ -1,5 +1,20 @@
 package dev.niccc2007.filet.portal
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,7 +57,6 @@ import dev.niccc2007.filet.ui.dialogs.DlgBtn
 import dev.niccc2007.filet.ui.dialogs.DlgCaption
 import dev.niccc2007.filet.ui.dialogs.DlgFooter
 import dev.niccc2007.filet.ui.dialogs.DlgHeader
-import dev.niccc2007.filet.ui.dialogs.DlgPick
 import dev.niccc2007.filet.ui.dialogs.DlgSection
 import dev.niccc2007.filet.ui.dialogs.DlgTone
 import dev.niccc2007.filet.ui.dialogs.DlgWarn
@@ -158,74 +171,257 @@ private fun sendLine(s: PortalSend, now: Long): String = when {
     else -> "until ${until(s.expires, now)} · tap for the QR"
 }
 
-/** A send: its progress while it runs, then the QR and link, and how each file went. */
+/** A send's sheet, from inside Filet. See the one below. */
 @Composable
-fun PortalSendSheet(vm: BrowserViewModel, id: Long, onClose: () -> Unit) {
-    val sends by vm.portal.sends.collectAsState()
+fun PortalSendSheet(vm: BrowserViewModel, id: Long, onClose: () -> Unit) =
+    PortalSendSheet(vm.portal, { text, message -> vm.copyText(text, message) }, id, onClose)
+
+/**
+ * A send: its progress while it runs, then its QR and link, and how each file went. The same
+ * sheet whether it was opened from the Portal page, by sending from Filet, or over another app by
+ * [PortalShareTarget]: staying on it while it runs turns it into the QR when the link is ready.
+ *
+ * Decision: no close cross in the corner. While it runs the way out is Minimize, which says what
+ * happens - the send carries on in Activity - where Done and a cross both read as ending it. Once
+ * the link is ready, Done in the footer is the way out, and a cross beside it would be a second
+ * button for the same thing.
+ */
+@Composable
+fun PortalSendSheet(
+    portal: Portal,
+    copyText: (text: String, message: String) -> Unit,
+    id: Long,
+    onClose: () -> Unit,
+) {
+    val sends by portal.sends.collectAsState()
     val s = sends.firstOrNull { it.id == id } ?: run { onClose(); return }
     val colors = Filet.colors
-    val now = System.currentTimeMillis()
+    // Ticks once a second while it runs, so the time left moves between progress updates.
+    val now by produceState(System.currentTimeMillis(), s.running) {
+        while (s.running) { value = System.currentTimeMillis(); delay(1000) }
+        value = System.currentTimeMillis()
+    }
     Dlg(onClose) {
         DlgHeader(
             FiletIcons.Share, "Filet Portal",
             sub = sendTitle(s) + if (s.link.isNotEmpty()) " · until ${until(s.expires, now)}" else "",
-            onClose = onClose,
         )
         DlgBody {
             when {
-                s.running -> {
-                    Text("Sealing and sending…", fontSize = 12.sp, color = colors.fg2)
-                    Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = { if (s.total > 0) (s.doneBytes.toFloat() / s.total).coerceIn(0f, 1f) else 0f },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = colors.accent,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    DlgCaption("${humanSize(s.doneBytes)} of ${humanSize(s.total)}. It carries on if you close this.")
-                }
+                s.running -> SendingNow(s, now)
                 s.error.isNotEmpty() -> DlgWarn(s.error)
-                else -> {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        dev.niccc2007.filet.qr.FiletQr(s.link, Modifier.size(196.dp))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        s.link, fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = colors.fg2,
-                        textAlign = TextAlign.Center, maxLines = 3, modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    DlgCaption("Anyone with this QR or link can download these. A phone with Filet opens it in Filet.")
-                }
+                else -> LinkReady(s, now) { copyText(s.link, "Link copied") }
             }
             DlgSection("Files")
-            for (f in s.files.take(20)) {
-                DlgPick(
-                    FileKind.of(VNode(VPath.of("local", "/" + f.name), isDir = false, size = f.size, mtime = 0)).icon,
-                    f.name,
-                    detail = when {
-                        f.failed -> "did not go: no host took it"
-                        f.hosts.isNotEmpty() -> humanSize(f.size) + " · " + f.hosts.joinToString()
-                        else -> humanSize(f.size)
-                    },
-                ) {}
+            Boxed {
+                s.files.take(20).forEachIndexed { i, f ->
+                    if (i > 0) Rule()
+                    SentLine(s, i, f)
+                }
             }
             if (s.files.size > 20) DlgCaption("and ${s.files.size - 20} more")
         }
         DlgFooter {
-            if (!s.running && (s.failed.isNotEmpty() || s.error.isNotEmpty())) {
-                DlgBtn("Send again", fill = false) {
-                    vm.portal.resend(s, all = s.error.isNotEmpty())
-                    onClose()
+            when {
+                s.running -> DlgBtn("Minimize", BtnKind.PRIMARY, onClick = onClose)
+                else -> {
+                    if (s.failed.isNotEmpty() || s.error.isNotEmpty()) {
+                        DlgBtn("Send again", fill = false) {
+                            portal.resend(s, all = s.error.isNotEmpty())
+                            onClose()
+                        }
+                    }
+                    if (s.link.isNotEmpty()) DlgBtn("Copy link") { copyText(s.link, "Link copied") }
+                    DlgBtn("Done", BtnKind.PRIMARY, onClick = onClose)
                 }
             }
-            if (s.link.isNotEmpty()) DlgBtn("Copy link") { vm.copyText(s.link, "Link copied") }
-            DlgBtn("Done", BtnKind.PRIMARY, onClick = onClose)
         }
     }
 }
 
-/** A Portal link opened in Filet: what it holds, where to save it, and Download. */
+/** The running half: how far, how long left, and what it is doing this moment. */
+@Composable
+private fun SendingNow(s: PortalSend, now: Long) {
+    val colors = Filet.colors
+    val frac = if (s.total > 0) (s.doneBytes.toFloat() / s.total).coerceIn(0f, 1f) else 0f
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Sending", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.weight(1f))
+        Text("${(frac * 100).toInt()}%", fontSize = 12.sp, color = colors.fg2)
+    }
+    Spacer(Modifier.height(7.dp))
+    Bar(frac, 6.dp)
+    Spacer(Modifier.height(6.dp))
+    val left = PortalProgress.left(s.doneBytes, s.total, now - s.at)
+    Text(
+        "${humanSize(s.doneBytes)} of ${humanSize(s.total)}" + (left?.let { " · $it" } ?: ""),
+        fontSize = 11.sp, color = colors.fg2,
+    )
+    if (s.doing.isNotEmpty()) {
+        Spacer(Modifier.height(10.dp))
+        Boxed {
+            Row(Modifier.padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(12.dp), color = colors.accent, strokeWidth = 1.5.dp)
+                Spacer(Modifier.width(9.dp))
+                Text(s.doing, fontSize = 11.sp, color = colors.fg2, lineHeight = 15.sp)
+            }
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+    DlgCaption("It carries on in Activity when this is minimized.")
+}
+
+/** The finished half: a compact QR with the facts beside it, and the link in its own box. */
+@Composable
+private fun LinkReady(s: PortalSend, now: Long, copy: () -> Unit) {
+    val colors = Filet.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        dev.niccc2007.filet.qr.FiletQr(s.link, Modifier.size(132.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Fact("Files", "${s.files.size} · ${humanSize(s.total)}")
+            Fact("Until", until(s.expires, now))
+            val on = s.files.flatMap { it.hosts }.distinct()
+            if (on.isNotEmpty()) Fact(if (on.size > 1) "Scattered over" else "Kept on", on.joinToString(", "))
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Boxed(onClick = copy) {
+        Row(Modifier.padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                s.link, fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = colors.fg2,
+                lineHeight = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            Icon(FiletIcons.Copy, "Copy link", tint = colors.fg3, modifier = Modifier.size(15.dp))
+        }
+    }
+    DlgCaption("Anyone with this QR or link can download these. A phone with Filet opens it in Filet.")
+}
+
+/** One file of a send, with how it is going: sent, on its way with its own bar, or waiting. */
+@Composable
+private fun SentLine(s: PortalSend, i: Int, f: SentFile) {
+    val colors = Filet.colors
+    val state = when {
+        f.failed -> "did not go: no host took it"
+        !s.running -> humanSize(f.size) + if (f.hosts.isNotEmpty()) " · " + f.hosts.joinToString() else ""
+        i < s.current -> humanSize(f.size) + " · sent"
+        i == s.current -> "${humanSize(s.currentDone.coerceIn(0L, f.size))} of ${humanSize(f.size)}"
+        else -> humanSize(f.size) + " · waiting"
+    }
+    FileLine(
+        f.name, f.size, state,
+        bad = f.failed,
+        done = !f.failed && (if (s.running) i < s.current else s.link.isNotEmpty()),
+        bar = if (s.running && i == s.current && f.size > 0) (s.currentDone.toFloat() / f.size).coerceIn(0f, 1f) else null,
+    )
+}
+
+/** A file's line inside a [Boxed] list: its kind's icon, its name, a detail, and a tick when done. */
+@Composable
+private fun FileLine(
+    name: String,
+    size: Long,
+    detail: String,
+    bad: Boolean = false,
+    done: Boolean = false,
+    bar: Float? = null,
+    picked: Boolean? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    val colors = Filet.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            FileKind.of(VNode(VPath.of("local", "/" + name), isDir = false, size = size, mtime = 0)).icon,
+            null,
+            tint = if (picked == false) colors.fg3 else colors.fg2,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            dev.niccc2007.filet.browser.ListNameText(
+                name,
+                if (picked == false) colors.fg3 else MaterialTheme.colorScheme.onSurface,
+                startSp = 12.5f,
+            )
+            Text(detail, fontSize = 10.5.sp, color = if (bad) colors.bad else colors.fg3, maxLines = 1)
+            if (bar != null) {
+                Spacer(Modifier.height(5.dp))
+                Bar(bar, 3.dp)
+            }
+        }
+        when {
+            picked != null -> {
+                Spacer(Modifier.width(8.dp))
+                androidx.compose.material3.Checkbox(
+                    checked = picked, onCheckedChange = { onClick?.invoke() },
+                    modifier = Modifier.size(20.dp),
+                    colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = colors.accent),
+                )
+            }
+            done -> {
+                Spacer(Modifier.width(8.dp))
+                Icon(FiletIcons.Check, "Sent", tint = colors.good, modifier = Modifier.size(15.dp))
+            }
+        }
+    }
+}
+
+/** A small label over its value, for the facts beside the QR. */
+@Composable
+private fun Fact(label: String, value: String) {
+    val colors = Filet.colors
+    Column {
+        Text(label.uppercase(), fontSize = 9.sp, letterSpacing = 0.9.sp, fontWeight = FontWeight.SemiBold, color = colors.fg3)
+        Spacer(Modifier.height(1.dp))
+        Text(value, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, lineHeight = 16.sp)
+    }
+}
+
+/** A bar on a sunken track. */
+@Composable
+private fun Bar(frac: Float, height: androidx.compose.ui.unit.Dp) {
+    val colors = Filet.colors
+    Box(
+        Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(height / 2)).background(colors.sunken),
+    ) {
+        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().clip(RoundedCornerShape(height / 2)).background(colors.accent))
+    }
+}
+
+/**
+ * A group held in a thin-bordered box on a sunken ground, so what belongs together reads as one
+ * thing and the sheet needs no empty space to separate it from the next.
+ */
+@Composable
+private fun Boxed(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    val colors = Filet.colors
+    val shape = RoundedCornerShape(11.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.sunken)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        content = content,
+    )
+}
+
+/** The thin line between the lines of a [Boxed] list. */
+@Composable
+private fun Rule() {
+    HorizontalDivider(thickness = 1.dp, color = Filet.colors.fg3.copy(alpha = 0.22f))
+}
+
+/** A Portal link opened in Filet: what it holds, which of it to take, where to save it, and Download. */
 @Composable
 fun PortalReceiveSheet(vm: BrowserViewModel, link: PortalLink, onClose: () -> Unit) {
     val portal = vm.portal
@@ -252,7 +448,6 @@ fun PortalReceiveSheet(vm: BrowserViewModel, link: PortalLink, onClose: () -> Un
                 else -> "via Filet Portal · until ${until(m.expires, now)}"
             },
             tone = if (problem != null) DlgTone.WARN else DlgTone.NORMAL,
-            onClose = onClose,
         )
         DlgBody {
             when {
@@ -263,39 +458,42 @@ fun PortalReceiveSheet(vm: BrowserViewModel, link: PortalLink, onClose: () -> Un
                 }
                 else -> {
                     val picked = chosen ?: m.files.indices.toSet()
-                    if (m.files.size > 1) {
-                        val some = m.only(picked)
-                        DlgCaption(
-                            "${some.files.size} of ${m.files.size} chosen · ${humanSize(some.total)} · tap a file to leave it out",
+                    val some = m.only(picked)
+                    val several = m.files.size > 1
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (several) "${some.files.size} of ${m.files.size} · ${humanSize(some.total)}"
+                            else humanSize(m.total),
+                            fontSize = 12.sp, color = colors.fg2, modifier = Modifier.weight(1f),
                         )
-                    }
-                    m.files.take(SHOWN_FILES).forEachIndexed { i, f ->
-                        DlgPick(
-                            FileKind.of(VNode(VPath.of("local", "/" + f.name), isDir = false, size = f.size, mtime = 0)).icon,
-                            f.name,
-                            detail = humanSize(f.size),
-                            selected = i in picked,
-                        ) {
-                            // Only a send of several files has a choice to make.
-                            if (m.files.size > 1) chosen = if (i in picked) picked - i else picked + i
+                        if (several) {
+                            val all = picked.size == m.files.size
+                            SmallBtn(if (all) "None" else "All") { chosen = if (all) emptySet() else m.files.indices.toSet() }
                         }
                     }
-                    if (m.files.size > SHOWN_FILES) DlgCaption("and ${m.files.size - SHOWN_FILES} more, in or out with Choose all and Choose none")
-                    if (m.files.size > 1) {
-                        val all = picked.size == m.files.size
-                        DlgPick(
-                            FiletIcons.Check,
-                            if (all) "Choose none" else "Choose all",
-                        ) { chosen = if (all) emptySet() else m.files.indices.toSet() }
+                    Spacer(Modifier.height(8.dp))
+                    Boxed {
+                        m.files.take(SHOWN_FILES).forEachIndexed { i, f ->
+                            if (i > 0) Rule()
+                            FileLine(
+                                f.name, f.size, humanSize(f.size),
+                                picked = if (several) i in picked else null,
+                                onClick = if (several) ({ chosen = if (i in picked) picked - i else picked + i }) else null,
+                            )
+                        }
                     }
+                    if (m.files.size > SHOWN_FILES) DlgCaption("and ${m.files.size - SHOWN_FILES} more, in or out with All and None")
                     DlgSection("Save to")
-                    DlgPick(FiletIcons.Folder, "Filet/Received", selected = into == null) { vm.setPortalInto(null) }
-                    DlgPick(
-                        FiletIcons.Open,
-                        into?.let { it.name.ifEmpty { it.toString() } } ?: "Choose folder",
-                        detail = if (into == null) "Pick where they land" else "Tap to pick another",
-                        selected = into != null,
-                    ) { vm.pickPortalFolder() }
+                    Boxed {
+                        SaveTo(FiletIcons.Folder, "Filet/Received", null, into == null) { vm.setPortalInto(null) }
+                        Rule()
+                        SaveTo(
+                            FiletIcons.Open,
+                            into?.let { it.name.ifEmpty { it.toString() } } ?: "Choose folder",
+                            if (into == null) "Pick where they land" else "Tap to pick another",
+                            into != null,
+                        ) { vm.pickPortalFolder() }
+                    }
                 }
             }
         }
@@ -316,6 +514,27 @@ fun PortalReceiveSheet(vm: BrowserViewModel, link: PortalLink, onClose: () -> Un
                 }
             }
         }
+    }
+}
+
+/** One place a download can land, as a line of the Save to box. */
+@Composable
+private fun SaveTo(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, detail: String?, on: Boolean, onClick: () -> Unit) {
+    val colors = Filet.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = if (on) colors.accent else colors.fg2, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface)
+            if (detail != null) Text(detail, fontSize = 10.5.sp, color = colors.fg3)
+        }
+        androidx.compose.material3.RadioButton(
+            selected = on, onClick = onClick, modifier = Modifier.size(20.dp),
+            colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = colors.accent),
+        )
     }
 }
 
