@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src https://litter.catbox.moe https://0x0.st https://uguu.se https://*.uguu.se https://tmpfiles.org">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src https://litter.catbox.moe https://0x0.st https://uguu.se https://*.uguu.se https://tmpfiles.org https://x0.at">
 <meta name="robots" content="noindex">
 <title>Open in Filet</title>
 <!--
@@ -133,16 +133,23 @@
 
   function portal() {
     // The same hosts PortalHost.kt allows, and the same rule: https, on one of their domains.
-    var DOMAINS = ["litter.catbox.moe", "0x0.st", "uguu.se", "tmpfiles.org"];
+    // tools/check-portal-hosts.mjs keeps this list, the app's and the relay's the same.
+    var DOMAINS = ["litter.catbox.moe", "0x0.st", "uguu.se", "tmpfiles.org", "x0.at"];
+    // The hosts that let a page read their files directly (PortalHost.browserReads).
+    var READS = ["litter.catbox.moe"];
+    // The relay a piece on any other host is read through (site/relay), or "" before it is
+    // deployed. Its origin goes in connect-src above as well.
+    var RELAY = "";
     var SEG = 65536, TAG = 16, HEADER = 12;
     var MAX_MANIFEST = 4 * 1024 * 1024;
 
-    function owned(url) {
+    function on(url, list) {
       if (typeof url !== "string" || url.indexOf("https://") !== 0) return false;
       var host = url.slice(8).split("/")[0].split("?")[0].split("#")[0].toLowerCase();
       if (host.indexOf("@") >= 0 || host.indexOf(":") >= 0) return false;
-      return DOMAINS.some(function (d) { return host === d || host.slice(-(d.length + 1)) === "." + d; });
+      return list.some(function (d) { return host === d || host.slice(-(d.length + 1)) === "." + d; });
     }
+    function owned(url) { return on(url, DOMAINS); }
     function size(n) {
       if (!(n >= 0)) return "";
       var u = ["B", "KB", "MB", "GB", "TB"], i = 0;
@@ -178,14 +185,34 @@
       if (u.length < HEADER || u[0] !== 0x46 || u[1] !== 0x50 || u[2] !== 0x54 || u[3] !== 0x31) throw new Error("not a Filet Portal file");
       return u.slice(4, HEADER);
     }
-    function get(url) {
+    function fetched(url) {
       return fetch(url, { mode: "cors", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" }).then(function (r) {
         if (r.status === 404 || r.status === 410) throw new Error("the host no longer has it");
         if (!r.ok) throw new Error("the host answered " + r.status);
         return r;
       }, function () {
         // A refused cross-site read and a dropped connection look the same from a page.
-        throw new Error("this browser cannot reach where it is kept");
+        var e = new Error("this browser cannot reach where it is kept");
+        e.unreached = true;
+        throw e;
+      });
+    }
+    function relayed(url) { return RELAY + "/?u=" + encodeURIComponent(url); }
+    /**
+     * A sealed piece, from its host when the host lets a page read it and through the relay when
+     * it does not.
+     *
+     * Bug identified here: a scattered send keeps pieces on hosts that refuse a page's read, so
+     * the page opened a scattered link's list and failed on its files, though the same files
+     * opened in Filet. The browser reaches those hosts; it is only refused the bytes, which the
+     * relay is not. A host that lets the page read is still tried directly first, and the relay
+     * is the fallback when it stops.
+     */
+    function get(url) {
+      if (!on(url, READS) && RELAY) return fetched(relayed(url));
+      return fetched(url).catch(function (e) {
+        if (e.unreached && RELAY) return fetched(relayed(url));
+        throw e;
       });
     }
 

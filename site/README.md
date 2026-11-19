@@ -1,22 +1,36 @@
 # site
 
-The two public files Filet's links depend on. Neither holds anything secret.
+The public files Filet's links depend on, and the relay the Portal page reads through. None of
+them holds anything secret.
 
 | File | Served at | What it does |
 |---|---|---|
 | `l/index.html` | `https://uukjtisa.github.io/filet/l` | The page a Filet link lands on when a phone did not hand it to Filet: Open in Filet, or Get Filet. It reads the link's `#` part in the browser. A drive link shows only the drive's name. A Filet Portal link is opened in the browser: the sealed list of files is fetched from its host and opened with the key in the `#`, the names, sizes and dates are shown, and each file can be downloaded and opened right there - so a browser, or a Filet too old to read the link, still gets the files. |
+| `relay/` | A Cloudflare Worker at `https://filet-portal-relay.<account>.workers.dev` | Fetches a sealed Portal piece from a Portal host for the page, for the hosts that refuse a page's read. See below. |
 | `.well-known/assetlinks.json` | `https://uukjtisa.github.io/.well-known/assetlinks.json` | Android's check before it opens `https://uukjtisa.github.io/filet/l` links straight in Filet instead of the browser. It names the app and the certificates allowed to. |
 
 `l/index.html` is published from the `gh-pages` branch, which holds only it and `.nojekyll`; the
 copy here is the source, and a change to it is copied there as its own commit.
 
-A browser can download a Portal file only from a host that allows cross-site reads. Litterbox does
-(checked 2026-11-15), and it is the first host a send tries for the list of files and for every
-file, so a send opens whole in a browser when Litterbox is on and takes it. The other hosts are the
-fallback when Litterbox refuses a part, and Scatter spreads over all of them on purpose. A file
-kept on a host that does not allow it fails on the page with that reason, and on Android the page
-points to Open in Filet. The page's Content-Security-Policy lets it reach
-those four hosts and nothing else.
+A browser reaches every Portal host, but it hands the page a file's bytes only when the host
+allows cross-site reads. Of the hosts only Litterbox does (checked 2026-11-19 with a real file on
+each; Uguu and x0.at do not, and 0x0.st has stopped taking uploads). Litterbox is the first host a
+send tries for the list of files and for every part, so a send that is not scattered opens in a
+browser directly. Scatter deals pieces over every host on purpose, and the page reads a piece on any
+other host through the relay.
+
+The relay (`relay/worker.js`) takes `GET /?u=<address of a piece>`, fetches it, and answers with the
+header that lets the page read it. It refuses anything that is not a GET, any address not on a
+Portal host, and a redirect off them, so it cannot be used to fetch the rest of the internet. It
+sees the piece's address and sealed bytes and nothing it could open: the key is in the link's `#`
+part, which a browser never sends, and a changed byte fails the page's check on that piece. It is
+deployed with `npx wrangler deploy` from `relay/`, and its address goes in `RELAY` and in
+`connect-src` in `l/index.html`. Until it is, `RELAY` is empty and a piece on another host fails on
+the page with that reason, pointing to Open in Filet on Android.
+
+The page's Content-Security-Policy lets it reach the Portal hosts and the relay and nothing else.
+`tools/check-portal-hosts.mjs` fails when the app's hosts, the page's lists, its
+Content-Security-Policy and the relay's list disagree.
 
 The second one has to be at the root of the `uukjtisa.github.io` host, which GitHub Pages serves
 from a repository of that exact name, not from this one. The copy here is the source; the

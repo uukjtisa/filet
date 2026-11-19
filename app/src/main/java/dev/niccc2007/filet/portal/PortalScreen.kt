@@ -108,7 +108,7 @@ fun PortalScreen(vm: BrowserViewModel) {
             Column(Modifier.padding(horizontal = 15.dp)) {
                 ToggleRow("Scatter: split every file across the hosts", scatter) { portal.setScatter(it) }
                 Text(
-                    "No host holds a whole file, even sealed. Slower, and the link opens in Filet only.",
+                    "No host holds a whole file, even sealed. Slower; a browser reads it through Filet's relay.",
                     fontSize = 10.5.sp, color = colors.fg3, lineHeight = 14.sp,
                 )
             }

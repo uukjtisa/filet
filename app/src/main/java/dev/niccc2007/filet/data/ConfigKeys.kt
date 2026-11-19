@@ -257,6 +257,7 @@ object ConfigKeys {
         sharing("nearby.incoming.muted", ConfigType.BOOL),
         sharing("nearby.incoming.view", ConfigType.STRING),
         sharing("portal.hosts", ConfigType.STRING),
+        sharing("portal.hosts.off", ConfigType.STRING),
         sharing("portal.keep", ConfigType.STRING),
         sharing("portal.scatter", ConfigType.STRING),
     )

@@ -1,0 +1,11 @@
+# The Filet Portal relay as a Cloudflare Worker. See worker.js for what it does and refuses.
+#
+#   npx wrangler login      once, in a browser
+#   npx wrangler deploy     prints the address, https://filet-portal-relay.<account>.workers.dev
+#
+# The address then goes in two places in ../l/index.html: RELAY, and connect-src in its
+# Content-Security-Policy. tools/check-portal-hosts.mjs fails when they disagree.
+name = "filet-portal-relay"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+workers_dev = true

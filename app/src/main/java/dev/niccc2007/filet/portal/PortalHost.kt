@@ -21,10 +21,14 @@ enum class PortalHost(
     private val endpoint: String,
     private val fileField: String,
     /**
-     * Whether a web page may read its files: the host answers a cross-site read. The Portal page
-     * in a browser can fetch a part only from such a host; Filet itself reads from any of them.
-     * Only Litterbox was found to (site/README.md, checked 2026-11-15); the rest stay false
-     * until checked, since a wrong true is a file the page cannot open.
+     * Whether a web page may read its files straight from the host: the host answers a
+     * cross-site read. The Portal page reads every other host's files through the relay
+     * (site/relay), which a browser cannot do without; Filet reads from any host directly.
+     *
+     * Checked 2026-11-19 with a real file on each, not the hosts' front pages, because a server
+     * can add the header to its errors and leave it off its files or the other way round:
+     * Litterbox answers with it, Uguu and x0.at do not. The rest stay false until checked, since
+     * a wrong true is a file the page tries to read directly and cannot.
      */
     val browserReads: Boolean,
 ) {
@@ -51,6 +55,22 @@ enum class PortalHost(
         listOf("tmpfiles.org"),
         "https://tmpfiles.org/api/v1/upload", "file",
         browserReads = false,
+    ),
+
+    /**
+     * Decision: x0.at was added on 2026-11-19, when 0x0.st stopped taking uploads. Scatter deals
+     * pieces over the hosts that keep files as long as a send asks, and with 0x0.st closed and
+     * the default of twelve hours that was Litterbox alone, so a scattered send landed whole on
+     * one host. x0.at keeps every file at least three days (longer the smaller it is), takes up
+     * to 1 GiB, and gives an unguessable name when asked for a long one. It has no expiry
+     * setting, so a file outlives the send's own time there; it is sealed, so what outlives it is
+     * ciphertext.
+     */
+    X0AT(
+        "x0at", "x0.at", 1024L * 1024 * 1024, 3 * DAY,
+        listOf("x0.at"),
+        "https://x0.at/", "file",
+        browserReads = false,
     );
 
     /** Whether the host keeps a file at least [wanted] milliseconds. */
@@ -61,6 +81,8 @@ enum class PortalHost(
         LITTERBOX -> LITTER_TIMES.first { it >= wanted.coerceAtMost(72 * HOUR) }
         ZERO_X0 -> wanted.coerceIn(HOUR, keepsUpTo)
         UGUU, TMPFILES -> keepsUpTo
+        // The least it keeps any file; a send's time is promised from that.
+        X0AT -> keepsUpTo
     }
 
     /** The upload: where it goes, the form fields before the file, and the file's field name. */
@@ -73,6 +95,8 @@ enum class PortalHost(
         // A secret link is long and unlisted; expires is in hours.
         ZERO_X0 -> Upload(endpoint, listOf("expires" to "${lifetime(wanted) / HOUR}", "secret" to "1"), fileField)
         UGUU, TMPFILES -> Upload(endpoint, emptyList(), fileField)
+        // The longest name it gives, 24 characters, so a link cannot be guessed from a short one.
+        X0AT -> Upload(endpoint, listOf("id_length" to "24"), fileField)
     }
 
     /**
@@ -101,6 +125,25 @@ enum class PortalHost(
 
     companion object {
         fun of(id: String): PortalHost? = entries.firstOrNull { it.id == id }
+
+        /** Hosts that came after the switches were first saved, which a saved list cannot name. */
+        val ADDED_LATER: Set<PortalHost> = setOf(X0AT)
+
+        /**
+         * The hosts that are on, from what was saved: [off], the hosts switched off, or failing
+         * that [legacy], the older list of the hosts on ("-" for none).
+         *
+         * Bug identified here: the switches were saved as the hosts that were on, so a host added
+         * in a later version was off for everyone who had ever touched a switch, and on only for
+         * those who never had. What is kept now is the hosts switched off, so a new host is on
+         * until it is switched off. An older list is read once with [ADDED_LATER] turned on.
+         */
+        fun on(off: String?, legacy: String?): Set<PortalHost> {
+            fun ids(text: String) = text.split(',').mapNotNull { of(it.trim()) }.toSet()
+            if (off != null) return entries.toSet() - ids(off)
+            if (legacy == null) return entries.toSet()
+            return (if (legacy == "-") emptySet() else ids(legacy)) + ADDED_LATER
+        }
 
         /** Whether [url] is on any Portal host, the only places a scanned Portal link may send Filet. */
         fun anyOwns(url: String): Boolean = entries.any { it.owns(url) }

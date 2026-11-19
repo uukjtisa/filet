@@ -19,7 +19,8 @@ data class PlanPart(val file: Int, val offset: Long, val length: Long, val hosts
  * Portal page in a browser - the page somebody without Filet gets - said it could not reach the
  * file. A link is opened in a browser as often as in Filet, so a host the page can read comes
  * first for every part, and the others are where a part goes when that host refuses it. Scatter
- * still deals over every host: spreading is what it is for, and its links say they open in Filet.
+ * still deals over every host: spreading is what it is for, and the page reads the pieces on
+ * hosts it cannot read directly through the relay (site/relay).
  */
 object PortalPlan {
     /** A scattered piece: small enough that every host takes it, large enough not to be thousands. */
@@ -51,6 +52,23 @@ object PortalPlan {
             } while (offset < size)
         }
         return out
+    }
+
+    /** Refusals after which a host is tried last for the rest of a send. */
+    const val GIVE_UP = 2
+
+    /**
+     * [hosts] in the order to try them now, given how often each has refused in this send.
+     *
+     * Bug identified here: a host that had stopped taking uploads was asked again for every part,
+     * and a scattered send deals it a part in turn, so a send of two hundred pieces made two
+     * hundred doomed requests before each piece went elsewhere. A host that has refused [GIVE_UP]
+     * times is moved to the end rather than dropped, so a send whose other hosts fail too still
+     * tries it.
+     */
+    fun tryOrder(hosts: List<PortalHost>, refused: Map<PortalHost, Int>): List<PortalHost> {
+        val (live, tired) = hosts.partition { (refused[it] ?: 0) < GIVE_UP }
+        return live + tired
     }
 }
 

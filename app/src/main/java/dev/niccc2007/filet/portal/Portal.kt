@@ -65,7 +65,13 @@ class Portal(
     private val _keep = MutableStateFlow(prefs.getString(KEY_KEEP)?.toLongOrNull()?.takeIf { it in KEEPS } ?: 12 * HOUR)
     val keep: StateFlow<Long> = _keep.asStateFlow()
 
-    private val _scatter = MutableStateFlow(prefs.getString(KEY_SCATTER) == "1")
+    /**
+     * Decision: Scatter is on until it is switched off. It was off until switched on, so a send
+     * made without touching it went whole to one host, which read as Scatter not working. Saved
+     * as "1" or "0"; anything else, the empty value the off switch used to save included, reads
+     * as on.
+     */
+    private val _scatter = MutableStateFlow(prefs.getString(KEY_SCATTER) != "0")
     val scatter: StateFlow<Boolean> = _scatter.asStateFlow()
 
     private val _sends = MutableStateFlow(readSends())
@@ -73,7 +79,7 @@ class Portal(
 
     fun setHost(host: PortalHost, on: Boolean) {
         _hosts.value = if (on) _hosts.value + host else _hosts.value - host
-        prefs.putString(KEY_HOSTS, _hosts.value.joinToString(",") { it.id }.ifEmpty { NONE })
+        prefs.putString(KEY_HOSTS_OFF, (PortalHost.entries - _hosts.value).joinToString(",") { it.id })
     }
 
     fun setKeep(ms: Long) {
@@ -83,7 +89,7 @@ class Portal(
 
     fun setScatter(on: Boolean) {
         _scatter.value = on
-        prefs.putString(KEY_SCATTER, if (on) "1" else "")
+        prefs.putString(KEY_SCATTER, if (on) "1" else "0")
     }
 
     /** The hosts a send would use now: on, and keeping files at least as long as asked. */
@@ -142,6 +148,7 @@ class Portal(
                 val parts = HashMap<Int, MutableList<ManifestPart>>()
                 val used = HashMap<Int, MutableSet<PortalHost>>()
                 val failed = HashSet<Int>()
+                val refused = HashMap<PortalHost, Int>()
                 var done = 0L
                 var shown = 0L
                 for (part in plan) {
@@ -149,7 +156,7 @@ class Portal(
                     if (part.file in failed) { done += part.length; continue }
                     val item = items[part.file]
                     var url: String? = null
-                    for (host in part.hosts) {
+                    for (host in PortalPlan.tryOrder(part.hosts, refused)) {
                         val before = done
                         url = runCatching {
                             // Straight from where the file is, a network drive too: no copy first.
@@ -167,6 +174,7 @@ class Portal(
                             }
                         }.getOrNull()
                         if (url != null) { used.getOrPut(part.file) { HashSet() } += host; break }
+                        refused[host] = (refused[host] ?: 0) + 1
                         done = before
                     }
                     if (url == null) { failed += part.file; done += part.length } else parts.getOrPut(part.file) { ArrayList() } += ManifestPart(url, part.length)
@@ -181,7 +189,7 @@ class Portal(
                 val sealed = PortalCrypto.sealBytes(key, manifest.json().toByteArray())
                 var where: String? = null
                 var manifestHost: PortalHost? = null
-                for (host in hosts) {
+                for (host in PortalPlan.tryOrder(hosts, refused)) {
                     where = runCatching { upload(host, keepFor, sealed.size.toLong()) { it.write(sealed) } }.getOrNull()
                     if (where != null) { manifestHost = host; break }
                 }
@@ -344,11 +352,7 @@ class Portal(
 
     // ── storage ──
 
-    private fun readHosts(): Set<PortalHost> {
-        val stored = prefs.getString(KEY_HOSTS) ?: return PortalHost.entries.toSet()
-        if (stored == NONE) return emptySet()
-        return stored.split(',').mapNotNull { PortalHost.of(it) }.toSet()
-    }
+    private fun readHosts(): Set<PortalHost> = PortalHost.on(prefs.getString(KEY_HOSTS_OFF), prefs.getString(KEY_HOSTS))
 
     private fun readSends(): List<PortalSend> = runCatching {
         val arr = JSONArray(prefs.getString(KEY_SENDS) ?: return emptyList())
@@ -385,12 +389,13 @@ class Portal(
     }
 
     companion object {
+        /** The hosts on, as saved before [KEY_HOSTS_OFF]; read, never written. */
         const val KEY_HOSTS = "portal.hosts"
+        const val KEY_HOSTS_OFF = "portal.hosts.off"
         const val KEY_KEEP = "portal.keep"
         const val KEY_SCATTER = "portal.scatter"
         /** Holds every send's link, key included, so it never leaves the phone in an export. */
         const val KEY_SENDS = "portal.sends.v1"
-        private const val NONE = "-"
         private const val MAX_SENDS = 50
         private const val MAX_MANIFEST = 8L * 1024 * 1024
         private const val SHOW_EVERY = 512L * 1024

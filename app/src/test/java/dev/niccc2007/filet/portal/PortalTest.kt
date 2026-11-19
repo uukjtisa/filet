@@ -131,6 +131,36 @@ class PortalHostTest {
         assertEquals(24 * HOUR, PortalHost.LITTERBOX.lifetime(13 * HOUR))
         assertEquals(listOf("reqtype" to "fileupload", "time" to "12h"), PortalHost.LITTERBOX.request(12 * HOUR).fields)
     }
+
+    @Test
+    fun `x0 dot at keeps three days whatever is asked, under a long name`() {
+        assertEquals("https://x0.at/AbCdEfGhIjKlMnOpQrStUvWx.bin", PortalHost.X0AT.answer("https://x0.at/AbCdEfGhIjKlMnOpQrStUvWx.bin\n"))
+        assertNull(PortalHost.X0AT.answer("https://x0.at.evil.example/x.bin"))
+        assertTrue(PortalHost.X0AT.keeps(3 * DAY))
+        assertEquals(3 * DAY, PortalHost.X0AT.lifetime(1 * HOUR))
+        assertEquals(listOf("id_length" to "24"), PortalHost.X0AT.request(12 * HOUR).fields)
+    }
+
+    @Test
+    fun `scatter has two hosts for the default twelve hours, with 0x0 dot st closed`() {
+        val usable = PortalHost.entries.filter { it.keeps(12 * HOUR) && it != PortalHost.ZERO_X0 }
+        assertEquals(listOf(PortalHost.LITTERBOX, PortalHost.X0AT), usable)
+    }
+
+    @Test
+    fun `the hosts on are every host but those switched off`() {
+        val all = PortalHost.entries.toSet()
+        assertEquals(all, PortalHost.on(null, null))
+        assertEquals(all, PortalHost.on("", null))
+        assertEquals(all - PortalHost.UGUU - PortalHost.X0AT, PortalHost.on("uguu,x0at", "litterbox"))
+        assertEquals(all, PortalHost.on("nothing-known", null))
+    }
+
+    @Test
+    fun `an older list of the hosts on turns on the hosts added since`() {
+        assertEquals(setOf(PortalHost.LITTERBOX, PortalHost.X0AT), PortalHost.on(null, "litterbox"))
+        assertEquals(setOf(PortalHost.X0AT), PortalHost.on(null, "-"))
+    }
 }
 
 class PortalPlanTest {
@@ -181,6 +211,26 @@ class PortalPlanTest {
     @Test
     fun `no hosts is no plan`() {
         assertTrue(PortalPlan.plan(listOf(1L), emptyList(), scatter = false).isEmpty())
+    }
+
+    @Test
+    fun `a host that refused twice in a send is tried last, never dropped`() {
+        val order = listOf(PortalHost.ZERO_X0, PortalHost.LITTERBOX, PortalHost.X0AT)
+        assertEquals(order, PortalPlan.tryOrder(order, mapOf(PortalHost.ZERO_X0 to 1)))
+        assertEquals(
+            listOf(PortalHost.LITTERBOX, PortalHost.X0AT, PortalHost.ZERO_X0),
+            PortalPlan.tryOrder(order, mapOf(PortalHost.ZERO_X0 to PortalPlan.GIVE_UP)),
+        )
+        val allTired = order.associateWith { PortalPlan.GIVE_UP }
+        assertEquals(order, PortalPlan.tryOrder(order, allTired))
+    }
+
+    @Test
+    fun `scatter over Litterbox and x0 dot at puts pieces on both`() {
+        val two = listOf(PortalHost.LITTERBOX, PortalHost.X0AT)
+        val plan = PortalPlan.plan(listOf(20L * 1024 * 1024), two, scatter = true)
+        assertTrue(plan.size >= 2)
+        assertEquals(two.toSet(), plan.map { it.hosts.first() }.toSet())
     }
 }
 
