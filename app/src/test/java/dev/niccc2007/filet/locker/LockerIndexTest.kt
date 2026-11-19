@@ -70,4 +70,52 @@ class LockerIndexTest {
         assertEquals(LockerIndex.HISTORY, i.history().size)
         assertEquals("f${LockerIndex.HISTORY + 4}", i.history().first().name)
     }
+
+    @Test fun `the count and bytes are kept through every change`() {
+        val i = sample()
+        assertEquals(4, i.count())
+        assertEquals(36L, i.bytes())
+        i.put(LockerIndex.Entry("/note.pdf", dir = false, blob = "b9", size = 50))
+        assertEquals(4, i.count())
+        assertEquals(81L, i.bytes())
+        i.move("/Trips", "/Moved")
+        assertEquals(4, i.count())
+        assertEquals(81L, i.bytes())
+        i.remove("/Moved")
+        assertEquals(2, i.count())
+        assertEquals(51L, i.bytes())
+        assertEquals(i.files().size, i.count())
+    }
+
+    @Test fun `replaying the changes rebuilds the same index`() {
+        val i = LockerIndex()
+        i.drain()
+        i.put(LockerIndex.Entry("/A", dir = true))
+        i.put(LockerIndex.Entry("/A/x.jpg", dir = false, blob = "b1", size = 3))
+        i.put(LockerIndex.Entry("/A b", dir = true))
+        i.move("/A", "/A b/A")
+        i.note(LockerIndex.Event("x.jpg", "DCIM", 4, released = false))
+        i.put(LockerIndex.Entry("/y.txt", dir = false, blob = "b2", size = 1))
+        i.remove("/y.txt")
+        val ops = LockerIndex.decodeOps(LockerIndex.encodeOps(i.drain()))
+        val again = LockerIndex()
+        ops.forEach { again.apply(it) }
+        assertEquals(i.encode().toList(), again.encode().toList())
+        assertEquals(listOf("A"), again.children("/A b").map { it.name })
+        assertTrue(i.drain().isEmpty())
+    }
+
+    @Test fun `a folder named so it sorts before its parent's children still reads back`() {
+        // "/a b" sorts between "/a" and "/a/x", so a reader taking the paths in sorted order would
+        // meet "/a b/c" before... nothing goes wrong only if folders are placed shallowest first.
+        val i = LockerIndex()
+        i.put(LockerIndex.Entry("/a", dir = true))
+        i.put(LockerIndex.Entry("/a b", dir = true))
+        i.put(LockerIndex.Entry("/a b/c", dir = false, blob = "b", size = 2))
+        i.put(LockerIndex.Entry("/a/x", dir = false, blob = "c", size = 3))
+        val back = LockerIndex.decode(i.encode())
+        assertEquals(listOf("c"), back.children("/a b").map { it.name })
+        assertEquals(listOf("x"), back.children("/a").map { it.name })
+        assertEquals(5L, back.bytes())
+    }
 }

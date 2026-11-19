@@ -238,7 +238,7 @@ fun LockerStrip(vm: BrowserViewModel) {
     val colors = Filet.colors
     val rev by vm.locker.revision.collectAsState()
     val (count, bytes) = remember(rev) {
-        runCatching { vm.locker.read { i -> i.files().size to i.bytes() } }.getOrDefault(0 to 0L)
+        runCatching { vm.locker.read { i -> i.count() to i.bytes() } }.getOrDefault(0 to 0L)
     }
     var history by remember { mutableStateOf(false) }
     Row(
@@ -314,7 +314,7 @@ fun LockerTile(
     val open by vm.locker.open.collectAsState()
     val pending by vm.locker.pending.collectAsState()
     val rev by vm.locker.revision.collectAsState()
-    val count = remember(rev, open) { if (open) runCatching { vm.locker.read { it.files().size } }.getOrNull() else null }
+    val count = remember(rev, open) { if (open) runCatching { vm.locker.read { it.count() } }.getOrNull() else null }
     val health = remember(rev, open) { vm.locker.health() }
     dev.niccc2007.filet.ui.tabs.StorageTile(
         icon = FiletIcons.Lock,

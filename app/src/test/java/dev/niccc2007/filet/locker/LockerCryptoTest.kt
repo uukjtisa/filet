@@ -2,8 +2,10 @@ package dev.niccc2007.filet.locker
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -112,5 +114,58 @@ class LockerCryptoTest {
             return
         }
         fail("read succeeded")
+    }
+
+    // ── one key per file (FLK2) ───────────────────────────────────────────────────────────
+
+    private fun hex(h: String) = ByteArray(h.length / 2) { h.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+
+    @Test fun `hkdf matches the standard's first test case`() {
+        // RFC 5869, appendix A.1.
+        val okm = LockerCrypto.hkdf(
+            ikm = hex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"),
+            salt = hex("000102030405060708090a0b0c"),
+            info = hex("f0f1f2f3f4f5f6f7f8f9"),
+            length = 42,
+        )
+        assertArrayEquals(hex("3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865"), okm)
+    }
+
+    private fun seal2(k: ByteArray, plain: ByteArray, id: String, chunk: Int = 100): ByteArray =
+        ByteArrayOutputStream().also { LockerCrypto.encrypt(k, ByteArrayInputStream(plain), it, chunk, id) }.toByteArray()
+
+    @Test fun `a file sealed under its own key reads back, from the start and from any offset`() {
+        val k = LockerCrypto.newKey()
+        val plain = Random(11).nextBytes(1050)
+        val file = seal2(k, plain, "aa11")
+        assertEquals('2'.code.toByte(), file[3])
+        assertArrayEquals(plain, LockerCrypto.decrypting(k, ByteArrayInputStream(file), "aa11").readBytes())
+        for (at in listOf(0, 99, 100, 101, 777, 1049, 1050)) {
+            val got = LockerCrypto.decryptingAt(k, ByteArrayInputStream(file), at.toLong(), "aa11").readBytes()
+            assertArrayEquals("from $at", plain.copyOfRange(at, plain.size), got)
+        }
+        assertEquals(1050L, LockerCrypto.plainSize(file.size.toLong(), 100))
+    }
+
+    @Test fun `a file read under another file's id is refused, so two swapped on disk cannot pass as each other`() {
+        val k = LockerCrypto.newKey()
+        val file = seal2(k, ByteArray(300) { 7 }, "aa11")
+        assertTrue(runCatching { LockerCrypto.decrypting(k, ByteArrayInputStream(file), "bb22").readBytes() }.isFailure)
+        assertTrue(runCatching { LockerCrypto.decrypting(k, ByteArrayInputStream(file)).readBytes() }.isFailure)
+    }
+
+    @Test fun `a file sealed the first way still opens, whatever id it is asked with`() {
+        val k = LockerCrypto.newKey()
+        val plain = Random(12).nextBytes(500)
+        val file = ByteArrayOutputStream().also { LockerCrypto.encrypt(k, ByteArrayInputStream(plain), it, 100) }.toByteArray()
+        assertEquals('1'.code.toByte(), file[3])
+        assertArrayEquals(plain, LockerCrypto.decrypting(k, ByteArrayInputStream(file), "cc33").readBytes())
+    }
+
+    @Test fun `each file's key is its own`() {
+        val k = LockerCrypto.newKey()
+        assertFalse(LockerCrypto.fileKey(k, "a").contentEquals(LockerCrypto.fileKey(k, "b")))
+        assertArrayEquals(LockerCrypto.fileKey(k, "a"), LockerCrypto.fileKey(k, "a"))
+        assertFalse(LockerCrypto.fileKey(k, "a").contentEquals(k))
     }
 }

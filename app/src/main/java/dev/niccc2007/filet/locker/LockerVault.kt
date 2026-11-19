@@ -25,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap
  *   key.bak    the same, kept so one damaged or missing file does not cost every sealed file
  *   bio        the file key, sealed under a fingerprint-held key, when that is on
  *   index      every name, folder and origin, sealed under the file key
+ *   index.log  the changes since `index` was written, one sealed record each
  *   index.bak  the index as it was at the last unlock that read it whole
  *   files/     one sealed file per id, random names, nothing else
  * ```
@@ -41,6 +42,16 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * Nothing here deletes a sealed file it cannot account for unless the index it holds is the
  * current one. See [health] and [sweep].
+ *
+ * ## The journal
+ *
+ * A change appends one sealed record to `index.log` and syncs it, instead of sealing and writing
+ * the whole index; see [LockerIndex] for what that cost. The index itself is written again at
+ * every unlock and lock, and when the journal passes [LOG_LIMIT]. Each snapshot carries a random
+ * generation, and every record is sealed with that generation and its own number, so a record
+ * cannot be dropped from the middle, moved, or replayed onto another snapshot without the read
+ * stopping there. A record cut short by the phone dying is the last one, and is dropped: its file
+ * was not finished either, because a move deletes its source only after the record is on disk.
  */
 class LockerVault(
     private val dir: File,
@@ -54,11 +65,18 @@ class LockerVault(
     private val bioFile = File(dir, "bio")
     private val indexFile = File(dir, "index")
     private val indexBak = File(dir, "index.bak")
+    private val indexLog = File(dir, "index.log")
     private val blobs = File(dir, "files")
 
     private val gate = Any()
     @Volatile private var key: ByteArray? = null
     private var index: LockerIndex? = null
+
+    /** The generation of the snapshot on disk, which every journal record is sealed with. */
+    private var gen: ByteArray? = null
+
+    /** The number the next journal record gets. */
+    private var seq = 0
 
     private val _open = MutableStateFlow(false)
 
@@ -153,7 +171,7 @@ class LockerVault(
         key = k
         index = LockerIndex()
         adopt = false
-        saveIndex()
+        writeSnapshot()
         _open.value = true
     }
 
@@ -203,12 +221,12 @@ class LockerVault(
      */
     private fun openIndex(fileKey: ByteArray, keyKnown: Boolean): Boolean = synchronized(gate) {
         val current = sealedIndex(indexFile, fileKey)
+        var fromCurrent = false
         val opened: LockerIndex = when {
             current != null -> {
                 adopt = false
-                // The copy is the last index read whole.
-                runCatching { writeAtomically(indexBak, indexFile.readBytes()) }
-                current
+                fromCurrent = true
+                current.second.also { replay(fileKey, current.first, it) }
             }
             else -> {
                 val copy = sealedIndex(indexBak, fileKey)
@@ -216,7 +234,9 @@ class LockerVault(
                     copy != null -> {
                         adopt = true
                         notice = "The Locker's list was damaged and its copy was used. Files added since then are under Recovered."
-                        copy.also { dropMissing(it) }
+                        // The journal still belongs to the copy when no snapshot was written
+                        // after it, and then it brings the names back too.
+                        copy.second.also { replay(fileKey, copy.first, it); dropMissing(it) }
                     }
                     keyKnown -> {
                         adopt = true
@@ -234,11 +254,54 @@ class LockerVault(
         _pending.value = false
         failure = null
         _open.value = true
-        if (adopt) {
-            adoptUnknown()
-            saveIndex()
-        }
+        if (adopt) adoptUnknown()
+        // Folded in now, so the journal starts empty and the copy below is the whole index.
+        runCatching { writeSnapshot() }
+        // The copy is the last index read whole.
+        if (fromCurrent && !adopt) runCatching { writeAtomically(indexBak, indexFile.readBytes()) }
         true
+    }
+
+    /**
+     * Applies the journal written after the snapshot of generation [snapshotGen] to [into], and
+     * leaves [seq] after its last good record. A record that does not open stops the replay: the
+     * last one is a write the phone did not finish; one before the last is damage, and then what
+     * the index does not know is kept under Recovered rather than swept.
+     */
+    private fun replay(fileKey: ByteArray, snapshotGen: ByteArray?, into: LockerIndex) {
+        gen = snapshotGen
+        seq = 0
+        val raw = runCatching { indexLog.readBytes() }.getOrNull() ?: return
+        if (snapshotGen == null || raw.size < LOG_HEAD || !raw.copyOfRange(0, 4).contentEquals(LOG_MAGIC) ||
+            !raw.copyOfRange(4, LOG_HEAD).contentEquals(snapshotGen)
+        ) {
+            // Another snapshot's journal: a snapshot was written and the journal not yet cleared.
+            return
+        }
+        var at = LOG_HEAD
+        var good = LOG_HEAD
+        while (at < raw.size) {
+            if (raw.size - at < 4) break
+            val len = java.nio.ByteBuffer.wrap(raw, at, 4).int
+            if (len <= 0 || len > raw.size - at - 4) break
+            val plain = LockerCrypto.open(fileKey, raw.copyOfRange(at + 4, at + 4 + len), logAad(snapshotGen, seq))
+            val ops = plain?.let { runCatching { LockerIndex.decodeOps(it) }.getOrNull() }
+            if (ops == null) {
+                if (at + 4 + len < raw.size) {
+                    adopt = true
+                    notice = "Part of the Locker's list was damaged. Files added after that are under Recovered."
+                }
+                break
+            }
+            ops.forEach { runCatching { into.apply(it) } }
+            seq++
+            at += 4 + len
+            good = at
+        }
+        into.drain()
+        if (good < raw.size) {
+            runCatching { java.io.RandomAccessFile(indexLog, "rw").use { it.setLength(good.toLong()) } }
+        }
     }
 
     /** What to say after an unlock that mended something, once; null when it mended nothing. */
@@ -261,9 +324,13 @@ class LockerVault(
 
     /** Wipes the key and returns the readers to cut, which is done outside the gate. */
     private fun lockNow(): List<Reader> {
+        // The journal folded into the index while the key is still here to seal it.
+        if (seq > 0 || indexLog.isFile) runCatching { writeSnapshot() }
         key?.fill(0)
         key = null
         index = null
+        gen = null
+        seq = 0
         expected.clear()
         lockWhenIdle = false
         _pending.value = false
@@ -315,8 +382,14 @@ class LockerVault(
     /** Changes the index while open and writes it, sealed, before returning. */
     fun <T> change(block: (LockerIndex) -> T): T = synchronized(gate) {
         val i = index ?: throw Locked()
-        val out = block(i)
-        saveIndex()
+        val out = try {
+            block(i)
+        } catch (e: Throwable) {
+            // What the block did before it failed is in memory, so it goes to disk as well.
+            runCatching { commit() }
+            throw e
+        }
+        commit()
         out
     }
 
@@ -325,7 +398,7 @@ class LockerVault(
         val k = key ?: throw Locked()
         val raw = FileInputStream(File(blobs, id))
         val plain = try {
-            if (offset == 0L) LockerCrypto.decrypting(k, raw) else LockerCrypto.decryptingAt(k, raw, offset)
+            if (offset == 0L) LockerCrypto.decrypting(k, raw, id) else LockerCrypto.decryptingAt(k, raw, offset, id)
         } catch (e: Throwable) {
             raw.close()
             throw e
@@ -348,7 +421,7 @@ class LockerVault(
         blobs.mkdirs()
         val id = LockerCrypto.randomBytes(16).joinToString("") { "%02x".format(it) }
         val part = File(blobs, "$id.part")
-        val sealing = LockerCrypto.encrypting(k, FileOutputStream(part))
+        val sealing = LockerCrypto.encrypting(k, FileOutputStream(part), id = id)
         var size = 0L
         val counting = object : FilterOutputStream(sealing) {
             override fun write(b: Int) { sealing.write(b); size++ }
@@ -431,10 +504,16 @@ class LockerVault(
         for (e in i.files()) if (!File(blobs, e.blob).isFile) i.remove(e.path)
     }
 
-    private fun sealedIndex(file: File, fileKey: ByteArray): LockerIndex? {
+    /** The snapshot in [file] with its generation; null generation for one written before the journal. */
+    private fun sealedIndex(file: File, fileKey: ByteArray): Pair<ByteArray?, LockerIndex>? {
         val sealed = runCatching { file.readBytes() }.getOrNull() ?: return null
+        LockerCrypto.open(fileKey, sealed, INDEX2_AAD)?.let { plain ->
+            if (plain.size < GEN) return null
+            val index = runCatching { LockerIndex.decode(plain.copyOfRange(GEN, plain.size)) }.getOrNull() ?: return null
+            return plain.copyOfRange(0, GEN) to index
+        }
         val plain = LockerCrypto.open(fileKey, sealed, INDEX_AAD) ?: return null
-        return runCatching { LockerIndex.decode(plain) }.getOrNull()
+        return runCatching { LockerIndex.decode(plain) }.getOrNull()?.let { null to it }
     }
 
     /**
@@ -494,12 +573,46 @@ class LockerVault(
         writeAtomically(keyBak, bytes)
     }
 
-    private fun saveIndex() {
+    /** The whole index sealed under a new generation, and the journal cleared. */
+    private fun writeSnapshot() {
         val k = key ?: throw Locked()
         val i = index ?: throw Locked()
-        writeAtomically(indexFile, LockerCrypto.seal(k, i.encode(), INDEX_AAD))
+        i.drain()
+        val g = LockerCrypto.randomBytes(GEN)
+        writeAtomically(indexFile, LockerCrypto.seal(k, g + i.encode(), INDEX2_AAD))
+        // After the snapshot, never before: a phone that dies between the two leaves a journal of
+        // the old generation, which the next open sees is not this snapshot's and leaves alone.
+        indexLog.delete()
+        gen = g
+        seq = 0
         _revision.value++
     }
+
+    /** The changes made since the last call, onto the journal; synced before this returns. */
+    private fun commit() {
+        val i = index ?: throw Locked()
+        val ops = i.drain()
+        if (ops.isEmpty()) return
+        val k = key ?: throw Locked()
+        val g = gen
+        if (g == null) {
+            // A snapshot from before the journal has no generation to seal records with.
+            writeSnapshot()
+            return
+        }
+        val record = LockerCrypto.seal(k, LockerIndex.encodeOps(ops), logAad(g, seq))
+        val head = if (seq == 0 || !indexLog.isFile) LOG_MAGIC + g else ByteArray(0)
+        if (head.isNotEmpty()) indexLog.delete()
+        FileOutputStream(indexLog, true).use { o ->
+            o.write(head + java.nio.ByteBuffer.allocate(4).putInt(record.size).array() + record)
+            o.fd.sync()
+        }
+        seq++
+        _revision.value++
+        if (indexLog.length() > LOG_LIMIT) writeSnapshot()
+    }
+
+    private fun logAad(g: ByteArray, n: Int): ByteArray = LOG_AAD + g + java.nio.ByteBuffer.allocate(4).putInt(n).array()
 
     /** Written beside and renamed, so a phone that dies mid-write keeps the old one whole. */
     private fun writeAtomically(target: File, bytes: ByteArray) {
@@ -629,5 +742,15 @@ class LockerVault(
         private const val KEY_MAGIC = 0x464c4b4b // "FLKK"
         private val KEY_AAD = "filet-locker-key".toByteArray()
         private val INDEX_AAD = "filet-locker-index".toByteArray()
+
+        /** A snapshot with its generation in front, written since the journal. */
+        private val INDEX2_AAD = "filet-locker-index-2".toByteArray()
+        private val LOG_AAD = "filet-locker-log".toByteArray()
+        private val LOG_MAGIC = "FLKL".toByteArray()
+        private const val GEN = 16
+        private const val LOG_HEAD = 4 + GEN
+
+        /** Past this the journal is folded into a new snapshot. */
+        const val LOG_LIMIT = 256 * 1024L
     }
 }

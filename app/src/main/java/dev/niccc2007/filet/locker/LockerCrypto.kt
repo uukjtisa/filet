@@ -29,6 +29,16 @@ import javax.crypto.spec.SecretKeySpec
  * the file, swapped in from another file, or the file cut short at a chunk boundary, without the
  * read failing - the three things a chunked format gets wrong when it seals the chunks alone.
  *
+ * ## One key per file (`FLK2`)
+ *
+ * A file written now is sealed under its own key, [fileKey] of the Locker's key and the file's id,
+ * and the id is bound into every chunk as well. Bug identified here: under `FLK1` every file used
+ * the Locker's one key and nothing tied a sealed file to its entry, so two sealed files swapped on
+ * disk each opened cleanly as the other - a picture could be made to show under another's name by
+ * anything able to write the folder. Now the swapped file fails to open. It also retires the one
+ * question the shared key left open, two files drawing the same random 7-byte nonce prefix.
+ * `FLK1` files are still read, with the Locker's key; nothing is sealed again.
+ *
  * ## The key
  *
  * Files are sealed with one random key, which is itself kept sealed under a key made from the
@@ -47,6 +57,8 @@ object LockerCrypto {
     private const val TAG = TAG_BITS / 8
     private const val PREFIX = 7
     private val MAGIC = byteArrayOf('F'.code.toByte(), 'L'.code.toByte(), 'K'.code.toByte(), '1'.code.toByte())
+    private val MAGIC2 = byteArrayOf('F'.code.toByte(), 'L'.code.toByte(), 'K'.code.toByte(), '2'.code.toByte())
+    private val FILE_INFO = "filet-locker-file:".toByteArray()
 
     /** The header: magic, chunk size and the file's nonce prefix. Bound into every chunk. */
     const val HEADER = 4 + 4 + PREFIX
@@ -75,6 +87,34 @@ object LockerCrypto {
         }
     }
 
+    /**
+     * HKDF with HMAC-SHA256 (RFC 5869): [length] bytes from [ikm], [salt] and [info]. Used to make
+     * keys from a key that is already random, so it has no rounds; it is not for passwords.
+     */
+    fun hkdf(ikm: ByteArray, salt: ByteArray?, info: ByteArray, length: Int = 32): ByteArray {
+        require(length in 1..255 * 32) { "hkdf length $length" }
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(if (salt == null || salt.isEmpty()) ByteArray(32) else salt, "HmacSHA256"))
+        val prk = mac.doFinal(ikm)
+        mac.init(SecretKeySpec(prk, "HmacSHA256"))
+        val out = ByteArrayOutputStream(length)
+        var t = ByteArray(0)
+        var n = 1
+        while (out.size() < length) {
+            mac.update(t)
+            mac.update(info)
+            mac.update(n.toByte())
+            t = mac.doFinal()
+            out.write(t, 0, minOf(t.size, length - out.size()))
+            n++
+        }
+        prk.fill(0)
+        return out.toByteArray()
+    }
+
+    /** The key that seals the file with id [id], from the Locker's key. See `FLK2` above. */
+    fun fileKey(lockerKey: ByteArray, id: String): ByteArray = hkdf(lockerKey, null, FILE_INFO + id.toByteArray())
+
     /** [plain] sealed under [key]: a fresh 12-byte nonce, then the sealed bytes. For small things. */
     fun seal(key: ByteArray, plain: ByteArray, aad: ByteArray? = null): ByteArray {
         val nonce = randomBytes(12)
@@ -98,8 +138,8 @@ object LockerCrypto {
     }
 
     /** Seals [input] into [output] as chunks under [key]. Returns the plain byte count. */
-    fun encrypt(key: ByteArray, input: InputStream, output: OutputStream, chunk: Int = CHUNK): Long {
-        val w = ChunkWriter(key, output, chunk)
+    fun encrypt(key: ByteArray, input: InputStream, output: OutputStream, chunk: Int = CHUNK, id: String? = null): Long {
+        val w = ChunkWriter(key, output, chunk, id)
         val buf = ByteArray(minOf(chunk, 1 shl 16))
         while (true) {
             val r = input.read(buf)
@@ -116,11 +156,17 @@ object LockerCrypto {
      * and closes [output]; until then the file is not readable, which is the point: a copy that
      * stops half way leaves a file that fails to open rather than one that opens short.
      */
-    fun encrypting(key: ByteArray, output: OutputStream, chunk: Int = CHUNK): OutputStream = ChunkWriter(key, output, chunk)
+    fun encrypting(key: ByteArray, output: OutputStream, chunk: Int = CHUNK, id: String? = null): OutputStream =
+        ChunkWriter(key, output, chunk, id)
 
-    private class ChunkWriter(key: ByteArray, private val output: OutputStream, private val chunk: Int) : OutputStream() {
-        private val header = ByteBuffer.allocate(HEADER).put(MAGIC).putInt(chunk).put(randomBytes(PREFIX)).array()
-        private val k = SecretKeySpec(key, "AES")
+    /**
+     * Seals under [key] itself as `FLK1` when [id] is null, which only tests still do; with an id,
+     * under that file's own key as `FLK2`.
+     */
+    private class ChunkWriter(key: ByteArray, private val output: OutputStream, private val chunk: Int, id: String?) : OutputStream() {
+        private val header = ByteBuffer.allocate(HEADER).put(if (id == null) MAGIC else MAGIC2).putInt(chunk).put(randomBytes(PREFIX)).array()
+        private val aad = aadOf(header, id)
+        private val k = SecretKeySpec(if (id == null) key else fileKey(key, id), "AES")
         private val c = Cipher.getInstance("AES/GCM/NoPadding")
         // A full chunk is held back until a byte after it arrives, because only then is it
         // known not to be the last - and the last is sealed differently.
@@ -137,7 +183,7 @@ object LockerCrypto {
 
         private fun seal(last: Boolean) {
             c.init(Cipher.ENCRYPT_MODE, k, GCMParameterSpec(TAG_BITS, nonce(header, index, last)))
-            c.updateAAD(header)
+            c.updateAAD(aad)
             output.write(c.doFinal(pending, 0, filled))
             index++
             filled = 0
@@ -177,14 +223,14 @@ object LockerCrypto {
      * from its first byte, and should skip cheaply - a file stream does, by moving its position -
      * since everything before the chunk holding [offset] is skipped rather than read.
      */
-    fun decryptingAt(key: ByteArray, input: InputStream, offset: Long): InputStream {
+    fun decryptingAt(key: ByteArray, input: InputStream, offset: Long, id: String? = null): InputStream {
         require(offset >= 0) { "bad offset $offset" }
         val header = ByteArray(HEADER)
         if (input.readNBytesCompat(header) != HEADER) throw java.io.IOException("not a Locker file")
         val chunk = ChunkReader.chunkOf(header)
         val first = offset / chunk
         skipFully(input, first * (chunk + TAG))
-        val reader = ChunkReader(key, input, header, first.toInt())
+        val reader = ChunkReader(key, input, id, header, first.toInt())
         var drop = offset - first * chunk
         while (drop > 0) {
             val n = reader.skip(drop)
@@ -217,17 +263,23 @@ object LockerCrypto {
      * A stream of the plain bytes of a sealed file. Reads one chunk at a time; a changed, moved or
      * missing chunk ends it with [java.io.IOException], never with wrong bytes.
      */
-    fun decrypting(key: ByteArray, input: InputStream): InputStream = ChunkReader(key, input)
+    fun decrypting(key: ByteArray, input: InputStream, id: String? = null): InputStream = ChunkReader(key, input, id)
 
+    /**
+     * Reads either format: an `FLK1` file with [key] itself, an `FLK2` file with the key of [id],
+     * which it cannot be read without.
+     */
     private class ChunkReader(
         key: ByteArray,
         private val input: InputStream,
+        id: String?,
         known: ByteArray? = null,
         private var index: Int = 0,
     ) : InputStream() {
         private val header = known ?: ByteArray(HEADER)
         private val chunk: Int
-        private val k = SecretKeySpec(key, "AES")
+        private val k: SecretKeySpec
+        private val aad: ByteArray
         private val c = Cipher.getInstance("AES/GCM/NoPadding")
         private var buffer = ByteArray(0)
         private var at = 0
@@ -236,11 +288,16 @@ object LockerCrypto {
         init {
             if (known == null && input.readNBytesCompat(header) != HEADER) throw java.io.IOException("not a Locker file")
             chunk = chunkOf(header)
+            val second = header.copyOfRange(0, 4).contentEquals(MAGIC2)
+            if (second && id == null) throw java.io.IOException("a Locker file that needs its id to open")
+            k = SecretKeySpec(if (second) fileKey(key, id!!) else key, "AES")
+            aad = aadOf(header, if (second) id else null)
         }
 
         companion object {
             fun chunkOf(header: ByteArray): Int {
-                if (!header.copyOfRange(0, 4).contentEquals(MAGIC)) throw java.io.IOException("not a Locker file")
+                val magic = header.copyOfRange(0, 4)
+                if (!magic.contentEquals(MAGIC) && !magic.contentEquals(MAGIC2)) throw java.io.IOException("not a Locker file")
                 val chunk = ByteBuffer.wrap(header, 4, 4).int
                 if (chunk <= 0 || chunk > 16 * 1024 * 1024) throw java.io.IOException("not a Locker file")
                 return chunk
@@ -264,7 +321,7 @@ object LockerCrypto {
 
         private fun tryOpen(sealed: ByteArray, last: Boolean): ByteArray? = try {
             c.init(Cipher.DECRYPT_MODE, k, GCMParameterSpec(TAG_BITS, nonce(header, index, last)))
-            c.updateAAD(header)
+            c.updateAAD(aad)
             c.doFinal(sealed)
         } catch (_: AEADBadTagException) {
             null
@@ -286,6 +343,9 @@ object LockerCrypto {
 
         override fun close() = input.close()
     }
+
+    /** What every chunk is bound to: the header, and for `FLK2` the file's id after it. */
+    private fun aadOf(header: ByteArray, id: String?): ByteArray = if (id == null) header else header + id.toByteArray()
 
     /** The 12-byte nonce of chunk [index]: the file's prefix, the index, and whether it is the last. */
     private fun nonce(header: ByteArray, index: Int, last: Boolean): ByteArray =
