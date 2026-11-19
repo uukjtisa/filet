@@ -76,6 +76,14 @@ internal object PickRun {
      * A refused file in a range is skipped without a word. A run over a folder of mixed files
      * picking up only the pictures a picture pick wants is the range doing its job, and a notice
      * for every file left out would bury the one that matters.
+     *
+     * Folders are [accepts]'s to judge like everything else: a pick for files and folders takes
+     * them, every other pick refuses them there.
+     *
+     * Bug identified here: folders were dropped from every run before [accepts] was asked. A hold
+     * with something already picked is a run from the last pick to the row held, so in New
+     * archive's picker holding a second folder did nothing at all, while a file held the same
+     * way was taken, and so was the same folder through its icon.
      */
     fun after(
         chosen: List<VNode>,
@@ -85,7 +93,7 @@ internal object PickRun {
     ): List<VNode> {
         val kept = chosen.filterNot { it.path in remove }
         val have = kept.mapTo(HashSet()) { it.path }
-        val taken = add.filter { !it.isDir && accepts(it) && have.add(it.path) }
+        val taken = add.filter { accepts(it) && have.add(it.path) }
         return kept + taken
     }
 }
