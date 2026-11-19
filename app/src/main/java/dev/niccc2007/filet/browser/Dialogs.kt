@@ -229,7 +229,7 @@ fun FiletDialogs(vm: BrowserViewModel) {
         is Dialog.Compress -> CompressDialog(vm)
         is Dialog.ConfirmDelete -> ConfirmDialog(
             title = if (d.count == 1) "Delete ${d.sample}?" else "Delete ${d.count} items?",
-            body = "This cannot be undone. Filet has no trash yet, so deleted means gone.",
+            body = DeleteWords.body(d.items?.map { it.name } ?: listOf(d.sample), d.count),
             confirm = "Delete",
             destructive = true,
             onDismiss = vm::dismissDialog,

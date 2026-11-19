@@ -3370,10 +3370,19 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
+    /**
+     * Ask before deleting the selection, holding on to what it is now.
+     *
+     * Bug identified here: the dialog read the selection again when Delete was confirmed. A file's
+     * hold menu selects the file only while the menu is open, and closing the menu - which
+     * choosing Delete does - put the selection back, so the confirmed delete found nothing and
+     * nothing happened. The selection bar's Delete worked, because that selection outlives the
+     * dialog. The files are taken when the question is asked.
+     */
     fun confirmDelete() {
         val items = focusedPane()?.selectedNodes().orEmpty()
         if (items.isEmpty()) return
-        _dialog.update { Dialog.ConfirmDelete(items.size, items.first().name) }
+        _dialog.update { Dialog.ConfirmDelete(items.size, items.first().name, items) }
     }
 
     /**
