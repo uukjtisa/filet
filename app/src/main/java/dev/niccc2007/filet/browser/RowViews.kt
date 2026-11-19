@@ -540,7 +540,7 @@ private fun FileRowBody(
         // and cut where the column at the row's end begins, and short of a cap that is showing.
         // See TreeSlide.
         if (slide != null) {
-            Box(Modifier.weight(1f).treeCut(slide).treeEdge(slide, colors.lineSoft, on = side != null && sideFits)) {
+            Box(Modifier.weight(1f).treeCut(slide)) {
                 Row(
                     Modifier
                         .treeSlid(slide, TreeScale.needDp(depth, steps, metrics.icon))
@@ -576,7 +576,8 @@ private fun FileRowBody(
                     total = total,
                 )
             }
-            val cellWidth = sideWidthDp(side, shown.isDir, display, step.metaSize)
+            val tight = slide != null && SideColumn.tightTree(metrics.widthDp)
+            val cellWidth = sideWidthDp(side, shown.isDir, display, step.metaSize, tight)
             val cell = @Composable {
                 SideCell(
                     text = text,
@@ -585,6 +586,9 @@ private fun FileRowBody(
                     widthDp = cellWidth,
                     size = step.metaSize,
                     colour = colors.fg3,
+                    // A tight column holds the figure and its +, and no spinner beside them: the
+                    // figure breathing while it settles says the same.
+                    spinner = !tight,
                 )
                 // Disk map names the share under the size: what the percent is of is in the
                 // header above the list.
@@ -611,12 +615,15 @@ private fun FileRowBody(
  */
 @Composable
 internal fun treeTrailingDp(display: EntryDisplay, metrics: PaneMetrics): Float {
+    val tight = SideColumn.tightTree(metrics.widthDp)
     var widest = 0
     for (isDir in booleanArrayOf(true, false)) {
         val side = SideColumn.slotFor(display, isDir) ?: continue
         if (!SideColumn.fits(side, metrics)) continue
-        widest = maxOf(widest, 8 + sideWidthDp(side, isDir, display, metrics.step.metaSize))
+        widest = maxOf(widest, (if (tight) SideColumn.TIGHT_GAP_DP else 8) + sideWidthDp(side, isDir, display, metrics.step.metaSize, tight))
     }
+    // Nothing beside the name, a file's or a folder's: no column at all, and the names have the
+    // row to its end margin, slide or not.
     return 10f + widest
 }
 
@@ -630,11 +637,12 @@ internal fun treeTrailingDp(display: EntryDisplay, metrics: PaneMetrics): Float 
  * the column beside the name.
  */
 @Composable
-private fun sideWidthDp(side: DetailPart, isDir: Boolean, display: EntryDisplay, metaSp: Int): Int {
+private fun sideWidthDp(side: DetailPart, isDir: Boolean, display: EntryDisplay, metaSp: Int, tight: Boolean = false): Int {
     val density = LocalDensity.current
     val fonts = LocalFontFamilyResolver.current
-    return remember(side, isDir, display, metaSp, density) {
-        SideColumn.widthDp(side, isDir, display) { text -> SideWidths.measureDp(text, metaSp, density, fonts) }
+    return remember(side, isDir, display, metaSp, density, tight) {
+        val measure = { text: String -> SideWidths.measureDp(text, metaSp, density, fonts) }
+        if (tight) SideColumn.tightWidthDp(side, isDir, display, measure) else SideColumn.widthDp(side, isDir, display, measure)
     }
 }
 
@@ -778,6 +786,7 @@ private fun SideCell(
     widthDp: Int,
     size: Int,
     colour: Color,
+    spinner: Boolean = true,
 ) {
     val pulse = LocalRowPulse.current
     if (text.isEmpty()) {
@@ -792,7 +801,7 @@ private fun SideCell(
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (pending && total.busy()) {
+        if (spinner && pending && total.busy()) {
             ConfirmSpinner(size = (size + 1).dp, colour = colour)
             Spacer(Modifier.width(4.dp))
         }

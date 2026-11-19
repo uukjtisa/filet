@@ -163,25 +163,42 @@ fun Modifier.treeCut(slide: TreeSlide): Modifier = drawWithContent {
 }
 
 /**
- * A hairline down the end of a row's sliding part, where the column beside it begins, drawn only
- * while the tree can slide sideways. One per row, so down the list it reads as one line.
+ * The line between the tree's names and the column beside them, [endDp] in from the list's right
+ * edge, drawn while the tree can slide sideways. On the list, not on each row: one line from the
+ * first row on screen to the last.
  *
  * Bug identified here: the only sign that a tree had become wider than the screen was the arrow
  * cue at its edge, which is small and easy to read as part of a row; the list sliding sideways
  * went unnoticed. A divider between the names and the details says that the names are a strip of
- * their own, which is what slides. Read at draw time, so it appears and goes without recomposing.
+ * their own, which is what slides.
  *
- * @param on whether the row has a column beside its names for the line to divide it from.
+ * Bug identified here, the first divider: it was drawn by each row inside the part that slides,
+ * so it stopped at each row's padding - a dashed line, not one - and it sat inside the cut that
+ * makes room for the right-hand cue, so it was cut away everywhere except fully slid to the right,
+ * where that cue goes. Drawn over the list, after it, nothing cuts it and nothing breaks it.
+ *
+ * Read at draw time, so it appears and goes without recomposing.
  */
-fun Modifier.treeEdge(slide: TreeSlide, color: androidx.compose.ui.graphics.Color, on: Boolean): Modifier =
-    if (!on) this else drawWithContent {
-        drawContent()
-        if (slide.maxPx > 0f) {
-            val w = 1.dp.toPx()
-            val x = size.width - w / 2f
-            drawLine(color, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), strokeWidth = w)
-        }
-    }
+fun Modifier.treeDivider(
+    slide: TreeSlide,
+    list: androidx.compose.foundation.lazy.LazyListState,
+    color: androidx.compose.ui.graphics.Color,
+    endDp: Float,
+): Modifier = drawWithContent {
+    drawContent()
+    if (slide.maxPx <= 0f) return@drawWithContent
+    val info = list.layoutInfo
+    val shown = info.visibleItemsInfo
+    if (shown.isEmpty()) return@drawWithContent
+    // An item's offset is from the start of the content, past the top padding; the viewport
+    // starts that padding above it.
+    val top = (shown.first().offset - info.viewportStartOffset).toFloat().coerceAtLeast(0f)
+    val bottom = (shown.last().let { it.offset + it.size } - info.viewportStartOffset).toFloat().coerceAtMost(size.height)
+    if (bottom <= top) return@drawWithContent
+    val w = 1.dp.toPx()
+    val x = size.width - endDp.dp.toPx() - w / 2f
+    drawLine(color, androidx.compose.ui.geometry.Offset(x, top), androidx.compose.ui.geometry.Offset(x, bottom), strokeWidth = w)
+}
 
 /**
  * The tree's sideways drag, on the list as a whole rather than per row, so there is one offset

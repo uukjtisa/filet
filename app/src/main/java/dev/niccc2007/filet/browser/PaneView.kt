@@ -1629,7 +1629,10 @@ private fun FolderBody(
         FollowBackToTop(listState)
         Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize().then(measure).then(pull).then(if (tree) Modifier.treeDrag(slide) else Modifier),
+            Modifier.fillMaxSize().then(measure).then(pull).then(if (tree) Modifier.treeDrag(slide) else Modifier)
+                // The line between the names and the column beside them, while the tree slides;
+                // none when nothing is beside the name. See treeDivider.
+                .then(if (tree && slideEnd > 10f) Modifier.treeDivider(slide, listState, Filet.colors.lineSoft, padEnd.value + slideEnd) else Modifier),
             state = listState,
             verticalArrangement = anchor,
             // The pick card's height is added to the bottom inset rather than drawn over the

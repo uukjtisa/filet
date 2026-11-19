@@ -144,6 +144,54 @@ object SideColumn {
     const val DATE_DP = 92
 
     /**
+     * Whether a tree on a pane this wide draws the column tight. Below a tablet's width - a phone
+     * held upright - the names need every dp the column can give back; a phone on its side and a
+     * tablet have the room for the list's own widths.
+     */
+    fun tightTree(paneWidthDp: Int): Boolean = paneWidthDp < TIGHT_BELOW_DP
+
+    const val TIGHT_BELOW_DP = 600
+
+    /** The gap before a tight column, where the list's is 8dp. */
+    const val TIGHT_GAP_DP = 4
+
+    /**
+     * The column's width when it is tight: the widest thing [part] can print, measured, and never
+     * wider than [widthDp] would make it. A date keeps its own width, since a date cut short is
+     * a different date; a kind is short already.
+     *
+     * The list's widths are rounded up for a reason that holds in a list - one width per part,
+     * whatever the slot beside it - and cost a tree on a phone a fifth of its row.
+     */
+    fun tightWidthDp(
+        part: DetailPart?,
+        isDir: Boolean,
+        display: EntryDisplay = EntryDisplay(),
+        measure: ((String) -> Float)? = null,
+    ): Int {
+        val full = widthDp(part, isDir, display, measure)
+        val samples = tightSamples(part)
+        if (samples.isEmpty()) return full
+        val widest = if (measure != null) samples.maxOf(measure) else samples.maxOf { it.length } * ESTIMATE_DP_PER_CHAR
+        return minOf(full, kotlin.math.ceil(widest).toInt() + TIGHT_SLACK_DP)
+    }
+
+    /**
+     * The widest each part prints. A size runs to four digits before the next unit ("1023 KB")
+     * or three and a decimal ("99.9 MB"); a folder total adds its + while it is a floor; a count
+     * runs to four digits, a folder of more spilling into the slack rather than the names.
+     */
+    fun tightSamples(part: DetailPart?): List<String> = when (part) {
+        DetailPart.SIZE -> listOf("1023 KB", "99.9 MB", "1023 MB", "99.9 GB")
+        DetailPart.TOTAL -> listOf("1023 KB", "99.9 MB", "1023 MB", "99.9 GB").map { it + RowDetails.FLOOR }
+        DetailPart.COUNT -> listOf("9999 items")
+        else -> emptyList()
+    }
+
+    /** Room past the widest sample, so a measured fit is not a tight one. */
+    private const val TIGHT_SLACK_DP = 3
+
+    /**
      * How wide the date column is under these settings.
      *
      * Fixed per SETTING, never per row: a column that sized itself to each row's own date would
