@@ -226,10 +226,10 @@ private fun PeekGlimpse(vm: BrowserViewModel, node: VNode) {
     val still = rememberPeekBitmap(node)
     var aspect by remember(node.path) { mutableFloatStateOf(still?.let { it.width.toFloat() / it.height.coerceAtLeast(1) } ?: (16f / 9f)) }
     LaunchedEffect(still) { still?.let { aspect = it.width.toFloat() / it.height.coerceAtLeast(1) } }
-    var uri by remember(node.path) { mutableStateOf<android.net.Uri?>(null) }
+    var found by remember(node.path) { mutableStateOf<VideoSource?>(null) }
     LaunchedEffect(node.path) {
-        // Local files only: a share keeps its still. See above.
-        if (vm.vfs.osPath(node.path) != null) uri = runCatching { vm.localUriFor(node) }.getOrNull()
+        // Files on this phone only, the Locker's included: a share keeps its still. See above.
+        found = VideoSource.of(vm, node)
     }
     val progress = remember(node.path) { GlimpseProgress() }
 
@@ -237,7 +237,7 @@ private fun PeekGlimpse(vm: BrowserViewModel, node: VNode) {
         still?.let {
             Image(it.asImageBitmap(), node.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         }
-        uri?.let { source -> GlimpsePlayer(source, progress, Modifier.fillMaxSize()) { aspect = it } }
+        found?.let { source -> GlimpsePlayer(source, progress, Modifier.fillMaxSize()) { aspect = it } }
         if (progress.segments > 0) {
             GlimpseBar(progress, Modifier.align(Alignment.BottomCenter).padding(10.dp))
         }

@@ -2,7 +2,6 @@ package dev.niccc2007.filet.handlers
 
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
-import android.net.Uri
 import android.view.Surface
 import android.view.TextureView
 import androidx.compose.foundation.background
@@ -155,7 +154,7 @@ private class Deck(val mp: MediaPlayer, val surface: Surface) {
  */
 @Composable
 internal fun GlimpsePlayer(
-    source: Uri,
+    source: VideoSource,
     progress: GlimpseProgress,
     modifier: Modifier = Modifier,
     onAspect: (Float) -> Unit = {},
@@ -190,7 +189,10 @@ internal fun GlimpsePlayer(
         val out = Surface(texture)
         if (!decks.put(index, Deck(mp, out))) return
         runCatching {
-            mp.setDataSource(context, source)
+            if (!mp.setSource(context, source)) {
+                lose(index)
+                return
+            }
             mp.setSurface(out)
             mp.setVolume(0f, 0f)
             if (index == 0) {

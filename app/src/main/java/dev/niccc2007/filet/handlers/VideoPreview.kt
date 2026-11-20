@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
@@ -254,8 +253,7 @@ private fun StoppedStill(vm: BrowserViewModel, node: VNode, at: Long, still: Bit
     var frame by remember(node.path, at) { mutableStateOf(still) }
     if (frame == null) {
         LaunchedEffect(node.path, at) {
-            if (vm.vfs.osPath(node.path) == null) return@LaunchedEffect
-            val source = runCatching { vm.localUriFor(node) }.getOrNull() ?: return@LaunchedEffect
+            val source = VideoSource.of(vm, node) ?: return@LaunchedEffect
             frame = withContext(Dispatchers.IO) { frameAt(context, source, at) }
         }
     }
@@ -270,14 +268,14 @@ private fun StoppedStill(vm: BrowserViewModel, node: VNode, at: Long, still: Bit
 }
 
 /** The frame at [atMs], exactly there rather than at the keyframe before it; null if it will not decode. */
-private fun frameAt(context: android.content.Context, uri: Uri, atMs: Long): Bitmap? {
+private fun frameAt(context: android.content.Context, source: VideoSource, atMs: Long): Bitmap? {
     val r = MediaMetadataRetriever()
     // Timed in the log: on a big file this is a decoding session of its own, and the player's
     // decoder starting while it still runs is one way the picture falls to a software decoder.
     val began = android.os.SystemClock.uptimeMillis()
     dev.niccc2007.filet.log.FiletLog.i("video") { "preview still at $atMs ms: reading" }
     return try {
-        r.setDataSource(context, uri)
+        if (!r.setSource(context, source)) return null
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
             r.getScaledFrameAtTime(atMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST, STILL_PX, STILL_PX)
         } else {
@@ -325,12 +323,10 @@ internal suspend fun captureStill(view: SurfaceView): Bitmap? {
  */
 @Composable
 private fun GlimpseLoop(vm: BrowserViewModel, node: VNode, progress: GlimpseProgress) {
-    var uri by remember(node.path) { mutableStateOf<Uri?>(null) }
+    var found by remember(node.path) { mutableStateOf<VideoSource?>(null) }
     var aspect by remember(node.path) { mutableFloatStateOf(0f) }
-    LaunchedEffect(node.path) {
-        if (vm.vfs.osPath(node.path) != null) uri = runCatching { vm.localUriFor(node) }.getOrNull()
-    }
-    val source = uri ?: return
+    LaunchedEffect(node.path) { found = VideoSource.of(vm, node) }
+    val source = found ?: return
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         GlimpsePlayer(
