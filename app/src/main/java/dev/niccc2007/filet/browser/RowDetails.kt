@@ -285,6 +285,9 @@ object RowDetails {
         is FolderTotal.AtLeast -> humanSize(total.bytes) + FLOOR
         is FolderTotal.Confirming -> humanSize(total.bytes) + FLOOR
         is FolderTotal.Settled -> humanSize(total.bytes)
+        // Decision: a figure nothing will re-check (a network folder) reads ~4.6 GB, and its age
+        // is in Details. A local one is checked within a second and breathes meanwhile.
+        is FolderTotal.LastKnown -> (if (total.approx) "~" else "") + humanSize(total.bytes)
     }
 
     /** Whether anything on this list needs a folder measured. */

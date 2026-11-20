@@ -51,6 +51,9 @@ interface FileSystemProvider {
      */
     val remote: Boolean get() = false
 
+    /** How this backend's folder sizes may be measured. No default; see [Sizing]. */
+    val sizing: Sizing
+
     /** Roots this provider offers, e.g. internal storage and each SD card. */
     suspend fun roots(): List<VNode>
 

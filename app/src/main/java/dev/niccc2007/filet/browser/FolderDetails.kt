@@ -13,9 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -25,64 +23,81 @@ import dev.niccc2007.filet.FiletApp
 import dev.niccc2007.filet.ui.dialogs.DlgKv
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VNode
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The folder rows of the Details sheet: what is inside, how big, and the biggest thing in it.
  *
- * Draws at once from whatever is cached and never waits on the walk; see [SizeView] for the
- * four states and why "Measuring" and "Confirming" are different ones.
- *
- * Reaches the graph through the application rather than the view model, because the view
- * model is outside this change. [FolderMeasure] needs nothing from the screen, so nothing is
- * lost by it - but if the view model grows a `folderMeasure` accessor, this is the line to
- * point at it.
+ * Reads the size engine like every other folder figure, so the sheet and the row beside it can
+ * never disagree. Draws at once from the folder's record and never waits: opening the sheet asks
+ * for what is due beneath the folder (never a network folder, which waits for Measure now), and
+ * the rows move as the figure does. See [FolderSheet] for what each state shows.
  */
 @Composable
 fun FolderFacts(node: VNode) {
     val context = LocalContext.current
-    val measure = remember { FolderMeasure.of(FiletApp.graphOf(context)) }
-    var cached by remember(node.path) { mutableStateOf<CachedTally?>(null) }
-    var forced by remember(node.path) { mutableStateOf(false) }
-    val walkFlow: StateFlow<WalkState> = remember(node.path, forced) {
-        runCatching { measure.walk(node.path, force = forced) }
-            .getOrElse { MutableStateFlow(WalkState.Failed(it.message ?: "cannot measure")) }
-    }
-    val walk by walkFlow.collectAsState()
-    LaunchedEffect(node.path) { cached = runCatching { measure.cached(node.path) }.getOrNull() }
+    val engine = remember { FiletApp.graphOf(context).sizes.engine }
+    val unasked = remember(node.path) { engine.measuresUnasked(node.path) }
+    val total by remember(node.path) { engine.watch(node.path) }.collectAsState()
+    LaunchedEffect(node.path) { if (unasked) engine.ask(node.path) }
+    val (tally, listedAt) = remember(node.path, total) { engine.tally(node.path) } ?: (null to 0L)
 
-    when (val v = FolderSizes.view(cached, walk)) {
-        is SizeView.Measuring -> {
-            StatusKv("Contains", if (v.soFar.files + v.soFar.folders == 0L) "…" else FolderSizes.contentsLine(v.soFar) + "…", "Measuring…", Tone.BUSY)
-            StatusKv("Size", if (v.soFar.bytes == 0L) "…" else "${humanSize(v.soFar.bytes)} so far", null, Tone.BUSY)
+    when (val v = FolderSheet.of(total, tally, listedAt, unasked, System.currentTimeMillis())) {
+        is FolderSheet.Sheet.Measuring -> {
+            val soFar = v.soFar ?: FolderTally.EMPTY
+            StatusKv("Contains", if (soFar.files + soFar.folders == 0L) "…" else FolderSizes.contentsLine(soFar) + "…", "Measuring…", Tone.BUSY)
+            StatusKv("Size", if (soFar.bytes == 0L) "…" else "${humanSize(soFar.bytes)} so far", null, Tone.BUSY)
         }
-        is SizeView.Confirming -> Rows(v.shown.tally, statusFor(v.shown, confirming = true), Tone.BUSY)
-        is SizeView.Confirmed -> Rows(v.tally, "Confirmed", Tone.OK)
-        is SizeView.NotMeasured -> {
-            if (v.shown != null) Rows(v.shown.tally, statusFor(v.shown, confirming = false), Tone.QUIET)
-            MeasureAction { forced = true }
+        is FolderSheet.Sheet.Shown -> {
+            Rows(v.tally, v.floor, v.status, v.tone)
+            if (v.offer) MeasureAction(remote = !unasked) { engine.remeasure(node.path) }
         }
-        is SizeView.Unconfirmed -> {
-            if (v.shown != null) Rows(v.shown.tally, "Not confirmed: ${v.reason}", Tone.QUIET)
-            else DlgKv("Size", "could not measure: ${v.reason}")
-        }
+        is FolderSheet.Sheet.Empty -> if (v.offer) MeasureAction(remote = !unasked) { engine.remeasure(node.path) }
     }
 }
 
-private enum class Tone { BUSY, OK, QUIET }
+internal enum class Tone { BUSY, OK, QUIET }
 
-private fun statusFor(c: CachedTally, confirming: Boolean): String {
-    val source = when (c.source) {
-        TallySource.INDEX -> if (c.at > 0) "Last indexed ${ago(c.at)}" else "From the index"
-        TallySource.WALK -> "Measured ${ago(c.at)}"
+/** What the folder rows of Details say for each state of the folder's figure. Pure, so tested. */
+internal object FolderSheet {
+    sealed interface Sheet {
+        /** Nothing complete yet; a measure is running. [soFar] is what it has read. */
+        data class Measuring(val soFar: FolderTally?) : Sheet
+
+        data class Shown(val tally: FolderTally, val floor: Boolean, val status: String, val tone: Tone, val offer: Boolean) : Sheet
+
+        /** No figure, nothing running; [offer] the button. */
+        data class Empty(val offer: Boolean) : Sheet
     }
-    return if (confirming) "$source · Confirming…" else source
+
+    internal fun of(total: FolderTotal, tally: FolderTally?, listedAt: Long, unasked: Boolean, now: Long): Sheet = when (total) {
+        FolderTotal.Unknown -> tally?.let { Sheet.Shown(it, floor = true, status = "Not measured", tone = Tone.QUIET, offer = true) } ?: Sheet.Empty(offer = true)
+        is FolderTotal.Confirming -> Sheet.Measuring(tally)
+        is FolderTotal.AtLeast -> tally?.let {
+            val why = if (it.unreadable > 0) "Not confirmed: ${FolderSizes.plural(it.unreadable.toLong(), "folder")} could not be read" else "Not confirmed: some files gave no size"
+            Sheet.Shown(it, floor = true, status = why, tone = Tone.QUIET, offer = true)
+        } ?: Sheet.Empty(offer = true)
+        is FolderTotal.LastKnown -> tally?.let {
+            val status = "Measured ${ago(listedAt, now)}" + if (total.checking) " · Checking…" else ""
+            Sheet.Shown(it, floor = false, status = status, tone = if (total.checking) Tone.BUSY else Tone.QUIET, offer = !total.checking)
+        } ?: Sheet.Measuring(null)
+        is FolderTotal.Settled -> tally?.let { Sheet.Shown(it, floor = false, status = "Confirmed", tone = Tone.OK, offer = false) } ?: Sheet.Measuring(null)
+    }
+
+    internal fun ago(at: Long, now: Long): String {
+        if (at <= 0L) return "earlier"
+        val s = (now - at).coerceAtLeast(0L) / 1000
+        return when {
+            s < 60 -> "just now"
+            s < 3600 -> "${s / 60} min ago"
+            s < 86_400 -> "${s / 3600} h ago"
+            else -> "${s / 86_400} d ago"
+        }
+    }
 }
 
 @Composable
-private fun Rows(t: FolderTally, status: String, tone: Tone) {
-    val floor = if (t.partial) "at least " else ""
+private fun Rows(t: FolderTally, floored: Boolean, status: String, tone: Tone) {
+    val floor = if (floored) "at least " else ""
     StatusKv("Contains", floor + FolderSizes.contentsLine(t), status, tone)
     DlgKv("Directly", FolderSizes.directLine(t))
     DlgKv("Size", "$floor${humanSize(t.bytes)}  (${FolderSizes.grouped(t.bytes)} bytes)")
@@ -126,23 +141,13 @@ private fun StatusKv(key: String, value: String, status: String?, tone: Tone) {
 }
 
 @Composable
-private fun MeasureAction(onClick: () -> Unit) {
+private fun MeasureAction(remote: Boolean, onClick: () -> Unit) {
     Text(
-        // Only remote folders get here: walking one is a network round trip per folder, so it
-        // happens when asked and not because a sheet was opened.
-        "Measure now (reads every folder over the network)",
+        // A network folder is read only when asked: each folder is a round trip over the network.
+        if (remote) "Measure now (reads every folder over the network)" else "Measure again (reads every folder)",
         fontSize = 11.sp,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 110.dp, top = 2.dp).clickable(onClick = onClick).padding(vertical = 3.dp),
     )
 }
 
-private fun ago(at: Long): String {
-    val s = (System.currentTimeMillis() - at) / 1000
-    return when {
-        s < 60 -> "just now"
-        s < 3600 -> "${s / 60} min ago"
-        s < 86_400 -> "${s / 3600} h ago"
-        else -> "${s / 86_400} d ago"
-    }
-}

@@ -43,6 +43,10 @@ const ALLOWED = [
   // and nothing else. Its folder comes from FiletStore (Area.MEMORY) as a path string, never
   // from a location somebody browsed to, and the handle stops in this file.
   "core-index/src/main/java/dev/niccc2007/filet/index/MemoryDb.kt",
+  // The size engine's kept records, for the same reason as the index: SQLite opens by file
+  // handle and nothing else. The file is getDatabasePath's, a fixed name in the app's own
+  // database folder; a broken one is renamed aside here. No user path reaches it.
+  "app/src/main/java/dev/niccc2007/filet/sizes/SizeDb.kt",
   // inotify is a kernel facility that takes a real path. The path comes from the PROVIDER
   // via Vfs.osPath - the watcher never builds one.
   "core-index/src/main/java/dev/niccc2007/filet/index/Watchers.kt",

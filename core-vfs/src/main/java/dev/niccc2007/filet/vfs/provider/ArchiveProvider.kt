@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.vfs.provider
 
+import dev.niccc2007.filet.vfs.Sizing
 import dev.niccc2007.filet.vfs.Capability
 import dev.niccc2007.filet.vfs.FileSystemProvider
 import dev.niccc2007.filet.vfs.VNode
@@ -51,6 +52,7 @@ class ArchiveProvider(
 ) : FileSystemProvider {
 
     override val scheme: String = SCHEME
+    override val sizing: Sizing = Sizing.CONTAINER
     override val capabilities: Set<Capability> = setOf(Capability.READ)
 
     override fun capabilitiesFor(path: VPath): Set<Capability> {

@@ -7,9 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The folder Details arithmetic and the four states the size rows can be in.
- *
- * The walk and the index both feed [TallyBuilder], so these are the tests for both.
+ * The folder Details arithmetic and its wording. What the size rows show is decided by the size
+ * engine's records now; see FolderSheetTest and the tests under sizes/.
  */
 class FolderTallyTest {
 
@@ -119,53 +118,6 @@ class FolderTallyTest {
         assertTrue(g.enter(0, 1))
         assertTrue(g.enter(0, 3))
         assertFalse(g.enter(0, 4))
-    }
-
-    // ── which cache, which state ──
-
-    private val t1 = FolderTally.EMPTY.copy(files = 1)
-    private val t2 = FolderTally.EMPTY.copy(files = 2)
-
-    @Test
-    fun `nothing cached and walking is Measuring, not Confirming`() {
-        val v = FolderSizes.view(null, WalkState.Running(t1))
-        assertTrue(v is SizeView.Measuring)
-    }
-
-    @Test
-    fun `a cached figure stays on screen while the walk runs`() {
-        val c = CachedTally(t1, TallySource.INDEX, 100)
-        assertEquals(SizeView.Confirming(c), FolderSizes.view(c, WalkState.Running(t2)))
-    }
-
-    @Test
-    fun `a finished walk wins over any cache`() {
-        val c = CachedTally(t1, TallySource.INDEX, 100)
-        assertEquals(SizeView.Confirmed(t2, 200), FolderSizes.view(c, WalkState.Done(t2, 200)))
-    }
-
-    @Test
-    fun `a failed walk keeps the cached figure, marked unconfirmed`() {
-        val c = CachedTally(t1, TallySource.WALK, 100)
-        assertEquals(SizeView.Unconfirmed(c, "x"), FolderSizes.view(c, WalkState.Failed("x")))
-    }
-
-    @Test
-    fun `a remote folder is not walked on open`() {
-        assertFalse(FolderSizes.walksOnOpen(remote = true))
-        assertTrue(FolderSizes.walksOnOpen(remote = false))
-        assertEquals(SizeView.NotMeasured(null), FolderSizes.view(null, WalkState.OnRequest))
-    }
-
-    @Test
-    fun `the newer cache is the one shown`() {
-        val walk = CachedTally(t1, TallySource.WALK, 100)
-        val oldIndex = CachedTally(t2, TallySource.INDEX, 50)
-        val newIndex = CachedTally(t2, TallySource.INDEX, 150)
-        assertEquals(walk, FolderSizes.pick(walk, oldIndex))
-        assertEquals(newIndex, FolderSizes.pick(walk, newIndex))
-        assertEquals(walk, FolderSizes.pick(walk, null))
-        assertEquals(oldIndex, FolderSizes.pick(null, oldIndex))
     }
 
     // ── wording ──

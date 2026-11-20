@@ -150,6 +150,9 @@ class Vfs(providers: List<FileSystemProvider>) {
     /** Whether [path] lives on another device. See [FileSystemProvider.remote]. */
     fun isRemote(path: VPath): Boolean = p(path).remote
 
+    /** How [path]'s folder sizes may be measured. See [Sizing]. */
+    fun sizing(path: VPath): Sizing = p(path).sizing
+
     /**
      * Whether [action] may be attempted on [path], from what the backend declares.
      *

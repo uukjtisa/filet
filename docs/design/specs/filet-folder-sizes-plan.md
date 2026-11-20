@@ -341,3 +341,20 @@ Every site that reads or shows a folder size today, and where it goes.
 
 5. **Walk again: fix now or with the engine?** Step 9 fixes it by construction. A patch on the old walk is possible sooner, but it would be thrown away and loses entries from Largest files after each use.
    Decision: fix it with the engine, and take steps 0 to 9 before the redesign's By type screens.
+
+## 8. Decisions made while building (2026-11-20)
+
+6. **Records live in memory; SQLite only keeps them.** The store the engine reads is `MemorySizeStore`, and `KeptSizeStore` writes each changed folder's row to `filet-sizes.db` behind it, flushed on the engine's tick. The plan had SQLite as the store itself.
+   Decision: memory first, because the roll-up arithmetic then runs on the JVM, where `SizeStoreContractTest` recounts every subtree after random sequences of put, remove and move. That test caught a real fault (a removed folder kept its parent link, so a move onto its own ancestor subtracted twice), which a device-only store would have hidden. The cost is memory per folder; budget B9 measures it on the phone.
+
+7. **Demand is declared by each row, not by the list.** A folder row on screen for 250 ms asks for its figure, and lets go when it leaves.
+   Decision: row-level, because the list-level version needed `PaneView` rewired in the same step as the engine, and the debounce already keeps a fast fling from queueing every folder it passes.
+
+8. **The per-backend worker limit is declared, not yet enforced.** `SizePolicy` carries it; the queue runs one worker pool for now.
+   Decision: enforce it in step 8, with the proactive classes, which are what would run several remote folders at once. Until then remote folders are measured only when asked.
+
+9. **`~` marks a figure that cannot be re-checked**, through `FolderTotal.LastKnown(approx = true)`, so every place that prints a total gets the mark from the one state rather than deciding it.
+
+10. **One door for writes.** `FiletGraph.wrote` announces to the media index and tells the size engine, and every writer goes through it (operations, extraction, received files, network drive writes, the picture editor). A rename or move by Filet carries a folder's records with it through `Vfs.onRelocated`, so nothing beneath it is read again.
+
+11. **`TallyBuilder` stays** with no caller in the app after `FolderMeasure` went, because it is the tested hard-link and loop arithmetic step 9's analyzer queries reuse. Deleted in step 11 if step 9 does not take it.

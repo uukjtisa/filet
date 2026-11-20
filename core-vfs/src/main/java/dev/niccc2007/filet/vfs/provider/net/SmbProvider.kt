@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.vfs.provider.net
 
+import dev.niccc2007.filet.vfs.Sizing
 import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.msfscc.FileAttributes
 import com.hierynomus.mssmb2.SMB2CreateDisposition
@@ -33,6 +34,7 @@ import java.util.EnumSet
 class SmbProvider(private val connections: NetConnections) : FileSystemProvider {
 
     override val scheme: String = NetProtocol.SMB.scheme
+    override val sizing: Sizing = Sizing.REMOTE
     override val remote: Boolean = true
 
     override val capabilities: Set<Capability> = setOf(

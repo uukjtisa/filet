@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.vfs.provider
 
+import dev.niccc2007.filet.vfs.Sizing
 import com.topjohnwu.superuser.Shell
 import com.topjohnwu.superuser.io.SuFile
 import com.topjohnwu.superuser.io.SuFileInputStream
@@ -31,6 +32,7 @@ import java.io.OutputStream
 class RootProvider : FileSystemProvider {
 
     override val scheme: String = SCHEME
+    override val sizing: Sizing = Sizing.PRIVATE
     override val capabilities: Set<Capability> = setOf(
         Capability.READ, Capability.WRITE, Capability.RENAME,
         Capability.DELETE, Capability.CREATE_DIR, Capability.RANDOM_ACCESS,

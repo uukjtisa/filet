@@ -71,27 +71,30 @@ data class SelectionSummary(
 
 /**
  * The Size row of [SelectionSummary]'s card while its folders are measured: the files' bytes
- * plus whatever each folder's walk has counted so far.
+ * plus each folder's figure from the size engine, counting up while a folder is read.
  */
 object SelectionSize {
     data class Line(val text: String, val measuring: Boolean)
 
-    fun of(fileBytes: Long, unknown: Int, walks: List<WalkState>): Line {
+    fun of(fileBytes: Long, unknown: Int, folders: List<FolderTotal>): Line {
         var bytes = fileBytes
         var running = 0
         var missing = 0
         var partial = unknown > 0
-        for (w in walks) {
-            when (w) {
-                is WalkState.Running -> {
-                    bytes += w.soFar.bytes
+        for (f in folders) {
+            when (f) {
+                is FolderTotal.Confirming -> {
+                    bytes += f.bytes
                     running++
                 }
-                is WalkState.Done -> {
-                    bytes += w.tally.bytes
-                    if (w.tally.partial) partial = true
+                is FolderTotal.Settled -> bytes += f.bytes
+                // Complete when it was taken; being checked does not make it a running count.
+                is FolderTotal.LastKnown -> bytes += f.bytes
+                is FolderTotal.AtLeast -> {
+                    bytes += f.bytes
+                    partial = true
                 }
-                is WalkState.Failed, WalkState.OnRequest -> missing++
+                FolderTotal.Unknown -> missing++
             }
         }
         if (running > 0) return Line("${humanSize(bytes)} so far…", measuring = true)

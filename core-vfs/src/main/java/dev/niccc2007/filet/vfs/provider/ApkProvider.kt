@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.vfs.provider
 
+import dev.niccc2007.filet.vfs.Sizing
 import com.android.tools.smali.baksmali.Adaptors.ClassDefinition
 import com.android.tools.smali.baksmali.BaksmaliOptions
 import com.android.tools.smali.baksmali.formatter.BaksmaliFormatter
@@ -38,6 +39,7 @@ import java.util.zip.ZipFile
 class ApkProvider : FileSystemProvider {
 
     override val scheme: String = SCHEME
+    override val sizing: Sizing = Sizing.CONTAINER
     override val capabilities: Set<Capability> = setOf(Capability.READ)
 
     /**

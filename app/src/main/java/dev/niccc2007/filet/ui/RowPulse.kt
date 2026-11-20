@@ -1,16 +1,16 @@
 package dev.niccc2007.filet.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.cos
 
 /**
@@ -51,7 +51,7 @@ import kotlin.math.cos
  * look like is testable without a device - including the one thing that can be quietly wrong,
  * which is what they return when nothing is moving. See [STILL].
  */
-class RowPulse(val phase: State<Float>) {
+class RowPulse(val phase: State<Float>, val gate: PulseGate = PulseGate()) {
 
     companion object {
         /** One breath. Slow enough to read as breathing rather than blinking. */
@@ -98,9 +98,55 @@ class RowPulse(val phase: State<Float>) {
         /** Where the spinner's arc starts, in degrees. */
         fun sweep(phase: Float): Float = (phase * SPINS * 360f) % 360f
 
+        /** The phase [elapsedNanos] after the clock started: one breath every [PULSE_MS]. */
+        fun phaseAt(elapsedNanos: Long): Float {
+            val ms = (elapsedNanos / 1_000_000L).coerceAtLeast(0L)
+            return (ms % PULSE_MS) / PULSE_MS.toFloat()
+        }
+
+        /** The top of the cycle, where [STILL] rests: a dash drawn still is drawn at [dash] of this. */
+        const val TOP = 0.5f
+
         const val FIGURE_FLOOR = 0.62f
 
         private fun lerp(from: Float, to: Float, t: Float) = from + (to - from) * t
+    }
+}
+
+/**
+ * Whether the shared clock has to tick: only while at least one row on screen is breathing.
+ *
+ * Bug identified here: the clock was an infinite transition that ran for as long as the activity
+ * was composed, so a list where every figure had settled - or a screen with no folder totals at
+ * all - still asked for a frame sixty times a second, for nothing that read it. An idle Filet
+ * kept the display pipeline and a core awake. A breathing row now holds the gate while it is
+ * composed ([HoldPulse]) and the clock stops when the last one lets go.
+ */
+class PulseGate {
+    private val holders = mutableIntStateOf(0)
+
+    fun enter() {
+        holders.intValue += 1
+    }
+
+    fun leave() {
+        holders.intValue = (holders.intValue - 1).coerceAtLeast(0)
+    }
+
+    /** Read in a snapshot, so the clock hears it change. */
+    val running: Boolean get() = runs(holders.intValue)
+
+    companion object {
+        fun runs(holders: Int): Boolean = holders > 0
+    }
+}
+
+/** Keeps the shared clock running while the calling row breathes. See [PulseGate]. */
+@Composable
+fun HoldPulse(pulse: RowPulse) {
+    DisposableEffect(pulse) {
+        pulse.gate.enter()
+        onDispose { pulse.gate.leave() }
     }
 }
 
@@ -120,15 +166,20 @@ val LocalRowPulse = staticCompositionLocalOf { RowPulse.STILL }
 @Composable
 fun rememberRowPulse(): RowPulse {
     if (reduceMotion()) return RowPulse.STILL
-    val clock = rememberInfiniteTransition(label = "rowPulse")
-    val phase = clock.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        // Restart rather than Reverse. `breath` is already symmetric around the top of the
-        // cycle, so reversing would play the same curve backwards at half speed AND run the
-        // spinner backwards every other cycle.
-        animationSpec = infiniteRepeatable(tween(RowPulse.PULSE_MS, easing = LinearEasing), RepeatMode.Restart),
-        label = "rowPulsePhase",
-    )
-    return remember(phase) { RowPulse(phase) }
+    val phase = remember { mutableFloatStateOf(0f) }
+    val pulse = remember(phase) { RowPulse(phase) }
+    // A frame loop that runs only while the gate is held, rather than an infinite transition,
+    // which asks for frames whether or not anything reads it. Restarting from the bottom of the
+    // cycle rather than Reverse-ing, because `breath` is already symmetric around the top, and
+    // reversing would run the spinner backwards every other cycle.
+    LaunchedEffect(pulse) {
+        snapshotFlow { pulse.gate.running }.collectLatest { running ->
+            if (!running) return@collectLatest
+            val start = withFrameNanos { it }
+            while (true) {
+                withFrameNanos { now -> phase.floatValue = RowPulse.phaseAt(now - start) }
+            }
+        }
+    }
+    return pulse
 }

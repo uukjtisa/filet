@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.vfs.provider.net
 
+import dev.niccc2007.filet.vfs.Sizing
 import dev.niccc2007.filet.vfs.Capability
 import dev.niccc2007.filet.vfs.FileSystemProvider
 import dev.niccc2007.filet.vfs.VNode
@@ -31,6 +32,7 @@ import java.util.EnumSet
 class SftpProvider(private val connections: NetConnections) : FileSystemProvider {
 
     override val scheme: String = NetProtocol.SFTP.scheme
+    override val sizing: Sizing = Sizing.REMOTE
     override val remote: Boolean = true
 
     override val capabilities: Set<Capability> = setOf(

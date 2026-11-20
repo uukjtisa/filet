@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 /**
  * What a row knows about everything inside a folder, and how firm it is.
  *
- * ## Why four states and not a nullable Long
+ * ## Why five states and not a nullable Long
  *
  * This figure arrives late, can move, and - the part that was got wrong once already - can be a
  * FLOOR rather than an answer. A `Long?` could say none of that. Null meant two completely
@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.Flow
  * | [AtLeast] | `703 MB+`, steady - a floor from the index, with nothing running |
  * | [Confirming] | `703 MB+` beside a small turning arc - a floor, and a walk running now |
  * | [Settled] | `39 GB`, steady, no marker - a walk finished and this is what is there |
+ * | [LastKnown] | `39 GB`, breathing while it is re-checked - complete when it was measured, not yet checked since |
  *
  * Only a completed walk can produce [Settled]. That is the invariant the whole type exists to
  * carry, and making it a sealed interface rather than a figure plus two flags is what stops the
@@ -60,6 +61,13 @@ sealed interface FolderTotal {
 
     /** A completed walk. This is what is actually there. */
     data class Settled(val bytes: Long) : FolderTotal
+
+    /**
+     * Complete when it was measured, and not checked again since: the figure kept from an earlier
+     * run, shown at once instead of a dash while [checking] confirms it. Not a floor, since
+     * nothing beneath was unread when it was taken.
+     */
+    data class LastKnown(val bytes: Long, val checking: Boolean, val approx: Boolean = false) : FolderTotal
 }
 
 /**
@@ -75,14 +83,19 @@ fun FolderTotal.figure(): Long? = when (this) {
     is FolderTotal.AtLeast -> bytes
     is FolderTotal.Confirming -> bytes
     is FolderTotal.Settled -> bytes
+    is FolderTotal.LastKnown -> bytes
 }
 
-/** Whether the row draws the turning arc. Only [FolderTotal.Confirming] does. */
+/**
+ * Whether the row draws the turning arc. Only [FolderTotal.Confirming] does: a last-known figure
+ * being checked breathes without one, since it is not expected to move much.
+ */
 fun FolderTotal.busy(): Boolean = when (this) {
     FolderTotal.Unknown -> false
     is FolderTotal.AtLeast -> false
     is FolderTotal.Confirming -> true
     is FolderTotal.Settled -> false
+    is FolderTotal.LastKnown -> false
 }
 
 /**
@@ -95,10 +108,49 @@ fun FolderTotal.isFloor(): Boolean = when (this) {
     is FolderTotal.AtLeast -> true
     is FolderTotal.Confirming -> true
     is FolderTotal.Settled -> false
+    is FolderTotal.LastKnown -> false
 }
 
 /** Whether there is a figure at all, so the row knows to draw a dash instead of one. */
 fun FolderTotal.known(): Boolean = figure() != null
+
+/**
+ * How a row draws its folder total, and whether it moves.
+ *
+ * Bug identified here: a missing figure always breathed, including on a remote folder that
+ * nothing walks unasked and on a row whose wait for an answer had run out, so a dash pulsed for as
+ * long as it was on screen, promising an answer that was not coming, and kept the shared clock
+ * running for it. A dash breathes only while an answer may still arrive ([waiting]); otherwise it
+ * is drawn still.
+ */
+enum class TotalLook {
+    /** A figure, steady: settled, or a floor with nothing running. */
+    FIGURE,
+
+    /** No figure, and none on its way. */
+    DASH,
+
+    /** No figure yet, and a measure has been asked for. */
+    BREATHING_DASH,
+
+    /** A floor, and a walk is running now: the figure breathes beside a turning arc. */
+    CONFIRMING,
+
+    /** A last-known figure being checked: it breathes, with no arc. */
+    CHECKING;
+
+    val breathes: Boolean get() = this == BREATHING_DASH || this == CONFIRMING || this == CHECKING
+
+    companion object {
+        fun of(total: FolderTotal, waiting: Boolean): TotalLook = when (total) {
+            FolderTotal.Unknown -> if (waiting) BREATHING_DASH else DASH
+            is FolderTotal.AtLeast -> FIGURE
+            is FolderTotal.Confirming -> CONFIRMING
+            is FolderTotal.Settled -> FIGURE
+            is FolderTotal.LastKnown -> if (total.checking) CHECKING else FIGURE
+        }
+    }
+}
 
 /** Whether a real total is still worth asking for. A finished walk is not. */
 fun FolderTotal.wantsWalk(): Boolean = when (this) {
@@ -106,6 +158,7 @@ fun FolderTotal.wantsWalk(): Boolean = when (this) {
     is FolderTotal.AtLeast -> true
     is FolderTotal.Confirming -> false
     is FolderTotal.Settled -> false
+    is FolderTotal.LastKnown -> !checking
 }
 
 /**
@@ -138,6 +191,19 @@ interface FolderBytes {
 
     /** Ask for [path] to be walked for real, behind the one-at-a-time queue. */
     fun measure(path: VPath)
+
+    /**
+     * Whether [measure] will ever walk [path]. False for a folder nothing walks unasked (a remote
+     * one), so its row draws a still dash rather than breathing for an answer that is not coming.
+     */
+    suspend fun measures(path: VPath): Boolean = true
+
+    /**
+     * [path]'s row is on screen. The figure is wanted until the returned function is called, when
+     * the row leaves. A source that measures nothing on its own returns a function that does
+     * nothing.
+     */
+    fun shown(path: VPath): () -> Unit = {}
 
     /**
      * [path]'s total as it moves, for a source that knows when it has - Disk map's walk. Null

@@ -62,4 +62,27 @@ class RowPulseTest {
         assertEquals(180f, RowPulse.sweep(0.25f), 1e-3f)
         assertEquals(0f, RowPulse.sweep(0.5f), 1e-3f)
     }
+
+    @Test fun `the clock's phase repeats once a breath and never runs backwards`() {
+        assertEquals(0f, RowPulse.phaseAt(0), 1e-6f)
+        assertEquals(0.5f, RowPulse.phaseAt(RowPulse.PULSE_MS / 2 * 1_000_000L), 1e-3f)
+        assertEquals(0f, RowPulse.phaseAt(RowPulse.PULSE_MS * 1_000_000L), 1e-6f)
+        assertEquals(0f, RowPulse.phaseAt(-5), 1e-6f)
+        for (ms in 0L until 3_000L step 7) assertTrue(RowPulse.phaseAt(ms * 1_000_000L) in 0f..1f)
+    }
+
+    @Test fun `the clock runs only while a breathing row holds it, and an extra let-go cannot stop the next`() {
+        assertTrue(!PulseGate.runs(0))
+        assertTrue(PulseGate.runs(1))
+        val gate = PulseGate()
+        assertTrue(!gate.running)
+        gate.enter(); gate.enter()
+        gate.leave()
+        assertTrue(gate.running)
+        gate.leave()
+        assertTrue(!gate.running)
+        gate.leave()
+        gate.enter()
+        assertTrue("a stray leave must not leave the count below zero", gate.running)
+    }
 }

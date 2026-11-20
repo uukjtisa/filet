@@ -93,23 +93,25 @@ class MainActivity : ComponentActivity() {
             val theme by graph.prefs.theme.collectAsState()
             val accent by graph.prefs.accent.collectAsState()
             // The folder-total lookup the rows read, when "Folder total" is on the line under the
-            // name or in the column beside it.
-            //
-            // Reading is free and measuring is asked for separately - see `FolderBytes`. The
-            // read returns what is already known; the request puts the folder in a queue that
-            // walks ONE at a time, which is what makes a real folder size affordable from a
-            // list. Provided once here rather than threaded through every list, grid and pane
-            // signature to deliver one figure.
+            // name or in the column beside it: the size engine, which every other folder figure
+            // reads too. A row follows its folder's figure and says when it is on screen; the
+            // engine decides what to read and when. Provided once here rather than threaded
+            // through every list, grid and pane signature to deliver one figure.
             val folderBytes = remember {
-                val measure = dev.niccc2007.filet.browser.FolderMeasure.of(graph)
+                val engine = graph.sizes.engine
                 object : dev.niccc2007.filet.browser.FolderBytes {
-                    override suspend fun of(path: dev.niccc2007.filet.vfs.VPath) =
-                        runCatching { measure.total(path) }
-                            .getOrDefault(dev.niccc2007.filet.browser.FolderTotal.Unknown)
+                    override suspend fun of(path: dev.niccc2007.filet.vfs.VPath) = engine.total(path)
 
-                    override fun measure(path: dev.niccc2007.filet.vfs.VPath) {
-                        runCatching { measure.measure(path) }
-                    }
+                    // Rows declare they are on screen instead; see [shown].
+                    override fun measure(path: dev.niccc2007.filet.vfs.VPath) = Unit
+
+                    // An engine figure that is missing has nothing on its way: while it reads,
+                    // the engine answers a running count instead.
+                    override suspend fun measures(path: dev.niccc2007.filet.vfs.VPath) = false
+
+                    override fun watch(path: dev.niccc2007.filet.vfs.VPath) = engine.watch(path)
+
+                    override fun shown(path: dev.niccc2007.filet.vfs.VPath) = engine.show(path)
                 }
             }
             // ONE clock for every pending figure on screen, both panes included, so they breathe

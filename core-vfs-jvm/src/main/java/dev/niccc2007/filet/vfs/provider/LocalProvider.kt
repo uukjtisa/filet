@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.vfs.provider
 
+import dev.niccc2007.filet.vfs.Sizing
 import dev.niccc2007.filet.vfs.Capability
 import dev.niccc2007.filet.vfs.ListChunks
 import dev.niccc2007.filet.vfs.FileSystemProvider
@@ -50,6 +51,8 @@ class LocalProvider(
      */
     private val liveRoots: () -> List<File> = { emptyList() },
 ) : FileSystemProvider {
+
+    override val sizing: Sizing = Sizing.LOCAL
 
     override val capabilities: Set<Capability> = setOf(
         Capability.READ, Capability.WRITE, Capability.RENAME,

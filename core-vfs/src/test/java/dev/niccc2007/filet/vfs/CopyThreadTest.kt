@@ -32,6 +32,7 @@ class CopyThreadTest {
         override val scheme: String,
         val content: ByteArray = ByteArray(64 * 1024) { it.toByte() },
     ) : FileSystemProvider {
+        override val sizing = Sizing.LOCAL
 
         val readThreads = mutableListOf<Thread>()
         val writeThreads = mutableListOf<Thread>()

@@ -166,6 +166,46 @@ class FiletGraph(context: Context) {
 
     val vfs = Vfs(providers.toList())
 
+    /**
+     * The one engine behind every folder size: rows, Details, the selection's total. Made on first
+     * use; its kept records are read back off the main thread before its readers start, so the
+     * first rows show last-known figures rather than dashes. See `sizes/SizeEngine`.
+     */
+    val sizes: dev.niccc2007.filet.sizes.SizeWiring.Wired by lazy {
+        dev.niccc2007.filet.sizes.SizeWiring.of(
+            app, vfs,
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO),
+            pace = { dev.niccc2007.filet.sizes.SizePace.of(dev.niccc2007.filet.sizes.SizePace.Conditions(started = activitiesStarted > 0)) },
+        ).also { w ->
+            sizesMade = true
+            // A rename or move by Filet carries a folder's records with it: nothing beneath it is
+            // read again, and the two parents are listed for their own files.
+            vfs.onRelocated { from, to, isDir -> w.engine.moved(from, to, isDir) }
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { w.kept.load() }
+                w.engine.refresh()
+                w.engine.start()
+            }
+        }
+    }
+
+    @Volatile private var sizesMade = false
+
+    /**
+     * The one door for "Filet changed these paths", whoever changed them: an operation, a
+     * received file, a network drive write. The media index hears it, so galleries see the file,
+     * and the size engine re-lists each parent, so every folder figure above it follows.
+     *
+     * Bug identified here: each writer announced to the media index on its own and nothing told
+     * the folder sizes, so a folder's total stayed at its old figure after a copy into it until
+     * something walked it again. One door means a new writer cannot reach one and miss the other.
+     */
+    fun wrote(touched: List<dev.niccc2007.filet.vfs.VPath>) {
+        if (touched.isEmpty()) return
+        dev.niccc2007.filet.media.MediaAnnounce.announce(app, touched)
+        if (sizesMade) sizes.engine.touched(touched.mapNotNull { it.parent })
+    }
+
     /** SD cards and USB drives: plugged in now, remembered, and watched. See [dev.niccc2007.filet.storage.Drives]. */
     val drives = dev.niccc2007.filet.storage.Drives(app, prefs, scope)
 
@@ -175,15 +215,16 @@ class FiletGraph(context: Context) {
         // A copy into or out of the Locker keeps it open until the copy ends: see LockerVault.hold.
         holdOpen = { paths -> if (paths.any(dev.niccc2007.filet.locker.LockerPaths::isPrivate)) locker.hold() else null },
     ) { touched ->
-        // Everything Filet writes or removes is announced to the media index. Without it a
-        // file is on the disk and invisible to every gallery on the phone.
-        dev.niccc2007.filet.media.MediaAnnounce.announce(app, touched)
+        // Everything Filet writes or removes goes through the one door: without the media index
+        // a file is on the disk and invisible to every gallery on the phone, and without the
+        // size engine every folder figure above it stays where it was.
+        wrote(touched)
     }
 
     // Extraction is its own object because it is two operations - work out what will happen,
     // then carry out exactly that - and the preview reads the first without the second.
     val extractOps = dev.niccc2007.filet.ops.ExtractOperations(vfs, ledger, relaunch = { block -> scope.launch { block() } }) { touched ->
-        dev.niccc2007.filet.media.MediaAnnounce.announce(app, touched)
+        wrote(touched)
     }
     val scripts = dev.niccc2007.filet.script.ScriptStore(app, prefs)
     // Kept values, notifications and Android's media reader: what a script reaches that is
@@ -370,7 +411,7 @@ class FiletGraph(context: Context) {
                 remoteWrites.value = remoteWrites.value + 1
                 // The reason a file sent to this phone over a network drive was on the disk
                 // and absent from the gallery: nothing had told the media index about it.
-                dev.niccc2007.filet.media.MediaAnnounce.announce(app, touched)
+                wrote(touched)
             }
         }
     }
@@ -553,6 +594,8 @@ class FiletGraph(context: Context) {
             kotlinx.coroutines.delay(watchSettleMs)
             watchPending.remove(changed)
             onFolderChanged?.invoke(changed)
+            // Another app changed a folder on screen: its figure, and every one above it, follows.
+            if (sizesMade) sizes.engine.touched(listOf(changed))
             // The same gates as walking into a folder: an index, kept up to date on its own, that
             // already holds something. Manual means nothing writes the index unasked - this
             // included - and on an index holding nothing there is no volume for the folder to
@@ -712,6 +755,7 @@ class FiletGraph(context: Context) {
                 object : android.app.Application.ActivityLifecycleCallbacks {
                     override fun onActivityStarted(a: android.app.Activity) {
                         if (activitiesStarted++ == 0) {
+                            if (sizesMade) sizes.engine.poke()
                             watcher.watch(watchedFolders.value)
                             mediaWatch.onForeground()
                             configSync.onForeground()
@@ -723,6 +767,7 @@ class FiletGraph(context: Context) {
                         // process alive, which is exactly the case this exists for.
                         if (--activitiesStarted <= 0) {
                             activitiesStarted = 0
+                            if (sizesMade) sizes.engine.poke()
                             watcher.stopAll()
                             // Not stopped with the watches: it keeps going for the minutes in
                             // Settings, and then lets go. SEARCH.md §14.6.

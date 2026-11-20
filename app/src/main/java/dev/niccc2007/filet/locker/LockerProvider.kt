@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.locker
 
+import dev.niccc2007.filet.vfs.Sizing
 import dev.niccc2007.filet.vfs.Capability
 import dev.niccc2007.filet.vfs.FileSystemProvider
 import dev.niccc2007.filet.vfs.VNode
@@ -31,6 +32,7 @@ import java.io.OutputStream
 class LockerProvider(private val vault: LockerVault) : FileSystemProvider {
 
     override val scheme: String = LockerPaths.SCHEME
+    override val sizing: Sizing = Sizing.PRIVATE
 
     override val capabilities: Set<Capability> = setOf(
         Capability.READ, Capability.WRITE, Capability.RENAME, Capability.DELETE,

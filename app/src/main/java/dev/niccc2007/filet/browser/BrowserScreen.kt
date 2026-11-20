@@ -1575,10 +1575,8 @@ private fun SelectionBar(
     var weight by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(selected.map { it.path }) {
         weight = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val measure = FolderMeasure.of(dev.niccc2007.filet.FiletApp.graphOf(context))
-            val folders = selected.filter { it.isDir }.map {
-                runCatching { measure.total(it.path) }.getOrDefault(FolderTotal.Unknown)
-            }
+            val engine = dev.niccc2007.filet.FiletApp.graphOf(context).sizes.engine
+            val folders = selected.filter { it.isDir }.map { engine.total(it.path) }
             SelectionWeight.label(SelectionWeight.of(selected.filter { !it.isDir }.map { it.size }, folders))
         }
     }

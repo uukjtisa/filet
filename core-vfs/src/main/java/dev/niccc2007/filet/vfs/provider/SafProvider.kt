@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.vfs.provider
 
+import dev.niccc2007.filet.vfs.Sizing
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -30,6 +31,7 @@ internal enum class SafAnchor { SELF, SIBLING }
 class SafProvider(private val context: Context) : FileSystemProvider {
 
     override val scheme: String = SCHEME
+    override val sizing: Sizing = Sizing.TREE
     override val capabilities: Set<Capability> =
         setOf(Capability.READ, Capability.WRITE, Capability.RENAME, Capability.DELETE, Capability.CREATE_DIR)
 

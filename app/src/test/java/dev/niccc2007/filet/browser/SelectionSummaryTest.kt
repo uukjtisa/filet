@@ -58,18 +58,16 @@ class SelectionSummaryTest {
 
     // ── the size row ──
 
-    private fun tally(bytes: Long, unreadable: Int = 0) = FolderTally.EMPTY.copy(bytes = bytes, unreadable = unreadable)
-
     @Test
     fun `while a folder is measured the row says so far`() {
-        val line = SelectionSize.of(1_000, 0, listOf(WalkState.Done(tally(1_000), 0), WalkState.Running(tally(48))))
+        val line = SelectionSize.of(1_000, 0, listOf(FolderTotal.Settled(1_000), FolderTotal.Confirming(48)))
         assertTrue(line.measuring)
         assertEquals("2.0 KB so far…", line.text)
     }
 
     @Test
     fun `measured, it is the whole, with the bytes`() {
-        val line = SelectionSize.of(1_024, 0, listOf(WalkState.Done(tally(1_024), 0)))
+        val line = SelectionSize.of(1_024, 0, listOf<FolderTotal>(FolderTotal.LastKnown(1_024, checking = true)))
         assertEquals("2.0 KB  (2,048 bytes)", line.text)
     }
 
@@ -77,9 +75,9 @@ class SelectionSummaryTest {
     fun `a folder not measured or unreadable makes it a floor`() {
         assertEquals(
             "at least 10 B  (10 bytes) · 1 folder not measured",
-            SelectionSize.of(10, 0, listOf(WalkState.OnRequest)).text,
+            SelectionSize.of(10, 0, listOf<FolderTotal>(FolderTotal.Unknown)).text,
         )
-        assertTrue(SelectionSize.of(10, 0, listOf(WalkState.Done(tally(0, unreadable = 1), 0))).text.startsWith("at least "))
-        assertTrue(SelectionSize.of(10, 1, emptyList()).text.startsWith("at least "))
+        assertTrue(SelectionSize.of(10, 0, listOf<FolderTotal>(FolderTotal.AtLeast(0))).text.startsWith("at least "))
+        assertTrue(SelectionSize.of(10, 1, emptyList<FolderTotal>()).text.startsWith("at least "))
     }
 }

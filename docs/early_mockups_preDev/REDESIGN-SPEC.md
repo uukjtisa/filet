@@ -26,7 +26,7 @@ that surface which is easiest to lose on the way across.
 | **About tab** | `app/src/main/java/dev/niccc2007/filet/about/AboutPage.kt:106` | `aboutHTML` | N58 | Four words from the repo, in one line. Watermark is the app mark, not the author seal. |
 | **Settings tab** | `app/src/main/java/dev/niccc2007/filet/settings/SettingsPage.kt:236` | `setHTML` | N56 | Sub-tabs. The List pane carries a live view rendered by the same code as the real list. |
 | **File row** | `app/src/main/java/dev/niccc2007/filet/browser/ClipTraySheet.kt:596` | `rowsHTML3` | N55 | No date column. Files show bytes, folders show item count. Tabular figures, not a code font. |
-| **Search result row** | `app/src/main/java/dev/niccc2007/filet/browser/RowViews.kt:1034` | `SearchResultRow` | N79 | Carries Available or Confirming while a pass runs, and nothing between passes. |
+| **Search result row** | `app/src/main/java/dev/niccc2007/filet/browser/RowViews.kt:1069` | `SearchResultRow` | N79 | Carries Available or Confirming while a pass runs, and nothing between passes. |
 | **Scope chips** | `app/src/main/java/dev/niccc2007/filet/browser/PaneView.kt:796` | `.scopes` | N71 | Native search is dimmed and unpressable where the index never answers the scope anyway. |
 | **Bottom bar** | `app/src/main/java/dev/niccc2007/filet/browser/BrowserScreen.kt:1551` | `.foot` | N46 | One bar plus a More button. The setting that chose between bar and menu is deleted. |
 | **Context menu** | `app/src/main/java/dev/niccc2007/filet/browser/ContextMenu.kt:63` | `DIALOGS.context` | N67 | Keeps the icon button row across the top. The app already splits these - see splitForContextMenu - and the first redesign dropped the row, then put back the wrong five. Delete lives in the row, so it is NOT repeated as a list entry. |
@@ -37,7 +37,7 @@ that surface which is easiest to lose on the way across.
 | **Rename** | `app/src/main/java/dev/niccc2007/filet/browser/Dialogs.kt:389` | `DIALOGS.rename` | N59 | Selection stops at the dot, so typing replaces the name and keeps the extension. |
 | **Delete** | `app/src/main/java/dev/niccc2007/filet/browser/Dialogs.kt:459` | `DIALOGS.delete` | N59 | Says there is no bin, and offers the holding folder instead. |
 | **Properties** | `app/src/main/java/dev/niccc2007/filet/browser/Dialogs.kt:511` | `DIALOGS.properties` | N59 | Says creation time is not recorded rather than showing the modification time twice. |
-| **Create archive** | `app/src/main/java/dev/niccc2007/filet/browser/Dialogs.kt:661` | `DIALOGS.archive` | N59 | Says zip leaves names readable and 7z does not. |
+| **Create archive** | `app/src/main/java/dev/niccc2007/filet/browser/Dialogs.kt:658` | `DIALOGS.archive` | N59 | Says zip leaves names readable and 7z does not. |
 | **Extract** | `app/src/main/java/dev/niccc2007/filet/browser/ExtractSheet.kt:64` | `DIALOGS.extract` | N59 | Shows the plan before writing anything, so a clash is a question not a surprise. |
 | **Archive save** | `app/src/main/java/dev/niccc2007/filet/browser/Dialogs.kt:459` | `DIALOGS.archsave` | N59 | Names the backup and the re-sign as steps, because both happen and neither is obvious. |
 | **Folder picker** | `app/src/main/java/dev/niccc2007/filet/browser/PickDock.kt:79` | `DIALOGS.folder` | N59 | The browser itself in a pick tab, with a floating card in the pane rather than a band of chrome; the dialogue is gone. |

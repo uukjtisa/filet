@@ -1939,16 +1939,22 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * magnitude rather than an exact figure, and walking a selection of folders to get an exact
      * one would make opening the Compress dialog a job of its own.
      */
-    fun selectionBytes(): Long = compressItems().sumOf { it.size.coerceAtLeast(0L) }
+    fun selectionBytes(): Long = compressItems().sumOf { if (it.isDir) folderBytes(it) ?: 0L else it.size.coerceAtLeast(0L) }
 
     /**
      * Name and size for everything selected, for the output-size estimate.
      *
-     * A folder reports -1 rather than 0: the estimator says "at least" when it cannot measure
-     * something, and a folder counted as zero bytes would turn an unknown into a confident
-     * wrong answer.
+     * A folder gives its figure from the size engine when that figure is complete, and -1
+     * otherwise: the estimator says "at least" when it cannot measure something, and a folder
+     * counted as zero bytes would turn an unknown into a confident wrong answer.
+     *
+     * Bug identified here: every folder reported -1, so compressing a folder always estimated
+     * "at least" the size of the loose files beside it, however well its size was known.
      */
-    fun selectionSizes(): List<Pair<String, Long>> = compressItems().map { it.name to if (it.isDir) -1L else it.size }
+    fun selectionSizes(): List<Pair<String, Long>> = compressItems().map { it.name to if (it.isDir) folderBytes(it) ?: -1L else it.size }
+
+    /** A folder's bytes when the size engine has every folder beneath it read; null otherwise. */
+    private fun folderBytes(node: VNode): Long? = runCatching { graph.sizes.engine.known(node.path) }.getOrNull()
 
     /** Every format Compress offers, in the order the table declares them. */
     val archiveFormats: List<ArchiveFormat> get() = Archives.creatable
@@ -5330,7 +5336,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     private fun pictureWritten(target: VPath) {
         dev.niccc2007.filet.media.Thumbnails.forget(graph.app, target)
-        dev.niccc2007.filet.media.MediaAnnounce.announce(graph.app, listOf(target))
+        graph.wrote(listOf(target))
         refreshPanes()
     }
 
@@ -5720,7 +5726,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 }
             }.onSuccess { into ->
                 graph.ledger.finish(id)
-                dev.niccc2007.filet.media.MediaAnnounce.announce(graph.app, listOf(into))
+                graph.wrote(listOf(into))
                 toast(
                     if (app.split) "Extracted ${app.parts} parts into ${into.name}"
                     else "Extracted ${app.label}",

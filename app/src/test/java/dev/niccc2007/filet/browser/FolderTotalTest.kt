@@ -65,9 +65,11 @@ class FolderTotalTest {
             FolderTotal.AtLeast(1L),
             FolderTotal.Confirming(1L),
             FolderTotal.Settled(1L),
+            FolderTotal.LastKnown(1L, checking = false),
+            FolderTotal.LastKnown(1L, checking = true),
         )
-        assertEquals(listOf(false, true, true, false), states.map { it.isFloor() })
-        assertEquals(listOf(true, true, false, false), states.map { it.wantsWalk() })
+        assertEquals(listOf(false, true, true, false, false, false), states.map { it.isFloor() })
+        assertEquals(listOf(true, true, false, false, true, false), states.map { it.wantsWalk() })
     }
 
     @Test fun `only one state spins`() {
@@ -76,7 +78,8 @@ class FolderTotalTest {
             FolderTotal.AtLeast(1L),
             FolderTotal.Confirming(1L),
             FolderTotal.Settled(1L),
+            FolderTotal.LastKnown(1L, checking = true),
         )
-        assertEquals(listOf(false, false, true, false), all.map { it.busy() })
+        assertEquals(listOf(false, false, true, false, false), all.map { it.busy() })
     }
 }

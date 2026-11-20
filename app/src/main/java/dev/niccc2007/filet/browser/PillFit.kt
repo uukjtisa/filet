@@ -103,7 +103,8 @@ internal object SelectionWeight {
                 bytes += figure.coerceAtLeast(0L)
                 known = true
             }
-            if (f !is FolderTotal.Settled) floor = true
+            // Missing, or a floor. A last-known figure was complete when taken and adds as one.
+            if (f.isFloor() || !f.known()) floor = true
         }
         return Weight(bytes, floor, known)
     }

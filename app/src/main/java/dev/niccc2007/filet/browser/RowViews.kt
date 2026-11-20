@@ -33,6 +33,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.data.ViewStep
+import dev.niccc2007.filet.ui.HoldPulse
 import dev.niccc2007.filet.ui.LocalRowPulse
 import dev.niccc2007.filet.ui.Motion
 import dev.niccc2007.filet.ui.RowPulse
@@ -403,21 +405,28 @@ private fun FileRowBody(
         // attempts so a device with indexing switched off is not polled for ever, and when the
         // row leaves the list, which cancels the coroutine. Every attempt after the first is a
         // map lookup, so the cost of watching is a timer rather than work.
-        val total by produceState<FolderTotal>(FolderTotal.Unknown, shown.path, wantsTotal, bytes) {
+        val watched by produceState(RowTotal.NONE, shown.path, wantsTotal, bytes) {
             if (!wantsTotal) {
-                value = FolderTotal.Unknown
+                value = RowTotal.NONE
                 return@produceState
             }
             // A source that says when the figure moves is followed rather than polled: Disk map's
             // walk changes many figures a second, and none of the three stops above fit it.
             bytes.watch(shown.path)?.let { live ->
-                live.collect { value = it }
+                // Disk map's walk breathes a missing figure while it runs; the size engine answers
+                // a running count instead, so a dash from it is drawn still.
+                val walks = runCatching { bytes.measures(shown.path) }.getOrDefault(false)
+                live.collect { value = RowTotal(it, waiting = walks) }
+                value = value.copy(waiting = false)
                 return@produceState
             }
+            // Whether an answer can come at all. A folder nothing walks unasked draws a still dash
+            // from the start rather than breathing for half a minute.
+            val walks = runCatching { bytes.measures(shown.path) }.getOrDefault(false)
             var tries = 0
             while (tries < SETTLE_TRIES) {
                 val next = runCatching { bytes.of(shown.path) }.getOrDefault(FolderTotal.Unknown)
-                value = next
+                value = RowTotal(next, waiting = walks && tries + 1 < SETTLE_TRIES)
                 if (next is FolderTotal.Settled) return@produceState
                 // Ask for the real thing. The index can only ever offer a floor, so without
                 // this the row would show "703 MB+" for ever and never the 39 GB that is
@@ -426,6 +435,22 @@ private fun FileRowBody(
                 if (next.wantsWalk()) bytes.measure(shown.path)
                 tries++
                 delay(SETTLE_POLL_MS)
+            }
+            value = value.copy(waiting = false)
+        }
+        val total = watched.total
+        val waiting = watched.waiting
+        // The row says it is on screen once it has stayed a moment, so a fling past five hundred
+        // folders asks for none of them; leaving the screen withdraws it. The list declares its
+        // demand this way rather than each row starting work.
+        LaunchedEffect(shown.path, wantsTotal, bytes) {
+            if (!wantsTotal || bytes == null) return@LaunchedEffect
+            delay(SHOWN_SETTLE_MS)
+            val release = bytes.shown(shown.path)
+            try {
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                release()
             }
         }
         // The row's own part: chevron, icon and name. Held as one piece so a tree can slide it
@@ -539,7 +564,7 @@ private fun FileRowBody(
                             bitrate = bitrate,
                         )
                     }
-                    DetailLine(pieces = pieces, total = total, size = step.metaSize, colour = colors.fg3)
+                    DetailLine(pieces = pieces, total = total, waiting = waiting, size = step.metaSize, colour = colors.fg3)
                 }
             }
         }
@@ -591,6 +616,7 @@ private fun FileRowBody(
                     text = text,
                     pending = side == DetailPart.TOTAL,
                     total = total,
+                    waiting = waiting,
                     widthDp = cellWidth,
                     size = step.metaSize,
                     colour = colors.fg3,
@@ -712,16 +738,17 @@ private object SideWidths {
 private fun DetailLine(
     pieces: List<RowDetails.Piece>,
     total: FolderTotal,
+    waiting: Boolean,
     size: Int,
     colour: Color,
 ) {
     if (pieces.isEmpty()) return
     val pulse = LocalRowPulse.current
     val hasTotal = pieces.any { it.part == DetailPart.TOTAL }
-    // Pending means: this line carries a folder total, and that total is either missing or on
-    // its way to being replaced. Anything else draws the one-Text path.
-    val pending = hasTotal && (total.busy() || !total.known())
-    if (!pending) {
+    // Only a line carrying a folder total that is missing or being replaced leaves the one-Text
+    // path. See TotalLook for which of those breathe.
+    val look = if (hasTotal) TotalLook.of(total, waiting) else TotalLook.FIGURE
+    if (look == TotalLook.FIGURE) {
         // Nothing to say is nothing drawn. A configuration can be legitimate and still produce
         // an empty line for a given entry - "kind" on a folder, "file size" on a folder - and an
         // empty Text still reserves a line's height, which would leave a ragged list where some
@@ -735,7 +762,7 @@ private fun DetailLine(
         )
         return
     }
-    val known = total.known()
+    if (look.breathes) HoldPulse(pulse)
     Row(verticalAlignment = Alignment.CenterVertically) {
         for ((i, piece) in pieces.withIndex()) {
             if (i > 0) {
@@ -752,10 +779,11 @@ private fun DetailLine(
                     Modifier
                 } else {
                     Modifier.graphicsLayer {
-                        alpha = if (known) {
-                            RowPulse.figure(pulse.phase.value)
-                        } else {
-                            RowPulse.dash(pulse.phase.value)
+                        alpha = when (look) {
+                            TotalLook.CONFIRMING, TotalLook.CHECKING -> RowPulse.figure(pulse.phase.value)
+                            TotalLook.BREATHING_DASH -> RowPulse.dash(pulse.phase.value)
+                            TotalLook.DASH -> RowPulse.dash(RowPulse.TOP)
+                            TotalLook.FIGURE -> 1f
                         }
                     }
                 },
@@ -765,7 +793,7 @@ private fun DetailLine(
         // breathing dash and NO spinner: there is nothing in flight for this row to be busy
         // about, and an arc turning over a row that holds no number promises an answer that may
         // never come.
-        if (total.busy()) {
+        if (look == TotalLook.CONFIRMING) {
             Spacer(Modifier.width(5.dp))
             ConfirmSpinner(size = (size + 1).dp, colour = colour)
         }
@@ -791,6 +819,7 @@ private fun SideCell(
     text: String,
     pending: Boolean,
     total: FolderTotal,
+    waiting: Boolean,
     widthDp: Int,
     size: Int,
     colour: Color,
@@ -803,13 +832,14 @@ private fun SideCell(
         Spacer(Modifier.width(widthDp.dp))
         return
     }
-    val breathing = pending && (total.busy() || !total.known())
+    val look = if (pending) TotalLook.of(total, waiting) else TotalLook.FIGURE
+    if (look.breathes) HoldPulse(pulse)
     Row(
         modifier = Modifier.width(widthDp.dp),
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (spinner && pending && total.busy()) {
+        if (spinner && look == TotalLook.CONFIRMING) {
             ConfirmSpinner(size = (size + 1).dp, colour = colour)
             Spacer(Modifier.width(4.dp))
         }
@@ -827,16 +857,11 @@ private fun SideCell(
             modifier = Modifier
                 .weight(1f, fill = false)
                 .then(
-                    if (!breathing) {
-                        Modifier
-                    } else {
-                        Modifier.graphicsLayer {
-                            alpha = if (total.known()) {
-                                RowPulse.figure(pulse.phase.value)
-                            } else {
-                                RowPulse.dash(pulse.phase.value)
-                            }
-                        }
+                    when (look) {
+                        TotalLook.FIGURE -> Modifier
+                        TotalLook.DASH -> Modifier.graphicsLayer { alpha = RowPulse.dash(RowPulse.TOP) }
+                        TotalLook.BREATHING_DASH -> Modifier.graphicsLayer { alpha = RowPulse.dash(pulse.phase.value) }
+                        TotalLook.CONFIRMING, TotalLook.CHECKING -> Modifier.graphicsLayer { alpha = RowPulse.figure(pulse.phase.value) }
                     },
                 ),
         )
@@ -872,6 +897,16 @@ private fun ConfirmSpinner(size: Dp, colour: Color) {
         )
     }
 }
+
+/** A row's folder total, and whether an answer may still arrive. See [TotalLook]. */
+private data class RowTotal(val total: FolderTotal, val waiting: Boolean) {
+    companion object {
+        val NONE = RowTotal(FolderTotal.Unknown, waiting = false)
+    }
+}
+
+/** How long a row stays on screen before it asks for its folder's figure. */
+private const val SHOWN_SETTLE_MS = 250L
 
 /** How long a row waits between asking whether a pending total has settled. */
 private const val SETTLE_POLL_MS = 1_200L

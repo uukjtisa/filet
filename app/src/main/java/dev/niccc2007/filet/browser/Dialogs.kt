@@ -585,25 +585,22 @@ private fun PropertiesDialog(vm: BrowserViewModel, node: VNode, onDismiss: () ->
 
 /**
  * Details for several items: one summary in the single card's look rather than a card each.
- * Folders are measured while it is open, the same walk a single folder's card starts, and the
- * size counts up as they go.
+ * Folders are measured while it is open, as a single folder's card does, from the size engine,
+ * and the size counts up as they go.
  */
 @Composable
 private fun PropertiesManyDialog(nodes: List<VNode>, onDismiss: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val sum = remember(nodes) { SelectionSummary.of(nodes) }
-    val measure = remember { FolderMeasure.of(dev.niccc2007.filet.FiletApp.graphOf(context)) }
-    val flows = remember(nodes) {
-        nodes.filter { it.isDir }.map { n ->
-            runCatching { measure.walk(n.path) }
-                .getOrElse { kotlinx.coroutines.flow.MutableStateFlow(WalkState.Failed(it.message ?: "cannot measure")) }
-        }
-    }
-    val walks by remember(flows) {
+    val engine = remember { dev.niccc2007.filet.FiletApp.graphOf(context).sizes.engine }
+    val folders = remember(nodes) { nodes.filter { it.isDir } }
+    LaunchedEffect(folders) { for (f in folders) if (engine.measuresUnasked(f.path)) engine.ask(f.path) }
+    val flows = remember(folders) { folders.map { engine.watch(it.path) } }
+    val totals by remember(flows) {
         if (flows.isEmpty()) kotlinx.coroutines.flow.flowOf(emptyList())
         else kotlinx.coroutines.flow.combine(flows) { it.toList() }
     }.collectAsState(initial = flows.map { it.value })
-    val size = SelectionSize.of(sum.fileBytes, sum.unknown, walks)
+    val size = SelectionSize.of(sum.fileBytes, sum.unknown, totals)
 
     Dlg(onDismiss = onDismiss) {
         DlgHeader(

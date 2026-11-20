@@ -153,6 +153,7 @@ class ListChunksTest {
         // rather than like silence.
         val fake = object : FileSystemProvider {
             override val scheme = "fake"
+            override val sizing = Sizing.LOCAL
             override val capabilities = emptySet<Capability>()
             override suspend fun roots() = emptyList<VNode>()
             override suspend fun list(path: VPath) = listOf(
