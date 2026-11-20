@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        The ground Filet opens on, before it has drawn anything: the window behind the first frame
+        and, from Android 12, the system's splash. The default palette's own background, so the
+        splash, the opening and the app are one surface and nothing flashes between them.
+        Held to Palette.kt by SplashGroundTest.
+    -->
+    <color name="filet_ground">#FFF5F4F0</color>
+</resources>

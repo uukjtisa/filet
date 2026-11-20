@@ -67,7 +67,11 @@ class FiletGraph(context: Context) {
     /** Outlives any screen. Long work must not die because a rotation killed a ViewModel. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val prefs = Prefs(app)
+    val prefs = Prefs(app).also { p ->
+        // Android draws the splash and the first window from this record, before Filet runs, so
+        // it is kept to the theme picked here. See NightMode.
+        scope.launch { p.theme.collect { dev.niccc2007.filet.ui.theme.NightMode.apply(app, it) } }
+    }
     /** The app layer's single, documented `java.io.File` bridge. See R3 in PLAN.md. */
     val files = dev.niccc2007.filet.data.AppFiles(app)
     val bookmarks = Bookmarks(prefs)

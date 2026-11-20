@@ -84,6 +84,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val graph = FiletApp.graphOf(this)
+        // The window under the first frame, on the ground of the theme and palette picked, so a
+        // theme Android has not been told about yet (before Android 12, or a change made on
+        // another start) does not open on the other one. See NightMode.
+        window.setBackgroundDrawable(
+            android.graphics.drawable.ColorDrawable(
+                dev.niccc2007.filet.ui.theme.NightMode.groundOf(
+                    graph.prefs.theme.value,
+                    phoneDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                        android.content.res.Configuration.UI_MODE_NIGHT_YES,
+                    accent = graph.prefs.accent.value,
+                ),
+            ),
+        )
         // Here rather than in `Application.onCreate`: putting the saved remotes back needs the
         // connection store, and touching the graph there would build the whole thing before the
         // first frame. The graph is being built on this line anyway.
@@ -142,13 +155,17 @@ class MainActivity : ComponentActivity() {
                             ),
                         )
                     }
+                    // The opening's curtain going up, which is when what it covers may start
+                    // moving: onboarding's first page plays its entrance as it is uncovered.
+                    var lifting by remember { mutableStateOf(false) }
                     if (intro) {
-                        dev.niccc2007.filet.signet.LaunchIntro { intro = false }
+                        dev.niccc2007.filet.signet.LaunchIntro(onLift = { lifting = true }) { intro = false }
                     }
                     var onboarded by remember { mutableStateOf(onboardingComplete(ctx)) }
 
                     if (!onboarded) {
                         OnboardingScreen(
+                            held = intro && !lifting,
                             onFinish = {
                                 // Both Skip and Done land here, and both mean "do not show
                                 // this again". Without the write, onboarding reappears on

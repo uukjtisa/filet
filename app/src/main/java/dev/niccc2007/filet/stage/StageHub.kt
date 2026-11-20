@@ -32,7 +32,8 @@ class StageHub(files: StageFiles) {
     val playing: StateFlow<String?> = _playing.asStateFlow()
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val queue = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val lane = Dispatchers.IO.limitedParallelism(1)
+    private val queue = CoroutineScope(SupervisorJob() + lane)
 
     @Volatile
     private var loaded = false
@@ -48,8 +49,15 @@ class StageHub(files: StageFiles) {
         if (!loaded) scope.launch { ensureLoaded() }
     }
 
-    /** Reads every Stage again. */
-    suspend fun reload() = withContext(Dispatchers.IO) {
+    /**
+     * Reads every Stage again, in the write queue's lane.
+     *
+     * Bug identified here: the read ran beside the queue, so a read started a moment before a
+     * New Stage was written could finish after it and publish the list from disk without the
+     * new one; the open Stage then found itself missing and closed. In the lane, a read sees
+     * every write asked for before it.
+     */
+    suspend fun reload() = withContext(lane) {
         store.load()
         loaded = true
     }

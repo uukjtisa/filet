@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!--
+        Android 12's splash, which every launcher start gets whatever the app asks: the same ground
+        as the window and the opening, and no icon in it. Before this it was the launcher icon on
+        white, shown ahead of the opening that draws the icon arriving.
+    -->
+    <style name="Theme.Filet" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/filet_ground</item>
+        <item name="android:windowSplashScreenBackground">@color/filet_ground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/filet_ground</item>
+    </style>
+</resources>

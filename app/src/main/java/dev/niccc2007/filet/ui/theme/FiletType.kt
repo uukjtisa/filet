@@ -27,9 +27,10 @@ import dev.niccc2007.filet.R
  * recorded in `tools/check-licences.mjs` with the vendored sources, because a dependency that
  * is not in the Gradle catalogue is exactly the kind that escapes a dependency check.
  *
- * **Used for the signature card and nothing else.** A display serif in a file list is a
- * legibility problem at 12sp, and spreading it is how an app stops looking like it made a
- * choice and starts looking like it has a theme.
+ * **Used for the maker's mark and nothing else**: the signature card, and the name drawn in the
+ * opening (signet/LaunchIntro.kt), which is the same mark at display size. A display serif in a
+ * file list is a legibility problem at 12sp, and spreading it is how an app stops looking like
+ * it made a choice and starts looking like it has a theme.
  */
 private fun variableFont(weight: FontWeight) =
     Font(

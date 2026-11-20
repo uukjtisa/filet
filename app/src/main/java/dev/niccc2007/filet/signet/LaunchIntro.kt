@@ -122,8 +122,13 @@ object LaunchIntro {
     }.getOrDefault(false)
 }
 
+/**
+ * [onLift] is told once, when the curtain starts to go up (at its time, or on a skip), so what is
+ * underneath can start its own entrance while it is being uncovered. [onDone] is told once, when
+ * the opening is gone.
+ */
 @Composable
-fun LaunchIntro(modifier: Modifier = Modifier, onDone: () -> Unit) {
+fun LaunchIntro(modifier: Modifier = Modifier, onLift: () -> Unit = {}, onDone: () -> Unit) {
     val context = LocalContext.current
     val choice = remember { AppIconSwitch.current(context) }
     val art = remember(choice) { IntroArt.load(context, choice) }
@@ -132,12 +137,21 @@ fun LaunchIntro(modifier: Modifier = Modifier, onDone: () -> Unit) {
     val ground = MaterialTheme.colorScheme.background
 
     val latest by rememberUpdatedState(onDone)
-    val ended = remember { BooleanArray(1) }
+    val lifting by rememberUpdatedState(onLift)
+    val ended = remember { BooleanArray(2) }
     val finish = remember {
         {
             if (!ended[0]) {
                 ended[0] = true
                 latest()
+            }
+        }
+    }
+    val lift = remember {
+        {
+            if (!ended[1]) {
+                ended[1] = true
+                lifting()
             }
         }
     }
@@ -149,18 +163,27 @@ fun LaunchIntro(modifier: Modifier = Modifier, onDone: () -> Unit) {
     val skip = remember { { if (skippedAt == null) skippedAt = clock.floatValue } }
 
     // Independent of the frame loop on purpose: a stalled clock must not hold the app hostage.
+    // First a skip, which fades; then, if even the fade never ran, gone.
     LaunchedEffect(Unit) {
         delay(IntroMotion.FAILSAFE_MS)
+        skip()
+        delay(IntroMotion.HARD_FAILSAFE_MS - IntroMotion.FAILSAFE_MS)
+        lift()
         finish()
     }
     LaunchedEffect(Unit) {
-        var start = 0L
+        var last = 0L
         while (isActive) {
             androidx.compose.runtime.withFrameNanos { now ->
-                if (start == 0L) start = now
-                clock.floatValue = (now - start) / 1_000_000f
+                // The first frame is the start; after it, each frame moves the timeline by at
+                // most one step, so a stall pauses the opening rather than jumping it (see
+                // IntroMotion.MAX_STEP_MS).
+                if (last != 0L) clock.floatValue = IntroMotion.step(clock.floatValue, (now - last) / 1_000_000f)
+                last = now
             }
+            if (IntroMotion.curtain(clock.floatValue, skippedAt) > 0f) lift()
             if (IntroMotion.over(clock.floatValue, skippedAt) && !held) {
+                lift()
                 finish()
                 break
             }
@@ -198,7 +221,7 @@ fun LaunchIntro(modifier: Modifier = Modifier, onDone: () -> Unit) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             IconArt(art, choice.design, light) { clock.floatValue }
             Spacer(Modifier.height(4.dp))
-            DrawnName("Filet", pen = light, ink = ink) { clock.floatValue }
+            DrawnName(IntroMotion.NAME, pen = light, ink = ink) { clock.floatValue }
         }
     }
 }
@@ -314,62 +337,101 @@ private fun paint(d: Drawable, w: Int, h: Int, alpha: Int, filter: android.graph
 }
 
 /**
- * "Filet", its outline traced letter by letter as a pen would, then filled.
+ * The name, each letter's outline traced as a pen would while the letter rises into place, the
+ * letters overlapping, each filling as its trace closes, then one light across the finished word.
+ * The timeline is [IntroMotion]'s.
  *
- * Decision: the system face, bold. Fraunces is reserved for the signature card (see FiletType),
- * and a traced outline needs a face with clean, even strokes more than it needs character.
+ * Decision: Fraunces, the face the signature card signs with (see FiletType), at a display
+ * weight. The name in the opening is the same thing the card is, a maker's mark, and in the system
+ * face it read as a label. The outline being traced is the face's own, serifs and all, so the
+ * pen follows the strokes a display serif is drawn with rather than a sans-serif's even ones. If
+ * the font cannot be read, the system face stands in rather than nothing.
  */
 @Composable
 private fun DrawnName(text: String, pen: Color, ink: Color, t: () -> Float) {
+    val context = LocalContext.current
     val density = LocalDensity.current
-    val name = remember(text, density) { NamePath.of(text, with(density) { 44.sp.toPx() }, with(density) { 1.6.dp.toPx() }) }
+    val name = remember(text, density) {
+        NamePath.of(
+            context, text,
+            textPx = with(density) { 48.sp.toPx() },
+            strokePx = with(density) { 1.4.dp.toPx() },
+            risePx = with(density) { 10.dp.toPx() },
+        )
+    }
     val scratch = remember { android.graphics.Path() }
     val tip = remember { FloatArray(2) }
     Canvas(Modifier.size(with(density) { name.width.toDp() }, with(density) { name.height.toDp() })) {
-        val trace = IntroMotion.trace(t())
-        val fill = IntroMotion.fill(t())
-        if (trace <= 0f) return@Canvas
+        val now = t()
+        if (IntroMotion.letterTrace(now, 0) <= 0f) return@Canvas
         drawIntoCanvas { c ->
             val canvas = c.nativeCanvas
-            if (fill > 0f) {
-                name.fillPaint.color = ink.copy(alpha = fill).toArgb()
-                canvas.drawPath(name.whole, name.fillPaint)
+            name.letters.forEachIndexed { i, letter ->
+                val trace = IntroMotion.letterTrace(now, i)
+                if (trace <= 0f) return@forEachIndexed
+                val fill = IntroMotion.letterFill(now, i)
+                val drop = (1f - IntroMotion.letterRise(now, i)) * name.rise
+                canvas.save()
+                canvas.translate(0f, drop)
+                if (fill > 0f) {
+                    name.fillPaint.color = ink.copy(alpha = fill).toArgb()
+                    canvas.drawPath(letter.whole, name.fillPaint)
+                }
+                if (fill < 1f) {
+                    name.strokePaint.color = pen.copy(alpha = 1f - fill).toArgb()
+                    var budget = trace * letter.length
+                    var head: PathMeasure? = null
+                    var headAt = 0f
+                    for (m in letter.contours) {
+                        if (budget <= 0f) break
+                        val d = minOf(budget, m.length)
+                        scratch.reset()
+                        m.getSegment(0f, d, scratch, true)
+                        canvas.drawPath(scratch, name.strokePaint)
+                        head = m
+                        headAt = d
+                        budget -= d
+                    }
+                    // The pen's tip, while this letter is still being written.
+                    if (trace < 1f && head != null && head.getPosTan(headAt, tip, null)) {
+                        name.tipPaint.color = pen.copy(alpha = 0.9f * (1f - fill)).toArgb()
+                        canvas.drawCircle(tip[0], tip[1], name.tipRadius, name.tipPaint)
+                    }
+                }
+                canvas.restore()
             }
-            if (fill < 1f) {
-                name.strokePaint.color = pen.copy(alpha = 1f - fill).toArgb()
-                var budget = trace * name.length
-                var head: PathMeasure? = null
-                var headAt = 0f
-                for (m in name.contours) {
-                    if (budget <= 0f) break
-                    val d = minOf(budget, m.length)
-                    scratch.reset()
-                    m.getSegment(0f, d, scratch, true)
-                    canvas.drawPath(scratch, name.strokePaint)
-                    head = m
-                    headAt = d
-                    budget -= d
-                }
-                // The pen's tip, while it is still writing.
-                if (trace < 1f && head != null && head.getPosTan(headAt, tip, null)) {
-                    name.tipPaint.color = pen.copy(alpha = 0.9f * (1f - fill)).toArgb()
-                    canvas.drawCircle(tip[0], tip[1], name.tipRadius, name.tipPaint)
-                }
+            // One light across the solid word, inside its letters only.
+            val sheen = IntroMotion.sheen(now)
+            if (sheen > 0f && sheen < 1f) {
+                val band = name.width * 0.28f
+                val x = -band + (name.width + 2 * band) * sheen
+                name.sheenPaint.shader = android.graphics.LinearGradient(
+                    x - band, 0f, x + band, name.height * 0.35f,
+                    intArrayOf(0, pen.copy(alpha = 0.75f).toArgb(), 0),
+                    floatArrayOf(0f, 0.5f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+                canvas.save()
+                canvas.clipPath(name.whole)
+                canvas.drawRect(0f, 0f, name.width, name.height, name.sheenPaint)
+                canvas.restore()
             }
         }
     }
 }
 
-/** The name as glyph outlines, one measure per contour, in the order the glyphs are written. */
+/** The name as one outline per letter, each letter's contours in the order the face draws them. */
 private class NamePath private constructor(
+    val letters: List<Letter>,
     val whole: android.graphics.Path,
-    val contours: List<PathMeasure>,
-    val length: Float,
     val width: Float,
     val height: Float,
+    val rise: Float,
     val tipRadius: Float,
     stroke: Float,
 ) {
+    class Letter(val whole: android.graphics.Path, val contours: List<PathMeasure>, val length: Float)
+
     val fillPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.FILL }
     val strokePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         style = android.graphics.Paint.Style.STROKE
@@ -378,34 +440,53 @@ private class NamePath private constructor(
         strokeJoin = android.graphics.Paint.Join.ROUND
     }
     val tipPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    val sheenPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
 
     companion object {
-        fun of(text: String, textPx: Float, strokePx: Float): NamePath {
+        /** Fraunces at a display weight: heavy enough to fill with presence, light enough to show its contrast. */
+        private const val WEIGHT = "'wght' 640"
+
+        private fun face(context: Context): Typeface = runCatching { context.resources.getFont(R.font.fraunces) }
+            .getOrNull() ?: Typeface.create("serif", Typeface.BOLD)
+
+        fun of(context: Context, text: String, textPx: Float, strokePx: Float, risePx: Float): NamePath {
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                typeface = face(context)
                 textSize = textPx
+                runCatching { setFontVariationSettings(WEIGHT) }
             }
             val pad = strokePx * 3f
+            val baseline = pad - paint.fontMetrics.ascent
             val whole = android.graphics.Path()
-            paint.getTextPath(text, 0, text.length, pad, pad - paint.fontMetrics.ascent, whole)
+            val letters = ArrayList<Letter>(text.length)
+            for (i in text.indices) {
+                // Placed by the whole run's advance, so the pairs the face kerns stay kerned.
+                val x = pad + paint.getRunAdvance(text, 0, text.length, 0, text.length, false, i)
+                val glyph = android.graphics.Path()
+                paint.getTextPath(text, i, i + 1, x, baseline, glyph)
+                whole.addPath(glyph)
+                val contours = ArrayList<PathMeasure>()
+                val walk = PathMeasure(glyph, false)
+                var total = 0f
+                do {
+                    val len = walk.length
+                    if (len > 0f) {
+                        val one = android.graphics.Path()
+                        walk.getSegment(0f, len, one, true)
+                        contours += PathMeasure(one, false)
+                        total += len
+                    }
+                } while (walk.nextContour())
+                letters += Letter(glyph, contours, total)
+            }
             val bounds = android.graphics.RectF()
             whole.computeBounds(bounds, true)
-            val contours = ArrayList<PathMeasure>()
-            val walk = PathMeasure(whole, false)
-            var total = 0f
-            do {
-                val len = walk.length
-                if (len > 0f) {
-                    val one = android.graphics.Path()
-                    walk.getSegment(0f, len, one, true)
-                    contours += PathMeasure(one, false)
-                    total += len
-                }
-            } while (walk.nextContour())
             return NamePath(
-                whole, contours, total,
+                letters, whole,
                 width = bounds.right + pad,
-                height = pad - paint.fontMetrics.ascent + paint.fontMetrics.descent,
+                // Room below for a letter still rising.
+                height = baseline + paint.fontMetrics.descent + risePx,
+                rise = risePx,
                 tipRadius = strokePx * 2.2f,
                 stroke = strokePx,
             )

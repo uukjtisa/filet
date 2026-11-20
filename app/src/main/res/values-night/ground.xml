@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The dark side of the same ground. See values/ground.xml. -->
+    <color name="filet_ground">#FF161614</color>
+</resources>

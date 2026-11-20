@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 /** The small decisions around a Stage: its speeds and turns, its arrivals, and the Add to Stage row. */
@@ -56,6 +57,38 @@ class StageWaysTest {
         assertEquals(4_000L, got.first().positionMs)
         assertTrue(hub.take("a").isEmpty())
         assertTrue(hub.take("b").isEmpty())
+    }
+
+    @Test
+    fun `a new Stage holds what it was made with, and a read of every Stage does not lose it`() = runBlocking {
+        val hub = StageHub(MemoryFiles())
+        hub.createAndOpen(listOf(StageHub.Arrival("file:///x.mp4", 1_500L)))
+        // A read asked for after the New Stage sees it: the read waits behind the write.
+        hub.reload()
+        val id = hub.open.value
+        assertNotNull("the new Stage is open", id)
+        assertNotNull("and still in the list after the read", hub.store.get(id!!))
+        assertEquals(listOf("file:///x.mp4"), hub.take(id).map { it.path })
+    }
+
+    @Test
+    fun `adding to a Stage that is there queues the files and opens it`() = runBlocking {
+        val hub = StageHub(MemoryFiles())
+        hub.createAndOpen()
+        hub.reload()
+        val id = hub.open.value!!
+        hub.close()
+        hub.addAndOpen(id, listOf(StageHub.Arrival("file:///y.jpg")))
+        assertEquals(id, hub.open.value)
+        assertEquals(listOf("file:///y.jpg"), hub.take(id).map { it.path })
+    }
+
+    @Test
+    fun `a hand-off with nothing in it says why`() {
+        assertTrue(StageWays.nothing(0).startsWith("No file reached"))
+        assertTrue(StageWays.nothing(2).contains("videos, pictures and songs"))
+        assertTrue(StageWays.missing(1).startsWith("One file"))
+        assertTrue(StageWays.missing(3).startsWith("3 files"))
     }
 
     private val icon = ImageVector.Builder("x", 1.dp, 1.dp, 1f, 1f).build()

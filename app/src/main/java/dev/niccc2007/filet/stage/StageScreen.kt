@@ -58,6 +58,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -134,9 +135,23 @@ import kotlin.math.sin
  * @param covered a viewer opened from one of its tiles is over it. The Stage pauses as a whole
  *   and lets every decoder go, so the viewer has them, and carries on when the viewer closes.
  */
-@OptIn(FlowPreview::class)
 @Composable
 fun StageScreen(vm: BrowserViewModel, id: String, parked: Boolean, covered: Boolean) {
+    // Clipped to its own box. Bug identified here: a Stage parked for a pick is laid out at zero
+    // size, and its tiles are laid out at their own size whatever the room (so one larger than
+    // the screen is not squeezed), so with nothing clipping them the videos went on drawing over
+    // the picker as ghosts of the Stage.
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        // One composition per Stage. Bug identified here: opening another Stage while one was
+        // composed (New Stage from a player opened on a tile) kept the screen and swapped its id,
+        // so the first Stage's last save read the second one's state, which was still empty.
+        key(id) { OneStage(vm, id, parked, covered) }
+    }
+}
+
+@OptIn(FlowPreview::class)
+@Composable
+private fun OneStage(vm: BrowserViewModel, id: String, parked: Boolean, covered: Boolean) {
     val hub = vm.stages
     val entries by hub.store.entries.collectAsStateWithLifecycle()
     var stage by remember(id) { mutableStateOf<Stage?>(null) }
@@ -381,25 +396,45 @@ private fun StageBoard(
     val budget = StageRules.budget(s.tiles, wanted, limit, players.lastTouched)
     val anyPlaying = !paused && sounding(s).any { it.playing }
 
-    // Files land one after another, so each one lands clear of the ones before it.
-    fun add(items: List<Pair<VNode, Long>>) {
+    // Each file placed in turn, so each one lands clear of the ones before it; [done] after each.
+    suspend fun placeAll(items: List<Pair<VNode, Long>>, done: () -> Unit) {
+        for ((node, at) in items) {
+            val kind = StageRules.kindOf(node.path.name, node.isDir)
+            if (kind == null) {
+                done()
+                continue
+            }
+            val aspect = aspectOf(vm, node, kind)
+            val (w, h) = StageRules.newSize(kind, aspect)
+            val newId = StageHub.newId()
+            update { st ->
+                val onScreen = StageRules.visible(StageRules.View(st.boardX, st.boardY, st.zoom), boardW, boardH)
+                val (x, y) = StageRules.place(onScreen, st.tiles.map(StageRules::bounds), w, h)
+                val tile = StageTile(
+                    id = newId, path = node.path.toString(), kind = kind,
+                    x = x, y = y, w = w, h = h, z = (st.tiles.maxOfOrNull { it.z } ?: 0) + 1,
+                    positionMs = at,
+                )
+                st.copy(tiles = st.tiles + tile)
+            }
+            players.touch(newId)
+            done()
+        }
+    }
+
+    // Files land one after another. [arriving] files the Stage did not get to before it went
+    // (closed while they were still being measured) are queued for it again, so they land the
+    // next time it opens instead of being lost with the screen.
+    fun add(items: List<Pair<VNode, Long>>, arriving: Boolean = false) {
         scope.launch {
-            for ((node, at) in items) {
-                val kind = StageRules.kindOf(node.path.name, node.isDir) ?: continue
-                val aspect = aspectOf(vm, node, kind)
-                val (w, h) = StageRules.newSize(kind, aspect)
-                val newId = StageHub.newId()
-                update { st ->
-                    val onScreen = StageRules.visible(StageRules.View(st.boardX, st.boardY, st.zoom), boardW, boardH)
-                    val (x, y) = StageRules.place(onScreen, st.tiles.map(StageRules::bounds), w, h)
-                    val tile = StageTile(
-                        id = newId, path = node.path.toString(), kind = kind,
-                        x = x, y = y, w = w, h = h, z = (st.tiles.maxOfOrNull { it.z } ?: 0) + 1,
-                        positionMs = at,
-                    )
-                    st.copy(tiles = st.tiles + tile)
+            var placed = 0
+            try {
+                placeAll(items) { placed++ }
+            } catch (gone: kotlinx.coroutines.CancellationException) {
+                if (arriving && placed < items.size) {
+                    hub.bring(s.id, items.drop(placed).map { (n, at) -> StageHub.Arrival(n.path.toString(), at) })
                 }
-                players.touch(newId)
+                throw gone
             }
             wake()
         }
@@ -407,14 +442,16 @@ private fun StageBoard(
 
     // Files brought from outside: Add to Stage, Move to Stage. Placed once the board has a size.
     val arrived by hub.arrived.collectAsStateWithLifecycle()
-    LaunchedEffect(boardW > 0f, arrived) {
+    LaunchedEffect(boardW > 0f, arrived, s.id) {
         if (boardW <= 0f) return@LaunchedEffect
         val waiting = hub.take(s.id)
         if (waiting.isEmpty()) return@LaunchedEffect
         val nodes = withContext(Dispatchers.IO) {
             waiting.mapNotNull { a -> runCatching { vm.vfs.stat(VPath.parse(a.path)) }.getOrNull()?.let { it to a.positionMs } }
         }
-        add(nodes)
+        dev.niccc2007.filet.log.FiletLog.i("stage", "arrived on ${s.id}: ${waiting.size} brought, ${nodes.size} found")
+        if (nodes.size < waiting.size) vm.toast(StageWays.missing(waiting.size - nodes.size))
+        add(nodes, arriving = true)
     }
 
     fun pick() {

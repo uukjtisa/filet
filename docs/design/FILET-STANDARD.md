@@ -75,7 +75,8 @@ with a light and a dark side. Code reads them through `Filet.colors` (13 roles) 
 ### 1.2 Type
 
 The system face for everything. Monospace (`FontFamily.Monospace`) for paths, sizes, hashes and
-code. Fraunces only on the signature card (see `ui/theme/FiletType.kt`).
+code. Fraunces only for the maker's mark: the signature card and the name the opening draws (see
+`ui/theme/FiletType.kt`).
 
 | Role | Size | Weight | Colour |
 |---|---|---|---|

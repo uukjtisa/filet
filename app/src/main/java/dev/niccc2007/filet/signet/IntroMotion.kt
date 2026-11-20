@@ -27,11 +27,27 @@ internal object IntroMotion {
     /** By when the icon has arrived, whichever design it is. */
     const val ICON_MS = 1200f
 
-    /** The name under the icon: its outline traced, then filled. */
+    /**
+     * The name under the icon, letter by letter: each letter's outline is traced as it rises into
+     * place, the next one starts before it is finished, each fills as its own trace closes, and
+     * one light passes across the whole word once it is solid.
+     *
+     * Decision: letters overlap rather than queue. One pen tracing the word end to end spent the
+     * whole second on whichever letter had the longest outline, and read as a progress bar; a
+     * hand writing a word has the next letter under way before the last stroke lands.
+     */
+    const val NAME = "Filet"
     const val WORD_FROM = 650f
-    const val WORD_TRACE = 1000f
-    const val WORD_FILL_FROM = 1350f
-    const val WORD_FILL = 450f
+    const val LETTER_STAGGER = 140f
+    const val LETTER_TRACE = 620f
+
+    /** A letter starts filling this long before its outline closes. */
+    const val LETTER_FILL_LEAD = 120f
+    const val LETTER_FILL = 300f
+
+    /** The light across the finished word. */
+    const val SHEEN_FROM = 1700f
+    const val SHEEN = 420f
 
     /** The curtain lifts once everything has landed; the opening is over when it is up. */
     const val CURTAIN_FROM = 2150f
@@ -42,10 +58,27 @@ internal object IntroMotion {
     const val SKIP_MS = 180f
 
     /**
-     * The hard ceiling, independent of the timeline and of the clock. If the frame loop never
-     * runs, this is still what lets the person into the app.
+     * The ceiling, independent of the timeline and of the clock: at [FAILSAFE_MS] the opening is
+     * skipped (it fades, as a tap would), and at [HARD_FAILSAFE_MS] it is gone whatever the frame
+     * loop is doing. If the frame loop never runs, the second is what lets the person into the app.
+     *
+     * Bug identified here: the ceiling used to remove the opening outright, so a start slow
+     * enough to reach it ended in a cut rather than a fade.
      */
     const val FAILSAFE_MS = 5000L
+    const val HARD_FAILSAFE_MS = 6000L
+
+    /**
+     * The most one frame may move the timeline. Bug identified here: the timeline was wall time
+     * since the first frame, and the first frames are drawn while the whole app composes under
+     * the opening, so a start that stalled for most of a second came back with the icon already
+     * arrived and the name already filled - no animation, a jump. A stall now pauses the opening
+     * instead of skipping it; the failsafe still bounds how long it can last.
+     */
+    const val MAX_STEP_MS = 34f
+
+    /** The timeline after a frame [dtMs] after the last one. */
+    fun step(clock: Float, dtMs: Float): Float = clock + dtMs.coerceIn(0f, MAX_STEP_MS)
 
     /** 0..1 across [dur] from [delay], eased. Clamped either side, so the ends are exact. */
     fun phase(t: Float, delay: Float, dur: Float, easing: Easing = Draw): Float {
@@ -53,11 +86,25 @@ internal object IntroMotion {
         return if (raw == 0f || raw == 1f) raw else easing.transform(raw)
     }
 
-    /** How much of the name's outline is drawn. */
-    fun trace(t: Float): Float = phase(t, WORD_FROM, WORD_TRACE, Draw)
+    private fun letterFrom(i: Int): Float = WORD_FROM + i * LETTER_STAGGER
 
-    /** How solid the name is. */
-    fun fill(t: Float): Float = phase(t, WORD_FILL_FROM, WORD_FILL, Fade)
+    /** How much of letter [i]'s outline is drawn. */
+    fun letterTrace(t: Float, i: Int): Float = phase(t, letterFrom(i), LETTER_TRACE, Draw)
+
+    /** How far letter [i] has risen into place: 0 still low, 1 settled. */
+    fun letterRise(t: Float, i: Int): Float = phase(t, letterFrom(i), LETTER_TRACE, Rise)
+
+    /** How solid letter [i] is. */
+    fun letterFill(t: Float, i: Int): Float = phase(t, letterFrom(i) + LETTER_TRACE - LETTER_FILL_LEAD, LETTER_FILL, Fade)
+
+    /** Where the light across the word is, 0 to 1; nothing is drawn at either end. */
+    fun sheen(t: Float): Float = phase(t, SHEEN_FROM, SHEEN, Fade)
+
+    /** How much of the whole name is traced: its last letter's outline. */
+    fun trace(t: Float): Float = letterTrace(t, NAME.length - 1)
+
+    /** How solid the whole name is: its last letter. */
+    fun fill(t: Float): Float = letterFill(t, NAME.length - 1)
 
     /** How far the curtain is up: 0 while the opening is whole, 1 once the app shows through. */
     fun curtain(t: Float, skippedAt: Float?): Float {

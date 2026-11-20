@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.Filet" parent="android:Theme.Material.Light.NoActionBar" />
+    <!--
+        Bug identified here: the window behind the first frame was the platform's light default,
+        pure white, so a dark Filet opened on a white flash. It is Filet's own ground now, light or
+        dark with the phone (values-night), and with Filet's own theme choice from Android 12
+        (NightMode).
+    -->
+    <style name="Theme.Filet" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/filet_ground</item>
+    </style>
 </resources>

@@ -74,6 +74,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
@@ -122,8 +124,24 @@ private object FiletTokens {
     val ok: Color @Composable get() = MaterialTheme.colorScheme.primary
 }
 
+/**
+ * Whether the pages' entrances wait. True while the opening still covers the first page: the
+ * entrance is held at its start, unseen, and plays as the opening lifts off it.
+ *
+ * Bug identified here: on a new install the opening covers onboarding, and the first page's
+ * entrance played out underneath it, so the first slide arrived already finished. Not active is
+ * the wrong way to hold it - a page that is not active is drawn whole (see [stagger]), so it would
+ * show finished and then restart.
+ */
+private val LocalEntranceHeld = staticCompositionLocalOf { false }
+
 @Composable
-fun OnboardingScreen(onFinish: () -> Unit) {
+fun OnboardingScreen(held: Boolean = false, onFinish: () -> Unit) {
+    CompositionLocalProvider(LocalEntranceHeld provides held) { Onboarding(onFinish) }
+}
+
+@Composable
+private fun Onboarding(onFinish: () -> Unit) {
     val pages = 4
     val pagerState = rememberPagerState(pageCount = { pages })
     val scope = rememberCoroutineScope()
@@ -593,9 +611,11 @@ private fun PermissionRow(entry: Perms.Entry, alpha: Float, granted: Boolean, on
 @Composable
 private fun stagger(active: Boolean, delayMs: Int): Float {
     val anim = remember { Animatable(0f) }
-    LaunchedEffect(active) {
+    val held = LocalEntranceHeld.current
+    LaunchedEffect(active, held) {
         if (active) {
             anim.snapTo(0f)
+            if (held) return@LaunchedEffect
             delay(delayMs.toLong())
             anim.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
         } else {
