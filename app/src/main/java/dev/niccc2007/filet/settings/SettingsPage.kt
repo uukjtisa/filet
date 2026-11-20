@@ -253,6 +253,8 @@ fun SettingsPage(vm: BrowserViewModel) {
     val musicUninterrupted by prefs.musicUninterrupted.collectAsState()
     val videoUninterrupted by prefs.videoUninterrupted.collectAsState()
     val videoNextPlays by prefs.videoNextPlays.collectAsState()
+    val awakeMedia by prefs.awakeMedia.collectAsState()
+    val awakeViewers by prefs.awakeViewers.collectAsState()
     val videoSkip by prefs.videoSkipSeconds.collectAsState()
     val videoPip by prefs.videoPipOnHome.collectAsState()
     val pipOnLeave = dev.niccc2007.filet.handlers.pipOnLeaveOffered(LocalContext.current)
@@ -909,6 +911,25 @@ fun SettingsPage(vm: BrowserViewModel) {
                 "Viewers",
                 "",
             )
+        }
+        anchor(Prefs.K_AWAKE_MEDIA)
+        item {
+            ToggleRow(
+                "Screen stays on while playing",
+                hint = "While a video or song plays in its full-screen player, or a video in picture-in-picture. " +
+                    "Paused, in the small player or in the background, the phone's own timeout applies.",
+                checked = awakeMedia,
+                key = Prefs.K_AWAKE_MEDIA,
+            ) { prefs.setAwakeMedia(it) }
+        }
+        anchor(Prefs.K_AWAKE_VIEWERS)
+        item {
+            ToggleRow(
+                "Screen stays on in other viewers",
+                hint = "Documents, pictures, text, archives and the rest keep the screen on while they are open.",
+                checked = awakeViewers,
+                key = Prefs.K_AWAKE_VIEWERS,
+            ) { prefs.setAwakeViewers(it) }
         }
         anchor(Prefs.K_DEVICE_TIER)
         item {
@@ -1853,11 +1874,12 @@ fun SettingsPage(vm: BrowserViewModel) {
                 }
             }
         }
-        // The Locker: when it locks, the fingerprint, the password. Its files are reached from
-        // Home's card and never from here.
+        // The Locker: one line that opens it. Decision: its settings are inside it, from its ⋮,
+        // and only while it is open, so what it does is set where its files are. The line is
+        // what a search for "locker" or "fingerprint" lands on.
         item { SettingsSection("Locker", "") }
-        anchor(Prefs.K_LOCKER_LOCK_ON_LEAVE, Prefs.K_LOCKER_LOCK_IN_BACKGROUND)
-        item { dev.niccc2007.filet.locker.LockerSettings(vm) }
+        anchor(dev.niccc2007.filet.locker.LOCKER_SETTINGS_KEY)
+        item { dev.niccc2007.filet.locker.LockerSettingsPointer(vm) }
         }
         if (group == SettingsGroup.DEVELOPER) {
             item {

@@ -49,6 +49,7 @@ internal data class SettingsEntry(
  */
 internal val WORDS: Map<String, String> = mapOf(
     Prefs.K_THEME to "dark light night mode colour color",
+    dev.niccc2007.filet.locker.LOCKER_SETTINGS_KEY to "biometric vault safe private secure hide timer lock unlock",
     Prefs.K_ACCENT to "colour color accent palette tint",
     Prefs.K_TAB_SIZE to "tabs bigger smaller touch",
     Prefs.K_NAME_LINES to "wrap long names truncate cut",

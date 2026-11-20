@@ -1,0 +1,560 @@
+package dev.niccc2007.filet.locker
+
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.os.SystemClock
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.niccc2007.filet.browser.BrowserViewModel
+import dev.niccc2007.filet.browser.FileThumb
+import dev.niccc2007.filet.browser.FiletIcons
+import dev.niccc2007.filet.browser.SortOrder
+import dev.niccc2007.filet.browser.ViewPopover
+import dev.niccc2007.filet.browser.ago
+import dev.niccc2007.filet.browser.humanSize
+import dev.niccc2007.filet.data.ViewStep
+import dev.niccc2007.filet.locker.LockerFeed.Shelf
+import dev.niccc2007.filet.media.AudioFacts
+import dev.niccc2007.filet.ui.dialogs.Dlg
+import dev.niccc2007.filet.ui.dialogs.DlgBody
+import dev.niccc2007.filet.ui.dialogs.DlgHeader
+import dev.niccc2007.filet.ui.dialogs.PopMenu
+import dev.niccc2007.filet.ui.dialogs.PopRow
+import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
+import dev.niccc2007.filet.vfs.VNode
+import dev.niccc2007.filet.vfs.VPath
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/**
+ * The header every Locker screen opens with: the lock-state line, a big title, the line under it,
+ * its buttons, and the bar a Keep unlocked runs down.
+ *
+ * Decision: the Locker is told apart by this layout, never by a colour of its own. It is drawn
+ * in the palette's own surface, accent and text, as every other screen in Filet is.
+ *
+ * @param state what follows "Locker ·": how it will lock, or the time left.
+ * @param lit the state in the accent with even-width figures, for a countdown that ticks.
+ * @param fraction how much of a Keep unlocked is left; 0 draws no bar.
+ * @param steps the step of set-up shown and how many there are.
+ */
+@Composable
+internal fun LockerHead(
+    title: String,
+    sub: String?,
+    state: String? = null,
+    lit: Boolean = false,
+    fraction: Float = 0f,
+    steps: Pair<Int, Int>? = null,
+    menu: (@Composable () -> Unit)? = null,
+    actions: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val colors = Filet.colors
+    val ink = MaterialTheme.colorScheme.onSurface
+    val bar by animateFloatAsState(fraction, tween(900, easing = LinearEasing), label = "hold")
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        Box(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 13.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(colors.accent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(FiletIcons.Lock, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(12.dp))
+                    }
+                    Spacer(Modifier.width(7.dp))
+                    Text("Locker", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink)
+                    if (state != null) {
+                        Text("  ·  ", fontSize = 12.sp, color = colors.fg2)
+                        Text(
+                            state,
+                            fontSize = 12.sp,
+                            color = if (lit) colors.accent else colors.fg2,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Text(
+                    title,
+                    fontSize = 34.sp,
+                    lineHeight = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.6).sp,
+                    color = ink,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                )
+                if (sub != null) Text(sub, fontSize = 13.sp, color = colors.fg2, lineHeight = 18.sp)
+                if (actions != null) {
+                    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
+                }
+                if (steps != null) {
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        repeat(steps.second) { i ->
+                            Box(
+                                Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(6.dp))
+                                    .background(if (i < steps.first) colors.accent else colors.seam),
+                            )
+                        }
+                    }
+                }
+            }
+            if (menu != null) Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 2.dp)) { menu() }
+        }
+        // The Keep unlocked bar, along the header's foot. Its room is kept when it is not running,
+        // so the header does not jump by its height when a timer starts or stops.
+        Box(Modifier.fillMaxWidth().height(3.dp)) {
+            if (bar > 0f) Box(Modifier.fillMaxWidth(bar).fillMaxHeight().background(colors.accent))
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.seam))
+    }
+}
+
+/** A button in the header: round, the filled one for what the header is mostly for. */
+@Composable
+internal fun HeadPill(label: String, primary: Boolean = false, onClick: () -> Unit) {
+    val colors = Filet.colors
+    val shape = RoundedCornerShape(18.dp)
+    Text(
+        label,
+        fontSize = 12.sp,
+        fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Normal,
+        color = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(shape)
+            .background(if (primary) colors.accent else colors.raised)
+            .then(if (primary) Modifier else Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 15.dp, vertical = 8.dp),
+    )
+}
+
+/**
+ * The clock a Keep unlocked is timed on, read again as each second of it passes. Still while
+ * nothing is running, so a Locker with no timer costs nothing.
+ */
+@Composable
+internal fun rememberHoldClock(hold: Hold?): Long {
+    val now by produceState(SystemClock.elapsedRealtime(), hold) {
+        value = SystemClock.elapsedRealtime()
+        while (hold != null) {
+            // To the next whole second of what is left, so the figure turns over on the second.
+            val left = hold.leftMs(value)
+            if (left <= 0L) break
+            delay((left % 1000L).let { if (it == 0L) 1000L else it })
+            value = SystemClock.elapsedRealtime()
+        }
+    }
+    return now
+}
+
+/** How the open Locker will lock, said after "Locker ·" when no timer is running. */
+internal fun lockWord(onLeave: Boolean, inBackground: Boolean): String = when {
+    onLeave -> "locks when you leave"
+    inBackground -> "locks when Filet is put away"
+    else -> "stays open until you lock it"
+}
+
+/**
+ * The Locker's Home, at its top folder while it is open: the header, the wrong tries made while
+ * it was locked, its categories, what came in this week, and the heading of its files, which the
+ * folder's own list draws under this.
+ *
+ * Decision: the files under it are the folder list itself, not a copy of it, so a tap, a hold,
+ * a selection, a drag, the sort and the view step all behave as they do in every folder.
+ */
+@Composable
+fun LockerHomeTop(vm: BrowserViewModel) {
+    val colors = Filet.colors
+    val rev by vm.locker.revision.collectAsState()
+    val pending by vm.locker.pending.collectAsState()
+    val hold by vm.locker.hold.collectAsState()
+    val tries by vm.locker.triesBeforeOpen.collectAsState()
+    val onLeave by vm.prefs.lockerLockOnLeave.collectAsState()
+    val inBackground by vm.prefs.lockerLockInBackground.collectAsState()
+    val files = remember(rev) { runCatching { vm.locker.read { it.files() } }.getOrDefault(emptyList()) }
+    val shelves = remember(files) { LockerFeed.shelves(files) }
+    val fresh = remember(files) { LockerFeed.added(files, System.currentTimeMillis()) }
+    val bytes = remember(files) { files.sumOf { it.size } }
+    val now = rememberHoldClock(hold)
+    var keep by remember { mutableStateOf(false) }
+    var shelf by remember { mutableStateOf<Shelf?>(null) }
+    var allNew by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxWidth()) {
+        val h = hold
+        LockerHead(
+            title = "Open",
+            sub = countLine(files.size, bytes) + when (h?.mode) {
+                HoldMode.EVERYWHERE -> " · held open everywhere"
+                HoldMode.IN_FILET -> " · held open in Filet"
+                null -> ""
+            },
+            state = when {
+                pending -> "locks when the copy finishes"
+                h != null -> TimeLeft.words(h.leftMs(now))
+                else -> lockWord(onLeave, inBackground)
+            },
+            lit = h != null && !pending,
+            fraction = h?.fraction(now) ?: 0f,
+            menu = { LockerMenuButton(vm) },
+        ) {
+            HeadPill("Lock", primary = true) { vm.lockLocker() }
+            if (h != null) HeadPill("Stop the timer") { vm.locker.stopHold() } else HeadPill("Keep unlocked") { keep = true }
+        }
+        if (tries.isNotEmpty()) TriesLine(LockerFeed.triesLine(tries, System.currentTimeMillis())) { vm.locker.dismissTries() }
+        if (shelves.isNotEmpty()) {
+            SectionHead("Categories")
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (g in shelves) ShelfCard(g, Modifier.weight(1f)) { shelf = g.shelf }
+                // Five places whatever is in it, so two categories are two cards, not two posters.
+                repeat(Shelf.entries.size - shelves.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (fresh.isNotEmpty()) {
+            SectionHead("New in the Locker", link = if (fresh.size > NEW_SHOWN) "See all ${fresh.size}" else null) { allNew = true }
+            val nodes = remember(fresh) { fresh.map(LockerFeed::node) }
+            for ((i, e) in fresh.take(NEW_SHOWN).withIndex()) {
+                LockerRow(nodes[i], fromLine(e)) { vm.openNode(nodes[i], from = nodes) }
+            }
+        }
+        FilesHead(vm)
+    }
+    if (keep) KeepUnlockedSheet(vm) { keep = false }
+    shelf?.let { s ->
+        val list = remember(files, s) { LockerFeed.of(s, files) }
+        LockerListSheet(vm, s.label, countLine(list.size, list.sumOf { it.size }), list, { e -> ago(e.added).ifEmpty { humanSize(e.size) } }) { shelf = null }
+    }
+    if (allNew) {
+        LockerListSheet(vm, "New in the Locker", "Added in the last week, newest first.", fresh, ::fromLine) { allNew = false }
+    }
+}
+
+/** How many of the newest files the Home lists before "See all". */
+private const val NEW_SHOWN = 3
+
+internal fun countLine(files: Int, bytes: Long): String =
+    "$files file${if (files == 1) "" else "s"} · ${humanSize(bytes)}"
+
+/** "from Camera · 2 h ago": the folder it came from, by its own name, and when. */
+private fun fromLine(e: LockerIndex.Entry): String {
+    val place = e.origin?.let { LockerProvider.placeOf(it).substringAfterLast('/') }
+    val at = ago(e.added)
+    return listOfNotNull(place?.let { "from $it" }, at.ifEmpty { null }).joinToString(" · ")
+}
+
+/**
+ * Along the top of a sub-folder of the open Locker: what is in the Locker, Lock, and the same ⋮
+ * as the Home's. Sub-folders keep the plain list; only the top is a Home.
+ */
+@Composable
+fun LockerStrip(vm: BrowserViewModel) {
+    val colors = Filet.colors
+    val rev by vm.locker.revision.collectAsState()
+    val (count, bytes) = remember(rev) {
+        runCatching { vm.locker.read { i -> i.count() to i.bytes() } }.getOrDefault(0 to 0L)
+    }
+    val hold by vm.locker.hold.collectAsState()
+    val now = rememberHoldClock(hold)
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(FiletIcons.Lock, null, tint = colors.accent, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Locker · " + (hold?.let { TimeLeft.words(it.leftMs(now)) } ?: countLine(count, bytes)),
+                fontSize = 12.sp, color = colors.fg2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "Lock",
+                fontSize = 12.sp,
+                color = colors.accent,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.lockLocker() }.padding(horizontal = 9.dp, vertical = 5.dp),
+            )
+            LockerMenuButton(vm)
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.seam))
+    }
+}
+
+/** The Locker's ⋮: Keep unlocked, its history, and its settings, which live only in here. */
+@Composable
+internal fun LockerMenuButton(vm: BrowserViewModel) {
+    val colors = Filet.colors
+    var menu by remember { mutableStateOf(false) }
+    var keep by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
+    Box {
+        Icon(
+            FiletIcons.More,
+            "Locker menu",
+            tint = colors.fg2,
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { menu = true }.padding(9.dp).size(20.dp),
+        )
+        PopMenu(expanded = menu, onDismiss = { menu = false }) {
+            PopRow(FiletIcons.Timer, "Keep unlocked…", detail = "Stay open for a set time") { menu = false; keep = true }
+            PopRow(FiletIcons.Clock, "History", detail = "Added and released, newest first") { menu = false; history = true }
+            PopRow(FiletIcons.Shield, "Locker settings", detail = "Locking, fingerprint, recovery, backup") { menu = false; settings = true }
+        }
+    }
+    if (keep) KeepUnlockedSheet(vm) { keep = false }
+    if (history) LockerHistoryDialog(vm) { history = false }
+    if (settings) LockerSettingsSheet(vm) { settings = false }
+}
+
+/** The wrong tries made while it was locked, said once on the next open until put away. */
+@Composable
+private fun TriesLine(text: String, onDismiss: () -> Unit) {
+    val colors = Filet.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.warn.copy(alpha = 0.12f))
+            .padding(start = 11.dp, top = 9.dp, bottom = 9.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, fontSize = 12.sp, color = colors.warn, lineHeight = 16.sp, modifier = Modifier.weight(1f))
+        Icon(
+            FiletIcons.Close,
+            "Put away",
+            tint = colors.warn,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onDismiss).padding(6.dp).size(14.dp),
+        )
+    }
+}
+
+@Composable
+private fun SectionHead(title: String, link: String? = null, onLink: () -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        if (link != null) {
+            Text(
+                link,
+                fontSize = 12.sp,
+                color = Filet.colors.accent,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onLink).padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+/**
+ * "Files", over the folder's own list, with its sort and its view, which open the View popover
+ * every folder has: the same switches, not a second set.
+ */
+@Composable
+private fun FilesHead(vm: BrowserViewModel) {
+    val colors = Filet.colors
+    val sort by vm.prefs.sort.collectAsState()
+    val step by vm.prefs.viewStep.collectAsState()
+    var view by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Files", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        Box {
+            Row(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable { view = true }.padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(SortOrder.label(sort.key, sort.descending) + " ▾", fontSize = 12.sp, color = colors.fg3)
+                Spacer(Modifier.width(10.dp))
+                Icon(if (ViewStep.of(step).isGrid) FiletIcons.Grid else FiletIcons.Sort, "View", tint = colors.fg3, modifier = Modifier.size(15.dp))
+            }
+            if (view) ViewPopover(vm) { view = false }
+        }
+    }
+}
+
+/** A category: its cover, made of its newest pictures, its name, and how many. */
+@Composable
+private fun ShelfCard(g: LockerFeed.Group, modifier: Modifier, onClick: () -> Unit) {
+    val colors = Filet.colors
+    Column(modifier) {
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(colors.raised).clickable(onClick = onClick),
+        ) {
+            val side = maxWidth
+            val nodes = remember(g) { g.newest.map(LockerFeed::node) }
+            val tiled = (g.shelf == Shelf.PICTURES || g.shelf == Shelf.VIDEOS) && nodes.size >= LockerFeed.COVER
+            if (tiled) {
+                val half = (side - 2.dp) / 2
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for (r in 0 until 2) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            for (c in 0 until 2) LockerThumb(nodes[r * 2 + c], half, 0.dp, badge = false)
+                        }
+                    }
+                }
+            } else if (nodes.isNotEmpty()) {
+                LockerThumb(nodes.first(), side, 0.dp)
+            }
+        }
+        Text(g.shelf.label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        Text("${g.count}", fontSize = 11.sp, color = colors.fg3)
+    }
+}
+
+/** A file in the Home's lists: its picture, its name, where it came from, its size. */
+@Composable
+private fun LockerRow(node: VNode, line: String, onClick: () -> Unit) {
+    val colors = Filet.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        LockerThumb(node, 44.dp, 9.dp)
+        Column(Modifier.weight(1f)) {
+            Text(node.name, fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (line.isNotEmpty()) Text(line, fontSize = 11.sp, color = colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(humanSize(node.size), fontSize = 11.sp, color = colors.fg2)
+    }
+}
+
+/**
+ * A Locker file's picture, with a video's length on its corner. The length is read through the
+ * sealed file's descriptor, as its frame is (see `LockerFd`), and kept only as long as the picture
+ * is on screen.
+ */
+@Composable
+internal fun LockerThumb(node: VNode, size: Dp, corner: Dp, modifier: Modifier = Modifier, badge: Boolean = true) {
+    val colors = Filet.colors
+    Box(
+        modifier.size(size).clip(RoundedCornerShape(corner)).background(colors.raised),
+        contentAlignment = Alignment.Center,
+    ) {
+        FileThumb(node, size, colors.fg2)
+        if (badge && LockerFeed.shelfOf(node.name) == Shelf.VIDEOS) {
+            val context = LocalContext.current
+            val ms by produceState<Long?>(null, node.path, node.mtime) {
+                value = withContext(Dispatchers.IO) { lengthOf(context, node.path) }
+            }
+            ms?.let { LengthBadge(AudioFacts.length(it)) }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.LengthBadge(text: String) {
+    Text(
+        text,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.SemiBold,
+        // White on a dark wash: it sits on a photograph, whose colours no palette knows.
+        color = Color.White,
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(3.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color.Black.copy(alpha = 0.7f))
+            .padding(horizontal = 4.dp, vertical = 1.dp),
+    )
+}
+
+/** A video's length in the Locker, or null when it cannot be read or the Locker is locked. */
+private fun lengthOf(context: Context, path: VPath): Long? {
+    val fd = LockerFd.open(context, path) ?: return null
+    return fd.use { pfd ->
+        val r = MediaMetadataRetriever()
+        try {
+            r.setDataSource(pfd.fileDescriptor)
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+        } catch (e: Exception) {
+            null
+        } finally {
+            runCatching { r.release() }
+        }
+    }
+}
+
+/**
+ * Every file of a category, or every new one, in a sheet over the Home. A tap opens the file with
+ * the rest of the list beside it, so a picture swipes to the next one in the same category.
+ */
+@Composable
+private fun LockerListSheet(
+    vm: BrowserViewModel,
+    title: String,
+    sub: String,
+    entries: List<LockerIndex.Entry>,
+    line: (LockerIndex.Entry) -> String,
+    onDismiss: () -> Unit,
+) {
+    val nodes = remember(entries) { entries.map(LockerFeed::node) }
+    Dlg(onDismiss = onDismiss) {
+        DlgHeader(FiletIcons.Lock, title, sub = sub, onClose = onDismiss)
+        DlgBody(scroll = false, padded = false) {
+            // Not kept: a sheet over the tab, not part of it; it opens at the top each time,
+            // newest first, which is where it is opened for.
+            LazyColumn(state = rememberLazyListState()) {
+                items(entries.indices.toList(), key = { entries[it].path }) { i ->
+                    LockerRow(nodes[i], line(entries[i])) {
+                        onDismiss()
+                        vm.openNode(nodes[i], from = nodes)
+                    }
+                }
+            }
+        }
+    }
+}

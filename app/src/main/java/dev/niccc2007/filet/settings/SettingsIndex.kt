@@ -246,6 +246,23 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         text = "",
     ),
     SettingsEntry(
+        key = Prefs.K_AWAKE_MEDIA,
+        title = "Screen stays on while playing",
+        tab = SettingsGroup.PLAYBACK,
+        section = "Viewers",
+        text = "Screen stays on while playing While a video or song plays in its full-screen " +
+            "player, or a video in picture-in-picture. Paused, in the small player or in " +
+            "the background, the phone's own timeout applies.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_AWAKE_VIEWERS,
+        title = "Screen stays on in other viewers",
+        tab = SettingsGroup.PLAYBACK,
+        section = "Viewers",
+        text = "Screen stays on in other viewers Documents, pictures, text, archives and the " +
+            "rest keep the screen on while they are open.",
+    ),
+    SettingsEntry(
         key = Prefs.K_DEVICE_TIER,
         title = "Player detail",
         tab = SettingsGroup.PLAYBACK,
@@ -582,20 +599,13 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
             "/data and /system off Home.",
     ),
     SettingsEntry(
-        key = Prefs.K_LOCKER_LOCK_ON_LEAVE,
-        title = "Lock when you leave the Locker",
+        key = dev.niccc2007.filet.locker.LOCKER_SETTINGS_KEY,
+        title = "Locker settings are inside the Locker, once it is open",
         tab = SettingsGroup.STORAGE,
         section = "Locker",
-        text = "Lock when you leave the Locker Going to another tab or folder locks it, and " +
-            "coming back asks for the password again.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_LOCKER_LOCK_IN_BACKGROUND,
-        title = "Lock when Filet is put away",
-        tab = SettingsGroup.STORAGE,
-        section = "Locker",
-        text = "Lock when Filet is put away Going Home, to another app, or the screen " +
-            "turning off locks it.",
+        text = "Fingerprint, password, recovery key, when it locks, Keep unlocked and " +
+            "screenshots are in its ⋮. Locker settings are inside the Locker, once it is " +
+            "open Opens the Locker. Locked, it asks for the password first.",
     ),
     SettingsEntry(
         key = Prefs.K_JOBS_KEEP_DAYS,

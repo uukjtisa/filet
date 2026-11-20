@@ -98,6 +98,7 @@ export const KNOWN = {
     { n: 1, kind: "self", fn: "ViewerActionBar", in: "handlers/ViewerActions.kt", why: "the preview's action row and the glimpse's segments over it, cleared in the shared ViewerActionBar" },
   ],
   "home/CategoryGallery.kt": [{ n: 1, kind: "inner", why: "the video badge on a gallery tile" }],
+  "locker/LockerHome.kt": [{ n: 1, kind: "inner", why: "a video's length on the corner of its picture" }],
   "playback/PlaylistsScreen.kt": [
     { n: 1, kind: "inner", why: "the play button on a playlist's cover" },
     { n: 2, kind: "host", why: "the selection bars, inside the playlists pane: the browser's strip is under them" },

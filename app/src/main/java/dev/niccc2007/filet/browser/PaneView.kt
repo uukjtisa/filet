@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -57,6 +58,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -299,10 +301,13 @@ fun PaneView(
                 }
             }
             // The Locker: the gate in place of the listing while it is locked, so nothing of
-            // the folder is drawn, and the strip above it while it is open.
+            // the folder is drawn. Open, its top folder is its Home, drawn as the listing's top
+            // (see FolderBody's `top`), and a folder inside it has the strip above it.
             val inLocker = s.kind == PaneKind.FOLDER && s.cwd?.let(dev.niccc2007.filet.locker.LockerPaths::isPrivate) == true
             val lockerOpen by vm.locker.open.collectAsState()
-            if (inLocker && lockerOpen && !s.search.active) dev.niccc2007.filet.locker.LockerStrip(vm)
+            val lockerSetUp by dev.niccc2007.filet.locker.LockerSetupRun.finishing.collectAsState()
+            val lockerHome = inLocker && lockerOpen && !s.search.active && s.cwd == dev.niccc2007.filet.locker.LockerPaths.ROOT
+            if (inLocker && lockerOpen && !s.search.active && !lockerHome) dev.niccc2007.filet.locker.LockerStrip(vm)
 
             Box(Modifier.weight(1f)) {
                 // Measured once here and read by both the listing underneath and the dock
@@ -332,7 +337,9 @@ fun PaneView(
                     LocalBackToTop provides backToTop,
                 ) {
                 when {
-                    inLocker && !lockerOpen -> dev.niccc2007.filet.locker.LockerGate(vm)
+                    // Set-up opens the Locker before its last step, the recovery key, which
+                    // stays on screen until it is finished.
+                    inLocker && (!lockerOpen || lockerSetUp) -> dev.niccc2007.filet.locker.LockerGate(vm)
                     s.loading && s.entries.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                         CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.dp)
                     }
@@ -381,7 +388,12 @@ fun PaneView(
                             LocalFolderBytes provides (totals ?: LocalFolderBytes.current),
                             dev.niccc2007.filet.storage.LocalDiskLook provides look,
                         ) {
-                            FolderBody(pane, vm, s, app, metrics, side, registry, onGhost, reach, if (diskBody) pane.disk else null)
+                            FolderBody(
+                                pane, vm, s, app, metrics, side, registry, onGhost, reach, if (diskBody) pane.disk else null,
+                                top = if (lockerHome) {
+                                    { dev.niccc2007.filet.locker.LockerHomeTop(vm) }
+                                } else null,
+                            )
                         }
                         if (diskBody && diskMap != null && diskHere != null && diskTypes != DiskPage.LIST) {
                             Box(
@@ -978,6 +990,11 @@ private fun FolderBody(
     reach: Boolean = false,
     /** Disk map's figures while it is on; non-null means Disk map is on. Rows read them through LocalDiskLook. */
     disk: kotlinx.coroutines.flow.StateFlow<DiskSizes?>? = null,
+    /**
+     * Drawn above the rows as the list's first item, edge to edge, and scrolled with them: the
+     * Locker's Home at its top folder. Above the empty note too, so an empty folder still has it.
+     */
+    top: (@Composable () -> Unit)? = null,
 ) {
     // The real selection, as a State that is only ever READ inside a row. Read here, it would
     // put FolderBody back in the path of every tap.
@@ -1187,21 +1204,27 @@ private fun FolderBody(
         TreeScale.of(metrics.step, screenDp, metrics.icon)
     }
     if (rows.isEmpty()) {
-        EmptyNote(
-            if (s.search.active) {
-                val current = ReachLadder.resolve(s.search.reach, s.cwd, pane.reachDrives)
-                val rungs = ReachLadder.rungsFor(s.cwd, pane.reachDrives)
-                emptySearchNote(
-                    reach = current,
-                    wider = rungs.dropWhile { it.reach != current }.drop(1).firstOrNull()?.label,
-                    index = vm.indexStatus.collectAsState().value,
-                )
+        val empty = if (s.search.active) {
+            val current = ReachLadder.resolve(s.search.reach, s.cwd, pane.reachDrives)
+            val rungs = ReachLadder.rungsFor(s.cwd, pane.reachDrives)
+            emptySearchNote(
+                reach = current,
+                wider = rungs.dropWhile { it.reach != current }.drop(1).firstOrNull()?.label,
+                index = vm.indexStatus.collectAsState().value,
+            )
+        } else "This folder is empty"
+        if (top == null) {
+            EmptyNote(empty, Modifier.fillMaxSize())
+        } else {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                top()
+                EmptyNote(empty, Modifier.fillMaxWidth().padding(top = 48.dp, bottom = 48.dp))
             }
-            else "This folder is empty",
-            Modifier.fillMaxSize(),
-        )
+        }
         return
     }
+    // The lazy index of a row: the top, when there is one, is the list's first item.
+    val lead = if (top != null) 1 else 0
 
     // One scroll position per TAB and per FOLDER, kept by the pane.
     //
@@ -1361,7 +1384,7 @@ private fun FolderBody(
         if (s.revealIfHidden && index >= 0) {
             val shown = if (metrics.step.isGrid) gridState.layoutInfo.visibleItemsInfo.map { it.index }
             else listState.layoutInfo.visibleItemsInfo.map { it.index }
-            if (index in shown) {
+            if (index + lead in shown) {
                 pane.revealHandled()
                 return@LaunchedEffect
             }
@@ -1386,7 +1409,7 @@ private fun FolderBody(
             val perRow = info.visibleItemsInfo.count { it.row == 0 }.coerceAtLeast(1)
             val rowsUp = RevealScroll.rowsOnScreen(info.viewportSize.height, info.visibleItemsInfo.firstOrNull()?.size?.height ?: 0)
             gridState.scrollToItem(
-                RevealScroll.firstVisibleFor(index, rowsUp * perRow, rows.size)
+                RevealScroll.firstVisibleFor(index, rowsUp * perRow, rows.size) + lead
             )
         } else {
             val info = listState.layoutInfo
@@ -1394,7 +1417,7 @@ private fun FolderBody(
                 info.viewportSize.height,
                 info.visibleItemsInfo.firstOrNull()?.size ?: 0,
             )
-            listState.scrollToItem(RevealScroll.firstVisibleFor(index, onScreen, count))
+            listState.scrollToItem(RevealScroll.firstVisibleFor(index, onScreen, count) + lead)
         }
         // Only once the listing is final. Letting it go on the first hit would leave the row
         // wherever the partial list put it when the rest arrived and moved it.
@@ -1515,6 +1538,12 @@ private fun FolderBody(
                 bottom = 6.dp + padBottom + LocalPickInset.current,
             ),
         ) {
+            if (top != null) {
+                item(key = TOP_KEY, span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    // Out through the grid's 6dp sides, so it lines up with the list's top.
+                    Box(Modifier.bleed(6.dp)) { top() }
+                }
+            }
             items(rows, key = { it.path.toString() }) { node ->
                 FileTile(
                     node = node,
@@ -1684,6 +1713,7 @@ private fun FolderBody(
                 top = gap, end = padEnd, bottom = padBottom + LocalPickInset.current,
             ),
         ) {
+            if (top != null) item(key = TOP_KEY) { top() }
             if (preview != null) {
                 items(preview.entries.size, key = { "ghost:" + preview.entries[it].name }) { g ->
                     GhostRow(preview.entries[g])
@@ -2452,6 +2482,22 @@ private fun rowKeys(tree: Boolean, rows: List<VNode>, treeRows: List<TreeRow>): 
     } else {
         rows.map { it.path.toString() }
     }
+
+/** The key of FolderBody's `top`, which no row's path can be. */
+private const val TOP_KEY = "folder:top"
+
+/** Wider than the space it is given by [side] each side, drawn centred over it. */
+private fun Modifier.bleed(side: androidx.compose.ui.unit.Dp): Modifier = this.then(
+    Modifier.layout { measurable, constraints ->
+        val extra = side.roundToPx() * 2
+        val wide = constraints.copy(
+            minWidth = (constraints.minWidth + extra).coerceAtLeast(0),
+            maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth,
+        )
+        val p = measurable.measure(wide)
+        layout((p.width - extra).coerceAtLeast(0), p.height) { p.place(-side.roundToPx(), 0) }
+    },
+)
 
 /** The first row on screen, named by its key so it can be found again in a list that moved. */
 private fun markOf(state: androidx.compose.foundation.lazy.LazyListState): ScrollMemory.Mark {
