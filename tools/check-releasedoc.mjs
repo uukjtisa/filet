@@ -106,6 +106,13 @@ export function checkBody(body, doc, tag = "") {
     /no (?:new )?(?:pictures|screenshots|images)/i,
     /^\s*(?:this one is|this release is) (?:mostly|just|only|all)\b/i,
     /^\s*(?:just|only|mostly) (?:fixes|bug ?fixes|internal)/i,
+    // The same apology in other words. Each was written at least once before it had a rule.
+    /\bmostly (?:fixes|bug ?fixes|small (?:things|stuff)|under the hood)\b/i,
+    /^\s*not (?:much|a lot)\b/i,
+    /\bnot (?:much|a lot) (?:new|to see|this time|in this one)\b/i,
+    /^\s*(?:this one is|this release is|this is) (?:a )?(?:small|quiet|minor)\b/i,
+    /^\s*(?:a )?(?:small|quiet|minor) (?:one|release|update)\b/i,
+    /\b(?:sorry|apologi[sz]e|apologies)\b/i,
   ];
   // The first paragraph, which is the only place an opener can do this damage.
   const opener = body.trim().split(/\n\s*\n/)[0] ?? "";
@@ -242,6 +249,30 @@ if (process.argv.includes("--selftest")) {
     [
       "an opener calling itself just fixes",
       ["Just fixes this time.", "", good].join("\n"),
+      doc,
+      /naming what the release LACKS/,
+    ],
+    [
+      "an opener saying it is mostly fixes, mid-sentence",
+      ["A quiet stretch, so this is mostly fixes.", "", good].join("\n"),
+      doc,
+      /naming what the release LACKS/,
+    ],
+    [
+      "an opener saying there is not much",
+      ["Not much new in this one.", "", good].join("\n"),
+      doc,
+      /naming what the release LACKS/,
+    ],
+    [
+      "an opener calling itself a small one",
+      ["A small one, but it matters.", "", good].join("\n"),
+      doc,
+      /naming what the release LACKS/,
+    ],
+    [
+      "an opener that apologises",
+      ["Sorry this took a while.", "", good].join("\n"),
       doc,
       /naming what the release LACKS/,
     ],
