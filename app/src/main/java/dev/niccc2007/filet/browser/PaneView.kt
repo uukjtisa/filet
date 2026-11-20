@@ -1257,7 +1257,12 @@ private fun FolderBody(
             moving to ScrollMemory.Marks(list = markOf(listState), grid = markOf(gridState))
         }
             .drop(1)
-            .collect { (moving, marks) -> if (!moving) pane.parkScroll(at, marks) }
+            .collect { (moving, marks) ->
+                if (!moving) {
+                    pane.parkScroll(at, marks)
+                    dev.niccc2007.filet.log.FiletLog.i("scroll") { "filed list=${marks.list} grid=${marks.grid}" }
+                }
+            }
     }
 
     // The row a long press in the search results opened a menu for. The same sheet every other
@@ -1271,6 +1276,11 @@ private fun FolderBody(
     LaunchedEffect(pane.id, s.cwd) {
         val resumed = resumedIn != null && resumedIn == s.cwd
         resumedIn = null
+        // Grid and list keep their places by the same rule, yet a grid was seen landing at the
+        // top on Back; these lines say which branch ran, so one session log settles where.
+        dev.niccc2007.filet.log.FiletLog.i("scroll") {
+            "arrived resumed=$resumed resume=${s.resume} reveal=${s.revealTarget != null} grid=${metrics.step.isGrid}"
+        }
         if (resumed) {
             pane.resumeHandled()
             return@LaunchedEffect
@@ -1299,6 +1309,9 @@ private fun FolderBody(
         // Nothing to go back to, or something else owns the scroll: a reveal, or a search whose
         // rows are not the folder's.
         if (mark == null || s.revealTarget != null || s.search.active) {
+            dev.niccc2007.filet.log.FiletLog.i("scroll") {
+                "resume skipped grid=$grid mark=$mark reveal=${s.revealTarget != null} search=${s.search.active}"
+            }
             if (s.revealTarget == null) {
                 listState.scrollToItem(0)
                 gridState.scrollToItem(0)
@@ -1313,7 +1326,11 @@ private fun FolderBody(
         }
         val treeRead = !tree || s.cwd == null || TreeRows.foldsRead(s.cwd, s.open, s.branches)
         val keysNow: List<Any> = if (grid) rows.map { it.path.toString() } else listKeys
-        when (val o = ScrollMemory.resolve(mark, keysNow, settled = !s.loading && treeRead)) {
+        val o = ScrollMemory.resolve(mark, keysNow, settled = !s.loading && treeRead)
+        dev.niccc2007.filet.log.FiletLog.i("scroll") {
+            "resume grid=$grid mark=$mark rows=${keysNow.size} loading=${s.loading} -> $o"
+        }
+        when (o) {
             ScrollMemory.Outcome.Wait -> return@LaunchedEffect
             is ScrollMemory.Outcome.Scroll -> {
                 if (grid) gridState.scrollToItem(o.index, o.offset) else listState.scrollToItem(o.index, o.offset)
