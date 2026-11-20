@@ -23,27 +23,27 @@ class DiskOrderTest {
 
     @Test fun `by name it is the list's own order, folders first`() {
         val rows = listOf(n("zeta.iso", size = 9), n("Movies", true), n("alpha.txt", size = 1), n("Books", true))
-        val out = DiskOrder.sorted(rows, SortSpec(key = SortKey.NAME)) { 5L }
+        val out = DiskOrder.sorted(rows, SortSpec(key = SortKey.NAME), sizeOf = { 5L })
         assertEquals(listOf("Books", "Movies", "alpha.txt", "zeta.iso"), out.map { it.name })
     }
 
     @Test fun `by size a folder sorts by its measured total, mixed with files, unread last`() {
         val sizes = mapOf("Movies" to 21_000L, "Books" to 300L)
         val rows = listOf(n("Books", true), n("zeta", true), n("iso.img", size = 6_000), n("alpha", true), n("Movies", true))
-        val out = DiskOrder.sorted(rows, bySize) { if (it.isDir) sizes[it.name] else it.size }
+        val out = DiskOrder.sorted(rows, bySize, sizeOf = { if (it.isDir) sizes[it.name] else it.size })
         assertEquals(listOf("Movies", "iso.img", "Books", "alpha", "zeta"), out.map { it.name })
     }
 
     @Test fun `smallest first still puts the unread at the end`() {
         val rows = listOf(n("Big", true), n("Unread", true), n("small.txt", size = 5))
-        val out = DiskOrder.sorted(rows, bySize.copy(descending = false)) { if (it.isDir) mapOf("Big" to 900L)[it.name] else it.size }
+        val out = DiskOrder.sorted(rows, bySize.copy(descending = false), sizeOf = { if (it.isDir) mapOf("Big" to 900L)[it.name] else it.size })
         assertEquals(listOf("small.txt", "Big", "Unread"), out.map { it.name })
     }
 
     @Test fun `folders sorted by size on their own key, files by name`() {
         val spec = SortSpec(key = SortKey.NAME, foldersFirst = true, folderKey = SortKey.SIZE, folderDescending = true)
         val rows = listOf(n("b.txt", size = 1), n("Small", true), n("a.txt", size = 9), n("Large", true))
-        val out = DiskOrder.sorted(rows, spec) { mapOf("Small" to 1L, "Large" to 50L)[it.name] ?: it.size }
+        val out = DiskOrder.sorted(rows, spec, sizeOf = { mapOf("Small" to 1L, "Large" to 50L)[it.name] ?: it.size })
         assertEquals(listOf("Large", "Small", "a.txt", "b.txt"), out.map { it.name })
         assertTrue(DiskOrder.bySize(spec))
         assertFalse(DiskOrder.bySize(SortSpec(key = SortKey.MODIFIED)))
@@ -51,13 +51,13 @@ class DiskOrderTest {
 
     @Test fun `the rows handed back are the listing's own, not the stand-ins`() {
         val folder = n("Movies", true)
-        assertEquals(-1L, DiskOrder.sorted(listOf(folder), bySize) { 70L }.single().size)
+        assertEquals(-1L, DiskOrder.sorted(listOf(folder), bySize, sizeOf = { 70L }).single().size)
     }
 
     @Test fun `equal sizes keep one order however they arrive`() {
         val rows = listOf(n("30.jpg"), n("4.jpg"), n("100.jpg"))
-        val one = DiskOrder.sorted(rows, bySize) { 7L }.map { it.name }
-        val two = DiskOrder.sorted(rows.reversed(), bySize) { 7L }.map { it.name }
+        val one = DiskOrder.sorted(rows, bySize, sizeOf = { 7L }).map { it.name }
+        val two = DiskOrder.sorted(rows.reversed(), bySize, sizeOf = { 7L }).map { it.name }
         assertEquals(one, two)
         assertEquals(listOf("4.jpg", "30.jpg", "100.jpg"), one)
     }
@@ -95,5 +95,14 @@ class DiskOrderTest {
         // One order for everything stays one order.
         val uniform = DiskSort.tapped(SortSpec(key = SortKey.NAME, foldersFirst = true), SortKey.SIZE)
         assertEquals(null, uniform.folderKey)
+    }
+    @Test fun `a row the list counts as a folder sorts with the folders, by name and by size`() {
+        val rows = listOf(n("zeta.txt", size = 9), n("Music.ft_lnk", size = 120), n("Books", true))
+        val linkIsDir: (VNode) -> Boolean = { it.isDir || it.name.endsWith(".ft_lnk") }
+        val byName = DiskOrder.sorted(rows, SortSpec(key = SortKey.NAME), sizeOf = { 5L }, dirLike = linkIsDir)
+        assertEquals(listOf("Books", "Music.ft_lnk", "zeta.txt"), byName.map { it.name })
+        val spec = SortSpec(key = SortKey.NAME, foldersFirst = true, folderKey = SortKey.SIZE, folderDescending = true)
+        val bySize = DiskOrder.sorted(rows, spec, sizeOf = { if (it.name == "Books") 1L else it.size }, dirLike = linkIsDir)
+        assertEquals(listOf("Music.ft_lnk", "Books", "zeta.txt"), bySize.map { it.name })
     }
 }

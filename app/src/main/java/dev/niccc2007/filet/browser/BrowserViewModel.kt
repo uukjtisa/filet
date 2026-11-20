@@ -501,7 +501,16 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         lockerThen = null
     }
 
-    private fun afterUnlock() {
+    /** Whether [event] locks the Locker now, given the Keep unlocked running and the switch for it. */
+    private fun lockerLocksOn(event: dev.niccc2007.filet.locker.LockEvent): Boolean =
+        dev.niccc2007.filet.locker.HoldRule.locks(event, graph.locker.hold.value, prefs.lockerLockOnLeave.value)
+
+    /**
+     * What every way of opening the Locker ends with: the panes showing it list again, and
+     * whatever was waiting on the open runs. Internal so the Locker's own screens (recovery,
+     * set-up tied to the chip) end the same way as the password field.
+     */
+    internal fun afterUnlock() {
         _lockerAsk.value = false
         for (p in _tabs.value) if (p.state.value.cwd?.let(dev.niccc2007.filet.locker.LockerPaths::isPrivate) == true) p.relist()
         lockerThen?.also { lockerThen = null }?.invoke()
@@ -547,7 +556,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             val r = graph.ops.move(items.map { it.path }, dev.niccc2007.filet.locker.LockerPaths.ROOT)
             noted.forEach { graph.locker.takeOrigin(it) }
             reportAndRefresh(r.succeeded, r.failed, "moved to the Locker", r.denial, dev.niccc2007.filet.jobs.JobKind.MOVE)
-            if (!lockerShown() && prefs.lockerLockOnLeave.value) graph.locker.lock()
+            if (!lockerShown() && lockerLocksOn(dev.niccc2007.filet.locker.LockEvent.LEFT_FOLDER)) graph.locker.lock()
         }
     }
 
@@ -607,7 +616,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 .map { set -> set.any(dev.niccc2007.filet.locker.LockerPaths::isPrivate) }
                 .distinctUntilChanged()
                 .collect { now ->
-                    if (shown && !now && prefs.lockerLockOnLeave.value) graph.locker.lock()
+                    if (shown && !now && lockerLocksOn(dev.niccc2007.filet.locker.LockEvent.LEFT_FOLDER)) graph.locker.lock()
                     shown = now
                 }
         }
@@ -1042,6 +1051,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // it is also when indexing it is worth doing. Bounded and skipped entirely if a
             // crawl is already running - see IndexCoordinator.indexFolderNow.
             onLanded = { path -> graph.indexCoordinator.indexFolderNow(path) },
+            onListed = { path, nodes -> graph.sizes.engine.offer(path, dev.niccc2007.filet.sizes.SizeWiring.listingOf(nodes)) },
+            linkOpensFolder = { node -> dev.niccc2007.filet.links.LinkSort.sortsAsFolder(links.view(node)) },
             worldRevision = { _state.value.revision },
             dragging = { _state.value.drag != null },
             // One selection while a pick is live: the pick's. See `PickPort`.

@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -148,6 +149,27 @@ class FiletGraph(context: Context) {
             ledger.forgetPrivate()
             dev.niccc2007.filet.stream.StreamServer.forgetPrivateIfRunning()
         }
+        // A Keep unlocked ends with a lock, on time. Keyed on the hold itself, so a new one or a
+        // stop replaces the wait rather than racing it. The shade follows the same hold: Locker
+        // open with Lock now while an Everywhere hold runs, nothing otherwise.
+        scope.launch {
+            v.hold.collectLatest { h ->
+                dev.niccc2007.filet.locker.LockerNotice.sync(
+                    app, h, android.os.SystemClock.elapsedRealtime(), System.currentTimeMillis(),
+                )
+                if (h == null) return@collectLatest
+                kotlinx.coroutines.delay(h.leftMs(android.os.SystemClock.elapsedRealtime()))
+                if (v.hold.value == h &&
+                    dev.niccc2007.filet.locker.HoldRule.locks(dev.niccc2007.filet.locker.LockEvent.TIMER_UP, h, true)
+                ) {
+                    v.lock()
+                }
+            }
+        }
+        // An Everywhere hold outlives Filet being closed: opened again here, once, if the phone
+        // has not restarted and the time is not up. Off the main thread: it reads a file and asks
+        // the keystore.
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { v.resumeHold() }
     }
 
     private val providers: MutableList<FileSystemProvider> = mutableListOf(
@@ -916,7 +938,15 @@ class FiletApp : Application() {
         if (!isCrashProcess()) {
             registerActivityLifecycleCallbacks(
                 dev.niccc2007.filet.locker.LockerOnLeave {
-                    if (graphBuilt && graph.prefs.lockerLockInBackground.value) graph.locker.lock()
+                    if (graphBuilt &&
+                        dev.niccc2007.filet.locker.HoldRule.locks(
+                            dev.niccc2007.filet.locker.LockEvent.LEFT_FILET,
+                            graph.locker.hold.value,
+                            graph.prefs.lockerLockInBackground.value,
+                        )
+                    ) {
+                        graph.locker.lock()
+                    }
                 },
             )
         }

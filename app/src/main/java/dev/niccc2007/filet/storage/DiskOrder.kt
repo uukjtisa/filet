@@ -21,20 +21,25 @@ object DiskOrder {
      * after every row that has one, whichever way Size runs, so the top of the list never fills
      * in from below as unread folders arrive. Any other key is the plain list's sort, unchanged.
      */
-    fun sorted(rows: List<VNode>, spec: SortSpec, sizeOf: (VNode) -> Long?): List<VNode> {
+    fun sorted(
+        rows: List<VNode>,
+        spec: SortSpec,
+        sizeOf: (VNode) -> Long?,
+        dirLike: (VNode) -> Boolean = VNode::isDir,
+    ): List<VNode> {
         val folderKey = if (spec.foldersFirst) spec.folderKey else null
-        if (spec.key != SortKey.SIZE && folderKey != SortKey.SIZE) return rows.sortedBy(spec)
+        if (spec.key != SortKey.SIZE && folderKey != SortKey.SIZE) return rows.sortedBy(spec, dirLike)
         // The figure stands in for the size the comparator reads, and an unknown one is pushed
         // to the end of whichever direction its group runs in.
         val back = HashMap<VPath, VNode>(rows.size * 2)
         val stood = rows.map { n ->
             back[n.path] = n
-            val folderSide = n.isDir && folderKey != null
+            val folderSide = dirLike(n) && folderKey != null
             val descending = if (folderSide) spec.folderDescending ?: spec.descending else spec.descending
             val b = sizeOf(n) ?: if (descending) Long.MIN_VALUE else Long.MAX_VALUE
             n.copy(size = b)
         }
-        return stood.sortedBy(spec).map { back.getValue(it.path) }
+        return stood.sortedBy(spec) { dirLike(back.getValue(it.path)) }.map { back.getValue(it.path) }
     }
 
     /**

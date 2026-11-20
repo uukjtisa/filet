@@ -57,6 +57,12 @@ class LockerVault(
     private val now: () -> Long = System::currentTimeMillis,
     /** This phone's secure chip, for a Locker tied to it; null where there is none to ask. */
     private val bind: LockerBind? = null,
+    /** The clock that counts from the phone's start, which a Keep unlocked is timed on. */
+    private val elapsed: () -> Long = { android.os.SystemClock.elapsedRealtime() },
+    /** Where an Everywhere hold keeps the key while Filet is closed; null keeps it in memory only. */
+    private val holdSeal: HoldSeal? = null,
+    /** How many times the phone has started, or -1 where it cannot say. A restart ends a hold. */
+    private val boots: () -> Int = { -1 },
 ) {
     private val keyFile = File(dir, "key")
     private val keyBak = File(dir, "key.bak")
@@ -65,6 +71,8 @@ class LockerVault(
     private val indexBak = File(dir, "index.bak")
     private val indexLog = File(dir, "index.log")
     private val blobs = File(dir, "files")
+    private val triesFile = File(dir, "tries")
+    private val holdFile = File(dir, "hold")
 
     private val gate = Any()
     @Volatile private var key: ByteArray? = null
@@ -90,6 +98,152 @@ class LockerVault(
 
     /** Moves on every change to the index, for the card's count. */
     val revision: StateFlow<Int> = _revision.asStateFlow()
+
+    /**
+     * Whether this phone has a secure chip a Locker can be tied to: set-up offers the tie only
+     * then. Asked of the keystore once, off a throwaway key; a software-only keystore says no.
+     */
+    val canTie: Boolean by lazy { bind?.available() == true }
+
+    private val _hold = MutableStateFlow<Hold?>(null)
+
+    /** The Keep unlocked running now, or null. Any lock ends it. See [HoldRule] for what it holds off. */
+    val hold: StateFlow<Hold?> = _hold.asStateFlow()
+
+    /**
+     * Keeps the open Locker open for [ms] in [mode]. False when it is not open, or [ms] is not a
+     * time: a hold is never what opens it.
+     */
+    fun keepUnlocked(mode: HoldMode, ms: Long): Boolean {
+        val held = synchronized(gate) {
+            val k = key ?: return false
+            if (ms <= 0L) return false
+            val start = elapsed()
+            val h = Hold(mode, start, start + ms)
+            dropHoldFile()
+            if (mode == HoldMode.EVERYWHERE) writeHoldFile(h, k)
+            h
+        }
+        _hold.value = held
+        return true
+    }
+
+    /** Ends a Keep unlocked early. The Locker stays open, under the usual rules again. */
+    fun stopHold() {
+        synchronized(gate) { dropHoldFile() }
+        _hold.value = null
+    }
+
+    /**
+     * After Filet was closed during an Everywhere hold: opens the Locker again with the key the
+     * hold sealed, if the phone has not restarted and the time is not up. Anything else - a
+     * restart, the time gone, a file that will not open - removes the hold for good. Called once,
+     * as Filet starts.
+     */
+    fun resumeHold(): Boolean {
+        val seal = holdSeal ?: return false
+        // All of it under the gate, opening included (the gate is re-entrant): a Lock now that
+        // lands between reading the file and opening must find either nothing open yet, and
+        // remove the file, or the Locker open, and lock it. Never the file read and then gone
+        // while the Locker opens from what was read.
+        synchronized(gate) {
+            if (!holdFile.isFile) return false
+            val saved = runCatching { holdFile.readBytes() }.getOrNull()?.let(HoldFile::read)
+            val keyBytes = saved?.takeIf { HoldFile.stillGood(it, elapsed(), boots(), wallBoot()) }
+                ?.let { seal.open(it.sealed, it.header) }
+            if (saved == null || keyBytes == null) {
+                dropHoldFile()
+                return false
+            }
+            try {
+                val opened = unlockWith(keyBytes)
+                if (opened) _hold.value = saved.hold else dropHoldFile()
+                return opened
+            } finally {
+                keyBytes.fill(0)
+            }
+        }
+    }
+
+    /** When the phone started, by the wall clock: the stand-in for a start count it will not give. */
+    private fun wallBoot(): Long = now() - elapsed()
+
+    private fun writeHoldFile(h: Hold, fileKey: ByteArray) {
+        val seal = holdSeal ?: return
+        val header = HoldFile.header(h, boots(), wallBoot())
+        val sealed = runCatching { seal.seal(fileKey, header) }.getOrNull() ?: return
+        runCatching {
+            dir.mkdirs()
+            writeAtomically(holdFile, HoldFile.write(header, sealed))
+        }
+    }
+
+    private fun dropHoldFile() {
+        holdFile.delete()
+        runCatching { holdSeal?.clear() }
+    }
+
+    // ── wrong tries ──
+    //
+    // Two lists, kept in one small plain file because a wait that Filet being closed could reset
+    // would be no wait. They hold times only, no password and nothing about the files.
+
+    private val _tries: MutableStateFlow<List<Long>>
+    private val _triesBefore: MutableStateFlow<List<Long>>
+
+    init {
+        val (since, before) = readTries()
+        _tries = MutableStateFlow(since)
+        _triesBefore = MutableStateFlow(before)
+    }
+
+    /** When each wrong try since the last open was made, oldest first. The wait is worked from it. */
+    val tries: StateFlow<List<Long>> = _tries.asStateFlow()
+
+    /**
+     * The wrong tries made before the Locker was last opened: what the Home's line reports
+     * ("3 wrong tries since it was last opened"), until [dismissTries].
+     */
+    val triesBeforeOpen: StateFlow<List<Long>> = _triesBefore.asStateFlow()
+
+    /** Milliseconds before another try is taken; 0 when one may be made now. See [LockerAttempts]. */
+    fun waitLeftMs(at: Long = now()): Long {
+        val t = _tries.value
+        return LockerAttempts.left(t.size, t.lastOrNull() ?: 0L, at)
+    }
+
+    /** The Home's line about wrong tries is put away. */
+    fun dismissTries() {
+        _triesBefore.value = emptyList()
+        writeTries()
+    }
+
+    private fun failedTry() {
+        _tries.value = _tries.value + now()
+        writeTries()
+    }
+
+    /** A good open: the tries before it become the Home's line, and the wait starts again from none. */
+    private fun openedTries() {
+        if (_tries.value.isEmpty()) return
+        _triesBefore.value = (_triesBefore.value + _tries.value).takeLast(TRIES_KEPT)
+        _tries.value = emptyList()
+        writeTries()
+    }
+
+    private fun readTries(): Pair<List<Long>, List<Long>> {
+        val lines = runCatching { triesFile.readLines() }.getOrNull() ?: return emptyList<Long>() to emptyList()
+        fun parse(i: Int) = lines.getOrNull(i).orEmpty().split(',').mapNotNull { it.trim().toLongOrNull() }
+        return parse(0) to parse(1)
+    }
+
+    private fun writeTries() {
+        runCatching {
+            val text = _tries.value.joinToString(",") + "\n" + _triesBefore.value.joinToString(",") + "\n"
+            dir.mkdirs()
+            writeAtomically(triesFile, text.toByteArray())
+        }
+    }
 
     /** Copies into or out of the Locker that have not finished. They hold a lock off. */
     private var busy = 0
@@ -117,6 +271,9 @@ class LockerVault(
     enum class Failure {
         WRONG_PASSWORD,
         KEY_DAMAGED,
+
+        /** Too many wrong tries: no try is taken until [waitLeftMs] runs out. */
+        WAITING,
 
         /** The password slot is tied to a secure chip this phone does not have: another phone's. */
         TIED_ELSEWHERE,
@@ -164,6 +321,13 @@ class LockerVault(
     fun sealedCount(): Int = blobs.listFiles()?.count { !it.name.endsWith(".part") } ?: 0
 
     /**
+     * The sealed files' bytes on disk, what a locked Locker can say about its size without the
+     * key. A little over the plain size (a header and a tag per chunk), which is honest enough
+     * for a card; a copy still being written in (.part) is left out, like in [sealedCount].
+     */
+    fun sealedBytes(): Long = blobs.listFiles()?.filter { !it.name.endsWith(".part") }?.sumOf { it.length() } ?: 0L
+
+    /**
      * Sets the Locker up with [password]. Refuses when one exists, and when sealed files of an
      * earlier one are still here: either way the new key would orphan them.
      */
@@ -184,6 +348,104 @@ class LockerVault(
         _open.value = true
     }
 
+    /** How a backup export or import went. */
+    enum class Backup { DONE, LOCKED, BUSY, WRONG_PASSWORD, NOT_A_BACKUP, EXISTS, FAILED }
+
+    /**
+     * Writes the whole Locker to [out] as a backup file (see [LockerBackup]): opened by
+     * [password] on any phone, never tied, and by the recovery key where the Locker has one.
+     * Open only. A lock asked for meanwhile waits for it, as it does for a copy, and the list is
+     * written fresh first so the backup holds everything added up to now.
+     */
+    fun exportBackup(out: java.io.OutputStream, password: CharArray, onFile: (done: Int, total: Int) -> Unit = { _, _ -> }): Backup {
+        val held = hold() ?: return Backup.LOCKED
+        try {
+            val keyBytes: ByteArray
+            val indexBytes: ByteArray
+            val files: List<File>
+            synchronized(gate) {
+                val k = key ?: return Backup.LOCKED
+                writeSnapshot()
+                val salt = LockerCrypto.randomBytes(16)
+                val r = rounds
+                val wrap = LockerCrypto.derive(password, salt, r)
+                val aad = LockerKeyFile.aadOf(LockerKeyFile.Kind.PASSWORD, false, r, salt)
+                val slot = LockerKeyFile.Slot(LockerKeyFile.Kind.PASSWORD, false, r, salt, LockerCrypto.seal(wrap, k, aad))
+                wrap.fill(0)
+                // A recovery slot is never tied, so it opens the backup anywhere too.
+                val recovery = runCatching { slots() }.getOrDefault(emptyList())
+                    .filter { it.kind == LockerKeyFile.Kind.RECOVERY && !it.tied && !it.legacy }
+                keyBytes = LockerKeyFile.encode(listOf(slot) + recovery)
+                indexBytes = indexFile.readBytes()
+                files = blobs.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }.orEmpty().sortedBy { it.name }
+            }
+            LockerBackup.write(out, keyBytes, indexBytes, files) { onFile(it, files.size) }
+            return Backup.DONE
+        } catch (e: java.io.IOException) {
+            return Backup.FAILED
+        } finally {
+            held.close()
+        }
+    }
+
+    /**
+     * Brings a backup file in as this phone's Locker, opened by [password] (the backup's), and
+     * leaves it open. Where a Locker is already here it is refused ([Backup.EXISTS]) unless
+     * [replace]: then the Locker here is set aside whole, in a folder beside it, never deleted -
+     * its files may be newer than the backup's, and whoever finds its password again can still
+     * open them. Unpacked beside the Locker's folder first and swapped in by a rename, so a
+     * backup that is cut short or will not open leaves the Locker here as it was.
+     */
+    fun importBackup(input: java.io.InputStream, password: CharArray, replace: Boolean = false, onFile: (Int) -> Unit = {}): Backup {
+        if (synchronized(gate) { keyFile.isFile || sealedCount() > 0 } && !replace) return Backup.EXISTS
+        if (inUse) return Backup.BUSY
+        val stage = File(dir.parentFile, dir.name + ".importing")
+        stage.deleteRecursively()
+        try {
+            val got = runCatching { LockerBackup.read(input, stage, onFile) }.getOrNull() ?: return Backup.NOT_A_BACKUP
+            val slots = runCatching { LockerKeyFile.decode(got.key) }.getOrNull() ?: return Backup.NOT_A_BACKUP
+            val k = slots.filter { it.kind == LockerKeyFile.Kind.PASSWORD && !it.tied }.firstNotNullOfOrNull { s ->
+                val wrap = LockerCrypto.derive(password, s.salt, s.rounds)
+                try {
+                    LockerCrypto.open(wrap, s.sealed, s.aad())
+                } finally {
+                    wrap.fill(0)
+                }
+            } ?: return Backup.WRONG_PASSWORD
+            try {
+                if (LockerCrypto.open(k, got.index, INDEX2_AAD) == null) return Backup.NOT_A_BACKUP
+                for (name in listOf("key", "key.bak")) File(stage, name).writeBytes(got.key)
+                for (name in listOf("index", "index.bak")) File(stage, name).writeBytes(got.index)
+                lock()
+                synchronized(gate) {
+                    if (busy > 0) return Backup.BUSY
+                    if (dir.exists()) {
+                        val here = keyFile.isFile || sealedCount() > 0
+                        if (here && !replace) return Backup.EXISTS
+                        if (here) {
+                            val aside = File(dir.parentFile, dir.name + "-set-aside-" + now())
+                            if (!dir.renameTo(aside)) return Backup.FAILED
+                        } else {
+                            // Nothing of a Locker here: only the wrong-try record, say.
+                            dir.deleteRecursively()
+                        }
+                    }
+                    if (!stage.renameTo(dir)) return Backup.FAILED
+                    _tries.value = emptyList()
+                    _triesBefore.value = emptyList()
+                    _revision.value++
+                }
+                return if (openIndex(k, keyKnown = true)) Backup.DONE else Backup.FAILED
+            } finally {
+                k.fill(0)
+            }
+        } catch (e: java.io.IOException) {
+            return Backup.FAILED
+        } finally {
+            stage.deleteRecursively()
+        }
+    }
+
     /**
      * Erases the Locker: the key, its copy, the index and every sealed file. Only ever called
      * after the word in [ERASE_WORD] has been typed; nothing calls it on its own.
@@ -192,12 +454,19 @@ class LockerVault(
         lock()
         synchronized(gate) {
             dir.deleteRecursively()
+            _tries.value = emptyList()
+            _triesBefore.value = emptyList()
             _revision.value++
         }
     }
 
     /** Opens with [password]. False when it is wrong; [failure] says why. */
     fun unlock(password: CharArray): Boolean {
+        // Before the key is worked out: a try during the wait costs a guesser nothing to learn.
+        if (waitLeftMs() > 0L) {
+            failure = Failure.WAITING
+            return false
+        }
         val k = try {
             keyFrom(password)
         } catch (e: TiedElsewhere) {
@@ -208,6 +477,7 @@ class LockerVault(
             return false
         } ?: run {
             failure = Failure.WRONG_PASSWORD
+            failedTry()
             return false
         }
         return try {
@@ -266,6 +536,7 @@ class LockerVault(
         _pending.value = false
         failure = null
         _open.value = true
+        openedTries()
         if (adopt) adoptUnknown()
         // Folded in now, so the journal starts empty and the copy below is the whole index.
         runCatching { writeSnapshot() }
@@ -319,9 +590,16 @@ class LockerVault(
     /** What to say after an unlock that mended something, once; null when it mended nothing. */
     fun takeNotice(): String? = notice.also { notice = null }
 
-    /** Locks now, or as soon as the copy running in or out has finished. */
+    /**
+     * Locks now, or as soon as the copy running in or out has finished. Any Keep unlocked ends at
+     * once either way, its file included: a lock asked for from the notification with Filet not
+     * running finds the Locker locked in memory, and the hold file left behind would open it
+     * again on the next start.
+     */
     fun lock() {
         val cut = synchronized(gate) {
+            _hold.value = null
+            dropHoldFile()
             if (key == null) return
             if (busy > 0) {
                 lockWhenIdle = true
@@ -346,6 +624,8 @@ class LockerVault(
         expected.clear()
         lockWhenIdle = false
         _pending.value = false
+        _hold.value = null
+        dropHoldFile()
         scratch.deleteRecursively()
         _open.value = false
         sealedReaders.toList().forEach { it.cut() }
@@ -417,8 +697,13 @@ class LockerVault(
 
     /** Opens with the recovery key [typed]. False when it is not this Locker's. */
     fun unlockWithRecovery(typed: String): Boolean {
+        if (waitLeftMs() > 0L) {
+            failure = Failure.WAITING
+            return false
+        }
         val k = recoveryKey(typed) ?: run {
             failure = Failure.WRONG_PASSWORD
+            failedTry()
             return false
         }
         return try {
@@ -847,6 +1132,9 @@ class LockerVault(
         /** Typed to erase a Locker that cannot be opened. A word, so it cannot be tapped by accident. */
         const val ERASE_WORD = "erase"
 
+        /** Wrong tries the Home's line remembers, newest kept. */
+        const val TRIES_KEPT = 50
+
         /** Whether [typed] is the erase word, however it is cased or spaced. */
         fun eraseConfirmed(typed: String): Boolean = typed.trim().equals(ERASE_WORD, ignoreCase = true)
 
@@ -861,7 +1149,16 @@ class LockerVault(
         fun at(context: android.content.Context): LockerVault {
             val scratch = dev.niccc2007.filet.data.FiletStore.privateRoot(context)
             scratch.deleteRecursively()
-            return LockerVault(File(context.filesDir, "locker"), scratch, bind = KeystoreBind())
+            return LockerVault(
+                File(context.filesDir, "locker"), scratch,
+                bind = KeystoreBind(),
+                holdSeal = KeystoreHoldSeal(),
+                boots = {
+                    android.provider.Settings.Global.getInt(
+                        context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1,
+                    )
+                },
+            )
         }
 
         /**

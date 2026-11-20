@@ -462,6 +462,24 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         sp.edit().putBoolean(K_VIDEO_NEXT_PLAYS, on).apply()
     }
 
+    /** The screen stays on while the full-screen video or music player plays. See `ScreenAwake`. */
+    private val _awakeMedia = stored { sp.getBoolean(K_AWAKE_MEDIA, true) }
+    val awakeMedia: StateFlow<Boolean> = _awakeMedia.asStateFlow()
+
+    fun setAwakeMedia(on: Boolean) {
+        _awakeMedia.value = on
+        sp.edit().putBoolean(K_AWAKE_MEDIA, on).apply()
+    }
+
+    /** The screen stays on while any other viewer or editor is open. Off unless asked. */
+    private val _awakeViewers = stored { sp.getBoolean(K_AWAKE_VIEWERS, false) }
+    val awakeViewers: StateFlow<Boolean> = _awakeViewers.asStateFlow()
+
+    fun setAwakeViewers(on: Boolean) {
+        _awakeViewers.value = on
+        sp.edit().putBoolean(K_AWAKE_VIEWERS, on).apply()
+    }
+
     /**
      * How far one double tap on either side of a video moves it, in seconds, and the two buttons
      * beside Play with it: one length for the one gesture, whichever way it is asked for. 2, 5
@@ -1163,6 +1181,45 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     fun setLockerLockInBackground(on: Boolean) {
         _lockerLockInBackground.value = on
         sp.edit().putBoolean(K_LOCKER_LOCK_IN_BACKGROUND, on).apply()
+    }
+
+    /**
+     * Whether the screen cannot be captured, or shown in recent apps, while the Locker's screens
+     * or one of its files are showing. On by default: a screenshot is a plain copy of what the
+     * Locker exists to keep sealed.
+     */
+    private val _lockerBlockScreens = stored { sp.getBoolean(K_LOCKER_BLOCK_SCREENS, true) }
+    val lockerBlockScreens: StateFlow<Boolean> = _lockerBlockScreens.asStateFlow()
+
+    fun setLockerBlockScreens(on: Boolean) {
+        _lockerBlockScreens.value = on
+        sp.edit().putBoolean(K_LOCKER_BLOCK_SCREENS, on).apply()
+    }
+
+    /** Whether the Locker's card shows its count and size while locked. Off by default. */
+    private val _lockerShowCountLocked = stored { sp.getBoolean(K_LOCKER_SHOW_COUNT_LOCKED, false) }
+    val lockerShowCountLocked: StateFlow<Boolean> = _lockerShowCountLocked.asStateFlow()
+
+    fun setLockerShowCountLocked(on: Boolean) {
+        _lockerShowCountLocked.value = on
+        sp.edit().putBoolean(K_LOCKER_SHOW_COUNT_LOCKED, on).apply()
+    }
+
+    /** The last Keep unlocked asked for, which the sheet opens on: its hold, and its length. */
+    private val _lockerHoldMode = stored {
+        sp.getString(K_LOCKER_HOLD_MODE, null)
+            ?.let { n -> dev.niccc2007.filet.locker.HoldMode.entries.firstOrNull { it.name == n } }
+            ?: dev.niccc2007.filet.locker.HoldMode.IN_FILET
+    }
+    val lockerHoldMode: StateFlow<dev.niccc2007.filet.locker.HoldMode> = _lockerHoldMode.asStateFlow()
+
+    private val _lockerHoldMs = stored { sp.getLong(K_LOCKER_HOLD_MS, 15 * 60_000L).coerceAtLeast(1_000L) }
+    val lockerHoldMs: StateFlow<Long> = _lockerHoldMs.asStateFlow()
+
+    fun setLockerHold(mode: dev.niccc2007.filet.locker.HoldMode, ms: Long) {
+        _lockerHoldMode.value = mode
+        _lockerHoldMs.value = ms.coerceAtLeast(1_000L)
+        sp.edit().putString(K_LOCKER_HOLD_MODE, mode.name).putLong(K_LOCKER_HOLD_MS, ms.coerceAtLeast(1_000L)).apply()
     }
 
     /**
@@ -1991,6 +2048,8 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
             sp.edit().putBoolean(K_VIDEO_UNINTERRUPTED, sp.getBoolean(K_MUSIC_UNINTERRUPTED, false)).apply()
         }
         const val K_VIDEO_NEXT_PLAYS = "play.videoNext"
+        const val K_AWAKE_MEDIA = "play.screenAwake"
+        const val K_AWAKE_VIEWERS = "view.screenAwake"
         const val K_VIDEO_SKIP = "play.videoSkip"
         const val K_VIEWER_ONLY_KIND = "viewer.onlyKind"
         const val K_VIDEO_PIP_HOME = "play.videoPip"
@@ -2051,6 +2110,10 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_TREE_BACK_FOLDS = "view.tree.backFolds"
         const val K_LOCKER_LOCK_ON_LEAVE = "locker.lockOnLeave"
         const val K_LOCKER_LOCK_IN_BACKGROUND = "locker.lockInBackground"
+        const val K_LOCKER_BLOCK_SCREENS = "locker.blockScreens"
+        const val K_LOCKER_SHOW_COUNT_LOCKED = "locker.showCountLocked"
+        const val K_LOCKER_HOLD_MODE = "locker.holdMode"
+        const val K_LOCKER_HOLD_MS = "locker.holdMs"
         const val K_TAP_LISTS = "view.tap.lists"
         const val K_TAP_GALLERY = "view.tap.gallery"
         const val K_TAP_TREE = "view.tap.tree"

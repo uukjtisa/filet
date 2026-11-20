@@ -118,6 +118,14 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
     val art by playback.art.collectAsStateWithLifecycle()
     val source by playback.source.collectAsStateWithLifecycle()
     val colors = Filet.colors
+    // The music player opened full keeps the screen on while a song plays. The small player and
+    // playing in the background are not this screen, so they leave the phone's timeout alone.
+    val awakeMedia by vm.prefs.awakeMedia.collectAsStateWithLifecycle()
+    dev.niccc2007.filet.ui.KeepScreenOn(
+        dev.niccc2007.filet.ui.ScreenAwake.wanted(
+            dev.niccc2007.filet.ui.ScreenAwake.Where.MEDIA_PLAYER, state.playing, awakeMedia, othersOn = false,
+        ),
+    )
     // Inside a run - a video of the run held as sound - the disc's and the bar's drags are this
     // screen's own, so the run's swipe is held while it is up. It was the run's to hold before
     // the video screen held its own; see HoldRunSwipe.

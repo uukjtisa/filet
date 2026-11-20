@@ -61,7 +61,10 @@ data class Version(
         "$major.$minor.$patch" + if (pre.isEmpty()) "" else "-$pre"
 
     companion object {
-        private val RE = Regex("""v?(\d+)\.(\d+)(?:\.(\d+))?(?:[-+](.+))?""")
+        // A pre-release follows "-"; build metadata follows "+" and is ignored, as semver says,
+        // so a debug build named for its commit ("0.4.0+3c9667f") is the same version as 0.4.0
+        // rather than a pre-release below it.
+        private val RE = Regex("""v?(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?""")
 
         fun parse(raw: String?): Version {
             val m = RE.find(raw.orEmpty().trim()) ?: return Version()

@@ -72,7 +72,11 @@ enum class FileKind {
  * natural-order so `file2` precedes `file10`, which is the single sort bug every file manager
  * has and every user notices.
  */
-fun List<VNode>.sortedBy(spec: SortSpec): List<VNode> {
+fun List<VNode>.sortedBy(
+    spec: SortSpec,
+    /** What counts as a folder for folders-first: a folder, or a link that opens one. See LinkSort. */
+    dirLike: (VNode) -> Boolean = VNode::isDir,
+): List<VNode> {
     val forFiles = comparatorFor(spec.key, spec.descending)
     val folderKey = spec.folderKey
     // ── folders on their own key ────────────────────────────────────────────────
@@ -89,7 +93,7 @@ fun List<VNode>.sortedBy(spec: SortSpec): List<VNode> {
         val forFolders = comparatorFor(folderKey, spec.folderDescending ?: spec.descending)
         val folders = ArrayList<VNode>()
         val files = ArrayList<VNode>()
-        for (node in this) if (node.isDir) folders.add(node) else files.add(node)
+        for (node in this) if (dirLike(node)) folders.add(node) else files.add(node)
         folders.sortWith(forFolders)
         files.sortWith(forFiles)
         return folders + files
@@ -97,7 +101,7 @@ fun List<VNode>.sortedBy(spec: SortSpec): List<VNode> {
     // Folders-first is applied AFTER the direction flip, so reversing the sort never
     // reverses the folder grouping too - which looks like a bug even when it is consistent.
     val full =
-        if (spec.foldersFirst) compareByDescending<VNode> { it.isDir }.then(forFiles) else forFiles
+        if (spec.foldersFirst) compareByDescending<VNode> { dirLike(it) }.then(forFiles) else forFiles
     return sortedWith(full)
 }
 

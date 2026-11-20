@@ -339,6 +339,13 @@ private fun VideoPlayer(
     var stalled by remember(node.path) { mutableStateOf(false) }
     var playing by remember(node.path) { mutableStateOf(false) }
     var ready by remember(node.path) { mutableStateOf(false) }
+    // The screen stays on while this plays, in picture-in-picture too: it is this same screen.
+    val awakeMedia by vm.prefs.awakeMedia.collectAsStateWithLifecycle()
+    dev.niccc2007.filet.ui.KeepScreenOn(
+        dev.niccc2007.filet.ui.ScreenAwake.wanted(
+            dev.niccc2007.filet.ui.ScreenAwake.Where.MEDIA_PLAYER, playing, awakeMedia, othersOn = false,
+        ),
+    )
     var scrubTo by remember(node.path) { mutableStateOf<Long?>(null) }
     // The progress bar's width, so a drag on the picture moves at the bar's pace. See
     // PlayerGesture.seekTrackPx for why it is checked before it is used.

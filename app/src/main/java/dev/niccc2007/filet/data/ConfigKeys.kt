@@ -143,10 +143,16 @@ object ConfigKeys {
         act("files.rootVolumes", ConfigType.BOOL),
         act("view.tree", ConfigType.BOOL),
         act("view.tree.backFolds", ConfigType.BOOL),
-        // When the Locker locks itself. The password and the files are in the Locker's own
-        // folder, never here.
-        act("locker.lockOnLeave", ConfigType.BOOL),
-        act("locker.lockInBackground", ConfigType.BOOL),
+        // How the Locker protects itself. Never in the file: its settings are reached only with
+        // the Locker open, and a settings file any app with storage access can write must not be
+        // a way to switch them off without the password. The password and the files are in the
+        // Locker's own folder, never here.
+        act("locker.lockOnLeave", ConfigType.BOOL, inFile = false),
+        act("locker.lockInBackground", ConfigType.BOOL, inFile = false),
+        act("locker.blockScreens", ConfigType.BOOL, inFile = false),
+        act("locker.showCountLocked", ConfigType.BOOL, inFile = false),
+        act("locker.holdMode", ConfigType.STRING, names(dev.niccc2007.filet.locker.HoldMode.entries), inFile = false),
+        act("locker.holdMs", ConfigType.LONG, inFile = false),
         // What taps do, per view: what a finger does, so it travels with the config.
         act("view.tap.lists", ConfigType.STRING),
         act("view.tap.gallery", ConfigType.STRING),
@@ -183,6 +189,8 @@ object ConfigKeys {
         act("play.uninterrupted", ConfigType.BOOL),
         act("play.videoUninterrupted", ConfigType.BOOL),
         act("play.videoNext", ConfigType.BOOL),
+        act("play.screenAwake", ConfigType.BOOL),
+        act("view.screenAwake", ConfigType.BOOL),
         act("play.videoLoop", ConfigType.BOOL),
         act("play.videoSkip", ConfigType.INT),
         act("viewer.onlyKind", ConfigType.BOOL),

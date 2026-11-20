@@ -40,14 +40,22 @@ object SizeWiring {
     suspend fun lister(vfs: Vfs, path: VPath, withTimes: Boolean): SizeEngine.Listing = try {
         val kids = vfs.list(path)
         val self = if (withTimes) runCatching { vfs.stat(path) }.getOrNull() else null
-        SizeEngine.Listing.Read(
-            kids.map { DirFacts.Entry(it.name, it.isDir, if (it.isDir) 0 else it.size, it.mtime, it.inode) },
-            mtime = self?.mtime ?: 0,
-            inode = self?.inode ?: 0,
-        )
+        listingOf(kids, mtime = self?.mtime ?: 0, inode = self?.inode ?: 0)
     } catch (e: VfsException.NotFound) {
         SizeEngine.Listing.Gone
     }
+
+    /**
+     * A listing as the engine reads it. Shared by the engine's own reads and the listings the
+     * pane offers, so the two cannot count a folder differently. A listing with no times of its
+     * own (the pane's) is re-checked by a listing rather than a stat the next time it is due.
+     */
+    fun listingOf(kids: List<dev.niccc2007.filet.vfs.VNode>, mtime: Long = 0, inode: Long = 0): SizeEngine.Listing.Read =
+        SizeEngine.Listing.Read(
+            kids.map { DirFacts.Entry(it.name, it.isDir, if (it.isDir) 0 else it.size, it.mtime, it.inode) },
+            mtime = mtime,
+            inode = inode,
+        )
 
     suspend fun statOf(vfs: Vfs, path: VPath): DirCheck.Stat? {
         val node = vfs.stat(path) ?: return null

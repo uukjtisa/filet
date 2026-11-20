@@ -7,6 +7,20 @@ plugins {
 }
 
 /**
+ * The commit a debug build was made from, carried in its version name as build metadata
+ * ("0.4.0+3c9667f"), so what is installed on a phone can be read back with
+ * `adb shell dumpsys package` and compared with main instead of trusted. Release builds keep the
+ * plain version name: the updater and the release notes read it. "nogit" where git is missing,
+ * as in a source download.
+ */
+val buildCommit: String = runCatching {
+    providers.exec {
+        commandLine("git", "rev-parse", "--short=7", "HEAD")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+}.getOrDefault("").ifBlank { "nogit" }
+
+/**
  * The release signing key, if this machine has it.
  *
  * Present only on the machine that publishes: `keystore.properties` and every key format are
@@ -99,6 +113,7 @@ android {
             // build most likely to be left on a machine or passed around; the default key also
             // keeps a debug build installable over the previous debug build.
             applicationIdSuffix = ".debug"
+            versionNameSuffix = "+$buildCommit"
         }
     }
 

@@ -60,6 +60,9 @@ object Notifications {
      */
     const val SCRIPT = 4801
 
+    /** The Locker kept open everywhere, with Lock now. Ongoing while the hold lasts, never a service. */
+    const val LOCKER = 4901
+
     /** Every id above, for the checker and for a test to assert they are distinct. */
     val ALL: List<Pair<String, Int>> = listOf(
         "NEARBY" to NEARBY,
@@ -69,5 +72,6 @@ object Notifications {
         "INCOMING" to INCOMING,
         "INBOX" to INBOX,
         "SCRIPT" to SCRIPT,
+        "LOCKER" to LOCKER,
     )
 }

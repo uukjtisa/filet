@@ -1007,6 +1007,11 @@
             android:name=".nearby.IncomingAnswer"
             android:exported="false" />
 
+        <!-- The Locker notification's Lock now, while Keep unlocked holds it open everywhere. -->
+        <receiver
+            android:name=".locker.LockerLockNow"
+            android:exported="false" />
+
         <!--
           Playback. Keeps a track alive with the app in the background, and owns the
           MediaSession that earphone buttons, a car stereo and the lock screen all arrive at.

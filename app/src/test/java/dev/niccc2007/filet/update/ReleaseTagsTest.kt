@@ -51,4 +51,11 @@ class ReleaseTagsTest {
         assertEquals("filet-desktop-network-tool-v0.1.0", ReleaseTags.desktopTag("v0.1.0"))
         assertTrue(ReleaseTags.isDesktop(ReleaseTags.desktopTag("3.4.5")))
     }
+
+    @Test
+    fun `a debug build's commit after a plus is build metadata, not a pre-release`() {
+        assertEquals(Version.parse("0.4.0"), Version.parse("0.4.0+3c9667f"))
+        assertEquals(Version.parse("0.4.0-rc.1"), Version.parse("0.4.0-rc.1+3c9667f"))
+        assertTrue(Version.parse("0.4.0+3c9667f") > Version.parse("0.4.0-rc.1"))
+    }
 }

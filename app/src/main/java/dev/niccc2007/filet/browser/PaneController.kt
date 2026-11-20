@@ -264,6 +264,14 @@ class PaneController(
      */
     private val onLanded: (VPath) -> Unit = {},
     /**
+     * Called with each folder's whole listing once it has finished arriving, hidden files
+     * included: a listing already paid for, which the folder sizes take rather than reading the
+     * folder a second time.
+     */
+    private val onListed: (VPath, List<VNode>) -> Unit = { _, _ -> },
+    /** Whether a link file opens a folder, so folders-first puts it with them. See LinkSort. */
+    private val linkOpensFolder: suspend (VNode) -> Boolean = { false },
+    /**
      * The world revision, bumped by every operation that writes to the filesystem.
      *
      * A function rather than a value because the pane outlives any single reading of it, and a
@@ -298,6 +306,28 @@ class PaneController(
 
     /** Raw listing, kept so a sort or hidden-files change re-renders without re-reading disk. */
     private var raw: List<VNode> = emptyList()
+
+    /** Link files in view that open a folder. Read off the main thread, set on it. */
+    @Volatile private var linkFolders: Set<VPath> = emptySet()
+    private val dirLike: (VNode) -> Boolean = { it.isDir || it.path in linkFolders }
+
+    /**
+     * Finds which of [nodes]' link files open a folder, then sorts again if that changed. Links
+     * are rare and each is a hundred-byte file read once and then held by Links, so this costs
+     * nothing where there are none: the filter is the whole of it.
+     */
+    private fun sortLinksAsTargets(nodes: List<VNode>) {
+        val links = nodes.filter(dev.niccc2007.filet.links.LinkSort::isLinkFile)
+        if (links.isEmpty()) return
+        scope.launch {
+            val folders = links.filter { runCatching { linkOpensFolder(it) }.getOrDefault(false) }.map { it.path }.toSet()
+            val next = linkFolders - links.map { it.path }.toSet() + folders
+            if (next == linkFolders) return@launch
+            linkFolders = next
+            _state.update { render(it) }
+            resortBranches(prefs.sort.value)
+        }
+    }
 
     /**
      * Where this pane was scrolled to in each folder, written by the listing and read when a
@@ -534,7 +564,9 @@ class PaneController(
                     // is nothing here worth indexing, and telling the indexer otherwise would
                     // spend a crawl budget on a path that does not resolve.
                     onLanded(path)
+                    onListed(path, acc)
                     _state.update { render(it.copy(loading = false)) }
+                    sortLinksAsTargets(acc)
                     // A search that was open stays open across navigation; re-run it here
                     // rather than leaving stale hits from the previous folder on screen.
                     if (_state.value.search.active) runSearch(_state.value.search.query)
@@ -834,8 +866,9 @@ class PaneController(
                 // as it streamed, and that stutter is what the chevron turning and the outline
                 // fading in were drawn through.
                 val rows = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    acc.toList().filter { showHidden || !it.name.startsWith('.') }.sortedBy(sort)
+                    acc.toList().filter { showHidden || !it.name.startsWith('.') }.sortedBy(sort, dirLike)
                 }
+                sortLinksAsTargets(rows)
                 // Closed while it sorted: publishing now would reopen it.
                 if (path !in _state.value.open) return
                 _state.value = _state.value.copy(branches = _state.value.branches + (path to rows))
@@ -1461,7 +1494,7 @@ class PaneController(
         if (before.isEmpty()) return
         scope.launch {
             val sorted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                before.mapValues { (_, kids) -> kids.sortedBy(spec) }
+                before.mapValues { (_, kids) -> kids.sortedBy(spec, dirLike) }
             }
             // A later change is on its way and will sort again.
             if (prefs.sort.value != spec) return@launch
@@ -1480,7 +1513,7 @@ class PaneController(
         // it ends (round 3, flaw 3): an order that moved four times a second could not be read.
         val sizes = if (s.diskMap) diskSizesFor(s) else null
         val sorted = if (sizes != null) {
-            val fresh = dev.niccc2007.filet.storage.DiskOrder.sorted(filtered, spec, sizes::sizeOf)
+            val fresh = dev.niccc2007.filet.storage.DiskOrder.sorted(filtered, spec, sizes::sizeOf, dirLike)
             val hold = sizes.walking && dev.niccc2007.filet.storage.DiskOrder.bySize(spec) &&
                 diskHeldFor == s.cwd && diskHeldSpec == spec
             (if (hold) dev.niccc2007.filet.storage.DiskOrder.held(fresh, diskHeld) else fresh).also { order ->
@@ -1489,7 +1522,7 @@ class PaneController(
                 diskHeldSpec = spec
             }
         } else {
-            filtered.sortedBy(spec)
+            filtered.sortedBy(spec, dirLike)
         }
         // The one place the sort is applied, so the one place the tail can hold rows out of
         // it. Everything downstream reads `entries` and needs no knowledge of either.

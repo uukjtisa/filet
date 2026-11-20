@@ -142,6 +142,9 @@ class ConfigKeysTest {
                 "bookmarks", "dav.shares", "nearby.shares",
                 // The app icon: Android holds it, so a file could only drift from it.
                 "look.appIcon",
+                // The Locker's own switches: a settings file is not a way round its password.
+                "locker.lockOnLeave", "locker.lockInBackground", "locker.blockScreens",
+                "locker.showCountLocked", "locker.holdMode", "locker.holdMs",
             ),
             notInFile,
         )

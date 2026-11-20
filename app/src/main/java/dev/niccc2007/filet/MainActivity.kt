@@ -197,6 +197,24 @@ class MainActivity : ComponentActivity() {
                     browserRef = browser
                     LaunchedEffect(allFiles) { if (allFiles) browser.refreshStalePanes() }
 
+                    // Block screenshots: the window is secured while the Locker's screens or one
+                    // of its files show, and only then. See SecureRule.
+                    val blockOn by graph.prefs.lockerBlockScreens.collectAsState()
+                    val watched by graph.watchedFolders.collectAsState()
+                    val asking by browser.lockerAsk.collectAsState()
+                    val opened by browser.openRequest.collectAsState()
+                    val secure = dev.niccc2007.filet.locker.SecureRule.secures(
+                        blockOn,
+                        lockerInPane = watched.any(dev.niccc2007.filet.locker.LockerPaths::isPrivate),
+                        askingPassword = asking,
+                        opened = opened?.node?.path,
+                    )
+                    DisposableEffect(secure) {
+                        val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+                        if (secure) window.addFlags(flag) else window.clearFlags(flag)
+                        onDispose { }
+                    }
+
                     Column(
                         Modifier
                             .fillMaxSize()
