@@ -65,10 +65,10 @@ with a light and a dark side. Code reads them through `Filet.colors` (13 roles) 
   light-first, or it is art (the generated icon colours). [M colours]
 - **`lineSoft` equals `raised` in every dark palette** (Slate `#232320`, Ember `#28211B`, Moss
   `#202420`, Ink `#212120`). A rule or border in `lineSoft` on anything raised disappears in the
-  dark. A hairline is therefore the seam: `colors.fg3.copy(alpha = 0.28f)`, faded in over the
-  first 18% and out over the last when it spans a bar. That is `SelectionPill`'s seam, the first
-  one fixed.
-  [M separators]
+  dark. A hairline is therefore the seam, `colors.seam` (`fg3` at 28%, in `ui/theme/Palette.kt`),
+  faded in over the first 18% and out over the last when it spans a bar. The kit's rules
+  (`DlgSection`, `DlgIconBar`, `PanelRule`, `PopSeparator`), the Settings section line and the
+  selection pill all draw it. [M separators]
 - A scrim is black at 52%, and only `Dlg` draws one.
 - Text on a filled button is `colorScheme.onPrimary` on accent and `onError` on bad.
 
@@ -361,18 +361,10 @@ These are what the kit lacks for the rules above. Each is a change to the kit, n
 
 1. **`DlgField` has no error state.** Validation copies `NameDialog` by hand, and two dialogues
    still use Material's `OutlinedTextField` for it.
-2. **The seams in the kit are `lineSoft`:** `DlgSection`, `PanelRule`, `PopSeparator` and
-   `DlgIconBar`. They vanish on raised in the dark, and about 75 call sites inherit them. Changing
-   these four to the seam fixes every dialogue and menu at once. (`PopSeparator` reads `lineSoft`
-   through a local, so the checker does not see it; the other three are in its baseline.)
-3. **`DlgBtn`'s filled text is near-black hex** (`0xFF10100F`), and its comment says light.
-   It should be `onPrimary` / `onError`.
-4. **No shared chip.** About 18 private `Chip`s differ in every measure. One `FiletChip(kind)` in
+2. **No shared chip.** About 18 private `Chip`s differ in every measure. One `FiletChip(kind)` in
    `ui/tabs/TabKit.kt` would replace them.
-5. **`DlgPick` has no `danger`.** "Remove bookmark" and "Remove access" cannot be red.
-6. **On/off is drawn five ways in menus.** The tick in `PopRow` should be the one.
-7. **`check-theme` checks `ui/theme/Slate.kt`, which nothing uses.** The live palette is
-   `Palette.kt`. `docs/TEMPLATE.md` names `#1A1A18` as the ground, but it is `#161614`.
+3. **`DlgPick` has no `danger`.** "Remove bookmark" and "Remove access" cannot be red.
+4. **On/off is drawn five ways in menus.** The tick in `PopRow` should be the one.
 
 ## 9. Known deviations
 
@@ -392,10 +384,9 @@ the count, and `--write-baseline` locks the lower count in.
   - a close cross beside the red button: `playback/PlaylistsScreen.kt`, `stage/StageScreen.kt`,
     `stage/StagesScreen.kt`
 - **quotes (1)**: straight quotes round a name, `browser/Dialogs.kt` (Make a copy)
-- **verbs (4 in 2 files)**
-  - "OK" on the Not allowed card (`browser/Dialogs.kt`, `DeniedDialog`), which should be Close
-  - the script prompts' OK, Yes and No (`script/ScriptDialogs.kt`). OK becomes Done. Yes and No
-    answer the script's own question, which Filet cannot name, so they take a `STANDARD OK`
+- **verbs (1)**: "OK" on the Not allowed card (`browser/Dialogs.kt`, `DeniedDialog`), which
+  should be Close. The script prompts' Yes and No answer the script's own question, which Filet
+  cannot name, so they carry a `STANDARD OK`.
 - **material (8 in 6 files)**: `OutlinedTextField` in
   - `apk/ManifestEditorScreen.kt` ×2
   - `browser/ArchiveOptionsUi.kt`
@@ -419,11 +410,10 @@ the count, and `--write-baseline` locks the lower count in.
     `playback/PlaylistsScreen.kt` ×3, `qr/ScanScreen.kt`, `shortcuts/HoldMenuSection.kt` ×3,
     `stage/StagesScreen.kt`
   - 24 dp: `handlers/VideoScreen.kt`
-- **separators (32 in 22 files)**
-  - the kit's own: `DlgSection`, `DlgIconBar` and `PanelRule` (§8.2)
-  - then the browser's bars and pane header, the hold menu's group divider, `SubMenu`'s back row,
-    the viewers, Settings; the rest are in the baseline file
-- **colours (102 in 19 files)**
+- **separators (27 in 19 files)**: the browser's bars and pane header, the hold menu's group
+  divider, `SubMenu`'s back row, the viewers, Row details in Settings; the rest are in the
+  baseline file
+- **colours (100 in 18 files)**
   - the incoming send card (`nearby/IncomingViews.kt`, 28)
   - the Stage screens (20)
   - the hold-menu chooser (`shortcuts/HoldMenuSection.kt`, 9)

@@ -54,6 +54,7 @@ import dev.niccc2007.filet.browser.SideMenuCards
 import dev.niccc2007.filet.browser.SideMenuHost
 import dev.niccc2007.filet.browser.sideMenuParent
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 
 /**
  * A menu anchored to the button that opened it, in the look of the app's actions popup (`.apop`
@@ -221,7 +222,7 @@ fun PopGroup(label: String) {
 /** `.apop .sep` - faded at both ends, so it separates without cutting the card in half. */
 @Composable
 fun PopSeparator() {
-    val line = Filet.colors.lineSoft
+    val line = Filet.colors.seam
     Spacer(
         Modifier
             .fillMaxWidth()

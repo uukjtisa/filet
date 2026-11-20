@@ -51,6 +51,7 @@ import dev.niccc2007.filet.browser.SideMenuCards
 import dev.niccc2007.filet.browser.SideMenuHost
 import dev.niccc2007.filet.browser.sideMenuParent
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 
 /**
  * The panel a small button opens: a rounded card beside the button, a small-capitals heading,
@@ -134,7 +135,7 @@ fun PanelRule() {
             .padding(horizontal = 17.dp, vertical = 10.dp)
             .fillMaxWidth()
             .height(1.dp)
-            .background(Filet.colors.lineSoft),
+            .background(Filet.colors.seam),
     )
 }
 

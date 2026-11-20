@@ -50,7 +50,7 @@ the *personal* brand; each app gets its own skin on the same skeleton.
 
 | Palette | For | Character |
 |---|---|---|
-| **Slate** *(Filet default)* | Filet | Warm-neutral grey. Not pure grey — a grey with a little warmth in it (`#1A1A18`, not `#1A1A1A`), so it reads cosy rather than clinical. One accent. Dense information, restrained chrome. |
+| **Slate** *(Filet default)* | Filet | Warm-neutral grey. Not pure grey — a grey with a little warmth in it (`#161614`, not `#161616`), so it reads cosy rather than clinical. One accent. Dense information, restrained chrome. |
 | **Ember** | Trawl, personal-brand surfaces | The warm brown/amber from the portfolio. Available in Filet as an option, never the default. |
 | **Paper** | light mode | |
 | **Dynamic** | opt-in | Material You, from the user's wallpaper. * decoded, because it is easy to get backwards:

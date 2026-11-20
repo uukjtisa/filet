@@ -17,8 +17,7 @@
     "shortcuts/ShortcutSheet.kt": 4,
     "stage/StageScreen.kt": 6,
     "stage/StageTiles.kt": 4,
-    "stage/StagesScreen.kt": 10,
-    "ui/dialogs/DlgKit.kt": 2
+    "stage/StagesScreen.kt": 10
   },
   "confirm": {
     "browser/StopDialog.kt": 1,
@@ -74,10 +73,7 @@
     "remotes/HostingCard.kt": 1,
     "script/ScriptsScreen.kt": 1,
     "settings/RowDetailCard.kt": 2,
-    "settings/SettingsPage.kt": 2,
     "shortcuts/ShortcutsScreen.kt": 1,
-    "ui/dialogs/DlgKit.kt": 2,
-    "ui/dialogs/PanelPopover.kt": 1,
     "ui/tabs/TabKit.kt": 1
   },
   "stillness": {

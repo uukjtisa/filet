@@ -40,6 +40,20 @@ data class FiletColors(
     val accent: Color,
 )
 
+/**
+ * The seam: the one hairline, `fg3` at [SEAM_ALPHA]. Every rule inside a card, a dialogue, a menu
+ * or a page is drawn in it.
+ *
+ * Bug identified here: the kit's rules were drawn in [FiletColors.lineSoft], which in every dark
+ * palette is the raised colour to the digit, so a rule inside a dialogue or a menu was not there
+ * at all and one on the page was a step off the ground. The quiet text colour at this strength
+ * is the same visible step on every ground, light or dark, in all four palettes.
+ */
+val FiletColors.seam: Color get() = fg3.copy(alpha = SEAM_ALPHA)
+
+/** How strong [seam] is: about the step `line` takes from the ground in a light palette. */
+const val SEAM_ALPHA = 0.28f
+
 val LocalFiletColors: ProvidableCompositionLocal<FiletColors> =
     compositionLocalOf { PaletteSpec.SLATE.dark.extras }
 

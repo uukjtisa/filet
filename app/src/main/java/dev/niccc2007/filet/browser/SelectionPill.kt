@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 import kotlin.math.roundToInt
 
 /**
@@ -85,7 +86,8 @@ internal fun SelectionStrip(
     // raised colour to the digit, so on a dark phone there was no line at all and the strip ran
     // straight into the buttons. `line` is barely lighter than raised in the dark palettes and far
     // darker in the light ones; the quiet text colour at this strength is the same step in both.
-    val seam = colors.fg3.copy(alpha = SEAM_ALPHA)
+    // That colour is now the kit's seam, so this rule and every other one are the same line.
+    val seam = colors.seam
     Spacer(
         Modifier
             .fillMaxWidth()
@@ -101,9 +103,6 @@ internal fun SelectionStrip(
             ),
     )
 }
-
-/** The seam's strength over the pill: about the step `line` takes from the ground in a light palette. */
-private const val SEAM_ALPHA = 0.28f
 
 /** How thin the strip is: one line of small text and its tap target, nothing more. */
 internal val STRIP_HEIGHT = 26.dp

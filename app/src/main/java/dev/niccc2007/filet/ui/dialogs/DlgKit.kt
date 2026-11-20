@@ -62,6 +62,7 @@ import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.FileThumb
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 
 /**
  * One shape for every dialogue in the app.
@@ -396,10 +397,11 @@ fun RowScope.DlgBtn(
     }
     val fg = when (kind) {
         BtnKind.PLAIN -> MaterialTheme.colorScheme.onSurface
-        // Both filled kinds carry light text. `--accent-fg` in the mock, and the danger button
-        // is white on red in every theme because a red that is light enough to need dark text
-        // is not red enough to read as danger.
-        else -> Color(0xFF10100F)
+        // Bug identified here: both filled kinds carried one near-black hex, which on the light
+        // palettes' dark accent and dark red read at barely 2:1. The palette already says what goes
+        // on each fill, per palette and per side: `--accent-fg` in the mock.
+        BtnKind.PRIMARY -> MaterialTheme.colorScheme.onPrimary
+        BtnKind.DANGER -> MaterialTheme.colorScheme.onError
     }
     val shape = RoundedCornerShape(10.dp)
     Box(
@@ -551,7 +553,8 @@ fun DlgTick(
                 Icon(
                     dev.niccc2007.filet.browser.FiletIcons.Check,
                     null,
-                    tint = if (enabled) Color(0xFF10100F) else colors.fg3,
+                    // What goes on the accent fill, as on a primary button. See DlgBtn.
+                    tint = if (enabled) MaterialTheme.colorScheme.onPrimary else colors.fg3,
                     modifier = Modifier.size(12.dp),
                 )
             }
@@ -793,7 +796,7 @@ fun DlgSection(label: String) {
             color = colors.fg3,
         )
         Spacer(Modifier.width(10.dp))
-        HorizontalDivider(color = colors.lineSoft, modifier = Modifier.weight(1f))
+        HorizontalDivider(color = colors.seam, modifier = Modifier.weight(1f))
     }
 }
 
@@ -817,7 +820,7 @@ fun DlgIconBar(content: @Composable RowScope.() -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             content = content,
         )
-        HorizontalDivider(color = colors.lineSoft)
+        HorizontalDivider(color = colors.seam)
     }
 }
 

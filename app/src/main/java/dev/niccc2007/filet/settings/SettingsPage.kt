@@ -80,6 +80,7 @@ import dev.niccc2007.filet.handlers.defaultOpenersSection
 import dev.niccc2007.filet.handlers.eqName
 import dev.niccc2007.filet.index.CrawlEnd
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 
 /**
  * Settings.
@@ -125,7 +126,7 @@ internal fun SettingsSection(title: String, subtitle: String, first: Boolean = f
         } else {
             Spacer(Modifier.height(9.dp))
         }
-        HorizontalDivider(color = colors.lineSoft)
+        HorizontalDivider(color = colors.seam)
         Spacer(Modifier.height(4.dp))
     }
 }
@@ -362,7 +363,8 @@ fun SettingsPage(vm: BrowserViewModel) {
                 )
             }
         }
-        HorizontalDivider(color = colors.lineSoft)
+        // The seam: the strip above is raised, which lineSoft equals in every dark palette.
+        HorizontalDivider(color = colors.seam)
         // Until the first hint has been opened and closed. The descriptions stopped being
         // printed, and nothing else on the page says a hold does anything.
         if (hintLine) {
