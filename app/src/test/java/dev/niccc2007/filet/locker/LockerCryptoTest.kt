@@ -168,4 +168,48 @@ class LockerCryptoTest {
         assertArrayEquals(LockerCrypto.fileKey(k, "a"), LockerCrypto.fileKey(k, "a"))
         assertFalse(LockerCrypto.fileKey(k, "a").contentEquals(k))
     }
+
+    // ── reading any range ──
+
+    private fun reader(file: ByteArray, k: ByteArray, id: String?): LockerCrypto.SealedReader {
+        val f = java.io.File.createTempFile("sealed", ".bin").apply { deleteOnExit(); writeBytes(file) }
+        return LockerCrypto.SealedReader(k, java.io.RandomAccessFile(f, "r").channel, id, keep = 2)
+    }
+
+    @Test fun `any range reads back, across chunk edges and at the end, in both formats`() {
+        val k = LockerCrypto.newKey()
+        for (size in listOf(0, 1, 99, 100, 101, 200, 1050)) {
+            val plain = Random(size).nextBytes(size)
+            for ((label, file, id) in listOf(
+                Triple("FLK1", ByteArrayOutputStream().also { LockerCrypto.encrypt(k, ByteArrayInputStream(plain), it, 100) }.toByteArray(), null),
+                Triple("FLK2", seal2(k, plain, "dd44"), "dd44"),
+            )) {
+                reader(file, k, id).use { r ->
+                    assertEquals("$label $size", size.toLong(), r.size)
+                    for ((at, len) in listOf(0 to size, 0 to 1, 95 to 10, 100 to 100, 150 to 1000, size - 1 to 5)) {
+                        if (at < 0) continue
+                        val buf = ByteArray(maxOf(len, 0))
+                        val n = r.read(at.toLong(), buf, 0, buf.size)
+                        if (at >= size) {
+                            assertEquals(-1, n)
+                        } else {
+                            val want = plain.copyOfRange(at, minOf(size, at + len))
+                            assertArrayEquals("$label $size @$at+$len", want, buf.copyOf(maxOf(n, 0)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun `a changed byte or the wrong id fails the read of that range`() {
+        val k = LockerCrypto.newKey()
+        val file = seal2(k, Random(5).nextBytes(500), "ee55")
+        file[LockerCrypto.HEADER + 150] = (file[LockerCrypto.HEADER + 150].toInt() xor 1).toByte()
+        reader(file, k, "ee55").use { r ->
+            assertEquals(50, r.read(0, ByteArray(50), 0, 50))
+            assertTrue(runCatching { r.read(120, ByteArray(10), 0, 10) }.isFailure)
+        }
+        assertTrue(runCatching { reader(seal2(k, ByteArray(10), "ee55"), k, "ff66").use { it.read(0, ByteArray(5), 0, 5) } }.isFailure)
+    }
 }

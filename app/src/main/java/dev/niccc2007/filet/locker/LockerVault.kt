@@ -98,6 +98,9 @@ class LockerVault(
     /** Files being read out of the Locker. A lock cuts them; on their own they never hold it off. */
     private val readers = HashSet<Reader>()
 
+    /** The same for files read at any offset ([openSealed]). */
+    private val sealedReaders = HashSet<LockerCrypto.SealedReader>()
+
     /** Where things about to arrive came from, by their path in the Locker. See [expectOrigin]. */
     private val expected = ConcurrentHashMap<String, String>()
 
@@ -345,6 +348,8 @@ class LockerVault(
         _pending.value = false
         scratch.deleteRecursively()
         _open.value = false
+        sealedReaders.toList().forEach { it.cut() }
+        sealedReaders.clear()
         return readers.toList().also { readers.clear() }
     }
 
@@ -499,6 +504,27 @@ class LockerVault(
         val kept = synchronized(gate) { if (key != null) readers.add(r) else false }
         if (!kept) {
             r.close()
+            throw Locked()
+        }
+        return r
+    }
+
+    /**
+     * Blob [id] for reads at any offset, as Android's media and PDF readers make them. Cut off by
+     * the next [lock] like any other read, its kept chunks forgotten.
+     */
+    fun openSealed(id: String): LockerCrypto.SealedReader {
+        val k = key ?: throw Locked()
+        val channel = java.io.RandomAccessFile(File(blobs, id), "r").channel
+        val r = try {
+            LockerCrypto.SealedReader(k, channel, id, onClose = { synchronized(gate) { sealedReaders.remove(it) } })
+        } catch (e: Throwable) {
+            channel.close()
+            throw e
+        }
+        val kept = synchronized(gate) { if (key != null) sealedReaders.add(r) else false }
+        if (!kept) {
+            r.cut()
             throw Locked()
         }
         return r

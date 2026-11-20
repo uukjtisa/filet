@@ -276,8 +276,8 @@ object Thumbnails {
             when (kind) {
                 Kind.IMAGE -> fromImage(vfs, path, os, px, ext, square)
                 Kind.SVG -> fromSvg(vfs, path, px, square)
-                Kind.VIDEO -> os?.let { fromVideo(it, px, square) }
-                Kind.AUDIO -> os?.let { fromAudio(it, px, square) }
+                Kind.VIDEO -> if (os != null) fromVideo({ it.setDataSource(os) }, px, square) else sealed(context, path) { fromVideo(it, px, square) }
+                Kind.AUDIO -> if (os != null) fromAudio({ it.setDataSource(os) }, px, square) else sealed(context, path) { fromAudio(it, px, square) }
                 Kind.APK -> os?.let { fromApk(context, it, px) }
                 null -> null
             }
@@ -378,13 +378,23 @@ object Thumbnails {
         return out
     }
 
+    /**
+     * A Locker file handed to Android's media reader through a descriptor that reads the sealed
+     * file in place (see `LockerFd`): a video's frame or a song's cover, with no plain copy of the
+     * file anywhere. Null for every other path, and for a Locker that is locked.
+     */
+    private fun sealed(context: Context, path: VPath, read: ((MediaMetadataRetriever) -> Unit) -> Bitmap?): Bitmap? {
+        val fd = dev.niccc2007.filet.locker.LockerFd.open(context, path) ?: return null
+        return fd.use { read { r -> r.setDataSource(it.fileDescriptor) } }
+    }
+
     // ── video ──
 
-    private fun fromVideo(os: String, px: Int, square: Boolean): Bitmap? {
+    private fun fromVideo(source: (MediaMetadataRetriever) -> Unit, px: Int, square: Boolean): Bitmap? {
         videoGate.acquireUninterruptibly()
         val retriever = MediaMetadataRetriever()
         return try {
-            retriever.setDataSource(os)
+            source(retriever)
             // A frame one second in, not frame zero: the first frame of a phone video is very
             // often black, and a grid of black squares is worse than no thumbnails at all.
             val frame = scaledFrame(retriever, px, square)
@@ -431,10 +441,10 @@ object Thumbnails {
      * has no entry, and it answers per ALBUM rather than per file, so one mistagged track
      * gives the whole folder somebody else's cover.
      */
-    private fun fromAudio(os: String, px: Int, square: Boolean): Bitmap? {
+    private fun fromAudio(source: (MediaMetadataRetriever) -> Unit, px: Int, square: Boolean): Bitmap? {
         val retriever = MediaMetadataRetriever()
         return try {
-            retriever.setDataSource(os)
+            source(retriever)
             val bytes = retriever.embeddedPicture ?: return null
             // Two-pass decode, same as an image file: cover art is routinely 1200x1200 and
             // decoding that full-size for a 40dp row is most of a megabyte per track.

@@ -59,6 +59,10 @@ const ALLOWED = [
   // sealed files under random names. Never a path somebody browsed to, and no handle leaves the
   // file - the provider above it hands out streams of plain bytes and nothing else.
   "app/src/main/java/dev/niccc2007/filet/locker/LockerVault.kt",
+  // A Locker file as a descriptor for Android's media and PDF readers, which take a path or a
+  // descriptor and never a stream. StorageManager.openProxyFileDescriptor answers each read from
+  // the vault's sealed reader: no path goes in, no file backs it, and no plain byte reaches disk.
+  "app/src/main/java/dev/niccc2007/filet/locker/LockerFd.kt",
   // Filet's configuration, kept where an uninstall cannot reach it. It copies SharedPreferences
   // files - Android's own XML, whole, so no store and no key type can be missed - between the
   // app's private directory and one folder under Filet/. Both ends are decided here; it never

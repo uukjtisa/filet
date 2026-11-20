@@ -150,4 +150,18 @@ class LockerSafetyTest {
         File(dir, "key").writeBytes(ByteArray(8))
         assertTrue(vault().unlock("pw".toCharArray()))
     }
+
+    @Test fun `a file opened for reads at any offset is cut by a lock and keeps nothing`() {
+        val v = vault().also { it.create("pw".toCharArray()) }
+        val plain = Random(8).nextBytes(200_000)
+        write(LockerProvider(v), "/clip.mp4", plain)
+        val id = v.read { it.get("/clip.mp4")!!.blob }
+        val r = v.openSealed(id)
+        val buf = ByteArray(1000)
+        assertEquals(1000, r.read(150_000, buf, 0, 1000))
+        assertArrayEquals(plain.copyOfRange(150_000, 151_000), buf)
+        v.lock()
+        assertTrue(runCatching { r.read(0, buf, 0, 10) }.isFailure)
+        assertTrue(runCatching { v.openSealed(id) }.isFailure)
+    }
 }

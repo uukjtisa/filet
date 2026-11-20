@@ -344,6 +344,104 @@ object LockerCrypto {
         override fun close() = input.close()
     }
 
+    /**
+     * Any byte range of a sealed file, for a reader that seeks: Android's media and PDF readers
+     * jump around a file rather than reading it front to back, and each jump opened as a new
+     * [decryptingAt] stream would read and check a chunk again for every small read inside it.
+     * This opens only the chunks a read touches and keeps the last [keep] of them.
+     *
+     * Knows which chunk is the last from the file's size, so a full-size last chunk is opened once,
+     * not tried both ways as the streaming reader has to.
+     */
+    class SealedReader(
+        key: ByteArray,
+        private val file: java.nio.channels.FileChannel,
+        id: String?,
+        private val keep: Int = 4,
+        private val onClose: (SealedReader) -> Unit = {},
+    ) : java.io.Closeable {
+        @Volatile private var cut = false
+        private val header = ByteArray(HEADER)
+        private val chunk: Int
+        private val k: SecretKeySpec
+        private val aad: ByteArray
+        private val sealedSize = file.size()
+        private val c = Cipher.getInstance("AES/GCM/NoPadding")
+        private val kept = object : LinkedHashMap<Int, ByteArray>(8, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, ByteArray>?) = size > keep
+        }
+
+        /** The plain size, from the sealed size alone. */
+        val size: Long
+        private val lastIndex: Int
+
+        init {
+            val buf = java.nio.ByteBuffer.wrap(header)
+            while (buf.hasRemaining()) if (file.read(buf, buf.position().toLong()) < 0) throw java.io.IOException("not a Locker file")
+            chunk = ChunkReader.chunkOf(header)
+            val second = header.copyOfRange(0, 4).contentEquals(MAGIC2)
+            if (second && id == null) throw java.io.IOException("a Locker file that needs its id to open")
+            k = SecretKeySpec(if (second) fileKey(key, id!!) else key, "AES")
+            aad = aadOf(header, if (second) id else null)
+            size = plainSize(sealedSize, chunk)
+            // An empty file is one empty last chunk; otherwise the writer never leaves an empty one.
+            lastIndex = if (size == 0L) 0 else ((size - 1) / chunk).toInt()
+        }
+
+        /** Up to [len] plain bytes from [pos] into [into]; -1 at or past the end. */
+        @Synchronized
+        fun read(pos: Long, into: ByteArray, off: Int, len: Int): Int {
+            if (cut) throw java.io.IOException("the Locker is locked")
+            require(pos >= 0 && off >= 0 && len >= 0 && off + len <= into.size) { "bad read" }
+            if (pos >= size) return -1
+            var done = 0
+            var at = pos
+            while (done < len && at < size) {
+                val index = (at / chunk).toInt()
+                val plain = open(index)
+                val inside = (at - index.toLong() * chunk).toInt()
+                val n = minOf(len - done, plain.size - inside)
+                if (n <= 0) break
+                System.arraycopy(plain, inside, into, off + done, n)
+                done += n
+                at += n
+            }
+            return done
+        }
+
+        private fun open(index: Int): ByteArray {
+            kept[index]?.let { return it }
+            val from = HEADER + index.toLong() * (chunk + TAG)
+            val length = minOf((chunk + TAG).toLong(), sealedSize - from).toInt()
+            if (length < TAG) throw EOFException("Locker file cut short")
+            val sealed = java.nio.ByteBuffer.allocate(length)
+            while (sealed.hasRemaining()) {
+                if (file.read(sealed, from + sealed.position()) < 0) throw EOFException("Locker file cut short")
+            }
+            val plain = try {
+                c.init(Cipher.DECRYPT_MODE, k, GCMParameterSpec(TAG_BITS, nonce(header, index, index == lastIndex)))
+                c.updateAAD(aad)
+                c.doFinal(sealed.array())
+            } catch (_: AEADBadTagException) {
+                throw java.io.IOException("Locker file damaged at chunk $index")
+            }
+            kept[index] = plain
+            return plain
+        }
+
+        /** Stops every read from here on and forgets the plain chunks it kept: the Locker locked. */
+        fun cut() {
+            cut = true
+            runCatching { file.close() }
+            synchronized(this) { kept.clear() }
+        }
+
+        override fun close() {
+            cut()
+            onClose(this)
+        }
+    }
+
     /** What every chunk is bound to: the header, and for `FLK2` the file's id after it. */
     private fun aadOf(header: ByteArray, id: String?): ByteArray = if (id == null) header else header + id.toByteArray()
 
