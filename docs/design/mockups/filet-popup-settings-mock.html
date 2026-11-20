@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet · Pop-up settings · round 1</title>
+<style>
+:root {
+  --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+  --line:#2E2E2A; --lineSoft:#232320; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860;
+  --accent:#7FA8B8; --accentDim:#31434B; --onAccent:#0E1417; --sel:#243036; --bad:#C97F7F;
+}
+body.light {
+  --bg:#F5F4F0; --surface:#FFFFFF; --raised:#FAF9F6; --sunken:#EBE9E3; --high:#E4E1DA;
+  --line:#DDDAD2; --lineSoft:#E9E6DF; --fg:#22211E; --fg2:#615D55; --fg3:#8B867C;
+  --accent:#3E6E82; --accentDim:#CBDDE4; --onAccent:#FFFFFF; --sel:#E3EDF1; --bad:#9B4A4A;
+}
+* { box-sizing:border-box; }
+html { background:#0D0D0C; }
+body { margin:0; font:14px/1.45 Roboto, "Segoe UI", system-ui, sans-serif; color:#D9D6CF; background:#0D0D0C; }
+.page { max-width:1260px; margin:0 auto; padding:26px 22px 60px; }
+h1 { font-size:20px; margin:0 0 4px; color:#EDEAE3; font-weight:600; }
+.lead { color:#9A968D; max-width:940px; margin:0 0 16px; }
+.lead b, .sub b, li b { color:#C9C5BC; font-weight:500; }
+h2 { font-size:15px; margin:38px 0 4px; color:#EDEAE3; font-weight:600; }
+.sub { color:#9A968D; max-width:940px; margin:0 0 14px; font-size:13px; }
+.controls { display:flex; flex-wrap:wrap; gap:12px 22px; padding:12px 14px; background:#1A1A18; border:1px solid #2A2A26; border-radius:12px; position:sticky; top:8px; z-index:30; margin-bottom:20px; }
+.ctl { display:flex; align-items:center; gap:8px; font-size:12.5px; color:#9A968D; }
+.cseg { display:inline-flex; border:1px solid #34342F; border-radius:8px; overflow:hidden; }
+.cseg button { background:transparent; color:#B7B3AA; border:0; padding:5px 10px; font:inherit; cursor:pointer; }
+.cseg button + button { border-left:1px solid #34342F; }
+.cseg button.on { background:#2F4550; color:#E8F2F6; }
+.cbtn { background:#1E2629; color:#D6E4EA; border:1px solid #34505E; border-radius:8px; padding:5px 10px; font:inherit; font-size:12px; cursor:pointer; }
+.pair { display:flex; flex-wrap:wrap; gap:34px; align-items:flex-start; }
+.col { display:flex; flex-direction:column; gap:8px; }
+.tag { font-size:11px; letter-spacing:1.2px; text-transform:uppercase; color:#8B867C; }
+.tag b { color:#C9C5BC; }
+.tag .now { color:#9FC6D4; letter-spacing:.4px; text-transform:none; margin-left:6px; }
+.under { max-width:360px; font-size:12px; color:#8B867C; }
+.ask { margin:10px 0 0; padding:10px 14px; border-left:3px solid #7FA8B8; background:#151a1c; border-radius:6px; color:#C9D7DC; font-size:13px; max-width:940px; }
+.ask b { color:#E8F2F6; font-weight:500; }
+.why { max-width:940px; color:#B7B3AA; font-size:13px; padding-left:18px; }
+.why li { margin:8px 0; }
+table.reg { border-collapse:collapse; font-size:12.5px; max-width:1100px; }
+table.reg th { text-align:left; font-weight:500; color:#8B867C; font-size:11px; letter-spacing:.8px; text-transform:uppercase; padding:6px 14px 6px 0; border-bottom:1px solid #2A2A26; }
+table.reg td { padding:7px 14px 7px 0; border-bottom:1px solid #1E1E1C; color:#C9C5BC; vertical-align:top; }
+table.reg td.no { color:#6B6860; }
+table.reg td.n { color:#E8E6E1; }
+.changes div { margin:6px 0; color:#B7B3AA; font-size:13px; max-width:940px; }
+
+/* ── the phone ── */
+.phone { width:360px; height:760px; border-radius:30px; border:9px solid #050505; background:var(--bg); color:var(--fg);
+  display:flex; flex-direction:column; overflow:hidden; box-shadow:0 18px 50px #0008; position:relative; }
+.status { height:24px; flex:none; display:flex; align-items:center; justify-content:space-between; padding:0 16px; font-size:11px; color:var(--fg2); }
+.head { flex:none; height:44px; display:flex; align-items:center; gap:10px; padding:0 14px; border-bottom:1px solid var(--lineSoft); }
+.head .t { font-size:15px; font-weight:500; flex:1; }
+.scroll { flex:1; overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; position:relative; }
+
+/* settings, as SettingsPage draws it today */
+.groups { display:flex; gap:6px; padding:8px 12px 4px; overflow:hidden; }
+.groups span { font-size:12px; padding:7px 13px; border-radius:999px; background:var(--sunken); color:var(--fg2); white-space:nowrap; flex:none; }
+.groups span.on { background:var(--accent); color:var(--onAccent); font-weight:600; }
+.divider { height:1px; background:var(--lineSoft); }
+.divider.seam { background:color-mix(in srgb, var(--fg3) 28%, transparent); }
+.hintline { font-size:11px; color:var(--fg3); background:var(--sunken); padding:7px 14px; }
+.sec { padding-top:20px; }
+.sec.first { padding-top:8px; }
+.sec .t { font-size:13.5px; font-weight:600; color:var(--fg2); padding:0 14px; }
+.sec .s { font-size:11px; line-height:15px; color:var(--fg3); padding:2px 14px 9px; }
+.sec .gap { height:9px; }
+.sec .divider { margin-bottom:4px; }
+.segrow { padding:6px 14px; }
+.segrow .l { font-size:12px; color:var(--fg2); display:flex; align-items:center; gap:4px; }
+.chips { margin-top:5px; display:flex; width:max-content; max-width:100%; flex-wrap:wrap; border:1px solid var(--lineSoft); border-radius:8px; overflow:hidden; }
+.chips span { font-size:11.5px; padding:6px 12px; color:var(--fg2); white-space:nowrap; cursor:pointer; }
+.chips span.on { background:var(--accent); color:var(--onAccent); }
+.chips.small { margin-top:0; }
+.chips.small span { font-size:11px; padding:5px 9px; }
+.info { width:13px; height:13px; margin-left:4px; border-radius:50%; border:1px solid var(--fg3); color:var(--fg3); font-size:9px; line-height:11px; text-align:center; font-style:normal; cursor:pointer; flex:none; }
+.tick { display:flex; align-items:center; padding:1px 14px 7px; cursor:pointer; }
+.tick .l { flex:1; font-size:12px; color:var(--fg2); }
+.actionline { display:flex; align-items:center; gap:10px; padding:1px 14px 7px; }
+.actionline .x { flex:1; font-size:11.5px; line-height:15px; color:var(--fg3); }
+.actionline .go { font-size:12px; color:var(--accent); padding:4px 8px; border-radius:6px; cursor:pointer; }
+.choicegroups { padding:6px 14px; }
+.choicegroups .l { font-size:12px; color:var(--fg2); display:flex; align-items:center; }
+.choicegroups .flow { margin-top:5px; display:flex; flex-wrap:wrap; gap:6px 10px; }
+.choicegroups .g { display:flex; align-items:center; gap:5px; }
+.choicegroups .g .c { font-size:11px; color:var(--fg3); }
+.colhead { display:flex; align-items:center; gap:6px; padding:2px 14px 0; }
+.colhead .k { flex:1; font-size:10px; letter-spacing:.3px; color:var(--fg3); }
+.colhead span:not(.k) { width:42px; text-align:center; font-size:10px; color:var(--fg3); letter-spacing:.3px; }
+.grow { display:flex; align-items:center; padding:9px 14px; }
+.grow.many { cursor:pointer; }
+.grow .caret { width:14px; color:var(--fg3); font-size:10px; flex:none; transition:transform .15s; transform:rotate(-90deg); display:inline-block; }
+.grow.open .caret { transform:rotate(0deg); }
+.grow .tx { flex:1; min-width:0; padding-left:4px; }
+.grow .a { font-size:13px; }
+.grow .b { font-size:10.5px; color:var(--fg3); line-height:14px; }
+.krow { display:flex; align-items:center; padding:7px 14px 7px 44px; }
+.krow .tx { flex:1; min-width:0; }
+.krow .a { font-size:12.5px; color:var(--fg2); }
+.krow .b { font-size:10px; color:var(--fg3); }
+.sw { width:42px; height:26px; display:grid; place-items:center; flex:none; cursor:pointer; }
+.sw + .sw, .sw + .dash, .dash + .sw { margin-left:6px; }
+.sw i { width:41.6px; height:25.6px; border-radius:13px; background:var(--high); border:1.6px solid var(--line); position:relative; display:block; }
+.sw i::after { content:""; position:absolute; top:50%; left:5px; width:12.8px; height:12.8px; margin-top:-6.4px; border-radius:50%; background:var(--fg3); transition:left .12s, width .12s, height .12s; }
+.sw.on i { background:var(--accent); border-color:var(--accent); }
+.sw.on i::after { left:19px; width:19.2px; height:19.2px; margin-top:-9.6px; background:var(--onAccent); }
+.sw.some { opacity:.55; }
+.dash { width:42px; text-align:center; color:var(--fg3); font-size:12px; flex:none; }
+
+/* the hint bubble today's page opens on a hold or the circle */
+.bubble { position:absolute; z-index:20; max-width:260px; background:var(--raised); color:var(--fg); border-radius:10px; padding:8px 10px;
+  font-size:12px; line-height:16px; box-shadow:0 6px 18px #0005; pointer-events:none; }
+.bubble .key { margin-top:3px; font:10px/13px ui-monospace, Consolas, monospace; color:var(--fg3); }
+
+/* ── the proposal ── */
+.pr { padding:9px 14px; }
+.pr .top { display:flex; align-items:center; gap:10px; }
+.pr .top .l { flex:1; min-width:0; font-size:13px; color:var(--fg); }
+.pr .d { font-size:11.5px; line-height:15.5px; color:var(--fg2); margin-top:3px; }
+.pr .d .st { color:var(--accent); }
+.pr .chips { margin-top:6px; }
+.pr.fold { cursor:pointer; }
+.pr .l .info, .inner .info { display:inline-block; vertical-align:-1px; }
+.pr.fold .count { font-size:11px; color:var(--fg2); background:var(--sunken); border-radius:999px; padding:2px 8px; }
+.pr.fold .caret { color:var(--fg3); font-size:10px; display:inline-block; transition:transform .15s; transform:rotate(-90deg); }
+.pr.fold.open .caret { transform:rotate(0deg); }
+.seamrow { height:1px; margin:0 14px; background:color-mix(in srgb, var(--fg3) 28%, transparent); }
+.inner { margin:8px 0 2px; padding:8px 0 2px 12px; border-left:2px solid color-mix(in srgb, var(--fg3) 28%, transparent); transition:opacity .15s; }
+.inner.off { opacity:.4; pointer-events:none; }
+.inner .line { display:flex; align-items:center; gap:8px; margin:0 0 7px; }
+.inner .line .c.w { width:80px; }
+.inner .line .c { width:58px; font-size:11.5px; color:var(--fg2); flex:none; }
+.inner .line .tl { flex:1; font-size:12px; color:var(--fg2); }
+.inner .ld { font-size:11px; line-height:15px; color:var(--fg3); margin:-3px 0 8px; }
+.cardlook { display:flex; gap:12px; align-items:flex-start; }
+.mini { width:76px; height:112px; flex:none; border:1.5px solid var(--line); border-radius:11px; background:var(--sunken); position:relative; }
+.mini .spot { position:absolute; width:26px; height:14px; border-radius:4px; border:1px dashed color-mix(in srgb, var(--fg3) 60%, transparent); cursor:pointer; }
+.mini .spot.on { border:0; background:var(--accent); box-shadow:0 2px 5px #0003; }
+.mini .s0 { top:7px; right:5px; } .mini .s1 { top:7px; left:5px; } .mini .s2 { bottom:16px; right:5px; } .mini .s3 { bottom:16px; left:5px; }
+.mini .msg { position:absolute; left:50%; bottom:5px; width:30px; margin-left:-15px; height:5px; border-radius:3px; background:color-mix(in srgb, var(--fg3) 45%, transparent); }
+.cardlook .right { flex:1; min-width:0; }
+.cardlook .where { font-size:11.5px; color:var(--fg2); margin-bottom:7px; }
+.cardlook .where b { color:var(--fg); font-weight:500; }
+.showme { display:inline-block; margin-top:2px; font-size:11.5px; color:var(--fg); background:var(--high); border:1px solid var(--lineSoft); border-radius:7px; padding:5px 11px; cursor:pointer; }
+.pcol { display:flex; align-items:center; gap:6px; padding:4px 14px 0; }
+.pcol .k { flex:1; font-size:10px; letter-spacing:.3px; color:var(--fg3); }
+.pcol span:not(.k) { width:42px; text-align:center; font-size:10px; color:var(--fg3); }
+
+/* what the started cards and the finished message look like, for Show me */
+.layer { position:absolute; inset:24px 0 0 0; pointer-events:none; z-index:15; }
+.card { position:absolute; width:206px; background:var(--raised); border:1px solid var(--lineSoft); border-radius:12px; box-shadow:0 6px 16px #0003;
+  padding:9px 11px 11px; font-size:12px; overflow:hidden; transition:top .2s, bottom .2s, opacity .2s; }
+.card .n { color:var(--fg); }
+.card .m { color:var(--fg3); font-size:10.5px; }
+.card .bar { position:absolute; left:0; bottom:0; height:2px; background:var(--accent); width:100%; }
+.toast { position:absolute; left:50%; bottom:22px; transform:translateX(-50%); background:var(--fg); color:var(--bg); font-size:12px; border-radius:999px; padding:7px 14px; white-space:nowrap; transition:opacity .2s; }
+</style>
+</head>
+<body class="light">
+<div class="page">
+  <h1>Pop-up settings · round 1</h1>
+  <p class="lead">Settings › Activity, <b>as it is now</b> beside <b>a proposal</b>. Now, every row's explanation opens only on a hold or a tap on the small circle, so the page reads as a list of names with nothing said about them. Starts and Ends are a pair of switches on eight rows, and the started card's three choices are packed into one row that wraps. The proposal rewrites every setting's sentence the way you'd say it, turns the eight rows into two switches with a fold for the exceptions, and gives the started card a row with room. Whether those sentences are printed or stay one hold away is the first question below, and a switch above the phones shows both. Both phones work and share one set of settings, as the app would: the proposal changes the page, not what is stored. <b>Every name is a proposal</b> waiting on your OK.</p>
+
+  <div class="controls">
+    <div class="ctl">Palette <span class="cseg" id="theme"><button class="on" data-theme="light">Light</button><button data-theme="dark">Dark</button></span></div>
+    <div class="ctl">Proposed descriptions <span class="cseg" id="desc"><button class="on" data-d="1">Printed</button><button data-d="0">One hold away, as now</button></span></div>
+    <div class="ctl">Android lets Filet draw over other apps <span class="cseg" id="overlay"><button class="on" data-ov="1">Yes</button><button data-ov="0">Not yet</button></span></div>
+    <div class="ctl"><button class="cbtn" id="reset">Back to the defaults</button></div>
+  </div>
+
+  <div class="pair">
+    <div class="col">
+      <div class="tag"><b>Now</b> <span class="now">after the first pass (4465443)</span></div>
+      <div class="phone" id="pToday"><div class="status"><span>9:41</span><span>▴ ▮ 86%</span></div><div class="head"><span class="t">Settings</span></div><div class="scroll" id="sToday"></div></div>
+      <div class="under">Tap ⓘ for a row's explanation; hold a row that has none (a group, a line with a switch) for the same bubble.</div>
+    </div>
+    <div class="col">
+      <div class="tag"><b>Proposed</b></div>
+      <div class="phone" id="pNew"><div class="status"><span>9:41</span><span>▴ ▮ 86%</span></div><div class="head"><span class="t">Settings</span></div><div class="scroll" id="sNew"></div><div class="layer" id="layer"></div></div>
+      <div class="under">Show me runs a copy with the card's choices as they are set. Try Bottom left with At once 1, then tap it three times.</div>
+    </div>
+  </div>
+
+  <h2>What changes, and why</h2>
+  <ol class="why">
+    <li><b>Every setting's sentence is rewritten</b> as you'd say it to someone, with an example where one helps. Where a row is a choice, the sentence describes the option that's picked, so it is short and always true. Printed, it sits under the name; one hold away, it is the ⓘ bubble, as now. A live state ("Off for Move", "Asking again at 4:12 pm") is printed either way.</li>
+    <li><b>Sixteen switches become two.</b> The page now opens on eight groups, each with a Starts and an Ends switch, to say what is almost always one answer: cards on or off, messages on or off. <b>Card when a job starts</b> and <b>Message when a job ends</b> are one switch each. <b>Choose for each kind of work</b> keeps every group's and every kind's switch, folded, with a count of what is off. Nothing stored changes: the two switches set every kind at once and go half-lit when only some are on, as the group switches already do, and their sentence names what is off.</li>
+    <li><b>The started card gets room.</b> Its Stays, Corner and At once were three chip groups wrapped into one row, away from anything that said what they belonged to. They now sit inside the card's own row, under its switch, and grey out when the card is off, because they only matter while it is on. The corner is picked on a small drawing of the screen instead of four words, and Show me runs a card with the current choices.</li>
+    <li><b>A switch whose off side was only in a hint becomes a choice that names both sides.</b> Ask over other apps (on: drawn over the app; off: a notification) is now <b>In other apps: Over the app | Notification</b>, beside <b>In Filet: Side card | Full dialog</b>, in one row, because both answer how a send asks. The choices of the first Nearby row say what each does: Ask me, Not for an hour, Don't ask.</li>
+    <li><b>Section lines are the seam</b>, fg3 at 28%, the hairline the standard asks for. Now they are lineSoft, which in every dark palette is one step off the page and the same colour as a raised card, so in dark the line under Cards and messages or Nearby barely shows (switch the palette above). This is one line in SettingsSection, so it changes the section lines on every Settings page, not this one only.</li>
+    <li><b>Thirteen rows become seven</b> with every fold closed, and nineteen switches become four. Search still finds every setting by its own key, and opens the fold a setting sits in.</li>
+  </ol>
+
+  <h2>Names, now and proposed</h2>
+  <table class="reg">
+    <tr><th>Now</th><th>Proposed</th></tr>
+    <tr><td>Starts / Ends (the columns), on eight group rows</td><td class="n">Card when a job starts · Message when a job ends, then Choose for each kind of work, whose columns are Card and Message</td></tr>
+    <tr><td>Started cards: Stays · Corner · At once</td><td class="n">Inside Card when a job starts: Stays · the drawing of the screen (with "Shows at <i>top right</i>") · At once</td></tr>
+    <tr><td>Sends ask you: On · Off for an hour · Off</td><td class="n">When someone sends you files: Ask me · Not for an hour · Don't ask</td></tr>
+    <tr><td>How a send asks: Side card · Full dialog, and the switch Ask over other apps</td><td class="n">How a send asks, with two lines: In Filet: Side card · Full dialog, and In other apps: Over the app · Notification</td></tr>
+    <tr><td>Looking before you accept: Full screen · Floating window</td><td class="n">Looking at a file before you accept: Full screen · Floating window</td></tr>
+    <tr><td>Keep finished jobs, Also while Filet is closed, Start videos and sounds muted</td><td class="no">unchanged</td></tr>
+  </table>
+
+  <h2>Questions</h2>
+  <div class="ask"><b>1. Printed, or one hold away?</b> These pull against each other, so it is your call rather than mine. On 2026-10-31 Settings stopped printing a description under every row, because a page of controls had become a page of prose; since then each one opens on a hold or ⓘ (HoldHint in TabKit.kt). This page's complaint is that its descriptions are lacking, and a description you have to go looking for reads as one that isn't there. Switch <b>Proposed descriptions</b> above to compare.<br>
+  <b>Printed</b>: one or two short sentences under each row, so this page reads longer than the rest of Settings unless they follow.<br>
+  <b>One hold away</b>: the page stays one line a row, as the rest of Settings is, with the rewritten sentences in the bubble.<br>
+  Recommended: printed on this page, because it is the one where the names alone (a card, a message, a corner) do not say what you will see, and the rest of Settings stays as it is until you say otherwise.</div>
+  <div class="ask"><b>2. The names in the table:</b> OK as they are, or which to change? Starts and Ends are the column names in use; Card and Message replace them only because the two switches above them are named after the card and the message.</div>
+  <div class="ask"><b>3. The sentences:</b> read each one on the proposed phone. Any that say too much, too little, or not the way you'd say it?</div>
+
+  <h2>Rounds</h2>
+  <div class="changes">
+    <div><b>Round 1</b>, 2026-11-20: now and proposed side by side; every row's sentence rewritten, printed or one hold away by a switch above the phones; two switches and a fold in place of the eight Starts and Ends pairs; the started card's choices inside its own row, with a drawing for the corner and Show me; How a send asks in one row for inside and outside Filet; section lines drawn as the seam; thirteen rows to seven.</div>
+  </div>
+</div>
+
+<script>
+const KEEP = ['1 day', '7 days', '30 days', 'Forever'];
+const LIFE = ['2 s', '3 s', '5 s', '8 s'], LIFE_MS = [2000, 3000, 5000, 8000];
+const PLACES = ['Top right', 'Top left', 'Bottom right', 'Bottom left'];
+const STACKS = [1, 2, 3, 5];
+// Notices.kt: every kind of work in its group, in JobKind order; the third field is whether it ends with a message.
+const GROUPS = [
+  { label: 'Copy and move', kinds: [['Copy', null, true], ['Move', null, true]] },
+  { label: 'Archives', kinds: [['Compress', null, true], ['Extract', null, true]] },
+  { label: 'Delete', kinds: [['Delete', null, true]] },
+  { label: 'Network', kinds: [['Fetch from a remote', 'before it opens', false], ['Downloads from other apps', null, false], ['Downloads by others', 'from your Nearby share', true], ['Files received', 'from another Filet, nearby or by Portal', true], ['Portal sends', 'over the internet', true], ['Opening files', 'while one takes a while to arrive', false]] },
+  { label: 'Saving', kinds: [['Save', 'edits written back', true]] },
+  { label: 'Background work', kinds: [['Indexing', 'for search', false], ['Folder sizes', null, false], ['Beat maps', null, false]] },
+  { label: 'Tools', kinds: [['Scripts', null, true], ['APK tools', 'sign, decompile, rebuild', true]] },
+  { label: 'Everything else', kinds: [['Everything else', null, false]] },
+];
+const ALL = GROUPS.flatMap((g, gi) => g.kinds.map((k, ki) => gi + ':' + ki));
+const ENDABLE = GROUPS.flatMap((g, gi) => g.kinds.filter(k => k[2]).map(k => gi + ':' + g.kinds.indexOf(k)));
+
+// Today's hints, word for word from SettingsPage.kt and ActivityPage.kt.
+const HINT = {
+  keep: ['How long a finished copy, download or other job stays in the Activity list. Jobs still running always stay.', 'jobs.keepDays'],
+  cols: ['Switch the card or the message off for any kind of job. The job still runs and is still listed in Activity. If something fails, the message shows anyway.', 'jobs.notices'],
+  cards: ['The card that says a job has started. Stays: how long it shows before sliding away, with a line along its bottom counting down. Corner: where it appears. At the bottom, cards stack upward from just above the finished message. At once: how many show together; one more pushes the oldest out early.', 'jobs.notices.life'],
+  popups: ['On: a send pops up and asks before anything arrives. Off: nothing pops up; sends wait on the Share page until you look.', 'nearby.popups'],
+  ready: ['Filet keeps listening in the background, so a send can ask even when Filet is not open. A quiet notification says it is listening; swipe it away any time.', 'nearby.incoming.ready'],
+  ask: ['Side card: a card in the corner, and you can keep using the screen; one file shows large on it. Full dialog: in the middle, with every file shown.', 'nearby.incoming.ask'],
+  over: ['Outside Filet, the card is drawn over the app you are in. Off: a notification with Accept and Decline asks instead, and nothing is drawn over other apps. Inside Filet the card always asks.', 'nearby.incoming.overApps'],
+  view: ['Tap View on a send to see a file before taking it. Full screen covers the screen. Floating window can be dragged and resized while the app under it stays in use.', 'nearby.incoming.view'],
+  muted: ['A video or a song looked at before accepting starts with no sound. A tap turns the sound on.', 'nearby.incoming.muted'],
+};
+
+const DEFAULTS = () => ({
+  keep: 1, startsOff: new Set(), endsOff: new Set(), life: 1, place: 0, stack: 2,
+  popups: 0, ready: false, ask: 0, overApps: true, view: 0, muted: true,
+  openToday: new Set(), openNew: new Set(), fold: false,
+});
+let S = DEFAULTS();
+let overlayAllowed = true;
+let backAt = null;
+
+const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const sw = (on, act, some = false) => `<span class="sw ${on ? 'on' : ''} ${some ? 'some' : ''}" data-act="${act}"><i></i></span>`;
+const chips = (opts, sel, act, cls = '') => `<div class="chips ${cls}">${opts.map((o, i) => `<span class="${i === sel ? 'on' : ''}" data-act="${act}:${i}">${o}</span>`).join('')}</div>`;
+const hold = (h) => `data-hint="${esc(h[0])}" data-key="${esc(h[1])}"`;
+const info = (h) => `<i class="info" ${hold(h)} data-tap="1">i</i>`;
+const ROOMS = ['Appearance', 'Browsing', 'Controls', 'Playback', 'Reading', 'Search', 'Storage', 'Activity', 'System'];
+const rooms = (hint) => `<div class="groups" style="margin-left:${-5 * 86}px">${ROOMS.map(r => `<span class="${r === 'Activity' ? 'on' : ''}">${r}</span>`).join('')}</div><div class="divider"></div>${hint ? '<div class="hintline">Tap ⓘ or hold a setting for details.</div>' : ''}`;
+const section = (t, first, sub = '', seam = false) => `<div class="sec ${first ? 'first' : ''}"><div class="t">${t}</div>${sub ? `<div class="s">${sub}</div>` : '<div class="gap"></div>'}<div class="divider ${seam ? 'seam' : ''}"></div></div>`;
+
+function counts(keys, off) { return keys.filter(k => !off.has(k)).length; }
+
+// ── now: SettingsPage.kt's Activity group after 4465443 ──
+function groupRow(g, gi, open, foldAct) {
+  const keys = g.kinds.map((k, ki) => gi + ':' + ki);
+  const endKeys = keys.filter((k, ki) => g.kinds[ki][2]);
+  const many = keys.length > 1;
+  const sOn = counts(keys, S.startsOff), eOn = counts(endKeys, S.endsOff);
+  const off = (keys.length - sOn) + (endKeys.length - eOn);
+  const sub = !many ? g.kinds[0][1] : off > 0 ? `${off} switch${off > 1 ? 'es' : ''} off inside` : g.kinds.map(k => k[0]).join(' · ');
+  const hint = g.kinds.map(k => k[0] + (k[2] ? ': a card, then a message' : ': a card only')).join('. ') + '.';
+  const isOpen = open.has(gi);
+  let h = `<div class="grow ${many ? 'many' : ''} ${isOpen ? 'open' : ''}" ${many ? `data-act="${foldAct}:${gi}"` : ''} data-hint="${esc(hint)}">`
+    + `<span style="width:14px;flex:none">${many ? '<span class="caret">▾</span>' : ''}</span>`
+    + `<div class="tx"><div class="a">${g.label}</div>${sub ? `<div class="b">${sub}</div>` : ''}</div>`
+    + sw(sOn > 0, 'gs:' + gi, sOn > 0 && sOn < keys.length)
+    + (endKeys.length ? sw(eOn > 0, 'ge:' + gi, eOn > 0 && eOn < endKeys.length) : '<span class="dash">—</span>')
+    + '</div>';
+  if (many && isOpen) {
+    g.kinds.forEach((k, ki) => {
+      const key = gi + ':' + ki;
+      h += `<div class="krow"><div class="tx"><div class="a">${k[0]}</div>${k[1] ? `<div class="b">${k[1]}</div>` : ''}</div>`
+        + sw(!S.startsOff.has(key), 'ks:' + gi + ':' + ki)
+        + (k[2] ? sw(!S.endsOff.has(key), 'ke:' + gi + ':' + ki) : '<span class="dash">—</span>') + '</div>';
+    });
+  }
+  return h;
+}
+
+function today() {
+  let h = rooms(true);
+  h += section('Activity', true);
+  h += `<div class="segrow" ${hold(HINT.keep)}><div class="l">Keep finished jobs${info(HINT.keep)}</div>${chips(KEEP, S.keep, 'keep')}</div>`;
+  h += section('Cards and messages', false, 'When a job starts, a small card says so. When it ends, a short message says how it went.');
+  h += `<div class="colhead" ${hold(HINT.cols)}><span class="k">Kinds of work</span><span>Starts</span><span>Ends</span></div>`;
+  GROUPS.forEach((g, gi) => { h += groupRow(g, gi, S.openToday, 'ft'); });
+  h += `<div class="choicegroups" ${hold(HINT.cards)}><div class="l">Started cards${info(HINT.cards)}</div><div class="flow">`
+    + `<div class="g"><span class="c">Stays</span>${chips(LIFE, S.life, 'life', 'small')}</div>`
+    + `<div class="g"><span class="c">Corner</span>${chips(PLACES, S.place, 'place', 'small')}</div>`
+    + `<div class="g"><span class="c">At once</span>${chips(STACKS, S.stack, 'stack', 'small')}</div></div></div>`;
+  h += section('Nearby', false, 'When another phone with Filet sends you something.');
+  h += `<div class="segrow" ${hold(HINT.popups)}><div class="l">Sends ask you${info(HINT.popups)}</div>${chips(['On', 'Off for an hour', 'Off'], S.popups, 'popups')}`
+    + (S.popups === 1 ? `<div style="margin-top:5px;font-size:11.5px;color:var(--fg3)">Back on at ${backAt}</div>` : '') + '</div>';
+  h += `<div class="tick" ${hold(HINT.ready)} data-act="ready"><span class="l">Also while Filet is closed</span>${sw(S.ready, 'ready')}</div>`;
+  h += `<div class="segrow" ${hold(HINT.ask)}><div class="l">How a send asks${info(HINT.ask)}</div>${chips(['Side card', 'Full dialog'], S.ask, 'ask')}</div>`;
+  h += `<div class="tick" ${hold(HINT.over)} data-act="over"><span class="l">Ask over other apps</span>${sw(S.overApps, 'over')}</div>`;
+  if (!overlayAllowed) h += `<div class="actionline"><span class="x">Android has not let Filet show over other apps yet, so outside Filet a send asks with a notification.</span><span class="go">Allow</span></div>`;
+  h += `<div class="segrow" ${hold(HINT.view)}><div class="l">Looking before you accept${info(HINT.view)}</div>${chips(['Full screen', 'Floating window'], S.view, 'view')}</div>`;
+  h += `<div class="tick" ${hold(HINT.muted)} data-act="muted"><span class="l">Start videos and sounds muted</span>${sw(S.muted, 'muted')}</div>`;
+  return h + '<div style="height:30px"></div>';
+}
+
+// ── proposed ──
+function offNames(off, keys) {
+  // Names what is off: whole groups by the group's name, single kinds by their own.
+  const names = [];
+  GROUPS.forEach((g, gi) => {
+    const mine = keys.filter(k => k.startsWith(gi + ':'));
+    if (!mine.length) return;
+    const o = mine.filter(k => off.has(k));
+    if (o.length === mine.length) names.push(g.label);
+    else o.forEach(k => names.push(g.kinds[+k.split(':')[1]][0]));
+  });
+  if (names.length <= 1) return names[0] || '';
+  if (names.length > 3) return names.slice(0, 2).join(', ') + ` and ${names.length - 2} more`;
+  return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+}
+
+// The proposal's descriptions: printed under each row, or one hold away behind ⓘ as now. A live
+// status ("Off for Move", "Asking again at 4:12 pm") stays printed either way, as SegmentRow's does.
+let printed = true;
+const plain = (t) => t.replace(/<[^>]+>/g, '');
+const D = (text, status = '') => printed ? `<div class="d">${text}${status}</div>` : (status ? `<div class="d">${status.trim()}</div>` : '');
+const L = (label, text) => printed ? label : `${label}<i class="info" data-hint="${esc(plain(text))}" data-tap="1">i</i>`;
+const LD = (text) => printed ? `<div class="ld">${text}</div>` : '';
+
+function proposed() {
+  let h = rooms(!printed);
+  h += section('Activity', true, '', true);
+  const keepD = "Finished copies, downloads and other jobs stay in your Activity list this long, then they're cleared. Anything still running stays until it's done.";
+  h += `<div class="pr"><div class="top"><span class="l">${L('Keep finished jobs', keepD)}</span></div>${D(keepD)}`
+    + chips(KEEP, S.keep, 'keep') + '</div>';
+
+  h += section('Cards and messages', false, '', true);
+  const sOn = counts(ALL, S.startsOff), eOn = counts(ENDABLE, S.endsOff);
+  const sSome = sOn > 0 && sOn < ALL.length, eSome = eOn > 0 && eOn < ENDABLE.length;
+  const sOff = sSome ? ` <span class="st">Off for ${offNames(S.startsOff, ALL)}.</span>` : '';
+  const eOff = eSome ? ` <span class="st">Off for ${offNames(S.endsOff, ENDABLE)}.</span>` : '';
+  const cardD = 'A small card slides in to say a copy, a download or other work has begun. A line along its bottom counts down until it slides away.';
+  const stackD = 'One more than this pushes the oldest card away early.';
+  h += `<div class="pr"><div class="top"><span class="l">${L('Card when a job starts', cardD)}</span>${sw(sOn > 0, 'ms', sSome)}</div>${D(cardD, sOff)}`
+    + `<div class="inner ${sOn > 0 ? '' : 'off'}"><div class="cardlook">`
+    + `<div class="mini">${[0, 1, 2, 3].map(i => `<span class="spot s${i} ${i === S.place ? 'on' : ''}" data-act="place:${i}" title="${PLACES[i]}"></span>`).join('')}<span class="msg"></span></div>`
+    + `<div class="right"><div class="where">Shows at <b>${PLACES[S.place].toLowerCase()}</b>. Tap a corner to move it.</div>`
+    + `<div class="line"><span class="c">Stays</span>${chips(LIFE, S.life, 'life', 'small')}</div>`
+    + `<div class="line"><span class="c">${L('At once', stackD)}</span>${chips(STACKS, S.stack, 'stack', 'small')}</div>`
+    + LD(stackD)
+    + `<span class="showme" data-act="show">Show me</span></div></div></div></div>`;
+  h += '<div class="seamrow"></div>';
+  const msgD = 'A short line at the bottom says how it went, like "12 files copied". If something fails, you always see why, even with this off.';
+  h += `<div class="pr"><div class="top"><span class="l">${L('Message when a job ends', msgD)}</span>${sw(eOn > 0, 'me', eSome)}</div>${D(msgD, eOff)}</div>`;
+  h += '<div class="seamrow"></div>';
+  const off = (ALL.length - sOn) + (ENDABLE.length - eOn);
+  const foldD = 'Keep the card or the message for some jobs only. For example, no card every time Filet indexes for search.';
+  h += `<div class="pr fold ${S.fold ? 'open' : ''}" data-act="fold"><div class="top"><span class="l">${L('Choose for each kind of work', foldD)}</span>`
+    + `<span class="count">${off ? off + ' off' : 'All on'}</span><span class="caret">▾</span></div>${D(foldD)}</div>`;
+  if (S.fold) {
+    h += `<div class="pcol"><span class="k">Kinds of work</span><span>Card</span><span>Message</span></div>`;
+    GROUPS.forEach((g, gi) => { h += groupRow(g, gi, S.openNew, 'fn'); });
+  }
+
+  h += section('Nearby', false, 'When another phone with Filet sends you something.', true);
+  const pd = [
+    'A card pops up and asks before anything arrives.',
+    'Nothing pops up for an hour, then Filet asks again. Sends wait on the Share page until you look.',
+    'Nothing pops up. Sends wait on the Share page until you look.',
+  ][S.popups];
+  const pStatus = S.popups === 1 ? ` <span class="st">Asking again at ${backAt}.</span>` : '';
+  const readyD = 'Filet keeps listening in the background, so a send can still ask. A quiet notification shows while it listens; swipe it away any time.';
+  h += `<div class="pr"><div class="top"><span class="l">${L('When someone sends you files', pd)}</span></div>${D(pd, pStatus)}`
+    + chips(['Ask me', 'Not for an hour', "Don't ask"], S.popups, 'popups')
+    + `<div class="inner"><div class="line" data-act="ready" style="cursor:pointer"><span class="tl">${L('Also while Filet is closed', readyD)}</span>${sw(S.ready, 'ready')}</div>`
+    + LD(readyD) + '</div></div>';
+  h += '<div class="seamrow"></div>';
+  const inFilet = S.ask === 0
+    ? 'In Filet, a card slides in at the edge and you can keep using the screen.'
+    : 'In Filet, a dialog opens in the middle with every file shown, so you can look at them first.';
+  const outside = S.overApps
+    ? (overlayAllowed ? ' In other apps, it shows the same way, over whatever you are using.' : '')
+    : ' In other apps, a notification with Accept and Decline asks instead, and nothing is drawn over your screen.';
+  h += `<div class="pr"><div class="top"><span class="l">${L('How a send asks', inFilet + outside)}</span></div>${D(inFilet + outside)}`
+    + `<div class="inner"><div class="line"><span class="c w">In Filet</span>${chips(['Side card', 'Full dialog'], S.ask, 'ask', 'small')}</div>`
+    + `<div class="line"><span class="c w">In other apps</span>${chips(['Over the app', 'Notification'], S.overApps ? 0 : 1, 'overc', 'small')}</div>`
+    + (S.overApps && !overlayAllowed ? `<div class="actionline" style="padding:0 0 6px"><span class="x">Android hasn't let Filet draw over other apps yet, so for now a notification asks.</span><span class="go">Allow</span></div>` : '')
+    + '</div></div>';
+  h += '<div class="seamrow"></div>';
+  const vd = S.view === 0
+    ? 'Tap View on a send to see a file before you take it. It opens over the whole screen.'
+    : 'Tap View on a send to see a file before you take it. It opens in a small window you can drag and resize while you keep using the app under it.';
+  const mutedD = 'Tap the sound button to hear it.';
+  h += `<div class="pr"><div class="top"><span class="l">${L('Looking at a file before you accept', vd)}</span></div>${D(vd)}`
+    + chips(['Full screen', 'Floating window'], S.view, 'view')
+    + `<div class="inner"><div class="line" data-act="muted" style="cursor:pointer"><span class="tl">${L('Start videos and sounds muted', mutedD)}</span>${sw(S.muted, 'muted')}</div>`
+    + LD(mutedD) + '</div></div>';
+  return h + '<div style="height:30px"></div>';
+}
+
+function render() {
+  for (const [id, f] of [['sToday', today], ['sNew', proposed]]) {
+    const el = document.getElementById(id);
+    const top = el.scrollTop;
+    el.innerHTML = f();
+    el.scrollTop = top;
+  }
+}
+
+function clock(ms) {
+  const d = new Date(Date.now() + ms);
+  let h = d.getHours(), m = d.getMinutes();
+  const pm = h >= 12; h = h % 12 || 12;
+  return `${h}:${String(m).padStart(2, '0')} ${pm ? 'pm' : 'am'}`;
+}
+
+function setAll(off, keys, on) { keys.forEach(k => on ? off.delete(k) : off.add(k)); }
+
+function act(a) {
+  const [n, x, y] = a.split(':');
+  const i = +x;
+  switch (n) {
+    case 'keep': S.keep = i; break;
+    case 'life': S.life = i; break;
+    case 'place': S.place = i; break;
+    case 'stack': S.stack = i; break;
+    case 'popups': S.popups = i; if (i === 1) backAt = clock(3600e3); break;
+    case 'ask': S.ask = i; break;
+    case 'view': S.view = i; break;
+    case 'ready': S.ready = !S.ready; break;
+    case 'over': S.overApps = !S.overApps; break;
+    case 'overc': S.overApps = i === 0; break;
+    case 'muted': S.muted = !S.muted; break;
+    case 'ft': S.openToday.has(i) ? S.openToday.delete(i) : S.openToday.add(i); break;
+    case 'fn': S.openNew.has(i) ? S.openNew.delete(i) : S.openNew.add(i); break;
+    case 'fold': S.fold = !S.fold; break;
+    case 'ms': setAll(S.startsOff, ALL, counts(ALL, S.startsOff) === 0); break;
+    case 'me': setAll(S.endsOff, ENDABLE, counts(ENDABLE, S.endsOff) === 0); break;
+    case 'gs': case 'ge': {
+      const g = GROUPS[i];
+      let keys = g.kinds.map((k, ki) => i + ':' + ki);
+      const set = n === 'gs' ? S.startsOff : S.endsOff;
+      if (n === 'ge') keys = keys.filter((k, ki) => g.kinds[ki][2]);
+      setAll(set, keys, counts(keys, set) === 0);
+      break;
+    }
+    case 'ks': { const k = i + ':' + y; S.startsOff.has(k) ? S.startsOff.delete(k) : S.startsOff.add(k); break; }
+    case 'ke': { const k = i + ':' + y; S.endsOff.has(k) ? S.endsOff.delete(k) : S.endsOff.add(k); break; }
+    case 'show': showMe(); return;
+  }
+  render();
+}
+
+// ── Show me: a copy, as StartedCards and the finished message would show it ──
+let live = [];
+let names = ['IMG_2040.jpg', 'Holiday 2026', 'report.pdf', 'Music', 'notes.txt'], nameAt = 0;
+function layout() {
+  const top = S.place < 2, right = S.place % 2 === 0;
+  live.forEach((c, i) => {
+    const off = 10 + (live.length - 1 - i) * 62;
+    c.el.style.left = right ? '' : '10px';
+    c.el.style.right = right ? '10px' : '';
+    if (top) { c.el.style.top = (54 + off - 10) + 'px'; c.el.style.bottom = ''; }
+    else { c.el.style.bottom = (64 + off - 10) + 'px'; c.el.style.top = ''; }
+  });
+}
+function drop(c) {
+  if (!live.includes(c)) return;
+  live = live.filter(x => x !== c);
+  c.el.style.opacity = 0;
+  setTimeout(() => c.el.remove(), 220);
+  layout();
+}
+function showMe() {
+  const layer = document.getElementById('layer');
+  const copyCard = !S.startsOff.has('0:0'), copyMsg = !S.endsOff.has('0:0');
+  const name = names[nameAt++ % names.length];
+  if (copyCard) {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.innerHTML = `<div class="n">Copying ${esc(name)}</div><div class="m">to Download</div><div class="bar"></div>`;
+    layer.appendChild(el);
+    const c = { el };
+    live.push(c);
+    while (live.length > STACKS[S.stack]) drop(live[0]);
+    layout();
+    const life = LIFE_MS[S.life];
+    const bar = el.querySelector('.bar');
+    bar.animate([{ width: '100%' }, { width: '0%' }], { duration: life, easing: 'linear', fill: 'forwards' });
+    setTimeout(() => drop(c), life);
+  }
+  if (copyMsg) {
+    setTimeout(() => {
+      const t = document.createElement('div');
+      t.className = 'toast';
+      t.textContent = `${name} copied`;
+      layer.appendChild(t);
+      setTimeout(() => { t.style.opacity = 0; setTimeout(() => t.remove(), 220); }, 1900);
+    }, 2400);
+  }
+}
+
+// ── today's hint bubble: on the circle, or on a half-second hold ──
+let bubble = null, holdTimer = null;
+function showBubble(src) {
+  hideBubble();
+  const phone = src.closest('.phone');
+  const b = document.createElement('div');
+  b.className = 'bubble';
+  b.innerHTML = esc(src.dataset.hint) + (src.dataset.key ? `<div class="key">${esc(src.dataset.key)}</div>` : '');
+  phone.appendChild(b);
+  const pr = phone.getBoundingClientRect(), r = src.getBoundingClientRect();
+  b.style.left = Math.max(8, Math.min(pr.width - 18 - b.offsetWidth, r.left - pr.left - 20)) + 'px';
+  b.style.top = Math.max(30, r.top - pr.top - b.offsetHeight - 14) + 'px';
+  bubble = b;
+}
+function hideBubble() { if (bubble) { bubble.remove(); bubble = null; } }
+
+document.addEventListener('click', (e) => {
+  const tap = e.target.closest('[data-tap]');
+  if (tap) { e.stopPropagation(); showBubble(tap); return; }
+  if (holdShown) { holdShown = false; return; }
+  hideBubble();
+  const t = e.target.closest('[data-act]');
+  if (t) act(t.dataset.act);
+}, true);
+let holdShown = false;
+document.addEventListener('pointerdown', (e) => {
+  const h = e.target.closest('#sToday [data-hint]');
+  if (!h || e.target.closest('[data-tap]')) return;
+  holdTimer = setTimeout(() => { holdShown = true; showBubble(h); }, 500);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => document.addEventListener(ev, () => clearTimeout(holdTimer)));
+document.querySelectorAll('.scroll').forEach(s => s.addEventListener('scroll', hideBubble));
+
+document.getElementById('theme').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.body.classList.toggle('light', b.dataset.theme === 'light');
+  document.querySelectorAll('#theme button').forEach(x => x.classList.toggle('on', x === b));
+});
+document.getElementById('overlay').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  overlayAllowed = b.dataset.ov === '1';
+  document.querySelectorAll('#overlay button').forEach(x => x.classList.toggle('on', x === b));
+  render();
+});
+document.getElementById('desc').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  printed = b.dataset.d === '1';
+  document.querySelectorAll('#desc button').forEach(x => x.classList.toggle('on', x === b));
+  render();
+});
+document.getElementById('reset').addEventListener('click', () => { S = DEFAULTS(); render(); });
+
+render();
+</script>
+</body>
+</html>
