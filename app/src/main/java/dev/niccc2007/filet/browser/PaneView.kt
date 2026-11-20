@@ -2234,6 +2234,7 @@ private fun PaneContextMenu(
             fast = FiletIcons.Scan, lock = FiletIcons.Lock,
             link = FiletIcons.Link, nodes = FiletIcons.ShareNodes,
             stage = FiletIcons.Stage,
+            eye = FiletIcons.Eye, eyeOff = FiletIcons.EyeOff,
         ),
         on = SelectionCallbacks(
             toStage = dev.niccc2007.filet.stage.StageWays.offer(vm, nodes = { pane.selectedNodes() }, before = { pane.clearSelection() }),
@@ -2265,6 +2266,8 @@ private fun PaneContextMenu(
             makeBeatMaps = { vm.makeBeatMapsForSelection() },
             enqueue = { vm.enqueueSelection() },
             announce = { vm.announceSelectionToMedia() },
+            hideFromGallery = { vm.hideSelectionFromGallery() },
+            showInGallery = { vm.showSelectionInGallery() },
             copyPath = { vm.copyPathsOfSelection() },
             reveal = { vm.revealSelection() },
             folderIcon = {
@@ -2290,6 +2293,8 @@ private fun PaneContextMenu(
         local = vm.selectionIsLocal(),
         // Counted as the selection changed, under the bar; null if the menu opened first.
         beatMapped = vm.beatMapped.collectAsState().value?.countFor(pane.selectedNodes()),
+        // Worked out with the beat maps, as the selection changed.
+        gallery = vm.galleryGate.collectAsState().value?.rowsFor(pane.selectedNodes()),
     )
 
     // "Select" is gone, and it had to go for two reasons rather than one. It was asked to be

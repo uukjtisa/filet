@@ -512,6 +512,10 @@ private fun PropertiesDialog(vm: BrowserViewModel, node: VNode, onDismiss: () ->
     val colors = Filet.colors
     var origin by remember(node.path) { mutableStateOf<dev.niccc2007.filet.index.Provenance?>(null) }
     LaunchedEffect(node.path) { origin = runCatching { vm.provenanceOf(node.path) }.getOrNull() }
+    // Whether gallery apps see it, and which folder hides it when they don't. Read off the disk
+    // and the media index, so it arrives a moment after the card.
+    var gallery by remember(node.path) { mutableStateOf<String?>(null) }
+    LaunchedEffect(node.path) { gallery = runCatching { vm.galleryLine(node) }.getOrNull() }
 
     Dlg(onDismiss = onDismiss) {
         DlgHeader(
@@ -541,6 +545,7 @@ private fun PropertiesDialog(vm: BrowserViewModel, node: VNode, onDismiss: () ->
             DlgKv("Readable", if (node.readable) "yes" else "no")
             DlgKv("Writable", if (node.writable) "yes" else "no")
             if (node.hidden) DlgKv("Hidden", "yes")
+            gallery?.let { DlgKv("Gallery", it) }
             MemoryFacts(node)
             if (dev.niccc2007.filet.media.AudioFacts.isAudio(node)) SoundFacts(vm, node)
 

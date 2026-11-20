@@ -7,6 +7,7 @@ import dev.niccc2007.filet.browser.SelectionCallbacks
 import dev.niccc2007.filet.browser.SelectionIcons
 import dev.niccc2007.filet.browser.SelectionShape
 import dev.niccc2007.filet.browser.selectionActions
+import dev.niccc2007.filet.media.GalleryRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -27,7 +28,7 @@ class ViewerRowsTest {
         copy = {}, move = {}, send = {}, delete = {}, compress = {}, rename = {},
         openWith = {}, details = {}, bookmark = {}, nearby = {}, shortcut = {},
         fastShare = {}, portal = {}, copyPath = {}, reveal = {}, folderIcon = {}, toLocker = {},
-        release = {}, pdfPassword = {},
+        release = {}, pdfPassword = {}, linkFile = {}, hideFromGallery = {}, showInGallery = {},
     )
 
     /** The registry for one open file, as a viewer asks for it. */
@@ -154,10 +155,13 @@ class ViewerRowsTest {
         // A row added to the registry later must be decided for viewers too, not silently lost.
         val placed = ViewerRows.QUICK + ViewerRows.THIS_FILE + ViewerKind.entries.flatMap { it.kindRows } + ViewerRows.LEFT_OUT
         val registries = listOf(
+            // With a gallery gate that has every row in it, so the rows only a gate draws are seen too.
             selectionActions(1, null, icons, on, archive = true, otherPane = true, installable = true, hasMetadata = true,
-                announceable = true, shape = SelectionShape(1, media = 1, audio = 1, playable = 1), elsewhere = true),
+                announceable = true, shape = SelectionShape(1, media = 1, audio = 1, playable = 1), elsewhere = true,
+                gallery = GalleryRule.Rows("Add to gallery", null, false, "/storage/emulated/0/Download/Private")),
             selectionActions(1, null, icons, on, shape = SelectionShape(1, pdf = 1), elsewhere = true),
-            selectionActions(2, null, icons, on, shape = SelectionShape(2, folders = 2)),
+            selectionActions(2, null, icons, on, shape = SelectionShape(2, folders = 2), announceable = true,
+                gallery = GalleryRule.Rows(null, "Hide from gallery apps", false, null)),
             selectionActions(1, null, icons, on, shape = SelectionShape.files(1), locker = true),
         )
         for (id in registries.flatten().map { it.id }.toSet()) assertTrue("$id is in no list", id in placed)

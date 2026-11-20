@@ -37,7 +37,7 @@ that surface which is easiest to lose on the way across.
 | **Rename** | `app/src/main/java/dev/niccc2007/filet/browser/Dialogs.kt:389` | `DIALOGS.rename` | N59 | Selection stops at the dot, so typing replaces the name and keeps the extension. |
 | **Delete** | `app/src/main/java/dev/niccc2007/filet/browser/Dialogs.kt:459` | `DIALOGS.delete` | N59 | Says there is no bin, and offers the holding folder instead. |
 | **Properties** | `app/src/main/java/dev/niccc2007/filet/browser/Dialogs.kt:511` | `DIALOGS.properties` | N59 | Says creation time is not recorded rather than showing the modification time twice. |
-| **Create archive** | `app/src/main/java/dev/niccc2007/filet/browser/Dialogs.kt:656` | `DIALOGS.archive` | N59 | Says zip leaves names readable and 7z does not. |
+| **Create archive** | `app/src/main/java/dev/niccc2007/filet/browser/Dialogs.kt:661` | `DIALOGS.archive` | N59 | Says zip leaves names readable and 7z does not. |
 | **Extract** | `app/src/main/java/dev/niccc2007/filet/browser/ExtractSheet.kt:64` | `DIALOGS.extract` | N59 | Shows the plan before writing anything, so a clash is a question not a surprise. |
 | **Archive save** | `app/src/main/java/dev/niccc2007/filet/browser/Dialogs.kt:459` | `DIALOGS.archsave` | N59 | Names the backup and the re-sign as steps, because both happen and neither is obvious. |
 | **Folder picker** | `app/src/main/java/dev/niccc2007/filet/browser/PickDock.kt:79` | `DIALOGS.folder` | N59 | The browser itself in a pick tab, with a floating card in the pane rather than a band of chrome; the dialogue is gone. |

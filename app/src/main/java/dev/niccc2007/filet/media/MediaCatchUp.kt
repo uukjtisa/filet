@@ -96,6 +96,43 @@ object MediaCatchUp {
     }
 
     /**
+     * What the index holds for each of [paths]: its size and media type, by path. A path with no
+     * row is absent from the answer; null means the index could not be asked, which is not the
+     * same as an answer of nothing.
+     *
+     * Add to gallery's gate ([GalleryRule.missing]): asked which rows exist, as above, and never
+     * used to read a file. One query per 500 paths, under SQLite's limit on `IN`.
+     */
+    fun rowsFor(context: Context, paths: Collection<String>): Map<String, GalleryRule.Row>? {
+        val out = HashMap<String, GalleryRule.Row>()
+        val uri = MediaStore.Files.getContentUri("external")
+        val cols = arrayOf(
+            MediaStore.Files.FileColumns.DATA,
+            MediaStore.Files.FileColumns.SIZE,
+            MediaStore.Files.FileColumns.MEDIA_TYPE,
+        )
+        for (chunk in paths.distinct().chunked(500)) {
+            val asked = runCatching {
+                val where = cols[0] + " IN (" + chunk.joinToString(",") { "?" } + ")"
+                context.contentResolver.query(uri, cols, where, chunk.toTypedArray(), null)?.use { c ->
+                    val d = c.getColumnIndex(cols[0])
+                    val s = c.getColumnIndex(cols[1])
+                    val m = c.getColumnIndex(cols[2])
+                    while (c.moveToNext()) {
+                        val p = c.getString(d) ?: continue
+                        out[p] = GalleryRule.Row(
+                            size = if (c.isNull(s)) 0L else c.getLong(s),
+                            mediaType = if (c.isNull(m)) GalleryRule.MEDIA_TYPE_NONE else c.getInt(m),
+                        )
+                    }
+                } ?: error("no cursor")
+            }
+            if (asked.isFailure) return null
+        }
+        return out
+    }
+
+    /**
      * Walk [roots] and register whatever the gallery is missing.
      *
      * @param limit a ceiling on one pass. A device that has never been scanned could otherwise

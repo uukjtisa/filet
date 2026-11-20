@@ -56,11 +56,16 @@ class SelectionActionsTest {
         shape: SelectionShape = SelectionShape.files(count),
         announceable: Boolean = false,
         beatMapped: Int? = null,
+        gallery: dev.niccc2007.filet.media.GalleryRule.Rows? = null,
+        locker: Boolean = false,
+        on: SelectionCallbacks = callbacks,
     ) = selectionActions(
-        count, readOnly, icons, callbacks, archive, otherPane, picking,
+        count, readOnly, icons, on, archive, otherPane, picking,
         announceable = announceable,
         shape = shape,
         beatMapped = beatMapped,
+        gallery = gallery,
+        locker = locker,
     )
 
     /** Music ›'s rows, by id. */
@@ -147,6 +152,62 @@ class SelectionActionsTest {
         assertTrue("gallery" !in actions(1, shape = SelectionShape(1), announceable = true).map { it.id })
         val some = actions(3, shape = SelectionShape(3, media = 1), announceable = true).associateBy { it.id }
         assertEquals("Add to gallery · 1 of 3", some.getValue("gallery").label)
+    }
+
+    private val galleryOn = callbacks.copy(
+        hideFromGallery = { ran = "hide" },
+        showInGallery = { ran = "show" },
+    )
+
+    private fun rows(add: String? = null, nomedia: String? = null, showing: Boolean = false, hider: String? = null) =
+        dev.niccc2007.filet.media.GalleryRule.Rows(add, nomedia, showing, hider)
+
+    @Test fun gallery_row_only_where_the_gallery_is_missing_something() {
+        val photos = SelectionShape(2, media = 2)
+        // Both already in the gallery: no row. It was on every photo on the phone.
+        assertTrue("gallery" !in actions(2, shape = photos, announceable = true, gallery = rows()).map { it.id })
+        // One missing: the row counts it.
+        val one = actions(2, shape = photos, announceable = true, gallery = rows(add = "Add to gallery · 1 of 2"))
+        assertEquals("Add to gallery · 1 of 2", one.single { it.id == "gallery" }.label)
+        // Not known yet: offered as before, and the press checks again.
+        assertEquals("Add to gallery", actions(2, shape = photos, announceable = true, gallery = null).single { it.id == "gallery" }.label)
+        // Never for a file on a share, whatever the rows say.
+        assertTrue("gallery" !in actions(2, shape = photos, announceable = false, gallery = rows(add = "Add to gallery")).map { it.id })
+    }
+
+    @Test fun one_folder_row_hides_or_shows_and_runs_the_matching_callback() {
+        val folder = SelectionShape(1, folders = 1)
+        val hide = actions(1, shape = folder, announceable = true, gallery = rows(nomedia = "Hide from gallery apps"), on = galleryOn)
+        val row = hide.single { it.id == "nomedia" }
+        assertEquals("Hide from gallery apps", row.label)
+        assertNotNull("Hide says the files stay", row.detail)
+        row.run()
+        assertEquals("hide", ran)
+        val show = actions(1, shape = folder, announceable = true, gallery = rows(nomedia = "Show in gallery apps", showing = true), on = galleryOn)
+        show.single { it.id == "nomedia" }.run()
+        assertEquals("show", ran)
+        // Read-only: there, and dim with the reason, as Rename is.
+        val ro = actions(1, readOnly = "This card is read-only", shape = folder, announceable = true, gallery = rows(nomedia = "Hide from gallery apps"), on = galleryOn)
+        assertEquals("This card is read-only", ro.single { it.id == "nomedia" }.blocked)
+        // A surface that does not offer it draws no row that does nothing.
+        assertTrue(actions(1, shape = folder, announceable = true, gallery = rows(nomedia = "Hide from gallery apps")).none { it.id == "nomedia" })
+        // Not known yet: no row, since which one depends on the folder.
+        assertTrue(actions(1, shape = folder, announceable = true, gallery = null, on = galleryOn).none { it.id == "nomedia" })
+    }
+
+    @Test fun something_a_folder_hides_gets_a_dim_row_naming_that_folder() {
+        val photo = SelectionShape(1, media = 1)
+        val list = actions(1, shape = photo, announceable = true, gallery = rows(hider = "/storage/emulated/0/Download/Private"))
+        assertTrue("gallery" !in list.map { it.id })
+        val row = list.single { it.id == "hiddenby" }
+        assertEquals("Hidden from gallery by this folder", row.label)
+        assertEquals("Download/Private. Its menu has Show in gallery apps.", row.blocked)
+    }
+
+    @Test fun the_gallery_rows_stay_out_of_the_locker() {
+        val all = rows(add = "Add to gallery", nomedia = "Hide from gallery apps", hider = "/storage/emulated/0/x")
+        val list = actions(1, shape = SelectionShape(1, media = 1), announceable = true, gallery = all, locker = true, on = galleryOn)
+        assertTrue(list.none { it.id in setOf("gallery", "nomedia", "hiddenby") })
     }
 
     @Test fun send_to_and_open_with_are_for_files_not_folders() {

@@ -1565,8 +1565,8 @@ private fun SelectionBar(
     // Where the pill is on the screen: More's card opens just above it, wherever the bars under
     // it have put it.
     var pillOnScreen by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
-    // Music ›'s beat-map gate reads the disk, so it is counted as the selection changes rather
-    // than as a menu opens. See BrowserViewModel.noteSelectionGates.
+    // Music ›'s beat-map gate and the gallery rows read the disk, so they are worked out as the
+    // selection changes rather than as a menu opens. See BrowserViewModel.noteSelectionGates.
     val selected = vm.focusedPane()?.selectedNodes().orEmpty()
     LaunchedEffect(selected.map { it.path }) { vm.noteSelectionGates(selected) }
     // What the selection weighs, for the strip: files by their size, folders by what the folder
@@ -1583,6 +1583,7 @@ private fun SelectionBar(
         }
     }
     val beatMapped by vm.beatMapped.collectAsState()
+    val galleryGate by vm.galleryGate.collectAsState()
 
     val actions = selectionActions(
         count = count,
@@ -1597,6 +1598,7 @@ private fun SelectionBar(
             folder = FiletIcons.FolderOpen, lock = FiletIcons.Lock,
             link = FiletIcons.Link, nodes = FiletIcons.ShareNodes,
             stage = FiletIcons.Stage,
+            eye = FiletIcons.Eye, eyeOff = FiletIcons.EyeOff,
         ),
         on = SelectionCallbacks(
             toStage = dev.niccc2007.filet.stage.StageWays.offer(
@@ -1630,6 +1632,8 @@ private fun SelectionBar(
             install = { vm.installSelection() },
             metadata = { vm.metadataForSelection() },
             announce = { vm.announceSelectionToMedia() },
+            hideFromGallery = { vm.hideSelectionFromGallery() },
+            showInGallery = { vm.showSelectionInGallery() },
             extractHere = { vm.extractSelection() },
             extractToOtherPane = { vm.extractSelectionToOtherPane() },
             addToPlaylist = { vm.addToPlaylistSelection() },
@@ -1661,6 +1665,7 @@ private fun SelectionBar(
         locker = vm.selectionInLocker(),
         local = vm.selectionIsLocal(),
         beatMapped = beatMapped?.countFor(selected),
+        gallery = galleryGate?.rowsFor(selected),
     )
 
     // A pill as wide as its actions, not a band across the screen: it floats, so it can be.

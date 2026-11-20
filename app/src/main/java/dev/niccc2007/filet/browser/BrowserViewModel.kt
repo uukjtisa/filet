@@ -3806,25 +3806,240 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         if (announceToMedia(selection)) focusedPane()?.clearSelection()
     }
 
-    /** Hand the pictures, video and audio among [nodes] to the media index; false when none could go. */
+    /**
+     * Hand the pictures, video and audio among [nodes] that gallery apps are missing to the media
+     * index, at once, and say what came of it; false when none is on this phone's storage.
+     *
+     * Bug identified here: this queued them with everything Filet writes, to be scanned up to 8 s
+     * later, and said "Sent to the media index" - nothing visible happened, so the row seemed to
+     * do nothing. Now each is checked again (the menu may have opened before its gate was known),
+     * the missing ones are scanned at once, and the scanner's answer is what the message reports.
+     */
     fun announceToMedia(nodes: List<VNode>): Boolean {
         // Pictures, video and audio only - what the row counted when it said "3 of 5".
-        val items = nodes.filter {
-            val kind = FileKind.of(it)
-            kind == FileKind.IMAGE || kind == FileKind.VIDEO || kind == FileKind.AUDIO
-        }
-        val paths = items.map { it.path }
-        val real = dev.niccc2007.filet.media.MediaAnnounce.filesystemPaths(paths)
-        if (real.isEmpty()) {
+        val items = nodes.filter { isGalleryMedia(it) && dev.niccc2007.filet.media.MediaAnnounce.worthAnnouncing(it.path) }
+        if (items.isEmpty()) {
             toast("Nothing here is on this phone's own storage.")
             return false
         }
-        dev.niccc2007.filet.media.MediaAnnounce.announce(graph.app, paths)
-        // "Sent to" rather than "added": the scanner is asked, and what it decides to index is
-        // its business. Claiming the gallery now has them would be a promise we cannot keep
-        // for a file it refuses to recognise.
-        toast(if (real.size == 1) "Sent to the media index" else "${real.size} sent to the media index")
+        _galleryGate.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            val facts = galleryFacts(items)
+            val list = facts?.files ?: items.map { it to dev.niccc2007.filet.media.GalleryRule.FileFact.Missing }
+            val hidden = list.mapNotNull { it.second as? dev.niccc2007.filet.media.GalleryRule.FileFact.Hidden }
+            val missing = list.filter { it.second == dev.niccc2007.filet.media.GalleryRule.FileFact.Missing }.map { it.first }
+            val scanned = if (missing.isEmpty()) emptyMap() else scanNow(missing.map { it.path.path })
+            if (scanned == null) {
+                toast("Android is still reading ${if (missing.size == 1) "it" else "them"}. It shows in Gallery once it's done.")
+                return@launch
+            }
+            // The scanner's uri says it made a row; the row's type says whether galleries list it.
+            val after = if (scanned.isEmpty()) emptyMap() else dev.niccc2007.filet.media.MediaCatchUp.rowsFor(graph.app, scanned.keys)
+            var added = 0
+            var refused = list.count { it.second == dev.niccc2007.filet.media.GalleryRule.FileFact.Refused }
+            for (node in missing) {
+                val p = node.path.path
+                val typed = after?.get(p)?.let { it.mediaType != dev.niccc2007.filet.media.GalleryRule.MEDIA_TYPE_NONE } ?: true
+                if (scanned[p] != null && typed) {
+                    added++
+                } else {
+                    refused++
+                    galleryRefused += refusedKey(node)
+                }
+            }
+            toast(
+                dev.niccc2007.filet.media.GalleryRule.addReport(
+                    added = added,
+                    already = list.count { it.second == dev.niccc2007.filet.media.GalleryRule.FileFact.Seen },
+                    refused = refused,
+                    hiddenBy = hidden.filter { it.why == dev.niccc2007.filet.media.NoMedia.Why.MARKER }.map { it.by },
+                    dotted = hidden.count { it.why == dev.niccc2007.filet.media.NoMedia.Why.DOT },
+                ),
+            )
+        }
         return true
+    }
+
+    // ── the gallery ──
+    //
+    // Add to gallery, Hide from / Show in gallery apps, and the Gallery line in Details all ask
+    // the same two things: does a folder on the way down hide this, and does the media index
+    // hold it. The rules are pure, in GalleryRule and NoMedia; what is here reads the disk and
+    // the index for them.
+
+    private fun isGalleryMedia(node: VNode): Boolean {
+        val kind = FileKind.of(node)
+        return kind == FileKind.IMAGE || kind == FileKind.VIDEO || kind == FileKind.AUDIO
+    }
+
+    /** Android 11 and later keep their standard folders in galleries whatever they hold. */
+    private val modernNoMedia = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+
+    /**
+     * Files that were scanned and that Android would not count as media, by path, size and time,
+     * so Add to gallery is not offered for them again. Kept while the app is: a scanner update
+     * may know the format next time.
+     */
+    private val galleryRefused: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
+    private fun refusedKey(node: VNode) = "${node.path.path}|${node.size}|${node.mtime}"
+
+    /** What gallery apps make of a selection: each picture, video and song, and each folder. */
+    private class GalleryFacts(
+        val files: List<Pair<VNode, dev.niccc2007.filet.media.GalleryRule.FileFact>>,
+        val folders: List<dev.niccc2007.filet.media.GalleryRule.FolderFact>,
+    )
+
+    /**
+     * [nodes] as gallery apps see them, off the main thread. Each folder from the top of the
+     * volume down is asked once whether it holds a `.nomedia`, and the index once for every file
+     * no folder hides. Null when the index could not be asked.
+     */
+    private suspend fun galleryFacts(nodes: List<VNode>): GalleryFacts? {
+        val marks = HashMap<String, Boolean>()
+        suspend fun chainOf(path: String): List<dev.niccc2007.filet.media.NoMedia.Folder>? {
+            val chain = dev.niccc2007.filet.media.NoMedia.chain(path) ?: return null
+            return chain.map { p ->
+                val marked = marks.getOrPut(p) {
+                    runCatching {
+                        graph.vfs.stat(VPath.of("local", p + "/" + dev.niccc2007.filet.media.NoMedia.MARKER)) != null
+                    }.getOrDefault(false)
+                }
+                dev.niccc2007.filet.media.NoMedia.Folder(p, marked)
+            }
+        }
+        val folders = mutableListOf<dev.niccc2007.filet.media.GalleryRule.FolderFact>()
+        val files = mutableListOf<Pair<VNode, dev.niccc2007.filet.media.NoMedia.Seen>>()
+        for (n in nodes) {
+            if (!dev.niccc2007.filet.media.MediaAnnounce.worthAnnouncing(n.path)) continue
+            if (n.isDir) {
+                val chain = chainOf(n.path.path) ?: continue
+                folders += dev.niccc2007.filet.media.GalleryRule.FolderFact(
+                    chain.last().path, dev.niccc2007.filet.media.NoMedia.folder(chain, modernNoMedia),
+                )
+            } else if (isGalleryMedia(n)) {
+                val chain = n.path.parent?.let { chainOf(it.path) } ?: continue
+                files += n to dev.niccc2007.filet.media.NoMedia.file(chain, n.name, modernNoMedia)
+            }
+        }
+        val visible = files.filter { it.second is dev.niccc2007.filet.media.NoMedia.Seen.Shown }.map { it.first.path.path }
+        val rows = if (visible.isEmpty()) emptyMap() else dev.niccc2007.filet.media.MediaCatchUp.rowsFor(graph.app, visible) ?: return null
+        return GalleryFacts(
+            files = files.map { (n, seen) ->
+                n to when (seen) {
+                    is dev.niccc2007.filet.media.NoMedia.Seen.Hidden ->
+                        dev.niccc2007.filet.media.GalleryRule.FileFact.Hidden(seen.by, seen.why)
+                    is dev.niccc2007.filet.media.NoMedia.Seen.Shown -> when {
+                        refusedKey(n) in galleryRefused -> dev.niccc2007.filet.media.GalleryRule.FileFact.Refused
+                        dev.niccc2007.filet.media.GalleryRule.missing(rows[n.path.path], n.size, hiddenByFolder = false) ->
+                            dev.niccc2007.filet.media.GalleryRule.FileFact.Missing
+                        else -> dev.niccc2007.filet.media.GalleryRule.FileFact.Seen
+                    }
+                }
+            },
+            folders = folders,
+        )
+    }
+
+    /** [paths] scanned now; each path's index uri, null where refused. Null if the scanner is still at it after 30 s. */
+    private suspend fun scanNow(paths: List<String>): Map<String, String?>? =
+        kotlinx.coroutines.withTimeoutOrNull(30_000) {
+            kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+                dev.niccc2007.filet.media.MediaAnnounce.scanNow(graph.app, paths) { rows ->
+                    if (cont.isActive) cont.resumeWith(Result.success(rows))
+                }
+            }
+        }
+
+    /**
+     * The gallery rows for a selection, once worked out. See [noteSelectionGates]: like the beat
+     * maps, the answer reads the disk and the index, so it is counted as the selection changes.
+     */
+    data class GalleryGate(val items: Set<VPath>, val rows: dev.niccc2007.filet.media.GalleryRule.Rows) {
+        /** [rows], when they were worked out for exactly [nodes]; null otherwise. */
+        fun rowsFor(nodes: List<VNode>): dev.niccc2007.filet.media.GalleryRule.Rows? =
+            if (nodes.isNotEmpty() && nodes.map { it.path }.toSet() == items) rows else null
+    }
+
+    private val _galleryGate = MutableStateFlow<GalleryGate?>(null)
+    val galleryGate: StateFlow<GalleryGate?> = _galleryGate.asStateFlow()
+    private var galleryCount: Job? = null
+
+    private fun noteGalleryGate(nodes: List<VNode>) {
+        val key = nodes.map { it.path }.toSet()
+        if (key.isEmpty() || _galleryGate.value?.items == key) return
+        if (nodes.none { it.isDir || isGalleryMedia(it) }) return
+        galleryCount?.cancel()
+        galleryCount = viewModelScope.launch(Dispatchers.IO) {
+            val facts = galleryFacts(nodes) ?: return@launch
+            ensureActive()
+            _galleryGate.value = GalleryGate(
+                key,
+                dev.niccc2007.filet.media.GalleryRule.Rows.of(nodes.size, facts.files.map { it.second }, facts.folders),
+            )
+        }
+    }
+
+    /** Hide from gallery apps: a `.nomedia` in each selected folder gallery apps can see. */
+    fun hideSelectionFromGallery() = withSelection { selection ->
+        focusedPane()?.clearSelection()
+        setGalleryHidden(selection.filter { it.isDir }, hide = true)
+    }
+
+    /** Show in gallery apps: each selected folder's own `.nomedia` taken away. */
+    fun showSelectionInGallery() = withSelection { selection ->
+        focusedPane()?.clearSelection()
+        setGalleryHidden(selection.filter { it.isDir }, hide = false)
+    }
+
+    /**
+     * Write or remove the `.nomedia` in each of [folders], then scan them, so gallery apps drop
+     * or regain what is under them now rather than at their next look.
+     *
+     * Decision: only where it will hold. A standard folder (DCIM, Download, Pictures...) and the
+     * top of the storage are skipped - Android deletes a `.nomedia` there - and Show only takes
+     * away a folder's own; one higher up is that folder's to show (the menu's dim "Hidden from
+     * gallery by this folder" row names it).
+     */
+    fun setGalleryHidden(folders: List<VNode>, hide: Boolean) {
+        if (folders.isEmpty()) return
+        _galleryGate.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            val facts = galleryFacts(folders)?.folders.orEmpty()
+            val done = mutableListOf<String>()
+            val failed = mutableListOf<Pair<String, String>>()
+            val changed = mutableListOf<String>()
+            for (f in facts) {
+                val seen = f.seen
+                val wanted = if (hide) seen is dev.niccc2007.filet.media.NoMedia.Seen.Shown && seen.canHide
+                else dev.niccc2007.filet.media.GalleryRule.ownMarker(f)
+                if (!wanted) continue
+                val name = f.path.substringAfterLast('/')
+                val folder = VPath.of("local", f.path)
+                graph.vfs.writeRefusal(folder)?.let { why ->
+                    failed += name to why
+                    continue
+                }
+                val marker = folder.child(dev.niccc2007.filet.media.NoMedia.MARKER)
+                runCatching { if (hide) graph.vfs.create(marker, isDir = false) else graph.vfs.delete(marker) }
+                    .onSuccess {
+                        done += name
+                        changed += f.path
+                    }
+                    .onFailure { failed += name to (it.message ?: "the folder would not change") }
+            }
+            if (changed.isNotEmpty()) scanNow(changed)
+            toast(dev.niccc2007.filet.media.GalleryRule.folderReport(hide, done, failed))
+        }
+    }
+
+    /** The Gallery line in [node]'s Details, or null where gallery apps have nothing to say about it. */
+    suspend fun galleryLine(node: VNode): String? = withContext(Dispatchers.IO) {
+        if (!dev.niccc2007.filet.media.MediaAnnounce.worthAnnouncing(node.path)) return@withContext null
+        if (!node.isDir && !isGalleryMedia(node)) return@withContext null
+        val facts = galleryFacts(listOf(node)) ?: return@withContext null
+        facts.folders.firstOrNull()?.let { dev.niccc2007.filet.media.GalleryRule.folderLine(it) }
+            ?: facts.files.firstOrNull()?.let { dev.niccc2007.filet.media.GalleryRule.fileLine(it.second) }
     }
 
     fun requestAllFiles() {
@@ -8103,6 +8318,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * offers the row, and the press finds out.
      */
     fun noteSelectionGates(nodes: List<VNode>) {
+        noteGalleryGate(nodes)
         val audio = nodes.filter { FileKind.of(it) == FileKind.AUDIO }
         if (audio.isEmpty()) return
         val key = audio.map { it.path }.toSet()

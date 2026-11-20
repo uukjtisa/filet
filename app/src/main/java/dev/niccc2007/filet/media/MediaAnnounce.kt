@@ -139,6 +139,35 @@ object MediaAnnounce {
     }
 
     /**
+     * Scan [paths] now rather than in the next batch, and hand [done] each path's row in the
+     * index, null where the scanner would not take it.
+     *
+     * For a press somebody is waiting on - Add to gallery, Hide and Show in gallery apps - where
+     * the batch's wait of up to 8 s read as a row that does nothing. A folder's path scans the
+     * folder and everything in it, which is how Hide and Show reach the files under it. The
+     * finished scan counts as a batch: categories and New files re-read, as they do after one.
+     */
+    fun scanNow(context: Context, paths: List<String>, done: (Map<String, String?>) -> Unit) {
+        val real = paths.distinct()
+        if (real.isEmpty()) {
+            done(emptyMap())
+            return
+        }
+        val rows = java.util.concurrent.ConcurrentHashMap<String, String>()
+        val left = java.util.concurrent.atomic.AtomicInteger(real.size)
+        runCatching {
+            MediaScannerConnection.scanFile(context.applicationContext, real.toTypedArray(), null) { path, uri ->
+                if (path != null && uri != null) rows[path] = uri.toString()
+                if (left.decrementAndGet() == 0) {
+                    _indexed.value = _indexed.value + 1
+                    runCatching { onScanned?.invoke() }
+                    done(real.associateWith { rows[it] })
+                }
+            }
+        }.onFailure { done(real.associateWith { null }) }
+    }
+
+    /**
      * Whether Filet itself just wrote [path]. For anything that reacts to a change on disk, so
      * that hearing Filet's own write does not set off work about it.
      */

@@ -148,6 +148,8 @@ data class SelectionShape(
  * @param local every selected item has a real path on this device. See [shareTargets].
  * @param beatMapped how many of the selected tracks already have a beat map, or null while that
  *   is not known. See [MusicRows].
+ * @param gallery what gallery apps make of the selection, or null while that is not known. See
+ *   [dev.niccc2007.filet.media.GalleryRule].
  */
 fun selectionActions(
     count: Int,
@@ -165,6 +167,7 @@ fun selectionActions(
     locker: Boolean = false,
     local: Boolean = true,
     beatMapped: Int? = null,
+    gallery: dev.niccc2007.filet.media.GalleryRule.Rows? = null,
 ): List<SelectionAction> {
     val single = shape.count == 1
     val oneFile = single && shape.files == 1
@@ -196,13 +199,56 @@ fun selectionActions(
         // Add to gallery: pictures, video and audio on this phone's own storage. Filet announces
         // what it writes; this is for files that arrived some other way and that no gallery or
         // music app can see. A document or a file on a share has no place in the media index.
+        //
+        // Only where gallery apps are missing one, by [gallery]'s count (GalleryRule): it was on
+        // every picture, video and song, gallery or not. While that is not known yet the row
+        // shows as it did, and the press checks again.
         if (announceable && shape.media > 0) {
-            add(
-                SelectionAction(
-                    "gallery", partOf("Add to gallery", shape.media), icons.star,
-                    group = SelectionAction.Group.PLACE, run = on.announce,
-                ),
-            )
+            val label = if (gallery == null) partOf("Add to gallery", shape.media) else gallery.add
+            if (label != null) {
+                add(
+                    SelectionAction(
+                        "gallery", label, icons.star,
+                        group = SelectionAction.Group.PLACE,
+                        run = on.announce,
+                    ),
+                )
+            }
+        }
+        // Hide from / Show in gallery apps: folders only, by a `.nomedia` of their own. Show when
+        // every selected folder has one, else Hide. Never on DCIM, Download and the other
+        // standard folders, which Android keeps shown whatever is in them, and only once the
+        // folders have been looked at. Blocked rather than absent on a read-only volume, as
+        // Rename is: that is the place, not the selection.
+        if (announceable && gallery != null) {
+            gallery.nomedia?.let { label ->
+                val run = if (gallery.showing) on.showInGallery else on.hideFromGallery
+                if (run != null) {
+                    add(
+                        SelectionAction(
+                            "nomedia", label,
+                            (if (gallery.showing) icons.eye else icons.eyeOff) ?: icons.star,
+                            blocked = readOnly,
+                            group = SelectionAction.Group.PLACE,
+                            detail = if (gallery.showing) null else "Gallery and music apps stop showing what's inside. The files stay where they are.",
+                            run = run,
+                        ),
+                    )
+                }
+            }
+            // In place of Add to gallery, when a folder further up hides what is selected: dim,
+            // and it says which folder, whose own menu has Show. A Show here could not take away
+            // another folder's .nomedia.
+            gallery.hider?.let { hider ->
+                add(
+                    SelectionAction(
+                        "hiddenby", "Hidden from gallery by this folder", icons.eyeOff ?: icons.star,
+                        blocked = "${dev.niccc2007.filet.media.NoMedia.shortPath(hider)}. Its menu has Show in gallery apps.",
+                        group = SelectionAction.Group.PLACE,
+                        run = {},
+                    ),
+                )
+            }
         }
         // Compress takes files and folders alike.
         add(
@@ -467,6 +513,10 @@ data class SelectionIcons(
     val nodes: ImageVector? = null,
     /** Add to Stage. */
     val stage: ImageVector? = null,
+    /** Show in gallery apps. */
+    val eye: ImageVector? = null,
+    /** Hide from gallery apps, and the dim row naming the folder that hides something. */
+    val eyeOff: ImageVector? = null,
 )
 
 /** What each action does. Separate from the list so the list can be built in a test. */
@@ -528,4 +578,8 @@ data class SelectionCallbacks(
     val release: (() -> Unit)? = null,
     /** Lock, change or remove a PDF's password; null where a surface has its own (the reader). */
     val pdfPassword: (() -> Unit)? = null,
+    /** Hide from gallery apps, for folders; null where a surface does not offer it. */
+    val hideFromGallery: (() -> Unit)? = null,
+    /** Show in gallery apps, for folders hidden by their own `.nomedia`. */
+    val showInGallery: (() -> Unit)? = null,
 )
