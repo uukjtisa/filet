@@ -90,6 +90,89 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
 .sw::after { content:""; position:absolute; top:3px; left:3px; width:14px; height:14px; border-radius:7px; background:var(--fg2); }
 .sw.on { background:var(--accent); } .sw.on::after { left:17px; background:#0E1417; }
 .grp { font-size:11px; color:var(--accent); padding:12px 0 0; }
+/* Round 3. Filet's own palette and parts, as every other screen: the Locker is told apart by
+   its layout (a lock-state header, Open as the title, its own sections, thumbnails), not by colour. */
+.view.lk.on { background:var(--bg); height:calc(100% - 70px); overflow-y:auto; position:relative; }
+.view.lk::-webkit-scrollbar { width:0; }
+.lh { position:relative; overflow:hidden; padding:14px 16px 16px; border-bottom:1px solid var(--line);
+  background:var(--surface); }
+.lh .who { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--fg2); }
+.lh .who .lk { width:22px; height:22px; border-radius:7px; background:var(--accent); color:#0E1417; display:grid; place-items:center; font-size:11px; }
+.lh .who b { color:var(--fg); font-weight:600; }
+.lh .who .left { color:var(--accent); font-variant-numeric:tabular-nums; }
+.lh .t { font-size:34px; font-weight:700; letter-spacing:-.6px; margin:6px 0 2px; }
+.lh .fig { font-size:13px; color:var(--fg2); margin-bottom:12px; }
+.lh .acts { display:flex; gap:8px; }
+.lbtn { padding:8px 15px; border-radius:18px; background:var(--raised); border:1px solid var(--line); font-size:12px; }
+.lbtn.p { background:var(--accent); border-color:var(--accent); color:#0E1417; font-weight:600; }
+.lh .kebab { position:absolute; top:10px; right:8px; padding:4px 9px; font-size:18px; color:var(--fg2); }
+.lh .bar { position:absolute; left:0; bottom:0; height:3px; background:var(--accent); transition:width .9s linear; }
+.lk .s3 { display:flex; justify-content:space-between; align-items:baseline; padding:16px 16px 8px; font-size:13px; font-weight:600; }
+.lk .s3 a { color:var(--accent); font-weight:400; font-size:12px; }
+.lk .s3 span.m { color:var(--fg3); font-weight:400; font-size:12px; }
+.lk .tryline { margin:12px 16px 0; padding:9px 11px; border-radius:10px; background:#2b2519; color:var(--warn); font-size:12px; display:flex; gap:8px; }
+.lk .tryline span { flex:1; }
+.cats3 { display:flex; gap:8px; padding:0 16px; }
+.c3 { flex:1; min-width:0; }
+.c3 .cv { width:100%; aspect-ratio:1; border-radius:14px; overflow:hidden; display:grid; grid-template-columns:1fr 1fr; gap:2px; background:var(--raised); }
+.c3 .cv .th { width:auto; height:auto; border-radius:0; }
+.c3 .cv.one { display:block; } .c3 .cv.one .th { width:100%; height:100%; }
+.c3 .l { font-size:12px; margin-top:6px; } .c3 .n { font-size:11px; color:var(--fg3); }
+.r3row { display:flex; align-items:center; gap:12px; padding:8px 16px; }
+.r3row .n { flex:1; min-width:0; } .r3row .m { font-size:11px; color:var(--fg3); }
+.r3row .z { font-size:11px; color:var(--fg2); text-align:right; }
+/* Thumbnails: a photo, a video's frame with its length, a song's cover, a page, an app. */
+.th { width:44px; height:44px; border-radius:9px; flex:none; position:relative; overflow:hidden; background:var(--raised); }
+.th.ph-a { background:radial-gradient(circle at 72% 28%, #f6dfa8 0 9%, transparent 10%), linear-gradient(180deg,#86a9c8 0%,#b9b49a 58%,#56663f 59%,#3f4d2f 100%); }
+.th.ph-b { background:radial-gradient(circle at 50% 72%, #f0b27a 0 14%, transparent 15%), linear-gradient(180deg,#2f2a4a 0%,#8c5f86 55%,#e39a72 100%); }
+.th.ph-c { background:radial-gradient(circle at 50% 42%, #c9a35a 0 15%, transparent 16%), linear-gradient(180deg,#1d2f55,#162545); }
+.th.ph-d { background:radial-gradient(ellipse at 50% 38%, #e2b89a 0 20%, transparent 21%), linear-gradient(200deg,#5d6f86 0%,#3b4659 100%); }
+.th.ph-e { background:linear-gradient(170deg,#9ad0d8 0%,#4f8fa0 50%,#e8d6a8 51%,#d6bf8a 100%); }
+.th.ph-f { background:linear-gradient(160deg,#2a3b2e,#6e8f5a 55%,#c9d39a); }
+.th.vid::after { content:"\25B6"; position:absolute; inset:0; display:grid; place-items:center; color:#fff; font-size:12px; text-shadow:0 1px 3px #000a; }
+.th i { position:absolute; right:3px; bottom:3px; font:600 9px/1 "Segoe UI", sans-serif; font-style:normal; background:#000b; color:#fff; padding:2px 4px; border-radius:4px; z-index:1; }
+.th.song { background:radial-gradient(circle, #141414 0 8%, transparent 9%), radial-gradient(circle, transparent 0 30%, rgba(0,0,0,.18) 31% 33%, transparent 34%), conic-gradient(from 20deg,#6a3c78,#c86b5a,#e8b75c,#6a3c78); }
+.th.song2 { background:radial-gradient(circle at 30% 70%, #f4e9b0 0 12%, transparent 13%), linear-gradient(135deg,#1f4a5a,#3fa08a 60%,#d8e28a); }
+.th.pdf, .th.doc { background:repeating-linear-gradient(180deg, transparent 0 5px, #d3cec4 5px 6px) 20% 18% / 60% 48% no-repeat, #ECE8E1; }
+.th.pdf i, .th.doc i { left:12%; right:12%; bottom:9%; text-align:center; background:#C0453A; }
+.th.doc i { background:#3C6CC0; }
+.th.apk::before { content:""; position:absolute; left:20%; top:14%; width:60%; height:60%; border-radius:24%; background:linear-gradient(135deg,#7cc4a0,#2f7d6a); }
+.th.apk i { background:#2f7d6a; }
+.th.fold::before { content:""; position:absolute; left:18%; top:24%; width:28%; height:12%; border-radius:2px 2px 0 0; background:var(--accent); opacity:.8; }
+.th.fold::after { content:""; position:absolute; left:18%; top:33%; width:64%; height:44%; border-radius:2px 4px 4px 4px; background:var(--accent); }
+.grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; padding:0 16px 16px; }
+.grid3 .tl .th { width:100%; height:auto; aspect-ratio:1; border-radius:12px; }
+.grid3 .tl .th.vid::after { font-size:20px; }
+.grid3 .tl .th i { font-size:10px; right:5px; bottom:5px; }
+.grid3 .tl .nm { font-size:11px; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.grid3 .tl .nm small { display:block; color:var(--fg3); font-size:10px; }
+.pop3 { position:absolute; top:108px; right:14px; width:210px; background:var(--raised); border:1px solid var(--line); border-radius:14px; padding:6px 0; box-shadow:0 12px 30px #0009; display:none; z-index:5; }
+.pop3.on { display:block; }
+.pop3 div { padding:10px 14px; font-size:13px; } .pop3 small { display:block; color:var(--fg3); font-size:11px; }
+.lk .pad { padding:18px 16px; }
+.lk .field { background:var(--bg); border-color:var(--line); }
+.lk .b { background:var(--raised); } .lk .b.p { background:var(--accent); color:#0E1417; }
+.lk .b.bad { background:#3a2020; color:var(--bad); }
+.lk .lnk { color:var(--accent); font-size:13px; padding:14px 0 4px; display:block; }
+.lk .foot { position:absolute; left:16px; right:16px; bottom:22px; border-top:1px solid var(--line); padding-top:12px; }
+.lk .foot a { color:var(--bad); font-size:13px; } .lk .foot small { display:block; color:var(--fg3); font-size:11px; margin-top:2px; }
+.lk .set { border-bottom-color:var(--line); } .lk .set small { color:var(--fg3); }
+.lk .sw.on { background:var(--accent); } .lk .sw.on::after { background:#0E1417; }
+.lk .grp { color:var(--accent); padding:16px 0 0; }
+.lk .chev { color:var(--fg3); }
+.lk .sheet3 { padding:4px 16px 24px; }
+.lk .lknote { font-size:11px; color:var(--fg3); padding:14px 0 0; }
+.steps { display:flex; gap:5px; margin-top:10px; } .steps i { flex:1; height:3px; border-radius:2px; background:var(--line); } .steps i.f { background:var(--accent); }
+.dimrow { opacity:.5; }
+.srch { margin:12px; border:1px solid var(--line); background:var(--sunken); border-radius:12px; padding:10px 12px; color:var(--fg); }
+.srch::before { content:"\1F50D  "; }
+.set3 { display:flex; gap:10px; align-items:center; padding:12px 14px; border-bottom:1px solid var(--lineSoft); }
+.set3 .t { flex:1; } .set3 small { display:block; color:var(--fg3); font-size:11px; }
+.set3 .gl { width:28px; height:28px; border-radius:8px; background:var(--accent); color:#0E1417; display:grid; place-items:center; font-size:13px; flex:none; }
+.set3.hit { background:var(--sel); }
+.twin { display:none; } .twin.on { display:block; }
+.twin .th { width:36px; height:36px; border-radius:8px; }
+.twinlbl { position:absolute; left:0; right:0; bottom:0; padding:10px; text-align:center; font-size:11px; color:var(--fg3); background:var(--sunken); }
 </style>
 </head>
 <body>
@@ -98,7 +181,7 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
   <div>A drive inside Filet's own storage. Files moved in are sealed with a password and leave only by Release.</div>
   <h2>Screen</h2>
   <div class="btns" id="pick">
-    <button data-v="home" class="on">Home card</button>
+    <button data-v="home">Home card</button>
     <button data-v="setup">First visit</button>
     <button data-v="locked">Locked</button>
     <button data-v="open">Open</button>
@@ -116,16 +199,51 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
     <button data-v="settings">Locker settings</button>
     <button data-v="backup">Backup file</button>
   </div>
+  <h2>Round 3</h2>
+  <div class="btns" id="pick3">
+    <button data-v="r3home" class="on">Locker Home</button>
+    <button data-v="r3beside">Beside Filet's Home</button>
+    <button data-v="r3timed">Open, timed</button>
+    <button data-v="r3grid">Files as tiles</button>
+    <button data-v="r3menu">&#x22EE; menu</button>
+    <button data-v="r3settings">Locker settings</button>
+    <button data-v="r3fs">In Settings</button>
+    <button data-v="r3setup1">Set-up 1 · Password</button>
+    <button data-v="r3setup2">Set-up 2 · How it locks</button>
+    <button data-v="r3setup3">Set-up 3 · Getting back in</button>
+    <button data-v="r3locked">Locked</button>
+    <button data-v="r3forgot">Forgot the password</button>
+    <button data-v="r3erase">Erase</button>
+  </div>
+  <h2>Round 3 · time left</h2>
+  <div class="btns" id="pickT">
+    <button data-s="777" class="on">12:57</button>
+    <button data-s="5003">1:23:23</button>
+    <button data-s="45">45 seconds</button>
+  </div>
   <div class="caption">
+    <p><b>Round 3.</b> Round 2's Locker Home looked like Filet's Home. This round keeps Filet's palette and parts
+    exactly and changes the layout: a header with the lock state, and the count and size, with the state as the big
+    title (Open, Locked, Set up). Below it come categories with covers, a list of what is new, and then the files. Every file shows a thumbnail: a
+    photo, a video's frame with its length, a song's cover, a page, or an app's icon. While a timer holds it open,
+    Open stays the title, and the time left is the subtitle beside the Locker's name, counting down. Settings live
+    only inside the open Locker (&#x22EE; › Locker settings), and set-up walks through the same rows with their
+    defaults already set. Filet's Settings keeps one line, which opens the Locker.</p>
+    <p><b>Decided here, open at review.</b> Forgot the password, the recovery key and Erase stay on the locked screen,
+    because they are for when the Locker cannot be opened. Searching Settings for "locker" or "fingerprint" finds the
+    one line. Times read "12:57 minutes left", "1:23:23 hours left" (plural from one hour on, as a clock time reads),
+    and "45 seconds left" under a minute. Let the 45 seconds run out and the Locker locks.</p>
+    <p><b>Also.</b> Change password is in the Locker's settings, not in set-up, where the password is being made. With
+    "Show count and size while locked" on, the locked screen's subtitle reads "Locker · 214 files · 3.2 GB".</p>
     <p><b>Round 2.</b> New surfaces are outlined. The design underneath: the password key is mixed with a key held in this phone's secure chip, so a copied Locker folder cannot be guessed on a PC; a recovery key and a sealed backup file are the two ways out to another phone. Nothing is ever deleted on its own, and a lock is immediate for anything being viewed.</p>
     <p><b>Round 1.</b> The gate is drawn in the pane, not over it, so a locked tab shows nothing of the folder behind it. The strip carries the count, History and Lock. Selection inside the Locker keeps only rows that stay inside Filet, plus Release.</p>
   </div>
 </div>
 <div class="phone">
   <div class="status"><span>12:30</span><span>100%</span></div>
-  <div class="path"><span class="here" id="where">Home</span></div>
+  <div class="path"><span class="here" id="where">Locker</span></div>
 
-  <div class="view on" id="v-home">
+  <div class="view" id="v-home">
     <div class="tiles">
       <div class="tile"><div class="k">Phone</div><div class="v">41.2 GB</div><div class="c">free of 128 GB</div></div>
       <div class="tile"><div class="k">SD card</div><div class="v">12.0 GB</div><div class="c">free of 64 GB</div></div>
@@ -276,14 +394,265 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
       <div class="ev"><div class="w a">Added</div><div><div>clip.mp4</div><div class="p">from Camera · 12 Nov · 18:03</div></div></div>
     </div>
   </div>
+
+  <!-- Round 3: Locker Home. One screen for open, timed and the ⋮ menu; the script sets which. -->
+  <div class="view lk on" id="v-r3home">
+    <div class="lh">
+      <div class="who"><span class="lk">&#x1F513;</span><b>Locker</b><span>·</span><span class="left" id="r3left">locks when you leave</span></div>
+      <div class="t">Open</div>
+      <div class="fig" id="r3fig">214 files · 3.2 GB</div>
+      <div class="acts" id="r3acts"><span class="lbtn p">Lock</span><span class="lbtn">Keep unlocked</span></div>
+      <span class="kebab">&#x22EE;</span>
+      <span class="bar" id="r3bar" style="width:0"></span>
+    </div>
+    <div class="tryline"><span>3 wrong tries since it was last opened · today 08:41, 08:42, 08:42</span>&#x2715;</div>
+    <div class="s3">Categories</div>
+    <div class="cats3">
+      <div class="c3"><div class="cv"><div class="th ph-a"></div><div class="th ph-c"></div><div class="th ph-d"></div><div class="th ph-e"></div></div><div class="l">Pictures</div><div class="n">128</div></div>
+      <div class="c3"><div class="cv one"><div class="th vid ph-b"><i>2:14</i></div></div><div class="l">Videos</div><div class="n">19</div></div>
+      <div class="c3"><div class="cv one"><div class="th song"></div></div><div class="l">Audio</div><div class="n">31</div></div>
+      <div class="c3"><div class="cv one"><div class="th pdf"><i>PDF</i></div></div><div class="l">Documents</div><div class="n">24</div></div>
+      <div class="c3"><div class="cv one"><div class="th apk"><i>APK</i></div></div><div class="l">Other</div><div class="n">12</div></div>
+    </div>
+    <div class="s3">New in the Locker <a>See all 9</a></div>
+    <div class="r3row"><div class="th ph-c"></div><div class="n">passport.jpg<div class="m">from Pictures · 2 h ago</div></div><div class="z">3.1 MB</div></div>
+    <div class="r3row"><div class="th vid ph-b"><i>0:42</i></div><div class="n">clip.mp4<div class="m">from Camera · yesterday</div></div><div class="z">45.5 MB</div></div>
+    <div class="r3row"><div class="th song2"></div><div class="n">voice-memo.m4a<div class="m">from Recordings · yesterday</div></div><div class="z">4.2 MB</div></div>
+    <div class="s3">Files <span class="m">Newest &#x25BE; &nbsp; &#x2630;</span></div>
+    <div class="r3row"><div class="th fold"></div><div class="n">Scans<div class="m">Folder · 2 items</div></div><div class="z">6.4 MB</div></div>
+    <div class="r3row"><div class="th ph-c"></div><div class="n">passport.jpg<div class="m">14 Nov</div></div><div class="z">3.1 MB</div></div>
+    <div class="r3row"><div class="th vid ph-b"><i>0:42</i></div><div class="n">clip.mp4<div class="m">12 Nov</div></div><div class="z">45.5 MB</div></div>
+    <div class="r3row"><div class="th song"></div><div class="n">old-tape.mp3<div class="m">10 Nov</div></div><div class="z">8.9 MB</div></div>
+    <div class="r3row"><div class="th pdf"><i>PDF</i></div><div class="n">contract.pdf<div class="m">8 Nov</div></div><div class="z">1.2 MB</div></div>
+    <div class="r3row"><div class="th doc"><i>DOC</i></div><div class="n">letter.docx<div class="m">8 Nov</div></div><div class="z">88 KB</div></div>
+    <div class="r3row"><div class="th apk"><i>APK</i></div><div class="n">bank-backup.apk<div class="m">2 Nov</div></div><div class="z">31.0 MB</div></div>
+    <div class="pop3" id="r3pop">
+      <div>Keep unlocked…<small>Stay open for a set time</small></div>
+      <div>History<small>Added and released, newest first</small></div>
+      <div>Locker settings<small>Locking, fingerprint, recovery, backup</small></div>
+    </div>
+  </div>
+
+  <div class="view lk" id="v-r3grid">
+    <div class="lh" style="padding-bottom:12px">
+      <div class="who"><span class="lk">&#x1F513;</span><b>Locker</b><span>·</span><span>Files</span></div>
+      <div class="fig" style="margin:8px 0 0">8 items · 96.7 MB</div>
+      <span class="kebab">&#x22EE;</span>
+    </div>
+    <div class="s3">Files <span class="m">Newest &#x25BE; &nbsp; &#x25A6;</span></div>
+    <div class="grid3">
+      <div class="tl"><div class="th fold"></div><div class="nm">Scans<small>2 items</small></div></div>
+      <div class="tl"><div class="th ph-c"></div><div class="nm">passport.jpg<small>3.1 MB</small></div></div>
+      <div class="tl"><div class="th vid ph-b"><i>0:42</i></div><div class="nm">clip.mp4<small>45.5 MB</small></div></div>
+      <div class="tl"><div class="th ph-e"></div><div class="nm">beach.jpg<small>4.0 MB</small></div></div>
+      <div class="tl"><div class="th vid ph-f"><i>12:08</i></div><div class="nm">trip.mp4<small>1.1 GB</small></div></div>
+      <div class="tl"><div class="th song"></div><div class="nm">old-tape.mp3<small>8.9 MB</small></div></div>
+      <div class="tl"><div class="th pdf"><i>PDF</i></div><div class="nm">contract.pdf<small>1.2 MB</small></div></div>
+      <div class="tl"><div class="th doc"><i>DOC</i></div><div class="nm">letter.docx<small>88 KB</small></div></div>
+      <div class="tl"><div class="th apk"><i>APK</i></div><div class="nm">bank-backup.apk<small>31.0 MB</small></div></div>
+    </div>
+  </div>
+
+  <div class="view lk" id="v-r3settings">
+    <div class="lh" style="padding-bottom:12px">
+      <div class="who"><span class="lk">&#x1F513;</span><b>Locker</b><span>·</span><span>open</span></div>
+      <div class="t" style="font-size:24px">Locker settings</div>
+      <div class="fig" style="margin:0">Only here, while the Locker is open.</div>
+    </div>
+    <div class="sheet3">
+      <div class="grp">Unlocking</div>
+      <div class="set"><div class="t">Unlock with fingerprint<small>The password still opens it, and is needed again if the phone's fingerprints change.</small></div><div class="sw on"></div></div>
+      <div class="set"><div class="t">Change password</div><span class="chev">&#x203A;</span></div>
+      <div class="grp">Locking</div>
+      <div class="set"><div class="t">Lock when you leave the Locker<small>Going to another tab or folder locks it, and coming back asks for the password again.</small></div><div class="sw on"></div></div>
+      <div class="set"><div class="t">Lock when Filet is put away<small>Going Home, to another app, or the screen turning off locks it.</small></div><div class="sw on"></div></div>
+      <div class="set"><div class="t">Keep unlocked<small>Opens at 30 minutes, in Filet. Its sheet sets the time and where it holds.</small></div><span class="chev">&#x203A;</span></div>
+      <div class="grp">Privacy</div>
+      <div class="set"><div class="t">Block screenshots<small>And hide the Locker in recent apps.</small></div><div class="sw on"></div></div>
+      <div class="set"><div class="t">Show count and size while locked<small>On the locked screen and the Locker's card.</small></div><div class="sw"></div></div>
+      <div class="grp">Getting back in</div>
+      <div class="set"><div class="t">Tied to this phone<small>Its secure chip joins your password, so a copy of the Locker is useless anywhere else. Chosen at set-up.</small></div></div>
+      <div class="set"><div class="t">Recovery key<small>Made 14 Nov. Replace or remove.</small></div><span class="chev">&#x203A;</span></div>
+      <div class="set"><div class="t">Backup file<small>Every file, sealed, in one file you can keep anywhere.</small></div><span class="chev">&#x203A;</span></div>
+      <div class="lknote">Rooted phone: root can read Filet's storage, so the Locker is only as strong as its password.</div>
+    </div>
+  </div>
+
+  <div class="view" id="v-r3fs">
+    <div class="srch">fingerprint</div>
+    <div class="sec">1 result</div>
+    <div class="set3 hit"><span class="gl">&#x1F512;</span><div class="t">Locker settings are inside the Locker, once it is open<small>Storage › Locker · opens the Locker</small></div>&#x203A;</div>
+    <div class="sec" style="margin-top:18px">Settings › Storage</div>
+    <div class="set3"><div class="t">Storage access<small>Which drives and folders Filet may read and write.</small></div>&#x203A;</div>
+    <div class="sec">Locker</div>
+    <div class="set3 new"><span class="gl">&#x1F512;</span><div class="t">Locker settings are inside the Locker, once it is open<small>Opens the Locker. Locked, it asks for the password first.</small></div>&#x203A;</div>
+  </div>
+
+  <div class="view lk" id="v-r3setup1">
+    <div class="lh">
+      <div class="who"><span class="lk">&#x1F512;</span><b>Locker</b><span>·</span><span>1 of 3</span></div>
+      <div class="t">Set up</div>
+      <div class="fig" style="margin:0">Files moved here are sealed with your password, and leave only when you release them.</div>
+      <div class="steps"><i class="f"></i><i></i><i></i></div>
+    </div>
+    <div class="pad">
+      <div class="grp" style="padding-top:0;margin-bottom:10px">Password</div>
+      <div class="field"><span class="lbl">Password</span>••••••••••</div>
+      <div class="meter"><i class="f"></i><i class="f"></i><i></i><i></i></div>
+      <div class="mtxt">Safe on this phone. If a copy left it, a PC would need about 3 days.</div>
+      <div class="field"><span class="lbl">Password again</span>••••••••••</div>
+      <div class="tick"><div class="bx on" style="border-color:var(--accent);background:var(--accent)"></div><div>Tie it to this phone<small>Its secure chip joins your password, so a copy of the Locker is useless anywhere else.</small></div></div>
+      <div class="warn bad" style="margin-top:10px">Forget the password and only the recovery key, made in step 3, opens the Locker. Filet keeps no copy of either.</div>
+      <div class="row2"><div class="b p">Next</div></div>
+    </div>
+  </div>
+
+  <div class="view lk" id="v-r3setup2">
+    <div class="lh">
+      <div class="who"><span class="lk">&#x1F512;</span><b>Locker</b><span>·</span><span>2 of 3</span></div>
+      <div class="t">How it locks</div>
+      <div class="fig" style="margin:0">The Locker's settings, already set. Change any of them later from inside it.</div>
+      <div class="steps"><i class="f"></i><i class="f"></i><i></i></div>
+    </div>
+    <div class="sheet3">
+      <div class="grp">Unlocking</div>
+      <div class="set"><div class="t">Unlock with fingerprint<small>The password still opens it, and is needed again if the phone's fingerprints change.</small></div><div class="sw"></div></div>
+      <div class="grp">Locking</div>
+      <div class="set"><div class="t">Lock when you leave the Locker<small>Going to another tab or folder locks it, and coming back asks for the password again.</small></div><div class="sw on"></div></div>
+      <div class="set"><div class="t">Lock when Filet is put away<small>Going Home, to another app, or the screen turning off locks it.</small></div><div class="sw on"></div></div>
+      <div class="set"><div class="t">Keep unlocked<small>Opens at 30 minutes, in Filet. Its sheet sets the time and where it holds.</small></div><span class="chev">&#x203A;</span></div>
+      <div class="grp">Privacy</div>
+      <div class="set"><div class="t">Block screenshots<small>And hide the Locker in recent apps.</small></div><div class="sw on"></div></div>
+      <div class="set"><div class="t">Show count and size while locked<small>On the locked screen and the Locker's card.</small></div><div class="sw"></div></div>
+      <div class="row2" style="margin-top:18px"><div class="b">Back</div><div class="b p">Next</div></div>
+    </div>
+  </div>
+
+  <div class="view lk" id="v-r3setup3">
+    <div class="lh">
+      <div class="who"><span class="lk">&#x1F512;</span><b>Locker</b><span>·</span><span>3 of 3</span></div>
+      <div class="t">Getting back in</div>
+      <div class="fig" style="margin:0">For a forgotten password, or another phone.</div>
+      <div class="steps"><i class="f"></i><i class="f"></i><i class="f"></i></div>
+    </div>
+    <div class="pad">
+      <div class="grp" style="padding-top:0">Recovery key</div>
+      <div class="note" style="margin-top:6px">It opens the Locker if the password is forgotten, and on another phone if this one is lost. It is shown once: write it down or keep it in a password manager.</div>
+      <div class="code" style="background:var(--bg);border-color:var(--line)">7KQM-2XRD-H9WP-4TBN-C3LF-V8JA</div>
+      <div class="row2"><div class="b">Copy</div><div class="b">Save as file</div></div>
+      <div class="set dimrow" style="margin-top:12px"><div class="t">Backup file<small>Once the Locker has files: Locker settings › Backup file.</small></div></div>
+      <div class="warn" style="margin-top:14px">Skip the key, and the Locker opens only on this phone and only with the password.</div>
+      <div class="row2"><div class="b">Skip</div><div class="b p">Kept it · Finish</div></div>
+    </div>
+  </div>
+
+  <div class="view lk" id="v-r3locked">
+    <div class="lh">
+      <div class="who"><span class="lk">&#x1F512;</span><b>Locker</b></div>
+      <div class="t">Locked</div>
+      <div class="fig" style="margin:0">Its files are sealed with your password.</div>
+    </div>
+    <div class="pad">
+      <div class="field"><span class="lbl">Password</span>&nbsp;</div>
+      <div class="row2"><div class="b">Fingerprint</div><div class="b p">Unlock</div></div>
+      <a class="lnk">Forgot the password?</a>
+    </div>
+    <div class="foot"><a>Erase the Locker…</a><small>Deletes every sealed file. Asks for a typed word first.</small></div>
+  </div>
+
+  <div class="view lk" id="v-r3forgot">
+    <div class="lh">
+      <div class="who"><span class="lk">&#x1F512;</span><b>Locker</b></div>
+      <div class="t">Locked</div>
+      <div class="fig" style="margin:0">Open it with the recovery key, then set a new password. The files stay as they are.</div>
+    </div>
+    <div class="pad">
+      <div class="field"><span class="lbl">Recovery key</span>7KQM-2XRD-H9WP-4TBN-C3LF-V8JA</div>
+      <div class="row2"><div class="b">Cancel</div><div class="b p">Next: new password</div></div>
+      <div class="note" style="margin-top:16px">No recovery key? A backup file opens it too, with the password it was saved with.</div>
+      <div class="row2"><div class="b">Open a backup file</div></div>
+    </div>
+  </div>
+
+  <div class="view lk" id="v-r3erase">
+    <div class="lh">
+      <div class="who"><span class="lk">&#x1F512;</span><b>Locker</b></div>
+      <div class="t">Locked</div>
+      <div class="fig" style="margin:0">Its files are sealed with your password.</div>
+    </div>
+    <div class="dlg" style="background:var(--raised)">
+      <h4>Erase the Locker?</h4>
+      <div class="s">214 sealed files are deleted for good. Nothing can bring them back, not even the recovery key.</div>
+      <div class="note">Type "erase" to go on.</div>
+      <div class="field" style="color:var(--fg)"><span class="lbl">Type erase</span>erase</div>
+      <div class="row2"><div class="b">Cancel</div><div class="b bad">Erase the sealed files</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Round 3: Filet's Home, drawn beside the Locker's for comparison. -->
+<div class="phone twin" id="twin">
+  <div class="status"><span>12:30</span><span>100%</span></div>
+  <div class="path"><span class="here">Home</span></div>
+  <div class="tiles">
+    <div class="tile"><div class="k">Phone</div><div class="v">41.2 GB</div><div class="c">free of 128 GB</div></div>
+    <div class="tile"><div class="k">SD card</div><div class="v">12.0 GB</div><div class="c">free of 64 GB</div></div>
+    <div class="tile"><div class="k">&#x1F513; Locker</div><div class="v">Open</div><div class="c">214 files · 3.2 GB</div></div>
+  </div>
+  <div class="sec">Categories</div>
+  <div class="cats"><div class="cat"><b>2,140</b>Photos</div><div class="cat"><b>311</b>Videos</div><div class="cat"><b>960</b>Audio</div><div class="cat"><b>402</b>Docs</div><div class="cat"><b>37</b>Apps</div></div>
+  <div class="sec">New files</div>
+  <div class="file"><div class="th ph-e"></div><div class="n">IMG_2041.jpg<div class="m">Camera · 10 min ago</div></div></div>
+  <div class="file"><div class="th pdf"><i>PDF</i></div><div class="n">receipt.pdf<div class="m">Download · 1 h ago</div></div></div>
+  <div class="file"><div class="th song2"></div><div class="n">podcast-ep12.mp3<div class="m">Podcasts · today</div></div></div>
+  <div class="twinlbl">Filet's Home, for comparison: the same palette and parts, a different layout.</div>
 </div>
 <script>
-const where = { home:"Home", cards:"Home" };
-document.querySelectorAll("#pick button, #pick2 button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("#pick button, #pick2 button").forEach(x => x.classList.toggle("on", x === b));
-  document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + b.dataset.v));
-  document.getElementById("where").textContent = where[b.dataset.v] || "Locker";
+const where = { home:"Home", cards:"Home", r3fs:"Settings" };
+// Round 3 buttons that are a state of another screen rather than a screen of their own.
+const shows = { r3timed:"r3home", r3menu:"r3home", r3beside:"r3home" };
+const all = "#pick button, #pick2 button, #pick3 button";
+let left = 777, total = 777, mode = "open";
+const pad = n => String(n).padStart(2, "0");
+// "12:57 minutes left", "1:23:23 hours left" from one hour on, "45 seconds left" under a minute.
+function leftWords(s) {
+  if (s >= 3600) return `${Math.floor(s / 3600)}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)} hours left`;
+  if (s >= 60) return `${Math.floor(s / 60)}:${pad(s % 60)} minutes left`;
+  return s === 1 ? "1 second left" : `${s} seconds left`;
+}
+function paintHome() {
+  const timed = mode === "timed";
+  document.getElementById("r3left").textContent = timed ? leftWords(left) : "locks when you leave";
+  document.getElementById("r3fig").textContent = timed ? "214 files · 3.2 GB · held open everywhere" : "214 files · 3.2 GB";
+  document.getElementById("r3acts").innerHTML = timed
+    ? '<span class="lbtn p">Lock</span><span class="lbtn">Stop the timer</span>'
+    : '<span class="lbtn p">Lock</span><span class="lbtn">Keep unlocked</span>';
+  document.getElementById("r3bar").style.width = timed ? (100 * left / total) + "%" : "0";
+}
+function show(v) {
+  document.querySelectorAll(all).forEach(x => x.classList.toggle("on", x.dataset.v === v));
+  const screen = shows[v] || v;
+  document.querySelectorAll(".phone:not(.twin) .view").forEach(el => el.classList.toggle("on", el.id === "v-" + screen));
+  document.getElementById("twin").classList.toggle("on", v === "r3beside");
+  document.getElementById("r3pop").classList.toggle("on", v === "r3menu");
+  document.getElementById("where").textContent = where[v] || "Locker";
+  mode = v === "r3timed" ? "timed" : "open";
+  paintHome();
+}
+document.querySelectorAll(all).forEach(b => b.onclick = () => show(b.dataset.v));
+document.querySelectorAll("#pickT button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#pickT button").forEach(x => x.classList.toggle("on", x === b));
+  left = total = +b.dataset.s;
+  show("r3timed");
 });
+// The countdown runs while the timed screen is up; when it reaches nothing the Locker locks.
+setInterval(() => {
+  if (mode !== "timed") return;
+  left = Math.max(0, left - 1);
+  if (left === 0) { show("r3locked"); left = total; return; }
+  paintHome();
+}, 1000);
+paintHome();
 </script>
 </body>
 </html>
