@@ -46,12 +46,28 @@ import dev.niccc2007.filet.vfs.VPath
  *
  * The grouping and the day labels are [FileHistory]'s, which is already tested: "Today" names a
  * different day tomorrow, so a fold is keyed on the day and not on its label.
+ *
+ * ## In the Locker
+ *
+ * With [locker], the same page over the open Locker's own files of this kind, which is what a
+ * category on the Locker's Home opens. They are read from the Locker's index rather than the
+ * media index (the media index never sees a sealed file), newest put in first, each row saying
+ * where it came from, under the Locker's own header. Everything else - the days, the folds, List
+ * or Gallery, the selection, the peek - is this page's, so the two cannot drift apart. See
+ * `locker/LockerPages.kt`.
  */
 @Composable
-fun CategoryScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneController, category: MediaCategory) {
+fun CategoryScreen(
+    vm: BrowserViewModel,
+    pane: dev.niccc2007.filet.browser.PaneController,
+    category: MediaCategory,
+    locker: Boolean = false,
+) {
     val colors = Filet.colors
     val context = LocalContext.current
-    var collapsed by dev.niccc2007.filet.browser.rememberKeptSet("category.collapsed:" + category.id)
+    // Kept apart from the phone's, so a day folded in the Locker's Photos stays open on Home's.
+    val keep = if (locker) "locker." else ""
+    var collapsed by dev.niccc2007.filet.browser.rememberKeptSet(keep + "category.collapsed:" + category.id)
     var menuFor by remember(category) { mutableStateOf<VNode?>(null) }
     var peekFor by remember(category) { mutableStateOf<VNode?>(null) }
 
@@ -61,6 +77,8 @@ fun CategoryScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneC
     // And Filet's own writes, once the index has them. The last read stays drawn while the next
     // one runs, so this is a quiet swap, never a spinner.
     val indexed by vm.mediaIndexed.collectAsStateWithLifecycle()
+    // The Locker's index moves on every file put in, released or deleted.
+    val sealed by vm.locker.revision.collectAsStateWithLifecycle()
 
     // produceState: the read happens off the main thread, and the screen shows a spinner rather
     // than an empty list while the cursor is walked. Null means "not read yet", which is a
@@ -84,7 +102,18 @@ fun CategoryScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneC
     // The grouping moved in here with it. It used to sit in a `remember` in the composition,
     // so two thousand allocations and a sort ran on the main thread, during a frame, every
     // time the row list changed identity. It is pure and it has no business being there.
-    val view by produceState<CategoryView?>(null, category, revision, indexed) {
+    val view by produceState<CategoryView?>(null, category, revision, indexed, sealed, locker) {
+        if (locker) {
+            // One read: the Locker's index is in memory and small, so there is no first page.
+            val entries = withContext(Dispatchers.IO) { dev.niccc2007.filet.locker.LockerCategory.read(vm, category) }
+            value = withContext(Dispatchers.Default) {
+                CategoryView(
+                    CategoryResult.Found(entries.asNodes()),
+                    FileHistory.group(entries, HistorySort.DATE_ADDED, System.currentTimeMillis()),
+                )
+            }
+            return@produceState
+        }
         val quick = withContext(Dispatchers.IO) {
             CategoryQuery.readResult(context, category, FIRST_PAGE)
         }
@@ -131,17 +160,32 @@ fun CategoryScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneC
 
     val stored by vm.prefs.categoryLayouts.collectAsStateWithLifecycle()
     val layout = CategoryLayout.of(stored, category)
-    val header: @Composable () -> Unit = {
-        TabHeader(category.label) {
-            // The same exclusive-pair control New files uses for its two orders, because it is
-            // the same kind of choice: one of two ways to see one list, kept until changed.
-            if (CategoryLayout.offeredFor(category)) {
-                SortPair(CategoryLayout.entries.map { it.label }, layout.label) { picked ->
-                    val next = CategoryLayout.entries.first { it.label == picked }
-                    if (next != layout) vm.prefs.setCategoryLayout(category.id, next)
-                }
+    // The same exclusive-pair control New files uses for its two orders, because it is the same
+    // kind of choice: one of two ways to see one list, kept until changed. One stored choice per
+    // category, the Locker's included: the same switch, not a second set.
+    val switch: (@Composable () -> Unit)? = if (CategoryLayout.offeredFor(category)) {
+        {
+            SortPair(CategoryLayout.entries.map { it.label }, layout.label) { picked ->
+                val next = CategoryLayout.entries.first { it.label == picked }
+                if (next != layout) vm.prefs.setCategoryLayout(category.id, next)
             }
         }
+    } else {
+        null
+    }
+    // The whole category, not what the search box leaves of it: the header counts what is there.
+    val totals = remember(everything) {
+        everything.sumOf { it.entries.size } to everything.sumOf { g -> g.entries.sumOf { it.bytes } }
+    }
+    val header: @Composable () -> Unit = {
+        if (locker) {
+            dev.niccc2007.filet.locker.LockerCategoryHead(vm, category, totals.first, totals.second, switch)
+        } else {
+            TabHeader(category.label) { switch?.invoke() }
+        }
+    }
+    val empty: @Composable () -> Unit = {
+        if (locker) dev.niccc2007.filet.locker.LockerCategoryEmpty(category) else CategoryEmpty(category, result)
     }
     val fold: (DayGroup) -> Unit = { g ->
         collapsed = if (g.key in collapsed) collapsed - g.key else collapsed + g.key
@@ -150,10 +194,10 @@ fun CategoryScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneC
 
     // Exhaustive on purpose: a third layout does not compile until it says how it is drawn.
     when (layout) {
-        CategoryLayout.LIST -> LazyColumn(Modifier.fillMaxSize(), state = dev.niccc2007.filet.browser.rememberKeptListState("category:" + category.id)) {
+        CategoryLayout.LIST -> LazyColumn(Modifier.fillMaxSize(), state = dev.niccc2007.filet.browser.rememberKeptListState(keep + "category:" + category.id)) {
             item { header() }
             if (narrowedAway) item { dev.niccc2007.filet.ui.NoMatch(query) }
-            else if (groups.isEmpty()) item { CategoryEmpty(category, result) }
+            else if (groups.isEmpty()) item { empty() }
 
             for (g in groups) {
                 // The New files tab's own day header and row, not copies of them. The two lists
@@ -164,7 +208,8 @@ fun CategoryScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneC
                 items(g.entries.size, key = { i -> "e:" + g.key + ":" + g.entries[i].path }) { i ->
                     HistoryRow(
                         entry = g.entries[i],
-                        sort = HistorySort.DATE_MODIFIED,
+                        // In the Locker, the time it was put in: what "newest" means there.
+                        sort = if (locker) HistorySort.DATE_ADDED else HistorySort.DATE_MODIFIED,
                         vm = vm,
                         today = g.key == todayKey,
                         // The category as drawn, so a swipe in the viewer reaches the next row.
@@ -184,7 +229,7 @@ fun CategoryScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneC
             groups = groups,
             collapsed = collapsed,
             header = header,
-            empty = { if (narrowedAway) dev.niccc2007.filet.ui.NoMatch(query) else CategoryEmpty(category, result) },
+            empty = { if (narrowedAway) dev.niccc2007.filet.ui.NoMatch(query) else empty() },
             onFold = fold,
             pick = pick,
             // A held tile lifts into its peek; the row sheet is one tap on from it (More).

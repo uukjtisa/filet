@@ -87,8 +87,11 @@ enum class MediaCategory(
     }
 }
 
-/** Extensions for the categories MediaStore has no media type for. */
-private val BY_EXTENSION: Map<MediaCategory, List<String>> = mapOf(
+/**
+ * Extensions for the categories MediaStore has no media type for. Internal because the Locker,
+ * which has no MediaStore, sorts its files into the same categories by this same list.
+ */
+internal val BY_EXTENSION: Map<MediaCategory, List<String>> = mapOf(
     MediaCategory.APPS to listOf("apk", "xapk", "apkm", "apks", "aab"),
     MediaCategory.DOCUMENTS to listOf("pdf", "docx", "pptx", "xlsx", "xlsm", "ods", "md", "txt", "csv"),
     MediaCategory.ARCHIVES to listOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz", "tgz", "iso"),

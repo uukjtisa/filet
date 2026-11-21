@@ -23,18 +23,6 @@ class LockerFeedTest {
         assertEquals(Shelf.OTHER, LockerFeed.shelfOf("no-extension"))
     }
 
-    @Test fun shelves_keep_their_order_and_leave_out_the_empty_ones() {
-        val files = listOf(
-            file("/a.pdf", 1), file("/b.jpg", 5), file("/c.jpg", 9), file("/d.jpg", 2),
-            file("/e.jpg", 7), file("/f.jpg", 3), LockerIndex.Entry(path = "/Scans", dir = true),
-        )
-        val got = LockerFeed.shelves(files)
-        assertEquals(listOf(Shelf.PICTURES, Shelf.DOCUMENTS), got.map { it.shelf })
-        assertEquals(5, got[0].count)
-        // The cover is the newest four.
-        assertEquals(listOf("/c.jpg", "/e.jpg", "/b.jpg", "/f.jpg"), got[0].newest.map { it.path })
-    }
-
     @Test fun new_means_added_in_the_last_week_newest_first() {
         val files = listOf(
             file("/old.jpg", now - 8 * day),
@@ -43,11 +31,6 @@ class LockerFeedTest {
             file("/never-stamped.txt", 0),
         )
         assertEquals(listOf("/today.jpg", "/yesterday.mp4"), LockerFeed.added(files, now).map { it.path })
-    }
-
-    @Test fun a_shelf_opens_on_its_files_newest_first() {
-        val files = listOf(file("/a.mp4", 1), file("/b.jpg", 3), file("/c.mp4", 2))
-        assertEquals(listOf("/c.mp4", "/a.mp4"), LockerFeed.of(Shelf.VIDEOS, files).map { it.path })
     }
 
     @Test fun the_tries_line_counts_them_and_says_each_day_once() {

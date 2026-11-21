@@ -12,13 +12,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -53,10 +52,13 @@ import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FileThumb
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.SortOrder
+import dev.niccc2007.filet.browser.SwitcherGroup
 import dev.niccc2007.filet.browser.ViewPopover
 import dev.niccc2007.filet.browser.ago
 import dev.niccc2007.filet.browser.humanSize
 import dev.niccc2007.filet.data.ViewStep
+import dev.niccc2007.filet.home.CategoryTiles
+import dev.niccc2007.filet.home.MediaCategory
 import dev.niccc2007.filet.locker.LockerFeed.Shelf
 import dev.niccc2007.filet.media.AudioFacts
 import dev.niccc2007.filet.ui.dialogs.Dlg
@@ -64,6 +66,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgBody
 import dev.niccc2007.filet.ui.dialogs.DlgHeader
 import dev.niccc2007.filet.ui.dialogs.PopMenu
 import dev.niccc2007.filet.ui.dialogs.PopRow
+import dev.niccc2007.filet.ui.tabs.StorageTile
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.vfs.VNode
@@ -83,6 +86,9 @@ import kotlinx.coroutines.withContext
  * @param lit the state in the accent with even-width figures, for a countdown that ticks.
  * @param fraction how much of a Keep unlocked is left; 0 draws no bar.
  * @param steps the step of set-up shown and how many there are.
+ * @param compact the smaller title of a page inside the Locker (All Content, a category), where
+ *   the title names a place rather than saying a state.
+ * @param aside drawn level with the title's foot at the far side: a category's List or Gallery.
  */
 @Composable
 internal fun LockerHead(
@@ -93,6 +99,8 @@ internal fun LockerHead(
     fraction: Float = 0f,
     steps: Pair<Int, Int>? = null,
     menu: (@Composable () -> Unit)? = null,
+    compact: Boolean = false,
+    aside: (@Composable () -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = Filet.colors
@@ -122,16 +130,26 @@ internal fun LockerHead(
                         )
                     }
                 }
-                Text(
-                    title,
-                    fontSize = 34.sp,
-                    lineHeight = 40.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.6).sp,
-                    color = ink,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
-                )
-                if (sub != null) Text(sub, fontSize = 13.sp, color = colors.fg2, lineHeight = 18.sp)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            title,
+                            fontSize = if (compact) 24.sp else 34.sp,
+                            lineHeight = if (compact) 30.sp else 40.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.6).sp,
+                            color = ink,
+                            maxLines = if (compact) 1 else Int.MAX_VALUE,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                        )
+                        if (sub != null) Text(sub, fontSize = 13.sp, color = colors.fg2, lineHeight = 18.sp)
+                    }
+                    if (aside != null) {
+                        Spacer(Modifier.width(10.dp))
+                        aside()
+                    }
+                }
                 if (actions != null) {
                     Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
                 }
@@ -203,80 +221,143 @@ internal fun lockWord(onLeave: Boolean, inBackground: Boolean): String = when {
     else -> "stays open until you lock it"
 }
 
-/**
- * The Locker's Home, at its top folder while it is open: the header, the wrong tries made while
- * it was locked, its categories, what came in this week, and the heading of its files, which the
- * folder's own list draws under this.
- *
- * Decision: the files under it are the folder list itself, not a copy of it, so a tap, a hold,
- * a selection, a drag, the sort and the view step all behave as they do in every folder.
- */
+/** What follows "Locker ·" on every page of it, and the Keep unlocked bar along the header's foot. */
+internal class LockState(val words: String, val lit: Boolean, val fraction: Float, val hold: Hold?)
+
 @Composable
-fun LockerHomeTop(vm: BrowserViewModel) {
-    val colors = Filet.colors
-    val rev by vm.locker.revision.collectAsState()
+internal fun rememberLockState(vm: BrowserViewModel): LockState {
     val pending by vm.locker.pending.collectAsState()
     val hold by vm.locker.hold.collectAsState()
-    val tries by vm.locker.triesBeforeOpen.collectAsState()
     val onLeave by vm.prefs.lockerLockOnLeave.collectAsState()
     val inBackground by vm.prefs.lockerLockInBackground.collectAsState()
+    val now = rememberHoldClock(hold)
+    val h = hold
+    return LockState(
+        words = when {
+            pending -> "locks when the copy finishes"
+            h != null -> TimeLeft.words(h.leftMs(now))
+            else -> lockWord(onLeave, inBackground)
+        },
+        lit = h != null && !pending,
+        fraction = h?.fraction(now) ?: 0f,
+        hold = h,
+    )
+}
+
+/**
+ * The Locker's Home, at its top folder while it is open: the header, the wrong tries made while
+ * it was locked, everything in it as one card drawn as Home draws a drive, Home's own category
+ * tiles, and what came in this week. Its files are not listed here: All Content is the list.
+ *
+ * Decision: Home's parts, not look-alikes of them. The card is [StorageTile], the tiles are Home's
+ * [CategoryTiles] and the cards fold as Home's do ([SwitcherGroup], with Home's fold store), so the
+ * Locker cannot drift from the screen it is drawn after.
+ *
+ * Decision: the All Content card ends in the dotted line, which is how Home draws a place with no
+ * capacity of its own. An empty track would read as "empty", and the Locker has no size to fill.
+ *
+ * Decision: all six categories always, as on Home, even with nothing of a kind in it. A category
+ * that comes and goes with its files moves every other tile each time it does.
+ */
+@Composable
+internal fun LockerHomePage(vm: BrowserViewModel, open: (LockerPage) -> Unit) {
+    val rev by vm.locker.revision.collectAsState()
+    val tries by vm.locker.triesBeforeOpen.collectAsState()
+    val folds by vm.prefs.homeFolds.collectAsState()
     val files = remember(rev) { runCatching { vm.locker.read { it.files() } }.getOrDefault(emptyList()) }
-    val shelves = remember(files) { LockerFeed.shelves(files) }
+    val folders = remember(rev) { runCatching { vm.locker.read { it.folders() } }.getOrDefault(0) }
     val fresh = remember(files) { LockerFeed.added(files, System.currentTimeMillis()) }
     val bytes = remember(files) { files.sumOf { it.size } }
-    val now = rememberHoldClock(hold)
+    val lock = rememberLockState(vm)
     var keep by remember { mutableStateOf(false) }
-    var shelf by remember { mutableStateOf<Shelf?>(null) }
     var allNew by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxWidth()) {
-        val h = hold
-        LockerHead(
-            title = "Open",
-            sub = countLine(files.size, bytes) + when (h?.mode) {
-                HoldMode.EVERYWHERE -> " · held open everywhere"
-                HoldMode.IN_FILET -> " · held open in Filet"
-                null -> ""
-            },
-            state = when {
-                pending -> "locks when the copy finishes"
-                h != null -> TimeLeft.words(h.leftMs(now))
-                else -> lockWord(onLeave, inBackground)
-            },
-            lit = h != null && !pending,
-            fraction = h?.fraction(now) ?: 0f,
-            menu = { LockerMenuButton(vm) },
-        ) {
-            HeadPill("Lock", primary = true) { vm.lockLocker() }
-            if (h != null) HeadPill("Stop the timer") { vm.locker.stopHold() } else HeadPill("Keep unlocked") { keep = true }
+    LazyColumn(Modifier.fillMaxSize(), state = dev.niccc2007.filet.browser.rememberKeptListState("locker.home")) {
+        item(key = "head") {
+            val h = lock.hold
+            LockerHead(
+                title = "Open",
+                sub = countLine(files.size, bytes) + when (h?.mode) {
+                    HoldMode.EVERYWHERE -> " · held open everywhere"
+                    HoldMode.IN_FILET -> " · held open in Filet"
+                    null -> ""
+                },
+                state = lock.words,
+                lit = lock.lit,
+                fraction = lock.fraction,
+                menu = { LockerMenuButton(vm) },
+            ) {
+                HeadPill("Lock", primary = true) { vm.lockLocker() }
+                if (h != null) HeadPill("Stop the timer") { vm.locker.stopHold() } else HeadPill("Keep unlocked") { keep = true }
+            }
         }
-        if (tries.isNotEmpty()) TriesLine(LockerFeed.triesLine(tries, System.currentTimeMillis())) { vm.locker.dismissTries() }
-        if (shelves.isNotEmpty()) {
-            SectionHead("Categories")
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (g in shelves) ShelfCard(g, Modifier.weight(1f)) { shelf = g.shelf }
-                // Five places whatever is in it, so two categories are two cards, not two posters.
-                repeat(Shelf.entries.size - shelves.size) { Spacer(Modifier.weight(1f)) }
+        if (tries.isNotEmpty()) {
+            item(key = "tries") { TriesLine(LockerFeed.triesLine(tries, System.currentTimeMillis())) { vm.locker.dismissTries() } }
+        }
+        item(key = "all") {
+            Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 4.dp)) {
+                // Home's storage icon, not the lock: the card is a place, as a drive's is.
+                StorageTile(
+                    icon = FiletIcons.Storage,
+                    kind = "All Content",
+                    value = "${files.size} file${if (files.size == 1) "" else "s"}",
+                    caption = listOfNotNull(
+                        humanSize(bytes),
+                        if (folders > 0) "$folders folder${if (folders == 1) "" else "s"}" else null,
+                        "sealed with your password",
+                    ).joinToString(" · "),
+                    dotted = true,
+                ) { open(LockerPage.All) }
+            }
+        }
+        item(key = "categories") {
+            SwitcherGroup(
+                title = "Categories",
+                detail = "",
+                open = FOLD_CATEGORIES !in folds,
+                onToggle = { vm.prefs.toggleHomeFold(FOLD_CATEGORIES) },
+            ) {
+                CategoryTiles(MediaCategory.entries) { open(LockerPage.Category(it)) }
             }
         }
         if (fresh.isNotEmpty()) {
-            SectionHead("New in the Locker", link = if (fresh.size > NEW_SHOWN) "See all ${fresh.size}" else null) { allNew = true }
-            val nodes = remember(fresh) { fresh.map(LockerFeed::node) }
-            for ((i, e) in fresh.take(NEW_SHOWN).withIndex()) {
-                LockerRow(nodes[i], fromLine(e)) { vm.openNode(nodes[i], from = nodes) }
+            item(key = "new") {
+                SwitcherGroup(
+                    title = "New in the Locker",
+                    detail = "",
+                    open = FOLD_NEW !in folds,
+                    onToggle = { vm.prefs.toggleHomeFold(FOLD_NEW) },
+                ) {
+                    val nodes = remember(fresh) { fresh.map(LockerFeed::node) }
+                    for ((i, e) in fresh.take(NEW_SHOWN).withIndex()) {
+                        LockerRow(nodes[i], fromLine(e)) { vm.openNode(nodes[i], from = nodes) }
+                    }
+                    if (fresh.size > NEW_SHOWN) {
+                        Text(
+                            "See all ${fresh.size}",
+                            fontSize = 12.5.sp,
+                            color = Filet.colors.accent,
+                            modifier = Modifier.fillMaxWidth().clickable { allNew = true }
+                                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 13.dp),
+                        )
+                    }
+                }
             }
         }
-        FilesHead(vm)
+        item(key = "end") { Spacer(Modifier.height(28.dp)) }
     }
     if (keep) KeepUnlockedSheet(vm) { keep = false }
-    shelf?.let { s ->
-        val list = remember(files, s) { LockerFeed.of(s, files) }
-        LockerListSheet(vm, s.label, countLine(list.size, list.sumOf { it.size }), list, { e -> ago(e.added).ifEmpty { humanSize(e.size) } }) { shelf = null }
-    }
     if (allNew) {
         LockerListSheet(vm, "New in the Locker", "Added in the last week, newest first.", fresh, ::fromLine) { allNew = false }
     }
 }
+
+/**
+ * The Locker Home's folds, kept with Home's own (`Prefs.homeFolds`) under ids of their own: folding
+ * the Locker's categories leaves Home's open. Absent means open, as for Home's cards.
+ */
+private const val FOLD_CATEGORIES = "locker.categories"
+private const val FOLD_NEW = "locker.new"
 
 /** How many of the newest files the Home lists before "See all". */
 private const val NEW_SHOWN = 3
@@ -284,12 +365,13 @@ private const val NEW_SHOWN = 3
 internal fun countLine(files: Int, bytes: Long): String =
     "$files file${if (files == 1) "" else "s"} · ${humanSize(bytes)}"
 
+/** "from Camera": the folder it came from, by its own name. Null when that is not known. */
+internal fun fromWhere(e: LockerIndex.Entry): String? =
+    e.origin?.let { "from " + LockerProvider.placeOf(it).substringAfterLast('/') }
+
 /** "from Camera · 2 h ago": the folder it came from, by its own name, and when. */
-private fun fromLine(e: LockerIndex.Entry): String {
-    val place = e.origin?.let { LockerProvider.placeOf(it).substringAfterLast('/') }
-    val at = ago(e.added)
-    return listOfNotNull(place?.let { "from $it" }, at.ifEmpty { null }).joinToString(" · ")
-}
+private fun fromLine(e: LockerIndex.Entry): String =
+    listOfNotNull(fromWhere(e), ago(e.added).ifEmpty { null }).joinToString(" · ")
 
 /**
  * Along the top of a sub-folder of the open Locker: what is in the Locker, Lock, and the same ⋮
@@ -378,30 +460,12 @@ private fun TriesLine(text: String, onDismiss: () -> Unit) {
     }
 }
 
-@Composable
-private fun SectionHead(title: String, link: String? = null, onLink: () -> Unit = {}) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-        if (link != null) {
-            Text(
-                link,
-                fontSize = 12.sp,
-                color = Filet.colors.accent,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onLink).padding(horizontal = 8.dp, vertical = 2.dp),
-            )
-        }
-    }
-}
-
 /**
  * "Files", over the folder's own list, with its sort and its view, which open the View popover
  * every folder has: the same switches, not a second set.
  */
 @Composable
-private fun FilesHead(vm: BrowserViewModel) {
+internal fun FilesHead(vm: BrowserViewModel) {
     val colors = Filet.colors
     val sort by vm.prefs.sort.collectAsState()
     val step by vm.prefs.viewStep.collectAsState()
@@ -422,35 +486,6 @@ private fun FilesHead(vm: BrowserViewModel) {
             }
             if (view) ViewPopover(vm) { view = false }
         }
-    }
-}
-
-/** A category: its cover, made of its newest pictures, its name, and how many. */
-@Composable
-private fun ShelfCard(g: LockerFeed.Group, modifier: Modifier, onClick: () -> Unit) {
-    val colors = Filet.colors
-    Column(modifier) {
-        BoxWithConstraints(
-            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(colors.raised).clickable(onClick = onClick),
-        ) {
-            val side = maxWidth
-            val nodes = remember(g) { g.newest.map(LockerFeed::node) }
-            val tiled = (g.shelf == Shelf.PICTURES || g.shelf == Shelf.VIDEOS) && nodes.size >= LockerFeed.COVER
-            if (tiled) {
-                val half = (side - 2.dp) / 2
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    for (r in 0 until 2) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            for (c in 0 until 2) LockerThumb(nodes[r * 2 + c], half, 0.dp, badge = false)
-                        }
-                    }
-                }
-            } else if (nodes.isNotEmpty()) {
-                LockerThumb(nodes.first(), side, 0.dp)
-            }
-        }
-        Text(g.shelf.label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-        Text("${g.count}", fontSize = 11.sp, color = colors.fg3)
     }
 }
 

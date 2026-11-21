@@ -148,6 +148,9 @@ class LockerIndex {
     /** Every file, wherever it is. */
     fun files(): List<Entry> = entries.values.filter { !it.dir }
 
+    /** How many folders, wherever they are; the Locker's own top is not one of them. */
+    fun folders(): Int = entries.values.count { it.dir && it.path != ROOT }
+
     /** How many files, kept as the index changes. */
     fun count(): Int = fileCount
 

@@ -304,12 +304,14 @@ fun PaneView(
                 }
             }
             // The Locker: the gate in place of the listing while it is locked, so nothing of
-            // the folder is drawn. Open, its top folder is its Home, drawn as the listing's top
-            // (see FolderBody's `top`), and a folder inside it has the strip above it.
+            // the folder is drawn. Open, its top folder has pages (see `locker/LockerPages.kt`):
+            // its Home and a page per category are drawn in place of the listing, and All Content
+            // is the listing itself under its own top. A folder inside it has the strip above it.
             val inLocker = s.kind == PaneKind.FOLDER && s.cwd?.let(dev.niccc2007.filet.locker.LockerPaths::isPrivate) == true
             val lockerOpen by vm.locker.open.collectAsState()
             val lockerSetUp by dev.niccc2007.filet.locker.LockerSetupRun.finishing.collectAsState()
             val lockerHome = inLocker && lockerOpen && !s.search.active && s.cwd == dev.niccc2007.filet.locker.LockerPaths.ROOT
+            val lockerPage = if (lockerHome) dev.niccc2007.filet.locker.rememberLockerPage(vm) else null
             if (inLocker && lockerOpen && !s.search.active && !lockerHome) dev.niccc2007.filet.locker.LockerStrip(vm)
 
             Box(Modifier.weight(1f)) {
@@ -391,12 +393,18 @@ fun PaneView(
                             LocalFolderBytes provides (totals ?: LocalFolderBytes.current),
                             dev.niccc2007.filet.storage.LocalDiskLook provides look,
                         ) {
-                            FolderBody(
-                                pane, vm, s, app, metrics, side, registry, onGhost, reach, if (diskBody) pane.disk else null,
-                                top = if (lockerHome) {
-                                    { dev.niccc2007.filet.locker.LockerHomeTop(vm) }
-                                } else null,
-                            )
+                            // Drawn instead of the listing, not over it, so no sealed picture is
+                            // decrypted under an opaque page.
+                            if (lockerPage != null && lockerPage.covers) {
+                                dev.niccc2007.filet.locker.LockerPageView(vm, pane, lockerPage)
+                            } else {
+                                FolderBody(
+                                    pane, vm, s, app, metrics, side, registry, onGhost, reach, if (diskBody) pane.disk else null,
+                                    top = if (lockerPage != null) {
+                                        { dev.niccc2007.filet.locker.LockerAllTop(vm) }
+                                    } else null,
+                                )
+                            }
                         }
                         if (diskBody && diskMap != null && diskHere != null && diskTypes != DiskPage.LIST) {
                             Box(

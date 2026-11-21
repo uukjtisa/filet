@@ -1150,9 +1150,11 @@ private fun FullListRow(icon: androidx.compose.ui.graphics.vector.ImageVector, o
  * padding a 104dp minimum fit only two across a 360dp phone; at tablet widths the same rule made
  * five and left the sixth alone on a row. [CategoryGrid.columns] picks the count instead, from
  * the width the card actually has, and refuses any count that would strand a single tile.
+ *
+ * Internal because the Locker's Home draws these same tiles, not a copy of them.
  */
 @Composable
-private fun CategoryTiles(shown: List<MediaCategory>, onOpen: (MediaCategory) -> Unit) {
+internal fun CategoryTiles(shown: List<MediaCategory>, onOpen: (MediaCategory) -> Unit) {
     androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier.fillMaxWidth().padding(horizontal = CategoryGrid.EDGE_DP.dp, vertical = 4.dp),
     ) {

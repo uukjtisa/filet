@@ -15,7 +15,8 @@ import java.util.TimeZone
  *
  * Decision: by the one file type table, as the By type view and the list's icons are, never by a
  * list of extensions here. The Locker's files are not in Android's media index, so Home's own
- * categories (MediaStore) cannot be asked.
+ * categories (MediaStore) cannot be asked. Its category pages sort by Home's six categories, by
+ * type and Home's own extension list (see [LockerCategory]); [Shelf] is what a file is drawn as.
  */
 object LockerFeed {
 
@@ -36,34 +37,12 @@ object LockerFeed {
         TypeKind.ARCHIVE, TypeKind.APK, TypeKind.DEX, TypeKind.BINARY, TypeKind.OTHER, null -> Shelf.OTHER
     }
 
-    /** One category: how many files it has, and the newest few, whose pictures make its cover. */
-    data class Group(val shelf: Shelf, val count: Int, val newest: List<LockerIndex.Entry>)
-
-    /** How many files a cover is made of: four make a two-by-two, one fills it. */
-    const val COVER = 4
-
-    /**
-     * The categories that have something in them, in [Shelf] order. An empty one is left out
-     * rather than drawn at nought: five cards where two say 0 read as a Locker half broken.
-     */
-    fun shelves(files: List<LockerIndex.Entry>): List<Group> {
-        val by = files.filter { !it.dir }.groupBy { shelfOf(it.name) }
-        return Shelf.entries.mapNotNull { s ->
-            val all = by[s] ?: return@mapNotNull null
-            Group(s, all.size, all.sortedByDescending { it.added }.take(COVER))
-        }
-    }
-
     /** How long a file counts as new in the Locker: a week, so a Locker opened weekly sees each once. */
     const val NEW_FOR = 7L * 24 * 60 * 60 * 1000
 
     /** Every file added in the last [NEW_FOR], newest first. */
     fun added(files: List<LockerIndex.Entry>, now: Long): List<LockerIndex.Entry> =
         files.filter { !it.dir && it.added > 0 && now - it.added in 0..NEW_FOR }.sortedByDescending { it.added }
-
-    /** Every file of [shelf], newest first: what its card opens. */
-    fun of(shelf: Shelf, files: List<LockerIndex.Entry>): List<LockerIndex.Entry> =
-        files.filter { !it.dir && shelfOf(it.name) == shelf }.sortedByDescending { it.added }
 
     /** The file as the rest of Filet sees it: the same node the Locker's drive lists. */
     fun node(e: LockerIndex.Entry): VNode =
