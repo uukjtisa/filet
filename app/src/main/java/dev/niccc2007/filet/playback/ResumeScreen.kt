@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.Dp
 import dev.niccc2007.filet.ui.dialogs.PopGroup
 import dev.niccc2007.filet.ui.tabs.DayBuckets
 import java.util.Locale
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * What you were part way through, and where you got to.
@@ -161,7 +162,8 @@ fun ResumeScreen(vm: BrowserViewModel) {
     // over on its own.
 
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state = dev.niccc2007.filet.browser.rememberKeptListState("resume")) {
+        val cued = dev.niccc2007.filet.browser.rememberKeptListState("resume")
+        LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
             item {
                 ResumeHeader(
                     all = all,

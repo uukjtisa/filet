@@ -123,6 +123,7 @@ import dev.niccc2007.filet.vfs.VPath
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import dev.niccc2007.filet.ui.scrollDown
 
 /** Below this, the rail is a drawer rather than a permanent column. */
 private const val RAIL_AT_DP = 720
@@ -1357,7 +1358,7 @@ private fun Rail(vm: BrowserViewModel, app: AppState, widthDp: Float) {
         Column(
             Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .scrollDown()
                 .padding(vertical = 8.dp),
         ) {
             // The Filet card is the last fold, inside the scroll - see SideFolds.

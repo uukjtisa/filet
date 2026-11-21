@@ -55,6 +55,7 @@ import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * What the strip says, read out of the walk at one moment. Pure figures, no lock held.
@@ -452,7 +453,8 @@ fun DiskTypes(map: DiskMap, folder: VPath, onAllFiles: () -> Unit) {
         Empty(if (map.walking.value) "Reading…" else "No files here.")
         return
     }
-    LazyColumn(Modifier.fillMaxSize()) {
+    val cued2 = androidx.compose.foundation.lazy.rememberLazyListState()
+    LazyColumn(Modifier.fillMaxSize().downCue(cued2), state = cued2) {
         item(key = "all") { TypeRow("All files", "Largest first, anywhere under here", total, total, colors.accent, onAllFiles) }
         items(kinds, key = { it.first.name }) { (kind, bytes) -> TypeRow(kind.label, DiskOrder.percent(bytes, total) + " of this folder", bytes, total, null, null) }
     }
@@ -497,7 +499,8 @@ fun DiskLargest(map: DiskMap, folder: VPath, onGo: (VPath) -> Unit) {
         Empty(if (map.walking.value) "Reading…" else "No files here.")
         return
     }
-    LazyColumn(Modifier.fillMaxSize()) {
+    val cued = androidx.compose.foundation.lazy.rememberLazyListState()
+    LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
         items(big, key = { it.path }) { b ->
             val name = b.path.substringAfterLast('/')
             val where = b.path.removePrefix(here).trimStart('/').substringBeforeLast('/', "").ifEmpty { "Here" }

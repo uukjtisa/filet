@@ -70,6 +70,7 @@ import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.seam
 import kotlin.math.roundToInt
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * Submenus that open beside the menu they came from, the way a context submenu does on Windows.
@@ -463,6 +464,7 @@ internal fun SubMenuPanel(
 ) {
     val colors = Filet.colors
     val shape = RoundedCornerShape(14.dp)
+    val scrolled = rememberScrollState()
     Column(
         modifier
             .widthIn(min = 220.dp, max = 280.dp)
@@ -470,7 +472,8 @@ internal fun SubMenuPanel(
             .background(colors.high)
             .border(1.dp, colors.lineSoft, shape)
             .keepTaps()
-            .verticalScroll(rememberScrollState())
+            .downCue(scrolled)
+            .verticalScroll(scrolled)
             .padding(bottom = 6.dp),
     ) {
         Row(
@@ -701,6 +704,7 @@ internal fun MenuDialog(
             }
         }
         Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.seam))
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp), content = rows)
+        val scrolled = rememberScrollState()
+        Column(Modifier.downCue(scrolled).verticalScroll(scrolled).padding(bottom = 8.dp), content = rows)
     }
 }

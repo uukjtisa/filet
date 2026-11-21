@@ -135,7 +135,9 @@ class MainActivity : ComponentActivity() {
             // a file or folder. The grids, galleries and the Shortcuts tab provide their own,
             // and Home provides drawn. See IconStyles.
             val looks by dev.niccc2007.filet.icons.LegacyLooks.of(this).styles.collectAsState()
+            val scrollCues by graph.prefs.scrollCues.collectAsState()
             CompositionLocalProvider(
+                dev.niccc2007.filet.ui.LocalScrollCues provides scrollCues,
                 dev.niccc2007.filet.browser.LocalFolderBytes provides folderBytes,
                 dev.niccc2007.filet.ui.LocalRowPulse provides rowPulse,
                 dev.niccc2007.filet.icons.LocalIconStyles provides looks,

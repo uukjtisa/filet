@@ -83,6 +83,7 @@ import dev.niccc2007.filet.vfs.VPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import dev.niccc2007.filet.ui.scrollDown
 
 /**
  * The full dialog: the send in the middle of the screen with each file previewed before anything
@@ -541,7 +542,7 @@ private fun TextPreview(text: String?, markdown: Boolean) {
         Modifier
             .fillMaxSize()
             .background(Color(0xFF121210))
-            .verticalScroll(rememberScrollState())
+            .scrollDown()
             .padding(12.dp),
     ) {
         if (text == null) return@Column

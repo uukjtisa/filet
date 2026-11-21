@@ -49,6 +49,7 @@ import dev.niccc2007.filet.BuildConfig
 import dev.niccc2007.filet.ui.Motion
 import dev.niccc2007.filet.ui.reduceMotion
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.scrollDown
 
 /**
  * The Trawl switcher, ported.
@@ -98,7 +99,7 @@ fun Switcher(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .scrollDown()
                     .heightIn(min = tall)
                     .padding(vertical = 10.dp),
                 verticalArrangement = if (reach) Arrangement.Bottom else Arrangement.Top,

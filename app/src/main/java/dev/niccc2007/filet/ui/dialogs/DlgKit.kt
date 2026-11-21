@@ -63,6 +63,7 @@ import dev.niccc2007.filet.browser.FileThumb
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.seam
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * One shape for every dialogue in the app.
@@ -337,11 +338,12 @@ fun ColumnScope.DlgBody(
     padded: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val scrolled = rememberScrollState()
     Column(
         Modifier
             .weight(1f, fill = false)
             .fillMaxWidth()
-            .then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .then(if (scroll) Modifier.downCue(scrolled).verticalScroll(scrolled) else Modifier)
             .then(if (padded) Modifier.padding(horizontal = BODY_H, vertical = BODY_V) else Modifier),
         content = content,
     )

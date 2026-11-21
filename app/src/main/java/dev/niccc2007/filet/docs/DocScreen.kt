@@ -86,6 +86,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * One screen for every document format, because they are all read the same way.
@@ -253,7 +254,7 @@ fun DocReader(
     val env = remember(place, reading, dark, base, doc) { DocEnv(place, reading, dark, onLink, base) }
 
     Box(modifier.fillMaxSize().docZoom(zoom, list, pinch, ticks)) {
-        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = list) {
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp).downCue(list), state = list) {
             doc.note?.let { note ->
                 item(key = "note") {
                     // At the TOP, and not as a toast. A document that is partly unread is a fact

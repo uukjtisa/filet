@@ -32,6 +32,7 @@ import dev.niccc2007.filet.ui.theme.Filet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.niccc2007.filet.ui.scrollDown
 
 /**
  * A text code as a message: the words at reading size on a card, not a block of monospaced text.
@@ -56,7 +57,7 @@ fun MessageCard(text: String) {
                 .background(colors.accent.copy(alpha = 0.08f))
                 .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
                 .heightIn(max = 320.dp)
-                .verticalScroll(rememberScrollState())
+                .scrollDown()
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         )
     }

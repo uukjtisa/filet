@@ -101,6 +101,8 @@ import dev.niccc2007.filet.storage.DiskSizes
 import dev.niccc2007.filet.storage.DiskTotals
 import dev.niccc2007.filet.storage.DiskStrip
 import kotlin.math.roundToInt
+import dev.niccc2007.filet.ui.scrollDown
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * One pane: header with its own search, scope chips, and the listing.
@@ -1225,7 +1227,7 @@ private fun FolderBody(
         if (top == null) {
             EmptyNote(empty, Modifier.fillMaxSize())
         } else {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxSize().scrollDown()) {
                 top()
                 EmptyNote(empty, Modifier.fillMaxWidth().padding(top = 48.dp, bottom = 48.dp))
             }
@@ -1537,7 +1539,8 @@ private fun FolderBody(
                     val info = gridState.layoutInfo
                     info.visibleItemsInfo.map { EmptyTap.span(it.offset.y, it.size.height, info.viewportStartOffset) }
                 }) { pane.goUp() }
-                .fillMaxSize().then(measure).then(pull),
+                .fillMaxSize().then(measure).then(pull)
+                .downCue(gridState, fileList = s.cwd ?: Unit, bottomInset = LocalPickInset.current),
             state = gridState,
             verticalArrangement = anchor,
             contentPadding = PaddingValues(
@@ -1706,7 +1709,10 @@ private fun FolderBody(
                 .fillMaxSize().then(measure).then(pull).then(if (tree) Modifier.treeDrag(slide) else Modifier)
                 // The line between the names and the column beside them, while the tree slides;
                 // none when nothing is beside the name. See treeDivider.
-                .then(if (tree && slideEnd > 10f) Modifier.treeDivider(slide, listState, Filet.colors.seam, padEnd.value + slideEnd) else Modifier),
+                .then(if (tree && slideEnd > 10f) Modifier.treeDivider(slide, listState, Filet.colors.seam, padEnd.value + slideEnd) else Modifier)
+                // Last, so only the rows fade; keyed by the folder for "Until a scroll", and lifted
+                // over whatever floats on the list's foot.
+                .downCue(listState, fileList = s.cwd ?: Unit, bottomInset = LocalPickInset.current),
             state = listState,
             verticalArrangement = anchor,
             // The pick card's height is added to the bottom inset rather than drawn over the

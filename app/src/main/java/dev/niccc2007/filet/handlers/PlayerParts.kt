@@ -107,6 +107,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * The pieces every player face is built from.
@@ -1709,7 +1710,7 @@ private fun QueueRows(
             runCatching { listState.animateScrollToItem(index) }
         }
     }
-    LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
+    LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().downCue(listState)) {
         itemsIndexed(tracks, key = { _, t -> t.id }) { i, t ->
             val here = i == index
             // ── swipe a row away to take it out of the queue ──────────────────────

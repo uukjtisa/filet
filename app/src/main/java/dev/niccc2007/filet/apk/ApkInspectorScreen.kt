@@ -48,6 +48,7 @@ import dev.niccc2007.filet.handlers.ViewerAction
 import dev.niccc2007.filet.handlers.ViewerBar
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VNode
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * The APK inspector.
@@ -135,7 +136,7 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
             else -> {
                 val i = info!!
                 androidx.compose.runtime.CompositionLocalProvider(LocalInspectorPlace provides place) {
-                LazyColumn(Modifier.fillMaxSize(), state = listState) {
+                LazyColumn(Modifier.fillMaxSize().downCue(listState), state = listState) {
                     // `.insp .ih` - the identity block. The screen used to open with six
                     // sections of key-values and no summary, so the question everybody actually
                     // has (what happens if I install this) was somewhere below the fold, spelled

@@ -46,6 +46,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgTone
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.seam
 import kotlinx.coroutines.delay
+import dev.niccc2007.filet.ui.scrollDown
 
 /**
  * What a pane in the Locker draws while the Locker is not open: set-up the first time, the Locked
@@ -61,7 +62,7 @@ fun LockerGate(vm: BrowserViewModel) {
     val health = remember(rev, open) { vm.locker.health() }
     when {
         health == LockerVault.Health.NONE || finishing -> LockerSetupPane(vm)
-        health == LockerVault.Health.KEY_MISSING -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        health == LockerVault.Health.KEY_MISSING -> Column(Modifier.fillMaxSize().scrollDown()) {
             LockerHead(title = "Key missing", sub = "Its sealed files are still here, but the file that opens them is gone.")
             Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) { LockerKeyMissing(vm) }
         }
@@ -82,7 +83,7 @@ private fun LockedPane(vm: BrowserViewModel) {
     val sealedBytes = remember(showCount) { if (showCount) vm.locker.sealedBytes() else 0L }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
+            Modifier.scrollDown().heightIn(min = maxHeight),
             // Erase at the foot of the pane however short the form above it is.
             verticalArrangement = Arrangement.SpaceBetween,
         ) {

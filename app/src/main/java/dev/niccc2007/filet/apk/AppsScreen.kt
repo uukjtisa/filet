@@ -44,6 +44,7 @@ import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.PaneInsets
 import dev.niccc2007.filet.browser.humanSize
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * Installed apps, and getting their APK back out.
@@ -141,14 +142,17 @@ fun AppsScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneContr
                 )
             }
 
-            else -> LazyColumn(
-                Modifier.fillMaxSize(),
-                state = dev.niccc2007.filet.browser.rememberKeptListState(if (showSystem) "apps:system" else "apps"),
+            else -> {
+                val cued = dev.niccc2007.filet.browser.rememberKeptListState(if (showSystem) "apps:system" else "apps")
+                LazyColumn(
+                Modifier.fillMaxSize().downCue(cued),
+                state = cued,
                 contentPadding = PaddingValues(bottom = PaneInsets.bottom(false).dp),
             ) {
                 items(shown, key = { it.packageName }) { app ->
                     AppRow(app, context) { vm.extractInstalled(app) }
                 }
+            }
             }
         }
     }

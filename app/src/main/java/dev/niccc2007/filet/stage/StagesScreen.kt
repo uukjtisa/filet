@@ -63,6 +63,7 @@ import dev.niccc2007.filet.ui.dialogs.PopMenu
 import dev.niccc2007.filet.ui.dialogs.PopRow
 import dev.niccc2007.filet.ui.dialogs.PopSeparator
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * The Stages page: every Stage as a card with its layout in miniature, its counts and whether it
@@ -82,9 +83,10 @@ fun StagesScreen(vm: BrowserViewModel, @Suppress("UNUSED_PARAMETER") pane: PaneC
     var renaming by remember { mutableStateOf<Stage?>(null) }
     var deleting by remember { mutableStateOf<StageEntry?>(null) }
 
+    val cued = dev.niccc2007.filet.browser.rememberKeptListState("stages")
     LazyColumn(
-        Modifier.fillMaxSize(),
-        state = dev.niccc2007.filet.browser.rememberKeptListState("stages"),
+        Modifier.fillMaxSize().downCue(cued),
+        state = cued,
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
         item(key = "head") { Heading(onNew = { hub.createAndOpen() }) }

@@ -40,6 +40,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgIconBar
 import dev.niccc2007.filet.ui.dialogs.DlgIconBtn
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.seam
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * The right-click menu, as a phone gesture.
@@ -164,7 +165,8 @@ internal fun HoldMenuCard(
                 }
             }
 
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            val scrolled = rememberScrollState()
+            Column(Modifier.downCue(scrolled).verticalScroll(scrolled)) {
                 var previous: SelectionAction.Group? = null
                 for (action in rest) {
                     if (previous != null && previous != action.group) {

@@ -66,8 +66,8 @@ object BackToTop {
     fun shows(first: Int, visible: Int, total: Int): Boolean =
         visible > 0 && total >= visible * SCREENS && first >= visible
 
-    /** One list the pill can act on. */
-    class Target(val showing: State<Boolean>, val top: suspend () -> Unit)
+    /** One list the pill can act on; [key] is its scroll state, so a list's cue can find it. */
+    class Target(val showing: State<Boolean>, val top: suspend () -> Unit, val key: Any? = null)
 
     /**
      * The lists a tab is drawing. The pill acts on the one last scrolled; until one has been, on
@@ -80,6 +80,12 @@ object BackToTop {
         val target: Target? get() = moved?.takeIf { it in drawn } ?: drawn.lastOrNull()
 
         fun add(t: Target) = drawn.add(t)
+
+        /** Whether the list scrolled by [key] is under this pill: a tab's list, not a dialogue's. */
+        fun follows(key: Any): Boolean = drawn.any { it.key === key }
+
+        /** Whether the pill is showing for the list scrolled by [key] right now. */
+        fun showsFor(key: Any): Boolean = target?.let { it.key === key && it.showing.value } == true
         fun remove(t: Target) = drawn.remove(t)
         fun moved(t: Target) {
             moved = t
@@ -126,7 +132,7 @@ private fun Follow(
 ) {
     val holder = LocalBackToTop.current ?: return
     val target = remember(holder, key) {
-        BackToTop.Target(derivedStateOf { vertical() && BackToTop.shows(first(), visible(), total()) }, top)
+        BackToTop.Target(derivedStateOf { vertical() && BackToTop.shows(first(), visible(), total()) }, top, key)
     }
     DisposableEffect(holder, target) {
         holder.add(target)

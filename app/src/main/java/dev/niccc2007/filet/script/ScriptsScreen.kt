@@ -57,6 +57,7 @@ import dev.niccc2007.filet.ui.tabs.TabButton
 import dev.niccc2007.filet.ui.tabs.TabHeader
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.seam
+import dev.niccc2007.filet.ui.downCue
 
 /** The Scripts tab's pages. The list is the tab; the others are steps into it that Back leaves. */
 private enum class Page { LIST, TERMINAL, HISTORY, API }
@@ -120,7 +121,9 @@ fun ScriptsScreen(vm: BrowserViewModel) {
             )
         }
 
-        Page.HISTORY -> LazyColumn(Modifier.fillMaxSize(), state = dev.niccc2007.filet.browser.rememberKeptListState("scripts-history")) {
+        Page.HISTORY -> {
+            val cued3 = dev.niccc2007.filet.browser.rememberKeptListState("scripts-history")
+            LazyColumn(Modifier.fillMaxSize().downCue(cued3), state = cued3) {
             item {
                 PageBar(
                     historyOf?.let { "History · " + it.name } ?: "History",
@@ -139,16 +142,21 @@ fun ScriptsScreen(vm: BrowserViewModel) {
                 }
             }
         }
+        }
 
-        Page.API -> LazyColumn(Modifier.fillMaxSize(), state = dev.niccc2007.filet.browser.rememberKeptListState("scripts-api")) {
+        Page.API -> {
+            val cued2 = dev.niccc2007.filet.browser.rememberKeptListState("scripts-api")
+            LazyColumn(Modifier.fillMaxSize().downCue(cued2), state = cued2) {
             item { PageBar("API", onBack = { pages.removeAt(pages.lastIndex) }) }
             scriptApiItems(vm, query)
+        }
         }
 
         Page.LIST -> {
             val scripts = remember(all, query) { all.filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.name, it.id) } }
             val lastRun = remember(runs) { runs.groupBy { it.scriptId }.mapValues { it.value.first() } }
-            LazyColumn(Modifier.fillMaxSize(), state = dev.niccc2007.filet.browser.rememberKeptListState("scripts")) {
+            val cued = dev.niccc2007.filet.browser.rememberKeptListState("scripts")
+            LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
                 item {
                     TabHeader("Scripts") {
                         TabButton("New script", FiletIcons.Script, primary = true) { creating = true }

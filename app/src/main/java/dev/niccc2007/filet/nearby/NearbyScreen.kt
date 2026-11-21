@@ -85,6 +85,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgHeader
 import dev.niccc2007.filet.ui.dialogs.DlgSpacer
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.seam
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * Nearby: who is around, and what this device is offering.
@@ -132,7 +133,8 @@ fun NearbyScreen(vm: BrowserViewModel) {
         onDispose { nearby.stopScan() }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), state = dev.niccc2007.filet.browser.rememberKeptListState("nearby")) {
+    val cued = dev.niccc2007.filet.browser.rememberKeptListState("nearby")
+    LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
         item {
             TabHeader("Share over this network") {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

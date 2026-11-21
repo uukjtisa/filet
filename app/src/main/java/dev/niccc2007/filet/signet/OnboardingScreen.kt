@@ -112,6 +112,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.clickable
 import android.os.Build
+import dev.niccc2007.filet.ui.scrollDown
 
 /**
  * Where the author line points. A handle, not a legal name -- whoever wrote this is findable
@@ -423,7 +424,7 @@ private fun PageScaffold(scroll: Boolean = false, content: @Composable ColumnSco
     Column(
         modifier =
             Modifier.fillMaxSize()
-                .then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .then(if (scroll) Modifier.scrollDown() else Modifier)
                 .padding(horizontal = 32.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = if (scroll) Arrangement.Top else Arrangement.Center,

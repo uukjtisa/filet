@@ -79,6 +79,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * A PDF, as a scroll of pages that can be pinched.
@@ -526,7 +527,7 @@ private fun PdfPages(doc: PdfDoc, node: VNode) {
                     scaleX = v.scale
                     scaleY = v.scale
                     translationX = v.tx
-                },
+                }.downCue(state),
             state = state,
             verticalArrangement = Arrangement.spacedBy(PAGE_GAP),
             contentPadding = PaddingValues(bottom = bottomPad),

@@ -56,6 +56,7 @@ import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.types.FileTypes
 import dev.niccc2007.filet.vfs.types.TypeKind
+import dev.niccc2007.filet.ui.scrollDown
 
 /**
  * The clipboard, opened.
@@ -561,7 +562,7 @@ private fun ClipRow(
                 // Capped and scrolled: a batch of four hundred photographs must not produce a
                 // sheet taller than the phone with its footer off it.
                 .heightIn(max = 300.dp)
-                .verticalScroll(rememberScrollState()),
+                .scrollDown(),
         ) {
             for (path in batch.items) {
                 FileRow(

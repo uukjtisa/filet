@@ -357,6 +357,18 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     private val _tabSize = stored { TabSize.valueOfOr(sp.getString(K_TAB_SIZE, null), TabSize.NORMAL) }
     val tabSize: StateFlow<TabSize> = _tabSize.asStateFlow()
 
+    // Settings › Appearance › Scroll cues. One value read by every list through LocalScrollCues;
+    // see ui/ScrollCue.kt for what each style draws and why the defaults are the defaults.
+    private val _scrollCues = stored {
+        dev.niccc2007.filet.ui.ScrollCues(
+            side = enumOr(sp.getString(K_SCROLL_SIDE, null), dev.niccc2007.filet.ui.SideCue.TIGHT),
+            down = enumOr(sp.getString(K_SCROLL_DOWN, null), dev.niccc2007.filet.ui.DownCue.FADE),
+            top = enumOr(sp.getString(K_SCROLL_TOP, null), dev.niccc2007.filet.ui.TopCue.MORPH),
+            fileList = enumOr(sp.getString(K_SCROLL_FILES, null), dev.niccc2007.filet.ui.FileListCue.ALWAYS),
+        )
+    }
+    val scrollCues: StateFlow<dev.niccc2007.filet.ui.ScrollCues> = _scrollCues.asStateFlow()
+
     /**
      * How the actions for a selection are shown.
      *
@@ -1941,6 +1953,18 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         dev.niccc2007.filet.log.FiletLog.i("prefs", "verbose logging " + if (v) "on" else "off")
     }
     fun setTabSize(v: TabSize) { _tabSize.value = v; sp.edit().putString(K_TAB_SIZE, v.name).apply() }
+    fun setScrollSide(v: dev.niccc2007.filet.ui.SideCue) {
+        _scrollCues.value = _scrollCues.value.copy(side = v); sp.edit().putString(K_SCROLL_SIDE, v.name).apply()
+    }
+    fun setScrollDown(v: dev.niccc2007.filet.ui.DownCue) {
+        _scrollCues.value = _scrollCues.value.copy(down = v); sp.edit().putString(K_SCROLL_DOWN, v.name).apply()
+    }
+    fun setScrollTop(v: dev.niccc2007.filet.ui.TopCue) {
+        _scrollCues.value = _scrollCues.value.copy(top = v); sp.edit().putString(K_SCROLL_TOP, v.name).apply()
+    }
+    fun setScrollFileList(v: dev.niccc2007.filet.ui.FileListCue) {
+        _scrollCues.value = _scrollCues.value.copy(fileList = v); sp.edit().putString(K_SCROLL_FILES, v.name).apply()
+    }
 
     /** Written on drag release only — persisting every frame of a divider drag would thrash disk. */
     fun setSplitRatio(v: Float) {
@@ -2043,6 +2067,10 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_SEARCH_HIDDEN = "search.hidden"
         const val K_STOP_CONFIRM = "stop.confirm"
         const val K_TAB_SIZE = "browse.tabSize"
+        const val K_SCROLL_SIDE = "ui.scrollSide"
+        const val K_SCROLL_DOWN = "ui.scrollDown"
+        const val K_SCROLL_TOP = "ui.scrollTop"
+        const val K_SCROLL_FILES = "ui.scrollFileList"
         const val K_HIDE_STORAGE = "home.hideStorage"
         const val K_HIDDEN_CARDS = "home.hiddenCards"
         // A new key rather than a reused one. The old value was MENU or BAR, which is not a

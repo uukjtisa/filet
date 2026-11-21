@@ -33,6 +33,9 @@ Paths are under `app/src/main/java/dev/niccc2007/filet/`.
 10. Words: British spelling, sentence case, a verb on every button [M verbs], and a name in
     “curly quotes” [M quotes]. Copy fits the prose budget (`check-prose`).
 
+And anything that scrolls says so: a column is `Modifier.scrollDown()`, a lazy list carries
+`.downCue(state)`, a strip is `HScroll` (§7, Scroll cues; `check-scrollcue`).
+
 ---
 
 ## 1. Foundations
@@ -357,6 +360,33 @@ No Material `Card`. [M material] Four kinds:
 - **A choice of two to four:** a segmented control (`SegmentRow`): an 8 dp group with a 1 dp
   `lineSoft` edge.
 - A new chip uses these and never adds a private `Chip`.
+
+**Scroll cues** (`ui/ScrollCue.kt`, held by `check-scrollcue`)
+
+- **One idea in two directions.** The content itself fades out at an edge with more beyond it (an
+  alpha mask, never a painted colour, so there is no ground to match), with a bare chevron in the
+  faded part that scrolls most of a screen on a tap. Nothing at all when everything fits.
+- **Sideways:** `HScroll`, and the tree's slide. **Down:** `Modifier.scrollDown()` for a column,
+  `.downCue(state)` last in a lazy list's own modifier (so only the content fades, not its
+  background). A file list also passes its folder and `LocalPickInset`, so the cue sits above a
+  floating pill or pick card.
+- **Only the chevron takes a tap** on a list: its edge crosses rows, and a tap beside the chevron
+  belongs to the row.
+- **A tab's list and the Top pill:** under "Arrow, then Top" the up chevron shows until
+  `BackToTop` would, then the pill takes its place, top centre, 8 dp under the top bar. Under
+  "Top only" a tab's list has no up chevron.
+- **The look is a setting**, Settings › Appearance › Scroll cues, read through `LocalScrollCues`:
+
+  | Setting | Choices (default first) |
+  |---|---|
+  | Sideways | Tight (18 dp fade, content at 45% under the chevron) · Edge (10 dp, haloed chevron) · Arrow (no fade, haloed) · Wide (44 dp) |
+  | Down | Fade + arrow (16 dp, centred chevron) · Corner (chevron bottom right, haloed) · Fade · Off |
+  | Long lists | Arrow, then Top · Top only |
+  | File list | Always · Until a scroll |
+
+  A halo is the content losing alpha in a soft spot under the chevron, made like the fade.
+- **Exempt, with a reason in the checker:** a crash screen, a picker wheel, a zoomed picture's
+  pan, the breadcrumb, a code block in release notes.
 
 **Empty states**
 

@@ -34,7 +34,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import dev.niccc2007.filet.ui.FADE_WIDTH
+import dev.niccc2007.filet.ui.LocalScrollCues
 import dev.niccc2007.filet.ui.fadeEdges
 import dev.niccc2007.filet.ui.ScrollCap
 import kotlinx.coroutines.CoroutineScope
@@ -70,6 +70,10 @@ class TreeSlide {
     var fadeStartPx by mutableFloatStateOf(0f)
         internal set
     var fadeEndPx by mutableFloatStateOf(0f)
+        internal set
+
+    /** The shape of both fades: the Sideways scroll-cue setting's, set with the widths. */
+    var fadeStops: List<Pair<Float, Float>> = dev.niccc2007.filet.ui.SideCue.TIGHT.stops
         internal set
 
     private var settling: Job? = null
@@ -166,7 +170,7 @@ fun Modifier.treeCut(slide: TreeSlide): Modifier =
         compositingStrategy = if (slide.fadeStartPx > 0f || slide.fadeEndPx > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
     }.drawWithContent {
         drawContent()
-        fadeEdges(slide.fadeStartPx, slide.fadeEndPx)
+        fadeEdges(slide.fadeStartPx, slide.fadeEndPx, stops = slide.fadeStops)
     }
 
 /**
@@ -278,15 +282,17 @@ fun BoxScope.TreeSlideCues(slide: TreeSlide, endDp: Float) {
     val right by remember(slide) { derivedStateOf { slide.maxPx - slide.offsetPx > CUE_EDGE_PX } }
     val before by animateFloatAsState(if (left) 1f else 0f, label = "tree fade before")
     val after by animateFloatAsState(if (right) 1f else 0f, label = "tree fade after")
-    val fade = with(LocalDensity.current) { FADE_WIDTH.toPx() }
+    val look = LocalScrollCues.current.side
+    val fade = with(LocalDensity.current) { look.fadeDp.dp.toPx() }
     SideEffect {
         slide.fadeStartPx = fade * before
         slide.fadeEndPx = fade * after
+        slide.fadeStops = look.stops
     }
     val scope = rememberCoroutineScope()
-    ScrollCap(before, atStart = true, chevronOnly = true) { slide.slideTo(0f, scope) }
+    ScrollCap(before, atStart = true, chevronOnly = true, look = look) { slide.slideTo(0f, scope) }
     Box(Modifier.matchParentSize().padding(end = endDp.dp)) {
-        ScrollCap(after, atStart = false, chevronOnly = true) { slide.slideTo(slide.maxPx, scope) }
+        ScrollCap(after, atStart = false, chevronOnly = true, look = look) { slide.slideTo(slide.maxPx, scope) }
     }
 }
 

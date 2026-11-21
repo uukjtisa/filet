@@ -76,6 +76,7 @@ import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * A spreadsheet, as a grid.
@@ -664,7 +665,7 @@ private fun SheetGrid(sheet: Sheet, zoom: Float, place: SheetPlace, part: Int, o
             for (line in plan.pinned) dataRow(line)
             if (plan.pinRows > 0) FreezeLine(px(geo.freeze), vertical = false, color = freeze)
 
-            LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth().downCue(list)) {
                 items(
                     plan.body,
                     key = { if (it is Line.Data) it.index else -1 - (it as Line.Gap).from },

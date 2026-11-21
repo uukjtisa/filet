@@ -46,6 +46,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgSection
 import dev.niccc2007.filet.ui.dialogs.DlgSpacer
 import dev.niccc2007.filet.ui.dialogs.DlgTick
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * "Which installed app opens this" - one dialogue, two ways in.
@@ -188,7 +189,8 @@ private fun AppPickerBody(
         // A lazy list, so only the rows on screen are built: the second tier is the whole phone,
         // and composing every row of it at once is what made the tap take seconds.
         DlgBody(scroll = false) {
-          androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
+          val cued = androidx.compose.foundation.lazy.rememberLazyListState()
+          androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false).downCue(cued), state = cued) {
             if (apps.isEmpty()) item {
                 // Not a dead end. An extension nothing on the device DECLARES - `.mcaddon`,
                 // say - resolves to the wildcard mime, which the candidate query deliberately

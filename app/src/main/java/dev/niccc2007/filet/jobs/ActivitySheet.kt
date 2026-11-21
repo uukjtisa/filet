@@ -67,6 +67,7 @@ import dev.niccc2007.filet.ui.tabs.TabHeader
 import dev.niccc2007.filet.ui.theme.Filet
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import dev.niccc2007.filet.ui.downCue
 
 /** On an intent from a job's notification: open the Activity tab. Read by MainActivity. */
 const val EXTRA_OPEN_ACTIVITY = "dev.niccc2007.filet.extra.OPEN_ACTIVITY"
@@ -158,7 +159,7 @@ fun ActivityBody(
         onFocused()
     }
 
-    LazyColumn(Modifier.fillMaxSize(), state = list) {
+    LazyColumn(Modifier.fillMaxSize().downCue(list), state = list) {
         item {
             TabHeader("Activity") {
                 TabButton("Clear finished", FiletIcons.Delete, enabled = jobs.any { !it.running }) {

@@ -55,6 +55,7 @@ import dev.niccc2007.filet.browser.SideMenuHost
 import dev.niccc2007.filet.browser.sideMenuParent
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.seam
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * A menu anchored to the button that opened it, in the look of the app's actions popup (`.apop`
@@ -121,6 +122,7 @@ fun PopMenu(
         properties = PopupProperties(focusable = true),
     ) {
         CompositionLocalProvider(LocalSideMenu provides cards) {
+        val scrolled = rememberScrollState()
         Column(
             Modifier
                 .padding(end = if (centred) 0.dp else 4.dp)
@@ -142,7 +144,8 @@ fun PopMenu(
                 .clip(RoundedCornerShape(14.dp))
                 .background(colors.raised)
                 .border(1.dp, colors.lineSoft, RoundedCornerShape(14.dp))
-                .verticalScroll(rememberScrollState())
+                .downCue(scrolled)
+                .verticalScroll(scrolled)
                 .padding(6.dp),
             content = content,
         )

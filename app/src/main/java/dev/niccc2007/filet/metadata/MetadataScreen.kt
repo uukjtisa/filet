@@ -50,6 +50,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgPick
 import androidx.activity.compose.BackHandler
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VNode
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * Read and write a file's own metadata.
@@ -172,7 +173,8 @@ fun MetadataScreen(vm: BrowserViewModel, node: VNode) {
             return@Column
         }
 
-        LazyColumn(Modifier.fillMaxSize()) {
+        val cued = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
             // Above the fields, as the mock has it: a picture is the first thing anyone looks for
             // in a music file's metadata, and the one part of it that is not a line of text.
             if (format?.binary == true) {

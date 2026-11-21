@@ -32,6 +32,7 @@ import dev.niccc2007.filet.ui.tabs.TabHeader
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * One category's files, newest first, grouped by day. Issue #4.
@@ -194,7 +195,9 @@ fun CategoryScreen(
 
     // Exhaustive on purpose: a third layout does not compile until it says how it is drawn.
     when (layout) {
-        CategoryLayout.LIST -> LazyColumn(Modifier.fillMaxSize(), state = dev.niccc2007.filet.browser.rememberKeptListState(keep + "category:" + category.id)) {
+        CategoryLayout.LIST -> {
+            val cued = dev.niccc2007.filet.browser.rememberKeptListState(keep + "category:" + category.id)
+            LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
             item { header() }
             if (narrowedAway) item { dev.niccc2007.filet.ui.NoMatch(query) }
             else if (groups.isEmpty()) item { empty() }
@@ -221,6 +224,7 @@ fun CategoryScreen(
             }
 
             item(key = "end") { Spacer(Modifier.height(28.dp + dev.niccc2007.filet.browser.LocalPickInset.current)) }
+        }
         }
 
         CategoryLayout.GALLERY -> CategoryGallery(

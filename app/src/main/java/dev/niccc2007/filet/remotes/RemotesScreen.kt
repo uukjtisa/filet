@@ -66,6 +66,7 @@ import dev.niccc2007.filet.vfs.provider.RootProvider
 import dev.niccc2007.filet.vfs.provider.net.NetConnection
 import dev.niccc2007.filet.vfs.provider.net.NetProtocol
 import dev.niccc2007.filet.webdav.DavHost
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * Network shares and root, in one place.
@@ -187,7 +188,8 @@ fun RemotesScreen(vm: BrowserViewModel) {
     }
 
     Box(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize(), state = dev.niccc2007.filet.browser.rememberKeptListState("remotes")) {
+    val cued = dev.niccc2007.filet.browser.rememberKeptListState("remotes")
+    LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
         item { TabHeader("Network and root") }
 
         // ── everything on this network, in ONE list ─────────────────────────────────

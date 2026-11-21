@@ -339,6 +339,16 @@ object FiletIcons {
      */
     val Down = stroke("down", "m5.5 9.5 6.5 6.5 6.5-6.5", width = 1.9f)
 
+    /**
+     * The scroll cue's four chevrons: bare, no stem, and heavier than [Down], because a cue is
+     * drawn small (14-16 dp) over faded content and a 1.9 stroke at that size reads as a hairline.
+     * Drawn per direction rather than rotated, as [Forward] is.
+     */
+    val CueUp = stroke("cue-up", "M5 15l7-7 7 7", width = 2.4f)
+    val CueDown = stroke("cue-down", "M5 9l7 7 7-7", width = 2.4f)
+    val CueLeft = stroke("cue-left", "M15 5l-7 7 7 7", width = 2.4f)
+    val CueRight = stroke("cue-right", "M9 5l7 7-7 7", width = 2.4f)
+
     /** The sleep timer. A stopwatch, because a crescent moon reads as a dark theme toggle. */
     val Timer = stroke(
         "timer",

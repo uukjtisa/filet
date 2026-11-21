@@ -76,6 +76,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import dev.niccc2007.filet.ui.scrollDown
 
 /**
  * Change icon, from the selection's menu and bar: which folders asked, and what to offer back
@@ -395,7 +396,7 @@ internal fun EmblemGrid(chosen: String?, group: String, onPick: (String?) -> Uni
         Modifier
             .fillMaxWidth()
             .heightIn(max = 158.dp)
-            .verticalScroll(rememberScrollState()),
+            .scrollDown(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         for (row in shown.chunked(PER_ROW)) {

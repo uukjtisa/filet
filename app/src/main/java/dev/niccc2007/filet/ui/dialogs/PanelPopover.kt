@@ -52,6 +52,7 @@ import dev.niccc2007.filet.browser.SideMenuHost
 import dev.niccc2007.filet.browser.sideMenuParent
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.seam
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * The panel a small button opens: a rounded card beside the button, a small-capitals heading,
@@ -89,6 +90,7 @@ fun PanelPopover(
         properties = PopupProperties(focusable = true),
     ) {
         CompositionLocalProvider(LocalSideMenu provides cards) {
+        val scrolled = rememberScrollState()
         Column(
             Modifier
                 .width(PANEL_WIDTH)
@@ -98,7 +100,8 @@ fun PanelPopover(
                 .clip(PANEL_SHAPE)
                 .background(colors.raised)
                 .border(1.dp, colors.lineSoft, PANEL_SHAPE)
-                .verticalScroll(rememberScrollState())
+                .downCue(scrolled)
+                .verticalScroll(scrolled)
                 .padding(vertical = 14.dp),
         ) {
             heading?.let { PanelHeading(it) }

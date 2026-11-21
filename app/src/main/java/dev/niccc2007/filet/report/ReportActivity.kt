@@ -65,6 +65,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import dev.niccc2007.filet.ui.scrollDown
 
 /**
  * Report a problem, from About or from the crash screen. One form, two ways in.
@@ -318,7 +319,7 @@ private fun ReportScreen(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .imePadding()
-            .verticalScroll(rememberScrollState())
+            .scrollDown()
             .padding(horizontal = 18.dp),
     ) {
         Spacer(Modifier.height(18.dp))
@@ -423,7 +424,7 @@ private fun ReportScreen(
                             crash, fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = colors.fg2,
                             modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp)
                                 .clip(RoundedCornerShape(8.dp)).background(colors.sunken).padding(8.dp)
-                                .verticalScroll(rememberScrollState()),
+                                .scrollDown(),
                         )
                     }
                 }

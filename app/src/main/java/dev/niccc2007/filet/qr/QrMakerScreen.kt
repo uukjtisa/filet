@@ -62,6 +62,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * Tools › QR maker: type anything and turn it into a code. Hub entry "Tools: QR maker".
@@ -118,9 +119,10 @@ fun QrMakerScreen(vm: BrowserViewModel, pane: PaneController) {
         }
     }
 
+    val cued = dev.niccc2007.filet.browser.rememberKeptListState("qr-maker")
     LazyColumn(
-        state = dev.niccc2007.filet.browser.rememberKeptListState("qr-maker"),
-        modifier = Modifier.fillMaxSize(),
+        state = cued,
+        modifier = Modifier.fillMaxSize().downCue(cued),
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
         item(key = "kinds") {

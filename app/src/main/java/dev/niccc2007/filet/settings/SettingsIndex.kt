@@ -44,6 +44,36 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         text = "Name lines Long names end in an ellipsis. Long names wrap onto lines.",
     ),
     SettingsEntry(
+        key = Prefs.K_SCROLL_SIDE,
+        title = "Sideways",
+        tab = SettingsGroup.APPEARANCE,
+        section = "Scroll cues",
+        text = "Sideways How the end of a strip that scrolls sideways shows there is more.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_SCROLL_DOWN,
+        title = "Down",
+        tab = SettingsGroup.APPEARANCE,
+        section = "Scroll cues",
+        text = "Down Lists, dialogues, menus and pickers that scroll down.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_SCROLL_TOP,
+        title = "Long lists",
+        tab = SettingsGroup.APPEARANCE,
+        section = "Scroll cues",
+        text = "Long lists At the top of a tab's long list: the up arrow becomes Top, or " +
+            "only Top shows.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_SCROLL_FILES,
+        title = "File list",
+        tab = SettingsGroup.APPEARANCE,
+        section = "Scroll cues",
+        text = "File list When the file list shows its down arrow: always, or until the " +
+            "folder is first scrolled.",
+    ),
+    SettingsEntry(
         key = Prefs.K_E_PARTS,
         title = "Under the name",
         tab = SettingsGroup.APPEARANCE,

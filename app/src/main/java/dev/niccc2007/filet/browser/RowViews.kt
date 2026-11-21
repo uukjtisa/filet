@@ -362,7 +362,7 @@ private fun FileRowBody(
                         clipRect(right = right) {
                             drawIntoCanvas { it.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, right, size.height), androidx.compose.ui.graphics.Paint()) }
                             translate(left = -slid) { treeGuides(depth, spines, lastOfSiblings, openInPlace, steps, accent) }
-                            fadeEdges(fadeStart, fadeEnd, right = right)
+                            fadeEdges(fadeStart, fadeEnd, right = right, stops = slide?.fadeStops ?: dev.niccc2007.filet.ui.SideCue.TIGHT.stops)
                             drawIntoCanvas { it.restore() }
                         }
                     }

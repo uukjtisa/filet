@@ -39,6 +39,7 @@ import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.ui.tabs.SmallBtn
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.seam
+import dev.niccc2007.filet.ui.downCue
 
 /** One row of a [DlgChecklist]: what it is, and a quiet detail beside it (a size, "Folder"). */
 data class DlgCheckItem(val label: String, val detail: String? = null, val icon: ImageVector? = null)
@@ -127,7 +128,8 @@ fun DlgChecklist(
             if (shown.isEmpty()) {
                 Text("No name has “${query.trim()}” in it", fontSize = 12.sp, color = colors.fg3, modifier = Modifier.padding(12.dp))
             } else {
-                LazyColumn {
+                val listed = androidx.compose.foundation.lazy.rememberLazyListState()
+                LazyColumn(Modifier.downCue(listed), state = listed) {
                     itemsIndexed(shown, key = { _, i -> i }) { n, i ->
                         if (n > 0) HorizontalDivider(thickness = 1.dp, color = colors.seam)
                         CheckLine(items[i], on = i in picked) { onPicked(if (i in picked) picked - i else picked + i) }

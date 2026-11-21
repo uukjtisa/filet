@@ -45,6 +45,7 @@ import dev.niccc2007.filet.vfs.VNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * Text editing for a DOCX or PPTX: each paragraph as a field, saved back into the original file.
@@ -157,7 +158,9 @@ fun OfficeEditScreen(vm: BrowserViewModel, node: VNode, presentation: Boolean, o
             current == null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                 CircularProgressIndicator(strokeWidth = 2.dp)
             }
-            else -> LazyColumn(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
+            else -> {
+                val cued = androidx.compose.foundation.lazy.rememberLazyListState()
+                LazyColumn(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp).downCue(cued), state = cued) {
                 for (section in current.sections) {
                     if (current.presentation) {
                         item(key = section.entry) {
@@ -188,6 +191,7 @@ fun OfficeEditScreen(vm: BrowserViewModel, node: VNode, presentation: Boolean, o
                     }
                 }
                 item { Spacer(Modifier.height(48.dp)) }
+            }
             }
         }
     }

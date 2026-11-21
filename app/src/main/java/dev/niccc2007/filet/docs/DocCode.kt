@@ -60,6 +60,7 @@ import dev.snipme.highlights.model.SyntaxThemes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import dev.niccc2007.filet.ui.scrollDown
 
 /** What a fence's info string names, as Highlights' languages. */
 internal object CodeLanguage {
@@ -190,7 +191,7 @@ internal fun CodeView(block: Block.Code, dark: Boolean) {
                             size.shownH = it.height / density
                             if (cap == null) memory.fullH = it.height / density
                         }
-                        .then(if (cap != null) Modifier.verticalScroll(scroll) else Modifier),
+                        .then(if (cap != null) Modifier.scrollDown(scroll) else Modifier),
                 ) {
                     if (wrap) {
                         style(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 10.dp))

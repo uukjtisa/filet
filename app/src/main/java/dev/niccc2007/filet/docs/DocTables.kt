@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.scrollDown
 
 /**
  * How wide each column of a table is - the decision a table gets wrong, kept where it can be
@@ -257,7 +258,7 @@ internal fun TableView(block: Block.Table, env: DocEnv) {
                         size.shownH = it.height / density
                         if (cap == null) memory.fullH = it.height / density
                     }
-                    .then(if (cap != null) Modifier.verticalScroll(scroll) else Modifier),
+                    .then(if (cap != null) Modifier.scrollDown(scroll) else Modifier),
             ) {
                 // One scroller for the WHOLE table, so the columns stay lined up. A scroller per
                 // row is what a Column of scrollable Rows gives and it comes apart when touched.

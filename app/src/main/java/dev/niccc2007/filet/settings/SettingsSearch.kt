@@ -21,6 +21,7 @@ import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.data.PrefKeys
 import dev.niccc2007.filet.data.Prefs
 import dev.niccc2007.filet.ui.TextMatch
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * One setting as the search knows it.
@@ -146,7 +147,8 @@ internal class AnchoredList(private val base: LazyListScope, private val marks: 
 internal fun SettingsResults(query: String, onPick: (SettingsEntry) -> Unit) {
     val colors = Filet.colors
     val hits = remember(query) { SettingsSearch.find(query) }
-    LazyColumn(Modifier.fillMaxSize()) {
+    val cued = androidx.compose.foundation.lazy.rememberLazyListState()
+    LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
         if (hits.isEmpty()) item { NoMatch(query) }
         items(hits, key = { it.key }) { e ->
             Column(

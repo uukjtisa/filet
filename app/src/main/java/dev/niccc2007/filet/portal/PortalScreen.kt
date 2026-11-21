@@ -72,6 +72,7 @@ import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import java.text.DateFormat
 import java.util.Date
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * The Portal page: how long files are kept, which hosts are on, and every send with its link.
@@ -87,7 +88,8 @@ fun PortalScreen(vm: BrowserViewModel) {
     val colors = Filet.colors
     val now = System.currentTimeMillis()
 
-    LazyColumn(Modifier.fillMaxSize(), state = dev.niccc2007.filet.browser.rememberKeptListState("portal")) {
+    val cued = dev.niccc2007.filet.browser.rememberKeptListState("portal")
+    LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
         item { TabHeader("Filet Portal") { SmallButton("Send files") { vm.pickToPortal() } } }
         item {
             Text(

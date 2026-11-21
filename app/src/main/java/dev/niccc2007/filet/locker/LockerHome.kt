@@ -74,6 +74,7 @@ import dev.niccc2007.filet.vfs.VPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * The header every Locker screen opens with: the lock-state line, a big title, the line under it,
@@ -272,7 +273,8 @@ internal fun LockerHomePage(vm: BrowserViewModel, open: (LockerPage) -> Unit) {
     var keep by remember { mutableStateOf(false) }
     var allNew by remember { mutableStateOf(false) }
 
-    LazyColumn(Modifier.fillMaxSize(), state = dev.niccc2007.filet.browser.rememberKeptListState("locker.home")) {
+    val cued2 = dev.niccc2007.filet.browser.rememberKeptListState("locker.home")
+    LazyColumn(Modifier.fillMaxSize().downCue(cued2), state = cued2) {
         item(key = "head") {
             val h = lock.hold
             LockerHead(
@@ -582,7 +584,8 @@ private fun LockerListSheet(
         DlgBody(scroll = false, padded = false) {
             // Not kept: a sheet over the tab, not part of it; it opens at the top each time,
             // newest first, which is where it is opened for.
-            LazyColumn(state = rememberLazyListState()) {
+            val cued = rememberLazyListState()
+            LazyColumn(Modifier.downCue(cued), state = cued) {
                 items(entries.indices.toList(), key = { entries[it].path }) { i ->
                     LockerRow(nodes[i], line(entries[i])) {
                         onDismiss()

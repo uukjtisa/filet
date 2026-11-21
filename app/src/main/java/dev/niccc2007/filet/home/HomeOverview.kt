@@ -86,6 +86,7 @@ import dev.niccc2007.filet.ui.tabs.Tiles
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.vfs.VNode
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * The landing page: storage, what just arrived, and what you touched last.
@@ -450,7 +451,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
         pane.setHomeEditing(true)
     }
     LazyColumn(
-        Modifier
+        (Modifier
             .fillMaxSize()
             .onGloballyPositioned { viewport[0] = it.boundsInWindow() }
             // A hold on any empty part of Home opens the edit state. See holdOnEmpty for why it
@@ -460,7 +461,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                 else Modifier.pointerInput(Unit) {
                     holdOnEmpty { enterEdit() }
                 },
-            ),
+            )).downCue(listState),
         state = listState,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp),
     ) {

@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.luminance
+import dev.niccc2007.filet.ui.downCue
 
 private data class Credit(val name: String, val what: String, val licence: String)
 
@@ -105,7 +106,8 @@ private val CREDITS = listOf(
 @Composable
 fun AboutPage(vm: BrowserViewModel) {
     val colors = Filet.colors
-    LazyColumn(Modifier.fillMaxSize(), state = dev.niccc2007.filet.browser.rememberKeptListState("about"), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+    val cued = dev.niccc2007.filet.browser.rememberKeptListState("about")
+    LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
         item { SignatureBanner() }
 
         item { SectionLabel("Project") }

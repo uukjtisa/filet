@@ -50,6 +50,7 @@ import dev.niccc2007.filet.ui.theme.Filet
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * Starred locations. Tapping one navigates the pane it is shown in, not some other pane.
@@ -75,7 +76,8 @@ fun BookmarksBody(vm: BrowserViewModel, pane: PaneController) {
             if (n != null) value = value + (b.path to n)
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), state = rememberKeptListState("bookmarks")) {
+    val cued2 = rememberKeptListState("bookmarks")
+    LazyColumn(Modifier.fillMaxSize().downCue(cued2), state = cued2) {
         item { TabHeader("Bookmarks") }
         if (items.isEmpty() && all.isNotEmpty()) item { dev.niccc2007.filet.ui.NoMatch(query) }
         if (all.isEmpty()) {
@@ -160,7 +162,8 @@ fun RecentBody(vm: BrowserViewModel, pane: PaneController) {
     // Read once per list rather than per row, so a list that straddles midnight while it is on
     // screen cannot put two entries from the same minute under two different headings.
     val now = remember(all) { System.currentTimeMillis() }
-    LazyColumn(Modifier.fillMaxSize(), state = rememberKeptListState("recent")) {
+    val cued = rememberKeptListState("recent")
+    LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
         item {
             TabHeader("Recently opened") {
                 TabButton("Clear", FiletIcons.Delete, enabled = all.isNotEmpty()) {

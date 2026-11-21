@@ -41,6 +41,7 @@ import dev.niccc2007.filet.browser.SectionLabel
 import dev.niccc2007.filet.handlers.ViewerBar
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VNode
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * A structured AndroidManifest editor, on ARSCLib.
@@ -89,7 +90,8 @@ fun ManifestEditorScreen(vm: BrowserViewModel, node: VNode) {
             return@Column
         }
 
-        LazyColumn(Modifier.fillMaxSize()) {
+        val cued = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
             item {
                 Text(
                     "Edits go to the working copy. Rebuild & sign makes the APK.",

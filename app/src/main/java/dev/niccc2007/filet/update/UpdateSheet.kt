@@ -48,6 +48,7 @@ import dev.niccc2007.filet.browser.UpdateState
 import dev.niccc2007.filet.browser.humanSize
 import dev.niccc2007.filet.ui.HScroll
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.scrollDown
 
 /**
  * The update sheet: what is new, how far the download has got, and Install.
@@ -270,7 +271,7 @@ private fun Notes(vm: BrowserViewModel, release: Release) {
             .background(Filet.colors.raised)
             .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
-        ReleaseNotesView(notes, Modifier.verticalScroll(rememberScrollState()))
+        ReleaseNotesView(notes, Modifier.scrollDown())
     }
 }
 

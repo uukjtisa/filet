@@ -82,6 +82,7 @@ import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import dev.niccc2007.filet.ui.scrollDown
 
 /** A glyph in the stroke idiom of `FiletIcons`: 1.7 wide, round ends, on a 24 grid. */
 private fun strokeGlyph(name: String, vararg d: String): androidx.compose.ui.graphics.vector.ImageVector {
@@ -272,7 +273,7 @@ fun SoundSheet(
         // sheet whose bottom rows cannot be reached is a sheet with a setting missing.
         Column(
             Modifier
-                .verticalScroll(rememberScrollState())
+                .scrollDown()
                 .padding(horizontal = 20.dp, vertical = 6.dp),
         ) {
             if (howTo) {

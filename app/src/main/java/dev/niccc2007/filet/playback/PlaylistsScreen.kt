@@ -87,6 +87,7 @@ import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.ui.tabs.SectionRow
 import dev.niccc2007.filet.ui.highlightPulse
 import kotlinx.coroutines.launch
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * The kept queues, and what is in one.
@@ -274,7 +275,8 @@ private fun PlaylistSearch(
     }
     // Not kept: these are search results, and a search re-runs into a different order as it
     // answers, so a saved position would name a different row.
-    LazyColumn(Modifier.fillMaxSize()) {
+    val cued2 = androidx.compose.foundation.lazy.rememberLazyListState()
+    LazyColumn(Modifier.fillMaxSize().downCue(cued2), state = cued2) {
         if (hitLists.isNotEmpty()) {
             item { SectionRow("Playlists", note = "${hitLists.size}") }
             items(hitLists, key = { "l:" + it.id }) { list ->
@@ -401,7 +403,8 @@ private fun PlaylistList(
             vm.maximisePlayer()
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), state = dev.niccc2007.filet.browser.rememberKeptListState("playlists")) {
+    val cued = dev.niccc2007.filet.browser.rememberKeptListState("playlists")
+    LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
         // All Music is the banner rather than the first row: it is the one list that is never
         // empty on a phone with music on it, and the door to everything else on the shelf.
         item(key = AllMusic.ID) {
@@ -820,7 +823,7 @@ private fun PlaylistDetail(
         onTargetDone()
     }
     Box(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = barPad)) {
+    LazyColumn(Modifier.fillMaxSize().downCue(listState), state = listState, contentPadding = PaddingValues(bottom = barPad)) {
         item {
             PlaylistHeader(
                 vm = vm,
@@ -1544,7 +1547,7 @@ private fun AllMusicDetail(
     // The banner every kept list has, made of this list's own covers. See [CoverMosaic].
     val mosaic = rememberAllMusicMosaic(vm)
     Box(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = barPad)) {
+    LazyColumn(Modifier.fillMaxSize().downCue(listState), state = listState, contentPadding = PaddingValues(bottom = barPad)) {
         item {
             Box(Modifier.fillMaxWidth()) {
             MosaicBanner(mosaic, Modifier.fillMaxWidth().height(MOSAIC_BANNER))

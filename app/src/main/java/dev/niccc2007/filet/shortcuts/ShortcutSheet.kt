@@ -96,6 +96,7 @@ import dev.niccc2007.filet.ui.theme.Filet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.niccc2007.filet.ui.scrollDown
 
 /**
  * The one sheet a shortcut is made on, whatever it is for and wherever it was asked for: a
@@ -540,7 +541,7 @@ private fun EmblemPicker(
 private fun DrawingGrid(chosen: String, onPick: (String) -> Unit) {
     val colors = Filet.colors
     Column(
-        Modifier.fillMaxWidth().heightIn(max = 196.dp).verticalScroll(rememberScrollState()),
+        Modifier.fillMaxWidth().heightIn(max = 196.dp).scrollDown(),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         for (row in DRAWINGS.chunked(6)) {

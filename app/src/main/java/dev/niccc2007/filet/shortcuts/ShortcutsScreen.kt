@@ -38,6 +38,7 @@ import dev.niccc2007.filet.browser.TabTarget
 import dev.niccc2007.filet.browser.tabGlyph
 import dev.niccc2007.filet.script.Script
 import kotlinx.coroutines.launch
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * What Filet has put on your home screen, and everything it could.
@@ -97,7 +98,7 @@ private fun ShortcutsScreenBody(vm: BrowserViewModel) {
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), state = list) {
+    LazyColumn(Modifier.fillMaxSize().downCue(list), state = list) {
         item { ShortcutsHeader(onNew = vm::newShortcut) }
         items(lines, key = { it.key }) { line ->
             when (line) {

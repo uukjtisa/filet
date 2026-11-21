@@ -37,6 +37,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgNote
 import dev.niccc2007.filet.ui.dialogs.DlgTick
 import dev.niccc2007.filet.ui.dialogs.DlgWarn
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.scrollDown
 
 /** Set-up's three steps, in order. */
 private val STEPS = listOf(
@@ -66,7 +67,7 @@ internal class SetupForm(canTie: Boolean) {
 internal fun LockerSetupPane(vm: BrowserViewModel) {
     val form = remember { SetupForm(vm.locker.canTie) }
     val (title, sub) = STEPS[form.step - 1]
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().scrollDown()) {
         LockerHead(title = title, sub = sub, state = "${form.step} of ${STEPS.size}", steps = form.step to STEPS.size)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 480.dp).padding(vertical = 18.dp)) {

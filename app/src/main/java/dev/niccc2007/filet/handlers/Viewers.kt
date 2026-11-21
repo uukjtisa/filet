@@ -69,6 +69,7 @@ import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.vfs.VNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * Audio and video, routed to the screen each one deserves.
@@ -274,7 +275,8 @@ fun HexViewerScreen(vm: BrowserViewModel, node: VNode) {
                     modifier = Modifier.width(width).padding(horizontal = 8.dp, vertical = 4.dp),
                 )
                 Spacer(Modifier.width(width).height(1.dp).background(colors.seam))
-                LazyColumn(Modifier.width(width).weight(1f)) {
+                val cued = androidx.compose.foundation.lazy.rememberLazyListState()
+                LazyColumn(Modifier.width(width).weight(1f).downCue(cued), state = cued) {
                     items(rows.toInt()) { row ->
                         val offset = row.toLong() * HexLayout.BYTES
                         var raw by remember(version, row) { mutableStateOf(cache.peek(offset, HexLayout.BYTES)) }

@@ -45,6 +45,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgHeader
 import dev.niccc2007.filet.ui.dialogs.DlgPick
 import dev.niccc2007.filet.ui.dialogs.DlgTone
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.scrollDown
 
 /** The words a code's kind is called by, for the dialog title and the viewer's pill. */
 fun QrContent.kindLabel(): String = when (this) {
@@ -408,7 +409,7 @@ private fun RawText(raw: String) {
                 .clip(RoundedCornerShape(8.dp))
                 .background(Filet.colors.sunken)
                 .heightIn(max = 180.dp)
-                .verticalScroll(rememberScrollState())
+                .scrollDown()
                 .padding(10.dp),
         )
     }

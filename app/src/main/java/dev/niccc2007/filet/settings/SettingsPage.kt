@@ -81,6 +81,7 @@ import dev.niccc2007.filet.handlers.eqName
 import dev.niccc2007.filet.index.CrawlEnd
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.seam
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * Settings.
@@ -288,6 +289,7 @@ fun SettingsPage(vm: BrowserViewModel) {
     val paneSwipe by prefs.paneSwipe.collectAsState()
     val paneSwipeAt by prefs.paneSwipeAt.collectAsState()
     val tabSize by prefs.tabSize.collectAsState()
+    val scrollCues by prefs.scrollCues.collectAsState()
     val entry by prefs.entry.collectAsState()
     val reading by prefs.reading.collectAsState()
     // Read once per visit. The line goes on the next visit after the first hint, never during
@@ -386,7 +388,7 @@ fun SettingsPage(vm: BrowserViewModel) {
                 vm.focusedPane()?.openSearch(false)
             }
         } else
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize().downCue(listState), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
     // Counted, so a search result can be scrolled to: see AnchoredList and each anchor() below.
     marks.clear()
     with(AnchoredList(this, marks)) {
@@ -455,6 +457,42 @@ fun SettingsPage(vm: BrowserViewModel) {
                 ) { prefs.setNameLines(it + 1) }
             }
         }
+
+        // ── scroll cues: how a list or a strip shows there is more of it (ui/ScrollCue.kt) ──
+        item { SettingsSection("Scroll cues", "") }
+        anchor(Prefs.K_SCROLL_SIDE)
+        item {
+            val all = dev.niccc2007.filet.ui.SideCue.entries
+            SegmentRow(
+                "Sideways", all.map { it.label }, scrollCues.side.ordinal, fresh = true,
+                hint = "How the end of a strip that scrolls sideways shows there is more.", key = Prefs.K_SCROLL_SIDE,
+            ) { prefs.setScrollSide(all[it]) }
+        }
+        anchor(Prefs.K_SCROLL_DOWN)
+        item {
+            val all = dev.niccc2007.filet.ui.DownCue.entries
+            SegmentRow(
+                "Down", all.map { it.label }, scrollCues.down.ordinal, fresh = true,
+                hint = "Lists, dialogues, menus and pickers that scroll down.", key = Prefs.K_SCROLL_DOWN,
+            ) { prefs.setScrollDown(all[it]) }
+        }
+        anchor(Prefs.K_SCROLL_TOP)
+        item {
+            val all = dev.niccc2007.filet.ui.TopCue.entries
+            SegmentRow(
+                "Long lists", all.map { it.label }, scrollCues.top.ordinal, sub = true, fresh = true,
+                hint = "At the top of a tab's long list: the up arrow becomes Top, or only Top shows.", key = Prefs.K_SCROLL_TOP,
+            ) { prefs.setScrollTop(all[it]) }
+        }
+        anchor(Prefs.K_SCROLL_FILES)
+        item {
+            val all = dev.niccc2007.filet.ui.FileListCue.entries
+            SegmentRow(
+                "File list", all.map { it.label }, scrollCues.fileList.ordinal, sub = true, fresh = true,
+                hint = "When the file list shows its down arrow: always, or until the folder is first scrolled.", key = Prefs.K_SCROLL_FILES,
+            ) { prefs.setScrollFileList(all[it]) }
+        }
+        item { ScrollCuePreview() }
 
         // Legacy icons, place by place, and the app icon. See LegacyIconsSection.kt.
         legacyIconsSection()

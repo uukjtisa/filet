@@ -62,6 +62,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.TimeZone
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * Every file on the phone's own storage, by the day it first appeared.
@@ -286,7 +287,7 @@ fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController) {
         // What a viewer opened from a row swipes through: the rows in the order they are drawn,
         // without the days folded away. Built on the tap, not on every frame.
         val openedFrom = { drawnEntries.asNodes() }
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize().downCue(listState)) {
             if (grouped) {
                 var drawn = 0
                 for (g in groups) {

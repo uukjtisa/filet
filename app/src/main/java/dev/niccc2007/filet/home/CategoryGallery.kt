@@ -73,6 +73,7 @@ import dev.niccc2007.filet.vfs.VPath
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import dev.niccc2007.filet.ui.downCue
 
 /**
  * A category as tiles of the files' own pictures, still in days. [CategoryLayout.GALLERY].
@@ -290,7 +291,7 @@ internal fun CategoryGallery(
             state = state,
             // Ahead of the grid's own scrolling in the modifier chain, so it is the parent: the
             // grid sees a slide first, and backs off once the hold has claimed the finger.
-            modifier = Modifier.fillMaxSize().pointerInput(state) { galleryTouch(live) },
+            modifier = Modifier.fillMaxSize().pointerInput(state) { galleryTouch(live) }.downCue(state),
             contentPadding = PaddingValues(horizontal = GalleryCells.EDGE, vertical = 0.dp),
             horizontalArrangement = Arrangement.spacedBy(grid.gap),
             verticalArrangement = Arrangement.spacedBy(grid.gap),
