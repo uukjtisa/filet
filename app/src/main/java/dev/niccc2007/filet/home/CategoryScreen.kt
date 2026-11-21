@@ -285,9 +285,9 @@ fun CategoryScreen(
             onDismiss = { menuFor = null },
             onReveal = { menuFor = null; vm.revealInFolder(node) },
             onOpen = { menuFor = null; vm.openHomeEntry(node) },
-            // In the Locker: not shared out of Filet, not bookmarked, not pinned. Both of the last
-            // two keep the path in plain settings, and Share hands the file to another app.
-            onShare = if (locker) null else { { menuFor = null; vm.share(node) } },
+            // In the Locker: not bookmarked, not pinned, since both keep the path in plain
+            // settings. Share stays: every way under it asks before the file leaves the Locker.
+            onShare = { menuFor = null; vm.share(node) },
             onBookmark = if (locker) null else { { menuFor = null; vm.bookmarkOne(node) } },
             onShortcut = if (locker) null else { { menuFor = null; vm.shortcutOne(node) } },
             onForget = null,

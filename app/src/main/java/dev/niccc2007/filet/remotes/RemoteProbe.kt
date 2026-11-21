@@ -137,4 +137,13 @@ object RemoteProbe {
     }
 
     private const val DEPTH = 8
+
+    /** Labels that mean nothing answered at all; see [aboutReaching]. */
+    private val NOT_REACHED = setOf("unknown name", "refused the port", "no route", "timed out", "did not answer")
+
+    /**
+     * Whether [v] is about reaching the device rather than about what it said, so its line offers
+     * Network check. A refused sign-in or a missing share did answer: the network did its part.
+     */
+    fun aboutReaching(v: Verdict): Boolean = !v.ok && v.label in NOT_REACHED
 }

@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
  * The inbox's own door, open while Filet is on screen and sharing is off, so pushes from other
  * Filets arrive whenever Filet is open and not only while sharing.
  *
- * It answers the inbox's three paths and `/api/info`, and nothing else: no file is reachable
+ * It answers the inbox's paths (including Network check's `/api/reach`) and `/api/info`, and nothing else: no file is reachable
  * through it. While sharing is on the share's own server answers the same paths and this is shut.
  *
  * @param handle the inbox: the JSON to answer for a path, or null for one that is not the inbox's.

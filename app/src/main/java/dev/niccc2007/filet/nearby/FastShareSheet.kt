@@ -234,8 +234,15 @@ fun ScannedShareAsk(vm: BrowserViewModel, link: FastLink.Parsed, onClose: () -> 
             }
         }
         DlgFooter {
-            if (p == null) {
-                DlgBtn(if (asked) "Close" else "Cancel", onClick = onClose)
+            if (p == null && asked) {
+                DlgBtn("Close", onClick = onClose)
+                // Nothing answered: find out whether it is the share or the network.
+                DlgBtn("Check the network", BtnKind.PRIMARY) {
+                    onClose()
+                    vm.openNetworkCheck()
+                }
+            } else if (p == null) {
+                DlgBtn("Cancel", onClick = onClose)
             } else {
                 DlgBtn("Cancel", onClick = onClose)
                 DlgBtn("Download", BtnKind.PRIMARY) {

@@ -20,6 +20,8 @@ import dev.niccc2007.filet.browser.humanSize
 import dev.niccc2007.filet.browser.rememberKept
 import dev.niccc2007.filet.home.BY_EXTENSION
 import dev.niccc2007.filet.home.CategoryScreen
+import dev.niccc2007.filet.home.FeedItem
+import dev.niccc2007.filet.home.FileHistoryScreen
 import dev.niccc2007.filet.home.HistoryEntry
 import dev.niccc2007.filet.home.MediaCategory
 import dev.niccc2007.filet.ui.tabs.EmptyTab
@@ -54,10 +56,16 @@ internal sealed interface LockerPage {
         override val key get() = "cat:" + category.id
     }
 
+    /** New in the Locker: every file, by the day it went in. */
+    data object New : LockerPage {
+        override val key = "new"
+    }
+
     companion object {
         /** The page a kept key names. Anything unknown, a category a newer Filet added included, is Home. */
         fun parse(key: String?): LockerPage = when {
             key == All.key -> All
+            key == New.key -> New
             key != null && key.startsWith("cat:") -> MediaCategory.of(key.removePrefix("cat:"))?.let(::Category) ?: Home
             else -> Home
         }
@@ -92,6 +100,7 @@ fun LockerPageView(vm: BrowserViewModel, pane: PaneController, state: LockerPage
         when (val p = state.page) {
             LockerPage.Home -> LockerHomePage(vm) { state.page = it }
             is LockerPage.Category -> CategoryScreen(vm, pane, p.category, locker = true)
+            LockerPage.New -> FileHistoryScreen(vm, pane, locker = true)
             LockerPage.All -> Unit
         }
     }
@@ -136,6 +145,25 @@ internal fun LockerCategoryHead(vm: BrowserViewModel, category: MediaCategory, c
         compact = true,
         menu = { LockerMenuButton(vm) },
         aside = switch,
+    )
+}
+
+/**
+ * New in the Locker's header: the Locker's, named for the page, with the page's order, date jump
+ * and By day or Flat under it, as Home's New files carries them under its title.
+ */
+@Composable
+internal fun LockerNewHead(vm: BrowserViewModel, count: Int, bytes: Long, controls: @Composable () -> Unit) {
+    val lock = rememberLockState(vm)
+    LockerHead(
+        title = "New in the Locker",
+        sub = countLine(count, bytes),
+        state = lock.words,
+        lit = lock.lit,
+        fraction = lock.fraction,
+        compact = true,
+        menu = { LockerMenuButton(vm) },
+        controls = controls,
     )
 }
 
@@ -206,4 +234,27 @@ internal object LockerCategory {
     /** "214 files · 3.2 GB · 3 folders", the folders left out when there are none. */
     fun allLine(files: Int, bytes: Long, folders: Int): String =
         dev.niccc2007.filet.locker.countLine(files, bytes) + if (folders > 0) " · $folders folder${if (folders == 1) "" else "s"}" else ""
+}
+
+/**
+ * The Locker's files as Home's New files rows, for New in the Locker. A file with no time put in
+ * (an index from before it was kept) goes by its own time, as on the category pages.
+ */
+internal object LockerNew {
+    fun items(files: List<LockerIndex.Entry>): List<FeedItem> =
+        files.asSequence()
+            .filter { !it.dir }
+            .map { e ->
+                FeedItem(
+                    node = LockerFeed.node(e),
+                    at = e.mtime,
+                    origin = fromWhere(e),
+                    added = if (e.added > 0) e.added else e.mtime,
+                )
+            }
+            .toList()
+
+    /** The open Locker's rows, or none while it cannot be read. */
+    fun read(vm: BrowserViewModel): List<FeedItem> =
+        runCatching { vm.locker.read { it.files() } }.getOrDefault(emptyList()).let(::items)
 }

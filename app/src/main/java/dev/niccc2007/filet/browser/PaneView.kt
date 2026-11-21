@@ -483,7 +483,8 @@ fun PaneView(
                             onDismiss = vm::cancelExtract,
                             // Asked of the DESTINATION, not of the archive's own folder.
                             // Extracting OUT of a read-only volume into a writable one is the
-                            // case the merge had to keep working.
+                            // case the merge had to keep working. Out of the Locker is not refused
+                            // here: Extract asks first (see BrowserViewModel.leaving).
                             readOnly = vm.writeBlockReason(p.into),
                         ) { extractHeight = it }
                     }
@@ -1904,9 +1905,9 @@ private fun FolderBody(
             // where you are standing.
             onReveal = { searchMenuFor = null; vm.revealInFolder(node) },
             onOpen = { searchMenuFor = null; rowClick(pane, vm, side, node) },
-            // A match found inside the Locker offers none of the three: each would take its
-            // name or its bytes out of the Locker.
-            onShare = if (private) null else ({ searchMenuFor = null; vm.share(node) }),
+            // A match found inside the Locker is not bookmarked or pinned, which would keep its
+            // name in plain settings. Share stays: every way under it asks first.
+            onShare = { searchMenuFor = null; vm.share(node) },
             onBookmark = if (private) null else ({ searchMenuFor = null; vm.bookmarkOne(node) }),
             onShortcut = if (private) null else ({ searchMenuFor = null; vm.shortcutOne(node) }),
             // No list to be removed from: this is a match, not a kept entry.
@@ -1995,6 +1996,7 @@ private fun SpecialBodyContent(pane: PaneController, vm: BrowserViewModel, s: Pa
         PaneKind.SHORTCUTS -> dev.niccc2007.filet.shortcuts.ShortcutsScreen(vm)
         PaneKind.SCAN -> dev.niccc2007.filet.qr.ScanScreen(vm, pane)
         PaneKind.QR_MAKER -> dev.niccc2007.filet.qr.QrMakerScreen(vm, pane)
+        PaneKind.NETCHECK -> dev.niccc2007.filet.netcheck.NetCheckScreen(vm)
         // Tapping a finished job goes where its work landed - the folder an archive was
         // extracted into, the archive that was written. See `JobLedger.Job.opened`.
         PaneKind.ACTIVITY -> dev.niccc2007.filet.jobs.ActivityBody(

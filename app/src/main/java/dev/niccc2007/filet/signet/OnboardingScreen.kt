@@ -327,7 +327,8 @@ private fun PermissionsPage(active: Boolean) {
     // the camera, the battery exemption and installing apps were asked for in Settings and never
     // here. One catalogue means a permission added for Settings is on this page too.
     val sdk = Build.VERSION.SDK_INT
-    val entries = remember { Perms.shownOn(sdk).filter { it.kind != Perms.Kind.INSTALL } }
+    val gates = remember { dev.niccc2007.filet.perms.makerGatesHere() }
+    val entries = remember { Perms.shownOn(sdk, gates).filter { it.kind != Perms.Kind.INSTALL } }
 
     // "Grant all" cannot open every page at once, so it queues them and moves on as each answer
     // comes in. Empty means nothing is in flight.
@@ -338,7 +339,7 @@ private fun PermissionsPage(active: Boolean) {
     )
     val granted = rememberGrantedPermissions(asker.answers)
     LaunchedEffect(queue.firstOrNull()) { queue.firstOrNull()?.let { asker.ask(it) } }
-    val outstanding = Perms.requestQueue(sdk, granted)
+    val outstanding = Perms.requestQueue(sdk, gates, granted)
 
     PageScaffold(scroll = true) {
         MaskRise(active = active, delayMs = 120) { Title(stringResource(R.string.onboard_3_title)) }
@@ -396,6 +397,7 @@ private fun PermissionsPage(active: Boolean) {
 private fun glyphFor(id: String): ImageVector = when (id) {
     Perms.ALL_FILES -> FiletIcons.Folder
     Perms.BATTERY -> FiletIcons.Power
+    Perms.AUTO_START -> FiletIcons.Refresh
     Perms.NOTIFICATIONS -> FiletIcons.Jobs
     Perms.CAMERA -> FiletIcons.Scan
     Perms.LOCAL_NETWORK -> FiletIcons.Wifi

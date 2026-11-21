@@ -78,6 +78,7 @@ object SpecialPanes {
         Destination(PaneKind.SCRIPTS, "Scripts", FiletIcons.Script, Fold.TOOLS),
         Destination(PaneKind.SCAN, "QR Scanner", FiletIcons.Scan, Fold.TOOLS),
         Destination(PaneKind.QR_MAKER, "QR maker", FiletIcons.QrMake, Fold.TOOLS),
+        Destination(PaneKind.NETCHECK, "Network check", FiletIcons.Wifi, Fold.TOOLS),
     )
 
     /** One fold's destinations, in the declared order. */

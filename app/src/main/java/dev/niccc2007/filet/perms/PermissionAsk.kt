@@ -80,6 +80,9 @@ fun rememberPermissionAsker(say: (String) -> Unit, onAnswered: (String) -> Unit 
     // intent costs nothing and the next one is tried.
     fun open(intents: List<Intent>): Boolean = intents.any { runCatching { page.launch(it) }.isSuccess }
 
+    // The maker's switch has its own page or its own steps; it answers when either is closed.
+    val maker = rememberAutoStartAsk(onDone = { asker.asking?.let(::done) })
+
     val dialogue = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val id = asker.asking ?: return@rememberLauncherForActivityResult
         val after = activity?.let { ActivityCompat.shouldShowRequestPermissionRationale(it, id) } ?: true
@@ -105,6 +108,10 @@ fun rememberPermissionAsker(say: (String) -> Unit, onAnswered: (String) -> Unit 
                     done(entry.id)
                     sayNow("This phone has no settings page for that.")
                 }
+            }
+            Perms.Way.MAKER -> {
+                asker.asking = entry.id
+                maker()
             }
             Perms.Way.NONE -> Unit
         }

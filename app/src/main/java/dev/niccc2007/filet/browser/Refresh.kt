@@ -146,6 +146,8 @@ fun refreshPlan(kind: PaneKind): RefreshPlan = when (kind) {
     PaneKind.SCAN -> RefreshPlan(setOf(RefreshTarget.CAMERA), "Scanner")
     // A network drive's code carries this phone's addresses, which move with the network.
     PaneKind.QR_MAKER -> RefreshPlan(setOf(RefreshTarget.REMOTES), "QR maker")
+    // Listening again is what a pull can do; the page's own "Check again" re-measures.
+    PaneKind.NETCHECK -> RefreshPlan(setOf(RefreshTarget.NEARBY_SCAN, RefreshTarget.REMOTES), "Network check")
     PaneKind.PORTAL -> RefreshPlan(setOf(RefreshTarget.PORTAL), "Portal")
     PaneKind.RECENT -> RefreshPlan(setOf(RefreshTarget.RECENTS), "Opened")
 

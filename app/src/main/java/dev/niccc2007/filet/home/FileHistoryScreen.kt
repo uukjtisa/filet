@@ -85,12 +85,26 @@ import dev.niccc2007.filet.ui.downCue
  * the drawing, plus the one piece of lifecycle that must be exact: the media observer is
  * registered while this tab is on screen and the app started, and unregistered the moment
  * either stops being true.
+ *
+ * With [locker], the same page over the open Locker's own files: New in the Locker, opened from
+ * its Home's See all row. The rows are read from the Locker's index instead of the media index,
+ * whole rather than paged (the Locker's list is in memory once it is open); "date put in" is when
+ * each went into the Locker, and the order is kept with the tab rather than as Home's setting,
+ * so choosing one here does not reorder Home's card. The days, folds, date jump and rows are
+ * this page's own, so the two cannot drift. See `locker/LockerPages.kt`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController) {
+fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController, locker: Boolean = false) {
     val colors = Filet.colors
-    val everything by vm.home.all.collectAsState()
+    val phone by vm.home.all.collectAsState()
+    val sealed by vm.locker.revision.collectAsState()
+    val lockerItems = remember(locker, sealed) {
+        if (locker) dev.niccc2007.filet.locker.LockerNew.read(vm) else emptyList()
+    }
+    val everything = if (locker) lockerItems else phone
+    // Kept apart from Home's: folding a day here, or scrolling, leaves Home's New files as it was.
+    val keep = if (locker) "locker." else ""
     // Narrowed by the pane's search box - name, where it came from, its folder - before it is
     // grouped, so the days and the counts are the narrowed list's own.
     val query = dev.niccc2007.filet.ui.LocalPaneQuery.current
@@ -100,19 +114,29 @@ fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController) {
             dev.niccc2007.filet.ui.TextMatch.matches(query, it.node.name, it.origin, it.node.path.parent?.path)
         }
     }
-    val scanning by vm.home.loading.collectAsState()
+    val looking by vm.home.loading.collectAsState()
     val outcome by vm.home.outcome.collectAsState()
-    val capped by vm.home.capped.collectAsState()
-    val windowFrom by vm.home.windowFrom.collectAsState()
+    val capping by vm.home.capped.collectAsState()
+    val window by vm.home.windowFrom.collectAsState()
+    // The Locker's list is read whole: never still looking, never capped, never a window.
+    val scanning = !locker && looking
+    val capped = !locker && capping
+    val windowFrom = if (locker) null else window
 
     // A setting, not screen state: the Home card is cut from the same list, so the choice made
     // here decides what the card shows too, and it survives leaving the tab.
-    val sort by vm.prefs.newFilesOrder.collectAsState()
+    val homeSort by vm.prefs.newFilesOrder.collectAsState()
+    var lockerSort by dev.niccc2007.filet.browser.rememberKept(
+        "locker.history.sort", HistorySort.DATE_ADDED,
+        save = { it.name }, load = { n -> HistorySort.entries.firstOrNull { it.name == n } },
+    )
+    val sort = if (locker) lockerSort else homeSort
+    val addedLabel = if (locker) PUT_IN_LABEL else ADDED_LABEL
     // Kept with the tab, the paging included: a position forty pages down can only be put back
     // into a list that has loaded forty pages.
-    var grouped by dev.niccc2007.filet.browser.rememberKept("history.grouped", true, save = { it.toString() }, load = { it.toBooleanStrictOrNull() })
-    var shown by dev.niccc2007.filet.browser.rememberKept("history.shown", PAGE, save = { it.toString() }, load = { it.toIntOrNull()?.coerceAtLeast(PAGE) })
-    var collapsed by dev.niccc2007.filet.browser.rememberKeptSet("history.collapsed")
+    var grouped by dev.niccc2007.filet.browser.rememberKept(keep + "history.grouped", true, save = { it.toString() }, load = { it.toBooleanStrictOrNull() })
+    var shown by dev.niccc2007.filet.browser.rememberKept(keep + "history.shown", PAGE, save = { it.toString() }, load = { it.toIntOrNull()?.coerceAtLeast(PAGE) })
+    var collapsed by dev.niccc2007.filet.browser.rememberKeptSet(keep + "history.collapsed")
     var picking by remember { mutableStateOf(false) }
     // The same sheet the Home overview opens, from the same rows. One definition, not two -
     // a row that answers a long press differently depending on which screen it is on is worse
@@ -120,7 +144,7 @@ fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController) {
     var menuFor by remember { mutableStateOf<dev.niccc2007.filet.vfs.VNode?>(null) }
     val scope = rememberCoroutineScope()
 
-    KeepNewFilesCurrent(vm)
+    if (!locker) KeepNewFilesCurrent(vm)
 
     // Read once per list, not per frame: `now` feeds the day labels and the today tint, and a
     // fresh clock on every recomposition re-derived both for nothing.
@@ -160,7 +184,7 @@ fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController) {
     }
     val pick = rememberListPick(vm, pane, drawnEntries)
 
-    val listState = dev.niccc2007.filet.browser.rememberKeptListState("history")
+    val listState = dev.niccc2007.filet.browser.rememberKeptListState(keep + "history")
 
     // Load as you scroll, chosen over a row of buttons. The count of what is left
     // is on screen either way - it is the thing that tells you whether to keep scrolling.
@@ -170,7 +194,7 @@ fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController) {
                 if (last >= shown - LOAD_AHEAD) shown = (shown + PAGE).coerceAtMost(entries.size + PAGE)
                 // And the next page of the index once what is held is nearly drawn. Bounded by
                 // the feed: past its cap this does nothing and the date jump takes over.
-                if (shown >= entries.size) vm.home.loadMore()
+                if (!locker && shown >= entries.size) vm.home.loadMore()
             }
     }
 
@@ -192,7 +216,7 @@ fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController) {
                     // is held - by paging, or past the cap by a range query for that day.
                     scope.launch {
                         val start = chosen - zone.getOffset(chosen)
-                        vm.home.reach(start, start + 86_400_000L)
+                        if (!locker) vm.home.reach(start, start + 86_400_000L)
                         listState.scrollToItem(FileHistory.jumpIndex(groups, key).coerceAtMost(shown))
                     }
                 }) { Text("Go") }
@@ -208,21 +232,21 @@ fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController) {
         // other: two of them were an exclusive pair, one was a momentary button that opened a
         // dialog, and one was a switch that flipped its own label - all drawn identically, so
         // the screen never said which press would change what.
-        // The same "still looking" mark the Home card carries. This tab draws the last
-        // answer immediately now, so without it there is no way to tell a finished list from
-        // one about to be corrected.
-        TabHeader(
-            if (scanning) HomeSections.ARRIVED_TAB + "  ·  looking" else HomeSections.ARRIVED_TAB,
-        ) {
+        val controls: @Composable () -> Unit = {
             SortPair(
-                listOf(ADDED_LABEL, MODIFIED_LABEL),
-                if (sort == HistorySort.DATE_ADDED) ADDED_LABEL else MODIFIED_LABEL,
+                listOf(addedLabel, MODIFIED_LABEL),
+                if (sort == HistorySort.DATE_ADDED) addedLabel else MODIFIED_LABEL,
             ) {
-                val next = if (it == ADDED_LABEL) HistorySort.DATE_ADDED else HistorySort.DATE_MODIFIED
+                val next = if (it == addedLabel) HistorySort.DATE_ADDED else HistorySort.DATE_MODIFIED
                 if (next != sort) {
-                    vm.prefs.setNewFilesOrder(next)
-                    // A different list, not a re-sort of this one: it is read again.
-                    vm.home.refresh()
+                    if (locker) {
+                        // Read whole already: the same rows, ordered the other way.
+                        lockerSort = next
+                    } else {
+                        vm.prefs.setNewFilesOrder(next)
+                        // A different list, not a re-sort of this one: it is read again.
+                        vm.home.refresh()
+                    }
                 }
             }
             // Only offered while the list is grouped: jumping to a day in a flat list would
@@ -234,14 +258,29 @@ fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController) {
                 primary = true,
             ) { grouped = !grouped }
         }
+        if (locker) {
+            // The Locker's header, named for the page, with the same controls under it.
+            dev.niccc2007.filet.locker.LockerNewHead(
+                vm, everything.size, everything.sumOf { it.node.size.coerceAtLeast(0L) }, controls,
+            )
+        } else {
+            // The same "still looking" mark the Home card carries. This tab draws the last
+            // answer immediately now, so without it there is no way to tell a finished list from
+            // one about to be corrected.
+            TabHeader(
+                if (scanning) HomeSections.ARRIVED_TAB + "  ·  looking" else HomeSections.ARRIVED_TAB,
+                controls,
+            )
+        }
 
         // Says where each list's dates come from, so the two orders are not a mystery pair.
         // Date added is corrected by Filet's memory; date modified is the system's alone.
         Text(
-            if (sort == HistorySort.DATE_ADDED) {
-                "Uses Filet's memory of when each file first arrived, so edits don't make it new."
-            } else {
-                "Uses the system's last-modified date, so edited files come back to the top."
+            when {
+                locker && sort == HistorySort.DATE_ADDED -> "When each file was put in the Locker."
+                locker -> "Each file's own last-modified date, from before it went in."
+                sort == HistorySort.DATE_ADDED -> "Uses Filet's memory of when each file first arrived, so edits don't make it new."
+                else -> "Uses the system's last-modified date, so edited files come back to the top."
             },
             fontSize = 10.5.sp,
             color = colors.fg3,
@@ -262,6 +301,10 @@ fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController) {
 
         if (entries.isEmpty() && query.isNotBlank() && everything.isNotEmpty()) {
             dev.niccc2007.filet.ui.NoMatch(query)
+            return@Column
+        }
+        if (entries.isEmpty() && locker) {
+            EmptyTab(FiletIcons.Lock, "Nothing in the Locker yet")
             return@Column
         }
         if (entries.isEmpty()) {
@@ -348,12 +391,15 @@ fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController) {
             onDismiss = { menuFor = null },
             onReveal = { menuFor = null; vm.revealInFolder(node) },
             onOpen = { menuFor = null; vm.openHomeEntry(node) },
+            // A Locker file is never bookmarked or pinned from a hold menu, and is in no kept list
+            // a row could be forgotten from or a folder blocked out of. Share stays: every way
+            // under it asks before the file leaves the Locker.
             onShare = { menuFor = null; vm.share(node) },
-            onBookmark = { menuFor = null; vm.bookmarkOne(node) },
-            onShortcut = { menuFor = null; vm.shortcutOne(node) },
-            onForget = { menuFor = null; vm.forgetHomeEntry(node) },
+            onBookmark = if (locker) null else { { menuFor = null; vm.bookmarkOne(node) } },
+            onShortcut = if (locker) null else { { menuFor = null; vm.shortcutOne(node) } },
+            onForget = if (locker) null else { { menuFor = null; vm.forgetHomeEntry(node) } },
             // Offered here and nowhere else: this is the list a folder gets blocked out of.
-            onBlockFolder = { menuFor = null; vm.blockHomeFolder(node) },
+            onBlockFolder = if (locker) null else { { menuFor = null; vm.blockHomeFolder(node) } },
         )
     }
 }
@@ -474,6 +520,9 @@ private fun bytes(n: Long): String = when {
  * control that silently stops selecting anything the moment one of them is edited.
  */
 private const val ADDED_LABEL = "By date added"
+
+/** The Locker's name for the same order: when each file went into the Locker. */
+private const val PUT_IN_LABEL = "By date put in"
 private const val MODIFIED_LABEL = "By date modified"
 
 /** How many rows arrive at a time, and how close to the end to fetch the next lot. */

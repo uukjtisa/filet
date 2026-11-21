@@ -250,11 +250,13 @@ class PushInbox(
     // ── from the network ──
 
     /**
-     * A request to the inbox, from either server: `/api/push`, `/api/push/cancel` or `/api/pair`.
-     * Answers the JSON to send back, or null for a path that is not the inbox's.
+     * A request to the inbox, from either server: `/api/push`, `/api/push/cancel`, `/api/pair`, or
+     * Network check's `/api/reach`. Answers the JSON to send back, or null for a path that is not
+     * the inbox's.
      */
     fun handle(path: String, body: JSONObject, address: String): JSONObject? = when (path) {
         "/api/push" -> JSONObject().put("answer", offer(body, address).name.lowercase())
+        dev.niccc2007.filet.webdav.ReachBack.NEARBY_PATH -> JSONObject().put("dialled", reachBack(body, address))
         "/api/push/cancel" -> { cancel(body.optString("from"), body.optString("key")); JSONObject().put("ok", true) }
         "/api/pair" -> { askPair(body); JSONObject().put("ok", true) }
         else -> null
@@ -292,6 +294,20 @@ class PushInbox(
             }
         }
         return answer
+    }
+
+    private val reachGate = dev.niccc2007.filet.webdav.ReachBack.Gate()
+
+    /**
+     * Another phone's Network check asking whether it can be reached from here: dial the address
+     * the request came from, never one it names. See ReachBack.
+     */
+    private fun reachBack(o: JSONObject, address: String): Boolean {
+        val rb = dev.niccc2007.filet.webdav.ReachBack
+        val ask = rb.parse(rb.form(o.optInt("port"), o.optString("token"))) ?: return false
+        if (!reachGate.take()) return false
+        val to = runCatching { java.net.InetAddress.getByName(address) }.getOrNull() ?: return false
+        return rb.dial(to, ask)
     }
 
     private fun cancel(from: String, key: String) {

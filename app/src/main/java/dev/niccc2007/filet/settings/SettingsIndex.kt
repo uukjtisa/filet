@@ -681,8 +681,16 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         tab = SettingsGroup.ACTIVITY,
         section = "Nearby",
         text = "Also while Filet is closed Filet keeps listening in the background, so a " +
-            "send can ask even when Filet is not open. A quiet notification says it is " +
-            "listening; swipe it away any time.",
+            "send can ask even when Filet is not open, and other phones can see this one. " +
+            "A quiet notification says it is listening; swipe it away any time.",
+    ),
+    SettingsEntry(
+        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_BOOT_START,
+        title = "Also after the phone restarts",
+        tab = SettingsGroup.ACTIVITY,
+        section = "Nearby",
+        text = "Also after the phone restarts Filet starts listening when the phone turns " +
+            "on, so other phones can see this one before Filet is opened.",
     ),
     SettingsEntry(
         key = dev.niccc2007.filet.nearby.IncomingStore.KEY_ASK,

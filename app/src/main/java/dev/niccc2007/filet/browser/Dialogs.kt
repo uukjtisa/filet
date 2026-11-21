@@ -135,6 +135,11 @@ fun FiletDialogs(vm: BrowserViewModel) {
     // destination, and it draws normally.
     val picking = vm.inAppPick.collectAsState().value != null
 
+    // The door out of the Locker: its hand-off dialogue, its ask, and the sheets they open. Not
+    // one of a pick's callers, so drawn while picking too: the picker handing a Locker file to
+    // the app that asked is one of the ways that asks.
+    dev.niccc2007.filet.locker.LockerLeaveHost(vm)
+
     // The shortcut sheet is its own flow rather than a `Dialog` case: it carries what the
     // shortcut opens, a name, an opener and an icon, and its chooser picks through the browser,
     // which is why it is one of the sheets hidden while picking.

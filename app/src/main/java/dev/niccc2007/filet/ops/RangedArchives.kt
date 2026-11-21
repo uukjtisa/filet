@@ -49,11 +49,22 @@ import java.util.Collections
  *
  * @param vfs read when a block is fetched, not when this is built: this is built before the Vfs
  *   it reads through, because the archive provider inside that Vfs needs it.
+ * ## Zips in the Locker
+ *
+ * Read in place the same way, whatever their size, since the alternative is a plain copy: the
+ * Locker's provider answers ranges by opening only the sealed chunks a block touches. Their
+ * stand-ins go under [privateDirOf], Filet's private cache that every lock empties, never under
+ * the shared one, because a stand-in names the file it stands in for; and a lock drops the blocks
+ * held in memory ([forgetPrivate]).
+ *
  * @param dirOf the remote-files cache; stand-ins go in its [FOLDER]. A lambda for the reason
  *   [RemoteStaging]'s is one.
+ * @param privateDirOf the Locker's private cache, or null where a Locker zip is not read in place.
+ *   Before [dirOf] so the call site's trailing lambda still names the remote cache.
  */
 class RangedArchives(
     private val vfs: () -> Vfs,
+    private val privateDirOf: (() -> File)? = null,
     private val dirOf: () -> File,
 ) : RangedMounts {
 
@@ -68,10 +79,15 @@ class RangedArchives(
     // path rules most out before the folder - which can mean a disk check - is looked at.
     override fun holds(host: File): Boolean =
         host.parentFile?.parentFile?.name == FOLDER &&
-            host.absolutePath.startsWith(dir().absolutePath + File.separator)
+            (under(host, dir()) || privateDir()?.let { under(host, it) } == true)
 
     override fun blocksOf(host: File): RangedBlocks? {
         if (!holds(host)) return null
+        // A Locker zip's stand-in is gone once the Locker locks, and so is what it read.
+        if (isPrivate(host) && !host.isFile) {
+            open.remove(host.absolutePath)
+            return null
+        }
         open[host.absolutePath]?.let { return it }
         val target = runCatching { StandIn.decode(host.readText()) }.getOrNull() ?: return null
         val path = runCatching { VPath.parse(target.path) }.getOrNull() ?: return null
@@ -94,8 +110,14 @@ class RangedArchives(
      */
     suspend fun mount(node: VNode): File? = withContext(Dispatchers.IO) {
         val v = vfs()
-        if (!v.isRemote(node.path)) return@withContext null
-        if (!worthIt(node.name, node.size)) return@withContext null
+        val sealed = node.path.scheme == dev.niccc2007.filet.locker.LockerPaths.SCHEME
+        if (sealed) {
+            // Every size: a small one fetched whole would be a plain copy, which this avoids.
+            if (privateDirOf == null || !isZip(node.name)) return@withContext null
+        } else {
+            if (!v.isRemote(node.path)) return@withContext null
+            if (!worthIt(node.name, node.size)) return@withContext null
+        }
         if (!runCatching { v.supportsRanges(node.path) }.getOrDefault(false)) {
             dev.niccc2007.filet.log.FiletLog.i("ranged", "no ranges from the server, staging " + node.name)
             return@withContext null
@@ -124,8 +146,24 @@ class RangedArchives(
 
     private fun dir(): File = File(dirOf(), FOLDER)
 
+    private fun privateDir(): File? = privateDirOf?.let { File(it(), FOLDER) }
+
+    private fun under(host: File, dir: File): Boolean = host.absolutePath.startsWith(dir.absolutePath + File.separator)
+
+    private fun isPrivate(host: File): Boolean = privateDir()?.let { under(host, it) } == true
+
+    /**
+     * Drops the blocks read from Locker zips, at a lock: they are plain bytes of sealed files,
+     * held in memory. Their stand-ins go with the private cache, which the lock empties.
+     */
+    fun forgetPrivate() {
+        val dir = privateDir() ?: return
+        synchronized(open) { open.keys.filter { under(File(it), dir) }.forEach(open::remove) }
+    }
+
     private fun write(node: VNode): File {
-        val dir = dir().apply { mkdirs() }
+        val sealed = node.path.scheme == dev.niccc2007.filet.locker.LockerPaths.SCHEME
+        val dir = (if (sealed) privateDir() ?: error("no private cache") else dir()).apply { mkdirs() }
         val folder = File(dir, keyOf(node.path.toString(), node.size, node.mtime))
         val file = File(folder, StandIn.fileName(node.name))
         if (file.isFile) {
@@ -187,7 +225,10 @@ class RangedArchives(
 
         /** Whether a zip named [name] of [size] bytes is read in place. Pure. */
         fun worthIt(name: String, size: Long): Boolean =
-            size >= WHOLE_BELOW && Archives.of(name)?.kind == ArchiveKind.ZIP
+            size >= WHOLE_BELOW && isZip(name)
+
+        /** Whether [name] is a zip by its name: zip, apk, jar and the rest of [ArchiveKind.ZIP]. Pure. */
+        fun isZip(name: String): Boolean = Archives.of(name)?.kind == ArchiveKind.ZIP
 
         /** The stand-in's folder: where the zip is, how big, and when it changed. Pure. */
         fun keyOf(path: String, size: Long, mtime: Long): String =

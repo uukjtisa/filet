@@ -14,8 +14,16 @@ class StageRuleTest {
     }
 
     @Test
-    fun `a file with a path, or the Locker's, is never copied here`() {
+    fun `a file with a path is never copied, nor the Locker's with no private place for it`() {
         assertFalse(StageRule.needsCopy(hasPath = true, private = false))
+        assertFalse(StageRule.needsCopy(hasPath = true, private = true, privateHome = true))
         assertFalse(StageRule.needsCopy(hasPath = false, private = true))
+    }
+
+    @Test
+    fun `a Locker file with no path is copied into its private place`() {
+        // A tar, a zip inside a zip, an APK: each needs a path, and the Locker's goes where every
+        // lock empties it rather than nowhere at all.
+        assertTrue(StageRule.needsCopy(hasPath = false, private = true, privateHome = true))
     }
 }

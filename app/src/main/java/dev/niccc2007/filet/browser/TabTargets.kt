@@ -75,6 +75,7 @@ enum class TabTarget(
     SCRIPTS("scripts", "Scripts", TabGroup.TOOLS, PaneKind.SCRIPTS),
     SCAN("scan", "QR Scanner", TabGroup.TOOLS, PaneKind.SCAN, home = "Filet QR"),
     QR_MAKER("qrmaker", "QR maker", TabGroup.TOOLS, PaneKind.QR_MAKER, home = "Filet QR maker"),
+    NETCHECK("netcheck", "Network check", TabGroup.TOOLS, PaneKind.NETCHECK, home = "Filet Network check"),
 
     ACTIVITY("activity", "Activity", TabGroup.FILET, PaneKind.ACTIVITY, home = "Filet Activity"),
     SETTINGS("settings", "Settings", TabGroup.FILET, PaneKind.SETTINGS, home = "Filet Settings");
@@ -107,6 +108,7 @@ enum class TabTarget(
             SCRIPTS -> "scripts"
             SCAN -> "qr"
             QR_MAKER -> "qrmake"
+            NETCHECK -> "netcheck"
             ACTIVITY -> "activity"
             SETTINGS -> "settings"
         }
@@ -139,6 +141,7 @@ fun tabGlyph(target: TabTarget): androidx.compose.ui.graphics.vector.ImageVector
     TabTarget.SCRIPTS -> FiletIcons.Script
     TabTarget.SCAN -> FiletIcons.Scan
     TabTarget.QR_MAKER -> FiletIcons.QrMake
+    TabTarget.NETCHECK -> FiletIcons.Wifi
     TabTarget.ACTIVITY -> FiletIcons.Jobs
     TabTarget.SETTINGS -> FiletIcons.Cog
 }

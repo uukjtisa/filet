@@ -46,9 +46,11 @@ class AppFiles(private val context: Context) {
 
     /**
      * A folder zipped to be sent with Filet Portal: a copy made to go somewhere else, so it sits
-     * with the other copies, and the send deletes it when it ends.
+     * with the other copies, and the send deletes it when it ends. Private when [source] is in the
+     * Locker, since the zip is its files unsealed. See FiletStore.dirFor.
      */
-    fun portalStage(name: String): VPath = vpath(File(FiletStore.dir(context, FiletStore.Area.COPIES), "portal-$name"))
+    fun portalStage(name: String, source: VPath): VPath =
+        vpath(File(FiletStore.dirFor(context, FiletStore.Area.COPIES, source), "portal-$name"))
 
     /** Where a file shared INTO Filet lands before the user files it. */
     fun inboxCache(name: String): File = File(FiletStore.dir(context, FiletStore.Area.RECEIVED), name)
@@ -183,8 +185,12 @@ class AppFiles(private val context: Context) {
      * one may not be, and widening the allow-list to cover that would be treating the rule as
      * paperwork. The caller takes the path, asks the VFS for its OS spelling - the one
      * documented hole - and hands that to the writer.
+     *
+     * @param source what is being built from. A 7z of Locker files is built in Filet's private
+     *   cache, which every lock empties, never in the shared one: it holds their plain bytes.
      */
-    fun scratchPath(name: String): VPath = vpath(playCache("build-" + name))
+    fun scratchPath(name: String, source: VPath? = null): VPath =
+        vpath(if (source != null) playCache("build-" + name, source) else playCache("build-" + name))
 
     fun exists(file: File): Boolean = file.isFile
 

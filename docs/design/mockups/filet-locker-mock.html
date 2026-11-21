@@ -205,6 +205,50 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
 .gal4 { display:grid; grid-template-columns:repeat(4,1fr); gap:3px; padding:0 15px; }
 .gal4 .th { width:100%; height:auto; aspect-ratio:1; border-radius:6px; }
 .twin4 .r3row .th { width:30px; height:30px; border-radius:7px; }
+/* Round 5. New in the Locker opens a page of its own, as a category does, from Home's own "See all"
+   row (FullListRow: an icon and the words, quiet). The page lists every file by the day it went in;
+   its day headers are DayHeader's, the count and size on the right. Two ways to draw its controls,
+   picked with the Round 5 controls buttons. */
+.full5 { display:flex; align-items:center; gap:10px; padding:10px 15px 13px; font-size:13px; color:var(--fg2); cursor:pointer; }
+.full5 svg { flex:none; }
+.day5 { display:flex; align-items:center; gap:8px; padding:12px 15px 5px; font-size:11px; font-weight:500; color:var(--fg2); }
+.day5 i { font-style:normal; color:var(--fg3); font-size:10px; }
+.day5 b { margin-left:auto; font-size:10px; font-weight:400; color:var(--fg3); }
+.bar5 { display:flex; align-items:center; gap:8px; padding:0 15px 6px; }
+.bar5 .tb { font-size:11.5px; padding:5px 10px; border-radius:8px; background:var(--sunken); color:var(--fg2); white-space:nowrap; }
+.view .v5alt { display:none; } .view.alt5 .v5alt { display:flex; } .view.alt5 .v5cat { display:none; }
+.dlg6 .opt6 { display:flex; gap:11px; align-items:flex-start; padding:10px 4px; border-top:1px solid var(--lineSoft); cursor:pointer; }
+.dlg6 .opt6 .gl { width:22px; flex:none; color:var(--accent); text-align:center; }
+.dlg6 .opt6 b { display:block; font-size:13px; font-weight:500; color:var(--fg); } .dlg6 .opt6 small { display:block; font-size:11px; color:var(--fg3); line-height:1.4; }
+.dlg6 .opt6.cand { outline:1px dashed var(--warn); outline-offset:-1px; border-radius:8px; }
+/* Round 6. A Locker file leaving: the ask (Filet's dialogue, Dlg, with UnlockFields' field and buttons,
+   or Android's own fingerprint sheet, BiometricPrompt), Portal's warning, the switch in Privacy, and the
+   Share page's list (SharedFileRow) with Locker files withdrawn while it is locked. */
+.scrim6 { position:absolute; inset:0; background:rgba(0,0,0,.58); display:flex; align-items:center; justify-content:center; z-index:5; }
+.dlg6 { width:356px; background:var(--raised); border:1px solid var(--line); border-radius:18px; padding:16px 16px 14px; }
+.dlg6 .hd6 { display:flex; gap:11px; align-items:flex-start; margin-bottom:12px; }
+.dlg6 .ic6 { width:34px; height:34px; border-radius:10px; background:var(--sunken); display:grid; place-items:center; flex:none; }
+.dlg6 h4 { margin:2px 0 2px; font-size:15px; font-weight:600; } .dlg6 .s { font-size:12px; color:var(--fg2); }
+.dlg6 .note { font-size:12.5px; color:var(--fg2); line-height:1.45; }
+.dlg6.warn6 .ic6 { background:#2b2519; }
+.bio6 { position:absolute; left:0; right:0; bottom:0; background:#2A2C2E; border-radius:26px 26px 0 0; padding:26px 24px 20px; z-index:6; color:#E6E6E6; }
+.bio6 .app { font-size:12px; color:#A9ADB1; display:flex; align-items:center; gap:7px; margin-bottom:12px; }
+.bio6 h5 { margin:0 0 4px; font-size:20px; font-weight:500; } .bio6 .sub { font-size:14px; color:#BFC3C7; }
+.bio6 .fp { display:grid; place-items:center; margin:26px 0 10px; }
+.bio6 .hint { text-align:center; font-size:13px; color:#A9ADB1; margin-bottom:18px; }
+.bio6 .use { color:#9CC7D8; font-size:14px; font-weight:500; cursor:pointer; }
+.sh6 .row6 { display:flex; align-items:center; gap:11px; padding:8px 6px 8px 15px; }
+.sh6 .row6 .g { width:34px; height:34px; border-radius:8px; background:var(--sunken); display:grid; place-items:center; flex:none; color:var(--fg2); font-size:13px; }
+.sh6 .row6 .n { flex:1; min-width:0; font-size:13.5px; } .sh6 .row6 .n small { display:block; font-size:10.5px; color:var(--fg3); }
+.sh6 .row6 .qr { color:var(--accent); padding:0 10px; }
+.sh6 .card6 { margin:4px 12px 6px; border:1px solid var(--line); border-radius:14px; background:var(--surface); padding:13px 14px; display:flex; gap:11px; align-items:center; }
+.sh6 .card6 .dot { width:9px; height:9px; border-radius:5px; background:var(--good); box-shadow:0 0 8px var(--good); }
+.sh6 .card6 b { font-size:13px; } .sh6 .card6 small { display:block; font-size:10.5px; color:var(--fg3); }
+.sh6 .sec6 { display:flex; justify-content:space-between; padding:14px 15px 6px; font-size:12px; color:var(--fg2); }
+.sh6 .sec6 a { color:var(--accent); }
+.sh6 .back6 { padding:6px 15px 4px; font-size:10.5px; color:var(--fg3); }
+.sh6 .hdr6 { padding:14px 15px 8px; } .sh6 .hdr6 .t { font-size:22px; font-weight:700; letter-spacing:-.4px; margin-bottom:10px; }
+.sh6 .sbtn { display:inline-block; font-size:11.5px; padding:6px 11px; border-radius:9px; background:var(--raised); border:1px solid var(--line); margin-right:6px; }
 </style>
 </head>
 <body>
@@ -267,7 +311,91 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
     <button data-bar="dotted" class="on">Dotted line (recommended)</button>
     <button data-bar="kind">A bar by kind</button>
   </div>
+  <h2>Round 5</h2>
+  <div class="btns" id="pick5">
+    <button data-v="r5home">Locker Home</button>
+    <button data-v="r5new">New in the Locker</button>
+    <button data-v="r5gal">New in the Locker as a gallery</button>
+  </div>
+  <h2>Round 5 · the page's controls</h2>
+  <div class="btns" id="pick5c">
+    <button data-c="cat">Like a category page</button>
+    <button data-c="home" class="on">Like Home's New files page (picked)</button>
+  </div>
+  <h2>Round 6</h2>
+  <div class="btns" id="pick6">
+    <button data-v="r6ask">The ask</button>
+    <button data-v="r6settings">Locker settings</button>
+    <button data-v="r6nearby">Share page</button>
+    <button data-v="r6lock">Locking during a send</button>
+    <button data-v="r6hand">When it locks on leaving</button>
+  </div>
+  <h2>Round 6 · the hand-off</h2>
+  <div class="btns" id="pick6h">
+    <button data-h="send" class="on">Send to…</button>
+    <button data-h="open">Open with</button>
+    <button data-h="nearby">Nearby</button>
+    <button data-h="fast">Fast share</button>
+  </div>
+  <h2>Round 6 · the way out</h2>
+  <div class="btns" id="pick6w">
+    <button data-w="send" class="on">Send to…</button>
+    <button data-w="fast">Fast share</button>
+    <button data-w="nearby">Nearby</button>
+    <button data-w="portal">Filet Portal</button>
+    <button data-w="open">Open with</button>
+    <button data-w="install">Install</button>
+    <button data-w="extract">Extract out</button>
+    <button data-w="copy">Copy out</button>
+    <button data-w="move">Move out</button>
+    <button data-w="release">Release</button>
+  </div>
+  <h2>Round 6 · how it asks</h2>
+  <div class="btns" id="pick6b">
+    <button data-b="bio" class="on">Fingerprint on</button>
+    <button data-b="pw">Password only</button>
+  </div>
+  <h2>Round 6 · the Share page</h2>
+  <div class="btns" id="pick6n">
+    <button data-n="open" class="on">Locker open</button>
+    <button data-n="locked">Locker locked</button>
+  </div>
   <div class="caption">
+    <p><b>Round 6.</b> From your answers on sharing out of the Locker (hub fd806d44). Every way a file leaves now
+    works from the Locker: Send to, Fast share, Nearby, Portal, Open with, Install, Extract out, Copy or Move out, and
+    Release. Each one asks first, for the password, or for a fingerprint when fingerprint unlock is on. Pick a way to see what
+    its ask says. With fingerprint on, Android's own fingerprint sheet comes up straight away, naming what leaves and where. Its
+    <b>Use password</b> drops to Filet's dialogue. <b>Portal is the exception:</b> it always opens Filet's dialogue first, with
+    the warning on top, so the warning is read before a touch sends anything. The warning shows even with the ask
+    switched off.</p>
+    <p><b>Locker settings › Privacy</b> gets one switch, <b>Ask before a file leaves the Locker</b>, on by default.
+    With several Lockers (phase 3), each one has its own.</p>
+    <p><b>The Share page.</b> A Locker file there says <b>in the Locker</b> in its line, in words: the lock glyph on
+    that page already means a share's own lock code. When the Locker locks, its files leave the list and their links
+    stop. When it opens, they are back, with their links, expiries and download counts as they were. Pick "Locker locked" to see it.
+    While it is locked the page says only how many are waiting, and only when "Show count and size while locked" is
+    on. Otherwise it says nothing. The list of Locker files is kept sealed inside the Locker, not in Filet's plain
+    settings, so they come back after a restart too.</p>
+    <p><b>Decided here, open at review.</b> A Fast share of Locker files follows the same rule as the Nearby list. It
+    stops at the lock and works again at the next open, until it runs out. A lock asked for during a send waits for it,
+    the same way it already waits for a copy: the header reads <b>locks when the send finishes</b>. An APK from the
+    Locker is installed by Filet itself, streamed into Android's installer as split bundles already are, so no copy is
+    handed out. An extraction into a folder outside the Locker is no longer refused by its card: Extract asks instead.</p>
+    <p><b>Round 6, the hand-off, your picks.</b> With an automatic lock on, a share from the Locker that the lock would cut
+    short opens a dialogue first. Every row obeys the lock, and the ask follows the row you pick. Send to and Open with show it when
+    "Lock when Filet is put away" is on, because the other app reads the file after Filet is put away. They offer Copy them
+    out first, Fast share or Filet's own viewer instead, and Keep unlocked. Nearby and Fast share show it whenever the
+    Locker locks on leaving, with your warning that a lock takes them off the list until it opens again. Keep unlocked is the
+    header's own sheet, with its timer, opened set to hold everywhere, because a hold in Filet only still locks when Filet is put away.
+    Every one ends in Change in Locker settings. While a Keep unlocked that holds everywhere is running, no dialogue: the
+    lock it warns about is not coming. Stay open until I'm back is gone.</p>
+    <p><b>Round 5.</b> From your note on T63. New in the Locker opens a page of its own, the way a category does,
+    and the way a playlist opens inside Playlists, instead of the list that slid up. On the Locker Home its card
+    keeps the newest three and ends in Home's own <b>See all</b> row, as Home's New files card does. The page lists
+    every file in the Locker by the day it went in, newest first; each day folds, with its count and size beside
+    it. Back returns to the Locker Home. Two ways to draw its controls: like the category pages, with List or
+    Gallery (recommended, since a category page is what you pointed at, and most of a Locker is pictures), or like
+    Home's New files page, with date put in or date modified, and By day or Flat. <b>Picked at review: like Home's New files page.</b></p>
     <p><b>Round 4, your review.</b> Approved, with two changes: All Content's card has Home's storage icon, not the
     lock; and Videos and Audio offer List and Gallery as Photos does, exactly as Home's category pages do.</p>
     <p><b>Round 4.</b> From your note on the Locker's categories. The Locker's Home drops its list of files.
@@ -677,6 +805,67 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
     <div class="s3">Files <span class="m">Newest &#x25BE; &nbsp; &#x2630;</span></div>
     <div class="r3row"><div class="th fold"></div><div class="n">Scans<div class="m">Folder · 2 items</div></div><div class="z">6.4 MB</div></div><div class="r3row"><div class="th fold"></div><div class="n">Taxes 2025<div class="m">Folder · 14 items</div></div><div class="z">22.0 MB</div></div><div class="r3row"><div class="th fold"></div><div class="n">Old phone<div class="m">Folder · 31 items</div></div><div class="z">410 MB</div></div><div class="r3row"><div class="th ph-c"></div><div class="n">passport.jpg<div class="m">14 Nov</div></div><div class="z">3.1 MB</div></div><div class="r3row"><div class="th vid ph-b"><i>0:42</i></div><div class="n">clip.mp4<div class="m">12 Nov</div></div><div class="z">45.5 MB</div></div><div class="r3row"><div class="th song"></div><div class="n">old-tape.mp3<div class="m">10 Nov</div></div><div class="z">8.9 MB</div></div><div class="r3row"><div class="th pdf"><i>PDF</i></div><div class="n">contract.pdf<div class="m">8 Nov</div></div><div class="z">1.2 MB</div></div><div class="r3row"><div class="th doc"><i>DOC</i></div><div class="n">letter.docx<div class="m">8 Nov</div></div><div class="z">88 KB</div></div><div class="r3row"><div class="th apk"><i>APK</i></div><div class="n">bank-backup.apk<div class="m">2 Nov</div></div><div class="z">31.0 MB</div></div>
   </div>
+  <!-- Round 5: New in the Locker, a page of its own: every file, by the day it went in. Its Home is round 4's,
+       the New card ending in Home's See all row, made from round 4's by the script so the two cannot drift. -->
+  <div class="view lk alt5" id="v-r5new">
+    <div class="lh" style="padding-bottom:12px"><div class="who"><span class="lk">&#x1F513;</span><b>Locker</b><span>·</span><span class="left">locks when you leave</span></div><div class="row4"><div><div class="t" style="font-size:24px">New in the Locker</div><div class="fig" style="margin:0">214 files · 3.2 GB</div></div><div class="pair4 v5cat"><span class="on">List</span><span>Gallery</span></div></div><span class="kebab">&#x22EE;</span></div><div class="bar5 v5alt"><div class="pair4"><span class="on">By date put in</span><span>By date modified</span></div><span class="tb">Date</span><span class="tb">By day</span></div><div class="day5"><i>&#x2304;</i>Today<b>3 files · 52.8 MB</b></div><div class="r3row"><div class="th ph-c"></div><div class="n">passport.jpg<div class="m">from Pictures · 08:41</div></div><div class="z">3.1 MB</div></div><div class="r3row"><div class="th vid ph-b"><i>0:42</i></div><div class="n">clip.mp4<div class="m">from Camera · 08:12</div></div><div class="z">45.5 MB</div></div><div class="r3row"><div class="th song2"></div><div class="n">voice-memo.m4a<div class="m">from Recordings · 07:55</div></div><div class="z">4.2 MB</div></div><div class="day5"><i>&#x2304;</i>Yesterday<b>4 files · 8.9 MB</b></div><div class="r3row"><div class="th pdf"><i>PDF</i></div><div class="n">contract.pdf<div class="m">from Download · 18:20</div></div><div class="z">1.2 MB</div></div><div class="r3row"><div class="th ph-e"></div><div class="n">beach.jpg<div class="m">from Camera · 18:02</div></div><div class="z">4.0 MB</div></div><div class="r3row"><div class="th doc"><i>DOC</i></div><div class="n">letter.docx<div class="m">from Documents · 11:30</div></div><div class="z">88 KB</div></div><div class="r3row"><div class="th ph-b"></div><div class="n">sunset.jpg<div class="m">from Camera · 09:40</div></div><div class="z">3.6 MB</div></div><div class="day5"><i>&#x2304;</i>14 Nov<b>12 files · 96 MB</b></div><div class="r3row"><div class="th apk"><i>APK</i></div><div class="n">bank-backup.apk<div class="m">from Download · 16:05</div></div><div class="z">31.0 MB</div></div><div class="r3row"><div class="th ph-a"></div><div class="n">IMG_1988.jpg<div class="m">from Camera · 16:04</div></div><div class="z">3.3 MB</div></div>
+  </div>
+  <div class="view lk alt5" id="v-r5gal">
+    <div class="lh" style="padding-bottom:12px"><div class="who"><span class="lk">&#x1F513;</span><b>Locker</b><span>·</span><span class="left">locks when you leave</span></div><div class="row4"><div><div class="t" style="font-size:24px">New in the Locker</div><div class="fig" style="margin:0">214 files · 3.2 GB</div></div><div class="pair4 v5cat"><span>List</span><span class="on">Gallery</span></div></div><span class="kebab">&#x22EE;</span></div><div class="bar5 v5alt"><div class="pair4"><span class="on">By date put in</span><span>By date modified</span></div><span class="tb">Date</span><span class="tb">By day</span></div><div class="day5"><i>&#x2304;</i>Today<b>3 files · 52.8 MB</b></div><div class="gal4"><div class="th ph-c"></div><div class="th vid ph-b"><i>0:42</i></div><div class="th song2"></div></div><div class="day5"><i>&#x2304;</i>Yesterday<b>4 files · 8.9 MB</b></div><div class="gal4"><div class="th pdf"><i>PDF</i></div><div class="th ph-e"></div><div class="th doc"><i>DOC</i></div><div class="th ph-b"></div></div><div class="day5"><i>&#x2304;</i>14 Nov<b>12 files · 96 MB</b></div><div class="gal4"><div class="th apk"><i>APK</i></div><div class="th ph-a"></div><div class="th ph-d"></div><div class="th vid ph-e"><i>1:05</i></div><div class="th ph-f"></div><div class="th ph-c"></div><div class="th pdf"><i>PDF</i></div><div class="th ph-a"></div><div class="th ph-e"></div><div class="th ph-d"></div><div class="th song2"></div><div class="th ph-b"></div></div>
+  </div>
+  <!-- Round 6: a Locker file leaving. The ask is drawn over the Locker's All Content, three files picked. -->
+  <div class="view lk" id="v-r6ask">
+    <div class="lh" style="padding-bottom:12px"><div class="who"><span class="lk">&#x1F513;</span><b>Locker</b><span>·</span><span class="left">locks when you leave</span></div><div class="row4"><div><div class="t" style="font-size:24px">3 selected</div><div class="fig" style="margin:0">All Content</div></div></div></div>
+    <div class="r3row" style="background:var(--sel)"><div class="th ph-c"></div><div class="n">passport.jpg<div class="m">14 Nov</div></div><div class="z">3.1 MB</div></div><div class="r3row" style="background:var(--sel)"><div class="th vid ph-b"><i>0:42</i></div><div class="n">clip.mp4<div class="m">12 Nov</div></div><div class="z">45.5 MB</div></div><div class="r3row" style="background:var(--sel)"><div class="th pdf"><i>PDF</i></div><div class="n">contract.pdf<div class="m">8 Nov</div></div><div class="z">1.2 MB</div></div><div class="r3row"><div class="th song"></div><div class="n">old-tape.mp3<div class="m">10 Nov</div></div><div class="z">8.9 MB</div></div><div class="r3row"><div class="th doc"><i>DOC</i></div><div class="n">letter.docx<div class="m">8 Nov</div></div><div class="z">88 KB</div></div>
+    <div class="scrim6" id="ask6"></div>
+  </div>
+
+  <!-- Round 6: Send to or Open with while the Locker locks when Filet is put away: what it offers instead. -->
+  <div class="view lk" id="v-r6hand">
+    <div class="lh" style="padding-bottom:12px"><div class="who"><span class="lk">&#x1F513;</span><b>Locker</b><span>·</span><span class="left">locks when you leave</span></div><div class="row4"><div><div class="t" style="font-size:24px">3 selected</div><div class="fig" style="margin:0">All Content</div></div></div></div>
+    <div class="r3row" style="background:var(--sel)"><div class="th ph-c"></div><div class="n">passport.jpg<div class="m">14 Nov</div></div><div class="z">3.1 MB</div></div><div class="r3row" style="background:var(--sel)"><div class="th vid ph-b"><i>0:42</i></div><div class="n">clip.mp4<div class="m">12 Nov</div></div><div class="z">45.5 MB</div></div><div class="r3row" style="background:var(--sel)"><div class="th pdf"><i>PDF</i></div><div class="n">contract.pdf<div class="m">8 Nov</div></div><div class="z">1.2 MB</div></div>
+    <div class="scrim6" id="hand6"></div>
+  </div>
+
+  <!-- Round 6: Locker settings, the new switch in Privacy (outlined). -->
+  <div class="view lk" id="v-r6settings">
+    <div class="lh" style="padding-bottom:12px">
+      <div class="who"><span class="lk">&#x1F513;</span><b>Locker</b><span>·</span><span>open</span></div>
+      <div class="t" style="font-size:24px">Locker settings</div>
+      <div class="fig" style="margin:0">Only here, while the Locker is open.</div>
+    </div>
+    <div class="sheet3">
+      <div class="grp">Unlocking</div>
+      <div class="set"><div class="t">Unlock with fingerprint<small>The password still opens it, and is needed again if the phone's fingerprints change.</small></div><div class="sw on"></div></div>
+      <div class="set"><div class="t">Change password</div><span class="chev">&#x203A;</span></div>
+      <div class="grp">Locking</div>
+      <div class="set"><div class="t">Lock when you leave the Locker<small>Going to another tab or folder locks it, and coming back asks for the password again.</small></div><div class="sw on"></div></div>
+      <div class="set"><div class="t">Lock when Filet is put away<small>Going Home, to another app, or the screen turning off locks it.</small></div><div class="sw on"></div></div>
+      <div class="set"><div class="t">Keep unlocked<small>Opens at 30 minutes, in Filet. Its sheet sets the time and where it holds.</small></div><span class="chev">&#x203A;</span></div>
+      <div class="grp">Privacy</div>
+      <div class="set"><div class="t">Block screenshots<small>And hide the Locker in recent apps.</small></div><div class="sw on"></div></div>
+      <div class="set"><div class="t">Show count and size while locked<small>On the locked screen and the Locker's card.</small></div><div class="sw"></div></div>
+      <div class="set new"><div class="t">Ask before a file leaves the Locker<small>Sharing, Open with, installing, extracting, copying or moving out, and Release, ask for the password or a fingerprint first. Portal warns either way.</small></div><div class="sw on"></div></div>
+      <div class="grp">Getting back in</div>
+      <div class="set"><div class="t">Tied to this phone<small>Its secure chip joins your password, so a copy of the Locker is useless anywhere else. Chosen at set-up.</small></div></div>
+      <div class="set"><div class="t">Recovery key<small>Made 14 Nov. Replace or remove.</small></div><span class="chev">&#x203A;</span></div>
+      <div class="set"><div class="t">Backup file<small>Every file, sealed, in one file you can keep anywhere.</small></div><span class="chev">&#x203A;</span></div>
+    </div>
+  </div>
+
+  <!-- Round 6: the Share page (NearbyScreen), Locker files in its list while the Locker is open. -->
+  <div class="view sh6" id="v-r6nearby">
+    <div class="hdr6"><div class="t">Share over this network</div><span class="sbtn">Add files</span><span class="sbtn">Fast share</span></div>
+    <div class="card6"><span class="dot"></span><div><b>Sharing</b><small id="sum6">3 files · 1 device</small></div></div>
+    <div class="sec6"><span id="cnt6">Shared files (3)</span><a>Select</a></div>
+    <div class="row6"><span class="g">&#x25A3;</span><div class="n">IMG_2041.jpg<small>3.2 MB · 2 downloads, last 10 min ago</small></div><span class="qr">&#x2318;</span></div>
+    <div class="row6 lk6 new"><span class="g">&#x25A3;</span><div class="n">passport.jpg<small>in the Locker · 3.1 MB · stops in 3 h</small></div><span class="qr">&#x2318;</span></div>
+    <div class="row6 lk6 new"><span class="g">&#x2630;</span><div class="n">contract.pdf<small>in the Locker · 1.2 MB · 1 download, 2 min ago</small></div><span class="qr">&#x2318;</span></div>
+    <div class="back6" id="back6" style="display:none">2 from the Locker, back when it opens.</div>
+  </div>
+
+  <!-- Round 6: a lock asked for during a send waits for it, as for a copy: only the header's words change.
+       Made from round 5's Locker Home by the script, so the two cannot drift. -->
 </div>
 
 <!-- Round 3: Filet's Home, drawn beside the Locker's for comparison. -->
@@ -712,7 +901,15 @@ const where = { home:"Home", cards:"Home", r3fs:"Settings" };
 // Round 3 buttons that are a state of another screen rather than a screen of their own.
 const shows = { r3timed:"r3home", r3menu:"r3home", r3beside:"r3home", r4beside:"r4home" };
 Object.assign(where, { r4cat:"Locker › Photos", r4gal:"Locker › Photos", r4all:"Locker › All Content" });
-const all = "#pick button, #pick2 button, #pick3 button, #pick4 button";
+const all = "#pick button, #pick2 button, #pick3 button, #pick4 button, #pick5 button, #pick6 button";
+Object.assign(where, { r6nearby:"Share", r6ask:"Locker › All Content" });
+// Round 5's Home is round 4's with the New card ending in Home's See all row, which opens the page.
+{
+  const h5 = document.getElementById("v-r4home").cloneNode(true);
+  h5.id = "v-r5home";
+  h5.querySelector(".all4").outerHTML = '<div class="full5" data-go="r5new"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="var(--fg3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>See all</div>';
+  document.getElementById("v-r4home").after(h5);
+}
 let left = 777, total = 777, mode = "open";
 const pad = n => String(n).padStart(2, "0");
 // "12:57 minutes left", "1:23:23 hours left" from one hour on, "45 seconds left" under a minute.
@@ -760,6 +957,110 @@ document.querySelectorAll("#pickBar button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#v-r4home .cap").forEach(c => c.classList.toggle("dotted", b.dataset.bar === "dotted"));
 });
 document.addEventListener("click", e => { const g = e.target.closest("[data-go]"); if (g) show(g.dataset.go); });
+document.querySelectorAll("#pick5c button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#pick5c button").forEach(x => x.classList.toggle("on", x === b));
+  const alt = b.dataset.c === "home";
+  document.querySelectorAll("#v-r5new, #v-r5gal").forEach(v => v.classList.toggle("alt5", alt));
+  // Home's New files page has no gallery: its picture is the list.
+  const at = document.querySelector("#pick5 button.on");
+  show(alt || !at ? "r5new" : at.dataset.v);
+});
+
+// Round 6: what each way's ask says. The fingerprint sheet is Android's (BiometricPrompt), so only
+// its title, subtitle and button are Filet's; Portal always opens Filet's dialogue first.
+const KEY6 = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3"/><path d="M17 6l2 2"/><path d="M15 8l2 2"/></svg>';
+const WARN6 = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="var(--warn)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>';
+const FP6 = '<svg viewBox="0 0 24 24" width="58" height="58" fill="none" stroke="#9CC7D8" stroke-width="1.5" stroke-linecap="round"><path d="M7 4.6A9 9 0 0 1 21 12"/><path d="M3 9.5A9 9 0 0 1 4.6 7"/><path d="M6.2 18.4A9 9 0 0 1 4 12a8 8 0 0 1 .1-1"/><path d="M8 12a4 4 0 0 1 8 0c0 2.6-.5 5-1.6 7"/><path d="M12 12c0 3.5-.8 6.2-2.4 8.4"/><path d="M19.6 15.5c-.3 1.6-.8 3.1-1.5 4.4"/><path d="M5.6 15c.2 1.6.8 3.1 1.6 4.4"/></svg>';
+const ways6 = {
+  send:    { t:"Send out of the Locker?", s:"3 files, to another app", b:"Whoever gets them can open them, and the Locker cannot take them back.", go:"Send" },
+  fast:    { t:"Send out of the Locker?", s:"3 files, by Fast share", b:"Whoever scans the code can download them while the Locker is open. They stop at the lock and work again at the next open, until the share runs out.", go:"Send" },
+  nearby:  { t:"Add to nearby share?", s:"3 files, on the Share page", b:"Phones nearby can download them while the Locker is open. They leave the list when it locks, and are back when it opens.", go:"Add" },
+  portal:  { t:"Put these on the internet?", s:"3 files, by Filet Portal", w:"Anyone with the link can download them until it runs out. Once they are sent, the Locker cannot take them back.", go:"Send" },
+  open:    { t:"Open outside the Locker?", s:"contract.pdf, in another app", b:"That app can read it, and may keep a copy of its own.", go:"Open" },
+  install: { t:"Install from the Locker?", s:"bank-backup.apk", b:"Filet hands the app to Android's installer itself, so no copy is left behind.", go:"Install" },
+  extract: { t:"Extract out of the Locker?", s:"photos.zip, into Download", b:"What comes out lands in Download unsealed.", go:"Extract" },
+  copy:    { t:"Copy out of the Locker?", s:"3 files, into Download", b:"The copies land unsealed. The Locker keeps its own.", go:"Copy" },
+  move:    { t:"Move out of the Locker?", s:"3 files, into Download", b:"They land unsealed, and are no longer in the Locker.", go:"Move" },
+  release: { t:"Release from the Locker?", s:"3 files, back where they came from", b:"They go back unsealed, and are no longer in the Locker.", go:"Release" },
+};
+let way6 = "send", bio6 = true, pw6 = false;
+function paintAsk() {
+  const w = ways6[way6], el = document.getElementById("ask6");
+  if (bio6 && !pw6 && !w.w) {
+    el.innerHTML = '<div class="bio6"><div class="app"><span class="lk" style="width:18px;height:18px;border-radius:5px;background:var(--accent);display:inline-block"></span>Filet</div>' +
+      `<h5>${w.t.replace("?", "")}</h5><div class="sub">${w.s}</div><div class="fp">${FP6}</div>` +
+      '<div class="hint">Touch the fingerprint sensor</div><span class="use" id="use6">Use password</span></div>';
+    document.getElementById("use6").onclick = () => { pw6 = true; paintAsk(); };
+    return;
+  }
+  el.innerHTML = `<div class="dlg6${w.w ? " warn6" : ""}"><div class="hd6"><span class="ic6">${w.w ? WARN6 : KEY6}</span><div><h4>${w.t}</h4><div class="s">${w.s}</div></div></div>` +
+    (w.w ? `<div class="warn">${w.w}</div>` : "") + (w.b ? `<div class="note" style="margin-bottom:12px">${w.b}</div>` : "") +
+    '<div class="field"><span class="lbl">Password</span>&nbsp;</div>' +
+    `<div class="row2"><div class="b">Cancel</div>${bio6 ? '<div class="b">Fingerprint</div>' : ""}<div class="b p">${w.go}</div></div></div>`;
+}
+document.querySelectorAll("#pick6w button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#pick6w button").forEach(x => x.classList.toggle("on", x === b));
+  way6 = b.dataset.w; pw6 = false; paintAsk(); show("r6ask");
+});
+document.querySelectorAll("#pick6b button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#pick6b button").forEach(x => x.classList.toggle("on", x === b));
+  bio6 = b.dataset.b === "bio"; pw6 = false; paintAsk(); show("r6ask");
+});
+document.querySelectorAll("#pick6n button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#pick6n button").forEach(x => x.classList.toggle("on", x === b));
+  const locked = b.dataset.n === "locked";
+  document.querySelectorAll("#v-r6nearby .lk6").forEach(r => r.style.display = locked ? "none" : "");
+  document.getElementById("back6").style.display = locked ? "" : "none";
+  document.getElementById("cnt6").textContent = locked ? "Shared files (1)" : "Shared files (3)";
+  document.getElementById("sum6").textContent = locked ? "1 file · 1 device" : "3 files · 1 device";
+  show("r6nearby");
+});
+paintAsk();
+// The hand-off: the other app reads the file after Filet is put away, and by then the Locker has
+// locked. Each row is a way that still obeys the lock; the dashed one is the exception, if kept.
+const KEEP6 = ["&#x23F2;", "Keep unlocked for a while", "The header's Keep unlocked, set to hold everywhere: it stays open for the time you pick, then locks. Then this goes on."];
+const hand6 = {
+  send: { s:"3 files, to another app", t:"Sending to another app puts Filet away, so the Locker locks before that app has read them, and it gets nothing.", rows:[
+    ["&#x21E9;", "Copy them out first", "Plain copies go to Download and are sent from there. They stay there as normal files, outside the Locker."],
+    ["&#x2318;", "Send by Fast share instead", "A QR, or straight to a Filet nearby, from inside Filet. It stops when the Locker locks."],
+    KEEP6,
+  ]},
+  open: { s:"contract.pdf, in another app", t:"Opening it in another app puts Filet away, so the Locker locks before that app has read it, and it opens nothing.", rows:[
+    ["&#x21E9;", "Copy it out first", "A plain copy goes to Download and opens from there. It stays there as a normal file."],
+    ["&#x25A2;", "Open in Filet instead", "Filet's own viewer, which the lock closes like everything else."],
+    KEEP6,
+  ]},
+  nearby: { s:"3 files, on the Share page", t:"Phones nearby can download them only while the Locker is open. When it locks, they leave the list for a while, and are back when you open it again.", rows:[
+    ["&#x2713;", "Add them, listed while it is open", "Then the ask."],
+    KEEP6,
+    ["&#x21E9;", "Copy them out first", "Plain copies go to Download and are listed instead. They stay listed, as normal files, whatever the Locker does."],
+  ]},
+  fast: { s:"3 files, by Fast share", t:"The code works only while the Locker is open. When it locks, the share stops for a while, and works again when you open it, until it runs out.", rows:[
+    ["&#x2713;", "Share them, while it is open", "Then the ask."],
+    KEEP6,
+    ["&#x21E9;", "Copy them out first", "Plain copies go to Download and are shared from there, whatever the Locker does."],
+  ]},
+};
+let h6 = "send";
+function paintHand() {
+  const h = hand6[h6];
+  document.getElementById("hand6").innerHTML =
+    `<div class="dlg6"><div class="hd6"><span class="ic6">${KEY6}</span><div><h4>${h6 === "send" || h6 === "open" ? "The Locker locks when Filet is put away" : "The Locker locks when you leave it"}</h4><div class="s">${h.s}</div></div></div>` +
+    `<div class="note" style="margin-bottom:10px">${h.t}</div>` +
+    h.rows.map(r => `<div class="opt6"><span class="gl">${r[0]}</span><div><b>${r[1]}</b><small>${r[2]}</small></div></div>`).join("") +
+    '<div class="row2" style="margin-top:8px;align-items:center"><a class="lnk" style="flex:1;padding:0 4px;font-size:12px;color:var(--accent)">Change in Locker settings</a><div class="b" style="flex:none;padding:10px 18px">Cancel</div></div></div>';
+}
+document.querySelectorAll("#pick6h button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#pick6h button").forEach(x => x.classList.toggle("on", x === b));
+  h6 = b.dataset.h; paintHand(); show("r6hand");
+});
+paintHand();
+{
+  const h6 = document.getElementById("v-r5home").cloneNode(true);
+  h6.id = "v-r6lock";
+  h6.querySelector(".lh .left").textContent = "locks when the send finishes";
+  document.getElementById("v-r6ask").before(h6);
+}
 </script>
 </body>
 </html>

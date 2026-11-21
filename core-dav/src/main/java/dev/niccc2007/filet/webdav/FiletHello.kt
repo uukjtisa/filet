@@ -26,12 +26,14 @@ object FiletHello {
     /** Who this host is, supplied by the app: the TXT id, the beacon's name, and `phone` or `pc`. */
     data class Identity(val id: String, val name: String, val kind: String)
 
-    enum class Route { HELLO, NOT_FOUND }
+    /** [REACH] is Network check's two-way test; see [ReachBack]. */
+    enum class Route { HELLO, REACH, NOT_FOUND }
 
     /** What [target] asks for: this answer, a 404 for another well-known name, or null for neither. */
     fun route(target: String): Route? {
         val path = target.substringBefore('?').substringBefore('#')
         if (path == PATH || path == "$PATH/") return Route.HELLO
+        if (path == ReachBack.PATH) return Route.REACH
         if (path == "/.well-known" || path.startsWith("/.well-known/")) return Route.NOT_FOUND
         return null
     }

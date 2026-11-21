@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet - Network check (mock)</title>
+<style>
+/* Palette: Palette.kt SLATE, as the other mocks. */
+:root { --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+  --line:#2E2E2A; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860; --accent:#7FA8B8; --accentDim:#31434B;
+  --warn:#C9A36A; --bad:#C97F7F; --good:#8FB58A; --seam:rgba(107,104,96,.28); }
+* { box-sizing:border-box; }
+body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; background:#0b0b0a; color:#ddd; padding:24px; }
+h1 { font-size:16px; color:#fff; margin:0 0 4px; }
+.sub { color:#999; font-size:12px; margin-bottom:18px; max-width:980px; }
+.row { display:flex; gap:28px; align-items:flex-start; margin-bottom:34px; flex-wrap:wrap; }
+.col { width:350px; }
+.col h2 { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:#8a8; margin:0 0 8px; }
+.note { color:#aaa; font-size:11.5px; margin-top:8px; }
+.screen { background:var(--bg); border-radius:16px; padding:0 0 12px; overflow:hidden; }
+.top { display:flex; align-items:center; gap:10px; padding:12px 14px 6px; }
+.top .back { color:var(--fg2); font-size:16px; } .top b { color:var(--fg); font-size:15px; flex:1; }
+.top .btn { color:var(--accent); font-size:12px; border:1px solid var(--accentDim); border-radius:14px; padding:4px 10px; }
+.lede { color:var(--fg3); font-size:11.5px; padding:0 14px 10px; }
+.card { margin:6px 10px; background:var(--surface); border-radius:14px; padding:10px 12px; }
+.card h3 { margin:0 0 6px; font-size:10.5px; letter-spacing:.8px; text-transform:uppercase; color:var(--fg3); font-weight:600; }
+.verdict { background:var(--raised); }
+.verdict .line { color:var(--fg); font-size:13.5px; font-weight:600; margin-bottom:6px; }
+.find { display:flex; gap:9px; padding:7px 0; border-top:1px solid var(--seam); }
+.find:first-of-type { border-top:0; }
+.find .dot { width:8px; height:8px; border-radius:50%; margin-top:5px; flex:none; }
+.dot.bad { background:var(--bad); } .dot.warn { background:var(--warn); } .dot.good { background:var(--good); } .dot.off { background:var(--fg3); }
+.find .t { flex:1; color:var(--fg2); font-size:12px; }
+.find .t b { color:var(--fg); font-weight:600; }
+.who { display:inline-block; font-size:9.5px; letter-spacing:.5px; text-transform:uppercase; border-radius:6px; padding:1px 6px; margin-right:5px; vertical-align:1px; }
+.who.filet { background:#31434B; color:#BFD7E0; } .who.net { background:#4A3F2A; color:#E6CFA6; } .who.dev { background:#3D3A35; color:#CFCAC0; }
+.fix { display:inline-block; margin-top:5px; color:var(--accent); font-size:11.5px; font-weight:600; }
+.kv { display:flex; justify-content:space-between; padding:4px 0; font-size:12px; color:var(--fg2); }
+.kv span:last-child { color:var(--fg); }
+.kv .ok { color:var(--good); } .kv .no { color:var(--bad); } .kv .meh { color:var(--warn); }
+.dev { display:flex; align-items:center; gap:10px; padding:7px 0; border-top:1px solid var(--seam); }
+.dev:first-of-type { border-top:0; }
+.dev i { width:28px; height:28px; border-radius:8px; background:#3A4A52; flex:none; }
+.dev .t { flex:1; color:var(--fg); font-size:12.5px; } .dev .t small { display:block; color:var(--fg3); font-size:10.5px; }
+.dev .r { font-size:11px; text-align:right; } .r.ok { color:var(--good); } .r.no { color:var(--bad); }
+.field { display:flex; gap:8px; margin-top:4px; }
+.field .in { flex:1; background:var(--sunken); border-radius:10px; padding:7px 10px; color:var(--fg3); font-size:12px; }
+.field .go { color:var(--accent); font-weight:600; font-size:12px; padding:7px 4px; }
+.acts { display:flex; flex-direction:column; gap:2px; }
+.act { display:flex; align-items:center; gap:10px; padding:8px 0; color:var(--fg); font-size:12.5px; border-top:1px solid var(--seam); }
+.act:first-child { border-top:0; } .act i { width:16px; height:16px; border-radius:4px; background:#3a3a35; flex:none; }
+.act small { display:block; color:var(--fg3); font-size:10.5px; } .act .later { margin-left:auto; color:var(--fg3); font-size:10px; }
+.names { display:flex; gap:10px; flex-wrap:wrap; }
+.name { background:var(--surface); border-radius:12px; padding:10px 12px; width:220px; }
+.name b { color:var(--fg); font-size:14px; } .name p { margin:4px 0 0; color:var(--fg2); font-size:11.5px; }
+.name.pick { outline:1px solid var(--accent); }
+.door { background:var(--surface); border-radius:12px; padding:9px 12px; color:var(--fg2); font-size:12px; margin:6px 10px; }
+.door b { color:var(--bad); font-weight:600; } .door a { color:var(--accent); font-weight:600; text-decoration:none; }
+</style>
+</head>
+<body>
+<h1>Network check: how this phone reaches the devices around it</h1>
+<div class="sub">One page that answers "is it Filet or the network?" for every Filet device on the same network, and fixes what an app is allowed to fix. It opens from Tools, and from every "did not answer" line in Remotes and Nearby. The findings below are the ones measured on this network: a saved PC address that went stale, a PC heard only at an IPv6 address this phone couldn't dial, and a phone that stops announcing when Filet is closed.</div>
+
+<div class="row">
+  <div class="col">
+    <h2>The page, top half</h2>
+    <div class="screen">
+      <div class="top"><span class="back">←</span><b>Network check</b><span class="btn">Check again</span></div>
+      <div class="lede">Checked 12 s ago on “HomeNet”, as 192.168.5.21.</div>
+      <div class="card verdict">
+        <div class="line">2 problems, both fixable here</div>
+        <div class="find"><span class="dot bad"></span><div class="t"><span class="who filet">Filet</span><b>N-DESKTOP</b> is saved at 192.168.5.22, an address it no longer has. It is answering at 192.168.5.11.<br><span class="fix">Use 192.168.5.11</span></div></div>
+        <div class="find"><span class="dot warn"></span><div class="t"><span class="who filet">Filet</span>Other phones can't see this one while Filet is closed: it stops announcing.<br><span class="fix">Stay visible…</span></div></div>
+        <div class="find"><span class="dot good"></span><div class="t"><span class="who net">Network</span>Devices on this network can reach each other. The router isn't isolating them.</div></div>
+      </div>
+      <div class="card">
+        <h3>This phone</h3>
+        <div class="kv"><span>Wi-Fi address</span><span>192.168.5.21 /24</span></div>
+        <div class="kv"><span>Announcing the drive</span><span class="ok">Yes</span></div>
+        <div class="kv"><span>Announcing to Nearby</span><span class="meh">Only while Filet is open</span></div>
+        <div class="kv"><span>Listening for others</span><span class="ok">Yes</span></div>
+        <div class="kv"><span>Local network permission</span><span class="ok">Given</span></div>
+        <div class="kv"><span>VPN</span><span>Off</span></div>
+      </div>
+    </div>
+    <div class="note">The verdict card names who is at fault for each finding: <b>Filet</b>, <b>This phone</b>, <b>Network</b> (router) or <b>The other device</b> (its firewall, its app closed). A fix button appears only where Filet can actually do something.</div>
+  </div>
+
+  <div class="col">
+    <h2>The page, bottom half</h2>
+    <div class="screen">
+      <div class="card">
+        <h3>Heard on this network</h3>
+        <div class="dev"><i></i><div class="t">N-DESKTOP<small>PC tool · 192.168.5.11:8322 · reaches this phone back</small></div><div class="r ok">Both ways<br>42 ms</div></div>
+        <div class="dev"><i></i><div class="t">Pixel 7<small>Nearby · 192.168.5.30:8321 · can't reach this phone back</small></div><div class="r no">One way<br>18 ms</div></div>
+        <div class="dev"><i></i><div class="t">Tab S6<small>Drive · 192.168.5.40:8325</small></div><div class="r no">Timed out</div></div>
+      </div>
+      <div class="card">
+        <h3>Saved remotes</h3>
+        <div class="dev"><i></i><div class="t">N-DESKTOP Documents<small>Tried 192.168.5.22: timed out</small></div><div class="r no">Stale</div></div>
+        <div class="dev"><i></i><div class="t">Router NAS<small>192.168.5.2:445</small></div><div class="r ok">Answers</div></div>
+      </div>
+      <div class="card">
+        <h3>Try an address</h3>
+        <div class="field"><div class="in">192.168.5.40:8325</div><div class="go">Test</div></div>
+      </div>
+      <div class="card">
+        <h3>Fix</h3>
+        <div class="acts">
+          <div class="act"><i></i><div>Restart discovery<small>Announce again, listen again, take the network's multicast again</small></div></div>
+          <div class="act"><i></i><div>Open Wi-Fi settings<small>Android doesn't let apps restart Wi-Fi; this is one tap from it</small></div></div>
+          <div class="act"><i></i><div>Copy the report<small>Every check above as text, to paste in an issue</small></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="note">"Restart discovery" is the honest version of restarting the packets: Filet withdraws and re-sends its own announcements, starts listening again from scratch, and re-takes the multicast lock. It can't reset the phone's Wi-Fi itself; Android stopped allowing that in Android 10.</div>
+  </div>
+
+  <div class="col">
+    <h2>The doors into it</h2>
+    <div class="screen" style="padding-top:10px">
+      <div class="door"><b>Did not answer.</b> Nothing answered at 192.168.5.22 (timed out). <a>Check the network</a></div>
+      <div class="door">Nearby: no phones found yet. <a>Can't see a phone? Check the network</a></div>
+    </div>
+    <div class="note">Every failure line that is about reaching a device gets the same link, so the page is found at the moment it's needed, not only from Tools.</div>
+    <h2 style="margin-top:22px">After a restart</h2>
+    <div class="screen" style="padding:10px 0">
+      <div class="card"><div class="find"><span class="dot bad"></span><div class="t"><span class="who dev">This phone</span>Huawei stopped Filet from starting after the last restart, so other phones couldn't see this one until it was opened.<br><span class="fix">Allow starting</span></div></div></div>
+    </div>
+    <div class="note">With "Also while Filet is closed" on, Filet starts listening when the phone turns on. Phones whose maker gates that (Huawei, Honor, Xiaomi, Oppo, Realme, OnePlus, Vivo, Asus, Tecno, Infinix, Meizu) get "Allow starting": it opens the maker's own page, or shows the steps where no page can be opened. The same row is in Settings' permissions and in the introduction slides.</div>
+  </div>
+</div>
+
+</body>
+</html>

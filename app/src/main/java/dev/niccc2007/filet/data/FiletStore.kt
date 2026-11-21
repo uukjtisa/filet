@@ -348,7 +348,14 @@ object FiletStore {
         }
 
     /** Where things read out of the Locker go while it is open. See [dirFor] and `LockerVault.scratch`. */
-    fun privateRoot(context: Context): File = File(context.cacheDir, "locker-open")
+    fun privateRoot(context: Context): File = File(context.cacheDir, PRIVATE_FOLDER)
+
+    /**
+     * [privateRoot]'s folder in Filet's cache. A constant because `LockerPaths` recognises a path
+     * inside it as the Locker's, and has no Context to ask: an archive opened out of the Locker
+     * is a path under here, not a Locker path.
+     */
+    const val PRIVATE_FOLDER = "locker-open"
 
     // ── size and clearing ─────────────────────────────────────────────────────────────────
 

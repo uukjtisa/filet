@@ -276,6 +276,7 @@ object ConfigKeys {
         sharing("nearby.incoming.overApps", ConfigType.BOOL),
         sharing("nearby.incoming.muted", ConfigType.BOOL),
         sharing("nearby.incoming.view", ConfigType.STRING),
+        sharing("nearby.incoming.bootStart", ConfigType.BOOL),
         sharing("portal.hosts", ConfigType.STRING),
         sharing("portal.hosts.off", ConfigType.STRING),
         sharing("portal.keep", ConfigType.STRING),
@@ -314,6 +315,9 @@ object ConfigKeys {
         "shortcuts.reports.v1" to "whether this phone's launcher reports what is on its home screen",
         "shortcuts.folds.v1" to "which lists on this phone's Shortcuts tab are folded",
         "folder.styles.phone" to "marks which install made the file ids kept with chosen folder icons",
+        "nearby.boot.seen" to "the last restart of this phone that Filet saw, see BootMark",
+        "nearby.boot.first" to "the restart Filet first ran in, see BootMark",
+        "nearby.boot.asked" to "the restart in which the maker's auto-start page was opened, see BootMark",
     )
 
     private val byKey: Map<String, ConfigKey> = ALL.associateBy { it.key }

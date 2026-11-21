@@ -52,12 +52,13 @@ fun PermissionsCard(say: (String) -> Unit, modifier: Modifier = Modifier) {
     val asker = rememberPermissionAsker(say)
     val granted = rememberGrantedPermissions(asker.answers)
     val sdk = android.os.Build.VERSION.SDK_INT
-    val shown = Perms.shownOn(sdk)
-    val queue = Perms.requestQueue(sdk, granted)
+    val gates = makerGatesHere()
+    val shown = Perms.shownOn(sdk, gates)
+    val queue = Perms.requestQueue(sdk, gates, granted)
 
     Column(modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
         Text(
-            Perms.summary(sdk, granted),
+            Perms.summary(sdk, gates, granted),
             fontSize = 11.sp,
             lineHeight = 15.sp,
             color = colors.fg2,
@@ -70,7 +71,8 @@ fun PermissionsCard(say: (String) -> Unit, modifier: Modifier = Modifier) {
                 entry = entry,
                 granted = entry.id in granted,
                 onGrant = { asker.ask(entry) },
-                onManage = { asker.manage() },
+                // The maker's switch is on the maker's page, not on Filet's page in Settings.
+                onManage = { if (entry.kind == Perms.Kind.MAKER) asker.ask(entry) else asker.manage() },
             )
             Spacer(Modifier.height(6.dp))
         }

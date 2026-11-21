@@ -109,6 +109,11 @@ fun NearbyScreen(vm: BrowserViewModel) {
     val server by nearby.state.collectAsState()
     val discovery by nearby.discovery.state.collectAsState()
     val shares by nearby.shared.entries.collectAsState()
+    // The Locker's files, off the page while it is locked: counted only where the Locker shows
+    // its count while locked.
+    val lockerAway by nearby.shared.lockerAway.collectAsState()
+    val lockedCount by vm.prefs.lockerShowCountLocked.collectAsState()
+    val awayShown = lockerAway > 0 && lockedCount
     var pairing by remember { mutableStateOf<Pairing?>(null) }
     /** Null when the code editor is closed; the draft code while it is open. */
     var editingPin by remember { mutableStateOf<String?>(null) }
@@ -189,7 +194,7 @@ fun NearbyScreen(vm: BrowserViewModel) {
                 }
             }
         }
-        if (shares.isEmpty()) {
+        if (shares.isEmpty() && !awayShown) {
             item {
                 Text(
                     "Nothing shared yet. Add files, or hold a file for Nearby or Fast share.",
@@ -222,6 +227,15 @@ fun NearbyScreen(vm: BrowserViewModel) {
                     onOneTime = { acts.oneTime(e) },
                     onLock = { acts.lock(e) },
                     onStop = { acts.stop(setOf(e.token), e.alias); vm.toast("Stopped sharing ${e.alias}") },
+                )
+            }
+        }
+        if (awayShown) {
+            item {
+                Text(
+                    lockerAwayLine(lockerAway),
+                    fontSize = 10.5.sp, color = colors.fg3, lineHeight = 14.sp,
+                    modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 4.dp, bottom = 4.dp),
                 )
             }
         }
@@ -317,6 +331,20 @@ fun NearbyScreen(vm: BrowserViewModel) {
                     FiletIcons.Device,
                     if (discovery.scanning) "Looking for devices…" else "No devices found yet",
                 )
+            }
+        }
+        // The way to find out why, at the moment it is needed: no phones, or a network that seems
+        // to keep them apart.
+        if (discovery.peers.isEmpty() || discovery.isolationSuspected) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Can't see a phone?", fontSize = 11.sp, color = colors.fg3)
+                    GoText("Check the network") { vm.openNetworkCheck() }
+                }
             }
         }
         items(discovery.peers) { peer ->

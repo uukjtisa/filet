@@ -25,7 +25,7 @@ class LocalNetworkTest {
 
     @Test
     fun `the permissions card lists it exactly where Android asks for it`() {
-        assertTrue(Perms.shownOn(37).any { it.id == LocalNetwork.PERMISSION && it.kind == Perms.Kind.RUNTIME })
-        assertFalse("nothing to grant below 17", Perms.shownOn(36).any { it.id == LocalNetwork.PERMISSION })
+        assertTrue(Perms.shownOn(37, makerGates = false).any { it.id == LocalNetwork.PERMISSION && it.kind == Perms.Kind.RUNTIME })
+        assertFalse("nothing to grant below 17", Perms.shownOn(36, makerGates = false).any { it.id == LocalNetwork.PERMISSION })
     }
 }

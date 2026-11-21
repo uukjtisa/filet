@@ -552,7 +552,7 @@ class WebDavServer(
         if (method == "OPTIONS") return options(out)
         // Outside `/a/` and before any code is asked for: the answer is what the beacon already
         // broadcasts, for a client that could not hear the beacon.
-        FiletHello.route(target)?.let { return hello(it, method, input, headers, out) }
+        FiletHello.route(target)?.let { return hello(it, method, target, address, input, headers, out) }
 
         when (val r = DavPath.resolve(target, live.values.map { it.code })) {
             is DavPath.Resolved.Forbidden -> return refuse(out, input, headers, 403, "Forbidden")
@@ -610,7 +610,16 @@ class WebDavServer(
 
     // ── verbs ───────────────────────────────────────────────────────────────────────────
 
-    private fun hello(route: FiletHello.Route, method: String, input: InputStream, headers: Map<String, String>, out: OutputStream) {
+    private fun hello(
+        route: FiletHello.Route,
+        method: String,
+        target: String,
+        address: String,
+        input: InputStream,
+        headers: Map<String, String>,
+        out: OutputStream,
+    ) {
+        if (route == FiletHello.Route.REACH) return reach(method, target, address, input, headers, out)
         val me = identity?.invoke()
         if (route == FiletHello.Route.NOT_FOUND || me == null) return refuse(out, input, headers, 404, "Not Found")
         if (method != "GET" && method != "HEAD") {
@@ -624,6 +633,26 @@ class WebDavServer(
         )
         if (method == "GET") out.write(body)
     }
+
+    /**
+     * Network check's two-way test: dial back the address this request came from, at the port it
+     * names, and say its token. Never any other address; see [ReachBack].
+     */
+    private fun reach(method: String, target: String, address: String, input: InputStream, headers: Map<String, String>, out: OutputStream) {
+        if (method != "GET") return refuse(out, input, headers, 405, "Method Not Allowed")
+        val ask = ReachBack.parse(target.substringAfter('?', "")) ?: return refuse(out, input, headers, 400, "Bad Request")
+        if (!reachGate.take()) return refuse(out, input, headers, 429, "Too Many Requests")
+        val from = runCatching { java.net.InetAddress.getByName(address) }.getOrNull()
+            ?: return refuse(out, input, headers, 400, "Bad Request")
+        val body = ReachBack.answer(ReachBack.dial(from, ask)).toByteArray(Charsets.UTF_8)
+        status(
+            out, 200, "OK",
+            listOf("Content-Type: application/json; charset=utf-8", "Content-Length: ${body.size}", "Cache-Control: no-store"),
+        )
+        out.write(body)
+    }
+
+    private val reachGate = ReachBack.Gate()
 
     private fun options(out: OutputStream) {
         status(

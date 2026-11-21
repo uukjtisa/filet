@@ -43,6 +43,7 @@ class FiletHelloTest {
         assertEquals(FiletHello.Route.HELLO, FiletHello.route("/.well-known/filet"))
         assertEquals(FiletHello.Route.HELLO, FiletHello.route("/.well-known/filet/"))
         assertEquals(FiletHello.Route.HELLO, FiletHello.route("/.well-known/filet?x=1"))
+        assertEquals(FiletHello.Route.REACH, FiletHello.route("/.well-known/filet/reach?port=40000&token=00112233445566778899aabbccddeeff"))
         assertEquals(FiletHello.Route.NOT_FOUND, FiletHello.route("/.well-known/security.txt"))
         assertEquals(FiletHello.Route.NOT_FOUND, FiletHello.route("/.well-known/filetx"))
         assertEquals(FiletHello.Route.NOT_FOUND, FiletHello.route("/.well-known"))

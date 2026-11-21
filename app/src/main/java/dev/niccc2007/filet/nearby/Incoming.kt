@@ -59,6 +59,11 @@ data class IncomingSettings(
     /** Video and sound in the full dialog and the viewer start without sound. */
     val muted: Boolean = true,
     val view: ViewStyle = ViewStyle.FULL,
+    /**
+     * With [ready] on, the listener also starts when the phone turns on ([BootStart]). Without
+     * it, a restart left the phone unseen by other phones until Filet was opened once.
+     */
+    val bootStart: Boolean = true,
 )
 
 /** Where a send that asks is shown. */
@@ -297,6 +302,7 @@ class IncomingStore(private val prefs: Prefs) {
     fun setOverApps(on: Boolean) = write(_settings.value.copy(overApps = on))
     fun setMuted(on: Boolean) = write(_settings.value.copy(muted = on))
     fun setView(v: ViewStyle) = write(_settings.value.copy(view = v))
+    fun setBootStart(on: Boolean) = write(_settings.value.copy(bootStart = on))
 
     private fun read() = IncomingSettings(
         ready = prefs.getBool(KEY_READY, true),
@@ -305,6 +311,7 @@ class IncomingStore(private val prefs: Prefs) {
         overApps = prefs.getBool(KEY_OVER_APPS, prefs.getString(KEY_ASK) != NOTICE_STORED),
         muted = prefs.getBool(KEY_MUTED, true),
         view = ViewStyle.of(prefs.getString(KEY_VIEW)),
+        bootStart = prefs.getBool(KEY_BOOT_START, true),
     )
 
     private fun write(s: IncomingSettings) {
@@ -313,6 +320,7 @@ class IncomingStore(private val prefs: Prefs) {
         prefs.putBool(KEY_OVER_APPS, s.overApps)
         prefs.putBool(KEY_MUTED, s.muted)
         prefs.putString(KEY_VIEW, s.view.stored)
+        prefs.putBool(KEY_BOOT_START, s.bootStart)
         _settings.value = s
     }
 
@@ -329,5 +337,6 @@ class IncomingStore(private val prefs: Prefs) {
         private const val NOTICE_STORED = "notice"
         const val KEY_MUTED = "nearby.incoming.muted"
         const val KEY_VIEW = "nearby.incoming.view"
+        const val KEY_BOOT_START = "nearby.incoming.bootStart"
     }
 }

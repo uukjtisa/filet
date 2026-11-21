@@ -66,10 +66,12 @@ fun stopsIn(expires: Long, now: Long): String? {
 }
 
 /**
- * The line under a shared file's name: the real name when it was renamed for others, then its
- * size, its lock, its expiry and pause, and its downloads with when the last one was.
+ * The line under a shared file's name: "in the Locker" for a Locker file, which comes off the
+ * page at each lock; the real name when it was renamed for others, then its size, its lock, its
+ * expiry and pause, and its downloads with when the last one was.
  */
 fun sharedLine(e: SharedEntry, size: Long?, isDir: Boolean, now: Long): String = listOfNotNull(
+    IN_LOCKER_LINE.takeIf { dev.niccc2007.filet.locker.LockerPaths.isPrivate(e.path) },
     e.path.name.takeIf { it != e.alias },
     if (isDir) "folder · zip in a browser" else size?.takeIf { it >= 0 }?.let { humanSize(it) },
     "locked".takeIf { e.locked },
@@ -82,6 +84,12 @@ fun sharedLine(e: SharedEntry, size: Long?, isDir: Boolean, now: Long): String =
         else -> "${e.downloads} downloads, last ${ago(e.lastDownload, now)}"
     },
 ).joinToString(" · ")
+
+/** What a Locker file's line on the Share page starts with. */
+const val IN_LOCKER_LINE = "in the Locker"
+
+/** The Share page's line while the Locker is locked: its files are off the page until it opens. */
+fun lockerAwayLine(n: Int): String = "$n from the Locker, back when it opens."
 
 /**
  * One shared file on the Share page. Tap for its QR, or tick it while selecting; hold for its

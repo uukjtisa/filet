@@ -25,7 +25,7 @@ class PermsTest {
         }
         // Nothing granted at all: the queue still refuses to ask for install-time entries,
         // because there is no dialogue and no settings page behind them.
-        val queue = Perms.requestQueue(34, emptySet())
+        val queue = Perms.requestQueue(34, false, emptySet())
         assertTrue(queue.none { it.kind == Perms.Kind.INSTALL })
     }
 
@@ -33,12 +33,12 @@ class PermsTest {
     fun `a permission that does not exist on this phone is not shown`() {
         // Notifications arrive at 33 and legacy storage dies at 29. An old phone must not be
         // shown a permission it cannot have, and a new one must not be shown a dead one.
-        val old = Perms.shownOn(28).map { it.id }
+        val old = Perms.shownOn(28, makerGates = false).map { it.id }
         assertFalse(Perms.NOTIFICATIONS in old)
         assertFalse(Perms.ALL_FILES in old)
         assertTrue(Perms.READ_STORAGE in old)
 
-        val new = Perms.shownOn(34).map { it.id }
+        val new = Perms.shownOn(34, makerGates = false).map { it.id }
         assertTrue(Perms.NOTIFICATIONS in new)
         assertTrue(Perms.ALL_FILES in new)
         assertFalse("legacy storage is superseded at 30", Perms.READ_STORAGE in new)
@@ -49,7 +49,7 @@ class PermsTest {
         // Runtime permissions are one dialogue and never leave the app; a special is a whole
         // Settings page. Front-loading the dialogues means the sequence banks what it can
         // before it starts backgrounding the app.
-        val queue = Perms.requestQueue(34, emptySet())
+        val queue = Perms.requestQueue(34, false, emptySet())
         val firstSpecial = queue.indexOfFirst { it.kind == Perms.Kind.SPECIAL }
         val lastRuntime = queue.indexOfLast { it.kind == Perms.Kind.RUNTIME }
         assertTrue(queue.isNotEmpty())
@@ -58,19 +58,19 @@ class PermsTest {
 
     @Test
     fun `granting something empties it out of the queue`() {
-        val all = Perms.requestQueue(34, emptySet())
-        val one = Perms.requestQueue(34, setOf(Perms.ALL_FILES))
+        val all = Perms.requestQueue(34, false, emptySet())
+        val one = Perms.requestQueue(34, false, setOf(Perms.ALL_FILES))
         assertEquals(all.size - 1, one.size)
         assertTrue(one.none { it.id == Perms.ALL_FILES })
     }
 
     @Test
     fun `the summary never claims more than is held`() {
-        val none = Perms.summary(34, emptySet())
+        val none = Perms.summary(34, false, emptySet())
         assertTrue(none.startsWith("0 of "))
 
-        val askable = Perms.shownOn(34).filter { it.kind != Perms.Kind.INSTALL }
-        val everything = Perms.summary(34, askable.map { it.id }.toSet())
+        val askable = Perms.shownOn(34, makerGates = false).filter { it.kind != Perms.Kind.INSTALL }
+        val everything = Perms.summary(34, false, askable.map { it.id }.toSet())
         assertTrue("all granted should say so", everything.contains("All ${askable.size} granted"))
     }
 
@@ -79,10 +79,11 @@ class PermsTest {
         // The fault this holds shut: Notifications, Camera and Nearby devices had no settings
         // page, and Grant on them said the phone had none. A runtime entry is asked in place; a
         // special one needs at least one page.
-        for (sdk in listOf(23, 29, 30, 33, 34, 37)) {
-            for (e in Perms.shownOn(sdk).filter { it.kind != Perms.Kind.INSTALL }) {
+        for (sdk in listOf(23, 29, 30, 33, 34, 37)) for (gates in listOf(false, true)) {
+            for (e in Perms.shownOn(sdk, gates).filter { it.kind != Perms.Kind.INSTALL }) {
                 when (Perms.way(e)) {
                     Perms.Way.DIALOGUE -> assertEquals(Perms.Kind.RUNTIME, e.kind)
+                    Perms.Way.MAKER -> assertEquals(Perms.Kind.MAKER, e.kind)
                     Perms.Way.PAGE -> assertTrue("${e.id} has no settings page", Perms.pages(e.id).isNotEmpty())
                     Perms.Way.NONE -> throw AssertionError("${e.id} can be asked for but has no way")
                 }
@@ -93,12 +94,12 @@ class PermsTest {
 
     @Test
     fun `display over other apps is listed and opened on its own page`() {
-        val e = Perms.shownOn(34).first { it.id == Perms.OVERLAY }
+        val e = Perms.shownOn(34, makerGates = false).first { it.id == Perms.OVERLAY }
         assertEquals(Perms.Kind.SPECIAL, e.kind)
         val pages = Perms.pages(Perms.OVERLAY)
         assertTrue(pages.first().withPackage)
         assertTrue("a fallback without the package", pages.any { !it.withPackage })
-        assertFalse(Perms.OVERLAY in Perms.shownOn(22).map { it.id })
+        assertFalse(Perms.OVERLAY in Perms.shownOn(22, makerGates = false).map { it.id })
     }
 
     @Test
@@ -111,6 +112,19 @@ class PermsTest {
         assertTrue(Perms.refusedForGood(granted = false, rationaleBefore = false, rationaleAfter = false))
         // Granted is never refused.
         assertFalse(Perms.refusedForGood(granted = true, rationaleBefore = false, rationaleAfter = false))
+    }
+
+    @Test
+    fun `the maker's start-after-restart switch is listed only where the maker has one`() {
+        assertFalse(Perms.AUTO_START in Perms.shownOn(34, makerGates = false).map { it.id })
+        val e = Perms.shownOn(34, makerGates = true).first { it.id == Perms.AUTO_START }
+        assertEquals(Perms.Kind.MAKER, e.kind)
+        assertEquals(Perms.Way.MAKER, Perms.way(e))
+        // Asked for like the other pages, after the dialogues, and never by Android's own list.
+        val queue = Perms.requestQueue(34, true, emptySet())
+        assertTrue(Perms.AUTO_START in queue.map { it.id })
+        assertTrue(Perms.pages(Perms.AUTO_START).isEmpty())
+        assertTrue(queue.indexOfFirst { it.id == Perms.AUTO_START } > queue.indexOfLast { it.kind == Perms.Kind.RUNTIME })
     }
 
     @Test

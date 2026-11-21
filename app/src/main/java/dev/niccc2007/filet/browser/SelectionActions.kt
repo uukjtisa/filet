@@ -145,10 +145,13 @@ data class SelectionShape(
  *   search hit, a category, New files - so Open location is a step somewhere rather than a
  *   step to where it already is.
  * @param locker the selection is inside the Locker. Only the rows in [IN_LOCKER] are kept, and
- *   Release is added: every other row either hands the file to something outside Filet (Share
- *   and every way under it, Open with, Add to gallery) or writes its path into something Filet
- *   keeps in plain settings (Bookmark, Shortcut, playlists, the queue, folder icons, beat maps) -
- *   and either one undoes what the Locker is for.
+ *   Release is added. Every other row writes its path into something Filet keeps in plain
+ *   settings (Bookmark, Shortcut, playlists, the queue, folder icons, beat maps, a Stage, a link)
+ *   or hands it to the media index (Add to gallery), which no ask can take back. Extract, Compress
+ *   and Metadata write inside the Locker, through it, so what they make is sealed as it lands.
+ *   Share and every way under it, Open with, Install and Extract to the other pane hand a file
+ *   out, and each asks first at its own door (`BrowserViewModel.leaving`), as copying or
+ *   extracting out of the Locker does.
  * @param local every selected item has a real path on this device. See [shareTargets].
  * @param beatMapped how many of the selected tracks already have a beat map, or null while that
  *   is not known. See [MusicRows].
@@ -542,7 +545,11 @@ enum class NewInside(val label: String) {
 }
 
 /** The rows a selection inside the Locker keeps. See the `locker` parameter of [selectionActions]. */
-val IN_LOCKER = setOf("reveal", "copy", "move", "rename", "details", "copypath", "release", "delete")
+val IN_LOCKER = setOf(
+    "reveal", "copy", "move", "rename", "details", "copypath", "release", "delete",
+    "extract", "compress", "metadata",
+    "share", "openwith", "install", "extractother",
+)
 
 /** The icons, passed in so this file stays free of the icon set and testable on the JVM. */
 data class SelectionIcons(

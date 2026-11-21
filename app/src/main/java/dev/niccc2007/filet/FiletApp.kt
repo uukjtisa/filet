@@ -72,6 +72,13 @@ class FiletGraph(context: Context) {
         // it is kept to the theme picked here. See NightMode.
         scope.launch { p.theme.collect { dev.niccc2007.filet.ui.theme.NightMode.apply(app, it) } }
     }
+    init {
+        // The boot Filet first ran in, so a phone that blocks the start after a restart from the
+        // first restart on is still caught. One small read, off the main thread. See BootMark.
+        scope.launch(Dispatchers.IO) {
+            dev.niccc2007.filet.nearby.BootMark.noteFirst(prefs, dev.niccc2007.filet.nearby.BootMark.bootCount(app))
+        }
+    }
     /** The app layer's single, documented `java.io.File` bridge. See R3 in PLAN.md. */
     val files = dev.niccc2007.filet.data.AppFiles(app)
     val bookmarks = Bookmarks(prefs)
@@ -138,7 +145,7 @@ class FiletGraph(context: Context) {
      * Zips on a share opened where they lie, through ranged reads. Before the providers because
      * the archive provider among them reads it; it reaches the Vfs only when a block is fetched.
      */
-    val rangedArchives = dev.niccc2007.filet.ops.RangedArchives({ vfs }) {
+    val rangedArchives = dev.niccc2007.filet.ops.RangedArchives({ vfs }, privateDirOf = { dev.niccc2007.filet.data.FiletStore.privateRoot(app) }) {
         dev.niccc2007.filet.data.FiletStore.dir(app, dev.niccc2007.filet.data.FiletStore.Area.REMOTE)
     }
 
@@ -152,6 +159,8 @@ class FiletGraph(context: Context) {
             dev.niccc2007.filet.media.Thumbnails.forgetPrivate()
             ledger.forgetPrivate()
             dev.niccc2007.filet.stream.StreamServer.forgetPrivateIfRunning()
+            // The blocks of Locker zips read in place: plain bytes of sealed files, in memory.
+            rangedArchives.forgetPrivate()
         }
         // A Keep unlocked ends with a lock, on time. Keyed on the hold itself, so a new one or a
         // stop replaces the wait rather than racing it. The shade follows the same hold: Locker
@@ -261,7 +270,7 @@ class FiletGraph(context: Context) {
     /** Local copies of remote files, for the operations that cannot take a stream. */
     /** Opening rows in Activity for files that take a while to open. See OpenWatch. */
     val opens = dev.niccc2007.filet.jobs.OpenWatch(ledger, scope)
-    val staging = dev.niccc2007.filet.ops.RemoteStaging(vfs, opens) {
+    val staging = dev.niccc2007.filet.ops.RemoteStaging(vfs, opens, privateDirOf = { dev.niccc2007.filet.data.FiletStore.privateRoot(app) }) {
         dev.niccc2007.filet.data.FiletStore.dir(app, dev.niccc2007.filet.data.FiletStore.Area.REMOTE)
     }
 
@@ -336,11 +345,15 @@ class FiletGraph(context: Context) {
     val portal: dev.niccc2007.filet.portal.Portal by lazy {
         dev.niccc2007.filet.portal.Portal(app, vfs, prefs, scope, nearby.shared.quarantine, ledger, files) {
             dev.niccc2007.filet.nearby.PairedPeers.selfName(app)
-        }
+        }.also { p -> p.lockerHold = { locker.hold(send = true) } }
     }
 
     val nearby: dev.niccc2007.filet.nearby.NearbyManager by lazy {
-        dev.niccc2007.filet.nearby.NearbyManager(app, vfs, prefs, scope, ledger)
+        dev.niccc2007.filet.nearby.NearbyManager(app, vfs, prefs, scope, ledger).also { n ->
+            // The Locker's files on the Share page and in fast shares: off at each lock, back at
+            // the open, never in plain settings. See LockerShares.
+            dev.niccc2007.filet.locker.LockerShares.attach(locker, n.shared, scope)
+        }
     }
     init { dev.niccc2007.filet.data.Diag.start(app) }
 
@@ -513,26 +526,33 @@ class FiletGraph(context: Context) {
      * and no scan to restart, so it costs nothing and needs no special case.
      */
     private val networkMoves = scope.launch {
-        netWatch.moves.filter { it > 0L }.collect {
-            runCatching { davBeacon.readvertiseAll() }
-            // Nearby's announcement carries this phone's IPv4 addresses too, which a move changes.
-            runCatching { nearby.discovery.readvertise() }
-            runCatching { davBeacon.restartScan(forget = true) }
-            // Peer discovery has the same staleness for the same reason - a scan that was running,
-            // and only that. Starting one here put Android 17's device picker over whatever was
-            // on screen, with Nearby never opened (issue #38).
-            runCatching { nearby.restartScan() }
-            // And the server scan, which was missing from this list - which is why its rows
-            // outlived the networks they were found on. Only when it already exists: it is lazy,
-            // and building it here to reset a list nobody has ever filled would be work done
-            // because the Wi-Fi changed.
-            if (serverScanLazy.isInitialized()) {
-                runCatching { serverScanLazy.value.onNetworkMoved() }
-            }
-            // Only when something is hosting: the server is lazy, and building it here to ask for
-            // a state nobody is showing would open its socket as a side effect of a Wi-Fi change.
-            if (davState.value.running) runCatching { davState.value = webdav.state() }
+        netWatch.moves.filter { it > 0L }.collect { restartDiscovery() }
+    }
+
+    /**
+     * Announce again and listen again, everywhere Filet does either: after a network move, and
+     * from Network check's "Restart discovery". One owner, so the button can't drift from what a
+     * Wi-Fi change does. Each listener re-takes the multicast lock as it starts (MulticastHold).
+     */
+    fun restartDiscovery() {
+        runCatching { davBeacon.readvertiseAll() }
+        // Nearby's announcement carries this phone's IPv4 addresses too, which a move changes.
+        runCatching { nearby.discovery.readvertise() }
+        runCatching { davBeacon.restartScan(forget = true) }
+        // Peer discovery has the same staleness for the same reason - a scan that was running,
+        // and only that. Starting one here put Android 17's device picker over whatever was
+        // on screen, with Nearby never opened (issue #38).
+        runCatching { nearby.restartScan() }
+        // And the server scan, which was missing from this list - which is why its rows
+        // outlived the networks they were found on. Only when it already exists: it is lazy,
+        // and building it here to reset a list nobody has ever filled would be work done
+        // because the Wi-Fi changed.
+        if (serverScanLazy.isInitialized()) {
+            runCatching { serverScanLazy.value.onNetworkMoved() }
         }
+        // Only when something is hosting: the server is lazy, and building it here to ask for
+        // a state nobody is showing would open its socket as a side effect of a Wi-Fi change.
+        if (davState.value.running) runCatching { davState.value = webdav.state() }
     }
 
     private val launcherMenu = scope.launch {

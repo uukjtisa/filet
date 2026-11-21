@@ -8,6 +8,7 @@ import dev.niccc2007.filet.vfs.Vfs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.SecureRandom
@@ -146,6 +147,87 @@ class SharedSet(
             _entries.value = _entries.value.filterNot { it.token in off }
             save()
         }
+    }
+
+    // -- the Locker's own shares --
+    //
+    // A Locker file shared here, or handed out by a fast share, is never written to plain
+    // settings: its entry goes to the Locker's own sealed record ([lockerRecord]) while the Locker
+    // is open, comes off this set at each lock ([withdrawLocker]) - links, expiries and counts
+    // with it - and comes back as it was at the next open ([restoreLocker]). See `LockerShares`.
+
+    /**
+     * Where the Locker's entries and fast shares are written whenever they change: the Locker's
+     * sealed record, set by `LockerShares`. Called with the Locker's part only.
+     */
+    @Volatile var lockerRecord: ((entries: String?, fast: String?) -> Unit)? = null
+
+    /** A hold on the open Locker for a send from it, set by `LockerShares`. See [holdSend]. */
+    @Volatile var lockerHold: (() -> AutoCloseable?)? = null
+
+    private val _lockerAway = MutableStateFlow(0)
+
+    /** How many Share page entries the last lock took off, until the open brings them back. */
+    val lockerAway: StateFlow<Int> = _lockerAway.asStateFlow()
+
+    /**
+     * For the server, around a read of [path]: a hold that keeps the Locker open until the read
+     * ends, so a lock asked for during a send waits for it. Null for a file outside the Locker.
+     */
+    fun holdSend(path: VPath): AutoCloseable? = if (isLocker(path)) lockerHold?.invoke() else null
+
+    /** At the lock: every Locker entry and fast share item comes off, and the count stays. */
+    fun withdrawLocker() {
+        val away = _entries.value.count { isLocker(it.path) }
+        _entries.update { all -> all.filterNot { isLocker(it.path) } }
+        _fast.update { all -> all.mapNotNull(::withoutLocker) }
+        _lockerAway.value = away
+    }
+
+    /**
+     * At the open: [entries] and [fast], as [lockerRecord] was last given them, back as they were,
+     * links and keys and all. What ran out while it was locked stays off.
+     */
+    fun restoreLocker(entries: String?, fast: String?) {
+        val now = System.currentTimeMillis()
+        val back = decodeEntries(entries).filter { isLocker(it.path) && !it.isExpired(now) }
+        val backFast = decodeFast(fast).filter { !it.isExpired(now) }
+            .map { f -> f.copy(items = f.items.filter { isLocker(it.path) }) }.filter { it.items.isNotEmpty() }
+        _entries.update { all -> all + back.filter { b -> all.none { it.token == b.token || it.path == b.path } } }
+        _fast.update { all ->
+            val merged = all.map { f ->
+                val more = backFast.firstOrNull { it.key == f.key } ?: return@map f
+                val add = more.items.filter { m -> f.items.none { it.token == m.token } }
+                f.copy(items = f.items + add, tokens = f.tokens + add.map { it.token })
+            }
+            merged + backFast.filter { b -> all.none { it.key == b.key } }
+        }
+        _lockerAway.value = 0
+    }
+
+    /** [f] without its Locker items, or null when nothing of it is left. */
+    private fun withoutLocker(f: FastShare): FastShare? {
+        val gone = f.items.filter { isLocker(it.path) }.map { it.token }.toSet()
+        if (gone.isEmpty()) return f
+        val kept = f.copy(items = f.items.filterNot { it.token in gone }, tokens = f.tokens - gone)
+        return kept.takeIf { it.tokens.isNotEmpty() || it.added.isNotEmpty() }
+    }
+
+    /** [f]'s Locker part, or null when it has none. */
+    private fun lockerPart(f: FastShare): FastShare? {
+        val mine = f.items.filter { isLocker(it.path) }
+        if (mine.isEmpty()) return null
+        return f.copy(items = mine, tokens = mine.map { it.token }, added = emptyList())
+    }
+
+    private fun isLocker(path: VPath) = dev.niccc2007.filet.locker.LockerPaths.isPrivate(path)
+
+    /** Hands the Locker's part to [lockerRecord]: null for an empty part, so the record stays lean. */
+    private fun recordLocker() {
+        val sink = lockerRecord ?: return
+        val entries = _entries.value.filter { isLocker(it.path) }
+        val fast = _fast.value.mapNotNull(::lockerPart)
+        sink(entries.takeIf { it.isNotEmpty() }?.let(::encodeEntries), fast.takeIf { it.isNotEmpty() }?.let(::encodeFast))
     }
 
     /**
@@ -374,8 +456,11 @@ class SharedSet(
         return bytes.joinToString("") { "%02x".format(it) }
     }
 
-    private fun load(): List<SharedEntry> {
-        val raw = prefs.getString(KEY) ?: return emptyList()
+    // A Locker entry found in plain settings is dropped, never served: it should not be there.
+    private fun load(): List<SharedEntry> = decodeEntries(prefs.getString(KEY)).filterNot { isLocker(it.path) }
+
+    private fun decodeEntries(raw: String?): List<SharedEntry> {
+        if (raw == null) return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
             (0 until arr.length()).mapNotNull { i ->
@@ -399,8 +484,13 @@ class SharedSet(
     }
 
     private fun save() {
+        prefs.putString(KEY, encodeEntries(_entries.value.filterNot { isLocker(it.path) }))
+        recordLocker()
+    }
+
+    private fun encodeEntries(list: List<SharedEntry>): String {
         val arr = JSONArray()
-        for (e in _entries.value) {
+        for (e in list) {
             arr.put(
                 JSONObject()
                     .put("token", e.token).put("path", e.path.toString())
@@ -410,11 +500,13 @@ class SharedSet(
                     .put("downloads", e.downloads).put("lastDownload", e.lastDownload)
             )
         }
-        prefs.putString(KEY, arr.toString())
+        return arr.toString()
     }
 
-    private fun loadFast(): List<FastShare> = runCatching {
-        val arr = JSONArray(prefs.getString(KEY_FAST) ?: return emptyList())
+    private fun loadFast(): List<FastShare> = decodeFast(prefs.getString(KEY_FAST)).mapNotNull(::withoutLocker)
+
+    private fun decodeFast(raw: String?): List<FastShare> = runCatching {
+        val arr = JSONArray(raw ?: return emptyList())
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             val t = o.getJSONArray("tokens")
@@ -433,8 +525,14 @@ class SharedSet(
     }.getOrElse { emptyList() }
 
     private fun saveFast() {
+        val plain = _fast.value.mapNotNull(::withoutLocker)
+        prefs.putString(KEY_FAST, if (plain.isEmpty()) null else encodeFast(plain))
+        recordLocker()
+    }
+
+    private fun encodeFast(list: List<FastShare>): String {
         val arr = JSONArray()
-        for (f in _fast.value) {
+        for (f in list) {
             val items = JSONArray()
             for (e in f.items) {
                 items.put(JSONObject().put("token", e.token).put("path", e.path.toString()).put("alias", e.alias).put("at", e.addedAt).put("expires", e.expires))
@@ -444,7 +542,7 @@ class SharedSet(
                     .put("folder", f.oneFolder).put("added", JSONArray(f.added)).put("items", items),
             )
         }
-        prefs.putString(KEY_FAST, if (_fast.value.isEmpty()) null else arr.toString())
+        return arr.toString()
     }
 
     private companion object {

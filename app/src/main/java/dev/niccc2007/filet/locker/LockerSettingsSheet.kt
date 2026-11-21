@@ -167,7 +167,23 @@ internal fun PrivacyRows(vm: BrowserViewModel) {
         showCount,
         status = "On the locked screen and the Locker's card.",
     ) { vm.prefs.setLockerShowCountLocked(it) }
+    // Kept in the Locker's own sealed record, so it is this Locker's, and only the open Locker
+    // has it to show: set-up draws these rows before there is a record, and leaves it on.
+    val open by vm.locker.open.collectAsState()
+    val meta by vm.locker.record.meta.collectAsState()
+    if (open) {
+        ToggleRow(
+            ASK_TO_LEAVE,
+            null,
+            meta.askToLeave,
+            status = "Sharing, Open with, installing, extracting, copying or moving out, and Release, " +
+                "ask for the password or a fingerprint first. Portal warns either way.",
+        ) { on -> vm.locker.record.change { it.withAskToLeave(on) } }
+    }
 }
+
+/** The switch's name, which the hand-off dialogue's settings link and Settings search point at. */
+internal const val ASK_TO_LEAVE = "Ask before a file leaves the Locker"
 
 @Composable
 internal fun Group(label: String) {

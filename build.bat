@@ -16,6 +16,7 @@ rem    install    adb install -r the APK that is already built
 rem    go         test + apk + install          (the usual one)
 rem    fast       apk + install                 (no tests - for a UI tweak)
 rem    all        check + test + apk + install
+rem    pc         rebuild the PC tool's jar (desktopuild\compose\jars)
 rem    shot       screenshot the phone to .unlazy\shot.png
 rem    logs       adb logcat, filtered to this app
 rem    diag       ask the app to write a diagnostics dump
@@ -92,6 +93,7 @@ echo     3  Install the built APK
 echo     4  Tests only
 echo     5  Checkers only
 echo     6  Everything               (checkers, tests, apk, install^)
+echo     p  Rebuild the PC tool      (after a change it serves, e.g. the two-way test^)
 echo.
 echo     7  Screenshot the phone
 echo     8  Watch the log
@@ -108,6 +110,7 @@ if /i "%CHOICE%"=="3" (call :run install& goto :after)
 if /i "%CHOICE%"=="4" (call :run test   & goto :after)
 if /i "%CHOICE%"=="5" (call :run check  & goto :after)
 if /i "%CHOICE%"=="6" (call :run all    & goto :after)
+if /i "%CHOICE%"=="p" (call :run pc     & goto :after)
 if /i "%CHOICE%"=="7" (call :run shot   & goto :after)
 if /i "%CHOICE%"=="8" (call :run logs   & goto :after)
 if /i "%CHOICE%"=="9" (call :run diag   & goto :after)
@@ -161,7 +164,17 @@ if /i "%V%"=="install" (
     )
     echo [install] !PHONE!
     "%ADB%" install -r "%APK%"
-    exit /b !errorlevel!
+    if errorlevel 1 exit /b 1
+    rem Test items staged by the agents go into the hub only now, once this build is on the phone.
+    if exist ".unlazy\hub-round.mjs" node ".unlazy\hub-round.mjs"
+    exit /b 0
+)
+if /i "%V%"=="pc" (
+    echo [pc] packageUberJarForCurrentOS
+    call "%GRADLE%" :desktop:packageUberJarForCurrentOS
+    if errorlevel 1 exit /b 1
+    for %%j in ("desktopuild\compose\jars\*.jar") do echo [pc] %%~fj
+    exit /b 0
 )
 if /i "%V%"=="shot" (
     if not exist ".unlazy" mkdir ".unlazy"

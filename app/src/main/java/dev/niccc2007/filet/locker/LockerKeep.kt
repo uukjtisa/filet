@@ -62,15 +62,24 @@ internal fun holdNote(mode: HoldMode): String = when (mode) {
  *
  * @param startNow false during set-up, where there is no open Locker to hold yet: the sheet only
  *   sets what it will open on next time.
+ * @param preset where it opens set to hold, in place of the last one used: Everywhere, from the
+ *   dialogue before a share that Filet being put away would otherwise cut short.
+ * @param onStarted runs once the hold has started, before [onDismiss].
  */
 @Composable
-fun KeepUnlockedSheet(vm: BrowserViewModel, startNow: Boolean = true, onDismiss: () -> Unit) {
+fun KeepUnlockedSheet(
+    vm: BrowserViewModel,
+    startNow: Boolean = true,
+    preset: HoldMode? = null,
+    onStarted: () -> Unit = {},
+    onDismiss: () -> Unit,
+) {
     val colors = Filet.colors
     val start = remember { WheelMath.split(vm.prefs.lockerHoldMs.value, KEEP_MAX_HOURS) }
     var h by remember { mutableStateOf(start.h) }
     var m by remember { mutableStateOf(start.m) }
     var s by remember { mutableStateOf(start.s) }
-    var mode by remember { mutableStateOf(vm.prefs.lockerHoldMode.value) }
+    var mode by remember { mutableStateOf(preset ?: vm.prefs.lockerHoldMode.value) }
     // The risk of Everywhere is the one thing here that should not need finding, so its note
     // starts open; In Filet's starts behind the button.
     var info by remember { mutableStateOf(mode == HoldMode.EVERYWHERE) }
@@ -114,7 +123,10 @@ fun KeepUnlockedSheet(vm: BrowserViewModel, startNow: Boolean = true, onDismiss:
             DlgBtn("Cancel", onClick = onDismiss)
             DlgBtn(if (startNow) "Start" else "Save", kind = BtnKind.PRIMARY, enabled = ms > 0L) {
                 vm.prefs.setLockerHold(mode, ms)
-                if (startNow && !vm.locker.keepUnlocked(mode, ms)) vm.toast("Open the Locker first, then keep it unlocked.")
+                val started = startNow && vm.locker.keepUnlocked(mode, ms)
+                if (startNow && !started) vm.toast("Open the Locker first, then keep it unlocked.")
+                // Before the dismiss: the share waiting on this hold goes on rather than being closed with it.
+                if (started) onStarted()
                 onDismiss()
             }
         }

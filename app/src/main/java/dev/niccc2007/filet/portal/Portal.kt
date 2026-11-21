@@ -112,6 +112,12 @@ class Portal(
 
     // ── sending ──
 
+    /**
+     * A hold on the open Locker, so a send from it goes on to the end when a lock is asked for,
+     * and the lock waits. Set where the Locker is made.
+     */
+    @Volatile var lockerHold: (() -> AutoCloseable?)? = null
+
     /** Send [nodes] in the background; the send shows on the Portal page as it runs. Returns its id. */
     fun send(nodes: List<VNode>): Long {
         val id = System.currentTimeMillis()
@@ -123,13 +129,16 @@ class Portal(
         job = scope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val temps = ArrayList<VPath>()
             var jobId = -1L
+            val fromLocker = nodes.any { dev.niccc2007.filet.locker.LockerPaths.isPrivate(it.path) }
+            val hold = if (fromLocker) lockerHold?.invoke() else null
             try {
+                if (fromLocker && hold == null) error("The Locker is locked. Open it and send again.")
                 if (hosts.isEmpty()) error("No host is on that keeps files that long. Turn one on, or keep files for less time.")
                 // A folder goes as a zip made first, because a host is told the size before the upload.
                 val items = nodes.mapIndexed { i, n ->
                     if (n.isDir) {
                         note(id, "Packing ${n.name} into a zip", i, 0)
-                        val zip = files.portalStage("$id-${n.name}.zip")
+                        val zip = files.portalStage("$id-${n.name}.zip", n.path)
                         temps += zip
                         vfs.openWrite(zip).buffered().use { zipFolder(n.path, it) }
                         Item(n.name + ".zip", zip, vfs.stat(zip)?.size ?: 0L, n.path.toString())
@@ -224,6 +233,7 @@ class Portal(
                 if (jobId >= 0) ledger.fail(jobId, why)
             } finally {
                 withContext(NonCancellable) { temps.forEach { runCatching { vfs.delete(it) } } }
+                hold?.close()
             }
         }
         job.start()
@@ -402,7 +412,12 @@ class Portal(
                 put("id", s.id); put("at", s.at); put("exp", s.expires); put("link", s.link); put("err", s.error)
                 put("files", JSONArray().apply {
                     s.files.forEach { f ->
-                        put(JSONObject().put("n", f.name).put("path", f.path).put("s", f.size).put("bad", f.failed).put("hosts", JSONArray(f.hosts)))
+                        // A file sent from the Locker is listed while Filet runs, and saved
+                        // without its name or where it was: plain settings keep nothing of it.
+                        val sealed = dev.niccc2007.filet.locker.LockerPaths.isPrivate(f.path)
+                        val name = if (sealed) FROM_LOCKER else f.name
+                        val path = if (sealed) "" else f.path
+                        put(JSONObject().put("n", name).put("path", path).put("s", f.size).put("bad", f.failed).put("hosts", JSONArray(f.hosts)))
                     }
                 })
             })
@@ -419,6 +434,8 @@ class Portal(
         /** Holds every send's link, key included, so it never leaves the phone in an export. */
         const val KEY_SENDS = "portal.sends.v1"
         private const val MAX_SENDS = 50
+        /** A file from the Locker, as a saved send names it. */
+        const val FROM_LOCKER = "A file from the Locker"
         private const val MAX_MANIFEST = 8L * 1024 * 1024
         private const val SHOW_EVERY = 512L * 1024
 

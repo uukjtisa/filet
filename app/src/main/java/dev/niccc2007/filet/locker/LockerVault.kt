@@ -73,6 +73,7 @@ class LockerVault(
     private val blobs = File(dir, "files")
     private val triesFile = File(dir, "tries")
     private val holdFile = File(dir, "hold")
+    private val metaFile = File(dir, "meta")
 
     private val gate = Any()
     @Volatile private var key: ByteArray? = null
@@ -93,6 +94,15 @@ class LockerVault(
 
     /** A lock was asked for while a copy into the Locker runs: it locks when the copy ends. */
     val pending: StateFlow<Boolean> = _pending.asStateFlow()
+
+    private var sends = 0
+    private val _sending = MutableStateFlow(false)
+
+    /**
+     * Whether one of its files is being sent out right now (a Fast share or Nearby download, a
+     * Portal upload): a lock asked for meanwhile waits for it, and says so as a send, not a copy.
+     */
+    val sending: StateFlow<Boolean> = _sending.asStateFlow()
 
     private val _revision = MutableStateFlow(0)
 
@@ -643,12 +653,60 @@ class LockerVault(
      * Decision: a whole batch, not a file at a time. Held per file, a lock asked for in the middle
      * of a folder landed between two files and the rest of the folder failed as locked; and a copy
      * out reads, and reads are otherwise cut by a lock.
+     *
+     * @param send it holds a send out of the Locker rather than a copy, which the lock's line names.
      */
-    fun hold(): AutoCloseable? = synchronized(gate) {
+    fun hold(send: Boolean = false): AutoCloseable? = synchronized(gate) {
         if (key == null) return null
         busy++
+        if (send) {
+            sends++
+            _sending.value = true
+        }
         val once = java.util.concurrent.atomic.AtomicBoolean(false)
-        AutoCloseable { if (once.compareAndSet(false, true)) end() }
+        AutoCloseable {
+            if (!once.compareAndSet(false, true)) return@AutoCloseable
+            if (send) synchronized(gate) { sends--; _sending.value = sends > 0 }
+            end()
+        }
+    }
+
+    /**
+     * Whether [password] is this open Locker's, changing nothing: the ask before a file leaves it.
+     * A wrong one is not counted as a try, since the Locker is already open and nothing is learnt.
+     * False while locked, and for a damaged key file or a slot tied to another phone.
+     */
+    fun confirm(password: CharArray): Boolean {
+        val open = key ?: return false
+        val k = runCatching { keyFrom(password) }.getOrNull() ?: return false
+        return try { k.contentEquals(open) } finally { k.fill(0) }
+    }
+
+    /** Whether [fileKey], as a fingerprint hands it back, is this open Locker's key. */
+    fun confirmWith(fileKey: ByteArray): Boolean = key?.contentEquals(fileKey) == true
+
+    /**
+     * The Locker's own small record, sealed under its key: its settings and its files on the Share
+     * page. Null while locked, when none was written, or when it does not open.
+     */
+    fun readMeta(): String? = synchronized(gate) {
+        val k = key ?: return null
+        val sealed = runCatching { metaFile.readBytes() }.getOrNull() ?: return null
+        LockerCrypto.open(k, sealed, META_AAD)?.toString(Charsets.UTF_8)
+    }
+
+    /**
+     * This Locker's record, read as it opens and written through as it changes ([LockerMetaStore]).
+     * The vault's own, so each Locker brings its settings with it and nothing has to wire it up.
+     */
+    val record: LockerMetaStore by lazy {
+        LockerMetaStore(this, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default))
+    }
+
+    /** Seals [text] as the Locker's record, in place of the last; written beside and swapped in. */
+    fun writeMeta(text: String) = synchronized(gate) {
+        val k = key ?: throw Locked()
+        writeAtomically(metaFile, LockerCrypto.seal(k, text.toByteArray(Charsets.UTF_8), META_AAD))
     }
 
     /**
@@ -1178,6 +1236,9 @@ class LockerVault(
         /** A snapshot with its generation in front, written since the journal. */
         private val INDEX2_AAD = "filet-locker-index-2".toByteArray()
         private val LOG_AAD = "filet-locker-log".toByteArray()
+
+        /** The Locker's own record ([readMeta]). */
+        private val META_AAD = "filet-locker-meta".toByteArray()
         private val LOG_MAGIC = "FLKL".toByteArray()
         private const val GEN = 16
         private const val LOG_HEAD = 4 + GEN

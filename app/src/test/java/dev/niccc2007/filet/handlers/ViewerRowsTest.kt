@@ -146,7 +146,8 @@ class ViewerRowsTest {
     @Test
     fun `in the Locker the menu keeps only what the Locker allows`() {
         val r = rows(ViewerKind.PICTURE, one(locker = true))
-        assertEquals(listOf("reveal", "details"), r.quick.map { it.id })
+        // Share and Open with stay: each asks before the file leaves the Locker.
+        assertEquals(listOf("share", "reveal", "details", "openwith"), r.quick.map { it.id })
         assertEquals(listOf("rename", "move", "copy", "copypath", "release", "delete"), r.fileIds())
     }
 

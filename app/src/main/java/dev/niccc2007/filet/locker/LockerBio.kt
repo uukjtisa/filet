@@ -106,6 +106,49 @@ object LockerBio {
         }
     }
 
+    /**
+     * The ask before a file leaves the open Locker, by fingerprint: Android's sheet with [title] and
+     * [sub], proved the way [unlock] proves it, by the key the finger unseals being this Locker's.
+     * [onPassword] runs on Use password; a failure that turns fingerprint unlock off says so and
+     * drops to the password too. [onCancel] runs when the sheet is swiped away or Filet leaves it.
+     */
+    fun confirm(
+        context: Context,
+        vault: LockerVault,
+        title: String,
+        sub: String,
+        onOk: () -> Unit,
+        onPassword: () -> Unit,
+        onCancel: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        if (!supported()) return onPassword()
+        val blob = vault.bio() ?: return onPassword()
+        val cipher = runCatching {
+            val ivLen = blob[0].toInt()
+            val iv = blob.copyOfRange(1, 1 + ivLen)
+            val key = keystore().getKey(ALIAS, null) as? SecretKey ?: error("no key")
+            Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_BITS, iv)) }
+        }.getOrElse { e ->
+            disable(vault)
+            onError(
+                if (e is KeyPermanentlyInvalidatedException) "The phone's fingerprints changed. Use the password, then turn fingerprint unlock on again."
+                else "Fingerprint unlock stopped working. Use the password.",
+            )
+            return onPassword()
+        }
+        val ivLen = blob[0].toInt()
+        val ct = blob.copyOfRange(1 + ivLen, blob.size)
+        prompt(context, title, cipher, onError, sub = sub, onNegative = onPassword, onCancel = onCancel) { c ->
+            val key = runCatching { c.doFinal(ct) }.getOrNull()
+            try {
+                if (key != null && vault.confirmWith(key)) onOk() else onError("The fingerprint key did not open the Locker. Use the password.")
+            } finally {
+                key?.fill(0)
+            }
+        }
+    }
+
     /** Fingerprint unlock off: the sealed copy and the keystore key both go. */
     fun disable(vault: LockerVault) {
         vault.clearBio()
@@ -140,12 +183,16 @@ object LockerBio {
         title: String,
         cipher: Cipher,
         onError: (String) -> Unit,
+        sub: String? = null,
+        onNegative: () -> Unit = {},
+        onCancel: () -> Unit = {},
         onCipher: (Cipher) -> Unit,
     ) {
         val main = context.mainExecutor
         val prompt = BiometricPrompt.Builder(context)
             .setTitle(title)
-            .setNegativeButton("Use password", main) { _, _ -> }
+            .apply { if (sub != null) setSubtitle(sub) }
+            .setNegativeButton("Use password", main) { _, _ -> onNegative() }
             .build()
         prompt.authenticate(
             BiometricPrompt.CryptoObject(cipher),
@@ -161,7 +208,7 @@ object LockerBio {
                     // worth a message.
                     if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED ||
                         errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED
-                    ) return
+                    ) return onCancel()
                     onError(errString.toString())
                 }
             },

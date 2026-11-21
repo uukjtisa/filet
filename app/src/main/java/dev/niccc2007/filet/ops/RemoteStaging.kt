@@ -31,6 +31,12 @@ class RemoteStaging(
     /** Says a slow copy in Activity, as the open it is part of. */
     private val opens: dev.niccc2007.filet.jobs.OpenWatch,
     /**
+     * Where a Locker file's copy goes: Filet's private cache, which every lock empties
+     * (`FiletStore.privateRoot`). Null where there is none, and then a Locker file gets no copy.
+     * Before [dirOf] so the call sites' trailing lambda still names the shared folder.
+     */
+    private val privateDirOf: (() -> File)? = null,
+    /**
      * Where staged copies go.
      *
      * A folder rather than a cache ROOT, and a lambda rather than a File: the folder is
@@ -48,18 +54,20 @@ class RemoteStaging(
      *   this is worth announcing.
      * @param mtime the remote file's modification time, which is the other half of the key.
      *
-     * @return the local file, or null when [path] has a real path or is the Locker's - a caller
-     *   can then use the path it already had, and never pays for a copy of a file already here.
-     *   See StageRule.
+     * @return the local file, or null when [path] has a real path, or is the Locker's and there
+     *   is no private place for its copy - a caller can then use the path it already had, and
+     *   never pays for a copy of a file already here. See StageRule.
      */
     suspend fun stage(path: VPath, size: Long, mtime: Long): File? = withContext(Dispatchers.IO) {
         val private = dev.niccc2007.filet.locker.LockerPaths.isPrivate(path)
-        if (!StageRule.needsCopy(hasPath = vfs.osPath(path) != null, private = private)) {
+        if (!StageRule.needsCopy(hasPath = vfs.osPath(path) != null, private = private, privateHome = privateDirOf != null)) {
             dev.niccc2007.filet.log.FiletLog.d("staging", "has a path or is the Locker's, nothing to stage: " + path)
             return@withContext null
         }
 
-        val target = File(dir(), keyFor(path, size, mtime))
+        // A Locker file's copy goes to Filet's private cache, never to the shared one.
+        val folder = if (private) privateDir() else dir()
+        val target = File(folder, keyFor(path, size, mtime))
         // Already here, and the key guarantees it is a copy of THIS version of the file.
         if (target.isFile && target.length() == size) {
             dev.niccc2007.filet.log.FiletLog.d("staging", "already staged: " + target.name)
@@ -100,13 +108,22 @@ class RemoteStaging(
         }
         dev.niccc2007.filet.log.FiletLog.i("staging", "fetched " + target.length() + " bytes to " + target.name)
         opening.done()
-        evictDownTo(keep = target)
+        if (!private) evictDownTo(keep = target)
         target
     }
 
     /** Whether [path] is already staged, so a caller can skip asking about a fetch. */
-    fun cached(path: VPath, size: Long, mtime: Long): File? =
-        File(dir(), keyFor(path, size, mtime)).takeIf { it.isFile && it.length() == size }
+    fun cached(path: VPath, size: Long, mtime: Long): File? {
+        val private = dev.niccc2007.filet.locker.LockerPaths.isPrivate(path)
+        if (private && privateDirOf == null) return null
+        return File(if (private) privateDir() else dir(), keyFor(path, size, mtime)).takeIf { it.isFile && it.length() == size }
+    }
+
+    /**
+     * The Locker's copies, under its private cache. Not trimmed: the folder is emptied whole at
+     * every lock, which bounds it to what was opened while the Locker was open.
+     */
+    private fun privateDir(): File = File(privateDirOf!!(), PRIVATE_FOLDER).apply { mkdirs() }
 
     /**
      * The cache key: where it came from, how big it was, and when it changed.
@@ -150,6 +167,9 @@ class RemoteStaging(
     }
 
     companion object {
+        /** The Locker's copies' folder inside its private cache. */
+        const val PRIVATE_FOLDER = "staged"
+
         /** The ceiling for staged copies together. */
         const val MAX_BYTES = 512L * 1024 * 1024
     }

@@ -752,6 +752,12 @@ const ICONS = [
         `<rect x="76" y="54.5" width="2.5" height="7" fill="url(#gSteel)"/>` +
         `<rect x="78.5" y="54.5" width="3" height="7" rx="1.4" fill="{a3}"/>` +
       `</g>` },
+  { id: 'netcheck', label: 'Network check', group: 'Tools', acc: 'sky', mono: ['M3.5 9.5a13 13 0 0 1 17 0', 'M6.5 13a9 9 0 0 1 11 0', 'm8.5 17 2.5 2.5 4.5-5'],
+    art: ground(54, 79, 20, 3) +
+      `<path d="M30,50 a34,34 0 0 1 48,0" fill="none" stroke="url(#gSteel)" stroke-width="5" stroke-linecap="round"/>` +
+      `<path d="M37,57.5 a24,24 0 0 1 34,0" fill="none" stroke="url(#gSteel)" stroke-width="5" stroke-linecap="round"/>` +
+      `<circle cx="54" cy="66" r="10" fill="url(#A)"/>` +
+      `<path d="M49.5,66 l3,3 l6,-6.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>` },
 
   // Filet
   { id: 'activity', label: 'Activity', group: 'Filet', acc: 'coral', mono: ['M4 18V9M9.5 18V5M15 18v-6M20.5 18v-9'],
@@ -796,7 +802,7 @@ const ICONS = [
 const HOME_NAME = {
   home: 'Filet Home', bookmarks: 'Filet Bookmarks', playlists: 'Filet Playlists', stages: 'Filet Stages',
   photos: 'Filet Photos', videos: 'Filet Videos', audio: 'Filet Audio', documents: 'Filet Documents',
-  share: 'Filet Share', portal: 'Filet Portal', apps: 'Filet Apps', shortcuts: 'Filet Shortcuts', qr: 'Filet QR', qrmake: 'Filet QR maker', activity: 'Filet Activity',
+  share: 'Filet Share', portal: 'Filet Portal', apps: 'Filet Apps', shortcuts: 'Filet Shortcuts', qr: 'Filet QR', qrmake: 'Filet QR maker', netcheck: 'Filet Network check', activity: 'Filet Activity',
   settings: 'Filet Settings', search: 'Filet Search',
 };
 const homeName = (icon) => HOME_NAME[icon.id] || icon.label;

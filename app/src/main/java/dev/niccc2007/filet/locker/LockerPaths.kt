@@ -20,9 +20,17 @@ object LockerPaths {
 
     private const val MARK = "$SCHEME://"
 
-    fun isPrivate(path: VPath): Boolean = path.scheme == SCHEME || path.path.contains(MARK)
+    /**
+     * Filet's private cache for what is read out of the Locker (`FiletStore.privateRoot`), as it
+     * appears inside a path. A zip in the Locker is opened through a stand-in there, and a zip
+     * inside it, an APK or a tar from a copy there: their paths name that folder, not the Locker,
+     * and are the Locker's all the same.
+     */
+    private const val OPENED = "/cache/" + dev.niccc2007.filet.data.FiletStore.PRIVATE_FOLDER + "/"
 
-    fun isPrivate(raw: String): Boolean = raw.contains(MARK)
+    fun isPrivate(path: VPath): Boolean = path.scheme == SCHEME || isPrivate(path.path)
+
+    fun isPrivate(raw: String): Boolean = raw.contains(MARK) || raw.contains(OPENED)
 
     /**
      * [text] with everything from a Locker path to the end of its line cut off, for a log. To the
@@ -30,10 +38,14 @@ object LockerPaths {
      * end a pattern can find, and half a name is still a name.
      */
     fun redact(text: String): String {
-        if (!text.contains(MARK)) return text
+        if (!isPrivate(text)) return text
         return text.lines().joinToString("\n") { line ->
-            val at = line.indexOf(MARK)
-            if (at < 0) line else line.substring(0, at) + "$MARK…"
+            val at = listOf(line.indexOf(MARK), line.indexOf(OPENED)).filter { it >= 0 }.minOrNull()
+            when {
+                at == null -> line
+                line.startsWith(MARK, at) -> line.substring(0, at) + "$MARK…"
+                else -> line.substring(0, at) + "$OPENED…"
+            }
         }
     }
 }

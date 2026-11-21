@@ -137,6 +137,7 @@ fun LockerTile(
 ) {
     val open by vm.locker.open.collectAsState()
     val pending by vm.locker.pending.collectAsState()
+    val sending by vm.locker.sending.collectAsState()
     val rev by vm.locker.revision.collectAsState()
     val hold by vm.locker.hold.collectAsState()
     val showCount by vm.prefs.lockerShowCountLocked.collectAsState()
@@ -162,8 +163,10 @@ fun LockerTile(
         caption = when {
             // Bug identified here: a lock waiting on a copy left the card reading Open, as though
             // the button had done nothing.
-            open && pending -> "Locks when the copy finishes"
-            open && h != null -> TimeLeft.words(h.leftMs(now))
+            open && pending -> if (sending) "Locks when the send finishes" else "Locks when the copy finishes"
+            // Bug identified here: the time took the count's place, so the card stopped saying
+            // what was in the Locker for as long as it was held open. It says both.
+            open && h != null -> heldLine(totals, TimeLeft.words(h.leftMs(now)))
             open -> totals?.let { countLine(it.first, it.second) } ?: "Open"
             sealed != null -> sealed
             health == LockerVault.Health.OK -> "Files sealed with your password"

@@ -50,6 +50,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
     <!--
+      The same listener starts when the phone turns on (see nearby.BootStart), so a restart doesn't
+      leave this phone unseen by other phones until Filet is opened. connectedDevice is not among
+      the service types Android 15 refuses to start at boot.
+    -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!--
       The incoming card drawn over the app in use. Granted by the person in Android's settings,
       never assumed: without it a send asks with a notification instead.
     -->
@@ -1001,6 +1008,21 @@
             android:name=".nearby.InboxService"
             android:foregroundServiceType="connectedDevice"
             android:exported="false" />
+
+        <!--
+          The phone has finished starting: the listener above comes back. Exported because the
+          system sends the boot broadcast from outside the app; it acts on nothing but these
+          actions, which only the system can send.
+        -->
+        <receiver
+            android:name=".nearby.BootStart"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
 
         <!-- The incoming notification's Accept and Decline. Only Filet's own notification reaches it. -->
         <receiver

@@ -127,18 +127,22 @@ class PickActivity : ComponentActivity() {
                 return@launch
             }
 
+            // A Locker file asks first, as every way out of the Locker does: the app that asked
+            // keeps what it is handed.
+            val handed = browser.leaving.handOver(dev.niccc2007.filet.locker.LockerLeave.Way.SEND, nodes) ?: return@launch
+
             // The same route everything leaving the process takes: a FileProvider grant, and a
             // cached copy first for anything with no real path - a member inside an archive,
             // or a file on a network share. That is the part the system picker cannot do.
-            val uris = browser.shareUrisFor(nodes)
+            val uris = browser.shareUrisFor(handed)
             if (uris.isEmpty()) {
                 browser.toast("That file cannot be handed to another app from here.")
                 return@launch
             }
-            if (uris.size < nodes.size) {
+            if (uris.size < handed.size) {
                 // Honest rather than silently short: a caller that asked for four and gets two
                 // has no way to know two were dropped.
-                browser.toast("${nodes.size - uris.size} of these could not be handed over")
+                browser.toast("${handed.size - uris.size} of these could not be handed over")
             }
 
             val answer = PickAnswer.of(uris.map { it.toString() }, request)

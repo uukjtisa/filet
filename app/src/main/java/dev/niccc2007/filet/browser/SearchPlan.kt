@@ -56,6 +56,7 @@ fun searchPlan(kind: PaneKind): SearchMode = when (kind) {
     PaneKind.SCAN -> SearchMode.NONE
     // A form being filled in has nothing to narrow.
     PaneKind.QR_MAKER -> SearchMode.NONE
+    PaneKind.NETCHECK -> SearchMode.NONE
 
     // Home searches the device.
     //

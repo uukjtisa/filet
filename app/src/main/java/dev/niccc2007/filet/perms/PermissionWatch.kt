@@ -71,8 +71,15 @@ fun rememberGrantedPermissions(answers: Int = 0): Set<String> {
  */
 fun grantedNow(context: Context): Set<String> {
     val sdk = Build.VERSION.SDK_INT
-    return Perms.shownOn(sdk).filter { entry ->
+    return Perms.shownOn(sdk, makerGatesHere()).filter { entry ->
         when (entry.id) {
+            // Nothing on the phone can be asked; what happened after the last restart is read
+            // instead. Allowed in this boot counts until the next restart says otherwise.
+            Perms.AUTO_START -> runCatching {
+                val prefs = dev.niccc2007.filet.FiletApp.graphOf(context.applicationContext).prefs
+                dev.niccc2007.filet.nearby.BootMark.counted(dev.niccc2007.filet.nearby.BootMark.state(context, prefs))
+            }.getOrDefault(false)
+
             // Asked of the provider layer, not of `Environment` directly. R3: storage APIs
             // live behind a provider, and `StorageAccess` already owns this question for the
             // request side - two answers to "do we have all-files access" is one too many.
@@ -101,6 +108,9 @@ fun grantedNow(context: Context): Set<String> {
         }
     }.map { it.id }.toSet()
 }
+
+/** Whether this phone's maker keeps a switch of its own for starting after a restart. */
+fun makerGatesHere(): Boolean = AutoStart.here()?.gates == true
 
 /**
  * The Settings pages that grant one special permission, best first; empty when there are none.

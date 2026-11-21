@@ -341,7 +341,8 @@ class NearbyHttpServer(
 
             // Another Filet pushing, cancelling a push, answering one, or asking to pair. No access
             // code: the inbox decides, and a push only ever fetches from the phone that sent it.
-            method == "POST" && (path == "/api/push" || path == "/api/push/cancel" || path == "/api/push/answer" || path == "/api/pair") -> {
+            method == "POST" && (path == "/api/push" || path == "/api/push/cancel" || path == "/api/push/answer" || path == "/api/pair" ||
+                path == dev.niccc2007.filet.webdav.ReachBack.NEARBY_PATH) -> {
                 val n = headers["content-length"]?.toIntOrNull() ?: 0
                 val body = if (n in 1..PushListener.MAX_BODY) readBody(input, n) else null
                 val answer = body?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { onInbox(path, it, address) }
@@ -601,6 +602,8 @@ class NearbyHttpServer(
         )
         val chunked = ChunkedOutputStream(out)
         var count = 0
+        // A folder from the Locker keeps it open until the zip is out: a lock waits for the send.
+        val hold = shared.holdSend(root)
         runCatching {
             ZipOutputStream(chunked).use { zos ->
                 fun walk(dir: VPath, prefix: String, depth: Int) {
@@ -622,6 +625,7 @@ class NearbyHttpServer(
                 walk(root, "", 0)
             }
         }
+        hold?.close()
         chunked.finish()
         clients[address]?.state = "downloaded ${node.name} ($count files)"
         onEvent(state())
@@ -704,6 +708,8 @@ class NearbyHttpServer(
         // a small one, and a player asking for a stretch in the middle, only when it ends.
         val row = if (!peek && start == 0L && total >= TRACK_FROM) onSending(shown, who, total) else null
         var sent = 0L
+        // A file from the Locker keeps it open until it is out: a lock waits for the send.
+        val hold = shared.holdSend(path)
         runCatching {
             runBlocking { vfs.openRead(path) }.use { input ->
                 var skipped = 0L
@@ -726,6 +732,7 @@ class NearbyHttpServer(
             }
             out.flush()
         }
+        hold?.close()
         lastActivity.set(System.currentTimeMillis())
         if (peek) return
         clients[address]?.let { it.downloads++; it.state = "downloaded ${it.downloads} file(s)" }
@@ -825,7 +832,8 @@ class NearbyHttpServer(
                     val node = runCatching { runBlocking { vfs.stat(path) } }.getOrNull() ?: continue
                     if (node.isDir) continue
                     zos.putNextEntry(ZipEntry(node.name))
-                    runBlocking { vfs.openRead(path) }.use { it.copyTo(zos) }
+                    // Each file from the Locker keeps it open while it goes into the zip.
+                    shared.holdSend(path).use { runBlocking { vfs.openRead(path) }.use { it.copyTo(zos) } }
                     zos.closeEntry()
                 }
             }

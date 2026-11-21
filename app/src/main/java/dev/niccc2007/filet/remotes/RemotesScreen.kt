@@ -382,6 +382,11 @@ fun RemotesScreen(vm: BrowserViewModel) {
                     floorSp = 9f,
                     modifier = Modifier.padding(start = 50.dp, end = 15.dp, bottom = 7.dp),
                 )
+                if (dev.niccc2007.filet.remotes.RemoteProbe.aboutReaching(verdict)) {
+                    Box(Modifier.padding(start = 46.dp, bottom = 6.dp)) {
+                        dev.niccc2007.filet.ui.tabs.GoText("Check the network") { vm.openNetworkCheck() }
+                    }
+                }
             }
             }
         }

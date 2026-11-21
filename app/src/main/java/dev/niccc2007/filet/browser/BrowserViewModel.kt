@@ -428,6 +428,64 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     val locker: dev.niccc2007.filet.locker.LockerVault get() = graph.locker
 
+    /**
+     * The one door out of the Locker. Every way a Locker file leaves Filet - a share, Open with,
+     * an install, an extraction, a copy or move out, Release - asks through it before it goes,
+     * and its dialogues are drawn by `LockerLeaveHost`. Files outside the Locker go straight
+     * through, so callers route through it without checking first.
+     */
+    val leaving: dev.niccc2007.filet.locker.LockerLeaveGate by lazy {
+        dev.niccc2007.filet.locker.LockerLeaveGate(
+            graph.locker,
+            lockOnLeave = { prefs.lockerLockOnLeave.value },
+            lockAway = { prefs.lockerLockInBackground.value },
+            hooks = object : dev.niccc2007.filet.locker.LockerLeaveGate.Hooks {
+                override fun copyOut(items: List<VNode>, into: VPath, then: (List<VNode>) -> Unit) {
+                    viewModelScope.launch {
+                        runCatching { withContext(Dispatchers.IO) { ensureFolder(into) } }
+                        val r = graph.ops.copy(items.map { it.path }, into)
+                        reportAndRefresh(r.succeeded, r.failed, "copied into ${into.name}", r.denial, dev.niccc2007.filet.jobs.JobKind.COPY)
+                        val copies = withContext(Dispatchers.IO) {
+                            items.mapNotNull { r.landed[it.path] }.mapNotNull { p -> runCatching { graph.vfs.stat(p) }.getOrNull() }
+                        }
+                        then(copies)
+                    }
+                }
+
+                override fun fastShareNow(items: List<VNode>) = openFastShareNow(items)
+
+                override fun filetOpens(node: VNode): Boolean = filetViewerFor(node) != null
+
+                override fun openInFilet(node: VNode) {
+                    filetViewerFor(node)?.let { openWith(node, it, remember = false) }
+                }
+            },
+        )
+    }
+
+    /**
+     * A viewer of Filet's own for [node], for the hand-off dialogue's Filet's viewer instead:
+     * Filet's own pick for the type, not a remembered default, which is another app exactly when
+     * Open with is how the file got here. Not the chooser's list, which offers the hex viewer
+     * for everything.
+     */
+    private fun filetViewerFor(node: VNode): HandlerId? =
+        graph.registry.defaultFor(node).takeIf { it != HandlerId.EXTERNAL }
+
+    /**
+     * For a job about to take [paths] somewhere: true when it may go on. Asks through [leaving]
+     * only when something in the Locker would leave it, so a paste between ordinary folders
+     * reads nothing; the files are read for the dialogue's words only then.
+     */
+    private suspend fun mayLeave(way: dev.niccc2007.filet.locker.LockerLeave.Way, paths: List<VPath>, into: VPath?): Boolean {
+        val private = { p: VPath -> dev.niccc2007.filet.locker.LockerPaths.isPrivate(p) }
+        if (paths.none(private) || (into != null && private(into))) return true
+        val nodes = withContext(Dispatchers.IO) {
+            paths.map { p -> runCatching { graph.vfs.stat(p) }.getOrNull() ?: VNode(p, isDir = false, size = -1, mtime = 0) }
+        }
+        return leaving.allow(way, nodes, into)
+    }
+
     /** The Locker in the focused pane, at its top. From its card on Home. */
     fun openLocker() {
         focusedPane()?.jumpTo(dev.niccc2007.filet.locker.LockerPaths.ROOT)
@@ -568,10 +626,11 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /**
      * [items] out of the Locker, each back to the folder it came from - made again if it has
      * gone - under the name it has now. Something made in the Locker has nowhere to go back to
-     * and goes to Download.
+     * and goes to Download. Asks first, as every way out of the Locker does: see [leaving].
      */
     fun release(items: List<VNode>) {
         viewModelScope.launch {
+            if (!leaving.allow(dev.niccc2007.filet.locker.LockerLeave.Way.RELEASE, items)) return@launch
             val download = VPath.of("local", "/storage/emulated/0/Download")
             val groups = items.groupBy { n ->
                 runCatching { graph.locker.read { it.originOf(n.path.path) } }.getOrNull()
@@ -1556,6 +1615,16 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
+    /**
+     * Where [node]'s bytes can be read as a file, for the archive reader: its own path, a stand-in
+     * read in place through ranges (RangedArchives: a zip on a share, any zip in the Locker), or a
+     * copy (RemoteStaging; a Locker file's goes to Filet's private cache). Null when none can.
+     */
+    private suspend fun archiveHost(node: VNode): String? =
+        graph.vfs.osPath(node.path)
+            ?: graph.rangedArchives.mount(node)?.absolutePath
+            ?: runCatching { graph.staging.stage(node.path, node.size, node.mtime) }.getOrNull()?.absolutePath
+
     // ── clipboard ──
 
     fun copySelection() = withSelection { items -> loadClipboard(items, PendingOp.COPY) }
@@ -1719,6 +1788,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             for (batch in wanted) {
                 val payload = batch.payload
                 val asCopy = copyInstead || batch.op == PendingOp.COPY
+                // Out of the Locker asks first. Declined, the batch goes back on the pill as it was.
+                val way = if (asCopy) dev.niccc2007.filet.locker.LockerLeave.Way.COPY else dev.niccc2007.filet.locker.LockerLeave.Way.MOVE
+                if (!mayLeave(way, payload, dest)) {
+                    _state.update { it.copy(clips = it.clips.endPaste(listOf(batch.id))) }
+                    continue
+                }
                 val r = if (asCopy) graph.ops.copy(payload, dest) else graph.ops.move(payload, dest)
                 if (asCopy) copied += r.succeeded else moved += r.succeeded
                 failures += r.failed
@@ -1942,7 +2017,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             }.getOrDefault(HashSet())
             val name = ArchiveNaming.fileName(typed, suffix) { it in existing }
             val r = graph.ops.compress(
-                items, dest.child(name), format, { graph.files.scratchPath(it) }, options,
+                // A 7z is built in a real file first: a Locker one in Filet's private cache.
+                items, dest.child(name), format, { graph.files.scratchPath(it, items.firstOrNull()?.path) }, options,
             )
             // Blanked whatever happened. The array exists so it can be wiped, and a password
             // left in the heap after a failed compress is the same password left after a
@@ -2009,9 +2085,15 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         // A category has no folder to extract into, so it starts beside the archive - and still
         // follows the pane the moment somebody walks into a folder, as from anywhere else.
         val dest = into ?: focusedPane()?.state?.value?.target ?: node.path.parent ?: return
-        val root = if (node.path.scheme == ArchiveProvider.SCHEME) node.path
-        else ArchiveProvider.mount(node.path.path)
         viewModelScope.launch {
+            // Bug identified here: an archive with no path on this phone - in the Locker, on a
+            // share - was mounted by its own path read as a phone path, so Extract found nothing
+            // in it. It is reached as opening it reaches it: see archiveHost.
+            val root = if (node.path.scheme == ArchiveProvider.SCHEME) node.path
+            else archiveHost(node)?.let(ArchiveProvider::mount) ?: run {
+                toast("${node.name} is not on a drive Filet can read from.")
+                return@launch
+            }
             val options = ExtractOptions()
             val plan = graph.extractOps.plan(root, dest, node.name, options)
             _extractPlan.value = PendingExtract(root, dest, node.name, options, plan)
@@ -2107,14 +2189,22 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     /** Carry out exactly the plan on screen. */
     fun confirmExtract() {
-        val pending = _extractPlan.value ?: return
-        _extractPlan.value = pending.copy(busy = true)
-        creditUse(pending.into)
-        // Pinned from here on. The destination is whatever is on screen at the moment Extract
-        // is pressed, and it must not move under a running extraction.
-        extractWatch?.cancel()
-        extractWatch = null
+        val asked = _extractPlan.value ?: return
+        if (asked.busy) return
         viewModelScope.launch {
+            // Out of the Locker asks first. Declined, the preview stays up as it was, still
+            // following the pane.
+            if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(asked.archiveRoot)) {
+                val archive = VNode(VPath(dev.niccc2007.filet.locker.LockerPaths.SCHEME, "/" + asked.label), isDir = false, size = -1, mtime = 0)
+                if (!leaving.allow(dev.niccc2007.filet.locker.LockerLeave.Way.EXTRACT, listOf(archive), asked.into)) return@launch
+            }
+            val pending = _extractPlan.value?.takeUnless { it.busy } ?: return@launch
+            _extractPlan.value = pending.copy(busy = true)
+            creditUse(pending.into)
+            // Pinned from here on. The destination is whatever is on screen at the moment Extract
+            // is pressed, and it must not move under a running extraction.
+            extractWatch?.cancel()
+            extractWatch = null
             val r = graph.extractOps.run(pending.archiveRoot, pending.into, pending.plan, pending.label)
             _extractPlan.value = null
             _pickPreview.value = null
@@ -3178,6 +3268,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     private fun runDrop(paths: List<VPath>, dest: VPath, move: Boolean) {
         viewModelScope.launch {
+            val way = if (move) dev.niccc2007.filet.locker.LockerLeave.Way.MOVE else dev.niccc2007.filet.locker.LockerLeave.Way.COPY
+            if (!mayLeave(way, paths, dest)) return@launch
             val r = if (move) graph.ops.move(paths, dest) else graph.ops.copy(paths, dest)
             reportAndRefresh(r.succeeded, r.failed, if (move) "moved" else "copied", r.denial, if (move) dev.niccc2007.filet.jobs.JobKind.MOVE else dev.niccc2007.filet.jobs.JobKind.COPY)
         }
@@ -3366,6 +3458,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             creditUse(dest)
             viewModelScope.launch {
                 val paths = nodes.map { it.path }
+                val way = if (move) dev.niccc2007.filet.locker.LockerLeave.Way.MOVE else dev.niccc2007.filet.locker.LockerLeave.Way.COPY
+                if (!leaving.allow(way, nodes, dest)) return@launch
                 val done = if (move) graph.ops.move(paths, dest) else graph.ops.copy(paths, dest)
                 val kind = if (move) dev.niccc2007.filet.jobs.JobKind.MOVE else dev.niccc2007.filet.jobs.JobKind.COPY
                 val where = dest.name.ifEmpty { dest.path }
@@ -4735,7 +4829,17 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         launchIn(node, app)
     }
 
+    /**
+     * Every hand-off to another app's viewer comes through here, so a Locker file asks first (see
+     * [leaving]); "Copy them out first" hands over the copy instead.
+     */
     private fun launchIn(node: VNode, app: ExternalApp) {
+        leaving.leave(dev.niccc2007.filet.locker.LockerLeave.Way.OPEN, listOf(node)) { handed ->
+            handed.firstOrNull()?.let { launchInNow(it, app) }
+        }
+    }
+
+    private fun launchInNow(node: VNode, app: ExternalApp) {
         viewModelScope.launch {
             val mime = dev.niccc2007.filet.handlers.mimeOf(node)
             val media = mime.startsWith("video/") || mime.startsWith("audio/")
@@ -4760,8 +4864,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     fun shareOne(node: VNode) {
-        val cb = onShare
-        if (cb == null) toast("Sharing is unavailable.") else cb(listOf(node))
+        leaving.leave(dev.niccc2007.filet.locker.LockerLeave.Way.SEND, listOf(node)) { handed ->
+            val cb = onShare
+            if (cb == null) toast("Sharing is unavailable.") else cb(handed)
+        }
     }
 
     /**
@@ -4817,16 +4923,14 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      *
      * **Every item has to be local for the ways that serve from this phone, not merely one of
      * them.** See [dev.niccc2007.filet.handlers.shareTargets].
+     *
+     * A Locker file is offered every way: each one asks before it goes, at its own door (see
+     * [leaving]), so no menu needs to know about the Locker to be safe.
      */
     fun share(items: List<VNode>, fromSelection: Boolean = false) {
         if (items.isEmpty()) { toast("Select something to share."); return }
-        // Bug identified here: a Locker category page is Home's own CategoryScreen, whose row menu
-        // offers Share, and this let a Locker file reach Send to as a plain copy. Refused here, so
-        // no menu can offer it by accident; the Locker's sharing rules, when built, decide which
-        // ways a Locker file may go (Fast share and Send) and replace this.
-        if (items.any { lockerPrivate(it) }) { toast(LOCKER_STAYS); return }
         val files = items.count { !it.isDir }
-        val local = items.all { graph.vfs.osPath(it.path) != null }
+        val local = items.all(::servesFromHere)
         val targets = dev.niccc2007.filet.handlers.shareTargets(files, items.size - files, local)
         val ask = ShareAsk(items, targets, fromSelection)
         _shareChoice.value = ask
@@ -4856,9 +4960,20 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
-    /** Straight to Android's sheet, no question asked. For buttons that say that is what they do. */
+    /**
+     * Whether this phone can serve [node] itself, to a browser or a Filet nearby: a real path, or
+     * the Locker, which is read through Filet while it is open and not at all once it locks.
+     */
+    private fun servesFromHere(node: VNode): Boolean = graph.vfs.osPath(node.path) != null || lockerPrivate(node)
+
+    /**
+     * Straight to Android's sheet, with no question of which way. For buttons that say that is
+     * what they do. A Locker file still asks first (see [leaving]).
+     */
     fun shareToApps(items: List<VNode>) {
-        onShare?.invoke(items) ?: toast("Sharing is unavailable right now.")
+        leaving.leave(dev.niccc2007.filet.locker.LockerLeave.Way.SEND, items) { handed ->
+            onShare?.invoke(handed) ?: toast("Sharing is unavailable right now.")
+        }
     }
 
     // ── file content, for the viewers ──
@@ -5969,11 +6084,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun shareSelection() = share(focusedPane()?.selectedNodes().orEmpty(), fromSelection = true)
 
     /**
-     * True when every selected item has a real path on this device, which decides whether the
-     * ways that serve from this phone are offered. See [dev.niccc2007.filet.handlers.shareTargets].
+     * True when this phone can serve every selected item itself, which decides whether the ways
+     * that serve from this phone are offered. See [dev.niccc2007.filet.handlers.shareTargets] and
+     * [servesFromHere].
      */
     fun selectionIsLocal(): Boolean =
-        focusedPane()?.selectedNodes().orEmpty().all { graph.vfs.osPath(it.path) != null }
+        focusedPane()?.selectedNodes().orEmpty().all(::servesFromHere)
 
     /**
      * Share the selection to another app, without asking.
@@ -6853,24 +6969,63 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         return key
     }
 
+    /** Install a package. One from the Locker asks first (see [leaving]). */
     fun installApk(node: VNode) {
-        viewModelScope.launch {
-            // A split bundle cannot go to the system installer as a file - it is a base plus
-            // its per-architecture, per-density and per-language pieces, and they have to be
-            // committed together in one session.
-            if (dev.niccc2007.filet.apk.SplitPackage.isSplitBundle(node.name)) {
-                installSplitBundle(node)
-                return@launch
-            }
-            val os = graph.vfs.osPath(node.path)
-            if (os == null) { toast("Install from local storage."); return@launch }
-            val uri = graph.files.shareUri(graph.files.fileAt(os))
-            if (uri == null) { toast("Could not hand this APK to the installer."); return@launch }
-            val i = android.content.Intent(android.content.Intent.ACTION_VIEW)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            onIntent?.invoke(i)
+        leaving.leave(dev.niccc2007.filet.locker.LockerLeave.Way.INSTALL, listOf(node)) { handed ->
+            handed.firstOrNull()?.let { installApkNow(it) }
         }
+    }
+
+    private fun installApkNow(node: VNode) {
+        viewModelScope.launch {
+            // Out of the Locker, the Locker stays open until the last byte is in the install
+            // session: a lock asked for meanwhile waits for it, as it does for any send.
+            val hold = if (lockerPrivate(node)) {
+                graph.locker.hold(send = true) ?: run { toast("The Locker is locked. Open it and try again."); return@launch }
+            } else {
+                null
+            }
+            try {
+                // A split bundle cannot go to the system installer as a file - it is a base plus
+                // its per-architecture, per-density and per-language pieces, and they have to be
+                // committed together in one session.
+                if (dev.niccc2007.filet.apk.SplitPackage.isSplitBundle(node.name)) {
+                    installSplitBundle(node)
+                    return@launch
+                }
+                if (hold != null) {
+                    installFromLocker(node)
+                    return@launch
+                }
+                val os = graph.vfs.osPath(node.path)
+                if (os == null) { toast("Install from local storage."); return@launch }
+                val uri = graph.files.shareUri(graph.files.fileAt(os))
+                if (uri == null) { toast("Could not hand this APK to the installer."); return@launch }
+                val i = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                onIntent?.invoke(i)
+            } finally {
+                hold?.close()
+            }
+        }
+    }
+
+    /**
+     * One APK out of the Locker, streamed into an install session by Filet itself. The system
+     * installer is never handed a file to read later, so no unsealed copy of the package is
+     * left lying where the lock cannot reach it.
+     */
+    private suspend fun installFromLocker(node: VNode) {
+        toast("Installing ${node.name}…")
+        val result = withContext(Dispatchers.IO) {
+            dev.niccc2007.filet.apk.SplitInstall.install(
+                context = graph.app,
+                label = node.name.substringBeforeLast('.'),
+                entries = listOf(node.name),
+            ) { _ -> runCatching { graph.vfs.openRead(node.path) to node.size }.getOrNull() }
+        }
+        if (result is dev.niccc2007.filet.apk.SplitInstall.Result.Failed) toast(result.why)
     }
 
     /**
@@ -6883,9 +7038,15 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     private suspend fun installSplitBundle(node: VNode) {
         val mount = runCatching {
-            // .path, not .toString(): toString() carries the scheme, and mounting
-            // "local:///storage/..." builds a container path that cannot be read.
-            dev.niccc2007.filet.vfs.provider.ArchiveProvider.mount(node.path.path)
+            if (lockerPrivate(node)) {
+                // A Locker bundle has no plain path to mount: it is read through its stand-in, a
+                // range at a time, as opening it in the Locker does.
+                graph.rangedArchives.mount(node)?.let { dev.niccc2007.filet.vfs.provider.ArchiveProvider.mount(it.absolutePath) }
+            } else {
+                // .path, not .toString(): toString() carries the scheme, and mounting
+                // "local:///storage/..." builds a container path that cannot be read.
+                dev.niccc2007.filet.vfs.provider.ArchiveProvider.mount(node.path.path)
+            }
         }.getOrNull()
         if (mount == null) { toast("This bundle could not be opened."); return }
 
@@ -7084,9 +7245,14 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** What the Fast share sheet is open for. See `nearby/FastShareSheet.kt`. */
     val fastShareFor: StateFlow<List<VNode>?> = _fastShare.asStateFlow()
 
-    /** Fast share [nodes]: the QR on top, the Filets nearby under it. */
+    /** Fast share [nodes]: the QR on top, the Filets nearby under it. A Locker file asks first. */
     fun openFastShare(nodes: List<VNode>) {
         if (nodes.isEmpty()) { toast("Select something first."); return }
+        leaving.leave(dev.niccc2007.filet.locker.LockerLeave.Way.FAST, nodes, run = ::openFastShareNow)
+    }
+
+    /** [openFastShare], already allowed: the hand-off dialogue's Fast share instead comes here. */
+    private fun openFastShareNow(nodes: List<VNode>) {
         _fastShare.value = nodes
     }
 
@@ -7145,16 +7311,15 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** Send [nodes] with Filet Portal and open the send's sheet, which shows it going. */
     fun portalSend(nodes: List<VNode>) {
         if (nodes.isEmpty()) { toast("Select something first."); return }
-        // A Locker file never leaves the phone, and its name is not kept in Portal's list either.
-        if (nodes.any { lockerPrivate(it) }) {
-            toast(LOCKER_STAYS)
-            return
-        }
         if (graph.portal.usable().isEmpty()) {
             toast("No Portal host keeps files that long. Change it on the Portal page.")
             return
         }
-        _portalShown.value = graph.portal.send(nodes)
+        // A Locker file reads Portal's warning first, ask switched on or off: it goes to a host
+        // on the internet, out of the Locker's reach. Its name is not kept in Portal's list.
+        leaving.leave(dev.niccc2007.filet.locker.LockerLeave.Way.PORTAL, nodes) { handed ->
+            _portalShown.value = graph.portal.send(handed)
+        }
     }
 
     fun pickToPortal() {
@@ -7202,9 +7367,11 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 if (fast) {
                     openFastShare(nodes)
                 } else {
-                    nodes.forEach { graph.nearby.shared.share(it) }
-                    if (!graph.nearby.isRunning()) graph.nearby.start()
-                    toast(if (nodes.size == 1) "Shared ${nodes.first().name}" else "${nodes.size} shared")
+                    leaving.leave(dev.niccc2007.filet.locker.LockerLeave.Way.NEARBY, nodes) { handed ->
+                        handed.forEach { graph.nearby.shared.share(it) }
+                        if (!graph.nearby.isRunning()) graph.nearby.start()
+                        toast(if (handed.size == 1) "Shared ${handed.first().name}" else "${handed.size} shared")
+                    }
                 }
             }
         }
@@ -7218,11 +7385,14 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         shareNearby(items)
     }
 
+    /** Onto the Share page. A Locker file asks first, and comes off the page at each lock. */
     fun shareNearby(items: List<VNode>) {
         if (items.isEmpty()) return
-        items.forEach { graph.nearby.shared.share(it) }
-        if (!graph.nearby.isRunning()) graph.nearby.start()
-        toast("${items.size} shared \u2014 open Nearby for the link")
+        leaving.leave(dev.niccc2007.filet.locker.LockerLeave.Way.NEARBY, items) { handed ->
+            handed.forEach { graph.nearby.shared.share(it) }
+            if (!graph.nearby.isRunning()) graph.nearby.start()
+            toast("${handed.size} shared \u2014 open Nearby for the link")
+        }
     }
 
     /**
@@ -7611,6 +7781,26 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             }
         }
     }
+
+    /**
+     * Network check's "Use the new address": [id] learns [host] and tries it first from now on.
+     * The typed address is kept, not replaced: a device that moved back finds it again.
+     */
+    fun useRemoteAddress(id: String, host: String) {
+        val c = graph.connections.byId(id) ?: return
+        graph.connections.learnAddress(id, host)
+        graph.connections.noteGood(id, host)
+        bumpRemotes()
+        toast("${c.label.ifEmpty { c.host }} now tries $host first")
+    }
+
+    /** Network check, in the focused pane: the door every "did not answer" line links to. */
+    fun openNetworkCheck() {
+        focusedPane()?.openSpecial(PaneKind.NETCHECK, "Network check")
+    }
+
+    /** Announce again and listen again everywhere; see FiletGraph.restartDiscovery. */
+    fun restartDiscovery() = graph.restartDiscovery()
 
     /** A discovered host as the matching rules see it. */
     fun sightingOf(h: dev.niccc2007.filet.webdav.DavHost) =
@@ -8126,7 +8316,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             TabTarget.DOCUMENTS, TabTarget.ARCHIVES -> target.category?.let { pane?.openCategory(it) }
             TabTarget.BOOKMARKS, TabTarget.OPENED, TabTarget.PLAYLISTS, TabTarget.STAGES, TabTarget.CARRY_ON,
             TabTarget.REMOTES, TabTarget.SHARE, TabTarget.PORTAL, TabTarget.APPS, TabTarget.SHORTCUTS,
-            TabTarget.SCRIPTS, TabTarget.SCAN, TabTarget.QR_MAKER, TabTarget.SETTINGS -> pane?.openSpecial(target.kind, target.label)
+            TabTarget.SCRIPTS, TabTarget.SCAN, TabTarget.QR_MAKER, TabTarget.NETCHECK, TabTarget.SETTINGS -> pane?.openSpecial(target.kind, target.label)
         }
     }
 
@@ -9480,9 +9670,6 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     private companion object {
         const val KEY_TABS = "tabs.v1"
-
-        /** Every way out of the phone says the same thing about a Locker file. */
-        const val LOCKER_STAYS = "Locker files stay on this phone. Move them out of the Locker to send them."
 
         /** The clipboard's one key in its own file. See [keepClipboard]. */
         const val CLIP_KEY = "tray"

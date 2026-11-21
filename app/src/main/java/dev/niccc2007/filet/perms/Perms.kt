@@ -46,6 +46,13 @@ object Perms {
 
         /** A Settings page of its own. One at a time, and the app goes to the background. */
         SPECIAL,
+
+        /**
+         * A phone maker's own switch, on a page of that maker's software. Android has no reading
+         * of it, so whether it is on is worked out from what happened ([AUTO_START]), and it is
+         * listed only on phones whose maker has the switch.
+         */
+        MAKER,
     }
 
     /**
@@ -86,6 +93,13 @@ object Perms {
     /** Not a permission. A device setting, keyed like one so the screen can list it. */
     const val BATTERY = "filet.batteryExemption"
 
+    /**
+     * Not a permission either: the switch several phone makers keep that lets an app start after
+     * a restart. Without it the listener behind "Also while Filet is closed" stays down after a
+     * restart, and other phones can't see this one until Filet is opened. See AutoStart.
+     */
+    const val AUTO_START = "filet.autoStart"
+
     val CATALOGUE: List<Entry> = listOf(
         Entry(
             ALL_FILES, "All files access",
@@ -96,6 +110,11 @@ object Perms {
             BATTERY, "Unrestricted battery",
             "Without it, shares and long copies may stop with the screen off.",
             Kind.SPECIAL, minSdk = 23,
+        ),
+        Entry(
+            AUTO_START, "Start after a restart",
+            "Without it, other phones can't see this one after a restart until Filet is opened.",
+            Kind.MAKER, revocable = true,
         ),
         Entry(
             NOTIFICATIONS, "Notifications",
@@ -169,6 +188,9 @@ object Perms {
 
         /** Nothing to ask: held from install. */
         NONE,
+
+        /** The phone maker's own page, or its steps where the page can't be opened. */
+        MAKER,
     }
 
     /**
@@ -184,6 +206,7 @@ object Perms {
         Kind.RUNTIME -> Way.DIALOGUE
         Kind.SPECIAL -> Way.PAGE
         Kind.INSTALL -> Way.NONE
+        Kind.MAKER -> Way.MAKER
     }
 
     /** One settings page: its action, and whether it is opened on Filet's own entry. */
@@ -232,9 +255,14 @@ object Perms {
     fun refusedForGood(granted: Boolean, rationaleBefore: Boolean, rationaleAfter: Boolean): Boolean =
         !granted && !rationaleBefore && !rationaleAfter
 
-    /** The entries that mean anything on this API level. */
-    fun shownOn(sdk: Int): List<Entry> =
-        CATALOGUE.filter { sdk >= it.minSdk && sdk <= it.maxSdk }
+    /**
+     * The entries that mean anything on this phone: its API level, and [makerGates], whether its
+     * maker keeps a switch of its own for starting after a restart (AutoStart). Required, not
+     * defaulted: a caller that forgot it would list the maker's entry on one surface and not on
+     * another.
+     */
+    fun shownOn(sdk: Int, makerGates: Boolean): List<Entry> =
+        CATALOGUE.filter { sdk >= it.minSdk && sdk <= it.maxSdk && (it.kind != Kind.MAKER || makerGates) }
 
     /**
      * The order to walk somebody through the ones they have not granted.
@@ -248,14 +276,14 @@ object Perms {
      * request several special permissions, and each one backgrounds the app, so a batch is
      * not available at any price; a queue that resumes where it left off is.
      */
-    fun requestQueue(sdk: Int, granted: Set<String>): List<Entry> {
-        val outstanding = shownOn(sdk).filter { it.kind != Kind.INSTALL && it.id !in granted }
+    fun requestQueue(sdk: Int, makerGates: Boolean, granted: Set<String>): List<Entry> {
+        val outstanding = shownOn(sdk, makerGates).filter { it.kind != Kind.INSTALL && it.id !in granted }
         return outstanding.sortedBy { if (it.kind == Kind.RUNTIME) 0 else 1 }
     }
 
     /** The one-line summary at the top of the section. */
-    fun summary(sdk: Int, granted: Set<String>): String {
-        val shown = shownOn(sdk)
+    fun summary(sdk: Int, makerGates: Boolean, granted: Set<String>): String {
+        val shown = shownOn(sdk, makerGates)
         val askable = shown.filter { it.kind != Kind.INSTALL }
         val have = askable.count { it.id in granted }
         return when {

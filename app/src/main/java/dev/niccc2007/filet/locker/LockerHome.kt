@@ -103,6 +103,8 @@ internal fun LockerHead(
     compact: Boolean = false,
     aside: (@Composable () -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
+    /** A page's own controls under its title, wrapping as a tab header's do (New in the Locker). */
+    controls: (@Composable () -> Unit)? = null,
 ) {
     val colors = Filet.colors
     val ink = MaterialTheme.colorScheme.onSurface
@@ -153,6 +155,14 @@ internal fun LockerHead(
                 }
                 if (actions != null) {
                     Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)
+                }
+                if (controls != null) {
+                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                    androidx.compose.foundation.layout.FlowRow(
+                        Modifier.padding(top = 11.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) { controls() }
                 }
                 if (steps != null) {
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -228,6 +238,7 @@ internal class LockState(val words: String, val lit: Boolean, val fraction: Floa
 @Composable
 internal fun rememberLockState(vm: BrowserViewModel): LockState {
     val pending by vm.locker.pending.collectAsState()
+    val sending by vm.locker.sending.collectAsState()
     val hold by vm.locker.hold.collectAsState()
     val onLeave by vm.prefs.lockerLockOnLeave.collectAsState()
     val inBackground by vm.prefs.lockerLockInBackground.collectAsState()
@@ -235,7 +246,7 @@ internal fun rememberLockState(vm: BrowserViewModel): LockState {
     val h = hold
     return LockState(
         words = when {
-            pending -> "locks when the copy finishes"
+            pending -> if (sending) "locks when the send finishes" else "locks when the copy finishes"
             h != null -> TimeLeft.words(h.leftMs(now))
             else -> lockWord(onLeave, inBackground)
         },
@@ -271,7 +282,6 @@ internal fun LockerHomePage(vm: BrowserViewModel, open: (LockerPage) -> Unit) {
     val bytes = remember(files) { files.sumOf { it.size } }
     val lock = rememberLockState(vm)
     var keep by remember { mutableStateOf(false) }
-    var allNew by remember { mutableStateOf(false) }
 
     val cued2 = dev.niccc2007.filet.browser.rememberKeptListState("locker.home")
     LazyColumn(Modifier.fillMaxSize().downCue(cued2), state = cued2) {
@@ -334,24 +344,17 @@ internal fun LockerHomePage(vm: BrowserViewModel, open: (LockerPage) -> Unit) {
                     for ((i, e) in fresh.take(NEW_SHOWN).withIndex()) {
                         LockerRow(nodes[i], fromLine(e)) { vm.openNode(nodes[i], from = nodes) }
                     }
-                    if (fresh.size > NEW_SHOWN) {
-                        Text(
-                            "See all ${fresh.size}",
-                            fontSize = 12.5.sp,
-                            color = Filet.colors.accent,
-                            modifier = Modifier.fillMaxWidth().clickable { allNew = true }
-                                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 13.dp),
-                        )
-                    }
+                    // Home's own last row for its New files card, opening the whole list as a
+                    // page of its own in place, as a category opens.
+                    dev.niccc2007.filet.browser.SwitcherRow(
+                        FiletIcons.Download, "See all", index = 0, reduced = true, quiet = true,
+                    ) { open(LockerPage.New) }
                 }
             }
         }
         item(key = "end") { Spacer(Modifier.height(28.dp)) }
     }
     if (keep) KeepUnlockedSheet(vm) { keep = false }
-    if (allNew) {
-        LockerListSheet(vm, "New in the Locker", "Added in the last week, newest first.", fresh, ::fromLine) { allNew = false }
-    }
 }
 
 /**
@@ -366,6 +369,13 @@ private const val NEW_SHOWN = 3
 
 internal fun countLine(files: Int, bytes: Long): String =
     "$files file${if (files == 1) "" else "s"} · ${humanSize(bytes)}"
+
+/**
+ * The Home card's line while Keep unlocked runs: what is in the Locker, then the time left.
+ * [totals] is the file count and bytes, null while they are still being read.
+ */
+internal fun heldLine(totals: Pair<Int, Long>?, left: String): String =
+    listOfNotNull(totals?.let { countLine(it.first, it.second) }, left).joinToString(" · ")
 
 /** "from Camera": the folder it came from, by its own name. Null when that is not known. */
 internal fun fromWhere(e: LockerIndex.Entry): String? =
@@ -565,34 +575,3 @@ private fun lengthOf(context: Context, path: VPath): Long? {
     }
 }
 
-/**
- * Every file of a category, or every new one, in a sheet over the Home. A tap opens the file with
- * the rest of the list beside it, so a picture swipes to the next one in the same category.
- */
-@Composable
-private fun LockerListSheet(
-    vm: BrowserViewModel,
-    title: String,
-    sub: String,
-    entries: List<LockerIndex.Entry>,
-    line: (LockerIndex.Entry) -> String,
-    onDismiss: () -> Unit,
-) {
-    val nodes = remember(entries) { entries.map(LockerFeed::node) }
-    Dlg(onDismiss = onDismiss) {
-        DlgHeader(FiletIcons.Lock, title, sub = sub, onClose = onDismiss)
-        DlgBody(scroll = false, padded = false) {
-            // Not kept: a sheet over the tab, not part of it; it opens at the top each time,
-            // newest first, which is where it is opened for.
-            val cued = rememberLazyListState()
-            LazyColumn(Modifier.downCue(cued), state = cued) {
-                items(entries.indices.toList(), key = { entries[it].path }) { i ->
-                    LockerRow(nodes[i], line(entries[i])) {
-                        onDismiss()
-                        vm.openNode(nodes[i], from = nodes)
-                    }
-                }
-            }
-        }
-    }
-}

@@ -79,6 +79,12 @@ enum class PaneKind {
 
     /** Making a QR code: a message, a Wi-Fi network, a contact and the rest. See `qr/QrMakerScreen.kt`. */
     QR_MAKER,
+
+    /**
+     * Network check: is it Filet or the network, for every device around. See
+     * `netcheck/NetCheckScreen.kt`. Stored by name in saved tabs, so the name is final.
+     */
+    NETCHECK,
 }
 
 data class SearchUi(

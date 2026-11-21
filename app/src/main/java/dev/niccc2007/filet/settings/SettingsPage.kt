@@ -2032,6 +2032,7 @@ fun SettingsPage(vm: BrowserViewModel) {
         }
         anchor(dev.niccc2007.filet.nearby.PushInbox.KEY_POPUPS)
         anchor(dev.niccc2007.filet.nearby.IncomingStore.KEY_READY)
+        anchor(dev.niccc2007.filet.nearby.IncomingStore.KEY_BOOT_START)
         item {
             val inbox = vm.nearby.inbox
             val popups by inbox.popups.collectAsState()
@@ -2055,7 +2056,8 @@ fun SettingsPage(vm: BrowserViewModel) {
                     "Also while Filet is closed",
                     s.ready,
                     hint = "Filet keeps listening in the background, so a send can ask even when Filet " +
-                        "is not open. A quiet notification says it is listening; swipe it away any time.",
+                        "is not open, and other phones can see this one. A quiet notification says it " +
+                        "is listening; swipe it away any time.",
                     key = dev.niccc2007.filet.nearby.IncomingStore.KEY_READY,
                 ) { store.setReady(it) }
                 val batteryFree = dev.niccc2007.filet.nearby.rememberBatteryFree()
@@ -2066,6 +2068,30 @@ fun SettingsPage(vm: BrowserViewModel) {
                             "then finds nothing listening.",
                         "Allow",
                     ) { dev.niccc2007.filet.nearby.openBatterySettings(ctx) }
+                }
+                if (s.ready) {
+                    TickLine(
+                        "Also after the phone restarts",
+                        s.bootStart,
+                        hint = "Filet starts listening when the phone turns on, so other phones can see " +
+                            "this one before Filet is opened.",
+                        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_BOOT_START,
+                    ) { store.setBootStart(it) }
+                    val maker = remember { dev.niccc2007.filet.perms.AutoStart.here() }
+                    val boot = dev.niccc2007.filet.perms.rememberBootState()
+                    // Gone once it has worked, or once it was allowed and the next restart is
+                    // still to tell. A restart that came and went without it says so.
+                    if (s.bootStart && maker != null && !dev.niccc2007.filet.nearby.BootMark.counted(boot)) {
+                        val ask = dev.niccc2007.filet.perms.rememberAutoStartAsk()
+                        ActionLine(
+                            if (boot == dev.niccc2007.filet.nearby.BootMark.State.BLOCKED) {
+                                "${maker.label} stopped Filet starting after the last restart."
+                            } else {
+                                "${maker.label} can stop Filet starting after a restart until it is allowed."
+                            },
+                            "Allow",
+                        ) { ask() }
+                    }
                 }
             }
         }
