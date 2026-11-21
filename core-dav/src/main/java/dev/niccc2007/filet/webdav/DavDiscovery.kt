@@ -1,6 +1,7 @@
 package dev.niccc2007.filet.webdav
 
 import java.net.Inet4Address
+import java.net.Inet6Address
 import java.net.InetAddress
 
 /**
@@ -57,6 +58,35 @@ object DavDiscovery {
      */
     const val ATTR_ID = "id"
 
+    /**
+     * The announcer's own IPv4 addresses, comma-separated, so a listener can dial one even when
+     * its resolver hands back nothing but an IPv6 link-local address.
+     *
+     * Bug identified here: before API 34 Android's resolver returns one address per service, and
+     * on a network that carries IPv6 it was often the announcer's `fe80::` address with no
+     * interface named on it, which nothing can dial. Look for servers listed a PC at that address
+     * and every open failed, while the PC listened on its IPv4 the whole time. A TXT record
+     * arrives intact through NsdManager and JmDNS alike, so the IPv4 rides along in one.
+     */
+    const val ATTR_IPV4 = "a4"
+
+    /** [addresses] as the [ATTR_IPV4] value: IPv4 literals only, at most four. */
+    fun ipv4Attr(addresses: List<String>): String =
+        addresses.map { it.trim() }.filter(::isIpv4).distinct().take(4).joinToString(",")
+
+    /** The IPv4 addresses an [ATTR_IPV4] value names; anything that is not one is ignored. */
+    fun announcedIpv4(raw: String?): List<String> =
+        raw.orEmpty().split(',').map { it.trim() }.filter(::isIpv4)
+
+    /** A dotted IPv4 literal, read without a DNS lookup. */
+    fun isIpv4(s: String): Boolean {
+        val parts = s.split('.')
+        return parts.size == 4 && parts.all { p -> p.length in 1..3 && p.all(Char::isDigit) && p.toInt() <= 255 }
+    }
+
+    private fun literal(s: String): InetAddress? =
+        if (isIpv4(s)) runCatching { InetAddress.getByAddress(s.split('.').map { it.toInt().toByte() }.toByteArray()) }.getOrNull() else null
+
     /** What every advertised name starts with, and what a listener strips back off. */
     const val NAME_PREFIX = "Filet-"
 
@@ -82,18 +112,23 @@ object DavDiscovery {
      * interface that is frequently the wrong one - a link-local IPv6, or an interface on a
      * different subnet. The host then arrives looking plausible and connects to nothing.
      *
-     * A routable IPv4 first, any IPv4 second, and only then whatever was offered. Link-local
-     * `169.254.x.x` and IPv6 `fe80::` are dropped outright - they mean the interface never got a
-     * lease - but they are kept as a last resort over returning nothing, because a name in a list
-     * that fails to connect is still more use than a host that silently never appeared.
+     * A routable IPv4 first, any IPv4 second, and only then whatever was offered. [announced] is
+     * the far end's own [ATTR_IPV4] list, weighed with what the resolver gave, so a resolver that
+     * offered only `fe80::` still yields the IPv4 the host is listening on. Link-local
+     * `169.254.x.x` and IPv6 `fe80::` are dropped outright, but kept as a last resort over
+     * returning nothing: a name in a list that fails to connect is still more use than a host that
+     * silently never appeared. Of those, an `fe80::` that names its interface comes first, because
+     * it can be dialled; one that does not, cannot.
      */
-    fun pickAddress(candidates: List<InetAddress>): String? {
-        if (candidates.isEmpty()) return null
-        val usable = candidates.filterNot { it.isLinkLocalAddress || it.isLoopbackAddress }
+    fun pickAddress(candidates: List<InetAddress>, announced: List<String> = emptyList()): String? {
+        val all = candidates + announced.mapNotNull(::literal)
+        if (all.isEmpty()) return null
+        val usable = all.filterNot { it.isLinkLocalAddress || it.isLoopbackAddress }
         return usable.firstOrNull { it is Inet4Address && it.isSiteLocalAddress }?.hostAddress
             ?: usable.firstOrNull { it is Inet4Address }?.hostAddress
             ?: usable.firstOrNull()?.hostAddress
-            ?: candidates.firstOrNull()?.hostAddress
+            ?: all.firstOrNull { it is Inet6Address && (it.scopeId != 0 || it.scopedInterface != null) }?.hostAddress
+            ?: all.firstOrNull()?.hostAddress
     }
 }
 

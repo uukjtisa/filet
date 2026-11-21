@@ -170,7 +170,7 @@ class NetConnections(context: Context) {
      * Addresses to try for [c], best first. See [Endpoints] for the ordering.
      */
     fun candidates(c: NetConnection): List<String> =
-        Endpoints.ordered(c.host, c.altHosts, c.lastGood.takeIf { it.isNotBlank() })
+        Endpoints.dialable(Endpoints.ordered(c.host, c.altHosts, c.lastGood.takeIf { it.isNotBlank() }))
 
     /**
      * Remember that [host] answered.
@@ -212,7 +212,7 @@ class NetConnections(context: Context) {
     fun learnAddress(id: String, host: String): Boolean {
         val c = byId(id) ?: return false
         val known = listOf(c.host) + c.altHosts
-        val grown = Endpoints.learn(known, host) ?: return false
+        val grown = Endpoints.learn(known, host, keep = c.lastGood) ?: return false
         save(c.copy(altHosts = grown.drop(1)))
         return true
     }

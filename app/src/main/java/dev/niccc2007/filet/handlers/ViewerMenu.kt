@@ -136,6 +136,11 @@ private val PLAYER_PANEL_HAS = setOf("share", "details", "openwith")
  * The same rows as items of a [dev.niccc2007.filet.ui.dialogs.PopMenu], for the video player,
  * whose three-dot menu is one already and carries the player's own choices above them. This
  * file › and Share › open beside it.
+ *
+ * Also a playlist's song: the music player's rows, one list with two doors. [between] is that
+ * page's own rows, drawn between the quick rows and This file ›, and [after] its last word
+ * (Take out of this playlist), each behind a rule. [inViewer] false: there is no viewer for a
+ * move to close, and a rename asks in place instead of moving a viewer onto the new name.
  */
 @Composable
 internal fun ColumnScope.ViewerFilePopRows(
@@ -146,14 +151,27 @@ internal fun ColumnScope.ViewerFilePopRows(
     kind: ViewerKind = ViewerKind.VIDEO,
     skip: Set<String> = emptySet(),
     moveAt: (() -> Long)? = null,
+    inViewer: Boolean = true,
+    between: (@Composable ColumnScope.() -> Unit)? = null,
+    after: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val inRun = LocalViewerRun.current != null
-    val rows = remember(node.path, inRun) { viewerRows(vm, node, kind, onGone = onGone, skip = skip, inRun = inRun, moveAt = moveAt) }
+    val rows = remember(node.path, inRun) {
+        viewerRows(vm, node, kind, onGone = onGone, skip = skip, inRun = inRun, moveAt = moveAt, renameFollows = inViewer, inViewer = inViewer)
+    }
     val host = LocalSideMenu.current
     for (a in rows.quick) PopEntry(a, host, close, vm::toast)
+    between?.let {
+        PopSeparator()
+        it()
+    }
     rows.thisFile?.let {
         PopSeparator()
         PopEntry(it, host, close, vm::toast)
+    }
+    after?.let {
+        PopSeparator()
+        it()
     }
 }
 
@@ -215,7 +233,7 @@ private fun ColumnScope.PanelEntry(a: SelectionAction, host: SideMenuHost?, clos
 
 /** One row of a pop menu, opening its own rows beside the menu when it has some. */
 @Composable
-private fun PopEntry(a: SelectionAction, host: SideMenuHost?, close: () -> Unit, say: (String) -> Unit) {
+internal fun PopEntry(a: SelectionAction, host: SideMenuHost?, close: () -> Unit, say: (String) -> Unit) {
     val parent = a.children.isNotEmpty()
     var row by remember { mutableStateOf(Rect.Zero) }
     PopRow(
@@ -259,6 +277,7 @@ internal fun viewerRows(
     inRun: Boolean = false,
     renameFollows: Boolean = true,
     moveAt: (() -> Long)? = null,
+    inViewer: Boolean = true,
 ): ViewerRows {
     val one = listOf(node)
     val all = selectionActions(
@@ -320,10 +339,10 @@ internal fun viewerRows(
         elsewhere = true,
         locker = LockerPaths.isPrivate(node.path),
     )
-    return ViewerRows.of(kind, all, FiletIcons.File, editing = editing, unsaved = unsaved, skip = skip, inRun = inRun)
+    return ViewerRows.of(kind, all, FiletIcons.File, editing = editing, unsaved = unsaved, skip = skip, inRun = inRun, inViewer = inViewer)
 }
 
-private val VIEWER_ICONS = SelectionIcons(
+internal val VIEWER_ICONS = SelectionIcons(
     copy = FiletIcons.Copy, cut = FiletIcons.Cut, share = FiletIcons.Share,
     delete = FiletIcons.Delete, zip = FiletIcons.Zip, rename = FiletIcons.Rename,
     open = FiletIcons.Open, info = FiletIcons.Info, star = FiletIcons.Star,

@@ -78,12 +78,40 @@ class EndpointsTest {
     }
 
     @Test
-    fun `learning stops at the ceiling`() {
-        // Every address is a potential timeout when the remote is away, so a list that grows by
-        // one per network change is a remote that gets slower to fail forever.
+    fun `a full list makes room by dropping its oldest learned address`() {
+        // Every address is a potential timeout when the remote is away, so the list stays at the
+        // ceiling - but a full list that refused to learn could never find its device again.
         val full = (1..Endpoints.MAX).map { "h$it" }
-        assertNull(Endpoints.learn(full, "one-more"))
+        val grown = Endpoints.learn(full, "new")!!
+        assertEquals(Endpoints.MAX, grown.size)
+        assertEquals(listOf("h1") + (3..Endpoints.MAX).map { "h$it" } + "new", grown)
         assertTrue(Endpoints.learn(full.dropLast(1), "one-more")!!.size == Endpoints.MAX)
+    }
+
+    @Test
+    fun `room is never made by dropping the first address or the one that last answered`() {
+        val full = (1..Endpoints.MAX).map { "h$it" }
+        val grown = Endpoints.learn(full, "new", keep = "h2")!!
+        assertEquals("h1", grown.first())
+        assertTrue("h2" in grown)
+        assertTrue("h3" !in grown)
+    }
+
+    @Test
+    fun `a bare fe80 is left out of the dial list unless it is all there is`() {
+        assertEquals(listOf("192.168.5.11"), Endpoints.dialable(listOf("fe80::1", "192.168.5.11")))
+        assertEquals(listOf("fe80::1"), Endpoints.dialable(listOf("fe80::1")))
+        assertEquals(listOf("fe80::1%wlan0", "a.host"), Endpoints.dialable(listOf("fe80::1%wlan0", "a.host")))
+    }
+
+    @Test
+    fun `an fe80 address with no interface is never learned, one with an interface is`() {
+        assertNull(Endpoints.learn(listOf("a.host"), "fe80::1c41:f0f0:ab:c705"))
+        assertNull(Endpoints.learn(listOf("a.host"), "[fe80::1]"))
+        assertEquals(listOf("a.host", "fe80::1%wlan0"), Endpoints.learn(listOf("a.host"), "fe80::1%wlan0"))
+        // A host name that only starts like one is a name.
+        assertEquals(listOf("a.host", "febe.local"), Endpoints.learn(listOf("a.host"), "febe.local"))
+        assertEquals(listOf("a.host", "192.168.5.11"), Endpoints.learn(listOf("a.host"), "192.168.5.11"))
     }
 
     @Test

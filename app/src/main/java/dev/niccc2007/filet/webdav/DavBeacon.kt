@@ -120,6 +120,7 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
             setAttribute(DavDiscovery.ATTR_SCOPE, scope)
             setAttribute(DavDiscovery.ATTR_WRITE, if (writable) "1" else "0")
             setAttribute(DavDiscovery.ATTR_ID, deviceId(context))
+            NsdPick.announceOwnIpv4(this)
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(i: NsdServiceInfo) = refreshAdvertising()
@@ -158,6 +159,7 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
             serviceType = OPEN_SERVICE_TYPE
             this.port = port
             setAttribute(DavDiscovery.ATTR_PATH, basePath)
+            NsdPick.announceOwnIpv4(this)
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(i: NsdServiceInfo) = Unit
@@ -409,19 +411,9 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
      * deprecated single `host` is what everything below that has - so both are collected and the
      * rule sees whatever this device could offer.
      */
-    private fun pickAddress(info: NsdServiceInfo): String? {
-        val candidates = mutableListOf<java.net.InetAddress>()
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            runCatching { candidates.addAll(info.hostAddresses) }
-        }
-        @Suppress("DEPRECATION")
-        runCatching { info.host?.let { candidates.add(it) } }
-        return DavDiscovery.pickAddress(candidates)
-    }
+    private fun pickAddress(info: NsdServiceInfo): String? = NsdPick.address(info)
 
-    private fun attr(info: NsdServiceInfo, key: String): String? =
-        runCatching { info.attributes[key]?.toString(Charsets.UTF_8) }.getOrNull()
-            ?.takeIf { it.isNotBlank() }
+    private fun attr(info: NsdServiceInfo, key: String): String? = NsdPick.attr(info, key)
 
     /** Whether [name] is one of the names this beacon is currently announcing. */
     private fun isOwnAd(name: String?): Boolean {

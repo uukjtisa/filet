@@ -240,6 +240,7 @@ class FiletGraph(context: Context) {
         relaunch = { block -> scope.launch { block() } },
         // A copy into or out of the Locker keeps it open until the copy ends: see LockerVault.hold.
         holdOpen = { paths -> if (paths.any(dev.niccc2007.filet.locker.LockerPaths::isPrivate)) locker.hold() else null },
+        moved = { at -> playlists.follow(at) },
     ) { touched ->
         // Everything Filet writes or removes goes through the one door: without the media index
         // a file is on the disk and invisible to every gallery on the phone, and without the
@@ -514,6 +515,8 @@ class FiletGraph(context: Context) {
     private val networkMoves = scope.launch {
         netWatch.moves.filter { it > 0L }.collect {
             runCatching { davBeacon.readvertiseAll() }
+            // Nearby's announcement carries this phone's IPv4 addresses too, which a move changes.
+            runCatching { nearby.discovery.readvertise() }
             runCatching { davBeacon.restartScan(forget = true) }
             // Peer discovery has the same staleness for the same reason - a scan that was running,
             // and only that. Starting one here put Android 17's device picker over whatever was

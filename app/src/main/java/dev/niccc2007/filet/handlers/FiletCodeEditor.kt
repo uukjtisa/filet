@@ -3,8 +3,13 @@ package dev.niccc2007.filet.handlers
 import android.content.Context
 import io.github.rosemoe.sora.graphics.CharPosDesc
 import io.github.rosemoe.sora.graphics.Paint
+import io.github.rosemoe.sora.lang.styling.Span
+import io.github.rosemoe.sora.lang.styling.SpanFactory
+import io.github.rosemoe.sora.lang.styling.TextStyle
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.EditorRenderer
+import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
+import kotlin.math.abs
 
 /**
  * sora's editor with word wrap that finishes on a long line. Every editor in Filet is this one.
@@ -21,10 +26,29 @@ import io.github.rosemoe.sora.widget.EditorRenderer
  * The fix measures each row over a window that starts small and doubles until the width runs out
  * inside it ([WrapWindow]). The row found is the same one, since the width always runs out in the
  * window that is finally used; only the characters after the row are no longer measured.
+ *
+ * That made wrapping finish, in about a second on that file: nine thousand rows, each still shaped
+ * by the text engine. The editor's font is monospace, so a row of plain ASCII is cut by arithmetic
+ * instead ([MonoWrap]), and only a row holding a tab or anything outside ASCII is shaped.
  */
 class FiletCodeEditor(context: Context) : CodeEditor(context) {
     // Called from CodeEditor's constructor, so the renderer must not read this class's fields.
     override fun onCreateRenderer(): EditorRenderer = WindowedWrapRenderer(this)
+
+    /**
+     * The spans sora MEASURES a line with; it draws from the styles directly. A long line is
+     * coloured flat ([LongLines]), so every character has its plain width and the line is measured
+     * as one plain span, rather than by walking tens of thousands of spans from its start on every
+     * measure, which is what made colour on a long line crawl.
+     */
+    override fun getSpansForLine(line: Int): List<Span> {
+        val length = runCatching { text.getColumnCount(line) }.getOrDefault(0)
+        return if (LongLines.flat(length)) PLAIN else super.getSpansForLine(line)
+    }
+
+    private companion object {
+        val PLAIN: List<Span> = listOf(SpanFactory.obtain(0, TextStyle.makeStyle(EditorColorScheme.TEXT_NORMAL)))
+    }
 }
 
 private class WindowedWrapRenderer(editor: CodeEditor) : EditorRenderer(editor) {
@@ -32,12 +56,74 @@ private class WindowedWrapRenderer(editor: CodeEditor) : EditorRenderer(editor) 
         target: Float, lineIndex: Int, start: Int, end: Int, contextStart: Int, paint: Paint,
     ): Long {
         val line = content.getLine(lineIndex)
+        val cw = MonoWidth.of(paint)
+        if (cw > 0f) {
+            MonoWrap.fit(target, cw, start, end) { i -> MonoWrap.plain(line[i]) }
+                ?.let { cut -> return CharPosDesc.make(cut, (cut - start) * cw) }
+        }
         val high = { i: Int -> Character.isHighSurrogate(line[i]) }
         var cut = WrapWindow.first(start, end, high)
         while (true) {
             val res = super.findFirstVisibleCharForWordwrap(target, lineIndex, start, cut, contextStart, paint)
             cut = WrapWindow.grow(start, end, cut, CharPosDesc.getTextOffset(res), high) ?: return res
         }
+    }
+}
+
+/**
+ * The width every printable ASCII character has in [paint], or 0 when they differ (a proportional
+ * font). Asked once per row by the wrap job, so the answer is kept for as long as the paint's
+ * settings stay the same.
+ */
+private object MonoWidth {
+    @Volatile private var kept: Pair<List<Any?>, Float>? = null
+
+    fun of(paint: android.graphics.Paint): Float {
+        val key = listOf(
+            paint.textSize, paint.textScaleX, paint.letterSpacing, paint.typeface,
+            paint.fontFeatureSettings, paint.flags,
+        )
+        kept?.let { (k, w) -> if (k == key) return w }
+        val widths = FloatArray(MonoWrap.ASCII.length)
+        paint.getTextWidths(MonoWrap.ASCII, widths)
+        val w = MonoWrap.uniform(widths) ?: 0f
+        kept = key to w
+        return w
+    }
+}
+
+/**
+ * One wrapped row cut by arithmetic, for a monospace font. Pure, so it is tested off the device.
+ *
+ * Every printable ASCII character is [cw] wide, so the characters that fit in [fit]'s target are
+ * its whole multiples of [cw] - the same cut the text engine finds by shaping. Anything else in the
+ * row (a tab, an accent, an emoji, a control character) can be another width, and the row goes to
+ * the measuring path instead.
+ */
+internal object MonoWrap {
+    /** Every printable ASCII character, the set whose widths are compared. */
+    val ASCII: String = (0x20..0x7E).joinToString("") { it.toChar().toString() }
+
+    fun plain(c: Char): Boolean = c in ' '..'~'
+
+    /** [widths]' one shared width, or null when they are not all the same (or not positive). */
+    fun uniform(widths: FloatArray): Float? {
+        val w = widths.firstOrNull() ?: return null
+        if (w <= 0f) return null
+        return if (widths.all { abs(it - w) <= w * 1e-3f }) w else null
+    }
+
+    /**
+     * Where a row starting at [start] ends: the last character that still fits in [target], or
+     * [end] when the rest of the line fits. Null when a character in the row is not [plainAt], or
+     * not even one character fits; the caller measures those rows.
+     */
+    fun fit(target: Float, cw: Float, start: Int, end: Int, plainAt: (Int) -> Boolean): Int? {
+        if (start >= end || cw <= 0f || target < cw) return null
+        val room = (target / cw).toLong()
+        val cut = if (room >= end - start) end else start + room.toInt()
+        for (i in start until cut) if (!plainAt(i)) return null
+        return cut
     }
 }
 

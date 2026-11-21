@@ -5,6 +5,7 @@ import dev.niccc2007.filet.vfs.VPath
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -80,6 +81,27 @@ data class Playlist(
         fun keeps(path: VPath): Boolean = !dev.niccc2007.filet.locker.LockerPaths.isPrivate(path)
     }
 
+    /**
+     * Each track under a path that moved, carried to where it went: [moves] maps an old path to
+     * its new one, a file or a folder, and a track under a moved folder keeps its place inside it.
+     *
+     * Bug identified here: a playlist held each track by its path and nothing told it of a rename
+     * or a move, so renaming a song from its own playlist turned the row into "The file is no
+     * longer on this device" at once. A track moved into the Locker leaves the list, as [keeps]
+     * says; one that lands on a path the list already holds is kept once, in the earlier place.
+     */
+    fun rebased(moves: Map<VPath, VPath>): Playlist {
+        if (moves.isEmpty()) return this
+        var changed = false
+        val next = tracks.mapNotNull { t ->
+            val (from, to) = moves.entries.firstOrNull { it.key.contains(t) } ?: return@mapNotNull t
+            changed = true
+            val moved = if (t == from) to else VPath(to.scheme, to.path.trimEnd('/') + t.path.removePrefix(from.path.trimEnd('/')))
+            moved.takeIf(::keeps)
+        }
+        return if (changed) copy(tracks = next.distinct()) else this
+    }
+
     /** Reorder. Out-of-range indices are a no-op, because a drag can end anywhere. */
     fun move(from: Int, to: Int): Playlist {
         if (from !in tracks.indices || to !in tracks.indices || from == to) return this
@@ -144,6 +166,17 @@ class Playlists(private val prefs: Prefs) {
     fun move(id: String, from: Int, to: Int) = update(id) { it.move(from, to) }
 
     fun clear(id: String) = update(id) { it.copy(tracks = emptyList()) }
+
+    /**
+     * Files or folders moved or renamed somewhere in Filet: every list follows them. Told by the
+     * one move door (FileOperations' `moved`) and by a rename, from any thread.
+     */
+    fun follow(moves: Map<VPath, VPath>) {
+        if (moves.isEmpty()) return
+        val before = _items.value
+        _items.update { lists -> lists.map { it.rebased(moves) } }
+        if (_items.value != before) save()
+    }
 
     // ── favourites ──
 

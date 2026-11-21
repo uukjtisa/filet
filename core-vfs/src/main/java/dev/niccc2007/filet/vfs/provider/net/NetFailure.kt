@@ -75,6 +75,7 @@ object NetFailure {
         t.javaClass.name.startsWith("javax.net.ssl.") -> false
 
         // Nothing answered.
+        t is NetUnreachable -> true
         t is ConnectException -> true
         t is SocketTimeoutException -> true
         t is NoRouteToHostException -> true

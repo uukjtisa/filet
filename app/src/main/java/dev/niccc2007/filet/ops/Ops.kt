@@ -79,6 +79,11 @@ class FileOperations(
      */
     private val holdOpen: (List<VPath>) -> AutoCloseable? = { null },
     /**
+     * Told where each item of a move went, old path to new, once the batch ends: whatever keeps
+     * paths of its own (the playlists) follows them. Null work in tests.
+     */
+    private val moved: (Map<VPath, VPath>) -> Unit = {},
+    /**
      * Told about every path this class writes or removes.
      *
      * A callback rather than a Context, because what has to happen is an Android media-index
@@ -662,6 +667,7 @@ class FileOperations(
         // Partial batches announce too: the items that succeeded were genuinely written, and
         // those are exactly the ones the gallery would otherwise be missing.
         announce(touched)
+        if (kind == JobKind.MOVE && at.isNotEmpty()) moved(at)
         return OpResult(done, failed, denials, at)
     }
 
@@ -864,7 +870,7 @@ class FileOperations(
 
     companion object {
 
-        fun readable(t: Throwable): String = when (t) {
+        fun readable(t: Throwable): String = dev.niccc2007.filet.vfs.provider.net.NetUnreachable.within(t)?.message ?: when (t) {
             is VfsException.NotFound -> "no longer exists"
             is VfsException.AlreadyExists -> "already exists there"
             is VfsException.AccessDenied -> "permission denied"

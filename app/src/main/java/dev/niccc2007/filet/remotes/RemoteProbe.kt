@@ -51,6 +51,15 @@ object RemoteProbe {
      * useful than a word that was.
      */
     fun verdictFor(t: Throwable?): Verdict {
+        val v = classified(t)
+        // Which addresses were tried, when every one failed: the reason alone does not say WHERE,
+        // and "every address it tried is an old one" is the whole diagnosis of a moved device.
+        val tried = dev.niccc2007.filet.vfs.provider.net.NetUnreachable.within(t)?.tried
+        if (v.ok || tried.isNullOrEmpty() || v.detail.contains(tried.first())) return v
+        return v.copy(detail = (v.detail + " Tried " + tried.joinToString(", ") + ".").trim())
+    }
+
+    private fun classified(t: Throwable?): Verdict {
         if (t == null) return WORKING
         // Walked, because every provider wraps: sshj, smbj and the HTTP client all put their
         // own exception around the socket's.

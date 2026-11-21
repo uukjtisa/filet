@@ -20,6 +20,13 @@ class PeerTxtTest {
         assertEquals("0", PeerTxt.encode("/a/", "x", false, "d")["w"])
     }
 
+    @Test fun `this PC's IPv4 addresses ride along as a4, and only when there are some`() {
+        val txt = PeerTxt.encode("/a/", "Documents", true, "dev-1", listOf("192.168.5.11", "fe80::1"))
+        assertEquals(listOf("path", "scope", "w", "id", "a4"), txt.keys.toList())
+        assertEquals("192.168.5.11", txt["a4"])
+        assertFalse("a4" in PeerTxt.encode("/a/", "Documents", true, "dev-1", emptyList()))
+    }
+
     @Test fun `decode reads what encode wrote`() {
         val txt = PeerTxt.encode("/a/", "Whole phone", true, "dev-9")
         val h = PeerTxt.decode("Filet-Pixel-My share", "192.168.1.9", 8321) { txt[it] }

@@ -96,6 +96,9 @@ data class ViewerRows(val quick: List<SelectionAction>, val thisFile: SelectionA
          *   Delete - so the menu does not offer them twice.
          * @param inRun the file is one of a run of pictures or videos, where a move or a delete
          *   goes on to the next one instead of closing.
+         * @param inViewer the rows are a viewer's, which a move closes. False for the same rows on
+         *   a list (a playlist's song), where there is nothing to close and Move to… says nothing
+         *   under it.
          */
         fun of(
             kind: ViewerKind,
@@ -105,6 +108,7 @@ data class ViewerRows(val quick: List<SelectionAction>, val thisFile: SelectionA
             unsaved: Boolean = false,
             skip: Set<String> = emptySet(),
             inRun: Boolean = false,
+            inViewer: Boolean = true,
         ): ViewerRows {
             val byId = all.associateBy { it.id }
             fun guarded(a: SelectionAction) = if (unsaved && a.id in LOSES_EDITS) a.copy(blocked = SAVE_FIRST) else a
@@ -119,7 +123,7 @@ data class ViewerRows(val quick: List<SelectionAction>, val thisFile: SelectionA
                 .map { a ->
                     when (a.id) {
                         // Done at once, with the folder picked in Filet: see copyOpenTo.
-                        "move" -> a.copy(label = MOVE_TO, detail = if (inRun) THEN_NEXT else CLOSES)
+                        "move" -> a.copy(label = MOVE_TO, detail = if (!inViewer) null else if (inRun) THEN_NEXT else CLOSES)
                         "copy" -> a.copy(label = COPY_TO)
                         "delete" -> if (inRun) a.copy(detail = THEN_NEXT) else a
                         else -> a

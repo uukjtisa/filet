@@ -59,14 +59,21 @@ object PeerTxt {
      */
     const val JMDNS_TYPE = DavDiscovery.SERVICE_TYPE + "local."
 
-    /** What the phone's `DavBeacon.advertise` sets, key for key and value for value. */
-    fun encode(basePath: String, scope: String, writable: Boolean, deviceId: String): Map<String, String> =
+    /**
+     * What the phone's `DavBeacon.advertise` sets, key for key and value for value. [ipv4] is this
+     * PC's own LAN addresses, sent as [DavDiscovery.ATTR_IPV4] so a phone whose resolver hands back
+     * only an `fe80::` address still dials one that answers; left out when there are none.
+     */
+    fun encode(basePath: String, scope: String, writable: Boolean, deviceId: String, ipv4: List<String> = emptyList()): Map<String, String> =
         linkedMapOf(
             DavDiscovery.ATTR_PATH to basePath,
             DavDiscovery.ATTR_SCOPE to scope,
             DavDiscovery.ATTR_WRITE to if (writable) "1" else "0",
             DavDiscovery.ATTR_ID to deviceId,
-        )
+        ).apply {
+            val a4 = DavDiscovery.ipv4Attr(ipv4)
+            if (a4.isNotEmpty()) put(DavDiscovery.ATTR_IPV4, a4)
+        }
 
     /** A resolved service as the shared [DavHost], with the same defaults the phone applies. */
     fun decode(serviceName: String, host: String, port: Int, attr: (String) -> String?): DavHost {
@@ -196,7 +203,7 @@ class MdnsBeacon(
             PeerTxt.JMDNS_TYPE,
             DavDiscovery.serviceName(selfName, label),
             port, 0, 0,
-            PeerTxt.encode(basePath, scope, writable, deviceId),
+            PeerTxt.encode(basePath, scope, writable, deviceId, LanAddress.candidates().map { it.ip }),
         )
         val old = live.put(id, info)
         worker.execute {
@@ -254,7 +261,10 @@ class PeerWatch(private val mdns: Mdns, private val selfId: String) {
 
             override fun serviceResolved(e: ServiceEvent) {
                 val info = e.info ?: return
-                val host = DavDiscovery.pickAddress((info.inetAddresses ?: emptyArray<InetAddress>()).toList()) ?: return
+                val host = DavDiscovery.pickAddress(
+                    (info.inetAddresses ?: emptyArray<InetAddress>()).toList(),
+                    DavDiscovery.announcedIpv4(info.getPropertyString(DavDiscovery.ATTR_IPV4)),
+                ) ?: return
                 val h = PeerTxt.decode(info.name, host, info.port) { k -> info.getPropertyString(k) }
                 if (PeerTxt.isSelf(h, selfId, PeerTxt.localHosts())) return
                 _peers.update { list -> Peers.merge(list, Peer.of(h)) }

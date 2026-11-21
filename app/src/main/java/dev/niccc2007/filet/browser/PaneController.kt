@@ -2104,7 +2104,7 @@ class PaneController(
 
     fun snapshotLocation(): String? = _state.value.cwd?.toString()
 
-    private fun Throwable.readable(): String = when (this) {
+    private fun Throwable.readable(): String = dev.niccc2007.filet.vfs.provider.net.NetUnreachable.within(this)?.message ?: when (this) {
         is VfsException.NotFound -> "That item no longer exists."
         is VfsException.AlreadyExists -> "Something with that name is already here."
         is VfsException.AccessDenied -> "Permission denied. Grant all-files access in Settings."

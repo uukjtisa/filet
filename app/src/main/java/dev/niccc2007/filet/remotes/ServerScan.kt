@@ -360,9 +360,7 @@ class ServerScan(private val context: Context, private val scope: CoroutineScope
         }
     }.getOrDefault(false)
 
-    private fun attr(info: NsdServiceInfo, key: String): String? =
-        runCatching { info.attributes[key]?.toString(Charsets.UTF_8) }.getOrNull()
-            ?.takeIf { it.isNotBlank() }
+    private fun attr(info: NsdServiceInfo, key: String): String? = dev.niccc2007.filet.webdav.NsdPick.attr(info, key)
 
     /**
      * Every address a resolved service offered, narrowed by the rule both ends share.
@@ -371,15 +369,7 @@ class ServerScan(private val context: Context, private val scope: CoroutineScope
      * what everything below that has. Both are collected so the rule sees whatever this device
      * could offer - see [DavDiscovery.pickAddress] for why the choice is not the resolver's.
      */
-    private fun pickAddress(info: NsdServiceInfo): String? {
-        val candidates = mutableListOf<java.net.InetAddress>()
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            runCatching { candidates.addAll(info.hostAddresses) }
-        }
-        @Suppress("DEPRECATION")
-        runCatching { info.host?.let { candidates.add(it) } }
-        return DavDiscovery.pickAddress(candidates)
-    }
+    private fun pickAddress(info: NsdServiceInfo): String? = dev.niccc2007.filet.webdav.NsdPick.address(info)
 
     /** This device's own IPv4 addresses and their prefix lengths. */
     private fun localAddresses(): List<Pair<String, Short>> = runCatching {

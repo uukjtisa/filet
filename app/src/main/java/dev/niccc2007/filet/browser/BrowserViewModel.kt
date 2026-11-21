@@ -1857,6 +1857,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     target.parent?.child(newName.trim())?.let { renamed ->
                         _tabs.value.forEach { p -> p.noteGone(target); p.noteArrived(listOf(renamed)) }
                         if (follow) followRename(target, renamed)
+                        graph.playlists.follow(mapOf(target to renamed))
                     }
                     toast("Renamed"); refreshPanes()
                 },
@@ -3333,15 +3334,24 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * @param onMoved the file is no longer where the viewer is: out of it, or on to the next one
      *   in a run.
      */
-    fun copyOpenTo(node: VNode, move: Boolean, onMoved: () -> Unit = {}) {
+    fun copyOpenTo(node: VNode, move: Boolean, onMoved: () -> Unit = {}) = copyTo(listOf(node), move, onMoved)
+
+    /**
+     * [nodes] copied or moved into a folder picked in Filet, done at once: [copyOpenTo] for one
+     * file, and a list's selection (a playlist's songs) for several, where there is no pane
+     * selection for the clipboard to paste.
+     */
+    fun copyTo(nodes: List<VNode>, move: Boolean, onMoved: () -> Unit = {}) {
+        if (nodes.isEmpty()) return
         val verb = if (move) "Move" else "Copy"
+        val subject = nodes.singleOrNull()?.name ?: "${nodes.size} items"
         pick(
             dev.niccc2007.filet.pick.PickSpec(
-                "$verb ${node.name} to",
+                "$verb $subject to",
                 dev.niccc2007.filet.pick.PickSpec.Want.FOLDER,
                 confirmLabel = "$verb here",
                 verb = verb.lowercase(),
-                subject = node.name,
+                subject = subject,
             ),
         ) pick@{ r ->
             val dest = (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.first ?: return@pick
@@ -3349,22 +3359,24 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 toast(it)
                 return@pick
             }
-            if (move && dest == node.path.parent) {
-                toast("${node.name} is already in that folder.")
+            if (move && nodes.all { it.path.parent == dest }) {
+                toast(if (nodes.size == 1) "${nodes[0].name} is already in that folder." else "They are already in that folder.")
                 return@pick
             }
             creditUse(dest)
             viewModelScope.launch {
-                val done = if (move) graph.ops.move(listOf(node.path), dest) else graph.ops.copy(listOf(node.path), dest)
+                val paths = nodes.map { it.path }
+                val done = if (move) graph.ops.move(paths, dest) else graph.ops.copy(paths, dest)
                 val kind = if (move) dev.niccc2007.filet.jobs.JobKind.MOVE else dev.niccc2007.filet.jobs.JobKind.COPY
                 val where = dest.name.ifEmpty { dest.path }
                 val denial = done.denial
                 when {
                     denial != null -> showDenial(denial)
-                    done.failed.isNotEmpty() -> ended(kind, true, "${node.name}: ${done.failed.first().second}")
+                    done.failed.isNotEmpty() -> ended(kind, true, "${done.failed.first().first.name}: ${done.failed.first().second}")
                     else -> ended(kind, false, if (move) "Moved to $where" else "Copied to $where")
                 }
-                done.landed[node.path]?.let { landed -> _tabs.value.forEach { p -> p.noteArrived(listOf(landed)) } }
+                val landed = paths.mapNotNull { done.landed[it] }
+                if (landed.isNotEmpty()) _tabs.value.forEach { p -> p.noteArrived(landed) }
                 refreshPanes()
                 if (move && done.succeeded > 0) onMoved()
             }
@@ -7876,8 +7888,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         askRename(node)
     }
 
-    fun detailsForSelection() {
-        val nodes = focusedPane()?.selectedNodes().orEmpty()
+    fun detailsForSelection() = detailsOf(focusedPane()?.selectedNodes().orEmpty())
+
+    /** Details of [nodes]: the one card for one, the summary for several. */
+    fun detailsOf(nodes: List<VNode>) {
         when (nodes.size) {
             0 -> return
             1 -> showProperties(nodes[0])

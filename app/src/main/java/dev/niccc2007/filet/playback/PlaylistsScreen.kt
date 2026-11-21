@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -443,20 +444,17 @@ private fun PlaylistList(
             // in this app. Without it the only way to rename or delete one was to open it
             // first and find the buttons in its header - two steps to reach something the
             // row itself plainly refers to.
-            var menu by remember(list.id) { mutableStateOf(false) }
+            var held by remember(list.id) { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+            held?.let { at ->
+                PlaylistHoldMenu(vm, list, at, { held = null }, onOpen, onPlay, onShuffle, onBeatMaps, onRename, onDelete)
+            }
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .combinedClickable(
-                        onClick = { onOpen(list.id) },
-                        onLongClick = { menu = true },
-                    )
+                    .holdable(onClick = { onOpen(list.id) }, onHold = { held = it })
                     .padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box {
-                    ShelfMenu(list, menu, { menu = false }, onOpen, onPlay, onShuffle, onBeatMaps, onRename, onDelete)
-                }
                 PlaylistCover(vm.trackCards, list, 54.dp, radius = 13.dp)
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
@@ -493,43 +491,6 @@ private fun PlaylistList(
             }
         }
         item { Spacer(Modifier.height(16.dp)) }
-    }
-}
-
-/**
- * What can be done to one kept list, from a held row or a held card.
- *
- * Declared once so the two shapes of the shelf cannot offer different things.
- */
-@Composable
-private fun ShelfMenu(
-    list: Playlist,
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    onOpen: (String) -> Unit,
-    onPlay: (String) -> Unit,
-    onShuffle: (String) -> Unit,
-    onBeatMaps: (String) -> Unit,
-    onRename: (Playlist) -> Unit,
-    onDelete: (Playlist) -> Unit,
-) {
-    PopMenu(expanded = expanded, onDismiss = onDismiss, below = 8.dp) {
-        PopRow(FiletIcons.Open, "Open") { onDismiss(); onOpen(list.id) }
-        if (list.size > 0) {
-            PopRow(FiletIcons.Play, "Play") { onDismiss(); onPlay(list.id) }
-            PopRow(FiletIcons.Shuffle, "Shuffle") { onDismiss(); onShuffle(list.id) }
-            // Ahead of time, for the whole list. The pulse is then ready when the list is put
-            // on, instead of each track being measured while somebody waits for it.
-            // Already-measured tracks are skipped without being read.
-            PopRow(FiletIcons.Audio, "Make beat maps") { onDismiss(); onBeatMaps(list.id) }
-        }
-        // The two a built-in list does not have: Favourites is not a playlist somebody made and
-        // cannot be renamed out of existence.
-        if (!list.builtIn) {
-            PopSeparator()
-            PopRow(FiletIcons.Rename, "Rename") { onDismiss(); onRename(list) }
-            PopRow(FiletIcons.Delete, "Delete", danger = true) { onDismiss(); onDelete(list) }
-        }
     }
 }
 
@@ -654,11 +615,14 @@ private fun PlaylistCard(
     onDelete: (Playlist) -> Unit,
 ) {
     val colors = Filet.colors
-    var menu by remember(list.id) { mutableStateOf(false) }
+    var held by remember(list.id) { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+    held?.let { at ->
+        PlaylistHoldMenu(vm, list, at, { held = null }, onOpen, onPlay, onShuffle, onBeatMaps, onRename, onDelete)
+    }
     Column(
         modifier
             .clip(RoundedCornerShape(14.dp))
-            .combinedClickable(onClick = { onOpen(list.id) }, onLongClick = { menu = true })
+            .holdable(onClick = { onOpen(list.id) }, onHold = { held = it })
             .padding(4.dp),
     ) {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -678,7 +642,6 @@ private fun PlaylistCard(
                     Icon(FiletIcons.PlaySolid, "Play ${list.name}", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(15.dp))
                 }
             }
-            ShelfMenu(list, menu, { menu = false }, onOpen, onPlay, onShuffle, onBeatMaps, onRename, onDelete)
         }
         Spacer(Modifier.height(7.dp))
         Text(list.name, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -794,6 +757,10 @@ private fun PlaylistDetail(
     // Dropped when the list changes under it, so a removal cannot leave a count that no longer
     // matches anything on screen.
     LaunchedEffect(list.tracks) { picked = picked.intersect(list.tracks.map { it.toString() }.toSet()) }
+    // The picked songs whose files are there, for Share and the ⋮: a gone one has nothing to send.
+    fun pickedFiles(): List<dev.niccc2007.filet.vfs.VNode> = list.tracks
+        .filter { it.toString() in picked && it.toString() !in missing }
+        .map { dev.niccc2007.filet.vfs.VNode(it, isDir = false, size = -1, mtime = 0) }
 
     // The bar floats over the list rather than scrolling with it - see [SelectionBar] - and
     // the list is padded by exactly the bar's measured height, so the last rows can always be
@@ -881,6 +848,7 @@ private fun PlaylistDetail(
             val mine = state.current?.id == path.toString()
             Box(Modifier.highlightPulse(target?.takeIf { it.path == path }?.tick)) {
             TrackRow(
+                vm = vm,
                 path = path,
                 card = cards[i],
                 playing = mine && state.active,
@@ -918,7 +886,6 @@ private fun PlaylistDetail(
                 },
                 onRemove = { vm.playlists.remove(list.id, path) },
                 onAddTo = { vm.askAddToPlaylistPath(path) },
-                onReveal = { vm.revealPathInFolder(path) },
                 onBeatMap = { vm.makeBeatMapForPath(path) },
             )
             }
@@ -944,23 +911,29 @@ private fun PlaylistDetail(
                     onHeight = { barPx = it },
                     count = picked.size,
                     all = picked.size >= list.size && list.size > 0,
-                    canRemove = !list.builtIn,
                     tint = tint,
                     onAll = {
                         picked = if (picked.size >= list.size) emptySet()
                         else list.tracks.map { it.toString() }.toSet()
                     },
+                    onShare = { vm.share(pickedFiles()) },
                     onAddTo = {
                         vm.askAddToPlaylistPaths(list.tracks.filter { it.toString() in picked })
                         picked = emptySet()
                     },
-                    onRemove = {
-                        for (p in list.tracks.filter { it.toString() in picked }) {
-                            vm.playlists.remove(list.id, p)
-                        }
-                        picked = emptySet()
-                    },
                     onClear = { picked = emptySet() },
+                    more = { close ->
+                        TracksMoreRows(
+                            vm, pickedFiles(), close,
+                            onRemove = if (list.builtIn) null else ({
+                                for (p in list.tracks.filter { it.toString() in picked }) {
+                                    vm.playlists.remove(list.id, p)
+                                }
+                                picked = emptySet()
+                            }),
+                            onDone = { picked = emptySet() },
+                        )
+                    },
                 )
         }
     }
@@ -1129,6 +1102,7 @@ fun runningTime(totalMs: Long): String {
  */
 @Composable
 private fun TrackRow(
+    vm: BrowserViewModel,
     path: VPath,
     card: TrackCard,
     playing: Boolean,
@@ -1158,7 +1132,6 @@ private fun TrackRow(
     /** Null where taking a track out means nothing - All Music is a query, not a list. */
     onRemove: (() -> Unit)?,
     onAddTo: () -> Unit,
-    onReveal: () -> Unit,
     /** Measure this one track's beat, away from any screen. Null where it makes no sense. */
     onBeatMap: (() -> Unit)? = null,
 ) {
@@ -1300,15 +1273,7 @@ private fun TrackRow(
                     .padding(10.dp),
             )
             PopMenu(expanded = menu, onDismiss = { menu = false }) {
-                onUp?.let { PopRow(FiletIcons.Up, "Move up") { menu = false; it() } }
-                onDown?.let { PopRow(FiletIcons.Down, "Move down") { menu = false; it() } }
-                PopRow(FiletIcons.Plus, "Add to another playlist") { menu = false; onAddTo() }
-                PopRow(FiletIcons.FolderOpen, Labels.OPEN_LOCATION) { menu = false; onReveal() }
-                onBeatMap?.let { PopRow(FiletIcons.Audio, "Make beat map") { menu = false; it() } }
-                onRemove?.let {
-                    PopSeparator()
-                    PopRow(FiletIcons.Close, "Take out of this playlist") { menu = false; it() }
-                }
+                TrackMenuRows(vm, path, missing, close = { menu = false }, onAddTo, onBeatMap, onUp, onDown, onRemove)
             }
         }
     }
@@ -1330,12 +1295,14 @@ private fun TrackRow(
 private fun SelectionBar(
     count: Int,
     all: Boolean,
-    canRemove: Boolean,
     tint: Color,
     onAll: () -> Unit,
+    /** The one share dialogue, at once, as the browser's selection bar shares. */
+    onShare: () -> Unit,
     onAddTo: () -> Unit,
-    onRemove: () -> Unit,
     onClear: () -> Unit,
+    /** The ⋮'s rows ([TracksMoreRows]), given the way to close it. */
+    more: @Composable ColumnScope.(close: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     onHeight: (Int) -> Unit = {},
 ) {
@@ -1372,8 +1339,20 @@ private fun SelectionBar(
                 modifier = Modifier.weight(1f),
             )
             BarAction(if (all) "None" else "All", colors.fg2, onAll)
-            if (canRemove) BarAction("Take out", colors.warn, onRemove)
+            BarAction("Share", colors.accent, onShare)
             BarAction("Add to…", colors.accent, onAddTo)
+            var open by remember { mutableStateOf(false) }
+            Box {
+                Icon(
+                    FiletIcons.More, "More for the selection",
+                    tint = colors.fg2,
+                    modifier = Modifier.size(30.dp).clip(CircleShape).clickable { open = true }.padding(7.dp),
+                )
+                // Above the bar: the bar is at the foot of the screen.
+                PopMenu(expanded = open, onDismiss = { open = false }, above = true) {
+                    more { open = false }
+                }
+            }
         }
     }
 }
@@ -1677,6 +1656,7 @@ private fun AllMusicDetail(
             val mine = state.current?.id == path.toString()
             Box(Modifier.highlightPulse(target?.takeIf { it.path == path }?.tick)) {
             TrackRow(
+                vm = vm,
                 path = path,
                 // Per visible row: artwork for two thousand tracks is never read up front.
                 card = rememberTrackCard(vm.trackCards, path).value,
@@ -1699,7 +1679,6 @@ private fun AllMusicDetail(
                 onDown = null,
                 onRemove = null,
                 onAddTo = { vm.askAddToPlaylistPath(path) },
-                onReveal = { vm.revealPathInFolder(path) },
                 onBeatMap = { vm.makeBeatMapForPath(path) },
             )
             }
@@ -1752,22 +1731,28 @@ private fun AllMusicDetail(
                     onHeight = { barPx = it },
                     count = picked.size,
                     all = picked.size >= rows.size && rows.isNotEmpty(),
-                    // Nothing to take out of: All Music is a query over the media index, not a
-                    // list somebody built, so "take out" would mean deleting the file.
-                    canRemove = false,
                     tint = colors.accent,
                     onAll = {
                         picked = if (picked.size >= rows.size) emptySet()
                         else rows.map { it.node.path.toString() }.toSet()
                     },
+                    onShare = { vm.share(rows.map { it.node }.filter { it.path.toString() in picked }) },
                     onAddTo = {
                         vm.askAddToPlaylistPaths(
                             rows.map { it.node.path }.filter { it.toString() in picked },
                         )
                         picked = emptySet()
                     },
-                    onRemove = {},
                     onClear = { picked = emptySet() },
+                    more = { close ->
+                        TracksMoreRows(
+                            vm, rows.map { it.node }.filter { it.path.toString() in picked }, close,
+                            // Nothing to take out of: All Music is a query over the media index,
+                            // not a list somebody built, so "take out" would mean deleting the file.
+                            onRemove = null,
+                            onDone = { picked = emptySet() },
+                        )
+                    },
                 )
         }
     }

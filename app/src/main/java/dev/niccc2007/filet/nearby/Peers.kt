@@ -193,8 +193,17 @@ class NearbyDiscovery(private val context: Context) {
     private var discoveryListener: NsdManager.DiscoveryListener? = null
     private var registrationListener: NsdManager.RegistrationListener? = null
 
+    /** The port last announced, so a network move can announce it again with fresh addresses. */
+    @Volatile private var advertisedPort = 0
+
+    /** Announce again on the same port, after a network move; nothing when nothing was announced. */
+    fun readvertise() {
+        advertisedPort.takeIf { it > 0 && registrationListener != null }?.let(::advertise)
+    }
+
     fun advertise(port: Int) {
         val manager = nsd ?: return
+        advertisedPort = port
         // An announcement nobody can hear: Android 17 refuses the local network without the
         // permission. See LocalNetwork.
         if (!LocalNetwork.allowed(context)) return
@@ -203,6 +212,7 @@ class NearbyDiscovery(private val context: Context) {
             serviceName = PairedPeers.serviceName(context)
             serviceType = SERVICE_TYPE
             this.port = port
+            dev.niccc2007.filet.webdav.NsdPick.announceOwnIpv4(this)
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) {
@@ -381,12 +391,7 @@ class NearbyDiscovery(private val context: Context) {
                 // Every address the lookup offered, and the shared rule picks: an IPv4 address on
                 // this network first. Taking `host` as given took whichever came first, which
                 // since Android 14 can be an IPv6 one - see NetHost.authority.
-                val candidates = mutableListOf<java.net.InetAddress>()
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    runCatching { candidates.addAll(resolved.hostAddresses) }
-                }
-                runCatching { resolved.host?.let { candidates.add(it) } }
-                val host = dev.niccc2007.filet.webdav.DavDiscovery.pickAddress(candidates) ?: return
+                val host = dev.niccc2007.filet.webdav.NsdPick.address(resolved) ?: return
                 val uuid = resolved.serviceName
                 val peer = Peer(
                     uuid = uuid,

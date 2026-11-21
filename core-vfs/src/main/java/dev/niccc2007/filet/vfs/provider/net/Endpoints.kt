@@ -71,13 +71,41 @@ object Endpoints {
      *
      * Appended rather than promoted: a discovered address has not answered a real request yet.
      * It earns its place at the front by working, through [lastGood].
+     *
+     * An IPv6 link-local address that names no interface (`fe80::1`, not `fe80::1%wlan0`) is
+     * never learned: nothing can dial it, and learning it only adds a timeout.
+     *
+     * A full list makes room: the oldest learned address goes, never the first one (the address
+     * that was typed or first found) and never [keep] (the one that last answered). Bug identified
+     * here: learning used to stop at [MAX], so a remote that had collected eight stale addresses
+     * over eight networks could not learn the ninth, the one its device was actually on, and
+     * failed for good while discovery kept hearing it at the new address.
      */
-    fun learn(known: List<String>, discovered: String): List<String>? {
+    fun learn(known: List<String>, discovered: String, keep: String? = null): List<String>? {
         val a = discovered.trim()
-        if (a.isEmpty()) return null
+        if (a.isEmpty() || isBareLinkLocal(a)) return null
         if (known.any { it.equals(a, ignoreCase = true) }) return null
-        if (known.size >= MAX) return null
+        if (known.size >= MAX) {
+            val out = known.drop(1).indexOfFirst { !it.equals(keep?.trim(), ignoreCase = true) }
+            if (out < 0) return null
+            return known.filterIndexed { i, _ -> i != out + 1 } + a
+        }
         return known + a
+    }
+
+    /**
+     * [ordered] without the addresses that cannot be dialled, unless that leaves nothing - then
+     * the list as it was, so the failure names what is saved rather than "no address". A bare
+     * `fe80::` learned before [learn] refused them would otherwise cost every open a failure.
+     */
+    fun dialable(ordered: List<String>): List<String> =
+        ordered.filterNot(::isBareLinkLocal).ifEmpty { ordered }
+
+    /** `fe80::...` with no `%interface`, which no socket can dial. */
+    fun isBareLinkLocal(address: String): Boolean {
+        val a = address.trim().removePrefix("[").substringBefore(']').lowercase()
+        // An IPv6 literal (a host name such as "febe.local" has no colon) in fe80::/10.
+        return ':' in a && '%' !in a && (a.startsWith("fe8") || a.startsWith("fe9") || a.startsWith("fea") || a.startsWith("feb"))
     }
 
     /**

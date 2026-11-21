@@ -81,6 +81,19 @@ class RemoteProbeTest {
     }
 
     @Test
+    fun `every address failing names the addresses tried, through a provider's wrapper`() {
+        val gone = dev.niccc2007.filet.vfs.provider.net.NetUnreachable(
+            listOf("192.168.5.11", "10.0.0.2"),
+            SocketTimeoutException(),
+        )
+        val v = RemoteProbe.verdictFor(VfsException.Io(path, gone))
+        assertFalse(v.ok)
+        // The reason is still the last address's own, read through the wrapper.
+        assertEquals("timed out", v.label)
+        assertTrue(v.detail, v.detail.endsWith("Tried 192.168.5.11, 10.0.0.2."))
+    }
+
+    @Test
     fun `no failure is a working share`() {
         assertTrue(RemoteProbe.verdictFor(null).ok)
         assertEquals("", RemoteProbe.verdictFor(null).detail)

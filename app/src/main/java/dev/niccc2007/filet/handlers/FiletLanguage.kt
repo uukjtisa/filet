@@ -106,21 +106,35 @@ data class Syntax(
 }
 
 /**
- * Which lines are coloured.
+ * How a long line is coloured.
  *
  * Bug identified here: a file that is one line - minified JSON, a bundled script - laid out with
- * Wrap lines became thousands of rows on screen, and drawing each row walked that line's colour
- * spans from its start, so the editor slowed to a crawl on a 395 KB one-line JSON. A line longer
- * than [COLOURED] is drawn in the plain text colour, which leaves it nothing to walk.
+ * Wrap lines became thousands of rows on screen, and the editor slowed to a crawl on a 395 KB
+ * one-line JSON. The cost was in MEASURING, not drawing: sora measures a line's widths through its
+ * colour spans (bold changes a character's width), and every measure walks those spans from the
+ * line's start. The first fix left a line past 20,000 characters uncoloured, after VS Code's
+ * `editor.maxTokenizationLineLength`, which cost exactly the files that most need colour to be
+ * read at all.
  *
- * Decision: 20,000 characters, VS Code's own limit for colouring a line
- * (`editor.maxTokenizationLineLength`), past which no hand-written code is still being read line
- * by line.
+ * Decision: a line past [FLAT] characters is coloured with colour alone - [flatten] drops bold and
+ * italic - so every character is as wide as in the plain font, and [FiletCodeEditor] measures it as
+ * one plain span. Measuring is then the same work as for an uncoloured line, and drawing walks the
+ * spans once per frame. Past [COLOURED] a line stays plain: its span list alone would run to tens
+ * of megabytes.
  */
 object LongLines {
-    const val COLOURED = 20_000
+    /** Longer than this, colour only: no bold, no italic, measured without its spans. */
+    const val FLAT = 20_000
+
+    /** Longer than this, not coloured at all. */
+    const val COLOURED = 1_000_000
 
     fun coloured(length: Int): Boolean = length <= COLOURED
+
+    fun flat(length: Int): Boolean = length > FLAT
+
+    /** [style] without bold or italic, the styles that change how wide a character is drawn. */
+    fun flatten(style: Long): Long = style and (TextStyle.BOLD_BIT or TextStyle.ITALICS_BIT).inv()
 }
 
 /**
@@ -140,19 +154,27 @@ class FiletAnalyzer(private val syntax: Syntax) : SimpleAnalyzeManager<Unit>() {
         var inBlockComment = false
         val n = text.length
 
-        fun span(style: Long) = builder.addIfNeeded(line, column, style)
+        /** Whether the line being read is coloured flat. See [LongLines]. */
+        var flat = false
 
-        /** Past a line too long to colour, leaving [i] on its line break. See [LongLines]. */
-        fun skipLongLine() {
+        fun styleAt(col: Int, style: Long) = builder.addIfNeeded(line, col, if (flat) LongLines.flatten(style) else style)
+        fun span(style: Long) = styleAt(column, style)
+
+        /**
+         * Open the line starting at [i] with [first], its first span. A line too long to colour
+         * at all is then passed over, leaving [i] on its line break. See [LongLines].
+         */
+        fun startLine(first: Long) {
             var end = i
             while (end < n && text[end] != '\n') end++
+            flat = LongLines.flat(end - i)
+            span(first)
             if (LongLines.coloured(end - i)) return
             column += end - i
             i = end
         }
 
-        span(NORMAL)
-        skipLongLine()
+        startLine(NORMAL)
         while (i < n) {
             if (delegate.isCancelled) break
             val c = text[i]
@@ -162,8 +184,7 @@ class FiletAnalyzer(private val syntax: Syntax) : SimpleAnalyzeManager<Unit>() {
                 column = 0
                 i++
                 // Every line must start with a span or sora renders it unstyled.
-                span(if (inBlockComment) COMMENT else NORMAL)
-                skipLongLine()
+                startLine(if (inBlockComment) COMMENT else NORMAL)
                 continue
             }
 
@@ -201,10 +222,10 @@ class FiletAnalyzer(private val syntax: Syntax) : SimpleAnalyzeManager<Unit>() {
                     var at = column + lc.length
                     while (j < n && text[j] == ' ') { j++; at++ }
                     if (j < n && text[j] == '@') {
-                        builder.addIfNeeded(line, at, ANNOTATION)
+                        styleAt(at, ANNOTATION)
                         j++; at++
                         while (j < n && text[j].isLetter()) { j++; at++ }
-                        builder.addIfNeeded(line, at, COMMENT)
+                        styleAt(at, COMMENT)
                     }
                 }
                 while (i < n && text[i] != '\n') { i++; column++ }
@@ -259,7 +280,7 @@ class FiletAnalyzer(private val syntax: Syntax) : SimpleAnalyzeManager<Unit>() {
                     syntax.builtins.isNotEmpty() && (word in syntax.builtins || ownerOf(text, start) in syntax.builtins) -> FUNCTION
                     else -> NORMAL
                 }
-                builder.addIfNeeded(line, startCol, style)
+                styleAt(startCol, style)
                 if (style != NORMAL) span(NORMAL)
                 continue
             }

@@ -61,8 +61,53 @@ object NetDial {
                 last = t
             }
         }
-        // Every address failed to answer. The first failure is as good a report as the last and
-        // the last is the one still in hand, so that is the one raised.
-        throw last ?: VfsException.NotFound(path)
+        // Every address failed to answer. Raised as one failure that names every address tried,
+        // with the last real failure as its cause: "connect timed out" alone does not say WHERE,
+        // and a remote whose device moved is diagnosed by seeing that every address it knows is
+        // an old one.
+        throw NetUnreachable(hosts, last ?: VfsException.NotFound(path))
+    }
+}
+
+/**
+ * Nothing answered at any of [tried]; [cause] is the last address's own failure.
+ *
+ * An [java.io.IOException], so every caller that already handles IO failures handles this one,
+ * and [NetFailure] and the connection probe walk through it to the cause as before. Its message
+ * is written to be shown: the FTP, SFTP and SMB providers fold failures into a generic
+ * `VfsException.Io`, so a screen finds this one in the cause chain with [within].
+ */
+class NetUnreachable(val tried: List<String>, cause: Throwable) :
+    java.io.IOException("Nothing answered at ${tried.joinToString(", ")} (${reason(cause)}).", cause) {
+
+    companion object {
+        /** The first [NetUnreachable] in [t]'s cause chain, or null. */
+        fun within(t: Throwable?): NetUnreachable? {
+            var at = t
+            var steps = 0
+            while (at != null && steps++ < 8) {
+                if (at is NetUnreachable) return at
+                if (at.cause === at) return null
+                at = at.cause
+            }
+            return null
+        }
+
+        /** A few words for what the last address did, not the socket's full sentence. */
+        fun reason(t: Throwable): String = when (t) {
+            is java.net.SocketTimeoutException -> "timed out"
+            is java.net.ConnectException -> "refused"
+            is java.net.NoRouteToHostException -> "no route"
+            is java.net.UnknownHostException -> "name not found"
+            else -> {
+                val m = t.message.orEmpty()
+                when {
+                    "ETIMEDOUT" in m -> "timed out"
+                    "ECONNREFUSED" in m -> "refused"
+                    "EHOSTUNREACH" in m || "ENETUNREACH" in m -> "no route"
+                    else -> m.take(60).ifBlank { t::class.simpleName ?: "failed" }
+                }
+            }
+        }
     }
 }

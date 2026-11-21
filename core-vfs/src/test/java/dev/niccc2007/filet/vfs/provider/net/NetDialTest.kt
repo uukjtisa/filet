@@ -85,7 +85,7 @@ class NetDialTest {
     @Test
     fun `every address failing reports a real failure, not a wrong one`() {
         val tried = ArrayList<String>()
-        val thrown = assertThrows(ConnectException::class.java) {
+        val thrown = assertThrows(NetUnreachable::class.java) {
             NetDial.over(hosts, path, onGood = {}) { h ->
                 tried += h
                 throw ConnectException("ECONNREFUSED at $h")
@@ -94,7 +94,22 @@ class NetDialTest {
         // One pass, bounded by the list. Cycling would make an unreachable remote hang instead
         // of failing.
         assertEquals(hosts, tried)
-        assertTrue(thrown.message!!.contains("tablet.local"))
+        // The last address's own failure is kept as the cause, and every address is named.
+        assertTrue(thrown.cause is ConnectException)
+        assertTrue(thrown.cause!!.message!!.contains("tablet.local"))
+        assertEquals(hosts, thrown.tried)
+        assertEquals("Nothing answered at 192.168.100.6, 192.168.100.7, tablet.local (refused).", thrown.message)
+        // Still an address failure, so a caller deciding whether to rotate reads it the same.
+        assertTrue(NetFailure.isAddressFailure(thrown))
+    }
+
+    @Test
+    fun `a screen finds the addresses tried through a provider's wrapper`() {
+        val inner = NetUnreachable(listOf("10.0.0.2"), SocketTimeoutException("x"))
+        val wrapped = VfsException.Io(path, inner)
+        assertEquals(inner, NetUnreachable.within(wrapped))
+        assertEquals(null, NetUnreachable.within(VfsException.Io(path, ConnectException("y"))))
+        assertEquals("Nothing answered at 10.0.0.2 (timed out).", inner.message)
     }
 
     @Test
