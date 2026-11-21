@@ -434,13 +434,13 @@ class LockerVault(
                         if (here && !replace) return Backup.EXISTS
                         if (here) {
                             val aside = File(dir.parentFile, dir.name + "-set-aside-" + now())
-                            if (!dir.renameTo(aside)) return Backup.FAILED
+                            if (runCatching { moveOver(dir, aside) }.isFailure) return Backup.FAILED
                         } else {
                             // Nothing of a Locker here: only the wrong-try record, say.
                             dir.deleteRecursively()
                         }
                     }
-                    if (!stage.renameTo(dir)) return Backup.FAILED
+                    if (runCatching { moveOver(stage, dir) }.isFailure) return Backup.FAILED
                     _tries.value = emptyList()
                     _triesBefore.value = emptyList()
                     _revision.value++
@@ -532,7 +532,8 @@ class LockerVault(
                     }
                     keyKnown -> {
                         adopt = true
-                        if (indexFile.isFile) runCatching { indexFile.renameTo(File(dir, "index.damaged")) }
+                        // Over an older index.damaged, if one was kept before.
+                        if (indexFile.isFile) runCatching { moveOver(indexFile, File(dir, "index.damaged")) }
                         notice = "The Locker's list was damaged. Its files are under Recovered, without their names."
                         LockerIndex()
                     }
@@ -1096,10 +1097,24 @@ class LockerVault(
         dir.mkdirs()
         val part = File(target.parentFile, target.name + ".part")
         FileOutputStream(part).use { it.write(bytes); it.fd.sync() }
-        if (!part.renameTo(target)) {
+        try {
+            moveOver(part, target)
+        } catch (e: java.io.IOException) {
             part.delete()
-            throw java.io.IOException("could not write ${target.name}")
+            throw java.io.IOException("could not write ${target.name}", e)
         }
+    }
+
+    /**
+     * [from] renamed to [to], replacing what is there. Not File.renameTo: on Windows, where the unit
+     * tests run, it refuses to replace an existing file, which rename(2) on the phone does; so every
+     * second write of the key or the index failed there. java.nio.file is there from API 26, our minSdk.
+     */
+    private fun moveOver(from: File, to: File) {
+        java.nio.file.Files.move(
+            from.toPath(), to.toPath(),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+        )
     }
 
     private fun begin() = synchronized(gate) { busy++ }
