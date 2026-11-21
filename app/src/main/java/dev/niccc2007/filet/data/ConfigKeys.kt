@@ -139,6 +139,12 @@ object ConfigKeys {
         act("sort.foldersFirst", ConfigType.BOOL),
         act("sort.folderKey", ConfigType.STRING, names(SortKey.entries)),
         act("sort.folderDesc", ConfigType.BOOL),
+        // Disk map's own order, kept apart from the list's (Prefs.diskSort).
+        act("disk.sort.key", ConfigType.STRING, names(SortKey.entries)),
+        act("disk.sort.desc", ConfigType.BOOL),
+        act("disk.sort.foldersFirst", ConfigType.BOOL),
+        act("disk.sort.folderKey", ConfigType.STRING, names(SortKey.entries)),
+        act("disk.sort.folderDesc", ConfigType.BOOL),
         act("browse.hidden", ConfigType.BOOL),
         act("files.rootVolumes", ConfigType.BOOL),
         act("view.tree", ConfigType.BOOL),

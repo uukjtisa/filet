@@ -51,7 +51,13 @@ import dev.niccc2007.filet.vfs.provider.ArchiveProvider
 fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
     val colors = Filet.colors
     val step by vm.prefs.viewStep.collectAsState()
-    val sort by vm.prefs.sort.collectAsState()
+    // Disk map keeps an order of its own (Prefs.diskSort), so with the map on in the pane being
+    // looked at, this sort is the map's and the list's own order is left as it is.
+    val mapOn = vm.focusedPane()?.state?.collectAsState()?.value?.diskMap == true
+    val listSort by vm.prefs.sort.collectAsState()
+    val mapSort by vm.prefs.diskSort.collectAsState()
+    val sort = if (mapOn) mapSort else listSort
+    val setSort: (dev.niccc2007.filet.data.SortSpec) -> Unit = if (mapOn) vm.prefs::setDiskSort else vm.prefs::setSort
     val hidden by vm.prefs.showHidden.collectAsState()
     val tree by vm.prefs.treeView.collectAsState()
 
@@ -80,7 +86,7 @@ fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
             }
 
             PopSeparator()
-            PopGroup("Sort by")
+            PopGroup(if (mapOn) "Sort Disk map by" else "Sort by")
             Row(
                 Modifier
                     .padding(horizontal = 10.dp)
@@ -99,7 +105,7 @@ fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
                                 .clickable {
                                     // Tapping the current key flips the direction, which is
                                     // what every desktop file list does.
-                                    vm.prefs.setSort(
+                                    setSort(
                                         if (on) sort.copy(descending = !sort.descending) else sort.copy(key = key)
                                     )
                                 }
@@ -109,7 +115,7 @@ fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(4.dp))
             PopRow(FiletIcons.Sort, SortOrder.label(sort.key, sort.descending)) {
-                vm.prefs.setSort(sort.copy(descending = !sort.descending))
+                setSort(sort.copy(descending = !sort.descending))
             }
             // ── folders on their own key ──────────────────────────────────────────
             //
@@ -122,7 +128,7 @@ fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
             // that silently does nothing is the thing R1 exists to stop.
             if (sort.foldersFirst) {
                 PopRow(FiletIcons.Folder, "Sort folders separately", active = sort.folderKey != null) {
-                    vm.prefs.setSort(
+                    setSort(
                         // Turning it ON starts folders on Name, which is the order they
                         // are wanted in nine times out of ten and is also where they
                         // already were - so switching it on changes nothing until the
@@ -159,7 +165,7 @@ fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
                                     .background(if (on) colors.accent else Color.Transparent)
                                     .clickable {
                                         val dir = sort.folderDescending ?: sort.descending
-                                        vm.prefs.setSort(
+                                        setSort(
                                             if (on) {
                                                 sort.copy(folderDescending = !dir)
                                             } else {

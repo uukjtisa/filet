@@ -325,7 +325,7 @@ class PaneController(
             if (next == linkFolders) return@launch
             linkFolders = next
             _state.update { render(it) }
-            resortBranches(prefs.sort.value)
+            resortBranches(sortNow())
         }
     }
 
@@ -448,11 +448,11 @@ class PaneController(
         // came from. `drop(1)` skips the current value, which would re-render an empty pane
         // at construction for nothing.
         scope.launch {
-            combine(prefs.sort, prefs.showHidden) { sort, hidden -> sort to hidden }
+            combine(prefs.sort, prefs.diskSort, prefs.showHidden) { a, b, c -> Triple(a, b, c) }
                 .drop(1)
-                .collect { (sort, _) ->
+                .collect {
                     reapply()
-                    resortBranches(sort)
+                    resortBranches(sortNow())
                 }
         }
     }
@@ -858,7 +858,7 @@ class PaneController(
             suspend fun publish() {
                 // The sort now, not the one the read began under: a sort changed while a big
                 // branch streams in would be undone by its next publish.
-                val sort = prefs.sort.value
+                val sort = sortNow()
                 // Sorted OFF the main thread. Bug identified here: `vfs.list` hands its chunks
                 // back on the caller's dispatcher, which for a pane is the main thread, so every
                 // paced publish sorted the whole branch so far - a natural-order sort of a few
@@ -1497,18 +1497,21 @@ class PaneController(
                 before.mapValues { (_, kids) -> kids.sortedBy(spec, dirLike) }
             }
             // A later change is on its way and will sort again.
-            if (prefs.sort.value != spec) return@launch
+            if (sortNow() != spec) return@launch
             _state.update { s ->
                 s.copy(branches = s.branches.mapValues { (k, kids) -> if (kids === before[k]) sorted.getValue(k) else kids })
             }
         }
     }
 
+    /** The order this pane is in now: Disk map's own while the map is on. See Prefs.diskSort. */
+    private fun sortNow(): SortSpec = prefs.sortFor(_state.value.diskMap)
+
     private fun render(s: PaneState): PaneState {
         val showHidden = prefs.showHidden.value
-        val spec: SortSpec = prefs.sort.value
+        val spec: SortSpec = prefs.sortFor(s.diskMap)
         val filtered = if (showHidden) raw else raw.filterNot { it.hidden || it.name.startsWith(".") }
-        // Disk map keeps the list's own sort, with a folder's measured total as its size - see
+        // Disk map keeps its own sort, with a folder's measured total as its size - see
         // DiskOrder. In Size order the rows hold still while the walk runs and settle once, when
         // it ends (round 3, flaw 3): an order that moved four times a second could not be read.
         val sizes = if (s.diskMap) diskSizesFor(s) else null
@@ -1590,7 +1593,12 @@ class PaneController(
     }
 
     /** Disk map on or off for this pane. See [PaneState.diskMap]. */
-    fun setDiskMap(on: Boolean) = _state.update { render(it.copy(diskMap = on)) }
+    fun setDiskMap(on: Boolean) {
+        val was = _state.value.diskMap
+        _state.update { render(it.copy(diskMap = on)) }
+        // The open folds of a tree change order with the map too: each has its own sort.
+        if (was != on) resortBranches(sortNow())
+    }
 
     /** Orders the rows again, for a walk that has moved the sizes they are ordered by. */
     fun redraw() = _state.update { render(it) }

@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet - fast share flow: Hide and Withdraw, several sends, auto-decline (mock)</title>
+<style>
+  :root {
+    --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+    --line:#2E2E2A; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860;
+    --accent:#7FA8B8; --accentDim:#31434B; --good:#8FB894; --warn:#C9A36A; --bad:#C97F7F;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0E0E0D; color:var(--fg); font:13px/1.4 system-ui, sans-serif; }
+  header { padding:18px 24px 6px; }
+  header h1 { font-size:17px; margin:0 0 4px; }
+  header p { margin:0; color:var(--fg2); max-width:980px; }
+  .bar { display:flex; gap:6px; flex-wrap:wrap; padding:8px 24px; position:sticky; top:0; background:#0E0E0Dee; z-index:9; }
+  .bar span { color:var(--fg3); align-self:center; margin-right:4px; font-size:11px; text-transform:uppercase; letter-spacing:.06em; }
+  .bar button { background:var(--raised); color:var(--fg2); border:1px solid var(--line); border-radius:14px; padding:5px 11px; cursor:pointer; font:inherit; }
+  .bar button.on { background:var(--accentDim); color:var(--fg); border-color:var(--accent); }
+  .row { display:flex; gap:28px; padding:12px 24px 20px; flex-wrap:wrap; align-items:flex-start; }
+  .col h2 { font-size:12px; color:var(--fg2); text-transform:uppercase; letter-spacing:.06em; margin:0 0 8px; }
+  .phone { width:300px; height:640px; border-radius:30px; border:6px solid #000; position:relative; overflow:hidden; background:var(--bg); }
+  .other { position:absolute; inset:0; background:#0F1A17; }
+  .other .top { height:56px; background:#13251F; display:flex; align-items:center; padding:0 14px; color:#CFE3DA; font-weight:600; }
+  .other .bub { margin:10px 14px; padding:8px 11px; border-radius:12px; background:#1B3029; color:#CFE3DA; max-width:70%; font-size:12px; }
+  .filetbg { position:absolute; inset:0; background:var(--bg); }
+  .filetbg .top { height:56px; background:var(--surface); display:flex; align-items:center; padding:0 14px; font-weight:600; }
+  .filetbg .r { margin:0 14px; padding:11px 0; border-bottom:1px solid var(--line); color:var(--fg2); }
+
+  /* Filet's dialogue */
+  .scrim { position:absolute; inset:0; background:#000b; display:flex; align-items:center; justify-content:center; }
+  .dlg { width:280px; background:var(--surface); border:1px solid var(--line); border-radius:20px; overflow:hidden; }
+  .hd { display:flex; gap:10px; padding:14px 14px 8px; align-items:flex-start; }
+  .hd .ic { width:30px; height:30px; border-radius:9px; background:var(--accentDim); display:grid; place-items:center; color:var(--accent); flex:none; }
+  .hd b { font-size:14px; display:block; } .hd small { color:var(--fg3); }
+  .hd .x { margin-left:auto; color:var(--fg3); }
+  .qr { width:120px; height:120px; margin:4px auto 6px; background:repeating-conic-gradient(#E8E6E1 0 25%, #161614 0 50%) 0 0/12px 12px; border-radius:8px; }
+  .sec { color:var(--accent); font-size:11px; text-transform:uppercase; letter-spacing:.06em; padding:8px 14px 2px; }
+  .pick { display:flex; gap:10px; padding:7px 14px; align-items:center; }
+  .pick .ic { width:24px; height:24px; border-radius:7px; background:var(--raised); flex:none; display:grid; place-items:center; color:var(--fg2); font-size:11px; }
+  .pick div { flex:1; min-width:0; }
+  .pick small { display:block; color:var(--fg3); font-size:11px; }
+  .pick small.good { color:var(--good); } .pick small.bad { color:var(--bad); } .pick small.warn { color:var(--warn); }
+  .pick .act { color:var(--accent); font-size:12px; }
+  .cap { color:var(--fg3); font-size:11px; padding:4px 14px; }
+  .ft { display:flex; gap:8px; padding:10px 14px 14px; }
+  .btn { flex:1; text-align:center; padding:8px 10px; border-radius:10px; background:var(--raised); color:var(--fg); border:0; font:inherit; cursor:pointer; }
+  .btn.pri { background:var(--accent); color:#0E1418; font-weight:600; }
+  .btn.bad { background:transparent; color:var(--bad); border:1px solid #5a3333; }
+  .btn.ghost { background:transparent; color:var(--fg2); }
+
+  /* The receiver's cards, as filet-incoming-card-mock.html */
+  .card { position:absolute; right:8px; width:262px; background:linear-gradient(180deg,#22262A,#1C1F21); border:1px solid #39444A;
+          border-radius:20px; box-shadow:0 14px 40px #000c; padding:11px 12px; }
+  .who { display:flex; gap:10px; align-items:center; }
+  .av { width:34px; height:34px; border-radius:50%; background:radial-gradient(circle at 30% 30%,#9CC3D2,#4E7787); display:grid; place-items:center; color:#0E1418; font-weight:700; flex:none; }
+  .av.b { background:radial-gradient(circle at 30% 30%,#E0C38E,#8A6A3A); }
+  .who b { display:block; font-size:13px; } .who small { color:var(--fg2); font-size:11px; }
+  .who .x { margin-left:auto; color:var(--fg3); align-self:flex-start; }
+  .send { display:flex; gap:8px; align-items:center; padding:8px 0 0; margin-top:8px; border-top:1px solid #ffffff12; }
+  .send .th { width:34px; height:34px; border-radius:8px; flex:none; }
+  .send .t { flex:1; min-width:0; } .send .t b { font-size:12px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .send .t small { color:var(--fg3); font-size:10.5px; }
+  .timer { color:var(--warn); }
+  .mini-btn { padding:5px 9px; border-radius:9px; font-size:11.5px; background:var(--raised); color:var(--fg); }
+  .mini-btn.pri { background:var(--accent); color:#0E1418; font-weight:600; }
+  .mini { position:absolute; right:8px; top:64px; width:262px; background:linear-gradient(180deg,#22262A,#1C1F21); border:1px solid #39444A; border-radius:16px;
+          box-shadow:0 10px 30px #000c; padding:9px 10px; display:flex; gap:9px; align-items:center; }
+  .mini .th { width:40px; height:40px; border-radius:9px; flex:none; position:relative; }
+  .badge { position:absolute; right:-5px; top:-5px; min-width:18px; height:18px; border-radius:9px; background:var(--accent); color:#0E1418; font-size:11px; font-weight:700; display:grid; place-items:center; padding:0 4px; }
+  .mini .t { flex:1; min-width:0; } .mini .t b { display:block; font-size:12.5px; } .mini .t small { color:var(--fg2); font-size:10.5px; }
+
+  /* Full dialogue */
+  .fd { width:284px; background:var(--surface); border:1px solid var(--line); border-radius:22px; overflow:hidden; }
+  .senders { display:flex; gap:6px; padding:10px 12px 4px; }
+  .sender { display:flex; gap:6px; align-items:center; padding:3px 9px 3px 3px; border-radius:16px; border:1px solid var(--line); font-size:11.5px; color:var(--fg2); }
+  .sender .av { width:22px; height:22px; font-size:10px; }
+  .sender.on { border-color:var(--accent); background:var(--accentDim); color:var(--fg); }
+  .chips { display:flex; gap:6px; padding:6px 12px; }
+  .chip { padding:4px 9px; border-radius:10px; border:1px solid var(--line); font-size:11px; color:var(--fg2); }
+  .chip.on { border-color:var(--accent); color:var(--fg); background:#7FA8B81a; }
+  .chip i { font-style:normal; color:var(--warn); margin-left:4px; }
+  .stage { height:170px; position:relative; }
+  .stage .pager { position:absolute; left:8px; top:8px; background:#000a; padding:3px 8px; border-radius:10px; font-size:11px; }
+  .strip { display:flex; gap:6px; padding:8px 12px 2px; }
+  .strip .th { width:44px; height:44px; border-radius:9px; position:relative; }
+  .strip .th.on { outline:2px solid var(--accent); outline-offset:1px; }
+  .tick { position:absolute; right:3px; top:3px; width:14px; height:14px; border-radius:4px; background:var(--accent); color:#0E1418; font-size:10px; display:grid; place-items:center; }
+  .tick.off { background:#000a; border:1.5px solid #fff8; color:transparent; }
+  .body { padding:6px 14px 0; } .body b { font-size:13.5px; } .body small { color:var(--fg2); display:block; }
+  .done { text-align:center; padding:18px 14px 6px; }
+  .done .big { width:46px; height:46px; border-radius:50%; margin:0 auto 8px; display:grid; place-items:center; font-size:22px; }
+
+  /* Activity */
+  .act { position:absolute; inset:56px 0 0; padding:10px; }
+  .entry { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:10px 12px; margin-bottom:10px; }
+  .entry .h { display:flex; gap:9px; align-items:center; }
+  .entry .h .ic { width:28px; height:28px; border-radius:8px; background:var(--accentDim); color:var(--accent); display:grid; place-items:center; flex:none; }
+  .entry .h b { font-size:13px; display:block; } .entry .h small { color:var(--fg2); font-size:11px; }
+  .entry .ph { display:flex; align-items:center; gap:8px; padding:7px 0 0; font-size:12px; }
+  .entry .ph span { flex:1; } .entry .ph small { color:var(--fg3); }
+  .link { color:var(--accent); font-size:12px; }
+  .link.bad { color:var(--bad); }
+  .entry .row2 { display:flex; gap:14px; justify-content:flex-end; padding-top:8px; }
+
+  .set { width:300px; background:var(--surface); border:1px solid var(--line); border-radius:18px; padding:6px 0; }
+  .set h3 { margin:6px 14px 4px; font-size:11px; color:var(--accent); text-transform:uppercase; letter-spacing:.06em; }
+  .set .it { padding:8px 14px; } .set .it small { display:block; color:var(--fg3); font-size:11px; }
+  .seg { display:flex; gap:4px; margin-top:6px; flex-wrap:wrap; }
+  .seg span { padding:4px 9px; border-radius:10px; border:1px solid var(--line); color:var(--fg2); font-size:11px; }
+  .seg span.on { background:var(--accentDim); color:var(--fg); border-color:var(--accent); }
+
+  .notes { padding:0 24px 30px; color:var(--fg2); max-width:1000px; }
+  .notes li { margin:4px 0; }
+  .g1 { background:linear-gradient(135deg,#C7865B,#5B3A7A); } .g2 { background:linear-gradient(135deg,#3E7A6A,#B7D46A); }
+  .g3 { background:linear-gradient(135deg,#2D4E8A,#9AD0E6); } .g4 { background:linear-gradient(135deg,#7A3D3D,#E0A27A); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fast share flow: Hide and Withdraw, several sends at once, auto-decline</h1>
+  <p>Closing the fast share dialogue no longer ends the send for everyone. <b>Hide</b> puts the dialogue away and leaves the asks up on the other phones; <b>Withdraw</b> ends the send everywhere at once, as closing does today. Asks still showing elsewhere are listed in Activity. On the receiving phone each sender is one ask, each of its sends a chip, and every send declines itself after a set time (5 minutes unless changed). The receiver ends on what happened: received, part received, or withdrawn.</p>
+</header>
+
+<div class="bar" id="bar">
+  <span>Sending phone</span>
+  <button data-s="s1" class="on">Dialogue: one phone</button>
+  <button data-s="s2">Dialogue: several phones</button>
+  <button data-s="s3">After Hide: Activity</button>
+  <button data-s="s4">After Withdraw</button>
+</div>
+<div class="bar" id="bar2">
+  <span>Receiving phone</span>
+  <button data-s="r1">Side card: two sends</button>
+  <button data-s="r2">Two senders: stacked</button>
+  <button data-s="r3">Mini card: count</button>
+  <button data-s="r4">Full dialogue</button>
+  <button data-s="r5">After: received</button>
+  <button data-s="r6">After: part received</button>
+  <button data-s="r7">Withdrawn by the sender</button>
+</div>
+
+<div class="row">
+  <div class="col">
+    <h2 id="ptitle">Sending phone</h2>
+    <div class="phone" id="stage"></div>
+  </div>
+  <div class="col">
+    <h2>Settings &rsaquo; Activity &rsaquo; Nearby (added row)</h2>
+    <div class="set">
+      <h3>Nearby</h3>
+      <div class="it">Decline unanswered sends after<small>A send nobody answers declines itself and the sender is told. Each send counts on its own.</small>
+        <div class="seg"><span>1 min</span><span class="on">5 min</span><span>15 min</span><span>1 hour</span><span>Never</span></div></div>
+    </div>
+  </div>
+</div>
+
+<ul class="notes">
+  <li><b>Hide</b> (the dialogue's X, Back and the Hide button) closes the dialogue only. The share keeps running for the phones it was sent to, and an Activity entry, <i>Waiting on N phones</i>, holds it from then on.</li>
+  <li><b>Withdraw</b> ends the send for every phone at once: their asks close with "Withdrawn", a download already running stops, and the share switches off. With several phones it reads <b>Withdraw all</b>; one phone can be withdrawn from its own row, in the dialogue or in Activity.</li>
+  <li>The Activity entry ends by itself once every phone has answered (accepted and received, declined, or timed out), with one line saying how it went, the same as the dialogue's rows.</li>
+  <li><b>A second send to a phone that still shows the first</b> joins the same ask: one ask per sender, each send a chip with its own countdown. Accept and Decline act on the chip on show; <b>Accept all</b> takes every send from that sender.</li>
+  <li><b>Several senders at once</b>: the side cards stack, one per sender; the full dialogue has a row of senders above the send chips; the mini card carries a count.</li>
+  <li><b>Auto-decline</b> counts from when the ask appeared. The last minute shows in amber on the chip or the line. Viewing a file does not pause it; a send declined this way tells the sender "No answer in 5 min".</li>
+  <li><b>After taking</b>, the card stays for a few seconds on the outcome: <i>Received all 3</i> with Open, or <i>Received 2 of 3</i> with what failed and Try again. The sender's row says the same (Received / Received g of N / Stopped).</li>
+</ul>
+
+<script>
+const S = document.getElementById("stage");
+const other = `<div class="other"><div class="top">&#9679; Group chat</div><div class="bub">sending the pics</div><div class="bub">ok</div></div>`;
+const filet = `<div class="filetbg"><div class="top">Filet &middot; Activity</div></div>`;
+const dlgHead = (sub) => `<div class="hd"><div class="ic">&#8599;</div><div><b>Fast share</b><small>${sub}</small></div><span class="x">&#10005;</span></div>`;
+const V = {
+  s1: { t: "Sending phone", h: other + `<div class="scrim"><div class="dlg">${dlgHead("3 files")}
+    <div class="qr"></div><div class="cap" style="text-align:center">http://192.168.1.24:8710/f/k3x9</div>
+    <div class="sec">Filets on this network</div>
+    <div class="pick"><div class="ic">&#9783;</div><div>Honor X7d<small class="warn">Waiting for an answer &middot; declines in 4:12</small></div><span class="act">Withdraw</span></div>
+    <div class="cap">Hide keeps the ask up on the other phone. Withdraw ends it there too.</div>
+    <div class="ft"><button class="btn ghost">Copy link</button><button class="btn">Hide</button><button class="btn bad">Withdraw</button></div></div></div>` },
+  s2: { t: "Sending phone", h: other + `<div class="scrim"><div class="dlg">${dlgHead("3 files")}
+    <div class="qr" style="width:96px;height:96px"></div>
+    <div class="sec">Filets on this network</div>
+    <div class="pick"><div class="ic">&#9783;</div><div>Honor X7d<small class="warn">Waiting &middot; declines in 4:12</small></div><span class="act">Withdraw</span></div>
+    <div class="pick"><div class="ic">&#9783;</div><div>Nova 10<small>Taking files &middot; 2 of 3</small></div><span class="act">Withdraw</span></div>
+    <div class="pick"><div class="ic">&#9783;</div><div>Tab S9<small class="good">Received all 3</small></div></div>
+    <div class="pick"><div class="ic">&#9783;</div><div>Galaxy A35<small class="bad">Declined</small></div></div>
+    <div class="ft"><button class="btn ghost">Copy link</button><button class="btn">Hide</button><button class="btn bad">Withdraw all</button></div></div></div>` },
+  s3: { t: "Sending phone - after Hide", h: filet + `<div class="act">
+    <div class="entry"><div class="h"><div class="ic">&#8599;</div><div><b>Fast share &middot; 3 files</b><small>Waiting on 2 phones &middot; 1 received</small></div></div>
+      <div class="ph"><span>Honor X7d</span><small>Waiting &middot; 4:12</small><span class="link bad" style="flex:none">Withdraw</span></div>
+      <div class="ph"><span>Nova 10</span><small>Taking &middot; 2 of 3</small><span class="link bad" style="flex:none">Withdraw</span></div>
+      <div class="ph"><span>Tab S9</span><small style="color:var(--good)">Received all 3</small></div>
+      <div class="row2"><span class="link">Show the dialogue</span><span class="link bad">Withdraw all</span></div></div>
+    <div class="entry" style="opacity:.6"><div class="h"><div class="ic">&#10003;</div><div><b>Copied 12 files</b><small>Done &middot; 2 min ago</small></div></div></div>
+    </div>` },
+  s4: { t: "Sending phone - after Withdraw", h: filet + `<div class="act">
+    <div class="entry"><div class="h"><div class="ic">&#8599;</div><div><b>Fast share &middot; 3 files</b><small>Withdrawn &middot; 1 phone had it all, 1 had 2 of 3</small></div></div>
+      <div class="ph"><span>Honor X7d</span><small>Withdrawn before it answered</small></div>
+      <div class="ph"><span>Nova 10</span><small style="color:var(--warn)">Stopped after 2 of 3</small></div>
+      <div class="ph"><span>Tab S9</span><small style="color:var(--good)">Received all 3</small></div></div>
+    </div>` },
+  r1: { t: "Receiving phone - side card", h: other + `<div class="card" style="top:64px"><div class="who"><div class="av">N</div><div><b>Nova 10</b><small>2 fast shares</small></div><span class="x">&#10005;</span></div>
+    <div class="send"><div class="th g1"></div><div class="t"><b>3 photos &middot; 9.4 MB</b><small class="timer">declines in 0:48</small></div><span class="mini-btn">&#10005;</span><span class="mini-btn pri">Get</span></div>
+    <div class="send"><div class="th g3"></div><div class="t"><b>VID_0412.mp4 &middot; 48 MB</b><small>declines in 4:31</small></div><span class="mini-btn">&#10005;</span><span class="mini-btn pri">Get</span></div>
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn">Decline all</button><button class="btn pri">Accept all</button></div></div>` },
+  r2: { t: "Receiving phone - two senders", h: other + `<div class="card" style="top:64px"><div class="who"><div class="av">N</div><div><b>Nova 10</b><small>3 photos &middot; <span class="timer">declines in 0:48</span></small></div><span class="x">&#10005;</span></div>
+      <div style="display:flex;gap:8px;margin-top:9px"><button class="btn">Decline</button><button class="btn pri">Accept</button></div></div>
+    <div class="card" style="top:200px"><div class="who"><div class="av b">H</div><div><b>Honor X7d</b><small>notes.md and 1 more &middot; declines in 4:55</small></div><span class="x">&#10005;</span></div>
+      <div style="display:flex;gap:8px;margin-top:9px"><button class="btn">Decline</button><button class="btn pri">Accept</button></div></div>` },
+  r3: { t: "Receiving phone - mini card", h: other + `<div class="mini"><div class="th g1"><span class="badge">3</span></div><div class="t"><b>3 sends waiting</b><small>Nova 10 and Honor X7d &middot; fast share</small></div><span class="mini-btn pri">Open</span></div>` },
+  r4: { t: "Receiving phone - full dialogue", h: other + `<div class="scrim"><div class="fd">
+    <div class="senders"><div class="sender on"><div class="av">N</div>Nova 10</div><div class="sender"><div class="av b">H</div>Honor X7d</div></div>
+    <div class="chips"><span class="chip on">3 photos<i>0:48</i></span><span class="chip">VID_0412.mp4<i style="color:var(--fg3)">4:31</i></span></div>
+    <div class="stage g1"><span class="pager">1 of 3</span></div>
+    <div class="strip"><div class="th g1 on"><span class="tick">&#10003;</span></div><div class="th g2"><span class="tick">&#10003;</span></div><div class="th g4"><span class="tick off">&#10003;</span></div></div>
+    <div class="body"><b>IMG_0412.jpg</b><small>Nova 10 &middot; 3.1 MB &middot; 2 of 3 ticked</small></div>
+    <div class="ft"><button class="btn">Decline</button><button class="btn">Accept 2</button><button class="btn pri">Accept all</button></div></div></div>` },
+  r5: { t: "Receiving phone - after", h: other + `<div class="card" style="top:64px"><div class="who"><div class="av">N</div><div><b>Nova 10</b><small>fast share</small></div><span class="x">&#10005;</span></div>
+    <div class="done"><div class="big" style="background:#8FB89422;color:var(--good)">&#10003;</div><b>Received all 3</b><div style="color:var(--fg2);font-size:11.5px">9.4 MB in Filet/Received</div></div>
+    <div style="display:flex;gap:8px;margin-top:6px"><button class="btn">Close</button><button class="btn pri">Open</button></div></div>` },
+  r6: { t: "Receiving phone - part received", h: other + `<div class="card" style="top:64px"><div class="who"><div class="av">N</div><div><b>Nova 10</b><small>fast share</small></div><span class="x">&#10005;</span></div>
+    <div class="done"><div class="big" style="background:#C9A36A22;color:var(--warn)">!</div><b>Received 2 of 3</b><div style="color:var(--fg2);font-size:11.5px">IMG_0418.jpg did not arrive: the connection dropped</div></div>
+    <div style="display:flex;gap:8px;margin-top:6px"><button class="btn">Open the 2</button><button class="btn pri">Try again</button></div></div>` },
+  r7: { t: "Receiving phone - withdrawn", h: other + `<div class="card" style="top:64px;opacity:.85"><div class="who"><div class="av">N</div><div><b>Nova 10</b><small>3 photos</small></div></div>
+    <div class="done"><b>Withdrawn by Nova 10</b><div style="color:var(--fg2);font-size:11.5px">Nothing was saved. This closes by itself.</div></div></div>` },
+};
+function show(k) {
+  S.innerHTML = V[k].h;
+  document.getElementById("ptitle").textContent = V[k].t;
+  document.querySelectorAll(".bar button").forEach(b => b.classList.toggle("on", b.dataset.s === k));
+}
+document.querySelectorAll(".bar").forEach(b => b.addEventListener("click", e => { if (e.target.dataset.s) show(e.target.dataset.s); }));
+show("s1");
+</script>
+</body>
+</html>

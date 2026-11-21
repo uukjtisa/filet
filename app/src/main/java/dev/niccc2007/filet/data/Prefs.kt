@@ -92,22 +92,34 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     private val held = java.util.concurrent.CopyOnWriteArrayList<SharedPreferences.OnSharedPreferenceChangeListener>()
 
     // ── browsing ──
-    private val _sort = stored {
-        SortSpec(
-            key = SortKey.valueOfOr(sp.getString(K_SORT, null), SortKey.NAME),
-            descending = sp.getBoolean(K_SORT_DESC, dev.niccc2007.filet.browser.SortOrder.DEFAULT_DESCENDING),
-            foldersFirst = sp.getBoolean(K_FOLDERS_FIRST, true),
-            // Absent by default, which is the uniform A-to-Z order everything started with.
-            folderKey = sp.getString(K_SORT_FOLDER, null)
-                ?.let { stored -> SortKey.entries.firstOrNull { it.name == stored } },
-            folderDescending = if (!sp.contains(K_SORT_FOLDER_DESC)) {
-                null
-            } else {
-                sp.getBoolean(K_SORT_FOLDER_DESC, true)
-            },
-        )
-    }
+    private val _sort = stored { readSort(SortKeys.LIST) }
     val sort: StateFlow<SortSpec> = _sort.asStateFlow()
+
+    /**
+     * Disk map's own order, kept apart from the list's.
+     *
+     * Bug identified here: Disk map sorted by the list's sort and its column headings wrote to
+     * it, so sorting a map by size left every folder list sorted by size afterwards, and a
+     * heading tap rebuilt the folders-separately half of the list's sort. Two orders now, each
+     * kept on its own. The first time, Disk map starts from the list's order as it is, so turning
+     * the map on looks the same as it did and only changes once its own sort is changed.
+     */
+    private val _diskSort = stored { if (sp.contains(SortKeys.DISK.key)) readSort(SortKeys.DISK) else _sort.value }
+    val diskSort: StateFlow<SortSpec> = _diskSort.asStateFlow()
+
+    private fun readSort(k: SortKeys) = SortSpec(
+        key = SortKey.valueOfOr(sp.getString(k.key, null), SortKey.NAME),
+        descending = sp.getBoolean(k.desc, dev.niccc2007.filet.browser.SortOrder.DEFAULT_DESCENDING),
+        foldersFirst = sp.getBoolean(k.foldersFirst, true),
+        // Absent by default, which is the uniform A-to-Z order everything started with.
+        folderKey = sp.getString(k.folderKey, null)
+            ?.let { stored -> SortKey.entries.firstOrNull { it.name == stored } },
+        folderDescending = if (!sp.contains(k.folderDesc)) {
+            null
+        } else {
+            sp.getBoolean(k.folderDesc, true)
+        },
+    )
 
     private val _showHidden = stored { sp.getBoolean(K_HIDDEN, false) }
     val showHidden: StateFlow<Boolean> = _showHidden.asStateFlow()
@@ -1796,20 +1808,39 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
 
     fun setSort(s: SortSpec) {
         _sort.value = s
+        writeSort(SortKeys.LIST, s)
+    }
+
+    /** Disk map's order; the list's is untouched. See [diskSort]. */
+    fun setDiskSort(s: SortSpec) {
+        _diskSort.value = s
+        writeSort(SortKeys.DISK, s)
+    }
+
+    /** The order a pane uses: Disk map's own while the map is on, the list's otherwise. */
+    fun sortFor(diskMap: Boolean): SortSpec = if (diskMap) _diskSort.value else _sort.value
+
+    private fun writeSort(k: SortKeys, s: SortSpec) {
         val edit = sp.edit()
-            .putString(K_SORT, s.key.name)
-            .putBoolean(K_SORT_DESC, s.descending)
-            .putBoolean(K_FOLDERS_FIRST, s.foldersFirst)
+            .putString(k.key, s.key.name)
+            .putBoolean(k.desc, s.descending)
+            .putBoolean(k.foldersFirst, s.foldersFirst)
         // REMOVED rather than written as a sentinel: null is a real state here - "folders
         // follow the files" - and a sentinel string would have to be excluded from the enum
         // lookup for ever afterwards.
-        if (s.folderKey == null) edit.remove(K_SORT_FOLDER) else edit.putString(K_SORT_FOLDER, s.folderKey.name)
+        if (s.folderKey == null) edit.remove(k.folderKey) else edit.putString(k.folderKey, s.folderKey.name)
         if (s.folderDescending == null) {
-            edit.remove(K_SORT_FOLDER_DESC)
+            edit.remove(k.folderDesc)
         } else {
-            edit.putBoolean(K_SORT_FOLDER_DESC, s.folderDescending)
+            edit.putBoolean(k.folderDesc, s.folderDescending)
         }
         edit.apply()
+    }
+
+    /** The five keys one sort is kept under. */
+    private enum class SortKeys(val key: String, val desc: String, val foldersFirst: String, val folderKey: String, val folderDesc: String) {
+        LIST(K_SORT, K_SORT_DESC, K_FOLDERS_FIRST, K_SORT_FOLDER, K_SORT_FOLDER_DESC),
+        DISK(K_DISK_SORT, K_DISK_SORT_DESC, K_DISK_FOLDERS_FIRST, K_DISK_SORT_FOLDER, K_DISK_SORT_FOLDER_DESC),
     }
 
     fun setShowHidden(v: Boolean) { _showHidden.value = v; sp.edit().putBoolean(K_HIDDEN, v).apply() }
@@ -1991,6 +2022,11 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_FOLDERS_FIRST = "sort.foldersFirst"
         const val K_SORT_FOLDER = "sort.folderKey"
         const val K_SORT_FOLDER_DESC = "sort.folderDesc"
+        const val K_DISK_SORT = "disk.sort.key"
+        const val K_DISK_SORT_DESC = "disk.sort.desc"
+        const val K_DISK_FOLDERS_FIRST = "disk.sort.foldersFirst"
+        const val K_DISK_SORT_FOLDER = "disk.sort.folderKey"
+        const val K_DISK_SORT_FOLDER_DESC = "disk.sort.folderDesc"
         const val K_HIDDEN = "browse.hidden"
         const val K_RESTORE_TABS = "browse.restoreTabs"
         const val K_BOTTOM_BAR = "browse.bottomBar"

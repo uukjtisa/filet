@@ -281,7 +281,7 @@ fun PaneView(
                 diskTypes = DiskPage.LIST
             }
             if (diskMap != null && diskHere != null && !s.search.active) {
-                val sort by vm.prefs.sort.collectAsState()
+                val sort by vm.prefs.diskSort.collectAsState()
                 DiskStrip(
                     map = diskMap,
                     folder = diskHere,
@@ -291,10 +291,13 @@ fun PaneView(
                     byType = diskTypes != DiskPage.LIST,
                     onByType = { diskTypes = if (diskTypes == DiskPage.LIST) DiskPage.TYPES else DiskPage.LIST },
                     onClose = { diskTypes = DiskPage.LIST; vm.setDiskMapView(false) },
+                    // Up in the pane's own sense: in a tree the focus climbs a level, in a list
+                    // the folder does. Not at the drive's top, where Up would leave the map.
+                    onUp = if (diskHere == diskRoot) null else ({ diskTypes = DiskPage.LIST; pane.goUp(); Unit }),
                 )
                 when (diskTypes) {
                     DiskPage.LIST -> dev.niccc2007.filet.storage.DiskHead(sort, diskName) { key ->
-                        vm.prefs.setSort(dev.niccc2007.filet.storage.DiskSort.tapped(sort, key))
+                        vm.prefs.setDiskSort(dev.niccc2007.filet.storage.DiskSort.tapped(sort, key))
                     }
                     DiskPage.TYPES -> dev.niccc2007.filet.storage.DiskTypesHead(diskName, "The list") { diskTypes = DiskPage.LIST }
                     DiskPage.ALL_FILES -> dev.niccc2007.filet.storage.DiskTypesHead(diskName, "By type") { diskTypes = DiskPage.TYPES }
@@ -1142,7 +1145,9 @@ private fun FolderBody(
     // runs. Read through a derived state that only moves when the walk settles or a settled
     // figure changes, not on every tick.
     val diskLook = dev.niccc2007.filet.storage.LocalDiskLook.current
-    val sortSpec by vm.prefs.sort.collectAsState()
+    val listSort by vm.prefs.sort.collectAsState()
+    val mapSort by vm.prefs.diskSort.collectAsState()
+    val sortSpec = if (diskLook != null) mapSort else listSort
     val settledSizes by remember(diskLook) {
         androidx.compose.runtime.derivedStateOf { diskLook?.sizes?.value?.takeIf { !it.walking } }
     }
