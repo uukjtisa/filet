@@ -1,6 +1,5 @@
 package dev.niccc2007.filet.locker
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,14 +7,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -42,7 +37,6 @@ import dev.niccc2007.filet.ui.dialogs.DlgNote
 import dev.niccc2007.filet.ui.dialogs.DlgTick
 import dev.niccc2007.filet.ui.dialogs.DlgWarn
 import dev.niccc2007.filet.ui.theme.Filet
-import dev.niccc2007.filet.ui.theme.seam
 
 /** Set-up's three steps, in order. */
 private val STEPS = listOf(
@@ -152,28 +146,18 @@ private fun PasswordStep(vm: BrowserViewModel, form: SetupForm, onCancel: (() ->
             form.step = 2
         }
     }
+    // A phone with no Locker opens here, so this is where a backup made on another phone comes
+    // in; without it the file could never be opened anywhere new. Only in the pane: the dialogue
+    // is set-up on the way to moving files in.
+    if (onCancel == null) {
+        BackupWayIn(vm, "Moving from another phone? A backup file brings its Locker here.", Modifier.padding(top = 18.dp, bottom = 4.dp))
+    }
 }
 
-/**
- * How long a password would hold, as four bars and a line. Weak is drawn in the warning red; the
- * rest in the accent, as the other measures in Filet are.
- */
+/** How long the Locker's password would hold: on the phone, and for a copy that left it. */
 @Composable
 private fun StrengthMeter(pw: String) {
-    val colors = Filet.colors
-    val e = remember(pw) { pw.toCharArray().let { c -> LockerStrength.estimate(c).also { c.fill(' ') } } }
-    val lit = e.level.ordinal + 1
-    val ink = if (e.level == LockerStrength.Level.WEAK) colors.bad else colors.accent
-    Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        repeat(4) { i ->
-            Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(6.dp)).background(if (i < lit) ink else colors.seam))
-        }
-    }
-    Text(
-        "Safe on this phone. If a copy left it, a PC would need ${e.pcTime}.",
-        fontSize = 11.sp, color = colors.fg3, lineHeight = 15.sp,
-        modifier = Modifier.padding(bottom = 12.dp),
-    )
+    StrengthBars(pw) { "Safe on this phone. If a copy left it, a PC would need ${it.pcTime}." }
 }
 
 /** Step 2: the Locker's settings, already set to their defaults. */
@@ -239,6 +223,8 @@ private fun RecoveryStep(vm: BrowserViewModel, form: SetupForm) {
             fontSize = 12.sp, color = colors.bad, modifier = Modifier.padding(vertical = 8.dp),
         )
     }
+    // A new Locker has nothing to back up; the row says where it is made once it has.
+    BackupLaterRow(Modifier.padding(top = 12.dp))
     val tied = remember { vm.locker.tied() }
     Box(Modifier.padding(top = 14.dp)) {
         DlgWarn(

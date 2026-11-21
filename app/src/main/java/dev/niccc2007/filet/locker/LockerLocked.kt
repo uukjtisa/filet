@@ -67,6 +67,8 @@ fun LockerGate(vm: BrowserViewModel) {
         }
         else -> LockedPane(vm)
     }
+    // A backup file chosen in Filet's picker comes back here, whichever screen the gate shows.
+    LockerBackupAsk(vm)
 }
 
 /** The Locked screen: the password, the fingerprint, a way back in, and erase at its foot. */
@@ -197,11 +199,9 @@ private fun ForgotForm(vm: BrowserViewModel, onCancel: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var bad by remember { mutableStateOf(false) }
     if (!has) {
-        Text(
-            "This Locker has no recovery key, so only its password opens it.",
-            fontSize = 13.sp, color = colors.fg2, lineHeight = 18.sp, modifier = Modifier.padding(bottom = 14.dp),
-        )
-        Row(Modifier.fillMaxWidth()) { DlgBtn("Back", onClick = onCancel) }
+        // Without a key, a backup file is the one way in left besides the password.
+        BackupWayIn(vm, "No recovery key is set. A backup file opens it too, with the password it was saved with.")
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp)) { DlgBtn("Back", onClick = onCancel) }
         return
     }
     if (!next) {
@@ -211,6 +211,11 @@ private fun ForgotForm(vm: BrowserViewModel, onCancel: () -> Unit) {
             DlgBtn("Cancel", onClick = onCancel)
             DlgBtn("Next: new password", kind = BtnKind.PRIMARY, enabled = LockerRecovery.normalize(code) != null) { next = true }
         }
+        BackupWayIn(
+            vm,
+            "No recovery key? A backup file opens it too, with the password it was saved with.",
+            Modifier.padding(top = 16.dp),
+        )
         return
     }
     DlgField("New password", pw, { pw = it }, password = true)

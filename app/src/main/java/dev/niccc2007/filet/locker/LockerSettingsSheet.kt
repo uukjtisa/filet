@@ -6,8 +6,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.os.PersistableBundle
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -66,6 +64,7 @@ fun LockerSettingsSheet(vm: BrowserViewModel, onDismiss: () -> Unit) {
     var change by remember { mutableStateOf(false) }
     var keep by remember { mutableStateOf(false) }
     var recovery by remember { mutableStateOf(false) }
+    var backup by remember { mutableStateOf(false) }
     Dlg(onDismiss = onDismiss) {
         DlgHeader(FiletIcons.Shield, "Locker settings", sub = "Only here, while the Locker is open.", onClose = onDismiss)
         DlgBody(padded = false) {
@@ -85,6 +84,7 @@ fun LockerSettingsSheet(vm: BrowserViewModel, onDismiss: () -> Unit) {
             )
             val has = remember(recovery) { vm.locker.hasRecovery() }
             LinkRow("Recovery key", if (has) "Set. Replace or remove." else "None. Make one.") { recovery = true }
+            LinkRow("Backup file", "Every file, sealed, in one file you can keep anywhere.") { backup = true }
             if (LockerVault.rooted()) {
                 Text(
                     "Rooted phone: root can read Filet's storage, so the Locker is only as strong as its password.",
@@ -97,6 +97,7 @@ fun LockerSettingsSheet(vm: BrowserViewModel, onDismiss: () -> Unit) {
     if (change) ChangePasswordDialog(vm) { change = false }
     if (keep) KeepUnlockedSheet(vm) { keep = false }
     if (recovery) RecoveryKeyDialog(vm) { recovery = false }
+    if (backup) BackupFileDialog(vm) { backup = false }
 }
 
 /** Fingerprint, and the password, which only the open Locker can change. */
@@ -276,13 +277,6 @@ internal fun RecoveryCodeBox(vm: BrowserViewModel, code: String) {
     val colors = Filet.colors
     val context = LocalContext.current
     val shown = remember(code) { LockerRecovery.grouped(LockerRecovery.normalize(code) ?: code) }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val ok = runCatching {
-            context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(recoveryFileText(shown).toByteArray()) }
-        }.isSuccess
-        vm.toast(if (ok) "Recovery key saved." else "The recovery key could not be saved there.")
-    }
     Text(
         "It is shown once: write it down or keep it in a password manager.",
         fontSize = 12.sp, color = colors.fg2, lineHeight = 17.sp,
@@ -309,7 +303,9 @@ internal fun RecoveryCodeBox(vm: BrowserViewModel, code: String) {
             copySecret(context, shown)
             vm.toast("Recovery key copied.")
         }
-        DlgBtn("Save as file") { save.launch("Filet Locker recovery key.txt") }
+        // Filet's own save picker. The key goes with the pick, so the file is written even though
+        // this dialogue is gone by the time a place is chosen. See saveRecoveryKeyFile.
+        DlgBtn("Save as file") { vm.saveRecoveryKeyFile(shown) }
     }
 }
 
