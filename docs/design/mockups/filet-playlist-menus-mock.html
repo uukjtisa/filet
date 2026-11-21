@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet - playlist page menus (mock)</title>
+<style>
+/* Palette: Palette.kt SLATE, as the other mocks. */
+:root { --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+  --line:#2E2E2A; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860; --accent:#7FA8B8; --accentDim:#31434B;
+  --warn:#C9A36A; --bad:#C97F7F; --seam:rgba(107,104,96,.28); }
+* { box-sizing:border-box; }
+body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; background:#0b0b0a; color:#ddd; padding:24px; }
+h1 { font-size:16px; color:#fff; margin:0 0 4px; }
+.sub { color:#999; font-size:12px; margin-bottom:18px; max-width:900px; }
+.row { display:flex; gap:28px; align-items:flex-start; margin-bottom:34px; flex-wrap:wrap; }
+.col { width:330px; }
+.col h2 { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:#8a8; margin:0 0 8px; }
+.col h2.now { color:#a88; }
+.note { color:#aaa; font-size:11.5px; margin-top:8px; }
+.screen { background:var(--bg); border-radius:16px; padding:10px 0; position:relative; }
+.song { display:flex; align-items:center; gap:10px; padding:7px 12px; }
+.song .art { width:34px; height:34px; border-radius:7px; background:#3A4A52; flex:none; position:relative; }
+.song .art.tick::after { content:"✓"; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#fff; background:rgba(0,0,0,.3); border-radius:7px; }
+.song.sel { background:rgba(127,168,184,.22); }
+.song .t { flex:1; color:var(--fg); font-size:12.5px; } .song .t small { display:block; color:var(--fg3); font-size:10.5px; }
+.song .dots { color:var(--fg3); font-size:16px; }
+.pop { background:var(--raised); border-radius:14px; box-shadow:0 8px 20px rgba(0,0,0,.5); padding:6px 0; width:236px; }
+.hold { background:var(--high); border-radius:14px; border:1px solid var(--line); padding:6px 0; width:290px; }
+.mi { display:flex; align-items:center; gap:11px; padding:8px 14px; color:var(--fg2); font-size:12.5px; }
+.mi i { width:16px; height:16px; border-radius:4px; background:#3a3a35; flex:none; }
+.mi .ch { margin-left:auto; color:var(--fg3); }
+.mi.bad { color:var(--bad); } .mi.bad i { background:#4a2c2c; }
+.mi.lit { background:var(--accentDim); color:var(--fg); }
+.mi.later { opacity:.45; }
+.rule { height:1px; background:var(--seam); margin:5px 14px; }
+.beside { display:flex; gap:0; align-items:flex-start; }
+.beside .pop + .pop { margin-left:-4px; margin-top:68px; }
+.head { padding:6px 14px 8px; } .head b { color:var(--fg); display:block; } .head span { color:var(--fg3); font-size:11px; }
+.icons { display:flex; justify-content:space-around; padding:6px 8px 8px; border-bottom:1px solid var(--seam); margin-bottom:4px; }
+.icons div { display:flex; flex-direction:column; align-items:center; gap:3px; color:var(--fg2); font-size:10px; width:56px; }
+.icons i { width:20px; height:20px; border-radius:6px; background:#3a3a35; display:block; }
+.bar { margin:8px 10px 0; border-radius:16px; background:#2b3234; display:flex; align-items:center; gap:4px; padding:8px 10px; }
+.bar .x { color:var(--fg2); width:26px; } .bar .c { flex:1; color:var(--fg); font-weight:600; font-size:12.5px; }
+.bar .a { color:var(--fg2); font-size:11.5px; padding:4px 7px; } .bar .a.acc { color:var(--accent); } .bar .a.warn { color:var(--warn); }
+.bar .more { color:var(--fg2); padding:0 6px; font-size:16px; }
+</style>
+</head>
+<body>
+<h1>Playlist page menus</h1>
+<div class="sub">A song on a playlist page gets the same file rows a song gets in the player: Share › and This file ›, opening beside the menu. A selection of songs gets Share and the selection's own file rows. A playlist gets the app's hold menu at the finger instead of a pop-up under the card.</div>
+
+<div class="row">
+  <div class="col">
+    <h2 class="now">Today: a song's ⋮</h2>
+    <div class="pop">
+      <div class="mi"><i></i>Move up</div>
+      <div class="mi"><i></i>Move down</div>
+      <div class="mi"><i></i>Add to another playlist</div>
+      <div class="mi"><i></i>Open location</div>
+      <div class="mi"><i></i>Make beat map</div>
+      <div class="rule"></div>
+      <div class="mi"><i></i>Take out of this playlist</div>
+    </div>
+  </div>
+  <div class="col" style="width:520px">
+    <h2>Proposed: a song's ⋮ (This file › open)</h2>
+    <div class="beside">
+      <div class="pop">
+        <div class="mi"><i></i>Share<span class="ch">›</span></div>
+        <div class="mi"><i></i>Open location</div>
+        <div class="mi"><i></i>Details</div>
+        <div class="mi"><i></i>Open with</div>
+        <div class="mi"><i></i>Metadata</div>
+        <div class="rule"></div>
+        <div class="mi"><i></i>Add to another playlist</div>
+        <div class="mi"><i></i>Make beat map</div>
+        <div class="mi"><i></i>Move up</div>
+        <div class="mi"><i></i>Move down</div>
+        <div class="rule"></div>
+        <div class="mi lit"><i></i>This file<span class="ch">›</span></div>
+        <div class="rule"></div>
+        <div class="mi"><i></i>Take out of this playlist</div>
+      </div>
+      <div class="pop" style="width:200px">
+        <div class="mi"><i></i>Rename</div>
+        <div class="mi"><i></i>Move</div>
+        <div class="mi"><i></i>Copy</div>
+        <div class="mi"><i></i>Bookmark</div>
+        <div class="mi"><i></i>Shortcut</div>
+        <div class="mi"><i></i>Copy as path</div>
+        <div class="mi"><i></i>Move to Locker</div>
+        <div class="rule"></div>
+        <div class="mi bad"><i></i>Delete</div>
+      </div>
+    </div>
+    <div class="note">The rows are the player's own (ViewerRows for music: one list, two doors), in their order. Take out of this playlist stays last and is not Delete: it leaves the file alone.</div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col">
+    <h2 class="now">Today: several songs selected</h2>
+    <div class="screen">
+      <div class="song sel"><span class="art tick"></span><div class="t">Midnight Drive<small>Kavinsky · 4:12</small></div></div>
+      <div class="song sel"><span class="art tick"></span><div class="t">Night Call<small>Kavinsky · 4:18</small></div></div>
+      <div class="song"><span class="art"></span><div class="t">Resonance<small>Home · 3:32</small></div></div>
+      <div class="bar"><span class="x">✕</span><span class="c">2 selected</span><span class="a">All</span><span class="a warn">Take out</span><span class="a acc">Add to…</span></div>
+    </div>
+  </div>
+  <div class="col" style="width:520px">
+    <h2>Proposed: Share on the bar, the rest under ⋮</h2>
+    <div class="beside">
+      <div class="screen" style="width:330px">
+        <div class="song sel"><span class="art tick"></span><div class="t">Midnight Drive<small>Kavinsky · 4:12</small></div></div>
+        <div class="song sel"><span class="art tick"></span><div class="t">Night Call<small>Kavinsky · 4:18</small></div></div>
+        <div class="song"><span class="art"></span><div class="t">Resonance<small>Home · 3:32</small></div></div>
+        <div class="bar"><span class="x">✕</span><span class="c">2 selected</span><span class="a">All</span><span class="a acc">Share</span><span class="a acc">Add to…</span><span class="more">⋮</span></div>
+      </div>
+      <div class="pop" style="width:200px;margin-left:8px;margin-top:40px">
+        <div class="mi"><i></i>Share<span class="ch">›</span></div>
+        <div class="mi"><i></i>Make beat maps</div>
+        <div class="mi"><i></i>Details</div>
+        <div class="rule"></div>
+        <div class="mi"><i></i>Copy</div>
+        <div class="mi"><i></i>Move</div>
+        <div class="rule"></div>
+        <div class="mi"><i></i>Take out of this playlist</div>
+        <div class="mi bad"><i></i>Delete</div>
+      </div>
+    </div>
+    <div class="note">Share on the bar sends at once the way the browser's Share does; Share › in ⋮ is the full submenu (fast share, Send, copy for reading). Make beat maps hides when every selected song already has one.</div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col">
+    <h2 class="now">Today: holding a playlist</h2>
+    <div class="pop">
+      <div class="mi"><i></i>Open</div>
+      <div class="mi"><i></i>Play</div>
+      <div class="mi"><i></i>Shuffle</div>
+      <div class="mi"><i></i>Make beat maps</div>
+      <div class="rule"></div>
+      <div class="mi"><i></i>Rename</div>
+      <div class="mi bad"><i></i>Delete</div>
+    </div>
+    <div class="note">A pop-up under the card, unlike every other hold in the app.</div>
+  </div>
+  <div class="col">
+    <h2>Proposed: the hold menu, at the finger</h2>
+    <div class="hold">
+      <div class="head"><b>Road</b><span>24 songs · 1 h 32 min</span></div>
+      <div class="icons"><div><i></i>Play</div><div><i></i>Shuffle</div><div><i></i>Rename</div><div><i></i>Open</div></div>
+      <div class="mi"><i></i>Make beat maps</div>
+      <div class="mi later"><i></i>Share playlist<span class="ch">›</span></div>
+      <div class="rule"></div>
+      <div class="mi bad"><i></i>Delete</div>
+    </div>
+    <div class="note">Share playlist arrives with playlist sharing (its own entry) and is absent until then. Favourites keeps no Rename or Delete.</div>
+  </div>
+</div>
+</body>
+</html>

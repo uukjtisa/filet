@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet - scroll cues, every place they appear (mock)</title>
+<style>
+/* Palette: Palette.kt SLATE, as the other mocks. */
+:root { --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+  --line:#2E2E2A; --lineSoft:#232320; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860;
+  --accent:#7FA8B8; --accentDim:#31434B; --warn:#C9A36A; --bad:#C97F7F; --good:#8FB58A; --seam:rgba(107,104,96,.28); }
+* { box-sizing:border-box; }
+body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; background:#0b0b0a; color:#ddd;
+  display:flex; gap:28px; padding:24px; align-items:flex-start; }
+.panel { width:320px; flex:none; position:sticky; top:24px; }
+.panel h1 { font-size:16px; margin:0 0 4px; color:#fff; }
+.panel h2 { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:#8a8; margin:16px 0 6px; }
+.btns { display:flex; flex-direction:column; gap:6px; }
+.btns button { text-align:left; background:#222; color:#ddd; border:1px solid #333; border-radius:8px; padding:7px 10px; font:12px "Segoe UI"; cursor:pointer; }
+.btns button small { display:block; color:#999; font-size:11px; margin-top:2px; }
+.btns button.on { background:#7FA8B8; color:#0E1417; border-color:#7FA8B8; font-weight:600; }
+.btns button.on small { color:#1d2a30; }
+.caption { margin-top:18px; border-top:1px solid #333; padding-top:12px; color:#aaa; font-size:12px; }
+.caption p { margin:0 0 8px; } .caption b { color:#ddd; }
+.wall { display:grid; grid-template-columns:repeat(auto-fill, 372px); gap:18px; flex:1; align-items:start; }
+.wall h3 { grid-column:1/-1; margin:8px 0 -6px; font-size:12px; letter-spacing:1px; text-transform:uppercase; color:#8a8; }
+.site { background:var(--bg); border:1px solid #222; border-radius:14px; padding:10px 0 12px; }
+.site .t { padding:0 12px 2px; color:var(--fg); font-weight:600; font-size:12.5px; }
+.site .f { padding:0 12px 8px; color:var(--fg3); font-size:10.5px; font-family:Consolas, monospace; }
+/* The strip and its cue. */
+.cue { position:relative; }
+.strip { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; white-space:nowrap; align-items:center; }
+.strip::-webkit-scrollbar { display:none; }
+.vlist { overflow-y:auto; scrollbar-width:none; }
+.vlist::-webkit-scrollbar { display:none; }
+.chev { position:absolute; display:flex; align-items:center; justify-content:center; color:var(--fg2);
+  cursor:pointer; opacity:0; transition:opacity .18s; pointer-events:none; }
+.chev.show { opacity:1; pointer-events:auto; }
+.chev svg { width:var(--cs,16px); height:var(--cs,16px); }
+.chev.glow svg { filter:drop-shadow(0 0 2px var(--ground,#161614)) drop-shadow(0 0 4px var(--ground,#161614)); }
+.chev.l, .chev.r { top:0; bottom:0; }
+.chev.l { left:0; } .chev.r { right:0; }
+.chev.u, .chev.d { left:0; right:0; }
+.chev.u { top:0; } .chev.d { bottom:0; }
+.chev.corner { left:auto; right:22px; width:26px; }
+/* Things in strips. */
+.chip { padding:6px 11px; border-radius:9px; background:var(--sunken); color:var(--fg2); font-size:12px; flex:none; }
+.chip.on { background:var(--accentDim); color:var(--accent); font-weight:600; }
+.pill { margin:0 10px; height:56px; border-radius:28px; background:var(--high); display:flex; align-items:center; padding:0 6px 0 14px; gap:8px; }
+.pill .count { color:var(--fg); font-weight:600; flex:none; }
+.pill .x { color:var(--fg2); flex:none; }
+.pill .sep { width:1px; height:26px; background:var(--seam); flex:none; }
+.pill .cue { flex:1; min-width:0; }
+.pb { flex:none; width:52px; display:flex; flex-direction:column; align-items:center; gap:2px; color:var(--fg2); font-size:9.5px; }
+.pb i { width:20px; height:20px; border-radius:6px; background:#3a3a35; display:block; }
+.pill .more { flex:none; width:40px; height:40px; border-radius:20px; display:flex; align-items:center; justify-content:center; color:var(--fg2); font-size:18px; }
+.bar { height:60px; background:var(--surface); border-top:1px solid var(--seam); }
+.bar .pb { width:64px; }
+.tabs { height:40px; background:var(--sunken); }
+.tab { flex:none; height:30px; padding:0 12px; border-radius:9px; display:flex; align-items:center; gap:6px; color:var(--fg2); font-size:12px; background:transparent; }
+.tab.on { background:var(--raised); color:var(--fg); }
+.tool { background:var(--raised); padding:5px 0; }
+.tree { background:var(--surface); }
+.trow { display:flex; align-items:center; gap:8px; height:34px; padding-left:12px; color:var(--fg); font-size:12.5px; white-space:nowrap; }
+.trow.sel { background:var(--accentDim); }
+.trow .meta { color:var(--fg3); font-size:11px; margin-left:18px; }
+.sheetbox { background:var(--raised); border-radius:14px; margin:0 8px; padding:10px 0; }
+.cells { display:flex; } .cell { flex:none; width:84px; padding:6px 8px; border-right:1px solid var(--seam); color:var(--fg2); font-size:11.5px; }
+.cell.h { color:var(--fg3); text-align:center; font-weight:600; }
+.code { font-family:Consolas, monospace; font-size:11.5px; color:var(--fg); background:var(--sunken); padding:8px 10px; white-space:pre; }
+.swatch { flex:none; width:30px; height:30px; border-radius:9px; }
+/* Vertical scrollers. */
+.vframe { height:260px; position:relative; margin:0 8px; border-radius:12px; overflow:hidden; }
+.frow { display:flex; align-items:center; gap:10px; padding:8px 12px; }
+.frow .ic { width:32px; height:32px; border-radius:8px; background:var(--high); flex:none; }
+.frow .ic.dir { background:#3A4A52; }
+.frow .n { color:var(--fg); font-size:12.5px; } .frow .m { color:var(--fg3); font-size:10.5px; }
+.fast { position:absolute; right:3px; top:30px; width:4px; height:46px; border-radius:2px; background:var(--fg3); opacity:.5; }
+.mi { display:flex; gap:10px; padding:9px 14px; color:var(--fg2); font-size:12.5px; } .mi i { width:16px; height:16px; border-radius:4px; background:#3a3a35; display:block; flex:none; }
+.mrule { height:1px; background:var(--seam); margin:4px 14px; }
+.kv { display:flex; padding:6px 14px; font-size:12px; } .kv .k { width:100px; color:var(--fg2); } .kv .v { color:var(--fg); }
+.slider { padding:6px 16px; } .slider .l { display:flex; justify-content:space-between; color:var(--fg3); font-size:10.5px; }
+.slider .tr { height:4px; border-radius:2px; background:var(--sunken); margin-top:6px; position:relative; }
+.slider .tr b { position:absolute; left:0; top:0; bottom:0; width:55%; border-radius:2px; background:var(--accent); }
+.toppill { position:absolute; top:8px; left:50%; transform:translate(-50%,-14px); opacity:0; transition:opacity .2s, transform .2s;
+  display:flex; align-items:center; gap:4px; padding:6px 14px 6px 10px; border-radius:999px; background:var(--high); color:var(--fg2);
+  font-size:13px; box-shadow:0 2px 6px rgba(0,0,0,.5); cursor:pointer; pointer-events:none; }
+.toppill.show { opacity:1; transform:translate(-50%,0); pointer-events:auto; }
+.toppill svg { width:16px; height:16px; }
+.egrid { display:grid; grid-template-columns:repeat(8, 1fr); gap:4px; padding:8px; }
+.egrid span { aspect-ratio:1; border-radius:8px; background:var(--sunken); }
+.dgrid { display:grid; grid-template-columns:repeat(6, 1fr); gap:5px; padding:8px; }
+.dgrid span { height:44px; border-radius:10px; background:var(--sunken); }
+.ph { margin:0 10px; border:6px solid #000; border-radius:22px; overflow:hidden; background:var(--bg); }
+.ph .sb { height:18px; background:var(--sunken); color:var(--fg3); font-size:9px; display:flex; justify-content:space-between; padding:3px 12px 0; }
+.ph .tb { height:30px; background:var(--sunken); display:flex; gap:6px; align-items:center; padding:0 8px; }
+.ph .tb span { font-size:10.5px; color:var(--fg2); padding:4px 9px; border-radius:8px; }
+.ph .tb span.on { background:var(--raised); color:var(--fg); }
+.ph .top { height:40px; display:flex; align-items:center; gap:8px; padding:0 12px; border-bottom:1px solid var(--seam); color:var(--fg); font-size:12.5px; }
+.ph .top b { font-weight:600; } .ph .top span { color:var(--fg3); }
+.ph .bb { height:50px; background:var(--surface); border-top:1px solid var(--seam); display:flex; justify-content:space-around; align-items:center; }
+.ph .bb .pb { width:52px; }
+.callout { margin:8px 12px 0; font-size:11px; color:var(--fg2); }
+.callout b { color:var(--accent); font-weight:600; }
+.setcard { background:var(--raised); border-radius:12px; margin:0 10px; padding:4px 0 8px; }
+.sechead { padding:8px 14px 2px; font-size:10px; letter-spacing:1px; text-transform:uppercase; color:var(--fg3); font-weight:700; }
+.seg { padding:6px 14px; } .seg.sub { padding-left:34px; }
+.seg .l { color:var(--fg2); font-size:12px; margin-bottom:5px; }
+.seg .chips2 { display:inline-flex; flex-wrap:wrap; border:1px solid var(--seam); border-radius:8px; overflow:hidden; }
+.seg .chips2 span { padding:6px 11px; font-size:11.5px; color:var(--fg2); cursor:pointer; white-space:nowrap; }
+.seg .chips2 span.on { background:var(--accent); color:#0E1417; }
+.seg .h { color:var(--fg3); font-size:10.5px; margin-top:4px; }
+.set { padding:10px 14px; border-bottom:1px solid var(--seam); } .set .a { color:var(--fg); } .set .b { color:var(--fg3); font-size:11px; }
+</style>
+</head>
+<body>
+
+<div class="panel">
+  <h1>Scroll cues</h1>
+  <div style="color:#999;font-size:12px">Every strip on the right is live: scroll it sideways (shift + wheel, or drag on a touch screen) and tap a chevron. The two switches below change every place at once.</div>
+
+  <h2>Sideways strips</h2>
+  <div class="btns" id="hopts">
+    <button data-h="cur">Wide (today)<small>44 dp fade; content at 20% under the chevron</small></button>
+    <button data-h="tight" class="on">A. Tight (pick)<small>18 dp fade, only under the chevron; content at 45% there</small></button>
+    <button data-h="edge">B. Edge<small>10 dp fade at the very edge; the chevron carries a soft halo of the ground</small></button>
+    <button data-h="none">C. Chevron only<small>no fade at all; a haloed chevron over full-strength content</small></button>
+  </div>
+
+  <h2>Lists that scroll down</h2>
+  <div class="btns" id="vopts">
+    <button data-v="off">Off (today)<small>no cue</small></button>
+    <button data-v="fade" class="on">V1. Fade and chevron (pick)<small>a 16 dp fade at the edge with more, and a small chevron centred in it</small></button>
+    <button data-v="corner">V2. Chevron in the corner<small>no fade; a haloed chevron at the bottom right, left of the fast scroller</small></button>
+    <button data-v="fadeonly">V3. Fade only<small>the 16 dp fade, no chevron</small></button>
+  </div>
+
+  <h2>On the file list</h2>
+  <div class="btns" id="lopts">
+    <button data-l="always" class="on">Whenever there is more<small>the same rule as everywhere else</small></button>
+    <button data-l="once">Until the first scroll<small>per folder; then the fast scroller says where you are</small></button>
+  </div>
+
+  <h2>At the top of a tab's long list</h2>
+  <div class="btns" id="topts">
+    <button data-t="morph" class="on">The chevron becomes Top (pick)<small>up chevron in the fade until the list is three screens long and you are a screen down; then the Top pill takes its place</small></button>
+    <button data-t="pill">Top only<small>no up chevron on a tab's list; the Top pill as today, the down chevron at the bottom</small></button>
+  </div>
+
+  <div class="caption">
+    <p><b>Common to every option:</b> nothing shows when everything fits; a chevron is a button and moves the strip three quarters of its width; the fade takes the content's own alpha, so it is right on any ground.</p>
+    <p><b>Why A:</b> the fade sits only under the chevron instead of reaching 44 dp in, so a strip keeps its width, and the next button is half there rather than gone. B and C put more of the content at full strength under the arrow, which the halo then has to fight.</p>
+    <p><b>Top:</b> the Top pill is already the up cue of a tab's long list (file list, Home, Settings, categories). With "becomes Top" there is one arrow at the top at a time: the chevron pages up a screen on a short scroll, and once the pill's own rule is met (three screens long, one screen down) the pill replaces it and goes straight to the top. Dialogues, menus, sheets and the icon pickers have no pill and keep the chevron.</p>
+    <p><b>Why V1:</b> a list cut at the bottom of a dialogue, a menu or a panel gives no sign it goes on. The same fade and chevron as the sideways strips, turned, so it is one idea in two directions.</p>
+  </div>
+</div>
+
+<div class="wall" id="wall"></div>
+
+<script>
+const ICON = {
+  l: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  r: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
+  u: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l7-7 7 7"/></svg>',
+  d: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></svg>',
+};
+// Each option: fade width (px = dp here), mask stops from the edge inward, chevron size, tap width, halo.
+const H = {
+  cur:   { w:44, stops:[[0,0],[.45,.2],[1,1]], cs:16, tap:28, glow:false },
+  tight: { w:18, stops:[[0,.1],[.55,.45],[1,1]], cs:14, tap:20, glow:false },
+  edge:  { w:10, stops:[[0,.35],[1,1]], cs:14, tap:20, glow:true },
+  none:  { w:0,  stops:[], cs:14, tap:20, glow:true },
+};
+const V = {
+  off:      { w:0, chev:false },
+  fade:     { w:16, stops:[[0,.1],[.6,.55],[1,1]], chev:true, cs:14, tap:22, glow:false },
+  corner:   { w:0, chev:true, corner:true, cs:16, tap:24, glow:true },
+  fadeonly: { w:16, stops:[[0,.1],[.6,.55],[1,1]], chev:false },
+};
+let hopt = 'tight', vopt = 'fade', lopt = 'always', topt = 'morph';
+
+const chips = (names, on = 0) => names.map((n, i) => `<span class="chip${i === on ? ' on' : ''}">${n}</span>`).join('');
+const pbs = names => names.map(n => `<span class="pb"><i></i>${n}</span>`).join('');
+const files = n => Array.from({length:n}, (_, i) => i < 4
+  ? `<div class="frow"><span class="ic dir"></span><div><div class="n">${['Camera','Documents','Download','Music'][i]}</div><div class="m">${[214,38,91,640][i]} items</div></div></div>`
+  : `<div class="frow"><span class="ic"></span><div><div class="n">IMG_2026112${i % 10}_${1400 + i}.jpg</div><div class="m">${(1.2 + i / 7).toFixed(1)} MB · Nov ${i % 28 + 1}</div></div></div>`).join('');
+
+// h: a sideways strip; v: a list that scrolls down.
+const SITES = [
+  ['s', 'Settings › Appearance › Scroll cues', 'settings/SettingsPage.kt (SegmentRow); the defaults are the picks', () => `<div class="setcard">
+    <div class="sechead">Scroll cues</div>
+    ${seg('Sideways', 'hopts', 'h', [['tight','Tight'],['edge','Edge'],['none','Arrow'],['cur','Wide']], false, 'How the end of a strip that scrolls sideways shows there is more.')}
+    ${seg('Down', 'vopts', 'v', [['fade','Fade + arrow'],['corner','Corner'],['fadeonly','Fade'],['off','Off']], false, 'Lists, dialogues, menus and pickers that scroll down.')}
+    ${seg('Long lists', 'topts', 't', [['morph','Arrow, then Top'],['pill','Top only']], true, 'At the top of a tab\'s long list.')}
+    ${seg('File list', 'lopts', 'l', [['always','Always'],['once','Until a scroll']], true, 'When the file list shows its down arrow.')}
+  </div>`],
+  ['h', 'Selection bar', 'browser/SelectionPill.kt', g => `<div class="pill"><span class="x">✕</span><span class="count">3</span><span class="sep"></span>${cueH(pbs(['Open','Share','Copy','Move','Rename','Compress','Details','Delete']), 'var(--high)')}<span class="more">⋮</span></div>`],
+  ['h', 'Bottom bar, seven entries or more', 'browser/BrowserScreen.kt (bar row)', () => `<div class="bar">${cueH(pbs(['Home','Files','Search','Recent','Activity','Nearby','Apps','Tools','Settings']), 'var(--surface)', 'height:60px')}</div>`],
+  ['h', 'Tab strip', 'browser/BrowserScreen.kt (tabs)', () => `<div class="tabs">${cueH(['Internal','Download','Camera','Music','DCIM','Documents','Android'].map((t, i) => `<span class="tab${i === 1 ? ' on' : ''}">▤ ${t}</span>`).join(''), 'var(--sunken)', 'height:40px;padding:0 6px')}</div>`],
+  ['h', 'Pane tool strip', 'browser/PaneView.kt (tool strip)', () => `<div class="tool">${cueH(chips(['Name ↑','Folders first','Grid','Show hidden','Choose','Sizes','Filter']), 'var(--raised)', 'padding:0 8px')}</div>`],
+  ['h', 'Search field chips', 'browser/PaneView.kt (FieldChips)', () => cueH(chips(['name:','type:','size>','after:','before:','in:','tag:','ext:']), 'var(--bg)', 'padding:0 12px')],
+  ['h', 'Tree view, sliding sideways', 'browser/TreeSlide.kt', () => `<div class="tree">${cueH(`<div style="flex:none">${['Internal storage','  DCIM','    Camera','    Screenshots','  Download'].map((t, i) => `<div class="trow${i === 2 ? ' sel' : ''}">${t.replace(/ /g,'&nbsp;')}<span class="meta">${['118 GB','12 GB','8.2 GB','1.1 GB','3.4 GB'][i]} · ${[0,4210,3880,330,91][i]} files · modified Nov ${i + 14}, 2026 · owner u0_a213 · rw-rw----</span></div>`).join('')}</div>`, 'var(--surface)', '', true)}</div>`],
+  ['h', 'Bar picker', 'browser/BarPicker.kt', () => `<div class="sheetbox">${cueH(pbs(['Home','Files','Search','Recent','Activity','Nearby','Apps','Tools']), 'var(--raised)', 'padding:0 6px')}</div>`],
+  ['h', 'Settings sections', 'settings/SettingsPage.kt', () => cueH(chips(['Look','Browsing','Activity','Storage','Media','Sharing','About']), 'var(--bg)', 'padding:0 12px')],
+  ['h', 'Update sheet, remind me', 'update/UpdateSheet.kt', () => `<div class="sheetbox">${cueH(chips(['Tomorrow','In 3 days','Next week','Next version','Never for this one']), 'var(--raised)', 'padding:0 12px')}</div>`],
+  ['h', 'Folder icon, groups', 'icons/FolderIconSheet.kt (GroupChips)', () => `<div class="sheetbox">${cueH(chips(['All','Media','Work','Code','Travel','Money','Games','Brands']), 'var(--raised)', 'padding:0 12px')}</div>`],
+  ['h', 'Folder icon, colours', 'icons/FolderIconSheet.kt (Colours)', () => `<div class="sheetbox">${cueH(['#7FA8B8','#C9A36A','#C97F7F','#8FB58A','#A58FC9','#C98FB5','#8FC9C1','#C9C38F','#9A968D','#5E7F8C','#B5735E'].map(c => `<span class="swatch" style="background:${c}"></span>`).join(''), 'var(--raised)', 'padding:0 12px;gap:4px')}</div>`],
+  ['h', 'Shortcut, opens with', 'shortcuts/ShortcutSheet.kt (OpenerChips)', () => `<div class="sheetbox">${cueH(chips(['Default','Picture viewer','Text editor','Hex','Open with…','Share']), 'var(--raised)', 'padding:0 12px')}</div>`],
+  ['h', 'Shortcut, second row', 'shortcuts/ShortcutSheet.kt', () => `<div class="sheetbox">${cueH(chips(['Home screen','Bookmark','Quick tile','Widget','Hold menu']), 'var(--raised)', 'padding:0 12px')}</div>`],
+  ['h', 'Playlist chips', 'playback/PlaylistsScreen.kt', () => cueH(chips(['All songs','Recently added','Most played','Long','Road','Gym','Quiet','Imports']), 'var(--bg)', 'padding:0 12px')],
+  ['h', 'QR maker, kinds', 'qr/QrMakerScreen.kt', () => cueH(chips(['Text','Link','Wi-Fi','Contact','Phone','Email','SMS','Location']), 'var(--bg)', 'padding:0 14px')],
+  ['h', 'Remotes, selection footer', 'remotes/RemoteRows.kt', () => `<div class="bar" style="height:52px">${cueH(pbs(['Open','Connect','Rename','Copy address','Forget']), 'var(--surface)', 'height:52px')}</div>`],
+  ['h', 'Script console', 'script/ScriptConsole.kt', () => cueH(chips(['Run','Stop','Clear','Copy output','Save output','Wrap']), 'var(--bg)', 'padding:0 12px')],
+  ['h', 'Report a problem', 'report/ReportActivity.kt', () => cueH(chips(['Crash','Looks wrong','Slow','A file went wrong','Idea','Other']), 'var(--bg)', 'padding:0 12px')],
+  ['h', 'Spreadsheet, sheet tabs', 'docs/SheetScreen.kt (SheetTabs)', () => cueH(chips(['Summary','January','February','March','April','May','Totals']), 'var(--bg)', 'padding:0 12px')],
+  ['h', 'Spreadsheet, columns', 'docs/SheetScreen.kt (columns)', () => cueH(`<div style="flex:none"><div class="cells">${'ABCDEFGHI'.split('').map(c => `<span class="cell h">${c}</span>`).join('')}</div><div class="cells">${['Date','Item','Qty','Price','Total','Paid','Due','Note','Ref'].map(c => `<span class="cell">${c}</span>`).join('')}</div></div>`, 'var(--bg)')],
+  ['h', 'Reader, code block', 'docs/DocCode.kt', () => `<div style="margin:0 10px;border-radius:9px;overflow:hidden">${cueH(`<div class="code">val rows = graph.vfs.list(path).filter { !it.hidden || showHidden }.sortedWith(order.comparator())</div>`, 'var(--sunken)')}</div>`],
+  ['h', 'Reader, table', 'docs/DocTables.kt', () => cueH(`<div style="flex:none"><div class="cells">${['Setting','Default','Range','Since','Notes'].map(c => `<span class="cell h">${c}</span>`).join('')}</div><div class="cells">${['Wrap','Off','On/Off','0.9','Per file'].map(c => `<span class="cell">${c}</span>`).join('')}</div></div>`, 'var(--bg)', 'padding:0 10px')],
+  ['h', 'Table viewer row', 'handlers/Viewers.kt', () => cueH(`<div style="flex:none"><div class="cells">${['id','name','size','modified','mime','owner','hash'].map(c => `<span class="cell h">${c}</span>`).join('')}</div><div class="cells">${['42','report.pdf','1.2 MB','Nov 20','application/pdf','u0_a213','9f2c…'].map(c => `<span class="cell">${c}</span>`).join('')}</div></div>`, 'var(--bg)')],
+
+  ['v', 'File list, on its screen (a tab list: has Top)', 'browser/PaneView.kt, browser/BackToTop.kt', () => `<div class="ph"><div class="sb"><span>9:41</span><span>100%</span></div><div class="tb"><span>Internal</span><span class="on">Camera</span><span>Music</span></div><div class="top"><span>‹</span><b>Camera</b><span>· 30 items</span></div>${cueV(files(30), 'var(--bg)', 'height:300px', true, true, true)}<div class="bb">${pbs(['Home','Files','Search','Recent','Activity'])}</div></div><div class="callout"><b>Top</b> (and the up arrow before it): centred, 8 dp under the folder's top bar, over the first rows. It is where BackToTop draws it today; it moves nowhere.</div><div class="callout"><b>Down arrow</b>: over the last row in view, just above the bottom bar.</div>`],
+  ['v', 'The same list, two screens down: Top in its place', 'browser/PaneView.kt, browser/BackToTop.kt', () => `<div class="ph"><div class="sb"><span>9:41</span><span>100%</span></div><div class="tb"><span>Internal</span><span class="on">Camera</span><span>Music</span></div><div class="top"><span>‹</span><b>Camera</b><span>· 30 items</span></div>${cueV(files(30), 'var(--bg)', 'height:300px', true, true, true, true)}<div class="bb">${pbs(['Home','Files','Search','Recent','Activity'])}</div></div><div class="callout">Two screens down, the arrow has become <b>Top</b>, in the same place.</div>`],
+  ['v', 'Home (a tab list: has Top)', 'home/HomeOverview.kt', () => cueV(Array.from({length:21}, (_, i) => ['Recent','Categories','Drives','New files','Bookmarks','Locker','Received'][i % 7]).map(t => `<div class="set"><div class="a">${t}</div><div class="b">a section of Home</div></div>`).join(''), 'var(--bg)', '', false, false, true)],
+  ['v', 'Settings page', 'settings/SettingsPage.kt', () => cueV(['Palette','Text size','Row height','Show hidden files','Folders first','Confirm before delete','Thumbnails','Sizes of folders','Open archives as folders'].map(t => `<div class="set"><div class="a">${t}</div><div class="b">what it does, in one line</div></div>`).join(''), 'var(--bg)')],
+  ['v', 'Details dialogue', 'ui/dialogs/DlgKit.kt', () => `<div style="background:var(--raised);border-radius:12px">${cueV(['Name','Kind','Size','Where','Modified','Created','Accessed','Owner','Permissions','Media','Pixels','Camera','Taken'].map(k => `<div class="kv"><span class="k">${k}</span><span class="v">…</span></div>`).join(''), 'var(--raised)', 'height:220px')}</div>`],
+  ['v', 'Hold menu, short screen', 'browser/ContextMenu.kt', () => `<div style="background:var(--high);border-radius:14px">${cueV(['Open','Open with','Share','Copy','Move','Rename','Make a copy','Compress','Make a link…','Add to home screen','Bookmark','Details'].map((t, i) => (i === 3 || i === 9 ? '<div class="mrule"></div>' : '') + `<div class="mi"><i></i>${t}</div>`).join(''), 'var(--high)', 'height:220px')}</div>`],
+  ['v', "Music player's panel, Glow and beat", 'handlers/PlayerParts.kt', () => `<div style="background:var(--raised);border-radius:22px;width:238px;margin-left:auto">${cueV(`<div class="set" style="border:0"><div class="b">‹ GLOW AND BEAT</div></div>` + ['Background colour','How far the disc glows','Sensitivity','How much it reacts','Wave distance','Wave size','Wave rest'].map(t => `<div class="slider"><div class="l"><span>${t}</span><span></span></div><div class="tr"><b></b></div></div>`).join(''), 'var(--raised)', 'height:200px')}</div>`],
+  ['v', 'Change icon, emblem grid', 'icons/FolderIconSheet.kt (EmblemGrid, 158 dp)', () => `<div style="background:var(--raised);border-radius:14px">${cueV(`<div class="egrid">${'<span></span>'.repeat(96)}</div>`, 'var(--raised)', 'height:158px')}</div>`],
+  ['v', 'Shortcut icon, drawings', 'shortcuts/ShortcutSheet.kt (DrawingGrid, 196 dp)', () => `<div style="background:var(--raised);border-radius:14px">${cueV(`<div class="dgrid">${'<span></span>'.repeat(60)}</div>`, 'var(--raised)', 'height:196px')}</div>`],
+  ['v', 'Activity sheet', 'jobs/ActivitySheet.kt', () => `<div style="background:var(--raised);border-radius:14px 14px 0 0">${cueV(Array.from({length:10}, (_, i) => `<div class="set"><div class="a">${['Copy','Extract','Receive','Move','Compress'][i % 5]} · ${i + 2} files</div><div class="b">done · Open folder · Show in folder</div></div>`).join(''), 'var(--raised)', 'height:220px')}</div>`],
+];
+
+function cueH(inner, ground, style = '', chevronOnly = false) {
+  return `<div class="cue h" style="--ground:${ground}"><div class="strip" style="${style}">${inner}</div>` +
+    `<span class="chev l" title="More to the left">${ICON.l}</span><span class="chev r" title="More to the right">${ICON.r}</span></div>`;
+}
+function cueV(inner, ground, style = '', fast = false, list = false, tab = false, prescroll = false) {
+  return `<div class="cue v${list ? ' list' : ''}${tab ? ' tablist' : ''}${prescroll ? ' prescroll' : ''}" style="--ground:${ground}"><div class="vlist" style="height:240px;${style}">${inner}</div>` +
+    (fast ? '<span class="fast"></span>' : '') +
+    (tab ? `<span class="toppill">${ICON.u}Top</span>` : '') +
+    `<span class="chev u" title="More above">${ICON.u}</span><span class="chev d" title="More below">${ICON.d}</span></div>`;
+}
+
+function mask(dir, w, stops, before, after) {
+  if (!w || (!before && !after)) return 'none';
+  const parts = [];
+  const a = (t, on) => on ? t : 1;
+  // From the start edge inward, then from the end edge inward (mirrored).
+  for (const [x, al] of stops) parts.push(`rgba(0,0,0,${a(al, before)}) ${(x * w).toFixed(1)}px`);
+  for (const [x, al] of [...stops].reverse()) parts.push(`rgba(0,0,0,${a(al, after)}) calc(100% - ${(x * w).toFixed(1)}px)`);
+  return `linear-gradient(${dir}, ${parts.join(', ')})`;
+}
+
+function paint(cue) {
+  const v = cue.classList.contains('v');
+  const s = cue.querySelector(v ? '.vlist' : '.strip');
+  const max = v ? s.scrollHeight - s.clientHeight : s.scrollWidth - s.clientWidth;
+  const pos = v ? s.scrollTop : s.scrollLeft;
+  let before = max > 2 && pos > 2, after = max > 2 && max - pos > 2;
+  const o = v ? V[vopt] : H[hopt];
+  if (v && cue.classList.contains('list') && lopt === 'once' && cue.dataset.scrolled) { before = after = false; }
+  // BackToTop.shows: three screens long and a screen down.
+  const tab = v && cue.classList.contains('tablist');
+  const pillOn = tab && s.scrollHeight >= 3 * s.clientHeight && pos >= s.clientHeight;
+  const pill = cue.querySelector('.toppill');
+  if (pill) pill.classList.toggle('show', pillOn);
+  const upChev = tab ? (topt === 'morph' ? before && !pillOn : false) : before;
+  const m = mask(v ? 'to bottom' : 'to right', o.w, o.stops || [], before, after);
+  s.style.webkitMaskImage = s.style.maskImage = m;
+  const [c1, c2] = v ? [cue.querySelector('.chev.u'), cue.querySelector('.chev.d')] : [cue.querySelector('.chev.l'), cue.querySelector('.chev.r')];
+  for (const [c, on] of [[c1, v ? upChev : before], [c2, after]]) {
+    const showChev = v ? (o.chev && on) : on;
+    c.classList.toggle('show', !!showChev);
+    c.classList.toggle('glow', !!o.glow);
+    c.classList.toggle('corner', !!(v && o.corner));
+    c.style.setProperty('--cs', (o.cs || 14) + 'px');
+    if (v) c.style.height = (o.tap || 22) + 'px'; else c.style.width = (o.tap || 20) + 'px';
+  }
+}
+
+function seg(label, group, attr, opts, sub, hint) {
+  return `<div class="seg${sub ? ' sub' : ''}"><div class="l">${label}</div><div class="chips2">` +
+    opts.map(([v, t]) => `<span data-group="${group}" data-attr="${attr}" data-val="${v}">${t}</span>`).join('') +
+    `</div><div class="h">${hint}</div></div>`;
+}
+function syncChips() {
+  const now = { hopts: hopt, vopts: vopt, topts: topt, lopts: lopt };
+  for (const c of document.querySelectorAll('.chips2 span')) c.classList.toggle('on', now[c.dataset.group] === c.dataset.val);
+}
+function build() {
+  const wall = document.getElementById('wall');
+  let html = '<h3>Sideways: every HScroll, and the tree</h3>';
+  let lastKind = 's';
+  html = '<h3>The settings: every option below is a choice there</h3>';
+  for (const [kind, title, file, make] of SITES) {
+    if (kind !== lastKind) { html += kind === 'h' ? '<h3>Sideways: every HScroll, and the tree</h3>' : '<h3>Down: lists and boxes that scroll</h3>'; lastKind = kind; }
+    html += `<div class="site"><div class="t">${title}</div><div class="f">${file}</div>${make()}</div>`;
+  }
+  wall.innerHTML = html;
+  for (const cue of document.querySelectorAll('.cue')) {
+    const v = cue.classList.contains('v');
+    const s = cue.querySelector(v ? '.vlist' : '.strip');
+    if (cue.classList.contains('prescroll')) s.scrollTop = s.clientHeight * 2;
+    s.addEventListener('scroll', () => { cue.dataset.scrolled = '1'; paint(cue); }, { passive:true });
+    const page = sign => () => v ? s.scrollBy({ top: sign * s.clientHeight * .75, behavior:'smooth' })
+                                 : s.scrollBy({ left: sign * s.clientWidth * .75, behavior:'smooth' });
+    cue.querySelector(v ? '.chev.u' : '.chev.l').onclick = page(-1);
+    cue.querySelector(v ? '.chev.d' : '.chev.r').onclick = page(1);
+    const pill = cue.querySelector('.toppill');
+    if (pill) pill.onclick = () => { s.scrollTop = 0; };
+    paint(cue);
+  }
+  for (const c of document.querySelectorAll('.chips2 span')) {
+    c.onclick = () => document.querySelector(`#${c.dataset.group} button[data-${c.dataset.attr}="${c.dataset.val}"]`).click();
+  }
+  syncChips();
+}
+function pick(groupId, attr, set) {
+  for (const b of document.querySelectorAll(`#${groupId} button`)) {
+    b.onclick = () => {
+      document.querySelectorAll(`#${groupId} button`).forEach(x => x.classList.toggle('on', x === b));
+      set(b.dataset[attr]);
+      document.querySelectorAll('.cue').forEach(c => { if (groupId === 'lopts') delete c.dataset.scrolled; paint(c); });
+      syncChips();
+    };
+  }
+}
+pick('hopts', 'h', x => hopt = x);
+pick('vopts', 'v', x => vopt = x);
+pick('lopts', 'l', x => lopt = x);
+pick('topts', 't', x => topt = x);
+build();
+window.addEventListener('resize', () => document.querySelectorAll('.cue').forEach(paint));
+</script>
+</body>
+</html>
