@@ -984,15 +984,22 @@ private fun CacheReminder(vm: BrowserViewModel, editing: Boolean, onLongClick: (
     }
 }
 
+/**
+ * The sheet a held row opens on Home, in a category, in New files and on a search hit.
+ *
+ * [onShare], [onBookmark] and [onShortcut] are null where the row must not be offered, and the row
+ * is then left out: a Locker file is never shared out of Filet, and never bookmarked or pinned,
+ * since both keep its path in plain settings. No default, so every caller says which it is.
+ */
 @Composable
 fun HomeRowSheet(
     node: VNode,
     onDismiss: () -> Unit,
     onReveal: () -> Unit,
     onOpen: () -> Unit,
-    onShare: () -> Unit,
-    onBookmark: () -> Unit,
-    onShortcut: () -> Unit,
+    onShare: (() -> Unit)?,
+    onBookmark: (() -> Unit)?,
+    onShortcut: (() -> Unit)?,
     /**
      * Null where there is no list to be removed from.
      *
@@ -1026,9 +1033,9 @@ fun HomeRowSheet(
                 if (node.isDir) "Open folder" else "Open",
                 onClick = onOpen,
             )
-            DlgAction(FiletIcons.Share, "Share", onClick = onShare)
-            DlgAction(FiletIcons.Star, "Bookmark", onClick = onBookmark)
-            DlgAction(FiletIcons.Home, "Add to home screen", onClick = onShortcut)
+            if (onShare != null) DlgAction(FiletIcons.Share, "Share", onClick = onShare)
+            if (onBookmark != null) DlgAction(FiletIcons.Star, "Bookmark", onClick = onBookmark)
+            if (onShortcut != null) DlgAction(FiletIcons.Home, "Add to home screen", onClick = onShortcut)
             if (onForget != null || onBlockFolder != null) {
                 androidx.compose.material3.HorizontalDivider(
                     color = Filet.colors.lineSoft,

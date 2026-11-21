@@ -110,10 +110,18 @@ enum class AppAction(
  */
 class ShortcutStore(private val context: Context, private val prefs: Prefs) {
 
+    /** Set by [load] when it left out a Locker shortcut kept before they were refused. Before [_all], which sets it. */
+    private var dropped = false
     private val _all = MutableStateFlow(load())
     val all: StateFlow<List<ShortcutRecord>> = _all.asStateFlow()
 
+    init {
+        // Written again without it, so the old copy does not stay readable in settings.
+        if (dropped) save()
+    }
+
     fun remember(record: ShortcutRecord) {
+        if (!keeps(record)) return
         _all.value = _all.value.filterNot { it.id == record.id } + record
         save()
     }
@@ -169,6 +177,7 @@ class ShortcutStore(private val context: Context, private val prefs: Prefs) {
      * and never if the person presses Cancel or Back. See [PinReconcile].
      */
     fun ask(record: ShortcutRecord) {
+        if (!keeps(record)) return
         pending[record.id] = PinReconcile.Pending(record, System.currentTimeMillis())
         reconcileSoon()
     }
@@ -192,6 +201,7 @@ class ShortcutStore(private val context: Context, private val prefs: Prefs) {
     /** The launcher's own word that [record] is on the home screen. From [PinResultReceiver]. */
     fun confirm(record: ShortcutRecord) {
         pending.remove(record.id)
+        if (!keeps(record)) return
         if (prefs.getString(KEY_REPORTS) == null) prefs.putString(KEY_REPORTS, "1")
         main.post {
             _all.value = _all.value.filterNot { it.id == record.id } + record.copy(unconfirmed = false)
@@ -237,8 +247,11 @@ class ShortcutStore(private val context: Context, private val prefs: Prefs) {
         // Placed on a launcher that never confirmed it: its icon once more, as a confirmation
         // sends it. See ShortcutArt.resend.
         for (r in out.records) if (r.id in asked && r.id !in waiting && r.id in pinned) ShortcutArt.resend(context, r)
-        if (out.records != _all.value) {
-            _all.value = out.records
+        // A row rebuilt from an icon already on the home screen is refused like any other: an
+        // icon into the Locker made by an older build gets no row back.
+        val kept = out.records.filter(::keeps)
+        if (kept != _all.value) {
+            _all.value = kept
             save()
         }
     }
@@ -295,9 +308,14 @@ class ShortcutStore(private val context: Context, private val prefs: Prefs) {
         prefs.getString(KEY_FOLDS)?.split(',')?.filterTo(HashSet()) { it.isNotBlank() } ?: DEFAULT_FOLDED
 
     /** Re-read from prefs. Another pane, a widget or the launcher may have changed them. */
-    fun reload() { _all.value = load() }
+    fun reload() {
+        dropped = false
+        _all.value = load()
+        if (dropped) save()
+    }
 
-    private fun load(): List<ShortcutRecord> = decode(prefs.getString(KEY))
+    private fun load(): List<ShortcutRecord> =
+        decode(prefs.getString(KEY)).let { all -> all.filter(::keeps).also { if (it.size != all.size) dropped = true } }
 
     private fun save() {
         prefs.putString(KEY, encode(_all.value))
@@ -305,12 +323,21 @@ class ShortcutStore(private val context: Context, private val prefs: Prefs) {
 
     /** Keep [record] as it now is, by its id: a new name or icon chosen on the sheet's Edit. */
     fun update(record: ShortcutRecord) {
+        if (!keeps(record)) return
         _all.value = _all.value.map { if (it.id == record.id) record else it }
         save()
     }
 
     companion object {
         private const val KEY = "shortcuts.v1"
+
+        /**
+         * Whether [record] may be kept: never one that points into the Locker. The list is saved in
+         * plain settings, so a Locker path is refused here as `Recents.record` refuses it, whatever
+         * menu offers a shortcut, and a pin the launcher confirms later is refused the same way.
+         */
+        internal fun keeps(record: ShortcutRecord): Boolean =
+            !dev.niccc2007.filet.locker.LockerPaths.isPrivate(record.target)
 
         /**
          * The records as stored. Each field is read on its own, so a record written before a field

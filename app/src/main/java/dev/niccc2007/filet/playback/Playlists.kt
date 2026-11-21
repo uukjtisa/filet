@@ -64,12 +64,21 @@ data class Playlist(
      * of the copy already in the list never moves under them.
      */
     fun plus(path: VPath): Playlist =
-        if (contains(path)) this else copy(tracks = tracks + path)
+        if (contains(path) || !keeps(path)) this else copy(tracks = tracks + path)
 
     fun plusAll(paths: List<VPath>): Playlist =
         paths.fold(this) { acc, p -> acc.plus(p) }
 
     fun minus(path: VPath): Playlist = copy(tracks = tracks.filterNot { it == path })
+
+    companion object {
+        /**
+         * Whether a track may be kept in a playlist: never one in the Locker. Playlists are saved in
+         * plain settings, so a Locker path is refused here as `Recents.record` refuses it, whatever
+         * menu offers Add to playlist.
+         */
+        fun keeps(path: VPath): Boolean = !dev.niccc2007.filet.locker.LockerPaths.isPrivate(path)
+    }
 
     /** Reorder. Out-of-range indices are a no-op, because a drag can end anywhere. */
     fun move(from: Int, to: Int): Playlist {
@@ -89,8 +98,15 @@ data class Playlist(
  */
 class Playlists(private val prefs: Prefs) {
 
+    /** Set by [load] when it left out a Locker track kept before they were refused. Before [_items], which sets it. */
+    private var dropped = false
     private val _items = MutableStateFlow(ensureFavourites(load()))
     val items: StateFlow<List<Playlist>> = _items.asStateFlow()
+
+    init {
+        // Written again without it, so the old copy does not stay readable in settings.
+        if (dropped) save()
+    }
 
     val favourites: Playlist get() = _items.value.first { it.id == FAVOURITES }
 
@@ -102,7 +118,7 @@ class Playlists(private val prefs: Prefs) {
         _items.value = _items.value + Playlist(
             id = id,
             name = cleanName(name, _items.value.map { it.name }),
-            tracks = tracks.distinct(),
+            tracks = tracks.filter(Playlist::keeps).distinct(),
             madeAt = System.currentTimeMillis(),
         )
         save()
@@ -135,7 +151,8 @@ class Playlists(private val prefs: Prefs) {
 
     /** The heart. One call, because the button has one meaning in both states. */
     fun toggleFavourite(path: VPath): Boolean {
-        val on = !isFavourite(path)
+        // A Locker file is never hearted: Favourites is saved in plain settings like every list.
+        val on = !isFavourite(path) && Playlist.keeps(path)
         update(FAVOURITES) { if (on) it.plus(path) else it.minus(path) }
         return on
     }
@@ -144,7 +161,11 @@ class Playlists(private val prefs: Prefs) {
     fun holding(path: VPath): Set<String> =
         _items.value.filter { it.contains(path) }.map { it.id }.toSet()
 
-    fun reload() { _items.value = ensureFavourites(load()) }
+    fun reload() {
+        dropped = false
+        _items.value = ensureFavourites(load())
+        if (dropped) save()
+    }
 
     private fun update(id: String, f: (Playlist) -> Playlist) {
         if (get(id) == null) return
@@ -166,7 +187,7 @@ class Playlists(private val prefs: Prefs) {
                     name = o.optString("name", "Playlist"),
                     tracks = (0 until paths.length()).mapNotNull { j ->
                         runCatching { VPath.parse(paths.getString(j)) }.getOrNull()
-                    },
+                    }.let { all -> all.filter(Playlist::keeps).also { if (it.size != all.size) dropped = true } },
                     builtIn = o.optBoolean("builtIn", false),
                     madeAt = o.optLong("madeAt", 0L),
                 )

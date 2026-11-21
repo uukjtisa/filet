@@ -24,8 +24,15 @@ data class Bookmark(val label: String, val path: VPath, val isDir: Boolean? = nu
  */
 class Bookmarks(private val prefs: Prefs) {
 
+    /** Set by [load] when it left out a Locker path kept before they were refused. Before [_items], which sets it. */
+    private var dropped = false
     private val _items = MutableStateFlow(load())
     val items: StateFlow<List<Bookmark>> = _items.asStateFlow()
+
+    init {
+        // Written again without it, so the old copy does not stay readable in settings.
+        if (dropped) save()
+    }
 
     /**
      * @param isDir what this points at, recorded now because now is when it is known for
@@ -36,8 +43,9 @@ class Bookmarks(private val prefs: Prefs) {
         label: String = path.name.ifEmpty { path.scheme },
         isDir: Boolean? = null,
     ) {
-        if (_items.value.any { it.path == path }) return
-        _items.value = _items.value + Bookmark(label, path, isDir)
+        val next = _items.value.adding(Bookmark(label, path, isDir))
+        if (next.size == _items.value.size) return
+        _items.value = next
         save()
     }
 
@@ -80,9 +88,14 @@ class Bookmarks(private val prefs: Prefs) {
     }
 
     /** Re-read from prefs, for the refresh button. */
-    fun reload() { _items.value = load() }
+    fun reload() {
+        _items.value = load()
+        if (dropped) save()
+    }
 
-    private fun load(): List<Bookmark> {
+    private fun load(): List<Bookmark> = read().let { all -> all.withoutLocker().also { dropped = it.size != all.size } }
+
+    private fun read(): List<Bookmark> {
         val raw = prefs.getString(KEY) ?: return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
@@ -117,6 +130,18 @@ class Bookmarks(private val prefs: Prefs) {
 
     private companion object { const val KEY = "bookmarks" }
 }
+
+/**
+ * [b] added at the end, unless its path is kept already or is in the Locker. Bookmarks are saved in
+ * plain settings, so a Locker path is refused here as `Recents.record` refuses it: whatever menu
+ * offers Bookmark, the path never reaches the file.
+ */
+internal fun List<Bookmark>.adding(b: Bookmark): List<Bookmark> =
+    if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(b.path) || any { it.path == b.path }) this else this + b
+
+/** Without what is in the Locker: the bookmarks as loaded, for any kept before Locker paths were refused. */
+internal fun List<Bookmark>.withoutLocker(): List<Bookmark> =
+    filterNot { dev.niccc2007.filet.locker.LockerPaths.isPrivate(it.path) }
 
 /**
  * One entry in the "opened recently" list on the Home overview.

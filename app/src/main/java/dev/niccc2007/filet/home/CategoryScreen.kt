@@ -260,12 +260,13 @@ fun CategoryScreen(
                 dev.niccc2007.filet.handlers.PeekAction(FiletIcons.Open, "Open") {
                     vm.openHomeEntry(node, groups.filter { it.key !in collapsed }.flatMap { it.entries }.asNodes())
                 },
-                dev.niccc2007.filet.handlers.PeekAction(FiletIcons.Share, "Share") { vm.share(node) },
+                // Not for a Locker file, which is never handed out of Filet (see LockerPaths).
+                if (!locker) dev.niccc2007.filet.handlers.PeekAction(FiletIcons.Share, "Share") { vm.share(node) } else null,
                 dev.niccc2007.filet.handlers.PeekAction(FiletIcons.Delete, "Delete", danger = true) {
                     vm.confirmDeleteOf(listOf(node))
                 },
                 dev.niccc2007.filet.handlers.PeekAction(FiletIcons.More, "More") { menuFor = node },
-            ),
+            ).filterNotNull(),
             onDismiss = { peekFor = null },
         )
     }
@@ -280,9 +281,11 @@ fun CategoryScreen(
             onDismiss = { menuFor = null },
             onReveal = { menuFor = null; vm.revealInFolder(node) },
             onOpen = { menuFor = null; vm.openHomeEntry(node) },
-            onShare = { menuFor = null; vm.share(node) },
-            onBookmark = { menuFor = null; vm.bookmarkOne(node) },
-            onShortcut = { menuFor = null; vm.shortcutOne(node) },
+            // In the Locker: not shared out of Filet, not bookmarked, not pinned. Both of the last
+            // two keep the path in plain settings, and Share hands the file to another app.
+            onShare = if (locker) null else { { menuFor = null; vm.share(node) } },
+            onBookmark = if (locker) null else { { menuFor = null; vm.bookmarkOne(node) } },
+            onShortcut = if (locker) null else { { menuFor = null; vm.shortcutOne(node) } },
             onForget = null,
         )
     }
