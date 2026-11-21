@@ -2020,6 +2020,15 @@ fun SettingsPage(vm: BrowserViewModel) {
                         "is not open. A quiet notification says it is listening; swipe it away any time.",
                     key = dev.niccc2007.filet.nearby.IncomingStore.KEY_READY,
                 ) { store.setReady(it) }
+                val batteryFree = dev.niccc2007.filet.nearby.rememberBatteryFree()
+                if (s.ready && !batteryFree) {
+                    val ctx = LocalContext.current
+                    ActionLine(
+                        "This phone can pause Filet in the background to save battery, and a send " +
+                            "then finds nothing listening.",
+                        "Allow",
+                    ) { dev.niccc2007.filet.nearby.openBatterySettings(ctx) }
+                }
             }
         }
         anchor(dev.niccc2007.filet.nearby.IncomingStore.KEY_ASK)

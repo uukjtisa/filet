@@ -267,7 +267,7 @@ object ConfigKeys {
         // Whether another Filet's push pops up: on, off, or off until a time.
         sharing("nearby.popups", ConfigType.STRING),
         // Share › Incoming files: ready with Filet closed, and how a send asks.
-        sharing("nearby.incoming.ready", ConfigType.BOOL),
+        sharing("nearby.incoming.whileClosed", ConfigType.BOOL),
         sharing("nearby.incoming.ask", ConfigType.STRING),
         sharing("nearby.incoming.overApps", ConfigType.BOOL),
         sharing("nearby.incoming.muted", ConfigType.BOOL),
@@ -296,6 +296,7 @@ object ConfigKeys {
         "play.pulseLead" to "retired: the lateness is measured now, see BeatLatency",
         "drag.behaviour" to "retired: dragging between panes always asks",
         "nearby.incoming.oneFile" to "retired: one file always asks with the file card",
+        "nearby.incoming.ready" to "retired: superseded by nearby.incoming.whileClosed, on by default",
         "dav.root" to "superseded by dav.shares, which folds it in on upgrade",
         "nearby.fixedPin" to "this phone's pairing pin",
         "nearby.lockCode" to "this phone's lock code for locked shared files",

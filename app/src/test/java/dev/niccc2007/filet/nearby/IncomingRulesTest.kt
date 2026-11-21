@@ -8,7 +8,8 @@ import org.junit.Test
 /** Where a send from another Filet asks, how it looks, and what its card says. */
 class IncomingRulesTest {
 
-    private val card = IncomingSettings()
+    // Listening with Filet closed is on by default now; these cases start from it switched off.
+    private val card = IncomingSettings(ready = false)
     private fun size(n: Long) = "$n B"
     private fun f(name: String, size: Long = 10, dir: Boolean = false) = PushFile(name, size, dir)
 

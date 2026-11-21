@@ -83,6 +83,41 @@ internal fun rememberOverlayAllowed(): Boolean {
 
 private fun canOverlay(context: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
 
+/**
+ * Whether the system leaves Filet's battery use unrestricted, read again each time Filet comes
+ * back on screen (the answer changes on the system's page, never here).
+ *
+ * Why it matters for receiving: on Honor and Huawei builds, and on others that police background
+ * apps hard, an app under battery optimisation can have its listening service stopped soon after
+ * it leaves the screen, quiet notification or not. The inbox then shuts and a send finds nobody.
+ */
+@Composable
+internal fun rememberBatteryFree(): Boolean {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    var free by remember { mutableStateOf(batteryFree(context)) }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) free = batteryFree(context)
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    return free
+}
+
+private fun batteryFree(context: Context) = runCatching {
+    context.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
+}.getOrDefault(true)
+
+/** The system's battery page, through the same choice of pages onboarding uses ([Perms.pages]). */
+internal fun openBatterySettings(context: Context) {
+    val intents = dev.niccc2007.filet.perms.grantIntentFor(context, dev.niccc2007.filet.perms.Perms.BATTERY)
+    for (i in intents) {
+        if (runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+    }
+}
+
 /** Android's own page for Filet's "display over other apps"; there is no asking for it in place. */
 internal fun openOverlaySettings(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return

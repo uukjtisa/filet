@@ -6,6 +6,7 @@ import android.net.nsd.NsdServiceInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -124,6 +125,46 @@ object PairedPeers {
 }
 
 /**
+ * The rows of the Filets-nearby list as announcements come and go. Pure, so the rules that once
+ * kept a gone phone on screen are tested away from Android.
+ *
+ * Bug identified here: a phone that stopped announcing (its Filet minimised with the inbox shut,
+ * its Wi-Fi off, its Filet killed) stayed in the list. `onServiceLost` compared the row's NAME,
+ * which has the `Filet-` prefix taken off, with the announcement's service name, which keeps it,
+ * so the two never matched and nothing was ever removed. A row is keyed by the service name
+ * ([Peer.uuid]); removal goes by that key now.
+ */
+internal object PeerList {
+
+    /** [peer] heard or looked up again: it replaces the row with the same key. */
+    fun found(peers: List<Peer>, peer: Peer): List<Peer> =
+        (peers.filterNot { it.uuid == peer.uuid } + peer).sortedBy { it.label.lowercase() }
+
+    /** The announcement [serviceName] went away. A row typed in by hand never came from one. */
+    fun lost(peers: List<Peer>, serviceName: String): List<Peer> =
+        peers.filterNot { it.foundBy != FoundBy.MANUAL && it.uuid == serviceName }
+
+    /** [serviceName] answered a fresh round of announcements: its row is current as of [now]. */
+    fun heard(peers: List<Peer>, serviceName: String, now: Long): List<Peer> =
+        peers.map { if (it.uuid == serviceName) it.copy(lastSeen = now) else it }
+
+    /**
+     * A fresh scan starts from nothing heard. What an earlier scan collected is not evidence a
+     * phone is still there: its Filet may have closed, or it may be on another address. Rows
+     * typed in by hand stay; nothing re-announces them.
+     */
+    fun fresh(peers: List<Peer>): List<Peer> = peers.filter { it.foundBy == FoundBy.MANUAL }
+
+    /**
+     * After a round of announcements asked for at [roundAt], the rows that did not answer it are
+     * gone. A goodbye packet can be lost (a phone dropping off Wi-Fi sends none), so this sweep is
+     * what makes such a phone leave the list at all. Rows typed in by hand stay.
+     */
+    fun sweep(peers: List<Peer>, roundAt: Long): List<Peer> =
+        peers.filter { it.foundBy == FoundBy.MANUAL || it.lastSeen >= roundAt }
+}
+
+/**
  * mDNS discovery, on Android's own `NsdManager`.
  *
  * `NsdManager` rather than jmdns: it is in the platform, and a bundled mDNS stack on Android is
@@ -188,15 +229,66 @@ class NearbyDiscovery(private val context: Context) {
         _state.value = _state.value.copy(advertising = false)
     }
 
+    /**
+     * How many screens want the scan. The Share page and the fast share dialog over it both start
+     * one; without counting, closing the dialog stopped the page's scan under it, and the page's
+     * list then froze at whatever it had heard. The same fault and fix as `DavBeacon.startScan`.
+     */
+    private val scanners = java.util.concurrent.atomic.AtomicInteger(0)
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /**
+     * Listen for Filets nearby, balanced with [stopScan]. The first caller starts from nothing
+     * heard ([PeerList.fresh]); while anyone is listening, the listener is rebuilt every
+     * [HEAL_EVERY_MS] and the rows that did not answer that round are dropped ([PeerList.sweep]).
+     */
     fun startScan() {
+        if (scanners.incrementAndGet() != 1) return
+        _state.update { it.copy(peers = PeerList.fresh(it.peers), isolationSuspected = false) }
+        MulticastHold.hold(context, "nearby.scan", true)
+        beginScan()
+    }
+
+    /** Give up this caller's interest; the scan stops when it was the last. */
+    fun stopScan() {
+        if (scanners.updateAndGet { (it - 1).coerceAtLeast(0) } > 0) return
+        handler.removeCallbacks(heal)
+        handler.removeCallbacks(sweepRound)
+        endScan()
+        MulticastHold.hold(context, "nearby.scan", false)
+    }
+
+    /**
+     * A round of announcements, asked for by rebuilding the listener: NSD answers a new listener
+     * with every service on the network, so a phone that is still there is heard again and one
+     * that left without a goodbye is not.
+     */
+    private val heal = Runnable {
+        if (scanners.get() > 0 && LocalNetwork.allowed(context)) {
+            roundAt = System.currentTimeMillis()
+            endScan()
+            beginScan()
+            handler.removeCallbacks(sweepRound)
+            handler.postDelayed(sweepRound, SWEEP_GRACE_MS)
+        }
+    }
+
+    private val sweepRound = Runnable {
+        if (scanners.get() > 0) _state.update { it.copy(peers = PeerList.sweep(it.peers, roundAt)) }
+    }
+
+    @Volatile private var roundAt = 0L
+
+    private fun beginScan() {
         val manager = nsd ?: run {
             _state.value = _state.value.copy(error = "This device has no network service discovery.")
             return
         }
-        stopScan()
         // No permission, no listener: without it, Android 17 answers one with its device picker.
         // See LocalNetwork. Nearby asks for it before it scans.
         if (!LocalNetwork.allowed(context)) return
+        handler.removeCallbacks(heal)
+        handler.postDelayed(heal, HEAL_EVERY_MS)
         val listener = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(type: String) {
                 _state.value = _state.value.copy(scanning = true, error = null)
@@ -213,44 +305,56 @@ class NearbyDiscovery(private val context: Context) {
                 // Our own advertisement comes back to us; showing yourself in the peer list
                 // is the first thing every implementation gets wrong.
                 if (info.serviceName.contains(PairedPeers.selfName(context))) return
-                resolve(manager, info)
+                // Answering this round is what keeps a row past the sweep, even when the lookup
+                // below collides with another and fails.
+                _state.update { it.copy(peers = PeerList.heard(it.peers, info.serviceName, System.currentTimeMillis())) }
+                resolve(manager, info, tries = 0)
             }
 
             override fun onServiceLost(info: NsdServiceInfo) {
-                _state.value = _state.value.copy(
-                    peers = _state.value.peers.filterNot { it.name == info.serviceName }
-                )
+                _state.update { it.copy(peers = PeerList.lost(it.peers, info.serviceName)) }
             }
         }
         discoveryListener = listener
-        MulticastHold.hold(context, "nearby.scan", true)
         runCatching { manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }
+    }
+
+    private fun endScan() {
+        val manager = nsd ?: return
+        discoveryListener?.let { runCatching { manager.stopServiceDiscovery(it) } }
+        discoveryListener = null
+        _state.update { it.copy(scanning = false) }
     }
 
     /**
      * Listen again from scratch after this device changed network - a scan that was running, and
-     * only that.
+     * only that. What was heard on the old network is forgotten: those addresses are not this
+     * network's.
      *
      * Bug identified here (issue #38): a network change STARTED peer discovery, whether Nearby
      * had been opened or not, and on Android 17 every start without the permission is the
      * system's device picker over whatever screen was up.
      */
     fun restartScan() {
-        if (discoveryListener != null) startScan()
+        if (scanners.get() <= 0) return
+        endScan()
+        _state.update { it.copy(peers = PeerList.fresh(it.peers), isolationSuspected = false) }
+        beginScan()
     }
 
-    fun stopScan() {
-        val manager = nsd ?: return
-        discoveryListener?.let { runCatching { manager.stopServiceDiscovery(it) } }
-        discoveryListener = null
-        MulticastHold.hold(context, "nearby.scan", false)
-        _state.value = _state.value.copy(scanning = false)
-    }
-
-    private fun resolve(manager: NsdManager, info: NsdServiceInfo) {
+    /**
+     * Look [info] up. Before Android 14 NSD resolves one service at a time and refuses a second
+     * with FAILURE_ALREADY_ACTIVE; several phones announcing at once then lost all but the first
+     * lookup, and those phones never reached the list. A refused lookup is tried again shortly.
+     */
+    private fun resolve(manager: NsdManager, info: NsdServiceInfo, tries: Int) {
         @Suppress("DEPRECATION")
         manager.resolveService(info, object : NsdManager.ResolveListener {
-            override fun onResolveFailed(info: NsdServiceInfo, code: Int) = Unit
+            override fun onResolveFailed(info: NsdServiceInfo, code: Int) {
+                if (code == NsdManager.FAILURE_ALREADY_ACTIVE && tries < RESOLVE_TRIES && scanners.get() > 0) {
+                    handler.postDelayed({ runCatching { resolve(manager, info, tries + 1) } }, RESOLVE_RETRY_MS * (tries + 1))
+                }
+            }
             override fun onServiceResolved(resolved: NsdServiceInfo) {
                 // Every address the lookup offered, and the shared rule picks: an IPv4 address on
                 // this network first. Taking `host` as given took whichever came first, which
@@ -272,10 +376,7 @@ class NearbyDiscovery(private val context: Context) {
                     lastSeen = System.currentTimeMillis(),
                     paired = PairedPeers.isTrusted(context, uuid),
                 )
-                _state.value = _state.value.copy(
-                    peers = (_state.value.peers.filterNot { it.uuid == peer.uuid } + peer)
-                        .sortedBy { it.label.lowercase() }
-                )
+                _state.update { it.copy(peers = PeerList.found(it.peers, peer)) }
             }
         })
     }
@@ -292,7 +393,7 @@ class NearbyDiscovery(private val context: Context) {
             serviceName = peer.uuid
             serviceType = SERVICE_TYPE
         }
-        runCatching { resolve(manager, info) }
+        runCatching { resolve(manager, info, tries = 0) }
     }
 
     /** Record a peer typed in by hand, for the case where discovery cannot work at all. */
@@ -321,5 +422,13 @@ class NearbyDiscovery(private val context: Context) {
         )
     }
 
-    private companion object { const val SERVICE_TYPE = "_filet._tcp." }
+    private companion object {
+        const val SERVICE_TYPE = "_filet._tcp."
+        /** A fresh round of announcements this often while a list is on screen. */
+        const val HEAL_EVERY_MS = 30_000L
+        /** How long a round has to answer before the rows that did not are dropped. */
+        const val SWEEP_GRACE_MS = 6_000L
+        const val RESOLVE_TRIES = 3
+        const val RESOLVE_RETRY_MS = 400L
+    }
 }

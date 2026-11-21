@@ -43,8 +43,16 @@ enum class ViewStyle(val stored: String, val label: String) {
 
 /** The options of Share › Incoming files, as they are now. */
 data class IncomingSettings(
-    /** The inbox stays open with Filet in the background. Off unless turned on. */
-    val ready: Boolean = false,
+    /**
+     * The inbox stays open with Filet in the background. On unless turned off.
+     *
+     * Bug identified here: it was off by default, so on a phone where it had never been switched
+     * on, minimising Filet shut the inbox and a fast share sent to it found nothing listening.
+     * That presented as one device "not receiving in the background" while another, where the
+     * switch had once been ticked, did. Sending to a Filet is expected to work whether it is on
+     * screen or not; the cost is the quiet notification [InboxService] has to show.
+     */
+    val ready: Boolean = true,
     val ask: AskStyle = AskStyle.CARD,
     /** Outside Filet, the card or dialog is drawn over the app in use; off, a notification asks. */
     val overApps: Boolean = true,
@@ -291,7 +299,7 @@ class IncomingStore(private val prefs: Prefs) {
     fun setView(v: ViewStyle) = write(_settings.value.copy(view = v))
 
     private fun read() = IncomingSettings(
-        ready = prefs.getBool(KEY_READY, false),
+        ready = prefs.getBool(KEY_READY, true),
         ask = AskStyle.of(prefs.getString(KEY_ASK)),
         // Notification was once a choice of look; chosen, it meant this switch off. See AskStyle.
         overApps = prefs.getBool(KEY_OVER_APPS, prefs.getString(KEY_ASK) != NOTICE_STORED),
@@ -310,7 +318,12 @@ class IncomingStore(private val prefs: Prefs) {
 
     companion object {
         private const val PREFIX = "nearby.incoming."
-        const val KEY_READY = "nearby.incoming.ready"
+        /**
+         * A new key, not `nearby.incoming.ready`: every write here stores all five options, so a
+         * phone that changed any other incoming option holds an explicit `false` for the old key
+         * that nobody chose. Reading the old key would keep those phones deaf in the background.
+         */
+        const val KEY_READY = "nearby.incoming.whileClosed"
         const val KEY_ASK = "nearby.incoming.ask"
         const val KEY_OVER_APPS = "nearby.incoming.overApps"
         private const val NOTICE_STORED = "notice"

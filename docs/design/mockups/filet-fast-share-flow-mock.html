@@ -115,6 +115,28 @@
   .notes li { margin:4px 0; }
   .g1 { background:linear-gradient(135deg,#C7865B,#5B3A7A); } .g2 { background:linear-gradient(135deg,#3E7A6A,#B7D46A); }
   .g3 { background:linear-gradient(135deg,#2D4E8A,#9AD0E6); } .g4 { background:linear-gradient(135deg,#7A3D3D,#E0A27A); }
+
+  /* Round 2 */
+  .blk { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:11px; color:var(--fg2); }
+  .blk .b { color:var(--bad); padding:3px 7px; border-radius:8px; border:1px solid #5a3333; }
+  .blk .t { padding:3px 7px; border-radius:8px; background:var(--raised); color:var(--fg); }
+  .blk .t::after { content:" \25BE"; color:var(--fg3); font-size:9px; }
+  .tick2 { display:flex; align-items:center; gap:7px; margin-top:8px; font-size:11px; color:var(--fg2); }
+  .tick2 i { width:12px; height:12px; border-radius:4px; border:1.5px solid var(--fg3); display:inline-block; }
+  .sheet { position:absolute; left:0; right:0; bottom:0; background:var(--surface); border-top:1px solid var(--line); border-radius:20px 20px 0 0; padding:12px 14px 16px; }
+  .sheet h4 { margin:0 0 2px; font-size:14px; } .sheet .s { color:var(--fg3); font-size:11px; margin-bottom:8px; }
+  .wheels { display:flex; justify-content:center; gap:10px; margin:6px 0 12px; }
+  .wheel { width:70px; text-align:center; background:var(--sunken, #121211); border-radius:10px; padding:4px 0; }
+  .wheel div { padding:4px 0; color:var(--fg3); }
+  .wheel .on { color:var(--fg); font-size:20px; font-weight:600; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+  .wheel small { display:block; font-size:10px; color:var(--fg3); }
+  .shade { position:absolute; left:0; right:0; top:0; background:#1A1C1E; padding:10px 10px 14px; border-radius:0 0 18px 18px; box-shadow:0 10px 30px #000c; }
+  .noti { background:#24272A; border-radius:14px; padding:10px 12px; }
+  .noti .a { display:flex; gap:16px; margin-top:8px; font-size:12px; color:var(--accent); }
+  .noti .a .bad { color:var(--bad); }
+  .closebar { height:3px; background:#ffffff14; border-radius:2px; margin-top:8px; overflow:hidden; }
+  .closebar i { display:block; height:100%; width:40%; background:var(--fg3); }
+  .new { outline:1.5px dashed var(--accent); outline-offset:3px; border-radius:8px; }
 </style>
 </head>
 <body>
@@ -141,6 +163,17 @@
   <button data-s="r7">Withdrawn by the sender</button>
 </div>
 
+<div class="bar" id="bar3">
+  <span>Round 2 (2026-11-21)</span>
+  <button data-s="b1">Card: Block for a while</button>
+  <button data-s="b2">Tap the time: wheels</button>
+  <button data-s="b3">Full dialogue: Block</button>
+  <button data-s="b4">Notification: Block</button>
+  <button data-s="b5">Withdrawn: Close, 2.5 s</button>
+  <button data-s="b6">Sender: busy or blocked</button>
+  <button data-s="b7">Share page: blocked for now</button>
+</div>
+
 <div class="row">
   <div class="col">
     <h2 id="ptitle">Sending phone</h2>
@@ -152,6 +185,8 @@
       <h3>Nearby</h3>
       <div class="it">Decline unanswered sends after<small>A send nobody answers declines itself and the sender is told. Each send counts on its own.</small>
         <div class="seg"><span>1 min</span><span class="on">5 min</span><span>15 min</span><span>1 hour</span><span>Never</span></div></div>
+      <div class="it new">Senders at once<small>How many phones can be asking at the same time. One more is turned away at once, and its sender reads "Busy, try again later".</small>
+        <div class="seg"><span>2</span><span class="on">3</span><span>4</span><span>5</span><span>Custom</span></div></div>
     </div>
   </div>
 </div>
@@ -164,6 +199,12 @@
   <li><b>Several senders at once</b>: the side cards stack, one per sender; the full dialogue has a row of senders above the send chips; the mini card carries a count.</li>
   <li><b>Auto-decline</b> counts from when the ask appeared. The last minute shows in amber on the chip or the line. Viewing a file does not pause it; a send declined this way tells the sender "No answer in 5 min".</li>
   <li><b>After taking</b>, the card stays for a few seconds on the outcome: <i>Received all 3</i> with Open, or <i>Received 2 of 3</i> with what failed and Try again. The sender's row says the same (Received / Received g of N / Stopped).</li>
+  <li><b>Round 2.</b> Dashed outlines mark what is new; everything else on a card is what it does today, kept: Later (the X), the thumbnails and View, Accept or Accept N, Decline, Always accept from this phone (paired phones only), the mini card and the notification's Accept and Decline.</li>
+  <li><b>Block for a while</b> sits under the buttons of every look that asks (side card, file card, full dialogue) and on the notification. Tapping <b>Block</b> declines this send and turns that phone away for the time shown, at once, with no dialogue. Tapping the <b>time</b> opens the same three wheels as the Locker's Keep unlocked; the time chosen there is remembered and shown next time. The wheels never open unless the time is tapped.</li>
+  <li>A blocked phone's sends are turned away without asking until the time is up; its sender reads "Not taking sends right now". The Share page lists it under Devices with the time left and Unblock. Blocking for good stays where it is today, on the Share page.</li>
+  <li><b>Senders at once</b>: 3 unless changed (2, 3, 4, 5 or a custom number). The phone over the limit is turned away at once, not queued, and its sender reads "Busy, try again later".</li>
+  <li><b>Withdrawn</b> now has a Close button, and closes by itself after 2.5 seconds (the thin bar runs down).</li>
+  <li><b>Filet closed or minimised:</b> every one of these is drawn over the app in use (the "display over other apps" permission) or asks in the notification when that is off, while Filet listens in the background ("Also while Filet is closed", now on unless turned off).</li>
 </ul>
 
 <script>
@@ -224,6 +265,48 @@ const V = {
     <div style="display:flex;gap:8px;margin-top:6px"><button class="btn">Open the 2</button><button class="btn pri">Try again</button></div></div>` },
   r7: { t: "Receiving phone - withdrawn", h: other + `<div class="card" style="top:64px;opacity:.85"><div class="who"><div class="av">N</div><div><b>Nova 10</b><small>3 photos</small></div></div>
     <div class="done"><b>Withdrawn by Nova 10</b><div style="color:var(--fg2);font-size:11.5px">Nothing was saved. This closes by itself.</div></div></div>` },
+  b1: { t: "Receiving phone - Block for a while (round 2)", h: other + `<div class="card" style="top:64px"><div class="who"><div class="av">N</div><div><b>Nova 10</b><small>3 photos &middot; 9.4 MB &middot; <span class="timer">declines in 4:48</span></small></div><span class="x">&#10005;</span></div>
+    <div class="send"><div class="th g1"></div><div class="th g2" style="width:34px;height:34px;border-radius:8px"></div><div class="th g4" style="width:34px;height:34px;border-radius:8px"></div><div class="t"></div><span class="mini-btn">View</span></div>
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn">Decline</button><button class="btn pri">Accept all</button></div>
+    <div class="tick2"><i></i>Always accept from this phone</div>
+    <div class="blk new"><span class="b">Block</span>this phone for<span class="t">5 min</span></div></div>` },
+  b2: { t: "Receiving phone - the time tapped (round 2)", h: other + `<div class="card" style="top:64px;opacity:.5"><div class="who"><div class="av">N</div><div><b>Nova 10</b><small>3 photos &middot; 9.4 MB</small></div></div>
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn">Decline</button><button class="btn pri">Accept all</button></div></div>
+    <div class="sheet new"><h4>Block Nova 10 for</h4><div class="s">Its sends are turned away until then. Filet remembers this time for next time.</div>
+      <div class="wheels">
+        <div class="wheel"><div>&nbsp;</div><div class="on">0</div><div>1</div><small>hours</small></div>
+        <div class="wheel"><div>14</div><div class="on">15</div><div>16</div><small>minutes</small></div>
+        <div class="wheel"><div>59</div><div class="on">00</div><div>01</div><small>seconds</small></div>
+      </div>
+      <div style="display:flex;gap:8px"><button class="btn">Cancel</button><button class="btn bad" style="background:#E0707022">Block for 15 min</button></div></div>` },
+  b3: { t: "Receiving phone - full dialogue with Block (round 2)", h: other + `<div class="scrim"><div class="fd">
+    <div class="senders"><div class="sender on"><div class="av">N</div>Nova 10</div><div class="sender"><div class="av b">H</div>Honor X7d</div></div>
+    <div class="chips"><span class="chip on">3 photos<i>0:48</i></span><span class="chip">VID_0412.mp4<i style="color:var(--fg3)">4:31</i></span></div>
+    <div class="stage g1"><span class="pager">1 of 3</span></div>
+    <div class="strip"><div class="th g1 on"><span class="tick">&#10003;</span></div><div class="th g2"><span class="tick">&#10003;</span></div><div class="th g4"><span class="tick off">&#10003;</span></div></div>
+    <div class="body"><b>IMG_0412.jpg</b><small>Nova 10 &middot; 3.1 MB &middot; 2 of 3 ticked</small>
+      <div class="tick2"><i></i>Always accept from this phone</div>
+      <div class="blk new"><span class="b">Block</span>Nova 10 for<span class="t">5 min</span></div></div>
+    <div class="ft"><button class="btn">Decline</button><button class="btn">Accept 2</button><button class="btn pri">Accept all</button></div></div></div>` },
+  b4: { t: "Receiving phone - the notification (round 2)", h: other + `<div class="shade"><div style="font-size:11px;color:#9AA;margin:0 2px 8px">10:42 &middot; Sat 21 Nov</div>
+    <div class="noti"><div style="font-size:11px;color:#9AA">Filet &middot; now</div><b style="font-size:13px">Nova 10 wants to send 3 photos</b><div style="font-size:12px;color:#BBB">9.4 MB &middot; declines in 4:48</div>
+      <div class="a"><span>Decline</span><span>Accept</span><span class="bad new">Block 5 min</span></div></div></div>` },
+  b5: { t: "Receiving phone - withdrawn (round 2)", h: other + `<div class="card" style="top:64px"><div class="who"><div class="av">N</div><div><b>Nova 10</b><small>3 photos</small></div><span class="x new">&#10005;</span></div>
+    <div class="done"><b>Withdrawn by Nova 10</b><div style="color:var(--fg2);font-size:11.5px">Nothing was saved.</div></div>
+    <div style="display:flex;gap:8px;margin-top:6px"><button class="btn new">Close</button></div>
+    <div class="closebar new"><i></i></div></div>` },
+  b6: { t: "Sending phone - turned away (round 2)", h: other + `<div class="scrim"><div class="dlg">${dlgHead("3 files")}
+    <div class="qr" style="width:96px;height:96px"></div>
+    <div class="sec">Filets on this network</div>
+    <div class="pick"><div class="ic">&#9783;</div><div>Tab S9<small class="warn new">Busy, try again later</small></div><span class="act">Send again</span></div>
+    <div class="pick"><div class="ic">&#9783;</div><div>Galaxy A35<small class="bad new">Not taking sends right now</small></div></div>
+    <div class="pick"><div class="ic">&#9783;</div><div>Honor X7d<small class="warn">Waiting &middot; declines in 4:12</small></div><span class="act">Withdraw</span></div>
+    <div class="ft"><button class="btn ghost">Copy link</button><button class="btn">Hide</button><button class="btn bad">Withdraw all</button></div></div></div>` },
+  b7: { t: "Receiving phone - Share page, Devices (round 2)", h: `<div class="filetbg"><div class="top">Share &middot; Devices</div></div><div class="act" style="position:absolute;top:66px;left:10px;right:10px">
+    <div class="entry"><div class="h"><div class="ic">&#9783;</div><div><b>Nova 10</b><small class="new" style="color:var(--warn)">Blocked for now &middot; 13:52 left</small></div></div>
+      <div class="row2"><span class="link">Unblock</span><span class="link bad">Block for good</span></div></div>
+    <div class="entry"><div class="h"><div class="ic">&#9783;</div><div><b>Honor X7d</b><small>Paired &middot; Always accept</small></div></div></div>
+    </div>` },
 };
 function show(k) {
   S.innerHTML = V[k].h;
