@@ -84,6 +84,7 @@ import dev.niccc2007.filet.ui.tabs.EmptyTab
 import dev.niccc2007.filet.ui.tabs.StorageTile
 import dev.niccc2007.filet.ui.tabs.Tiles
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.vfs.VNode
 
 /**
@@ -1038,7 +1039,7 @@ fun HomeRowSheet(
             if (onShortcut != null) DlgAction(FiletIcons.Home, "Add to home screen", onClick = onShortcut)
             if (onForget != null || onBlockFolder != null) {
                 androidx.compose.material3.HorizontalDivider(
-                    color = Filet.colors.lineSoft,
+                    color = Filet.colors.seam,
                     modifier = Modifier.padding(vertical = 4.dp),
                 )
             }

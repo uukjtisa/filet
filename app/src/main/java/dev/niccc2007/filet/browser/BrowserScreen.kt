@@ -118,6 +118,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgHeader
 import dev.niccc2007.filet.ui.dialogs.DlgSection
 import dev.niccc2007.filet.ui.dialogs.DlgSpacer
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.vfs.VPath
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -276,7 +277,7 @@ private fun BrowserBody(vm: BrowserViewModel) {
                 if (!reach) {
                     Box(Modifier.clearOfHoles()) { TabStrip(vm, tabs, app, showMenu = !wide) }
                     Box(Modifier.clearOfHoles()) { TopBar(vm, app, active, wide) { backPress(false) } }
-                    HorizontalDivider(color = colors.lineSoft)
+                    HorizontalDivider(color = colors.seam)
                 }
 
                 // The pick's chrome is NOT a bar here any more.
@@ -347,7 +348,7 @@ private fun BrowserBody(vm: BrowserViewModel) {
                 }
 
                 if (reach) {
-                    HorizontalDivider(color = colors.lineSoft)
+                    HorizontalDivider(color = colors.seam)
                     Box(Modifier.clearOfHoles()) { TopBar(vm, app, active, wide) { backPress(false) } }
                     Box(Modifier.clearOfHoles()) { TabStrip(vm, tabs, app, showMenu = !wide) }
                 }
@@ -1326,7 +1327,7 @@ private fun Divider(vertical: Boolean, modifier: Modifier) {
     Box(
         modifier
             .then(if (vertical) Modifier.width(DIVIDER_DP.dp).fillMaxHeight() else Modifier.height(DIVIDER_DP.dp).fillMaxWidth())
-            .background(colors.lineSoft),
+            .background(colors.seam),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -1562,6 +1563,7 @@ private fun SelectionBar(
     // A bar button with rows of its own (Share) opens them as a dialogue: a bar at the bottom of
     // the screen has no menu to sit beside.
     var choice by remember { mutableStateOf<SelectionAction?>(null) }
+    var newInsideRow: SelectionAction? = null
     // Where the pill is on the screen: More's card opens just above it, wherever the bars under
     // it have put it.
     var pillOnScreen by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
@@ -1627,6 +1629,7 @@ private fun SelectionBar(
             toLocker = { vm.moveToLockerSelection() },
             release = { vm.releaseSelection() },
             shortcut = { vm.shortcutSelection() },
+            newInside = { vm.newInside(it) },
             install = { vm.installSelection() },
             metadata = { vm.metadataForSelection() },
             announce = { vm.announceSelectionToMedia() },
@@ -1664,7 +1667,12 @@ private fun SelectionBar(
         local = vm.selectionIsLocal(),
         beatMapped = beatMapped?.countFor(selected),
         gallery = galleryGate?.rowsFor(selected),
-    )
+        tree = vm.treeViewOn,
+    ).let { all ->
+        // New inside › stands in the strip beside All and Invert, not among the bar's buttons.
+        newInsideRow = all.firstOrNull { it.id == NewInside.ROW_ID }
+        all.filterNot { it.id == NewInside.ROW_ID }
+    }
 
     // A pill as wide as its actions, not a band across the screen: it floats, so it can be.
     Column(
@@ -1687,6 +1695,7 @@ private fun SelectionBar(
             canAll = count < total,
             onAll = { vm.focusedPane()?.selectAll() },
             onInvert = { vm.focusedPane()?.invertSelection() },
+            onNewInside = newInsideRow?.let { row -> { choice = row } },
         )
         // Everything not on the bar, behind one button. The bar cannot hold fifteen actions and
         // a menu puts the four anybody uses two taps away, so the split is the answer and WHICH
@@ -1847,7 +1856,7 @@ internal fun FootDivider() {
             .padding(horizontal = 5.dp)
             .width(1.dp)
             .height(26.dp)
-            .background(Filet.colors.lineSoft)
+            .background(Filet.colors.seam)
     )
 }
 

@@ -1225,7 +1225,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             RefreshTarget.VOLUMES -> loadVolumes()
             RefreshTarget.HOME_FEED -> graph.home.refresh()
             RefreshTarget.NEARBY -> graph.nearby.resync()
-            RefreshTarget.NEARBY_SCAN -> graph.nearby.startScan()
+            // A round now, not a start: the Share page holds its own scan while it is open.
+            RefreshTarget.NEARBY_SCAN -> graph.nearby.rescan()
             RefreshTarget.SHORTCUTS -> graph.shortcuts.reload()
             RefreshTarget.SCRIPTS -> graph.scripts.reload()
             RefreshTarget.PORTAL -> graph.portal.reload()
@@ -3226,6 +3227,29 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
+    /**
+     * A finished job's several results, shown together in the folder that holds them, every one
+     * selected. Those no longer there are left out and counted; when none are, it says so.
+     */
+    fun showJobItems(raws: List<String>) {
+        val paths = raws.mapNotNull { runCatching { dev.niccc2007.filet.vfs.VPath.parse(it) }.getOrNull() }
+        val parent = paths.firstOrNull()?.parent ?: return
+        val pane = focusedPane() ?: return
+        viewModelScope.launch {
+            val nodes = withContext(Dispatchers.IO) {
+                paths.map { p -> async { runCatching { graph.vfs.stat(p) }.getOrNull() } }.awaitAll().filterNotNull()
+            }
+            if (nodes.isEmpty()) {
+                toast("They are not there any more.")
+                return@launch
+            }
+            pane.jumpTo(parent)
+            pane.revealAll(nodes.filter { it.path.parent == parent })
+            val gone = paths.size - nodes.size
+            if (gone > 0) toast(if (gone == 1) "1 of them is not there any more." else "$gone of them are not there any more.")
+        }
+    }
+
     /** A finished job's result, shown in the folder that holds it. */
     fun showJobInFolder(raw: String) {
         val path = runCatching { dev.niccc2007.filet.vfs.VPath.parse(raw) }.getOrNull() ?: return
@@ -3269,6 +3293,26 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         return active.name.ifBlank { active.toString() }
     }
     fun askNewFile() = _dialog.update { Dialog.NewFile }
+
+    /**
+     * New inside › for the one folder held in Tree view: its fold opens, it becomes the folder
+     * being worked in, and the dock's own New flow runs there. The selection is cleared first, so
+     * New archive asks what goes in rather than compressing the held folder.
+     */
+    fun newInside(kind: NewInside) {
+        val pane = focusedPane() ?: return
+        val folder = pane.selectedNodes().singleOrNull()?.takeIf { it.isDir } ?: return
+        pane.clearSelection()
+        pane.standIn(folder.path)
+        when (kind) {
+            NewInside.FOLDER -> askNewFolder()
+            NewInside.FILE -> askNewFile()
+            NewInside.ARCHIVE -> askCompress()
+        }
+    }
+
+    /** Whether Tree view is on, for the rows that exist only there. */
+    val treeViewOn: Boolean get() = prefs.treeView.value
     fun askRename(node: VNode) = _dialog.update { Dialog.Rename(node) }
 
     /**
@@ -4286,7 +4330,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     private val links by lazy { dev.niccc2007.filet.links.Links.of(graph) }
 
-    /** The hold menu's Link file, for the one selected item. */
+    /** The hold menu's Make a link…, for the one selected item. */
     fun linkFileSelection() {
         val pane = focusedPane() ?: return
         val node = pane.selectedNodes().singleOrNull() ?: return
@@ -4299,7 +4343,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             toast("That is a link already. Make one to what it opens instead.")
             return
         }
-        _dialog.update { Dialog.MakeLink(target) }
+        // A link is a plain file outside the Locker; one to a Locker file would name it there.
+        if (lockerPrivate(target)) { toast("Locker files get no link: their names stay in the Locker."); return }
+        _dialog.update { Dialog.LinkSheet(dev.niccc2007.filet.links.LinkForm.make(target)) }
     }
 
     /** The top of the drive [p] is on, and its name: where a new link goes first. */
@@ -4312,67 +4358,182 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         return drive to dev.niccc2007.filet.links.LinkPaths.where(drive)
     }
 
-    /** Make a link's dialogue again, with a choice changed: its Put it in chip. */
-    fun askLinkAgain(d: Dialog.MakeLink) = _dialog.update { d }
+    /** The link details dialogue again, with a choice changed in it. */
+    fun showLinkSheet(form: dev.niccc2007.filet.links.LinkForm) = _dialog.update { Dialog.LinkSheet(form) }
 
-    /** Make a link's Other folder: the pick, then the same dialogue back with the folder in it. */
-    fun pickLinkPlace(d: Dialog.MakeLink) {
+    /** Make a link's Other folder…: the pick, then the same dialogue back with the folder in it. */
+    fun pickLinkPlace(form: dev.niccc2007.filet.links.LinkForm) {
         _dialog.update { null }
         pick(
             dev.niccc2007.filet.pick.PickSpec(
                 title = "Choose where the link goes",
                 want = dev.niccc2007.filet.pick.PickSpec.Want.FOLDER,
                 confirmLabel = "Put it here",
-                start = d.place ?: d.target.path.parent,
+                start = form.place ?: form.target?.parent,
             ),
         ) { r ->
             val place = (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.first
-            _dialog.update { d.copy(place = place ?: d.place) }
+            _dialog.update { Dialog.LinkSheet(form.copy(place = place ?: form.place)) }
         }
     }
 
-    fun makeLink(target: VNode, place: dev.niccc2007.filet.vfs.VPath, name: String, reach: dev.niccc2007.filet.links.LinkReach) {
+    /**
+     * The details dialogue's Change: Filet's own pick, folders only for a folder link and one file
+     * for a file link. Never the multi-pick, whose several answers a link has no use for. A cancel
+     * brings the dialogue back as it was.
+     */
+    fun pickLinkTarget(form: dev.niccc2007.filet.links.LinkForm) {
+        _dialog.update { null }
+        val start = form.target?.parent ?: form.file?.path?.parent ?: form.place
+        pick(
+            if (form.folder) {
+                dev.niccc2007.filet.pick.PickSpec(
+                    title = if (form.search) "Choose the folder to search in" else "Choose the folder the link opens",
+                    want = dev.niccc2007.filet.pick.PickSpec.Want.FOLDER,
+                    confirmLabel = if (form.search) "Search here" else "Link to this",
+                    start = start,
+                )
+            } else {
+                dev.niccc2007.filet.pick.PickSpec(title = "Choose the file the link opens", want = dev.niccc2007.filet.pick.PickSpec.Want.FILE, start = start)
+            },
+        ) { r ->
+            val p = (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.first
+            if (p == null) {
+                _dialog.update { Dialog.LinkSheet(form) }
+                return@pick
+            }
+            viewModelScope.launch {
+                val st = withContext(Dispatchers.IO) { runCatching { graph.vfs.stat(p) }.getOrNull() }
+                val next = when {
+                    st == null -> { toast("${p.name} is not there."); form }
+                    // A link to a link could lead back round to itself.
+                    dev.niccc2007.filet.links.LinkFormat.isLink(st) -> { toast("A link cannot point at another link."); form }
+                    lockerPrivate(st) -> { toast("Locker files get no link: their names stay in the Locker."); form }
+                    else -> form.withTarget(st.path, st.isDir)
+                }
+                _dialog.update { Dialog.LinkSheet(next) }
+            }
+        }
+    }
+
+    /**
+     * The details dialogue's Make or Save. Make writes a new link file; Save rewrites the one
+     * there is, renaming it first when Link file changed, so the content lands under its new name.
+     */
+    fun saveLink(form: dev.niccc2007.filet.links.LinkForm) {
+        val target = form.target ?: return
+        if (form.missing() != null) return
         _dialog.update { null }
         viewModelScope.launch {
-            val link = dev.niccc2007.filet.links.LinkFormat.make(
-                place, target.path, target.isDir, reach, links.idOf(target.path), null, System.currentTimeMillis(),
-            )
+            val home = form.home(linkTop(target).first) ?: return@launch
+            val link = form.link(home, links.idOf(target), System.currentTimeMillis())
             if (link == null) {
                 toast("Only Anywhere reaches it from there.")
+                _dialog.update { Dialog.LinkSheet(form) }
                 return@launch
             }
-            val taken = withContext(Dispatchers.IO) { runCatching { graph.vfs.list(place).map { it.name } }.getOrDefault(emptyList()) }
-            val made = place.child(dev.niccc2007.filet.links.LinkFormat.unique(name, taken))
+            val name = dev.niccc2007.filet.links.LinkFormat.fileName(form.fileName)
+            val taken = withContext(Dispatchers.IO) { runCatching { graph.vfs.list(home).map { it.name } }.getOrDefault(emptyList()) }
+            val file = form.file
+            if (file == null) {
+                val made = home.child(dev.niccc2007.filet.links.LinkFormat.unique(name, taken))
+                runAction(
+                    dev.niccc2007.filet.vfs.FileAction.CREATE_FILE,
+                    home,
+                    onDone = { _: Unit ->
+                        focusedPane()?.noteArrived(listOf(made))
+                        toast("Link made in " + linkTop(home).let { (top, label) -> if (home == top) label else home.name })
+                        refreshPanes()
+                    },
+                ) {
+                    graph.vfs.create(made, isDir = false)
+                    links.write(made, link)
+                }
+                return@launch
+            }
+            val renaming = name != file.name
+            if (renaming && taken.any { it.equals(name, ignoreCase = true) && !it.equals(file.name, ignoreCase = true) }) {
+                toast("There is already a $name here.")
+                _dialog.update { Dialog.LinkSheet(form) }
+                return@launch
+            }
+            val at = if (renaming) home.child(name) else file.path
             runAction(
-                dev.niccc2007.filet.vfs.FileAction.CREATE_FILE,
-                place,
+                dev.niccc2007.filet.vfs.FileAction.WRITE,
+                file.path,
                 onDone = { _: Unit ->
-                    focusedPane()?.noteArrived(listOf(made))
-                    toast("Link made in " + linkTop(place).let { (top, label) -> if (place == top) label else place.name })
+                    if (renaming) _tabs.value.forEach { p -> p.noteGone(file.path); p.noteArrived(listOf(at)) }
+                    toast("It opens ${dev.niccc2007.filet.links.LinkPaths.where(target)} now.")
                     refreshPanes()
                 },
             ) {
-                graph.vfs.create(made, isDir = false)
-                links.write(made, link)
+                // Renamed first, then written under the new name: a failed rename leaves the old
+                // link as it was rather than new content under an old name.
+                if (renaming) {
+                    graph.vfs.rename(file.path, name)
+                    links.forget(file.path)
+                }
+                links.write(at, link)
             }
         }
     }
 
-    /** The dock's New link: a blank link in the folder on screen, then where it points. */
+    /** Edit link on a held link: the details dialogue with what it says now. */
+    fun editLink(file: VNode) {
+        viewModelScope.launch {
+            _dialog.update { Dialog.LinkSheet(editForm(file)) }
+        }
+    }
+
+    /** The hold menu's Edit link, for the one selected link. */
+    fun editLinkSelection() {
+        val pane = focusedPane() ?: return
+        val node = pane.selectedNodes().singleOrNull()?.takeIf { dev.niccc2007.filet.links.LinkFormat.isLink(it) } ?: return
+        pane.clearSelection()
+        editLink(node)
+    }
+
+    private suspend fun editForm(file: VNode): dev.niccc2007.filet.links.LinkForm {
+        val link = (links.text(file.path) as? dev.niccc2007.filet.links.LinkText.Read)?.link
+        val (target, dir) = when (val v = runCatching { links.view(file) }.getOrNull()) {
+            is dev.niccc2007.filet.links.LinkView.Ok -> v.target.path to v.target.isDir
+            is dev.niccc2007.filet.links.LinkView.Missing -> v.pointedAt to null
+            is dev.niccc2007.filet.links.LinkView.Unreachable -> v.target to null
+            else -> null to null
+        }
+        return dev.niccc2007.filet.links.LinkForm.edit(file, link, target, dir)
+    }
+
+    /** The dock's New link: its name first, then its details. */
     fun newLink() {
         val pane = focusedPane() ?: return
         val dest = pane.state.value.target ?: return
         creditUse(dest)
         viewModelScope.launch {
             val taken = withContext(Dispatchers.IO) { runCatching { graph.vfs.list(dest).map { it.name } }.getOrDefault(emptyList()) }
-            val made = dest.child(dev.niccc2007.filet.links.LinkFormat.unique("New link", taken))
+            _dialog.update { Dialog.NewLink(dest, dev.niccc2007.filet.links.LinkFormat.unique("New link", taken)) }
+        }
+    }
+
+    /** New link's name, confirmed: the blank link file made, then the details dialogue for it. */
+    fun createLink(into: dev.niccc2007.filet.vfs.VPath, typed: String) {
+        _dialog.update { null }
+        val name = dev.niccc2007.filet.links.LinkFormat.fileName(typed)
+        viewModelScope.launch {
+            val taken = withContext(Dispatchers.IO) { runCatching { graph.vfs.list(into).map { it.name } }.getOrDefault(emptyList()) }
+            if (taken.any { it.equals(name, ignoreCase = true) }) {
+                toast("There is already a $name here.")
+                _dialog.update { Dialog.NewLink(into, dev.niccc2007.filet.links.LinkFormat.unique(name, taken)) }
+                return@launch
+            }
+            val made = into.child(name)
             runAction(
                 dev.niccc2007.filet.vfs.FileAction.CREATE_FILE,
-                dest,
+                into,
                 onDone = { node: VNode ->
-                    pane.noteArrived(listOf(made))
+                    focusedPane()?.noteArrived(listOf(made))
                     refreshPanes()
-                    _dialog.update { Dialog.PointLink(node) }
+                    _dialog.update { Dialog.LinkSheet(dev.niccc2007.filet.links.LinkForm.new(node)) }
                 },
             ) { graph.vfs.create(made, isDir = false) }
         }
@@ -4385,7 +4546,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun openLink(node: VNode) {
         viewModelScope.launch {
             when (val v = links.view(node)) {
-                dev.niccc2007.filet.links.LinkView.Blank -> _dialog.update { Dialog.PointLink(node) }
+                dev.niccc2007.filet.links.LinkView.Blank -> _dialog.update { Dialog.LinkSheet(dev.niccc2007.filet.links.LinkForm.new(node)) }
                 dev.niccc2007.filet.links.LinkView.Unreadable ->
                     toast("Not a link Filet can read. Open with the text editor to see inside.")
                 is dev.niccc2007.filet.links.LinkView.Missing -> _dialog.update { Dialog.BrokenLink(node) }
@@ -4412,58 +4573,13 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     /**
-     * Point [file] at something picked: a new link, or one pointed elsewhere. With [query], a
-     * folder to search in, and the link is a saved search.
+     * Point elsewhere, from a broken link or a link's details: the pick straight away, and then
+     * the details dialogue with the new target in it, where Save writes it. One pick and one
+     * dialogue for every way a link is pointed.
      */
-    fun pointLink(file: VNode, reach: dev.niccc2007.filet.links.LinkReach, query: String?) {
-        _dialog.update { null }
-        val folder = file.path.parent ?: return
-        val search = !query.isNullOrBlank()
-        pick(
-            dev.niccc2007.filet.pick.PickSpec(
-                title = if (search) "Choose the folder to search in" else "Choose what the link opens",
-                want = if (search) dev.niccc2007.filet.pick.PickSpec.Want.FOLDER else dev.niccc2007.filet.pick.PickSpec.Want.ITEMS,
-                confirmLabel = if (search) "Search here" else "Link to this",
-                start = folder,
-            ),
-        ) { r ->
-            val picked = (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.paths ?: return@pick
-            if (picked.size != 1) {
-                toast("Pick one folder or one file.")
-                return@pick
-            }
-            val p = picked.first()
-            viewModelScope.launch {
-                val st = withContext(Dispatchers.IO) { runCatching { graph.vfs.stat(p) }.getOrNull() }
-                when {
-                    st == null -> toast("${p.name} is not there.")
-                    dev.niccc2007.filet.links.LinkFormat.isLink(st) -> toast("A link cannot point at another link.")
-                    !dev.niccc2007.filet.links.LinkPaths.allows(folder, p, reach) ->
-                        toast("That is outside the link's folder. Choose Anywhere to reach it.")
-                    else -> {
-                        val link = dev.niccc2007.filet.links.LinkFormat.make(
-                            folder, p, st.isDir, reach, links.idOf(p), query, System.currentTimeMillis(),
-                        ) ?: return@launch
-                        runAction(
-                            dev.niccc2007.filet.vfs.FileAction.WRITE,
-                            file.path,
-                            onDone = { _: Unit ->
-                                toast("It opens ${dev.niccc2007.filet.links.LinkPaths.where(p)} now.")
-                                refreshPanes()
-                            },
-                        ) { links.write(file.path, link) }
-                    }
-                }
-            }
-        }
-    }
-
-    /** A broken link's Point elsewhere: the pick again, keeping how far it reaches. */
     fun pointLinkElsewhere(file: VNode) {
-        viewModelScope.launch {
-            val old = (links.text(file.path) as? dev.niccc2007.filet.links.LinkText.Read)?.link
-            pointLink(file, old?.reach ?: dev.niccc2007.filet.links.LinkReach.INSIDE, old?.query)
-        }
+        _dialog.update { null }
+        viewModelScope.launch { pickLinkTarget(editForm(file)) }
     }
 
     /** A broken link's Find it: by its id, then by its name in the index. */
@@ -4692,6 +4808,11 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     fun share(items: List<VNode>, fromSelection: Boolean = false) {
         if (items.isEmpty()) { toast("Select something to share."); return }
+        // Bug identified here: a Locker category page is Home's own CategoryScreen, whose row menu
+        // offers Share, and this let a Locker file reach Send to as a plain copy. Refused here, so
+        // no menu can offer it by accident; the Locker's sharing rules, when built, decide which
+        // ways a Locker file may go (Fast share and Send) and replace this.
+        if (items.any { lockerPrivate(it) }) { toast(LOCKER_STAYS); return }
         val files = items.count { !it.isDir }
         val local = items.all { graph.vfs.osPath(it.path) != null }
         val targets = dev.niccc2007.filet.handlers.shareTargets(files, items.size - files, local)
@@ -7013,8 +7134,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun portalSend(nodes: List<VNode>) {
         if (nodes.isEmpty()) { toast("Select something first."); return }
         // A Locker file never leaves the phone, and its name is not kept in Portal's list either.
-        if (nodes.any { dev.niccc2007.filet.locker.LockerPaths.isPrivate(it.path) }) {
-            toast("Locker files stay on this phone. Move them out of the Locker to send them.")
+        if (nodes.any { lockerPrivate(it) }) {
+            toast(LOCKER_STAYS)
             return
         }
         if (graph.portal.usable().isEmpty()) {
@@ -7789,7 +7910,13 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     /** The sheet for a file or a folder, from its menu. */
-    fun shortcutOne(node: VNode) = openShortcutSheet(fileSubject(node), dev.niccc2007.filet.shortcuts.SheetFrom.MENU)
+    fun shortcutOne(node: VNode) {
+        // A shortcut's target lives in the launcher and in plain settings, outside the Locker.
+        if (lockerPrivate(node)) { toast("Locker files get no shortcut: their names stay in the Locker."); return }
+        openShortcutSheet(fileSubject(node), dev.niccc2007.filet.shortcuts.SheetFrom.MENU)
+    }
+
+    private fun lockerPrivate(node: VNode): Boolean = dev.niccc2007.filet.locker.LockerPaths.isPrivate(node.path)
 
     /** The sheet for a tab: one tap on the icon opens Filet on it. */
     fun askToPin(target: TabTarget, from: dev.niccc2007.filet.shortcuts.SheetFrom = dev.niccc2007.filet.shortcuts.SheetFrom.MENU) =
@@ -8900,6 +9027,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     fun bookmarkOne(node: VNode) {
+        // A bookmark is kept in plain settings: a Locker path there names a file the Locker hides.
+        if (lockerPrivate(node)) { toast("Locker files are not bookmarked: their names stay in the Locker."); return }
         graph.bookmarks.add(node.path, node.name, isDir = node.isDir)
         toast("Bookmarked")
     }
@@ -9337,6 +9466,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     private companion object {
         const val KEY_TABS = "tabs.v1"
+
+        /** Every way out of the phone says the same thing about a Locker file. */
+        const val LOCKER_STAYS = "Locker files stay on this phone. Move them out of the Locker to send them."
 
         /** The clipboard's one key in its own file. See [keepClipboard]. */
         const val CLIP_KEY = "tray"

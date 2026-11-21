@@ -49,6 +49,7 @@ import dev.niccc2007.filet.ui.swipeAway
 import dev.niccc2007.filet.ui.tabs.EmptyTab
 import dev.niccc2007.filet.ui.tabs.SectionRow
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.border
@@ -335,7 +336,7 @@ private fun ResumeHeader(
             }
         }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.lineSoft))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.seam))
 }
 
 private fun kindIcon(f: ResumeFilter): androidx.compose.ui.graphics.vector.ImageVector = when (f) {

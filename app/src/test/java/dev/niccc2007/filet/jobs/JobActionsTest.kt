@@ -23,10 +23,31 @@ class JobActionsTest {
     // ── what a finished job offers ──
 
     @Test
-    fun `a finished copy or move offers its folder, and no longer jumps on a tap`() {
+    fun `a copy or move that never said what it made offers its folder and where it is`() {
         for (k in listOf(JobKind.COPY, JobKind.MOVE, JobKind.EXTRACT)) {
-            assertEquals("$k", listOf(JobAction.GO_TO), JobActions.of(job(k)))
+            assertEquals("$k", listOf(JobAction.OPEN_FOLDER, JobAction.SHOW_IN_FOLDER), JobActions.of(job(k)))
         }
+    }
+
+    @Test
+    fun `one folder made offers Open folder and Open location, one file Open and Open location`() {
+        val dir = job(JobKind.EXTRACT).copy(opened = "local:///d/photos", openedDir = true, made = listOf("local:///d/photos"))
+        assertEquals(listOf(JobAction.OPEN_FOLDER, JobAction.SHOW_IN_FOLDER), JobActions.of(dir))
+        val file = job(JobKind.EXTRACT).copy(opened = "local:///d/a.txt", openedDir = false, made = listOf("local:///d/a.txt"))
+        assertEquals(listOf(JobAction.OPEN, JobAction.SHOW_IN_FOLDER), JobActions.of(file))
+    }
+
+    @Test
+    fun `several made offer only Open location, which selects them all`() {
+        val many = job(JobKind.COPY).copy(opened = "local:///d", openedDir = true, made = listOf("local:///d/a", "local:///d/b"))
+        assertEquals(listOf(JobAction.SHOW_IN_FOLDER), JobActions.of(many))
+        assertEquals(listOf(JobAction.SHOW_IN_FOLDER, JobAction.RETRY), JobActions.of(many.copy(state = JobState.FAILED, canRunAgain = true)))
+    }
+
+    @Test
+    fun `no button is labelled Go to folder any more`() {
+        assertTrue(JobAction.entries.none { it.label == "Go to folder" })
+        assertEquals("Open folder", JobAction.OPEN_FOLDER.label)
     }
 
     @Test
@@ -51,7 +72,7 @@ class JobActionsTest {
     @Test
     fun `a failed copy offers its folder and a retry, a done one a run again`() {
         assertEquals(
-            listOf(JobAction.GO_TO, JobAction.RETRY),
+            listOf(JobAction.OPEN_FOLDER, JobAction.SHOW_IN_FOLDER, JobAction.RETRY),
             JobActions.of(job(JobKind.COPY, state = JobState.FAILED, canRunAgain = true)),
         )
         assertEquals(

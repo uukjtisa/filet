@@ -43,6 +43,8 @@ enum class LinkKind(val id: String) {
  * @param was the address it last opened, for the line a broken link shows.
  * @param query for [LinkKind.SEARCH], what is searched for.
  * @param made when the link was made, for its details.
+ * @param shown the name the link displays, apart from its file's name. Null shows the file's name
+ *   without `.ft_lnk`, which is what every link written before this key shows.
  */
 data class FiletLink(
     val kind: LinkKind,
@@ -52,6 +54,7 @@ data class FiletLink(
     val was: String? = null,
     val query: String? = null,
     val made: Long = 0,
+    val shown: String? = null,
 )
 
 /** What a link file's text turned out to be. */
@@ -71,6 +74,12 @@ sealed interface LinkText {
  * Decision: JSON, written out on several lines. A link is an ordinary file everywhere but Filet,
  * and in Filet it can also be opened in the code editor; text a person can read and correct is
  * worth the hundred bytes it costs over anything denser.
+ *
+ * Decision: comment lines (`//`) above the JSON say what each key means, so a hand edit does not
+ * need this file open beside it. That makes the text strict JSON no longer, and a Filet from
+ * before this calls such a link unreadable. Accepted: a link is read by Filet, and what reads it
+ * strips the comments first ([decode]). The alternative, a `"help"` key holding the same words,
+ * keeps it JSON but puts prose inside the data and is rewritten on every save.
  */
 object LinkFormat {
     const val EXT = "ft_lnk"
@@ -104,6 +113,19 @@ object LinkFormat {
         return "$stem $n$SUFFIX"
     }
 
+    /** The lines written above the JSON. [decode] skips every line starting with `//`. */
+    val HEADER: List<String> = listOf(
+        "// A Filet link. Filet opens it; to change it, hold it and choose Edit link,",
+        "// or change the lines below by hand.",
+        "// kind    folder, file, or search (a folder searched as it opens)",
+        "// reach   inside: only inside the folder this file is in; anywhere: any place",
+        "// to      where it points, from this file's folder: Filet/Received, ../Music,",
+        "//         or a whole address on another drive (smb://nas/share/x)",
+        "// search  the words searched for, when kind is search",
+        "// shown   the name the link displays; leave it out to show the file's name",
+        "// id, was, made  kept by Filet to find a moved target; leave them be",
+    )
+
     fun encode(link: FiletLink): String {
         val o = JSONObject()
             .put("filet", "link")
@@ -112,13 +134,20 @@ object LinkFormat {
             .put("reach", link.reach.id)
             .put("to", link.to)
         link.query?.let { o.put("search", it) }
+        link.shown?.let { o.put("shown", it) }
         link.id?.let { o.put("id", it) }
         link.was?.let { o.put("was", it) }
         if (link.made > 0) o.put("made", link.made)
-        return o.toString(2) + "\n"
+        return HEADER.joinToString("\n", postfix = "\n") + o.toString(2) + "\n"
     }
 
-    fun decode(text: String): LinkText {
+    /** [text] without its `//` lines, whatever their indent. Strings in the JSON never start a line. */
+    fun stripComments(text: String): String =
+        text.lineSequence().filterNot { it.trimStart().startsWith("//") }.joinToString("\n")
+
+    fun decode(raw: String): LinkText {
+        // A file of comments and nothing else is as empty as a file of nothing.
+        val text = stripComments(raw)
         if (text.isBlank()) return LinkText.Blank
         val o = runCatching { JSONObject(text) }.getOrNull() ?: return LinkText.Unreadable
         if (o.optString("filet") != "link") return LinkText.Unreadable
@@ -136,6 +165,7 @@ object LinkFormat {
                 was = o.optString("was").takeIf { it.isNotBlank() },
                 query = o.optString("search").takeIf { it.isNotBlank() },
                 made = o.optLong("made"),
+                shown = o.optString("shown").trim().takeIf { it.isNotEmpty() },
             ),
         )
     }
@@ -152,6 +182,7 @@ object LinkFormat {
         id: Long?,
         query: String?,
         now: Long,
+        shown: String? = null,
     ): FiletLink? {
         val to = LinkPaths.toOf(folder, target, reach) ?: return null
         val q = query?.trim()?.takeIf { it.isNotEmpty() && isDir }
@@ -167,6 +198,7 @@ object LinkFormat {
             was = target.toString(),
             query = q,
             made = now,
+            shown = shown?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 }

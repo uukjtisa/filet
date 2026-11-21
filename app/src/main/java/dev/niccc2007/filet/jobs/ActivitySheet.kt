@@ -73,12 +73,17 @@ const val EXTRA_OPEN_ACTIVITY = "dev.niccc2007.filet.extra.OPEN_ACTIVITY"
 
 /** What the Activity tab can ask the rest of the app to do with a job's result. */
 class ActivityActions(
-    /** Go to folder: a folder opens, a file is shown in its folder. See [JobAction.GO_TO]. */
+    /** A folder opens, a file is shown in its folder: where Open location falls back to. */
     val go: (String) -> Unit,
     /** Open the result itself: the folder, or the file in whatever opens it. */
     val open: (String) -> Unit,
     val showInFolder: (String) -> Unit,
     val copy: (String) -> Unit,
+    /**
+     * Open location for several results: their folder, with every one of them selected. Null
+     * where a surface cannot select several, which goes to the folder instead.
+     */
+    val showAll: ((List<String>) -> Unit)? = null,
 )
 
 /**
@@ -427,9 +432,11 @@ private fun JobMenu(job: Job, now: Long, ledger: JobLedger, actions: ActivityAct
 /** What pressing [action] does, from the opened row or the hold menu alike. */
 private fun perform(job: Job, action: JobAction, ledger: JobLedger, actions: ActivityActions) {
     when (action) {
-        JobAction.GO_TO -> actions.go(job.opened)
-        JobAction.OPEN -> actions.open(job.opened)
-        JobAction.SHOW_IN_FOLDER -> actions.showInFolder(job.opened)
+        JobAction.OPEN, JobAction.OPEN_FOLDER -> actions.open(job.opened)
+        JobAction.SHOW_IN_FOLDER -> when {
+            job.made.size > 1 -> actions.showAll?.invoke(job.made) ?: actions.go(job.opened)
+            else -> actions.showInFolder(job.opened)
+        }
         JobAction.PAUSE -> ledger.pause(job.id)
         JobAction.RESUME -> ledger.resume(job.id)
         JobAction.STOP -> ledger.requestCancel(job.id)
@@ -438,7 +445,7 @@ private fun perform(job: Job, action: JobAction, ledger: JobLedger, actions: Act
 }
 
 private fun iconOf(action: JobAction): ImageVector = when (action) {
-    JobAction.GO_TO, JobAction.SHOW_IN_FOLDER -> FiletIcons.FolderOpen
+    JobAction.SHOW_IN_FOLDER, JobAction.OPEN_FOLDER -> FiletIcons.FolderOpen
     JobAction.OPEN -> FiletIcons.Open
     JobAction.PAUSE -> FiletIcons.Pause
     JobAction.RESUME -> FiletIcons.Play

@@ -79,6 +79,8 @@ data class SelectionShape(
     val pdf: Int = 0,
     /** Every one of them can go on a Stage. Decided by StageRules.addable and nowhere else. */
     val stageable: Boolean = false,
+    /** How many are link files (`.ft_lnk`), by name: a held link offers Edit link. */
+    val links: Int = 0,
 ) {
     /** How many are files rather than folders. */
     val files: Int get() = count - folders
@@ -90,7 +92,9 @@ data class SelectionShape(
             var media = 0
             var audio = 0
             var pdf = 0
+            var links = 0
             for (n in nodes) {
+                if (dev.niccc2007.filet.links.LinkFormat.isLink(n)) links++
                 val kind = FileKind.of(n)
                 if (kind == FileKind.FOLDER) folders++
                 if (kind == FileKind.AUDIO) audio++
@@ -99,7 +103,7 @@ data class SelectionShape(
                 if (kind != FileKind.FOLDER && n.extension.equals("pdf", ignoreCase = true)) pdf++
             }
             val stageable = dev.niccc2007.filet.stage.StageRules.addable(nodes.map { it.name to it.isDir })
-            return SelectionShape(nodes.size, folders, playable, media, audio, pdf, stageable)
+            return SelectionShape(nodes.size, folders, playable, media, audio, pdf, stageable, links)
         }
 
         /** [count] plain files, none of them media. What a caller with no nodes in hand means. */
@@ -168,6 +172,7 @@ fun selectionActions(
     local: Boolean = true,
     beatMapped: Int? = null,
     gallery: dev.niccc2007.filet.media.GalleryRule.Rows? = null,
+    tree: Boolean = false,
 ): List<SelectionAction> {
     val single = shape.count == 1
     val oneFile = single && shape.files == 1
@@ -464,10 +469,33 @@ fun selectionActions(
                 ),
             )
             // Beside it, a link file: a shortcut kept in a folder rather than on the home screen.
+            // A held link offers Edit link instead: a link to a link is refused anyway, and its
+            // details are edited in the same dialogue Make a link… opens, never the code editor.
             if (!picking && !locker) {
-                on.linkFile?.let { run ->
-                    add(SelectionAction("linkfile", "Link file", icons.link ?: icons.home, group = SelectionAction.Group.PLACE, run = run))
+                if (shape.links == 1) {
+                    on.editLink?.let { run ->
+                        add(SelectionAction(EDIT_LINK_ID, "Edit link", icons.link ?: icons.home, group = SelectionAction.Group.PLACE, run = run))
+                    }
+                } else {
+                    on.linkFile?.let { run ->
+                        add(SelectionAction("linkfile", "Make a link…", icons.link ?: icons.home, group = SelectionAction.Group.PLACE, run = run))
+                    }
                 }
+            }
+        }
+        // New inside ›: in Tree view a folder opens in place, so the dock's New makes things in
+        // the folder being worked in, not in the one being held. See [NewInside.offered].
+        on.newInside?.let { make ->
+            if (NewInside.offered(tree, shape, picking, locker, readOnly)) {
+                add(
+                    SelectionAction(
+                        NewInside.ROW_ID, "New inside", icons.folder, group = SelectionAction.Group.PLACE,
+                        children = NewInside.entries.map { k ->
+                            SelectionAction("newinside:${k.name.lowercase()}", k.label, icons.folder, run = { make(k) })
+                        },
+                        run = {},
+                    ),
+                )
             }
         }
         // Last and on its own, because it cannot be undone - which is also why it is absent
@@ -482,6 +510,35 @@ fun selectionActions(
             )
         }
     }.let { all -> if (locker) all.filter { it.id in IN_LOCKER } else all }
+}
+
+/** The hold menu's Edit link row, for a held link file. */
+const val EDIT_LINK_ID = "editlink"
+
+/**
+ * What New inside › makes in the one folder held in Tree view: the dock's three New flows,
+ * aimed at that folder instead of the one being worked in.
+ */
+enum class NewInside(val label: String) {
+    FOLDER("New folder"),
+    FILE("New file"),
+    ARCHIVE("New archive");
+
+    companion object {
+        const val ROW_ID = "newinside"
+
+        /**
+         * Offered for exactly one folder held in Tree view, writable, outside a pick and the
+         * Locker.
+         *
+         * Decision: Tree view only. In a list or a grid a folder is opened by a tap and the
+         * dock's New then makes things in it, so the row would be a second way to the same
+         * place; in a tree the folder opens in place and New lands in the folder being worked
+         * in, which is the gap this fills.
+         */
+        fun offered(tree: Boolean, shape: SelectionShape, picking: Boolean, locker: Boolean, readOnly: String?): Boolean =
+            tree && shape.count == 1 && shape.folders == 1 && !picking && !locker && readOnly == null
+    }
 }
 
 /** The rows a selection inside the Locker keeps. See the `locker` parameter of [selectionActions]. */
@@ -548,6 +605,10 @@ data class SelectionCallbacks(
     val shortcut: () -> Unit,
     /** Make a link file to it: null where a surface does not offer the row. */
     val linkFile: (() -> Unit)? = null,
+    /** Edit link, for a held link file: null where a surface does not offer the row. */
+    val editLink: (() -> Unit)? = null,
+    /** New inside ›, in Tree view: null where a surface does not offer it. See [NewInside]. */
+    val newInside: ((NewInside) -> Unit)? = null,
     /** Add to Stage ›: null where a surface does not offer it. */
     val toStage: StageOffer? = null,
     /** Fast share: null where the surface does not offer it. */

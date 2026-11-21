@@ -107,6 +107,14 @@ data class Job(
      * finished one. Not carried across a restart - what to run is code, not a value.
      */
     val canRunAgain: Boolean = false,
+    /**
+     * The items the work made at the top level, as VFS path strings, under their final names
+     * (after a name clash was settled): what Open location selects. One item means [opened] is
+     * it; empty means the work did not say (and rows from before this was kept).
+     */
+    val made: List<String> = emptyList(),
+    /** [opened] is a folder rather than a file, so its button reads Open folder. */
+    val openedDir: Boolean = false,
 ) {
     /** Not finished: running, paused, or waiting its turn. */
     val running: Boolean get() = state == JobState.RUNNING || state == JobState.WAITING
@@ -213,6 +221,25 @@ class JobLedger(
 
     /** Where a finished job leads, filled in once the work knows. */
     fun leadsTo(id: Long, path: String) = patch(id, save = true) { it.copy(opened = path) }
+
+    /**
+     * What the work made, once it knows: one result becomes [Job.opened] itself, so its buttons
+     * are Open (or Open folder) and Open location; several are kept in [Job.made] beside the
+     * folder they landed in, and Open location selects them all there.
+     *
+     * @param into the folder the results landed in.
+     * @param items each result's path and whether it is a folder.
+     */
+    fun landed(id: Long, into: String, items: List<Pair<String, Boolean>>) {
+        if (items.isEmpty()) return
+        val one = items.singleOrNull()
+        patch(id, save = true) {
+            // [Job.made] is filled even for one result: an empty one is how a row from before
+            // this, which only knew its destination folder, is told apart.
+            if (one != null) it.copy(opened = one.first, openedDir = one.second, made = listOf(one.first))
+            else it.copy(opened = into, openedDir = true, made = items.map { p -> p.first })
+        }
+    }
 
     /** Rename a row: "Sending Photo.jpg" while it goes, "Photo.jpg downloaded" once it has. */
     fun retitle(id: Long, title: String) = patch(id) { it.copy(title = title) }
@@ -435,6 +462,6 @@ class JobLedger(
 
         /** Whether [job] moved, copied or opened anything in the Locker. */
         fun private(job: Job): Boolean =
-            listOf(job.from, job.to, job.opened).any(dev.niccc2007.filet.locker.LockerPaths::isPrivate)
+            (listOf(job.from, job.to, job.opened) + job.made).any(dev.niccc2007.filet.locker.LockerPaths::isPrivate)
     }
 }

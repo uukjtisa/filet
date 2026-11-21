@@ -227,6 +227,7 @@ fun BoxScope.FastScroller(
                 .fillMaxHeight()
                 .width(RAIL)
                 .clip(RoundedCornerShape(50))
+                // STANDARD OK: the rail's filled track, not a rule; it lies on the list's ground, where lineSoft shows.
                 .background(colors.lineSoft),
         )
 

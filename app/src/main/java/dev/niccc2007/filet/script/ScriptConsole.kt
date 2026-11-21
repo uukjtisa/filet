@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.handlers.FiletCodeEditor
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 import kotlinx.coroutines.delay
@@ -281,7 +282,7 @@ private fun OutputView(text: String, modifier: Modifier) {
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            CodeEditor(ctx).apply {
+            FiletCodeEditor(ctx).apply {
                 isEditable = false
                 setTypefaceText(Typeface.MONOSPACE)
                 setTextSize(12f)

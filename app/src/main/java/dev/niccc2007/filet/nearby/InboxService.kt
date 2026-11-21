@@ -38,6 +38,8 @@ class InboxService : Service() {
         // First, before anything that can fail: see NearbyService for the five-second fuse.
         val started = runCatching { startForegroundCompat() }.isSuccess
         val graph = runCatching { FiletApp.graphOf(applicationContext) }.getOrNull()
+        ShareTrace.attach(applicationContext)
+        ShareTrace.line { "inbox service start: foreground=$started ready=${graph?.nearby?.incoming?.settings?.value?.ready} restart=${intent == null}" }
         if (!started || graph == null || !graph.nearby.incoming.settings.value.ready) {
             stopSelfQuietly()
             return START_NOT_STICKY

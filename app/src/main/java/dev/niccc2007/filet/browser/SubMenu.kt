@@ -68,6 +68,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 import kotlin.math.roundToInt
 
 /**
@@ -489,7 +490,7 @@ internal fun SubMenuPanel(
                 maxLines = 1,
             )
         }
-        Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.lineSoft))
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.seam))
         var heading: String? = null
         for (child in action.children) {
             val section = child.section
@@ -699,7 +700,7 @@ internal fun MenuDialog(
                 Icon(FiletIcons.Close, "Close", tint = colors.fg2, modifier = Modifier.size(16.dp))
             }
         }
-        Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.lineSoft))
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.seam))
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp), content = rows)
     }
 }

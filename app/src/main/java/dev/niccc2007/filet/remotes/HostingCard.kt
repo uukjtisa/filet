@@ -61,6 +61,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgTick
 import dev.niccc2007.filet.ui.dialogs.DlgTone
 import dev.niccc2007.filet.ui.dialogs.DlgWarn
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.webdav.DavScope
 import dev.niccc2007.filet.webdav.DavShare
 import dev.niccc2007.filet.webdav.DavShareState
@@ -117,7 +118,7 @@ fun HostingCard(vm: BrowserViewModel) {
             .background(MaterialTheme.colorScheme.surface),
     ) {
         HostHeader(dav)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.lineSoft))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.seam))
 
         Column(Modifier.padding(11.dp)) {
             for (s in dav.shares) {

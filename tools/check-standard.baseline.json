@@ -55,27 +55,6 @@
   "quotes": {
     "browser/Dialogs.kt": 1
   },
-  "separators": {
-    "browser/BrowserScreen.kt": 4,
-    "browser/ContextMenu.kt": 1,
-    "browser/DriveHeader.kt": 1,
-    "browser/PaneView.kt": 2,
-    "browser/SideEdge.kt": 1,
-    "browser/SubMenu.kt": 2,
-    "docs/DocScreen.kt": 2,
-    "handlers/PlayerParts.kt": 1,
-    "handlers/Viewers.kt": 2,
-    "home/HomeOverview.kt": 1,
-    "nearby/NearbyScreen.kt": 1,
-    "playback/FastScroller.kt": 1,
-    "playback/NowPlayingStrip.kt": 1,
-    "playback/ResumeScreen.kt": 1,
-    "remotes/HostingCard.kt": 1,
-    "script/ScriptsScreen.kt": 1,
-    "settings/RowDetailCard.kt": 2,
-    "shortcuts/ShortcutsScreen.kt": 1,
-    "ui/tabs/TabKit.kt": 1
-  },
   "stillness": {
     "browser/BrowserScreen.kt": 1,
     "home/HomeOverview.kt": 1,
@@ -87,7 +66,6 @@
     "browser/Dialogs.kt": 1
   },
   "windows": {
-    "handlers/PlayerParts.kt": 1,
     "handlers/TilePeek.kt": 1,
     "home/FileHistoryScreen.kt": 1,
     "qr/QrMakerScreen.kt": 2

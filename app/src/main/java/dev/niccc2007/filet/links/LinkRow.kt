@@ -56,7 +56,7 @@ data class LinkLook(
             LinkView.Unreadable -> null
             is LinkView.Ok -> LinkLook(
                 shown = view.target,
-                name = LinkFormat.shownName(node.name),
+                name = view.link.shown ?: LinkFormat.shownName(node.name),
                 tag = LinkTag.LINK,
                 line = view.link.query?.let { "Search · “$it”" },
                 count = view.count,
@@ -64,7 +64,7 @@ data class LinkLook(
             )
             is LinkView.Missing -> LinkLook(
                 shown = ghost(node, view.link, view.pointedAt),
-                name = LinkFormat.shownName(node.name),
+                name = view.link.shown ?: LinkFormat.shownName(node.name),
                 tag = LinkTag.MISSING,
                 line = view.pointedAt?.let { "Pointed at " + LinkPaths.where(it) } ?: "Its target is gone",
                 count = null,
@@ -72,7 +72,7 @@ data class LinkLook(
             )
             is LinkView.Unreachable -> LinkLook(
                 shown = ghost(node, view.link, view.target),
-                name = LinkFormat.shownName(node.name),
+                name = view.link.shown ?: LinkFormat.shownName(node.name),
                 tag = LinkTag.LINK,
                 line = "Its drive is not answering",
                 count = null,

@@ -268,9 +268,14 @@ Four kinds, each for one situation:
 - `MenuEntry`, `PopRow` and `PanelRow`: a 16 dp icon, then the label and, where the name alone
   does not say what the row does, a detail line (§1.2).
 - A submenu row ends in a chevron.
+- A row that opens a choice shows the current choice before its chevron, in the accent
+  (`PanelRow(value = …)`: "Look  Halo ›"), so the panel says what is set without being opened.
 - A checked row has the accent tick at its end, in a slot kept even when off, so labels do not
   shift.
-- On/off in a panel is `PanelSwitch`.
+- On/off in a panel is `PanelSwitch`, through `PanelRow(on = …)`.
+- A panel that pages in place (the music player's Look, Glow and beat, The record, This file)
+  heads each page with a back row. Paging is for a panel whose rows hold controls (sliders, a
+  look picker); a menu of commands opens its submenus beside the row.
 
 **Rules**
 
@@ -380,9 +385,7 @@ the count, and `--write-baseline` locks the lower count in.
 
 ### By rule (mechanical)
 
-- **windows (5 in 4 files)**
-  - the music player's More is a raw `Popup` (`handlers/PlayerParts.kt`), and should be a
-    `PanelPopover`
+- **windows (4 in 3 files)**
   - the grid peek is a raw `Dialog` (`handlers/TilePeek.kt`)
   - Material date pickers in `home/FileHistoryScreen.kt` and `qr/QrMakerScreen.kt`
 - **confirm (6)**
@@ -417,9 +420,8 @@ the count, and `--write-baseline` locks the lower count in.
     `playback/PlaylistsScreen.kt` ×3, `qr/ScanScreen.kt`, `shortcuts/HoldMenuSection.kt` ×3,
     `stage/StagesScreen.kt`
   - 24 dp: `handlers/VideoScreen.kt`
-- **separators (27 in 19 files)**: the browser's bars and pane header, the hold menu's group
-  divider, `SubMenu`'s back row, the viewers, Row details in Settings; the rest are in the
-  baseline file
+- **separators (0)**: paid off. Every hairline is the seam. The fast scroller's rail is a filled
+  track on the list's ground, not a rule, and carries a `STANDARD OK`.
 - **colours (100 in 18 files)**
   - the incoming send card (`nearby/IncomingViews.kt`, 28)
   - the Stage screens (20)

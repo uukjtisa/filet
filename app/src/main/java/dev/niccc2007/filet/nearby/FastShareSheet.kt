@@ -36,6 +36,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgFooter
 import dev.niccc2007.filet.ui.dialogs.DlgHeader
 import dev.niccc2007.filet.ui.dialogs.DlgPick
 import dev.niccc2007.filet.ui.dialogs.DlgSection
+import dev.niccc2007.filet.ui.dialogs.DlgSpacer
 import dev.niccc2007.filet.ui.dialogs.DlgTick
 import dev.niccc2007.filet.ui.dialogs.DlgTone
 import dev.niccc2007.filet.ui.dialogs.DlgWarn
@@ -168,6 +169,12 @@ fun FastShareSheet(
             }
         }
         DlgFooter {
+            // Phones that just opened Filet, or just left, show at once instead of at the next
+            // round. Hidden where the network may not be used: there is nothing to scan with.
+            if (LocalNetwork.allowed(context)) {
+                DlgBtn("Rescan", fill = false) { nearby.rescan() }
+                DlgSpacer()
+            }
             DlgBtn("Copy link", BtnKind.PRIMARY, enabled = link.isNotEmpty()) { copyText(link, "Link copied") }
         }
     }

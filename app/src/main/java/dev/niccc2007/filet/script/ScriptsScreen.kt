@@ -56,6 +56,7 @@ import dev.niccc2007.filet.ui.tabs.SectionRow
 import dev.niccc2007.filet.ui.tabs.TabButton
 import dev.niccc2007.filet.ui.tabs.TabHeader
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 
 /** The Scripts tab's pages. The list is the tab; the others are steps into it that Back leaves. */
 private enum class Page { LIST, TERMINAL, HISTORY, API }
@@ -233,7 +234,7 @@ private fun PageBar(title: String, onBack: () -> Unit, action: String? = null, o
         Text(title, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (action != null) ConsoleChip(action, onClick = onAction)
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.lineSoft))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.seam))
 }
 
 @OptIn(ExperimentalFoundationApi::class)

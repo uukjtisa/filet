@@ -65,6 +65,7 @@ import dev.niccc2007.filet.browser.FileKind
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.humanSize
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.vfs.VNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -272,7 +273,7 @@ fun HexViewerScreen(vm: BrowserViewModel, node: VNode) {
                     maxLines = 1,
                     modifier = Modifier.width(width).padding(horizontal = 8.dp, vertical = 4.dp),
                 )
-                Spacer(Modifier.width(width).height(1.dp).background(colors.lineSoft))
+                Spacer(Modifier.width(width).height(1.dp).background(colors.seam))
                 LazyColumn(Modifier.width(width).weight(1f)) {
                     items(rows.toInt()) { row ->
                         val offset = row.toLong() * HexLayout.BYTES
@@ -436,7 +437,7 @@ private fun HexStatus(
     }
     val strong = SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
     Column {
-        Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.lineSoft))
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.seam))
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

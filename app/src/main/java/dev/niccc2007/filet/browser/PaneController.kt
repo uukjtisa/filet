@@ -837,6 +837,14 @@ class PaneController(
     }
 
     /**
+     * Open [path]'s fold if it is shut and stand in it, so what is made next lands in it and
+     * shows under it. For New inside ›; opening a fold already makes it the working folder.
+     */
+    fun standIn(path: VPath) {
+        if (path !in _state.value.open) toggleBranch(path) else focusPath(path)
+    }
+
+    /**
      * Read one fold's children into [PaneState.branches].
      *
      * Extracted from [toggleBranch] because opening a fold was the only thing that could ever
@@ -1386,6 +1394,17 @@ class PaneController(
         anchor = node.path
         choose(setOf(node.path), listOf(node))
         _state.update { it.copy(revealTarget = node.path) }
+    }
+
+    /**
+     * Select every one of [nodes] and scroll to the first: Open location for a job that made
+     * several things, so they are seen together where they landed.
+     */
+    fun revealAll(nodes: List<VNode>) {
+        val first = nodes.firstOrNull() ?: return
+        anchor = first.path
+        choose(nodes.map { it.path }.toSet(), nodes)
+        _state.update { it.copy(revealTarget = first.path) }
     }
 
     /** Called by the list once it has scrolled, so a later listing does not scroll again. */

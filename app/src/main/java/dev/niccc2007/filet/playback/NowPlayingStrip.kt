@@ -61,6 +61,7 @@ import dev.niccc2007.filet.ui.dialogs.PanelRow
 import dev.niccc2007.filet.ui.dialogs.PanelRule
 import dev.niccc2007.filet.ui.dialogs.PanelSide
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 
 /**
  * The minimised player: one row, above the bottom bar, everywhere in the app.
@@ -263,7 +264,7 @@ fun NowPlayingStrip(vm: BrowserViewModel) {
                 pulseDepth = depth,
             ),
     ) {
-        HorizontalDivider(color = colors.lineSoft)
+        HorizontalDivider(color = colors.seam)
 
         // The hairline. Full width, above the row, so it reads as the strip's own edge filling
         // up rather than as a widget sitting inside it. The position is read inside the draw,

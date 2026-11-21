@@ -23,18 +23,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.FiletApp
 import dev.niccc2007.filet.browser.BrowserViewModel
-import dev.niccc2007.filet.browser.Dialog
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.humanSize
 import dev.niccc2007.filet.ui.dialogs.BtnKind
@@ -48,7 +47,10 @@ import dev.niccc2007.filet.ui.dialogs.DlgHeader
 import dev.niccc2007.filet.ui.dialogs.DlgKv
 import dev.niccc2007.filet.ui.dialogs.DlgSection
 import dev.niccc2007.filet.ui.dialogs.DlgSpacer
+import dev.niccc2007.filet.ui.dialogs.DlgTick
 import dev.niccc2007.filet.ui.dialogs.DlgTone
+import dev.niccc2007.filet.ui.tabs.HintInfo
+import dev.niccc2007.filet.ui.tabs.HoldHint
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VNode
 import java.text.SimpleDateFormat
@@ -56,87 +58,120 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Make a link: the links mock's "Make one".
+ * The link details dialogue: the links mock's round 2. One dialogue for Make a link… (the hold
+ * menu), a new link's details (the dock's New link, once it is named) and Edit link (a held
+ * link). What each door changes is in [LinkForm]: the header, Put it in or In, Make or Save.
  *
- * Decision: Put it in offers the top of the target's drive and Other folder…, and no more. The
- * mock had the target's own parent as a third chip; it was taken out on review. A link put
- * beside what it opens saves no steps, and the top of the drive is where a link is for.
+ * Opens is two nested choices, and choosing one hides what only the other has. Only a folder
+ * offers Search when it opens, explained by the (i) overlay the settings use ([HoldHint] and
+ * [HintInfo]), so the two read as one app.
+ *
+ * Decision: Put it in offers the top of the target's drive and Other folder…, and no more. A
+ * link put beside what it opens saves no steps, and the top of the drive is where a link is for.
  */
 @Composable
-fun MakeLinkDialog(vm: BrowserViewModel, d: Dialog.MakeLink, onDismiss: () -> Unit) {
-    val target = d.target
-    val (top, topLabel) = remember(target.path) { vm.linkTop(target.path) }
-    val place = d.place ?: top
-    var name by rememberSaveable(target.path) { mutableStateOf(d.name ?: LinkFormat.fileName(target.name)) }
-    val inside = place.contains(target.path)
-    var reach by rememberSaveable(target.path, place) {
-        mutableStateOf(if (inside) d.reach else LinkReach.ANYWHERE)
+fun LinkSheetDialog(vm: BrowserViewModel, start: LinkForm, onDismiss: () -> Unit) {
+    var form by remember(start) { mutableStateOf(start) }
+    val target = form.target
+    val anchor = target ?: form.file?.path ?: return
+    val (top, topLabel) = remember(anchor) { vm.linkTop(anchor) }
+    val home = form.home(top)
+    val inside = form.insideAllowed(home)
+    val reach = form.reachFrom(home)
+    val title = when (form.mode) {
+        LinkSheetMode.MAKE -> "Make a link"
+        LinkSheetMode.NEW -> form.shown.ifBlank { LinkFormat.shownName(form.fileName) }
+        LinkSheetMode.EDIT -> "Edit link"
+    }
+    val sub = when (form.mode) {
+        LinkSheetMode.MAKE -> "A file that opens a place in Filet."
+        LinkSheetMode.NEW -> "Where should this link point?"
+        LinkSheetMode.EDIT -> form.file?.name
     }
     Dlg(onDismiss = onDismiss, dismissOnScrim = false) {
-        DlgHeader(
-            FiletIcons.Link,
-            "Link file",
-            sub = "A file that opens ${LinkPaths.where(target.path, topLabel)}, in Filet.",
-            onClose = onDismiss,
-        )
+        DlgHeader(FiletIcons.Link, title, sub = sub, onClose = onDismiss)
         DlgBody {
-            DlgField("Name", name, { name = it })
-            Label("Put it in")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Chip(topLabel, on = place == top) {
-                    if (place != top) vm.askLinkAgain(d.copy(place = top, name = name, reach = reach))
+            Label("Opens")
+            Option(on = form.folder, enabled = true, title = "A folder", sub = null) { form = form.withKind(true) }
+            if (form.folder) {
+                Column(Modifier.padding(start = 26.dp, bottom = 4.dp)) {
+                    HoldHint(SEARCH_HINT) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) {
+                                DlgTick(form.search, "Search when it opens") { form = form.copy(search = !form.search) }
+                            }
+                            HintInfo()
+                        }
+                    }
+                    if (form.search) {
+                        Spacer(Modifier.height(6.dp))
+                        DlgField("Search for", form.query, { form = form.copy(query = it) }, hint = "The words to search for")
+                    }
                 }
-                Chip(if (place == top) "Other folder…" else place.name.ifEmpty { place.toString() }, on = place != top) {
-                    vm.pickLinkPlace(d.copy(name = name, reach = reach))
+            }
+            Option(on = !form.folder, enabled = true, title = "A file", sub = null) { form = form.withKind(false) }
+            Spacer(Modifier.height(10.dp))
+            Label(if (form.folder) "Folder" else "File")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    target?.let { LinkPaths.where(it, vm.linkTop(it).second) } ?: if (form.folder) "Choose a folder…" else "Choose a file…",
+                    fontSize = 12.5.sp,
+                    fontFamily = if (target != null) FontFamily.Monospace else FontFamily.Default,
+                    color = if (target != null) MaterialTheme.colorScheme.onSurface else Filet.colors.fg3,
+                    maxLines = 2,
+                    modifier = Modifier.weight(1f).clickable { vm.pickLinkTarget(form) }.padding(vertical = 6.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Chip("Change", on = false) { vm.pickLinkTarget(form) }
+            }
+            Spacer(Modifier.height(10.dp))
+            DlgField("Shown as", form.shown, { form = form.withShown(it) })
+            DlgField("Link file", form.fileName, { form = form.copy(fileName = it) })
+            if (form.mode == LinkSheetMode.MAKE) {
+                val atTop = form.place == null || form.place == top
+                Label("Put it in")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip(topLabel, on = atTop) { form = form.copy(place = null) }
+                    Chip(if (atTop) "Other folder…" else form.place?.name.orEmpty().ifEmpty { form.place.toString() }, on = !atTop) {
+                        vm.pickLinkPlace(form)
+                    }
                 }
+            } else if (home != null) {
+                DlgKv("In", LinkPaths.where(home, vm.linkTop(home).second))
             }
             Spacer(Modifier.height(10.dp))
             Label("Reach")
-            ReachOptions(reach, insideAllowed = inside, wide = true) { reach = it }
-            if (!inside) {
-                Note("${place.name.ifEmpty { topLabel }} does not hold ${target.name}, so only Anywhere reaches it.")
+            ReachOptions(reach, insideAllowed = inside, wide = true) { form = form.copy(reach = it) }
+            if (!inside && target != null) {
+                Note("${home?.name?.ifEmpty { topLabel } ?: topLabel} does not hold ${target.name}, so only Anywhere reaches it.")
             } else if (reach == LinkReach.ANYWHERE) {
                 Note("Anywhere can break if the target or the link is moved.")
             }
         }
         DlgFooter {
             DlgBtn("Cancel", onClick = onDismiss)
-            DlgBtn("Make", kind = BtnKind.PRIMARY, enabled = name.isNotBlank()) {
-                vm.makeLink(target, place, name, reach)
+            DlgBtn(if (form.mode == LinkSheetMode.EDIT) "Save" else "Make", kind = BtnKind.PRIMARY, enabled = form.missing() == null) {
+                vm.saveLink(form)
             }
         }
     }
 }
 
-/**
- * Where a link points: the mock's "A new, blank one", and Point elsewhere.
- *
- * The search line is the one thing past the mock. A link can be a saved search (the answers on
- * the hub entry), and this is the one place a link is told what to open; left empty, it opens
- * what is picked.
- */
-@Composable
-fun PointLinkDialog(vm: BrowserViewModel, file: VNode, onDismiss: () -> Unit) {
-    var reach by rememberSaveable(file.path) { mutableStateOf(LinkReach.INSIDE) }
-    var query by rememberSaveable(file.path) { mutableStateOf("") }
-    Dlg(onDismiss = onDismiss) {
-        DlgHeader(
-            FiletIcons.Link,
-            "Where does this link point?",
-            sub = "Pick a folder or a file. The link opens it from then on.",
-            onClose = onDismiss,
-        )
-        DlgBody {
-            ReachOptions(reach, insideAllowed = true, wide = false) { reach = it }
-            if (reach == LinkReach.ANYWHERE) Note("Anywhere can break if the target or the link is moved.")
-            Spacer(Modifier.height(10.dp))
-            DlgField("Search in it", query, { query = it }, hint = "Optional: a saved search in a folder")
-        }
-        DlgFooter {
-            DlgBtn("Cancel", onClick = onDismiss)
-            DlgBtn("Choose…", kind = BtnKind.PRIMARY) { vm.pointLink(file, reach, query.trim().ifEmpty { null }) }
-        }
+/** The (i) beside Search when it opens. */
+private const val SEARCH_HINT =
+    "Opening this link goes to the folder and searches it, and the folders inside it, for the words " +
+        "below at once, so you land on the matching files instead of everything in it. The search " +
+        "runs fresh each time, so new files that match show up too."
+
+/** The name a link shows: its own Shown as, or its file's name without `.ft_lnk`. */
+private fun shownOf(file: VNode, view: LinkView?): String {
+    val link = when (view) {
+        is LinkView.Ok -> view.link
+        is LinkView.Missing -> view.link
+        is LinkView.Unreachable -> view.link
+        else -> null
     }
+    return link?.shown ?: LinkFormat.shownName(file.name)
 }
 
 /** A link whose target is gone: the mock's "Broken". */
@@ -147,7 +182,7 @@ fun BrokenLinkDialog(vm: BrowserViewModel, file: VNode, onDismiss: () -> Unit) {
     Dlg(onDismiss = onDismiss) {
         DlgHeader(
             FiletIcons.Link,
-            LinkFormat.shownName(file.name),
+            shownOf(file, view),
             sub = if (at != null) "${LinkPaths.where(at)} is not there any more." else "What it opened is not there any more.",
             tone = DlgTone.WARN,
             onClose = onDismiss,
@@ -173,7 +208,7 @@ fun LinkDetailsDialog(vm: BrowserViewModel, file: VNode, onDismiss: () -> Unit) 
         value = (links.text(file.path) as? LinkText.Read)?.link
     }
     Dlg(onDismiss = onDismiss) {
-        DlgHeader(FiletIcons.Link, LinkFormat.shownName(file.name), onClose = onDismiss)
+        DlgHeader(FiletIcons.Link, shownOf(file, view), onClose = onDismiss)
         DlgBody {
             DlgSection("What it opens")
             when (view) {
@@ -207,6 +242,7 @@ fun LinkDetailsDialog(vm: BrowserViewModel, file: VNode, onDismiss: () -> Unit) 
             }
             link?.let { DlgKv("Reach", reachWords(it.reach)) }
             DlgSection("The link file")
+            link?.shown?.let { DlgKv("Shown as", it) }
             DlgKv("Name", file.name)
             DlgKv("In", file.path.parent?.let { LinkPaths.where(it, vm.linkTop(it).second) } ?: "")
             if (file.size >= 0) DlgKv("Size", if (file.size == 1L) "1 byte" else "${file.size} bytes")
@@ -214,10 +250,10 @@ fun LinkDetailsDialog(vm: BrowserViewModel, file: VNode, onDismiss: () -> Unit) 
             if (made > 0) DlgKv("Made", stamp(made))
         }
         DlgFooter {
-            if (view is LinkView.Ok || view is LinkView.Missing) {
-                DlgBtn("Point elsewhere", fill = false) {
+            if (view != null) {
+                DlgBtn("Edit link", fill = false) {
                     onDismiss()
-                    vm.pointLinkElsewhere(file)
+                    vm.editLink(file)
                 }
             }
             DlgSpacer()
@@ -288,7 +324,7 @@ private fun ReachOptions(reach: LinkReach, insideAllowed: Boolean, wide: Boolean
 }
 
 @Composable
-private fun Option(on: Boolean, enabled: Boolean, title: String, sub: String, onClick: () -> Unit) {
+private fun Option(on: Boolean, enabled: Boolean, title: String, sub: String?, onClick: () -> Unit) {
     val colors = Filet.colors
     val ink = if (enabled) MaterialTheme.colorScheme.onSurface else colors.fg3.copy(alpha = 0.5f)
     Row(
@@ -312,7 +348,7 @@ private fun Option(on: Boolean, enabled: Boolean, title: String, sub: String, on
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 13.5.sp, color = ink)
-            Text(sub, fontSize = 11.5.sp, color = colors.fg3, lineHeight = 15.sp)
+            sub?.let { Text(it, fontSize = 11.5.sp, color = colors.fg3, lineHeight = 15.sp) }
         }
     }
 }

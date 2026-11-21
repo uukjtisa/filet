@@ -202,10 +202,22 @@ class FileOperations(
                     ?.let { d -> denials += d }
             }
         }
+        recordLanded(id, parent, made)
         report(id, done, failed)
         offerAgain(id) { duplicate(items) }
         announce(made)
         return OpResult(done, failed, denials)
+    }
+
+    /**
+     * Tell the row what the work made, under the names it landed with, so its Open location
+     * selects them (see JobLedger.landed). Only a single result is looked at, to know whether
+     * it is a folder (Open folder) or a file (Open).
+     */
+    private suspend fun recordLanded(id: Long, into: VPath, made: Collection<VPath>) {
+        if (made.isEmpty()) return
+        val dir = if (made.size == 1) runCatching { vfs.stat(made.first())?.isDir == true }.getOrDefault(false) else true
+        ledger.landed(id, into.toString(), made.map { it.toString() to dir })
     }
 
     /**
@@ -515,6 +527,8 @@ class FileOperations(
             // "photos.tar" - which reads as a step in unwrapping rather than the contents.
             val dest = into.child(uniqueName(into, Archives.baseName(label)))
             if (vfs.stat(dest) == null) vfs.create(dest, isDir = true)
+            // One folder made: its row offers Open folder, and Open location beside it.
+            ledger.landed(id, into.toString(), listOf(dest.toString() to true))
             // Bug identified here: every member was reported with no fraction, so extracting ran
             // under a bar that never said how far it had got. The members are counted first and
             // each copy reports its own bytes, so the bar moves inside a large member too.
@@ -639,6 +653,7 @@ class FileOperations(
             }
             before += moved
         }
+        recordLanded(id, into, at.values)
         report(id, done, failed)
         when {
             failed.isNotEmpty() -> offerAgain(id) { again(failed.map { it.first }) }
@@ -805,6 +820,7 @@ class FileOperations(
         }
         report(id, items.size, emptyList())
         announce(landed + items)
+        recordLanded(id, into, where.values)
         return OpResult(items.size, emptyList(), landed = where)
     }
 

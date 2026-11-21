@@ -81,6 +81,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgSection
 import dev.niccc2007.filet.ui.dialogs.DlgSpacer
 import dev.niccc2007.filet.ui.dialogs.DlgTick
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -597,7 +598,7 @@ private fun BlockView(block: Block, nest: Nest, ground: Color, env: DocEnv, open
                 // README's sections findable while scrolling.
                 if (block.level in 1..2 && nest.frames.isEmpty()) {
                     Spacer(Modifier.height(5.dp))
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.lineSoft))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.seam))
                 }
             }
         }
@@ -641,7 +642,7 @@ private fun BlockView(block: Block, nest: Nest, ground: Color, env: DocEnv, open
 
         is Block.Table -> TableView(block, env)
 
-        Block.Rule -> Box(Modifier.fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(colors.lineSoft))
+        Block.Rule -> Box(Modifier.fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)).background(colors.seam))
 
         is Block.AlertHead -> {
             val accent = DocAlerts.accent(block.frame, env.dark)

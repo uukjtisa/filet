@@ -58,6 +58,8 @@ internal fun SelectionStrip(
     canAll: Boolean,
     onAll: () -> Unit,
     onInvert: () -> Unit,
+    /** New inside ›, for one folder held in Tree view; null hides it. See [NewInside]. */
+    onNewInside: (() -> Unit)? = null,
 ) {
     val colors = Filet.colors
     Row(
@@ -76,6 +78,7 @@ internal fun SelectionStrip(
                 .weight(1f)
                 .semantics { contentDescription = weight?.let { "Selection weighs $it" } ?: "" },
         )
+        onNewInside?.let { StripButton(FiletIcons.NewFolder, "New inside", it) }
         if (canAll) StripButton(FiletIcons.Check, "All", onAll)
         StripButton(FiletIcons.Invert, "Invert", onInvert)
     }

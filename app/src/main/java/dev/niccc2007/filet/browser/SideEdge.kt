@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.dp
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -116,7 +117,7 @@ fun SideEdge(
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (line) Box(Modifier.width(1.dp).fillMaxHeight().background(colors.lineSoft))
+        if (line) Box(Modifier.width(1.dp).fillMaxHeight().background(colors.seam))
         // Always faintly visible: a drag handle nobody can see is not a drag handle.
         Box(
             Modifier

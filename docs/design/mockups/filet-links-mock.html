@@ -58,6 +58,24 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
 .mi.danger { color:var(--bad); }
 .kv { display:flex; padding:5px 16px; font-size:12.5px; } .kv .k { width:110px; color:var(--fg2); }
 .sec { margin:12px 16px 4px; font-size:10px; letter-spacing:1px; text-transform:uppercase; color:var(--fg3); font-weight:700; }
+.new { outline:1.5px dashed var(--accent); outline-offset:2px; border-radius:8px; }
+.nest { margin:0 16px 0 42px; padding:6px 0 2px; border-left:2px solid var(--line); padding-left:12px; }
+.tgl { display:flex; align-items:center; gap:10px; padding:6px 0; }
+.tgl .sw { width:30px; height:17px; border-radius:9px; background:var(--high); position:relative; flex:none; }
+.tgl .sw::after { content:""; position:absolute; left:2px; top:2px; width:13px; height:13px; border-radius:50%; background:var(--fg3); }
+.tgl .sw.on { background:var(--accentDim); } .tgl .sw.on::after { left:15px; background:var(--accent); }
+.info { width:16px; height:16px; border-radius:50%; border:1.5px solid var(--fg3); color:var(--fg3); font-size:10px; display:inline-grid; place-items:center; font-weight:700; }
+.tip { margin:6px 0 2px; padding:8px 10px; background:var(--sunken); border-radius:9px; font-size:11.5px; color:var(--fg2); }
+.target { display:flex; align-items:center; gap:10px; margin:0 16px; padding:9px 12px; border:1px solid var(--line); border-radius:10px; background:var(--sunken); }
+.target .t { flex:1; font-family:Consolas, monospace; font-size:12px; } .target .c { color:var(--accent); font-size:12px; }
+.ren { display:flex; align-items:center; gap:8px; padding:8px 14px; background:var(--accentDim); }
+.ren .in { flex:1; border:1px solid var(--accent); background:var(--sunken); border-radius:8px; padding:6px 9px; }
+.ren .ok, .ren .no { width:30px; height:30px; border-radius:8px; display:grid; place-items:center; background:var(--high); }
+.ren .ok { background:var(--accent); color:#0E1417; font-weight:700; }
+.code { margin:10px 12px; padding:12px; background:#101010; border-radius:10px; font:11.5px/1.5 Consolas, monospace; color:#cfcfcf; white-space:pre; }
+.code .cm { color:#7a8f7a; }
+.menu { position:absolute; right:14px; top:120px; width:230px; background:var(--raised); border:1px solid var(--line); border-radius:12px; padding:6px 0; box-shadow:0 10px 30px #000a; }
+.menu .mi { padding:9px 14px; }
 </style>
 </head>
 <body>
@@ -72,10 +90,25 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
     <button data-v="broken">Broken</button>
     <button data-v="details">Details</button>
   </div>
+  <h2>Round 2 (2026-11-21)</h2>
+  <div class="btns" id="pick2">
+    <button data-v="r2folder">Details: a folder</button>
+    <button data-v="r2search">Folder + search, info open</button>
+    <button data-v="r2file">Details: a file</button>
+    <button data-v="r2hold">Hold menu: Make a link</button>
+    <button data-v="r2dock1">New link: 1. name it</button>
+    <button data-v="r2dock2">New link: 2. details</button>
+    <button data-v="r2edit">Hold a link: Edit link</button>
+    <button data-v="r2text">The file, with comments</button>
+  </div>
   <div class="caption">
     <p><b>Round 1.</b> A link draws as what it points at - the folder's look, its item count and date - with a small arrow on the icon and a <i>link</i> tag. Tap opens the target in place; back returns to the folder the link is in.</p>
     <p><b>Made</b> from the hold menu (Link file, beside Shortcut) and from New file. It is put in one of the target's own folders, top of storage first, so by default it points only inside the folder it sits in and keeps working when that folder is moved, network drives included. <b>Anywhere</b> is the other choice, with a line saying it can break.</p>
     <p><b>Broken:</b> faded, a <i>missing</i> tag, and a menu with Find it, Point elsewhere and Delete. Find it looks the name up in the index and rewrites the link when it is found.</p>
+    <p><b>Round 2.</b> One details dialogue for every way a link is made or changed: Make a link from the hold menu, New link from the dock (after it is named), and Edit link when a link is held. Dashed outlines are new.</p>
+    <p><b>Opens</b> is two nested choices, a folder or a file; choosing one hides what only the other has. Only a folder offers <i>Search when it opens</i>, with its own (i). <b>Change</b> picks with Filet's own picker: folders only for a folder, one file for a file, never the multi-pick.</p>
+    <p><b>Shown as</b> is the name the link displays; <b>Link file</b> is the .ft_lnk's own name; <b>Put it in</b> and <b>Reach</b> stay as they are. Editing shows <i>In</i> instead of Put it in, and Save instead of Make.</p>
+    <p><b>The file</b> gets comment lines at the top saying what each line means, for editing by hand. A link with comments is still read by this Filet; an older Filet would call it unreadable.</p>
   </div>
 </div>
 <div class="phone">
@@ -147,10 +180,161 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
       <div class="kv"><span class="k">Made</span><span>15 Nov 2026 · 13:40</span></div>
     </div>
   </div>
+  <div class="view" id="v-r2folder">
+    <div class="scrim"></div>
+    <div class="sheet">
+      <h3>Make a link</h3>
+      <div class="s">A file that opens a place in Filet.</div>
+      <div class="lbl new">Opens</div>
+      <div class="opt on"><div class="dot"></div><div>A folder</div></div>
+      <div class="nest"><div class="tgl"><span class="sw"></span><span style="flex:1">Search when it opens</span><span class="info">i</span></div></div>
+      <div class="opt"><div class="dot"></div><div>A file</div></div>
+      <div class="lbl">Folder</div>
+      <div class="target new"><span class="t">Filet/Received</span><span class="c">Change</span></div>
+      <div class="lbl new">Shown as</div>
+      <div class="field">Received</div>
+      <div class="lbl">Link file</div>
+      <div class="field">Received.ft_lnk</div>
+      <div class="lbl">Put it in</div>
+      <div class="chips"><span class="chip on">Internal storage</span><span class="chip">Other folder&#x2026;</span></div>
+      <div class="lbl">Reach</div>
+      <div class="opt on"><div class="dot"></div><div>Only inside its folder<div class="d">Keeps working when the folder is moved, a network drive included.</div></div></div>
+      <div class="opt"><div class="dot"></div><div>Anywhere<div class="d">Any place, on any drive.</div></div></div>
+      <div class="foot"><span class="btn">Cancel</span><span class="btn p">Make</span></div>
+    </div>
+  </div>
+
+  <div class="view" id="v-r2search">
+    <div class="scrim"></div>
+    <div class="sheet">
+      <h3>Make a link</h3>
+      <div class="s">A file that opens a place in Filet.</div>
+      <div class="lbl new">Opens</div>
+      <div class="opt on"><div class="dot"></div><div>A folder</div></div>
+      <div class="nest"><div class="tgl"><span class="sw on"></span><span style="flex:1">Search when it opens</span><span class="info" style="border-color:var(--accent);color:var(--accent)">i</span></div>
+        <div class="tip">Opening this link goes to the folder and searches it for the words below at once, so you land on the matching files instead of everything in it. The search runs fresh each time, so new files that match show up too.</div>
+        <div class="field" style="margin:6px 0 0">invoice 2026</div></div>
+      <div class="opt"><div class="dot"></div><div>A file</div></div>
+      <div class="lbl">Folder</div>
+      <div class="target new"><span class="t">Documents/Bills</span><span class="c">Change</span></div>
+      <div class="lbl new">Shown as</div>
+      <div class="field">Bills 2026</div>
+      <div class="lbl">Link file</div>
+      <div class="field">Bills 2026.ft_lnk</div>
+      <div class="lbl">Put it in</div>
+      <div class="chips"><span class="chip on">Internal storage</span><span class="chip">Other folder&#x2026;</span></div>
+      <div class="lbl">Reach</div>
+      <div class="opt on"><div class="dot"></div><div>Only inside its folder<div class="d">Keeps working when the folder is moved, a network drive included.</div></div></div>
+      <div class="opt"><div class="dot"></div><div>Anywhere<div class="d">Any place, on any drive.</div></div></div>
+      <div class="foot"><span class="btn">Cancel</span><span class="btn p">Make</span></div>
+    </div>
+  </div>
+
+  <div class="view" id="v-r2file">
+    <div class="scrim"></div>
+    <div class="sheet">
+      <h3>Make a link</h3>
+      <div class="s">A file that opens a place in Filet.</div>
+      <div class="lbl new">Opens</div>
+      <div class="opt"><div class="dot"></div><div>A folder</div></div>
+      <div class="opt on"><div class="dot"></div><div>A file</div></div>
+      <div class="lbl">File</div>
+      <div class="target new"><span class="t">Documents/tax 2026.pdf</span><span class="c">Change</span></div>
+      <div class="lbl new">Shown as</div>
+      <div class="field">tax 2026</div>
+      <div class="lbl">Link file</div>
+      <div class="field">tax 2026.ft_lnk</div>
+      <div class="lbl">Put it in</div>
+      <div class="chips"><span class="chip on">Internal storage</span><span class="chip">Other folder&#x2026;</span></div>
+      <div class="lbl">Reach</div>
+      <div class="opt on"><div class="dot"></div><div>Only inside its folder<div class="d">Keeps working when the folder is moved, a network drive included.</div></div></div>
+      <div class="opt"><div class="dot"></div><div>Anywhere<div class="d">Any place, on any drive.</div></div></div>
+      <div class="foot"><span class="btn">Cancel</span><span class="btn p">Make</span></div>
+    </div>
+  </div>
+
+  <div class="view" id="v-r2hold">
+    <div class="file"><div class="i dir"></div><div class="n">Received<div class="m">Folder · 37 items</div></div></div>
+    <div class="file"><div class="i"></div><div class="n">notes.txt<div class="m">2 KB · 1 Nov</div></div></div>
+    <div class="menu"><div class="mi">Copy</div><div class="mi">Move</div><div class="mi">Rename</div><div class="mi">Shortcut</div><div class="mi new">Make a link&#x2026;</div><div class="mi">Details</div></div>
+  </div>
+
+  <div class="view" id="v-r2dock1">
+    <div class="ren new"><span class="in">New link.ft_lnk</span><span class="no">&#x2715;</span><span class="ok">&#x2713;</span></div>
+    <div class="file"><div class="i dir"></div><div class="n">DCIM<div class="m">Folder · 4 items · 12 Nov</div></div></div>
+    <div class="file"><div class="i"></div><div class="n">notes.txt<div class="m">2 KB · 1 Nov</div></div></div>
+  </div>
+
+  <div class="view" id="v-r2dock2">
+    <div class="scrim"></div>
+    <div class="sheet">
+      <h3>Bills 2026</h3>
+      <div class="s">Where should this link point?</div>
+      <div class="lbl new">Opens</div>
+      <div class="opt on"><div class="dot"></div><div>A folder</div></div>
+      <div class="nest"><div class="tgl"><span class="sw"></span><span style="flex:1">Search when it opens</span><span class="info">i</span></div></div>
+      <div class="opt"><div class="dot"></div><div>A file</div></div>
+      <div class="lbl">Folder</div>
+      <div class="target new"><span class="t">Choose a folder&#x2026;</span><span class="c">Change</span></div>
+      <div class="lbl new">Shown as</div>
+      <div class="field">Bills 2026</div>
+      <div class="lbl">Link file</div>
+      <div class="field">Bills 2026.ft_lnk</div>
+      <div class="kv"><span class="k">In</span><span>Internal storage</span></div>
+      <div class="lbl">Reach</div>
+      <div class="opt on"><div class="dot"></div><div>Only inside its folder<div class="d">Keeps working when the folder is moved, a network drive included.</div></div></div>
+      <div class="opt"><div class="dot"></div><div>Anywhere<div class="d">Any place, on any drive.</div></div></div>
+      <div class="foot"><span class="btn">Cancel</span><span class="btn p">Make</span></div>
+    </div>
+  </div>
+
+  <div class="view" id="v-r2edit">
+    <div class="scrim"></div>
+    <div class="sheet">
+      <h3>Edit link</h3>
+      <div class="s">Received.ft_lnk</div>
+      <div class="lbl new">Opens</div>
+      <div class="opt on"><div class="dot"></div><div>A folder</div></div>
+      <div class="nest"><div class="tgl"><span class="sw"></span><span style="flex:1">Search when it opens</span><span class="info">i</span></div></div>
+      <div class="opt"><div class="dot"></div><div>A file</div></div>
+      <div class="lbl">Folder</div>
+      <div class="target new"><span class="t">Filet/Received</span><span class="c">Change</span></div>
+      <div class="lbl new">Shown as</div>
+      <div class="field">Received</div>
+      <div class="lbl">Link file</div>
+      <div class="field">Received.ft_lnk</div>
+      <div class="kv"><span class="k">In</span><span>Internal storage</span></div>
+      <div class="lbl">Reach</div>
+      <div class="opt on"><div class="dot"></div><div>Only inside its folder<div class="d">Keeps working when the folder is moved, a network drive included.</div></div></div>
+      <div class="opt"><div class="dot"></div><div>Anywhere<div class="d">Any place, on any drive.</div></div></div>
+      <div class="foot"><span class="btn">Cancel</span><span class="btn p">Save</span></div>
+    </div>
+  </div>
+
+  <div class="view" id="v-r2text">
+    <div class="code"><span class="cm">// A Filet link. Filet opens it; to change it, hold it and choose Edit link,
+// or change the lines below by hand.
+// kind    folder, file, or search (a folder searched as it opens)
+// reach   inside: only inside the folder this file is in; anywhere: any place
+// to      where it points, from this file's folder: Filet/Received, ../Music,
+//         or a whole address on another drive (smb://nas/share/x)
+// search  the words searched for, when kind is search
+// id, was, made  kept by Filet to find a moved target; leave them be</span>
+{
+  "filet": "link",
+  "version": 1,
+  "kind": "folder",
+  "reach": "inside",
+  "to": "Filet/Received",
+  "shown": "Received",
+  "made": 1763700000000
+}</div>
+  </div>
+
 </div>
 <script>
-document.querySelectorAll("#pick button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("#pick button").forEach(x => x.classList.toggle("on", x === b));
+document.querySelectorAll("#pick button, #pick2 button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#pick button, #pick2 button").forEach(x => x.classList.toggle("on", x === b));
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + b.dataset.v));
 });
 </script>

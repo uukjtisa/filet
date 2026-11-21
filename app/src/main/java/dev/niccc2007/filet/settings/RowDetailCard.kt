@@ -51,6 +51,7 @@ import dev.niccc2007.filet.icons.Inside
 import dev.niccc2007.filet.icons.Thing
 import dev.niccc2007.filet.ui.tabs.HoldHint
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.types.FileTypes
@@ -196,7 +197,7 @@ private fun Preview(
                 }
             }
         }
-        HorizontalDivider(color = colors.lineSoft)
+        HorizontalDivider(color = colors.seam)
 
         // Sample folders hold what they say they hold, and their totals arrive settled. See the
         // class comment for why both come in from outside the row.
@@ -228,7 +229,7 @@ private fun Preview(
         }
 
         if (!shown.twoLine && entry.parts.isNotEmpty()) {
-            HorizontalDivider(color = colors.lineSoft)
+            HorizontalDivider(color = colors.seam)
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)) {
                 Text(
                     "${shown.label} shows one line per row, so the line under the name is hidden" +

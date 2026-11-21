@@ -66,16 +66,17 @@ data class ViewerRows(val quick: List<SelectionAction>, val thisFile: SelectionA
          * viewer's own rows. Music › is the hold menu's: the music player has its own rows for
          * playlists and the queue. Hide from / Show in gallery apps is for folders, which no
          * viewer opens, and Hidden from gallery by this folder needs the gallery gate, which the
-         * list works out as a selection changes and a viewer does not. Link file makes a new file
-         * in a folder chosen in its dialogue, which is browsing rather than something done to the
-         * file on screen; Shortcut, beside it in This file ›, stays.
+         * list works out as a selection changes and a viewer does not. Make a link… makes a new
+         * file in a folder chosen in its dialogue, which is browsing rather than something done to
+         * the file on screen; Shortcut, beside it in This file ›, stays. Edit link is for a link
+         * file, which no viewer opens: a tap follows it.
          *
          * Every row of the registry is in [QUICK], [THIS_FILE], some kind's [ViewerKind.kindRows]
          * or here; `ViewerRowsTest` fails when a new one is in none of them.
          */
         val LEFT_OUT = setOf(
             "foldericon", "compress", "extract", "extractother", "install", "pdfpassword", "music",
-            "nomedia", "hiddenby", "linkfile",
+            "nomedia", "hiddenby", "linkfile", dev.niccc2007.filet.browser.EDIT_LINK_ID,
         )
 
         /**

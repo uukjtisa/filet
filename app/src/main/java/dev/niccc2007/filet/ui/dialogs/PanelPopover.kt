@@ -159,6 +159,11 @@ fun PanelRow(
     chevron: Boolean = false,
     /** Lit while the rows it opened are showing. */
     lit: Boolean = false,
+    /**
+     * The current choice, for a row that opens a choice: drawn in [tint] before the chevron, so
+     * the panel says what is set without being opened ("Look  Halo ›").
+     */
+    value: String? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -190,6 +195,10 @@ fun PanelRow(
             modifier = Modifier.weight(1f),
         )
         if (on != null) PanelSwitch(on, tint)
+        if (value != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(value, fontSize = 11.sp, color = tint, maxLines = 1)
+        }
         if (chevron) {
             Spacer(Modifier.width(8.dp))
             Icon(dev.niccc2007.filet.browser.FiletIcons.Chevron, null, tint = if (lit) tint else colors.fg3, modifier = Modifier.size(14.dp))

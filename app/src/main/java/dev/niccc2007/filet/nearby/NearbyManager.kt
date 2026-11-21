@@ -151,6 +151,9 @@ class NearbyManager(
     }
 
     private fun present(offer: PushOffer?, inFront: Boolean, settings: IncomingSettings) {
+        if (offer != null) {
+            ShareTrace.line { "ask ${offer.name}: inFront=$inFront canDraw=${overlay.canDraw()} place=${IncomingRules.place(inFront, overlay.canDraw(), settings)}" }
+        }
         if (offer == null) {
             overlay.hide()
             IncomingNotice.cancel(context)
@@ -170,9 +173,16 @@ class NearbyManager(
                 noticed = offer.id
             }
             AskPlace.OVER_APPS -> {
-                IncomingNotice.cancel(context)
-                noticed = null
-                overlay.show(offer, IncomingRules.look(settings, offer.files.size, inbox.choosing.value == offer.id), settings, inbox)
+                val shown = overlay.show(offer, IncomingRules.look(settings, offer.files.size, inbox.choosing.value == offer.id), settings, inbox)
+                if (shown) {
+                    IncomingNotice.cancel(context)
+                    noticed = null
+                } else {
+                    // The card could not be drawn over other apps: the shade asks instead.
+                    ShareTrace.line { "  over-apps window refused; asking in the shade" }
+                    if (noticed != offer.id) IncomingNotice.show(context, offer)
+                    noticed = offer.id
+                }
             }
         }
     }
@@ -184,6 +194,8 @@ class NearbyManager(
      * without it would make Android ask for in the middle of something else.
      */
     fun openInbox() {
+        ShareTrace.attach(context)
+        ShareTrace.line { "on screen: held=$held ready=${incoming.settings.value.ready}" }
         inFront = true
         front.value = true
         openDoor()
@@ -194,6 +206,7 @@ class NearbyManager(
 
     /** Filet left the screen: the inbox's own door shuts, unless it is being held open. A running share keeps answering. */
     fun closeInbox() {
+        ShareTrace.line { "off screen: held=$held (the door ${if (held) "stays open" else "shuts"})" }
         inFront = false
         front.value = false
         if (!held) shutDoor()
@@ -201,12 +214,15 @@ class NearbyManager(
 
     /** [InboxService] started: the door stays open with Filet in the background. */
     fun holdInboxOpen() {
+        ShareTrace.attach(context)
+        ShareTrace.line { "inbox service holds the door open" }
         held = true
         openDoor()
     }
 
     /** [InboxService] stopped: the door goes the way Filet being on screen or not says. */
     fun releaseInbox() {
+        ShareTrace.line { "inbox service stopped; inFront=$inFront" }
         held = false
         if (!inFront) shutDoor()
     }
@@ -215,7 +231,8 @@ class NearbyManager(
         if (server.isRunning() || !LocalNetwork.allowed(context)) return
         scope.launch(Dispatchers.IO) {
             val port = listener.open()
-            if (port > 0 && !server.isRunning()) runCatching { discovery.advertise(port) }
+            val announced = port > 0 && !server.isRunning() && runCatching { discovery.advertise(port) }.isSuccess
+            ShareTrace.line { "door open: port=$port announced=$announced" }
         }
     }
 
@@ -223,6 +240,7 @@ class NearbyManager(
         scope.launch(Dispatchers.IO) {
             if (!listener.isOpen) return@launch
             listener.close()
+            ShareTrace.line { "door shut" }
             if (!server.isRunning()) runCatching { discovery.stopAdvertising() }
         }
     }
@@ -714,6 +732,7 @@ class NearbyManager(
     fun startScan() = discovery.startScan()
     fun stopScan() = discovery.stopScan()
     fun restartScan() = discovery.restartScan()
+    fun rescan() = discovery.rescan()
 
     /**
      * Pair with a peer.

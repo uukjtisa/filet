@@ -226,6 +226,7 @@ class ExtractOperations(
         // thousand-file archive would otherwise wake the scanner a thousand times for a folder
         // it is about to be told about anyway.
         announce(written)
+        landedTop(id, into, plan, failed.map { it.first }.toSet())
 
         if (failed.isEmpty()) {
             ledger.finish(id, "$done file(s)")
@@ -237,6 +238,24 @@ class ExtractOperations(
     }
 
     /** Walk a relative path down from [base], one segment at a time. */
+    /**
+     * The top level of what came out, under the names the plan chose (KEEP BOTH already renamed
+     * them), for the row's Open location. A top-level item whose own write failed is left out;
+     * a folder counts when anything under it was planned to be written.
+     */
+    private fun landedTop(id: Long, into: VPath, plan: ExtractPlan, failed: Set<VPath>) {
+        val top = LinkedHashMap<String, Boolean>()
+        for (item in plan.items) {
+            if (item.collides == CollisionChoice.SKIP) continue
+            val segs = item.path.split('/').filter { it.isNotEmpty() }
+            val first = segs.firstOrNull() ?: continue
+            val dir = segs.size > 1 || item.isDir
+            top[first] = (top[first] ?: false) || dir
+        }
+        val made = top.entries.map { (name, dir) -> into.child(name) to dir }.filter { (p, _) -> p !in failed }
+        ledger.landed(id, into.toString(), made.map { (p, dir) -> p.toString() to dir })
+    }
+
     private fun childOf(base: VPath, relative: String): VPath =
         relative.split('/').filter { it.isNotEmpty() }.fold(base) { acc, seg -> acc.child(seg) }
 

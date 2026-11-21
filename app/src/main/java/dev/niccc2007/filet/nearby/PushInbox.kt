@@ -277,6 +277,7 @@ class PushInbox(
         val paired = token != null && o.optString("proof") == PushRules.proof(token, key)
         val offer = PushOffer(from, o.optString("name").ifEmpty { from.removePrefix("Filet-") }.take(40), "http://" + NetHost.authority(address, port), key, list, System.currentTimeMillis(), paired)
         val answer = PushRules.answer(from in _blocked.value, from in _always.value, paired, popupsOn())
+        ShareTrace.line { "push from ${offer.name}: ${list.size} file(s), answer=$answer, popupsOn=${popupsOn()}" }
         when (answer) {
             PushAnswer.BLOCKED -> log("Turned away a push from ${offer.name}", "blocked on the Share page")
             PushAnswer.ACCEPTED -> fetch(offer.base, offer.key, offer.name)
@@ -486,6 +487,9 @@ class PushInbox(
                     to = received.toString(),
                     totalItems = files.size,
                 ) ?: -1L
+                // Every name is settled before the first byte, so the row knows what it makes
+                // now: Open location selects them all where they land.
+                if (id >= 0) l?.landed(id, received.toString(), targets.map { it.toString() to false })
                 var done = 0L
                 taking = files.size
                 share = all.size

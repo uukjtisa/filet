@@ -320,6 +320,8 @@ class Portal(
                     to = into.toString(),
                     totalItems = targets.size,
                 )
+                // Names are settled before the first byte, so the row knows what it makes now.
+                ledger.landed(id, into.toString(), targets.map { it.toString() to false })
                 var done = 0L
                 var shown = 0L
                 val missed = ArrayList<String>()

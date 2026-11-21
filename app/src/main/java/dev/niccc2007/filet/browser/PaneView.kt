@@ -90,6 +90,7 @@ import dev.niccc2007.filet.index.Reach
 import dev.niccc2007.filet.settings.SettingsPage
 import dev.niccc2007.filet.ui.HScroll
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import kotlinx.coroutines.flow.collectLatest
@@ -291,9 +292,6 @@ fun PaneView(
                     byType = diskTypes != DiskPage.LIST,
                     onByType = { diskTypes = if (diskTypes == DiskPage.LIST) DiskPage.TYPES else DiskPage.LIST },
                     onClose = { diskTypes = DiskPage.LIST; vm.setDiskMapView(false) },
-                    // Up in the pane's own sense: in a tree the focus climbs a level, in a list
-                    // the folder does. Not at the drive's top, where Up would leave the map.
-                    onUp = if (diskHere == diskRoot) null else ({ diskTypes = DiskPage.LIST; pane.goUp(); Unit }),
                 )
                 when (diskTypes) {
                     DiskPage.LIST -> dev.niccc2007.filet.storage.DiskHead(sort, diskName) { key ->
@@ -635,7 +633,7 @@ private fun PaneHeader(
                 )
             },
     ) {
-        if (atBottom) HorizontalDivider(color = colors.lineSoft)
+        if (atBottom) HorizontalDivider(color = colors.seam)
         if (s.kind == PaneKind.HOME && homeEditing) {
             // In place of the row below and at its height, so entering the edit state moves
             // nothing on the screen but the header itself.
@@ -714,7 +712,7 @@ private fun PaneHeader(
                 // way into Home's edit state is a hold, see HomeOverview.
             }
         }
-        if (!atBottom) HorizontalDivider(color = colors.lineSoft)
+        if (!atBottom) HorizontalDivider(color = colors.seam)
     }
 }
 
@@ -1708,7 +1706,7 @@ private fun FolderBody(
                 .fillMaxSize().then(measure).then(pull).then(if (tree) Modifier.treeDrag(slide) else Modifier)
                 // The line between the names and the column beside them, while the tree slides;
                 // none when nothing is beside the name. See treeDivider.
-                .then(if (tree && slideEnd > 10f) Modifier.treeDivider(slide, listState, Filet.colors.lineSoft, padEnd.value + slideEnd) else Modifier),
+                .then(if (tree && slideEnd > 10f) Modifier.treeDivider(slide, listState, Filet.colors.seam, padEnd.value + slideEnd) else Modifier),
             state = listState,
             verticalArrangement = anchor,
             // The pick card's height is added to the bottom inset rather than drawn over the
@@ -1892,6 +1890,7 @@ private fun FolderBody(
     }
 
     searchMenuFor?.let { node ->
+        val private = dev.niccc2007.filet.locker.LockerPaths.isPrivate(node.path)
         dev.niccc2007.filet.home.HomeRowSheet(
             node = node,
             onDismiss = { searchMenuFor = null },
@@ -1899,9 +1898,11 @@ private fun FolderBody(
             // where you are standing.
             onReveal = { searchMenuFor = null; vm.revealInFolder(node) },
             onOpen = { searchMenuFor = null; rowClick(pane, vm, side, node) },
-            onShare = { searchMenuFor = null; vm.share(node) },
-            onBookmark = { searchMenuFor = null; vm.bookmarkOne(node) },
-            onShortcut = { searchMenuFor = null; vm.shortcutOne(node) },
+            // A match found inside the Locker offers none of the three: each would take its
+            // name or its bytes out of the Locker.
+            onShare = if (private) null else ({ searchMenuFor = null; vm.share(node) }),
+            onBookmark = if (private) null else ({ searchMenuFor = null; vm.bookmarkOne(node) }),
+            onShortcut = if (private) null else ({ searchMenuFor = null; vm.shortcutOne(node) }),
             // No list to be removed from: this is a match, not a kept entry.
             onForget = null,
         )
@@ -1998,6 +1999,7 @@ private fun SpecialBodyContent(pane: PaneController, vm: BrowserViewModel, s: Pa
                     open = vm::openJobResult,
                     showInFolder = vm::showJobInFolder,
                     copy = { vm.copyText(it, "Details copied") },
+                    showAll = vm::showJobItems,
                 )
             },
             focus = vm.activityFocus.collectAsState().value,
@@ -2316,6 +2318,8 @@ private fun PaneContextMenu(
             release = { vm.releaseSelection() },
             shortcut = { vm.shortcutSelection() },
             linkFile = { vm.linkFileSelection() },
+            editLink = { vm.editLinkSelection() },
+            newInside = { vm.newInside(it) },
             install = { vm.installSelection() },
             metadata = { vm.metadataForSelection() },
             extractHere = { vm.extractSelection() },
@@ -2346,6 +2350,7 @@ private fun PaneContextMenu(
         // gallery" - which exists only when it applies - never appeared in this menu.
         announceable = vm.selectionIsOnThisDevice(),
         shape = SelectionShape.of(pane.selectedNodes()),
+        tree = vm.treeViewOn,
         elsewhere = vm.selectionIsElsewhere(),
         locker = vm.selectionInLocker(),
         local = vm.selectionIsLocal(),

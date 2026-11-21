@@ -13,7 +13,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -80,15 +79,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.playback.Medium
 import dev.niccc2007.filet.playback.NowPlaying
@@ -104,6 +96,11 @@ import dev.niccc2007.filet.ui.dialogs.DlgField
 import dev.niccc2007.filet.ui.dialogs.DlgFooter
 import dev.niccc2007.filet.ui.dialogs.DlgHeader
 import dev.niccc2007.filet.ui.dialogs.DlgSpacer
+import dev.niccc2007.filet.ui.dialogs.PanelHeading
+import dev.niccc2007.filet.ui.dialogs.PanelPopover
+import dev.niccc2007.filet.ui.dialogs.PanelRow
+import dev.niccc2007.filet.ui.dialogs.PanelRule
+import dev.niccc2007.filet.ui.dialogs.PanelSide
 import dev.niccc2007.filet.ui.theme.Filet
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -387,7 +384,6 @@ fun PlayerOverflow(
     var open by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf(PanelPage.MAIN) }
     val colors = Filet.colors
-    val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
     // The beat map's readout lives only where there is a wave to show for it - see
     // `PlayerFace.hasWave`. A bar and a button on a look that draws no wave would be a control
     // that does nothing visible, and the dot with them: a dot for work this panel cannot show.
@@ -401,188 +397,179 @@ fun PlayerOverflow(
     Box {
         BarIcon(FiletIcons.More, "More", dot = beatShown && working) { open = true; page = PanelPage.MAIN }
         if (open) {
-            Popup(
-                popupPositionProvider = BelowPositionProvider(gap),
-                onDismissRequest = { open = false; page = PanelPage.MAIN },
-                properties = PopupProperties(focusable = true),
+            // The kit's panel: the same card as the mini player's Background glow. It was a private
+            // copy, whose hairlines vanished in dark palettes (lineSoft on raised) and whose glow page
+            // had no height cap, so it ran off a short screen with no way to scroll.
+            PanelPopover(
+                side = PanelSide.BELOW,
+                onDismiss = { open = false; page = PanelPage.MAIN },
+                gap = 8.dp,
             ) {
-                Column(
-                    Modifier
-                        .width(254.dp)
-                        .shadow(24.dp, RoundedCornerShape(22.dp))
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(colors.raised)
-                        .border(1.dp, colors.lineSoft, RoundedCornerShape(22.dp))
-                        .padding(vertical = 14.dp),
-                ) {
-                    when (page) {
-                        PanelPage.FACES -> {
-                            PanelBack("THE LOOK") { page = PanelPage.MAIN }
-                            for (f in dev.niccc2007.filet.playback.PlayerFace.entries) {
-                                FaceRow(f, f == face) {
-                                    open = false
-                                    page = PanelPage.MAIN
-                                    onFace(f)
-                                }
+                when (page) {
+                    PanelPage.FACES -> {
+                        PanelBack("THE LOOK") { page = PanelPage.MAIN }
+                        for (f in dev.niccc2007.filet.playback.PlayerFace.entries) {
+                            FaceRow(f, f == face) {
+                                open = false
+                                page = PanelPage.MAIN
+                                onFace(f)
                             }
                         }
+                    }
 
-                        // ── the light, on its own page ──────────────────────────────
-                        //
-                        // Seven sliders used to sit on the panel's front page, under two
-                        // switches, on a 254dp popup over the thing they were changing. Every
-                        // one of them earns its place and all of them together are a wall -
-                        // and the two controls somebody opens this panel for most often, the
-                        // look and the queue, were below the wall.
-                        //
-                        // The panel already knew how to be two pages: the look picker has
-                        // worked that way from the start. This is the same mechanism, so it
-                        // costs no new concept, and the front page is now six rows.
-                        PanelPage.GLOW -> {
-                            PanelBack("GLOW AND BEAT") { page = PanelPage.MAIN }
-                            // Three independent things, drawn as three. They were nested
-                            // under one switch, which is how the strength control came to be
-                            // hidden on four of the five faces and to disappear on the fifth
-                            // whenever the disc's glow was turned off - the backdrop it
-                            // governs is on every face and has no switch at all.
-                            // The background first: it is the thing the whole player sits
-                            // on, and it is the one every look here has.
-                            if (vibrancy != null && onVibrancy != null) {
-                                PanelSlider(
-                                    "Background colour", vibrancy, onChange = onVibrancy,
-                                )
+                    // ── the light, on its own page ──────────────────────────────
+                    //
+                    // Seven sliders used to sit on the panel's front page, under two
+                    // switches, on a 254dp popup over the thing they were changing. Every
+                    // one of them earns its place and all of them together are a wall -
+                    // and the two controls somebody opens this panel for most often, the
+                    // look and the queue, were below the wall.
+                    //
+                    // The panel already knew how to be two pages: the look picker has
+                    // worked that way from the start. This is the same mechanism, so it
+                    // costs no new concept, and the front page is now six rows.
+                    PanelPage.GLOW -> {
+                        PanelBack("GLOW AND BEAT") { page = PanelPage.MAIN }
+                        // Three independent things, drawn as three. They were nested
+                        // under one switch, which is how the strength control came to be
+                        // hidden on four of the five faces and to disappear on the fifth
+                        // whenever the disc's glow was turned off - the backdrop it
+                        // governs is on every face and has no switch at all.
+                        // The background first: it is the thing the whole player sits
+                        // on, and it is the one every look here has.
+                        if (vibrancy != null && onVibrancy != null) {
+                            PanelSlider(
+                                "Background colour", vibrancy, onChange = onVibrancy,
+                            )
+                        }
+                        // Then the disc's own light - switch, then how strong it is,
+                        // in that order so the slider reads as belonging to the switch
+                        // above it rather than to the background above that.
+                        if (glow != null && onGlow != null) {
+                            PanelRow("Glow around the disc", colors.accent, glow, onClick = onGlow)
+                        }
+                        if (glowStrength != null && onGlowStrength != null) {
+                            PanelSlider(
+                                "How far the disc glows", glowStrength,
+                                onChange = onGlowStrength,
+                            )
+                        }
+                        if (pulse != null && onPulse != null) {
+                            PanelRow("Pulse on the beat", colors.accent, pulse, onClick = onPulse)
+                            // First under the switch: it is the one row here that is about
+                            // this record rather than every record.
+                            if (pulse && nudge != null && onNudge != null && onNudgeReset != null) {
+                                PanelNudge(nudge, onNudge, onNudgeReset)
                             }
-                            // Then the disc's own light - switch, then how strong it is,
-                            // in that order so the slider reads as belonging to the switch
-                            // above it rather than to the background above that.
-                            if (glow != null && onGlow != null) {
-                                PanelSwitch("Glow around the disc", glow, onGlow)
+                            if (pulse && sense != null && onSense != null) {
+                                // Which beats fire, as against how far they move.
+                                // Both exist because neither can do the other's job.
+                                PanelSlider("Sensitivity", sense, onChange = onSense)
                             }
-                            if (glowStrength != null && onGlowStrength != null) {
-                                PanelSlider(
-                                    "How far the disc glows", glowStrength,
-                                    onChange = onGlowStrength,
-                                )
+                            if (pulse && depth != null && onDepth != null) {
+                                PanelSlider("How much it reacts", depth, onChange = onDepth)
                             }
-                            if (pulse != null && onPulse != null) {
-                                PanelSwitch("Pulse on the beat", pulse, onPulse)
-                                // First under the switch: it is the one row here that is about
-                                // this record rather than every record.
-                                if (pulse && nudge != null && onNudge != null && onNudgeReset != null) {
-                                    PanelNudge(nudge, onNudge, onNudgeReset)
-                                }
-                                if (pulse && sense != null && onSense != null) {
-                                    // Which beats fire, as against how far they move.
-                                    // Both exist because neither can do the other's job.
-                                    PanelSlider("Sensitivity", sense, onChange = onSense)
-                                }
-                                if (pulse && depth != null && onDepth != null) {
-                                    PanelSlider("How much it reacts", depth, onChange = onDepth)
-                                }
-                                if (pulse && waveGap != null && onWaveGap != null) {
-                                    PanelSlider("Wave distance", waveGap, onChange = onWaveGap)
-                                }
+                            if (pulse && waveGap != null && onWaveGap != null) {
+                                PanelSlider("Wave distance", waveGap, onChange = onWaveGap)
                             }
                         }
+                    }
 
-                        // And the record's two, which only exist on a face that has one.
-                        PanelPage.DISC -> {
-                            PanelBack("THE RECORD") { page = PanelPage.MAIN }
-                            if (travel != null && onTravel != null) {
-                                PanelSlider(
-                                    "Disc travel", travel, travelLabel, sub = false, onTravel,
-                                )
-                            }
-                            if (scratch != null && onScratch != null) {
-                                PanelSwitch("Sound follows the disc", scratch, onScratch)
-                            }
+                    // And the record's two, which only exist on a face that has one.
+                    PanelPage.DISC -> {
+                        PanelBack("THE RECORD") { page = PanelPage.MAIN }
+                        if (travel != null && onTravel != null) {
+                            PanelSlider(
+                                "Disc travel", travel, travelLabel, sub = false, onTravel,
+                            )
                         }
+                        if (scratch != null && onScratch != null) {
+                            PanelRow("Sound follows the disc", colors.accent, scratch, onClick = onScratch)
+                        }
+                    }
 
-                        PanelPage.MAIN -> {
-                            PanelHead("NOW PLAYING")
-                            if (beatShown) {
-                                PanelBeatMap(beat) { dev.niccc2007.filet.playback.BeatWork.requestRebuild() }
-                                PanelRule()
-                            }
-                            // The face switcher is here rather than only in Settings. Five
-                            // looks are worth nothing if changing them means leaving the thing
-                            // you are looking at - this is the one screen where it shows.
-                            PanelAction(
-                                "Look",
-                                FiletIcons.Eye,
-                                trailing = face.label,
-                            ) { page = PanelPage.FACES }
-                            if (onAddToPlaylist != null) {
-                                PanelAction("Add to a playlist", FiletIcons.Rows) {
-                                    open = false
-                                    onAddToPlaylist()
-                                }
-                            }
-                            if (onSaveQueue != null) {
-                                // "Save the queue" rather than "new playlist": the queue is
-                                // already a list somebody arranged by playing it, and this
-                                // keeps THAT rather than opening an empty one to fill in.
-                                PanelAction("Save the queue", FiletIcons.Save) {
-                                    open = false
-                                    onSaveQueue()
-                                }
-                            }
-                            // A switch, so the panel stays open: its own state is the answer.
-                            if (uninterrupted != null && onUninterrupted != null) {
-                                PanelRule()
-                                PanelSwitch("Uninterruptible", uninterrupted, onUninterrupted)
-                            }
-                            // One row each for the two groups of settings, with the state in
-                            // the trailing label so the panel still says what is on without
-                            // being opened.
-                            // Reachable whenever the page has anything on it, which is not
-                            // the same as "this face has a disc glow".
-                            //
-                            // Bug identified here: the switch on this page became the DISC's
-                            // glow, which only Halo has, and the row was gated on that switch
-                            // being offered - so on Ambient, Editorial and Immersive the whole
-                            // page vanished, taking the pulse, the sensitivity and the
-                            // strength with it. Those faces all pulse; they simply have no
-                            // disc to ring. Strength applies to every face there is.
-                            if (glow != null || pulse != null || onGlowStrength != null || onVibrancy != null) {
-                                PanelRule()
-                                PanelAction(
-                                    "Glow and beat",
-                                    FiletIcons.Eye,
-                                    trailing = when {
-                                        pulse == true -> "beat"
-                                        glow == false -> "no disc glow"
-                                        else -> "on"
-                                    },
-                                ) { page = PanelPage.GLOW }
-                            }
-                            if (travel != null || scratch != null) {
-                                PanelAction(
-                                    "The record",
-                                    FiletIcons.Audio,
-                                    trailing = travelLabel,
-                                ) { page = PanelPage.DISC }
-                            }
+                    PanelPage.MAIN -> {
+                        PanelHeading("Now playing")
+                        if (beatShown) {
+                            PanelBeatMap(beat) { dev.niccc2007.filet.playback.BeatWork.requestRebuild() }
                             PanelRule()
-                            if (file != null) {
-                                PanelAction("This file", FiletIcons.Folder, trailing = "") { page = PanelPage.FILE }
-                            } else {
-                                PanelAction("Open with", FiletIcons.Open) {
-                                    open = false
-                                    onExternal()
-                                }
-                                PanelAction("Share", FiletIcons.Share, trailing = "") { open = false; onShare() }
-                                PanelAction("Details", FiletIcons.Info) {
-                                    open = false
-                                    onProperties()
-                                }
+                        }
+                        // The face switcher is here rather than only in Settings. Five
+                        // looks are worth nothing if changing them means leaving the thing
+                        // you are looking at - this is the one screen where it shows.
+                        PanelRow(
+                            "Look", colors.accent, null,
+                            icon = FiletIcons.Eye, value = face.label, chevron = true,
+                        ) { page = PanelPage.FACES }
+                        if (onAddToPlaylist != null) {
+                            PanelRow("Add to a playlist", colors.accent, null, icon = FiletIcons.Rows) {
+                                open = false
+                                onAddToPlaylist()
                             }
                         }
-
-                        PanelPage.FILE -> {
-                            PanelBack("THIS FILE") { page = PanelPage.MAIN }
-                            if (file != null) file(this) { open = false }
+                        if (onSaveQueue != null) {
+                            // "Save the queue" rather than "new playlist": the queue is
+                            // already a list somebody arranged by playing it, and this
+                            // keeps THAT rather than opening an empty one to fill in.
+                            PanelRow("Save the queue", colors.accent, null, icon = FiletIcons.Save) {
+                                open = false
+                                onSaveQueue()
+                            }
                         }
+                        // A switch, so the panel stays open: its own state is the answer.
+                        if (uninterrupted != null && onUninterrupted != null) {
+                            PanelRule()
+                            PanelRow("Uninterruptible", colors.accent, uninterrupted, onClick = onUninterrupted)
+                        }
+                        // One row each for the two groups of settings, with the state in
+                        // the trailing label so the panel still says what is on without
+                        // being opened.
+                        // Reachable whenever the page has anything on it, which is not
+                        // the same as "this face has a disc glow".
+                        //
+                        // Bug identified here: the switch on this page became the DISC's
+                        // glow, which only Halo has, and the row was gated on that switch
+                        // being offered - so on Ambient, Editorial and Immersive the whole
+                        // page vanished, taking the pulse, the sensitivity and the
+                        // strength with it. Those faces all pulse; they simply have no
+                        // disc to ring. Strength applies to every face there is.
+                        if (glow != null || pulse != null || onGlowStrength != null || onVibrancy != null) {
+                            PanelRule()
+                            PanelRow(
+                                "Glow and beat", colors.accent, null,
+                                icon = FiletIcons.Eye, chevron = true,
+                                value = when {
+                                    pulse == true -> "beat"
+                                    glow == false -> "no disc glow"
+                                    else -> "on"
+                                },
+                            ) { page = PanelPage.GLOW }
+                        }
+                        if (travel != null || scratch != null) {
+                            PanelRow(
+                                "The record", colors.accent, null,
+                                icon = FiletIcons.Audio, value = travelLabel, chevron = true,
+                            ) { page = PanelPage.DISC }
+                        }
+                        PanelRule()
+                        if (file != null) {
+                            PanelRow("This file", colors.accent, null, icon = FiletIcons.Folder, chevron = true) { page = PanelPage.FILE }
+                        } else {
+                            PanelRow("Open with", colors.accent, null, icon = FiletIcons.Open) {
+                                open = false
+                                onExternal()
+                            }
+                            PanelRow("Share", colors.accent, null, icon = FiletIcons.Share) { open = false; onShare() }
+                            PanelRow("Details", colors.accent, null, icon = FiletIcons.Info) {
+                                open = false
+                                onProperties()
+                            }
+                        }
+                    }
+
+                    PanelPage.FILE -> {
+                        PanelBack("THIS FILE") { page = PanelPage.MAIN }
+                        if (file != null) file(this) { open = false }
                     }
                 }
             }
@@ -632,26 +619,6 @@ private fun PanelBack(text: String, onBack: () -> Unit) {
             color = colors.fg3,
         )
     }
-}
-
-/**
- * The player's panel, and the strip's, are the same object.
- *
- * It was a `DropdownMenu` - square corners, full-bleed rows, a divider drawn edge to edge -
- * hanging off a player whose every other surface is rounded. Asked for directly: make it look
- * like the one on the minimised player. So it is the same shape, the same 22dp radius, the
- * same hairline border and the same eyebrow, and the two now read as one app.
- */
-@Composable
-private fun PanelHead(text: String) {
-    Text(
-        text,
-        fontSize = 9.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.3.sp,
-        color = Filet.colors.fg3,
-        modifier = Modifier.padding(start = 17.dp, bottom = 9.dp),
-    )
 }
 
 /**
@@ -835,90 +802,6 @@ private fun NudgeButton(glyph: String, label: String, onStep: () -> Unit) {
     }
 }
 
-/** A hairline that stops short of the edge, so the panel's corners stay round. */
-@Composable
-private fun PanelRule() {
-    Box(
-        Modifier
-            .padding(horizontal = 17.dp, vertical = 8.dp)
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(Filet.colors.lineSoft),
-    )
-}
-
-/** One action: a glyph, a name, and - where it has one - the state it is in. */
-@Composable
-private fun PanelAction(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    trailing: String? = null,
-    onClick: () -> Unit,
-) {
-    val colors = Filet.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 17.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = colors.fg3, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(label, fontSize = 12.5.sp, color = colors.fg2, modifier = Modifier.weight(1f))
-        if (trailing != null) {
-            Text(trailing, fontSize = 11.sp, color = colors.accent)
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                FiletIcons.Forward, null,
-                tint = colors.fg3, modifier = Modifier.size(11.dp),
-            )
-        }
-    }
-}
-
-/** A row that is on or off, in the same panel as the actions. */
-@Composable
-private fun PanelSwitch(
-    label: String,
-    on: Boolean,
-    onClick: () -> Unit,
-    /** A switch that belongs to the one above it: indented, and a shade quieter. */
-    sub: Boolean = false,
-) {
-    val colors = Filet.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(start = if (sub) 31.dp else 17.dp, end = 17.dp)
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            label,
-            fontSize = if (sub) 11.5.sp else 12.5.sp,
-            color = if (on) colors.accent else colors.fg2,
-            modifier = Modifier.weight(1f),
-        )
-        Box(
-            Modifier
-                .size(width = 34.dp, height = 19.dp)
-                .clip(RoundedCornerShape(50))
-                .background(if (on) colors.accent.copy(alpha = 0.3f) else colors.sunken),
-        ) {
-            Box(
-                Modifier
-                    .padding(start = if (on) 17.dp else 2.dp)
-                    .align(Alignment.CenterStart)
-                    .size(15.dp)
-                    .clip(CircleShape)
-                    .background(if (on) colors.accent else colors.fg3),
-            )
-        }
-    }
-}
-
 /** One look, with the sentence that says what it is. */
 @Composable
 private fun FaceRow(
@@ -950,26 +833,6 @@ private fun FaceRow(
                 tint = colors.accent, modifier = Modifier.size(14.dp),
             )
         }
-    }
-}
-
-/** Under the button and right-aligned to it: this one hangs off the top bar. */
-private class BelowPositionProvider(private val gap: Int) : PopupPositionProvider {
-    override fun calculatePosition(
-        anchorBounds: IntRect,
-        windowSize: IntSize,
-        layoutDirection: LayoutDirection,
-        popupContentSize: IntSize,
-    ): IntOffset {
-        val room = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
-        val x = (anchorBounds.right - popupContentSize.width).coerceIn(0, room)
-        val below = anchorBounds.bottom + gap
-        val y = if (below + popupContentSize.height <= windowSize.height) {
-            below
-        } else {
-            (anchorBounds.top - popupContentSize.height - gap).coerceAtLeast(0)
-        }
-        return IntOffset(x, y)
     }
 }
 
@@ -1564,8 +1427,6 @@ fun PlayerChips(
         )
     }
 }
-
-
 
 /**
  * One chip of the row: a glyph and a word, on one line.

@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.TabGroup
@@ -283,5 +284,5 @@ private fun ShortcutsHeader(onNew: () -> Unit) {
                 .padding(horizontal = 4.dp, vertical = 2.dp),
         )
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.lineSoft))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.seam))
 }

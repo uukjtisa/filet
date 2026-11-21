@@ -311,6 +311,8 @@ object JobCodec {
             j.totalItems?.let { o.put("totalItems", it) }
             j.doneBytes?.let { o.put("doneBytes", it) }
             j.totalBytes?.let { o.put("totalBytes", it) }
+            if (j.made.isNotEmpty()) o.put("made", JSONArray(j.made))
+            if (j.openedDir) o.put("openedDir", true)
             arr.put(o)
         }
         return arr.toString()
@@ -342,6 +344,8 @@ object JobCodec {
                     totalItems = if (o.has("totalItems")) o.getInt("totalItems") else null,
                     doneBytes = if (o.has("doneBytes")) o.getLong("doneBytes") else null,
                     totalBytes = if (o.has("totalBytes")) o.getLong("totalBytes") else null,
+                    made = o.optJSONArray("made")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
+                    openedDir = o.optBoolean("openedDir", false),
                 )
             }.getOrNull()
         }

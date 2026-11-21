@@ -520,7 +520,7 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
                         // Hidden, not removed, while the page is up - see the class note.
                         .graphicsLayer { alpha = if (rendering) 0f else 1f },
                     factory = { ctx ->
-                        CodeEditor(ctx).apply {
+                        FiletCodeEditor(ctx).apply {
                             setEditorLanguage(FiletLanguage(Syntax.forExtension(node.extension)))
                             colorScheme = filetScheme(
                                 bg = scheme.background.toArgb(),

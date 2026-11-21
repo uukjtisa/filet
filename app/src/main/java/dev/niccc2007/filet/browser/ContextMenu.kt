@@ -39,6 +39,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgCtxHead
 import dev.niccc2007.filet.ui.dialogs.DlgIconBar
 import dev.niccc2007.filet.ui.dialogs.DlgIconBtn
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 
 /**
  * The right-click menu, as a phone gesture.
@@ -168,7 +169,7 @@ internal fun HoldMenuCard(
                 for (action in rest) {
                     if (previous != null && previous != action.group) {
                         HorizontalDivider(
-                            color = colors.lineSoft,
+                            color = colors.seam,
                             modifier = Modifier.padding(vertical = 4.dp),
                         )
                     }

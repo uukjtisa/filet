@@ -63,7 +63,7 @@ const SINCE_THE_MOCK = {
   "Add to nearby share": "Nearby renamed when it went under Share; drawn in the submenus mock",
   "PDF password": "came after the mock; the file list's way to the PDF reader's own Lock, Change and Remove rows",
   "Hidden from gallery by this folder": "came after the mock; drawn in the viewer menu mock's gate table (docs/design/mockups/filet-viewer-menu-mock.html, row hiddenby)",
-  "Link file": "link files came after the mock; drawn in the links mock (docs/design/mockups/filet-links-mock.html)",
+  "Make a link…": "link files came after the mock; drawn in the links mock (docs/design/mockups/filet-links-mock.html)",
   "Send to…": "Send, moved under Share as its last way, under Other, so Share is every way to share; drawn in the menus survey mock",
 };
 

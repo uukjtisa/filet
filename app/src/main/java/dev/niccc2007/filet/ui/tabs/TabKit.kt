@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.chosenForPick
 import dev.niccc2007.filet.ui.theme.Capacity
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.vfs.VNode
 import java.util.Locale
 import androidx.compose.material3.PlainTooltip
@@ -120,7 +121,7 @@ fun TabHeader(title: String, actions: (@Composable () -> Unit)? = null) {
             FlowRowActions(actions)
         }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.lineSoft))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(colors.seam))
 }
 
 @OptIn(ExperimentalLayoutApi::class)

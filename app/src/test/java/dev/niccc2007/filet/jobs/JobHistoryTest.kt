@@ -108,6 +108,7 @@ class JobHistoryTest {
                 doneItems = 12, totalItems = 12, doneBytes = 5, totalBytes = 5,
             ),
             Job(8, "Deleting 1 item(s)", state = JobState.FAILED, error = "permission denied"),
+            Job(9, "Copying 2 item(s)", opened = "local:///d", openedDir = true, made = listOf("local:///d/a", "local:///d/b")),
         )
         val back = JobCodec.decode(JobCodec.encode(jobs))
         assertEquals(jobs.map { it.copy(bytesPerSec = null) }, back)

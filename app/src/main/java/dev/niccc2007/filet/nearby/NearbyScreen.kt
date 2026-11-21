@@ -84,6 +84,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgFooter
 import dev.niccc2007.filet.ui.dialogs.DlgHeader
 import dev.niccc2007.filet.ui.dialogs.DlgSpacer
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 
 /**
  * Nearby: who is around, and what this device is offering.
@@ -547,7 +548,7 @@ private fun ShareCard(
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.lineSoft))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.seam))
         }
         Column(Modifier.padding(14.dp)) {
         if (!server.running) {

@@ -190,9 +190,18 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
 
             SpecialPanes.Fold.DRIVES -> {
                 val open by prefs.drawerStorage.collectAsState()
+                // Bug identified here: every network provider lists each saved connection as a
+                // root, so the network drives were already among the volumes, and this fold drew
+                // them a second time and counted them twice ("10 drives" for 6). Only a
+                // connection the volumes do not hold (its provider has not listed it) is added.
+                val unlisted = remember(app.volumes, connections) {
+                    DriveRows.notListed(app.volumes.map { it.node.path }, connections) { c ->
+                        dev.niccc2007.filet.vfs.provider.net.RemoteIdentity.rootOf(c).let { r -> r.scheme to r.segments.firstOrNull().orEmpty() }
+                    }
+                }
                 SwitcherGroup(
                     "Drives",
-                    detail = plural(app.volumes.size + connections.size, "drive", "drives"),
+                    detail = plural(app.volumes.size + unlisted.size, "drive", "drives"),
                     open = open,
                     onToggle = { prefs.setDrawerStorage(!open) },
                     onLongClick = hold(id),
@@ -204,7 +213,7 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
                             vm.focusedPane()?.jumpTo(v.node.path); onGo()
                         }
                     }
-                    for (c in connections.take(MAX_SHARES)) {
+                    for (c in unlisted.take(MAX_SHARES)) {
                         SwitcherRow(FiletIcons.Device, c.label.ifEmpty { c.host }, i++, reduced) {
                             vm.openConnection(c); onGo()
                         }
@@ -393,3 +402,16 @@ private const val RECENT_ROWS = 6
 
 /** Shares listed by name before the rest are left to the Network tab. */
 private const val MAX_SHARES = 8
+
+/** Which rows the Drives fold draws. Pure. */
+internal object DriveRows {
+    /**
+     * The [items] (saved connections, keyed by scheme and id) that no volume in [volumes] stands
+     * for. A network volume's path is `scheme:///<id>/<share>`, so its scheme and first segment
+     * name the connection it was listed for.
+     */
+    fun <C> notListed(volumes: List<dev.niccc2007.filet.vfs.VPath>, items: List<C>, key: (C) -> Pair<String, String>): List<C> {
+        val listed = volumes.mapNotNull { p -> p.segments.firstOrNull()?.let { p.scheme to it } }.toSet()
+        return items.filter { key(it) !in listed }
+    }
+}

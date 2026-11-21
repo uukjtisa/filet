@@ -144,16 +144,25 @@ class IncomingOverlay(private val context: Context, private val prefs: Prefs) {
      * Called again for the same send whenever anything about it is re-read; that leaves it as it
      * is - an open viewer included - unless the look itself changed.
      */
-    fun show(offer: PushOffer, look: AskLook, settings: IncomingSettings, inbox: PushInbox) {
+    fun show(offer: PushOffer, look: AskLook, settings: IncomingSettings, inbox: PushInbox): Boolean {
         this.settings = settings
-        if (showing == offer.id && this.look == look && (ask != null || lookWin != null)) return
+        if (showing == offer.id && this.look == look && (ask != null || lookWin != null)) return true
         removeAll()
-        if (!canDraw()) return
+        if (!canDraw()) return false
         this.offer = offer
         this.look = look
         this.inbox = inbox
         showing = offer.id
         addAsk()
+        // Bug identified here: a window the system refused (some builds turn away an overlay
+        // added from the background even with the permission) left the send with nothing on
+        // screen at all, and it was found only by opening Filet. False lets the caller ask in
+        // the shade instead.
+        if (ask == null) {
+            showing = null
+            return false
+        }
+        return true
     }
 
     /** Takes it all down: the card slides out, a dialog or a viewer goes at once. Main thread. */

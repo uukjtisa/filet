@@ -95,18 +95,14 @@ sealed interface Dialog {
     data class WifiSaved(val ssid: String, val password: String) : Dialog
 
     /**
-     * Make a link file to [target]. [place], [name] and [reach] carry what was chosen across the
-     * folder pick, which closes the dialogue while it runs. See links/LinkSheets.kt.
+     * The link details dialogue, for Make a link…, a new link's details and Edit link alike.
+     * Everything chosen rides in [form], across the picks that close the dialogue while they run.
+     * See links/LinkSheets.kt.
      */
-    data class MakeLink(
-        val target: VNode,
-        val place: dev.niccc2007.filet.vfs.VPath? = null,
-        val name: String? = null,
-        val reach: dev.niccc2007.filet.links.LinkReach = dev.niccc2007.filet.links.LinkReach.INSIDE,
-    ) : Dialog
+    data class LinkSheet(val form: dev.niccc2007.filet.links.LinkForm) : Dialog
 
-    /** Where a link file points: a new one, or one pointed elsewhere. */
-    data class PointLink(val file: VNode) : Dialog
+    /** The dock's New link, first step: the link file's name, in [into]. */
+    data class NewLink(val into: dev.niccc2007.filet.vfs.VPath, val name: String) : Dialog
 
     /** A link file whose target is gone. */
     data class BrokenLink(val file: VNode) : Dialog
@@ -257,8 +253,10 @@ fun FiletDialogs(vm: BrowserViewModel) {
             }
         is Dialog.PropertiesMany -> PropertiesManyDialog(d.nodes, vm::dismissDialog)
         is Dialog.WifiSaved -> dev.niccc2007.filet.qr.WifiSavedDialog(d.ssid, d.password, vm, vm::dismissDialog)
-        is Dialog.MakeLink -> dev.niccc2007.filet.links.MakeLinkDialog(vm, d, vm::dismissDialog)
-        is Dialog.PointLink -> dev.niccc2007.filet.links.PointLinkDialog(vm, d.file, vm::dismissDialog)
+        is Dialog.LinkSheet -> dev.niccc2007.filet.links.LinkSheetDialog(vm, d.form, vm::dismissDialog)
+        is Dialog.NewLink -> NameDialog("New link", d.name, "Create", vm::dismissDialog, selectStem = true) {
+            vm.createLink(d.into, it)
+        }
         is Dialog.BrokenLink -> dev.niccc2007.filet.links.BrokenLinkDialog(vm, d.file, vm::dismissDialog)
     }
 }

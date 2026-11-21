@@ -243,7 +243,13 @@ class NearbyDiscovery(private val context: Context) {
      * [HEAL_EVERY_MS] and the rows that did not answer that round are dropped ([PeerList.sweep]).
      */
     fun startScan() {
-        if (scanners.incrementAndGet() != 1) return
+        // Not the first: a scan is already running for someone else (the Share page under a
+        // fast share). The newcomer still gets a round of its own at once, so what it lists was
+        // heard now and not whenever that scan began.
+        if (scanners.incrementAndGet() != 1) {
+            rescan()
+            return
+        }
         _state.update { it.copy(peers = PeerList.fresh(it.peers), isolationSuspected = false) }
         MulticastHold.hold(context, "nearby.scan", true)
         beginScan()
@@ -256,6 +262,22 @@ class NearbyDiscovery(private val context: Context) {
         handler.removeCallbacks(sweepRound)
         endScan()
         MulticastHold.hold(context, "nearby.scan", false)
+    }
+
+    /**
+     * A round now, asked for by hand (Rescan, a refresh) or by a second screen joining a scan:
+     * the listener rebuilt, and the rows that do not answer within [SWEEP_GRACE_MS] swept. Does
+     * nothing when no one is scanning: it never starts a scan by itself.
+     *
+     * Bug identified here: a refresh of the Share page called [startScan] with no [stopScan] to
+     * match, so every refresh left the count one higher for good. The scan then never stopped,
+     * and a later fast share was never the first caller, so it never started fresh and showed
+     * whatever had been heard before.
+     */
+    fun rescan() {
+        if (scanners.get() <= 0) return
+        handler.removeCallbacks(heal)
+        handler.post(heal)
     }
 
     /**

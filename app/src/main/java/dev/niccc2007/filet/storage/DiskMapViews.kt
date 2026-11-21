@@ -110,12 +110,6 @@ fun DiskStrip(
     byType: Boolean,
     onByType: () -> Unit,
     onClose: () -> Unit,
-    /**
-     * Up one folder, or null at the top of the drive. In a tree this moves the focus, so the map
-     * of the folder above (and at the top, the whole drive) is one press away after tapping into
-     * a folder; without it the only way back to the drive's own map was to find its row again.
-     */
-    onUp: (() -> Unit)? = null,
 ) {
     val colors = Filet.colors
     val walking by map.walking.collectAsState()
@@ -141,19 +135,6 @@ fun DiskStrip(
             .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 7.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (onUp != null) {
-                Icon(
-                    FiletIcons.Up,
-                    "Up to the folder above",
-                    tint = colors.fg2,
-                    modifier = Modifier
-                        .padding(end = 6.dp)
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onUp)
-                        .padding(6.dp),
-                )
-            }
             Text(
                 f?.here?.let { humanSize(it) + if (pending) "+" else "" } ?: "…",
                 fontSize = 18.sp,

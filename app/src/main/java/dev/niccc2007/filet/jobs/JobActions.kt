@@ -5,13 +5,13 @@ import kotlin.math.abs
 
 /** One thing an Activity row offers. The label is what the button says. */
 enum class JobAction(val label: String) {
-    /** The folder the work landed in, opened; for a file, its folder with it selected. */
-    GO_TO("Go to folder"),
-
-    /** The file the work made, in whatever opens it; a folder is opened. */
+    /** The file the work made, in whatever opens it. */
     OPEN("Open"),
 
-    /** The result in the folder that holds it, selected. */
+    /** The folder the work made, opened. "Open" for a folder read as opening a file. */
+    OPEN_FOLDER("Open folder"),
+
+    /** The result in the folder that holds it, selected; several results, all selected. */
     SHOW_IN_FOLDER(Labels.OPEN_LOCATION),
     PAUSE("Pause"),
     RESUME("Resume"),
@@ -32,7 +32,7 @@ object JobActions {
 
     /** What a kind of job leaves behind, for deciding how to show it. */
     enum class Result {
-        /** Always a folder: going to it is the only thing worth offering. */
+        /** Always a folder: open it, or see it in the folder that holds it. */
         FOLDER,
 
         /** Always a file: open it, or see it where it is. */
@@ -73,19 +73,35 @@ object JobActions {
             if (job.cancellable) add(JobAction.STOP)
             return@buildList
         }
-        if (job.opened.isNotEmpty()) {
-            when (resultOf(job.kind)) {
-                Result.FOLDER -> add(JobAction.GO_TO)
-                Result.FILE, Result.EITHER -> {
-                    add(JobAction.OPEN)
-                    add(JobAction.SHOW_IN_FOLDER)
-                }
-                Result.NONE -> Unit
-            }
-        }
+        if (job.opened.isNotEmpty()) addAll(results(job))
         if (job.canRunAgain) {
             val retry = job.state == JobState.FAILED || job.state == JobState.CANCELLED
             add(if (retry) JobAction.RETRY else JobAction.RUN_AGAIN)
+        }
+    }
+}
+
+/**
+ * The ways to a finished job's result, one meaning everywhere:
+ * - **Open** opens the one file it made; **Open folder** opens the one folder it made;
+ * - **Open location** shows the result in the folder holding it, selected - every result at
+ *   once when the work made several (an archive that held several items, a copy of several);
+ * - a row that never said what it made (one kept from before [Job.made]) offers the same two
+ *   for the one path it knows, a folder for a folder kind. "Go to folder" is gone: it did what
+ *   Open folder does under a third name.
+ *
+ * What was made is [Job.made], recorded by [JobLedger.landed]; rows from before it, and work
+ * that does not say, fall back on [JobActions.resultOf].
+ */
+internal fun JobActions.results(job: Job): List<JobAction> {
+    val one = if (job.openedDir) JobAction.OPEN_FOLDER else JobAction.OPEN
+    return when {
+        job.made.size > 1 -> listOf(JobAction.SHOW_IN_FOLDER)
+        job.made.size == 1 -> listOf(one, JobAction.SHOW_IN_FOLDER)
+        else -> when (resultOf(job.kind)) {
+            JobActions.Result.FOLDER -> listOf(JobAction.OPEN_FOLDER, JobAction.SHOW_IN_FOLDER)
+            JobActions.Result.FILE, JobActions.Result.EITHER -> listOf(one, JobAction.SHOW_IN_FOLDER)
+            JobActions.Result.NONE -> emptyList()
         }
     }
 }

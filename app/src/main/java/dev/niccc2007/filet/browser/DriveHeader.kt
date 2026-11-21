@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.ResultGroups.State
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 
 /**
  * The header over one drive's results. SEARCH.md §13.5.
@@ -91,7 +92,7 @@ internal fun DriveHeader(group: ResultGroups.Group, modifier: Modifier = Modifie
             Modifier
                 .weight(1f)
                 .height(1.dp)
-                .background(colors.lineSoft),
+                .background(colors.seam),
         )
     }
 }
