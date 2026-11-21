@@ -198,7 +198,7 @@ internal fun CodeView(block: Block.Code, dark: Boolean) {
                         // Through `HScroll` rather than a bare `horizontalScroll`, so the edge says
                         // there is more - on a block with no visible right-hand edge, that is the
                         // difference between a long line and a truncated one.
-                        dev.niccc2007.filet.ui.HScroll(ground = colors.sunken, state = memory.across, contentPadding = 10.dp) {
+                        dev.niccc2007.filet.ui.HScroll(state = memory.across, contentPadding = 10.dp) {
                             style(Modifier)
                         }
                     }

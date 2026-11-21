@@ -2,8 +2,6 @@ package dev.niccc2007.filet.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.horizontalScroll
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -31,10 +28,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -48,34 +50,29 @@ import kotlinx.coroutines.launch
 /**
  * A row that scrolls sideways **and looks like it does**.
  *
- * Reported three times. Round 8, about the update sheet's chips: the row gave no sign it
- * scrolled sideways and was only found out by dragging it, and the design calls for the
- * affordance to become the standard for every such row rather than a fix in one place. Then the
- * selection bar, whose 7% fade read as the edge of the panel rather than as more to come.
+ * Reported three times before this. Round 8, about the update sheet's chips: the row gave no sign
+ * it scrolled sideways and was only found out by dragging it. Then the selection bar, whose 7%
+ * fade read as the edge of the panel rather than as more to come. Then a fade with a chevron that
+ * PAINTED the list's colour over the end of the strip, which on a highlighted tree row drew a dark
+ * block over the highlight, because a painted fade has to be told the colour behind it.
  *
- * The third is what this is now. The cue had become a fade with a chevron drawn OVER the end of
- * the strip, solid only under the arrow, and it covered the next button: with five buttons on
- * the selection bar the fifth sat under it, half dissolved, with a chevron across it. In the
- * tree the same cue landed on file names, and on a highlighted row it painted a dark block over
- * the highlight, because a fade has to be told what colour is behind it and it was told the
- * list's colour. A cue that sits on content reads as a drawing fault, and one that is
- * see-through feels cramped however well it is tuned.
+ * That third fault was answered with an opaque cap in a gutter of its own, and the cap was then
+ * rejected on sight: a solid capsule at the end of every strip reads as a button stuck on the
+ * edge, not as a strip that carries on. What the strip does now:
  *
- * So the cue is a CAP now, in room of its own:
- *
- *  1. **The strip stops short of it.** While there is more to one side, the strip is cut a
- *     gutter's width from that edge and the cap stands in the gutter. Nothing is ever drawn
- *     under it, so there is nothing for it to cover and no colour for it to match.
- *  2. **It is opaque and carries its own fill**: a small capsule one step lighter than the ground
- *     it stands on, with a hairline, holding a chevron. It looks the same over a pill, a panel,
- *     a list or a highlighted row, because it brings its own ground instead of borrowing one.
- *  3. **It is a button.** A tap moves the strip most of its width that way, so the chevron does
- *     what it says rather than only saying it.
+ *  1. **The strip itself fades out** at an edge with more beyond it. Not a colour painted over
+ *     it: the row is drawn into a layer of its own and its pixels lose their alpha towards the
+ *     edge (`BlendMode.DstIn`). Whatever is behind shows through - a pill, a panel, a
+ *     highlighted row - so there is no colour to match and nothing to get wrong on a new ground.
+ *  2. **A chevron sits in the faded part**, with no capsule or fill under it. The fade is steep
+ *     where the chevron is ([EdgeFade]), so the chevron reads over what is left of the content.
+ *  3. **It is a button.** A tap on the faded edge moves the strip most of its width that way, so
+ *     the chevron does what it says, and a half-faded button at the edge is scrolled into view
+ *     rather than pressed unseen.
  *  4. **Nothing at all when everything fits.** An affordance that is always there teaches people
  *     to ignore it, and then it is not an affordance.
  *
- * The cap and the gutter cross-fade together, so the strip widens as the cap goes rather than
- * jumping.
+ * The fade grows and the chevron appears together, so the edge softens rather than jumping.
  *
  * This is the one implementation. `tools/check-scrollcue.mjs` fails if another horizontal
  * scroller appears without either using it or recording why it does not need a cue.
@@ -83,8 +80,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun HScroll(
     modifier: Modifier = Modifier,
-    /** What is painted behind the row. The cap is drawn one step lighter than this. */
-    ground: Color = Filet.colors.raised,
     state: ScrollState = rememberScrollState(),
     contentPadding: Dp = 0.dp,
     spacing: Dp = 0.dp,
@@ -103,7 +98,7 @@ fun HScroll(
 
     // Read through derivedStateOf, so a scroll recomposes this only when a side starts or stops
     // having more, not on every pixel. `maxValue` is Int.MAX_VALUE until the row has been
-    // measured, and treating that as "more to the right" flashes a cap on the first frame of
+    // measured, and treating that as "more to the right" flashes a fade on the first frame of
     // every screen that has one of these.
     val moreBefore by remember(state) {
         derivedStateOf { state.maxValue != Int.MAX_VALUE && state.maxValue > 0 && state.value > EDGE_SLOP }
@@ -113,8 +108,8 @@ fun HScroll(
             state.maxValue != Int.MAX_VALUE && state.maxValue > 0 && state.maxValue - state.value > EDGE_SLOP
         }
     }
-    val before by animateFloatAsState(if (moreBefore) 1f else 0f, label = "scroll cap before")
-    val after by animateFloatAsState(if (moreAfter) 1f else 0f, label = "scroll cap after")
+    val before by animateFloatAsState(if (moreBefore) 1f else 0f, label = "scroll fade before")
+    val after by animateFloatAsState(if (moreAfter) 1f else 0f, label = "scroll fade after")
     val scope = rememberCoroutineScope()
     var width by remember { mutableIntStateOf(0) }
 
@@ -122,76 +117,133 @@ fun HScroll(
         Row(
             Modifier
                 .fillMaxWidth()
-                // Before the scroll, so the cut is in the box's own coordinates and stays put
-                // while the content moves under it. Read at draw time: the gutter growing as a
-                // cap fades in redraws the row and recomposes nothing.
-                .capCut({ before }, { after })
+                // Before the scroll, so the fade is in the box's own coordinates and stays put
+                // while the content moves under it. Read at draw time: the fade growing in
+                // redraws the row and recomposes nothing.
+                .edgeFade({ before }, { after })
                 .horizontalScroll(state, enabled = canScroll)
                 .padding(horizontal = contentPadding),
             verticalAlignment = verticalAlignment,
             horizontalArrangement = Arrangement.spacedBy(spacing),
             content = content,
         )
-        ScrollCap(before, ground, atStart = true) {
+        ScrollCap(before, atStart = true) {
             scope.launch { state.animateScrollBy(-page(width)) }
         }
-        ScrollCap(after, ground, atStart = false) {
+        ScrollCap(after, atStart = false) {
             scope.launch { state.animateScrollBy(page(width)) }
         }
     }
 }
 
-/** Within this many pixels of an end, call it the end. A sliver of a cap is just noise. */
+/** Within this many pixels of an end, call it the end. A sliver of a fade is just noise. */
 private const val EDGE_SLOP = 2
 
 /**
- * The room a cap takes at an edge: its capsule and a little air either side. Narrow, because it
- * comes out of the strip's own width, and wide enough for a thumb that aims at the chevron.
+ * How far in from an edge the strip fades: wide enough that the chevron stands on the faint part
+ * and the next button visibly dissolves rather than being cut, narrow enough to keep the strip's
+ * own width.
  */
-internal val CAP_GUTTER = 26.dp
+internal val FADE_WIDTH = 44.dp
 
-/** How far a tap on a cap moves the strip: most of what shows, so one thing stays in view. */
+/** The width the chevron's tap takes at an edge: a thumb aimed at the chevron, not at the fade. */
+internal val CUE_TAP = 28.dp
+
+/** How far a tap on a cue moves the strip: most of what shows, so one thing stays in view. */
 private fun page(widthPx: Int): Float = (widthPx * 0.75f).coerceAtLeast(1f)
 
 /**
- * Cuts what is drawn [before] and [after] gutters' widths short of the start and the end, each
- * a fraction from 0 to 1 as its cap fades. Content under a gutter is not drawn at all, so a cap
- * standing there has nothing beneath it.
+ * The shape of the fade, kept apart so the decision is tested off the device.
+ *
+ * Decision: steep at the edge and gentle inward, not a straight ramp. A straight ramp leaves the
+ * content at half strength under the chevron, and a chevron drawn over half-strength text reads
+ * as clutter. Here the content is down to a fifth where the chevron sits and comes back to full
+ * over the inner half.
  */
-private fun Modifier.capCut(before: () -> Float, after: () -> Float): Modifier = drawWithContent {
-    val gutter = CAP_GUTTER.toPx()
-    val left = gutter * before()
-    val right = gutter * after()
-    if (left <= 0f && right <= 0f) {
-        drawContent()
-    } else {
-        clipRect(left = left, right = size.width - right) { this@drawWithContent.drawContent() }
+object EdgeFade {
+    /** (where across the fade, 0 at the edge and 1 at its inner end; how much of the content shows). */
+    val STOPS: List<Pair<Float, Float>> = listOf(0f to 0f, 0.45f to 0.2f, 1f to 1f)
+
+    /** How much of the content shows at [x] across the fade, by straight lines between [STOPS]. */
+    fun alphaAt(x: Float): Float {
+        val t = x.coerceIn(0f, 1f)
+        for (i in 1 until STOPS.size) {
+            val (x1, a1) = STOPS[i]
+            if (t <= x1) {
+                val (x0, a0) = STOPS[i - 1]
+                return a0 + (a1 - a0) * ((t - x0) / (x1 - x0))
+            }
+        }
+        return 1f
     }
 }
 
 /**
- * One edge's cap: an opaque capsule with a chevron, standing in the gutter at that edge, faded
- * by [fraction]. Shared with the tree's sideways slide, which is not a `Row` and so cannot be
- * an [HScroll], but must look like one.
+ * Fades what is drawn [before] and [after] of [FADE_WIDTH] at the start and the end, each a
+ * fraction from 0 to 1 as its cue comes in. An offscreen layer only while there is a fade, so a
+ * strip that fits is drawn as it always was.
+ */
+private fun Modifier.edgeFade(before: () -> Float, after: () -> Float): Modifier =
+    graphicsLayer {
+        compositingStrategy = if (before() > 0f || after() > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+    }.drawWithContent {
+        drawContent()
+        val w = FADE_WIDTH.toPx()
+        fadeEdges(w * before(), w * after())
+    }
+
+/**
+ * Takes the alpha out of what this layer has drawn: over [startPx] from the left edge and over
+ * [endPx] up to [right], in the [EdgeFade] shape. Draws nothing of its own, so it must run inside
+ * a layer (an offscreen `graphicsLayer`, or a `saveLayer`), or it erases whatever was under the
+ * layer too.
+ */
+internal fun DrawScope.fadeEdges(startPx: Float, endPx: Float, right: Float = size.width) {
+    if (startPx > 0.5f) {
+        drawRect(
+            brush = Brush.horizontalGradient(*MASK_IN, startX = 0f, endX = startPx),
+            topLeft = Offset.Zero,
+            size = Size(startPx, size.height),
+            blendMode = BlendMode.DstIn,
+        )
+    }
+    if (endPx > 0.5f) {
+        drawRect(
+            brush = Brush.horizontalGradient(*MASK_OUT, startX = right - endPx, endX = right),
+            topLeft = Offset(right - endPx, 0f),
+            size = Size(endPx, size.height),
+            blendMode = BlendMode.DstIn,
+        )
+    }
+}
+
+/** The mask's stops from the edge inward, for the start. */
+private val MASK_IN: Array<Pair<Float, Color>> =
+    EdgeFade.STOPS.map { (x, a) -> x to Color.Black.copy(alpha = a) }.toTypedArray()
+
+/** The same stops from inside out to the edge, for the end. */
+private val MASK_OUT: Array<Pair<Float, Color>> =
+    EdgeFade.STOPS.reversed().map { (x, a) -> (1f - x) to Color.Black.copy(alpha = a) }.toTypedArray()
+
+/**
+ * One edge's cue: a chevron standing in the faded edge, faded in by [fraction]. No capsule and no
+ * fill: the fade under it is the strip's own content losing its alpha (see [fadeEdges]). Shared
+ * with the tree's sideways slide, which is not a `Row` and so cannot be an [HScroll], but must
+ * look like one.
  *
- * @param ground what is painted behind it. The capsule is one step lighter, so it stands out
- *   from a panel, a list and a pill alike.
- * @param pillOnly only the capsule takes a tap. For a tree, where the gutter crosses every row
- *   and a tap beside the capsule belongs to the row it lands on. A strip's whole gutter takes it,
- *   because what lies under it is cut off and must not be pressable unseen.
+ * @param chevronOnly only a box around the chevron takes a tap. For a tree, where the edge
+ *   crosses every row and a tap beside the chevron belongs to the row it lands on. A strip's
+ *   whole edge takes it, so a half-faded button there scrolls into view instead of firing.
  */
 @Composable
 internal fun BoxScope.ScrollCap(
     fraction: Float,
-    ground: Color,
     atStart: Boolean,
-    pillOnly: Boolean = false,
+    chevronOnly: Boolean = false,
     onClick: () -> Unit,
 ) {
     if (fraction <= 0.01f) return
     val colors = Filet.colors
-    val fill = if (ground == colors.high) colors.raised else colors.high
-    val shape = RoundedCornerShape(50)
     val label = if (atStart) "More to the left" else "More to the right"
     // TWO boxes, and the outer one is the whole point.
     //
@@ -214,21 +266,17 @@ internal fun BoxScope.ScrollCap(
             Modifier
                 .align(if (atStart) Alignment.CenterStart else Alignment.CenterEnd)
                 .fillMaxHeight()
-                .width(CAP_GUTTER)
+                .width(CUE_TAP)
                 .alpha(fraction)
-                .then(if (pillOnly) Modifier else tap),
+                .then(if (chevronOnly) Modifier else tap),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 Modifier
-                    .padding(vertical = 4.dp)
                     .heightIn(max = 40.dp)
                     .fillMaxHeight()
-                    .width(20.dp)
-                    .clip(shape)
-                    .background(fill)
-                    .border(1.dp, colors.lineSoft, shape)
-                    .then(if (pillOnly) tap else Modifier),
+                    .width(CUE_TAP)
+                    .then(if (chevronOnly) tap else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
                 // fg2, not fg3. A cue drawn in the same grey as disabled text is one somebody has
@@ -237,7 +285,7 @@ internal fun BoxScope.ScrollCap(
                     imageVector = if (atStart) FiletIcons.Back else FiletIcons.Forward,
                     contentDescription = null,
                     tint = colors.fg2,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }

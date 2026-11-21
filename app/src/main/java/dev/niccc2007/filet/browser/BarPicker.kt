@@ -147,7 +147,6 @@ private fun BarPreview(bar: List<BarItem>, onMove: (Int, Int) -> Unit) {
             if (scrolls) {
                 HScroll(
                     modifier = Modifier.background(colors.raised).padding(vertical = 4.dp),
-                    ground = colors.raised,
                     state = scroll,
                     contentPadding = 6.dp,
                 ) { entries() }

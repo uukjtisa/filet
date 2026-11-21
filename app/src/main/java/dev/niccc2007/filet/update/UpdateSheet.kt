@@ -296,7 +296,7 @@ private fun RemindRow(vm: BrowserViewModel, release: Release) {
         letterSpacing = 0.7.sp,
         modifier = Modifier.padding(bottom = 6.dp),
     )
-    HScroll(ground = MaterialTheme.colorScheme.surface, spacing = 7.dp) {
+    HScroll(spacing = 7.dp) {
         for (choice in RemindChoice.entries) {
             Chip(
                 text = choice.label(),

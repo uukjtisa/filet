@@ -125,7 +125,6 @@ fun QrMakerScreen(vm: BrowserViewModel, pane: PaneController) {
     ) {
         item(key = "kinds") {
             HScroll(
-                ground = MaterialTheme.colorScheme.background,
                 contentPadding = 14.dp,
                 spacing = 6.dp,
                 modifier = Modifier.padding(top = 10.dp, bottom = 6.dp),

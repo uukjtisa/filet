@@ -136,11 +136,10 @@ private fun StripButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 @Composable
 internal fun PillButtons(
     labels: List<String>,
-    ground: Color,
     button: @Composable (i: Int, cell: Dp?, fit: LabelFit.Fit?) -> Unit,
 ) {
     if (PillFit.slides(labels.size)) {
-        dev.niccc2007.filet.ui.HScroll(ground = ground, spacing = PILL_BUTTON_GAP) {
+        dev.niccc2007.filet.ui.HScroll(spacing = PILL_BUTTON_GAP) {
             for (i in labels.indices) button(i, null, null)
         }
         return

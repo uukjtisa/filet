@@ -345,7 +345,6 @@ fun SettingsPage(vm: BrowserViewModel) {
         // them to fit is how a tab strip becomes unreadable. `HScroll` so the edge says there
         // is more - which is the whole rule the scroll-cue checker enforces.
         dev.niccc2007.filet.ui.HScroll(
-            ground = Filet.colors.raised,
             contentPadding = 12.dp,
             spacing = 6.dp,
             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),

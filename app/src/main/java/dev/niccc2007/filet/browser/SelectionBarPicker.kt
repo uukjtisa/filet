@@ -113,7 +113,7 @@ private fun PillPreview(bar: List<String>) {
                 Icon(FiletIcons.Close, null, tint = colors.fg2, modifier = Modifier.size(18.dp))
                 Box(Modifier.weight(1f, fill = false).padding(start = 6.dp)) {
                     val labels = bar.map { SelectionBarConfig.labelFor(it) ?: it }
-                    PillButtons(labels, ground = colors.raised) { i, cell, fit ->
+                    PillButtons(labels) { i, cell, fit ->
                         FootButton(selectionIcon(bar[i]), labels[i], cell = cell, fit = fit, onClick = {})
                     }
                 }

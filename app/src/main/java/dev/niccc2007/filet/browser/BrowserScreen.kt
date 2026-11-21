@@ -307,7 +307,7 @@ private fun BrowserBody(vm: BrowserViewModel) {
                 // The pill's height as last measured, for the room the lists leave under their
                 // last row. Only while it is up: a stale height after it goes is harmless.
                 var pillPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-                val pillInset = if (!selectionUp) 0.dp else with(LocalDensity.current) { pillPx.toDp() } + PILL_GAP * 2
+                val pillInset = if (!selectionUp) 0.dp else with(LocalDensity.current) { pillPx.toDp() } + PILL_GAP * 2 + PaneInsets.PILL_BREATH.dp
 
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     if (wide) {
@@ -485,7 +485,7 @@ private fun TabStrip(
             // the strip auto-scrolls to the active tab and a static chevron would contradict
             // that - which was a reason, and not a good one. A chevron that says "there are more
             // tabs that way" is true whether or not the strip moved on its own.
-            HScroll(ground = colors.sunken, state = scroll) {
+            HScroll(state = scroll) {
                 TabStripContent(vm, tabs, app, scroll, plus = !pinned)
             }
         }
@@ -1401,7 +1401,7 @@ private fun BottomNav(
     // horizontalScroll: a row that scrolls with no sign that it does is the thing
     // tools/check-scrollcue.mjs exists to prevent.
     if (BottomBarConfig.scrolls(items.size)) {
-        HScroll(modifier = base, ground = colors.raised, contentPadding = 6.dp) { row() }
+        HScroll(modifier = base, contentPadding = 6.dp) { row() }
     } else {
         Row(base, horizontalArrangement = Arrangement.SpaceEvenly) { row() }
     }
@@ -1755,7 +1755,7 @@ private fun SelectionBar(
             // Not filled: with few actions the pill closes up around them, and only past the
             // width it is allowed does the row take what is left.
             Box(Modifier.weight(1f, fill = false)) {
-                PillButtons(barActions.map { it.label }, ground = colors.raised) { i, cell, fit ->
+                PillButtons(barActions.map { it.label }) { i, cell, fit ->
                     val action = barActions[i]
                     FootButton(
                         action.icon,

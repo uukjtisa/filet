@@ -381,7 +381,7 @@ private fun OpensRow(s: PinSubject, icon: ShortcutIcon, onChange: (() -> Unit)?)
 @Composable
 private fun OpenerChips(options: List<Pair<HandlerId?, String>>, chosen: HandlerId?, onPick: (HandlerId?) -> Unit) {
     val colors = Filet.colors
-    HScroll(ground = colors.raised, spacing = 5.dp) {
+    HScroll(spacing = 5.dp) {
         for ((id, name) in options) {
             val on = id == chosen
             Text(
@@ -403,7 +403,7 @@ private fun OpenerChips(options: List<Pair<HandlerId?, String>>, chosen: Handler
 @Composable
 private fun IconSources(s: PinSubject, draft: IconDraft, onPick: (IconSource) -> Unit) {
     val colors = Filet.colors
-    HScroll(ground = colors.raised, spacing = 5.dp) {
+    HScroll(spacing = 5.dp) {
         for (source in sourcesFor(s)) {
             val on = source == draft.source
             val shape = RoundedCornerShape(10.dp)

@@ -193,6 +193,9 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
 2. **`DlgBody { }`**, which scrolls. `scroll = false` only when the body is itself a list. Inside
    it:
    - `DlgField`, `DlgTick`, `DlgPick`, `DlgAction`, `DlgKv`
+   - `DlgChecklist` for many things to tick (`ui/dialogs/DlgChecklist.kt`): a count with
+     All or None, a search from 8 rows, and one-line rows in a box of their own that scrolls,
+     so a hundred files are a list and not a page. `DlgTick` stays the one-choice row.
    - `DlgSection` for headings
    - `DlgCaption` for a quiet line
    - at most **one** `DlgWarn`
@@ -315,7 +318,10 @@ No Material `Card`. [M material] Four kinds:
 - **Insets** are taken once. In the browser, a single strip after the last bar clears the
   navigation bar, and no bar adds its own (`check-insets`).
 - **Overflow:** a bar that can hold more than fits scrolls sideways with the scroll cue (`HScroll`,
-  `check-scrollcue`):
+  `check-scrollcue`). The cue is the strip itself fading out at an edge with more beyond it, its
+  pixels losing alpha rather than a colour painted over them, with a bare chevron in the faded
+  part, and the tree's sideways slide fades the same way. Never a capsule, a fill or a hard cut.
+  How much fits before it scrolls:
   - The bottom bar fits 6 and scrolls from 7.
   - The pill fits 5 and scrolls from 6.
   - A viewer's bottom bar holds what fits, and the rest goes in More.

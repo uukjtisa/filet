@@ -2,6 +2,7 @@ package dev.niccc2007.filet.browser
 
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import dev.niccc2007.filet.ui.fadeEdges
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -324,7 +326,7 @@ private fun FileRowBody(
                 // tree, following it sideways as the names slide (round 3d).
                 if (look != null) {
                     val iconX = if (treeRow) {
-                        ((steps.at(depth) + 26f).dp.toPx() - (slide?.offsetPx ?: 0f)).coerceAtLeast(slide?.startCutPx ?: 0f)
+                        ((steps.at(depth) + 26f).dp.toPx() - (slide?.offsetPx ?: 0f)).coerceAtLeast(0f)
                     } else {
                         steps.at(depth).dp.toPx()
                     }
@@ -347,16 +349,21 @@ private fun FileRowBody(
                     // The guides slide with the names they lead to; the fill above and the
                     // outline below stay put. Read here, in draw, so a slide recomposes nothing.
                     val slid = slide?.offsetPx ?: 0f
-                    val cutStart = slide?.startCutPx ?: 0f
-                    val cutEnd = slide?.endCutPx ?: 0f
-                    if (slid == 0f && cutStart == 0f && cutEnd == 0f) {
+                    val fadeStart = slide?.fadeStartPx ?: 0f
+                    val fadeEnd = slide?.fadeEndPx ?: 0f
+                    if (slid == 0f && fadeStart == 0f && fadeEnd == 0f) {
                         treeGuides(depth, spines, lastOfSiblings, openInPlace, steps, accent)
                     } else {
-                        // Inside the sliding part, short of any cap's gutter, as the names are: a
-                        // guide line beside a cap is something under it.
-                        val right = size.width - treeTrailing.dp.toPx() - cutEnd
-                        clipRect(left = cutStart, right = right) {
+                        // Inside the sliding part, and fading where the names fade: a guide line
+                        // drawn at full strength under a chevron reads as a line through it. In a
+                        // layer of its own, so the fade takes alpha from the guides and not from
+                        // the row's fill drawn above.
+                        val right = size.width - treeTrailing.dp.toPx()
+                        clipRect(right = right) {
+                            drawIntoCanvas { it.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, right, size.height), androidx.compose.ui.graphics.Paint()) }
                             translate(left = -slid) { treeGuides(depth, spines, lastOfSiblings, openInPlace, steps, accent) }
+                            fadeEdges(fadeStart, fadeEnd, right = right)
+                            drawIntoCanvas { it.restore() }
                         }
                     }
                 }

@@ -67,13 +67,19 @@ import dev.niccc2007.filet.ui.theme.Filet
 fun AppsScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneController) {
     val colors = Filet.colors
     val context = LocalContext.current
-    var apps by remember { mutableStateOf<List<InstalledApp>?>(null) }
+    // The list as last read, on the first frame: from memory when this process has read it,
+    // else from the copy on disk. Then it is checked against the package manager, which is
+    // quick now (see InstalledApps.list), and any change replaces it in place.
+    var apps by remember { mutableStateOf(InstalledApps.inMemory()) }
     var showSystem by dev.niccc2007.filet.browser.rememberKept("apps.system", false, save = { it.toString() }, load = { it.toBooleanStrictOrNull() })
 
     // Keyed on the revision the refresh bumps, so pulling to refresh re-reads the list rather
     // than redrawing the same one.
     val revision = vm.state.collectAsState().value.revision
-    LaunchedEffect(revision) { apps = vm.installedApps() }
+    LaunchedEffect(revision) {
+        if (apps == null) InstalledApps.saved(context)?.let { if (apps == null) apps = it }
+        apps = vm.installedApps()
+    }
 
     // The query lives on the pane state and each special screen narrows its own rows from it -
     // see PaneController. A list that can run to four hundred entries is where that matters

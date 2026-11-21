@@ -79,7 +79,10 @@ class NearbyManager(
      */
     private fun fastAnswered(body: org.json.JSONObject, address: String): org.json.JSONObject {
         val key = body.optString("key")
-        val told = PushRow.answerOf(body.optString("answer"), body.optInt("taken"), body.optInt("of"))
+        val told = PushRow.answerOf(
+            body.optString("answer"), body.optInt("taken"), body.optInt("of"),
+            got = body.optInt("got"), stopped = body.optBoolean("stopped"),
+        )
         if (told != null && shared.fastByKey(key) != null) {
             val host = NetHost.plain(address)
             _fastAnswers.update { all -> all + (key to (all[key].orEmpty() + (host to told))) }

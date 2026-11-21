@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet: delete question for many files (DlgChecklist)</title>
+<style>
+  body{margin:0;background:#161614;font:13px system-ui,sans-serif;color:#e8e6e1;display:flex;gap:24px;padding:24px;flex-wrap:wrap}
+  .sheet{width:360px;background:#232320;border:1px solid #3a3a36;border-radius:20px 20px 0 0;padding:16px 0 12px}
+  .hd{display:flex;gap:10px;align-items:center;padding:0 16px 12px}
+  .tile{width:32px;height:32px;border-radius:9px;background:#3b1f1c;color:#e0705f;display:grid;place-items:center}
+  .ttl{font-size:14.5px;font-weight:600}
+  .body{padding:0 16px}
+  .top{display:flex;align-items:center;gap:6px;margin-bottom:6px;color:#a9a69e;font-size:12px}
+  .top span{flex:1}
+  .btn{padding:4px 7px;border-radius:6px;font-size:11px;color:#a9a69e}
+  .find{border:1px solid #3a3a36;border-radius:9px;padding:8px 10px;color:#77746d;margin-bottom:8px}
+  .box{background:#121210;border:1px solid #2c2c29;border-radius:11px;max-height:250px;overflow:auto}
+  .row{display:flex;align-items:center;gap:10px;padding:9px 11px;border-top:1px solid #2c2c29}
+  .row:first-child{border-top:0}
+  .tk{width:18px;height:18px;border-radius:5px;border:1.5px solid #7fa8b8;background:#7fa8b8;display:grid;place-items:center;color:#0e1417;font-size:11px}
+  .off .tk{background:transparent;border-color:#55524c;color:transparent}
+  .off .nm{color:#77746d}
+  .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dt{font-size:11px;color:#77746d}
+  .warn{margin-top:12px;border:1px solid #6b2d27;background:#2a1715;border-radius:11px;padding:10px 12px;color:#e0705f;font-size:12px}
+  .ft{display:flex;gap:8px;padding:14px 16px 0}
+  .ft div{flex:1;text-align:center;padding:10px;border-radius:10px;border:1px solid #3a3a36}
+  .ft .red{background:#c2483b;border-color:#c2483b;color:#fff}
+  .cap{font-size:11px;color:#77746d;margin-top:6px}
+  h2{width:100%;font-size:13px;color:#a9a69e;margin:0}
+</style>
+</head>
+<body>
+<h2>Delete, several files: every one ticked, untick to keep. Search from 8 rows. Left: as opened. Right: searched "IMG", two taken out.</h2>
+<div class="sheet">
+  <div class="hd"><div class="tile">&#128465;</div><div class="ttl">Delete 100 items?</div></div>
+  <div class="body">
+    <div class="top"><span>All 100 ticked</span><div class="btn">&#9906;</div><div class="btn">None</div></div>
+    <div class="box">
+      <div class="row"><div class="tk">&#10003;</div><div class="nm">Holiday 2024</div><div class="dt">Folder</div></div>
+      <div class="row"><div class="tk">&#10003;</div><div class="nm">IMG_20241101_101500.jpg</div><div class="dt">3.1 MB</div></div>
+      <div class="row"><div class="tk">&#10003;</div><div class="nm">IMG_20241101_101512.jpg</div><div class="dt">2.9 MB</div></div>
+      <div class="row"><div class="tk">&#10003;</div><div class="nm">notes.txt</div><div class="dt">4 KB</div></div>
+      <div class="row"><div class="tk">&#10003;</div><div class="nm">song.mp3</div><div class="dt">7.4 MB</div></div>
+      <div class="row"><div class="tk">&#10003;</div><div class="nm">…and the rest, scrolling inside the box</div><div class="dt"></div></div>
+    </div>
+    <div class="warn">This cannot be undone. Filet has no trash yet, so deleted means gone.</div>
+  </div>
+  <div class="ft"><div>Cancel</div><div class="red">Delete</div></div>
+</div>
+<div class="sheet">
+  <div class="hd"><div class="tile">&#128465;</div><div class="ttl">Delete 98 of 100 items?</div></div>
+  <div class="body">
+    <div class="top"><span>98 of 100 ticked</span><div class="btn" style="color:#7fa8b8">&#9906;</div><div class="btn">All</div></div>
+    <div class="find">IMG</div>
+    <div class="box">
+      <div class="row off"><div class="tk">&#10003;</div><div class="nm">IMG_20241101_101500.jpg</div><div class="dt">3.1 MB</div></div>
+      <div class="row off"><div class="tk">&#10003;</div><div class="nm">IMG_20241101_101512.jpg</div><div class="dt">2.9 MB</div></div>
+    </div>
+    <div class="cap">All and None act on the 2 found</div>
+    <div class="warn">This cannot be undone. Filet has no trash yet, so deleted means gone.</div>
+  </div>
+  <div class="ft"><div>Cancel</div><div class="red">Delete 98</div></div>
+</div>
+</body>
+</html>

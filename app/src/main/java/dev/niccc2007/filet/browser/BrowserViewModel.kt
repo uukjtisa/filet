@@ -611,16 +611,23 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     private fun lockOnLeave() {
         viewModelScope.launch {
-            var shown = false
             graph.watchedFolders
                 .map { set -> set.any(dev.niccc2007.filet.locker.LockerPaths::isPrivate) }
                 .distinctUntilChanged()
                 .collect { now ->
-                    if (shown && !now && lockerLocksOn(dev.niccc2007.filet.locker.LockEvent.LEFT_FOLDER)) graph.locker.lock()
-                    shown = now
+                    // A pick started from inside the Locker opens a tab of its own, and that tab
+                    // is not leaving the Locker: the Locker's own save (a recovery key, a backup)
+                    // needs it open when the pick answers. The pick ending settles it instead;
+                    // see finishPick. Going to another app mid-pick still locks (LEFT_FILET).
+                    if (_inAppPick.value?.fromLocker == true) return@collect
+                    if (lockerWasShown && !now && lockerLocksOn(dev.niccc2007.filet.locker.LockEvent.LEFT_FOLDER)) graph.locker.lock()
+                    lockerWasShown = now
                 }
         }
     }
+
+    /** Whether a visible pane showed the Locker at the last change [lockOnLeave] acted on. */
+    private var lockerWasShown = false
 
     private var nextId = 1
     private var started = false
@@ -2293,6 +2300,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
          * has a filename. See `PickPreview`.
          */
         val preview: (suspend (dev.niccc2007.filet.vfs.VPath) -> dev.niccc2007.filet.pick.PickPreview?)? = null,
+        /** Started while a visible pane showed the Locker, so its tab does not lock it. */
+        val fromLocker: Boolean = false,
     )
 
     private val _inAppPick = MutableStateFlow<LivePick?>(null)
@@ -2612,7 +2621,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         pickAnchor = null
         _pickMinimised.value = false
         _pickName.value = spec.name
-        _inAppPick.value = LivePick(spec, onResult, pane, returnTo, preview)
+        _inAppPick.value = LivePick(spec, onResult, pane, returnTo, preview, fromLocker = lockerShown())
         watchPickFolder(pane, spec, preview)
         // Logged because this subsystem has been hard to diagnose from the outside: the
         // symptom of every fault in it is "a tab opened and nothing else happened", which is
@@ -2859,7 +2868,19 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // counting tabs - which is how two of them came to be sitting there.
             dev.niccc2007.filet.log.FiletLog.w("pick", "the pick tab was already gone; nothing closed")
         }
-        focusTab(live.returnTo.coerceIn(0, _tabs.value.lastIndex.coerceAtLeast(0)))
+        val back = live.returnTo.coerceIn(0, _tabs.value.lastIndex.coerceAtLeast(0))
+        focusTab(back)
+        // A pick from inside the Locker kept it open while its tab was up. If the tab it
+        // returns to no longer shows the Locker (closed or moved mid-pick), that return is the
+        // leaving, and it locks here: the folder watch will not report it, since it already
+        // counted the pick tab as "not shown" and a repeat of the same answer is not a change.
+        if (live.fromLocker) {
+            val backShows = _tabs.value.getOrNull(back)?.state?.value?.cwd?.let(dev.niccc2007.filet.locker.LockerPaths::isPrivate) == true
+            if (!backShows && !lockerShown()) {
+                lockerWasShown = false
+                if (lockerLocksOn(dev.niccc2007.filet.locker.LockEvent.LEFT_FOLDER)) graph.locker.lock()
+            }
+        }
         // The selection the pick was started FROM goes too.
         //
         // Bug identified here: a pick is almost always started from a selected row, and the

@@ -2,8 +2,10 @@ package dev.niccc2007.filet.apk
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -14,6 +16,8 @@ import java.io.File
  *   carried separately from [apkPath] because a split app's base APK **will not install on its
  *   own** - it is deliberately missing the density and ABI resources that live in the splits,
  *   so extracting only the base produces a file that looks complete and fails at install time.
+ * @param updatedAt when the package was last installed or updated, from `PackageInfo`. What the
+ *   saved list is checked against: a label and a size read at this moment are still right.
  */
 data class InstalledApp(
     val packageName: String,
@@ -24,6 +28,7 @@ data class InstalledApp(
     val splitPaths: List<String>,
     val system: Boolean,
     val sizeBytes: Long,
+    val updatedAt: Long = 0L,
 ) {
     val split: Boolean get() = splitPaths.isNotEmpty()
     val parts: Int get() = 1 + splitPaths.size
@@ -52,27 +57,56 @@ object InstalledApps {
      */
     suspend fun list(context: Context): List<InstalledApp> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
-        val packages = runCatching {
-            pm.getInstalledApplications(PackageManager.GET_META_DATA)
-        }.getOrElse { emptyList() }
-
-        packages.mapNotNull { info ->
-            val source = info.sourceDir ?: return@mapNotNull null
-            val pkg = runCatching { pm.getPackageInfo(info.packageName, 0) }.getOrNull()
-            val splits = info.splitSourceDirs?.toList().orEmpty()
-            InstalledApp(
-                packageName = info.packageName,
-                label = runCatching { pm.getApplicationLabel(info).toString() }
-                    .getOrDefault(info.packageName),
-                versionName = pkg?.versionName ?: "",
-                versionCode = pkg?.longVersionCode ?: 0L,
-                apkPath = source,
-                splitPaths = splits,
-                system = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
-                sizeBytes = (listOf(source) + splits).sumOf { runCatching { File(it).length() }.getOrDefault(0L) },
-            )
+        // Bug identified here: the list took seconds to appear. It asked for every app's
+        // metadata bundles it never read, then made one more call to the package manager PER
+        // APP for its version, then loaded each app's resources to read its name - four hundred
+        // apps, four hundred round trips and four hundred resource tables, every time the page
+        // opened. Now it is one call for every package with its version in it, and a name or a
+        // size is read again only for an app installed or updated since the list was saved.
+        val packages = runCatching { pm.getInstalledPackages(0) }.getOrElse { emptyList() }
+        val saved = AppListCache.byPackage(context)
+        val fresh = coroutineScope {
+            packages.mapNotNull { pkg ->
+                val info = pkg.applicationInfo ?: return@mapNotNull null
+                val source = info.sourceDir ?: return@mapNotNull null
+                async(READ_LANE) {
+                    val splits = info.splitSourceDirs?.toList().orEmpty()
+                    val old = saved[pkg.packageName]
+                    val same = AppListCache.reusable(old, pkg.lastUpdateTime, source, splits)
+                    InstalledApp(
+                        packageName = pkg.packageName,
+                        label = if (same) old!!.label else runCatching { pm.getApplicationLabel(info).toString() }
+                            .getOrDefault(pkg.packageName),
+                        versionName = pkg.versionName ?: "",
+                        versionCode = pkg.longVersionCode,
+                        apkPath = source,
+                        splitPaths = splits,
+                        system = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
+                        sizeBytes = if (same) old!!.sizeBytes else (listOf(source) + splits).sumOf { runCatching { File(it).length() }.getOrDefault(0L) },
+                        updatedAt = pkg.lastUpdateTime,
+                    )
+                }
+            }.awaitAll()
         }.sortedBy { it.label.lowercase() }
+        AppListCache.store(context, fresh)
+        fresh
     }
+
+    /**
+     * The list as it was last read, from memory or from the copy kept on disk, or null when it
+     * has never been read. What the page shows on its first frame while [list] checks it.
+     */
+    suspend fun saved(context: Context): List<InstalledApp>? = AppListCache.load(context)
+
+    /** The list held in memory, without touching the disk: for the very first frame. */
+    fun inMemory(): List<InstalledApp>? = AppListCache.peek()
+
+    /**
+     * Names are read from each app's own resources, which is the slow part, so a few at once.
+     * Not more: each read opens an APK, and a phone's storage is not faster for being asked
+     * by sixteen threads.
+     */
+    private val READ_LANE = Dispatchers.IO.limitedParallelism(4)
 
     /**
      * The file name an extracted package is written under.

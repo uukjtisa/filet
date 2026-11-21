@@ -20,4 +20,14 @@ class DeleteWordsTest {
         )
         assertEquals("\u2022 a\n\u2022 b\n\n" + DeleteWords.WARNING, DeleteWords.body(listOf("a", "b"), 2))
     }
+
+    @Test
+    fun `the question and its button say how many of the ticked will go`() {
+        assertEquals("Delete 100 items?", DeleteWords.title(100, 100))
+        assertEquals("Delete 97 of 100 items?", DeleteWords.title(97, 100))
+        assertEquals("Delete 1 of 100 items?", DeleteWords.title(1, 100))
+        assertEquals("Nothing ticked to delete", DeleteWords.title(0, 100))
+        assertEquals("Delete", DeleteWords.confirm(100, 100))
+        assertEquals("Delete 97", DeleteWords.confirm(97, 100))
+    }
 }

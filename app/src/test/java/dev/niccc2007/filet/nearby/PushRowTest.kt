@@ -99,6 +99,23 @@ class PushRowTest {
     }
 
     @Test
+    fun `once the files are in, the row says how it ended`() {
+        val whole = PushRow.answerOf("received", 5, 5, got = 5)
+        assertEquals("Received all 5", PushRow.detail("ask", FastSeen.FETCHING, paired = false, told = whole))
+        assertTrue(PushRow.answered("ask", FastSeen.FETCHING, whole))
+        val one = PushRow.answerOf("received", 1, 1, got = 1)
+        assertEquals("Received", PushRow.detail("ask", FastSeen.FETCHING, paired = false, told = one))
+        val part = PushRow.answerOf("received", 4, 5, got = 4)
+        assertEquals("Received 4 of 5", PushRow.detail("ask", FastSeen.FETCHING, paired = false, told = part))
+        val cut = PushRow.answerOf("received", 4, 5, got = 2, stopped = true)
+        assertEquals("Stopped after 2 of 4", PushRow.detail("ask", FastSeen.FETCHING, paired = false, told = cut))
+        val none = PushRow.answerOf("received", 4, 5, got = 0, stopped = true)
+        assertEquals("Stopped: nothing arrived", PushRow.detail("ask", FastSeen.FETCHING, paired = false, told = none))
+        // More arrived than were taken is held to what was taken.
+        assertEquals(3, PushRow.answerOf("received", 3, 5, got = 9)!!.got)
+    }
+
+    @Test
     fun `anything that is not an answer is ignored`() {
         assertEquals(null, PushRow.answerOf("maybe", 1, 3))
         assertEquals(null, PushRow.answerOf("accepted", 1, 0))

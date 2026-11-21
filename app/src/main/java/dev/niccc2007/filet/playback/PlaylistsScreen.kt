@@ -1596,7 +1596,6 @@ private fun AllMusicDetail(
                 Spacer(Modifier.height(8.dp))
                 // Sideways, with a fade at the edge so the hidden chips are announced.
                 dev.niccc2007.filet.ui.HScroll(
-                    ground = MaterialTheme.colorScheme.background,
                     contentPadding = 8.dp,
                     spacing = 6.dp,
                 ) {

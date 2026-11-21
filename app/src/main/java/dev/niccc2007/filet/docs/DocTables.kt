@@ -261,7 +261,7 @@ internal fun TableView(block: Block.Table, env: DocEnv) {
             ) {
                 // One scroller for the WHOLE table, so the columns stay lined up. A scroller per
                 // row is what a Column of scrollable Rows gives and it comes apart when touched.
-                dev.niccc2007.filet.ui.HScroll(ground = MaterialTheme.colorScheme.background, state = memory.across, contentPadding = 0.dp) {
+                dev.niccc2007.filet.ui.HScroll(state = memory.across, contentPadding = 0.dp) {
                     Column {
                         val headFill = colors.high
                         val rule = colors.lineSoft

@@ -10,8 +10,12 @@ package dev.niccc2007.filet.nearby
  */
 enum class FastSeen { ASKED, FETCHING }
 
-/** The other phone's answer to a push, told back once it was given: declined, or [taken] of [of]. */
-data class FastAnswer(val declined: Boolean, val taken: Int, val of: Int)
+/**
+ * The other phone's answer to a push, told back once it was given: declined, or [taken] of [of].
+ * Told again once the files are in: [got] of them arrived, and [stopped] when the taking ended
+ * early. [got] is null until then.
+ */
+data class FastAnswer(val declined: Boolean, val taken: Int, val of: Int, val got: Int? = null, val stopped: Boolean = false)
 
 /** The states a push row has before the other phone answers, beside the answers it sends. */
 object PushReply {
@@ -37,6 +41,9 @@ object PushRow {
     fun detail(said: String?, seen: FastSeen?, paired: Boolean, told: FastAnswer? = null): String = when {
         // What the other phone said once it answered outranks what was guessed before it did.
         told?.declined == true -> "Declined"
+        // Bug identified here: the row stopped at "taking the files" and never said how it ended.
+        // The other phone tells once its taking is over, and that is the last word.
+        told?.got != null -> landed(told)
         told != null && told.taken < told.of -> "Accepted ${told.taken} of ${told.of}"
         seen == FastSeen.FETCHING -> "Answered: taking the files"
         told != null -> "Accepted"
@@ -51,15 +58,31 @@ object PushRow {
         else -> "No answer. Is Filet open on it?"
     }
 
+    /** How the taking ended, in the row. */
+    fun landed(told: FastAnswer): String {
+        val got = told.got ?: 0
+        return when {
+            told.stopped && got == 0 -> "Stopped: nothing arrived"
+            told.stopped -> "Stopped after $got of ${told.taken}"
+            got == told.of -> if (got == 1) "Received" else "Received all $got"
+            else -> "Received $got of ${told.of}"
+        }
+    }
+
     /** Whether the row shows as answered: the other phone has the offer or the files. */
     fun answered(said: String?, seen: FastSeen?, told: FastAnswer? = null): Boolean =
         told?.declined != true && (told != null || seen != null || asked(said) || said == "accepted" || said == "held")
 
-    /** The answer a phone told back, or null for anything that is not one. */
-    fun answerOf(answer: String?, taken: Int, of: Int): FastAnswer? = when {
+    /**
+     * The answer a phone told back, or null for anything that is not one. "received" is the
+     * second telling, once the files are in: [got] of [taken] arrived, [stopped] when it ended
+     * early. A Filet too old to send it never does, and its row stays at "taking the files".
+     */
+    fun answerOf(answer: String?, taken: Int, of: Int, got: Int = 0, stopped: Boolean = false): FastAnswer? = when {
         of <= 0 -> null
         answer == "declined" -> FastAnswer(true, 0, of)
         answer == "accepted" -> FastAnswer(false, taken.coerceIn(1, of), of)
+        answer == "received" -> taken.coerceIn(1, of).let { t -> FastAnswer(false, t, of, got.coerceIn(0, t), stopped) }
         else -> null
     }
 

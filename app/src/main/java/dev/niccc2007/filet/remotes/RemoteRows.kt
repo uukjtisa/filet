@@ -283,7 +283,7 @@ internal fun RemotesPill(
             BarGlyph(FiletIcons.Close, "Clear selection", onClear)
             FootDivider()
             Box(Modifier.weight(1f, fill = false)) {
-                dev.niccc2007.filet.ui.HScroll(ground = colors.raised, spacing = 6.dp) {
+                dev.niccc2007.filet.ui.HScroll(spacing = 6.dp) {
                     FootButton(FiletIcons.Open, "Open", blocked = one, onBlocked = onBlocked, onClick = onOpen)
                     FootButton(FiletIcons.Wifi, "Test", onClick = onTest)
                     FootButton(FiletIcons.Code, "Edit", blocked = one, onBlocked = onBlocked, onClick = onEdit)

@@ -345,6 +345,22 @@ class PushInbox(
         scope.launch(Dispatchers.IO) { post("${offer.base}/api/push/answer", body) }
     }
 
+    /**
+     * The second telling, once the taking is over: [got] of the [taken] arrived (of [of] in the
+     * share), or it [stopped] early. The sending phone's row ends on it. Best effort, as [tell].
+     */
+    private fun tellLanded(base: String, key: String, taken: Int, of: Int, got: Int, stopped: Boolean) {
+        val body = JSONObject()
+            .put("from", PairedPeers.serviceName(context))
+            .put("key", key)
+            .put("answer", "received")
+            .put("taken", taken)
+            .put("of", of)
+            .put("got", got)
+            .put("stopped", stopped)
+        scope.launch(Dispatchers.IO) { runCatching { post("$base/api/push/answer", body) } }
+    }
+
     /** Ticks or unticks file [index] of [offer]. */
     fun toggle(offer: PushOffer, index: Int) {
         if (index !in offer.files.indices) return
@@ -435,6 +451,10 @@ class PushInbox(
         lateinit var job: Job
         job = scope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
             var id = -1L
+            // For the telling once it is over: how many were taken, of how many, and arrived.
+            var taking = 0
+            var share = 0
+            var arrived = 0
             try {
                 val (code, text) = get("$base/api/fast?k=${enc(key)}")
                 if (code != 200) error("$fromName stopped sharing it")
@@ -467,6 +487,8 @@ class PushInbox(
                     totalItems = files.size,
                 ) ?: -1L
                 var done = 0L
+                taking = files.size
+                share = all.size
                 files.forEachIndexed { i, f ->
                     val token = f.optString("token")
                     val dir = f.optBoolean("dir")
@@ -502,10 +524,13 @@ class PushInbox(
                     // category was refreshed. The upload route announced what it wrote; this one
                     // did not. Told once it is whole, as every other write Filet makes is.
                     dev.niccc2007.filet.FiletApp.graphOf(context).wrote(listOf(target))
+                    arrived = i + 1
                 }
                 if (id >= 0) l?.finish(id, "Filet/Received")
+                tellLanded(base, key, taking, share, arrived, stopped = false)
             } catch (e: Throwable) {
                 if (id >= 0) l?.fail(id, e.message ?: "could not be fetched") else log("Could not fetch from $fromName", e.message ?: "")
+                if (taking > 0) tellLanded(base, key, taking, share, arrived, stopped = true)
             }
         }
         // On completion rather than in a finally: a job cancelled before it starts never runs its

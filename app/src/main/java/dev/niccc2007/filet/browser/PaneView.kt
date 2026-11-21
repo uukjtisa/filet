@@ -821,7 +821,6 @@ private fun ScopeChips(
     val colors = Filet.colors
     HScroll(
         modifier = Modifier.background(colors.raised).padding(vertical = 5.dp),
-        ground = colors.raised,
         contentPadding = 8.dp,
         spacing = 5.dp,
     ) {
@@ -927,7 +926,6 @@ private fun FieldChips(containerFacts: Boolean, onPick: (String) -> Unit) {
     }
     HScroll(
         modifier = Modifier.background(colors.raised).padding(vertical = 4.dp),
-        ground = colors.raised,
         contentPadding = 8.dp,
         spacing = 5.dp,
     ) {
@@ -1861,7 +1859,7 @@ private fun FolderBody(
             }
         }
         // The list is inset at its end (padEnd), and the rows' pinned column sits inside that.
-        if (tree) TreeSlideCues(slide, ground = MaterialTheme.colorScheme.background, endDp = slideEnd + padEnd.value)
+        if (tree) TreeSlideCues(slide, endDp = slideEnd + padEnd.value)
         }
     }
 

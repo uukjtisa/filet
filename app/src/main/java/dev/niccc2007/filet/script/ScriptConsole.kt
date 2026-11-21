@@ -89,7 +89,7 @@ fun ScriptConsole(
                 }
                 Text(statusLine(run), fontSize = 11.sp, color = colors.fg3, maxLines = 1)
             }
-            dev.niccc2007.filet.ui.HScroll(ground = colors.sunken, spacing = 6.dp) {
+            dev.niccc2007.filet.ui.HScroll(spacing = 6.dp) {
                 if (run?.running == true) {
                     ConsoleChip("Stop", bad = true) { vm.stopScript() }
                 } else if (onRunAgain != null && run != null) {

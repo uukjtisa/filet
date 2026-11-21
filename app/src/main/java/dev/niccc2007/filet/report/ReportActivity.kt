@@ -441,7 +441,7 @@ private fun ReportScreen(
         )
         Spacer(Modifier.height(8.dp))
         if (pictures.isNotEmpty()) {
-            dev.niccc2007.filet.ui.HScroll(ground = MaterialTheme.colorScheme.background, spacing = 8.dp) {
+            dev.niccc2007.filet.ui.HScroll(spacing = 8.dp) {
                 for (path in pictures) {
                     Thumb(path) {
                         Collect.delete(path)

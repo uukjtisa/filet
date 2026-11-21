@@ -261,7 +261,6 @@ fun HexViewerScreen(vm: BrowserViewModel, node: VNode) {
             val width = maxOf(rowWidth, maxWidth)
             // The house sideways scroll, so the edge says there is more of the row.
             dev.niccc2007.filet.ui.HScroll(
-                ground = MaterialTheme.colorScheme.background,
                 verticalAlignment = Alignment.Top,
             ) {
             Column(Modifier.fillMaxHeight()) {

@@ -25,8 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -34,7 +34,8 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import dev.niccc2007.filet.ui.CAP_GUTTER
+import dev.niccc2007.filet.ui.FADE_WIDTH
+import dev.niccc2007.filet.ui.fadeEdges
 import dev.niccc2007.filet.ui.ScrollCap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -62,13 +63,13 @@ class TreeSlide {
         private set
 
     /**
-     * How much of each row's sliding part is cut off at its start and its end, in pixels, so a
-     * cap standing in that gutter has nothing under it. Set by [TreeSlideCues] as its caps fade,
-     * read by [treeCut] at draw time.
+     * How far each row's sliding part fades out at its start and its end, in pixels, where a
+     * chevron stands over it. Set by [TreeSlideCues] as its cues come in, read by [treeCut] at
+     * draw time.
      */
-    var startCutPx by mutableFloatStateOf(0f)
+    var fadeStartPx by mutableFloatStateOf(0f)
         internal set
-    var endCutPx by mutableFloatStateOf(0f)
+    var fadeEndPx by mutableFloatStateOf(0f)
         internal set
 
     private var settling: Job? = null
@@ -155,12 +156,18 @@ fun Modifier.treeSlid(slide: TreeSlide, needDp: Float): Modifier = layout { meas
 }
 
 /**
- * Draws a row's sliding part short of the gutters the caps stand in. See [TreeSlide.startCutPx].
- * Read at draw time, so the gutter growing as a cap fades in redraws rows and recomposes none.
+ * Fades a row's sliding part out at an edge with more of the tree beyond it, the way `HScroll`
+ * fades a strip: the row's own pixels lose their alpha, so a highlighted row's fill, drawn under
+ * the sliding part, shows through unchanged. See [TreeSlide.fadeStartPx]. Read at draw time, so
+ * the fade growing in redraws rows and recomposes none; a layer of its own only while it fades.
  */
-fun Modifier.treeCut(slide: TreeSlide): Modifier = drawWithContent {
-    clipRect(left = slide.startCutPx, right = size.width - slide.endCutPx) { this@drawWithContent.drawContent() }
-}
+fun Modifier.treeCut(slide: TreeSlide): Modifier =
+    graphicsLayer {
+        compositingStrategy = if (slide.fadeStartPx > 0f || slide.fadeEndPx > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+    }.drawWithContent {
+        drawContent()
+        fadeEdges(slide.fadeStartPx, slide.fadeEndPx)
+    }
 
 /**
  * The line between the tree's names and the column beside them, [endDp] in from the list's right
@@ -253,33 +260,33 @@ fun Modifier.treeDrag(slide: TreeSlide): Modifier = composed {
 }
 
 /**
- * The caps for a tree that has more to one side: at the left edge once it has slid, and at the
- * right edge of the sliding part while more is hidden there, as `HScroll` draws them. Every row
- * stops its sliding part a gutter short of a cap that is showing (see [treeCut]), so a cap stands
- * on the rows' own fill, a highlighted row's included, and never on a name. The right one stands
- * clear of the column pinned at each row's end, so it never covers a size or a date.
+ * The cues for a tree that has more to one side: at the left edge once it has slid, and at the
+ * right edge of the sliding part while more is hidden there, as `HScroll` draws them. Every row's
+ * sliding part fades out under a cue that is showing (see [treeCut]), so the chevron stands on
+ * faded names over the rows' own fill, a highlighted row's included. The right one stands clear
+ * of the column pinned at each row's end, so it never covers a size or a date.
  *
- * A tap on a cap slides the tree to the end it points at: the deepest names, or back to the left
- * edge.
+ * A tap on a chevron slides the tree to the end it points at: the deepest names, or back to the
+ * left edge.
  *
  * @param endDp the width pinned at the end of a row, with the list's own end inset. See
  *   `treeTrailingDp`.
  */
 @Composable
-fun BoxScope.TreeSlideCues(slide: TreeSlide, ground: Color, endDp: Float) {
+fun BoxScope.TreeSlideCues(slide: TreeSlide, endDp: Float) {
     val left by remember(slide) { derivedStateOf { slide.offsetPx > CUE_EDGE_PX } }
     val right by remember(slide) { derivedStateOf { slide.maxPx - slide.offsetPx > CUE_EDGE_PX } }
-    val before by animateFloatAsState(if (left) 1f else 0f, label = "tree cap before")
-    val after by animateFloatAsState(if (right) 1f else 0f, label = "tree cap after")
-    val gutter = with(LocalDensity.current) { CAP_GUTTER.toPx() }
+    val before by animateFloatAsState(if (left) 1f else 0f, label = "tree fade before")
+    val after by animateFloatAsState(if (right) 1f else 0f, label = "tree fade after")
+    val fade = with(LocalDensity.current) { FADE_WIDTH.toPx() }
     SideEffect {
-        slide.startCutPx = gutter * before
-        slide.endCutPx = gutter * after
+        slide.fadeStartPx = fade * before
+        slide.fadeEndPx = fade * after
     }
     val scope = rememberCoroutineScope()
-    ScrollCap(before, ground, atStart = true, pillOnly = true) { slide.slideTo(0f, scope) }
+    ScrollCap(before, atStart = true, chevronOnly = true) { slide.slideTo(0f, scope) }
     Box(Modifier.matchParentSize().padding(end = endDp.dp)) {
-        ScrollCap(after, ground, atStart = false, pillOnly = true) { slide.slideTo(slide.maxPx, scope) }
+        ScrollCap(after, atStart = false, chevronOnly = true) { slide.slideTo(slide.maxPx, scope) }
     }
 }
 

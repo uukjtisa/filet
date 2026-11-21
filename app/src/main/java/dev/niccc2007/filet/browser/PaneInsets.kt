@@ -29,6 +29,16 @@ object PaneInsets {
     /** The paste pill that appears above it once something is on the clipboard. */
     const val PASTE_PILL = 52
 
+    /**
+     * Kept between the last row and the selection pill, over the pill's own height and its gaps.
+     *
+     * Bug identified here: the lists padded by exactly the pill's height and its two 8 dp gaps, so
+     * the last row, scrolled to the end, stopped flush against the pill's shadow and read as
+     * running under it. A list's end is the place a thumb reaches for after selecting, so it gets
+     * room to sit visibly clear of the pill rather than just touching it.
+     */
+    const val PILL_BREATH = 36
+
     /** The gutter down the right edge of a pane, and the drop band that sits in it. */
     const val DROP_BAND = 44
 

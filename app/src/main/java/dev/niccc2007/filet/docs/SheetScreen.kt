@@ -233,7 +233,6 @@ private fun WorkbookView(book: Workbook, node: VNode, onElsewhere: () -> Unit) {
 private fun SheetTabs(sheets: List<SheetInfo>, selected: Int, onPick: (Int) -> Unit) {
     val colors = Filet.colors
     HScroll(
-        ground = MaterialTheme.colorScheme.background,
         contentPadding = 10.dp,
         spacing = 6.dp,
         modifier = Modifier.padding(vertical = 6.dp),
@@ -649,7 +648,6 @@ private fun SheetGrid(sheet: Sheet, zoom: Float, place: SheetPlace, part: Int, o
                 }
                 if (plan.pinCols > 0) FreezeLine(px(geo.freeze), vertical = true, color = freeze)
                 HScroll(
-                    ground = colors.sunken,
                     state = h,
                     modifier = Modifier.weight(1f).onSizeChanged { viewport = it.width },
                 ) {

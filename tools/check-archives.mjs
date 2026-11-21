@@ -184,13 +184,15 @@ if (process.argv.includes("--selftest")) {
 const bin = findSevenZip();
 if (!bin) {
   console.error("ARCHIVES SKIPPED: 7-Zip is not on this machine, so nothing independent checked these.");
-  process.exit(1);
+  // 2 is check-all's "could not run": listed as skipped, never counted as a pass. It was 1, so a
+  // tree without the fixtures reported a skip and failed the run with it.
+  process.exit(2);
 }
 if (!existsSync(FIXTURES) || readdirSync(FIXTURES).length === 0) {
   console.error(
     'ARCHIVES SKIPPED: no fixtures. Run ./gw.sh :core-vfs:testDebugUnitTest --tests "*ArchiveFixturesTest*" first.',
   );
-  process.exit(1);
+  process.exit(2);
 }
 
 const problems = checks(bin, FIXTURES);
