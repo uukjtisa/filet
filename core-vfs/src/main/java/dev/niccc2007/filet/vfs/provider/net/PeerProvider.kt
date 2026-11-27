@@ -162,8 +162,18 @@ class PeerProvider(
         if (segs.size != 2) throw VfsException.Unsupported("a file is sent to another phone's top level")
         val e = endpointFor(segs[0], path)
         val name = URLEncoder.encode(path.name, "UTF-8")
-        object : java.io.ByteArrayOutputStream() {
+        object : java.io.ByteArrayOutputStream(), dev.niccc2007.filet.vfs.Abortable {
+            private var dropped = false
+
+            /** Drops what was written without sending it: a failed copy must not make a file. */
+            override fun abort() {
+                dropped = true
+                reset()
+            }
+
             override fun close() {
+                if (dropped) return
+                dropped = true
                 super.close()
                 val bytes = toByteArray()
                 val http = connect(e, "/u/$name", "POST", path)
@@ -177,6 +187,30 @@ class PeerProvider(
             }
         }
     }
+
+    /**
+     * The file streamed to the other phone as the copy writes it, at its known length. The old way
+     * held the whole file in memory before sending, which ran a multi-gigabyte copy out of memory,
+     * and showed a full bar while nothing had been sent yet. See [HttpUpload].
+     */
+    override suspend fun openWriteSized(path: VPath, length: Long, resume: dev.niccc2007.filet.vfs.WriteResume?): OutputStream =
+        withContext(Dispatchers.IO) {
+            if (length < 0) return@withContext openWrite(path, append = false)
+            val segs = path.segments
+            if (segs.size != 2) throw VfsException.Unsupported("a file is sent to another phone's top level")
+            val e = endpointFor(segs[0], path)
+            val name = URLEncoder.encode(path.name, "UTF-8")
+            val http = connect(e, "/u/$name", "POST", path)
+            http.doOutput = true
+            http.setFixedLengthStreamingMode(length)
+            runCatching { http.connect() }.getOrElse { http.disconnect(); throw VfsException.Io(path, it) }
+            HttpUpload(http) { code ->
+                if (code == 403) throw VfsException.AccessDenied(path)
+                if (code !in 200..299) {
+                    throw VfsException.Io(path, dev.niccc2007.filet.vfs.transfer.HttpStatusException(code, "HTTP $code"))
+                }
+            }
+        }
 
     override suspend fun create(path: VPath, isDir: Boolean): VNode =
         throw VfsException.Unsupported("a peer's shared set is not created remotely")

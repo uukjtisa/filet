@@ -63,6 +63,12 @@ object Notifications {
     /** The Locker kept open everywhere, with Lock now. Ongoing while the hold lasts, never a service. */
     const val LOCKER = 4901
 
+    /**
+     * Transfers running: copies over the network, Portal sends and receives, with progress and
+     * Cancel. A foreground service while any runs (TransferService), like [INDEX].
+     */
+    const val TRANSFERS = 5001
+
     /** Every id above, for the checker and for a test to assert they are distinct. */
     val ALL: List<Pair<String, Int>> = listOf(
         "NEARBY" to NEARBY,
@@ -73,5 +79,6 @@ object Notifications {
         "INBOX" to INBOX,
         "SCRIPT" to SCRIPT,
         "LOCKER" to LOCKER,
+        "TRANSFERS" to TRANSFERS,
     )
 }

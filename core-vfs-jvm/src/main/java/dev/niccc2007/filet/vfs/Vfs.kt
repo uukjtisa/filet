@@ -1,7 +1,11 @@
 package dev.niccc2007.filet.vfs
 
+import dev.niccc2007.filet.vfs.transfer.RetryRule
+import dev.niccc2007.filet.vfs.transfer.cutOnCancel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -83,6 +87,10 @@ class Vfs(providers: List<FileSystemProvider>) {
     suspend fun stat(path: VPath): VNode? = p(path).stat(path)
     suspend fun openRead(path: VPath): InputStream = p(path).openRead(path)
     suspend fun openWrite(path: VPath, append: Boolean = false): OutputStream = p(path).openWrite(path, append)
+
+    /** [FileSystemProvider.openWriteSized]: a new file of exactly [length] bytes. */
+    suspend fun openWriteSized(path: VPath, length: Long, resume: WriteResume? = null): OutputStream =
+        p(path).openWriteSized(path, length, resume)
 
     /** Whether part of [path] can be read without reading all of it. See the provider doc. */
     suspend fun supportsRanges(path: VPath): Boolean = p(path).supportsRanges(path)
@@ -240,11 +248,45 @@ class Vfs(providers: List<FileSystemProvider>) {
             // It belongs here rather than in each provider because this is the one place that
             // holds both streams, and a rule kept in one place cannot be half-applied.
             return withContext(Dispatchers.IO) {
-                val out = openWrite(dest)
-                try {
-                    openRead(src.path).use { input -> counter.pump(input, out, src.name) }
-                } finally {
-                    out.close()
+                val start = counter.mark()
+                val key = WriteResume.newKey()
+                var tries = 0
+                var stuck = 0
+                // Whether the other side keeps what a cut try sent: unknown until a try after one
+                // that moved bytes asks it. A side that does not (any server but Filet's own) is
+                // not given the extra tries, which for it would be whole files sent again.
+                var keeps: Boolean? = null
+                var lastMoved = false
+                while (true) {
+                    tries++
+                    val before = counter.mark()
+                    val attempt = Attempt()
+                    try {
+                        writeFile(src, dest, counter, WriteResume(key, ask = tries > 1), attempt)
+                        break
+                    } catch (e: Throwable) {
+                        // A try that moved the file forward on a side that keeps what it got does
+                        // not count against the tries: a long copy over a Wi-Fi link that drops
+                        // every few minutes still finishes, a few hundred megabytes at a time.
+                        val moved = counter.mark() > before + attempt.from
+                        if (tries > 1 && lastMoved && attempt.out != null) keeps = attempt.from > 0
+                        val kept = attempt.out is Resumable && moved && keeps != false
+                        lastMoved = moved
+                        stuck = if (kept) 0 else stuck + 1
+                        counter.rewind(start)
+                        val next = if (tries >= COPY_TRIES_MAX) RetryRule.Next.GiveUp
+                            else RetryRule.next(stuck.coerceAtLeast(1), e, COPY_TRIES)
+                        val again = next is RetryRule.Next.Again
+                        // Nothing of a failed file is left behind: dest did not exist when this
+                        // began (checked above), so whatever is there now is this copy's cut-off
+                        // part. A cancel cleans up too, which is why this is not cancellable.
+                        withContext(NonCancellable) {
+                            if (!again) (attempt.out as? Resumable)?.let { r -> runCatching { r.discard() } }
+                            runCatching { if (stat(dest) != null) delete(dest) }
+                        }
+                        if (next !is RetryRule.Next.Again) throw e
+                        delay(next.afterMs)
+                    }
                 }
                 stat(dest) ?: throw VfsException.Io(dest, IllegalStateException("vanished after copy"))
             }
@@ -257,8 +299,60 @@ class Vfs(providers: List<FileSystemProvider>) {
         return node
     }
 
+    /**
+     * One try at one file. Closed only once every byte is through: closing is what commits a
+     * stream that sends on close, so a failure or a cancel aborts it instead (see [Abortable]).
+     */
+    private suspend fun writeFile(src: VNode, dest: VPath, counter: ByteCounter, resume: WriteResume, attempt: Attempt) {
+        val out = if (src.size >= 0) openWriteSized(dest, src.size, resume) else openWrite(dest)
+        attempt.out = out
+        var whole = false
+        // A write that continues a cut one reads its source from where the other side stands.
+        val from = (out as? Resumable)?.startAt ?: 0L
+        attempt.from = from
+        try {
+            counter.skip(from, src.name)
+            // A cancel drops the write at once (cutOnCancel), which is what frees a write blocked
+            // on a dead connection; the check between reads never comes for one.
+            withContext(Dispatchers.IO) {
+                cutOnCancel({ drop(out) }) {
+                    (if (from > 0) openReadAt(src.path, from) else openRead(src.path)).use { input -> counter.pump(input, out, src.name) }
+                }
+            }
+            whole = true
+        } finally {
+            if (whole) out.close() else drop(out)
+        }
+    }
+
+    /** What one try opened, so the loop can ask it what it kept after a failure. */
+    private class Attempt {
+        var out: OutputStream? = null
+
+        /** Where this try started in the file: what the other side already held. */
+        var from = 0L
+    }
+
+    private fun drop(out: OutputStream) {
+        if (out is Abortable) runCatching { out.abort() } else runCatching { out.close() }
+    }
+
     private class ByteCounter(val total: Long, val onProgress: ((Progress) -> Unit)?) {
         private var done = 0L
+
+        /** Where the count is now, to go back to if this file is tried again. */
+        fun mark(): Long = done
+
+        fun rewind(to: Long) {
+            done = to
+        }
+
+        /** Counts [n] bytes the other side already holds from an earlier try. */
+        fun skip(n: Long, name: String) {
+            if (n <= 0) return
+            done += n
+            onProgress?.invoke(Progress(done, total, name))
+        }
         suspend fun pump(input: InputStream, out: OutputStream, name: String) {
             val buf = ByteArray(DEFAULT_BUFFER)
             while (true) {
@@ -276,5 +370,14 @@ class Vfs(providers: List<FileSystemProvider>) {
         // 64 KB: large enough that syscall overhead stops dominating on flash,
         // small enough that cancellation is still responsive between reads.
         const val DEFAULT_BUFFER = 64 * 1024
+
+        /**
+         * Tries per file in a row that get nowhere: the first and two more, for a dropped
+         * connection. See [RetryRule].
+         */
+        const val COPY_TRIES = 3
+
+        /** Tries per file in all, even when each one moves it forward. */
+        const val COPY_TRIES_MAX = 12
     }
 }

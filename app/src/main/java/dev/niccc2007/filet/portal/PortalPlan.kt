@@ -26,11 +26,19 @@ object PortalPlan {
     /** A scattered piece: small enough that every host takes it, large enough not to be thousands. */
     const val SCATTER_PART = 8L * 1024 * 1024
 
+    /**
+     * The largest piece out of Scatter. A piece is the unit a failure costs: a connection lost
+     * near the end of a 1 GB piece sent the whole gigabyte again, on another try or another host.
+     * Capped, a failure costs at most this, and the hosts that take this much (most) still take
+     * every piece.
+     */
+    const val MAX_PIECE = 256L * 1024 * 1024
+
     fun plan(sizes: List<Long>, hosts: List<PortalHost>, scatter: Boolean): List<PlanPart> {
         if (hosts.isEmpty()) return emptyList()
         val biggest = hosts.maxOf { PortalCrypto.plainFitting(it.maxBytes) }
         val smallest = hosts.minOf { PortalCrypto.plainFitting(it.maxBytes) }
-        val cut = if (scatter) minOf(SCATTER_PART, smallest) else biggest
+        val cut = if (scatter) minOf(SCATTER_PART, smallest) else minOf(MAX_PIECE, biggest)
         var turn = 0
         val out = ArrayList<PlanPart>()
         val readable = hosts.filter { it.browserReads }

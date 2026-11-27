@@ -6,7 +6,15 @@ import dev.niccc2007.filet.jobs.JobKind
 import dev.niccc2007.filet.jobs.JobLedger
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
+import dev.niccc2007.filet.vfs.transfer.HttpStatusException
+import dev.niccc2007.filet.vfs.transfer.RestartTransfer
+import dev.niccc2007.filet.vfs.transfer.RetryRule
+import dev.niccc2007.filet.vfs.transfer.cutOnCancel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -472,6 +480,7 @@ class PushInbox(
             var taking = 0
             var share = 0
             var arrived = 0
+            var keep: AutoCloseable? = null
             try {
                 val (code, text) = get("$base/api/fast?k=${enc(key)}")
                 if (code != 200) error("$fromName stopped sharing it")
@@ -506,6 +515,7 @@ class PushInbox(
                 // Every name is settled before the first byte, so the row knows what it makes
                 // now: Open location selects them all where they land.
                 if (id >= 0) l?.landed(id, received.toString(), targets.map { it.toString() to false })
+                keep = dev.niccc2007.filet.transfer.TransferKeepAlive.of(context).hold(id)
                 var done = 0L
                 taking = files.size
                 share = all.size
@@ -515,28 +525,37 @@ class PushInbox(
                     val target = targets[i]
                     val name = target.name
                     val url = if (dir) "$base/zd/${enc(token)}?k=${enc(key)}" else "$base/f/${enc(token)}?k=${enc(key)}"
-                    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 8_000
-                        readTimeout = 30_000
-                        setRequestProperty("X-Filet-Name", selfName())
-                    }
+                    // The bytes go to a part file and become the file only once they are all
+                    // here. A dropped connection asks for the rest and appends (FetchResume); a
+                    // receive that gives up or is stopped deletes the part, and the files that
+                    // already arrived stay.
+                    val part = received.child(".filet-part-" + java.lang.Long.toHexString(System.nanoTime()))
+                    val got = Got()
                     try {
-                        if (conn.responseCode != 200) error("$name: ${conn.responseCode}")
-                        conn.inputStream.use { input ->
-                            vfs.openWrite(target).use { out ->
-                                val buf = ByteArray(64 * 1024)
-                                while (true) {
-                                    if (!isActive) error("stopped")
-                                    val n = input.read(buf)
-                                    if (n < 0) break
-                                    out.write(buf, 0, n)
+                        var tries = 0
+                        var stuck = 0
+                        while (true) {
+                            tries++
+                            val before = got.n
+                            try {
+                                pull(url, part, got, name) { n ->
                                     done += n
                                     if (id >= 0) l?.progress(id, if (total > 0) done.toFloat() / total else null, name, doneItems = i, doneBytes = done, totalBytes = total)
                                 }
+                                break
+                            } catch (e: Throwable) {
+                                stuck = if (got.n > before) 0 else stuck + 1
+                                val next = if (tries >= FETCH_TRIES_MAX) RetryRule.Next.GiveUp
+                                    else RetryRule.next(stuck.coerceAtLeast(1), e, FETCH_TRIES)
+                                if (next !is RetryRule.Next.Again) throw e
+                                if (id >= 0) l?.progress(id, if (total > 0) done.toFloat() / total else null, "$name: connection dropped, trying again", doneItems = i, doneBytes = done, totalBytes = total)
+                                delay(next.afterMs)
                             }
                         }
-                    } finally {
-                        conn.disconnect()
+                        vfs.rename(part, target.name)
+                    } catch (e: Throwable) {
+                        withContext(NonCancellable) { runCatching { vfs.delete(part) } }
+                        throw e
                     }
                     // Bug identified here: a file written here reached the media index only as
                     // the row the storage layer makes when a file is created - no type, size 0 -
@@ -549,8 +568,11 @@ class PushInbox(
                 if (id >= 0) l?.finish(id, "Filet/Received")
                 tellLanded(base, key, taking, share, arrived, stopped = false)
             } catch (e: Throwable) {
-                if (id >= 0) l?.fail(id, e.message ?: "could not be fetched") else log("Could not fetch from $fromName", e.message ?: "")
+                val why = if (e is kotlinx.coroutines.CancellationException) "stopped" else e.message ?: "could not be fetched"
+                if (id >= 0) l?.fail(id, why) else log("Could not fetch from $fromName", why)
                 if (taking > 0) tellLanded(base, key, taking, share, arrived, stopped = true)
+            } finally {
+                keep?.close()
             }
         }
         // On completion rather than in a finally: a job cancelled before it starts never runs its
@@ -558,6 +580,66 @@ class PushInbox(
         job.invokeOnCompletion { fetching.end(once) }
         job.start()
         return true
+    }
+
+    /** How many bytes of one file are in its part so far, across the tries. */
+    private class Got {
+        var n = 0L
+    }
+
+    /**
+     * One try at one file: ask for what is missing from its [part] (the whole file when nothing
+     * is), and write what comes back. [moved] hears every byte added, and a negative count when
+     * the part starts over. A cancel cuts the connection at once (cutOnCancel), rather than at the
+     * next read, which on a stalled connection never came.
+     */
+    private suspend fun pull(url: String, part: VPath, got: Got, name: String, moved: (Long) -> Unit) = withContext(Dispatchers.IO) {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8_000
+            readTimeout = 30_000
+            setRequestProperty("X-Filet-Name", selfName())
+            if (got.n > 0) setRequestProperty("Range", "bytes=${got.n}-")
+        }
+        cutOnCancel({ conn.disconnect() }) {
+            try {
+                val code = conn.responseCode
+                val append = when (FetchResume.of(got.n, code, conn.getHeaderField("Content-Range"))) {
+                    FetchResume.Start.APPEND -> true
+                    FetchResume.Start.FROM_ZERO -> false
+                    FetchResume.Start.RESTART -> {
+                        moved(-got.n)
+                        got.n = 0
+                        throw RestartTransfer("$name: the other phone sent a different part; starting it again")
+                    }
+                    FetchResume.Start.FAIL -> throw HttpStatusException(code, "$name: $code")
+                }
+                if (!append && got.n > 0) {
+                    moved(-got.n)
+                    got.n = 0
+                }
+                val expected = conn.getHeaderField("Content-Length")?.toLongOrNull()
+                val from = got.n
+                conn.inputStream.use { input ->
+                    vfs.openWrite(part, append = append).use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            got.n += n
+                            moved(n.toLong())
+                        }
+                    }
+                }
+                // A connection that ends early without an error is a cut too, not a short file.
+                if (expected != null && got.n - from < expected) {
+                    throw java.io.EOFException("$name: the connection ended early")
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }
     }
 
     /**
@@ -597,6 +679,12 @@ class PushInbox(
         private const val HOUR_MS = 60 * 60 * 1000L
 
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+        /** Tries per file in a row that get nowhere: the first and four more. See RetryRule. */
+        private const val FETCH_TRIES = 5
+
+        /** Tries per file in all, even when each one moves it forward. */
+        private const val FETCH_TRIES_MAX = 20
 
         /** A GET's status and body, read whole: for the small JSON answers only. */
         fun get(url: String): Pair<Int, String> {

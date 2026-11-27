@@ -110,7 +110,17 @@ class NearbyHttpServer(
      */
     private val onFastHit: (key: String, address: String, fetching: Boolean) -> Unit = { _, _, _ -> },
 ) {
-    private val pool = Executors.newFixedThreadPool(6)
+    /**
+     * Bug identified here: this was a fixed pool of six, and the accept loop itself took one, so
+     * five requests ran at once and each download held its thread for the whole file. Sending
+     * several large files (or files plus the page's polls) queued the later requests with no
+     * answer at all until the other side timed out, which read as a share cut off midway. The
+     * accept loop has its own thread now, and the pool grows with what is asked of it and shrinks
+     * back when idle. The cap only stops a flood; a request past it is closed rather than queued.
+     */
+    private val pool = java.util.concurrent.ThreadPoolExecutor(
+        4, MAX_HANDLERS, 30, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.SynchronousQueue(),
+    ) { r -> Thread(r, "filet-share").apply { isDaemon = true } }
     private var socket: ServerSocket? = null
 
     /**
@@ -166,7 +176,7 @@ class NearbyHttpServer(
         val mine = generation.incrementAndGet()
         lastActivity.set(System.currentTimeMillis())
 
-        pool.execute {
+        Thread({
             while (AcceptLoop.keepGoing(running, mine, generation.get(), server.isClosed)) {
                 val client = runCatching { server.accept() }.getOrNull()
                 if (client == null) {
@@ -174,11 +184,14 @@ class NearbyHttpServer(
                     // gone. Going back round is the spin this replaced.
                     if (AcceptLoop.stopOnAcceptFailure()) break else continue
                 }
-                pool.execute { runCatching { handle(client) }; runCatching { client.close() } }
+                val taken = runCatching {
+                    pool.execute { runCatching { handle(client) }; runCatching { client.close() } }
+                }.isSuccess
+                if (!taken) runCatching { client.close() }
             }
             // Whatever ended this loop, the socket it owned is finished with.
             runCatching { server.close() }
-        }
+        }, "filet-share-accept").apply { isDaemon = true }.start()
         return state().also(onEvent)
     }
 
@@ -683,15 +696,17 @@ class NearbyHttpServer(
         }
 
         val total = node.size
-        val range = headers["range"]?.removePrefix("bytes=")?.split('-')
-        var start = 0L
-        var end = if (total > 0) total - 1 else -1L
-        var partial = false
-        if (range != null && range.isNotEmpty() && total > 0) {
-            start = range[0].toLongOrNull() ?: 0L
-            if (range.size > 1 && range[1].isNotEmpty()) end = range[1].toLongOrNull() ?: end
-            partial = true
+        // The DAV server's parser, which has its tests. The one here read a suffix range
+        // (`bytes=-500`, the last 500 bytes) as bytes from 0, did not clamp an end past the file,
+        // and answered a start past the end with a 206 the client waits on forever.
+        val spec = if (total > 0) dev.niccc2007.filet.webdav.DavRange.parse(headers["range"], total) else null
+        if (spec != null && !spec.satisfiable) {
+            respond(out, 416, "text/plain", ByteArray(0), listOf("Content-Range: bytes */$total"))
+            return
         }
+        val partial = spec != null
+        val start = spec?.start ?: 0L
+        val end = spec?.end ?: if (total > 0) total - 1 else -1L
         val length = if (total > 0) (end - start + 1).coerceAtLeast(0) else -1L
 
         val extra = ArrayList<String>()
@@ -710,14 +725,14 @@ class NearbyHttpServer(
         var sent = 0L
         // A file from the Locker keeps it open until it is out: a lock waits for the send.
         val hold = shared.holdSend(path)
+        // A big file keeps the phone and Wi-Fi awake until it is out; the screen going off
+        // used to stall it.
+        val keep = if (!peek && length >= TRACK_FROM) dev.niccc2007.filet.transfer.TransferKeepAlive.of(context).hold(shown = false) else null
         runCatching {
-            runBlocking { vfs.openRead(path) }.use { input ->
-                var skipped = 0L
-                while (skipped < start) {
-                    val n = input.skip(start - skipped)
-                    if (n <= 0) break
-                    skipped += n
-                }
+            // Opened AT the start: skipping stopped early on a stream that skips short (most
+            // network and document streams) and then served the wrong bytes under a 206, which
+            // made a resumed download a corrupt file.
+            runBlocking { if (start > 0) vfs.openReadAt(path, start) else vfs.openRead(path) }.use { input ->
                 val buf = ByteArray(64 * 1024)
                 var remaining = if (length >= 0) length else Long.MAX_VALUE
                 while (remaining > 0) {
@@ -733,13 +748,17 @@ class NearbyHttpServer(
             out.flush()
         }
         hold?.close()
+        keep?.close()
         lastActivity.set(System.currentTimeMillis())
         if (peek) return
         clients[address]?.let { it.downloads++; it.state = "downloaded ${it.downloads} file(s)" }
         onEvent(state())
         // Counted once, for a download that went out whole from its start: a player seeking
         // through a video asks for many ranges, and none of those is a download.
-        if (start == 0L && (total <= 0 || sent >= total)) {
+        // A Filet receiver continuing a cut download (it names itself) that reaches the end has
+        // received the file too; a player seeking to the end does not name itself.
+        val resumedToEnd = start > 0 && headers["x-filet-name"] != null && total > 0 && start + sent >= total
+        if ((start == 0L && (total <= 0 || sent >= total)) || resumedToEnd) {
             val e = shared.served(token)
             onServed(Served(shown, who, e?.oneTime == true, row))
         } else {
@@ -865,18 +884,18 @@ class NearbyHttpServer(
         }
         val name = URLDecoder.decode(rawName, "UTF-8").substringAfterLast('/').ifEmpty { "upload" }
         val length = headers["content-length"]?.toLongOrNull() ?: -1L
+        // Bug identified here: the bytes went straight to the final name and a body cut short was
+        // answered 200, so a dropped connection left half a file in Received that looked whole.
+        // They go to a part file now, and only a body of the length it declared becomes the file.
+        var part: dev.niccc2007.filet.vfs.VPath? = null
+        val keep = dev.niccc2007.filet.transfer.TransferKeepAlive.of(context).hold(shown = false)
         runCatching {
             runBlocking {
                 shared.ensureFolders()
-                var target = shared.quarantine.child(sanitise(name))
-                var i = 2
-                while (vfs.stat(target) != null && i < 999) {
-                    val stem = sanitise(name).substringBeforeLast('.')
-                    val ext = sanitise(name).substringAfterLast('.', "")
-                    target = shared.quarantine.child(if (ext.isEmpty()) "$stem ($i)" else "$stem ($i).$ext")
-                    i++
-                }
-                vfs.openWrite(target).use { o ->
+                val temp = shared.quarantine.child(".filet-part-" + java.lang.Long.toHexString(System.nanoTime()))
+                part = temp
+                var got = 0L
+                vfs.openWrite(temp).use { o ->
                     val buf = ByteArray(64 * 1024)
                     var remaining = if (length >= 0) length else Long.MAX_VALUE
                     while (remaining > 0) {
@@ -885,10 +904,24 @@ class NearbyHttpServer(
                         if (n < 0) break
                         o.write(buf, 0, n)
                         remaining -= n
+                        got += n
                     }
                 }
+                if (length >= 0 && got != length) throw java.io.EOFException("got $got of $length bytes")
+                var target = shared.quarantine.child(sanitise(name))
+                var i = 2
+                while (vfs.stat(target) != null && i < 999) {
+                    val stem = sanitise(name).substringBeforeLast('.')
+                    val ext = sanitise(name).substringAfterLast('.', "")
+                    target = shared.quarantine.child(if (ext.isEmpty()) "$stem ($i)" else "$stem ($i).$ext")
+                    i++
+                }
+                vfs.rename(temp, target.name)
+                part = null
                 target
             }
+        }.onFailure {
+            part?.let { p -> runCatching { runBlocking { vfs.delete(p) } } }
         }.onSuccess {
             // Through the one door: the media index, or the file is on the disk and invisible to
             // the gallery, and the folder sizes above it. Nothing background-scans storage any
@@ -899,6 +932,7 @@ class NearbyHttpServer(
         }.onFailure {
             respond(out, 500, "application/json", """{"error":"could not write"}""".toByteArray())
         }
+        keep.close()
         lastActivity.set(System.currentTimeMillis())
     }
 
@@ -953,7 +987,8 @@ class NearbyHttpServer(
 
     private fun reason(code: Int) = when (code) {
         200 -> "OK"; 206 -> "Partial Content"; 400 -> "Bad Request"; 401 -> "Unauthorized"
-        403 -> "Forbidden"; 404 -> "Not Found"; 410 -> "Gone"; 429 -> "Too Many Requests"
+        403 -> "Forbidden"; 404 -> "Not Found"; 410 -> "Gone"; 416 -> "Range Not Satisfiable"
+        429 -> "Too Many Requests"
         else -> "Error"
     }
 
@@ -1005,6 +1040,9 @@ class NearbyHttpServer(
 
         /** From this size a download from the start gets its Activity row as it begins. */
         const val TRACK_FROM = 4L * 1024 * 1024
+
+        /** Requests handled at once: a flood guard, far above any real share. See [pool]. */
+        private const val MAX_HANDLERS = 48
         private const val COOKIE = "filet_session"
         private const val MAX_ATTEMPTS = 5
 

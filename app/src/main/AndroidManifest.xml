@@ -24,6 +24,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- A transfer keeps the phone and its Wi-Fi awake while it runs. See TransferKeepAlive. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!--
       Needed both by the APK toolchain's Install button and by the in-app updater. It does
       not let Filet install anything by itself: the system package installer still opens and
@@ -996,6 +998,9 @@
             android:name=".index.IndexService"
             android:foregroundServiceType="dataSync"
             android:exported="false" />
+
+        <!-- Transfers running: copies over the network, Portal sends and receives. -->
+        <service android:name=".transfer.TransferService" android:exported="false" android:foregroundServiceType="dataSync" />
 
         <!-- Nearby (M9). dataSync, and only while a transfer is actually running. -->
         <service
