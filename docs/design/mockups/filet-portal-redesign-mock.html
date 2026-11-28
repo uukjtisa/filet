@@ -169,7 +169,9 @@ h1 { font-size:16px; color:#fff; margin:0 0 4px; }
       <div><i></i>Copy link</div>
       <div><i></i>Share link…</div>
       <div><i></i>Open location</div>
-      <div class="dim">the folder each file was sent from</div>
+      <div class="dim">only when every file came from ONE folder: it opens with all of them selected</div>
+      <div><i></i>Show what was sent</div>
+      <div class="dim">instead, when they came from several folders: the link sheet, each item with its own Open location</div>
       <div class="sep"></div>
       <div><i></i>Send again</div>
       <div class="dim">only on a send where something failed</div>
@@ -251,12 +253,13 @@ h1 { font-size:16px; color:#fff; margin:0 0 4px; }
       <div class="msgblk"><div class="th gif"><small>GIF</small></div><q>For the group, from Sunday. Grab yours before tonight.</q></div>
       <div class="qrl"><div class="qr"></div><div style="flex:1"><div class="facts"><span>Litterbox, 0x0.st</span><span>sealed</span><span>3 h 12 min left</span></div><div class="link">https://uukjtisa.github.io/filet/l#portal?v=2&amp;m=…&amp;k=…</div></div></div>
       <div class="box">
-        <div class="fl"><i></i><span class="n">Beach.zip<small>31 files</small></span><span class="z">812 MB</span><span class="go">Open location</span></div><div class="fl"><i></i><span class="n">Dinner.zip<small>14 files</small></span><span class="z">350 MB</span><span class="go">Open location</span></div><div class="fl"><i></i><span class="n">map.png</span><span class="z">1.2 MB</span><span class="go">Open location</span></div>
+        <div class="fl"><i></i><span class="n">Beach<small>folder · 31 files · DCIM/Camera</small></span><span class="z">812 MB</span><span class="go">Open location</span></div><div class="fl"><i></i><span class="n">Dinner<small>folder · 14 files · Pictures</small></span><span class="z">350 MB</span><span class="go">Open location</span></div><div class="fl"><i></i><span class="n">map.png<small>Download</small></span><span class="z">1.2 MB</span><span class="go">Open location</span></div><div class="fl"><i></i><span class="n">old-notes.pdf<small>Documents</small></span><span class="z">88 KB</span><span class="go" style="color:var(--fg3)">Not there any more</span></div><div class="fl"><i></i><span class="n">shared.jpg<small>shared in from another app</small></span><span class="z">2.4 MB</span><span class="go"></span></div>
       </div>
+      <div style="font-size:11px;color:var(--fg3);margin:4px 0 8px">Packed into one zip: the same list, of what went into it.</div>
       <div class="warnbox"><b>1 file didn't go:</b> Notes.txt <span>Send again</span></div>
       <div class="foot"><span class="t">Share link</span><span class="t">Copy link</span><span class="p">Done</span></div>
     </div>
-    <div class="note">The sheet says what is being shared: the message and picture as the receiver will see them, every file with its size and an Open location, the hosts, and the time left. The warning line shows only when something failed.</div>
+    <div class="note">The sheet says what is being shared: the message and picture as the receiver will see them, every item with its size and its own Open location (a folder opens its parent with it selected; something moved or deleted since says "Not there any more"; something shared in from another app has none), the hosts, and the time left. The warning line shows only when something failed.</div>
   </div>
 </div>
 
