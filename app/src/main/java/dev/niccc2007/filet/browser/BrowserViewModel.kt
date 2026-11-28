@@ -1548,7 +1548,15 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             )
             if (dev.niccc2007.filet.vfs.provider.Sniff.openAsArchive(confidence)) {
                 toast("This is a ${kind.name.lowercase()} archive despite its name.")
-                mountArchive(node)
+                TreeBranch.noteSniffed(node)
+                // In the tree it unfolds as a branch, as a zip does; walking into its mount
+                // there moved the path bar and unfolded nothing.
+                val pane = focusedPane()
+                if (pane != null && treeViewOn && !pane.state.value.search.active && TreeBranch.keyOf(node) != null) {
+                    pane.treeOpen(node)
+                } else {
+                    mountArchive(node)
+                }
             } else {
                 openWithRegistered(node, from, back)
             }
@@ -2310,9 +2318,11 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * destination that is NOT where you are standing and cannot be reached by walking without
      * losing your place.
      */
-    fun extractSelection() = withSelection { items -> extract(items[0]) }
+    // Bug identified here: the selection outlived Extract, so its bar stayed up and the extract
+    // card opened underneath it. The archive is already captured; the selection is done with.
+    fun extractSelection() = withSelection { items -> focusedPane()?.clearSelection(); extract(items[0]) }
 
-    fun extractSelectionToOtherPane() = withSelection { items -> extractToOtherPane(items[0]) }
+    fun extractSelectionToOtherPane() = withSelection { items -> focusedPane()?.clearSelection(); extractToOtherPane(items[0]) }
 
     /**
      * A plan's top-level items as ghosts.

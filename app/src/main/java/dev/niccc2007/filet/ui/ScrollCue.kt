@@ -253,10 +253,10 @@ private val DOWN_STOPS: List<Pair<Float, Float>> = listOf(0f to 0.1f, 0.6f to 0.
 /** What the top of a tab's long list shows: Settings › Appearance › Scroll cues › Long lists. */
 enum class TopCue(val label: String) {
     /** The up chevron, until [BackToTop] would show; then the Top pill, in the same place. */
-    MORPH("Arrow, then Top"),
+    MORPH("Arrow, then Top button"),
 
     /** No up chevron on a tab's list; only the Top pill, as before the chevrons. */
-    PILL("Top only"),
+    PILL("Top button only"),
 }
 
 /** When the file list shows its cue: Settings › Appearance › Scroll cues › File list. */
@@ -523,8 +523,8 @@ internal fun BoxScope.ScrollCap(
  * layer, the same alpha mask as the sideways cue, and draws its chevrons in that layer.
  *
  * A tab's list (one under [dev.niccc2007.filet.browser.BackToTop]'s pill) hands its up chevron
- * over to the pill: under "Arrow, then Top" the chevron shows until the pill would, in the same
- * place; under "Top only" it never shows. Read from the pill's own holder, so the rule of when
+ * over to the pill: under "Arrow, then Top button" the chevron shows until the pill would, in the same
+ * place; under "Top button only" it never shows. Read from the pill's own holder, so the rule of when
  * the pill shows is written once.
  *
  * Only the chevron takes a tap, never the whole edge: a list's edge crosses rows, and a tap

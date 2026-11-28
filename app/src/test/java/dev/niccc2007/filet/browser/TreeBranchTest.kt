@@ -36,6 +36,17 @@ class TreeBranchTest {
     }
 
     @Test
+    fun `a renamed archive becomes a branch once a read proved it, and only that same file`() {
+        val addon = local("Download/pack.mcaddon")
+        val read = VNode(addon, false, 4_096, 1_700_000_000_000)
+        assertNull("the name alone says nothing", TreeBranch.keyOf(read))
+        TreeBranch.noteSniffed(read)
+        assertEquals(ArchiveProvider.mount("/storage/emulated/0/Download/pack.mcaddon"), TreeBranch.keyOf(read))
+        // Another file saved under the same name has to be read again.
+        assertNull(TreeBranch.keyOf(read.copy(size = 9_999)))
+    }
+
+    @Test
     fun `what is inside a zip is under the folder the zip is in, and nowhere else`() {
         assertTrue(TreeBranch.under(download, inner))
         assertTrue(TreeBranch.under(internal, zip))

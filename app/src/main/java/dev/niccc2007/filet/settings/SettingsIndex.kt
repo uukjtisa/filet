@@ -59,11 +59,11 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     ),
     SettingsEntry(
         key = Prefs.K_SCROLL_TOP,
-        title = "Long lists",
+        title = "Back to the top",
         tab = SettingsGroup.APPEARANCE,
         section = "Scroll cues",
-        text = "Long lists At the top of a tab's long list: the up arrow becomes Top, or " +
-            "only Top shows.",
+        text = "Back to the top Far down a long list, a Top button jumps back to its start. " +
+            "It can grow out of a small up arrow, or show alone.",
     ),
     SettingsEntry(
         key = Prefs.K_SCROLL_FILES,

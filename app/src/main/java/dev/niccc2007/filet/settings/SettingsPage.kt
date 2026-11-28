@@ -480,8 +480,8 @@ fun SettingsPage(vm: BrowserViewModel) {
         item {
             val all = dev.niccc2007.filet.ui.TopCue.entries
             SegmentRow(
-                "Long lists", all.map { it.label }, scrollCues.top.ordinal, sub = true, fresh = true,
-                hint = "At the top of a tab's long list: the up arrow becomes Top, or only Top shows.", key = Prefs.K_SCROLL_TOP,
+                "Back to the top", all.map { it.label }, scrollCues.top.ordinal, sub = true, fresh = true,
+                hint = "Far down a long list, a Top button jumps back to its start. It can grow out of a small up arrow, or show alone.", key = Prefs.K_SCROLL_TOP,
             ) { prefs.setScrollTop(all[it]) }
         }
         anchor(Prefs.K_SCROLL_FILES)

@@ -34,7 +34,24 @@ object TreeBranch {
         !node.isDir &&
             node.path.scheme == HOST &&
             BundleRoute.tap(node.name, false) != BundleRoute.Tap.INSPECT &&
-            Archives.canList(node.name)
+            (Archives.canList(node.name) || sniffed[node.path.toString()] == stamp(node))
+
+    /**
+     * [node] was read and is an archive whatever its name says (a `.mcaddon` is a zip).
+     *
+     * Bug identified here: a branch was decided from the name alone, so a renamed archive had no
+     * branch. A tap still sniffed it and walked into its mount, which put the path bar inside the
+     * archive while the tree unfolded nothing. Sniffing needs a read, which a row being drawn
+     * can't do, so the tap that already read it leaves the answer here. Keyed with the size and
+     * time, so a different file saved under the same name is read again.
+     */
+    fun noteSniffed(node: VNode) {
+        sniffed[node.path.toString()] = stamp(node)
+    }
+
+    private val sniffed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun stamp(node: VNode): Long = node.size * 31 + node.mtime
 
     /**
      * Whether [p] is [root] or below it in a tree, an archive's contents counting as below the
