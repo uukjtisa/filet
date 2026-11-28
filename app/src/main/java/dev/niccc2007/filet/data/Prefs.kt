@@ -243,7 +243,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
      * compact list to a large grid. Two separate knobs (mode + density) let a user pick
      * combinations that do not exist, which is how the mock's slider replaced them.
      */
-    private val _viewStep = stored { sp.getInt(K_VIEW_STEP, 2).coerceIn(1, 6) }
+    private val _viewStep = stored { sp.getInt(K_VIEW_STEP, DEFAULT_VIEW_STEP).coerceIn(1, 6) }
     val viewStep: StateFlow<Int> = _viewStep.asStateFlow()
 
     private val _theme = stored { ThemeChoice.valueOfOr(sp.getString(K_THEME, null), ThemeChoice.SYSTEM) }
@@ -1186,65 +1186,22 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     }
 
     /**
-     * Whether the Locker locks once no tab is showing it. On by default: a Locker left open
-     * behind another tab is open to whoever picks the phone up next, and the cost of the default
-     * is one password per visit.
+     * The Locker's switches from before each Locker kept its own, sealed in its record. Read once,
+     * to carry them into the first Locker's record the first time it opens (Lockers.legacyRules),
+     * and never written again: kept so that carry still works for a Filet updated from then.
      */
-    private val _lockerLockOnLeave = stored { sp.getBoolean(K_LOCKER_LOCK_ON_LEAVE, true) }
-    val lockerLockOnLeave: StateFlow<Boolean> = _lockerLockOnLeave.asStateFlow()
-
-    fun setLockerLockOnLeave(on: Boolean) {
-        _lockerLockOnLeave.value = on
-        sp.edit().putBoolean(K_LOCKER_LOCK_ON_LEAVE, on).apply()
-    }
-
-    /** Whether the Locker locks when Filet leaves the screen. On by default, for the same reason. */
-    private val _lockerLockInBackground = stored { sp.getBoolean(K_LOCKER_LOCK_IN_BACKGROUND, true) }
-    val lockerLockInBackground: StateFlow<Boolean> = _lockerLockInBackground.asStateFlow()
-
-    fun setLockerLockInBackground(on: Boolean) {
-        _lockerLockInBackground.value = on
-        sp.edit().putBoolean(K_LOCKER_LOCK_IN_BACKGROUND, on).apply()
-    }
-
-    /**
-     * Whether the screen cannot be captured, or shown in recent apps, while the Locker's screens
-     * or one of its files are showing. On by default: a screenshot is a plain copy of what the
-     * Locker exists to keep sealed.
-     */
-    private val _lockerBlockScreens = stored { sp.getBoolean(K_LOCKER_BLOCK_SCREENS, true) }
-    val lockerBlockScreens: StateFlow<Boolean> = _lockerBlockScreens.asStateFlow()
-
-    fun setLockerBlockScreens(on: Boolean) {
-        _lockerBlockScreens.value = on
-        sp.edit().putBoolean(K_LOCKER_BLOCK_SCREENS, on).apply()
-    }
-
-    /** Whether the Locker's card shows its count and size while locked. Off by default. */
-    private val _lockerShowCountLocked = stored { sp.getBoolean(K_LOCKER_SHOW_COUNT_LOCKED, false) }
-    val lockerShowCountLocked: StateFlow<Boolean> = _lockerShowCountLocked.asStateFlow()
-
-    fun setLockerShowCountLocked(on: Boolean) {
-        _lockerShowCountLocked.value = on
-        sp.edit().putBoolean(K_LOCKER_SHOW_COUNT_LOCKED, on).apply()
-    }
-
-    /** The last Keep unlocked asked for, which the sheet opens on: its hold, and its length. */
-    private val _lockerHoldMode = stored {
-        sp.getString(K_LOCKER_HOLD_MODE, null)
+    fun legacyLocker(): dev.niccc2007.filet.locker.LockerMeta.Rules = dev.niccc2007.filet.locker.LockerMeta.Rules(
+        lockOnLeave = sp.getBoolean(K_LOCKER_LOCK_ON_LEAVE, true),
+        lockInBackground = sp.getBoolean(K_LOCKER_LOCK_IN_BACKGROUND, true),
+        blockScreens = sp.getBoolean(K_LOCKER_BLOCK_SCREENS, true),
+        holdMode = sp.getString(K_LOCKER_HOLD_MODE, null)
             ?.let { n -> dev.niccc2007.filet.locker.HoldMode.entries.firstOrNull { it.name == n } }
-            ?: dev.niccc2007.filet.locker.HoldMode.IN_FILET
-    }
-    val lockerHoldMode: StateFlow<dev.niccc2007.filet.locker.HoldMode> = _lockerHoldMode.asStateFlow()
+            ?: dev.niccc2007.filet.locker.HoldMode.IN_FILET,
+        holdMs = sp.getLong(K_LOCKER_HOLD_MS, 15 * 60_000L).coerceAtLeast(1_000L),
+    )
 
-    private val _lockerHoldMs = stored { sp.getLong(K_LOCKER_HOLD_MS, 15 * 60_000L).coerceAtLeast(1_000L) }
-    val lockerHoldMs: StateFlow<Long> = _lockerHoldMs.asStateFlow()
-
-    fun setLockerHold(mode: dev.niccc2007.filet.locker.HoldMode, ms: Long) {
-        _lockerHoldMode.value = mode
-        _lockerHoldMs.value = ms.coerceAtLeast(1_000L)
-        sp.edit().putString(K_LOCKER_HOLD_MODE, mode.name).putLong(K_LOCKER_HOLD_MS, ms.coerceAtLeast(1_000L)).apply()
-    }
+    /** The old count-while-locked switch, carried the same way into the first Locker's entry. */
+    fun legacyLockerShowCount(): Boolean = sp.getBoolean(K_LOCKER_SHOW_COUNT_LOCKED, false)
 
     /**
      * What taps do, one stored set per view (#34). Kept as text and read through `TapPlan.decode`,
@@ -2056,6 +2013,9 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_BOTTOM_BAR = "browse.bottomBar"
         const val K_CUSTOM_EXT = "openers.customExtensions"
         const val K_VIEW_STEP = "browse.viewStep"
+
+        /** Show as before it is ever changed: also where a new Locker's view starts (ViewSettings.of). */
+        const val DEFAULT_VIEW_STEP = 2
         const val K_THEME = "ui.theme"
         const val K_ACCENT = "ui.accent"
         const val K_SPLIT = "browse.split"

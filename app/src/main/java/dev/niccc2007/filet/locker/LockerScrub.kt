@@ -2,6 +2,7 @@ package dev.niccc2007.filet.locker
 
 import dev.niccc2007.filet.browser.PaneKind
 import dev.niccc2007.filet.browser.TabRecord
+import dev.niccc2007.filet.vfs.VPath
 
 /**
  * What the saved tabs keep of the Locker: that a tab was in it, and nothing about where.
@@ -15,7 +16,7 @@ import dev.niccc2007.filet.browser.TabRecord
 object LockerScrub {
 
     fun tab(r: TabRecord): TabRecord {
-        if (r.path?.let(LockerPaths::isPrivate) == true) return TabRecord(kind = PaneKind.FOLDER, path = LockerPaths.ROOT)
+        if (r.path?.let(LockerPaths::isPrivate) == true) return TabRecord(kind = PaneKind.FOLDER, path = topOf(r.path))
         val back = r.back.filterNot { it.path?.let(LockerPaths::isPrivate) == true }.map(::tab)
         val forward = r.forward.filterNot { it.path?.let(LockerPaths::isPrivate) == true }.map(::tab)
         return r.copy(
@@ -26,5 +27,14 @@ object LockerScrub {
             back = back,
             forward = forward,
         )
+    }
+
+    /**
+     * Where a tab inside a Locker is saved as: that Locker's top, so it opens there again behind
+     * its lock. A backup looked inside is gone by then, so its tab opens the first Locker.
+     */
+    private fun topOf(path: VPath): VPath {
+        val id = LockerPaths.idOf(path)
+        return if (id == null || LockerPaths.isBackupId(id)) LockerPaths.rootOf(LockerPaths.MAIN) else LockerPaths.rootOf(id)
     }
 }

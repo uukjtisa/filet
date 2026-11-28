@@ -66,7 +66,7 @@ class RemoteStaging(
         }
 
         // A Locker file's copy goes to Filet's private cache, never to the shared one.
-        val folder = if (private) privateDir() else dir()
+        val folder = if (private) privateDir(path) else dir()
         val target = File(folder, keyFor(path, size, mtime))
         // Already here, and the key guarantees it is a copy of THIS version of the file.
         if (target.isFile && target.length() == size) {
@@ -116,14 +116,18 @@ class RemoteStaging(
     fun cached(path: VPath, size: Long, mtime: Long): File? {
         val private = dev.niccc2007.filet.locker.LockerPaths.isPrivate(path)
         if (private && privateDirOf == null) return null
-        return File(if (private) privateDir() else dir(), keyFor(path, size, mtime)).takeIf { it.isFile && it.length() == size }
+        return File(if (private) privateDir(path) else dir(), keyFor(path, size, mtime)).takeIf { it.isFile && it.length() == size }
     }
 
     /**
-     * The Locker's copies, under its private cache. Not trimmed: the folder is emptied whole at
-     * every lock, which bounds it to what was opened while the Locker was open.
+     * A Locker's copies, in that Locker's own folder of the private cache. Not trimmed: the folder
+     * is emptied whole at its lock, which bounds it to what was opened while that Locker was open.
      */
-    private fun privateDir(): File = File(privateDirOf!!(), PRIVATE_FOLDER).apply { mkdirs() }
+    private fun privateDir(path: VPath): File {
+        val root = privateDirOf!!()
+        val mine = dev.niccc2007.filet.data.FiletStore.lockerScratchFor(root, path.toString())
+        return File(mine, PRIVATE_FOLDER).apply { mkdirs() }
+    }
 
     /**
      * The cache key: where it came from, how big it was, and when it changed.

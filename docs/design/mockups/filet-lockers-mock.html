@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet - several Lockers, backups that open, and the Locker's own view (mock)</title>
+<style>
+/* Palette: Palette.kt SLATE dark, as filet-locker-mock.html. */
+:root { --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+  --line:#2E2E2A; --lineSoft:#232320; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860;
+  --accent:#7FA8B8; --accentDim:#31434B; --warn:#C9A36A; --bad:#C97F7F; --good:#8FB58A; --sel:#243036;
+  --seam:rgba(107,104,96,.28); }
+* { box-sizing:border-box; }
+body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; background:#0b0b0a; color:#ddd;
+  display:flex; gap:28px; padding:24px; align-items:flex-start; }
+.panel { width:360px; flex:none; }
+.panel h1 { font-size:16px; margin:0 0 4px; color:#fff; }
+.panel .lede { color:#aaa; font-size:12px; margin:0 0 10px; }
+.panel h2 { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:#8a8; margin:16px 0 6px; }
+.btns { display:flex; flex-wrap:wrap; gap:6px; }
+.btns button { background:#222; color:#ddd; border:1px solid #333; border-radius:8px; padding:7px 10px; font:12px "Segoe UI"; cursor:pointer; }
+.btns button.on { background:#7FA8B8; color:#0E1417; border-color:#7FA8B8; font-weight:600; }
+.caption { margin-top:16px; border-top:1px solid #333; padding-top:12px; color:#aaa; font-size:12px; }
+.caption p { margin:0 0 8px; } .caption b { color:#ddd; } .caption .q { color:#E0C48A; }
+.phone { width:412px; height:880px; flex:none; border-radius:30px; border:8px solid #000; position:relative; overflow:hidden;
+  background:var(--bg); color:var(--fg); }
+.status { height:26px; padding:0 16px; display:flex; align-items:center; justify-content:space-between; font-size:11px; color:var(--fg2); background:var(--sunken); }
+.top { height:46px; display:flex; align-items:center; padding:0 10px 0 14px; gap:8px; background:var(--surface); font-size:14px; }
+.top .here { flex:1; font-weight:600; } .top .crumb { color:var(--fg3); font-weight:400; }
+.top .ib { width:34px; height:34px; display:grid; place-items:center; color:var(--fg2); border-radius:8px; font-size:15px; }
+.scroll { position:absolute; top:72px; bottom:58px; left:0; right:0; overflow-y:auto; }
+.scroll::-webkit-scrollbar { width:0; }
+.bbar { position:absolute; left:0; right:0; bottom:0; height:58px; background:var(--raised); display:flex; justify-content:space-around; align-items:center; font-size:9.5px; color:var(--fg3); }
+.bbar div { text-align:center; } .bbar i { display:block; font-style:normal; font-size:17px; color:var(--fg2); margin-bottom:2px; }
+.bbar .on, .bbar .on i { color:var(--accent); }
+.sec { font-size:9.5px; letter-spacing:1.15px; text-transform:uppercase; color:var(--fg3); font-weight:600; padding:14px 14px 7px; }
+/* Home's drive cards: StorageTile. */
+.tiles { padding:0 12px; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.tile { border:1px solid var(--lineSoft); border-radius:14px; padding:11px 12px 12px; background:var(--raised); position:relative; min-height:96px; }
+.tile .k { font-size:11px; color:var(--fg2); display:flex; align-items:center; gap:6px; }
+.tile .k .g { width:20px; height:20px; border-radius:6px; display:grid; place-items:center; font-size:11px; background:var(--high); color:var(--fg2); }
+.tile .v { font-size:19px; font-weight:600; margin:6px 0 2px; }
+.tile .v.soft { color:var(--fg2); }
+.tile .c { font-size:10.5px; color:var(--fg3); }
+.tile .bar { height:4px; border-radius:2px; background:var(--high); margin-top:8px; overflow:hidden; } .tile .bar b { display:block; height:100%; background:var(--accent); }
+.tile.lk .k .g { background:var(--accentDim); color:var(--accent); }
+.tile.ro .k .g { background:#2b2519; color:var(--warn); }
+.tile.held { outline:2px solid var(--accent); outline-offset:1px; }
+.ping { position:absolute; top:9px; right:10px; font-size:9px; font-weight:700; padding:2px 5px; border-radius:6px; background:var(--accentDim); color:var(--accent); }
+.new { outline:2px dashed #E0C48A; outline-offset:3px; }
+/* Dlg as a sheet: DlgKit. */
+.scrim { position:absolute; inset:0; background:rgba(0,0,0,.52); }
+.sheet { position:absolute; left:0; right:0; bottom:0; background:var(--raised); border-radius:20px 20px 0 0; padding:8px 16px 16px; border-top:1px solid var(--line); }
+.sheet .grab { width:34px; height:4px; border-radius:2px; background:var(--line); margin:0 auto 12px; }
+.dh { display:flex; align-items:center; gap:11px; margin-bottom:12px; }
+.dh .tl { width:32px; height:32px; border-radius:9px; display:grid; place-items:center; background:var(--accentDim); color:var(--accent); font-size:15px; flex:none; }
+.dh .tl.w { background:#2b2519; color:var(--warn); } .dh .tl.b { background:#2b1d1d; color:var(--bad); }
+.dh .tt { flex:1; min-width:0; } .dh .t { font-size:14.5px; font-weight:500; } .dh .s { font-size:11px; color:var(--fg3); }
+.dh .x { color:var(--fg3); font-size:15px; padding:4px; }
+.pick { display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:11px; background:var(--sunken); margin-bottom:6px; }
+.pick .pi { width:22px; text-align:center; color:var(--fg2); font-size:15px; flex:none; }
+.pick .pt { flex:1; min-width:0; } .pick .pn { font-size:13px; } .pick .pd { font-size:10.5px; color:var(--fg3); }
+.pick.bad .pi, .pick.bad .pn { color:var(--bad); }
+.pick.off { opacity:.45; }
+.pick .chev { color:var(--fg3); }
+.seam { height:1px; background:linear-gradient(90deg, transparent, var(--seam) 18%, var(--seam) 82%, transparent); margin:8px 0; }
+.lbl { font-size:9.5px; letter-spacing:1.15px; text-transform:uppercase; color:var(--fg3); font-weight:600; margin:10px 0 6px; }
+.field { border:1px solid var(--line); background:var(--sunken); border-radius:9px; padding:10px 12px; margin-bottom:9px; font-size:13px; }
+.field small { display:block; font-size:10.5px; color:var(--fg3); margin-bottom:2px; }
+.field .ph { color:var(--fg3); } .field .caret { display:inline-block; width:1px; height:14px; background:var(--accent); vertical-align:-2px; margin-left:1px; }
+.meter { display:flex; gap:3px; margin:-3px 0 4px; } .meter i { flex:1; height:4px; border-radius:2px; background:var(--line); } .meter i.g { background:var(--good); }
+.mtxt { font-size:10.5px; color:var(--fg3); margin-bottom:10px; }
+.tick { display:flex; gap:10px; align-items:flex-start; padding:7px 0; font-size:13px; }
+.tick .bx { width:18px; height:18px; border-radius:4px; border:2px solid var(--accent); flex:none; margin-top:1px; display:grid; place-items:center; font-size:11px; color:#0E1417; }
+.tick .bx.on { background:var(--accent); } .tick small { display:block; color:var(--fg3); font-size:10.5px; }
+.note { border-radius:11px; padding:9px 11px; font-size:11.5px; background:var(--sunken); color:var(--fg2); margin-bottom:10px; }
+.note.w { background:#2b2519; color:var(--warn); } .note.b { background:#2b1d1d; color:var(--bad); }
+.foot { display:flex; gap:8px; margin-top:12px; }
+.btn { flex:1; text-align:center; border-radius:10px; padding:10px; font-size:12.5px; font-weight:500; border:1px solid var(--line); background:var(--raised); }
+.btn.p { background:var(--accent); border-color:var(--accent); color:#0E1417; }
+.btn.r { background:var(--bad); border-color:var(--bad); color:#1A0F0F; }
+.btn.dim { opacity:.45; }
+/* The Locker's header and Home, as built (LockerHead, LockerHome). */
+.lh { position:relative; padding:14px 16px 16px; background:var(--surface); border-bottom:1px solid var(--line); }
+.lh .who { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--fg2); }
+.lh .who .lk { width:22px; height:22px; border-radius:7px; background:var(--accent); color:#0E1417; display:grid; place-items:center; font-size:11px; }
+.lh .who .lk.ro { background:var(--warn); }
+.lh .who b { color:var(--fg); font-weight:600; }
+.lh .t { font-size:34px; font-weight:700; letter-spacing:-.6px; margin:6px 0 2px; }
+.lh .fig { font-size:13px; color:var(--fg2); margin-bottom:12px; }
+.lh .acts { display:flex; gap:8px; }
+.lbtn { padding:8px 15px; border-radius:18px; background:var(--raised); border:1px solid var(--line); font-size:12px; }
+.lbtn.p { background:var(--accent); border-color:var(--accent); color:#0E1417; font-weight:600; }
+.lh .kebab { position:absolute; top:10px; right:8px; padding:4px 9px; font-size:18px; color:var(--fg2); }
+.s3 { display:flex; justify-content:space-between; align-items:baseline; padding:16px 16px 8px; font-size:13px; font-weight:600; }
+.s3 a { color:var(--accent); font-weight:400; font-size:12px; }
+.cats3 { display:flex; gap:8px; padding:0 16px; }
+.c3 { flex:1; } .c3 .cv { aspect-ratio:1; border-radius:14px; background:var(--raised); }
+.c3 .l { font-size:12px; margin-top:6px; } .c3 .n { font-size:11px; color:var(--fg3); }
+.ph-a { background:radial-gradient(circle at 72% 28%, #f6dfa8 0 9%, transparent 10%), linear-gradient(180deg,#86a9c8 0%,#b9b49a 58%,#56663f 59%,#3f4d2f 100%) !important; }
+.ph-b { background:radial-gradient(circle at 50% 72%, #f0b27a 0 14%, transparent 15%), linear-gradient(180deg,#2f2a4a 0%,#8c5f86 55%,#e39a72 100%) !important; }
+.ph-c { background:linear-gradient(170deg,#9ad0d8 0%,#4f8fa0 50%,#e8d6a8 51%,#d6bf8a 100%) !important; }
+.ph-d { background:repeating-linear-gradient(180deg, transparent 0 5px, #d3cec4 5px 6px) 20% 18% / 60% 48% no-repeat, #ECE8E1 !important; }
+.rostrip { margin:12px 16px 0; padding:9px 11px; border-radius:11px; background:#2b2519; color:var(--warn); font-size:11.5px; display:flex; gap:8px; align-items:center; }
+.rostrip span { flex:1; } .rostrip a { color:var(--fg); font-weight:600; }
+/* Rows. */
+.row { display:flex; align-items:center; gap:12px; padding:9px 14px; }
+.row .i { width:38px; height:38px; border-radius:9px; background:var(--high); flex:none; display:grid; place-items:center; font-size:16px; color:var(--fg2); }
+.row .i.lkb { background:var(--accentDim); color:var(--accent); }
+.row .n { flex:1; min-width:0; } .row .nn { font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.row .m { font-size:11px; color:var(--fg3); } .row .z { font-size:11px; color:var(--fg2); font-variant-numeric:tabular-nums; }
+.row.sel { background:var(--sel); }
+/* The Locked gate, as built. */
+.gate { padding:34px 22px; text-align:center; }
+.gate .big { width:62px; height:62px; border-radius:18px; margin:0 auto 14px; background:var(--accentDim); color:var(--accent); display:grid; place-items:center; font-size:26px; }
+.gate h3 { font-size:19px; margin:0 0 4px; font-weight:600; } .gate .sub { color:var(--fg2); font-size:12.5px; margin-bottom:18px; }
+.gate .field { text-align:left; }
+.gone { position:relative; }
+.gone::after { content:"removed"; position:absolute; right:10px; top:50%; transform:translateY(-50%) rotate(-4deg); font:700 11px "Segoe UI"; color:#E0C48A; border:2px solid #E0C48A; border-radius:6px; padding:1px 6px; }
+.gone > * { opacity:.28; }
+/* Disk map strip, as DiskStrip; the Locker's version after. */
+.dstrip { background:var(--surface); padding:8px 8px 7px 12px; border-bottom:1px solid var(--line); }
+.dstrip .r1 { display:flex; align-items:center; gap:7px; }
+.dstrip .sz { font-size:18px; font-weight:600; } .dstrip .of { flex:1; font-size:11px; color:var(--fg2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dstrip .bt { font-size:11.5px; color:var(--accent); padding:3px 8px; } .dstrip .cl { color:var(--fg3); padding:4px 8px; }
+.dbar { display:flex; height:8px; border-radius:4px; overflow:hidden; background:var(--high); margin:7px 0 6px; gap:2px; }
+.dbar.bad { background:repeating-linear-gradient(135deg, var(--high) 0 6px, #34342f 6px 12px); }
+.leg { display:flex; gap:10px; font-size:10.5px; color:var(--fg3); align-items:center; }
+.leg i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+.leg .act { margin-left:auto; color:var(--accent); }
+.dhead { display:flex; padding:6px 14px; font-size:10.5px; color:var(--fg3); border-bottom:1px solid var(--lineSoft); }
+.dhead span:first-child { flex:1; }
+.share { height:3px; border-radius:2px; background:var(--accent); opacity:.55; margin-top:4px; }
+/* Menus: PopMenu. */
+.menu { position:absolute; right:10px; top:66px; width:250px; background:var(--raised); border:1px solid var(--line); border-radius:14px; padding:4px 0; box-shadow:0 12px 30px #000a; }
+.menu .mr { display:flex; align-items:center; height:38px; padding:0 14px; font-size:13px; color:var(--fg2); }
+.menu .mr .tk { margin-left:auto; color:var(--accent); }
+.menu .mh { font-size:9.5px; letter-spacing:1.1px; color:var(--fg3); padding:8px 14px 5px; text-transform:uppercase; font-weight:600; }
+.menu .seg { display:flex; margin:0 12px 6px; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.menu .seg span { flex:1; text-align:center; padding:6px 0; font-size:11.5px; color:var(--fg2); } .menu .seg span.on { background:var(--accentDim); color:var(--fg); }
+.menu .mf { font-size:10.5px; color:var(--fg3); padding:8px 14px 6px; margin-top:4px; position:relative; }
+.menu .mf::before { content:""; position:absolute; top:0; left:14px; right:14px; height:1px; background:var(--seam); }
+.set { padding:10px 0; display:flex; gap:10px; align-items:center; }
+.set .st { flex:1; } .set small { display:block; color:var(--fg3); font-size:10.5px; } .set .vv { color:var(--fg2); font-size:12px; }
+.sw { width:34px; height:20px; border-radius:10px; background:var(--line); position:relative; flex:none; }
+.sw::after { content:""; position:absolute; top:3px; left:3px; width:14px; height:14px; border-radius:7px; background:var(--fg2); }
+.sw.on { background:var(--accent); } .sw.on::after { left:17px; background:#0E1417; }
+.namechip { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:7px; background:var(--sunken); border:1px solid var(--line); font-size:11.5px; margin-bottom:10px; }
+.split { display:flex; gap:10px; padding:10px; height:calc(100% - 26px); }
+.split > div { flex:1; position:relative; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--bg); }
+.split .tag { position:absolute; top:6px; left:6px; z-index:3; font:700 10px "Segoe UI"; padding:2px 7px; border-radius:6px; }
+.split .tag.was { background:#2b1d1d; color:var(--bad); } .split .tag.now { background:#1f2b1f; color:var(--good); }
+</style>
+</head>
+<body>
+<div class="panel">
+  <h1>Several Lockers, backups that open, and the Locker's own view</h1>
+  <p class="lede">Locker phase 3 (996a89224dd058b7), phase 4 (65bd29e417ecaf86, 6a05f1fc116b8019), and the bugs 2da5c2e8bb427938 and 476721a4a13a25d0. Dashed yellow outlines mark what is new.</p>
+  <h2>Several Lockers</h2>
+  <div class="btns" id="g1"></div>
+  <h2>A backup file</h2>
+  <div class="btns" id="g2"></div>
+  <h2>Between Lockers, and each one's own</h2>
+  <div class="btns" id="g3"></div>
+  <h2>Bugs</h2>
+  <div class="btns" id="g4"></div>
+  <div class="caption" id="cap"></div>
+</div>
+<div class="phone" id="phone"></div>
+
+<script>
+const V = [
+ ["g1","home","Home: the Locker's card"],
+ ["g1","hold","Hold the Locker's card"],
+ ["g1","rename","Rename"],
+ ["g1","key","Its recovery key"],
+ ["g1","erase","Erase"],
+ ["g2","file","Tap a .filetlocker file"],
+ ["g2","how","How backups work"],
+ ["g2","look","Looking inside"],
+ ["g3","settings","Its settings"],
+ ["g3","savebak","Save a backup: its name"],
+ ["g4","locked","Disk map on the Locked screen"],
+ ["g4","lhome","Disk map on the Locker's Home"],
+ ["g4","dmap","The Locker's Disk map"],
+ ["g4","view","Its own view settings"],
+];
+
+const statusBar = `<div class="statusBar"><span>14:32</span><span>5G · 82%</span></div>`;
+const bbar = (on) => `<div class="bbar">${[["⌂","Home"],["▤","Files"],["☆","Bookmarks"],["⟲","Activity"],["⋯","More"]].map(([i,l]) => `<div class="${l===on?"on":""}"><i>${i}</i>${l}</div>`).join("")}</div>`;
+const topBar = (here, crumb="", icons="⌕ ⋮") => `<div class="top"><span class="here">${crumb?`<span class="crumb">${crumb} › </span>`:""}${here}</span>${icons.split(" ").map(c=>`<span class="ib">${c}</span>`).join("")}</div>`;
+
+const tiles = (held="") => `
+ <div class="sec">Storage</div>
+ <div class="tiles">
+  <div class="tile"><div class="k"><span class="g">▦</span>Internal storage</div><div class="v">41 GB free</div><div class="c">of 128 GB</div><div class="bar"><b style="width:68%"></b></div></div>
+  <div class="tile"><div class="k"><span class="g">▭</span>SD card</div><div class="v">12 GB free</div><div class="c">of 64 GB</div><div class="bar"><b style="width:81%"></b></div></div>
+  <div class="tile lk ${held==="Locker"?"held":""}"><div class="k"><span class="g">🔒</span>Locker</div><div class="v">Open</div><div class="c">312 files · 2.4 GB · 12 min left</div></div>
+  <div class="tile"><div class="k"><span class="g">⌂</span>Desktop-PC</div><div class="v soft">Network</div><div class="c">Filet Desktop · D:</div></div>
+ </div>
+ <div class="sec">Categories</div>
+ <div class="cats3" style="padding:0 12px">${["Photos","Videos","Audio","Documents"].map((c,i)=>`<div class="c3"><div class="cv ${["ph-a","ph-b","ph-c","ph-d"][i]}"></div><div class="l">${c}</div><div class="n">${[2311,184,906,240][i]}</div></div>`).join("")}</div>`;
+
+const homeScreen = (held) => statusBar + topBar("Home","","⌕ ⋮") + `<div class="scroll">${tiles(held)}</div>` + bbar("Home");
+
+const sheet = (inner) => `<div class="scrim"></div><div class="sheet"><div class="grab"></div>${inner}</div>`;
+const pick = (i, n, d, cls="") => `<div class="pick ${cls}"><span class="pi">${i}</span><div class="pt"><div class="pn">${n}</div>${d?`<div class="pd">${d}</div>`:""}</div></div>`;
+
+const folderRows = (extra="") => `
+ <div class="row"><div class="i">▤</div><div class="n"><div class="nn">Camera</div><div class="m">214 items</div></div></div>
+ <div class="row"><div class="i">▤</div><div class="n"><div class="nn">Screenshots</div><div class="m">88 items</div></div></div>
+ ${extra}
+ <div class="row"><div class="i" style="background:#3a2f2a">▶</div><div class="n"><div class="nn">VID_20261102_181544.mp4</div><div class="m">2 Nov · 412 MB</div></div></div>
+ <div class="row"><div class="i ph-a"></div><div class="n"><div class="nn">IMG_20261120_090512.jpg</div><div class="m">20 Nov · 3.1 MB</div></div></div>`;
+
+const lockerHome = (name, ro) => `
+ <div class="lh"><span class="kebab">⋮</span>
+  <div class="who"><span class="lk ${ro?"ro":""}">${ro?"◫":"🔒"}</span><b>${name}</b>${ro?" · a backup, read only":" · 12 min left"}</div>
+  <div class="t">Open</div>
+  <div class="fig">${ro?"1,906 files · 6.8 GB · saved 2 Oct 2026":"312 files · 2.4 GB"}</div>
+  <div class="acts">${ro?`<span class="lbtn p new">Import all</span><span class="lbtn new">Close</span>`:`<span class="lbtn p">Lock</span><span class="lbtn">Keep unlocked</span>`}</div>
+ </div>
+ ${ro?`<div class="rostrip new"><span>Read only. Select files and Copy to Locker, or Import all.</span></div>`:""}
+ <div class="s3">Categories <a>All content ›</a></div>
+ <div class="cats3">${["Photos","Videos","Docs","Other"].map((c,i)=>`<div class="c3"><div class="cv ${["ph-a","ph-b","ph-d","ph-c"][i]}"></div><div class="l">${c}</div><div class="n">${ro?[1420,96,310,80][i]:[201,34,52,25][i]}</div></div>`).join("")}</div>
+ <div class="s3">${ro?"Newest in the backup":"New in the Locker"} <a>See all ›</a></div>
+ ${folderRows()}`;
+
+const R = {
+home: () => homeScreen(""),
+hold: () => homeScreen("Locker") + sheet(`
+  <div class="dh"><span class="tl">🔒</span><div class="tt"><div class="t">Locker</div><div class="s">Open</div></div><span class="x">✕</span></div>
+  ${pick("↗","Open","")}
+  ${pick("🔒","Lock","")}
+  <div class="new">${pick("✎","Rename","")}
+  ${pick("⏱","Keep unlocked…","Stay open for a set time.")}
+  ${pick("⇡","Back up…","Every file, sealed, in one file you can keep anywhere.")}
+  ${pick("⚙","Settings","Locking, fingerprint, recovery key, backups.")}</div>
+  ${pick("⊘","Hide","")}
+  <div class="seam"></div>
+  <div class="new">${pick("⌫","Erase…","Its files are deleted for good.","bad")}</div>
+  <div class="note" style="margin-top:8px">Locked, it offers Open, Rename, Hide and Erase: the rest live inside an open Locker.</div>`),
+rename: () => homeScreen("Locker") + sheet(`
+  <div class="dh"><span class="tl">✎</span><div class="tt"><div class="t">Rename the Locker</div><div class="s">The name on its card and on its backups.</div></div><span class="x">✕</span></div>
+  <div class="field">Private<span class="caret"></span></div>
+  <div class="note">Not a secret, so it changes while locked too. A backup saved later carries the new name, sealed inside it.</div>
+  <div class="foot"><span class="btn">Cancel</span><span class="btn p">Rename</span></div>`),
+key: () => homeScreen("Locker") + sheet(`
+  <div class="dh"><span class="tl">⚿</span><div class="tt"><div class="t">Recovery key</div><div class="s">Opens the Locker if its password is forgotten.</div></div></div>
+  <div class="field" style="font:600 15px Consolas,monospace;letter-spacing:1px;text-align:center">K7QM-2XRA-9DPE-H4WN-TF8C-L3VY</div>
+  <div class="lbl">Save as file</div>
+  <div class="field new"><small>File name</small>Private - recovery key.txt</div>
+  <div class="note">The name starts with the Locker's.</div>
+  <div class="foot"><span class="btn">Copy</span><span class="btn">Save as file</span><span class="btn p">Done</span></div>`),
+erase: () => homeScreen("Locker") + sheet(`
+  <div class="dh"><span class="tl b">⌫</span><div class="tt"><div class="t">Erase the Locker?</div></div></div>
+  <div class="note b">312 sealed files are deleted for good. Nothing can bring them back, not even the recovery key. A backup file of it still opens.</div>
+  <div class="field"><small>Type “erase” to go on</small><span class="ph">erase</span></div>
+  <div class="note">Erase works locked too, so a Locker whose password is lost can still be got rid of.</div>
+  <div class="foot"><span class="btn">Cancel</span><span class="btn r dim">Erase the sealed files</span></div>`),
+file: () => statusBar + topBar("Backups","Downloads","⌕ ⋮") + `<div class="scroll">
+  <div class="row"><div class="i">▤</div><div class="n"><div class="nn">Old</div><div class="m">3 items</div></div></div>
+  <div class="row sel new"><div class="i lkb">◫</div><div class="n"><div class="nn">Old phone 2026-10-02.filetlocker</div><div class="m">Locker backup · 2 Oct · 6.8 GB</div></div></div>
+  <div class="row"><div class="i lkb">◫</div><div class="n"><div class="nn">Private 2026-11-21.filetlocker</div><div class="m">Locker backup · 21 Nov · 1.1 GB</div></div></div>
+  <div class="row"><div class="i" style="font-size:11px">TXT</div><div class="n"><div class="nn">Private - recovery key.txt</div><div class="m">21 Nov · 1 KB</div></div></div>
+  </div>` + bbar("Files") + sheet(`
+  <div class="dh"><span class="tl">◫</span><div class="tt"><div class="t">Locker backup</div><div class="s">Old phone 2026-10-02.filetlocker</div></div><span class="x">✕</span></div>
+  <div class="new">
+  ${pick("◉","Look inside","Read only, with the backup's own password.")}
+  ${pick("?","How backups work","")}
+  </div>`),
+how: () => R.file().replace(/<div class="scrim"><\/div><div class="sheet">[\s\S]*$/, "") + sheet(`
+  <div class="dh"><span class="tl">◫</span><div class="tt"><div class="t">Locker backup</div><div class="s">Old phone 2026-10-02.filetlocker</div></div><span class="x">✕</span></div>
+  ${pick("◉","Look inside","Read only, with the backup's own password.")}
+  ${pick("?","How backups work","","on")}
+  <div class="note new" style="line-height:1.5">
+   A backup holds every file in your Locker, sealed with the password it was saved with.<br><br>
+   Look inside opens it where it is. Nothing in it changes, and nothing is copied until you ask.<br><br>
+   From inside, Copy to Locker or Import all brings files into your Locker, sealed with its own password.
+  </div>`),
+look: () => statusBar + topBar("Old phone","","⌕ ⋮") + `<div class="scroll">${lockerHome("Old phone", true)}</div>` + bbar("Files"),
+settings: () => statusBar + topBar("Private") + `<div class="scroll">${lockerHome("Private", false)}</div>` + bbar("Files") + sheet(`
+  <div class="dh"><span class="tl">⚙</span><div class="tt"><div class="t">Locker settings</div><div class="s">Only here, while the Locker is open.</div></div><span class="x">✕</span></div>
+  <div class="set"><div class="st">Keep unlocked<small>While I'm in Filet</small></div><span class="vv">15 min</span></div>
+  <div class="set"><div class="st">Open with my fingerprint</div><span class="sw on"></span></div>
+  <div class="set"><div class="st">Lock when I leave Filet</div><span class="sw on"></span></div>
+  <div class="set"><div class="st">Block screenshots</div><span class="sw on"></span></div>
+  <div class="set"><div class="st">Show what's in it while locked<small>Its count and size on the card</small></div><span class="sw on"></span></div>
+  <div class="set"><div class="st">Ask before a file leaves it</div><span class="sw on"></span></div>
+  <div class="seam"></div>
+  <div class="set"><div class="st">Change password</div><span class="vv">›</span></div>
+  <div class="set"><div class="st">Recovery key</div><span class="vv">›</span></div>
+  <div class="set"><div class="st">Backup file<small>Every file, sealed, in one file you can keep anywhere</small></div><span class="vv">›</span></div>
+  <div class="set new"><div class="st">Import from a backup<small>Look inside a backup file and bring its files in</small></div><span class="vv">›</span></div>`),
+savebak: () => homeScreen("Locker") + sheet(`
+  <div class="dh"><span class="tl">⇡</span><div class="tt"><div class="t">Save “Private” as a backup</div><div class="s">48 files · 1.1 GB, sealed with the password below</div></div><span class="x">✕</span></div>
+  <div class="field new"><small>File name</small>Private 2026-11-28.filetlocker</div>
+  <div class="field"><small>Folder</small>Internal storage › Download › Backups</div>
+  <div class="field"><small>Password for the file</small>••••••••••••</div>
+  <div class="meter"><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i></div>
+  <div class="mtxt">Very strong.</div>
+  <div class="note new">Its name and settings go inside, sealed: a zip program sees only numbered files. Looked inside, it is called “Private”.</div>
+  <div class="foot"><span class="btn">Cancel</span><span class="btn p">Save</span></div>`),
+locked: () => statusBar + `<div class="split">
+  <div><span class="tag was">BEFORE</span>
+   <div class="top" style="font-size:13px"><span class="here">Locker</span></div>
+   <div class="dstrip"><div class="r1"><span class="sz">…</span><span class="of">Locker</span><span class="bt">By type ›</span><span class="cl">✕</span></div><div class="dbar bad"></div><div class="leg">Measuring · 0 files read</div></div>
+   <div class="gate"><div class="big">🔒</div><h3>Locker is locked</h3><div class="sub">Its password opens it.</div><div class="field"><span class="ph">Password</span></div><div class="btn p">Open</div></div>
+  </div>
+  <div><span class="tag now">AFTER</span>
+   <div class="top" style="font-size:13px"><span class="here">Locker</span></div>
+   <div class="gate"><div class="big">🔒</div><h3>Locker is locked</h3><div class="sub">Its password opens it.</div><div class="field"><span class="ph">Password</span></div><div class="btn p">Open</div></div>
+  </div></div>`,
+lhome: () => statusBar + `<div class="split">
+  <div><span class="tag was">BEFORE</span>
+   <div class="dstrip"><div class="r1"><span class="sz">2.4 GB</span><span class="of">Locker</span><span class="bt">By type ›</span></div><div class="dbar bad"></div><div class="leg">Walk again</div></div>
+   <div style="transform:scale(.62);transform-origin:top left;width:161%">${lockerHome("Locker", false)}</div>
+  </div>
+  <div><span class="tag now">AFTER</span>
+   <div style="transform:scale(.62);transform-origin:top left;width:161%">${lockerHome("Locker", false)}</div>
+  </div></div>`,
+dmap: () => statusBar + topBar("Camera","Locker","⌕ ⋮") + `
+  <div class="dstrip new">
+   <div class="r1"><span class="sz">1.3 GB</span><span class="of">Camera · 54% of “Locker”</span><span class="bt">By type ›</span><span class="cl">✕</span></div>
+   <div class="dbar"><b style="width:46%;background:#7FA8B8"></b><b style="width:38%;background:#B88FA8"></b><b style="width:9%;background:#C9A36A"></b><b style="width:7%;background:#6B6860"></b></div>
+   <div class="leg"><span><i style="background:#7FA8B8"></i>Photos 600 MB</span><span><i style="background:#B88FA8"></i>Videos 494 MB</span><span><i style="background:#C9A36A"></i>Docs</span><span><i style="background:#6B6860"></i>Other</span></div>
+  </div>
+  <div class="dhead"><span>Name</span><span>Size ▾</span></div>
+  <div class="scroll" style="top:172px">
+   ${[["VID_20261102_181544.mp4","412 MB",100,"#3a2f2a","▶"],["VID_20261019_120233.mp4","82 MB",20,"#3a2f2a","▶"],["Screenshots","64 MB",16,"","▤"],["IMG_20261120_090512.jpg","3.1 MB",1,"ph-a",""],["IMG_20261118_174402.jpg","2.8 MB",1,"ph-b",""]].map(([n,z,w,c,g])=>`
+   <div class="row"><div class="i ${c.startsWith("ph")?c:""}" style="${c&&!c.startsWith("ph")?"background:"+c:""}">${g}</div><div class="n"><div class="nn">${n}</div><div class="share" style="width:${w}%"></div></div><div class="z">${z}</div></div>`).join("")}
+  </div>` + bbar("Files"),
+view: () => statusBar + topBar("Camera","Locker","⌕ ⋮") + `<div class="scroll">${folderRows()}</div>` + bbar("Files") + `
+  <div class="menu">
+   <div class="mh">Show as</div>
+   <div class="seg"><span>List</span><span class="on">Grid</span><span>Tree</span></div>
+   <div class="mh">Sort</div>
+   <div class="mr">Name</div><div class="mr">Date<span class="tk">✓</span></div><div class="mr">Size</div>
+   <div class="mr">Disk map</div>
+   <div class="mr">Show hidden files</div>
+   <div class="mf new">This Locker's own view. The rest of Filet keeps its own.</div>
+  </div>`,
+};
+
+const C = {
+home: `<p>One Locker, one card beside Internal storage, with its name and <b>Open</b> or <b>Locked</b>. It is called “Locker” until you rename it. A backup you look inside gets no card: it is a place you go, and it closes when you lock or close it.</p>`,
+hold: `<p>Hold the card for its menu: <b>Open</b> and <b>Lock</b>, <b>Rename</b>, <b>Keep unlocked</b>, <b>Back up</b>, its <b>Settings</b>, <b>Hide</b>, and <b>Erase</b> last.</p>`,
+rename: `<p>A name isn't a secret, so <b>Rename</b> works while it's locked. The name is kept with the drive names in Filet's settings, and sealed into each backup.</p>`,
+key: `<p>Recovery key files start with the Locker's name: <b>“Private - recovery key.txt”</b>.</p>`,
+erase: `<p>Erase asks you to type “erase”, as it does today. One Locker, so there is no “which one” to confirm.</p>`,
+file: `<p>A <b>.filetlocker</b> file is drawn as a padlock page, its Type is <b>Locker backup</b>, and a tap offers <b>Look inside</b> and <b>How backups work</b>, instead of opening it as a zip of numbered sealed parts.</p>`,
+how: `<p>The explainer, for “is this it? I can't do anything with this”. Three short paragraphs.</p>`,
+look: `<p>Looking inside is the Locker Home you know, read only. <b>Import all</b> copies everything into your Locker; select files and the selection's <b>Copy to Locker</b> copies just those. Both seal them under your Locker's password, and ask for it first if it is locked. Put in, Rename, Delete and Move are greyed out, with the reason. Nothing writes into the backup. <b>Close</b>, or locking the Locker, closes it.</p>
+ <p>Only a backup on this phone opens. One on a network drive is copied to the phone first.</p>`,
+settings: `<p>The Locker's lock rules, Keep unlocked, screenshots and its view are in its own sealed record (LockerMeta), as you asked: “so it's united”. Its name and “show what's in it” sit beside it unsealed, the way drive names do, since they are read while it's locked.</p>
+ <p><b>Import from a backup</b> replaces “Bring a backup in”, which overwrote this Locker's files. Now it opens the backup read only, and you bring in what you want.</p>`,
+savebak: `<p>Backups are named after the Locker and the day: <b>“Private 2026-11-28.filetlocker”</b>. Its name and settings go inside, sealed. Looked at as a zip, the file shows only numbered sealed files, the key and the sealed list. Backups saved now don't open in a Filet older than this one.</p>`,
+locked: `<p><b>2da5c2e8bb427938.</b> Disk map's strip was drawn above the Locked screen. Now nothing of Disk map shows while the Locker is locked.</p>`,
+lhome: `<p>The strip also showed on the Locker's Home, which has no file list for it to measure. Now it doesn't. Disk map shows in the Locker's folders and in All content only.</p>`,
+dmap: `<p>“The disk map view on it looks bad.” In the Locker the strip measured a drive it doesn't have: a striped empty bar, “Measuring”, and “Walk again”.</p>
+ <p>Now it reads the Locker's own list. The sizes are exact at once, with nothing to walk, and the share is of the Locker (“54% of “Locker””). The bar shows what's in it by type, and each row gets its share line. No free-space part, because the Locker has none of its own.</p>`,
+view: `<p><b>476721a4a13a25d0.</b> In the Locker, Show as, Sort, Disk map and Show hidden are <b>its own</b>, kept in its sealed record, and the rest of Filet keeps its own.</p>`,
+};
+
+let cur = location.hash.slice(1) || "home";
+function draw() {
+  for (const g of ["g1","g2","g3","g4"]) document.getElementById(g).innerHTML = "";
+  for (const [g, id, label] of V) {
+    const b = document.createElement("button"); b.textContent = label; if (id === cur) b.className = "on";
+    b.onclick = () => { cur = id; location.hash = id; draw(); }; document.getElementById(g).appendChild(b);
+  }
+  document.getElementById("phone").innerHTML = R[cur]();
+  document.getElementById("cap").innerHTML = C[cur] + `<p style="color:#777">Built as: locker:///&lt;id&gt;/… paths. The Locker is “main”, kept where it is, so nothing migrates; a backup looked inside gets an id of its own while it is open, and is never shown as a second Locker.</p>`;
+}
+draw();
+</script>
+</body>
+</html>

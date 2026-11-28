@@ -78,8 +78,10 @@ fun CategoryScreen(
     // And Filet's own writes, once the index has them. The last read stays drawn while the next
     // one runs, so this is a quiet swap, never a spinner.
     val indexed by vm.mediaIndexed.collectAsStateWithLifecycle()
-    // The Locker's index moves on every file put in, released or deleted.
-    val sealed by vm.locker.revision.collectAsStateWithLifecycle()
+    // The Locker's index moves on every file put in, released or deleted. The Locker this page is
+    // drawn in (LocalLocker), as each Locker has its own pages.
+    val vault = dev.niccc2007.filet.locker.currentLocker(vm)
+    val sealed by vault.revision.collectAsStateWithLifecycle()
 
     // produceState: the read happens off the main thread, and the screen shows a spinner rather
     // than an empty list while the cursor is walked. Null means "not read yet", which is a
@@ -103,10 +105,10 @@ fun CategoryScreen(
     // The grouping moved in here with it. It used to sit in a `remember` in the composition,
     // so two thousand allocations and a sort ran on the main thread, during a frame, every
     // time the row list changed identity. It is pure and it has no business being there.
-    val view by produceState<CategoryView?>(null, category, revision, indexed, sealed, locker) {
+    val view by produceState<CategoryView?>(null, category, revision, indexed, sealed, locker, vault) {
         if (locker) {
             // One read: the Locker's index is in memory and small, so there is no first page.
-            val entries = withContext(Dispatchers.IO) { dev.niccc2007.filet.locker.LockerCategory.read(vm, category) }
+            val entries = withContext(Dispatchers.IO) { dev.niccc2007.filet.locker.LockerCategory.read(vault, category) }
             value = withContext(Dispatchers.Default) {
                 CategoryView(
                     CategoryResult.Found(entries.asNodes()),

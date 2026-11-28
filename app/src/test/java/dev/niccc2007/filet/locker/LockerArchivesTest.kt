@@ -53,7 +53,7 @@ class LockerArchivesTest {
         root.deleteRecursively()
     }
 
-    private fun p(s: String) = VPath(LockerPaths.SCHEME, s)
+    private fun p(s: String) = LockerPaths.of(LockerPaths.MAIN, s)
 
     private fun zip(vararg entries: Pair<String, ByteArray>): ByteArray = ByteArrayOutputStream().also { out ->
         ZipOutputStream(out).use { z ->

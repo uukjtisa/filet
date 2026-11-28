@@ -95,6 +95,8 @@ import dev.niccc2007.filet.ui.downCue
 internal fun LockerHead(
     title: String,
     sub: String?,
+    /** The line over the title: the Locker's name, or a backup's. */
+    label: String = LockerRoster.FIRST_NAME,
     state: String? = null,
     lit: Boolean = false,
     fraction: Float = 0f,
@@ -120,7 +122,7 @@ internal fun LockerHead(
                         Icon(FiletIcons.Lock, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(12.dp))
                     }
                     Spacer(Modifier.width(7.dp))
-                    Text("Locker", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink)
+                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (state != null) {
                         Text("  ·  ", fontSize = 12.sp, color = colors.fg2)
                         Text(
@@ -237,11 +239,13 @@ internal class LockState(val words: String, val lit: Boolean, val fraction: Floa
 
 @Composable
 internal fun rememberLockState(vm: BrowserViewModel): LockState {
-    val pending by vm.locker.pending.collectAsState()
-    val sending by vm.locker.sending.collectAsState()
-    val hold by vm.locker.hold.collectAsState()
-    val onLeave by vm.prefs.lockerLockOnLeave.collectAsState()
-    val inBackground by vm.prefs.lockerLockInBackground.collectAsState()
+    val vault = currentLocker(vm)
+    val pending by vault.pending.collectAsState()
+    val sending by vault.sending.collectAsState()
+    val hold by vault.hold.collectAsState()
+    val rules = rememberRules(vm, vault)
+    val onLeave = rules.lockOnLeave
+    val inBackground = rules.lockInBackground
     val now = rememberHoldClock(hold)
     val h = hold
     return LockState(
@@ -273,22 +277,41 @@ internal fun rememberLockState(vm: BrowserViewModel): LockState {
  */
 @Composable
 internal fun LockerHomePage(vm: BrowserViewModel, open: (LockerPage) -> Unit) {
-    val rev by vm.locker.revision.collectAsState()
-    val tries by vm.locker.triesBeforeOpen.collectAsState()
+    val vault = currentLocker(vm)
+    val rev by vault.revision.collectAsState()
+    val tries by vault.triesBeforeOpen.collectAsState()
     val folds by vm.prefs.homeFolds.collectAsState()
-    val files = remember(rev) { runCatching { vm.locker.read { it.files() } }.getOrDefault(emptyList()) }
-    val folders = remember(rev) { runCatching { vm.locker.read { it.folders() } }.getOrDefault(0) }
+    val files = remember(rev) { runCatching { vault.read { it.files() } }.getOrDefault(emptyList()) }
+    val folders = remember(rev) { runCatching { vault.read { it.folders() } }.getOrDefault(0) }
     val fresh = remember(files) { LockerFeed.added(files, System.currentTimeMillis()) }
     val bytes = remember(files) { files.sumOf { it.size } }
     val lock = rememberLockState(vm)
     var keep by remember { mutableStateOf(false) }
+    val roster by vm.lockers.roster.collectAsState()
+    val looks by vm.lockers.looks.collectAsState()
+    val look = looks.firstOrNull { it.id == vault.id }
 
     val cued2 = dev.niccc2007.filet.browser.rememberKeptListState("locker.home")
     LazyColumn(Modifier.fillMaxSize().downCue(cued2), state = cued2) {
-        item(key = "head") {
+        // A backup being looked inside: the Home you know, read only, with the way in instead of
+        // Lock and Keep unlocked (the approved Lockers mock, "Looking inside").
+        if (look != null) {
+            item(key = "head") {
+                LockerHead(
+                    title = "Open",
+                    sub = countLine(files.size, bytes),
+                    label = look.name + " · a backup",
+                ) {
+                    HeadPill("Import all", primary = true) { vm.importAllFromLook(look.id) }
+                    HeadPill("Close") { vm.closeLook(look.id) }
+                }
+            }
+            item(key = "readonly") { ReadOnlyLine() }
+        } else item(key = "head") {
             val h = lock.hold
             LockerHead(
                 title = "Open",
+                label = roster.of(vault.id)?.name ?: LockerRoster.FIRST_NAME,
                 sub = countLine(files.size, bytes) + when (h?.mode) {
                     HoldMode.EVERYWHERE -> " · held open everywhere"
                     HoldMode.IN_FILET -> " · held open in Filet"
@@ -299,12 +322,12 @@ internal fun LockerHomePage(vm: BrowserViewModel, open: (LockerPage) -> Unit) {
                 fraction = lock.fraction,
                 menu = { LockerMenuButton(vm) },
             ) {
-                HeadPill("Lock", primary = true) { vm.lockLocker() }
-                if (h != null) HeadPill("Stop the timer") { vm.locker.stopHold() } else HeadPill("Keep unlocked") { keep = true }
+                HeadPill("Lock", primary = true) { vm.lockLocker(vault) }
+                if (h != null) HeadPill("Stop the timer") { vault.stopHold() } else HeadPill("Keep unlocked") { keep = true }
             }
         }
-        if (tries.isNotEmpty()) {
-            item(key = "tries") { TriesLine(LockerFeed.triesLine(tries, System.currentTimeMillis())) { vm.locker.dismissTries() } }
+        if (look == null && tries.isNotEmpty()) {
+            item(key = "tries") { TriesLine(LockerFeed.triesLine(tries, System.currentTimeMillis())) { vault.dismissTries() } }
         }
         item(key = "all") {
             Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 4.dp)) {
@@ -335,12 +358,12 @@ internal fun LockerHomePage(vm: BrowserViewModel, open: (LockerPage) -> Unit) {
         if (fresh.isNotEmpty()) {
             item(key = "new") {
                 SwitcherGroup(
-                    title = "New in the Locker",
+                    title = if (look != null) "Newest in the backup" else "New in the Locker",
                     detail = "",
                     open = FOLD_NEW !in folds,
                     onToggle = { vm.prefs.toggleHomeFold(FOLD_NEW) },
                 ) {
-                    val nodes = remember(fresh) { fresh.map(LockerFeed::node) }
+                    val nodes = remember(fresh) { fresh.map { LockerFeed.node(vault.id, it) } }
                     for ((i, e) in fresh.take(NEW_SHOWN).withIndex()) {
                         LockerRow(nodes[i], fromLine(e)) { vm.openNode(nodes[i], from = nodes) }
                     }
@@ -355,6 +378,22 @@ internal fun LockerHomePage(vm: BrowserViewModel, open: (LockerPage) -> Unit) {
         item(key = "end") { Spacer(Modifier.height(28.dp)) }
     }
     if (keep) KeepUnlockedSheet(vm) { keep = false }
+}
+
+/** Under a backup's header: what can and cannot be done in it. */
+@Composable
+private fun ReadOnlyLine() {
+    val colors = Filet.colors
+    Text(
+        "Read only. Select files and Copy to Locker, or Import all.",
+        fontSize = 12.sp,
+        color = colors.fg2,
+        lineHeight = 17.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.high)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+    )
 }
 
 /**
@@ -391,13 +430,16 @@ private fun fromLine(e: LockerIndex.Entry): String =
  */
 @Composable
 fun LockerStrip(vm: BrowserViewModel) {
+    val vault = currentLocker(vm)
     val colors = Filet.colors
-    val rev by vm.locker.revision.collectAsState()
+    val rev by vault.revision.collectAsState()
     val (count, bytes) = remember(rev) {
-        runCatching { vm.locker.read { i -> i.count() to i.bytes() } }.getOrDefault(0 to 0L)
+        runCatching { vault.read { i -> i.count() to i.bytes() } }.getOrDefault(0 to 0L)
     }
-    val hold by vm.locker.hold.collectAsState()
+    val hold by vault.hold.collectAsState()
     val now = rememberHoldClock(hold)
+    val looks by vm.lockers.looks.collectAsState()
+    val look = looks.firstOrNull { it.id == vault.id }
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         Row(
             Modifier.fillMaxWidth().padding(start = 14.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
@@ -405,6 +447,21 @@ fun LockerStrip(vm: BrowserViewModel) {
         ) {
             Icon(FiletIcons.Lock, null, tint = colors.accent, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
+            // A backup's folders: its name and read only, and Close where Lock would be.
+            if (look != null) {
+                Text(
+                    look.name + " · a backup, read only",
+                    fontSize = 12.sp, color = colors.fg2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "Close",
+                    fontSize = 12.sp,
+                    color = colors.accent,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.closeLook(look.id) }.padding(horizontal = 12.dp, vertical = 9.dp),
+                )
+                return@Row
+            }
             Text(
                 "Locker · " + (hold?.let { TimeLeft.words(it.leftMs(now)) } ?: countLine(count, bytes)),
                 fontSize = 12.sp, color = colors.fg2, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -415,7 +472,7 @@ fun LockerStrip(vm: BrowserViewModel) {
                 "Lock",
                 fontSize = 12.sp,
                 color = colors.accent,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.lockLocker() }.padding(horizontal = 9.dp, vertical = 5.dp),
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.lockLocker(vault) }.padding(horizontal = 9.dp, vertical = 5.dp),
             )
             LockerMenuButton(vm)
         }
@@ -479,8 +536,10 @@ private fun TriesLine(text: String, onDismiss: () -> Unit) {
 @Composable
 internal fun FilesHead(vm: BrowserViewModel) {
     val colors = Filet.colors
-    val sort by vm.prefs.sort.collectAsState()
-    val step by vm.prefs.viewStep.collectAsState()
+    // The Locker's own, as its folders have (ViewSettings).
+    val own = dev.niccc2007.filet.browser.rememberView(vm, LockerPaths.rootOf(currentLocker(vm).id))
+    val sort = own.sort
+    val step = own.step
     var view by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 4.dp),

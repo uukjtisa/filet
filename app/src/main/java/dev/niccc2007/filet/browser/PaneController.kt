@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -293,6 +295,11 @@ class PaneController(
     private val dragging: () -> Boolean = { false },
     /** The live pick, whose list is this pane's selection while one is live. See [PickPort]. */
     private val pick: PickPort = PickPort.None,
+    /**
+     * The view settings of wherever the pane is: Filet's own, or inside a Locker, that Locker's
+     * (hub 476721a4). Never Prefs directly, or a Locker's folder would sort by the main list's.
+     */
+    private val views: ViewSettings = ViewSettings(prefs),
 ) : PaneMemory {
     private val _state = MutableStateFlow(PaneState(id = id))
     val state: StateFlow<PaneState> = _state.asStateFlow()
@@ -453,8 +460,13 @@ class PaneController(
         // means there is one mechanism and every open pane obeys it, wherever the change
         // came from. `drop(1)` skips the current value, which would re-render an empty pane
         // at construction for nothing.
+        //
+        // The settings of where the pane is: a Locker's own inside one. Moving between the two
+        // renders anyway, so only a change where it stands is acted on here.
         scope.launch {
-            combine(prefs.sort, prefs.diskSort, prefs.showHidden) { a, b, c -> Triple(a, b, c) }
+            views.changes
+                .map { val c = views.at(_state.value.cwd); Triple(c.sort, c.diskSort, c.showHidden) }
+                .distinctUntilChanged()
                 .drop(1)
                 .collect {
                     reapply()
@@ -484,7 +496,7 @@ class PaneController(
         // with the way down open and [path] focused. One place for it, so a shortcut, a typed
         // path and a folder opened from a menu cannot each root the tree somewhere else. See
         // TreeShape.
-        if (prefs.treeView.value) {
+        if (views.at(path).tree) {
             val root = TreeShape.rootFor(path, rootsForDevice)
             if (root != null && root != path) {
                 revealInTree(root, path, push = push)
@@ -649,7 +661,7 @@ class PaneController(
                     .onFailure { e -> _state.update { s2 -> s2.copy(loading = false, error = e.readable()) } }
             }
             // A fold the entry gained by being shaped has never been read.
-            if (prefs.treeView.value) {
+            if (views.at(target.cwd).tree) {
                 for (f in TreeRows.visibleFolds(target.cwd, target.open)) if (f !in target.branches) readBranch(f)
             }
         } else {
@@ -659,7 +671,7 @@ class PaneController(
 
     /** [s] under the view that is on now, retitled when that moved its folder. See [TreeShape]. */
     private fun shaped(s: PaneState): PaneState {
-        val out = TreeShape.shape(s, prefs.treeView.value, rootsForDevice)
+        val out = TreeShape.shape(s, views.at(s.cwd).tree, rootsForDevice)
         val cwd = out.cwd
         return if (cwd != null && cwd != s.cwd) out.copy(title = friendlyTitle(cwd)) else out
     }
@@ -676,7 +688,7 @@ class PaneController(
         val s = _state.value
         if (s.kind != PaneKind.FOLDER) return
         val cwd = s.cwd ?: return
-        if (prefs.treeView.value) {
+        if (views.at(cwd).tree) {
             val root = TreeShape.rootFor(cwd, rootsForDevice) ?: return
             if (root != cwd) revealInTree(root, s.active ?: cwd, push = false)
         } else {
@@ -751,7 +763,7 @@ class PaneController(
         // this, Up from four folders down would leave the whole drive in one press.
         val now = _state.value
         val focus = now.active
-        if (prefs.treeView.value && now.kind == PaneKind.FOLDER && focus != null) {
+        if (views.at(now.cwd).tree && now.kind == PaneKind.FOLDER && focus != null) {
             val above = dev.niccc2007.filet.vfs.MountBoundary.up(focus) ?: now.cwd ?: return false
             focusPath(above, record = push)
             _state.value.active?.let { at -> _state.update { it.copy(revealTarget = at, revealIfHidden = true) } }
@@ -868,7 +880,7 @@ class PaneController(
             // whole listing pipeline exists to avoid - see `relist`.
             val acc = ArrayList<VNode>()
             var lastPush = 0L
-            val showHidden = prefs.showHidden.value
+            val showHidden = views.at(path).showHidden
             suspend fun publish() {
                 // The sort now, not the one the read began under: a sort changed while a big
                 // branch streams in would be undone by its next publish.
@@ -1011,7 +1023,7 @@ class PaneController(
      * is the deepest one.
      */
     fun collapseDeepest(): Boolean {
-        if (!prefs.treeView.value) return false
+        if (!views.at(_state.value.cwd).tree) return false
         // Only a fold that is drawn. Bug identified here: `open` keeps the folds of a drive the
         // pane has since left, and of folders inside a closed one, so Back spent presses closing
         // them with nothing on screen changing.
@@ -1240,7 +1252,7 @@ class PaneController(
     private fun rowsInOrder(s: PaneState): List<VNode> = when {
         // A category or New files: no listing of its own, only what its screen drew.
         s.kind != PaneKind.FOLDER -> _shown.value
-        prefs.treeView.value && !s.search.active && s.open.isNotEmpty() ->
+        views.at(s.cwd).tree && !s.search.active && s.open.isNotEmpty() ->
             TreeRows.flatten(s.visible, s.open, s.branches).filter { !it.loading && !it.empty }.map { it.node }
         else -> s.visible
     }
@@ -1530,11 +1542,12 @@ class PaneController(
     }
 
     /** The order this pane is in now: Disk map's own while the map is on. See Prefs.diskSort. */
-    private fun sortNow(): SortSpec = prefs.sortFor(_state.value.diskMap)
+    private fun sortNow(): SortSpec = _state.value.let { views.at(it.cwd).sortFor(it.diskMap) }
 
     private fun render(s: PaneState): PaneState {
-        val showHidden = prefs.showHidden.value
-        val spec: SortSpec = prefs.sortFor(s.diskMap)
+        val view = views.at(s.cwd)
+        val showHidden = view.showHidden
+        val spec: SortSpec = view.sortFor(s.diskMap)
         val filtered = if (showHidden) raw else raw.filterNot { it.hidden || it.name.startsWith(".") }
         // Disk map keeps its own sort, with a folder's measured total as its size - see
         // DiskOrder. In Size order the rows hold still while the walk runs and settle once, when

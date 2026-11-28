@@ -45,11 +45,18 @@ internal fun backupProblem(result: Backup, export: Boolean): String? = when (res
     Backup.FAILED -> if (export) "The backup could not be written there." else "The backup could not be opened."
 }
 
-/** The name a new backup file is offered under. */
-internal fun backupFileName(day: LocalDate): String = "Filet Locker backup $day.${LockerBackup.EXT}"
+/**
+ * The name a new backup of the Locker called [locker] is offered under: its name first, so two
+ * Lockers' backups in one folder can't be mixed up ("Work 2026-11-28.filetlocker").
+ */
+internal fun backupFileName(locker: String, day: LocalDate): String = "${fileSafe(locker)} $day.${LockerBackup.EXT}"
 
-/** The name a recovery key file is offered under. */
-internal const val RECOVERY_FILE_NAME = "Filet Locker recovery key.txt"
+/** The name the recovery key of the Locker called [locker] is offered under ("Work - recovery key.txt"). */
+internal fun recoveryFileName(locker: String): String = "${fileSafe(locker)} - recovery key.txt"
+
+/** [name] with what no file name may hold made a space, for a Locker name that goes into one. */
+internal fun fileSafe(name: String): String =
+    name.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), " ").replace(Regex("""\s+"""), " ").trim().ifEmpty { LockerRoster.FIRST_NAME }
 
 /**
  * Why [target] cannot take a file the Locker writes out, or null when it can. Inside the Locker
@@ -63,15 +70,16 @@ internal fun writeOutRefusal(target: VPath, blocked: String?): String? = when {
 
 private val BrowserViewModel.filetGraph get() = FiletApp.graphOf(appContext)
 
-/** The recovery key, saved as a text file wherever Filet's save picker says. */
-fun BrowserViewModel.saveRecoveryKeyFile(code: String) {
+/** The recovery key of [vault], saved as a text file wherever Filet's save picker says. */
+fun BrowserViewModel.saveRecoveryKeyFile(vault: LockerVault, code: String) {
+    val lockerName = lockers.nameOf(vault.id)
     pick(
         PickSpec(
             title = "Save the recovery key",
             want = PickSpec.Want.SAVE,
             accept = PickFilter.Extensions(setOf("txt"), "a .txt file"),
             confirmLabel = "Save",
-            name = RECOVERY_FILE_NAME,
+            name = recoveryFileName(lockerName),
             saveExtension = "txt",
             verb = "save",
             subject = "the recovery key",
@@ -105,14 +113,15 @@ fun BrowserViewModel.saveRecoveryKeyFile(code: String) {
  * The whole Locker, saved as a backup file wherever Filet's save picker says, opened later by
  * [password] on any phone. [password] is zeroed whichever way it ends.
  */
-fun BrowserViewModel.saveLockerBackup(password: CharArray) {
+fun BrowserViewModel.saveLockerBackup(vault: LockerVault, password: CharArray) {
+    val lockerName = lockers.nameOf(vault.id)
     pick(
         PickSpec(
             title = "Save the Locker backup",
             want = PickSpec.Want.SAVE,
             accept = PickFilter.Extensions(setOf(LockerBackup.EXT), "a Locker backup"),
             confirmLabel = "Save",
-            name = backupFileName(LocalDate.now()),
+            name = backupFileName(lockerName, LocalDate.now()),
             saveExtension = LockerBackup.EXT,
             verb = "save",
             subject = "the Locker backup",
@@ -123,7 +132,7 @@ fun BrowserViewModel.saveLockerBackup(password: CharArray) {
             password.fill(' ')
             return@pick
         }
-        exportLockerBackup(target, password)
+        exportLockerBackup(vault, target, password)
     }
 }
 
@@ -132,7 +141,7 @@ fun BrowserViewModel.saveLockerBackup(password: CharArray) {
  * first and moved into place only once whole, so a backup cut short never takes the name, and a
  * backup already there is kept until the new one has replaced it.
  */
-fun BrowserViewModel.exportLockerBackup(target: VPath, password: CharArray) {
+fun BrowserViewModel.exportLockerBackup(vault: LockerVault, target: VPath, password: CharArray) {
     val folder = target.parent
     val refusal = if (folder == null) "There is nowhere to save this." else writeOutRefusal(target, writeBlockReason(folder))
     if (folder == null || refusal != null) {
@@ -140,7 +149,7 @@ fun BrowserViewModel.exportLockerBackup(target: VPath, password: CharArray) {
         toast(refusal)
         return
     }
-    val total = runCatching { locker.sealedCount() }.getOrNull()
+    val total = runCatching { vault.sealedCount() }.getOrNull()
     val id = ledger.start("Backing up the Locker", target.name, kind = JobKind.SAVE, totalItems = total)
     viewModelScope.launch {
         val vfs = filetGraph.vfs
@@ -148,7 +157,8 @@ fun BrowserViewModel.exportLockerBackup(target: VPath, password: CharArray) {
         val result = withContext(Dispatchers.IO) {
             try {
                 vfs.openWrite(part).use { out ->
-                    locker.exportBackup(out, password) { done, all ->
+                    // Its name sealed inside, so it comes back under it when added as a Locker.
+                    vault.exportBackup(out, password, name = lockers.nameOf(vault.id)) { done, all ->
                         ledger.progress(id, if (all > 0) done.toFloat() / all else null, doneItems = done)
                     }
                 }
@@ -204,35 +214,41 @@ fun BrowserViewModel.pickLockerBackup() {
     ) { r -> (r as? PickResult.Picked)?.first?.let { LockerBackupPick.file.value = it } }
 }
 
+/** Said when a backup that is not on this phone is to be looked inside. */
+internal const val LOOK_LOCAL_ONLY = "Only a backup on this phone can be opened. Copy it to the phone first."
+
+/** What a look inside that did not open says, by how it went. Null when it opened. */
+internal fun lookProblem(result: LockerLook.Result): String? = when (result) {
+    LockerLook.Result.OPEN -> null
+    LockerLook.Result.WRONG_PASSWORD -> backupProblem(Backup.WRONG_PASSWORD, export = false)
+    LockerLook.Result.NOT_A_BACKUP -> backupProblem(Backup.NOT_A_BACKUP, export = false)
+    LockerLook.Result.FAILED -> backupProblem(Backup.FAILED, export = false)
+}
+
 /**
- * Brings the backup at [path] in as this phone's Locker, opened by [password] (the backup's), and
- * leaves it open. With [replace], a Locker already here is set aside whole, never deleted (see
- * [LockerVault.importBackup]). On [Backup.DONE] it opens as a password unlock does: files a
- * crash left half in are tidied, what the open had to mend is said once, then [afterUnlock].
- * [done] hears every outcome, so a dialogue can say a wrong password in place.
+ * Opens the backup at [path] read only with [password], as a Locker until it is closed: hub
+ * 6a05f1fc116b8019. Only a backup on this phone ([LOOK_LOCAL_ONLY]). [done] hears how it went and
+ * the id it opened as. [password] is zeroed whichever way it ends.
  */
-fun BrowserViewModel.importLockerBackup(path: VPath, password: CharArray, replace: Boolean, done: (Backup) -> Unit) {
-    val id = ledger.start("Bringing in a Locker backup", path.name, kind = JobKind.COPY)
+fun BrowserViewModel.lookInsideBackup(lockers: Lockers, path: VPath, password: CharArray, done: (LockerLook.Result, String?) -> Unit) {
+    val opener = LockerLook.opener(appContext, path, password)
+    if (opener == null) {
+        password.fill(' ')
+        toast(LOOK_LOCAL_ONLY)
+        done(LockerLook.Result.FAILED, null)
+        return
+    }
     viewModelScope.launch {
-        val result = withContext(Dispatchers.IO) {
+        val (r, id) = withContext(Dispatchers.IO) {
             try {
-                filetGraph.vfs.openRead(path).use {
-                    locker.importBackup(it, password, replace) { n -> ledger.progress(id, null, detail = "$n files", doneItems = n) }
-                }.also { if (it == Backup.DONE) runCatching { locker.sweep() } }
+                lockers.openLook(path, opener)
             } catch (e: Exception) {
-                Backup.FAILED
+                LockerLook.Result.FAILED to null
             } finally {
                 password.fill(' ')
             }
         }
-        val problem = backupProblem(result, export = false)
-        if (problem == null) {
-            ledger.finish(id)
-            locker.takeNotice()?.let { toast(it) }
-            afterUnlock()
-        } else {
-            ledger.fail(id, problem)
-        }
-        done(result)
+        if (r == LockerLook.Result.OPEN) refreshPanes()
+        done(r, id)
     }
 }

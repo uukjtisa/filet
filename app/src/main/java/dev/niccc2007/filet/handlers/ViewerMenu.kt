@@ -338,6 +338,7 @@ internal fun viewerRows(
         shape = SelectionShape.of(one),
         elsewhere = true,
         locker = LockerPaths.isPrivate(node.path),
+        look = vm.lockers.isLook(LockerPaths.idOf(node.path)),
     )
     return ViewerRows.of(kind, all, FiletIcons.File, editing = editing, unsaved = unsaved, skip = skip, inRun = inRun, inViewer = inViewer)
 }

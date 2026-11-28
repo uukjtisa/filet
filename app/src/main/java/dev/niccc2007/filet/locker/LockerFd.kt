@@ -30,8 +30,9 @@ object LockerFd {
     /** A read-only descriptor for the Locker file at [path]; null for any other path or when locked. */
     fun open(context: Context, path: VPath): ParcelFileDescriptor? {
         if (path.scheme != LockerPaths.SCHEME) return null
-        val vault = runCatching { FiletApp.graphOf(context).locker }.getOrNull() ?: return null
-        val id = runCatching { vault.read { it.get(path.path)?.blob } }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
+        val vault = runCatching { FiletApp.graphOf(context).lockers.of(path) }.getOrNull() ?: return null
+        val rel = LockerPaths.relOf(path)
+        val id = runCatching { vault.read { it.get(rel)?.blob } }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
         val reader = runCatching { vault.openSealed(id) }.getOrNull() ?: return null
         val storage = context.getSystemService(StorageManager::class.java) ?: run {
             reader.close()

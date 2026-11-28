@@ -29,6 +29,16 @@ class DiskMaps(private val vfs: Vfs, private val scope: CoroutineScope) {
     fun existing(root: VPath): DiskMap? = synchronized(maps) { maps[root.toString()] }
 
     /**
+     * Stops and drops the map of [root]: at a Locker's lock, whose map holds the names and sizes
+     * of its files, which must not outlive the lock. Walked again from scratch at the next open.
+     */
+    fun forget(root: VPath) {
+        val gone = synchronized(maps) { maps.remove(root.toString()) } ?: return
+        gone.stop()
+        gone.read { it.clear() }
+    }
+
+    /**
      * [gone] were deleted or moved away: off every map that counted them, at once. A folder takes
      * everything inside it; a file comes off by its own size, which the list knew.
      */

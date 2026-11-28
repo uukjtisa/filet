@@ -10,7 +10,7 @@ import org.junit.Test
 /** What a Locker selection can do that the phone's own storage can, and what stays inside it. */
 class LockerParityTest {
 
-    private fun p(s: String) = VPath(LockerPaths.SCHEME, s)
+    private fun p(s: String) = LockerPaths.of(LockerPaths.MAIN, s)
 
     /** An archive opened out of the Locker, as its path reads on the phone. */
     private val opened = ArchiveProvider.mount("/data/user/0/app/cache/locker-open/ranged/k/photos.zip")

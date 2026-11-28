@@ -150,40 +150,37 @@ class FiletGraph(context: Context) {
     }
 
     /**
-     * The Locker: its sealed files and whether it is open. Before the providers, which read it.
-     * A lock also clears what was shown from it - pictures held in memory and the finished rows
-     * of copies into or out of it - so nothing of it is left on screen behind the lock.
+     * Every Locker on this phone (see Lockers): each its own sealed files, password and rules.
+     * Before the providers, which read them. Any Locker's lock also clears what was shown from a
+     * Locker - pictures held in memory, the finished rows of copies into or out of one, and the
+     * blocks of Locker zips read in place - so nothing of it is left on screen behind the lock.
+     * All of it, not only that Locker's: those caches do not say which Locker a thing came from,
+     * and what is cleared from another open Locker is only read again.
      */
-    val locker: dev.niccc2007.filet.locker.LockerVault = dev.niccc2007.filet.locker.LockerVault.at(app).also { v ->
-        v.onLocked = {
+    val lockers: dev.niccc2007.filet.locker.Lockers = dev.niccc2007.filet.locker.Lockers(
+        store = object : dev.niccc2007.filet.locker.Lockers.Store {
+            override fun read(): String? = prefs.getString(dev.niccc2007.filet.locker.Lockers.KEY)
+            override fun write(text: String) = prefs.putString(dev.niccc2007.filet.locker.Lockers.KEY, text)
+        },
+        showCountBefore = prefs.legacyLockerShowCount(),
+        scope = scope,
+        make = { id -> dev.niccc2007.filet.locker.LockerVault.at(app, id) },
+        onLocked = {
             dev.niccc2007.filet.media.Thumbnails.forgetPrivate()
             ledger.forgetPrivate()
             dev.niccc2007.filet.stream.StreamServer.forgetPrivateIfRunning()
-            // The blocks of Locker zips read in place: plain bytes of sealed files, in memory.
             rangedArchives.forgetPrivate()
-        }
-        // A Keep unlocked ends with a lock, on time. Keyed on the hold itself, so a new one or a
-        // stop replaces the wait rather than racing it. The shade follows the same hold: Locker
-        // open with Lock now while an Everywhere hold runs, nothing otherwise.
-        scope.launch {
-            v.hold.collectLatest { h ->
-                dev.niccc2007.filet.locker.LockerNotice.sync(
-                    app, h, android.os.SystemClock.elapsedRealtime(), System.currentTimeMillis(),
-                )
-                if (h == null) return@collectLatest
-                kotlinx.coroutines.delay(h.leftMs(android.os.SystemClock.elapsedRealtime()))
-                if (v.hold.value == h &&
-                    dev.niccc2007.filet.locker.HoldRule.locks(dev.niccc2007.filet.locker.LockEvent.TIMER_UP, h, true)
-                ) {
-                    v.lock()
-                }
-            }
-        }
-        // An Everywhere hold outlives Filet being closed: opened again here, once, if the phone
-        // has not restarted and the time is not up. Off the main thread: it reads a file and asks
-        // the keystore.
-        scope.launch(kotlinx.coroutines.Dispatchers.IO) { v.resumeHold() }
-    }
+        },
+        notice = { held ->
+            dev.niccc2007.filet.locker.LockerNotice.sync(
+                app, held, android.os.SystemClock.elapsedRealtime(), System.currentTimeMillis(),
+            )
+        },
+        // The rules from before each Locker had its own: the first Locker's, once.
+        legacyRules = { prefs.legacyLocker() },
+        // What a Filet that died with a Locker open left read out, or copied out of a backup.
+        startWipe = { dev.niccc2007.filet.data.FiletStore.wipeLockerLeftovers(app) },
+    )
 
     private val providers: MutableList<FileSystemProvider> = mutableListOf(
         AndroidStorage.localProvider(app),
@@ -196,7 +193,7 @@ class FiletGraph(context: Context) {
         FtpProvider(connections),
         WebDavProvider(connections),
         PeerProvider { nearby.endpoints() },
-        dev.niccc2007.filet.locker.LockerProvider(locker),
+        dev.niccc2007.filet.locker.LockerProvider { id -> lockers.of(id) },
     )
 
     val vfs = Vfs(providers.toList())
@@ -247,8 +244,9 @@ class FiletGraph(context: Context) {
     val ops = FileOperations(
         vfs, ledger,
         relaunch = { block -> scope.launch { block() } },
-        // A copy into or out of the Locker keeps it open until the copy ends: see LockerVault.hold.
-        holdOpen = { paths -> if (paths.any(dev.niccc2007.filet.locker.LockerPaths::isPrivate)) locker.hold() else null },
+        // A copy into or out of a Locker keeps it open until the copy ends, both of two Lockers a
+        // copy runs between: see LockerVault.hold.
+        holdOpen = { paths -> if (paths.any(dev.niccc2007.filet.locker.LockerPaths::isPrivate)) lockers.holdFor(paths) else null },
         moved = { at -> playlists.follow(at) },
         // A copy to or from another device keeps the phone and Wi-Fi awake, its row in the notice.
         transferHold = { id -> dev.niccc2007.filet.transfer.TransferKeepAlive.of(app).hold(id) },
@@ -347,14 +345,16 @@ class FiletGraph(context: Context) {
     val portal: dev.niccc2007.filet.portal.Portal by lazy {
         dev.niccc2007.filet.portal.Portal(app, vfs, prefs, scope, nearby.shared.quarantine, ledger, files) {
             dev.niccc2007.filet.nearby.PairedPeers.selfName(app)
-        }.also { p -> p.lockerHold = { locker.hold(send = true) } }
+        // Every open Locker, as Portal does not say which Locker a send is from: a lock asked for
+        // meanwhile waits for the send rather than cutting it off.
+        }.also { p -> p.lockerHold = { lockers.holdOpen(send = true) } }
     }
 
     val nearby: dev.niccc2007.filet.nearby.NearbyManager by lazy {
         dev.niccc2007.filet.nearby.NearbyManager(app, vfs, prefs, scope, ledger).also { n ->
             // The Locker's files on the Share page and in fast shares: off at each lock, back at
             // the open, never in plain settings. See LockerShares.
-            dev.niccc2007.filet.locker.LockerShares.attach(locker, n.shared, scope)
+            dev.niccc2007.filet.locker.LockerShares.attach(lockers, n.shared, scope)
         }
     }
     init { dev.niccc2007.filet.data.Diag.start(app) }
@@ -969,15 +969,8 @@ class FiletApp : Application() {
         if (!isCrashProcess()) {
             registerActivityLifecycleCallbacks(
                 dev.niccc2007.filet.locker.LockerOnLeave {
-                    if (graphBuilt &&
-                        dev.niccc2007.filet.locker.HoldRule.locks(
-                            dev.niccc2007.filet.locker.LockEvent.LEFT_FILET,
-                            graph.locker.hold.value,
-                            graph.prefs.lockerLockInBackground.value,
-                        )
-                    ) {
-                        graph.locker.lock()
-                    }
+                    // Each open Locker by its own rule (see Lockers.leftFilet).
+                    if (graphBuilt) graph.lockers.leftFilet()
                 },
             )
         }

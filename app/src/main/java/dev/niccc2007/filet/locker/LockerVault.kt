@@ -63,7 +63,38 @@ class LockerVault(
     private val holdSeal: HoldSeal? = null,
     /** How many times the phone has started, or -1 where it cannot say. A restart ends a hold. */
     private val boots: () -> Int = { -1 },
+    /** Which Locker this is: its first segment in every path (`LockerPaths.rootOf`). */
+    val id: String = LockerPaths.MAIN,
+    /** A backup being looked inside: everything reads, nothing writes. */
+    val readOnly: Boolean = false,
+    /**
+     * Where its sealed files are read from when not from its own folder: a backup being looked
+     * inside ([LockerLook]), read where it is. Null for a Locker of this phone.
+     */
+    private val source: BlobSource? = null,
 ) {
+
+    /** Where a Locker's sealed files are read from, other than its own folder. */
+    interface BlobSource : java.io.Closeable {
+        fun open(id: String): InputStream
+        fun sealed(id: String): LockerCrypto.SealedSource
+
+        /** The sealed size of [id], or -1 when there is no such file. */
+        fun length(id: String): Long
+
+        /** Every sealed file's id. */
+        fun ids(): List<String>
+    }
+
+    private fun blobIds(): List<String> =
+        source?.ids() ?: blobs.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }?.map { it.name }.orEmpty()
+
+    private fun blobLength(id: String): Long = source?.length(id) ?: File(blobs, id).let { if (it.isFile) it.length() else -1L }
+
+    /** Done with a backup being looked inside: its file is let go. */
+    fun release() {
+        runCatching { source?.close() }
+    }
     private val keyFile = File(dir, "key")
     private val keyBak = File(dir, "key.bak")
     private val bioFile = File(dir, "bio")
@@ -328,14 +359,14 @@ class LockerVault(
     val made: Boolean get() = health() == Health.OK
 
     /** Sealed files on disk, whether the index knows them or not. */
-    fun sealedCount(): Int = blobs.listFiles()?.count { !it.name.endsWith(".part") } ?: 0
+    fun sealedCount(): Int = blobIds().size
 
     /**
      * The sealed files' bytes on disk, what a locked Locker can say about its size without the
      * key. A little over the plain size (a header and a tag per chunk), which is honest enough
      * for a card; a copy still being written in (.part) is left out, like in [sealedCount].
      */
-    fun sealedBytes(): Long = blobs.listFiles()?.filter { !it.name.endsWith(".part") }?.sumOf { it.length() } ?: 0L
+    fun sealedBytes(): Long = blobIds().sumOf { blobLength(it).coerceAtLeast(0L) }
 
     /**
      * Sets the Locker up with [password]. Refuses when one exists, and when sealed files of an
@@ -367,11 +398,18 @@ class LockerVault(
      * Open only. A lock asked for meanwhile waits for it, as it does for a copy, and the list is
      * written fresh first so the backup holds everything added up to now.
      */
-    fun exportBackup(out: java.io.OutputStream, password: CharArray, onFile: (done: Int, total: Int) -> Unit = { _, _ -> }): Backup {
+    fun exportBackup(
+        out: java.io.OutputStream,
+        password: CharArray,
+        /** Its name, sealed into the backup's record: what it is called again when it is added back. */
+        name: String? = null,
+        onFile: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): Backup {
         val held = hold() ?: return Backup.LOCKED
         try {
             val keyBytes: ByteArray
             val indexBytes: ByteArray
+            val metaBytes: ByteArray
             val files: List<File>
             synchronized(gate) {
                 val k = key ?: return Backup.LOCKED
@@ -387,9 +425,13 @@ class LockerVault(
                     .filter { it.kind == LockerKeyFile.Kind.RECOVERY && !it.tied && !it.legacy }
                 keyBytes = LockerKeyFile.encode(listOf(slot) + recovery)
                 indexBytes = indexFile.readBytes()
+                // Its record with its name, sealed under the same key as the list: the backup
+                // shows a zip program nothing of either.
+                val record = LockerMeta.decode(readMeta()).let { if (name != null) it.withName(name) else it }
+                metaBytes = LockerCrypto.seal(k, record.encode().toByteArray(Charsets.UTF_8), META_AAD)
                 files = blobs.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }.orEmpty().sortedBy { it.name }
             }
-            LockerBackup.write(out, keyBytes, indexBytes, files) { onFile(it, files.size) }
+            LockerBackup.write(out, keyBytes, indexBytes, files, metaBytes) { onFile(it, files.size) }
             return Backup.DONE
         } catch (e: java.io.IOException) {
             return Backup.FAILED
@@ -406,9 +448,19 @@ class LockerVault(
      * open them. Unpacked beside the Locker's folder first and swapped in by a rename, so a
      * backup that is cut short or will not open leaves the Locker here as it was.
      */
-    fun importBackup(input: java.io.InputStream, password: CharArray, replace: Boolean = false, onFile: (Int) -> Unit = {}): Backup {
+    fun importBackup(
+        input: java.io.InputStream,
+        password: CharArray,
+        replace: Boolean = false,
+        /** Its record as the backup carried it (its name in it), once it is in: the defaults for an older backup. */
+        onMeta: (LockerMeta) -> Unit = {},
+        onFile: (Int) -> Unit = {},
+    ): Backup {
+        if (readOnly) return Backup.FAILED
         if (synchronized(gate) { keyFile.isFile || sealedCount() > 0 } && !replace) return Backup.EXISTS
         if (inUse) return Backup.BUSY
+        // A Locker added from a backup has a folder that does not exist yet, nor its parent.
+        dir.parentFile?.mkdirs()
         val stage = File(dir.parentFile, dir.name + ".importing")
         stage.deleteRecursively()
         try {
@@ -426,6 +478,10 @@ class LockerVault(
                 if (LockerCrypto.open(k, got.index, INDEX2_AAD) == null) return Backup.NOT_A_BACKUP
                 for (name in listOf("key", "key.bak")) File(stage, name).writeBytes(got.key)
                 for (name in listOf("index", "index.bak")) File(stage, name).writeBytes(got.index)
+                // Its record comes in without the Share-page entries, whose links were the other
+                // phone's: its name, rules and view stay.
+                val record = LockerMeta.decode(got.meta?.let { LockerCrypto.open(k, it, META_AAD) }?.toString(Charsets.UTF_8))
+                File(stage, "meta").writeBytes(LockerCrypto.seal(k, record.forAdded().encode().toByteArray(Charsets.UTF_8), META_AAD))
                 lock()
                 synchronized(gate) {
                     if (busy > 0) return Backup.BUSY
@@ -445,7 +501,9 @@ class LockerVault(
                     _triesBefore.value = emptyList()
                     _revision.value++
                 }
-                return if (openIndex(k, keyKnown = true)) Backup.DONE else Backup.FAILED
+                if (!openIndex(k, keyKnown = true)) return Backup.FAILED
+                onMeta(record)
+                return Backup.DONE
             } finally {
                 k.fill(0)
             }
@@ -463,6 +521,10 @@ class LockerVault(
     fun erase() {
         lock()
         synchronized(gate) {
+            // Its keys in the phone's secure chip go with it: a Locker made later under another id
+            // makes its own, and one under this id (the first Locker set up again) a fresh one.
+            runCatching { bind?.delete() }
+            runCatching { holdSeal?.clear() }
             dir.deleteRecursively()
             _tries.value = emptyList()
             _triesBefore.value = emptyList()
@@ -837,7 +899,7 @@ class LockerVault(
     /** The plain bytes of blob [id], from [offset]. Cut off by the next [lock]. */
     fun openBlob(id: String, offset: Long = 0): InputStream {
         val k = key ?: throw Locked()
-        val raw = FileInputStream(File(blobs, id))
+        val raw = source?.open(id) ?: FileInputStream(File(blobs, id))
         val plain = try {
             if (offset == 0L) LockerCrypto.decrypting(k, raw, id) else LockerCrypto.decryptingAt(k, raw, offset, id)
         } catch (e: Throwable) {
@@ -859,7 +921,7 @@ class LockerVault(
      */
     fun openSealed(id: String): LockerCrypto.SealedReader {
         val k = key ?: throw Locked()
-        val channel = java.io.RandomAccessFile(File(blobs, id), "r").channel
+        val channel = source?.sealed(id) ?: LockerCrypto.ChannelSource(java.io.RandomAccessFile(File(blobs, id), "r").channel)
         val r = try {
             LockerCrypto.SealedReader(k, channel, id, onClose = { synchronized(gate) { sealedReaders.remove(it) } })
         } catch (e: Throwable) {
@@ -905,7 +967,7 @@ class LockerVault(
     }
 
     /** The plain size of blob [id] as it is on disk, without opening it. */
-    fun blobSize(id: String): Long = LockerCrypto.plainSize(File(blobs, id).length())
+    fun blobSize(id: String): Long = LockerCrypto.plainSize(blobLength(id).coerceAtLeast(0L))
 
     /** [origin] is about to arrive at [lockerPath]: it is noted on the entry when it does. */
     fun expectOrigin(lockerPath: String, origin: String) {
@@ -927,6 +989,8 @@ class LockerVault(
      * and it is kept under Recovered instead (see [openIndex]).
      */
     fun sweep() {
+        // A backup being looked inside is never tidied: nothing of it is written.
+        if (source != null) return
         blobs.listFiles()?.filter { it.name.endsWith(".part") }?.forEach { it.delete() }
         if (synchronized(gate) { adopt }) return
         val known = runCatching { read { i -> i.files().map { it.blob }.toSet() } }.getOrNull() ?: return
@@ -935,6 +999,7 @@ class LockerVault(
 
     /** Every sealed file the index does not know, put under Recovered with a plain name. */
     private fun adoptUnknown() {
+        if (source != null) return
         val i = index ?: return
         val known = i.files().map { it.blob }.toSet()
         val unknown = blobs.listFiles()?.filter { !it.name.endsWith(".part") && it.name !in known }.orEmpty()
@@ -963,7 +1028,7 @@ class LockerVault(
 
     /** Entries of an older index whose sealed file has gone since: nothing would open. */
     private fun dropMissing(i: LockerIndex) {
-        for (e in i.files()) if (!File(blobs, e.blob).isFile) i.remove(e.path)
+        for (e in i.files()) if (blobLength(e.blob) < 0) i.remove(e.path)
     }
 
     /** The snapshot in [file] with its generation; null generation for one written before the journal. */
@@ -1219,20 +1284,37 @@ class LockerVault(
          * died while the Locker was open left whatever it had read out, and nothing in it is
          * wanted by the next one.
          */
-        fun at(context: android.content.Context): LockerVault {
-            val scratch = dev.niccc2007.filet.data.FiletStore.privateRoot(context)
+        fun at(context: android.content.Context, id: String = LockerPaths.MAIN): LockerVault {
+            // Its own folder of the private cache: FiletStore.dirFor, RemoteStaging and
+            // RangedArchives read a file of this Locker out into it (FiletStore.lockerScratchFor), so
+            // its lock empties all of it and nothing of another open Locker's.
+            val scratch = dev.niccc2007.filet.data.FiletStore.lockerScratch(dev.niccc2007.filet.data.FiletStore.privateRoot(context), id)
             scratch.deleteRecursively()
             return LockerVault(
-                File(context.filesDir, "locker"), scratch,
-                bind = KeystoreBind(),
-                holdSeal = KeystoreHoldSeal(),
+                dirOf(context.filesDir, id), scratch,
+                bind = KeystoreBind(aliasFor(KeystoreBind.ALIAS, id)),
+                holdSeal = KeystoreHoldSeal(aliasFor(KeystoreHoldSeal.ALIAS, id)),
                 boots = {
                     android.provider.Settings.Global.getInt(
                         context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1,
                     )
                 },
+                id = id,
             )
         }
+
+        /**
+         * Where the Locker [id] keeps its files under [filesDir]: the first one where it always
+         * was, every other in a folder of its own beside it.
+         */
+        fun dirOf(filesDir: File, id: String): File =
+            if (id == LockerPaths.MAIN) File(filesDir, "locker") else File(File(filesDir, "lockers"), id)
+
+        /**
+         * A key name in the phone's secure chip for the Locker [id]. The first Locker keeps the
+         * names it always had, so its fingerprint and its tie still open it after the update.
+         */
+        fun aliasFor(base: String, id: String): String = if (id == LockerPaths.MAIN) base else "$base.$id"
 
         /**
          * Whether this phone looks rooted, for the warning beside the password. A file check

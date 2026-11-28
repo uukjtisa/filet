@@ -1666,6 +1666,7 @@ private fun SelectionBar(
         announceable = vm.selectionIsOnThisDevice(),
         elsewhere = vm.selectionIsElsewhere(),
         locker = vm.selectionInLocker(),
+        look = vm.selectionInLook(),
         local = vm.selectionIsLocal(),
         beatMapped = beatMapped?.countFor(selected),
         gallery = galleryGate?.rowsFor(selected),

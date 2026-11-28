@@ -15,11 +15,18 @@ import dev.niccc2007.filet.vfs.VPath
  */
 object SecureRule {
     /**
-     * @param lockerInPane a pane is showing a Locker folder: its files, its Home, its set-up or
-     *   its password field.
-     * @param askingPassword the card asking for the Locker's password is over the screen.
+     * Each Locker by its own setting: secured while any Locker whose block is on shows.
+     *
+     * @param blocks whether the Locker with this id blocks screenshots. A locked Locker's setting is
+     *   sealed inside it, so a locked one blocks: its password field is never caught by a setting
+     *   nobody can read yet.
+     * @param shown the folders visible panes show: a Locker's files, its Home, its set-up or its
+     *   password field.
+     * @param asking the Locker whose password card is over the screen, or null.
      * @param opened the file a viewer has open, or null.
      */
-    fun secures(blockOn: Boolean, lockerInPane: Boolean, askingPassword: Boolean, opened: VPath?): Boolean =
-        blockOn && (lockerInPane || askingPassword || (opened != null && LockerPaths.isPrivate(opened)))
+    fun secures(blocks: (id: String?) -> Boolean, shown: Collection<VPath>, asking: String?, opened: VPath?): Boolean =
+        shown.any { LockerPaths.isPrivate(it) && blocks(LockerPaths.idOf(it)) } ||
+            (asking != null && blocks(asking)) ||
+            (opened != null && LockerPaths.isPrivate(opened) && blocks(LockerPaths.idOf(opened)))
 }

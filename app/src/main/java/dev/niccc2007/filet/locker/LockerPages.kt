@@ -113,9 +113,10 @@ fun LockerPageView(vm: BrowserViewModel, pane: PaneController, state: LockerPage
  */
 @Composable
 fun LockerAllTop(vm: BrowserViewModel) {
-    val rev by vm.locker.revision.collectAsState()
+    val vault = currentLocker(vm)
+    val rev by vault.revision.collectAsState()
     val (count, bytes, folders) = remember(rev) {
-        runCatching { vm.locker.read { i -> Triple(i.count(), i.bytes(), i.folders()) } }.getOrDefault(Triple(0, 0L, 0))
+        runCatching { vault.read { i -> Triple(i.count(), i.bytes(), i.folders()) } }.getOrDefault(Triple(0, 0L, 0))
     }
     val lock = rememberLockState(vm)
     Column(Modifier.fillMaxWidth()) {
@@ -195,12 +196,12 @@ internal object LockerCategory {
      * The files of [category] as the category page's rows, newest put in first. A file with no
      * time put in (an index from before it was kept) goes by its own time.
      */
-    fun entries(files: List<LockerIndex.Entry>, category: MediaCategory): List<HistoryEntry> =
+    fun entries(id: String, files: List<LockerIndex.Entry>, category: MediaCategory): List<HistoryEntry> =
         files.asSequence()
             .filter { !it.dir && of(it.name) == category }
             .map { e ->
                 HistoryEntry(
-                    path = LockerFeed.node(e).path.toString(),
+                    path = LockerFeed.node(id, e).path.toString(),
                     name = e.name,
                     bytes = e.size,
                     added = if (e.added > 0) e.added else e.mtime,
@@ -212,8 +213,8 @@ internal object LockerCategory {
             .toList()
 
     /** [category]'s rows, or none while the Locker cannot be read. */
-    fun read(vm: BrowserViewModel, category: MediaCategory): List<HistoryEntry> =
-        runCatching { vm.locker.read { it.files() } }.getOrDefault(emptyList()).let { entries(it, category) }
+    fun read(vault: LockerVault, category: MediaCategory): List<HistoryEntry> =
+        runCatching { vault.read { it.files() } }.getOrDefault(emptyList()).let { entries(vault.id, it, category) }
 
     /** What [n] files of [category] are called: "1 photo", "12 audio files". */
     fun noun(category: MediaCategory, n: Int): String {
@@ -241,12 +242,12 @@ internal object LockerCategory {
  * (an index from before it was kept) goes by its own time, as on the category pages.
  */
 internal object LockerNew {
-    fun items(files: List<LockerIndex.Entry>): List<FeedItem> =
+    fun items(id: String, files: List<LockerIndex.Entry>): List<FeedItem> =
         files.asSequence()
             .filter { !it.dir }
             .map { e ->
                 FeedItem(
-                    node = LockerFeed.node(e),
+                    node = LockerFeed.node(id, e),
                     at = e.mtime,
                     origin = fromWhere(e),
                     added = if (e.added > 0) e.added else e.mtime,
@@ -255,6 +256,6 @@ internal object LockerNew {
             .toList()
 
     /** The open Locker's rows, or none while it cannot be read. */
-    fun read(vm: BrowserViewModel): List<FeedItem> =
-        runCatching { vm.locker.read { it.files() } }.getOrDefault(emptyList()).let(::items)
+    fun read(vault: LockerVault): List<FeedItem> =
+        runCatching { vault.read { it.files() } }.getOrDefault(emptyList()).let { items(vault.id, it) }
 }

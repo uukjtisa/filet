@@ -99,12 +99,13 @@ private fun rowIcon(row: Row, way: LockerLeave.Way) = when (row) {
  */
 @Composable
 private fun AskStep(vm: BrowserViewModel, gate: LockerLeaveGate, s: Step.Ask) {
+    val vault = currentLocker(vm)
     val context = LocalContext.current
-    val bio = remember(s) { LockerBio.ready(context, vm.locker) }
+    val bio = remember(s) { LockerBio.ready(context, vault) }
     if (!s.password && bio) {
         LaunchedEffect(s) {
             LockerBio.confirm(
-                context, vm.locker, s.ask.sheetTitle, s.ask.sub,
+                context, vault, s.ask.sheetTitle, s.ask.sub,
                 onOk = gate::confirmed,
                 onPassword = gate::usePassword,
                 onCancel = gate::cancel,
@@ -118,6 +119,7 @@ private fun AskStep(vm: BrowserViewModel, gate: LockerLeaveGate, s: Step.Ask) {
 
 @Composable
 private fun AskDialog(vm: BrowserViewModel, gate: LockerLeaveGate, s: Step.Ask, bio: Boolean) {
+    val vault = currentLocker(vm)
     val context = LocalContext.current
     val colors = Filet.colors
     val scope = rememberCoroutineScope()
@@ -149,7 +151,7 @@ private fun AskDialog(vm: BrowserViewModel, gate: LockerLeaveGate, s: Step.Ask, 
             if (s.field && bio) {
                 DlgBtn("Fingerprint") {
                     LockerBio.confirm(
-                        context, vm.locker, ask.sheetTitle, ask.sub,
+                        context, vault, ask.sheetTitle, ask.sub,
                         onOk = gate::confirmed, onPassword = {}, onCancel = {}, onError = vm::toast,
                     )
                 }
@@ -164,7 +166,7 @@ private fun AskDialog(vm: BrowserViewModel, gate: LockerLeaveGate, s: Step.Ask, 
                 val typed = pw.toCharArray()
                 scope.launch {
                     val ok = withContext(Dispatchers.Default) {
-                        try { vm.locker.confirm(typed) } finally { typed.fill(' ') }
+                        try { vault.confirm(typed) } finally { typed.fill(' ') }
                     }
                     busy = false
                     if (ok) gate.confirmed() else wrong = true

@@ -13,7 +13,7 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * The Locker as a drive: `locker:///`, browsed by the same file list as everything else.
+ * The Lockers as a drive: `locker:///<id>/`, one root per Locker (see [LockerPaths.rootOf]), browsed by the same file list as everything else.
  *
  * Decision: a drive, not a gallery or a screen of its own. Everything the list already does -
  * folders, sorting, the grid, select, rename, move, delete, search - works inside it with no
@@ -29,7 +29,10 @@ import java.io.OutputStream
  * crawled, measured, offered in pickers and walked by search - all of which would either fail
  * against a locked Locker or remember what is inside an open one.
  */
-class LockerProvider(private val vault: LockerVault) : FileSystemProvider {
+class LockerProvider(private val vaultOf: (id: String) -> LockerVault?) : FileSystemProvider {
+
+    /** One Locker alone: every path names it, or nothing. */
+    constructor(vault: LockerVault) : this({ id -> vault.takeIf { it.id == id } })
 
     override val scheme: String = LockerPaths.SCHEME
     override val sizing: Sizing = Sizing.PRIVATE
@@ -41,29 +44,49 @@ class LockerProvider(private val vault: LockerVault) : FileSystemProvider {
 
     override suspend fun roots(): List<VNode> = emptyList()
 
+    /**
+     * The Locker [path] is in, and the path inside it. The bare `locker:///` is no Locker: it lists
+     * nothing (an id is not a name to show), and every Locker is reached from its own card.
+     */
+    private fun at(path: VPath): Pair<LockerVault, String> {
+        val id = LockerPaths.idOf(path) ?: throw VfsException.NotFound(path)
+        val v = vaultOf(id) ?: throw VfsException.NotFound(path)
+        return v to LockerPaths.relOf(path)
+    }
+
+    /** A write into a backup being looked inside is refused, with why. */
+    private fun writable(v: LockerVault, path: VPath) {
+        if (v.readOnly) throw VfsException.AccessDenied(path, dev.niccc2007.filet.vfs.RemoteRefusal(READ_ONLY))
+    }
+
     override suspend fun list(path: VPath): List<VNode> = guarded(path) {
-        vault.read { i ->
-            val e = i.get(path.path) ?: throw VfsException.NotFound(path)
+        if (LockerPaths.idOf(path) == null) return@guarded emptyList()
+        val (v, p) = at(path)
+        v.read { i ->
+            val e = i.get(p) ?: throw VfsException.NotFound(path)
             if (!e.dir) throw VfsException.NotADirectory(path)
-            i.children(path.path).map { node(it) }
+            i.children(p).map { node(v, it) }
         }
     }
 
     override suspend fun stat(path: VPath): VNode? = guarded(path) {
-        vault.read { i -> i.get(path.path)?.let { node(it) } }
+        if (LockerPaths.idOf(path) == null) return@guarded VNode(path, isDir = true, size = -1, mtime = 0)
+        val (v, p) = at(path)
+        v.read { i -> i.get(p)?.let { node(v, it) } }
     }
 
     override suspend fun countChildren(path: VPath): Int? =
-        runCatching { vault.read { it.children(path.path).size } }.getOrNull()
+        runCatching { val (v, p) = at(path); v.read { it.children(p).size } }.getOrNull()
 
     override suspend fun openRead(path: VPath): InputStream = openReadAt(path, 0)
 
     override suspend fun openReadAt(path: VPath, offset: Long): InputStream = guarded(path) {
-        val e = vault.read { it.get(path.path) } ?: throw VfsException.NotFound(path)
+        val (v, p) = at(path)
+        val e = v.read { it.get(p) } ?: throw VfsException.NotFound(path)
         if (e.dir) throw VfsException.IsADirectory(path)
         // Past the end is an empty read, not a damaged file: the format has no chunk there.
         if (offset >= e.size) return@guarded ByteArrayInputStream(ByteArray(0))
-        withContext(Dispatchers.IO) { vault.openBlob(e.blob, offset) }
+        withContext(Dispatchers.IO) { v.openBlob(e.blob, offset) }
     }
 
     override suspend fun supportsRanges(path: VPath): Boolean = true
@@ -89,16 +112,17 @@ class LockerProvider(private val vault: LockerVault) : FileSystemProvider {
      */
     override suspend fun openWrite(path: VPath, append: Boolean): OutputStream = guarded(path) {
         if (append) throw VfsException.Unsupported("appending to a file in the Locker")
-        val p = path.path
+        val (v, p) = at(path)
+        writable(v, path)
         val parent = LockerIndex.parentOf(p) ?: throw VfsException.IsADirectory(path)
-        vault.read { i ->
-            if (i.get(parent)?.dir != true) throw VfsException.NotFound(VPath(scheme, parent))
+        v.read { i ->
+            if (i.get(parent)?.dir != true) throw VfsException.NotFound(LockerPaths.of(v.id, parent))
             if (i.get(p)?.dir == true) throw VfsException.IsADirectory(path)
         }
-        val origin = vault.takeOrigin(p)
+        val origin = v.takeOrigin(p)
         withContext(Dispatchers.IO) {
-            vault.newBlob { id, size ->
-                val old = vault.change { i ->
+            v.newBlob { id, size ->
+                val old = v.change { i ->
                     val was = i.get(p)
                     i.put(
                         LockerIndex.Entry(
@@ -110,65 +134,80 @@ class LockerProvider(private val vault: LockerVault) : FileSystemProvider {
                     if (origin != null) i.note(LockerIndex.Event(LockerIndex.Entry(p, false).name, placeOf(origin), System.currentTimeMillis(), released = false))
                     was?.blob?.takeIf { it.isNotEmpty() && it != id }
                 }
-                old?.let { vault.deleteBlobs(listOf(it)) }
+                old?.let { v.deleteBlobs(listOf(it)) }
             }
         }
     }
 
     override suspend fun create(path: VPath, isDir: Boolean): VNode = guarded(path) {
-        val p = path.path
+        val (v, p) = at(path)
+        writable(v, path)
         if (!isDir) {
             openWrite(path, append = false).close()
             return@guarded stat(path) ?: throw VfsException.NotFound(path)
         }
-        val origin = vault.takeOrigin(p)
-        vault.change { i ->
+        val origin = v.takeOrigin(p)
+        v.change { i ->
             if (i.get(p) != null) throw VfsException.AlreadyExists(path)
             val parent = LockerIndex.parentOf(p) ?: throw VfsException.AlreadyExists(path)
-            if (i.get(parent)?.dir != true) throw VfsException.NotFound(VPath(scheme, parent))
+            if (i.get(parent)?.dir != true) throw VfsException.NotFound(LockerPaths.of(v.id, parent))
             val now = System.currentTimeMillis()
             i.put(LockerIndex.Entry(p, dir = true, mtime = now, added = now, origin = origin))
             if (origin != null) i.note(LockerIndex.Event(LockerIndex.Entry(p, true).name, placeOf(origin), now, released = false))
-            node(i.get(p)!!)
+            node(v, i.get(p)!!)
         }
     }
 
     override suspend fun delete(path: VPath, recursive: Boolean) = guarded(path) {
-        val blobs = vault.change { i ->
-            val e = i.get(path.path) ?: throw VfsException.NotFound(path)
-            if (e.dir && !recursive && i.children(path.path).isNotEmpty()) {
+        val (v, p) = at(path)
+        writable(v, path)
+        val blobs = v.change { i ->
+            val e = i.get(p) ?: throw VfsException.NotFound(path)
+            if (e.dir && !recursive && i.children(p).isNotEmpty()) {
                 throw VfsException.Io(path, java.io.IOException("folder not empty"))
             }
-            i.remove(path.path)
+            i.remove(p)
         }
-        withContext(Dispatchers.IO) { vault.deleteBlobs(blobs) }
+        withContext(Dispatchers.IO) { v.deleteBlobs(blobs) }
     }
 
     override suspend fun rename(path: VPath, newName: String): VNode = guarded(path) {
-        val parent = LockerIndex.parentOf(path.path) ?: throw VfsException.Unsupported("renaming the Locker")
+        val (v, p) = at(path)
+        writable(v, path)
+        val parent = LockerIndex.parentOf(p) ?: throw VfsException.Unsupported("renaming the Locker")
         val to = LockerIndex.childOf(parent, newName)
-        vault.change { i ->
-            if (i.get(to) != null) throw VfsException.AlreadyExists(VPath(scheme, to))
-            node(i.move(path.path, to))
+        v.change { i ->
+            if (i.get(to) != null) throw VfsException.AlreadyExists(LockerPaths.of(v.id, to))
+            node(v, i.move(p, to))
         }
     }
 
+    /**
+     * Within one Locker, a change to its list. Between two, null: Vfs copies and deletes instead,
+     * which reads each file out under one Locker's key and seals it under the other's.
+     */
     override suspend fun moveWithin(from: VPath, to: VPath): VNode? = guarded(from) {
-        vault.change { i ->
-            if (i.get(to.path) != null) throw VfsException.AlreadyExists(to)
-            node(i.move(from.path, to.path))
+        if (LockerPaths.idOf(from) != LockerPaths.idOf(to)) return@guarded null
+        val (v, p) = at(from)
+        writable(v, from)
+        val q = LockerPaths.relOf(to)
+        v.change { i ->
+            if (i.get(q) != null) throw VfsException.AlreadyExists(to)
+            node(v, i.move(p, q))
         }
     }
 
-    override suspend fun freeSpace(path: VPath): Long? = vault.free()
+    /** A backup being looked inside has no room: nothing can be put in it. */
+    override suspend fun freeSpace(path: VPath): Long? =
+        runCatching { at(path).first }.getOrNull()?.let { if (it.readOnly) 0L else it.free() }
 
-    override suspend fun totalSpace(path: VPath): Long? = vault.total()
+    override suspend fun totalSpace(path: VPath): Long? = runCatching { at(path).first.total() }.getOrNull()
 
     /** Never: a Locker file has no path a kernel facility could be handed. */
     override fun osPath(path: VPath): String? = null
 
-    private fun node(e: LockerIndex.Entry) = VNode(
-        path = VPath(scheme, e.path),
+    private fun node(v: LockerVault, e: LockerIndex.Entry) = VNode(
+        path = LockerPaths.of(v.id, e.path),
         isDir = e.dir,
         size = if (e.dir) -1 else e.size,
         mtime = e.mtime,
@@ -184,6 +223,9 @@ class LockerProvider(private val vault: LockerVault) : FileSystemProvider {
     }
 
     companion object {
+        /** Why a write into a backup being looked inside is refused. */
+        const val READ_ONLY = "A backup is read only. Copy to Locker brings files in."
+
         /** A place for the history: the folder something came from, without the drive's root. */
         fun placeOf(origin: String): String =
             origin.substringAfter("://").trimEnd('/').substringBeforeLast('/', "").removePrefix("/storage/emulated/0").trimStart('/')

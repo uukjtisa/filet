@@ -36,9 +36,14 @@ class LockerLeaveGateTest {
         override fun openInFilet(node: VNode) { calls += "viewer ${node.name}" }
     }
 
-    private val gate = LockerLeaveGate(vault, { onLeave }, { away }, hooks, main = Dispatchers.Unconfined)
+    private val gate = LockerLeaveGate(
+        vaultOf = { vault },
+        rulesOf = { LockerMeta.Rules(lockOnLeave = onLeave, lockInBackground = away) },
+        hooks = hooks,
+        main = Dispatchers.Unconfined,
+    )
 
-    private fun locker(name: String) = VNode(VPath(LockerPaths.SCHEME, "/$name"), isDir = false, size = 10, mtime = 0)
+    private fun locker(name: String) = VNode(LockerPaths.of(LockerPaths.MAIN, "/$name"), isDir = false, size = 10, mtime = 0)
     private fun plain(name: String) = VNode(VPath.of("local", "/storage/emulated/0/$name"), isDir = false, size = 10, mtime = 0)
     private val outside = VPath.of("local", "/storage/emulated/0/Download")
     private var ran: List<VNode>? = null

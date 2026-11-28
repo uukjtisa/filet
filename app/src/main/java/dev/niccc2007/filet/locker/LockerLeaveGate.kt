@@ -23,15 +23,15 @@ import kotlin.coroutines.CoroutineContext
  * back through [pick], [usePassword], [confirmed], [kept] and [cancel]. Files not in the Locker
  * go straight through, so a caller can route every share here without asking first.
  *
- * @param lockOnLeave "Lock when you leave the Locker".
- * @param lockAway "Lock when Filet is put away".
+ * @param vaultOf the Locker a path is in: the files leaving say which Locker's rules apply.
+ * @param rulesOf that Locker's own rules, "Lock when you leave the Locker" and "Lock when Filet
+ *   is put away" among them.
  * @param main where the dialogue state changes, so a job's [allow] on another thread cannot race
  *   a tap.
  */
 class LockerLeaveGate(
-    private val vault: LockerVault,
-    private val lockOnLeave: () -> Boolean,
-    private val lockAway: () -> Boolean,
+    private val vaultOf: (dev.niccc2007.filet.vfs.VPath) -> LockerVault?,
+    private val rulesOf: (id: String?) -> LockerMeta.Rules,
     private val hooks: Hooks,
     private val main: CoroutineContext = Dispatchers.Main.immediate,
 ) {
@@ -129,23 +129,29 @@ class LockerLeaveGate(
         }
     }
 
+    /** The Locker the files of [r] are leaving: the first one's, as a request is from one pane. */
+    private fun leavingFrom(r: Request): LockerVault? = r.items.firstOrNull { LockerPaths.isPrivate(it.path) }?.let { vaultOf(it.path) }
+
     private fun leaving(items: List<VNode>, into: VPath?): Boolean =
         items.any { LockerPaths.isPrivate(it.path) } && (into == null || !LockerPaths.isPrivate(into))
 
     private fun begin(r: Request) {
         _step.value?.let { end(it.request, null) }
         val first = r.items.singleOrNull()
+        val vault = leavingFrom(r)
+        val rules = rulesOf(vault?.id)
         val dialog = LockerLeave.handOff(
             r.way, r.what, r.count,
-            leaveLocks = HoldRule.locks(LockEvent.LEFT_FOLDER, vault.hold.value, lockOnLeave()),
-            awayLocks = HoldRule.locks(LockEvent.LEFT_FILET, vault.hold.value, lockAway()),
+            leaveLocks = HoldRule.locks(LockEvent.LEFT_FOLDER, vault?.hold?.value, rules.lockOnLeave),
+            awayLocks = HoldRule.locks(LockEvent.LEFT_FILET, vault?.hold?.value, rules.lockInBackground),
             filetOpens = first != null && !first.isDir && hooks.filetOpens(first),
         )
         if (dialog != null) _step.value = Step.HandOff(r, dialog) else toAsk(r)
     }
 
     private fun toAsk(r: Request) {
-        val askOn = vault.record.meta.value.askToLeave
+        // A Locker not known here asks: never less than its own setting would.
+        val askOn = leavingFrom(r)?.record?.meta?.value?.askToLeave ?: true
         if (!LockerLeave.asks(r.way, askOn)) return go(r)
         val ask = r.ask()
         _step.value = Step.Ask(r, ask, password = !askOn || !ask.fingerprintFirst, field = askOn)

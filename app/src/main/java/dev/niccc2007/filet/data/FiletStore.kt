@@ -342,13 +342,39 @@ object FiletStore {
      */
     fun dirFor(context: Context, area: Area, source: dev.niccc2007.filet.vfs.VPath): File =
         if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(source)) {
-            File(privateRoot(context), area.folder).apply { runCatching { mkdirs() } }
+            // Its own Locker's folder, which that Locker's lock empties.
+            File(lockerScratchFor(privateRoot(context), source.toString()), area.folder).apply { runCatching { mkdirs() } }
         } else {
             dir(context, area)
         }
 
     /** Where things read out of the Locker go while it is open. See [dirFor] and `LockerVault.scratch`. */
     fun privateRoot(context: Context): File = File(context.cacheDir, PRIVATE_FOLDER)
+
+    /** The folder of [privateRoot] that the Locker [id] reads things out into; its lock empties it. */
+    fun lockerScratch(privateRoot: File, id: String): File = File(privateRoot, id)
+
+    /**
+     * Where something read out of [source] goes: its Locker's folder of [privateRoot], the
+     * Locker's own for a path that names none (a path from before ids were in them).
+     */
+    fun lockerScratchFor(privateRoot: File, source: String): File =
+        lockerScratch(privateRoot, dev.niccc2007.filet.locker.LockerPaths.idIn(source) ?: dev.niccc2007.filet.locker.LockerPaths.MAIN)
+
+    /**
+     * Where a backup being looked inside keeps the key, list and record copied out of it until it
+     * closes. In no-backup storage, so a backup of the phone never carries them.
+     */
+    fun lockerLookRoot(context: Context): File = File(context.noBackupFilesDir, "locker-look")
+
+    /**
+     * Empties what a Filet that died with the Locker open left behind: files read out of it, and
+     * the heads of backups that were being looked inside. Run before the Locker is made.
+     */
+    fun wipeLockerLeftovers(context: Context) {
+        runCatching { privateRoot(context).deleteRecursively() }
+        runCatching { lockerLookRoot(context).deleteRecursively() }
+    }
 
     /**
      * [privateRoot]'s folder in Filet's cache. A constant because `LockerPaths` recognises a path

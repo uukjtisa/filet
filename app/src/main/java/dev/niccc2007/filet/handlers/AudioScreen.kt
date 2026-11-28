@@ -140,7 +140,7 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
     LaunchedEffect(node.path) {
         if (playback.isCurrent(node.path.toString())) return@LaunchedEffect
         val siblings = vm.siblingsOf(node)
-        val q = audioQueue(siblings, node, vm.currentSort)
+        val q = audioQueue(siblings, node, vm.sortAt(node.path))
         playback.play(tracksOf(q.items), q.index, from = folderContext(node.path))
     }
 

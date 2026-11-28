@@ -210,6 +210,9 @@ class RowDetailsTest {
         assertEquals("PDF", RowDetails.kindOf(false, "Report.pdf"))
         assertEquals("JPG", RowDetails.kindOf(false, "a.b.c.jpg"))
         assertEquals("", RowDetails.kindOf(false, "Makefile"))
+        // Longer than any extension printed, so named in words.
+        assertEquals("Locker backup", RowDetails.kindOf(false, "Locker 2026-11-28.filetlocker"))
+        assertEquals("Locker backup", RowDetails.kindOf(false, "OLD.FILETLOCKER"))
         assertEquals("", RowDetails.kindOf(false, "trailing."))
         // A dotfile's dot is not an extension separator.
         assertEquals("", RowDetails.kindOf(false, ".gitignore"))

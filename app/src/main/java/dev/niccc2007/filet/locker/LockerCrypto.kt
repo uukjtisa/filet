@@ -353,9 +353,27 @@ object LockerCrypto {
      * Knows which chunk is the last from the file's size, so a full-size last chunk is opened once,
      * not tried both ways as the streaming reader has to.
      */
+    /**
+     * Where a [SealedReader] reads a sealed file from, at any position: a file on disk
+     * ([ChannelSource]), or a file inside a backup being looked inside.
+     */
+    interface SealedSource : java.io.Closeable {
+        fun size(): Long
+
+        /** Reads into [into] from [at]; the count, or -1 at the end. */
+        fun read(into: java.nio.ByteBuffer, at: Long): Int
+    }
+
+    /** A sealed file on disk. */
+    class ChannelSource(private val c: java.nio.channels.FileChannel) : SealedSource {
+        override fun size(): Long = c.size()
+        override fun read(into: java.nio.ByteBuffer, at: Long): Int = c.read(into, at)
+        override fun close() = c.close()
+    }
+
     class SealedReader(
         key: ByteArray,
-        private val file: java.nio.channels.FileChannel,
+        private val file: SealedSource,
         id: String?,
         private val keep: Int = 4,
         private val onClose: (SealedReader) -> Unit = {},

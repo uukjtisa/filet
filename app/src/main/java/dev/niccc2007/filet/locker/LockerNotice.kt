@@ -26,14 +26,31 @@ object LockerNotice {
     fun shows(hold: Hold?, nowElapsed: Long): Boolean =
         hold != null && hold.mode == HoldMode.EVERYWHERE && hold.leftMs(nowElapsed) > 0
 
-    fun sync(context: Context, hold: Hold?, nowElapsed: Long, nowWall: Long) {
+    /** A Locker kept open by [hold], called [name]. */
+    data class Held(val name: String, val hold: Hold)
+
+    /**
+     * The notice's words for the Locker in [held] it shows, or null when it shows none: by its
+     * name, counting down to its end. There is one Locker, and a backup looked inside is never
+     * kept open, so one at most is held; should two ever be, the longer hold is the one said. Pure.
+     */
+    data class Words(val title: String, val text: String, val leftMs: Long)
+
+    fun words(held: List<Held>, nowElapsed: Long): Words? {
+        val one = held.filter { shows(it.hold, nowElapsed) }.maxByOrNull { it.hold.leftMs(nowElapsed) } ?: return null
+        val title = if (one.name == LockerRoster.FIRST_NAME) "Locker open" else "“${one.name}” open"
+        return Words(title, "Kept open everywhere. Anyone holding this phone can open it until then.", one.hold.leftMs(nowElapsed))
+    }
+
+    fun sync(context: Context, held: List<Held>, nowElapsed: Long, nowWall: Long) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (hold == null || !shows(hold, nowElapsed)) {
+        val w = words(held, nowElapsed)
+        if (w == null) {
             runCatching { manager.cancel(ID) }
             return
         }
         ensureChannel(manager)
-        val left = hold.leftMs(nowElapsed)
+        val left = w.leftMs
         val open = PendingIntent.getActivity(
             context, 0,
             Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -46,8 +63,8 @@ object LockerNotice {
         )
         val n = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Locker open")
-            .setContentText("Kept open everywhere. Anyone holding this phone can open it until then.")
+            .setContentTitle(w.title)
+            .setContentText(w.text)
             .setCategory(Notification.CATEGORY_STATUS)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -81,8 +98,9 @@ object LockerNotice {
 class LockerLockNow : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != LockerNotice.ACTION_LOCK) return
-        val vault = runCatching { FiletApp.graphOf(context.applicationContext).locker }.getOrNull()
-        if (vault == null || HoldRule.locks(LockEvent.LOCK_PRESSED, vault.hold.value, true)) vault?.lock()
-        LockerNotice.sync(context, null, 0, 0)
+        // Every Locker the notice was for: it names them all and has one Lock now.
+        val lockers = runCatching { FiletApp.graphOf(context.applicationContext).lockers }.getOrNull()
+        lockers?.all()?.forEach { v -> if (HoldRule.locks(LockEvent.LOCK_PRESSED, v.hold.value, true)) v.lock() }
+        LockerNotice.sync(context, emptyList(), 0, 0)
     }
 }

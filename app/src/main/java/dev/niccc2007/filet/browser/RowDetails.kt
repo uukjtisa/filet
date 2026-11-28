@@ -336,6 +336,8 @@ object RowDetails {
         val dot = name.lastIndexOf('.')
         if (dot <= 0 || dot == name.length - 1) return ""
         val ext = name.substring(dot + 1)
+        // Longer than an extension is printed, and better said in words.
+        if (ext.equals(dev.niccc2007.filet.locker.LockerBackup.EXT, ignoreCase = true)) return "Locker backup"
         if (ext.length > MAX_KIND || ext.any { !it.isLetterOrDigit() }) return ""
         return ext.uppercase()
     }

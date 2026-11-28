@@ -65,7 +65,8 @@ internal class SetupForm(canTie: Boolean) {
 /** Set-up in the pane, under the Locker's header: what a first visit to the Locker shows. */
 @Composable
 internal fun LockerSetupPane(vm: BrowserViewModel) {
-    val form = remember { SetupForm(vm.locker.canTie) }
+    val vault = currentLocker(vm)
+    val form = remember { SetupForm(vault.canTie) }
     val (title, sub) = STEPS[form.step - 1]
     Column(Modifier.fillMaxSize().scrollDown()) {
         LockerHead(title = title, sub = sub, state = "${form.step} of ${STEPS.size}", steps = form.step to STEPS.size)
@@ -83,7 +84,8 @@ internal fun LockerSetupPane(vm: BrowserViewModel) {
  */
 @Composable
 internal fun LockerSetupDialog(vm: BrowserViewModel, onCancel: () -> Unit) {
-    val form = remember { SetupForm(vm.locker.canTie) }
+    val vault = currentLocker(vm)
+    val form = remember { SetupForm(vault.canTie) }
     val (title, _) = STEPS[form.step - 1]
     Dlg(onDismiss = onCancel, dismissOnScrim = false) {
         DlgHeader(
@@ -111,6 +113,7 @@ private fun ColumnScope.SetupSteps(vm: BrowserViewModel, form: SetupForm, onCanc
 /** Step 1: the password twice, how long it would hold, and the tie to this phone. */
 @Composable
 private fun PasswordStep(vm: BrowserViewModel, form: SetupForm, onCancel: (() -> Unit)?) {
+    val vault = currentLocker(vm)
     val colors = Filet.colors
     // A standing fact about the phone, so a note; the one banner is the password that cannot be
     // got back, which is the thing between the reader and losing the files.
@@ -124,7 +127,7 @@ private fun PasswordStep(vm: BrowserViewModel, form: SetupForm, onCancel: (() ->
     DlgField("Password", form.pw, { form.pw = it; form.error = null }, password = true)
     if (form.pw.isNotEmpty()) StrengthMeter(form.pw)
     DlgField("Password again", form.again, { form.again = it; form.error = null }, password = true)
-    if (vm.locker.canTie) {
+    if (vault.canTie) {
         DlgTick(
             form.tie,
             "Tie it to this phone",
@@ -151,7 +154,7 @@ private fun PasswordStep(vm: BrowserViewModel, form: SetupForm, onCancel: (() ->
     // in; without it the file could never be opened anywhere new. Only in the pane: the dialogue
     // is set-up on the way to moving files in.
     if (onCancel == null) {
-        BackupWayIn(vm, "Moving from another phone? A backup file brings its Locker here.", Modifier.padding(top = 18.dp, bottom = 4.dp))
+        BackupWayIn(vm, "Moving from another phone? Open its backup file and bring its files in.", Modifier.padding(top = 18.dp, bottom = 4.dp))
     }
 }
 
@@ -164,6 +167,7 @@ private fun StrengthMeter(pw: String) {
 /** Step 2: the Locker's settings, already set to their defaults. */
 @Composable
 private fun HowItLocksStep(vm: BrowserViewModel, form: SetupForm) {
+    val vault = currentLocker(vm)
     val context = LocalContext.current
     var keep by remember { mutableStateOf(false) }
     if (LockerBio.supported()) {
@@ -189,14 +193,14 @@ private fun HowItLocksStep(vm: BrowserViewModel, form: SetupForm) {
         DlgBtn("Back", enabled = !form.busy) { form.step = 1 }
         DlgBtn(if (form.busy) "Sealing…" else "Next", kind = BtnKind.PRIMARY, enabled = !form.busy) {
             form.busy = true
-            vm.setUpLocker(form.pw.toCharArray(), form.tie && vm.locker.canTie) { e ->
+            vm.setUpLocker(vault, form.pw.toCharArray(), form.tie && vault.canTie) { e ->
                 form.busy = false
                 form.error = e
                 if (e != null) return@setUpLocker
                 form.pw = ""
                 form.again = ""
-                form.code = runCatching { vm.locker.makeRecovery() }.getOrNull()
-                if (form.bio) LockerBio.enable(context, vm.locker, onDone = {}, onError = vm::toast)
+                form.code = runCatching { vault.makeRecovery() }.getOrNull()
+                if (form.bio) LockerBio.enable(context, vault, onDone = {}, onError = vm::toast)
                 form.step = 3
             }
         }
@@ -207,6 +211,7 @@ private fun HowItLocksStep(vm: BrowserViewModel, form: SetupForm) {
 /** Step 3: the recovery key, shown its one time. The Locker is made and open by now. */
 @Composable
 private fun RecoveryStep(vm: BrowserViewModel, form: SetupForm) {
+    val vault = currentLocker(vm)
     val colors = Filet.colors
     // Walking away from this step (another tab, Back) still ends set-up, so the pane is not left
     // holding the gate over an open Locker.
@@ -226,7 +231,7 @@ private fun RecoveryStep(vm: BrowserViewModel, form: SetupForm) {
     }
     // A new Locker has nothing to back up; the row says where it is made once it has.
     BackupLaterRow(Modifier.padding(top = 12.dp))
-    val tied = remember { vm.locker.tied() }
+    val tied = remember { vault.tied() }
     Box(Modifier.padding(top = 14.dp)) {
         DlgWarn(
             if (tied) "Skip the key, and the Locker opens only on this phone and only with the password."
@@ -235,7 +240,7 @@ private fun RecoveryStep(vm: BrowserViewModel, form: SetupForm) {
     }
     Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DlgBtn("Skip") {
-            if (code != null) runCatching { vm.locker.removeRecovery() }
+            if (code != null) runCatching { vault.removeRecovery() }
             vm.finishLockerSetUp()
         }
         DlgBtn("Kept it · Finish", kind = BtnKind.PRIMARY, enabled = code != null) { vm.finishLockerSetUp() }
