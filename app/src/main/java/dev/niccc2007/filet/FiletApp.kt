@@ -250,6 +250,8 @@ class FiletGraph(context: Context) {
         // A copy into or out of the Locker keeps it open until the copy ends: see LockerVault.hold.
         holdOpen = { paths -> if (paths.any(dev.niccc2007.filet.locker.LockerPaths::isPrivate)) locker.hold() else null },
         moved = { at -> playlists.follow(at) },
+        // A copy to or from another device keeps the phone and Wi-Fi awake, its row in the notice.
+        transferHold = { id -> dev.niccc2007.filet.transfer.TransferKeepAlive.of(app).hold(id) },
     ) { touched ->
         // Everything Filet writes or removes goes through the one door: without the media index
         // a file is on the disk and invisible to every gallery on the phone, and without the
@@ -447,6 +449,8 @@ class FiletGraph(context: Context) {
             // saved network drive stopped resolving.
             it.store = dev.niccc2007.filet.data.PrefsDavStore(prefs)
             it.beacon = davBeacon
+            // A PC copying over the network drive keeps the phone awake, without a notice of its own.
+            it.transferHold = { dev.niccc2007.filet.transfer.TransferKeepAlive.of(app).hold(shown = false) }
             it.onRemoteWrite = { touched ->
                 remoteWrites.value = remoteWrites.value + 1
                 // The reason a file sent to this phone over a network drive was on the disk
