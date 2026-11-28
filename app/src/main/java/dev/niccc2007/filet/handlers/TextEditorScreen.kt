@@ -150,6 +150,8 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
     var renderSource by remember(node.path) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val page = dev.niccc2007.filet.docs.rememberDocPageState(node.path)
+    // How far down the web page is, for handing the place to the source and back. See ModePlace.
+    val htmlScroll = remember(node.path) { dev.niccc2007.filet.docs.HtmlScroll() }
     val scope = rememberCoroutineScope()
     // A link on the page to another file opens it over this one, as a tap on it in a folder
     // would, and Back returns here; a link to a folder goes to the folder, which means leaving
@@ -176,6 +178,31 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
             lineCard = savedLine
         }
     }
+    /** How many lines the source has, from the editor when it is up, else from the text read. */
+    fun lineCountNow(): Int = editor?.lineCount ?: (text.count { it == '\n' } + 1)
+
+    /** The source line at the top of whatever is showing: the page's, or the editor's. */
+    fun topLineNow(): Int = when {
+        rendering && markdown -> page.topLine.coerceAtLeast(0)
+        rendering && webPage -> ModePlace.lineOfFraction(htmlScroll.fraction(), lineCountNow())
+        else -> where.first
+    }
+
+    /** Have the page open at [line] of the source: its block, or as far down for a web page. */
+    fun showOnPage(line: Int) {
+        if (markdown) page.showLine(line) else if (webPage) htmlScroll.goTo(ModePlace.fractionOfLine(line, lineCountNow()))
+    }
+
+    // Arriving from Hex: the byte it was showing, as a line of this source.
+    LaunchedEffect(loading, editor, rendering) {
+        if (loading || (!rendering && editor == null)) return@LaunchedEffect
+        val byte = ModePlace.take(node.path.toString()) ?: return@LaunchedEffect
+        val line = ModePlace.lineOfByte(text, byte)
+        lineOffered = true
+        lineCard = null
+        if (rendering) showOnPage(line) else editor?.let { ed -> ed.post { ed.scrollToLine(line) } }
+    }
+
     SaveSpotOnLeave(node.path) {
         if (loading || error != null) return@SaveSpotOnLeave
         val path = node.path.toString()
@@ -190,12 +217,19 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
      * which then leaves the screen rather than flipping again.
      */
     fun flip(viaBack: Boolean = false) {
+        // The place goes with the flip, both ways: the source opens at the line the page was
+        // showing, and the page at the block the source was on. See ModePlace.
         if (rendering) {
+            val line = topLineNow()
             rendering = false
             cameFromEdit = false
             cameFromPage = !viaBack
+            lineOffered = true
+            lineCard = null
+            editor?.let { ed -> ed.post { ed.scrollToLine(line) } }
             return
         }
+        showOnPage(where.first)
         cameFromPage = false
         cameFromEdit = !viaBack
         val ed = editor
@@ -331,7 +365,10 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
     fun pick(m: ViewMode) {
         when (m) {
             ViewMode.PAGE, ViewMode.CODE -> if (m != mode) flip()
-            ViewMode.HEX -> guard { vm.switchViewer(node, HandlerId.HEX) }
+            ViewMode.HEX -> guard {
+                ModePlace.carry(node.path.toString(), ModePlace.byteOfLine(editor?.text?.toString() ?: text, topLineNow()))
+                vm.switchViewer(node, HandlerId.HEX)
+            }
         }
     }
     // Back from the page goes to the editor behind it, as it was - the editor stays composed under
@@ -633,7 +670,7 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
                             if (markdown) {
                                 dev.niccc2007.filet.docs.MarkdownPage(it, key = node.path, place = place, page = page)
                             } else {
-                                dev.niccc2007.filet.docs.HtmlPage(vm.vfs, node.path, Modifier.fillMaxSize(), buffer = it)
+                                dev.niccc2007.filet.docs.HtmlPage(vm.vfs, node.path, Modifier.fillMaxSize(), buffer = it, scroll = htmlScroll)
                             }
                         }
                     }

@@ -1058,6 +1058,20 @@
         </service>
 
         <!--
+          A play press from earphones or Bluetooth with nothing playing and Filet closed. The
+          session names this as its media-button receiver, and Android sends such a press here;
+          it starts the last queue. Exported because Android delivers to it from outside the app;
+          a fake press can only do what a real one does. See MediaButtonDoor.
+        -->
+        <receiver
+            android:name=".playback.MediaButtonDoor"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
+        <!--
           Asks the app to write a diagnostics dump, from a terminal:
 
               adb shell am broadcast -a dev.niccc2007.filet.DIAG -n dev.niccc2007.filet/.log.DiagReceiver

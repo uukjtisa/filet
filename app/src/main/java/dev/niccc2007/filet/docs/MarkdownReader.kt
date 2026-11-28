@@ -88,6 +88,9 @@ object MarkdownReader {
                     YamlFrontMatterExtension.create(),
                 ),
             )
+            // Where each block starts in the source, so switching from the page to its source
+            // (or its bytes) lands on the same place. See Doc.lines.
+            .includeSourceSpans(org.commonmark.parser.IncludeSourceSpans.BLOCKS)
             .build()
     }
 
@@ -151,6 +154,10 @@ private const val PICTURE_MARK = "￼"
 private class Walk {
     val out = ArrayList<Block>()
     val nests = ArrayList<Nest>()
+    /** The source line each block starts on, parallel to [out]. See Doc.lines. */
+    val lines = ArrayList<Int>()
+    /** The line of the source block being walked: what the next block emitted is said to start on. */
+    var line = 0
     val anchors = LinkedHashMap<String, Int>()
     val outline = ArrayList<Heading>()
     val slugger = DocOutline.Slugger()
@@ -187,7 +194,7 @@ private class Walk {
         val title = meta["title"]?.firstOrNull()?.takeIf { it.isNotBlank() }
             ?: first?.takeIf { it.level in 1..2 }?.text?.replace(PICTURE_MARK, "")?.trim()
             ?: ""
-        return Doc(out, title = title, nests = nests, anchors = anchors, outline = outline)
+        return Doc(out, title = title, nests = nests, anchors = anchors, outline = outline, lines = lines)
     }
 
     /** Add a block, inside [frames] and whatever folds are open. Returns its index. */
@@ -201,6 +208,7 @@ private class Walk {
         for (a in names) anchors.putIfAbsent(a, i)
         out.add(block)
         nests.add(Nest(frames, folds.toList()))
+        lines.add(line)
         return i
     }
 
@@ -243,6 +251,7 @@ private class Walk {
     }
 
     fun block(node: Node, frames: List<Frame>, depth: Int) {
+        node.sourceSpans.firstOrNull()?.let { line = it.lineIndex }
         when (node) {
             is MdHeading -> heading(node, frames)
             is Paragraph -> {

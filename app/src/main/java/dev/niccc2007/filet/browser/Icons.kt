@@ -407,6 +407,15 @@ object FiletIcons {
     // viewer's Rotate showed a turn the other way from the one it made, and the editor's Left
     // and Right buttons wore each other's arrows.
     val RotateRight = stroke("rotr", "M20 12a8 8 0 1 1-2.6-5.9", "M20 4v4h-4")
+
+    /** Which way the screen is held: a phone with a turning arrow beside it. */
+    val ScreenTurn = stroke(
+        "scrturn",
+        "M5 4.5A1.5 1.5 0 0 1 6.5 3h5A1.5 1.5 0 0 1 13 4.5v11a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 5 15.5z",
+        "M8 14.5h2",
+        "M16.5 6.5a7 7 0 0 1 1.5 11",
+        "m20 16-2 2-2.2-1.4",
+    )
     val RotateLeft = stroke("rotl", "M4 12a8 8 0 1 0 2.6-5.9", "M4 4v4h4")
     val FlipH = stroke("fliph", "M12 3v18", "M9 7 4 12l5 5z", "m15 7 5 5-5 5z")
     val FlipV = stroke("flipv", "M3 12h18", "M7 9 12 4l5 5z", "m7 15 5 5 5-5z")

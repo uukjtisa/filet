@@ -310,6 +310,18 @@ object MediaButtons {
     }
 
     /**
+     * Whether a press that arrives with nothing playing starts the last queue again
+     * ([MediaButtonDoor]): a key that means play, on its press only, never its release or a key
+     * held down. Next and Previous with nothing playing have nothing to move through, and a
+     * release counted as a second press would start it twice.
+     */
+    fun startsCold(keyCode: Int, down: Boolean, repeat: Int): Boolean =
+        down && repeat == 0 && when (actionOf(keyCode)) {
+            Action.PLAY, Action.TOGGLE -> true
+            else -> false
+        }
+
+    /**
      * How long a tap waits for another one before it is acted on.
      *
      * Long enough that a deliberate double tap is not split, short enough that a single tap

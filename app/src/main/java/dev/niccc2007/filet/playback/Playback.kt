@@ -463,6 +463,33 @@ class Playback(
     private val _asAudio = MutableStateFlow(false)
     val asAudio: StateFlow<Boolean> = _asAudio.asStateFlow()
 
+    /** The last queue, for a play press with nothing open. See [LastQueue] and [MediaButtonDoor]. */
+    private val lastQueue: LastQueue by lazy { LastQueue.of(app) }
+
+    // After `_asAudio`, which it reads: a state flow hands its value to a new collector at once,
+    // which on an immediate dispatcher is during construction. Written when the queue, the track in
+    // it, or its source changes; never for the position, which ResumeStore keeps.
+    init {
+        scope.launch {
+            _state
+                .map { s -> if (s.active && s.queue.isNotEmpty()) LastQueue.Saved(s.queue, s.index, _asAudio.value, s.from) else null }
+                .distinctUntilChanged()
+                .collect { saved -> if (saved != null) withContext(Dispatchers.IO) { lastQueue.save(saved) } }
+        }
+    }
+
+    /**
+     * Play the last queue from where its track was left, for a play press that arrived with
+     * nothing playing. False when nothing was ever played.
+     */
+    fun resumeLast(): Boolean {
+        val saved = lastQueue.load() ?: return false
+        val track = saved.tracks[saved.index]
+        val at = if (resumeWanted()) resume.positionOf(track.id) ?: 0L else 0L
+        play(saved.tracks, saved.index, startAtMs = at, asAudio = saved.asAudio, from = saved.from, by = OpenedBy.QUEUE)
+        return true
+    }
+
     /** Give the pictures back. The next composition of the media host routes to the video. */
     fun watchAsVideo() {
         _asAudio.value = false

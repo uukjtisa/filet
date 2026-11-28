@@ -49,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
@@ -382,6 +383,12 @@ private fun VideoPlayer(
     var boxWidth by remember(node.path) { mutableIntStateOf(0) }
     // Off means follow the phone, which is what it did before and is still the default.
     var lockedOrientation by remember(node.path) { mutableStateOf<Int?>(null) }
+    // Mirror, for this viewing only: a video opens unmirrored every time. See VideoTurn.
+    var mirrored by remember(node.path) { mutableStateOf(false) }
+    // On a TextureView rather than a SurfaceView, which is what can flip. Set by the first flip and
+    // kept for the rest of the viewing, so flipping back costs no second reopen.
+    var textured by remember(node.path) { mutableStateOf(false) }
+    var pictureBox by remember(node.path) { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     // Kept, not per screen. It was per screen once, so every video opened with it on again after
     // it had been switched off.
     var repeating by remember(node.path) { mutableStateOf(vm.prefs.videoLoop.value) }
@@ -1306,6 +1313,15 @@ private fun VideoPlayer(
         reopened++
     }
 
+    /** Before the first turn or flip: the same player, reopened on a texture at the same moment. */
+    fun onTexture() {
+        if (textured) return
+        textured = true
+        dev.niccc2007.filet.log.FiletLog.i("video") { "$rung reopened on a texture, to turn or flip" }
+        moveTo(rung)
+        reopened++
+    }
+
     /** What a failure on the player now playing offers. Read before the engine is let go. */
     fun offersNow(): List<VideoRung> =
         VideoLadder.offers(rung, FfmpegDecoders.available, handle.engine?.pictureByFfmpeg == true)
@@ -1439,8 +1455,17 @@ private fun VideoPlayer(
                     // Above the frame bar, not under it: a frame looked at one at a time is the
                     // one picture that must not lose its bottom fifth to a control.
                     .padding(bottom = if (frameBarUp) with(LocalDensity.current) { frameBarPx.toDp() } else 0.dp)
+                    .onSizeChanged { pictureBox = it }
                     .graphicsLayer {
-                        scaleX = picture.scale; scaleY = picture.scale
+                        // Turned and flipped only on a texture; a SurfaceView would draw it
+                        // unturned, in the wrong place. See VideoTurn.
+                        val turn = if (textured) {
+                            VideoTurn.layer(pictureBox.width, pictureBox.height, videoSize?.first ?: 0, videoSize?.second ?: 0, 0, mirrored)
+                        } else {
+                            VideoTurn.Layer(0f, 1f, 1f)
+                        }
+                        rotationZ = turn.degrees
+                        scaleX = picture.scale * turn.scaleX; scaleY = picture.scale * turn.scaleY
                         translationX = picture.offsetX; translationY = picture.offsetY
                     },
                 factory = { ctx ->
@@ -1565,7 +1590,13 @@ private fun VideoPlayer(
                     // Made only in the branch where the file is staged: `uri` is set by then. The
                     // rung starts at the chosen player and moves on when that one cannot play the
                     // file, or when the player menu switches.
-                    VideoEngines.open(ctx, checkNotNull(uri), events, rung).also { handle.engine = it }.picture
+                    VideoEngines.open(
+                        ctx,
+                        checkNotNull(uri),
+                        events,
+                        rung,
+                        if (textured) VideoEngine.Output.TEXTURE else VideoEngine.Output.SURFACE,
+                    ).also { handle.engine = it }.picture
                 },
             ) }
         }
@@ -2134,8 +2165,25 @@ private fun VideoPlayer(
                             muted = !muted
                             wake()
                         }
-                        OverlayAction(FiletIcons.Expand, orientationLabel(lockedOrientation)) {
-                            lockedOrientation = nextOrientation(lockedOrientation)
+                        // Rotate and Mirror, side by side where the one landscape toggle was.
+                        // Rotate turns the screen a quarter a press and holds it; a long press
+                        // gives it back to the phone. See VideoTurn.RING.
+                        RotateAction(lockedOrientation, onTurn = {
+                            val view = activity?.window?.decorView
+                            val rotation = view?.display?.rotation ?: 0
+                            val cfg = context.resources.configuration
+                            val wide = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                            // Upright at rotation 0 or 2 means the device's own way is upright.
+                            val naturalPortrait = (rotation % 2 == 0) != wide
+                            lockedOrientation = VideoTurn.next(lockedOrientation, rotation, naturalPortrait)
+                            wake()
+                        }, onFollow = {
+                            lockedOrientation = null
+                            wake()
+                        })
+                        OverlayAction(FiletIcons.FlipH, if (mirrored) "Mirrored - tap to undo" else "Mirror the picture", active = mirrored) {
+                            onTexture()
+                            mirrored = !mirrored
                             wake()
                         }
                     }
@@ -2287,22 +2335,32 @@ private fun CentreTransport(
 }
 
 /**
- * Follow the phone, hold landscape, hold portrait, and back to following.
- *
- * Null is "follow", which is also what the viewer is restored to on the way out - a lock left
- * behind would rotate the file list and read as the app having broken.
+ * The Rotate button: a press turns the screen a quarter and holds it there, a long press gives it
+ * back to the phone. A small lock on its corner says the screen is held. See VideoTurn.RING.
  */
-private fun nextOrientation(current: Int?): Int? = when (current) {
-    null -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE ->
-        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-    else -> null
-}
-
-private fun orientationLabel(current: Int?): String = when (current) {
-    null -> "Rotation follows the phone"
-    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE -> "Held landscape"
-    else -> "Held portrait"
+@Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun RotateAction(held: Int?, onTurn: () -> Unit, onFollow: () -> Unit) {
+    val on = held != null
+    Box(
+        Modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .combinedClickable(onClick = onTurn, onLongClick = if (on) onFollow else null),
+    ) {
+        Icon(
+            FiletIcons.ScreenTurn,
+            VideoTurn.label(held) + if (on) " · hold to follow the phone" else "",
+            tint = if (on) Filet.colors.accent else Color.White,
+            modifier = Modifier.fillMaxSize().padding(7.dp),
+        )
+        if (on) {
+            Icon(
+                FiletIcons.Lock, null, tint = Filet.colors.accent,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp).size(10.dp),
+            )
+        }
+    }
 }
 
 @Composable

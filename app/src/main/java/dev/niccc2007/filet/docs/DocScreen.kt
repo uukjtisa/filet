@@ -202,6 +202,14 @@ fun DocReader(
     val jump: (Int) -> Unit = { goTo(it, 0f) }
     state.jump = jump
 
+    // A place handed over from the source or the bytes: the block that source line is in.
+    LaunchedEffect(doc, state.wantLine) {
+        val line = state.wantLine
+        if (line < 0 || doc.lines.isEmpty()) return@LaunchedEffect
+        state.wantLine = -1
+        goTo(dev.niccc2007.filet.handlers.ModePlace.blockOfLine(doc.lines, line).coerceAtLeast(0), 0f)
+    }
+
     // The reading spot: offered once for this page, saved when it is left. See [ReadingSpots].
     val offer = remember(state) { (!state.spotOffered).also { state.spotOffered = true } }
     val saved = rememberSavedSpot(place?.file?.toString(), SpotKind.DOC, offer)
@@ -254,6 +262,10 @@ fun DocReader(
     val env = remember(place, reading, dark, base, doc) { DocEnv(place, reading, dark, onLink, base) }
 
     Box(modifier.fillMaxSize().docZoom(zoom, list, pinch, ticks)) {
+        // Bug identified here: no reader's text could be selected, tables included, so nothing on a
+        // page could be copied. The whole page is one selection: a long press picks a word, the
+        // handles stretch across blocks and cells, and links still open on a tap.
+        androidx.compose.foundation.text.selection.SelectionContainer(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp).downCue(list), state = list) {
             doc.note?.let { note ->
                 item(key = "note") {
@@ -318,6 +330,7 @@ fun DocReader(
             }
             item(key = "end") { Spacer(Modifier.height(40.dp)) }
         }
+        }
         SpotCard(saved, Modifier.align(Alignment.TopEnd)) { s ->
             val goal = ReadingSpots.goal(s, place?.stamp ?: 0L, doc.blocks.size, doc.anchors)
             goTo(goal.item, goal.within)
@@ -350,6 +363,18 @@ class DocPageState internal constructor() {
     internal var outline by mutableStateOf<List<Heading>>(emptyList())
     private var visible: List<Int> = emptyList()
     private var lead = 0
+    private var lines: List<Int> = emptyList()
+
+    /** A source line to bring to the top once the page has been read; -1 for none. */
+    internal var wantLine by mutableStateOf(-1)
+
+    /** The source line of the block at the top of the page; -1 for a reader that keeps none. */
+    val topLine: Int get() = lines.getOrNull(topBlock) ?: -1
+
+    /** Bring the block [line] of the source is in to the top, now or once the page has been read. */
+    fun showLine(line: Int) {
+        wantLine = line
+    }
 
     /** What the blocks were left as, for this document. See [BlockMemory]. */
     internal var memory = DocMemory()
@@ -372,6 +397,7 @@ class DocPageState internal constructor() {
         if (o != outline) outline = o
         this.visible = visible
         this.lead = lead
+        this.lines = doc.lines
     }
 
     /** The block at the top of the screen, for the Contents sheet's "you are here". */

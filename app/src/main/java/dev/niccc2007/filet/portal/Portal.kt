@@ -140,10 +140,13 @@ class Portal(
     // ── sending ──
 
     /**
-     * A hold on the open Locker, so a send from it goes on to the end when a lock is asked for,
-     * and the lock waits. Set where the Locker is made.
+     * A hold on the Locker vaults [paths] are in (the Locker, or a backup being looked inside), so
+     * a send from one goes on to the end when a lock is asked for, and the lock waits. Only those:
+     * a send of ordinary files holds nothing, so Lock never waits on it. Empty, not null, when no
+     * path is in a vault; null when one is locked, which means it cannot be sent now. Set where
+     * the Locker is made.
      */
-    @Volatile var lockerHold: (() -> AutoCloseable?)? = null
+    @Volatile var lockerHold: ((paths: List<VPath>) -> AutoCloseable?)? = null
 
     /** Send [nodes] in the background; the send shows on the Portal page as it runs. Returns its id. */
     fun send(nodes: List<VNode>): Long {
@@ -158,7 +161,7 @@ class Portal(
             var jobId = -1L
             var keep: AutoCloseable? = null
             val fromLocker = nodes.any { dev.niccc2007.filet.locker.LockerPaths.isPrivate(it.path) }
-            val hold = if (fromLocker) lockerHold?.invoke() else null
+            val hold = if (fromLocker) lockerHold?.invoke(nodes.map { it.path }) else null
             try {
                 if (fromLocker && hold == null) error("The Locker is locked. Open it and send again.")
                 if (hosts.isEmpty()) error("No host is on that keeps files that long. Turn one on, or keep files for less time.")

@@ -38,6 +38,17 @@ object QrDecode {
         while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MIN_LOADED_SIDE) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         val bitmap = runCatching { open().use { BitmapFactory.decodeStream(it, null, opts) } }.getOrNull() ?: return null
+        // zxing-cpp first (QrNative): it reads tilted, inverted and washed-out codes the Java
+        // ladder misses. The ladder still runs after it, so nothing it used to read is lost.
+        val native = runCatching { if (QrNative.available) QrNative.fromBitmap(bitmap, keepGoing) else null }.getOrNull()
+        if (native != null) {
+            bitmap.recycle()
+            return native
+        }
+        if (!keepGoing()) {
+            bitmap.recycle()
+            return null
+        }
         val luma = try { lumaOf(bitmap) } finally { bitmap.recycle() }
         return QrLadder.read(luma, QrLadder.photo(luma.longest), thorough = true, keepGoing = keepGoing)
     }

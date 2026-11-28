@@ -12,6 +12,27 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -144,8 +165,13 @@ fun ScanScreen(vm: BrowserViewModel, pane: PaneController) {
     val gate = remember { ScanGate() }
     val haptics = LocalHapticFeedback.current
     val showing by rememberUpdatedState(hit != null)
+    // When a code was last caught: the corners light up for a moment, so the catch is seen as well
+    // as felt.
+    var caught by remember { mutableLongStateOf(0L) }
+    var zoom by remember { mutableFloatStateOf(1f) }
     val onFrame: (String) -> Unit = { text ->
         if (gate.admit(text, SystemClock.uptimeMillis(), showing)) {
+            caught = SystemClock.uptimeMillis()
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             vm.scanned(ScanHit(text, fromPicture = false))
         }
@@ -160,10 +186,12 @@ fun ScanScreen(vm: BrowserViewModel, pane: PaneController) {
                     onTorchKnown = { hasTorch = it },
                     onFrame = onFrame,
                     onFailed = { failed = true },
+                    zoom = zoom,
+                    onZoom = { zoom = it },
                 )
-                Viewfinder()
+                Viewfinder(caught)
                 Text(
-                    "Point at a QR code",
+                    "Point at a QR code · tap to focus",
                     color = Color.White,
                     fontSize = 13.sp,
                     modifier = Modifier
@@ -178,6 +206,8 @@ fun ScanScreen(vm: BrowserViewModel, pane: PaneController) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (hasTorch) CamPill(FiletIcons.Torch, if (torch) "Light on" else "Light", on = torch) { torch = !torch }
+                    // Said only once zoomed in; a tap goes back to the whole view.
+                    if (zoom > 1.05f) CamPill(FiletIcons.Search, "%.1f×".format(zoom), on = true) { zoom = 1f }
                     CamPill(FiletIcons.Image, "From a picture", on = false) { vm.scanPicture() }
                 }
             }
@@ -249,6 +279,8 @@ private fun CameraFeed(
     onTorchKnown: (Boolean) -> Unit,
     onFrame: (String) -> Unit,
     onFailed: () -> Unit,
+    zoom: Float,
+    onZoom: (Float) -> Unit,
 ) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -275,14 +307,19 @@ private fun CameraFeed(
             .setResolutionSelector(
                 ResolutionSelector.Builder()
                     .setResolutionStrategy(
-                        // 720p: enough for a code at arm's length, a quarter of the pixels of a
-                        // full sensor frame to search.
-                        ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER),
+                        // Full HD: a code across a room, or small in a corner of the frame, still
+                        // has a few pixels per square. 720p was what the Java reader could search
+                        // in time; zxing-cpp reads this in a fraction of a frame. A phone without
+                        // it gets 720p and the Java ladder, as before.
+                        ResolutionStrategy(
+                            if (QrNative.available) Size(1920, 1080) else Size(1280, 720),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER,
+                        ),
                     )
                     .build(),
             )
             .build()
-        analysis.setAnalyzer(worker, LumaReader { text -> main.execute { if (!gone.get()) frame(text) } })
+        analysis.setAnalyzer(worker, FrameReader { text -> main.execute { if (!gone.get()) frame(text) } })
 
         val future = ProcessCameraProvider.getInstance(ctx)
         var provider: ProcessCameraProvider? = null
@@ -318,21 +355,174 @@ private fun CameraFeed(
         }
     }
     LaunchedEffect(camera, torch) { camera?.cameraControl?.enableTorch(torch) }
+    LaunchedEffect(camera, zoom) {
+        val cam = camera ?: return@LaunchedEffect
+        val z = cam.cameraInfo.zoomState.value ?: return@LaunchedEffect
+        runCatching { cam.cameraControl.setZoomRatio(zoom.coerceIn(z.minZoomRatio, z.maxZoomRatio)) }
+    }
 
-    AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
+    // Tap to focus there; hold to keep focus and brightness there until the next tap. A tablet's
+    // camera often hunts on a code held close: the code is too small a part of the picture for
+    // continuous focus to aim at, so it never settles. This aims it.
+    var ring by remember { mutableStateOf<FocusMark?>(null) }
+    var stamp by remember { mutableLongStateOf(0L) }
+    // Brightness, in the camera's own exposure steps; 0 is the camera's own choice. It stays
+    // across taps, and starts at 0 each time the camera starts.
+    var ev by remember(camera) { mutableIntStateOf(0) }
+    var touched by remember { mutableLongStateOf(0L) }
+    val zoomNow by rememberUpdatedState(zoom)
+    val zoomTo by rememberUpdatedState(onZoom)
+    fun focus(at: Offset, hold: Boolean) {
+        val cam = camera ?: return
+        val point = view.meteringPointFactory.createPoint(at.x, at.y)
+        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+            .apply { if (hold) disableAutoCancel() else setAutoCancelDuration(FOCUS_KEEP_S, TimeUnit.SECONDS) }
+            .build()
+        runCatching { cam.cameraControl.startFocusAndMetering(action) }
+        touched = SystemClock.uptimeMillis()
+        ring = FocusMark(at, hold, ++stamp)
+    }
+    val exposure = camera?.cameraInfo?.exposureState
+    val evRange = exposure?.takeIf { it.isExposureCompensationSupported }?.exposureCompensationRange
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { focus(it, false) }, onLongPress = { focus(it, true) })
+            }
+            .pointerInput(Unit) {
+                detectTransformGestures { _, _, pinch, _ ->
+                    val z = camera?.cameraInfo?.zoomState?.value ?: return@detectTransformGestures
+                    zoomTo((zoomNow * pinch).coerceIn(z.minZoomRatio.coerceAtLeast(1f), z.maxZoomRatio))
+                }
+            },
+    ) {
+        AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
+        ring?.let { mark ->
+            FocusRing(mark, touched) { if (ring?.stamp == mark.stamp) ring = null }
+            if (evRange != null && evRange.lower < evRange.upper) {
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val widthPx = with(density) { maxWidth.toPx() }
+                    // Beside the ring, on whichever side has room.
+                    val right = mark.at.x + with(density) { 92.dp.toPx() } < widthPx
+                    val x = if (right) mark.at.x + with(density) { 44.dp.toPx() } else mark.at.x - with(density) { 72.dp.toPx() }
+                    val y = mark.at.y - with(density) { 58.dp.toPx() }
+                    EvSlider(
+                        index = ev,
+                        min = evRange.lower,
+                        max = evRange.upper,
+                        modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt().coerceAtLeast(0)) },
+                        onTouch = { touched = SystemClock.uptimeMillis() },
+                    ) { i ->
+                        ev = i
+                        camera?.cameraControl?.let { c -> runCatching { c.setExposureCompensationIndex(i) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A tap's focus point. [hold] keeps focus and brightness there until the next tap. */
+private class FocusMark(val at: Offset, val hold: Boolean, val stamp: Long)
+
+/** How long a tap's focus is kept before the camera goes back to focusing by itself. */
+private const val FOCUS_KEEP_S = 5L
+
+/** How long the ring and the brightness slider stay after the last touch, when not held. */
+private const val RING_MS = 2600L
+
+/** The ring where focus was asked for: it closes in on the point, then fades unless held. */
+@Composable
+private fun FocusRing(mark: FocusMark, touched: Long, gone: () -> Unit) {
+    val size = remember(mark.stamp) { Animatable(1.45f) }
+    LaunchedEffect(mark.stamp) { size.animateTo(1f, tween(220)) }
+    // Gone a while after the last touch, the slider's included, so it stays while it is used.
+    LaunchedEffect(mark.stamp, touched) {
+        if (mark.hold) return@LaunchedEffect
+        kotlinx.coroutines.delay(RING_MS)
+        gone()
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val r = 34.dp.toPx() * size.value
+        val ink = if (mark.hold) HELD else Color.White
+        drawCircle(Color.Black.copy(alpha = 0.25f), r, mark.at, style = Stroke(4.dp.toPx()))
+        drawCircle(ink, r, mark.at, style = Stroke(1.6.dp.toPx()))
+        drawCircle(ink, 2.5.dp.toPx(), mark.at)
+    }
+    if (mark.hold) {
+        Box(Modifier.fillMaxSize()) {
+            Text(
+                "Focus held · tap to let go",
+                color = Color.White,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 54.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
 }
 
 /**
- * Hands each frame's brightness plane to [QrDecode]. Only the Y plane: a QR code is black and
- * white, so the colour planes are half the data for none of the answer.
+ * Brightness beside the focus ring, as Rely-A-Cam has it: a sun over a short vertical slider, in
+ * the camera's own exposure steps from [min] (bottom) to [max] (top). A code on a bright screen
+ * or under a lamp is often too washed out to read until it is turned down. [onTouch] fires on
+ * every touch, so the ring keeps it on screen while it is used.
  */
-private class LumaReader(private val onText: (String) -> Unit) : ImageAnalysis.Analyzer {
+@Composable
+private fun EvSlider(index: Int, min: Int, max: Int, modifier: Modifier = Modifier, onTouch: () -> Unit, onIndex: (Int) -> Unit) {
+    fun pick(y: Float, h: Float): Int = (min + (1f - (y / h).coerceIn(0f, 1f)) * (max - min)).roundToInt()
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Icon(FiletIcons.Brightness, null, tint = Color.White, modifier = Modifier.size(15.dp))
+        Canvas(
+            Modifier.width(28.dp).height(96.dp)
+                .pointerInput(min, max) {
+                    detectTapGestures(onPress = { onTouch() }) { onIndex(pick(it.y, size.height.toFloat())) }
+                }
+                .pointerInput(min, max) {
+                    detectVerticalDragGestures(onDragStart = { onTouch() }) { change, _ ->
+                        change.consume()
+                        onTouch()
+                        onIndex(pick(change.position.y, size.height.toFloat()))
+                    }
+                },
+        ) {
+            val x = size.width / 2
+            val pad = 7.dp.toPx()
+            drawLine(Color(0x99FFFFFF), Offset(x, pad), Offset(x, size.height - pad), 2.dp.toPx(), StrokeCap.Round)
+            val f = if (max > min) (index - min).toFloat() / (max - min) else 0.5f
+            val y = pad + (1f - f) * (size.height - 2 * pad)
+            drawCircle(Color.Black.copy(alpha = 0.45f), 8.dp.toPx(), Offset(x, y + 1.dp.toPx()))
+            drawCircle(if (index == 0) Color.White else HELD, 7.dp.toPx(), Offset(x, y))
+        }
+    }
+}
+
+/** A held focus, and a brightness moved off the camera's own: the yellow Rely-A-Cam uses. */
+private val HELD = Color(0xFFFFD24A)
+
+/**
+ * Reads each frame for a code: zxing-cpp when it loaded ([QrNative]), the Java ladder otherwise.
+ * Only the Y plane either way: a QR code is black and white, so the colour planes are half the
+ * data for none of the answer.
+ */
+private class FrameReader(private val onText: (String) -> Unit) : ImageAnalysis.Analyzer {
     private var buf = ByteArray(0)
     private val scratch = Luma.Scratch()
     private var frame = 0L
 
     override fun analyze(image: ImageProxy) {
         image.use {
+            if (QrNative.available) {
+                QrNative.fromFrame(it, frame++)?.let(onText)
+                return
+            }
             val plane = it.planes[0]
             val stride = plane.rowStride
             // The plane's buffer can stop short of a full last row - its final row is the image
@@ -348,9 +538,26 @@ private class LumaReader(private val onText: (String) -> Unit) : ImageAnalysis.A
     }
 }
 
-/** Where to point: four corners, with the rest of the frame dimmed. */
+/**
+ * Where to point: four corners, the rest of the frame dimmed, and a red line sweeping up and down
+ * inside the box (VRUM Remote's), which says the camera is reading. The whole frame is read, not
+ * only the box; the box is where to aim. When a code is caught the corners turn green for a
+ * moment. Reduce motion stills the line.
+ */
 @Composable
-private fun Viewfinder() {
+private fun Viewfinder(caught: Long) {
+    val still = dev.niccc2007.filet.ui.reduceMotion()
+    val sweep = if (still) null else rememberInfiniteTransition(label = "scan").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(1900), RepeatMode.Reverse), label = "line",
+    )
+    val last = remember { floatArrayOf(0f) }
+    var lit by remember { mutableStateOf(false) }
+    LaunchedEffect(caught) {
+        if (caught == 0L) return@LaunchedEffect
+        lit = true
+        kotlinx.coroutines.delay(650)
+        lit = false
+    }
     Canvas(Modifier.fillMaxSize()) {
         val side = minOf(size.width, size.height) * 0.62f
         val left = (size.width - side) / 2f
@@ -373,11 +580,35 @@ private fun Viewfinder() {
             Triple(Offset(left, bottom), 1f, -1f),
             Triple(Offset(right, bottom), -1f, -1f),
         )) {
-            drawLine(Color.White, corner, corner + Offset(arm * dx, 0f), w, StrokeCap.Round)
-            drawLine(Color.White, corner, corner + Offset(0f, arm * dy), w, StrokeCap.Round)
+            val ink = if (lit) CAUGHT else Color.White
+            drawLine(ink, corner, corner + Offset(arm * dx, 0f), w, StrokeCap.Round)
+            drawLine(ink, corner, corner + Offset(0f, arm * dy), w, StrokeCap.Round)
         }
+        val t = sweep?.value ?: return@Canvas
+        if (lit) return@Canvas
+        val inset = side * 0.06f
+        val y = top + inset + t * (side - inset * 2)
+        val x0 = left + inset
+        val x1 = right - inset
+        // A short fading wake behind the line, on the side it came from.
+        val wake = side * 0.12f
+        val from = if (t >= last[0]) y - wake else y + wake
+        last[0] = t
+        drawRect(
+            Brush.verticalGradient(listOf(Color.Transparent, SWEEP.copy(alpha = 0.22f)), startY = from, endY = y),
+            topLeft = Offset(x0, minOf(from, y)),
+            size = androidx.compose.ui.geometry.Size(x1 - x0, kotlin.math.abs(y - from)),
+        )
+        drawLine(SWEEP.copy(alpha = 0.35f), Offset(x0, y), Offset(x1, y), 7.dp.toPx(), StrokeCap.Round)
+        drawLine(SWEEP, Offset(x0, y), Offset(x1, y), 2.dp.toPx(), StrokeCap.Round)
     }
 }
+
+/** The sweep's red, VRUM Remote's. */
+private val SWEEP = Color(0xFFFF5A4E)
+
+/** The corners' colour for a moment after a catch. */
+private val CAUGHT = Color(0xFF7BD88F)
 
 /** A control on the camera: light on dark, whatever the theme, because it sits on a picture. */
 @Composable

@@ -41,6 +41,12 @@ data class Doc(
     val anchors: Map<String, Int> = emptyMap(),
     /** The headings in order, for the Contents sheet. */
     val outline: List<Heading> = emptyList(),
+    /**
+     * The source line (0-based) each block starts on, parallel to [blocks], so switching from the
+     * page to its source lands on the same place. Empty for a reader with no text source, which
+     * is every reader but Markdown's.
+     */
+    val lines: List<Int> = emptyList(),
 ) {
     val empty: Boolean get() = blocks.isEmpty()
 

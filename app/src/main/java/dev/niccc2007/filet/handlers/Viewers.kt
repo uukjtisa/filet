@@ -146,6 +146,12 @@ fun HexViewerScreen(vm: BrowserViewModel, node: VNode) {
 
     // The caret, and the other end of a selection: -1 while there is none.
     var caret by remember(node.path) { mutableLongStateOf(0L) }
+    // The rows' scroll, out here so a switch to Page or Code can hand over where it is. See ModePlace.
+    val cued = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(node.path) {
+        val byte = ModePlace.take(node.path.toString()) ?: return@LaunchedEffect
+        if (rows > 0) cued.scrollToItem((byte / HexLayout.BYTES).coerceIn(0L, rows - 1).toInt())
+    }
     var anchor by remember(node.path) { mutableLongStateOf(-1L) }
 
     // The text editor's history. Its steps hold shown values; [known] is what the file holds at
@@ -247,7 +253,11 @@ fun HexViewerScreen(vm: BrowserViewModel, node: VNode) {
             // byte asks first, as leaving does. Details is in the file rows below.
             ViewerMore(vm, node, ViewerKind.HEX, unsaved = !edits.isEmpty) { close ->
                 ModeRows(ViewModes.of(node.extension), ViewMode.HEX, close) { m ->
-                    guard { vm.switchViewer(node, ViewModes.handlerFor(m, node.extension)) }
+                    guard {
+                        // Where the rows are, as a byte, for the page or the source to open at.
+                        ModePlace.carry(node.path.toString(), cued.firstVisibleItemIndex.toLong() * HexLayout.BYTES)
+                        vm.switchViewer(node, ViewModes.handlerFor(m, node.extension))
+                    }
                 }
                 if (!edits.isEmpty) {
                     PanelRow("Discard edits", colors.accent, null, FiletIcons.Undo) {
@@ -275,7 +285,6 @@ fun HexViewerScreen(vm: BrowserViewModel, node: VNode) {
                     modifier = Modifier.width(width).padding(horizontal = 8.dp, vertical = 4.dp),
                 )
                 Spacer(Modifier.width(width).height(1.dp).background(colors.seam))
-                val cued = androidx.compose.foundation.lazy.rememberLazyListState()
                 LazyColumn(Modifier.width(width).weight(1f).downCue(cued), state = cued) {
                     items(rows.toInt()) { row ->
                         val offset = row.toLong() * HexLayout.BYTES

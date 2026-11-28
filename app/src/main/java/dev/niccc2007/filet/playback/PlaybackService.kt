@@ -138,6 +138,12 @@ class PlaybackService : Service() {
         val playback = graph.playback
 
         when (intent?.action) {
+            // A play press with nothing playing (MediaButtonDoor). Never a toggle: earbuds send a
+            // double tap as two presses, and the second must not pause what the first started.
+            ACTION_RESUME_LAST -> when {
+                !playback.state.value.active -> playback.resumeLast()
+                !playback.state.value.playing -> playback.resume()
+            }
             ACTION_TOGGLE -> playback.toggle()
             ACTION_NEXT -> playback.next()
             ACTION_PREVIOUS -> playback.previous()
@@ -275,6 +281,22 @@ class PlaybackService : Service() {
                     return true
                 }
             })
+            // Where Android sends a play press once this session has gone: without it a press
+            // with nothing playing reached nothing. See MediaButtonDoor.
+            val door = android.content.ComponentName(this@PlaybackService, MediaButtonDoor::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                setMediaButtonBroadcastReceiver(door)
+            } else {
+                @Suppress("DEPRECATION")
+                setMediaButtonReceiver(
+                    android.app.PendingIntent.getBroadcast(
+                        this@PlaybackService,
+                        0,
+                        Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(door),
+                        android.app.PendingIntent.FLAG_IMMUTABLE,
+                    ),
+                )
+            }
             isActive = true
         }
 
@@ -642,6 +664,7 @@ class PlaybackService : Service() {
         private const val GLOW_CYCLE_MS = 240_000L
 
         const val ACTION_TOGGLE = "dev.niccc2007.filet.playback.TOGGLE"
+        const val ACTION_RESUME_LAST = "dev.niccc2007.filet.playback.RESUME_LAST"
         const val ACTION_NEXT = "dev.niccc2007.filet.playback.NEXT"
         const val ACTION_PREVIOUS = "dev.niccc2007.filet.playback.PREVIOUS"
         const val ACTION_STOP = "dev.niccc2007.filet.playback.STOP"

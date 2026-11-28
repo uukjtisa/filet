@@ -440,7 +440,14 @@ val HTML_EXTENSIONS: Set<String> = setOf("html", "htm", "xhtml")
  * @param hidden alive but not shown and not touched, for the viewer's Source toggle.
  */
 @Composable
-fun HtmlPage(vfs: Vfs, file: VPath, modifier: Modifier = Modifier, buffer: String? = null, hidden: Boolean = false) {
+fun HtmlPage(
+    vfs: Vfs,
+    file: VPath,
+    modifier: Modifier = Modifier,
+    buffer: String? = null,
+    hidden: Boolean = false,
+    scroll: HtmlScroll? = null,
+) {
     val context = LocalContext.current
     // The outside address a tapped link asked to open, waiting on the reader's answer.
     val leaving = remember(file) { mutableStateOf<String?>(null) }
@@ -455,10 +462,15 @@ fun HtmlPage(vfs: Vfs, file: VPath, modifier: Modifier = Modifier, buffer: Strin
             // `update`, which runs on every recomposition, so any recomposition of the screen
             // reloaded the page and threw away its script state.
             factory = { ctx ->
-                pageView(ctx, vfs, folder, leaving, file, buffer).also { it.loadUrl(HtmlOrigin.entryUrl(file)) }
+                pageView(ctx, vfs, folder, leaving, file, buffer) { v -> scroll?.landOn(v) }
+                    .also {
+                        scroll?.view = it
+                        it.loadUrl(HtmlOrigin.entryUrl(file))
+                    }
             },
             update = { view -> view.visibility = if (hidden) View.INVISIBLE else View.VISIBLE },
             onRelease = { view ->
+                if (scroll?.view === view) scroll.view = null
                 view.stopLoading()
                 view.destroy()
             },
@@ -497,6 +509,42 @@ fun HtmlPage(vfs: Vfs, file: VPath, modifier: Modifier = Modifier, buffer: Strin
  * The WebView, configured. Every setting that matters is stated even where it is the default,
  * because a default can change between WebView releases and this list is the contract.
  */
+/**
+ * How far down a web page is, for handing the place to its source and back. A page has no lines
+ * or blocks to name, so the place is a fraction of its height: close, not exact.
+ */
+class HtmlScroll {
+    internal var view: WebView? = null
+
+    /** Where to go once the page has loaded, 0 to 1; -1 for nowhere. */
+    private var pending = -1f
+
+    /** How far down the shown part of the page is, 0 to 1; 0 before it has loaded. */
+    fun fraction(): Float {
+        val v = view ?: return 0f
+        @Suppress("DEPRECATION")
+        val max = v.contentHeight * v.scale - v.height
+        return if (max <= 0f) 0f else (v.scrollY / max).coerceIn(0f, 1f)
+    }
+
+    /** Go [f] of the way down, once the page has loaded. */
+    fun goTo(f: Float) {
+        pending = f.coerceIn(0f, 1f)
+    }
+
+    internal fun landOn(v: WebView) {
+        val f = pending
+        if (f < 0f) return
+        pending = -1f
+        // In the page's own terms, after its layout: the WebView's content height is not final
+        // when loading finishes, the document's is.
+        v.evaluateJavascript(
+            "window.scrollTo(0, $f * Math.max(0, document.documentElement.scrollHeight - window.innerHeight));",
+            null,
+        )
+    }
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 private fun pageView(
     context: Context,
@@ -505,6 +553,7 @@ private fun pageView(
     leaving: MutableState<String?>,
     entry: VPath,
     buffer: String?,
+    onLoaded: (WebView) -> Unit = {},
 ): WebView =
     WebView(context).apply {
         settings.javaScriptEnabled = true
@@ -537,7 +586,7 @@ private fun pageView(
         // one case where reflow is impossible - the author fixed the width. Pages that declare
         // device width, or that `HtmlOrigin.forReader` gives it to, reflow and need no help.
         settings.layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
-        webViewClient = PageClient(vfs, folder, leaving, entry, buffer)
+        webViewClient = PageClient(vfs, folder, leaving, entry, buffer, onLoaded)
         webChromeClient = PageChrome()
     }
 
@@ -553,7 +602,13 @@ private class PageClient(
     private val leaving: MutableState<String?>,
     private val entry: VPath,
     private val buffer: String?,
+    private val onLoaded: (WebView) -> Unit = {},
 ) : WebViewClient() {
+
+    override fun onPageFinished(view: WebView?, url: String?) {
+        super.onPageFinished(view, url)
+        if (view != null) onLoaded(view)
+    }
 
     /**
      * Called on a WebView background thread for every request the page makes, so blocking on

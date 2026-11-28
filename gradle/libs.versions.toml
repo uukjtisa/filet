@@ -54,6 +54,11 @@ androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lif
 androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycleRuntimeKtx" }
 
 zxing = { group = "com.google.zxing", name = "core", version = "3.5.3" }
+# Reading QR codes: zxing-cpp, which finds tilted, inverted and washed-out codes zxing core misses,
+# several times faster. Apache-2.0. Writing stays on zxing core. See qr/QrNative.kt.
+# Held at 3.0.2: 3.1 and later are built with Kotlin 2.3/2.4 and pull a kotlin-stdlib this
+# project's compiler (`kotlin` above) cannot read. Move it up with the Kotlin version.
+zxing-cpp = { group = "io.github.zxing-cpp", name = "android", version = "3.0.2" }
 camerax-core = { group = "androidx.camera", name = "camera-core", version.ref = "camerax" }
 camerax-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
 camerax-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }

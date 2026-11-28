@@ -11,11 +11,13 @@ import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
 import dev.niccc2007.filet.vfs.VfsException
 import dev.niccc2007.filet.vfs.provider.ArchiveFormat
+import dev.niccc2007.filet.vfs.provider.ArchiveKind
 import dev.niccc2007.filet.vfs.provider.ArchiveOptions
 import dev.niccc2007.filet.vfs.provider.ArchiveProvider
 import dev.niccc2007.filet.vfs.provider.ArchiveSource
 import dev.niccc2007.filet.vfs.provider.ArchiveWriter
 import dev.niccc2007.filet.vfs.provider.Archives
+import dev.niccc2007.filet.vfs.provider.SplitSink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -418,6 +420,8 @@ class FileOperations(
         }
         val failed = ArrayList<Pair<VPath, String>>()
         var count = 0
+        // Every part of a split archive, so a failure removes all of them. See SplitPublish.
+        val parts = SplitPublish(vfs)
         try {
             // Bug identified here: `ArchiveWriter.writeToPath` - the 7z branch below - ran on
             // whatever dispatcher the caller was on, and the view model launches into
@@ -442,37 +446,57 @@ class FileOperations(
             }
             counted.total = sources.sumOf { if (it.isDir) 0L else it.size.coerceAtLeast(0L) }
             report()
+            val partBytes = options.splitBytes?.takeIf { it > 0 }
+            val padding = partBytes?.let { SplitSink.paddingFor(counted.total, it) } ?: 3
             if (ArchiveWriter.needsRealFile(format, options)) {
                 // 7z seeks back through what it has written to build its index, so it cannot
-                // go straight down a VFS stream. Built in app-private scratch space, then
-                // copied into place - which is also why it is not the default.
+                // go straight down a VFS stream, and a split zip is a set of files zip4j opens
+                // itself. Built in app-private scratch space, then copied into place - which is
+                // also why neither is the default.
                 val tmp = scratch(dest.name)
                 val os = vfs.osPath(tmp)
-                    ?: throw VfsException.Unsupported("Nowhere to build a 7z on this device.")
+                    ?: throw VfsException.Unsupported("Nowhere to build a ${format.label} on this device.")
+                val zipSet = format.kind == ArchiveKind.ZIP && partBytes != null
                 try {
                     ArchiveWriter.writeToPath(format, os, sources, options, onEntry)
                     // Off the caller's thread - see the note in `Vfs.copyNode`. An archive
                     // written to a mounted share is a socket write like any other.
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        vfs.openWrite(dest).use { out ->
-                            vfs.openRead(tmp).use { it.copyTo(out) }
+                        when {
+                            zipSet -> parts.zipVolumes(tmp, dest)
+                            partBytes != null -> parts.numbered(dest, partBytes, padding) { out ->
+                                vfs.openRead(tmp).use { it.copyTo(out) }
+                            }
+                            else -> vfs.openWrite(dest).use { out ->
+                                vfs.openRead(tmp).use { it.copyTo(out) }
+                            }
                         }
                     }
                 } finally {
-                    runCatching { vfs.delete(tmp) }
+                    if (zipSet) parts.dropZipScratch(tmp) else runCatching { vfs.delete(tmp) }
                 }
             } else {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    vfs.openWrite(dest).use { out ->
-                        ArchiveWriter.writeToStream(format, out, sources, options, onEntry)
+                    if (partBytes != null) {
+                        // A stream split is the finished archive's bytes cut into parts, so it
+                        // goes straight to the destination with no copy in scratch.
+                        parts.numbered(dest, partBytes, padding) { out ->
+                            ArchiveWriter.writeToStream(format, out, sources, options, onEntry)
+                        }
+                    } else {
+                        vfs.openWrite(dest).use { out ->
+                            ArchiveWriter.writeToStream(format, out, sources, options, onEntry)
+                        }
                     }
                 }
             }
             }
         } catch (e: Throwable) {
             // A half-written archive is worse than none: it looks like a file and opens as
-            // rubbish. Best effort, because the failure may be that the volume is full.
+            // rubbish. Best effort, because the failure may be that the volume is full. A split
+            // one is every part written so far.
             runCatching { vfs.delete(dest) }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { parts.abandon() }
             ledger.fail(id, readable(e))
             // The half-written archive was removed, so the same work can simply be done again.
             offerAgain(id) { compress(items, dest, format, scratch, options) }

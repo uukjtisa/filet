@@ -27,25 +27,32 @@ import java.io.OutputStream
  * archive and are not one.
  */
 class SplitSink(
-    private val dir: File,
     private val setName: String,
     private val partBytes: Long,
     /** Digits in the suffix, from the expected part count. At least three - every tool expects that. */
-    private val padding: Int = 3,
+    private val padding: Int,
+    /** Opens the part of this name for writing, wherever the set is going. */
+    private val open: (String) -> OutputStream,
+    /** Deletes the part of this name, for [abandon]. */
+    private val drop: (String) -> Unit,
 ) : OutputStream() {
+
+    /** A set written into a folder on this device. */
+    constructor(dir: File, setName: String, partBytes: Long, padding: Int = 3) :
+        this(setName, partBytes, padding, { File(dir, it).outputStream() }, { File(dir, it).delete() })
 
     init {
         require(partBytes > 0) { "a part has to have a size" }
         require(padding >= 3) { "every tool expects at least three digits" }
     }
 
-    private val written = ArrayList<File>()
+    private val written = ArrayList<String>()
     private var current: OutputStream? = null
     private var inPart = 0L
     private var index = 0
 
-    /** The parts written so far, in order. */
-    val parts: List<File> get() = written.toList()
+    /** The names of the parts written so far, in order. */
+    val names: List<String> get() = written.toList()
 
     private val limit: Int = (Math.pow(10.0, padding.toDouble()) - 1).toInt()
 
@@ -60,9 +67,8 @@ class SplitSink(
             )
         }
         val name = PartSets.nameFor(setName, PartStyle.NUMBERED, index, padding)
-        val file = File(dir, name)
-        written.add(file)
-        current = file.outputStream().buffered()
+        written.add(name)
+        current = open(name).buffered()
         inPart = 0
     }
 
@@ -105,7 +111,7 @@ class SplitSink(
     /** Delete every part. For a cancelled or failed write, so nothing half-made is left. */
     fun abandon() {
         runCatching { close() }
-        for (f in written) runCatching { f.delete() }
+        for (name in written) runCatching { drop(name) }
         written.clear()
     }
 

@@ -165,11 +165,12 @@ android {
         }
         // FFmpeg on ARM only. Phones are ARM; the x86 copies would add about 10 MB for emulators
         // and a few Chromebooks, where the player falls back to the phone's own decoders because
-        // `FfmpegLibrary.isAvailable()` is false. Only FFmpeg's libraries: the app's own native
+        // `FfmpegLibrary.isAvailable()` is false. The QR reader's too: there the scanner falls back to
+        // zxing's Java ladder (QrNative). Only those libraries: the app's own native
         // code keeps every ABI.
         jniLibs {
             for (abi in listOf("x86", "x86_64")) {
-                for (lib in listOf("libavcodec", "libavutil", "libswscale", "libswresample", "libass", "libmedia3ext")) {
+                for (lib in listOf("libavcodec", "libavutil", "libswscale", "libswresample", "libass", "libmedia3ext", "libzxingcpp_android")) {
                     excludes += "lib/$abi/$lib.so"
                 }
             }
@@ -218,6 +219,7 @@ dependencies {
     implementation(libs.arsclib)
     // QR for the share URL. Core only: no camera, no Android glue.
     implementation(libs.zxing)
+    implementation(libs.zxing.cpp)
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)
