@@ -172,6 +172,28 @@ class WebDavServer(
      */
     private val live = ConcurrentHashMap<Long, LiveShare>()
 
+    /**
+     * Keyed uploads being written right now, by key ([DavResume]). A client only tries again once
+     * it has given up on its connection, but this side may not know yet: the old connection's
+     * thread can still be appending to the part until its socket times out. Two writers on one
+     * part make a file that is wrong without any error, so a new request for a key first cuts the
+     * old one and waits for it to finish ([settle]).
+     */
+    private val uploads = ConcurrentHashMap<String, Upload>()
+
+    private class Upload(val cut: () -> Unit) {
+        val done = java.util.concurrent.CountDownLatch(1)
+    }
+
+    /**
+     * Keeps the phone awake while an upload arrives, until what it hands back is closed. Set by
+     * the app (its transfer keep-alive); null leaves the phone to sleep, as it did before.
+     */
+    @Volatile var transferHold: (() -> AutoCloseable?)? = null
+
+    /** When each folder was last checked for stale parts, so a folder is listed once an hour. */
+    private val swept = ConcurrentHashMap<String, Long>()
+
     private val locks = DavLocks()
     private val random = SecureRandom()
 
@@ -586,6 +608,9 @@ class WebDavServer(
                 }
 
                 val path = childOf(base, r.rel)
+                // A client asking about its own cut upload's part gets the part as it is once the
+                // old connection is done writing it, never midway (see [uploads]).
+                DavResume.keyOf(DavPath.nameOf(r.rel))?.let { settle(it) }
                 when (method) {
                     "PROPFIND" -> propfind(sh, out, path, r.rel, headers, body)
                     "HEAD" -> get(out, path, r.rel, headers, headOnly = true)
@@ -905,20 +930,55 @@ class WebDavServer(
 
         val declared = (plan as? DavBody.Plan.Stream)?.length
         val parent = path.parent ?: return status(out, 409, "Conflict")
-        val tempName = ".filet-part-" + java.lang.Long.toHexString(System.nanoTime())
+        sweepParts(parent)
+
+        // A keyed upload is one another Filet phone can continue if this try is cut: its part has
+        // a name the client knows, and it outlives a failed try. See [DavResume].
+        val key = DavResume.keyIn(headers)
+        val tempName = if (key != null) DavResume.partName(key)
+            else ".filet-part-" + java.lang.Long.toHexString(System.nanoTime())
         val temp = parent.child(tempName)
 
-        val written = runCatching {
-            runBlocking { vfs.openWrite(temp, append = false) }.use { sink ->
-                if (declared == null) readChunked(input, sink) else copyExactly(input, sink, declared)
+        val start = if (key == null) 0L else DavResume.startOf(headers["content-range"], declared)
+            ?: return cutResume(out, input, -1)
+        if (key != null) {
+            settle(key)
+            if (start > 0) {
+                // The rest of a part that must already hold exactly [start] bytes. Anything else
+                // means the client's idea of the part is wrong, and appending would put bytes in
+                // the wrong place; the client starts again from the first byte instead.
+                val have = runCatching { runBlocking { vfs.stat(temp) } }.getOrNull()?.size ?: -1
+                if (have != start) return cutResume(out, input, have)
             }
-        }.getOrNull()
+        }
+
+        // Opened before anything is registered: a backend that cannot append (some document
+        // providers) refuses here, and the client is told to start this file again rather than
+        // retry an append that will never work.
+        val sink = runCatching { runBlocking { vfs.openWrite(temp, append = start > 0) } }.getOrElse {
+            if (start > 0) runCatching { runBlocking { vfs.delete(temp) } }
+            return if (start > 0) cutResume(out, input, -1) else status(out, 500, "Internal Server Error")
+        }
+        val upload = key?.let { k -> Upload(cut = { runCatching { input.close() } }).also { uploads[k] = it } }
+        val awake = runCatching { transferHold?.invoke() }.getOrNull()
+        val written = try {
+            runCatching {
+                sink.use { if (declared == null) readChunked(input, it) else copyExactly(input, it, declared) }
+            }.getOrNull()
+        } finally {
+            runCatching { awake?.close() }
+            if (key != null && upload != null) {
+                uploads.remove(key, upload)
+                upload.done.countDown()
+            }
+        }
 
         // A short body is a failed transfer, not a small file. Accepting it would replace a good
-        // file with a truncated one and report success.
+        // file with a truncated one and report success. A keyed part is kept for its client to
+        // continue; a plain one is nobody's and goes.
         val complete = written != null && (declared == null || written == declared)
         if (!complete) {
-            runCatching { runBlocking { vfs.delete(temp) } }
+            if (key == null) runCatching { runBlocking { vfs.delete(temp) } }
             return status(out, 500, "Internal Server Error")
         }
 
@@ -941,6 +1001,47 @@ class WebDavServer(
             listOf("Content-Length: 0"))
     }
 
+    /**
+     * Refuse a keyed upload's continuation, so its client starts the file again from the first
+     * byte. Says how much the part holds ([have], -1 for none). The body is NOT drained: it can
+     * be gigabytes, so the connection is closed instead.
+     */
+    private fun cutResume(out: OutputStream, input: InputStream, have: Long) {
+        status(out, 416, "Range Not Satisfiable",
+            listOf("X-Filet-Upload-Offset: ${have.coerceAtLeast(0)}", "Content-Length: 0", "Connection: close"))
+        runCatching { out.flush() }
+        runCatching { input.close() }
+    }
+
+    /** Cut the connection still writing upload [key], if any, and wait for it to stop. */
+    private fun settle(key: String) {
+        val u = uploads[key] ?: return
+        u.cut()
+        u.done.await(10, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
+    /**
+     * Remove the parts in [folder] nobody is coming back for: older than [DavResume.STALE_MS] and
+     * not being written. A folder is checked at most once an hour, because a check lists it, and
+     * Explorer copying a thousand files is a thousand uploads into one folder.
+     */
+    private fun sweepParts(folder: VPath) {
+        val now = System.currentTimeMillis()
+        val last = swept[folder.toString()]
+        if (last != null && now - last < DavResume.SWEEP_EVERY_MS) return
+        swept[folder.toString()] = now
+        runCatching {
+            runBlocking {
+                for (n in vfs.list(folder)) {
+                    if (n.isDir || !DavResume.isPart(n.name) || !DavResume.stale(n.mtime, now)) continue
+                    val key = DavResume.keyOf(n.name)
+                    if (key != null && uploads.containsKey(key)) continue
+                    runCatching { vfs.delete(n.path) }
+                }
+            }
+        }
+    }
+
     /** Copy exactly [length] bytes, returning how many actually arrived. */
     private fun copyExactly(input: InputStream, sink: OutputStream, length: Long): Long {
         val buf = ByteArray(64 * 1024)
@@ -959,10 +1060,16 @@ class WebDavServer(
     private fun delete(out: OutputStream, path: VPath) {
         val node = runCatching { runBlocking { vfs.stat(path) } }.getOrNull()
             ?: return status(out, 404, "Not Found")
-        val ok = runCatching { runBlocking { vfs.delete(path, recursive = node.isDir) } }.isSuccess
-        if (ok) onRemoteWrite?.invoke(listOf(path))
-        status(out, if (ok) 204 else 500, if (ok) "No Content" else "Internal Server Error",
-            listOf("Content-Length: 0"))
+        val failed = runCatching { runBlocking { vfs.delete(path, recursive = node.isDir) } }.exceptionOrNull()
+        if (failed == null) {
+            onRemoteWrite?.invoke(listOf(path))
+            return status(out, 204, "No Content", listOf("Content-Length: 0"))
+        }
+        // Part of a folder may be gone already, so whatever went is announced.
+        if (node.isDir) onRemoteWrite?.invoke(listOf(path))
+        // Why, so the phone can say so: a bare 500 read there as an IO error. See [DavRefusal].
+        val no = DavRefusal.of(failed)
+        status(out, no.code, no.reason, listOfNotNull("Content-Length: 0", no.header))
     }
 
     private fun mkcol(out: OutputStream, path: VPath) {

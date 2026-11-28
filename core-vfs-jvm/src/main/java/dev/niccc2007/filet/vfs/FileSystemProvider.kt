@@ -100,6 +100,21 @@ interface FileSystemProvider {
     suspend fun openWrite(path: VPath, append: Boolean = false): OutputStream
 
     /**
+     * A new file of exactly [length] bytes, which a copy always knows before its first byte.
+     *
+     * The default is [openWrite]. A provider that sends a file in one request overrides it, so the
+     * request can carry its length and stream as it goes: WebDAV used to spill the whole file into
+     * the cache first, because HTTP wants a length up front, which for a multi-gigabyte copy meant
+     * that much free space, a bar that filled during the spill and froze for the real upload, and a
+     * cancel that came too late. A stream returned here should be [Abortable].
+     *
+     * @param resume this file's copy across its tries. A provider that can continue a cut write
+     *   returns a [Resumable] when it is given one; the rest ignore it.
+     */
+    suspend fun openWriteSized(path: VPath, length: Long, resume: WriteResume? = null): OutputStream =
+        openWrite(path, append = false)
+
+    /**
      * Whether part of a file can be read without reading the whole of it.
      *
      * Not the same question as [Capability.RANDOM_ACCESS], which is a static claim about the

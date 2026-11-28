@@ -1,5 +1,8 @@
 package dev.niccc2007.filet.portal
 
+import dev.niccc2007.filet.vfs.transfer.HttpStatusException
+import dev.niccc2007.filet.vfs.transfer.StallWatch
+import dev.niccc2007.filet.vfs.transfer.cutOnCancel
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -16,8 +19,22 @@ object PortalHttp {
     /** Hosts ask for an honest client name; this is the app, not a person. */
     private const val AGENT = "Filet"
 
-    /** Upload [length] bytes written by [body] as the file of [req]; returns the host's answer. */
-    fun upload(req: PortalHost.Upload, fileName: String, length: Long, body: (OutputStream) -> Unit): String {
+    /**
+     * Upload [length] bytes written by [body] as the file of [req]; returns the host's answer.
+     *
+     * Watched ([StallWatch]): a write that stops moving for a minute, or an answer that does not
+     * come two minutes after the last byte, cuts the connection and throws [StalledException],
+     * because `HttpURLConnection` has no write timeout and a half-dead connection blocked here
+     * for a quarter of an hour. A cancel cuts it at once ([cutOnCancel]). [onAnswering] is told
+     * when the last byte is out, so the page can say it is waiting for the host.
+     */
+    suspend fun upload(
+        req: PortalHost.Upload,
+        fileName: String,
+        length: Long,
+        onAnswering: () -> Unit = {},
+        body: (OutputStream) -> Unit,
+    ): String {
         val boundary = "filet" + PortalCrypto.keyText(PortalCrypto.newKey()).filter { it.isLetterOrDigit() }.take(24)
         val head = buildString {
             for ((k, v) in req.fields) {
@@ -36,18 +53,27 @@ object PortalHttp {
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
             setRequestProperty("User-Agent", AGENT)
         }
-        try {
-            BufferedOutputStream(conn.outputStream, 64 * 1024).use { out ->
-                out.write(head)
-                body(out)
-                out.write(tail)
+        val watch = StallWatch(abort = { runCatching { conn.disconnect() } })
+        return cutOnCancel({ conn.disconnect() }) {
+            try {
+                BufferedOutputStream(watch.watching(conn.outputStream), 64 * 1024).use { out ->
+                    out.write(head)
+                    body(out)
+                    out.write(tail)
+                }
+                watch.answering()
+                onAnswering()
+                val code = conn.responseCode
+                val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { read(it, 64 * 1024) }.orEmpty()
+                if (code !in 200..299) throw HttpStatusException(code, "the host answered $code")
+                text
+            } catch (e: IOException) {
+                if (watch.stalled) throw watch.why().apply { initCause(e) }
+                throw e
+            } finally {
+                watch.close()
+                conn.disconnect()
             }
-            val code = conn.responseCode
-            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { read(it, 64 * 1024) }.orEmpty()
-            if (code !in 200..299) throw IOException("the host answered $code")
-            return text
-        } finally {
-            conn.disconnect()
         }
     }
 

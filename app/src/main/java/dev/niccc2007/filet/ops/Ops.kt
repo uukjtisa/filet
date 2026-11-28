@@ -84,6 +84,12 @@ class FileOperations(
      */
     private val moved: (Map<VPath, VPath>) -> Unit = {},
     /**
+     * Keeps the phone and its Wi-Fi awake for a copy or move that touches another device, with
+     * its Activity row in the transfer notification, until what it hands back is closed. The app
+     * supplies the transfer keep-alive; a test supplies nothing.
+     */
+    private val transferHold: (jobId: Long) -> AutoCloseable? = { null },
+    /**
      * Told about every path this class writes or removes.
      *
      * A callback rather than a Context, because what has to happen is an Android media-index
@@ -613,6 +619,26 @@ class FileOperations(
             totalItems = items.size,
             pausable = true,
         )
+        // A copy over the network is the one the screen going off used to kill. Closed when
+        // this batch ends however it ends, so the phone is let go with the last transfer.
+        val keep = if (vfs.isRemote(into) || items.any { vfs.isRemote(it) }) runCatching { transferHold(id) }.getOrNull() else null
+        try {
+            return batchRun(id, items, into, action, kind, again, retryOnly, each)
+        } finally {
+            runCatching { keep?.close() }
+        }
+    }
+
+    private suspend fun batchRun(
+        id: Long,
+        items: List<VPath>,
+        into: VPath,
+        action: FileAction,
+        kind: JobKind,
+        again: suspend (List<VPath>) -> OpResult,
+        retryOnly: Boolean,
+        each: suspend (VPath, ((Progress) -> Unit), Pending?) -> VPath?,
+    ): OpResult {
         if (into.scheme == ArchiveProvider.SCHEME) return intoArchive(id, items, into, action, again, retryOnly, each)
         if (kind == JobKind.MOVE && items.isNotEmpty() && items.all { sameArchive(it, items.first()) }) {
             return outOfArchive(id, items, into, action, again, each)
@@ -873,7 +899,8 @@ class FileOperations(
         fun readable(t: Throwable): String = dev.niccc2007.filet.vfs.provider.net.NetUnreachable.within(t)?.message ?: when (t) {
             is VfsException.NotFound -> "no longer exists"
             is VfsException.AlreadyExists -> "already exists there"
-            is VfsException.AccessDenied -> "permission denied"
+            // The other device's own words when it gave some: "open in another program".
+            is VfsException.AccessDenied -> (t.cause as? dev.niccc2007.filet.vfs.RemoteRefusal)?.message ?: "permission denied"
             is VfsException.NotADirectory -> "not a folder"
             is VfsException.IsADirectory -> "is a folder"
             is VfsException.Unsupported -> t.message ?: "not supported"

@@ -8,6 +8,9 @@ import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.RangedInput
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.VfsException
+import dev.niccc2007.filet.vfs.WriteResume
+import dev.niccc2007.filet.vfs.transfer.HttpStatusException
+import dev.niccc2007.filet.vfs.transfer.RestartTransfer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
@@ -269,8 +272,16 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
         val spill = java.io.File.createTempFile("filet-put-", ".tmp")
         val sink = java.io.BufferedOutputStream(java.io.FileOutputStream(spill), UPLOAD_BUFFER)
 
-        object : OutputStream() {
+        object : OutputStream(), dev.niccc2007.filet.vfs.Abortable {
             private var closed = false
+
+            /** Drops the spilled body without sending it: a failed copy must not make a file. */
+            override fun abort() {
+                if (closed) return
+                closed = true
+                runCatching { sink.close() }
+                spill.delete()
+            }
 
             override fun write(b: Int) = sink.write(b)
             override fun write(b: ByteArray, off: Int, len: Int) = sink.write(b, off, len)
@@ -312,6 +323,64 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
         }
     }
 
+    /**
+     * The body streamed as the copy writes it, at its known length: no spill to the cache, a bar
+     * that moves with the real upload, and a cancel that cuts it at once ([HttpUpload]).
+     *
+     * With [resume], the upload is named so a Filet phone's server keeps what arrived if it is cut,
+     * and a later try sends only the rest (see the server's DavResume). Any other server answers
+     * the part question with a 404, so it gets the whole file every time, as before.
+     */
+    override suspend fun openWriteSized(path: VPath, length: Long, resume: WriteResume?): OutputStream =
+        withContext(Dispatchers.IO) {
+            if (length < 0) return@withContext openWrite(path, append = false)
+            val (id, remote) = splitNetPath(path)
+            onAddress(id, path) { c ->
+                val start = if (resume?.ask == true) heldOf(c, remote, resume.key, length, path) else 0L
+                val http = open(c, remote, "PUT", path)
+                http.doOutput = true
+                http.setFixedLengthStreamingMode(length - start)
+                if (resume != null) http.setRequestProperty("X-Filet-Upload", resume.key)
+                if (start > 0) http.setRequestProperty("Content-Range", "bytes $start-${length - 1}/$length")
+                http.connect()
+                val answer = { code: Int ->
+                    if (code == 416 && resume != null) throw RestartTransfer("the other phone could not continue this file")
+                    if (code !in 200..299) throw status(code, path, "PUT")
+                }
+                if (resume == null) HttpUpload(http, answer)
+                else ResumableUpload(http, answer, start) { dropPart(c, remote, resume.key, path) }
+            }
+        }
+
+    /** Where a cut upload [key] of [remote] stands on the server: bytes it holds, 0 for none. */
+    private fun heldOf(c: NetConnection, remote: String, key: String, length: Long, path: VPath): Long {
+        val http = open(c, partOf(remote, key), "HEAD", path)
+        try {
+            val code = http.responseCode
+            if (code != 200) return 0L
+            val held = http.getHeaderField("Content-Length")?.toLongOrNull() ?: return 0L
+            return if (held in 1 until length) held else 0L
+        } finally {
+            http.disconnect()
+        }
+    }
+
+    /** Tell the server to throw away cut upload [key]'s part. A 404 is fine: nothing was kept. */
+    private fun dropPart(c: NetConnection, remote: String, key: String, path: VPath) {
+        val http = open(c, partOf(remote, key), "DELETE", path, quick = false)
+        try {
+            http.connectTimeout = 5_000
+            http.readTimeout = 10_000
+            http.responseCode
+        } finally {
+            http.disconnect()
+        }
+    }
+
+    /** The server-side part of upload [key] into [remote]: a sibling only Filet's server makes. */
+    private fun partOf(remote: String, key: String): String =
+        remote.trimEnd('/').substringBeforeLast('/') + "/" + PART_PREFIX + key
+
     override suspend fun create(path: VPath, isDir: Boolean): VNode = withContext(Dispatchers.IO) {
         val (id, remote) = splitNetPath(path)
         onAddress(id, path) { c ->
@@ -333,8 +402,9 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
         onAddress(id, path) { c ->
             val http = open(c, remote, "DELETE", path)
             val code = http.responseCode
+            val why = http.getHeaderField(REASON_HEADER)
             http.disconnect()
-            if (code !in 200..299 && code != 404) throw status(code, path, "DELETE")
+            if (code !in 200..299 && code != 404) throw status(code, path, "DELETE", why)
         }
     }
 
@@ -388,10 +458,8 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
             !c.useTls && c.port == 80 -> ""
             else -> ":${c.port}"
         }
-        val encoded = remote.trim('/').split('/')
-            .filter { it.isNotEmpty() }
-            .joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
-        return "$scheme://${c.host}$port/$encoded"
+        // One encoder, tested end to end against the server's own decoder (DavNames).
+        return "$scheme://${c.host}$port/${dev.niccc2007.filet.vfs.DavNames.encodePath(remote)}"
     }
 
     /**
@@ -585,13 +653,35 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
      * "already exists" for every verb told somebody trying to save a file that their file was
      * already there, which is both wrong and the opposite of actionable.
      */
-    private fun status(code: Int, path: VPath, method: String): VfsException = when (code) {
+    /**
+     * @param why the reason Filet's own server gives with a refusal ([REASON_HEADER]), so the
+     *   phone can say "in use by another program on that computer" instead of an IO error. Bug
+     *   identified here: a delete Windows refused (the file open in another program) came back
+     *   as a bare 500 and read on the phone as "io error: <path>".
+     */
+    private fun status(code: Int, path: VPath, method: String, why: String? = null): VfsException = when (code) {
         401 -> VfsException.AccessDenied(path, unauthenticated = true)
-        403 -> VfsException.AccessDenied(path)
+        423 -> VfsException.AccessDenied(path, dev.niccc2007.filet.vfs.RemoteRefusal(refusalWords(why, inUse = true)))
+        403 -> if (why != null) VfsException.AccessDenied(path, dev.niccc2007.filet.vfs.RemoteRefusal(refusalWords(why, inUse = false)))
+            else VfsException.AccessDenied(path)
         404 -> VfsException.NotFound(path)
         405 -> if (method == "MKCOL") VfsException.AlreadyExists(path) else VfsException.AccessDenied(path)
         409 -> VfsException.AlreadyExists(path)
-        else -> VfsException.Io(path, IllegalStateException("HTTP $code"))
+        // The code travels as a code, so a retry can tell a server busy for a moment (5xx) from one
+        // that refused (see RetryRule).
+        else -> VfsException.Io(path, HttpStatusException(code, "HTTP $code"))
+    }
+
+    /** The words for a refusal [why] (`in-use` or `denied`, then `; ` and the file it stopped at, encoded). */
+    private fun refusalWords(why: String?, inUse: Boolean): String {
+        val kind = why?.substringBefore(';')?.trim()
+        val name = why?.substringAfter(';', "")?.trim()?.let { hrefPath(it) }?.takeIf { it.isNotEmpty() }
+        val what = name ?: "it"
+        return when {
+            kind == "in-use" || (kind == null && inUse) -> "$what is open in another program on that computer; close it and try again"
+            kind == "denied" -> "that computer does not allow $what to be deleted"
+            else -> "that computer refused"
+        }
     }
 
     private val quotaCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Pair<Long, Long>?, Long>>()
@@ -619,6 +709,12 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
          */
         const val UPLOAD_BUFFER = 64 * 1024
 
+        /** Why Filet's own server refused (its DavRefusal). */
+        const val REASON_HEADER = "X-Filet-Reason"
+
+        /** The name prefix of an upload's part on Filet's own server (its DavResume). */
+        const val PART_PREFIX = ".filet-part-"
+
         val PROPFIND_BODY = """
             <?xml version="1.0" encoding="utf-8" ?>
             <d:propfind xmlns:d="DAV:">
@@ -638,5 +734,4 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
  * A `<href>` as the path it names: percent sequences decoded, "+" left as itself. A path is not a
  * form body, and a malformed sequence leaves the href as it came rather than failing the listing.
  */
-internal fun hrefPath(href: String): String =
-    runCatching { URLDecoder.decode(href.replace("+", "%2B"), "UTF-8") }.getOrDefault(href)
+internal fun hrefPath(href: String): String = dev.niccc2007.filet.vfs.DavNames.decodeHref(href)

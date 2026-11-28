@@ -34,4 +34,10 @@ object PortalProgress {
     /** "Sealing photo.jpg · piece 3 of 12 · to x0.at"; a file in one piece leaves the count out. */
     fun sending(name: String, piece: Int, pieces: Int, host: String): String =
         "Sealing $name" + (if (pieces > 1) " · piece $piece of $pieces" else "") + " · to $host"
+
+    /**
+     * Every byte of a piece is out and the host has not answered yet. A host that stores a large
+     * piece before it answers can take a minute, and a full bar with no word read as stuck at 99%.
+     */
+    fun confirming(name: String, host: String): String = "Waiting for $host to confirm $name"
 }

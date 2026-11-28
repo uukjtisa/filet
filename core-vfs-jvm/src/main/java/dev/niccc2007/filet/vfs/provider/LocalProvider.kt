@@ -210,7 +210,7 @@ class LocalProvider(
             val empty = f.list()?.isEmpty() ?: throw VfsException.AccessDenied(path)
             if (!empty) throw VfsException.Unsupported("directory not empty, pass recursive=true: $path")
         }
-        if (!f.deleteRecursivelyChecked()) throw VfsException.AccessDenied(path)
+        f.deleteRecursivelyOrThrow(path)
     }
 
     override suspend fun rename(path: VPath, newName: String): VNode = withContext(Dispatchers.IO) {
@@ -323,12 +323,44 @@ class LocalProvider(
     )
 
     /** Like deleteRecursively, but reports failure instead of returning a cheerful false. */
-    private fun File.deleteRecursivelyChecked(): Boolean {
-        if (isDirectory) {
-            listFiles()?.forEach { if (!it.deleteRecursivelyChecked()) return false }
+    /**
+     * Delete this, and everything in it for a folder, or throw saying which file stopped it.
+     *
+     * Bug identified here: `File.delete` answers only true or false, so a refusal became a bare
+     * "access denied" and a network drive reported an IO error. On Windows a file open in
+     * another program (a torrent client seeding it, a player) cannot be deleted, nor can a
+     * read-only one. The reason is kept now ([DeleteRefused]), and a read-only file on Windows
+     * has the flag cleared and is tried again, since deleting it is what was asked.
+     */
+    private fun File.deleteRecursivelyOrThrow(path: VPath) {
+        if (isDirectory && !java.nio.file.Files.isSymbolicLink(toPath())) {
+            listFiles()?.forEach { it.deleteRecursivelyOrThrow(path) }
         }
-        return delete()
+        try {
+            java.nio.file.Files.deleteIfExists(toPath())
+        } catch (e: java.nio.file.AccessDeniedException) {
+            if (File.separatorChar == '\\' && clearReadOnly()) {
+                try {
+                    java.nio.file.Files.deleteIfExists(toPath()); return
+                } catch (again: java.io.IOException) {
+                    throw VfsException.AccessDenied(path, DeleteRefused.of(this, again))
+                }
+            }
+            throw VfsException.AccessDenied(path, DeleteRefused.of(this, e))
+        } catch (e: java.nio.file.DirectoryNotEmptyException) {
+            throw VfsException.AccessDenied(path, DeleteRefused.of(this, e))
+        } catch (e: java.io.IOException) {
+            throw VfsException.AccessDenied(path, DeleteRefused.of(this, e))
+        }
     }
+
+    /** Clears Windows' read-only flag; true when it was set and is now cleared. */
+    private fun File.clearReadOnly(): Boolean = runCatching {
+        val p = toPath()
+        if (java.nio.file.Files.getAttribute(p, "dos:readonly") != true) return false
+        java.nio.file.Files.setAttribute(p, "dos:readonly", false)
+        true
+    }.getOrDefault(false)
 
     companion object {
         const val SCHEME = "local"
