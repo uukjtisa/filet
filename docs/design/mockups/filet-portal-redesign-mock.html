@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet - Portal, round 2: the page and every dialogue (mock)</title>
+<style>
+/* Palette: Palette.kt SLATE, as the other mocks. Components follow docs/design/FILET-STANDARD.md. */
+:root { --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+  --line:#2E2E2A; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860; --accent:#7FA8B8; --accentDim:#31434B; --onAccent:#0E1417;
+  --sel:#243036; --warn:#C9A36A; --bad:#C97F7F; --good:#8FB58A; --seam:rgba(107,104,96,.28); }
+* { box-sizing:border-box; }
+body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; background:#0b0b0a; color:#ddd; padding:24px; }
+h1 { font-size:16px; color:#fff; margin:0 0 4px; }
+.sub { color:#999; font-size:12px; margin-bottom:18px; max-width:1000px; }
+.row { display:flex; gap:26px; align-items:flex-start; margin-bottom:34px; flex-wrap:wrap; }
+.col { width:340px; }
+.col h2 { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:#8a8; margin:0 0 8px; }
+.note { color:#aaa; font-size:11.5px; margin-top:8px; }
+.screen { background:var(--bg); border-radius:16px; padding:0 0 12px; overflow:hidden; }
+.top { display:flex; align-items:center; gap:10px; padding:12px 14px 8px; }
+.top b { color:var(--fg); font-size:16px; flex:1; }
+.pbtn { background:var(--accent); color:var(--onAccent); border-radius:14px; padding:5px 12px; font-size:12px; font-weight:600; }
+.tbtn { color:var(--accent); font-size:12px; font-weight:600; }
+.card { margin:6px 10px; background:var(--surface); border-radius:14px; padding:10px 12px; }
+.card.raised { background:var(--raised); }
+.card h3 { margin:0 0 6px; font-size:10.5px; letter-spacing:.8px; text-transform:uppercase; color:var(--fg3); font-weight:600; display:flex; }
+.card h3 span { margin-left:auto; text-transform:none; letter-spacing:0; color:var(--accent); font-weight:600; }
+.big { color:var(--fg); font-size:15px; font-weight:600; }
+.lede { color:var(--fg2); font-size:11.5px; margin-top:2px; }
+.stats { display:flex; gap:6px; margin-top:9px; flex-wrap:wrap; }
+.stat { background:var(--high); border-radius:10px; padding:5px 9px; font-size:11px; color:var(--fg2); }
+.stat b { color:var(--fg); font-size:13px; margin-right:3px; }
+.stat.on { background:var(--sel); outline:1px solid var(--accent); color:var(--accent); } .stat.on b { color:var(--accent); }
+.stat.bad b { color:var(--bad); }
+.it { display:flex; gap:10px; padding:8px 0; border-top:1px solid var(--seam); align-items:center; }
+.it:first-of-type { border-top:0; }
+.th { width:44px; height:44px; border-radius:10px; flex:none; background:linear-gradient(135deg,#4c5f68,#2d3a40); position:relative; }
+.th.gif { background:linear-gradient(135deg,#c9a36a,#7a5a33); }
+.th.doc { background:#3a3a35; } .th.zip { background:#3d4a3a; }
+.th small { position:absolute; right:3px; bottom:2px; font-size:8.5px; color:#fff; background:rgba(0,0,0,.45); border-radius:4px; padding:0 3px; }
+.it .t { flex:1; min-width:0; }
+.it .t b { display:block; color:var(--fg); font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.it .t q { display:block; color:var(--fg2); font-size:11.5px; font-style:italic; quotes:"“" "”"; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.it .t small { display:block; color:var(--fg3); font-size:10.5px; margin-top:1px; }
+.it .r { text-align:right; font-size:10.5px; color:var(--fg3); flex:none; }
+.qrg { width:26px; height:26px; border-radius:7px; background:var(--high); display:grid; place-items:center; color:var(--accent); font-size:13px; flex:none; }
+.bar { height:5px; border-radius:3px; background:var(--high); margin-top:6px; overflow:hidden; }
+.bar i { display:block; height:100%; background:var(--accent); border-radius:3px; }
+.bad { color:var(--bad); } .good { color:var(--good); } .warn { color:var(--warn); }
+.act2 { display:flex; gap:14px; margin-top:7px; font-size:12px; font-weight:600; }
+.act2 span { color:var(--accent); } .act2 .red { color:var(--bad); }
+.chips { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 6px; }
+.chip { font-size:11.5px; padding:4px 9px; border-radius:14px; border:1px solid var(--line); color:var(--fg2); }
+.chip.on { background:var(--sel); color:var(--accent); border-color:var(--accent); }
+.host { display:flex; align-items:center; gap:9px; padding:6px 0; border-top:1px solid var(--seam); font-size:12px; color:var(--fg); }
+.host small { display:block; color:var(--fg3); font-size:10.5px; }
+.host .t { flex:1; }
+.sw { width:30px; height:17px; border-radius:9px; background:var(--accent); position:relative; flex:none; }
+.sw::after { content:""; position:absolute; right:2px; top:2px; width:13px; height:13px; border-radius:50%; background:var(--onAccent); }
+.sw.off { background:var(--high); } .sw.off::after { left:2px; right:auto; background:var(--fg3); }
+.dot { width:7px; height:7px; border-radius:50%; flex:none; } .dot.g { background:var(--good); } .dot.w { background:var(--warn); } .dot.o { background:var(--fg3); }
+.fold { color:var(--fg2); font-size:12px; display:flex; justify-content:space-between; }
+.empty { text-align:center; padding:26px 18px; color:var(--fg2); font-size:12px; }
+.empty b { display:block; color:var(--fg); font-size:14px; margin-bottom:4px; }
+/* dialogues (Dlg) */
+.dlg { background:var(--surface); border-radius:18px 18px 0 0; padding:14px 15px 12px; color:var(--fg); }
+.dlg h4 { margin:0; font-size:15px; } .dlg .s { font-size:11.5px; color:var(--fg3); margin:2px 0 10px; }
+.lbl { font-size:10.5px; letter-spacing:.6px; text-transform:uppercase; color:var(--fg3); margin:10px 0 4px; }
+.in { background:var(--sunken); border-radius:10px; padding:8px 10px; color:var(--fg); font-size:12.5px; }
+.in.area { min-height:46px; color:var(--fg2); }
+.in .ph { color:var(--fg3); }
+.att { display:flex; gap:10px; align-items:center; background:var(--sunken); border-radius:10px; padding:7px; margin-top:6px; }
+.att .th { width:38px; height:38px; } .att .t { flex:1; font-size:12px; } .att .t small { display:block; color:var(--fg3); font-size:10.5px; }
+.att .x { color:var(--fg2); font-size:12px; font-weight:600; }
+.addatt { border:1px dashed var(--line); border-radius:10px; padding:8px; text-align:center; color:var(--accent); font-size:12px; font-weight:600; margin-top:6px; }
+.box { background:var(--sunken); border-radius:12px; padding:2px 10px; margin-top:4px; }
+.fl { display:flex; gap:8px; align-items:center; padding:6px 0; border-top:1px solid var(--seam); font-size:12px; }
+.fl:first-child { border-top:0; } .fl i { width:18px; height:18px; border-radius:5px; background:#3a3a35; flex:none; }
+.fl .n { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .fl .n small { color:var(--fg3); font-size:10.5px; margin-left:4px; }
+.fl .z { color:var(--fg3); font-size:11px; } .fl .ok { color:var(--good); } .fl .no { color:var(--bad); }
+.fl .go { color:var(--accent); font-size:11px; font-weight:600; }
+.tick { width:14px; height:14px; border-radius:4px; background:var(--accent); flex:none; } .tick.off { background:none; border:1.5px solid var(--fg3); }
+.trow { display:flex; align-items:center; gap:10px; padding:8px 0 2px; font-size:12.5px; } .trow .t { flex:1; } .trow small { display:block; color:var(--fg3); font-size:10.5px; }
+.cap { font-size:10.5px; color:var(--fg3); margin-top:5px; line-height:1.4; }
+.foot { display:flex; gap:16px; justify-content:flex-end; align-items:center; margin-top:12px; font-size:12.5px; font-weight:600; }
+.foot .t { color:var(--accent); } .foot .p { background:var(--accent); color:var(--onAccent); border-radius:16px; padding:7px 16px; }
+.foot .pr { background:var(--bad); color:#1a0f0f; border-radius:16px; padding:7px 16px; }
+.msgblk { display:flex; gap:10px; background:var(--raised); border-radius:12px; padding:9px; margin-bottom:8px; }
+.msgblk .th { width:64px; height:64px; } .msgblk q { flex:1; color:var(--fg); font-size:12.5px; quotes:"“" "”"; align-self:center; }
+.qrl { display:flex; gap:10px; align-items:center; margin:4px 0 6px; }
+.qr { width:104px; height:104px; border-radius:8px; flex:none; background:repeating-linear-gradient(90deg,#E8E6E1 0 6px,#161614 6px 12px), #E8E6E1; opacity:.9; }
+.link { font:10.5px/1.4 ui-monospace,monospace; color:var(--fg2); word-break:break-all; background:var(--sunken); border-radius:8px; padding:6px 8px; }
+.facts { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 2px; } .facts span { background:var(--high); border-radius:8px; padding:3px 8px; font-size:10.5px; color:var(--fg2); }
+.warnbox { background:#3a2b22; border-radius:10px; padding:8px 10px; font-size:11.5px; color:#E6C9B0; margin:6px 0; }
+.warnbox b { color:var(--fg); } .warnbox span { color:var(--accent); font-weight:600; margin-left:6px; }
+.menu { background:var(--high); border-radius:14px; padding:5px 0; width:220px; box-shadow:0 8px 24px rgba(0,0,0,.5); }
+.menu div { padding:8px 14px; font-size:12.5px; color:var(--fg); display:flex; gap:10px; align-items:center; }
+.menu div i { width:14px; height:14px; border-radius:4px; background:#4a4a44; flex:none; }
+.menu .sep { border-top:1px solid var(--seam); padding:0; margin:4px 0; }
+.menu .red { color:var(--bad); } .menu .dim { color:var(--fg3); font-size:11px; padding:2px 14px 6px 38px; }
+.web { background:#f4f3ef; color:#222; border-radius:12px; padding:14px; }
+.web .h { font-weight:700; font-size:14px; } .web .s { color:#666; font-size:11px; margin-bottom:8px; }
+.web .msgblk { background:#e7e5df; } .web .msgblk q { color:#222; }
+.web .fl { border-top:1px solid #ddd; } .web .fl .go { color:#2b6c86; } .web .fl .z { color:#777; }
+.web .btn { display:inline-block; margin-top:10px; background:#2b6c86; color:#fff; border-radius:16px; padding:6px 14px; font-size:12px; font-weight:600; }
+</style>
+</head>
+<body>
+<h1>Filet Portal, round 2: the page and every dialogue</h1>
+<div class="sub">Laid out like Carry on: a summary card on top whose numbers are also the filters, then what is sending, what is live, and what failed, every row carrying real details (its name, its message, its picture, how big, how long it has left). Every row has a hold menu. A send gets a <b>name, a message and a picture, GIF or video</b> (the manifest grows to carry them, spec "a share with a name, a message..."), folders and files go <b>together in one zip</b>, a send can be <b>cancelled</b> while it runs and <b>deleted</b> at any time, and the receiver, in Filet or in a browser, sees the name, the message and the picture. Hosts and Keep files for move into one card at the bottom: they are set once and rarely touched.</div>
+
+<div class="row">
+  <div class="col">
+    <h2>The page, top</h2>
+    <div class="screen">
+      <div class="top"><b>Filet Portal</b><span class="pbtn">Send files</span></div>
+      <div class="card raised">
+        <div class="big">2 links live, 2.3 GB out there</div>
+        <div class="lede">“Trip photos” is the next to expire, in 3 h 12 min.</div>
+        <div class="stats"><span class="stat on"><b>5</b>All</span><span class="stat"><b>1</b>Sending</span><span class="stat"><b>2</b>Live</span><span class="stat bad"><b>1</b>Failed</span><span class="stat"><b>1</b>Expired</span></div>
+      </div>
+      <div class="card">
+        <h3>Sending now</h3>
+        <div class="it"><div class="th"><small>12</small></div><div class="t"><b>Holiday clips</b><small>3 of 12 files · 640 MB of 1.9 GB · 4 min left</small><small>Now: IMG_2041.mp4 to Litterbox, piece 2 of 3</small></div></div>
+        <div class="bar"><i style="width:34%"></i></div>
+        <div class="act2"><span>Show</span><span class="red">Cancel</span></div>
+      </div>
+      <div class="card">
+        <h3>Live</h3>
+        <div class="it"><div class="th gif"><small>GIF</small></div><div class="t"><b>Trip photos</b><q>For the group, from Sunday. Grab yours before tonight.</q><small>48 files · 1.2 GB · until 21:40</small></div><div class="qrg">▦</div></div>
+        <div class="it"><div class="th doc"></div><div class="t"><b>Thesis draft v3.pdf</b><small>1 file · 4.1 MB · until tomorrow 09:15</small></div><div class="qrg">▦</div></div>
+      </div>
+    </div>
+    <div class="note">The five numbers filter the list below them (All is on). A row with a picture or GIF shows it, muted and still if reduce motion is on. The ▦ at a row's end opens its QR at once; tapping the row opens the same sheet.</div>
+  </div>
+
+  <div class="col">
+    <h2>The page, bottom</h2>
+    <div class="screen" style="padding-top:8px">
+      <div class="card">
+        <h3>Failed</h3>
+        <div class="it"><div class="th zip"></div><div class="t"><b>Report bundle</b><small class="bad">1 of 3 didn't go: Notes.txt, every host refused it</small><small>Sent 14:02 · the other 2 are live until 22:02</small></div></div>
+        <div class="act2"><span>Send again</span><span>Show</span></div>
+      </div>
+      <div class="card">
+        <h3>Expired <span>Clear all</span></h3>
+        <div class="fold"><span>Old screenshots · 6 files · 22 MB</span><span>yesterday</span></div>
+      </div>
+      <div class="card">
+        <h3>Hosts</h3>
+        <div class="lede" style="margin:0 0 6px">Keep files for</div>
+        <div class="chips"><span class="chip">1 hour</span><span class="chip on">12 hours</span><span class="chip">1 day</span><span class="chip">3 days</span></div>
+        <div class="host"><span class="dot g"></span><div class="t">Litterbox<small>up to 1 GB · 1 hour to 3 days</small></div><div class="sw"></div></div>
+        <div class="host"><span class="dot g"></span><div class="t">0x0.st<small>up to 512 MB · up to 30 days</small></div><div class="sw"></div></div>
+        <div class="host"><span class="dot w"></span><div class="t">Uguu<small>up to 128 MB · 3 hours · refused the last piece</small></div><div class="sw"></div></div>
+        <div class="host"><span class="dot o"></span><div class="t">tmpfiles<small>up to 100 MB · 1 hour · doesn't keep 12 hours</small></div><div class="sw off"></div></div>
+        <div class="host"><span class="dot o"></span><div class="t">Scatter<small>every file split across all hosts that are on</small></div><div class="sw off"></div></div>
+      </div>
+    </div>
+    <div class="note">Each host shows how it did last time (green answered, amber refused, grey not used for this length), so a failing host is visible before a send, not after it.</div>
+    <h2 style="margin-top:20px">Empty</h2>
+    <div class="screen"><div class="empty"><b>Nothing sent yet</b>Send files makes a link and a QR. Anyone can open it, with Filet or in a browser, until it expires.<br><br><span class="pbtn">Send files</span></div></div>
+  </div>
+
+  <div class="col">
+    <h2>Hold a row</h2>
+    <div class="menu">
+      <div><i></i>Show the QR</div>
+      <div><i></i>Copy link</div>
+      <div><i></i>Share link…</div>
+      <div><i></i>Open location</div>
+      <div class="dim">the folder each file was sent from</div>
+      <div class="sep"></div>
+      <div><i></i>Send again</div>
+      <div class="dim">only on a send where something failed</div>
+      <div><i></i>Send these again as a new link</div>
+      <div class="dim">on an expired send</div>
+      <div class="sep"></div>
+      <div class="red"><i></i>Cancel sending</div>
+      <div class="dim">only while it runs</div>
+      <div class="red"><i></i>Delete…</div>
+    </div>
+    <div class="note">The hold menu is the app's PopMenu at the finger (standard §4). Rows that don't apply aren't shown, never greyed. Several rows can be selected for Delete, like any list.</div>
+    <h2 style="margin-top:20px">Delete and Cancel ask first</h2>
+    <div class="dlg">
+      <h4>Delete “Trip photos”?</h4>
+      <div class="s">48 files · live until 21:40</div>
+      <div style="font-size:12px;color:var(--fg2)">It leaves this list, and the link stops working: Filet removes the part that lists the files from the host that keeps it. The files themselves stay on the hosts until 21:40, unreadable without the link.</div>
+      <div class="foot"><span class="t">Keep it</span><span class="pr">Delete</span></div>
+    </div>
+    <div class="dlg" style="margin-top:10px">
+      <h4>Cancel “Holiday clips”?</h4>
+      <div class="s">3 of 12 files already went up</div>
+      <div style="font-size:12px;color:var(--fg2)">Nothing gets a link. What went up is left unreadable on the hosts.</div>
+      <div class="foot"><span class="t">Keep sending</span><span class="pr">Cancel it</span></div>
+    </div>
+    <div class="note">A destructive confirmation is red with no close cross (standard §0.7). What Delete can honestly do is a question in the Q&A; this card shows the strongest version.</div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col">
+    <h2>New send (before anything goes up)</h2>
+    <div class="dlg">
+      <h4>Send with Filet Portal</h4>
+      <div class="s">2 folders and 3 files · 1.2 GB</div>
+      <div class="lbl">Name</div><div class="in">Trip photos</div>
+      <div class="lbl">Message</div><div class="in area">For the group, from Sunday. Grab yours before tonight.</div>
+      <div class="att"><div class="th gif"><small>GIF</small></div><div class="t">wave.gif<small>2.1 MB · shown beside the message</small></div><span class="x">Remove</span></div>
+      <div class="lbl">What goes</div>
+      <div class="box">
+        <div class="fl"><i></i><span class="n">Beach<small>folder · 31 files</small></span><span class="z">812 MB</span></div>
+        <div class="fl"><i></i><span class="n">Dinner<small>folder · 14 files</small></span><span class="z">350 MB</span></div>
+        <div class="fl"><i></i><span class="n">map.png</span><span class="z">1.2 MB</span></div>
+        <div class="fl"><i></i><span class="n">route.gpx</span><span class="z">84 KB</span></div>
+        <div class="fl"><i></i><span class="n">plan.txt</span><span class="z">3 KB</span></div>
+      </div>
+      <div class="trow"><div class="t">Pack everything into one zip<small>Off: each folder goes as its own zip, files go loose. On: one 1.2 GB zip, which goes up in 2 pieces, since no host on takes that much in one.</small></div><div class="sw off"></div></div>
+      <div class="lbl">Keep for</div>
+      <div class="chips"><span class="chip">1 hour</span><span class="chip on">12 hours</span><span class="chip">1 day</span><span class="chip">3 days</span></div>
+      <div class="cap">Litterbox and 0x0.st keep files that long. Anyone with the link or the QR can download these until it expires.</div>
+      <div class="foot"><span class="t">Cancel</span><span class="p">Send</span></div>
+    </div>
+    <div class="note">New: Name (filled in from the first item, editable), Message, and one picture, GIF or video to show beside it. All three are sealed into the manifest with the file list, so no host can read them. One zip is off by default, because the free hosts cap a file at 100 MB to 1 GB; the switch says what packing would cost before it is turned on.</div>
+  </div>
+
+  <div class="col">
+    <h2>Sending</h2>
+    <div class="dlg">
+      <h4>Sending “Holiday clips”</h4>
+      <div class="s">3 of 12 files · 640 MB of 1.9 GB · 4 min left</div>
+      <div class="bar" style="height:7px"><i style="width:34%"></i></div>
+      <div class="box" style="margin-top:9px">
+        <div class="fl"><i></i><span class="n">IMG_2038.mp4</span><span class="ok">✓ Litterbox</span></div>
+        <div class="fl"><i></i><span class="n">IMG_2039.mp4</span><span class="ok">✓ 0x0.st</span></div>
+        <div class="fl"><i></i><span class="n">IMG_2040.mp4</span><span class="ok">✓ Litterbox</span></div>
+        <div class="fl"><i></i><span class="n">IMG_2041.mp4<small>piece 2 of 3</small></span><span class="z">48%</span></div>
+        <div class="fl"><i></i><span class="n">IMG_2042.mp4</span><span class="z">waiting</span></div>
+      </div>
+      <div class="cap">Uguu refused piece 1 of IMG_2041; Litterbox took it. Leaving this sheet keeps the send going in Activity.</div>
+      <div class="foot"><span class="t" style="color:var(--bad)">Cancel</span><span class="p">Minimize</span></div>
+    </div>
+    <div class="note">Per-file lines say where each file went and what it is doing now; a refusal is said in a line, not hidden. Cancel asks (the card on the left), then stops the upload at once.</div>
+  </div>
+
+  <div class="col">
+    <h2>The link is ready (and on tapping a live row)</h2>
+    <div class="dlg">
+      <h4>Trip photos</h4>
+      <div class="s">48 files · 1.2 GB · until 21:40</div>
+      <div class="msgblk"><div class="th gif"><small>GIF</small></div><q>For the group, from Sunday. Grab yours before tonight.</q></div>
+      <div class="qrl"><div class="qr"></div><div style="flex:1"><div class="facts"><span>Litterbox, 0x0.st</span><span>sealed</span><span>3 h 12 min left</span></div><div class="link">https://uukjtisa.github.io/filet/l#portal?v=2&amp;m=…&amp;k=…</div></div></div>
+      <div class="box">
+        <div class="fl"><i></i><span class="n">Beach.zip<small>31 files</small></span><span class="z">812 MB</span><span class="go">Open location</span></div><div class="fl"><i></i><span class="n">Dinner.zip<small>14 files</small></span><span class="z">350 MB</span><span class="go">Open location</span></div><div class="fl"><i></i><span class="n">map.png</span><span class="z">1.2 MB</span><span class="go">Open location</span></div>
+      </div>
+      <div class="warnbox"><b>1 file didn't go:</b> Notes.txt <span>Send again</span></div>
+      <div class="foot"><span class="t">Share link</span><span class="t">Copy link</span><span class="p">Done</span></div>
+    </div>
+    <div class="note">The sheet says what is being shared: the message and picture as the receiver will see them, every file with its size and an Open location, the hosts, and the time left. The warning line shows only when something failed.</div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col">
+    <h2>Receiving in Filet</h2>
+    <div class="dlg">
+      <h4>“Trip photos” from Pixel 8</h4>
+      <div class="s">via Filet Portal · until 21:40</div>
+      <div class="msgblk"><div class="th gif"><small>GIF</small></div><q>For the group, from Sunday. Grab yours before tonight.</q></div>
+      <div class="lbl" style="display:flex">Files<span style="margin-left:auto;color:var(--accent);text-transform:none;letter-spacing:0;font-weight:600">All · None</span></div>
+      <div class="box">
+        <div class="fl"><span class="tick"></span><span class="n">Trip photos.zip<small>48 files</small></span><span class="z">1.2 GB</span></div>
+        <div class="fl"><span class="tick"></span><span class="n">plan.txt</span><span class="z">3 KB</span></div>
+        <div class="fl"><span class="tick off"></span><span class="n">route.gpx</span><span class="z">84 KB</span></div>
+      </div>
+      <div class="lbl">Save to</div>
+      <div class="chips"><span class="chip on">Filet/Received</span><span class="chip">Choose folder…</span></div>
+      <div class="foot"><span class="t">Not now</span><span class="p">Download 2 · 1.2 GB</span></div>
+    </div>
+    <div class="note">The receive sheet matches the send sheets: the sender's name, the send's name, the message and picture, ticks per file with sizes, and Save to as chips (the approved first mock had chips; the build drifted to radio buttons). A send from an older Filet, with no name or message, shows as today.</div>
+  </div>
+
+  <div class="col">
+    <h2>Receiving in a browser</h2>
+    <div class="web">
+      <div class="h">Trip photos</div>
+      <div class="s">Sent from Pixel 8 with Filet Portal · until 21:40</div>
+      <div class="msgblk"><div class="th gif"><small>GIF</small></div><q>For the group, from Sunday. Grab yours before tonight.</q></div>
+      <div class="fl"><span class="n">Trip photos.zip <small style="color:#777">48 files</small></span><span class="z">1.2 GB</span><span class="go">Download</span></div>
+      <div class="fl"><span class="n">plan.txt</span><span class="z">3 KB</span><span class="go">Download</span></div>
+      <span class="btn">Download all</span>
+      <div style="font-size:10.5px;color:#777;margin-top:8px">Decrypted in this browser. Have Filet? <span style="color:#2b6c86;font-weight:600">Open in Filet</span></div>
+    </div>
+    <div class="note">The web page reads the same manifest, so it shows the same name, message and picture. The manifest goes to version 2; both readers still open version 1 links.</div>
+  </div>
+
+  <div class="col">
+    <h2>What changes underneath</h2>
+    <div class="note" style="font-size:12px;color:#bbb;margin-top:0">
+      <b>Cancel and Delete</b> come with the transfer fixes (one send keeps its job, so Cancel stops the upload at once; a stuck "Sending" row can always be deleted).<br><br>
+      <b>The manifest</b> gains name, message and one attachment, sealed like the rest, so no host reads them. Old links still open.<br><br>
+      <b>One zip</b>: folders and files picked together are packed once in the cache, then sent, as a folder is today.<br><br>
+      <b>The page</b> is built from the kit: summary card, sections, rows with thumbnails, PopMenu, Dlg sheets, chips, an empty state, a down cue. The hand-made boxes, rules and the shrunken Material switches in today's Portal code go.<br><br>
+      <b>Not changed</b>: the encryption (AES-256-GCM, a fresh key per send), the hosts, Scatter, and Portal from other apps (its sheet is the same Sending and Ready sheets).
+    </div>
+  </div>
+</div>
+</body>
+</html>
