@@ -98,9 +98,11 @@ import dev.niccc2007.filet.ui.downCue
 fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController, locker: Boolean = false) {
     val colors = Filet.colors
     val phone by vm.home.all.collectAsState()
-    val sealed by vm.locker.revision.collectAsState()
-    val lockerItems = remember(locker, sealed) {
-        if (locker) dev.niccc2007.filet.locker.LockerNew.read(vm) else emptyList()
+    // The Locker this page is drawn in (LocalLocker), as each Locker has its own New files.
+    val vault = dev.niccc2007.filet.locker.currentLocker(vm)
+    val sealed by vault.revision.collectAsState()
+    val lockerItems = remember(locker, sealed, vault) {
+        if (locker) dev.niccc2007.filet.locker.LockerNew.read(vault) else emptyList()
     }
     val everything = if (locker) lockerItems else phone
     // Kept apart from Home's: folding a day here, or scrolling, leaves Home's New files as it was.

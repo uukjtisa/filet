@@ -163,6 +163,11 @@ object ConfigKeys {
         act("locker.showCountLocked", ConfigType.BOOL, inFile = false),
         act("locker.holdMode", ConfigType.STRING, names(dev.niccc2007.filet.locker.HoldMode.entries), inFile = false),
         act("locker.holdMs", ConfigType.LONG, inFile = false),
+        // Every Locker on this phone: its id, its name, and whether its card counts what is in it
+        // while locked - what a card shows before its Locker opens. Each Locker's own rules are
+        // sealed in its record; the locker.* switches above are read once, as the first Locker's,
+        // when it first opens after the update. Never in the file: no other phone has these.
+        act(dev.niccc2007.filet.locker.Lockers.KEY, ConfigType.STRING, inFile = false),
         // What taps do, per view: what a finger does, so it travels with the config.
         act("view.tap.lists", ConfigType.STRING),
         act("view.tap.gallery", ConfigType.STRING),

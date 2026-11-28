@@ -20,7 +20,7 @@ class LockerBackupTest {
 
     private val root: File = Files.createTempDirectory("locker-backup").toFile()
     private fun vault(name: String) = LockerVault(File(root, name), File(root, "$name-scratch"), rounds = 1000)
-    private fun p(s: String) = VPath(LockerPaths.SCHEME, s)
+    private fun p(s: String) = LockerPaths.of(LockerPaths.MAIN, s)
 
     @After fun clean() {
         root.deleteRecursively()

@@ -37,19 +37,23 @@ class LockerBackupRunTest {
     }
 
     @Test
-    fun `a new backup is named for its day and carries the backup extension`() {
-        assertEquals("Filet Locker backup 2026-11-20.filetlocker", backupFileName(LocalDate.of(2026, 11, 20)))
+    fun `a new backup is named for its Locker and its day, and carries the backup extension`() {
+        assertEquals("Work 2026-11-20.filetlocker", backupFileName("Work", LocalDate.of(2026, 11, 20)))
+        assertEquals("Work - recovery key.txt", recoveryFileName("Work"))
+        // A Locker name that no file name can hold as it is.
+        assertEquals("a b c - recovery key.txt", recoveryFileName("a/b:c"))
+        assertEquals("Locker - recovery key.txt", recoveryFileName("  ?? "))
     }
 
     @Test
     fun `a key or a backup is never written into the Locker it opens`() {
-        assertNotNull(writeOutRefusal(LockerPaths.ROOT.child(RECOVERY_FILE_NAME), blocked = null))
+        assertNotNull(writeOutRefusal(LockerPaths.ROOT.child(recoveryFileName("Locker")), blocked = null))
         assertNotNull(writeOutRefusal(LockerPaths.ROOT.child("Pictures").child("x.filetlocker"), blocked = null))
     }
 
     @Test
     fun `outside the Locker only the folder's own refusal stands`() {
-        val out = VPath.of("local", "/storage/emulated/0/Documents/$RECOVERY_FILE_NAME")
+        val out = VPath.of("local", "/storage/emulated/0/Documents/${recoveryFileName("Locker")}")
         assertNull(writeOutRefusal(out, blocked = null))
         assertEquals("This location is read-only", writeOutRefusal(out, blocked = "This location is read-only"))
     }

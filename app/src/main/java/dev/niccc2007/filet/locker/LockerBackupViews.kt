@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FiletIcons
-import dev.niccc2007.filet.locker.LockerVault.Backup
 import dev.niccc2007.filet.ui.dialogs.BtnKind
 import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.dialogs.DlgBody
@@ -63,9 +62,10 @@ internal fun StrengthBars(pw: String, line: (LockerStrength.Estimate) -> String)
  */
 @Composable
 internal fun BackupFileDialog(vm: BrowserViewModel, onDismiss: () -> Unit) {
+    val vault = currentLocker(vm)
     val colors = Filet.colors
-    val count = remember { runCatching { vm.locker.sealedCount() }.getOrDefault(0) }
-    val recovery = remember { vm.locker.hasRecovery() }
+    val count = remember { runCatching { vault.sealedCount() }.getOrDefault(0) }
+    val recovery = remember { vault.hasRecovery() }
     // In memory only: a password must not reach the bundle Android keeps for a killed screen.
     var pw by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
@@ -87,7 +87,7 @@ internal fun BackupFileDialog(vm: BrowserViewModel, onDismiss: () -> Unit) {
                 DlgBtn("Save the backup", kind = BtnKind.PRIMARY, enabled = valid) {
                     // Filet's own save picker; the password goes with the pick and is zeroed
                     // however it ends. See saveLockerBackup.
-                    vm.saveLockerBackup(pw.toCharArray())
+                    vm.saveLockerBackup(vault, pw.toCharArray())
                     pw = ""
                     again = ""
                     onDismiss()
@@ -135,8 +135,9 @@ internal fun BackupWayIn(vm: BrowserViewModel, note: String, modifier: Modifier 
 }
 
 /**
- * The backup file picked, asking for its password. Drawn by the Locker's gate, so it is there on
- * the way back from the picker whichever of the gate's screens shows: set-up, Locked or Forgot.
+ * The backup file picked or tapped, asking for its password. Drawn over the whole browser, so it
+ * is there on the way back from the picker wherever that was asked from: the gate, the Locker's
+ * settings, or a tap on the file.
  */
 @Composable
 internal fun LockerBackupAsk(vm: BrowserViewModel) {
@@ -145,45 +146,35 @@ internal fun LockerBackupAsk(vm: BrowserViewModel) {
 }
 
 /**
- * The backup's password, then the backup brought in. Where a Locker is already on the phone,
- * opening the backup sets that one aside whole; the question says so before anything is done.
+ * The backup's password, then the backup opened where it is, read only, as its own place: Look
+ * inside. Nothing is brought in here. From inside, Copy to Locker and Import all do that, so a
+ * Locker already on the phone is never set aside or replaced by a backup.
  */
 @Composable
 private fun OpenBackupDialog(vm: BrowserViewModel, path: VPath, onDismiss: () -> Unit) {
     val colors = Filet.colors
-    val name = path.name
-    // Sealed files with no key count as a Locker here too: setting them aside is the only way a
-    // backup can come in over them, and it is how they are kept rather than lost.
-    var here by remember { mutableStateOf(vm.locker.health() != LockerVault.Health.NONE) }
     var pw by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     Dlg(onDismiss = { if (!busy) onDismiss() }, dismissOnScrim = false) {
-        DlgHeader(FiletIcons.Open, "Open a backup file", sub = name, onClose = if (busy) null else onDismiss)
+        DlgHeader(FiletIcons.Open, "Look inside", sub = path.name, onClose = if (busy) null else onDismiss)
         DlgBody {
             DlgField("The backup's password", pw, { pw = it; error = null }, password = true, enabled = !busy)
-            if (here) DlgWarn("The Locker on this phone is set aside whole, in Filet's storage. Nothing is deleted.")
+            Text("Read only. Nothing in the backup changes.", fontSize = 12.sp, color = colors.fg2)
             error?.let { Text(it, fontSize = 12.sp, color = colors.bad) }
         }
         DlgFooter {
             DlgBtn("Cancel", enabled = !busy, onClick = onDismiss)
-            val label = when {
-                busy -> "Opening…"
-                here -> "Set it aside and open"
-                else -> "Open the backup"
-            }
-            DlgBtn(label, kind = BtnKind.PRIMARY, enabled = !busy && pw.isNotEmpty()) {
+            DlgBtn(if (busy) "Opening…" else "Open it", kind = BtnKind.PRIMARY, enabled = !busy && pw.isNotEmpty()) {
                 busy = true
-                vm.importLockerBackup(path, pw.toCharArray(), replace = here) { result ->
+                vm.lookInsideBackup(vm.lockers, path, pw.toCharArray()) { result, id ->
                     busy = false
-                    when (result) {
-                        Backup.DONE -> {
-                            pw = ""
-                            onDismiss()
-                        }
-                        // A Locker appeared since this opened: ask the set-aside question first.
-                        Backup.EXISTS -> here = true
-                        else -> error = backupProblem(result, export = false)
+                    if (result == LockerLook.Result.OPEN && id != null) {
+                        pw = ""
+                        onDismiss()
+                        vm.openLocker(id)
+                    } else {
+                        error = lookProblem(result)
                     }
                 }
             }

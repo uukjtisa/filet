@@ -39,7 +39,7 @@ class LockerSlotsTest {
     private val scratch = File(root, "scratch")
     private val chip = FakeBind()
     private fun vault() = LockerVault(dir, scratch, rounds = 1000, bind = chip)
-    private fun p(s: String) = VPath(LockerPaths.SCHEME, s)
+    private fun p(s: String) = LockerPaths.of(LockerPaths.MAIN, s)
 
     @After fun clean() {
         root.deleteRecursively()

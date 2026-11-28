@@ -61,6 +61,7 @@ import androidx.compose.runtime.rememberCoroutineScope
  */
 @Composable
 fun LockerSettingsSheet(vm: BrowserViewModel, onDismiss: () -> Unit) {
+    val vault = currentLocker(vm)
     var change by remember { mutableStateOf(false) }
     var keep by remember { mutableStateOf(false) }
     var recovery by remember { mutableStateOf(false) }
@@ -72,7 +73,7 @@ fun LockerSettingsSheet(vm: BrowserViewModel, onDismiss: () -> Unit) {
             LockingRows(vm) { keep = true }
             PrivacyRows(vm)
             Group("Getting back in")
-            val tied = remember { vm.locker.tied() }
+            val tied = remember { vault.tied() }
             InfoRow(
                 if (tied) "Tied to this phone" else "Not tied to this phone",
                 if (tied) {
@@ -82,9 +83,11 @@ fun LockerSettingsSheet(vm: BrowserViewModel, onDismiss: () -> Unit) {
                     "A copy of the Locker opens anywhere with the password. Chosen at set-up."
                 },
             )
-            val has = remember(recovery) { vm.locker.hasRecovery() }
+            val has = remember(recovery) { vault.hasRecovery() }
             LinkRow("Recovery key", if (has) "Set. Replace or remove." else "None. Make one.") { recovery = true }
             LinkRow("Backup file", "Every file, sealed, in one file you can keep anywhere.") { backup = true }
+            // A backup comes in through Look inside, never over the Locker: Import all is there.
+            LinkRow("Import from a backup", "Look inside a backup file and bring its files in.") { vm.pickLockerBackup() }
             if (LockerVault.rooted()) {
                 Text(
                     "Rooted phone: root can read Filet's storage, so the Locker is only as strong as its password.",
@@ -103,10 +106,11 @@ fun LockerSettingsSheet(vm: BrowserViewModel, onDismiss: () -> Unit) {
 /** Fingerprint, and the password, which only the open Locker can change. */
 @Composable
 internal fun UnlockingRows(vm: BrowserViewModel, onChangePassword: (() -> Unit)?) {
+    val vault = currentLocker(vm)
     val context = LocalContext.current
-    val open by vm.locker.open.collectAsState()
-    var bioOn by remember { mutableStateOf(vm.locker.bio() != null) }
-    val bio = LockerBio.supported() && vm.locker.made
+    val open by vault.open.collectAsState()
+    var bioOn by remember { mutableStateOf(vault.bio() != null) }
+    val bio = LockerBio.supported() && vault.made
     if (!bio && onChangePassword == null) return
     Group("Unlocking")
     if (bio) {
@@ -117,8 +121,8 @@ internal fun UnlockingRows(vm: BrowserViewModel, onChangePassword: (() -> Unit)?
             status = "The password still opens it, and is needed again if the phone's fingerprints change.",
         ) { want ->
             when {
-                !want -> { LockerBio.disable(vm.locker); bioOn = false }
-                open -> LockerBio.enable(context, vm.locker, onDone = { bioOn = true }, onError = vm::toast)
+                !want -> { LockerBio.disable(vault); bioOn = false }
+                open -> LockerBio.enable(context, vault, onDone = { bioOn = true }, onError = vm::toast)
                 else -> vm.toast("Open the Locker first, then turn this on.")
             }
         }
@@ -129,23 +133,25 @@ internal fun UnlockingRows(vm: BrowserViewModel, onChangePassword: (() -> Unit)?
 /** When it locks, and the Keep unlocked sheet that holds those off for a while. */
 @Composable
 internal fun LockingRows(vm: BrowserViewModel, onKeep: () -> Unit) {
-    val onLeave by vm.prefs.lockerLockOnLeave.collectAsState()
-    val inBackground by vm.prefs.lockerLockInBackground.collectAsState()
-    val holdMs by vm.prefs.lockerHoldMs.collectAsState()
-    val holdMode by vm.prefs.lockerHoldMode.collectAsState()
+    val vault = currentLocker(vm)
+    val rules = rememberRules(vm, vault)
+    val onLeave = rules.lockOnLeave
+    val inBackground = rules.lockInBackground
+    val holdMs = rules.holdMs
+    val holdMode = rules.holdMode
     Group("Locking")
     ToggleRow(
         "Lock when you leave the Locker",
         null,
         onLeave,
         status = "Going to another tab or folder locks it, and coming back asks for the password again.",
-    ) { vm.prefs.setLockerLockOnLeave(it) }
+    ) { on -> vm.lockers.setRules(vault.id) { it.copy(lockOnLeave = on) } }
     ToggleRow(
         "Lock when Filet is put away",
         null,
         inBackground,
         status = "Going Home, to another app, or the screen turning off locks it.",
-    ) { vm.prefs.setLockerLockInBackground(it) }
+    ) { on -> vm.lockers.setRules(vault.id) { it.copy(lockInBackground = on) } }
     LinkRow(
         "Keep unlocked",
         "Opens at ${LockerFeed.spanWords(holdMs)}, ${if (holdMode == HoldMode.EVERYWHERE) "everywhere" else "in Filet"}. " +
@@ -157,20 +163,21 @@ internal fun LockingRows(vm: BrowserViewModel, onKeep: () -> Unit) {
 /** Screenshots, and what a locked Locker shows of itself. */
 @Composable
 internal fun PrivacyRows(vm: BrowserViewModel) {
-    val block by vm.prefs.lockerBlockScreens.collectAsState()
-    val showCount by vm.prefs.lockerShowCountLocked.collectAsState()
+    val vault = currentLocker(vm)
+    val block = rememberRules(vm, vault).blockScreens
+    val showCount = rememberShowCount(vm, vault)
     Group("Privacy")
-    ToggleRow("Block screenshots", null, block, status = "And hide the Locker in recent apps.") { vm.prefs.setLockerBlockScreens(it) }
+    ToggleRow("Block screenshots", null, block, status = "And hide the Locker in recent apps.") { on -> vm.lockers.setRules(vault.id) { it.copy(blockScreens = on) } }
     ToggleRow(
         "Show count and size while locked",
         null,
         showCount,
         status = "On the locked screen and the Locker's card.",
-    ) { vm.prefs.setLockerShowCountLocked(it) }
+    ) { on -> vm.lockers.setShowCount(vault.id, on) }
     // Kept in the Locker's own sealed record, so it is this Locker's, and only the open Locker
     // has it to show: set-up draws these rows before there is a record, and leaves it on.
-    val open by vm.locker.open.collectAsState()
-    val meta by vm.locker.record.meta.collectAsState()
+    val open by vault.open.collectAsState()
+    val meta by vault.record.meta.collectAsState()
     if (open) {
         ToggleRow(
             ASK_TO_LEAVE,
@@ -178,7 +185,7 @@ internal fun PrivacyRows(vm: BrowserViewModel) {
             meta.askToLeave,
             status = "Sharing, Open with, installing, extracting, copying or moving out, and Release, " +
                 "ask for the password or a fingerprint first. Portal warns either way.",
-        ) { on -> vm.locker.record.change { it.withAskToLeave(on) } }
+        ) { on -> vault.record.change { it.withAskToLeave(on) } }
     }
 }
 
@@ -225,13 +232,14 @@ private fun InfoRow(title: String, sub: String) {
  */
 @Composable
 private fun RecoveryKeyDialog(vm: BrowserViewModel, onDismiss: () -> Unit) {
-    var has by remember { mutableStateOf(vm.locker.hasRecovery()) }
+    val vault = currentLocker(vm)
+    var has by remember { mutableStateOf(vault.hasRecovery()) }
     var code by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun make() {
         scope.launch {
-            val made = withContext(Dispatchers.Default) { runCatching { vm.locker.makeRecovery() }.getOrNull() }
+            val made = withContext(Dispatchers.Default) { runCatching { vault.makeRecovery() }.getOrNull() }
             if (made == null) vm.toast("A recovery key needs the Locker open.") else { code = made; has = true }
         }
     }
@@ -247,7 +255,7 @@ private fun RecoveryKeyDialog(vm: BrowserViewModel, onDismiss: () -> Unit) {
             DlgFooter {
                 DlgBtn("Cancel") { removing = false }
                 DlgBtn("Remove the key", kind = BtnKind.DANGER) {
-                    runCatching { vm.locker.removeRecovery() }
+                    runCatching { vault.removeRecovery() }
                     has = false
                     removing = false
                 }
@@ -290,6 +298,7 @@ private fun RecoveryKeyDialog(vm: BrowserViewModel, onDismiss: () -> Unit) {
 /** A new recovery key, as it is shown its one time: grouped to copy by eye, with Copy and Save. */
 @Composable
 internal fun RecoveryCodeBox(vm: BrowserViewModel, code: String) {
+    val vault = currentLocker(vm)
     val colors = Filet.colors
     val context = LocalContext.current
     val shown = remember(code) { LockerRecovery.grouped(LockerRecovery.normalize(code) ?: code) }
@@ -321,7 +330,7 @@ internal fun RecoveryCodeBox(vm: BrowserViewModel, code: String) {
         }
         // Filet's own save picker. The key goes with the pick, so the file is written even though
         // this dialogue is gone by the time a place is chosen. See saveRecoveryKeyFile.
-        DlgBtn("Save as file") { vm.saveRecoveryKeyFile(shown) }
+        DlgBtn("Save as file") { vm.saveRecoveryKeyFile(vault, shown) }
     }
 }
 

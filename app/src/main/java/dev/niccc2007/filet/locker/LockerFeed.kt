@@ -44,9 +44,9 @@ object LockerFeed {
     fun added(files: List<LockerIndex.Entry>, now: Long): List<LockerIndex.Entry> =
         files.filter { !it.dir && it.added > 0 && now - it.added in 0..NEW_FOR }.sortedByDescending { it.added }
 
-    /** The file as the rest of Filet sees it: the same node the Locker's drive lists. */
-    fun node(e: LockerIndex.Entry): VNode =
-        VNode(path = VPath(LockerPaths.SCHEME, e.path), isDir = e.dir, size = if (e.dir) -1 else e.size, mtime = e.mtime)
+    /** The file of the Locker [id] as the rest of Filet sees it: the same node the Locker's drive lists. */
+    fun node(id: String, e: LockerIndex.Entry): VNode =
+        VNode(path = LockerPaths.of(id, e.path), isDir = e.dir, size = if (e.dir) -1 else e.size, mtime = e.mtime)
 
     /** A length of time in words, largest part first: "1 hour 30 minutes", "45 seconds". */
     fun spanWords(ms: Long): String {

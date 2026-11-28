@@ -39,12 +39,12 @@ class LockerPagesTest {
             // Kept before the time put in was: goes by its own time.
             LockerIndex.Entry("/d.png", dir = false, size = 5, mtime = 150),
         )
-        val got = LockerCategory.entries(files, MediaCategory.IMAGES)
+        val got = LockerCategory.entries(LockerPaths.MAIN, files, MediaCategory.IMAGES)
         assertEquals(listOf("b.jpg", "d.png", "a.jpg"), got.map { it.name })
         assertEquals(150L, got[1].added)
         assertEquals("from Pictures", got[2].origin)
         assertNull(got[0].origin)
-        assertEquals(LockerFeed.node(files[0]).path.toString(), got[2].path)
+        assertEquals(LockerFeed.node(LockerPaths.MAIN, files[0]).path.toString(), got[2].path)
     }
 
     @Test fun the_counts_are_named_for_their_kind() {
@@ -67,8 +67,8 @@ class LockerPagesTest {
             LockerIndex.Entry(path = "/Trips/a.jpg", dir = false, blob = "b", size = 10, mtime = 5, added = 50, origin = "/storage/emulated/0/DCIM/Camera/a.jpg"),
             LockerIndex.Entry(path = "/old.pdf", dir = false, blob = "c", size = 20, mtime = 7),
         )
-        val rows = LockerNew.items(files)
-        assertEquals(listOf("locker:///Trips/a.jpg", "locker:///old.pdf"), rows.map { it.node.path.toString() })
+        val rows = LockerNew.items(LockerPaths.MAIN, files)
+        assertEquals(listOf("locker:///main/Trips/a.jpg", "locker:///main/old.pdf"), rows.map { it.node.path.toString() })
         // Put in at 50; a file kept before the time put in was recorded goes by its own time.
         assertEquals(listOf(50L, 7L), rows.map { it.arrived })
         assertEquals(listOf(5L, 7L), rows.map { it.at })

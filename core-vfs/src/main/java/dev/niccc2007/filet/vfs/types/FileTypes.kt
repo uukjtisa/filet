@@ -204,6 +204,10 @@ object FileTypes {
         for (e in listOf("so", "o", "a", "dll")) add(FileType(e, TypeKind.BINARY, platformFrom = null, icon = "lib"))
         for (e in listOf("img", "iso")) add(FileType(e, TypeKind.BINARY, platformFrom = null, icon = "disc"))
         add(FileType("exe", TypeKind.BINARY, platformFrom = null, icon = "exe"))
+        // A Locker backup: a zip underneath, but of sealed parts only, so it is not offered as an
+        // archive (a tap offers Look inside, see the app's LockerBackupTap). Sealed data does not
+        // compress.
+        add(FileType("filetlocker", TypeKind.BINARY, platformFrom = null, compressed = true, icon = "locker"))
 
         // ── archives and app packages, from the archive table ──
         //

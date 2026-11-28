@@ -63,7 +63,7 @@ object LockerBio {
         if (!supported()) return onError("Fingerprint unlock needs Android 9 or later.")
         val fileKey = vault.fileKey() ?: return onError("Open the Locker first.")
         val cipher = runCatching {
-            Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, freshKey()) }
+            Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, freshKey(alias(vault))) }
         }.getOrElse {
             fileKey.fill(0)
             return onError("This phone's keystore would not make a fingerprint key.")
@@ -86,7 +86,7 @@ object LockerBio {
         val cipher = runCatching {
             val ivLen = blob[0].toInt()
             val iv = blob.copyOfRange(1, 1 + ivLen)
-            val key = keystore().getKey(ALIAS, null) as? SecretKey ?: error("no key")
+            val key = keystore().getKey(alias(vault), null) as? SecretKey ?: error("no key")
             Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_BITS, iv)) }
         }.getOrElse { e ->
             // The fingerprints on the phone changed, or the key went: the sealed copy can never
@@ -127,7 +127,7 @@ object LockerBio {
         val cipher = runCatching {
             val ivLen = blob[0].toInt()
             val iv = blob.copyOfRange(1, 1 + ivLen)
-            val key = keystore().getKey(ALIAS, null) as? SecretKey ?: error("no key")
+            val key = keystore().getKey(alias(vault), null) as? SecretKey ?: error("no key")
             Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_BITS, iv)) }
         }.getOrElse { e ->
             disable(vault)
@@ -152,14 +152,17 @@ object LockerBio {
     /** Fingerprint unlock off: the sealed copy and the keystore key both go. */
     fun disable(vault: LockerVault) {
         vault.clearBio()
-        runCatching { keystore().deleteEntry(ALIAS) }
+        runCatching { keystore().deleteEntry(alias(vault)) }
     }
+
+    /** This Locker's fingerprint key: the first keeps the name it always had. */
+    private fun alias(vault: LockerVault): String = LockerVault.aliasFor(ALIAS, vault.id)
 
     private fun keystore(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
-    private fun freshKey(): SecretKey {
-        runCatching { keystore().deleteEntry(ALIAS) }
-        val spec = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+    private fun freshKey(alias: String): SecretKey {
+        runCatching { keystore().deleteEntry(alias) }
+        val spec = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)

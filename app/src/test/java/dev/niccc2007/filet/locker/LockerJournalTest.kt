@@ -24,7 +24,7 @@ class LockerJournalTest {
     private val dir = File(root, "locker")
     private val scratch = File(root, "scratch")
     private fun vault() = LockerVault(dir, scratch, rounds = 1000)
-    private fun p(s: String) = VPath(LockerPaths.SCHEME, s)
+    private fun p(s: String) = LockerPaths.of(LockerPaths.MAIN, s)
     private val index = File(dir, "index")
     private val log = File(dir, "index.log")
 

@@ -111,9 +111,11 @@ fun NearbyScreen(vm: BrowserViewModel) {
     val shares by nearby.shared.entries.collectAsState()
     // The Locker's files, off the page while it is locked: counted only where the Locker shows
     // its count while locked.
-    val lockerAway by nearby.shared.lockerAway.collectAsState()
-    val lockedCount by vm.prefs.lockerShowCountLocked.collectAsState()
-    val awayShown = lockerAway > 0 && lockedCount
+    val awayBy by nearby.shared.lockerAway.collectAsState()
+    val lockers by vm.lockers.roster.collectAsState()
+    val shownAway = awayBy.filterKeys { lockers.of(it)?.showCount == true }
+    val lockerAway = shownAway.values.sum()
+    val awayShown = lockerAway > 0
     var pairing by remember { mutableStateOf<Pairing?>(null) }
     /** Null when the code editor is closed; the draft code while it is open. */
     var editingPin by remember { mutableStateOf<String?>(null) }
@@ -233,7 +235,7 @@ fun NearbyScreen(vm: BrowserViewModel) {
         if (awayShown) {
             item {
                 Text(
-                    lockerAwayLine(lockerAway),
+                    lockerAwayLine(lockerAway, shownAway.size),
                     fontSize = 10.5.sp, color = colors.fg3, lineHeight = 14.sp,
                     modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 4.dp, bottom = 4.dp),
                 )

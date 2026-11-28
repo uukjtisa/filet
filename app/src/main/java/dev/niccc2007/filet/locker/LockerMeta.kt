@@ -21,6 +21,19 @@ import org.json.JSONObject
  */
 class LockerMeta private constructor(private val o: JSONObject) {
 
+    /** A Locker's lock rules and Keep unlocked. The defaults are what Filet always had. */
+    data class Rules(
+        val lockOnLeave: Boolean = true,
+        val lockInBackground: Boolean = true,
+        val blockScreens: Boolean = true,
+        val holdMode: HoldMode = HoldMode.IN_FILET,
+        val holdMs: Long = HOLD_MS,
+    ) {
+        companion object {
+            const val HOLD_MS = 15 * 60_000L
+        }
+    }
+
     /** "Ask before a file leaves the Locker". On unless turned off. */
     val askToLeave: Boolean get() = o.optBoolean(ASK, true)
 
@@ -31,6 +44,67 @@ class LockerMeta private constructor(private val o: JSONObject) {
     val fast: String? get() = o.optString(FAST).takeIf { it.isNotEmpty() }
 
     fun withAskToLeave(on: Boolean): LockerMeta = copy { put(ASK, on) }
+
+    /**
+     * Its lock rules and Keep unlocked: this Locker's alone ("everything its own"), read when it
+     * opens. A Locker whose record has none yet has the defaults, which were Filet's.
+     */
+    val rules: Rules get() = o.optJSONObject(RULES)?.let { r ->
+        Rules(
+            lockOnLeave = r.optBoolean("leave", true),
+            lockInBackground = r.optBoolean("background", true),
+            blockScreens = r.optBoolean("screens", true),
+            holdMode = HoldMode.entries.firstOrNull { it.name == r.optString("holdMode") } ?: HoldMode.IN_FILET,
+            holdMs = r.optLong("holdMs", Rules.HOLD_MS).coerceAtLeast(1_000L),
+        )
+    } ?: Rules()
+
+    /** Whether [rules] were ever written, which the first Locker's move off Filet's settings asks. */
+    val hasRules: Boolean get() = o.has(RULES)
+
+    fun withRules(r: Rules): LockerMeta = copy {
+        put(RULES, JSONObject().put("leave", r.lockOnLeave).put("background", r.lockInBackground)
+            .put("screens", r.blockScreens).put("holdMode", r.holdMode.name).put("holdMs", r.holdMs))
+    }
+
+    /**
+     * How its folders are shown (Show as, Sort, Disk map, hidden files), in the pane's own form:
+     * its own, apart from the rest of Filet's and from every other Locker's. Null for Filet's defaults.
+     */
+    val view: String? get() = o.optString(VIEW).takeIf { it.isNotEmpty() }
+
+    fun withView(json: String?): LockerMeta = copy { if (json.isNullOrEmpty()) remove(VIEW) else put(VIEW, json) }
+
+    /**
+     * Its name, sealed: what a backup of it is called again when it is added as a Locker. The name
+     * on this phone is kept with the drive names ([LockerRoster]); this copy rides inside the
+     * record, so a zip program looking at the backup sees no name.
+     */
+    val name: String? get() = LockerRoster.clean(o.optString(NAME))
+
+    fun withName(name: String?): LockerMeta = copy { if (name == null) remove(NAME) else put(NAME, name) }
+
+    /**
+     * The record as a Locker added from a backup starts with: its Share-page and fast-share
+     * entries left behind (their links and counts belonged to the phone that made them).
+     */
+    fun forAdded(): LockerMeta = copy { remove(SHARED); remove(FAST) }
+
+    /**
+     * The record with every Locker path in its share entries in the form they have since there
+     * could be several Lockers (`locker:///<id>/...`). Done once: the record then carries [VERSION],
+     * so a path already moved is never moved again, even one whose first folder is called "main".
+     */
+    fun upgraded(id: String): LockerMeta {
+        if (o.optInt(V, 1) >= VERSION) return this
+        return copy {
+            for (k in listOf(SHARED, FAST)) {
+                val text = optString(k).takeIf { it.isNotEmpty() } ?: continue
+                put(k, rewrite(text) { LockerPaths.upgradedRaw(it, id) })
+            }
+            put(V, VERSION)
+        }
+    }
 
     fun withShared(json: String?): LockerMeta = copy { if (json.isNullOrEmpty()) remove(SHARED) else put(SHARED, json) }
 
@@ -48,6 +122,28 @@ class LockerMeta private constructor(private val o: JSONObject) {
         private const val ASK = "askToLeave"
         private const val SHARED = "shared"
         private const val FAST = "fast"
+        private const val RULES = "rules"
+        private const val VIEW = "view"
+        private const val NAME = "name"
+        private const val V = "v"
+
+        /** Version 2: Locker paths carry the Locker's id. */
+        const val VERSION = 2
+
+        /**
+         * [json] with every string in it passed through [map]: the share entries are the Share
+         * page's own form, so they are walked rather than matched as text (a slash in them may be
+         * written escaped). Text that doesn't read as JSON is kept as it was.
+         */
+        internal fun rewrite(json: String, map: (String) -> String): String {
+            fun walk(x: Any?): Any? = when (x) {
+                is JSONObject -> JSONObject().also { out -> x.keys().forEach { k -> out.put(k, walk(x.get(k))) } }
+                is org.json.JSONArray -> org.json.JSONArray().also { out -> for (i in 0 until x.length()) out.put(walk(x.get(i))) }
+                is String -> map(x)
+                else -> x
+            }
+            return runCatching { walk(org.json.JSONTokener(json).nextValue()).toString() }.getOrDefault(json)
+        }
 
         /** The record in [text]; the defaults when there is none or it does not read. */
         fun decode(text: String?): LockerMeta =
@@ -73,10 +169,27 @@ class LockerMetaStore(private val vault: LockerVault, private val scope: Corouti
     private val _meta = MutableStateFlow(LockerMeta.DEFAULT)
     val meta: StateFlow<LockerMeta> = _meta.asStateFlow()
 
+    private val _loaded = MutableStateFlow(false)
+
+    /**
+     * Whether [meta] is this open's record, read. False while locked and in the moment after an
+     * open before the read lands, when [meta] is only the defaults: a setting is not to be taken
+     * from it then.
+     */
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
     init {
         scope.launch {
             vault.open.collect { open ->
-                if (open) launch(lane) { _meta.value = read() } else _meta.value = LockerMeta.DEFAULT
+                if (open) {
+                    launch(lane) {
+                        _meta.value = read()
+                        _loaded.value = vault.open.value
+                    }
+                } else {
+                    _loaded.value = false
+                    _meta.value = LockerMeta.DEFAULT
+                }
             }
         }
     }

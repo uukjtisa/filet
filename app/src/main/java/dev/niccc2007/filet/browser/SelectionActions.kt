@@ -172,6 +172,8 @@ fun selectionActions(
     shape: SelectionShape = SelectionShape.files(count),
     elsewhere: Boolean = false,
     locker: Boolean = false,
+    /** Inside a backup being looked inside: Release copies into the Locker instead, and says so. */
+    look: Boolean = false,
     local: Boolean = true,
     beatMapped: Int? = null,
     gallery: dev.niccc2007.filet.media.GalleryRule.Rows? = null,
@@ -457,10 +459,11 @@ fun selectionActions(
                 )
             }
         }
-        // Out of the Locker, back to where each came from.
+        // Out of the Locker, back to where each came from. In a backup being looked inside the
+        // same row copies into the Locker instead: a backup is never written to.
         if (locker) {
             on.release?.let { run ->
-                add(SelectionAction("release", "Release", icons.lock ?: icons.folder, group = SelectionAction.Group.PLACE, run = run))
+                add(SelectionAction("release", if (look) "Copy to Locker" else "Release", icons.lock ?: icons.folder, group = SelectionAction.Group.PLACE, run = run))
             }
         }
         // A home-screen shortcut points at one thing.

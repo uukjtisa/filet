@@ -178,6 +178,8 @@ object TabCodec {
 
     private fun path(raw: String?): VPath? =
         raw?.takeIf { it.isNotEmpty() }?.let { runCatching { VPath.parse(it) }.getOrNull() }
+            // A tab saved at the Locker's top before there could be several opens the first one.
+            ?.let(dev.niccc2007.filet.locker.LockerPaths::upgraded)
 
     private fun mark(m: ScrollMemory.Mark): JSONObject =
         JSONObject().put("i", m.index).put("o", m.offset).also { o -> m.key?.let { o.put("k", it) } }

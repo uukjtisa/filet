@@ -29,7 +29,12 @@ interface HoldSeal {
 }
 
 /** [HoldSeal] on Android's keystore: AES-256-GCM, no fingerprint asked, made fresh for each hold. */
-class KeystoreHoldSeal(private val alias: String = "filet-locker-hold") : HoldSeal {
+class KeystoreHoldSeal(private val alias: String = ALIAS) : HoldSeal {
+
+    companion object {
+        const val ALIAS = "filet-locker-hold"
+    }
+
 
     private fun store(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 

@@ -71,6 +71,12 @@ const ALLOWED = [
   // descriptor and never a stream. StorageManager.openProxyFileDescriptor answers each read from
   // the vault's sealed reader: no path goes in, no file backs it, and no plain byte reaches disk.
   "app/src/main/java/dev/niccc2007/filet/locker/LockerFd.kt",
+  // A Locker backup read where it lies, read only: a zip's directory is at its end, so looking
+  // inside one means reading it at random, which ZipFile does from a file and nothing else. The
+  // backup is a file on this phone the person opened; its key, list and record are copied into
+  // the folder FiletStore names for it, and no handle leaves this file - the vault above it reads
+  // sealed entries through a BlobSource.
+  "app/src/main/java/dev/niccc2007/filet/locker/LockerLook.kt",
   // Filet's configuration, kept where an uninstall cannot reach it. It copies SharedPreferences
   // files - Android's own XML, whole, so no store and no key type can be missed - between the
   // app's private directory and one folder under Filet/. Both ends are decided here; it never

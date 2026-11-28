@@ -55,11 +55,12 @@ import dev.niccc2007.filet.ui.scrollDown
  */
 @Composable
 fun LockerGate(vm: BrowserViewModel) {
+    val vault = currentLocker(vm)
     // Read again after an erase or a set-up, which move the revision.
-    val rev by vm.locker.revision.collectAsState()
-    val open by vm.locker.open.collectAsState()
+    val rev by vault.revision.collectAsState()
+    val open by vault.open.collectAsState()
     val finishing by LockerSetupRun.finishing.collectAsState()
-    val health = remember(rev, open) { vm.locker.health() }
+    val health = remember(rev, open) { vault.health() }
     when {
         health == LockerVault.Health.NONE || finishing -> LockerSetupPane(vm)
         health == LockerVault.Health.KEY_MISSING -> Column(Modifier.fillMaxSize().scrollDown()) {
@@ -69,18 +70,18 @@ fun LockerGate(vm: BrowserViewModel) {
         else -> LockedPane(vm)
     }
     // A backup file chosen in Filet's picker comes back here, whichever screen the gate shows.
-    LockerBackupAsk(vm)
 }
 
 /** The Locked screen: the password, the fingerprint, a way back in, and erase at its foot. */
 @Composable
 private fun LockedPane(vm: BrowserViewModel) {
+    val vault = currentLocker(vm)
     val colors = Filet.colors
-    val showCount by vm.prefs.lockerShowCountLocked.collectAsState()
+    val showCount = rememberShowCount(vm, vault)
     var forgot by remember { mutableStateOf(false) }
     var erase by remember { mutableStateOf(false) }
-    val sealed = remember { vm.locker.sealedCount() }
-    val sealedBytes = remember(showCount) { if (showCount) vm.locker.sealedBytes() else 0L }
+    val sealed = remember { vault.sealedCount() }
+    val sealedBytes = remember(showCount) { if (showCount) vault.sealedBytes() else 0L }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Column(
             Modifier.scrollDown().heightIn(min = maxHeight),
@@ -141,25 +142,26 @@ private fun LockedPane(vm: BrowserViewModel) {
  */
 @Composable
 internal fun UnlockFields(vm: BrowserViewModel, onCancel: (() -> Unit)? = null) {
+    val vault = currentLocker(vm)
     val colors = Filet.colors
     val context = LocalContext.current
     var pw by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var wrong by remember { mutableStateOf(false) }
-    val bio = remember { LockerBio.ready(context, vm.locker) }
-    val tries by vm.locker.tries.collectAsState()
-    val wait by produceState(vm.locker.waitLeftMs(), tries) {
-        value = vm.locker.waitLeftMs()
+    val bio = remember { LockerBio.ready(context, vault) }
+    val tries by vault.tries.collectAsState()
+    val wait by produceState(vault.waitLeftMs(), tries) {
+        value = vault.waitLeftMs()
         while (value > 0L) {
             delay((value % 1000L).let { if (it == 0L) 1000L else it })
-            value = vm.locker.waitLeftMs()
+            value = vault.waitLeftMs()
         }
     }
     DlgField("Password", pw, { pw = it; wrong = false }, password = true)
     val line = when {
         wait > 0L -> "Too many wrong tries. The next is taken in ${AudioFacts.length((wait + 999) / 1000 * 1000)}."
         !wrong -> null
-        else -> when (vm.locker.failure) {
+        else -> when (vault.failure) {
             LockerVault.Failure.KEY_DAMAGED -> "The Locker's key file is damaged, and so is its copy, so no password can be checked."
             LockerVault.Failure.TIED_ELSEWHERE -> "This Locker is tied to another phone's secure chip. Its recovery key opens it here."
             else -> "That is not the password."
@@ -170,12 +172,12 @@ internal fun UnlockFields(vm: BrowserViewModel, onCancel: (() -> Unit)? = null) 
         if (onCancel != null) DlgBtn("Cancel", onClick = onCancel)
         if (bio) {
             DlgBtn("Fingerprint") {
-                LockerBio.unlock(context, vm.locker, onKey = vm::unlockLockerWith, onError = vm::toast)
+                LockerBio.unlock(context, vault, onKey = { key -> vm.unlockLockerWith(vault, key) }, onError = vm::toast)
             }
         }
         DlgBtn(if (busy) "Opening…" else "Unlock", kind = BtnKind.PRIMARY, enabled = !busy && pw.isNotEmpty() && wait <= 0L) {
             busy = true
-            vm.unlockLocker(pw.toCharArray()) { ok ->
+            vm.unlockLocker(vault, pw.toCharArray()) { ok ->
                 busy = false
                 wrong = !ok
                 if (ok) pw = ""
@@ -190,18 +192,19 @@ internal fun UnlockFields(vm: BrowserViewModel, onCancel: (() -> Unit)? = null) 
  */
 @Composable
 private fun ForgotForm(vm: BrowserViewModel, onCancel: () -> Unit) {
+    val vault = currentLocker(vm)
     val colors = Filet.colors
-    val has = remember { vm.locker.hasRecovery() }
+    val has = remember { vault.hasRecovery() }
     var code by remember { mutableStateOf("") }
     var next by remember { mutableStateOf(false) }
     var pw by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
-    var tie by remember { mutableStateOf(vm.locker.tied() && vm.locker.canTie) }
+    var tie by remember { mutableStateOf(vault.tied() && vault.canTie) }
     var busy by remember { mutableStateOf(false) }
     var bad by remember { mutableStateOf(false) }
     if (!has) {
         // Without a key, a backup file is the one way in left besides the password.
-        BackupWayIn(vm, "No recovery key is set. A backup file opens it too, with the password it was saved with.")
+        BackupWayIn(vm, "No recovery key is set. A backup still opens with its own password: erase this Locker, set it up again, then bring the backup's files in.")
         Row(Modifier.fillMaxWidth().padding(top = 12.dp)) { DlgBtn("Back", onClick = onCancel) }
         return
     }
@@ -214,14 +217,14 @@ private fun ForgotForm(vm: BrowserViewModel, onCancel: () -> Unit) {
         }
         BackupWayIn(
             vm,
-            "No recovery key? A backup file opens it too, with the password it was saved with.",
+            "No recovery key? A backup still opens with its own password: erase this Locker, set it up again, then bring the backup's files in.",
             Modifier.padding(top = 16.dp),
         )
         return
     }
     DlgField("New password", pw, { pw = it }, password = true)
     DlgField("New password again", again, { again = it }, password = true)
-    if (vm.locker.canTie) {
+    if (vault.canTie) {
         DlgTick(tie, "Tie it to this phone", sub = "Its secure chip joins your password, so a copy is useless anywhere else.") { tie = !tie }
     }
     val problem = when {
@@ -238,7 +241,7 @@ private fun ForgotForm(vm: BrowserViewModel, onCancel: () -> Unit) {
             enabled = !busy && pw.length >= LOCKER_MIN_PASSWORD && pw == again,
         ) {
             busy = true
-            vm.resetLockerPassword(code, pw.toCharArray(), tie) { ok ->
+            vm.resetLockerPassword(vault, code, pw.toCharArray(), tie) { ok ->
                 busy = false
                 if (!ok) {
                     bad = true
@@ -251,7 +254,8 @@ private fun ForgotForm(vm: BrowserViewModel, onCancel: () -> Unit) {
 
 /** Erase, behind the typed word: every sealed file goes, and nothing brings them back. */
 @Composable
-private fun EraseDialog(vm: BrowserViewModel, sealed: Int, onDismiss: () -> Unit) {
+internal fun EraseDialog(vm: BrowserViewModel, sealed: Int, onDismiss: () -> Unit) {
+    val vault = currentLocker(vm)
     val colors = Filet.colors
     var typed by remember { mutableStateOf("") }
     Dlg(onDismiss = onDismiss, dismissOnScrim = false) {
@@ -271,7 +275,7 @@ private fun EraseDialog(vm: BrowserViewModel, sealed: Int, onDismiss: () -> Unit
         DlgFooter {
             DlgBtn("Cancel", onClick = onDismiss)
             DlgBtn("Erase the sealed files", kind = BtnKind.DANGER, enabled = LockerVault.eraseConfirmed(typed)) {
-                vm.eraseLocker()
+                vm.eraseLocker(vault.id)
                 onDismiss()
             }
         }

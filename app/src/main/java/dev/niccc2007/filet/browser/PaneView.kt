@@ -133,9 +133,11 @@ fun PaneView(
     // Kept current while something outside Filet changes the folder on screen.
     WatchFolder(vm, pane, s.cwd, s.kind == PaneKind.FOLDER)
     val app by vm.state.collectAsState()
-    val viewStep by vm.prefs.viewStep.collectAsState()
-    val treeWanted by vm.prefs.treeView.collectAsState()
-    val diskLayout by vm.diskLook.layout.collectAsState()
+    // Where the pane is decides whose view this is: a Locker's own inside one (hub 476721a4).
+    val view = rememberView(vm, s.cwd)
+    val viewStep = view.step
+    val treeWanted = view.tree
+    val diskLayout = view.diskLayout
     val reach by vm.prefs.reachMode.collectAsState()
     val colors = Filet.colors
     val paneKey = "pane-${pane.id}"
@@ -260,10 +262,24 @@ fun PaneView(
                 header()
                 chips()
             }
+            // The Locker this pane's folder is in, if any: what its gate, pages and strip are about
+            // (provided below as LocalLocker). A path naming no Locker this phone has - one erased,
+            // or the bare top a tab kept from before - goes to the first Locker.
+            val inLocker = s.kind == PaneKind.FOLDER && s.cwd?.let(dev.niccc2007.filet.locker.LockerPaths::isPrivate) == true
+            val paneLocker = if (inLocker) s.cwd?.let { vm.lockers.of(it) } else null
+            if (inLocker && paneLocker == null) {
+                LaunchedEffect(s.cwd) { pane.jumpTo(dev.niccc2007.filet.locker.LockerPaths.rootOf(vm.lockers.first.id)) }
+            }
+            val lockerOpenFlow = remember(paneLocker) { paneLocker?.open ?: kotlinx.coroutines.flow.MutableStateFlow(false) }
+            val lockerOpen by lockerOpenFlow.collectAsState()
+            val lockerHome = inLocker && lockerOpen && !s.search.active && s.cwd?.let(dev.niccc2007.filet.locker.LockerPaths::isTop) == true
             // Disk map: the drive's walk, shared by every pane on that drive. Asked of the maps
             // here rather than handed over by the view model, so the strip is there on the first
-            // frame instead of on the first tick of the walk.
-            val diskRoot = if (s.diskMap && s.kind == PaneKind.FOLDER) s.cwd?.let { pane.driveRootOf(it) } else null
+            // frame instead of on the first tick of the walk. In a Locker, only inside it once it
+            // is open: never over its gate or its Home (hub 2da5c2e8bb427938), and walked from its
+            // own top, off its list.
+            val diskShown = !inLocker || (lockerOpen && !lockerHome)
+            val diskRoot = if (s.diskMap && s.kind == PaneKind.FOLDER && diskShown) s.cwd?.let { vm.diskRootOf(pane, it) } else null
             val diskMap = diskRoot?.let { r -> remember(r) { vm.diskMaps.of(r) } }
             // The list, By type, or By type's All files. Interim By type: see DiskTypes.
             var diskTypes by remember(pane) { mutableStateOf(DiskPage.LIST) }
@@ -272,7 +288,22 @@ fun PaneView(
             val diskTree = treeWanted && !s.search.active
             val diskHere = if (diskTree) s.active ?: s.cwd else s.cwd
             val diskVolume = app.volumes.firstOrNull { it.node.path == diskRoot }
-            val diskName = diskHere?.let { if (it == diskRoot) diskVolume?.label ?: it.name else it.name }.orEmpty()
+            // In a Locker its top is the Locker, named as its card is, not a drive.
+            val diskLockerName = paneLocker?.let { vm.lockers.nameOf(it.id) }
+            val diskName = diskHere?.let { if (it == diskRoot) diskLockerName ?: diskVolume?.label ?: it.name else it.name }.orEmpty()
+            // A Locker's map is walked off its own list, which is quick, so it is walked again
+            // after its files change - a move in, a rename - rather than offering "Walk again".
+            // Settled for a moment first, so a move of many files walks once at its end.
+            if (diskMap != null && paneLocker != null) {
+                val lockerRev by paneLocker.revision.collectAsState()
+                val walkedAt = remember(diskMap) { intArrayOf(paneLocker.revision.value) }
+                LaunchedEffect(diskMap, lockerRev) {
+                    if (lockerRev == walkedAt[0]) return@LaunchedEffect
+                    kotlinx.coroutines.delay(400)
+                    walkedAt[0] = lockerRev
+                    diskMap.walk()
+                }
+            }
             // Disk map is a view, so Back is ordinary Back: up through the folders, the map
             // staying on. By type is a page over the list, so Back from it returns to the list.
             // Search and a selection close first, as they do everywhere: the browser asks inner
@@ -284,20 +315,21 @@ fun PaneView(
                 diskTypes = DiskPage.LIST
             }
             if (diskMap != null && diskHere != null && !s.search.active) {
-                val sort by vm.prefs.diskSort.collectAsState()
+                val sort = view.diskSort
                 DiskStrip(
                     map = diskMap,
                     folder = diskHere,
                     folderName = diskName,
                     volume = diskVolume,
+                    locker = diskLockerName,
                     sizeOrder = dev.niccc2007.filet.storage.DiskOrder.bySize(sort),
                     byType = diskTypes != DiskPage.LIST,
                     onByType = { diskTypes = if (diskTypes == DiskPage.LIST) DiskPage.TYPES else DiskPage.LIST },
-                    onClose = { diskTypes = DiskPage.LIST; vm.setDiskMapView(false) },
+                    onClose = { diskTypes = DiskPage.LIST; vm.setDiskMapView(false, at = s.cwd) },
                 )
                 when (diskTypes) {
                     DiskPage.LIST -> dev.niccc2007.filet.storage.DiskHead(sort, diskName) { key ->
-                        vm.prefs.setDiskSort(dev.niccc2007.filet.storage.DiskSort.tapped(sort, key))
+                        vm.views.change(s.cwd) { it.copy(diskSort = dev.niccc2007.filet.storage.DiskSort.tapped(sort, key)) }
                     }
                     DiskPage.TYPES -> dev.niccc2007.filet.storage.DiskTypesHead(diskName, "The list") { diskTypes = DiskPage.LIST }
                     DiskPage.ALL_FILES -> dev.niccc2007.filet.storage.DiskTypesHead(diskName, "By type") { diskTypes = DiskPage.TYPES }
@@ -307,12 +339,11 @@ fun PaneView(
             // the folder is drawn. Open, its top folder has pages (see `locker/LockerPages.kt`):
             // its Home and a page per category are drawn in place of the listing, and All Content
             // is the listing itself under its own top. A folder inside it has the strip above it.
-            val inLocker = s.kind == PaneKind.FOLDER && s.cwd?.let(dev.niccc2007.filet.locker.LockerPaths::isPrivate) == true
-            val lockerOpen by vm.locker.open.collectAsState()
             val lockerSetUp by dev.niccc2007.filet.locker.LockerSetupRun.finishing.collectAsState()
-            val lockerHome = inLocker && lockerOpen && !s.search.active && s.cwd == dev.niccc2007.filet.locker.LockerPaths.ROOT
             val lockerPage = if (lockerHome) dev.niccc2007.filet.locker.rememberLockerPage(vm) else null
-            if (inLocker && lockerOpen && !s.search.active && !lockerHome) dev.niccc2007.filet.locker.LockerStrip(vm)
+            if (inLocker && lockerOpen && !s.search.active && !lockerHome) {
+                dev.niccc2007.filet.locker.ProvideLocker(paneLocker) { dev.niccc2007.filet.locker.LockerStrip(vm) }
+            }
 
             Box(Modifier.weight(1f)) {
                 // Measured once here and read by both the listing underneath and the dock
@@ -340,6 +371,7 @@ fun PaneView(
                 androidx.compose.runtime.CompositionLocalProvider(
                     LocalPickInset provides floating,
                     LocalBackToTop provides backToTop,
+                    dev.niccc2007.filet.locker.LocalLocker provides paneLocker,
                 ) {
                 when {
                     // Set-up opens the Locker before its last step, the recovery key, which
@@ -371,7 +403,7 @@ fun PaneView(
                             val flatSizes = pane.disk.collectAsState()
                             val treeSizes = if (diskTree) rememberTreeSizes(diskMap, s, diskHere ?: s.cwd) else null
                             totals = remember(pane, treeSizes) { DiskTotals(treeSizes ?: pane.disk) }
-                            val show by vm.diskLook.show.collectAsState()
+                            val show = view.diskShow
                             val treeState = treeSizes?.collectAsState()
                             look = remember(show, treeState, flatSizes, diskHere, diskTree) {
                                 dev.niccc2007.filet.storage.DiskLook(
@@ -1021,7 +1053,8 @@ private fun FolderBody(
 
     // What taps do here (#34): the tree's set in a tree, the lists' set otherwise - one table,
     // `TapPlan`, read live by the handlers below so a change in Settings reaches every row.
-    val tapTreeOn by vm.prefs.treeView.collectAsState()
+    val folderView = rememberView(vm, s.cwd)
+    val tapTreeOn = folderView.tree
     val listsStored by vm.prefs.tapStored(TapView.LISTS).collectAsState()
     val treeStored by vm.prefs.tapStored(TapView.TREE).collectAsState()
     val inTree = tapTreeOn && !s.search.active
@@ -1145,7 +1178,7 @@ private fun FolderBody(
     // The tree is the same list with the opened folders spliced into it, and only when the
     // view is on and nothing is being searched - a search result's row already says where it
     // is, and indenting hits under folders they are not in would be a lie. See `TreeRows`.
-    val treeOn by vm.prefs.treeView.collectAsState()
+    val treeOn = folderView.tree
     // In Disk map too, where it is TreeSize (approved storage mock, round 3): Disk map keeps the
     // list's own sort now, so a tree's folder order is no longer at odds with it.
     val tree = treeOn && !s.search.active
@@ -1154,9 +1187,7 @@ private fun FolderBody(
     // runs. Read through a derived state that only moves when the walk settles or a settled
     // figure changes, not on every tick.
     val diskLook = dev.niccc2007.filet.storage.LocalDiskLook.current
-    val listSort by vm.prefs.sort.collectAsState()
-    val mapSort by vm.prefs.diskSort.collectAsState()
-    val sortSpec = if (diskLook != null) mapSort else listSort
+    val sortSpec = folderView.sortFor(diskLook != null)
     val settledSizes by remember(diskLook) {
         androidx.compose.runtime.derivedStateOf { diskLook?.sizes?.value?.takeIf { !it.walking } }
     }
@@ -2361,6 +2392,7 @@ private fun PaneContextMenu(
         tree = vm.treeViewOn,
         elsewhere = vm.selectionIsElsewhere(),
         locker = vm.selectionInLocker(),
+        look = vm.selectionInLook(),
         local = vm.selectionIsLocal(),
         // Counted as the selection changed, under the bar; null if the menu opened first.
         beatMapped = vm.beatMapped.collectAsState().value?.countFor(pane.selectedNodes()),

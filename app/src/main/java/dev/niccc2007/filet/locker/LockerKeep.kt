@@ -74,12 +74,13 @@ fun KeepUnlockedSheet(
     onStarted: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
+    val vault = currentLocker(vm)
     val colors = Filet.colors
-    val start = remember { WheelMath.split(vm.prefs.lockerHoldMs.value, KEEP_MAX_HOURS) }
+    val start = remember { WheelMath.split(vm.lockers.rulesOf(vault.id).holdMs, KEEP_MAX_HOURS) }
     var h by remember { mutableStateOf(start.h) }
     var m by remember { mutableStateOf(start.m) }
     var s by remember { mutableStateOf(start.s) }
-    var mode by remember { mutableStateOf(preset ?: vm.prefs.lockerHoldMode.value) }
+    var mode by remember { mutableStateOf(preset ?: vm.lockers.rulesOf(vault.id).holdMode) }
     // The risk of Everywhere is the one thing here that should not need finding, so its note
     // starts open; In Filet's starts behind the button.
     var info by remember { mutableStateOf(mode == HoldMode.EVERYWHERE) }
@@ -122,8 +123,8 @@ fun KeepUnlockedSheet(
         DlgFooter {
             DlgBtn("Cancel", onClick = onDismiss)
             DlgBtn(if (startNow) "Start" else "Save", kind = BtnKind.PRIMARY, enabled = ms > 0L) {
-                vm.prefs.setLockerHold(mode, ms)
-                val started = startNow && vm.locker.keepUnlocked(mode, ms)
+                vm.lockers.setRules(vault.id) { it.copy(holdMode = mode, holdMs = ms.coerceAtLeast(1_000L)) }
+                val started = startNow && vault.keepUnlocked(mode, ms)
                 if (startNow && !started) vm.toast("Open the Locker first, then keep it unlocked.")
                 // Before the dismiss: the share waiting on this hold goes on rather than being closed with it.
                 if (started) onStarted()

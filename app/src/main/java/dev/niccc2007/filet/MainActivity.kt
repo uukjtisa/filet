@@ -218,14 +218,16 @@ class MainActivity : ComponentActivity() {
 
                     // Block screenshots: the window is secured while the Locker's screens or one
                     // of its files show, and only then. See SecureRule.
-                    val blockOn by graph.prefs.lockerBlockScreens.collectAsState()
                     val watched by graph.watchedFolders.collectAsState()
                     val asking by browser.lockerAsk.collectAsState()
                     val opened by browser.openRequest.collectAsState()
+                    // Each Locker by its own setting, redrawn as Lockers open and lock and as a
+                    // record (with the setting in it) is read.
+                    val lockerRules by graph.lockers.rulesNow.collectAsState()
                     val secure = dev.niccc2007.filet.locker.SecureRule.secures(
-                        blockOn,
-                        lockerInPane = watched.any(dev.niccc2007.filet.locker.LockerPaths::isPrivate),
-                        askingPassword = asking,
+                        blocks = { id -> (lockerRules[id] ?: dev.niccc2007.filet.locker.LockerMeta.Rules()).blockScreens },
+                        shown = watched,
+                        asking = asking,
                         opened = opened?.node?.path,
                     )
                     DisposableEffect(secure) {

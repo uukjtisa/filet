@@ -16,6 +16,8 @@ import java.util.zip.ZipOutputStream
  *   key             a key file (LockerKeyFile) with one password slot, never tied, plus any
  *                   recovery slot the Locker had
  *   index           the Locker's list, sealed as it is on the phone
+ *   meta            its own record (LockerMeta), sealed as it is on the phone, its name in it;
+ *                   absent from a backup made before Lockers had names
  *   files/<name>    every sealed file, copied as it is
  * ```
  *
@@ -36,6 +38,7 @@ object LockerBackup {
     internal const val MANIFEST = "filetlocker"
     internal const val KEY = "key"
     internal const val INDEX = "index"
+    internal const val META = "meta"
     internal const val FILES = "files/"
 
     /** What the manifest says. */
@@ -60,7 +63,7 @@ object LockerBackup {
     }
 
     /** Writes the backup to [out]. [onFile] is told after each sealed file. */
-    internal fun write(out: OutputStream, key: ByteArray, index: ByteArray, files: List<File>, onFile: (Int) -> Unit) {
+    internal fun write(out: OutputStream, key: ByteArray, index: ByteArray, files: List<File>, meta: ByteArray? = null, onFile: (Int) -> Unit) {
         ZipOutputStream(out.buffered(1 shl 16)).use { z ->
             z.setLevel(0)
             fun put(name: String, bytes: ByteArray) {
@@ -71,6 +74,7 @@ object LockerBackup {
             put(MANIFEST, manifest(Manifest(files.size, files.sumOf { it.length() })))
             put(KEY, key)
             put(INDEX, index)
+            if (meta != null) put(META, meta)
             files.forEachIndexed { i, f ->
                 z.putNextEntry(ZipEntry(FILES + f.name))
                 f.inputStream().use { it.copyTo(z, 1 shl 16) }
@@ -81,7 +85,7 @@ object LockerBackup {
     }
 
     /** What [read] found. */
-    class Unpacked(val manifest: Manifest, val key: ByteArray, val index: ByteArray, val files: Int)
+    class Unpacked(val manifest: Manifest, val key: ByteArray, val index: ByteArray, val files: Int, val meta: ByteArray? = null)
 
     /**
      * Unpacks [input] into [into] (its `key`, `index` and `files/`), checking the manifest
@@ -91,6 +95,7 @@ object LockerBackup {
         var manifest: Manifest? = null
         var key: ByteArray? = null
         var index: ByteArray? = null
+        var meta: ByteArray? = null
         var count = 0
         val folder = File(into, "files").also { it.mkdirs() }
         ZipInputStream(input.buffered(1 shl 16)).use { z ->
@@ -101,6 +106,7 @@ object LockerBackup {
                     e.name == MANIFEST -> manifest = readManifest(z.readBytes()) ?: return null
                     e.name == KEY -> key = z.readBytes()
                     e.name == INDEX -> index = z.readBytes()
+                    e.name == META -> meta = z.readBytes()
                     else -> {
                         val name = safeName(e.name) ?: return null
                         File(folder, name).outputStream().use { z.copyTo(it, 1 shl 16) }
@@ -112,6 +118,26 @@ object LockerBackup {
         }
         val m = manifest ?: return null
         if (count != m.files) return null
-        return Unpacked(m, key ?: return null, index ?: return null, count)
+        return Unpacked(m, key ?: return null, index ?: return null, count, meta)
+    }
+
+    /**
+     * A backup's key, list and record, read from [zip] without unpacking its files: what looking
+     * inside it needs before its password is asked. Null when it is not a Locker backup, or its
+     * files are not all there (the manifest's count).
+     */
+    internal fun head(zip: java.util.zip.ZipFile): Unpacked? {
+        val m = zip.getEntry(MANIFEST)?.let { e -> zip.getInputStream(e).use { readManifest(it.readBytes()) } } ?: return null
+        val key = zip.getEntry(KEY)?.let { e -> zip.getInputStream(e).use { it.readBytes() } } ?: return null
+        val index = zip.getEntry(INDEX)?.let { e -> zip.getInputStream(e).use { it.readBytes() } } ?: return null
+        val meta = zip.getEntry(META)?.let { e -> zip.getInputStream(e).use { it.readBytes() } }
+        var count = 0
+        for (e in zip.entries()) {
+            if (e.isDirectory || e.name == MANIFEST || e.name == KEY || e.name == INDEX || e.name == META) continue
+            safeName(e.name) ?: return null
+            count++
+        }
+        if (count != m.files) return null
+        return Unpacked(m, key, index, count, meta)
     }
 }

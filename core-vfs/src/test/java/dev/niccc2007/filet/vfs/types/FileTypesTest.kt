@@ -179,9 +179,16 @@ class FileTypesTest {
         val known = setOf(
             "text", "markdown", "word", "pdf", "sheet", "slides", "subs", "markup", "xml", "style",
             "script", "json", "source", "shell", "config", "sql", "archive", "package", "bundle", "dex",
-            "lib", "exe", "disc", "binary", "torrent", "font", "wasm", "image", "video", "audio", "other",
+            "lib", "exe", "disc", "binary", "torrent", "font", "wasm", "image", "video", "audio", "locker", "other",
         )
         for (t in FileTypes.ALL) assertTrue("${t.ext} -> ${t.icon}", t.icon in known)
+    }
+
+    @Test fun a_locker_backup_is_its_own_type_and_never_an_archive() {
+        assertEquals("locker", FileTypes.icon("filetlocker"))
+        assertEquals("locker", FileTypes.icon("FILETLOCKER"))
+        assertEquals(TypeKind.BINARY, FileTypes.of("filetlocker")!!.kind)
+        assertTrue(FileTypes.of("filetlocker")!!.compressed)
     }
 
     @Test fun the_icon_follows_the_type_not_the_kind_where_they_differ() {

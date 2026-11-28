@@ -173,7 +173,7 @@ class LockerCryptoTest {
 
     private fun reader(file: ByteArray, k: ByteArray, id: String?): LockerCrypto.SealedReader {
         val f = java.io.File.createTempFile("sealed", ".bin").apply { deleteOnExit(); writeBytes(file) }
-        return LockerCrypto.SealedReader(k, java.io.RandomAccessFile(f, "r").channel, id, keep = 2)
+        return LockerCrypto.SealedReader(k, LockerCrypto.ChannelSource(java.io.RandomAccessFile(f, "r").channel), id, keep = 2)
     }
 
     @Test fun `any range reads back, across chunk edges and at the end, in both formats`() {

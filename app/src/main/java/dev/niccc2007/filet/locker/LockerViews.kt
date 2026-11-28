@@ -45,9 +45,10 @@ const val LOCKER_MIN_PASSWORD = 6
  */
 @Composable
 internal fun LockerKeyMissing(vm: BrowserViewModel) {
+    val vault = currentLocker(vm)
     val colors = Filet.colors
     var typed by remember { mutableStateOf("") }
-    val n = remember { vm.locker.sealedCount() }
+    val n = remember { vault.sealedCount() }
     DlgWarn(
         "$n sealed file${if (n == 1) " is" else "s are"} here. Without the key file nothing can open " +
             "${if (n == 1) "it" else "them"}, and a new Locker set up over ${if (n == 1) "it" else "them"} " +
@@ -62,37 +63,51 @@ internal fun LockerKeyMissing(vm: BrowserViewModel) {
     Row(Modifier.fillMaxWidth()) {
         DlgBtn("Erase the sealed files", kind = BtnKind.PRIMARY, enabled = LockerVault.eraseConfirmed(typed)) {
             typed = ""
-            vm.eraseLocker()
+            vm.eraseLocker(vault.id)
         }
     }
 }
 
 /**
- * Over the screen when something is to be moved into a locked Locker: the unlock, or set-up's
+ * Over the screen when something is to be brought into a locked Locker: the unlock, or set-up's
  * three steps when there is no Locker yet, in a dialogue, since the pane on screen is wherever
  * the files are and not the Locker.
  */
 @Composable
 fun LockerAskDialog(vm: BrowserViewModel) {
+    // A tapped backup's sheet and a picked backup's password, drawn over the whole browser with
+    // this, since a backup can be tapped or picked from anywhere.
+    LockerBackupSheet(vm)
+    LockerBackupAsk(vm)
     val asked by vm.lockerAsk.collectAsState()
     val finishing by LockerSetupRun.finishing.collectAsState()
-    if (!asked) return
-    // Still set-up once the Locker is made, until its recovery key step is done with.
-    if (!vm.locker.made || finishing) {
-        LockerSetupDialog(vm, onCancel = vm::dismissLockerAsk)
-        return
-    }
-    Dlg(onDismiss = vm::dismissLockerAsk, dismissOnScrim = false) {
-        DlgHeader(FiletIcons.Lock, "Open the Locker", sub = "To move the selection into it.", onClose = vm::dismissLockerAsk)
-        DlgBody { UnlockFields(vm, onCancel = vm::dismissLockerAsk) }
+    // Drawn for the Locker being asked about, which is not the pane's: the pane is wherever the
+    // files are.
+    val vault = asked?.let { vm.lockers.of(it) } ?: return
+    ProvideLocker(vault) {
+        // Still set-up once the Locker is made, until its recovery key step is done with.
+        if (!vault.made || finishing) {
+            LockerSetupDialog(vm, onCancel = vm::dismissLockerAsk)
+            return@ProvideLocker
+        }
+        Dlg(onDismiss = vm::dismissLockerAsk, dismissOnScrim = false) {
+            DlgHeader(
+                FiletIcons.Lock,
+                "Open the Locker",
+                sub = "To bring the files into it.",
+                onClose = vm::dismissLockerAsk,
+            )
+            DlgBody { UnlockFields(vm, onCancel = vm::dismissLockerAsk) }
+        }
     }
 }
 
 /** What went in and what came out, newest first. Kept inside the sealed index, never anywhere else. */
 @Composable
 fun LockerHistoryDialog(vm: BrowserViewModel, onDismiss: () -> Unit) {
+    val vault = currentLocker(vm)
     val colors = Filet.colors
-    val events = remember { runCatching { vm.locker.read { it.history() } }.getOrDefault(emptyList()) }
+    val events = remember { runCatching { vault.read { it.history() } }.getOrDefault(emptyList()) }
     val fmt = remember { SimpleDateFormat("d MMM · HH:mm", Locale.getDefault()) }
     Dlg(onDismiss = onDismiss) {
         DlgHeader(FiletIcons.Lock, "Locker history", sub = "Added and released, newest first.", onClose = onDismiss)
@@ -125,7 +140,8 @@ fun LockerHistoryDialog(vm: BrowserViewModel, onDismiss: () -> Unit) {
 /**
  * The Locker's card among the drive cards on Home: not set up, locked, or open. Open, it says
  * what is in it, or the time a Keep unlocked has left; locked, it says nothing of what is inside
- * unless "Show count and size while locked" is on.
+ * unless "Show count and size while locked" is on. Called by its name, which can be changed;
+ * held, its menu ([LockerCardMenu]).
  */
 @Composable
 fun LockerTile(
@@ -135,25 +151,28 @@ fun LockerTile(
     bar: Boolean,
     onHide: () -> Unit,
 ) {
-    val open by vm.locker.open.collectAsState()
-    val pending by vm.locker.pending.collectAsState()
-    val sending by vm.locker.sending.collectAsState()
-    val rev by vm.locker.revision.collectAsState()
-    val hold by vm.locker.hold.collectAsState()
-    val showCount by vm.prefs.lockerShowCountLocked.collectAsState()
+    val vault = currentLocker(vm)
+    val open by vault.open.collectAsState()
+    val pending by vault.pending.collectAsState()
+    val sending by vault.sending.collectAsState()
+    val rev by vault.revision.collectAsState()
+    val hold by vault.hold.collectAsState()
+    val showCount = rememberShowCount(vm, vault)
+    val roster by vm.lockers.roster.collectAsState()
+    var menu by remember { mutableStateOf(false) }
     val now = rememberHoldClock(hold)
     val totals = remember(rev, open) {
-        if (open) runCatching { vm.locker.read { it.count() to it.bytes() } }.getOrNull() else null
+        if (open) runCatching { vault.read { it.count() to it.bytes() } }.getOrNull() else null
     }
-    val health = remember(rev, open) { vm.locker.health() }
+    val health = remember(rev, open) { vault.health() }
     // Read off the sealed files on disk, which a locked Locker still has: no key is needed.
     val sealed = remember(rev, open, showCount) {
-        if (!open && showCount && health == LockerVault.Health.OK) countLine(vm.locker.sealedCount(), vm.locker.sealedBytes()) else null
+        if (!open && showCount && health == LockerVault.Health.OK) countLine(vault.sealedCount(), vault.sealedBytes()) else null
     }
     val h = hold
     dev.niccc2007.filet.ui.tabs.StorageTile(
         icon = FiletIcons.Lock,
-        kind = "Locker",
+        kind = roster.of(vault.id)?.name ?: LockerRoster.FIRST_NAME,
         value = when {
             open -> "Open"
             health == LockerVault.Health.OK -> "Locked"
@@ -178,7 +197,9 @@ fun LockerTile(
         dimmed = dimmed,
         bar = bar,
         onClick = vm::openLocker,
+        onLongClick = if (editing) null else ({ menu = true }),
     )
+    if (menu) LockerCardMenu(vm, onHide = onHide) { menu = false }
 }
 
 /** What Settings' search finds the Locker's pointer row by. No preference is stored under it. */
@@ -206,6 +227,7 @@ fun LockerSettingsPointer(vm: BrowserViewModel) {
 /** A new password for the open Locker. The files stay as they are; only the key's seal is written. */
 @Composable
 internal fun ChangePasswordDialog(vm: BrowserViewModel, onDismiss: () -> Unit) {
+    val vault = currentLocker(vm)
     val colors = Filet.colors
     var old by remember { mutableStateOf("") }
     var pw by remember { mutableStateOf("") }
@@ -222,7 +244,7 @@ internal fun ChangePasswordDialog(vm: BrowserViewModel, onDismiss: () -> Unit) {
         DlgFooter {
             DlgBtn("Cancel", onClick = onDismiss)
             DlgBtn("Change", kind = BtnKind.PRIMARY, enabled = old.isNotEmpty() && pw.length >= LOCKER_MIN_PASSWORD && pw == again) {
-                if (vm.locker.changePassword(old.toCharArray(), pw.toCharArray())) {
+                if (vault.changePassword(old.toCharArray(), pw.toCharArray())) {
                     vm.toast("Password changed.")
                     onDismiss()
                 } else {

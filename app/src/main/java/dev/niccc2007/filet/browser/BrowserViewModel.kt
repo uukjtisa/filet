@@ -51,6 +51,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
@@ -326,24 +328,64 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** Disk map's look choices: Lit card, Bar or Size only; List or Grid. See storage/DiskLook.kt. */
     val diskLook = dev.niccc2007.filet.storage.DiskLookPrefs(graph.prefs)
 
+    /**
+     * Every view setting, by where it applies: Filet's own, or inside a Locker, that Locker's
+     * (hub 476721a4). Screens read and change them here, never through Prefs directly.
+     */
+    val views = ViewSettings(graph.prefs, diskLook, graph.lockers)
+
+    /** Each tab's watch on whether Disk map is on where it is. */
+    private val diskWatches = HashMap<Int, kotlinx.coroutines.Job>()
+
     init {
         // Disk map is a view every file tab follows, as List, Grid and Tree are: on, every tab -
         // the ones open now, new ones, the ones put back at launch - is linked to its drive's
         // walk; off, none is. A closed tab's link goes with it.
+        //
+        // On or off where the tab is: Filet's own outside a Locker, the Locker's own inside one,
+        // so walking from one into the other turns the map on or off with it.
         viewModelScope.launch {
-            kotlinx.coroutines.flow.combine(diskLook.on, _tabs) { on, tabs -> on to tabs }.collect { (on, tabs) ->
+            _tabs.collect { tabs ->
                 val ids = tabs.mapTo(HashSet()) { it.id }
+                diskWatches.keys.filter { it !in ids }.forEach { diskWatches.remove(it)?.cancel() }
                 diskLinks.keys.filter { it !in ids }.forEach { diskLinks.remove(it)?.cancel() }
-                for (pane in tabs) {
-                    if (on && pane.id !in diskLinks) linkDiskMap(pane, true)
-                    if (!on && (pane.id in diskLinks || pane.state.value.diskMap)) linkDiskMap(pane, false)
-                }
+                for (pane in tabs) if (pane.id !in diskWatches) diskWatches[pane.id] = watchDiskMap(pane)
             }
         }
     }
 
-    /** Disk map on or off: in every file tab, and kept, like the other views. */
-    fun setDiskMapView(on: Boolean) = diskLook.setOn(on)
+    /**
+     * Links [pane] to Disk map while the map is on where it is. Out of the folders, on Home or a
+     * page, the last folder's place stands, and the map waits for the next folder as it did.
+     */
+    private fun watchDiskMap(pane: PaneController) = viewModelScope.launch {
+        val place = pane.state
+            .map { s -> s.cwd?.takeIf { s.kind == PaneKind.FOLDER } }
+            .filterNotNull()
+            .onStart { emit(pane.state.value.cwd ?: dev.niccc2007.filet.vfs.VPath.of("local", "/")) }
+            .distinctUntilChanged()
+        combine(place, views.changes) { at, _ -> views.at(at).diskMap }
+            .distinctUntilChanged()
+            .collect { on ->
+                if (on && pane.id !in diskLinks) linkDiskMap(pane, true)
+                if (!on && (pane.id in diskLinks || pane.state.value.diskMap)) linkDiskMap(pane, false)
+            }
+    }
+
+    /**
+     * Disk map on or off where [at] is: Filet's own, in every file tab outside a Locker, or the
+     * Locker's own. Kept, like the other views. Settings › View passes null for Filet's own.
+     */
+    fun setDiskMapView(on: Boolean, at: VPath?) = views.change(at) { it.copy(diskMap = on) }
+
+    /**
+     * The top a disk map of [path] is walked from: its drive's, or for a Locker, that Locker's
+     * top, so one walk of its list serves every folder in it.
+     */
+    internal fun diskRootOf(pane: PaneController, path: VPath): VPath {
+        val id = if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(path)) dev.niccc2007.filet.locker.LockerPaths.idOf(path) else null
+        return if (id != null) dev.niccc2007.filet.locker.LockerPaths.rootOf(id) else pane.driveRootOf(path)
+    }
 
     /**
      * One pane's link to Disk map. On, the pane follows the walk of whichever drive it is on -
@@ -361,8 +403,15 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
         pane.setDiskMap(true)
         diskLinks[pane.id] = viewModelScope.launch {
-            pane.state
-                .map { s -> if (s.kind == PaneKind.FOLDER) s.cwd?.let { pane.driveRootOf(it) } else null }
+            // With whether its Locker is open: a Locker's map goes at its lock (see lockOnLeave),
+            // so the same top opened again is walked again rather than read off the dropped map.
+            combine(
+                pane.state.map { s -> if (s.kind == PaneKind.FOLDER) s.cwd?.let { diskRootOf(pane, it) } else null },
+                graph.lockers.opens,
+            ) { root, opens ->
+                val id = root?.let { if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(it)) dev.niccc2007.filet.locker.LockerPaths.idOf(it) else null }
+                root?.takeIf { id == null || opens[id] == true }
+            }
                 .distinctUntilChanged()
                 .collectLatest { root ->
                     if (root == null) {
@@ -403,7 +452,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun openDiskMap(root: VPath) {
         val pane = focusedPane() ?: return
         pane.jumpTo(root)
-        setDiskMapView(true)
+        setDiskMapView(true, at = root)
     }
 
     /**
@@ -414,7 +463,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         val pane = focusedPane() ?: return
         val now = pane.state.value
         if (now.kind == PaneKind.FOLDER && now.cwd != null) {
-            setDiskMapView(true)
+            setDiskMapView(true, at = now.cwd)
             return
         }
         val root = _state.value.volumes.firstOrNull()?.node?.path ?: return
@@ -426,7 +475,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     // The Locker is a drive - see LockerProvider. What lives here is getting into it, getting out
     // of it, and when it locks.
 
-    val locker: dev.niccc2007.filet.locker.LockerVault get() = graph.locker
+    /** Every Locker on this phone. A screen reaches the one it is about by its id or a path in it. */
+    val lockers: dev.niccc2007.filet.locker.Lockers get() = graph.lockers
 
     /**
      * The one door out of the Locker. Every way a Locker file leaves Filet - a share, Open with,
@@ -436,9 +486,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     val leaving: dev.niccc2007.filet.locker.LockerLeaveGate by lazy {
         dev.niccc2007.filet.locker.LockerLeaveGate(
-            graph.locker,
-            lockOnLeave = { prefs.lockerLockOnLeave.value },
-            lockAway = { prefs.lockerLockInBackground.value },
+            vaultOf = { p -> graph.lockers.of(p) },
+            rulesOf = { id -> graph.lockers.rulesOf(id) },
             hooks = object : dev.niccc2007.filet.locker.LockerLeaveGate.Hooks {
                 override fun copyOut(items: List<VNode>, into: VPath, then: (List<VNode>) -> Unit) {
                     viewModelScope.launch {
@@ -486,49 +535,36 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         return leaving.allow(way, nodes, into)
     }
 
-    /** The Locker in the focused pane, at its top. From its card on Home. */
-    fun openLocker() {
-        focusedPane()?.jumpTo(dev.niccc2007.filet.locker.LockerPaths.ROOT)
+    /** The Locker [id] in the focused pane, at its top. From its card on Home. */
+    fun openLocker(id: String = graph.lockers.first.id) {
+        focusedPane()?.jumpTo(dev.niccc2007.filet.locker.LockerPaths.rootOf(id))
     }
 
-    /**
-     * Sets the Locker up with [password] and opens it. Slow on purpose - the password is stretched
-     * so a guess costs the same - so off the main thread; [done] hears an error, or null.
-     */
-    fun makeLocker(password: CharArray, done: (String?) -> Unit) {
+    /** Opens [vault] with [password]; [done] hears whether it was right. */
+    fun unlockLocker(vault: dev.niccc2007.filet.locker.LockerVault, password: CharArray, done: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val error = withContext(Dispatchers.Default) { runCatching { graph.locker.create(password) }.exceptionOrNull() }
-            password.fill(' ')
-            done(error?.let { "The Locker could not be set up: " + (it.message ?: "unknown") })
-            if (error == null) afterUnlock()
-        }
-    }
-
-    /** Opens the Locker with [password]; [done] hears whether it was right. */
-    fun unlockLocker(password: CharArray, done: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            val ok = withContext(Dispatchers.Default) { runCatching { graph.locker.unlock(password) }.getOrDefault(false) }
+            val ok = withContext(Dispatchers.Default) { runCatching { vault.unlock(password) }.getOrDefault(false) }
             password.fill(' ')
             if (ok) {
-                withContext(Dispatchers.IO) { runCatching { graph.locker.sweep() } }
-                graph.locker.takeNotice()?.let(::toast)
+                withContext(Dispatchers.IO) { runCatching { vault.sweep() } }
+                vault.takeNotice()?.let(::toast)
                 afterUnlock()
             }
             done(ok)
         }
     }
 
-    /** Opens the Locker with the file key a fingerprint handed back. */
-    fun unlockLockerWith(key: ByteArray) {
+    /** Opens [vault] with the file key a fingerprint handed back. */
+    fun unlockLockerWith(vault: dev.niccc2007.filet.locker.LockerVault, key: ByteArray) {
         viewModelScope.launch {
             // Opening the index is a read and a decrypt, so off the main thread the prompt
             // called back on.
             val ok = withContext(Dispatchers.IO) {
-                runCatching { graph.locker.unlockWith(key) }.getOrDefault(false).also { if (it) runCatching { graph.locker.sweep() } }
+                runCatching { vault.unlockWith(key) }.getOrDefault(false).also { if (it) runCatching { vault.sweep() } }
             }
             key.fill(0)
             if (ok) {
-                graph.locker.takeNotice()?.let(::toast)
+                vault.takeNotice()?.let(::toast)
                 afterUnlock()
             } else {
                 toast("The fingerprint key no longer opens this Locker. Use the password.")
@@ -536,32 +572,33 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
-    fun lockLocker() = graph.locker.lock()
+    fun lockLocker(vault: dev.niccc2007.filet.locker.LockerVault) = vault.lock()
 
     /**
-     * Erases a Locker whose key is missing: its sealed files, which nothing can open. Asked only by
-     * the screen that says so, after the erase word is typed.
+     * Erases the Locker [id]: its key, its list and its sealed files, and takes it off the list.
+     * Asked only after its name is typed (or, for a Locker whose key is missing, the screen that
+     * says so). The last one leaves the first Locker unmade in its place.
      */
-    fun eraseLocker() {
-        viewModelScope.launch(Dispatchers.IO) { runCatching { graph.locker.erase() } }
+    fun eraseLocker(id: String) {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { graph.lockers.erase(id) } }
     }
 
     /** What was waiting on the Locker opening: a move into it, asked for while it was locked. */
     private var lockerThen: (() -> Unit)? = null
 
-    private val _lockerAsk = MutableStateFlow(false)
+    private val _lockerAsk = MutableStateFlow<String?>(null)
 
-    /** True while the unlock card is wanted over the screen, for a move into a locked Locker. */
-    val lockerAsk: StateFlow<Boolean> = _lockerAsk.asStateFlow()
+    /** The Locker whose unlock card is wanted over the screen, for a move into it while locked. */
+    val lockerAsk: StateFlow<String?> = _lockerAsk.asStateFlow()
 
     fun dismissLockerAsk() {
-        _lockerAsk.value = false
+        _lockerAsk.value = null
         lockerThen = null
     }
 
-    /** Whether [event] locks the Locker now, given the Keep unlocked running and the switch for it. */
-    private fun lockerLocksOn(event: dev.niccc2007.filet.locker.LockEvent): Boolean =
-        dev.niccc2007.filet.locker.HoldRule.locks(event, graph.locker.hold.value, prefs.lockerLockOnLeave.value)
+    /** Whether [event] locks [vault] now, given its Keep unlocked and its own switch for it. */
+    private fun lockerLocksOn(vault: dev.niccc2007.filet.locker.LockerVault, event: dev.niccc2007.filet.locker.LockEvent): Boolean =
+        dev.niccc2007.filet.locker.HoldRule.locks(event, vault.hold.value, graph.lockers.rulesOf(vault.id).lockOnLeave)
 
     /**
      * What every way of opening the Locker ends with: the panes showing it list again, and
@@ -569,37 +606,93 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * set-up tied to the chip) end the same way as the password field.
      */
     internal fun afterUnlock() {
-        _lockerAsk.value = false
+        _lockerAsk.value = null
         for (p in _tabs.value) if (p.state.value.cwd?.let(dev.niccc2007.filet.locker.LockerPaths::isPrivate) == true) p.relist()
         lockerThen?.also { lockerThen = null }?.invoke()
     }
 
-    /** Whether a visible pane is showing the Locker. */
-    private fun lockerShown(): Boolean = graph.watchedFolders.value.any(dev.niccc2007.filet.locker.LockerPaths::isPrivate)
-
-    fun moveToLockerSelection() = withSelection { items ->
-        focusedPane()?.clearSelection()
-        moveToLocker(items)
-    }
+    /** The Lockers a visible pane is showing, by id. */
+    private fun lockersShown(): Set<String> =
+        graph.watchedFolders.value.mapNotNull { if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(it)) dev.niccc2007.filet.locker.LockerPaths.idOf(it) else null }.toSet()
 
     /**
-     * [items] into the top of the Locker, each with where it came from noted so Release can put
-     * it back. Asks for the password first when the Locker is locked, and locks it again after
-     * when it was opened only for this and the Locker is not on screen.
+     * [items], out of a backup being looked inside, copied into the top of the Locker and sealed
+     * there under its own key: the one way in from a backup, which is never written to, so a
+     * move out of it is not offered. Asks for the Locker's password first, or for its set-up on a
+     * phone that has none yet. A name the Locker already has gets a number, as any copy does.
      */
-    fun moveToLocker(items: List<VNode>) {
+    fun copyToLocker(items: List<VNode>) {
         if (items.isEmpty()) return
-        if (items.any { dev.niccc2007.filet.locker.LockerPaths.isPrivate(it.path) }) {
-            toast("That is already in the Locker.")
-            return
-        }
-        if (!graph.locker.open.value) {
-            lockerThen = { moveToLocker(items) }
-            _lockerAsk.value = true
+        val id = graph.lockers.first.id
+        val vault = graph.lockers.of(id) ?: return
+        if (!vault.made || !vault.open.value) {
+            lockerThen = { copyToLocker(items) }
+            _lockerAsk.value = id
             return
         }
         viewModelScope.launch {
-            val taken = runCatching { graph.locker.read { i -> i.children("/").map { it.name }.toMutableSet() } }.getOrNull()
+            val r = graph.ops.copy(items.map { it.path }, dev.niccc2007.filet.locker.LockerPaths.rootOf(id))
+            reportAndRefresh(r.succeeded, r.failed, "copied into the Locker", r.denial, dev.niccc2007.filet.jobs.JobKind.COPY)
+        }
+    }
+
+    fun copyToLockerSelection() = withSelection { items ->
+        focusedPane()?.clearSelection()
+        copyToLocker(items)
+    }
+
+    /** Everything in the backup being looked inside as [lookId], copied into the Locker. */
+    fun importAllFromLook(lookId: String) {
+        viewModelScope.launch {
+            val top = runCatching { withContext(Dispatchers.IO) { graph.vfs.list(dev.niccc2007.filet.locker.LockerPaths.rootOf(lookId)) } }.getOrNull()
+            if (top.isNullOrEmpty()) {
+                toast("There is nothing in this backup.")
+                return@launch
+            }
+            copyToLocker(top)
+        }
+    }
+
+    /**
+     * Stops looking inside [lookId]: the backup is let go once nothing is reading from it, and a
+     * tab inside it goes to the Locker now, or to Home where the Locker is locked.
+     */
+    fun closeLook(lookId: String) {
+        val inside = _tabs.value.filter { t -> t.state.value.cwd?.let(dev.niccc2007.filet.locker.LockerPaths::idOf) == lookId }
+        graph.lockers.closeLook(lookId)
+        val back = graph.lockers.first
+        for (t in inside) if (back.open.value) t.jumpTo(dev.niccc2007.filet.locker.LockerPaths.rootOf(back.id)) else t.openHome()
+        refreshPanes()
+    }
+
+    /** Whether the selection is inside a backup being looked inside. */
+    fun selectionInLook(): Boolean =
+        focusedPane()?.selectedNodes().orEmpty().any { graph.lockers.isLook(dev.niccc2007.filet.locker.LockerPaths.idOf(it.path)) }
+
+    fun moveToLockerSelection(id: String = graph.lockers.first.id) = withSelection { items ->
+        focusedPane()?.clearSelection()
+        moveToLocker(items, id)
+    }
+
+    /**
+     * [items] into the top of the Locker [id], each with where it came from noted so Release can
+     * put it back. Asks for its password first when it is locked, and locks it again after when it
+     * was opened only for this and it is not on screen.
+     */
+    fun moveToLocker(items: List<VNode>, id: String = graph.lockers.first.id) {
+        if (items.isEmpty()) return
+        if (items.any { dev.niccc2007.filet.locker.LockerPaths.isPrivate(it.path) }) {
+            toast("That is already in a Locker.")
+            return
+        }
+        val vault = graph.lockers.of(id) ?: return
+        if (!vault.open.value) {
+            lockerThen = { moveToLocker(items, id) }
+            _lockerAsk.value = id
+            return
+        }
+        viewModelScope.launch {
+            val taken = runCatching { vault.read { i -> i.children("/").map { it.name }.toMutableSet() } }.getOrNull()
                 ?: return@launch
             val noted = ArrayList<String>()
             for (n in items) {
@@ -608,13 +701,13 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 val name = if (n.name !in taken) n.name else DuplicateName.of(n.name, taken)
                 taken += name
                 val at = "/" + name
-                graph.locker.expectOrigin(at, n.path.toString())
+                vault.expectOrigin(at, n.path.toString())
                 noted += at
             }
-            val r = graph.ops.move(items.map { it.path }, dev.niccc2007.filet.locker.LockerPaths.ROOT)
-            noted.forEach { graph.locker.takeOrigin(it) }
+            val r = graph.ops.move(items.map { it.path }, dev.niccc2007.filet.locker.LockerPaths.rootOf(id))
+            noted.forEach { vault.takeOrigin(it) }
             reportAndRefresh(r.succeeded, r.failed, "moved to the Locker", r.denial, dev.niccc2007.filet.jobs.JobKind.MOVE)
-            if (!lockerShown() && lockerLocksOn(dev.niccc2007.filet.locker.LockEvent.LEFT_FOLDER)) graph.locker.lock()
+            if (id !in lockersShown() && lockerLocksOn(vault, dev.niccc2007.filet.locker.LockEvent.LEFT_FOLDER)) vault.lock()
         }
     }
 
@@ -629,11 +722,18 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * and goes to Download. Asks first, as every way out of the Locker does: see [leaving].
      */
     fun release(items: List<VNode>) {
+        // Out of a backup being looked inside, Release is Copy to Locker: the backup is never
+        // written to, and nothing in it has a place it came from on this phone.
+        if (items.isNotEmpty() && items.all { graph.lockers.isLook(dev.niccc2007.filet.locker.LockerPaths.idOf(it.path)) }) {
+            copyToLocker(items)
+            return
+        }
         viewModelScope.launch {
             if (!leaving.allow(dev.niccc2007.filet.locker.LockerLeave.Way.RELEASE, items)) return@launch
             val download = VPath.of("local", "/storage/emulated/0/Download")
             val groups = items.groupBy { n ->
-                runCatching { graph.locker.read { it.originOf(n.path.path) } }.getOrNull()
+                val rel = dev.niccc2007.filet.locker.LockerPaths.relOf(n.path)
+                runCatching { graph.lockers.of(n.path)?.read { it.originOf(rel) } }.getOrNull()
                     ?.let { runCatching { VPath.parse(it).parent }.getOrNull() }
                     ?: download
             }
@@ -648,11 +748,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 denial = denial ?: r.denial
                 val bad = r.failed.map { it.first }.toSet()
                 val out = group.filter { it.path !in bad }
-                if (out.isNotEmpty()) {
+                // Noted in the history of the Locker each one left.
+                for ((vault, gone) in out.groupBy { graph.lockers.of(it.path) }) {
                     runCatching {
-                        graph.locker.change { i ->
+                        vault?.change { i ->
                             val now = System.currentTimeMillis()
-                            for (n in out) {
+                            for (n in gone) {
                                 val place = dev.niccc2007.filet.locker.LockerProvider.placeOf(dest.child(n.name).toString())
                                 i.note(dev.niccc2007.filet.locker.LockerIndex.Event(n.name, place, now, released = true))
                             }
@@ -665,28 +766,39 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     /**
-     * Locks the Locker when the last visible pane showing it moves elsewhere, if that is on. A
-     * switch of tab is leaving it, by design: the Locker asks again on the way back in.
+     * Locks a Locker when the last visible pane showing it moves elsewhere, if its own rule says
+     * so. A switch of tab is leaving it, by design: it asks again on the way back in. Each Locker
+     * by itself: going from one Locker into another leaves the first.
+     *
+     * A Locker's disk map goes at its lock too: it holds the names and sizes of its files.
      */
     private fun lockOnLeave() {
         viewModelScope.launch {
             graph.watchedFolders
-                .map { set -> set.any(dev.niccc2007.filet.locker.LockerPaths::isPrivate) }
+                .map { set -> set.mapNotNull { if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(it)) dev.niccc2007.filet.locker.LockerPaths.idOf(it) else null }.toSet() }
                 .distinctUntilChanged()
                 .collect { now ->
-                    // A pick started from inside the Locker opens a tab of its own, and that tab
+                    // A pick started from inside a Locker opens a tab of its own, and that tab
                     // is not leaving the Locker: the Locker's own save (a recovery key, a backup)
                     // needs it open when the pick answers. The pick ending settles it instead;
                     // see finishPick. Going to another app mid-pick still locks (LEFT_FILET).
                     if (_inAppPick.value?.fromLocker == true) return@collect
-                    if (lockerWasShown && !now && lockerLocksOn(dev.niccc2007.filet.locker.LockEvent.LEFT_FOLDER)) graph.locker.lock()
-                    lockerWasShown = now
+                    for (id in lockersWereShown - now) {
+                        val v = graph.lockers.of(id) ?: continue
+                        if (lockerLocksOn(v, dev.niccc2007.filet.locker.LockEvent.LEFT_FOLDER)) v.lock()
+                    }
+                    lockersWereShown = now
                 }
+        }
+        viewModelScope.launch {
+            graph.lockers.opens.collect { open ->
+                for ((id, on) in open) if (!on) diskMaps.forget(dev.niccc2007.filet.locker.LockerPaths.rootOf(id))
+            }
         }
     }
 
-    /** Whether a visible pane showed the Locker at the last change [lockOnLeave] acted on. */
-    private var lockerWasShown = false
+    /** The Lockers a visible pane showed at the last change [lockOnLeave] acted on. */
+    private var lockersWereShown: Set<String> = emptySet()
 
     private var nextId = 1
     private var started = false
@@ -800,7 +912,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     private fun watchTreeView() {
         viewModelScope.launch {
-            prefs.treeView.drop(1).collect { _tabs.value.forEach { it.reshape() } }
+            // Any place's: a tab in a Locker follows the Locker's own (ViewSettings).
+            views.trees.drop(1).collect { _tabs.value.forEach { it.reshape() } }
         }
     }
 
@@ -1123,6 +1236,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             dragging = { _state.value.drag != null },
             // One selection while a pick is live: the pick's. See `PickPort`.
             pick = pickPort(),
+            views = views,
         )
         equip(pane)
         return pane
@@ -1504,6 +1618,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // Install is now offered for it in the menu, which it never was.
             dev.niccc2007.filet.apk.BundleRoute.tap(node.name, node.isDir) ==
                 dev.niccc2007.filet.apk.BundleRoute.Tap.INSPECT -> openApk(node)
+            // A Locker backup is a zip underneath, but opening it as one shows only sealed parts:
+            // it offers Look inside instead (see LockerBackupTap).
+            dev.niccc2007.filet.locker.LockerBackupTap.claims(node) -> dev.niccc2007.filet.locker.LockerBackupTap.tapped.value = node.path
             // By whole name, not by extension: `backup.tar.gz` has the extension "gz".
             Archives.canList(node.name) -> mountArchive(node)
             else -> openUnclaimed(node, from, back)
@@ -2203,7 +2320,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // Out of the Locker asks first. Declined, the preview stays up as it was, still
             // following the pane.
             if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(asked.archiveRoot)) {
-                val archive = VNode(VPath(dev.niccc2007.filet.locker.LockerPaths.SCHEME, "/" + asked.label), isDir = false, size = -1, mtime = 0)
+                // In the archive's own Locker, whose rules the ask follows.
+                val from = dev.niccc2007.filet.locker.LockerPaths.idIn(asked.archiveRoot.toString()) ?: dev.niccc2007.filet.locker.LockerPaths.MAIN
+                val archive = VNode(dev.niccc2007.filet.locker.LockerPaths.rootOf(from).child(asked.label), isDir = false, size = -1, mtime = 0)
                 if (!leaving.allow(dev.niccc2007.filet.locker.LockerLeave.Way.EXTRACT, listOf(archive), asked.into)) return@launch
             }
             val pending = _extractPlan.value?.takeUnless { it.busy } ?: return@launch
@@ -2404,6 +2523,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         val preview: (suspend (dev.niccc2007.filet.vfs.VPath) -> dev.niccc2007.filet.pick.PickPreview?)? = null,
         /** Started while a visible pane showed the Locker, so its tab does not lock it. */
         val fromLocker: Boolean = false,
+        /** The Lockers on screen when the pick started, which its tab kept open. */
+        val lockersAtStart: Set<String> = emptySet(),
     )
 
     private val _inAppPick = MutableStateFlow<LivePick?>(null)
@@ -2723,7 +2844,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         pickAnchor = null
         _pickMinimised.value = false
         _pickName.value = spec.name
-        _inAppPick.value = LivePick(spec, onResult, pane, returnTo, preview, fromLocker = lockerShown())
+        val shownNow = lockersShown()
+        _inAppPick.value = LivePick(spec, onResult, pane, returnTo, preview, fromLocker = shownNow.isNotEmpty(), lockersAtStart = shownNow)
         watchPickFolder(pane, spec, preview)
         // Logged because this subsystem has been hard to diagnose from the outside: the
         // symptom of every fault in it is "a tab opened and nothing else happened", which is
@@ -2977,10 +3099,14 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         // leaving, and it locks here: the folder watch will not report it, since it already
         // counted the pick tab as "not shown" and a repeat of the same answer is not a change.
         if (live.fromLocker) {
-            val backShows = _tabs.value.getOrNull(back)?.state?.value?.cwd?.let(dev.niccc2007.filet.locker.LockerPaths::isPrivate) == true
-            if (!backShows && !lockerShown()) {
-                lockerWasShown = false
-                if (lockerLocksOn(dev.niccc2007.filet.locker.LockEvent.LEFT_FOLDER)) graph.locker.lock()
+            val backShows = _tabs.value.getOrNull(back)?.state?.value?.cwd
+                ?.let { if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(it)) dev.niccc2007.filet.locker.LockerPaths.idOf(it) else null }
+            val still = lockersShown() + listOfNotNull(backShows)
+            val left = live.lockersAtStart - still
+            lockersWereShown = lockersWereShown - left
+            for (id in left) {
+                val v = graph.lockers.of(id) ?: continue
+                if (lockerLocksOn(v, dev.niccc2007.filet.locker.LockEvent.LEFT_FOLDER)) v.lock()
             }
         }
         // The selection the pick was started FROM goes too.
@@ -3414,8 +3540,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
-    /** Whether Tree view is on, for the rows that exist only there. */
-    val treeViewOn: Boolean get() = prefs.treeView.value
+    /** Whether Tree view is on where the focused pane is, for the rows that exist only there. */
+    val treeViewOn: Boolean get() = views.at(focusedPane()?.state?.value?.cwd).tree
     fun askRename(node: VNode) = _dialog.update { Dialog.Rename(node) }
 
     /**
@@ -3611,6 +3737,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     fun writeBlockReason(path: VPath?): String? {
         if (path == null) return "Open a folder first"
+        // Before canWrite: a backup being looked inside is never written to, and says how in.
+        if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(path) && graph.lockers.isLook(dev.niccc2007.filet.locker.LockerPaths.idOf(path))) {
+            return "A backup is read only. Copy to Locker brings files in."
+        }
         if (graph.vfs.canWrite(path)) return null
         return when (path.scheme) {
             "apk" -> "APKs open read-only — use Decompile to change one"
@@ -5741,7 +5871,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     /** The sort the user is looking at, so a queue runs in the order on screen. */
-    val currentSort: dev.niccc2007.filet.data.SortSpec get() = graph.prefs.sort.value
+    /** The list order where [path] is: a Locker's own inside one. */
+    fun sortAt(path: VPath?): dev.niccc2007.filet.data.SortSpec = views.at(path).sort
 
     fun osPathOf(node: VNode): String? = graph.vfs.osPath(node.path)
 
@@ -6991,7 +7122,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // Out of the Locker, the Locker stays open until the last byte is in the install
             // session: a lock asked for meanwhile waits for it, as it does for any send.
             val hold = if (lockerPrivate(node)) {
-                graph.locker.hold(send = true) ?: run { toast("The Locker is locked. Open it and try again."); return@launch }
+                graph.lockers.holdFor(listOf(node.path), send = true) ?: run { toast("The Locker is locked. Open it and try again."); return@launch }
             } else {
                 null
             }
@@ -9166,7 +9297,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 siblings.filter {
                     val kind = FileKind.of(it)
                     kind == FileKind.AUDIO || kind == FileKind.VIDEO
-                }.sortedBy(prefs.sort.value),
+                }.sortedBy(views.at(path).sort),
             )
             val at = playable.indexOfFirst { it.id == point.path }
             if (at >= 0) {

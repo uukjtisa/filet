@@ -50,16 +50,21 @@ import dev.niccc2007.filet.vfs.provider.ArchiveProvider
 @Composable
 fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
     val colors = Filet.colors
-    val step by vm.prefs.viewStep.collectAsState()
+    // The settings of where the focused pane is: inside a Locker, the Locker's own, which this
+    // panel changes without touching the main list's (hub 476721a4).
+    val focused = vm.focusedPane()?.state?.collectAsState()?.value
+    val at = focused?.cwd
+    val view = rememberView(vm, at)
+    val step = view.step
     // Disk map keeps an order of its own (Prefs.diskSort), so with the map on in the pane being
     // looked at, this sort is the map's and the list's own order is left as it is.
-    val mapOn = vm.focusedPane()?.state?.collectAsState()?.value?.diskMap == true
-    val listSort by vm.prefs.sort.collectAsState()
-    val mapSort by vm.prefs.diskSort.collectAsState()
-    val sort = if (mapOn) mapSort else listSort
-    val setSort: (dev.niccc2007.filet.data.SortSpec) -> Unit = if (mapOn) vm.prefs::setDiskSort else vm.prefs::setSort
-    val hidden by vm.prefs.showHidden.collectAsState()
-    val tree by vm.prefs.treeView.collectAsState()
+    val mapOn = focused?.diskMap == true
+    val sort = view.sortFor(mapOn)
+    val setSort: (dev.niccc2007.filet.data.SortSpec) -> Unit = { spec ->
+        vm.views.change(at) { if (mapOn) it.copy(diskSort = spec) else it.copy(sort = spec) }
+    }
+    val hidden = view.showHidden
+    val tree = view.tree
 
     PopMenu(expanded = true, onDismiss = onDismiss) {
         Column(Modifier.width(248.dp)) {
@@ -77,7 +82,7 @@ fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
                 Icon(FiletIcons.Rows, null, tint = colors.fg3, modifier = Modifier.size(15.dp))
                 Slider(
                     value = step.toFloat(),
-                    onValueChange = { vm.prefs.setViewStep(it.toInt()) },
+                    onValueChange = { v -> vm.views.change(at) { it.copy(step = v.toInt().coerceIn(1, 6)) } },
                     valueRange = 1f..6f,
                     steps = 4,
                     modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
@@ -190,12 +195,12 @@ fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
                 }
             }
             PopSeparator()
-            PopRow(FiletIcons.Eye, "Show hidden files", active = hidden) { vm.prefs.setShowHidden(!hidden) }
+            PopRow(FiletIcons.Eye, "Show hidden files", active = hidden) { vm.views.change(at) { it.copy(showHidden = !hidden) } }
             // Here rather than in Settings. It is a way of looking at a folder, which is what
             // every other control in this panel is, and it is the kind of thing somebody
             // turns on for one folder and off again - three taps away in Settings is the
             // wrong distance for that.
-            PopRow(FiletIcons.Rows, "Tree view", active = tree) { vm.prefs.setTreeView(!tree) }
+            PopRow(FiletIcons.Rows, "Tree view", active = tree) { vm.views.change(at) { it.copy(tree = !tree) } }
             // Only while the tree is on, and only when there is something to act on. A
             // greyed-out row is against R1, and both of these do nothing on a folded tree.
             //
@@ -208,19 +213,19 @@ fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
             // on for a while and then off. Only in a folder, where there is a drive to walk.
             if (pane != null && paneState?.kind == PaneKind.FOLDER) {
                 PopRow(FiletIcons.DiskMap, "Disk map", active = paneState.diskMap) {
-                    vm.setDiskMapView(!paneState.diskMap)
+                    vm.setDiskMapView(!paneState.diskMap, at = paneState.cwd)
                 }
                 // How it draws a row's share, and List or Grid: here and in Settings › View, not
                 // on the strip (approved storage mock, round 3). Only while it is on, since they
                 // change nothing otherwise.
                 if (paneState.diskMap) {
-                    val show by vm.diskLook.show.collectAsState()
-                    val layout by vm.diskLook.layout.collectAsState()
+                    val show = view.diskShow
+                    val layout = view.diskLayout
                     MenuHeading("Disk map shows")
                     dev.niccc2007.filet.storage.DiskSeg(
                         options = dev.niccc2007.filet.storage.DiskShow.entries.map { it.label },
                         selected = show.ordinal,
-                        onPick = { vm.diskLook.setShow(dev.niccc2007.filet.storage.DiskShow.entries[it]) },
+                        onPick = { i -> vm.views.change(at) { it.copy(diskShow = dev.niccc2007.filet.storage.DiskShow.entries[i]) } },
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
                     )
                     MenuHeading("Layout")
@@ -228,11 +233,13 @@ fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
                         options = dev.niccc2007.filet.storage.DiskLayout.entries.map { it.label },
                         selected = layout.ordinal,
                         enabled = !tree,
-                        onPick = { vm.diskLook.setLayout(dev.niccc2007.filet.storage.DiskLayout.entries[it]) },
+                        onPick = { i -> vm.views.change(at) { it.copy(diskLayout = dev.niccc2007.filet.storage.DiskLayout.entries[i]) } },
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
                     )
                     Text(
-                        (if (tree) "Tree view is always a list. " else "") + "Also in Settings › View.",
+                        (if (tree) "Tree view is always a list. " else "") +
+                            // Settings › View is the main list's; a Locker's are only here.
+                            (if (vm.views.lockerOf(at) != null) "This Locker's own." else "Also in Settings › View."),
                         fontSize = 10.5.sp,
                         color = colors.fg3,
                         modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 4.dp),

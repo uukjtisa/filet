@@ -684,7 +684,7 @@ fun SettingsPage(vm: BrowserViewModel) {
                 "Shows what each folder and file takes, over List, Grid or Tree.",
                 diskOn,
                 key = dev.niccc2007.filet.storage.DiskLookPrefs.K_DISK_ON,
-            ) { vm.setDiskMapView(it) }
+            ) { vm.setDiskMapView(it, at = null) }
         }
         anchor(Prefs.K_LIST_ICON_SCALE)
         item {

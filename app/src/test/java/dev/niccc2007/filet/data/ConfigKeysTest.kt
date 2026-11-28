@@ -145,6 +145,8 @@ class ConfigKeysTest {
                 // The Locker's own switches: a settings file is not a way round its password.
                 "locker.lockOnLeave", "locker.lockInBackground", "locker.blockScreens",
                 "locker.showCountLocked", "locker.holdMode", "locker.holdMs",
+                // Which Lockers there are: each is a password's worth of files, never a setting.
+                "lockers.v1",
             ),
             notInFile,
         )

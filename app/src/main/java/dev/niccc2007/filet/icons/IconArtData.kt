@@ -199,6 +199,10 @@ internal val TYPE_GLYPHS: Map<String, List<GlyphPart>> = mapOf(
     "hex" to listOf(
         GlyphPart("M12,2.5 L20.5,7.25 V16.75 L12,21.5 L3.5,16.75 V7.25zM12,7.2 L16.4,9.6 V14.4 L12,16.8 L7.6,14.4 V9.6z", evenOdd = true),
     ),
+    "lock" to listOf(
+        GlyphPart("M6.7,10.4h10.6a2.2,2.2 0 0 1 2.2,2.2v6.6a2.2,2.2 0 0 1 -2.2,2.2h-10.6a2.2,2.2 0 0 1 -2.2,-2.2v-6.6a2.2,2.2 0 0 1 2.2,-2.2zM10,15.9a2,2 0 1 0 4,0a2,2 0 1 0 -4,0z", evenOdd = true),
+        GlyphPart("M8,10.6 V8 a4,4 0 0 1 8,0 V10.6", stroke = 2.4f),
+    ),
     "picture" to listOf(
         GlyphPart("M5,4h14a2.5,2.5 0 0 1 2.5,2.5v11a2.5,2.5 0 0 1 -2.5,2.5h-14a2.5,2.5 0 0 1 -2.5,-2.5v-11a2.5,2.5 0 0 1 2.5,-2.5zM4.8,17.6 L9.6,11.4 L13,15.6 L15.2,13 L19.2,17.6zM14.3,8.6a1.9,1.9 0 1 0 3.8,0a1.9,1.9 0 1 0 -3.8,0z", evenOdd = true),
     ),
@@ -243,6 +247,7 @@ internal val TYPE_FAMILIES: Map<String, TypeFamily> = mapOf(
     "torrent" to TypeFamily("Torrents", "coral", "magnet"),
     "font" to TypeFamily("Fonts", "rose", "font"),
     "wasm" to TypeFamily("WebAssembly", "violet", "hex"),
+    "locker" to TypeFamily("Locker backups", "steel", "lock"),
     "image" to TypeFamily("Pictures without a preview", "amber", "picture"),
     "video" to TypeFamily("Videos without a preview", "red", "film"),
     "audio" to TypeFamily("Music without cover art", "violet", "music"),

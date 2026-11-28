@@ -79,7 +79,7 @@ class RangedArchives(
     // path rules most out before the folder - which can mean a disk check - is looked at.
     override fun holds(host: File): Boolean =
         host.parentFile?.parentFile?.name == FOLDER &&
-            (under(host, dir()) || privateDir()?.let { under(host, it) } == true)
+            (under(host, dir()) || privateRoot()?.let { under(host, it) } == true)
 
     override fun blocksOf(host: File): RangedBlocks? {
         if (!holds(host)) return null
@@ -146,24 +146,32 @@ class RangedArchives(
 
     private fun dir(): File = File(dirOf(), FOLDER)
 
-    private fun privateDir(): File? = privateDirOf?.let { File(it(), FOLDER) }
+    /** Filet's private cache, under which each Locker reads out into a folder of its own. */
+    private fun privateRoot(): File? = privateDirOf?.invoke()
+
+    /**
+     * Where the stand-in of a zip in a Locker goes: that Locker's own folder of the private cache,
+     * which its lock empties, so another Locker's lock leaves it and its own never misses it.
+     */
+    private fun privateDir(source: VNode): File? =
+        privateRoot()?.let { r -> File(dev.niccc2007.filet.data.FiletStore.lockerScratchFor(r, source.path.toString()), FOLDER) }
 
     private fun under(host: File, dir: File): Boolean = host.absolutePath.startsWith(dir.absolutePath + File.separator)
 
-    private fun isPrivate(host: File): Boolean = privateDir()?.let { under(host, it) } == true
+    private fun isPrivate(host: File): Boolean = privateRoot()?.let { under(host, it) } == true
 
     /**
      * Drops the blocks read from Locker zips, at a lock: they are plain bytes of sealed files,
      * held in memory. Their stand-ins go with the private cache, which the lock empties.
      */
     fun forgetPrivate() {
-        val dir = privateDir() ?: return
+        val dir = privateRoot() ?: return
         synchronized(open) { open.keys.filter { under(File(it), dir) }.forEach(open::remove) }
     }
 
     private fun write(node: VNode): File {
         val sealed = node.path.scheme == dev.niccc2007.filet.locker.LockerPaths.SCHEME
-        val dir = (if (sealed) privateDir() ?: error("no private cache") else dir()).apply { mkdirs() }
+        val dir = (if (sealed) privateDir(node) ?: error("no private cache") else dir()).apply { mkdirs() }
         val folder = File(dir, keyOf(node.path.toString(), node.size, node.mtime))
         val file = File(folder, StandIn.fileName(node.name))
         if (file.isFile) {

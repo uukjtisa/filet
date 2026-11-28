@@ -93,6 +93,22 @@ data class DriveParts(val here: Long, val other: Long, val unread: Long, val fre
 }
 
 /**
+ * A Locker's bar (hub 2da5c2e8bb427938, the approved Lockers mock): what the folder holds by
+ * type, the largest [named] kinds each a part and everything else as one. A Locker has no drive
+ * of its own, so no free space and nothing Filet cannot read: only what is in it. Pure.
+ */
+data class KindParts(val named: List<Pair<SizeKind, Long>>, val rest: Long, val total: Long) {
+    companion object {
+        fun of(kinds: List<Pair<SizeKind, Long>>, named: Int = 3): KindParts? {
+            val total = kinds.sumOf { it.second }
+            if (total <= 0L) return null
+            val top = kinds.filter { it.first != SizeKind.OTHER && it.second > 0L }.sortedByDescending { it.second }.take(named)
+            return KindParts(top, total - top.sumOf { it.second }, total)
+        }
+    }
+}
+
+/**
  * The strip along the top of a pane in Disk map: two lines with the drive bar between them
  * (round 3, flaw 1).
  *
@@ -106,6 +122,12 @@ fun DiskStrip(
     folder: VPath,
     folderName: String,
     volume: VolumeInfo?,
+    /**
+     * Inside a Locker, its name, and the strip is about the Locker rather than a drive (hub
+     * 2da5c2e8bb427938): the share is of the Locker, the bar is what it holds by type, and there
+     * is no walk to watch or repeat, as its own list gives every size at once.
+     */
+    locker: String? = null,
     /** The list is in Size order, whose rows hold still until the walk ends. */
     sizeOrder: Boolean,
     byType: Boolean,
@@ -123,6 +145,11 @@ fun DiskStrip(
             map.read { m -> StripFigures(m.bytes(here), m.settled(here), m.filesRead, m.bytes(root)) }
         }
     }
+    val kinds by produceState<Pair<String, KindParts?>?>(null, map, rev, here, locker) {
+        if (locker == null) return@produceState
+        value = here to withContext(Dispatchers.Default) { map.read { m -> KindParts.of(m.kinds(here)) } }
+    }
+    val kindParts = kinds?.takeIf { it.first == here }?.second
     // Figures read for another folder are the moment before this one's arrive: shown as not yet
     // known rather than as this folder's.
     val f = read?.takeIf { it.first == here }?.second
@@ -144,9 +171,10 @@ fun DiskStrip(
                 maxLines = 1,
             )
             Spacer(Modifier.width(7.dp))
-            val share = DiskOrder.percent(f?.here, volume?.total)
+            val share = if (locker != null) DiskOrder.percent(f?.here, f?.measured) else DiskOrder.percent(f?.here, volume?.total)
+            val whole = if (locker != null) "“$locker”" else volume?.label ?: "the drive"
             Text(
-                folderName + if (share.isEmpty()) "" else " · $share of ${volume?.label ?: "the drive"}",
+                folderName + if (share.isEmpty()) "" else " · $share of $whole",
                 fontSize = 11.sp,
                 color = colors.fg2,
                 maxLines = 1,
@@ -170,6 +198,23 @@ fun DiskStrip(
                 tint = colors.fg3,
                 modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClose).padding(7.dp),
             )
+        }
+        if (locker != null) {
+            KindBar(kindParts)
+            Row(
+                Modifier.fillMaxWidth().clipToBounds(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                if (kindParts == null) {
+                    LineText(if (walking) "…" else "Nothing in here.", colors.fg3)
+                } else {
+                    val inks = kindInks()
+                    kindParts.named.forEachIndexed { i, (kind, bytes) -> Key(inks[i], kind.label + " " + humanSize(bytes), strong = i == 0) }
+                    if (kindParts.rest > 0L) Key(colors.fg3, "Other " + humanSize(kindParts.rest))
+                }
+            }
+            return@Column
         }
         DriveBar(parts, walking)
         // Line two: the walk while it runs, else what the bar is made of.
@@ -203,6 +248,37 @@ fun DiskStrip(
             }
         }
     }
+}
+
+/** The inks of a Locker's named kinds, largest first: the palette's, so every theme has them. */
+@Composable
+private fun kindInks(): List<Color> = Filet.colors.let { listOf(it.accent, it.good, it.warn) }
+
+/** A Locker's bar: its kinds side by side, everything else after them. See [KindParts]. */
+@Composable
+private fun KindBar(parts: KindParts?) {
+    val colors = Filet.colors
+    val inks = kindInks()
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 2.dp.toPx() }
+    Box(
+        Modifier
+            .padding(top = 7.dp, bottom = 5.dp)
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(colors.high)
+            .drawBehind {
+                if (parts == null) return@drawBehind
+                var x = 0f
+                fun part(bytes: Long, ink: Color) {
+                    val w = size.width * (bytes.toDouble() / parts.total).toFloat()
+                    if (w > gap) drawRect(ink, Offset(x, 0f), Size(w - gap, size.height))
+                    x += w
+                }
+                parts.named.forEachIndexed { i, (_, bytes) -> part(bytes, inks[i]) }
+                if (parts.rest > 0L) part(parts.rest, colors.fg3)
+            },
+    )
 }
 
 @Composable

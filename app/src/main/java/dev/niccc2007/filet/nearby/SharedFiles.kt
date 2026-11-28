@@ -88,8 +88,9 @@ fun sharedLine(e: SharedEntry, size: Long?, isDir: Boolean, now: Long): String =
 /** What a Locker file's line on the Share page starts with. */
 const val IN_LOCKER_LINE = "in the Locker"
 
-/** The Share page's line while the Locker is locked: its files are off the page until it opens. */
-fun lockerAwayLine(n: Int): String = "$n from the Locker, back when it opens."
+/** The Share page's line while Lockers are locked: their files are off the page until they open. */
+fun lockerAwayLine(n: Int, lockers: Int = 1): String =
+    if (lockers > 1) "$n from $lockers Lockers, back when they open." else "$n from the Locker, back when it opens."
 
 /**
  * One shared file on the Share page. Tap for its QR, or tick it while selecting; hold for its

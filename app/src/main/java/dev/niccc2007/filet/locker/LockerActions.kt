@@ -23,10 +23,10 @@ object LockerSetupRun {
  * unlock sets off (lists relisted, a waiting move carried out, the ask closed) waits for
  * [finishLockerSetUp], so the recovery key step stays on screen until it is done with.
  */
-fun BrowserViewModel.setUpLocker(password: CharArray, tie: Boolean, done: (String?) -> Unit) {
+fun BrowserViewModel.setUpLocker(vault: LockerVault, password: CharArray, tie: Boolean, done: (String?) -> Unit) {
     LockerSetupRun.finishing.value = true
     viewModelScope.launch {
-        val error = withContext(Dispatchers.Default) { runCatching { locker.create(password, tie) }.exceptionOrNull() }
+        val error = withContext(Dispatchers.Default) { runCatching { vault.create(password, tie) }.exceptionOrNull() }
         password.fill(' ')
         if (error != null) LockerSetupRun.finishing.value = false
         done(error?.let { "The Locker could not be set up: " + (it.message ?: "unknown") })
@@ -44,15 +44,15 @@ fun BrowserViewModel.finishLockerSetUp() {
  * A forgotten password: opens the Locker with the recovery key [code] and sets [password] in its
  * place, tied to this phone when [tie]. False when [code] is not this Locker's.
  */
-fun BrowserViewModel.resetLockerPassword(code: String, password: CharArray, tie: Boolean, done: (Boolean) -> Unit) {
+fun BrowserViewModel.resetLockerPassword(vault: LockerVault, code: String, password: CharArray, tie: Boolean, done: (Boolean) -> Unit) {
     viewModelScope.launch {
-        val ok = withContext(Dispatchers.Default) { runCatching { locker.resetPassword(code, password, tie) }.getOrDefault(false) }
+        val ok = withContext(Dispatchers.Default) { runCatching { vault.resetPassword(code, password, tie) }.getOrDefault(false) }
         password.fill(' ')
         if (ok) {
             // The same as a password unlock: files a crash left half in are tidied, and what the
             // open had to mend is said once.
-            withContext(Dispatchers.IO) { runCatching { locker.sweep() } }
-            locker.takeNotice()?.let { toast(it) }
+            withContext(Dispatchers.IO) { runCatching { vault.sweep() } }
+            vault.takeNotice()?.let { toast(it) }
             afterUnlock()
         }
         done(ok)

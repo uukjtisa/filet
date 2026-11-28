@@ -67,9 +67,10 @@ class LockerFeedTest {
     }
 
     @Test fun its_node_is_the_one_the_drive_lists() {
-        val n = LockerFeed.node(file("/Scans/id.jpg", 1))
+        val n = LockerFeed.node(LockerPaths.MAIN, file("/Scans/id.jpg", 1))
         assertEquals(LockerPaths.SCHEME, n.path.scheme)
-        assertEquals("/Scans/id.jpg", n.path.path)
+        assertEquals(LockerPaths.of(LockerPaths.MAIN, "/Scans/id.jpg"), n.path)
+        assertEquals("/Scans/id.jpg", LockerPaths.relOf(n.path))
         assertEquals(10L, n.size)
     }
 }
