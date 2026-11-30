@@ -345,9 +345,10 @@ class FiletGraph(context: Context) {
     val portal: dev.niccc2007.filet.portal.Portal by lazy {
         dev.niccc2007.filet.portal.Portal(app, vfs, prefs, scope, nearby.shared.quarantine, ledger, files) {
             dev.niccc2007.filet.nearby.PairedPeers.selfName(app)
-        // Every open Locker, as Portal does not say which Locker a send is from: a lock asked for
-        // meanwhile waits for the send rather than cutting it off.
-        }.also { p -> p.lockerHold = { lockers.holdOpen(send = true) } }
+        // The Lockers the send's files are in, and only those: a lock asked for meanwhile waits
+        // for the send rather than cutting it off, and a Locker the send never touched locks as
+        // its own rules say. Nearby's SharedSet holds the same way (LockerShares).
+        }.also { p -> p.lockerHold = { paths -> lockers.holdFor(paths, send = true) } }
     }
 
     val nearby: dev.niccc2007.filet.nearby.NearbyManager by lazy {
