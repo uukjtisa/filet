@@ -62,8 +62,8 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         title = "Back to the top",
         tab = SettingsGroup.APPEARANCE,
         section = "Scroll cues",
-        text = "Back to the top Far down a long list, a Top button jumps back to its start. " +
-            "It can grow out of a small up arrow, or show alone.",
+        text = "Back to the top A Top button far down a long list jumps back to its start, " +
+            "grown from a small arrow or alone.",
     ),
     SettingsEntry(
         key = Prefs.K_SCROLL_FILES,

@@ -110,6 +110,52 @@ private fun batteryFree(context: Context) = runCatching {
     context.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
 }.getOrDefault(true)
 
+/** [InboxMark]'s state, read again each time Filet comes back on screen. */
+@Composable
+internal fun rememberInboxState(): InboxMark.State {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    fun read() = runCatching {
+        InboxMark.state(dev.niccc2007.filet.FiletApp.graphOf(context.applicationContext).prefs)
+    }.getOrDefault(InboxMark.State.UNKNOWN)
+    var state by remember { mutableStateOf(read()) }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) state = read() }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    return state
+}
+
+/**
+ * Under "Also while Filet is closed": what on this phone can stop the listening, each with the
+ * way to allow it. Battery optimisation is Android's own and is read. A maker's app-launch list
+ * ([dev.niccc2007.filet.perms.AutoStart]: Honor, Huawei, Xiaomi and others) is a second gate no
+ * app can read, so its one line stays until the listening has been seen to outlive Filet being
+ * away ([InboxMark]), or the page was just opened. It covers the restart too when [bootStart] is
+ * on, being the same page.
+ */
+@Composable
+fun ReadyLines(bootStart: Boolean) {
+    val context = LocalContext.current
+    if (!rememberBatteryFree()) {
+        dev.niccc2007.filet.settings.ActionLine(
+            "This phone can pause Filet in the background to save battery, and a send " +
+                "then finds nothing listening.",
+            "Allow",
+        ) { openBatterySettings(context) }
+    }
+    val maker = remember { dev.niccc2007.filet.perms.AutoStart.here() } ?: return
+    val inbox = rememberInboxState()
+    val boot = dev.niccc2007.filet.perms.rememberBootState()
+    val words = IncomingWords.launchLine(maker.label, inbox, if (bootStart) boot else null) ?: return
+    val ask = dev.niccc2007.filet.perms.rememberAutoStartAsk()
+    dev.niccc2007.filet.settings.ActionLine(words, "Allow") {
+        runCatching { InboxMark.noteAsked(dev.niccc2007.filet.FiletApp.graphOf(context.applicationContext).prefs) }
+        ask()
+    }
+}
+
 /** The system's battery page, through the same choice of pages onboarding uses ([Perms.pages]). */
 internal fun openBatterySettings(context: Context) {
     val intents = dev.niccc2007.filet.perms.grantIntentFor(context, dev.niccc2007.filet.perms.Perms.BATTERY)
@@ -128,6 +174,25 @@ internal fun openOverlaySettings(context: Context) {
 
 /** What the Share page's row says. Pure. */
 internal object IncomingWords {
+    /**
+     * The maker's app-launch line under Ready, or null when there is nothing to say: [inbox] is
+     * whether listening survives Filet being away, [boot] whether starting after a restart works
+     * (null when that switch is off). A stop that was seen is said as one; otherwise it says what
+     * can happen.
+     */
+    fun launchLine(maker: String, inbox: InboxMark.State, boot: BootMark.State?): String? {
+        val away = InboxMark.shows(inbox)
+        val restart = boot != null && !BootMark.counted(boot)
+        return when {
+            inbox == InboxMark.State.STOPPED -> "$maker stopped Filet listening after it left the screen."
+            boot == BootMark.State.BLOCKED -> "$maker stopped Filet starting after the last restart."
+            away && restart -> "$maker can stop Filet listening in the background and after a restart, until it is allowed."
+            away -> "$maker can stop Filet listening once it leaves the screen, until it is allowed."
+            restart -> "$maker can stop Filet starting after a restart until it is allowed."
+            else -> null
+        }
+    }
+
     fun row(s: IncomingSettings, overlay: Boolean, popups: Popups = Popups.ON): String {
         if (popups != Popups.ON) return "Pop-ups off · sends wait here"
         val how = when {

@@ -314,6 +314,7 @@ object ConfigKeys {
         "nearby.blocked" to "phones this phone turns pushes away from, by their install id",
         "nearby.alwaysAccept" to "paired phones this phone takes pushes from without asking",
         "portal.sends.v1" to "every Portal link sent, keys included, which must not leave the phone",
+        "portal.hosts.last" to "how each Portal host did on its last send: state the page draws, not a setting",
         "signing.defaultAlias" to "names a key in this phone's keystore, which never leaves it",
         "playlists.v1" to "kept in playlists.json, a file of its own",
         "stage.decoderLimit" to "how many videos this phone's decoders play at once, read from it",
@@ -323,6 +324,11 @@ object ConfigKeys {
         "nearby.boot.seen" to "the last restart of this phone that Filet saw, see BootMark",
         "nearby.boot.first" to "the restart Filet first ran in, see BootMark",
         "nearby.boot.asked" to "the restart in which the maker's auto-start page was opened, see BootMark",
+        "nearby.inbox.held" to "the boot and time the listening service holds the inbox open, see InboxMark",
+        "nearby.inbox.stopped" to "when the listening was last found stopped in the background, see InboxMark",
+        "nearby.inbox.lived" to "when the listening was last found to outlive Filet being away, see InboxMark",
+        "nearby.inbox.asked" to "when the maker's app-launch page was last opened for it, see InboxMark",
+        "nearby.inbox.left" to "when Filet last left the screen, see InboxMark",
     )
 
     private val byKey: Map<String, ConfigKey> = ALL.associateBy { it.key }

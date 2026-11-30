@@ -481,7 +481,7 @@ fun SettingsPage(vm: BrowserViewModel) {
             val all = dev.niccc2007.filet.ui.TopCue.entries
             SegmentRow(
                 "Back to the top", all.map { it.label }, scrollCues.top.ordinal, sub = true, fresh = true,
-                hint = "Far down a long list, a Top button jumps back to its start. It can grow out of a small up arrow, or show alone.", key = Prefs.K_SCROLL_TOP,
+                hint = "A Top button far down a long list jumps back to its start, grown from a small arrow or alone.", key = Prefs.K_SCROLL_TOP,
             ) { prefs.setScrollTop(all[it]) }
         }
         anchor(Prefs.K_SCROLL_FILES)
@@ -2060,15 +2060,9 @@ fun SettingsPage(vm: BrowserViewModel) {
                         "is listening; swipe it away any time.",
                     key = dev.niccc2007.filet.nearby.IncomingStore.KEY_READY,
                 ) { store.setReady(it) }
-                val batteryFree = dev.niccc2007.filet.nearby.rememberBatteryFree()
-                if (s.ready && !batteryFree) {
-                    val ctx = LocalContext.current
-                    ActionLine(
-                        "This phone can pause Filet in the background to save battery, and a send " +
-                            "then finds nothing listening.",
-                        "Allow",
-                    ) { dev.niccc2007.filet.nearby.openBatterySettings(ctx) }
-                }
+                // What on this phone can stop the listening, each with the way to allow it: the
+                // battery line, and one line for the maker's app-launch list (background and restart).
+                if (s.ready) dev.niccc2007.filet.nearby.ReadyLines(bootStart = s.bootStart)
                 if (s.ready) {
                     TickLine(
                         "Also after the phone restarts",
@@ -2077,21 +2071,6 @@ fun SettingsPage(vm: BrowserViewModel) {
                             "this one before Filet is opened.",
                         key = dev.niccc2007.filet.nearby.IncomingStore.KEY_BOOT_START,
                     ) { store.setBootStart(it) }
-                    val maker = remember { dev.niccc2007.filet.perms.AutoStart.here() }
-                    val boot = dev.niccc2007.filet.perms.rememberBootState()
-                    // Gone once it has worked, or once it was allowed and the next restart is
-                    // still to tell. A restart that came and went without it says so.
-                    if (s.bootStart && maker != null && !dev.niccc2007.filet.nearby.BootMark.counted(boot)) {
-                        val ask = dev.niccc2007.filet.perms.rememberAutoStartAsk()
-                        ActionLine(
-                            if (boot == dev.niccc2007.filet.nearby.BootMark.State.BLOCKED) {
-                                "${maker.label} stopped Filet starting after the last restart."
-                            } else {
-                                "${maker.label} can stop Filet starting after a restart until it is allowed."
-                            },
-                            "Allow",
-                        ) { ask() }
-                    }
                 }
             }
         }

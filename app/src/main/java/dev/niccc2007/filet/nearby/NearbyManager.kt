@@ -195,7 +195,9 @@ class NearbyManager(
      */
     fun openInbox() {
         ShareTrace.attach(context)
-        ShareTrace.line { "on screen: held=$held ready=${incoming.settings.value.ready}" }
+        // Before the service is started again below: whether it outlived Filet being away.
+        val found = runCatching { InboxMark.onScreen(context, prefs, heldNow = held) }.getOrNull()
+        ShareTrace.line { "on screen: held=$held ready=${incoming.settings.value.ready} found=$found" }
         inFront = true
         front.value = true
         openDoor()
@@ -207,6 +209,7 @@ class NearbyManager(
     /** Filet left the screen: the inbox's own door shuts, unless it is being held open. A running share keeps answering. */
     fun closeInbox() {
         ShareTrace.line { "off screen: held=$held (the door ${if (held) "stays open" else "shuts"})" }
+        InboxMark.noteLeft(prefs)
         inFront = false
         front.value = false
         if (!held) shutDoor()
@@ -217,6 +220,7 @@ class NearbyManager(
         ShareTrace.attach(context)
         ShareTrace.line { "inbox service holds the door open" }
         held = true
+        InboxMark.noteHeld(context, prefs)
         openDoor()
     }
 
@@ -224,6 +228,8 @@ class NearbyManager(
     fun releaseInbox() {
         ShareTrace.line { "inbox service stopped; inFront=$inFront" }
         held = false
+        // A clean stop: Ready turned off, or the service stopped itself. Not a stop by the phone.
+        InboxMark.noteReleased(prefs)
         if (!inFront) shutDoor()
     }
 
