@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filet - video player: Turn panel</title>
+<style>
+:root {
+  --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+  --line:#2E2E2A; --lineSoft:#2A2A26; --seam:#34342F; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860;
+  --accent:#7FA8B8; --accentDim:#31434B; --onAccent:#0E1417;
+}
+* { box-sizing:border-box; }
+body { margin:0; font:14px/1.45 Roboto, "Segoe UI", system-ui, sans-serif; color:#D9D6CF; background:#0D0D0C; padding:28px 32px 60px; }
+h1 { font-size:20px; margin:0 0 4px; color:#EDEAE3; font-weight:600; }
+h2 { font-size:15px; margin:34px 0 6px; color:#EDEAE3; font-weight:600; }
+.sub { color:#9A968D; max-width:980px; margin:0 0 16px; font-size:13px; }
+.row { display:flex; flex-wrap:wrap; gap:30px; align-items:flex-start; }
+.cap { font-size:12px; color:var(--fg2); margin:10px 4px 0; max-width:340px; }
+.cap b { color:var(--fg); font-weight:600; }
+
+/* the phone, upright or sideways */
+.phone { width:340px; height:620px; background:#000; border:1px solid var(--line); border-radius:26px; overflow:hidden; position:relative; color:var(--fg); }
+.phone.wide { width:620px; height:340px; }
+.video { position:absolute; inset:0; display:grid; place-items:center; }
+.frame { width:100%; aspect-ratio:16/9; background:
+  radial-gradient(circle at 70% 35%, #F2C46B 0 7%, transparent 8%),
+  linear-gradient(180deg, #3D6E8C 0%, #7FB0C8 52%, #2F5A3E 53%, #22432D 100%); position:relative; transition:transform .25s ease; }
+.frame::after { content:"▲ top of the clip"; position:absolute; top:8px; left:50%; transform:translateX(-50%); font-size:10px; letter-spacing:.4px; color:rgba(255,255,255,.85); background:rgba(0,0,0,.35); padding:2px 7px; border-radius:6px; }
+.frame.mir { transform:scaleX(-1); }
+.wide .frame { width:auto; height:100%; }
+.scrim { position:absolute; left:0; right:0; bottom:0; height:150px; background:linear-gradient(transparent, rgba(0,0,0,.75)); }
+.wide .scrim { height:120px; }
+
+/* overlay controls, as the player draws them */
+.top { position:absolute; top:0; left:0; right:0; display:flex; align-items:center; gap:8px; padding:12px 12px; background:linear-gradient(rgba(0,0,0,.55), transparent); font-size:13px; }
+.top .t { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.seek { position:absolute; left:16px; right:16px; bottom:68px; height:3px; border-radius:2px; background:rgba(255,255,255,.25); }
+.seek i { position:absolute; left:0; top:0; bottom:0; width:38%; background:var(--accent); border-radius:2px; }
+.seek i::after { content:""; position:absolute; right:-6px; top:-4.5px; width:12px; height:12px; border-radius:50%; background:var(--accent); }
+.times { position:absolute; left:16px; right:16px; bottom:76px; display:flex; justify-content:space-between; font-size:11px; color:rgba(255,255,255,.75); }
+.bar { position:absolute; left:10px; right:10px; bottom:14px; display:flex; align-items:center; gap:4px; }
+.wide .seek { bottom:60px; } .wide .times { bottom:68px; } .wide .bar { bottom:10px; }
+.bar .sp { flex:1; }
+.ob { width:42px; height:42px; border-radius:50%; display:grid; place-items:center; color:#E8E6E1; cursor:pointer; position:relative; }
+.ob svg { width:21px; height:21px; }
+.ob.play { background:rgba(255,255,255,.14); }
+.ob.on { color:var(--accent); background:rgba(127,168,184,.18); }
+.ob.open { color:var(--accent); background:rgba(127,168,184,.26); }
+.ob .dot { position:absolute; top:7px; right:7px; width:7px; height:7px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 2px #111; }
+
+/* THE PANEL: PanelPopover, as the mini player's Background glow draws it */
+.panel { position:absolute; width:238px; right:58px; bottom:64px; background:var(--raised); border:1px solid var(--lineSoft); border-radius:22px;
+  box-shadow:0 14px 40px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.4); padding:14px 0 12px; z-index:3; }
+.wide .panel { top:8px; bottom:auto; right:64px; }
+.ph { font-size:9px; font-weight:700; letter-spacing:1.3px; color:var(--fg3); text-transform:uppercase; padding:0 17px 9px; display:flex; align-items:center; }
+.ph span { flex:1; }
+.ph em { font-style:normal; letter-spacing:.2px; text-transform:none; font-size:11px; font-weight:500; color:var(--accent); }
+.ph em.off { color:var(--fg3); }
+.rule { height:1px; background:var(--seam); margin:10px 17px; }
+.turner { display:flex; align-items:center; gap:10px; padding:2px 14px 4px; }
+.tb { width:44px; height:44px; flex:none; border-radius:50%; background:var(--sunken); display:grid; place-items:center; color:var(--fg); cursor:pointer; border:0; }
+.tb:hover { background:var(--high); }
+.tb svg { width:20px; height:20px; }
+.face { flex:1; height:58px; border-radius:14px; background:var(--sunken); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; cursor:pointer; }
+.face .g { width:30px; height:30px; display:grid; place-items:center; transition:transform .25s ease; color:var(--fg2); }
+.face .g svg { width:28px; height:28px; }
+.face .l { font-size:11px; color:var(--fg2); white-space:nowrap; }
+.face.lit { background:rgba(127,168,184,.12); }
+.face.lit .g, .face.lit .l { color:var(--accent); }
+.prow { display:flex; align-items:center; padding:7px 17px 3px; font-size:12.5px; color:var(--fg2); cursor:pointer; }
+.prow span { flex:1; }
+.prow.on span { color:var(--accent); }
+.sw { width:34px; height:19px; border-radius:999px; background:var(--sunken); position:relative; flex:none; }
+.sw::after { content:""; position:absolute; top:2px; left:2px; width:15px; height:15px; border-radius:50%; background:var(--fg3); transition:left .15s; }
+.prow.on .sw { background:rgba(127,168,184,.3); }
+.prow.on .sw::after { left:17px; background:var(--accent); }
+.hint { font-size:10.5px; color:var(--fg3); padding:3px 17px 0; }
+
+.notes { max-width:980px; margin-top:34px; font-size:13px; color:#B9B5AC; }
+.notes li { margin:5px 0; }
+.notes b { color:#EDEAE3; }
+.vs { display:grid; grid-template-columns:1fr 1fr; gap:22px; max-width:980px; }
+.box { border:1px solid #2A2A26; border-radius:14px; padding:12px 14px; background:#141412; font-size:12.5px; color:#B9B5AC; }
+.box h3 { margin:0 0 6px; font-size:13px; color:#EDEAE3; }
+</style>
+</head>
+<body>
+<h1>Video player: one Turn panel, two sections</h1>
+<p class="sub">The seven-icon list and the separate Rotate button are replaced by one <b>Turn</b> button in the player's bar. It opens the same card as the mini player's Background glow (PanelPopover: 238 dp, 22 dp corners, small-capitals headings, Filet's own switch), above the button so the video stays in view while it changes. <b>Video</b> turns the picture inside the player; <b>Screen</b> turns the whole player and holds it. Mirror stays its own button. The first phone is live: press the buttons.</p>
+
+<div class="row">
+  <div>
+    <div class="phone" id="live">
+      <div class="video"><div class="frame" id="lf"></div></div>
+      <div class="top"><span class="ob" style="width:34px;height:34px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></span><span class="t">Sunday at the pier.mp4</span></div>
+      <div class="scrim"></div>
+      <div class="times"><span>1:12</span><span>3:08</span></div>
+      <div class="seek"><i></i></div>
+      <div class="bar">
+        <span class="ob"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg></span>
+        <span class="ob play"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg></span>
+        <span class="ob"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 17l5-5-5-5M6 17l5-5-5-5"/></svg></span>
+        <span class="sp"></span>
+        <span class="ob" id="lmir" title="Mirror"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M9 7 4 12l5 5z"/><path d="m15 7 5 5-5 5z"/></svg></span>
+        <span class="ob open" id="lturn" title="Turn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3h5A1.5 1.5 0 0 1 13 4.5v11a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 5 15.5z"/><path d="M8 14.5h2"/><path d="M16.5 6.5a7 7 0 0 1 1.5 11"/><path d="m20 16-2 2-2.2-1.4"/></svg><i class="dot" id="ldot" style="display:none"></i></span>
+        <span class="ob"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></span>
+      </div>
+      <div class="panel" id="lpanel">
+        <div class="ph"><span>Video</span><em id="vlab" class="off">as filmed</em></div>
+        <div class="turner">
+          <button class="tb" id="vl" title="Turn the picture left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4h4"/></svg></button>
+          <div class="face" id="vface" title="Back to as filmed"><div class="g" id="vg"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="7.5" width="22" height="13" rx="2.5"/><path d="M14 10.5v-1.8M11.8 10.7l2.2-2.3 2.2 2.3" stroke-linecap="round"/></svg></div><div class="l" id="vtxt">Upright</div></div>
+          <button class="tb" id="vr" title="Turn the picture right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v4h-4"/></svg></button>
+        </div>
+        <div class="rule"></div>
+        <div class="ph"><span>Screen</span><em id="slab" class="off">follows the phone</em></div>
+        <div class="turner">
+          <button class="tb" id="sl" title="Turn the screen left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4h4"/></svg></button>
+          <div class="face" id="sface"><div class="g" id="sg"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8.5" y="3" width="11" height="22" rx="2.5"/><path d="M12.5 21.5h3" stroke-linecap="round"/></svg></div><div class="l" id="stxt">Upright</div></div>
+          <button class="tb" id="sr" title="Turn the screen right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v4h-4"/></svg></button>
+        </div>
+        <div class="prow" id="lock"><span>Lock this way</span><i class="sw"></i></div>
+        <div class="hint" id="shint">Off: the screen turns with the phone.</div>
+      </div>
+    </div>
+    <p class="cap"><b>Live.</b> Turning the screen locks it, since a screen cannot be turned and still follow the phone. Lock off hands it back to the phone. The dot on Turn shows that something is turned or locked, so the state is visible with the panel shut.</p>
+  </div>
+
+  <div>
+    <div class="phone wide">
+      <div class="video"><div class="frame" style="transform:rotate(90deg) scale(.56)"></div></div>
+      <div class="top"><span class="t">Clip filmed sideways.mp4</span></div>
+      <div class="scrim"></div>
+      <div class="times"><span>0:07</span><span>0:41</span></div>
+      <div class="seek"><i style="width:18%"></i></div>
+      <div class="bar">
+        <span class="ob play"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg></span>
+        <span class="sp"></span>
+        <span class="ob on" title="Mirror (on)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M9 7 4 12l5 5z"/><path d="m15 7 5 5-5 5z"/></svg></span>
+        <span class="ob open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3h5A1.5 1.5 0 0 1 13 4.5v11a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 5 15.5z"/><path d="M8 14.5h2"/><path d="M16.5 6.5a7 7 0 0 1 1.5 11"/><path d="m20 16-2 2-2.2-1.4"/></svg><i class="dot"></i></span>
+        <span class="ob"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></span>
+      </div>
+      <div class="panel">
+        <div class="ph"><span>Video</span><em>turned right</em></div>
+        <div class="turner">
+          <button class="tb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4h4"/></svg></button>
+          <div class="face lit"><div class="g" style="transform:rotate(90deg)"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="7.5" width="22" height="13" rx="2.5"/><path d="M14 10.5v-1.8M11.8 10.7l2.2-2.3 2.2 2.3" stroke-linecap="round"/></svg></div><div class="l">90° right</div></div>
+          <button class="tb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v4h-4"/></svg></button>
+        </div>
+        <div class="rule"></div>
+        <div class="ph"><span>Screen</span><em>locked</em></div>
+        <div class="turner">
+          <button class="tb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v4h4"/></svg></button>
+          <div class="face lit"><div class="g" style="transform:rotate(-90deg)"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8.5" y="3" width="11" height="22" rx="2.5"/><path d="M12.5 21.5h3" stroke-linecap="round"/></svg></div><div class="l">Sideways</div></div>
+          <button class="tb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v4h-4"/></svg></button>
+        </div>
+        <div class="prow on"><span>Lock this way</span><i class="sw"></i></div>
+        <div class="hint">On: stays sideways when you tilt the phone.</div>
+      </div>
+    </div>
+    <p class="cap"><b>A clip filmed sideways, on a locked sideways screen.</b> Video turned right puts its top back at the top; Screen is locked sideways; Mirror is lit in the bar because it is on. Each section says its state in its heading, in the accent when it differs from normal.</p>
+  </div>
+</div>
+
+<h2>Why Mirror stays its own button</h2>
+<div class="vs">
+  <div class="box"><h3>Separate (this mock)</h3>One tap, mid-playback, and its on state is visible in the bar at all times, as with the dot on Turn. Mirror is used on its own: a selfie clip or a dance tutorial. It is not a step in getting the picture upright, so it does not need to sit beside the turns.</div>
+  <div class="box"><h3>Inside, as a Video row</h3>It is a picture transform, so it would fit under Video as a switch. The cost is two taps instead of one, and its state hides behind a closed panel. Worth it only if the bar runs out of room, which it has not.</div>
+</div>
+
+<ul class="notes">
+  <li><b>Turn button</b> replaces the old Screen list button and the separate Rotate. The bar gains no button, since two became one.</li>
+  <li><b>Video</b> turns the picture a quarter per press inside the player (the old Rotate). Tapping the middle tile returns it to as filmed. It lasts for this viewing only.</li>
+  <li><b>Screen</b> turns the player a quarter per press and locks it there. <b>Lock this way</b> on its own holds whatever way the phone is held now; off, the screen follows the phone. Upside-down portrait is skipped on phones that refuse it (most do), so the turns go upright, sideways, sideways the other way.</li>
+  <li>The panel is the shared PanelPopover, the same card as Background glow and each viewer's More, so no new component is needed; the turner row (two round buttons and a state tile) goes into FILET-STANDARD as a PanelPopover row type before it is built.</li>
+  <li>Reopening the video starts as filmed, following the phone, unmirrored, as now.</li>
+</ul>
+
+<script>
+(function () {
+  var v = 0, s = 0, lock = false, mir = false;
+  var VN = ["Upright", "90° right", "Upside down", "90° left"], VL = ["as filmed", "turned right", "upside down", "turned left"];
+  var SN = ["Upright", "Sideways", "Upside down", "Sideways, other way"];
+  var $ = function (id) { return document.getElementById(id); };
+  var phone = $("live"), frame = $("lf");
+  function draw() {
+    $("vg").style.transform = "rotate(" + v * 90 + "deg)";
+    $("vtxt").textContent = VN[v];
+    $("vlab").textContent = VL[v]; $("vlab").className = v ? "" : "off";
+    $("vface").className = "face" + (v ? " lit" : "");
+    $("sg").style.transform = "rotate(" + (-s * 90) + "deg)";
+    $("stxt").textContent = lock ? SN[s] : "Upright";
+    $("slab").textContent = lock ? "locked" : "follows the phone"; $("slab").className = lock ? "" : "off";
+    $("sface").className = "face" + (lock ? " lit" : "");
+    $("lock").className = "prow" + (lock ? " on" : "");
+    $("shint").textContent = lock ? "On: stays this way when you tilt the phone." : "Off: the screen turns with the phone.";
+    var wide = lock && (s % 2 === 1);
+    phone.className = "phone" + (wide ? " wide" : "");
+    var turned = v % 2 === 1;
+    frame.style.transform = "rotate(" + v * 90 + "deg)" + (turned ? " scale(" + (wide ? .56 : .56) + ")" : "") + (mir ? " scaleX(-1)" : "");
+    $("ldot").style.display = (v || lock) ? "block" : "none";
+    $("lmir").className = "ob" + (mir ? " on" : "");
+  }
+  $("vl").onclick = function () { v = (v + 3) % 4; draw(); };
+  $("vr").onclick = function () { v = (v + 1) % 4; draw(); };
+  $("vface").onclick = function () { v = 0; draw(); };
+  $("sl").onclick = function () { s = lock ? (s + 3) % 4 : 3; if (s === 2) s = 1; lock = true; draw(); };
+  $("sr").onclick = function () { s = lock ? (s + 1) % 4 : 1; if (s === 2) s = 3; lock = true; draw(); };
+  $("lock").onclick = function () { lock = !lock; if (!lock) s = 0; draw(); };
+  $("lmir").onclick = function () { mir = !mir; draw(); };
+  $("lturn").onclick = function () { var p = $("lpanel"); p.style.display = p.style.display === "none" ? "" : "none"; };
+  draw();
+})();
+</script>
+</body>
+</html>
