@@ -146,7 +146,14 @@ object LongLines {
  */
 class FiletAnalyzer(private val syntax: Syntax) : SimpleAnalyzeManager<Unit>() {
 
-    override fun analyze(text: StringBuilder, delegate: Delegate<Unit>): Styles {
+    override fun analyze(text: StringBuilder, delegate: Delegate<Unit>): Styles = styles(text) { delegate.isCancelled }
+
+    /**
+     * The spans for [text], ended early when [cancelled] says so. Every span starts where a
+     * character starts ([Clusters]): a span is drawn as one run, so a span that began on a vowel
+     * sign drew the sign without its consonant.
+     */
+    internal fun styles(text: StringBuilder, cancelled: () -> Boolean): Styles {
         val builder = MappedSpans.Builder(512)
         var line = 0
         var column = 0
@@ -176,7 +183,7 @@ class FiletAnalyzer(private val syntax: Syntax) : SimpleAnalyzeManager<Unit>() {
 
         startLine(NORMAL)
         while (i < n) {
-            if (delegate.isCancelled) break
+            if (cancelled()) break
             val c = text[i]
 
             if (c == '\n') {
@@ -249,7 +256,7 @@ class FiletAnalyzer(private val syntax: Syntax) : SimpleAnalyzeManager<Unit>() {
             // number
             if (c.isDigit()) {
                 span(LITERAL)
-                while (i < n && (text[i].isLetterOrDigit() || text[i] == '.' || text[i] == 'x')) { i++; column++ }
+                while (i < n && (text[i].isLetterOrDigit() || text[i] == '.' || text[i] == 'x' || !Clusters.boundary(text, i))) { i++; column++ }
                 span(NORMAL)
                 continue
             }
@@ -264,11 +271,12 @@ class FiletAnalyzer(private val syntax: Syntax) : SimpleAnalyzeManager<Unit>() {
             }
 
             // identifier / keyword / annotation
-            if (c.isLetter() || c == '_' || c == '.' || c == syntax.annotationPrefix) {
+            if (Character.isLetter(Character.codePointAt(text, i)) || c == '_' || c == '.' || c == syntax.annotationPrefix) {
                 val start = i
                 val startCol = column
                 if (c == syntax.annotationPrefix) { i++; column++ }
                 while (i < n && (text[i].isLetterOrDigit() || text[i] == '_' || text[i] == '-' ||
+                        Character.isLetterOrDigit(Character.codePointAt(text, i)) || !Clusters.boundary(text, i) ||
                         (text[i] == '.' && syntax.keywords.any { k -> k.startsWith(".") }))
                 ) { i++; column++ }
                 if (i == start) { i++; column++; continue }
@@ -287,7 +295,9 @@ class FiletAnalyzer(private val syntax: Syntax) : SimpleAnalyzeManager<Unit>() {
 
             if (!c.isLetterOrDigit() && !c.isWhitespace()) {
                 span(OPERATOR)
-                i++; column++
+                val e = Clusters.end(text, i)
+                column += e - i
+                i = e
                 span(NORMAL)
                 continue
             }

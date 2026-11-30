@@ -30,6 +30,9 @@ import kotlin.math.abs
  * That made wrapping finish, in about a second on that file: nine thousand rows, each still shaped
  * by the text engine. The editor's font is monospace, so a row of plain ASCII is cut by arithmetic
  * instead ([MonoWrap]), and only a row holding a tab or anything outside ASCII is shaped.
+ *
+ * A row never ends inside a character ([Clusters]): a cut between a consonant and its vowel sign
+ * started the next row with the sign alone, drawn on a dotted circle.
  */
 class FiletCodeEditor(context: Context) : CodeEditor(context) {
     // Called from CodeEditor's constructor, so the renderer must not read this class's fields.
@@ -59,14 +62,28 @@ private class WindowedWrapRenderer(editor: CodeEditor) : EditorRenderer(editor) 
         val cw = MonoWidth.of(paint)
         if (cw > 0f) {
             MonoWrap.fit(target, cw, start, end) { i -> MonoWrap.plain(line[i]) }
+                ?.takeIf { cut -> Clusters.boundary(line, cut) }
                 ?.let { cut -> return CharPosDesc.make(cut, (cut - start) * cw) }
         }
         val high = { i: Int -> Character.isHighSurrogate(line[i]) }
         var cut = WrapWindow.first(start, end, high)
         while (true) {
             val res = super.findFirstVisibleCharForWordwrap(target, lineIndex, start, cut, contextStart, paint)
-            cut = WrapWindow.grow(start, end, cut, CharPosDesc.getTextOffset(res), high) ?: return res
+            cut = WrapWindow.grow(start, end, cut, CharPosDesc.getTextOffset(res), high) ?: return whole(res, lineIndex, start, end, contextStart, paint)
         }
+    }
+
+    /**
+     * [res] moved back to the start of the character it ends inside, measured again; unchanged
+     * when it already ends between characters, or when one character is wider than the row.
+     */
+    private fun whole(res: Long, lineIndex: Int, start: Int, end: Int, contextStart: Int, paint: Paint): Long {
+        val line = content.getLine(lineIndex)
+        val at = CharPosDesc.getTextOffset(res)
+        if (at <= start || at >= end) return res
+        val back = Clusters.start(line, at, start)
+        if (back == at || back <= start) return res
+        return super.findFirstVisibleCharForWordwrap(Float.MAX_VALUE, lineIndex, start, back, contextStart, paint)
     }
 }
 
