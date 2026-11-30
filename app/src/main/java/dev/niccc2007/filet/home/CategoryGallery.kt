@@ -180,7 +180,7 @@ internal fun CategoryGallery(
         // Focus and Expand are a tree's; the table never offers them here.
         fun run(node: VNode, act: TapDo) {
             when (act) {
-                TapDo.OPEN -> vm.openHomeEntry(node, cells.mapNotNull { (it as? GalleryCell.Tile)?.node })
+                TapDo.OPEN -> vm.openHomeEntry(node, cells.mapNotNull { (it as? GalleryCell.Tile)?.node }, pick.pane)
                 TapDo.SELECT -> if (pick.pane.state.value.selecting) pick.toggle(node) else pick.selectOnly(node)
                 TapDo.MENU -> onMenu(node)
                 TapDo.PEEK -> onPeek(node)

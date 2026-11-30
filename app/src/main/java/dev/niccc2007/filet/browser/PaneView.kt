@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -101,6 +100,7 @@ import dev.niccc2007.filet.storage.DiskSizes
 import dev.niccc2007.filet.storage.DiskTotals
 import dev.niccc2007.filet.storage.DiskStrip
 import kotlin.math.roundToInt
+import androidx.compose.ui.input.InputMode
 import dev.niccc2007.filet.ui.scrollDown
 import dev.niccc2007.filet.ui.downCue
 
@@ -141,6 +141,7 @@ fun PaneView(
     val reach by vm.prefs.reachMode.collectAsState()
     val colors = Filet.colors
     val paneKey = "pane-${pane.id}"
+    val inputModes = androidx.compose.ui.platform.LocalInputModeManager.current
 
     DisposableEffect(paneKey) { onDispose { registry.remove(paneKey) } }
 
@@ -194,10 +195,10 @@ fun PaneView(
                         depth = 0,
                     )
                 }
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() },
-                ) { vm.focusSide(side) },
+                // The one place a pane becomes the active one: see PaneActivation.
+                .activatesPane(side, fromKeys = { inputModes.inputMode == InputMode.Keyboard }) {
+                    vm.focusSide(side)
+                },
         ) {
             // Reach mode puts the header and its search chips UNDER the listing, so the path, the
             // count and the search glyph are where the thumb is. The chips go above the field
@@ -1072,7 +1073,6 @@ private fun FolderBody(
     // A double tap selects the row - adding it to a running selection, or starting one - and
     // opens the menu on it. The selection stays after the menu closes: it was asked for.
     val onDoubleTapRow: (VNode, Offset) -> Unit = { node, at ->
-        vm.focusSide(side)
         val current = pane.selectionNow()
         if (node.path !in current) {
             if (current.isEmpty()) pane.selectOnly(node) else pane.toggleSelect(node)
@@ -1084,17 +1084,15 @@ private fun FolderBody(
     // The icon, and a grid tile's corner circle: a tap there toggles the selection whether or
     // not one is running. The rest of the row keeps meaning open.
     val onIconTap: (VNode) -> Unit = { node ->
-        vm.focusSide(side)
         pane.toggleSelect(node)
     }
 
     // One row's action from the tap table (#34). Each is something a row already offered
     // somewhere - the menu, the peek, Details - so a tap set moves an action, never invents one.
     val runTap: (VNode, TapDo, Offset) -> Unit = { node, act, at ->
-        vm.focusSide(side)
         when (act) {
             TapDo.OPEN -> if (liveInTree.value) pane.treeOpen(node) else pane.open(node)
-            TapDo.FOCUS -> treeRowClick(pane, vm, side, node)
+            TapDo.FOCUS -> treeRowClick(pane, node)
             TapDo.SELECT -> pane.toggleSelect(node)
             TapDo.EXPAND -> TreeBranch.keyOf(node)?.let { pane.flipBranch(it) } ?: pane.open(node)
             TapDo.MENU -> onDoubleTapRow(node, at)
@@ -1159,10 +1157,9 @@ private fun FolderBody(
             node = node,
             actions = listOfNotNull(
                 dev.niccc2007.filet.handlers.PeekAction(FiletIcons.Check, "Select") {
-                    vm.focusSide(side)
                     pane.selectOnly(node)
                 },
-                dev.niccc2007.filet.handlers.PeekAction(FiletIcons.Open, "Open") { rowClick(pane, vm, side, node) },
+                dev.niccc2007.filet.handlers.PeekAction(FiletIcons.Open, "Open") { rowClick(pane, node) },
                 dev.niccc2007.filet.handlers.PeekAction(FiletIcons.Share, "Share") { vm.share(node) },
                 if (writable) {
                     dev.niccc2007.filet.handlers.PeekAction(FiletIcons.Delete, "Delete", danger = true) {
@@ -1610,7 +1607,7 @@ private fun FolderBody(
                     thumbnails = metrics.icon >= 20,
                     selecting = s.selecting,
                     onIconClick = { onIconTap(node) },
-                    onClick = { rowClick(pane, vm, side, node) },
+                    onClick = { rowClick(pane, node) },
                     // No long-click here on purpose: the drag detector in `dragModifier` owns
                     // the long press - a peek here with nothing selected, otherwise it selects -
                     // and two long-press detectors on one tile means the loser never runs.
@@ -1689,7 +1686,7 @@ private fun FolderBody(
                 spans = hit?.spans.orEmpty(),
                 metrics = metrics,
                 selected = rowSelected(node.path, selection),
-                onClick = { rowClick(pane, vm, side, node) },
+                onClick = { rowClick(pane, node) },
                 // Bug identified: a long press here only selected the row, so the one
                 // action a search result needs more than any other - go to where this
                 // actually is - was reachable from every list in the app except the
@@ -1904,9 +1901,9 @@ private fun FolderBody(
                         },
                         // In a tree, a tap on a row FOCUSES its branch - see `treeRowClick`.
                         onClick = if (tree) {
-                            ({ treeRowClick(pane, vm, side, node) })
+                            ({ treeRowClick(pane, node) })
                         } else {
-                            ({ rowClick(pane, vm, side, node) })
+                            ({ rowClick(pane, node) })
                         },
                         // See the tile above: the drag detector owns the long press.
                         onLongClick = {},
@@ -1947,7 +1944,7 @@ private fun FolderBody(
             // The reason this menu exists. A result is by definition somewhere other than
             // where you are standing.
             onReveal = { searchMenuFor = null; vm.revealInFolder(node) },
-            onOpen = { searchMenuFor = null; rowClick(pane, vm, side, node) },
+            onOpen = { searchMenuFor = null; rowClick(pane, node) },
             // A match found inside the Locker is not bookmarked or pinned, which would keep its
             // name in plain settings. Share stays: every way under it asks first.
             onShare = { searchMenuFor = null; vm.share(node) },
@@ -2097,8 +2094,7 @@ private fun emptySearchNote(reach: Reach, wider: String?, index: IndexStatus): S
     else -> "No match."
 }
 
-private fun rowClick(pane: PaneController, vm: BrowserViewModel, side: Side, node: VNode) {
-    vm.focusSide(side)
+private fun rowClick(pane: PaneController, node: VNode) {
     if (pane.state.value.selecting) pane.toggleSelect(node) else pane.open(node)
 }
 
@@ -2115,12 +2111,11 @@ private fun rowClick(pane: PaneController, vm: BrowserViewModel, side: Side, nod
  * While something is selected, a tap is about the selection, here as everywhere: it toggles the
  * row and moves nothing.
  */
-private fun treeRowClick(pane: PaneController, vm: BrowserViewModel, side: Side, node: VNode) {
+private fun treeRowClick(pane: PaneController, node: VNode) {
     if (pane.state.value.selecting) {
-        rowClick(pane, vm, side, node)
+        rowClick(pane, node)
         return
     }
-    vm.focusSide(side)
     // A tap on the folder already focused opens or closes it, and keeps it focused: closing a
     // branch otherwise hands the focus back to the root, and the next tap would only re-focus.
     // An archive is a folder here, so the same: a tap stands in it and the next one opens it.
@@ -2219,7 +2214,6 @@ private fun dragModifier(
                 onDragStart = { local ->
                     travelled = 0f
                     pointer = origin + local
-                    vm.focusSide(side)
                     // What a long press means depends on what is already selected. Decided by
                     // `longPressAction` rather than inline, because a press that quietly does
                     // the other thing reads as the app ignoring you. Kept for the release,

@@ -9,7 +9,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.LongPressAction
 import dev.niccc2007.filet.browser.PaneController
 import dev.niccc2007.filet.vfs.VNode
@@ -38,7 +37,6 @@ import kotlinx.coroutines.withContext
  */
 @Stable
 internal class ListPick(
-    private val vm: BrowserViewModel,
     val pane: PaneController,
     /** The real selection, read only inside a row - see `SelectionReads`. */
     val selection: State<Set<VPath>>,
@@ -46,7 +44,6 @@ internal class ListPick(
     /** A tap on [node]: about the selection while one runs, [open] otherwise. */
     fun tap(node: VNode, open: () -> Unit) {
         if (pane.state.value.selecting) {
-            vm.focusPane(pane)
             pane.toggleSelect(node)
         } else {
             open()
@@ -55,7 +52,6 @@ internal class ListPick(
 
     /** A hold on [node]. [ask] is the row's own sheet, for a row that is already selected. */
     fun hold(node: VNode, ask: (VNode) -> Unit) {
-        vm.focusPane(pane)
         when (pane.holdAction(node.path)) {
             LongPressAction.MENU -> pane.selectOnly(node)
             LongPressAction.EXTEND -> pane.extendSelectionTo(node)
@@ -65,12 +61,10 @@ internal class ListPick(
 
     /** Start a selection on [node] alone - the peek's Select. */
     fun selectOnly(node: VNode) {
-        vm.focusPane(pane)
         pane.selectOnly(node)
     }
 
     fun toggle(node: VNode) {
-        vm.focusPane(pane)
         pane.toggleSelect(node)
     }
 }
@@ -84,7 +78,7 @@ internal class ListPick(
  * when the tile is first drawn for exactly that reason.
  */
 @Composable
-internal fun rememberListPick(vm: BrowserViewModel, pane: PaneController, entries: List<HistoryEntry>): ListPick {
+internal fun rememberListPick(pane: PaneController, entries: List<HistoryEntry>): ListPick {
     val selection = remember(pane) {
         pane.state.map { it.selected }.distinctUntilChanged()
     }.collectAsState(pane.state.value.selected)
@@ -94,7 +88,7 @@ internal fun rememberListPick(vm: BrowserViewModel, pane: PaneController, entrie
     }
     // Gone with the screen: another screen on this pane draws other rows, or none.
     DisposableEffect(pane) { onDispose { pane.showRows(emptyList()) } }
-    return remember(vm, pane, selection) { ListPick(vm, pane, selection) }
+    return remember(pane, selection) { ListPick(pane, selection) }
 }
 
 /** Whether [path] is selected, as a read scoped to the one row asking. */

@@ -184,7 +184,7 @@ fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController, locker: Boolea
     val drawnEntries = remember(current, collapsed) {
         if (current.grouped) current.groups.filter { it.key !in collapsed }.flatMap { it.entries } else current.flat
     }
-    val pick = rememberListPick(vm, pane, drawnEntries)
+    val pick = rememberListPick(pane, drawnEntries)
 
     val listState = dev.niccc2007.filet.browser.rememberKeptListState(keep + "history")
 
@@ -392,7 +392,7 @@ fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController, locker: Boolea
             node = node,
             onDismiss = { menuFor = null },
             onReveal = { menuFor = null; vm.revealInFolder(node) },
-            onOpen = { menuFor = null; vm.openHomeEntry(node) },
+            onOpen = { menuFor = null; vm.openHomeEntry(node, pane = pane) },
             // A Locker file is never bookmarked or pinned from a hold menu, and is in no kept list
             // a row could be forgotten from or a folder blocked out of. Share stays: every way
             // under it asks before the file leaves the Locker.
@@ -479,7 +479,7 @@ internal fun HistoryRow(
     val sub = remember(entry.bytes, entry.origin) {
         listOfNotNull(bytes(entry.bytes), entry.origin).joinToString(" · ")
     }
-    val open = { vm.openHomeEntry(node, from?.invoke()) }
+    val open = { vm.openHomeEntry(node, from?.invoke(), pick?.pane ?: vm.focusedPane()) }
     TRow(
         icon = FileKind.of(node).icon,
         name = entry.name,

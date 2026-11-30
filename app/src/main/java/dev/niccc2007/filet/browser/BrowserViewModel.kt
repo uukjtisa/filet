@@ -1226,7 +1226,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             covered = { graph.coveredVolumes },
             onGone = { path -> graph.forgetGone(path) },
             onSearched = { q -> graph.index.steerCrawl(q) },
-            onOpened = { node, from -> openNode(node, from) },
+            onOpened = { origin, node, from -> openNode(node, from, pane = origin) },
             // Walking into a folder is the moment its contents are about to be searched, so
             // it is also when indexing it is worth doing. Bounded and skipped entirely if a
             // crawl is already running - see IndexCoordinator.indexFolderNow.
@@ -1488,11 +1488,6 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     fun focusSide(side: Side) = _state.update { it.copy(focused = side) }
 
-    /** Focus whichever side [pane] is on: a screen that knows its pane and not its side. */
-    fun focusPane(pane: PaneController) {
-        sideOf(pane)?.let(::focusSide)
-    }
-
     /**
      * Move ONE side along the tab strip.
      *
@@ -1501,8 +1496,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * picks its side from whichever one currently has focus, which is right for a tap on a
      * chip and wrong for a gesture that has already told you which pane it means.
      *
-     * The side that moved takes focus, because the finger was in it. Returns false when
-     * there is no tab that way, so the caller can say so rather than looking broken.
+     * The side that moved already has focus: the press that started the swipe gave it (see
+     * PaneActivation). Setting it again here, once the slide had finished, took the focus back
+     * from a pane pressed while it slid. Returns false when there is no tab that way, so the
+     * caller can say so rather than looking broken.
      */
     fun stepTab(side: Side, step: Int): Boolean {
         val s = _state.value
@@ -1510,8 +1507,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         val current = if (onSide == Side.A) s.activeA else s.activeB
         val next = PaneSwipe.nextTab(current, step, _tabs.value.size) ?: return false
         _state.update {
-            if (onSide == Side.A) it.copy(activeA = next, focused = Side.A)
-            else it.copy(activeB = next, focused = Side.B)
+            if (onSide == Side.A) it.copy(activeA = next) else it.copy(activeB = next)
         }
         persistTabs()
         // Same reason as focusTab: a tab that was off screen while a file moved is behind
@@ -1591,12 +1587,19 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * @param back the request this file is opened from by a link, which Back returns to. Carried
      *   to wherever the request is made, because that can be after a read of the file's first
      *   bytes - see [followLink].
+     * @param pane the pane the file is opened from, carried to every branch below, including the
+     *   ones that read the file first. The active pane when the caller has none: a viewer, a
+     *   shortcut, a notice.
+     *
+     * Bug identified here: this read the active pane and kept it only for folders, so a branch
+     * that looked at the file first (an archive by another name, a link) read the active pane
+     * again after the read, and a press in the other pane meanwhile moved the open there.
      */
-    fun openNode(node: VNode, from: List<VNode>? = null, back: OpenRequest? = null) {
+    fun openNode(node: VNode, from: List<VNode>? = null, back: OpenRequest? = null, pane: PaneController? = focusedPane()) {
         // Here and not in `openWithRegistered`: archives and APKs branch off below before that
         // is reached, and a pick must never open an inspector over the picker.
         if (pickTap(node)) return
-        val pane = focusedPane() ?: return
+        val target = pane ?: return
         graph.recents.record(node.path, node.isDir)
         creditUse(QuickAccess.usedBy(node.path, node.isDir))
         // Frecency counts real interactions only. Counting appearances in a result list
@@ -1611,9 +1614,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // straight through is the search result list, and a search hit is by definition
             // from outside the pane. So the folder branch is always an arrival, and using
             // `navigateTo` here re-rooted the tree on every folder opened from a search.
-            node.isDir -> pane.jumpTo(node.path)
+            node.isDir -> target.jumpTo(node.path)
             // A link file opens what it points at. See links/FiletLink.kt.
-            dev.niccc2007.filet.links.LinkFormat.isLink(node) -> openLink(node)
+            dev.niccc2007.filet.links.LinkFormat.isLink(node) -> openLink(node, target)
             // Routed through BundleRoute so the bundle formats stop falling into the archive
             // branch unnoticed. A tap on one still opens the browser; what changed is that
             // Install is now offered for it in the menu, which it never was.
@@ -1624,8 +1627,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             dev.niccc2007.filet.locker.LockerBackupTap.claims(node) -> dev.niccc2007.filet.locker.LockerBackupTap.tapped.value = node.path
             // By whole name, not by extension: `backup.tar.gz` has the extension "gz". Any part
             // of a split set counts, and opens the whole set.
-            Archives.opensByName(node.name) -> mountArchive(node)
-            else -> openUnclaimed(node, from, back)
+            Archives.opensByName(node.name) -> mountArchive(node, target)
+            else -> openUnclaimed(node, from, back, target)
         }
     }
 
@@ -1641,7 +1644,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * word document are all zips underneath, and putting the archive viewer ahead of their own
      * handler would be a worse bug than the one being fixed.
      */
-    private fun openUnclaimed(node: VNode, from: List<VNode>? = null, back: OpenRequest? = null) {
+    private fun openUnclaimed(node: VNode, from: List<VNode>?, back: OpenRequest?, pane: PaneController) {
         viewModelScope.launch {
             val kind = runCatching {
                 // Sniffing reads the first few hundred bytes of the file, which for an unclaimed
@@ -1670,14 +1673,13 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 TreeBranch.noteSniffed(node)
                 // In the tree it unfolds as a branch, as a zip does; walking into its mount
                 // there moved the path bar and unfolded nothing.
-                val pane = focusedPane()
-                if (pane != null && treeViewOn && !pane.state.value.search.active && TreeBranch.keyOf(node) != null) {
+                if (treeViewOn && !pane.state.value.search.active && TreeBranch.keyOf(node) != null) {
                     pane.treeOpen(node)
                 } else {
-                    mountArchive(node)
+                    mountArchive(node, pane)
                 }
             } else {
-                openWithRegistered(node, from, back)
+                openWithRegistered(node, from, back, pane)
             }
         }
     }
@@ -1689,8 +1691,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * through a stand-in (see RangedArchives). Anything else - a SAF document, a tar.gz, a share
      * that ignores ranges - is copied to the cache first.
      */
-    fun mountArchive(node: VNode) {
-        val pane = focusedPane() ?: return
+    fun mountArchive(node: VNode, pane: PaneController? = focusedPane()) {
+        val target = pane ?: return
         graph.recents.record(node.path, isDir = false)
         creditUse(QuickAccess.usedBy(node.path, isDir = false))
 
@@ -1698,7 +1700,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         val local = graph.vfs.osPath(node.path)
         if (local != null) {
             // walking: descending into an archive that was tapped in this listing.
-            pane.navigateTo(ArchiveProvider.mount(local))
+            target.navigateTo(ArchiveProvider.mount(local))
             return
         }
 
@@ -1714,7 +1716,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             )
             graph.rangedArchives.mount(node)?.let { standIn ->
                 // walking: the same descent, through a stand-in for the zip on the share.
-                pane.navigateTo(ArchiveProvider.mount(standIn.absolutePath))
+                target.navigateTo(ArchiveProvider.mount(standIn.absolutePath))
                 return@launch
             }
             runCatching { graph.staging.stage(node.path, node.size, node.mtime) }
@@ -1732,7 +1734,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                             "staged " + staged.length() + " bytes to " + staged.name + ", mounting",
                         )
                         // walking: the same descent, via a staged copy when the archive is remote.
-                        pane.navigateTo(ArchiveProvider.mount(staged.absolutePath))
+                        target.navigateTo(ArchiveProvider.mount(staged.absolutePath))
                     }
                 }
                 .onFailure {
@@ -2531,6 +2533,13 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         val pane: PaneController,
         val returnTo: Int,
         /**
+         * The tab showing when the pick started, and the side it was on. The side is kept
+         * because the focus can be in the other pane by the time the pick ends, and returning
+         * by the focus wrote the old tab into whichever pane was focused then.
+         */
+        val returnPane: PaneController? = null,
+        val returnSide: Side = Side.A,
+        /**
          * What the caller's operation would produce in a given folder, or null for a pick with
          * nothing to show.
          *
@@ -2843,7 +2852,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         // place; see PickSpec.startIn.
         val start = spec.startIn()
         val s = _state.value
-        val returnTo = if (s.focused == Side.A || s.split == SplitMode.OFF) s.activeA else s.activeB
+        val returnSide = if (s.split == SplitMode.OFF) Side.A else s.focused
+        val returnTo = if (returnSide == Side.A) s.activeA else s.activeB
+        val returnPane = paneFor(returnSide)
         val added = runCatching { addTab(start) }
         dev.niccc2007.filet.log.FiletLog.i(
             "pick",
@@ -2862,7 +2873,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         _pickMinimised.value = false
         _pickName.value = spec.name
         val shownNow = lockersShown()
-        _inAppPick.value = LivePick(spec, onResult, pane, returnTo, preview, fromLocker = shownNow.isNotEmpty(), lockersAtStart = shownNow)
+        _inAppPick.value = LivePick(
+            spec, onResult, pane, returnTo, preview = preview, fromLocker = shownNow.isNotEmpty(), lockersAtStart = shownNow,
+            returnPane = returnPane, returnSide = returnSide,
+        )
         watchPickFolder(pane, spec, preview)
         // Logged because this subsystem has been hard to diagnose from the outside: the
         // symptom of every fault in it is "a tab opened and nothing else happened", which is
@@ -3109,7 +3123,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // counting tabs - which is how two of them came to be sitting there.
             dev.niccc2007.filet.log.FiletLog.w("pick", "the pick tab was already gone; nothing closed")
         }
-        val back = live.returnTo.coerceIn(0, _tabs.value.lastIndex.coerceAtLeast(0))
+        // The tab it came from by identity, as the pick tab is, on the side it came from.
+        val back = _tabs.value.indexOf(live.returnPane).takeIf { it >= 0 }
+            ?: live.returnTo.coerceIn(0, _tabs.value.lastIndex.coerceAtLeast(0))
+        focusSide(live.returnSide)
         focusTab(back)
         // A pick from inside the Locker kept it open while its tab was up. If the tab it
         // returns to no longer shows the Locker (closed or moved mid-pick), that return is the
@@ -4394,6 +4411,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     fun requestFolderGrant(startAt: android.net.Uri? = null) {
+        grantFor = focusedPane()
         val cb = onPickFolder
         if (cb == null) toast("Cannot open the folder picker right now.") else cb(startAt)
     }
@@ -4457,8 +4475,13 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         else onIntent?.invoke(intent)
     }
 
+    /** The pane that asked the system for a folder, which shows it once it is granted. */
+    private var grantFor: PaneController? = null
+
     /** A granted SAF tree becomes a first-class volume, not a special case. */
     fun onFolderGranted(uri: android.net.Uri) {
+        val pane = grantFor ?: focusedPane()
+        grantFor = null
         viewModelScope.launch {
             val roots = runCatching { graph.vfs.roots() }.getOrElse { emptyList() }
             val volumes = volumeInfos(roots)
@@ -4474,7 +4497,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             } ?: volumes.lastOrNull { it.node.path.scheme == dev.niccc2007.filet.vfs.provider.SafProvider.SCHEME }
             if (added != null) {
                 // walking: a folder created here a moment ago; the pane is already its parent.
-                focusedPane()?.navigateTo(added.node.path)
+                pane?.navigateTo(added.node.path)
                 toast("Added ${added.label}")
             }
         }
@@ -4486,10 +4509,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     val handlers get() = graph.registry
 
     /** Single tap: whatever the registry says opens this type. */
-    fun openWithRegistered(node: VNode, from: List<VNode>? = null, back: OpenRequest? = null) {
+    fun openWithRegistered(node: VNode, from: List<VNode>? = null, back: OpenRequest? = null, pane: PaneController? = focusedPane()) {
         when (val h = graph.registry.handlerFor(node)) {
             HandlerId.EXTERNAL -> openExternally(node)
-            HandlerId.ARCHIVE -> mountArchive(node)
+            HandlerId.ARCHIVE -> mountArchive(node, pane)
             HandlerId.APK -> openApk(node)
             else -> _openRequest.value = OpenRequest(node, h, from?.let { viewerRun(node, it) }, back = back)
         }
@@ -4704,7 +4727,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     dev.niccc2007.filet.vfs.FileAction.CREATE_FILE,
                     home,
                     onDone = { _: Unit ->
-                        focusedPane()?.noteArrived(listOf(made))
+                        _tabs.value.forEach { p -> p.noteArrived(listOf(made)) }
                         toast("Link made in " + linkTop(home).let { (top, label) -> if (home == top) label else home.name })
                         refreshPanes()
                     },
@@ -4794,7 +4817,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 dev.niccc2007.filet.vfs.FileAction.CREATE_FILE,
                 into,
                 onDone = { node: VNode ->
-                    focusedPane()?.noteArrived(listOf(made))
+                    _tabs.value.forEach { p -> p.noteArrived(listOf(made)) }
                     refreshPanes()
                     _dialog.update { Dialog.LinkSheet(dev.niccc2007.filet.links.LinkForm.new(node)) }
                 },
@@ -4806,7 +4829,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * A tap on a link file: what it points at opens in place, and Back returns to the folder the
      * link is in. A new one asks where it points; a broken one offers to find it.
      */
-    fun openLink(node: VNode) {
+    fun openLink(node: VNode, pane: PaneController? = focusedPane()) {
         viewModelScope.launch {
             when (val v = links.view(node)) {
                 dev.niccc2007.filet.links.LinkView.Blank -> _dialog.update { Dialog.LinkSheet(dev.niccc2007.filet.links.LinkForm.new(node)) }
@@ -4821,10 +4844,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                         toast("It points at another link, which Filet does not follow.")
                         return@launch
                     }
-                    openNode(t)
+                    openNode(t, pane = pane)
                     val q = v.link.query
                     if (v.link.kind == dev.niccc2007.filet.links.LinkKind.SEARCH && q != null) {
-                        focusedPane()?.let { p ->
+                        pane?.let { p ->
                             p.openSearch(true)
                             p.setReach(dev.niccc2007.filet.index.Reach.Subtree)
                             p.setQuery(q)
@@ -6272,11 +6295,11 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * Here rather than at the two call sites, because the drawer and the Home feed must not
      * disagree about what tapping the same row does.
      */
-    fun openRecent(entry: dev.niccc2007.filet.data.RecentEntry) {
+    fun openRecent(entry: dev.niccc2007.filet.data.RecentEntry, pane: PaneController? = focusedPane()) {
         if (entry.isDir) {
-            focusedPane()?.jumpTo(entry.path)
+            pane?.jumpTo(entry.path)
         } else {
-            openHomeEntry(VNode(entry.path, false, -1, entry.at))
+            openHomeEntry(VNode(entry.path, false, -1, entry.at), pane = pane)
         }
     }
 
@@ -8188,6 +8211,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * triggers the superuser prompt - which must never happen at startup.
      */
     fun enableRoot() {
+        val pane = focusedPane() ?: return
         viewModelScope.launch {
             val ok = kotlinx.coroutines.withContext(Dispatchers.IO) {
                 dev.niccc2007.filet.vfs.provider.RootProvider.isAvailable()
@@ -8195,7 +8219,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             if (ok) {
                 toast("Root granted")
                 // walking: the filesystem root is itself the trunk.
-                focusedPane()?.navigateTo(VPath.of("root", "/"))
+                pane.navigateTo(VPath.of("root", "/"))
             } else {
                 toast("This device did not grant root.")
             }
@@ -8502,7 +8526,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * and do nothing when tapped. Now the tap is also the check: if it is gone, say so once
      * and take the row out.
      */
-    fun openHomeEntry(node: VNode, from: List<VNode>? = null) {
+    fun openHomeEntry(node: VNode, from: List<VNode>? = null, pane: PaneController? = focusedPane()) {
         viewModelScope.launch {
             val live = runCatching { graph.vfs.stat(node.path) }.getOrNull()
             if (live == null) {
@@ -8519,7 +8543,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // select a picture first. A file the pick cannot use now says why, which is the
             // same answer a dimmed row gives, instead of quietly doing something else.
             if (!live.isDir && pickTap(live)) return@launch
-            if (live.isDir) focusedPane()?.jumpTo(live.path) else openNode(live, from)
+            if (live.isDir) pane?.jumpTo(live.path) else openNode(live, from, pane = pane)
         }
     }
 

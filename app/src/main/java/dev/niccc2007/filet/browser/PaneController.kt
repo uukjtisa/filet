@@ -263,7 +263,8 @@ class PaneController(
      */
     private val onSearched: (String) -> Unit = {},
     /** A file was opened, and the rows it was opened among - see `ViewerRun`. */
-    private val onOpened: (VNode, List<VNode>) -> Unit = { _, _ -> },
+    /** A file opened from this pane, handed on with the pane it came from. */
+    private val onOpened: (PaneController, VNode, List<VNode>) -> Unit = { _, _, _ -> },
     /**
      * Called with each folder this pane lands on.
      *
@@ -1191,10 +1192,10 @@ class PaneController(
             // that are not picked stays a plain tap, and never picks them.
             node.isDir && pick.live() && node.path in pick.chosen() -> pick.take(node)
             node.isDir -> navigateTo(node.path)
-            kind.isContainer -> onOpened(node, emptyList())      // routed by the ViewModel: archive or APK mount
+            kind.isContainer -> onOpened(this@PaneController, node, emptyList())      // routed by the ViewModel: archive or APK mount
             // The rows as drawn, search results or the listing, so a viewer swipes in the order
             // the eye just saw.
-            else -> onOpened(node, _state.value.visible)
+            else -> onOpened(this@PaneController, node, _state.value.visible)
         }
     }
 
@@ -2128,13 +2129,15 @@ class PaneController(
 
     fun snapshotLocation(): String? = _state.value.cwd?.toString()
 
-    private fun Throwable.readable(): String = dev.niccc2007.filet.vfs.provider.net.NetUnreachable.within(this)?.message ?: when (this) {
+    private fun Throwable.readable(): String = dev.niccc2007.filet.vfs.provider.net.NetUnreachable.within(this)?.message
+        ?: generateSequence(this) { it.cause }.filterIsInstance<dev.niccc2007.filet.vfs.provider.ArchiveUnreadable>().firstOrNull()?.message
+        ?: when (this) {
         is VfsException.NotFound -> "That item no longer exists."
         is VfsException.AlreadyExists -> "Something with that name is already here."
         is VfsException.AccessDenied -> "Permission denied. Grant all-files access in Settings."
         is VfsException.NotADirectory -> "That is not a folder."
         is VfsException.IsADirectory -> "That is a folder."
-        is VfsException.Unsupported -> message ?: "Not supported."
+        is VfsException.Unsupported -> what
         else -> message ?: this::class.simpleName ?: "Something went wrong."
     }
 }

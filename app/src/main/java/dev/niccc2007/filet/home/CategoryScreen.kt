@@ -152,7 +152,7 @@ fun CategoryScreen(
     val narrowedAway = groups.isEmpty() && everything.isNotEmpty()
     // The rows as drawn, folded days left out: what the pane's selection ranges over and counts.
     val drawnEntries = remember(groups, collapsed) { groups.filter { it.key !in collapsed }.flatMap { it.entries } }
-    val pick = rememberListPick(vm, pane, drawnEntries)
+    val pick = rememberListPick(pane, drawnEntries)
 
     if (view == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -264,7 +264,7 @@ fun CategoryScreen(
                     }
                 },
                 dev.niccc2007.filet.handlers.PeekAction(FiletIcons.Open, "Open") {
-                    vm.openHomeEntry(node, groups.filter { it.key !in collapsed }.flatMap { it.entries }.asNodes())
+                    vm.openHomeEntry(node, groups.filter { it.key !in collapsed }.flatMap { it.entries }.asNodes(), pane)
                 },
                 // Not for a Locker file, which is never handed out of Filet (see LockerPaths).
                 if (!locker) dev.niccc2007.filet.handlers.PeekAction(FiletIcons.Share, "Share") { vm.share(node) } else null,
@@ -286,7 +286,7 @@ fun CategoryScreen(
             node = node,
             onDismiss = { menuFor = null },
             onReveal = { menuFor = null; vm.revealInFolder(node) },
-            onOpen = { menuFor = null; vm.openHomeEntry(node) },
+            onOpen = { menuFor = null; vm.openHomeEntry(node, pane = pane) },
             // In the Locker: not bookmarked, not pinned, since both keep the path in plain
             // settings. Share stays: every way under it asks before the file leaves the Locker.
             onShare = { menuFor = null; vm.share(node) },

@@ -390,7 +390,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                         when_ = ago(d.listedAt),
                         sub = d.origin,
                         metrics = arrivedRows,
-                        onClick = { vm.openHomeEntry(d.node, card.map { it.node }) },
+                        onClick = { vm.openHomeEntry(d.node, card.map { it.node }, pane) },
                         onLongClick = { menuFor = d.node to false },
                     )
                 }
@@ -437,7 +437,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                         metrics = openedRows,
                         onClick = {
                             if (r.isDir) pane.jumpTo(r.path)
-                            else vm.openHomeEntry(node, card.map { VNode(it.path, it.isDir, -1, it.at) })
+                            else vm.openHomeEntry(node, card.map { VNode(it.path, it.isDir, -1, it.at) }, pane)
                         },
                         onLongClick = { menuFor = node to true },
                     )
@@ -718,7 +718,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
             node = node,
             onDismiss = { menuFor = null },
             onReveal = { menuFor = null; vm.revealInFolder(node) },
-            onOpen = { menuFor = null; vm.openHomeEntry(node) },
+            onOpen = { menuFor = null; vm.openHomeEntry(node, pane = pane) },
             onShare = { menuFor = null; vm.share(node) },
             onBookmark = { menuFor = null; vm.bookmarkOne(node) },
             onShortcut = { menuFor = null; vm.shortcutOne(node) },
