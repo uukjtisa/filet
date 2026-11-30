@@ -2,10 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src https://litter.catbox.moe https://0x0.st https://uguu.se https://*.uguu.se https://tmpfiles.org">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src https://litter.catbox.moe https://0x0.st https://uguu.se https://*.uguu.se https://tmpfiles.org https://x0.at">
 <meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F5F4F0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161614" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='14 20 80 70'%3E%3Cpath fill='%234E7382' d='M26,24h16l6,8h30a6,6 0 0 1 6,6v8H16V30a6,6 0 0 1 6,-6z'/%3E%3Cpath fill='%237FA8B8' d='M24,53h64a4,4 0 0 1 3.9,4.9l-5.6,24A6,6 0 0 1 80.4,86H21a4,4 0 0 1 -3.9,-4.9l5.6,-24A6,6 0 0 1 24,53z'/%3E%3C/svg%3E">
 <title>Open in Filet</title>
 <!--
   The page a Filet link lands on when the phone did not hand it to Filet directly: a computer, a
@@ -18,72 +22,214 @@
   A network drive shows only its name, and the page loads nothing from anywhere.
 
   A Filet Portal send is read here as Filet reads it: the sealed list of files is fetched from the
-  file host its link names, opened in this browser with the key from the fragment, and shown -
-  names, sizes, who sent it, until when. Each file can then be downloaded and opened here the same
-  way, part by part, AES-256-GCM in 64 KB segments exactly as PortalCrypto.kt seals them. The key
-  never leaves the page, and only the hosts Portal uses may be contacted (the policy above).
+  file hosts its link names (both, when it names two, and the first to answer is used), opened in
+  this browser with the key from the fragment, and shown - name, message, picture, files, who sent
+  it, until when. Each file can then be downloaded and opened here the same way, part by part,
+  AES-256-GCM in 64 KB segments exactly as PortalCrypto.kt seals them. The key never leaves the
+  page, and only the hosts Portal uses may be contacted (the policy above).
+
+  The look is Filet's own: its two-tone folder, and the Slate palette from ui/theme/Palette.kt,
+  light and dark, so the page reads as the app that made the link.
 -->
 <style>
-  :root { color-scheme: dark; }
+  :root {
+    color-scheme: light dark;
+    --bg: #F5F4F0; --surface: #FFFFFF; --raised: #FAF9F6; --sunken: #EBE9E3; --high: #E4E1DA;
+    --line: #DDDAD2; --soft: #E9E6DF; --fg: #22211E; --fg2: #615D55; --fg3: #8B867C;
+    --accent: #3E6E82; --accentDim: #CBDDE4; --onAccent: #FFFFFF;
+    --good: #4B7A52; --warn: #8A6A2E; --bad: #9B4A4A; --glow: rgba(62,110,130,.16);
+    --shadow: 0 1px 2px rgba(0,0,0,.05), 0 10px 34px rgba(0,0,0,.08);
+    --k-img: #4F8A72; --k-vid: #8A5A9E; --k-aud: #B07A3A; --k-doc: #3E6E82; --k-zip: #7A6A4A; --k-apk: #5C8A3E; --k-any: #8B867C;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161614; --surface: #1C1C1A; --raised: #232320; --sunken: #121210; --high: #2A2A26;
+      --line: #2E2E2A; --soft: #262623; --fg: #E8E6E1; --fg2: #9A968D; --fg3: #6B6860;
+      --accent: #7FA8B8; --accentDim: #31434B; --onAccent: #0E1417;
+      --good: #8FB894; --warn: #C9A36A; --bad: #C97F7F; --glow: rgba(127,168,184,.13);
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 14px 38px rgba(0,0,0,.4);
+      --k-img: #7FB89F; --k-vid: #B48CC6; --k-aud: #D6A566; --k-doc: #7FA8B8; --k-zip: #B7A57E; --k-apk: #9CC27E; --k-any: #9A968D;
+    }
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #161614; color: #E8E6E1;
-    font: 15px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; padding: 24px; }
-  main { width: 100%; max-width: 420px; }
-  .mark { width: 44px; height: 44px; border-radius: 12px; background: #7FA8B8; color: #0E1417; display: grid; place-items: center;
-    font-weight: 800; font-size: 22px; margin-bottom: 18px; }
-  .kind { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: #6B6860; }
-  h1 { font-size: 22px; margin: 4px 0 6px; font-weight: 650; word-break: break-word; }
-  p { color: #9A968D; margin: 0 0 18px; }
-  .btn { display: block; width: 100%; text-align: center; text-decoration: none; border: 0; border-radius: 12px; padding: 13px 16px;
-    font: inherit; font-weight: 600; margin-bottom: 10px; cursor: pointer; }
-  .go { background: #7FA8B8; color: #0E1417; }
-  .get { background: #2A2A26; color: #E8E6E1; }
-  .btn[disabled] { opacity: .5; cursor: default; }
-  .small { font-size: 12.5px; color: #6B6860; margin-top: 16px; }
-  .hide { display: none; }
-  .stats { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
-  .stat { font-size: 12px; padding: 4px 9px; border-radius: 8px; background: #232320; color: #9A968D; }
-  .stat b { color: #E8E6E1; font-weight: 600; }
-  .stat.warn b, .stat.warn { color: #C9A36A; }
-  .files { list-style: none; margin: 0 0 16px; padding: 0; border: 1px solid #2E2E2A; border-radius: 12px; overflow: hidden;
-    max-height: 46vh; overflow-y: auto; }
-  .files li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-top: 1px solid #232320; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .band { position: absolute; inset: 0 0 auto 0; height: 280px; pointer-events: none;
+    background: radial-gradient(120% 100% at 50% 0%, var(--glow), transparent 70%); }
+  .wrap { position: relative; width: 100%; max-width: 560px; margin: 0 auto;
+    padding: max(18px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+  .brand { display: flex; align-items: center; gap: 9px; margin: 0 2px 16px; }
+  .brand > svg { width: 28px; height: 25px; flex: none; }
+  .brand .wm { font-weight: 700; font-size: 17px; letter-spacing: .2px; }
+  .brand .tag { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600;
+    color: var(--accent); background: var(--accentDim); padding: 4px 10px 4px 8px; border-radius: 999px; }
+  .brand .tag svg { width: 13px; height: 13px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); padding: 18px; }
+  .from { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .av { width: 38px; height: 38px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 700; font-size: 15px;
+    color: var(--onAccent); background: linear-gradient(135deg, var(--accent), var(--k-img)); }
+  .av.quiet { background: var(--accentDim); color: var(--accent); }
+  .av svg { width: 19px; height: 19px; }
+  .who { font-size: 13.5px; line-height: 1.3; min-width: 0; }
+  .who b { font-weight: 650; overflow-wrap: anywhere; }
+  .who span { display: block; color: var(--fg3); font-size: 12px; }
+  h1 { font-size: 24px; line-height: 1.2; margin: 0 0 10px; font-weight: 700; letter-spacing: -.2px; overflow-wrap: anywhere; }
+  .line { color: var(--fg2); margin: 0 0 16px; font-size: 14.5px; }
+  .line:empty { display: none; }
+  .pic { position: relative; border-radius: 16px; overflow: hidden; margin-bottom: 12px; background: var(--high); min-height: 120px;
+    display: grid; place-items: center; color: var(--fg3); font-size: 12px; cursor: zoom-in; }
+  .pic img, .pic video { width: 100%; max-height: 60vh; object-fit: cover; display: block; }
+  .pic .zoom { position: absolute; right: 10px; bottom: 10px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+    background: rgba(0,0,0,.42); color: #fff; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .pic .zoom svg { width: 16px; height: 16px; }
+  .bubble { background: var(--raised); border: 1px solid var(--soft); border-radius: 4px 16px 16px 16px; padding: 11px 14px;
+    font-size: 14.5px; line-height: 1.5; margin: 0 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+  .chip { display: flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 5px 10px; border-radius: 9px; background: var(--sunken); color: var(--fg2); }
+  .chip b { color: var(--fg); font-weight: 600; }
+  .chip svg { width: 13px; height: 13px; }
+  .chip.warn, .chip.warn b { color: var(--warn); }
+  .ring { width: 14px; height: 14px; border-radius: 50%; flex: none; background: conic-gradient(var(--accent) var(--p), var(--high) 0);
+    -webkit-mask: radial-gradient(circle, transparent 3.5px, #000 4px); mask: radial-gradient(circle, transparent 3.5px, #000 4px); }
+  .warn .ring { background: conic-gradient(var(--warn) var(--p), var(--high) 0); }
+  .hosts { display: grid; gap: 8px; margin: 0 0 6px; }
+  .host { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--raised); border: 1px solid var(--soft); font-size: 13px; }
+  .host span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .host em { font-style: normal; font-size: 12px; color: var(--fg3); }
+  .host.bad em { color: var(--bad); }
+  .hint { font-size: 12.5px; color: var(--fg3); margin: 8px 2px 0; }
+  .sk { border-radius: 10px; margin-top: 14px; background: linear-gradient(90deg, var(--sunken), var(--high), var(--sunken));
+    background-size: 200% 100%; animation: sh 1.4s linear infinite; }
+  @keyframes sh { to { background-position: -200% 0; } }
+  .sec { display: flex; align-items: baseline; gap: 8px; margin: 2px 2px 8px; }
+  .sec h3 { margin: 0; font-size: 10.5px; letter-spacing: 1.1px; text-transform: uppercase; color: var(--fg3); font-weight: 700; }
+  .sec span { font-size: 12px; color: var(--fg3); }
+  .files { list-style: none; margin: 0 0 14px; padding: 0; border: 1px solid var(--line); border-radius: 15px; overflow: hidden; background: var(--raised); }
+  .files li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-top: 1px solid var(--soft); }
   .files li:first-child { border-top: 0; }
-  .ico { width: 30px; height: 30px; flex: none; border-radius: 8px; background: #2A2A26; color: #9A968D; display: grid; place-items: center;
-    font-size: 9px; font-weight: 700; letter-spacing: .3px; text-transform: uppercase; overflow: hidden; }
+  .ico { width: 40px; height: 40px; flex: none; border-radius: 11px; display: grid; place-items: center; color: #fff; position: relative;
+    background-size: cover; background-position: center; }
+  .ico svg { width: 20px; height: 20px; }
+  .ico small { position: absolute; bottom: -4px; right: -6px; font-size: 8.5px; font-weight: 700; letter-spacing: .3px; text-transform: uppercase;
+    background: var(--surface); color: var(--fg2); border: 1px solid var(--line); border-radius: 5px; padding: 0 3px; line-height: 13px; }
   .nm { flex: 1; min-width: 0; }
-  .nm .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .nm .m { font-size: 12px; color: #6B6860; }
-  .nm .m.bad { color: #C97F7F; }
-  .nm .m.ok { color: #8FB58A; }
-  .bar { height: 3px; border-radius: 2px; background: #2A2A26; margin-top: 5px; overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 0; background: #7FA8B8; }
-  .one { flex: none; border: 0; border-radius: 9px; background: #31434B; color: #7FA8B8; font: inherit; font-size: 12.5px; font-weight: 600;
-    padding: 7px 11px; cursor: pointer; }
-  .one[disabled] { opacity: .45; cursor: default; }
-  .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #31434B; border-top-color: #7FA8B8; display: inline-block;
-    vertical-align: -3px; margin-right: 8px; animation: s .8s linear infinite; }
+  .nm .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 560; font-size: 14px; }
+  .nm .m { font-size: 12px; color: var(--fg3); }
+  .nm .m.bad { color: var(--bad); }
+  .nm .m.ok { color: var(--good); }
+  .bar { height: 4px; border-radius: 2px; background: var(--high); margin-top: 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 2px; transition: width .15s linear; }
+  .one { flex: none; border: 0; border-radius: 10px; background: var(--accentDim); color: var(--accent); font: inherit; font-size: 13px;
+    font-weight: 650; padding: 8px 0; width: 78px; cursor: pointer; }
+  .one.open { background: var(--accent); color: var(--onAccent); }
+  .one.wait, .one[disabled] { background: var(--sunken); color: var(--fg3); cursor: default; }
+  .dock { display: grid; gap: 10px; }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; text-decoration: none; border: 0; border-radius: 14px;
+    padding: 14px 16px; font: inherit; font-weight: 650; font-size: 15px; cursor: pointer; position: relative; overflow: hidden; }
+  .btn svg { width: 18px; height: 18px; position: relative; flex: none; }
+  .btn span { position: relative; }
+  .btn small { font-weight: 500; opacity: .8; position: relative; }
+  .btn .fill { position: absolute; inset: 0 auto 0 0; width: 0; background: rgba(255,255,255,.2); transition: width .2s linear; }
+  .go { background: var(--accent); color: var(--onAccent); }
+  .get { background: var(--high); color: var(--fg); }
+  .btn[disabled] { cursor: default; }
+  .note { font-size: 12.5px; color: var(--fg3); margin: 12px 2px 0; }
+  .note:empty { display: none; }
+  .card.solo { text-align: center; padding-top: 28px; }
+  .big { width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 20px; display: grid; place-items: center; background: var(--sunken); color: var(--fg3); }
+  .big svg { width: 30px; height: 30px; }
+  .big.bad { background: rgba(201,127,127,.14); color: var(--bad); }
+  .big.brand { background: var(--accentDim); }
+  .big.brand svg { width: 34px; height: 30px; }
+  .card.solo h1 { font-size: 21px; }
+  .card.solo .line { max-width: 380px; margin-left: auto; margin-right: auto; }
+  .steps { text-align: left; margin: 0 0 16px; padding: 0; list-style: none; counter-reset: st; }
+  .steps li { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; color: var(--fg2); font-size: 14px; }
+  .steps li::before { counter-increment: st; content: counter(st); width: 22px; height: 22px; flex: none; border-radius: 50%;
+    background: var(--sunken); color: var(--fg); display: grid; place-items: center; font-size: 12px; font-weight: 650; }
+  .foot { display: flex; gap: 9px; align-items: flex-start; font-size: 12px; color: var(--fg3); margin: 16px 6px 0; }
+  .foot svg { width: 15px; height: 15px; flex: none; margin-top: 1px; color: var(--good); }
+  .foot a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .hide { display: none !important; }
+  .spin { width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--accentDim); border-top-color: var(--accent); display: inline-block;
+    flex: none; animation: s .8s linear infinite; }
   @keyframes s { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+  .viewer { position: fixed; inset: 0; z-index: 9; background: rgba(10,10,9,.94); display: flex; flex-direction: column; }
+  .viewer .vb { display: flex; align-items: center; gap: 8px; padding: max(12px, env(safe-area-inset-top)) 14px 12px; color: #E8E6E1; }
+  .viewer .vb span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .viewer .vb button { border: 0; border-radius: 10px; background: #2A2A26; color: #E8E6E1; font: inherit; font-weight: 600; padding: 8px 12px;
+    display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .viewer .vb button svg { width: 15px; height: 15px; }
+  .viewer .vc { flex: 1; min-height: 0; display: grid; place-items: center; padding: 0 12px max(12px, env(safe-area-inset-bottom)); }
+  .viewer img, .viewer video { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+  .viewer audio { width: min(520px, 100%); }
+  .viewer pre { width: 100%; height: 100%; margin: 0; overflow: auto; background: #1C1C1A; color: #E8E6E1; border-radius: 10px; padding: 14px;
+    font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .av.wait { background: var(--high); color: var(--fg3); }
+  .host > svg { width: 15px; height: 15px; flex: none; }
+  .host.won > svg { color: var(--good); }
+  .host.bad > svg { color: var(--bad); }
+  .ico.thumb svg { display: none; }
+  .note a { color: var(--accent); font-weight: 600; text-decoration: none; }
+  .viewer .vn { display: flex; justify-content: center; gap: 8px; padding: 0 0 max(18px, env(safe-area-inset-bottom)); }
+  .viewer .vn:empty { display: none; }
+  .viewer .vn i { width: 7px; height: 7px; border-radius: 50%; background: #555; cursor: pointer; }
+  .viewer .vn i.on { background: #E8E6E1; }
+  /* A phone: Download all is held to the bottom of the screen while the list scrolls under it. */
+  @media (max-width: 819px) {
+    .card.send .dock { position: sticky; bottom: 0; z-index: 2; margin: 0 -18px -18px; padding: 14px 18px max(18px, env(safe-area-inset-bottom));
+      border-radius: 0 0 20px 20px; background: linear-gradient(transparent, var(--surface) 26%); }
+  }
+  /* A computer: what was said on the left, the files on the right. */
+  @media (min-width: 820px) {
+    .wrap.wide { max-width: 940px; padding-top: 34px; }
+    .card.send { display: grid; grid-template-columns: 1fr 1.08fr; gap: 26px; padding: 24px; align-items: start; }
+  }
+  @media (max-width: 380px) { .card { padding: 16px; } h1 { font-size: 21px; } }
+  @media (prefers-reduced-motion: reduce) { .spin, .sk { animation: none; } .bar i, .btn .fill { transition: none; } }
 </style>
 </head>
 <body>
-<main>
-  <div class="mark">F</div>
-  <div class="kind" id="kind">Filet link</div>
-  <h1 id="title">Open this in Filet</h1>
-  <p id="line">This link is for Filet, a file manager for Android.</p>
-  <div class="stats hide" id="stats"></div>
-  <ul class="files hide" id="files"></ul>
-  <a class="btn go hide" id="open" href="#">Open in Filet</a>
-  <button class="btn get hide" id="all" type="button">Download</button>
-  <a class="btn get" id="get" href="https://github.com/uukjtisa/filet/releases/latest">Get Filet</a>
-  <div class="small" id="note"></div>
-</main>
+<div class="band"></div>
+<div class="wrap" id="wrap">
+  <header class="brand">
+    <svg viewBox="14 20 80 70" aria-hidden="true"><path fill="#4E7382" d="M26,24h16l6,8h30a6,6 0 0 1 6,6v8H16V30a6,6 0 0 1 6,-6z"/><path fill="#7FA8B8" d="M24,53h64a4,4 0 0 1 3.9,4.9l-5.6,24A6,6 0 0 1 80.4,86H21a4,4 0 0 1 -3.9,-4.9l5.6,-24A6,6 0 0 1 24,53z"/></svg>
+    <span class="wm">Filet</span>
+    <span class="tag" id="kind">Filet link</span>
+  </header>
+  <main class="card solo" id="card">
+    <div id="said">
+      <div class="big brand" id="big"><svg viewBox="14 20 80 70" aria-hidden="true"><path fill="#4E7382" d="M26,24h16l6,8h30a6,6 0 0 1 6,6v8H16V30a6,6 0 0 1 6,-6z"/><path fill="#7FA8B8" d="M24,53h64a4,4 0 0 1 3.9,4.9l-5.6,24A6,6 0 0 1 80.4,86H21a4,4 0 0 1 -3.9,-4.9l5.6,-24A6,6 0 0 1 24,53z"/></svg></div>
+      <div class="from hide" id="from"><div class="av" id="av"></div><div class="who" id="who"></div></div>
+      <h1 id="title">Open this in Filet</h1>
+      <p class="line" id="line">This link is for Filet, a free file manager for Android. On a phone with Filet it opens in the app.</p>
+      <div class="hosts hide" id="hosts"></div>
+      <div class="pic hide" id="pic"></div>
+      <div class="bubble hide" id="bubble"></div>
+      <div class="chips hide" id="chips"></div>
+      <ol class="steps hide" id="steps"></ol>
+    </div>
+    <div id="list">
+      <div class="sec hide" id="sec"><h3>Files</h3><span>tap Get for one, or take them all</span></div>
+      <ul class="files hide" id="files"></ul>
+      <div class="dock" id="dock">
+        <button class="btn go hide" id="all" type="button"></button>
+        <a class="btn go hide" id="open" href="#">Open in Filet</a>
+        <a class="btn get" id="get" href="https://github.com/uukjtisa/filet/releases/latest">Get Filet</a>
+      </div>
+      <div class="note" id="note"></div>
+    </div>
+  </main>
+  <footer class="foot hide" id="foot">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+    <span><span id="foottext">Sealed end to end. The key is in the link and never leaves this page; the file hosts hold only scrambled bytes.</span> Sent with <a href="https://github.com/uukjtisa/filet/releases/latest">Filet</a>, a free file manager for Android.</span>
+  </footer>
+</div>
 <script>
 (function () {
   var RELEASES = "https://github.com/uukjtisa/filet/releases/latest";
-  var KINDS = { drive: "Network drive", portal: "Filet Portal" };
+  var KINDS = { drive: "Filet link", portal: "Portal send" };
   var VERSION = 1;
   var body = location.hash.replace(/^#/, "");
   var kind = body.split("?")[0];
@@ -96,53 +242,142 @@
   });
   var android = /Android/i.test(navigator.userAgent);
   var $ = function (id) { return document.getElementById(id); };
+  var FOLDER = $("big").innerHTML;
+  function svg(paths, width) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (width || 2) +
+      '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + "</svg>";
+  }
+  var I = {
+    portal: svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>'),
+    link: svg('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
+    down: svg('<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', 2.2),
+    files: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),
+    disk: svg('<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>'),
+    clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+    broke: svg('<path d="M9 15l-2 2a3.5 3.5 0 0 1-5-5l2-2M15 9l2-2a3.5 3.5 0 0 1 5 5l-2 2M8 3v3M3 8h3M16 21v-3M21 16h-3"/>'),
+    lock: svg('<rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'),
+    zoom: svg('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>', 2.2),
+    check: svg('<path d="M5 12l5 5 9-10"/>', 3),
+    x: svg('<path d="M6 6l12 12M18 6 6 18"/>', 2.2),
+    retry: svg('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>')
+  };
 
-  function offerFilet() {
-    var open = $("open");
-    // Chrome, Samsung Internet, Edge and Firefox on Android all take an intent: link, and fall back
-    // to the download when no app answers. The plain filet:// form is the same request for the rest.
-    open.href = "intent://" + body + "#Intent;scheme=filet;S.browser_fallback_url=" + encodeURIComponent(RELEASES) + ";end";
-    open.classList.remove("hide");
-    $("get").textContent = "Don't have Filet? Get it";
+  function vis(id, on) { $(id).classList.toggle("hide", !on); }
+  function setTag(text) {
+    var t = $("kind");
+    t.innerHTML = text === KINDS.portal ? I.portal : I.link;
+    t.appendChild(document.createTextNode(text));
+  }
+  // Chrome, Samsung Internet, Edge and Firefox on Android all take an intent: link, and fall back
+  // to the download when no app answers.
+  function intentHref() {
+    return "intent://" + body + "#Intent;scheme=filet;S.browser_fallback_url=" + encodeURIComponent(RELEASES) + ";end";
+  }
+  function offerFilet() { $("open").href = intentHref(); vis("open", true); }
+  /** The parts drawn while the hosts are asked, gone once they answer. */
+  function unwait() { ["wait", "wait2"].forEach(function (id) { var w = $(id); if (w) w.remove(); }); }
+  /** A page with nothing to list: its icon, what happened, and what to do about it. */
+  function empty(icon, tone, title, line) {
+    unwait();
+    $("card").className = "card solo";
+    $("wrap").className = "wrap";
+    var big = $("big");
+    big.className = "big" + (tone ? " " + tone : "");
+    big.innerHTML = icon;
+    ["from", "hosts", "pic", "bubble", "chips", "steps", "sec", "files", "all", "open"].forEach(function (id) { vis(id, false); });
+    vis("big", true);
+    vis("title", true);
+    vis("get", true);
+    $("title").textContent = title;
+    $("line").textContent = line;
+  }
+  /** The row that says who: an initial or an icon, a name in bold, and a quieter line under it. */
+  function said(avatar, tone, bold, rest, sub) {
+    var av = $("av");
+    av.className = "av" + (tone ? " " + tone : "");
+    if (avatar.icon) av.innerHTML = avatar.icon; else av.textContent = avatar.letter;
+    var who = $("who");
+    who.textContent = "";
+    var b = document.createElement("b");
+    b.textContent = bold;
+    who.appendChild(b);
+    if (rest) who.appendChild(document.createTextNode(rest));
+    var s = document.createElement("span");
+    s.textContent = sub;
+    who.appendChild(s);
+    vis("from", true);
   }
 
   if (!KINDS[kind]) {
-    $("note").textContent = body ? "This link is not one this page knows. It may be from a newer Filet." : "";
+    setTag("Filet link");
+    if (body) {
+      $("note").textContent = "This link is not one this page knows. It may be from a newer Filet.";
+      if (android) offerFilet();
+    }
     return;
   }
-  $("kind").textContent = KINDS[kind];
+  setTag(KINDS[kind]);
   if (Number(fields.v) > VERSION) {
-    $("title").textContent = KINDS[kind];
-    $("line").textContent = "This link is from a newer Filet. Update Filet, then open it again.";
+    empty(FOLDER, "brand", "This link is from a newer Filet", "Update Filet, then open it again.");
     $("get").textContent = "Update Filet";
     return;
   }
   if (kind === "portal") return portal();
 
+  // ── A network drive ───────────────────────────────────────────────────────────────────────
   // Only the name. The addresses and the access code stay in the link, never on the page.
+  $("card").className = "card";
+  vis("big", false);
+  said({ icon: I.disk }, "quiet", "A network drive", "", "shared from Filet");
   $("title").textContent = (fields.n || "A shared drive").slice(0, 80);
-  if (!android) {
-    $("line").textContent = "Open this link on the Android phone that has Filet, and it adds the drive.";
-    return;
+  $("line").textContent = android
+    ? "This link adds a drive to Filet. It opens in the app, which reaches the drive on its own; nothing about it is sent to this page."
+    : "Open this link on the Android phone that has Filet, and Filet adds the drive. Nothing about it is sent to this page.";
+  $("foottext").textContent = "The drive's access code is in the link and never leaves this page.";
+  vis("foot", true);
+  if (android) {
+    offerFilet();
+    $("note").textContent = "Filet asks before it adds the drive. If Open in Filet does nothing, update Filet.";
   }
-  $("line").textContent = "Filet adds it to Remotes. Nothing is added until you say so there.";
-  offerFilet();
-  $("note").textContent = "If Open in Filet does nothing, update Filet to its newest version.";
 
   // ── Filet Portal ──────────────────────────────────────────────────────────────────────────
 
   function portal() {
     // The same hosts PortalHost.kt allows, and the same rule: https, on one of their domains.
-    var DOMAINS = ["litter.catbox.moe", "0x0.st", "uguu.se", "tmpfiles.org"];
+    // tools/check-portal-hosts.mjs keeps this list, the app's and the relay's the same.
+    var DOMAINS = ["litter.catbox.moe", "0x0.st", "uguu.se", "tmpfiles.org", "x0.at"];
+    // The hosts that let a page read their files directly (PortalHost.browserReads).
+    var READS = ["litter.catbox.moe"];
+    // The relay a piece on any other host is read through (site/relay), or "" before it is
+    // deployed. Its origin goes in connect-src above as well.
+    var RELAY = "";
     var SEG = 65536, TAG = 16, HEADER = 12;
     var MAX_MANIFEST = 4 * 1024 * 1024;
+    // The largest picture, GIF or video a send carries beside its message; see PortalAttach.MAX.
+    var MAX_ATTACHMENT = 25 * 1024 * 1024;
+    // Above this a file on a computer is written straight to disk through the browser's save
+    // dialogue, because gathering it in memory first can run a tab out of memory. Never on a
+    // phone: Android's picker there left files of 0 bytes and still needed the download after.
+    var TO_DISK = 1024 * 1024 * 1024;
+    // What this browser can show itself once a file is here, so a downloaded file can be opened.
+    var SHOWN = {
+      jpg: "image/jpeg", jpeg: "image/jpeg", jfif: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp",
+      avif: "image/avif", bmp: "image/bmp", svg: null,
+      mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", mov: "video/mp4",
+      mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", opus: "audio/ogg", wav: "audio/wav", flac: "audio/flac",
+      txt: "text/plain", md: "text/plain", log: "text/plain", csv: "text/plain", json: "text/plain", xml: "text/plain",
+      srt: "text/plain", ini: "text/plain", yaml: "text/plain", yml: "text/plain"
+    };
+    var MAX_TEXT = 2 * 1024 * 1024;
 
-    function owned(url) {
+    function on(url, list) {
       if (typeof url !== "string" || url.indexOf("https://") !== 0) return false;
       var host = url.slice(8).split("/")[0].split("?")[0].split("#")[0].toLowerCase();
       if (host.indexOf("@") >= 0 || host.indexOf(":") >= 0) return false;
-      return DOMAINS.some(function (d) { return host === d || host.slice(-(d.length + 1)) === "." + d; });
+      return list.some(function (d) { return host === d || host.slice(-(d.length + 1)) === "." + d; });
     }
+    function owned(url) { return on(url, DOMAINS); }
+    function hostOf(url) { return url.slice(8).split("/")[0].toLowerCase(); }
     function size(n) {
       if (!(n >= 0)) return "";
       var u = ["B", "KB", "MB", "GB", "TB"], i = 0;
@@ -152,6 +387,16 @@
     function when(ms) {
       try { return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); } catch (e) { return new Date(ms).toString(); }
     }
+    function left(ms) {
+      var min = Math.floor(ms / 60000);
+      if (min < 1) return "under a minute";
+      if (min < 60) return min + " min";
+      var h = Math.floor(min / 60);
+      if (h < 24) return h + " h";
+      var d = Math.floor(h / 24), r = h % 24;
+      return d + (d === 1 ? " day" : " days") + (r ? " " + r + " h" : "");
+    }
+    function ext(name) { return name.lastIndexOf(".") > 0 ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : ""; }
     function b64u(s) {
       s = s.replace(/-/g, "+").replace(/_/g, "/");
       while (s.length % 4) s += "=";
@@ -178,14 +423,34 @@
       if (u.length < HEADER || u[0] !== 0x46 || u[1] !== 0x50 || u[2] !== 0x54 || u[3] !== 0x31) throw new Error("not a Filet Portal file");
       return u.slice(4, HEADER);
     }
-    function get(url) {
+    function fetched(url) {
       return fetch(url, { mode: "cors", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" }).then(function (r) {
-        if (r.status === 404 || r.status === 410) throw new Error("the host no longer has it");
+        if (r.status === 404 || r.status === 410) { var g = new Error("the host no longer has it"); g.gone = true; throw g; }
         if (!r.ok) throw new Error("the host answered " + r.status);
         return r;
       }, function () {
         // A refused cross-site read and a dropped connection look the same from a page.
-        throw new Error("this browser cannot reach where it is kept");
+        var e = new Error("this browser cannot reach where it is kept");
+        e.unreached = true;
+        throw e;
+      });
+    }
+    function relayed(url) { return RELAY + "/?u=" + encodeURIComponent(url); }
+    /**
+     * A sealed piece, from its host when the host lets a page read it and through the relay when
+     * it does not.
+     *
+     * Bug identified here: a scattered send keeps pieces on hosts that refuse a page's read, so
+     * the page opened a scattered link's list and failed on its files, though the same files
+     * opened in Filet. The browser reaches those hosts; it is only refused the bytes, which the
+     * relay is not. A host that lets the page read is still tried directly first, and the relay
+     * is the fallback when it stops.
+     */
+    function get(url) {
+      if (!on(url, READS) && RELAY) return fetched(relayed(url));
+      return fetched(url).catch(function (e) {
+        if (e.unreached && RELAY) return fetched(relayed(url));
+        throw e;
       });
     }
 
@@ -201,6 +466,36 @@
           .then(function (p) { parts.push(p); });
       })(i);
       return chain.then(function () { return new Blob(parts).text(); });
+    }
+
+    /**
+     * The list of files from whichever of [urls] answers first, saying as each host answers.
+     *
+     * Decision: a send puts its list on two hosts and the link names both, and both are asked at
+     * once. The list is a few hundred bytes, so the wait is the host's time to answer, never the
+     * download, and one slow host held every open. The first good answer is used; the other is
+     * left to finish unread. Only when every host fails is the first failure shown, marked gone
+     * when any host said it no longer has the list: that is a send past its time.
+     */
+    function firstList(key, urls, heard) {
+      return new Promise(function (resolve, reject) {
+        var pending = urls.length, first = null, gone = false, settled = false;
+        urls.forEach(function (url, i) {
+          get(url).then(function (r) {
+            var len = Number(r.headers.get("Content-Length"));
+            if (len > MAX_MANIFEST) throw new Error("the list is larger than any Portal list");
+            return r.arrayBuffer();
+          }).then(function (buf) { return openAll(key, buf); }).then(function (text) {
+            heard(i, null, !settled);
+            if (!settled) { settled = true; resolve(text); }
+          }, function (e) {
+            heard(i, e, false);
+            first = first || e;
+            gone = gone || !!(e && e.gone);
+            if (--pending === 0 && !settled) { first.gone = gone; reject(first); }
+          });
+        });
+      });
     }
 
     /**
@@ -248,124 +543,402 @@
         return pump();
       });
     }
-
-    var m = (fields.m || "").trim(), k = (fields.k || "").trim();
-    $("title").textContent = "Files sent with Filet Portal";
+    var m = (fields.m || "").trim(), m2 = (fields.m2 || "").trim(), k = (fields.k || "").trim();
+    // The second address is optional and dropped when it is off the hosts or the same as the first:
+    // a bad second address never costs the link.
+    if (!owned(m2) || m2 === m) m2 = "";
+    var lists = m2 ? [m, m2] : [m];
+    vis("foot", true);
     if (!owned(m) || !/^[A-Za-z0-9_\-]{43}$/.test(k)) {
-      $("line").textContent = "This Portal link is damaged: part of it is missing. Ask for the link again.";
+      empty(I.broke, "bad", "This link is incomplete",
+        "Part of it is missing, so the files can't be found or unsealed. Some chats break long links across lines.");
+      var steps = $("steps");
+      ["Go back to the message the link came in.",
+       "Press and hold the link and choose Copy link, so nothing is left behind.",
+       "Paste it into this browser's address bar."].forEach(function (t) {
+        var li = document.createElement("li");
+        li.textContent = t;
+        steps.appendChild(li);
+      });
+      vis("steps", true);
+      vis("get", false);
       return;
     }
     if (!window.crypto || !crypto.subtle) {
-      $("line").textContent = "This browser cannot open sealed files. Open the link in a current Chrome, Edge, Firefox or Safari, or in Filet.";
+      empty(I.lock, "", "This browser can't open sealed files", "Open the link in a current Chrome, Edge, Firefox or Safari, or in Filet.");
       if (android) offerFilet();
       return;
     }
-    $("line").innerHTML = '<span class="spin"></span>Opening the list of files…';
-    if (android) offerFilet();
 
-    var key;
+    // ── asking the hosts: each one named, with how long it has been asked ──
+    $("card").className = "card";
+    vis("big", false);
+    vis("title", false);
+    vis("get", false);
+    $("line").textContent = "";
+    said({ letter: "·" }, "wait", "A Portal send", "", "Unsealing it in this browser");
+    var wait = document.createElement("div");
+    wait.id = "wait";
+    wait.className = "sk";
+    wait.style.cssText = "height:26px;width:62%;margin:0 0 14px";
+    $("said").insertBefore(wait, $("hosts"));
+    var tail = document.createElement("div");
+    tail.id = "wait2";
+    tail.innerHTML = '<p class="hint"></p><div class="sk" style="height:150px"></div>';
+    $("hosts").parentNode.insertBefore(tail, $("hosts").nextSibling);
+    var hint = tail.querySelector(".hint");
+    var rows = lists.map(function (url) {
+      var row = document.createElement("div");
+      row.className = "host";
+      row.innerHTML = '<i class="spin"></i><span></span><em></em>';
+      row.querySelector("span").textContent = hostOf(url);
+      $("hosts").appendChild(row);
+      return { row: row, em: row.querySelector("em"), settled: false };
+    });
+    vis("hosts", true);
+    var t0 = Date.now();
+    function ticking() {
+      var s = Math.floor((Date.now() - t0) / 1000);
+      rows.forEach(function (r) { if (!r.settled) r.em.textContent = "asking" + (s >= 1 ? " · " + s + " s" : ""); });
+      hint.textContent = s >= 10
+        ? "Still trying. A host can be slow to answer; this page keeps waiting for it."
+        : rows.length > 1 ? "The list of files is on two hosts; the first to answer is used." : "The list of files is kept on this host.";
+    }
+    ticking();
+    var tick = setInterval(ticking, 1000);
+    if (android) offerFilet();
+    function heard(i, e, won) {
+      var r = rows[i];
+      if (r.settled) return;
+      r.settled = true;
+      r.row.querySelector(".spin").outerHTML = e ? I.x : I.check;
+      r.row.className = "host " + (e ? "bad" : "won");
+      r.em.textContent = e ? (e.message || "failed") : won ? "answered first" : "answered";
+    }
+
+    var key, FILES = [], ATT = null;
     crypto.subtle.importKey("raw", b64u(k), "AES-GCM", false, ["decrypt"]).then(function (kk) {
       key = kk;
-      return get(m);
-    }).then(function (r) {
-      var len = Number(r.headers.get("Content-Length"));
-      if (len > MAX_MANIFEST) throw new Error("the list is larger than any Portal list");
-      return r.arrayBuffer();
-    }).then(function (buf) {
-      return openAll(key, buf);
+      return firstList(key, lists, heard);
     }).then(function (text) {
+      clearInterval(tick);
       var o = JSON.parse(text);
-      if (o.v !== 1 || !Array.isArray(o.files) || !o.files.length) throw new Error("the list is from a newer Filet");
-      var files = o.files.map(function (f) {
+      // Version 1 throughout: a send's name, message and attachment are optional fields an older
+      // reader skips, so a link made by a newer Filet still opens in an older one.
+      if (o.v !== 1 || !Array.isArray(o.files) || !o.files.length) {
+        var newer = new Error("the list is from a newer Filet");
+        newer.newer = true;
+        throw newer;
+      }
+      function entry(f) {
         var parts = (f.p || []).map(function (p) { return { u: String(p.u), l: Number(p.l) }; });
         var total = parts.reduce(function (a, p) { return a + p.l; }, 0);
         if (!parts.length || parts.some(function (p) { return !owned(p.u) || !(p.l >= 0); }) || total !== Number(f.s)) {
           throw new Error("the list points somewhere Portal does not use");
         }
-        return { name: String(f.n || "file").slice(0, 240), size: Number(f.s), parts: parts };
-      });
-      show(o, files);
+        var c = Number(f.c);
+        return { name: String(f.n || "file").slice(0, 240), size: Number(f.s), parts: parts, inside: c > 0 ? c : 0 };
+      }
+      var files = o.files.map(entry);
+      var att = null;
+      if (o.att && typeof o.att === "object") {
+        try {
+          att = entry(o.att);
+          att.type = String(o.att.t || "");
+          if (att.size > MAX_ATTACHMENT || !/^(image|video)\//.test(att.type)) att = null;
+        } catch (x) { att = null; }
+      }
+      present(o, files, att);
     }).catch(function (e) {
-      $("title").textContent = "Could not open these files";
-      $("line").textContent = "The list of files could not be read: " + (e && e.message ? e.message : "it failed") +
-        ". They may have expired. " + (android ? "Open in Filet to try there." : "Try again later, or open the link on a phone with Filet.");
+      clearInterval(tick);
+      if (e && e.newer) {
+        empty(FOLDER, "brand", "This send is from a newer Filet", "Update Filet, then open it again.");
+        $("get").textContent = "Update Filet";
+        return;
+      }
+      if (e && e.gone) {
+        empty(I.clock, "", "This send has expired",
+          "The hosts that kept these files have taken them down. Ask whoever sent you the link to send them again.");
+        $("get").textContent = "What is Filet?";
+        return;
+      }
+      empty(I.broke, "bad", "Could not open these files",
+        "The list of files could not be read: " + (e && e.message ? e.message : "it failed") + ". " +
+        (android ? "Open in Filet to try there." : "Try again in a little while."));
+      var again = $("all");
+      again.className = "btn go";
+      again.innerHTML = I.retry + "<span>Try again</span>";
+      again.onclick = function () { location.reload(); };
+      vis("all", true);
+      if (android) offerFilet();
     });
 
-    function show(o, files) {
-      var total = files.reduce(function (a, f) { return a + f.size; }, 0);
-      var from = String(o.from || "").slice(0, 80);
-      $("title").textContent = files.length === 1 ? files[0].name : files.length + " files";
-      $("line").textContent = (from ? from + " sent " : "Sent ") + (files.length === 1 ? "this file" : "these files") + " with Filet Portal. They are sealed: only this link opens them.";
-      var stats = $("stats");
-      function stat(label, value, warn) {
-        var s = document.createElement("span");
-        s.className = "stat" + (warn ? " warn" : "");
-        var b = document.createElement("b");
-        b.textContent = value;
-        s.appendChild(b);
-        s.appendChild(document.createTextNode(" " + label));
-        stats.appendChild(s);
-      }
-      stat(files.length === 1 ? "file" : "files", String(files.length));
-      stat("in all", size(total));
-      if (o.at > 0) stat("", "Sent " + when(o.at));
-      if (o.exp > 0) {
-        if (Date.now() > o.exp) stat("", "Expired " + when(o.exp), true);
-        else stat("", "Until " + when(o.exp));
-      }
-      stats.classList.remove("hide");
+    // ── what a file is, drawn as Filet draws it ──
 
-      var list = $("files");
-      files.forEach(function (f) {
-        var li = document.createElement("li");
-        var ext = (f.name.lastIndexOf(".") > 0 ? f.name.slice(f.name.lastIndexOf(".") + 1) : "").slice(0, 4);
-        var ico = document.createElement("div"); ico.className = "ico"; ico.textContent = ext || "file";
-        var nm = document.createElement("div"); nm.className = "nm";
-        var n = document.createElement("div"); n.className = "n"; n.textContent = f.name; n.title = f.name;
-        var mline = document.createElement("div"); mline.className = "m"; mline.textContent = size(f.size);
-        var bar = document.createElement("div"); bar.className = "bar hide"; var fill = document.createElement("i"); bar.appendChild(fill);
-        nm.appendChild(n); nm.appendChild(mline); nm.appendChild(bar);
-        var btn = document.createElement("button"); btn.type = "button"; btn.className = "one"; btn.textContent = "Download";
-        li.appendChild(ico); li.appendChild(nm); li.appendChild(btn);
-        list.appendChild(li);
-        f.ui = { btn: btn, line: mline, bar: bar, fill: fill };
-        btn.onclick = function () { download(f); };
-      });
-      list.classList.remove("hide");
-
-      var all = $("all");
-      all.textContent = files.length === 1 ? "Download" : "Download all";
-      all.classList.remove("hide");
-      // With no Filet to open it in, downloading here is the thing to do, so it leads.
-      if (!android) { all.className = "btn go"; }
-      all.onclick = function () {
-        all.disabled = true;
-        files.reduce(function (p, f) { return p.then(function () { return f.done ? null : download(f); }); }, Promise.resolve())
-          .then(function () { all.disabled = false; });
-      };
-      $("note").textContent = android
-        ? "Open in Filet saves them to Filet/Received. Downloading here keeps them in this browser's downloads."
-        : "Files are opened in this browser as they download; nothing is sent anywhere.";
+    var KIND_OF = {};
+    [["img", "jpg jpeg jfif png gif webp avif heic heif bmp svg tif tiff"],
+     ["vid", "mp4 m4v webm mov mkv avi 3gp ts wmv flv"],
+     ["aud", "mp3 m4a aac ogg opus wav flac mid midi wma amr"],
+     ["doc", "pdf doc docx odt rtf txt md xls xlsx ods csv ppt pptx odp epub json xml html htm log srt"],
+     ["zip", "zip 7z rar tar gz tgz bz2 xz zst z01"],
+     ["apk", "apk apks xapk apkm"]].forEach(function (p) { p[1].split(" ").forEach(function (e) { KIND_OF[e] = p[0]; }); });
+    var KIND_SVG = {
+      img: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16l-5-5-8.5 8"/>',
+      vid: '<rect x="3.5" y="6" width="12.5" height="12" rx="2.5"/><path d="M16 10.5l4.5-2.5v8l-4.5-2.5z"/>',
+      aud: '<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>',
+      doc: '<path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M14 3.5v5h5M8.5 13h7M8.5 16.5h5"/>',
+      zip: '<path d="M4 8.5h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 8.5l2-4h12l2 4M10 12.5h4"/>',
+      apk: '<rect x="6.5" y="3" width="11" height="18" rx="2.5"/><path d="M10.5 17.5h3"/>',
+      any: '<path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M14 3.5v5h5"/>',
+      dir: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'
+    };
+    function icon(f) {
+      var e = ext(f.name), k = f.inside ? "dir" : (KIND_OF[e] || "any");
+      var el = document.createElement("div");
+      el.className = "ico";
+      el.style.background = "var(--k-" + (k === "dir" ? "doc" : k) + ")";
+      el.innerHTML = svg(KIND_SVG[k], 1.8);
+      if (e && k !== "dir") {
+        var tag = document.createElement("small");
+        tag.textContent = e.slice(0, 4);
+        el.appendChild(tag);
+      }
+      return el;
     }
 
-    function download(f) {
+    /** When it was sent, as a person says it: "Today, 17:40", "Yesterday, 09:12", or the date. */
+    function sent(ms) {
+      var d = new Date(ms), now = new Date();
+      var t;
+      try { t = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }); } catch (e) { t = d.toTimeString().slice(0, 5); }
+      var today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      if (ms >= today) return "Today, " + t;
+      if (ms >= today - 86400000) return "Yesterday, " + t;
+      return when(ms);
+    }
+
+    /** The sender's picture, GIF or video, opened in this browser and shown big above the message. */
+    function attachment(att, box) {
+      var chunks = [];
+      att.parts.reduce(function (p, part) {
+        return p.then(function () { return openPart(key, part.u, part.l, function (c) { chunks.push(c); }, function () {}); });
+      }, Promise.resolve()).then(function () {
+        var blob = new Blob(chunks, { type: att.type });
+        ATT = { name: att.name, url: URL.createObjectURL(blob), type: att.type, blob: blob };
+        var el;
+        if (att.type.indexOf("video/") === 0) {
+          el = document.createElement("video");
+          el.muted = true; el.loop = true; el.playsInline = true; el.controls = true;
+          if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) el.autoplay = true;
+        } else {
+          el = document.createElement("img");
+          el.alt = att.name;
+          box.onclick = function () { view(ATT); };
+        }
+        el.src = ATT.url;
+        var zoom = document.createElement("span");
+        zoom.className = "zoom";
+        zoom.innerHTML = I.zoom;
+        zoom.onclick = function (ev) { ev.stopPropagation(); view(ATT); };
+        box.textContent = "";
+        box.appendChild(el);
+        box.appendChild(zoom);
+      }, function () { box.textContent = "picture unavailable"; box.style.cursor = "default"; });
+    }
+
+    function chip(icon, value, label, warn, ring) {
+      var c = document.createElement("span");
+      c.className = "chip" + (warn ? " warn" : "");
+      if (ring != null) {
+        var r = document.createElement("i");
+        r.className = "ring";
+        r.style.setProperty("--p", ring + "%");
+        c.appendChild(r);
+      } else c.innerHTML = icon;
+      var b = document.createElement("b");
+      b.textContent = value;
+      c.appendChild(b);
+      if (label) c.appendChild(document.createTextNode(" " + label));
+      $("chips").appendChild(c);
+    }
+
+    /** A send whose list was opened: who and what on one side, the files and Download all on the other. */
+    function present(o, files, att) {
+      unwait();
+      FILES = files;
+      $("card").className = "card send";
+      $("wrap").className = "wrap wide";
+      vis("big", false);
+      vis("hosts", false);
+      vis("open", false);
+      vis("get", false);
+      var n = files.length, many = n === 1 ? "1 file" : n + " files";
+      var total = files.reduce(function (a, f) { return a + f.size; }, 0);
+      var from = String(o.from || "").trim().slice(0, 80);
+      var name = String(o.name || "").trim().slice(0, 120);
+      var text = String(o.msg || "").slice(0, 2000);
+      var when0 = o.at > 0 ? sent(o.at) : "with Filet Portal";
+      if (from) said({ letter: Array.from(from)[0].toUpperCase() }, "", from, " sent you " + many, when0);
+      else said({ icon: I.portal }, "quiet", many, " sent with Filet Portal", o.at > 0 ? when0 : "");
+      $("title").textContent = name || (n === 1 ? files[0].name : many);
+      vis("title", true);
+      $("line").textContent = "";
+      if (att) {
+        var pic = $("pic");
+        pic.innerHTML = '<span class="spin"></span>';
+        vis("pic", true);
+        attachment(att, pic);
+      }
+      if (text) { $("bubble").textContent = text; vis("bubble", true); }
+
+      $("chips").textContent = "";
+      chip(I.files, String(n), n === 1 ? "file" : "files");
+      chip(I.disk, size(total), "");
+      if (o.exp > 0) {
+        var rest = o.exp - Date.now();
+        if (rest <= 0) chip(I.clock, "Expired", when(o.exp), true);
+        else {
+          var span = o.at > 0 && o.exp > o.at ? o.exp - o.at : rest;
+          chip(null, left(rest), "left", rest < 6 * 3600000, Math.max(3, Math.min(100, Math.round(rest * 100 / span))));
+        }
+      }
+      vis("chips", true);
+
+      vis("sec", true);
+      var list = $("files");
+      list.textContent = "";
+      files.forEach(function (f) {
+        var li = document.createElement("li");
+        var nm = document.createElement("div"); nm.className = "nm";
+        var nl = document.createElement("div"); nl.className = "n"; nl.textContent = f.name; nl.title = f.name;
+        var meta = document.createElement("div"); meta.className = "m";
+        var bar = document.createElement("div"); bar.className = "bar hide";
+        var fill = document.createElement("i"); bar.appendChild(fill);
+        nm.appendChild(nl); nm.appendChild(meta); nm.appendChild(bar);
+        var btn = document.createElement("button"); btn.type = "button";
+        var ico = icon(f);
+        li.appendChild(ico); li.appendChild(nm); li.appendChild(btn);
+        list.appendChild(li);
+        f.ui = { btn: btn, line: meta, bar: bar, fill: fill, ico: ico };
+        idle(f);
+        btn.onclick = function () {
+          if (f.url) view(f);
+          else if (!f.busy && !f.queued) download(f).then(settle);
+        };
+      });
+      vis("files", true);
+
+      var all = $("all");
+      function ready(label, small) {
+        all.className = "btn go";
+        all.disabled = false;
+        all.innerHTML = I.down + "<span></span><small></small>";
+        all.querySelector("span").textContent = label;
+        all.querySelector("small").textContent = " · " + small;
+      }
+      ready(n === 1 ? "Download" : "Download all", size(total));
+      vis("all", true);
+      var running = false;
+      /** The dock says what is left once nothing is running. */
+      function settle() {
+        if (running) return;
+        var rest = files.filter(function (f) { return !f.done; });
+        if (!rest.length) {
+          all.className = "btn get";
+          all.disabled = true;
+          all.innerHTML = I.check + "<span></span>";
+          all.querySelector("span").textContent = n === 1 ? "Saved to Downloads" : "All " + n + " saved to Downloads";
+        } else if (rest.length < n) {
+          ready("Download the rest", rest.length + " left");
+        }
+      }
+      all.onclick = function () {
+        if (running) return;
+        var todo = files.filter(function (f) { return !f.done && !f.busy; });
+        if (!todo.length) return;
+        running = true;
+        all.disabled = true;
+        all.className = "btn go";
+        all.innerHTML = '<span class="fill"></span><span class="lb"></span><small></small>';
+        var bar = all.querySelector(".fill"), label = all.querySelector(".lb"), small = all.querySelector("small");
+        var bytes = todo.reduce(function (a, f) { return a + f.size; }, 0), got = 0, at = 0;
+        function progress() {
+          var p = bytes > 0 ? Math.min(100, Math.floor(got * 100 / bytes)) : 100;
+          bar.style.width = p + "%";
+          label.textContent = todo.length === 1 ? "Downloading" : "Downloading " + (at + 1) + " of " + todo.length;
+          small.textContent = " · " + p + "%";
+        }
+        todo.forEach(function (f) { f.queued = true; queued(f); });
+        progress();
+        todo.reduce(function (p, f, i) {
+          return p.then(function () {
+            at = i;
+            f.queued = false;
+            progress();
+            return download(f, function (k) { got += k; progress(); });
+          });
+        }, Promise.resolve()).then(function () {
+          running = false;
+          settle();
+        });
+      };
+
+      var big = files.some(function (f) { return f.size > 500 * 1024 * 1024; });
+      var note = $("note");
+      note.textContent = "";
+      if (android) {
+        note.appendChild(document.createTextNode("Each file is saved whole to this browser's Downloads. With Filet, "));
+        var a = document.createElement("a");
+        a.href = intentHref();
+        a.textContent = "open them in Filet";
+        note.appendChild(a);
+        note.appendChild(document.createTextNode(" to save them to Filet/Received instead" +
+          (big ? ", the safer way for files this large." : ".")));
+      } else {
+        note.textContent = "Files are unsealed in this browser as they arrive and saved to your Downloads; nothing is sent anywhere.";
+      }
+    }
+
+    // ── one file's row: Get, then how far it has got, then Open ──
+
+    function idle(f) {
+      var ui = f.ui;
+      ui.btn.className = "one";
+      ui.btn.disabled = false;
+      ui.btn.textContent = "Get";
+      ui.line.className = "m";
+      ui.line.textContent = size(f.size) + (f.inside ? " · a folder of " + f.inside + " files, zipped" : "");
+    }
+    function queued(f) {
+      var ui = f.ui;
+      ui.btn.className = "one wait";
+      ui.btn.disabled = true;
+      ui.btn.textContent = "Next";
+      ui.line.className = "m";
+      ui.line.textContent = size(f.size) + " · waiting";
+    }
+
+    function download(f, onMoved) {
       var ui = f.ui;
       if (f.busy) return Promise.resolve();
       f.busy = true;
       ui.btn.disabled = true;
+      ui.btn.className = "one wait";
+      ui.btn.textContent = "0%";
       ui.line.className = "m";
-      ui.line.textContent = "Downloading…";
+      ui.line.textContent = "0 B of " + size(f.size);
       ui.bar.classList.remove("hide");
       var done = 0;
-      function moved(n) {
-        done += n;
-        ui.fill.style.width = (f.size > 0 ? Math.min(100, done * 100 / f.size) : 100) + "%";
+      function moved(k) {
+        done += k;
+        var p = f.size > 0 ? Math.min(100, Math.floor(done * 100 / f.size)) : 100;
+        ui.fill.style.width = p + "%";
+        ui.btn.textContent = p + "%";
         ui.line.textContent = size(done) + " of " + size(f.size);
+        if (onMoved) onMoved(k);
       }
       var sink = null, chunks = [];
-      // Straight to disk where the browser offers it (desktop Chrome and Edge), so a large file
-      // never sits whole in memory; elsewhere it is gathered and handed over at the end.
-      var start = window.showSaveFilePicker && f.size > 64 * 1024 * 1024
+      var start = !android && window.showSaveFilePicker && f.size > TO_DISK
         ? window.showSaveFilePicker({ suggestedName: f.name }).then(function (h) { return h.createWritable(); })
             .then(function (w) { sink = w; }, function () { sink = null; })
         : Promise.resolve();
@@ -376,27 +949,124 @@
         }, Promise.resolve());
       }).then(function () {
         if (sink) return sink.close();
-        var url = URL.createObjectURL(new Blob(chunks));
+        // Handed to the browser's own download whole: no picker, nothing half-written. The bytes
+        // are kept for Open while the page is open, under the type this browser can show.
+        var type = SHOWN[ext(f.name)] || "application/octet-stream";
+        var blob = new Blob(chunks, { type: type });
+        var url = URL.createObjectURL(blob);
         var a = document.createElement("a");
         a.href = url; a.download = f.name;
         document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        if (SHOWN[ext(f.name)] && !(type === "text/plain" && f.size > MAX_TEXT)) { f.url = url; f.type = type; f.blob = blob; }
+        else setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
       }).then(function () {
         f.done = true;
         ui.line.className = "m ok";
-        ui.line.textContent = size(f.size) + " · downloaded";
-        ui.btn.textContent = "Again";
+        ui.line.textContent = size(f.size) + (sink ? " · saved" : " · saved to Downloads");
+        if (f.url) {
+          ui.btn.className = "one open";
+          ui.btn.textContent = "Open";
+          if (f.type.indexOf("image/") === 0) {
+            // A picture becomes its own icon once it is here.
+            ui.ico.classList.add("thumb");
+            ui.ico.style.backgroundImage = 'url("' + f.url + '")';
+          }
+        } else {
+          ui.btn.className = "one";
+          ui.btn.textContent = "Saved";
+          ui.btn.title = "Open it from your Downloads";
+        }
       }, function (e) {
         if (sink) { try { sink.abort(); } catch (x) {} }
+        ui.btn.className = "one";
+        ui.btn.textContent = "Try again";
         ui.line.className = "m bad";
         ui.line.textContent = "Did not download: " + (e && e.message ? e.message : "it failed") + (android ? ". Open in Filet to try there." : ".");
-        ui.btn.textContent = "Try again";
       }).then(function () {
         chunks = [];
         f.busy = false;
-        ui.btn.disabled = false;
+        ui.btn.disabled = !!(f.done && !f.url);
         ui.bar.classList.add("hide");
       });
+    }
+
+    /** Everything this page can show: the sender's picture, then each file downloaded so far. */
+    function viewables() {
+      var v = ATT ? [ATT] : [];
+      FILES.forEach(function (f) { if (f.url) v.push(f); });
+      return v;
+    }
+
+    /**
+     * A picture, video, sound or text, shown over the page, with the others beside it a swipe or
+     * an arrow key away. Back, Escape or Close leaves it.
+     */
+    function view(item) {
+      var items = viewables(), at = Math.max(0, items.indexOf(item));
+      var v = document.createElement("div");
+      v.className = "viewer";
+      v.setAttribute("role", "dialog");
+      v.setAttribute("aria-modal", "true");
+      v.innerHTML = '<div class="vb"><span></span><button type="button" class="save">' + I.down + 'Save</button>' +
+        '<button type="button" class="close">' + I.x + 'Close</button></div><div class="vc"></div><div class="vn"></div>';
+      var c = v.querySelector(".vc"), title = v.querySelector(".vb span"), dots = v.querySelector(".vn");
+      function draw() {
+        var it = items[at], el;
+        title.textContent = it.name;
+        c.textContent = "";
+        if (it.type.indexOf("image/") === 0) { el = document.createElement("img"); el.alt = it.name; el.src = it.url; }
+        else if (it.type.indexOf("video/") === 0) { el = document.createElement("video"); el.controls = true; el.playsInline = true; el.src = it.url; }
+        else if (it.type.indexOf("audio/") === 0) { el = document.createElement("audio"); el.controls = true; el.src = it.url; }
+        else {
+          el = document.createElement("pre");
+          el.textContent = "…";
+          (it.blob ? it.blob.text() : fetch(it.url).then(function (r) { return r.text(); })).then(function (t) { el.textContent = t; });
+        }
+        c.appendChild(el);
+        if (el.play && it.type.indexOf("video/") === 0) { try { el.play(); } catch (x) {} }
+        dots.textContent = "";
+        if (items.length > 1) items.forEach(function (_, i) {
+          var d = document.createElement("i");
+          if (i === at) d.className = "on";
+          d.onclick = function () { at = i; draw(); };
+          dots.appendChild(d);
+        });
+      }
+      function step(by) {
+        if (items.length < 2) return;
+        at = (at + by + items.length) % items.length;
+        draw();
+      }
+      function close() {
+        v.remove();
+        window.removeEventListener("keydown", keys);
+        window.removeEventListener("popstate", close);
+      }
+      function keys(e) {
+        if (e.key === "Escape") history.back();
+        else if (e.key === "ArrowRight") step(1);
+        else if (e.key === "ArrowLeft") step(-1);
+      }
+      var x0 = null;
+      c.addEventListener("touchstart", function (e) { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+      c.addEventListener("touchend", function (e) {
+        if (x0 === null) return;
+        var dx = e.changedTouches[0].clientX - x0;
+        x0 = null;
+        if (Math.abs(dx) > 60) step(dx < 0 ? 1 : -1);
+      });
+      v.querySelector(".save").onclick = function () {
+        var it = items[at], a = document.createElement("a");
+        a.href = it.url; a.download = it.name;
+        document.body.appendChild(a); a.click(); a.remove();
+      };
+      v.querySelector(".close").onclick = function () { history.back(); };
+      window.addEventListener("keydown", keys);
+      // Back closes the viewer rather than leaving the page and its downloads.
+      history.pushState({ viewer: 1 }, "", location.href);
+      window.addEventListener("popstate", close);
+      document.body.appendChild(v);
+      draw();
     }
   }
 })();
