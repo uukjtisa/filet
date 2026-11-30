@@ -279,6 +279,13 @@ Four kinds, each for one situation:
 - A panel that pages in place (the music player's Look, Glow and beat, The record, This file)
   heads each page with a back row. Paging is for a panel whose rows hold controls (sliders, a
   look picker); a menu of commands opens its submenus beside the row.
+- **A panel section with a state** says it at the end of its heading
+  (`PanelHeading(value = …)`, "VIDEO   turned right"): 11 sp, `accent` while the state is not the
+  normal one, `fg3` while it is. The panel then says what is set with no row lit.
+- **A turn in steps is a turner** (`PanelTurner`): a 44 dp round button on `sunken` each side for
+  left and right, and between them a 58 dp state tile (14 dp corners) whose icon turns to show the
+  state, its name under it, tinted at 12% while not normal. A tap on the tile goes back to normal.
+  First built for the video player's Turn panel.
 
 **Rules**
 

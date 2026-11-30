@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -115,19 +116,111 @@ fun PanelPopover(
 /** Which side of its button a panel opens on: above for a bottom bar, below for a top one. */
 enum class PanelSide { ABOVE, BELOW }
 
-/** A panel's heading, in small capitals. A second one starts a second section. */
+/**
+ * A panel's heading, in small capitals. A second one starts a second section.
+ *
+ * @param value the section's state, at the heading's end ("VIDEO   turned right"), so the panel
+ *   says what is set with no row lit (FILET-STANDARD §4, Rows).
+ * @param lit [value] is not the normal state, and is drawn in the accent.
+ */
 @Composable
-fun PanelHeading(text: String, first: Boolean = true) {
-    Text(
-        text.uppercase(),
-        fontSize = 9.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.3.sp,
-        color = Filet.colors.fg3,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(start = 17.dp, end = 17.dp, top = if (first) 0.dp else 4.dp, bottom = 11.dp),
-    )
+fun PanelHeading(text: String, first: Boolean = true, value: String? = null, lit: Boolean = false) {
+    val colors = Filet.colors
+    Row(
+        Modifier.fillMaxWidth().padding(start = 17.dp, end = 17.dp, top = if (first) 0.dp else 4.dp, bottom = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text.uppercase(),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.3.sp,
+            color = colors.fg3,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (value != null) {
+            Text(
+                value,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (lit) colors.accent else colors.fg3,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * A turn in steps: a round button each side for left and right, and between them a tile whose
+ * icon turns to show where things stand, its name under it (FILET-STANDARD §4, Rows).
+ *
+ * @param degrees how far [face] is drawn turned, clockwise. The tile turns the short way round,
+ *   so a step from 270 to 0 is a quarter forward, not three quarters back.
+ * @param lit the state is not the normal one: the tile is tinted.
+ * @param onFace a tap on the tile, which goes back to normal; null when there is nothing to undo.
+ */
+@Composable
+fun PanelTurner(
+    face: ImageVector,
+    degrees: Float,
+    label: String,
+    lit: Boolean,
+    leftLabel: String,
+    rightLabel: String,
+    onLeft: () -> Unit,
+    onRight: () -> Unit,
+    onFace: (() -> Unit)?,
+) {
+    val colors = Filet.colors
+    // The angle the tile has been drawn at, carried forward by the shortest step to each new one.
+    val drawn = remember { floatArrayOf(degrees) }
+    val step = ((degrees - drawn[0]) % 360f + 540f) % 360f - 180f
+    drawn[0] += step
+    val angle by androidx.compose.animation.core.animateFloatAsState(drawn[0], label = "turn")
+    Row(
+        Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TurnButton(dev.niccc2007.filet.browser.FiletIcons.RotateLeft, leftLabel, onLeft)
+        Spacer(Modifier.width(10.dp))
+        Column(
+            Modifier
+                .weight(1f)
+                .height(58.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (lit) colors.accent.copy(alpha = 0.12f) else colors.sunken)
+                .then(if (onFace != null) Modifier.clickable(onClick = onFace) else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+        ) {
+            Icon(
+                face,
+                null,
+                tint = if (lit) colors.accent else colors.fg2,
+                modifier = Modifier.size(26.dp).graphicsLayer { rotationZ = angle },
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(label, fontSize = 11.sp, color = if (lit) colors.accent else colors.fg2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(10.dp))
+        TurnButton(dev.niccc2007.filet.browser.FiletIcons.RotateRight, rightLabel, onRight)
+    }
+}
+
+@Composable
+private fun TurnButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(Filet.colors.sunken)
+            .clickable(onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, label, tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+    }
 }
 
 /** A hairline that stops short of the panel's edge, so the corners stay round. */

@@ -40,11 +40,44 @@ class VideoTurnTest {
     }
 
     @Test
-    fun `every hold is found by what it asks for, and anything else follows the phone`() {
-        for (h in VideoTurn.Hold.entries) assertEquals(h, VideoTurn.Hold.of(h.request))
-        assertEquals(VideoTurn.Hold.FOLLOW, VideoTurn.Hold.of(null))
-        assertEquals(VideoTurn.Hold.FOLLOW, VideoTurn.Hold.of(12345))
-        // Seven holds, each asking for something different.
-        assertEquals(7, VideoTurn.Hold.entries.map { it.request }.toSet().size)
+    fun `the screen turns a quarter each way and passes over upside down where the phone refuses it`() {
+        assertEquals(1, VideoTurn.screenTurned(0, +1, upsideDown = false))
+        assertEquals(3, VideoTurn.screenTurned(0, -1, upsideDown = false))
+        // From sideways, on towards upside down: skipped, so it lands on the other sideways.
+        assertEquals(3, VideoTurn.screenTurned(1, +1, upsideDown = false))
+        assertEquals(1, VideoTurn.screenTurned(3, -1, upsideDown = false))
+        assertEquals(2, VideoTurn.screenTurned(1, +1, upsideDown = true))
+        assertEquals(0, VideoTurn.screenTurned(3, +1, upsideDown = false))
+    }
+
+    @Test
+    fun `each held way asks for the orientation that keeps it, and reads back from it`() {
+        for (q in 0..3) assertEquals(q, VideoTurn.screenQuarterOfRequest(VideoTurn.screenRequest(q)))
+        // Four different requests: turned right and turned left are not the same landscape.
+        assertEquals(4, (0..3).map { VideoTurn.screenRequest(it) }.toSet().size)
+        assertEquals(null, VideoTurn.screenQuarterOfRequest(null))
+        assertEquals(null, VideoTurn.screenQuarterOfRequest(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR))
+    }
+
+    @Test
+    fun `the display's rotation is read as the way the phone is turned`() {
+        assertEquals(0, VideoTurn.screenQuarterOf(android.view.Surface.ROTATION_0))
+        // ROTATION_90 is the phone turned anticlockwise: its top to the left.
+        assertEquals(3, VideoTurn.screenQuarterOf(android.view.Surface.ROTATION_90))
+        assertEquals(1, VideoTurn.screenQuarterOf(android.view.Surface.ROTATION_270))
+        // Holding where the phone already is asks for the orientation it is in.
+        assertEquals(
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+            VideoTurn.screenRequest(VideoTurn.screenQuarterOf(android.view.Surface.ROTATION_90)),
+        )
+    }
+
+    @Test
+    fun `the picture's turn has a name and a state for every quarter`() {
+        assertEquals("Upright", VideoTurn.pictureName(0))
+        assertEquals("90° right", VideoTurn.pictureName(1))
+        assertEquals("90° left", VideoTurn.pictureName(-1))
+        assertEquals("as filmed", VideoTurn.pictureState(4))
+        assertEquals("turned right", VideoTurn.pictureState(5))
     }
 }

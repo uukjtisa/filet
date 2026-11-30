@@ -417,38 +417,18 @@ object FiletIcons {
         "m20 16-2 2-2.2-1.4",
     )
     val RotateLeft = stroke("rotl", "M4 12a8 8 0 1 0 2.6-5.9", "M4 4v4h4")
-    // How the screen is held, one icon a hold, for the video player's orientation list (icons
-    // only, no words). The arrow points to where the top of the phone is: up, down, left or
-    // right for a fixed hold, both ways for "either way". Follow the phone is ScreenTurn.
+    // The Turn panel's two tiles. HoldPortrait is the screen: a phone whose arrow points to its
+    // top, turned to show how it is held. PictureTop is the picture: a frame whose arrow points to
+    // the top of what was filmed, turned with it.
     val HoldPortrait = stroke(
         "holdp",
         "M8 3.5h8a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 19V5A1.5 1.5 0 0 1 8 3.5z",
         "M12 15.5v-7", "m9.6 10.9 2.4-2.4 2.4 2.4",
     )
-    val HoldPortraitUpside = stroke(
-        "holdpu",
-        "M8 3.5h8a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 19V5A1.5 1.5 0 0 1 8 3.5z",
-        "M12 8.5v7", "m9.6 13.1 2.4 2.4 2.4-2.4",
-    )
-    val HoldPortraitEither = stroke(
-        "holdpe",
-        "M8 3.5h8a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 19V5A1.5 1.5 0 0 1 8 3.5z",
-        "M12 8v8", "m10 10 2-2 2 2", "m10 14 2 2 2-2",
-    )
-    val HoldLandscape = stroke(
-        "holdl",
+    val PictureTop = stroke(
+        "pictop",
         "M3.5 8A1.5 1.5 0 0 1 5 6.5h14A1.5 1.5 0 0 1 20.5 8v8a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 16z",
-        "M15.5 12h-7", "m10.9 9.6-2.4 2.4 2.4 2.4",
-    )
-    val HoldLandscapeTurned = stroke(
-        "holdlt",
-        "M3.5 8A1.5 1.5 0 0 1 5 6.5h14A1.5 1.5 0 0 1 20.5 8v8a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 16z",
-        "M8.5 12h7", "m13.1 9.6 2.4 2.4-2.4 2.4",
-    )
-    val HoldLandscapeEither = stroke(
-        "holdle",
-        "M3.5 8A1.5 1.5 0 0 1 5 6.5h14A1.5 1.5 0 0 1 20.5 8v8a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 16z",
-        "M8 12h8", "m10 10-2 2 2 2", "m14 10 2 2-2 2",
+        "M12 14.5v-5", "m9.8 11.5 2.2-2.2 2.2 2.2",
     )
 
     val FlipH = stroke("fliph", "M12 3v18", "M9 7 4 12l5 5z", "m15 7 5 5-5 5z")

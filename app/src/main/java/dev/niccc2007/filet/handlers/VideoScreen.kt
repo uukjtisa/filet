@@ -382,7 +382,7 @@ private fun VideoPlayer(
     var boxWidth by remember(node.path) { mutableIntStateOf(0) }
     // Off means follow the phone, which is what it did before and is still the default.
     var lockedOrientation by remember(node.path) { mutableStateOf<Int?>(null) }
-    var holdOpen by remember(node.path) { mutableStateOf(false) }
+    var turnOpen by remember(node.path) { mutableStateOf(false) }
     // Rotate and Mirror, for this viewing only: a video opens straight and unmirrored every time.
     // See VideoTurn.
     var quarters by remember(node.path) { mutableIntStateOf(0) }
@@ -2167,36 +2167,52 @@ private fun VideoPlayer(
                             muted = !muted
                             wake()
                         }
-                        // Which way the screen is held, then the picture's own turn and flip,
-                        // side by side where the one landscape toggle was. The holds are a list
-                        // of icons only; each icon's name is for screen readers.
-                        Box {
-                            val hold = VideoTurn.Hold.of(lockedOrientation)
-                            OverlayAction(holdIcon(hold), "Screen: ${hold.label}", active = hold != VideoTurn.Hold.FOLLOW) {
-                                holdOpen = true
-                                wake()
-                            }
-                            dev.niccc2007.filet.ui.dialogs.PopMenu(expanded = holdOpen, onDismiss = { holdOpen = false }, below = 52.dp, above = true) {
-                                HoldIcons(hold) { h ->
-                                    lockedOrientation = if (h == VideoTurn.Hold.FOLLOW) null else h.request
-                                    holdOpen = false
-                                    wake()
-                                }
-                            }
-                        }
-                        OverlayAction(
-                            FiletIcons.RotateRight,
-                            if (quarters % 4 == 0) "Rotate the picture" else "Turned ${(quarters % 4) * 90}°",
-                            active = quarters % 4 != 0,
-                        ) {
-                            onTexture()
-                            quarters = (quarters + 1) % 4
-                            wake()
-                        }
+                        // Mirror stays one tap on its own, its state lit in the bar: it is used on
+                        // its own (a selfie clip), not as a step in getting a picture upright.
                         OverlayAction(FiletIcons.FlipH, if (mirrored) "Mirrored - tap to undo" else "Mirror the picture", active = mirrored) {
                             onTexture()
                             mirrored = !mirrored
                             wake()
+                        }
+                        // Decision: one Turn button and one panel, in place of a list of seven
+                        // screen holds beside a separate Rotate. The panel is the shared
+                        // PanelPopover (the mini player's Background glow is the same card), with
+                        // the picture's turn and the screen's turn as two sections.
+                        Box {
+                            val turned = quarters % 4 != 0 || lockedOrientation != null
+                            Box {
+                                OverlayAction(FiletIcons.ScreenTurn, "Turn the picture or the screen", active = turnOpen) {
+                                    turnOpen = true
+                                    wake()
+                                }
+                                // Something is turned or held: said with the panel shut.
+                                if (turned) {
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 5.dp, end = 5.dp)
+                                            .size(6.dp)
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(Filet.colors.accent),
+                                    )
+                                }
+                            }
+                            if (turnOpen) {
+                                TurnPanel(
+                                    quarters = quarters,
+                                    lockedOrientation = lockedOrientation,
+                                    onPicture = { q ->
+                                        if (q % 4 != 0) onTexture()
+                                        quarters = ((q % 4) + 4) % 4
+                                        wake()
+                                    },
+                                    onScreen = { request ->
+                                        lockedOrientation = request
+                                        wake()
+                                    },
+                                    onDismiss = { turnOpen = false },
+                                )
+                            }
                         }
                     }
                 }
@@ -2346,48 +2362,77 @@ private fun CentreTransport(
     }
 }
 
-/** The icon of a way to hold the screen: the arrow points to where the top of the phone is. */
-private fun holdIcon(h: VideoTurn.Hold): androidx.compose.ui.graphics.vector.ImageVector = when (h) {
-    VideoTurn.Hold.FOLLOW -> FiletIcons.ScreenTurn
-    VideoTurn.Hold.PORTRAIT -> FiletIcons.HoldPortrait
-    VideoTurn.Hold.PORTRAIT_UPSIDE -> FiletIcons.HoldPortraitUpside
-    VideoTurn.Hold.PORTRAIT_EITHER -> FiletIcons.HoldPortraitEither
-    VideoTurn.Hold.LANDSCAPE -> FiletIcons.HoldLandscape
-    VideoTurn.Hold.LANDSCAPE_TURNED -> FiletIcons.HoldLandscapeTurned
-    VideoTurn.Hold.LANDSCAPE_EITHER -> FiletIcons.HoldLandscapeEither
-}
-
 /**
- * The holds as a column of icons, no words: Follow the phone on its own, then the three portrait
- * holds, then the three landscape ones. The one in use sits on an accent tile.
+ * The Turn panel: the picture's turn, then the screen's, as two sections of the shared panel
+ * (FILET-STANDARD section 4, Rows: a heading with its state, and a turner).
+ *
+ * Video turns the picture inside the player a quarter at a time, for this viewing only. Screen
+ * turns the player and holds it there; Lock this way holds the screen the way the phone is held
+ * now, and off hands it back to the phone.
+ *
+ * @param lockedOrientation the orientation the screen is held at, or null while it follows.
+ * @param onScreen the orientation to hold, or null to follow the phone.
  */
 @Composable
-private fun HoldIcons(current: VideoTurn.Hold, onPick: (VideoTurn.Hold) -> Unit) {
-    val colors = Filet.colors
-    val groups = listOf(
-        listOf(VideoTurn.Hold.FOLLOW),
-        listOf(VideoTurn.Hold.PORTRAIT, VideoTurn.Hold.PORTRAIT_UPSIDE, VideoTurn.Hold.PORTRAIT_EITHER),
-        listOf(VideoTurn.Hold.LANDSCAPE, VideoTurn.Hold.LANDSCAPE_TURNED, VideoTurn.Hold.LANDSCAPE_EITHER),
-    )
-    androidx.compose.foundation.layout.Column(Modifier.padding(4.dp)) {
-        groups.forEachIndexed { g, row ->
-            if (g > 0) Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
-                for (h in row) {
-                    val on = h == current
-                    Icon(
-                        holdIcon(h), h.label,
-                        tint = if (on) colors.accent else colors.fg2,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (on) colors.accent.copy(alpha = 0.16f) else Color.Transparent)
-                            .clickable { onPick(h) }
-                            .padding(10.dp),
-                    )
-                }
-            }
+private fun TurnPanel(
+    quarters: Int,
+    lockedOrientation: Int?,
+    onPicture: (Int) -> Unit,
+    onScreen: (Int?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    // Read again on every rotation: a configuration change recomposes this.
+    androidx.compose.ui.platform.LocalConfiguration.current
+    val now = VideoTurn.screenQuarterOf(view.display?.rotation ?: android.view.Surface.ROTATION_0)
+    val held = VideoTurn.screenQuarterOfRequest(lockedOrientation)
+    val screen = held ?: now
+    val locked = lockedOrientation != null
+    val picture = ((quarters % 4) + 4) % 4
+    fun turnScreen(by: Int) = onScreen(VideoTurn.screenRequest(VideoTurn.screenTurned(screen, by, upsideDown = false)))
+
+    dev.niccc2007.filet.ui.dialogs.PanelPopover(side = dev.niccc2007.filet.ui.dialogs.PanelSide.ABOVE, onDismiss = onDismiss) {
+        dev.niccc2007.filet.ui.dialogs.PanelHeading("Video", value = VideoTurn.pictureState(picture), lit = picture != 0)
+        dev.niccc2007.filet.ui.dialogs.PanelTurner(
+            face = FiletIcons.PictureTop,
+            degrees = picture * 90f,
+            label = VideoTurn.pictureName(picture),
+            lit = picture != 0,
+            leftLabel = "Turn the picture left",
+            rightLabel = "Turn the picture right",
+            onLeft = { onPicture(picture + 3) },
+            onRight = { onPicture(picture + 1) },
+            onFace = if (picture != 0) ({ onPicture(0) }) else null,
+        )
+        dev.niccc2007.filet.ui.dialogs.PanelRule()
+        dev.niccc2007.filet.ui.dialogs.PanelHeading(
+            "Screen",
+            first = false,
+            value = if (locked) "locked" else "follows the phone",
+            lit = locked,
+        )
+        // The phone as it is held, seen from the screen: its arrow points to the phone's top, which
+        // is at the right once the screen is turned right.
+        dev.niccc2007.filet.ui.dialogs.PanelTurner(
+            face = FiletIcons.HoldPortrait,
+            degrees = screen * 90f,
+            label = VideoTurn.screenName(screen),
+            lit = locked,
+            leftLabel = "Turn the screen left",
+            rightLabel = "Turn the screen right",
+            onLeft = { turnScreen(-1) },
+            onRight = { turnScreen(+1) },
+            onFace = if (locked) ({ onScreen(null) }) else null,
+        )
+        dev.niccc2007.filet.ui.dialogs.PanelRow("Lock this way", Filet.colors.accent, on = locked) {
+            onScreen(if (locked) null else VideoTurn.screenRequest(now))
         }
+        Text(
+            if (locked) "On: stays this way when you tilt the phone." else "Off: the screen turns with the phone.",
+            fontSize = 10.5.sp,
+            color = Filet.colors.fg3,
+            modifier = Modifier.padding(start = 17.dp, end = 17.dp, top = 3.dp),
+        )
     }
 }
 

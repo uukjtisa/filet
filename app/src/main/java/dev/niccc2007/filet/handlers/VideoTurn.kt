@@ -48,24 +48,68 @@ internal object VideoTurn {
         return minOf(boxW / h, boxH / w)
     }
 
-    /**
-     * Which way the screen is held while the video plays. [FOLLOW] leaves it to the phone.
-     *
-     * Shown as a list of icons only, one a hold (see `iconOf` in VideoScreen): the label is what
-     * a screen reader says, never drawn. Rotate, beside it, turns the picture, not the screen.
-     */
-    enum class Hold(val label: String, val request: Int) {
-        FOLLOW("Follow the phone", ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED),
-        PORTRAIT("Portrait", ActivityInfo.SCREEN_ORIENTATION_PORTRAIT),
-        PORTRAIT_UPSIDE("Portrait, upside down", ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT),
-        PORTRAIT_EITHER("Portrait, either way", ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT),
-        LANDSCAPE("Landscape", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE),
-        LANDSCAPE_TURNED("Landscape, turned over", ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE),
-        LANDSCAPE_EITHER("Landscape, either way", ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    // ── the picture's turn, as the Turn panel's Video section says it ──
 
-        companion object {
-            /** The hold that asks for [request], or [FOLLOW] for anything else (null included). */
-            fun of(request: Int?): Hold = entries.firstOrNull { it.request == request } ?: FOLLOW
-        }
+    /** The picture's turn in words, for the tile: "Upright", "90° right", ... */
+    fun pictureName(quarters: Int): String = PICTURE_NAMES[q(quarters)]
+
+    /** The same, as the section's state: "as filmed" while it is not turned. */
+    fun pictureState(quarters: Int): String = PICTURE_STATES[q(quarters)]
+
+    private val PICTURE_NAMES = listOf("Upright", "90° right", "Upside down", "90° left")
+    private val PICTURE_STATES = listOf("as filmed", "turned right", "upside down", "turned left")
+
+    // ── the screen, as the Turn panel's Screen section turns it ──
+
+    /**
+     * Which way the screen is drawn, in quarter turns clockwise from upright: 0 upright, 1 turned
+     * right (sideways, the phone's top to the right), 2 upside down, 3 turned left.
+     *
+     * Decision: one turn left and right, the way the picture turns, in place of the old list of
+     * seven holds. A list asked which of seven words matched the way the phone was held; a turn
+     * asks only which way to go from here. Turning the screen locks it, because a screen turned
+     * by hand that still followed the phone would undo the turn at the next tilt.
+     */
+    fun screenQuarterOf(displayRotation: Int): Int = when (displayRotation) {
+        // ROTATION_90 is the phone turned anticlockwise, its top to the left.
+        android.view.Surface.ROTATION_90 -> 3
+        android.view.Surface.ROTATION_180 -> 2
+        android.view.Surface.ROTATION_270 -> 1
+        else -> 0
     }
+
+    /**
+     * One step from [from] in the direction [by] (+1 right, -1 left). Upside down is passed over
+     * when [upsideDown] is false, which it is on most phones: they refuse it, and a step that
+     * does nothing reads as a broken button.
+     */
+    fun screenTurned(from: Int, by: Int, upsideDown: Boolean): Int {
+        var next = q(from + by)
+        if (next == 2 && !upsideDown) next = q(next + by)
+        return next
+    }
+
+    /** The orientation to ask the activity for, to hold the screen at [quarter]. */
+    fun screenRequest(quarter: Int): Int = when (q(quarter)) {
+        1 -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+        2 -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+        3 -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+
+    /** The quarter a held [request] keeps the screen at, or null when it is not one of the four. */
+    fun screenQuarterOfRequest(request: Int?): Int? = when (request) {
+        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT -> 0
+        ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE -> 1
+        ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT -> 2
+        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE -> 3
+        else -> null
+    }
+
+    /** The screen's way in words, for the tile. */
+    fun screenName(quarter: Int): String = SCREEN_NAMES[q(quarter)]
+
+    private val SCREEN_NAMES = listOf("Upright", "Sideways", "Upside down", "Sideways, other way")
+
+    private fun q(n: Int) = ((n % 4) + 4) % 4
 }
