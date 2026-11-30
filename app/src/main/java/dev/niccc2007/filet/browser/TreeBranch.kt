@@ -34,7 +34,7 @@ object TreeBranch {
         !node.isDir &&
             node.path.scheme == HOST &&
             BundleRoute.tap(node.name, false) != BundleRoute.Tap.INSPECT &&
-            (Archives.canList(node.name) || sniffed[node.path.toString()] == stamp(node))
+            (Archives.opensByName(node.name) || sniffed[node.path.toString()] == stamp(node))
 
     /**
      * [node] was read and is an archive whatever its name says (a `.mcaddon` is a zip).

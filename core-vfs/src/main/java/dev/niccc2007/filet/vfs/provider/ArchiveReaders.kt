@@ -394,7 +394,14 @@ object ArchiveMembers {
         val file = File(osPath)
         val format = Archives.of(file.name) ?: return null
         if (!format.canList) return null
-        val reader = readerFor(file, format) ?: return null
+        // A zip volume set is indexed once, from its final `.zip`, through the reader that
+        // follows volumes; the plain reader finds no directory in it and indexed nothing.
+        val set = runCatching { MultiPartOpen.resolve(file) }.getOrNull()
+        val reader = when {
+            set?.style == PartStyle.ZIP_VOLUMES && set.refusal == null && set.openWith == file -> SplitZipReader(file)
+            set?.isSet == true -> return null
+            else -> readerFor(file, format) ?: return null
+        }
         val all = runCatching { reader.members() }.getOrNull() ?: return null
         val names = all.asSequence().filterNot { it.isDir }.map { it.name }.take(max).toList()
         if (names.isEmpty()) return null

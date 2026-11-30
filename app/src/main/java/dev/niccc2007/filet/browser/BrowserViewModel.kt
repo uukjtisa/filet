@@ -1621,8 +1621,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // A Locker backup is a zip underneath, but opening it as one shows only sealed parts:
             // it offers Look inside instead (see LockerBackupTap).
             dev.niccc2007.filet.locker.LockerBackupTap.claims(node) -> dev.niccc2007.filet.locker.LockerBackupTap.tapped.value = node.path
-            // By whole name, not by extension: `backup.tar.gz` has the extension "gz".
-            Archives.canList(node.name) -> mountArchive(node)
+            // By whole name, not by extension: `backup.tar.gz` has the extension "gz". Any part
+            // of a split set counts, and opens the whole set.
+            Archives.opensByName(node.name) -> mountArchive(node)
             else -> openUnclaimed(node, from, back)
         }
     }
@@ -1660,7 +1661,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
             val confidence = dev.niccc2007.filet.vfs.provider.Sniff.confidence(
                 kind = kind,
-                nameIsArchive = Archives.canList(node.name),
+                nameIsArchive = Archives.opensByName(node.name),
                 nameIsKnownOther = graph.registry.builtInFor(node.extension) != null,
             )
             if (dev.niccc2007.filet.vfs.provider.Sniff.openAsArchive(confidence)) {

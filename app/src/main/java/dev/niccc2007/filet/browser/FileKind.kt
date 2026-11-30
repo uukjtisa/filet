@@ -48,6 +48,8 @@ enum class FileKind {
          */
         fun of(node: VNode): FileKind {
             if (node.isDir) return FOLDER
+            // A part of a split archive is drawn and opened as the archive: see Archives.opensByName.
+            if (dev.niccc2007.filet.vfs.provider.PartSets.refFor(node.name) != null) return ARCHIVE
             return when (FileTypes.kindOf(node.extension)) {
                 TypeKind.APK -> APK
                 TypeKind.DEX -> DEX

@@ -144,6 +144,17 @@ object Archives {
     /** True when tapping this should walk into it rather than open a viewer. */
     fun canList(name: String): Boolean = of(name)?.canList == true
 
+    /**
+     * True when a tap on a file of this name walks into an archive: one Filet lists, or ANY part
+     * of a split set (`.z01`, `backup.7z.002`, `movie.part3.rar`), which opens the whole set.
+     *
+     * Bug identified here: every tap decision read only the last extension, so `.z01` and `.001`
+     * were not archives at all. A split zip's volumes opened as unknown files and a 7z or tar set,
+     * which has no part named like an archive, could not be opened from any of its parts.
+     * [MultiPartOpen] already turned any part into the whole set; nothing sent a part to it.
+     */
+    fun opensByName(name: String): Boolean = canList(name) || PartSets.refFor(name) != null
+
     /** Formats offered by "Compress", in the order above. */
     val creatable: List<ArchiveFormat> = ALL.filter { it.canCreate }
 
