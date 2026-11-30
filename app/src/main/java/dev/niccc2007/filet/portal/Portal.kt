@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,8 +28,19 @@ import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/** One file of a send, and how it went. */
-data class SentFile(val name: String, val path: String, val size: Long, val hosts: List<String>, val failed: Boolean)
+/**
+ * One item of a send, and how it went. [path] is where it came from; [folder] when it was a
+ * folder, sent as a zip of [inside] files. [size] is -1 while a folder is still being counted.
+ */
+data class SentFile(
+    val name: String,
+    val path: String,
+    val size: Long,
+    val hosts: List<String>,
+    val failed: Boolean,
+    val folder: Boolean = false,
+    val inside: Int = 0,
+)
 
 /** A Portal send as the Portal page lists it. [link] is empty while it runs and when it failed. */
 data class PortalSend(
@@ -46,9 +58,27 @@ data class PortalSend(
     val currentDone: Long = 0,
     /** Stopped by [Portal.cancel]: no link, kept in the list so it can be sent again. */
     val cancelled: Boolean = false,
+    /** What it is called and the message with it, as the receiver sees them. */
+    val name: String = "",
+    val message: String = "",
+    /** The picture, GIF or video shown beside the message. */
+    val attachment: PortalAttachment? = null,
+    /** Still being written in the send sheet: nothing has gone up, and nothing is saved. */
+    val draft: Boolean = false,
+    /** Everything went up packed into one zip, named this; empty when items went one by one. */
+    val packed: String = "",
+    /**
+     * The list of files as sent (the manifest, unsealed), and the address it is at, so this phone
+     * opens its own link from here instead of asking a host for it.
+     */
+    val manifest: String = "",
+    val listAt: String = "",
 ) {
-    val total: Long get() = files.sumOf { it.size }
+    val total: Long get() = files.sumOf { it.size.coerceAtLeast(0) }
     val failed: List<SentFile> get() = files.filter { it.failed }
+
+    /** Its name, or for a send from before sends had names, what it holds. */
+    val title: String get() = name.ifEmpty { files.singleOrNull()?.name ?: "${files.size} files" }
 }
 
 /**
@@ -84,6 +114,30 @@ class Portal(
     private val _sends = MutableStateFlow(readSends())
     val sends: StateFlow<List<PortalSend>> = _sends.asStateFlow()
 
+    /** How each host did the last time a send used it: true answered, false refused. */
+    private val _lastOutcome = MutableStateFlow(PortalRules.outcomesOf(prefs.getString(KEY_HOST_LAST)))
+    val lastOutcome: StateFlow<Map<PortalHost, Boolean>> = _lastOutcome.asStateFlow()
+
+    private fun noteOutcomes(m: Map<PortalHost, Boolean>) {
+        if (m.isEmpty()) return
+        _lastOutcome.value = _lastOutcome.value + m
+        prefs.putString(KEY_HOST_LAST, PortalRules.outcomesText(_lastOutcome.value))
+    }
+
+    /** Where shared-in files are copied: a send item under it came from another app. */
+    private val sharedInRoot: VPath by lazy {
+        files.vpath(dev.niccc2007.filet.data.FiletStore.dir(context, dev.niccc2007.filet.data.FiletStore.Area.RECEIVED))
+    }
+
+    /** Whether [path] is a copy of something shared in from another app, with no folder of its own here. */
+    fun sharedIn(path: VPath): Boolean = sharedInRoot.contains(path) || path == sharedInRoot
+
+    /** Where a send's items came from, for Open location. */
+    fun placeOf(s: PortalSend): PortalPlace = PortalRules.place(s.files, ::sharedIn)
+
+    /** Whether [path] is still where it was sent from: the link sheet's "Not there any more". */
+    suspend fun exists(path: VPath): Boolean = withContext(Dispatchers.IO) { runCatching { vfs.stat(path) != null }.getOrDefault(false) }
+
     fun setHost(host: PortalHost, on: Boolean) {
         _hosts.value = if (on) _hosts.value + host else _hosts.value - host
         prefs.putString(KEY_HOSTS_OFF, (PortalHost.entries - _hosts.value).joinToString(",") { it.id })
@@ -104,7 +158,7 @@ class Portal(
 
     /** Read the sends again: a running one is kept as it is, and the list is drawn afresh. */
     fun reload() {
-        val running = _sends.value.filter { it.running }
+        val running = _sends.value.filter { it.running || it.draft }
         _sends.value = running + readSends().filter { s -> running.none { it.id == s.id } }
     }
 
@@ -126,12 +180,26 @@ class Portal(
     /**
      * Remove send [id] from the list and from what is saved, whatever state it is in: running
      * (it is stopped first, as [cancel] does), stuck, failed or finished. The files already on
-     * the hosts stay there until the hosts expire them; a host gives no way to take one down.
+     * the hosts stay there until the hosts expire them; none of the hosts in use (Litterbox,
+     * x0.at, Uguu, tmpfiles) gives a way to take one down, and 0x0.st, which did, stopped taking
+     * uploads on 2026-11-19. So the link keeps working until it expires, and Delete says so.
      */
     fun delete(id: Long) {
         runningJobs.remove(id)?.cancel()
+        drafts.remove(id)
+        val gone = _sends.value.firstOrNull { it.id == id }
         _sends.value = _sends.value.filterNot { it.id == id }
+        gone?.attachment?.let { a -> scope.launch(Dispatchers.IO) { runCatching { vfs.delete(VPath.of("local", a.path)) } } }
         saveSends()
+    }
+
+    /** Delete every send in [ids]. */
+    fun delete(ids: Collection<Long>) = ids.forEach { delete(it) }
+
+    /** Delete every expired send. */
+    fun clearExpired() {
+        val now = System.currentTimeMillis()
+        delete(_sends.value.filter { PortalRules.shelf(it, now) == PortalShelf.EXPIRED }.map { it.id })
     }
 
     /** The old name for [delete], kept so callers written against it still work. */
@@ -148,13 +216,115 @@ class Portal(
      */
     @Volatile var lockerHold: ((paths: List<VPath>) -> AutoCloseable?)? = null
 
-    /** Send [nodes] in the background; the send shows on the Portal page as it runs. Returns its id. */
+    /** Items picked to send, by draft id, until Send or Cancel in the send sheet. */
+    private val drafts = java.util.concurrent.ConcurrentHashMap<Long, List<VNode>>()
+
+    /**
+     * Start a send of [nodes]: a draft the send sheet fills in (name, message, picture, one zip,
+     * how long), with nothing gone up yet. Returns its id; [start] sends it, [discard] drops it.
+     * Folders are counted in the background, so the sheet can say how many files and how big.
+     */
     fun send(nodes: List<VNode>): Long {
         val id = System.currentTimeMillis()
+        drafts[id] = nodes
+        val draft = PortalSend(
+            id, id, 0, "",
+            nodes.map { SentFile(it.name + if (it.isDir) ".zip" else "", it.path.toString(), if (it.isDir) -1 else it.size, emptyList(), false, folder = it.isDir) },
+            name = PortalRules.defaultName(nodes.map { it.name }),
+            draft = true,
+        )
+        _sends.value = listOf(draft) + _sends.value
+        if (nodes.any { it.isDir }) scope.launch(Dispatchers.IO) {
+            nodes.forEachIndexed { i, n ->
+                if (!n.isDir) return@forEachIndexed
+                val (count, bytes) = runCatching { countFolder(n.path) }.getOrDefault(0 to 0L)
+                _sends.value = _sends.value.map { s ->
+                    if (s.id != id || !s.draft) s
+                    else s.copy(files = s.files.mapIndexed { j, f -> if (j == i) f.copy(size = bytes, inside = count) else f })
+                }
+            }
+        }
+        return id
+    }
+
+    /** Drop draft [id]: nothing went up, so nothing is left anywhere. */
+    fun discard(id: Long) {
+        val s = _sends.value.firstOrNull { it.id == id } ?: return
+        if (!s.draft) return
+        drafts.remove(id)
+        _sends.value = _sends.value.filterNot { it.id == id }
+        s.attachment?.let { a -> scope.launch(Dispatchers.IO) { runCatching { vfs.delete(VPath.of("local", a.path)) } } }
+    }
+
+    /**
+     * Copy the picture, GIF or video at [uri] into Filet's own storage as draft [id]'s attachment.
+     * Returns what went wrong, in a sentence, or null. Copied rather than kept as a uri, because a
+     * picker's grant ends with the screen that asked for it and the send runs after.
+     */
+    suspend fun attach(id: Long, uri: android.net.Uri): String? = withContext(Dispatchers.IO) {
+        val cr = context.contentResolver
+        val type = cr.getType(uri).orEmpty()
+        if (!PortalAttach.shown(type)) return@withContext "That is not a picture, GIF or video."
+        val name = runCatching {
+            cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "picture"
+        val target = files.portalAttachment("$id-" + name.replace(Regex("""[\/:*?"<>|]"""), "_").take(80))
+        var total = 0L
+        val ok = runCatching {
+            (cr.openInputStream(uri) ?: error("unreadable")).use { input ->
+                vfs.openWrite(target).use { o ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > PortalAttach.MAX) error("too big")
+                        o.write(buf, 0, n)
+                    }
+                }
+            }
+        }
+        if (ok.isFailure) {
+            runCatching { vfs.delete(target) }
+            return@withContext if (total > PortalAttach.MAX) "That is over ${dev.niccc2007.filet.browser.humanSize(PortalAttach.MAX)}. Pick a smaller picture or a shorter clip."
+            else "That could not be read."
+        }
+        val old = _sends.value.firstOrNull { it.id == id }?.attachment
+        _sends.value = _sends.value.map { if (it.id == id && it.draft) it.copy(attachment = PortalAttachment(target.path, name, total, type)) else it }
+        old?.let { if (it.path != target.path) runCatching { vfs.delete(VPath.of("local", it.path)) } }
+        null
+    }
+
+    /** Take the picture off draft [id]. */
+    fun detach(id: Long) {
+        val a = _sends.value.firstOrNull { it.id == id }?.attachment ?: return
+        _sends.value = _sends.value.map { if (it.id == id) it.copy(attachment = null) else it }
+        scope.launch(Dispatchers.IO) { runCatching { vfs.delete(VPath.of("local", a.path)) } }
+    }
+
+    /**
+     * Send draft [id] with its [name] and [message], packed into one zip when [oneZip]. The send
+     * then shows on the Portal page as it runs.
+     */
+    fun start(id: Long, name: String, message: String, oneZip: Boolean) {
+        val nodes = drafts.remove(id) ?: return
+        val pack = oneZip && (nodes.size > 1 || nodes.any { it.isDir })
         val keepFor = _keep.value
         val hosts = usable()
-        val start = PortalSend(id, id, 0, "", nodes.map { SentFile(it.name + if (it.isDir) ".zip" else "", it.path.toString(), it.size, emptyList(), false) }, running = true)
-        _sends.value = listOf(start) + _sends.value
+        val named = name.trim().take(PortalManifest.MAX_NAME).ifEmpty { PortalRules.defaultName(nodes.map { it.name }) }
+        _sends.value = _sends.value.map {
+            if (it.id != id) it
+            else it.copy(
+                draft = false, running = true, name = named, message = message.trim().take(PortalManifest.MAX_MESSAGE),
+                packed = if (pack) PortalRules.zipName(named) else "",
+            )
+        }
+        run(id, nodes, keepFor, hosts, pack)
+    }
+
+    private fun run(id: Long, nodes: List<VNode>, keepFor: Long, hosts: List<PortalHost>, pack: Boolean) {
         lateinit var job: Job
         job = scope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val temps = ArrayList<VPath>()
@@ -165,37 +335,55 @@ class Portal(
             try {
                 if (fromLocker && hold == null) error("The Locker is locked. Open it and send again.")
                 if (hosts.isEmpty()) error("No host is on that keeps files that long. Turn one on, or keep files for less time.")
+                val s0 = _sends.value.first { it.id == id }
                 // A folder goes as a zip made first, because a host is told the size before the upload.
-                val items = nodes.mapIndexed { i, n ->
-                    if (n.isDir) {
-                        note(id, "Packing ${n.name} into a zip", i, 0)
-                        val zip = files.portalStage("$id-${n.name}.zip", n.path)
-                        temps += zip
-                        vfs.openWrite(zip).buffered().use { zipFolder(n.path, it) }
-                        PortalItem(n.name + ".zip", zip, vfs.stat(zip)?.size ?: 0L, n.path.toString())
-                    } else {
-                        val size = if (n.size >= 0) n.size else vfs.stat(n.path)?.size ?: 0L
-                        PortalItem(n.name, n.path, size, n.path.toString())
+                val items: List<PortalItem>
+                val counts: List<Int>
+                if (pack) {
+                    note(id, "Packing everything into ${s0.packed}", 0, 0)
+                    val zip = files.portalStage("$id-one.zip", nodes.first().path)
+                    temps += zip
+                    val inside = vfs.openWrite(zip).buffered().use { zipAll(nodes, it) }
+                    items = listOf(PortalItem(s0.packed, zip, vfs.stat(zip)?.size ?: 0L, ""))
+                    counts = listOf(inside)
+                } else {
+                    val made = nodes.mapIndexed { i, n ->
+                        if (n.isDir) {
+                            note(id, "Packing ${n.name} into a zip", i, 0)
+                            val zip = files.portalStage("$id-${n.name}.zip", n.path)
+                            temps += zip
+                            val inside = vfs.openWrite(zip).buffered().use { zipFolder(n.path, it) }
+                            PortalItem(n.name + ".zip", zip, vfs.stat(zip)?.size ?: 0L, n.path.toString()) to inside
+                        } else {
+                            val size = if (n.size >= 0) n.size else vfs.stat(n.path)?.size ?: 0L
+                            PortalItem(n.name, n.path, size, n.path.toString()) to 0
+                        }
                     }
+                    items = made.map { it.first }
+                    counts = made.map { it.second }
                 }
-                val total = items.sumOf { it.size }
-                update(id) { s -> s.copy(files = items.map { SentFile(it.name, it.origin, it.size, emptyList(), false) }) }
+                // The picture goes up as one more item, sealed the same way, and is listed apart.
+                val att = s0.attachment?.takeIf { vfs.stat(VPath.of("local", it.path))?.size == it.size }
+                val upload = items + listOfNotNull(att?.let { PortalItem(it.name, VPath.of("local", it.path), it.size, "") })
+                val total = upload.sumOf { it.size }
+                if (!pack) update(id) { s -> s.copy(files = items.mapIndexed { i, it -> SentFile(it.name, it.origin, it.size, emptyList(), false, folder = nodes[i].isDir, inside = counts[i]) }) }
+                else update(id) { s -> s.copy(files = s.files.mapIndexed { i, f -> if (f.size < 0) f.copy(size = 0) else f }) }
                 jobId = ledger.start(
-                    title = if (items.size == 1) "Sending ${items.first().name}" else "Sending ${items.size} files",
+                    title = "Sending ${s0.name.ifEmpty { if (items.size == 1) items.first().name else "${items.size} files" }}",
                     subtitle = "with Filet Portal",
                     source = "Portal",
                     cancel = job,
                     kind = JobKind.UPLOAD,
-                    totalItems = items.size,
+                    totalItems = upload.size,
                 )
                 keep = dev.niccc2007.filet.transfer.TransferKeepAlive.of(context).hold(jobId)
                 val key = PortalCrypto.newKey()
-                val plan = PortalPlan.plan(items.map { it.size }, hosts, _scatter.value)
+                val plan = PortalPlan.plan(upload.map { it.size }, hosts, _scatter.value)
                 var shown = -SHOW_EVERY
                 val sent = PortalUpload(
                     key = key,
                     keepFor = keepFor,
-                    items = items,
+                    items = upload,
                     plan = plan,
                     open = { path, offset -> vfs.openReadAt(path, offset) },
                     onState = { file, doing, fileDone -> note(id, doing, file, fileDone) },
@@ -203,7 +391,7 @@ class Portal(
                         // Drawn every half megabyte, and always when a try starts over.
                         if (done - shown >= SHOW_EVERY || done < shown || done >= total) {
                             shown = done
-                            ledger.progress(jobId, if (total > 0) done.toFloat() / total else null, items[file].name, doneItems = file, doneBytes = done, totalBytes = total)
+                            ledger.progress(jobId, if (total > 0) done.toFloat() / total else null, upload[file].name, doneItems = file, doneBytes = done, totalBytes = total)
                             _sends.value = _sends.value.map { if (it.id == id) it.copy(doneBytes = done, currentDone = fileDone) else it }
                         }
                     },
@@ -213,33 +401,45 @@ class Portal(
                 val used = sent.used
                 val failed = sent.failed
                 val refused = sent.refused
+                val attAt = if (att != null) upload.lastIndex else -1
                 val okFiles = items.indices.filter { it !in failed }
                 if (okFiles.isEmpty()) error("No host took the files. Check the connection, or turn on another host.")
                 val now = System.currentTimeMillis()
                 val manifest = PortalManifest(
                     selfName(), now, now + keepFor,
-                    okFiles.map { i -> ManifestFile(items[i].name, items[i].size, parts[i].orEmpty()) },
+                    okFiles.map { i -> ManifestFile(items[i].name, items[i].size, parts[i].orEmpty(), counts[i]) },
+                    name = s0.name,
+                    message = s0.message,
+                    attachment = if (att != null && attAt !in failed) ManifestAttachment(att.name, att.size, att.type, parts[attAt].orEmpty()) else null,
                 )
-                note(id, "Sending the list of files", items.size, 0)
+                note(id, "Sending the list of files", upload.size, 0)
                 val sealed = PortalCrypto.sealBytes(key, manifest.json().toByteArray())
-                var where: String? = null
-                var manifestHost: PortalHost? = null
+                // The list goes to two hosts, so a receiver asks both and the faster one answers.
+                // One slow host was enough to leave the receive sheet on "Opening the list" for
+                // most of a minute, for a list of a few hundred bytes.
+                val lists = ArrayList<Pair<PortalHost, String>>()
                 for (host in PortalPlan.tryOrder(hosts, refused)) {
-                    where = runCatching { upload(host, keepFor, sealed.size.toLong()) { it.write(sealed) } }.getOrNull()
+                    val where = runCatching { upload(host, keepFor, sealed.size.toLong()) { it.write(sealed) } }.getOrNull()
                     // A cancel ends the send here too, rather than reading as every host refusing.
                     currentCoroutineContext().ensureActive()
-                    if (where != null) { manifestHost = host; break }
+                    if (where != null) lists += host to where
+                    if (lists.size == 2) break
                 }
-                if (where == null) error("No host took the list of files, so there is no link. Try again.")
-                val lasts = (used.values.flatten() + listOfNotNull(manifestHost)).toSet().minOf { it.lifetime(keepFor) }
-                val link = PortalLink(where, PortalCrypto.keyText(key)).link().web()
+                if (lists.isEmpty()) error("No host took the list of files, so there is no link. Try again.")
+                val listHosts = lists.map { it.first }
+                val lasts = (used.values.flatten() + listHosts).toSet().minOf { it.lifetime(keepFor) }
+                val link = PortalLink(lists[0].second, PortalCrypto.keyText(key), lists.getOrNull(1)?.second.orEmpty()).link().web()
+                noteOutcomes(PortalRules.outcomes(hosts, used.values.flatten() + listHosts, refused))
                 update(id) { s ->
                     s.copy(
                         at = now, expires = now + lasts, link = link, running = false, doing = "", current = -1,
-                        files = items.mapIndexed { i, it -> SentFile(it.name, it.origin, it.size, used[i].orEmpty().map { h -> h.label }, i in failed) },
+                        manifest = manifest.json(), listAt = lists[0].second,
+                        files = if (pack) s.files.map { f -> f.copy(hosts = used[0].orEmpty().map { h -> h.label }, failed = 0 in failed) }
+                        else items.mapIndexed { i, it -> SentFile(it.name, it.origin, it.size, used[i].orEmpty().map { h -> h.label }, i in failed, folder = nodes[i].isDir, inside = counts[i]) },
                     )
                 }
-                ledger.finish(jobId, if (failed.isEmpty()) "Link ready on the Portal page" else "${failed.size} of ${items.size} did not go · Portal page")
+                val bad = items.indices.count { it in failed }
+                ledger.finish(jobId, if (bad == 0) "Link ready on the Portal page" else "$bad of ${items.size} did not go · Portal page")
             } catch (e: Throwable) {
                 val stopped = e is kotlinx.coroutines.CancellationException
                 val why = if (stopped) CANCELLED else e.message ?: "could not be sent"
@@ -254,38 +454,77 @@ class Portal(
         }
         runningJobs[id] = job
         job.start()
-        return id
     }
 
     /**
-     * Send again, as a new send with its own link: the files of [send] that failed, or [all] of
-     * them when the send never got a link. The failed send leaves the list.
+     * Send again, as a new send with its own link and the same name and message: the files of
+     * [send] that failed, or [all] of them. Goes straight up: the sheet was filled in the first
+     * time. The failed send leaves the list when [all].
      */
     fun resend(send: PortalSend, all: Boolean = false) {
-        if (all) forget(send.id)
+        if (all) delete(send.id)
         scope.launch(Dispatchers.IO) {
             val nodes = (if (all) send.files else send.failed).mapNotNull { f -> runCatching { vfs.stat(VPath.parse(f.path)) }.getOrNull() }
-            if (nodes.isNotEmpty()) send(nodes)
+            if (nodes.isEmpty()) return@launch
+            val id = send(nodes)
+            start(id, send.name, send.message, send.packed.isNotEmpty())
         }
     }
 
-    private suspend fun zipFolder(root: VPath, out: java.io.OutputStream) = withContext(Dispatchers.IO) {
+    /** How many files [root] holds, and their bytes, as the send sheet shows a folder. */
+    private suspend fun countFolder(root: VPath): Pair<Int, Long> {
+        var count = 0
+        var bytes = 0L
+        suspend fun walk(dir: VPath, depth: Int) {
+            if (depth > 24) return
+            for (kid in vfs.list(dir)) {
+                if (kid.isDir) walk(kid.path, depth + 1) else { count++; bytes += kid.size.coerceAtLeast(0) }
+            }
+        }
+        walk(root, 0)
+        return count to bytes
+    }
+
+    /** Zip [root]'s files into [out]; returns how many went in. */
+    private suspend fun zipFolder(root: VPath, out: java.io.OutputStream): Int = withContext(Dispatchers.IO) {
+        ZipOutputStream(out).use { zos -> zipInto(zos, root, "", 0) }
+    }
+
+    /** Zip every item of [nodes] into one zip: a folder as its own folder in it, a file at the top. */
+    private suspend fun zipAll(nodes: List<VNode>, out: java.io.OutputStream): Int = withContext(Dispatchers.IO) {
         ZipOutputStream(out).use { zos ->
-            suspend fun walk(dir: VPath, prefix: String, depth: Int) {
-                if (depth > 24) return
-                for (kid in vfs.list(dir)) {
-                    val entry = prefix + kid.name
-                    if (kid.isDir) {
-                        walk(kid.path, "$entry/", depth + 1)
-                    } else {
-                        zos.putNextEntry(ZipEntry(entry))
-                        vfs.openRead(kid.path).use { it.copyTo(zos) }
-                        zos.closeEntry()
-                    }
+            val taken = HashSet<String>()
+            var count = 0
+            for (n in nodes) {
+                // Two items of the same name from different folders both go in, the second renamed.
+                val name = PushRules.landName(n.name) { it in taken }.also { taken += it }
+                if (n.isDir) count += zipInto(zos, n.path, "$name/", 0)
+                else {
+                    zos.putNextEntry(ZipEntry(name))
+                    vfs.openRead(n.path).use { it.copyTo(zos) }
+                    zos.closeEntry()
+                    count++
                 }
             }
-            walk(root, "", 0)
+            count
         }
+    }
+
+    private suspend fun zipInto(zos: ZipOutputStream, dir: VPath, prefix: String, depth: Int): Int = withContext(Dispatchers.IO) {
+        if (depth > 24) return@withContext 0
+        var count = 0
+        for (kid in vfs.list(dir)) {
+            val entry = prefix + kid.name
+            if (kid.isDir) {
+                count += zipInto(zos, kid.path, "$entry/", depth + 1)
+            } else {
+                zos.putNextEntry(ZipEntry(entry))
+                vfs.openRead(kid.path).use { it.copyTo(zos) }
+                zos.closeEntry()
+                count++
+            }
+        }
+        count
     }
 
     private suspend fun upload(
@@ -315,16 +554,74 @@ class Portal(
 
     // ── receiving ──
 
-    /** Fetch and open the manifest [link] points at. Throws with a sentence to show. */
-    suspend fun look(link: PortalLink): PortalManifest = withContext(Dispatchers.IO) {
-        if (!PortalHost.anyOwns(link.manifest)) throw IOException("This link points somewhere Filet Portal does not use.")
+    /**
+     * Open the list of files [link] points at. Throws with a sentence to show.
+     *
+     * Only the list is fetched here (a few hundred bytes to a few KB), never a file. A send made
+     * on this phone opens from the copy kept with it, with no host asked at all. Otherwise every
+     * address the link has for the list is asked at once and the first answer wins: one slow host
+     * held this sheet on "Opening the list of files" for most of a minute. [onAsking] is told
+     * which hosts are being asked, for the sheet to say.
+     */
+    suspend fun look(link: PortalLink, onAsking: (List<String>) -> Unit = {}): PortalManifest = withContext(Dispatchers.IO) {
         val key = PortalCrypto.keyOf(link.key) ?: throw IOException("This link is damaged.")
-        val sealed = PortalHttp.fetchBytes(link.manifest, MAX_MANIFEST)
+        _sends.value.firstOrNull { it.listAt == link.manifest && it.manifest.isNotEmpty() }
+            ?.let { own -> PortalManifest.of(own.manifest)?.let { return@withContext it } }
+        val urls = link.lists.filter { PortalHost.anyOwns(it) }
+        if (urls.isEmpty()) throw IOException("This link points somewhere Filet Portal does not use.")
+        onAsking(urls.map { u -> PortalHost.entries.firstOrNull { it.owns(u) }?.label ?: "the host" })
+        val sealed = firstAnswer(urls)
             ?: throw IOException("These files are gone: they expired, or the host took them down.")
         val plain = runCatching { PortalCrypto.openBytes(key, sealed) }.getOrElse {
             throw IOException("This link's key does not open these files. Ask for the link again.")
         }
         PortalManifest.of(String(plain)) ?: throw IOException("This send is from a newer Filet, or damaged.")
+    }
+
+    /**
+     * The first copy of the list any of [urls] gives, or null when every one says it is gone.
+     * Each is fetched on its own coroutine in Portal's scope, not this one: a blocking connection
+     * does not stop for a cancel, and waiting for the loser would bring the slow host's wait back.
+     * Throws the last failure when none answered and not every one said gone.
+     */
+    private suspend fun firstAnswer(urls: List<String>): ByteArray? {
+        val tries = urls.map { u -> scope.async(Dispatchers.IO) { runCatching { PortalHttp.fetchBytes(u, MAX_MANIFEST) } } }
+        val left = tries.toMutableList()
+        var problem: Throwable? = null
+        try {
+            while (left.isNotEmpty()) {
+                val (done, result) = kotlinx.coroutines.selects.select<Pair<kotlinx.coroutines.Deferred<Result<ByteArray?>>, Result<ByteArray?>>> {
+                    left.forEach { d -> d.onAwait { d to it } }
+                }
+                left.remove(done)
+                result.onSuccess { if (it != null) return it }.onFailure { problem = it }
+            }
+        } finally {
+            left.forEach { it.cancel() }
+        }
+        problem?.let { throw IOException("The host did not answer: ${it.message ?: "no connection"}. Try again.", it) }
+        return null
+    }
+
+    /**
+     * The picture, GIF or video [manifest] carries, fetched and opened into the cache, or null.
+     * Kept by the link's key, so opening the same link again shows it at once.
+     */
+    suspend fun attachment(link: PortalLink, manifest: PortalManifest): VPath? = withContext(Dispatchers.IO) {
+        val a = manifest.attachment ?: return@withContext null
+        val key = PortalCrypto.keyOf(link.key) ?: return@withContext null
+        val ext = a.name.substringAfterLast('.', "").take(8).filter { it.isLetterOrDigit() }
+        val out = files.portalIncoming(link.key.take(16).replace('-', 'x').replace('_', 'y') + if (ext.isNotEmpty()) ".$ext" else "")
+        if (runCatching { vfs.stat(out)?.size }.getOrNull() == a.size) return@withContext out
+        runCatching {
+            vfs.openWrite(out).use { o ->
+                for (p in a.parts) {
+                    val wrote = PortalHttp.fetch(p.url) { input -> PortalCrypto.open(key, input, o) { } }
+                    if (wrote != p.length) error("a part is the wrong size")
+                }
+            }
+            out
+        }.getOrElse { runCatching { vfs.delete(out) }; null }
     }
 
     /**
@@ -421,30 +718,53 @@ class Portal(
                 (0 until fs.length()).map { j ->
                     val f = fs.getJSONObject(j)
                     val hs = f.optJSONArray("hosts") ?: JSONArray()
-                    SentFile(f.getString("n"), f.optString("path"), f.optLong("s"), (0 until hs.length()).map { hs.getString(it) }, f.optBoolean("bad"))
+                    SentFile(
+                        f.getString("n"), f.optString("path"), f.optLong("s"), (0 until hs.length()).map { hs.getString(it) }, f.optBoolean("bad"),
+                        folder = f.optBoolean("dir"), inside = f.optInt("in"),
+                    )
                 },
                 // A send that was running when Filet closed did not finish.
                 running = false,
                 error = o.optString("err").ifEmpty { if (o.optString("link").isEmpty()) "Stopped when Filet closed" else "" },
                 cancelled = o.optBoolean("cancelled"),
+                name = o.optString("nm"),
+                message = o.optString("msg"),
+                attachment = o.optJSONObject("att")?.let { a ->
+                    PortalAttachment(a.optString("p"), a.optString("n"), a.optLong("s"), a.optString("t")).takeIf { it.path.isNotEmpty() }
+                },
+                packed = o.optString("zip"),
+                manifest = o.optString("man"),
+                listAt = o.optString("list"),
             )
         }
     }.getOrDefault(emptyList())
 
     private fun saveSends() {
         val arr = JSONArray()
-        _sends.value.take(MAX_SENDS).forEach { s ->
+        _sends.value.filterNot { it.draft }.take(MAX_SENDS).forEach { s ->
+            // A send with anything from the Locker in it is listed while Filet runs, and saved
+            // without names, message or list: plain settings keep nothing of it.
+            val locker = s.files.any { dev.niccc2007.filet.locker.LockerPaths.isPrivate(it.path) }
             arr.put(JSONObject().apply {
                 put("id", s.id); put("at", s.at); put("exp", s.expires); put("link", s.link); put("err", s.error)
                 if (s.cancelled) put("cancelled", true)
+                if (!locker) {
+                    if (s.name.isNotEmpty()) put("nm", s.name)
+                    if (s.message.isNotEmpty()) put("msg", s.message)
+                    if (s.packed.isNotEmpty()) put("zip", s.packed)
+                    if (s.manifest.isNotEmpty()) put("man", s.manifest)
+                }
+                if (s.listAt.isNotEmpty()) put("list", s.listAt)
+                s.attachment?.let { a -> put("att", JSONObject().put("p", a.path).put("n", a.name).put("s", a.size).put("t", a.type)) }
                 put("files", JSONArray().apply {
                     s.files.forEach { f ->
-                        // A file sent from the Locker is listed while Filet runs, and saved
-                        // without its name or where it was: plain settings keep nothing of it.
                         val sealed = dev.niccc2007.filet.locker.LockerPaths.isPrivate(f.path)
                         val name = if (sealed) FROM_LOCKER else f.name
                         val path = if (sealed) "" else f.path
-                        put(JSONObject().put("n", name).put("path", path).put("s", f.size).put("bad", f.failed).put("hosts", JSONArray(f.hosts)))
+                        put(JSONObject().put("n", name).put("path", path).put("s", f.size).put("bad", f.failed).put("hosts", JSONArray(f.hosts)).apply {
+                            if (f.folder) put("dir", true)
+                            if (f.inside > 0) put("in", f.inside)
+                        })
                     }
                 })
             })
@@ -460,6 +780,9 @@ class Portal(
         const val KEY_SCATTER = "portal.scatter"
         /** Holds every send's link, key included, so it never leaves the phone in an export. */
         const val KEY_SENDS = "portal.sends.v1"
+        /** How each host did last time, as `id:1,id:0`. Hosts only, nothing private. */
+        const val KEY_HOST_LAST = "portal.hosts.last"
+        /** Where a send's picture is kept, under the app's own files. */
         private const val MAX_SENDS = 50
         /** A file from the Locker, as a saved send names it. */
         const val FROM_LOCKER = "A file from the Locker"

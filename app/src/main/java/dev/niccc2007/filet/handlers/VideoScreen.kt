@@ -49,7 +49,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
@@ -383,10 +382,13 @@ private fun VideoPlayer(
     var boxWidth by remember(node.path) { mutableIntStateOf(0) }
     // Off means follow the phone, which is what it did before and is still the default.
     var lockedOrientation by remember(node.path) { mutableStateOf<Int?>(null) }
-    // Mirror, for this viewing only: a video opens unmirrored every time. See VideoTurn.
+    var holdOpen by remember(node.path) { mutableStateOf(false) }
+    // Rotate and Mirror, for this viewing only: a video opens straight and unmirrored every time.
+    // See VideoTurn.
+    var quarters by remember(node.path) { mutableIntStateOf(0) }
     var mirrored by remember(node.path) { mutableStateOf(false) }
-    // On a TextureView rather than a SurfaceView, which is what can flip. Set by the first flip and
-    // kept for the rest of the viewing, so flipping back costs no second reopen.
+    // On a TextureView rather than a SurfaceView, which is what can turn and flip. Set by the first
+    // turn or flip and kept for the rest of the viewing, so turning back costs no second reopen.
     var textured by remember(node.path) { mutableStateOf(false) }
     var pictureBox by remember(node.path) { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     // Kept, not per screen. It was per screen once, so every video opened with it on again after
@@ -1460,7 +1462,7 @@ private fun VideoPlayer(
                         // Turned and flipped only on a texture; a SurfaceView would draw it
                         // unturned, in the wrong place. See VideoTurn.
                         val turn = if (textured) {
-                            VideoTurn.layer(pictureBox.width, pictureBox.height, videoSize?.first ?: 0, videoSize?.second ?: 0, 0, mirrored)
+                            VideoTurn.layer(pictureBox.width, pictureBox.height, videoSize?.first ?: 0, videoSize?.second ?: 0, quarters, mirrored)
                         } else {
                             VideoTurn.Layer(0f, 1f, 1f)
                         }
@@ -2165,22 +2167,32 @@ private fun VideoPlayer(
                             muted = !muted
                             wake()
                         }
-                        // Rotate and Mirror, side by side where the one landscape toggle was.
-                        // Rotate turns the screen a quarter a press and holds it; a long press
-                        // gives it back to the phone. See VideoTurn.RING.
-                        RotateAction(lockedOrientation, onTurn = {
-                            val view = activity?.window?.decorView
-                            val rotation = view?.display?.rotation ?: 0
-                            val cfg = context.resources.configuration
-                            val wide = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                            // Upright at rotation 0 or 2 means the device's own way is upright.
-                            val naturalPortrait = (rotation % 2 == 0) != wide
-                            lockedOrientation = VideoTurn.next(lockedOrientation, rotation, naturalPortrait)
+                        // Which way the screen is held, then the picture's own turn and flip,
+                        // side by side where the one landscape toggle was. The holds are a list
+                        // of icons only; each icon's name is for screen readers.
+                        Box {
+                            val hold = VideoTurn.Hold.of(lockedOrientation)
+                            OverlayAction(holdIcon(hold), "Screen: ${hold.label}", active = hold != VideoTurn.Hold.FOLLOW) {
+                                holdOpen = true
+                                wake()
+                            }
+                            dev.niccc2007.filet.ui.dialogs.PopMenu(expanded = holdOpen, onDismiss = { holdOpen = false }, below = 52.dp, above = true) {
+                                HoldIcons(hold) { h ->
+                                    lockedOrientation = if (h == VideoTurn.Hold.FOLLOW) null else h.request
+                                    holdOpen = false
+                                    wake()
+                                }
+                            }
+                        }
+                        OverlayAction(
+                            FiletIcons.RotateRight,
+                            if (quarters % 4 == 0) "Rotate the picture" else "Turned ${(quarters % 4) * 90}°",
+                            active = quarters % 4 != 0,
+                        ) {
+                            onTexture()
+                            quarters = (quarters + 1) % 4
                             wake()
-                        }, onFollow = {
-                            lockedOrientation = null
-                            wake()
-                        })
+                        }
                         OverlayAction(FiletIcons.FlipH, if (mirrored) "Mirrored - tap to undo" else "Mirror the picture", active = mirrored) {
                             onTexture()
                             mirrored = !mirrored
@@ -2334,31 +2346,47 @@ private fun CentreTransport(
     }
 }
 
+/** The icon of a way to hold the screen: the arrow points to where the top of the phone is. */
+private fun holdIcon(h: VideoTurn.Hold): androidx.compose.ui.graphics.vector.ImageVector = when (h) {
+    VideoTurn.Hold.FOLLOW -> FiletIcons.ScreenTurn
+    VideoTurn.Hold.PORTRAIT -> FiletIcons.HoldPortrait
+    VideoTurn.Hold.PORTRAIT_UPSIDE -> FiletIcons.HoldPortraitUpside
+    VideoTurn.Hold.PORTRAIT_EITHER -> FiletIcons.HoldPortraitEither
+    VideoTurn.Hold.LANDSCAPE -> FiletIcons.HoldLandscape
+    VideoTurn.Hold.LANDSCAPE_TURNED -> FiletIcons.HoldLandscapeTurned
+    VideoTurn.Hold.LANDSCAPE_EITHER -> FiletIcons.HoldLandscapeEither
+}
+
 /**
- * The Rotate button: a press turns the screen a quarter and holds it there, a long press gives it
- * back to the phone. A small lock on its corner says the screen is held. See VideoTurn.RING.
+ * The holds as a column of icons, no words: Follow the phone on its own, then the three portrait
+ * holds, then the three landscape ones. The one in use sits on an accent tile.
  */
 @Composable
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun RotateAction(held: Int?, onTurn: () -> Unit, onFollow: () -> Unit) {
-    val on = held != null
-    Box(
-        Modifier
-            .size(32.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .combinedClickable(onClick = onTurn, onLongClick = if (on) onFollow else null),
-    ) {
-        Icon(
-            FiletIcons.ScreenTurn,
-            VideoTurn.label(held) + if (on) " · hold to follow the phone" else "",
-            tint = if (on) Filet.colors.accent else Color.White,
-            modifier = Modifier.fillMaxSize().padding(7.dp),
-        )
-        if (on) {
-            Icon(
-                FiletIcons.Lock, null, tint = Filet.colors.accent,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(2.dp).size(10.dp),
-            )
+private fun HoldIcons(current: VideoTurn.Hold, onPick: (VideoTurn.Hold) -> Unit) {
+    val colors = Filet.colors
+    val groups = listOf(
+        listOf(VideoTurn.Hold.FOLLOW),
+        listOf(VideoTurn.Hold.PORTRAIT, VideoTurn.Hold.PORTRAIT_UPSIDE, VideoTurn.Hold.PORTRAIT_EITHER),
+        listOf(VideoTurn.Hold.LANDSCAPE, VideoTurn.Hold.LANDSCAPE_TURNED, VideoTurn.Hold.LANDSCAPE_EITHER),
+    )
+    androidx.compose.foundation.layout.Column(Modifier.padding(4.dp)) {
+        groups.forEachIndexed { g, row ->
+            if (g > 0) Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+                for (h in row) {
+                    val on = h == current
+                    Icon(
+                        holdIcon(h), h.label,
+                        tint = if (on) colors.accent else colors.fg2,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (on) colors.accent.copy(alpha = 0.16f) else Color.Transparent)
+                            .clickable { onPick(h) }
+                            .padding(10.dp),
+                    )
+                }
+            }
         }
     }
 }

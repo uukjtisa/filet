@@ -145,22 +145,36 @@ data class DriveLink(
  * and the key that opens it. The key travels only after the `#`, so the site the link points at
  * never receives it, and the host holding the manifest never sees it.
  */
-data class PortalLink(val manifest: String, val key: String) {
-    fun link(): FiletLink = FiletLink(LinkKind.PORTAL, mapOf("m" to manifest, "k" to key))
+data class PortalLink(val manifest: String, val key: String, val mirror: String = "") {
+    fun link(): FiletLink = FiletLink(
+        LinkKind.PORTAL,
+        if (mirror.isEmpty()) mapOf("m" to manifest, "k" to key) else mapOf("m" to manifest, "m2" to mirror, "k" to key),
+    )
+
+    /** Every address the list of files is at: [manifest], then [mirror] when there is one. */
+    val lists: List<String> get() = listOf(manifest, mirror).filter { it.isNotEmpty() }
 
     companion object {
         /**
          * The send in [link], or null. Only an https address and a key of the right shape pass;
          * which hosts are allowed is the app's call, made where the host list lives.
+         *
+         * `m2` is a second copy of the list on another host, asked at the same time as `m` so a
+         * slow host does not hold the sheet up. Optional: a link without it, or with one that
+         * does not pass, still opens from `m`, and an older Filet ignores it.
          */
         fun of(link: FiletLink): PortalLink? {
             if (link.kind != LinkKind.PORTAL) return null
             val m = link.fields["m"].orEmpty().trim()
             val k = link.fields["k"].orEmpty().trim()
-            if (!m.startsWith("https://") || m.length > 512 || m.any { it.isWhitespace() }) return null
+            if (!address(m)) return null
             if (!KEY.matches(k)) return null
-            return PortalLink(m, k)
+            val m2 = link.fields["m2"].orEmpty().trim().takeIf { address(it) && it != m }.orEmpty()
+            return PortalLink(m, k, m2)
         }
+
+        private fun address(u: String): Boolean =
+            u.startsWith("https://") && u.length <= 512 && u.none { it.isWhitespace() }
 
         private val KEY = Regex("""^[A-Za-z0-9_\-]{43}$""")
     }

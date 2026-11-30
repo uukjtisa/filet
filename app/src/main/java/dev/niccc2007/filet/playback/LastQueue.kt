@@ -1,7 +1,6 @@
 package dev.niccc2007.filet.playback
 
 import android.content.Context
-import java.io.File
 
 /**
  * The last queue the music player played, kept across the app being closed, so a headset or
@@ -17,7 +16,7 @@ import java.io.File
  * queue, and a torn write must not take the settings with it. Written to a temporary file and
  * renamed, so a write cut short leaves the last good queue in place.
  */
-class LastQueue private constructor(private val file: File) {
+class LastQueue private constructor(private val files: dev.niccc2007.filet.data.AppFiles) {
 
     /** What was playing. [index] is the track it was on; [from] where the queue came from. */
     data class Saved(val tracks: List<Track>, val index: Int, val asAudio: Boolean, val from: String)
@@ -25,29 +24,25 @@ class LastQueue private constructor(private val file: File) {
     @Synchronized
     fun save(saved: Saved) {
         if (saved.tracks.isEmpty()) return
-        runCatching {
-            val part = File(file.parentFile, file.name + ".part")
-            part.writeText(encode(saved))
-            java.nio.file.Files.move(
-                part.toPath(), file.toPath(),
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-            )
-        }
+        runCatching { files.writeState(NAME, encode(saved)) }
     }
 
     @Synchronized
-    fun load(): Saved? = runCatching { if (file.isFile) decode(file.readText()) else null }.getOrNull()
+    fun load(): Saved? = runCatching { files.readState(NAME)?.let(::decode) }.getOrNull()
 
     companion object {
         /** A queue longer than this keeps the stretch around the track it was on. */
         const val KEEP = 2000
+
+        /** The state file, under the app's own files. */
+        private const val NAME = "last-queue.v1"
 
         @Volatile
         private var shared: LastQueue? = null
 
         fun of(context: Context): LastQueue =
             shared ?: synchronized(this) {
-                shared ?: LastQueue(File(context.applicationContext.filesDir, "last-queue.v1")).also { shared = it }
+                shared ?: LastQueue(dev.niccc2007.filet.data.AppFiles(context.applicationContext)).also { shared = it }
             }
 
         /**

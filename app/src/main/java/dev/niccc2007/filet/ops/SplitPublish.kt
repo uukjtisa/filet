@@ -10,6 +10,8 @@ import java.io.OutputStream
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Putting a split archive where it was asked for: every part, under the names other tools expect.
@@ -66,7 +68,7 @@ internal class SplitPublish(private val vfs: Vfs) {
             open = { name ->
                 val part = into.child(name)
                 written += part
-                runBlocking { vfs.openWrite(part) }
+                runBlocking { withContext(Dispatchers.IO) { vfs.openWrite(part) } }
             },
             drop = {},
         )
@@ -82,7 +84,7 @@ internal class SplitPublish(private val vfs: Vfs) {
     private suspend fun copy(from: VPath, to: VPath) {
         currentCoroutineContext().ensureActive()
         written += to
-        vfs.openWrite(to).use { out -> vfs.openRead(from).use { it.copyTo(out) } }
+        withContext(Dispatchers.IO) { vfs.openWrite(to).use { out -> vfs.openRead(from).use { it.copyTo(out) } } }
     }
 
     /** `name.z01`, `name.z02`, ... beside [zipName] in [folder], in order, stopping at the first gap. */

@@ -233,6 +233,29 @@ class AppFiles(private val context: Context) {
 
     fun read(file: File): String = file.readText()
 
+    /** App-private state file [name] under the app's files, or null when there is none. */
+    fun readState(name: String): String? = File(context.filesDir, name).takeIf { it.isFile }?.readText()
+
+    /**
+     * Write state file [name] whole: to a `.part` beside it, then moved over it, so a crash in the
+     * middle leaves the last good copy and never half of one.
+     */
+    fun writeState(name: String, text: String) {
+        val file = File(context.filesDir, name)
+        val part = File(context.filesDir, "$name.part")
+        part.writeText(text)
+        java.nio.file.Files.move(
+            part.toPath(), file.toPath(),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+        )
+    }
+
+    /** Where a Portal send keeps the picture shown beside its message: the app's own files. */
+    fun portalAttachment(name: String): VPath = vpath(File(File(context.filesDir, "portal-att").apply { mkdirs() }, name))
+
+    /** Where a received send's picture is opened to be shown: the cache, kept by the link. */
+    fun portalIncoming(name: String): VPath = vpath(File(File(context.cacheDir, "portal-in").apply { mkdirs() }, name))
+
     fun delete(file: File): Boolean = file.delete()
 
     fun lastModified(file: File): Long = file.lastModified()
