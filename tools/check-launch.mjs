@@ -93,7 +93,7 @@ if (!process.argv.includes("--selftest")) {
   }
 
   // Rule 2.
-  const loadVolumes = vm.split(/suspend fun loadVolumes\(\)/)[1]?.slice(0, 900) ?? "";
+  const loadVolumes = vm.split(/suspend fun loadVolumes\([^)]*\)/)[1]?.slice(0, 900) ?? "";
   if (/getOrElse \{ emptyList\(\) \}/.test(loadVolumes)) {
     fails.push(
       "BrowserViewModel.loadVolumes — a failed roots() becomes an empty list and blanks every " +

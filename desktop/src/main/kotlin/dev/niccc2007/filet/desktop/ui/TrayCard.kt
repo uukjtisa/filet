@@ -1,0 +1,164 @@
+package dev.niccc2007.filet.desktop.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.rememberWindowState
+import dev.niccc2007.filet.desktop.Autostart
+import dev.niccc2007.filet.desktop.HostService
+
+/** Whether this launch opens in the tray with no window: a start with this computer that asks for it. Pure. */
+fun startsInTray(args: Array<String>, trayAtStart: Boolean, traySupported: Boolean): Boolean =
+    Autostart.FLAG in args && trayAtStart && traySupported
+
+/** What the tray's card and menu say. Pure. */
+object TrayWords {
+    /** How long the card stays, unless a pointer is over it. */
+    const val CARD_MS = 5_000
+
+    /** `http://192.168.1.5:8322/` as `192.168.1.5:8322`. */
+    fun hostPort(url: String): String = url.removePrefix("http://").removePrefix("https://").trimEnd('/')
+
+    fun folders(n: Int) = "$n folder" + if (n == 1) "" else "s"
+
+    /** The card's title and the line under it. */
+    fun card(running: Boolean, folders: Int, address: String?): Pair<String, String> = when {
+        running && address != null -> "Sharing from the tray" to "${folders(folders)} at $address"
+        running -> "Sharing from the tray" to "${folders(folders)} shared"
+        else -> "Running in the tray" to "Not sharing. Phones on this network still show here."
+    }
+
+    /** The menu's first line: what it is doing, not a button. */
+    fun status(running: Boolean, folders: Int, address: String?): String = when {
+        running && address != null -> "Sharing · ${folders(folders)} · $address"
+        running -> "Sharing · ${folders(folders)}"
+        else -> "Not sharing"
+    }
+
+    /** The card's countdown, in whole seconds rounded up. */
+    fun closingIn(leftMs: Int): String = "Closing in ${(leftMs.coerceAtLeast(0) + 999) / 1000}s"
+}
+
+/**
+ * The card that says Filet Desktop is in the tray (hub 353c355bbd4a42f1): at a start in the tray,
+ * and when the window is put there. Systema Auxilium's start-up card in Filet's colours, bottom
+ * right above the taskbar, on top and never taking focus. It counts itself away in
+ * [TrayWords.CARD_MS]; a pointer over it holds the count.
+ */
+@Composable
+fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit) {
+    val w = 380
+    val h = 196
+    val area = remember {
+        runCatching { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }.getOrNull()
+    }
+    val state = rememberWindowState(
+        size = DpSize(w.dp, h.dp),
+        position = if (area != null) {
+            WindowPosition((area.x + area.width - w - 16).dp, (area.y + area.height - h - 16).dp)
+        } else {
+            WindowPosition(Alignment.BottomEnd)
+        },
+    )
+    val hover = remember { MutableInteractionSource() }
+    val held by hover.collectIsHoveredAsState()
+    var left by remember { mutableIntStateOf(TrayWords.CARD_MS) }
+    LaunchedEffect(Unit) {
+        while (left > 0) {
+            kotlinx.coroutines.delay(100)
+            if (!held) left -= 100
+        }
+        onGone()
+    }
+    val running by host.running.collectAsState()
+    val shares by host.shares.collectAsState()
+    val address by host.address.collectAsState()
+    val (title, line) = TrayWords.card(running, shares.size, address?.let(TrayWords::hostPort))
+
+    Window(
+        onCloseRequest = onGone,
+        state = state,
+        title = "Filet Desktop",
+        undecorated = true,
+        transparent = true,
+        resizable = false,
+        focusable = false,
+        alwaysOnTop = true,
+    ) {
+        Box(
+            Modifier.fillMaxSize().hoverable(hover)
+                .background(Ink.edge, RoundedCornerShape(12.dp)).padding(1.dp),
+        ) {
+            Row(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(11.dp)).background(Ink.panel),
+            ) {
+                // The stripe down its left: the two Filet blues while sharing, dimmer while not.
+                Box(
+                    Modifier.width(4.dp).fillMaxHeight().background(
+                        Brush.verticalGradient(if (running) listOf(Ink.accent, Ink.primary) else listOf(Ink.primary, Ink.edge)),
+                    ),
+                )
+                Column(Modifier.weight(1f).fillMaxHeight().padding(start = 16.dp, end = 14.dp, top = 13.dp, bottom = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FolderMark(Modifier.size(15.dp))
+                        Txt("FILET DESKTOP", 10.5, Ink.muted, bold = true, spaced = true, modifier = Modifier.weight(1f))
+                        Box(Modifier.size(7.dp).background(if (running) Ink.ok else Ink.muted, CircleShape))
+                    }
+                    Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(1.dp).background(Ink.line))
+                    Txt(title, 15, bold = true, oneLine = true)
+                    Spacer(Modifier.height(4.dp))
+                    Txt(line, 12.5, Ink.dim)
+                    Spacer(Modifier.height(3.dp))
+                    Txt("Open it again from the Filet mark in the tray.", 11.5, Ink.muted)
+                    Spacer(Modifier.weight(1f))
+                    // The count, drawn: it runs down, and stops while the pointer is on the card.
+                    Box(Modifier.fillMaxWidth().height(2.dp).background(Ink.line, RoundedCornerShape(1.dp))) {
+                        Box(
+                            Modifier.fillMaxWidth(left.toFloat() / TrayWords.CARD_MS).height(2.dp)
+                                .background(Ink.accent, RoundedCornerShape(1.dp)),
+                        )
+                    }
+                    Row(
+                        Modifier.padding(top = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Txt(TrayWords.closingIn(left), 11, Ink.muted, modifier = Modifier.weight(1f))
+                        Btn("Open", kind = BtnKind.GHOST) { onOpen() }
+                        Btn("Close", primary = true) { onGone() }
+                    }
+                }
+            }
+        }
+    }
+}

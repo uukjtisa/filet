@@ -60,6 +60,27 @@ object Address {
 data class HostAddress(val ip: String, val prefix: Int, val adapter: String)
 
 /**
+ * Where the address in use came from, so the window offers only the action that changes it
+ * (hub 8fc254819cb83b6e). See [LanAddress.how].
+ */
+enum class AddressHow {
+    /** No site-local address at all. */
+    NOTHING,
+
+    /** The only address this PC has: nothing to choose. */
+    ONLY,
+
+    /** The one address on the same network as the Filet devices heard. */
+    NEAR,
+
+    /** Picked by hand from several. */
+    HAND,
+
+    /** Several, and nothing says which one other devices reach. */
+    UNKNOWN,
+}
+
+/**
  * Which of this PC's addresses to print.
  *
  * Bug identified here: the first version asked the routing table, via a UDP `connect`, which
@@ -97,6 +118,28 @@ object LanAddress {
      * Pure, so the rule is tested without a network. [peers] are hosts heard advertising Filet;
      * [chosen] is the address picked by hand, honoured only while the PC still holds it.
      */
+    /**
+     * Where [choose]'s answer comes from, by its own steps in its own order. Pure. "Let Filet
+     * choose" is for [AddressHow.HAND] alone: in every other state Filet has already chosen, or
+     * cannot, and the old "Choose automatically" shown there changed nothing when pressed.
+     */
+    fun how(candidates: List<HostAddress>, peers: List<String>, chosen: String?): AddressHow {
+        if (candidates.isEmpty()) return AddressHow.NOTHING
+        if (candidates.size == 1) return AddressHow.ONLY
+        val near = candidates.filter { c -> peers.any { sameSubnet(c, it) } }
+        if (near.size == 1) return AddressHow.NEAR
+        if (candidates.any { it.ip == chosen }) return AddressHow.HAND
+        return AddressHow.UNKNOWN
+    }
+
+    /** What the address row says after the address and its adapter, or null for none. */
+    fun howWords(how: AddressHow): String? = when (how) {
+        AddressHow.ONLY -> "the only one"
+        AddressHow.NEAR -> "on the same network as your devices"
+        AddressHow.HAND -> "picked by you"
+        AddressHow.NOTHING, AddressHow.UNKNOWN -> null
+    }
+
     fun choose(candidates: List<HostAddress>, peers: List<String>, chosen: String?): HostAddress? {
         val near = candidates.filter { c -> peers.any { sameSubnet(c, it) } }
         if (near.size == 1) return near[0]

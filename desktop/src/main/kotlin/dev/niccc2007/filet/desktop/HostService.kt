@@ -117,12 +117,16 @@ class HostService(
     private val _missing = MutableStateFlow<List<Share>>(emptyList())
     private val _addresses = MutableStateFlow<List<HostAddress>>(emptyList())
     private val _chosen = MutableStateFlow<HostAddress?>(null)
+    private val _how = MutableStateFlow(AddressHow.NOTHING)
 
     /** Every site-local address this PC holds, refreshed on each start and each peer change. */
     val addresses: StateFlow<List<HostAddress>> = _addresses.asStateFlow()
 
     /** The address the URLs are built on, or null when it could not be told apart from the rest. */
     val chosenAddress: StateFlow<HostAddress?> = _chosen.asStateFlow()
+
+    /** Where [chosenAddress] came from; see [LanAddress.how]. */
+    val addressHow: StateFlow<AddressHow> = _how.asStateFlow()
 
     /** Configured shares whose folder was absent at the last [start], so they are not served. */
     val missing: StateFlow<List<Share>> = _missing.asStateFlow()
@@ -152,6 +156,11 @@ class HostService(
     var autostart: Boolean
         get() = config.autostart
         set(value) = update(config.copy(autostart = value))
+
+    /** A start with this computer opens in the tray, with no window; see [Config.trayAtStart]. */
+    var trayAtStart: Boolean
+        get() = config.trayAtStart
+        set(value) = update(config.copy(trayAtStart = value))
 
     /** Whether sharing was on when the tool last ran; see [Config.sharing]. */
     val wasSharing: Boolean get() = config.sharing
@@ -236,7 +245,11 @@ class HostService(
     /** Change the preferred port; takes effect on the next [start]. */
     fun setPort(p: Int): String? {
         if (p !in 1024..65535) return "Pick a port between 1024 and 65535."
+        if (p == config.port) return null
         update(config.copy(port = p))
+        // A running server keeps the port it bound until it starts again, so it starts again now
+        // rather than leaving Apply to mean "later".
+        restartIfRunning()
         return null
     }
 
@@ -373,6 +386,7 @@ class HostService(
         val chosen = LanAddress.choose(cands, peerHosts, config.host)
         _addresses.value = cands
         _chosen.value = chosen
+        _how.value = LanAddress.how(cands, peerHosts, config.host)
         _running.value = st.running
         _port.value = st.port
         _address.value = if (st.running && chosen != null) Address.base(chosen.ip, st.port) else null
@@ -400,6 +414,7 @@ class HostService(
         } else {
             _addresses.value = candidates
             _chosen.value = LanAddress.choose(candidates, peerHosts, config.host)
+            _how.value = LanAddress.how(candidates, peerHosts, config.host)
         }
     }
 

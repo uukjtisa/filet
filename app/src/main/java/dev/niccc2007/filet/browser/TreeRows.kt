@@ -297,6 +297,16 @@ object TreeRows {
     fun TreeRow.isRowOf(branch: VPath): Boolean =
         node.path == branch || !node.isDir && TreeBranch.keyOf(node) == branch
 
+    /**
+     * Whether the tree's top level keeps a chevron's width on every row: only when that level
+     * has a folder, the one kind of row a chevron can be on. A level of files alone sat a
+     * chevron's width in from the edge for nothing (hub 5c10f0aa54f18e51). Placeholders carry
+     * their parent's node and are never the top level's own rows. One level in keeps its room
+     * whatever it holds, since that room is the indent that says the rows are inside a folder.
+     */
+    fun topGutter(rows: List<TreeRow>): Boolean =
+        rows.any { it.depth == 0 && it.node.isDir && !it.loading && !it.empty }
+
     /** How many folds a tab keeps across a restart. See [foldsToSave]. */
     const val MAX_SAVED_FOLDS = 64
 

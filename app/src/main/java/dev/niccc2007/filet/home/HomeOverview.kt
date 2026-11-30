@@ -161,6 +161,8 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
     var appOpen by remember { mutableStateOf<String?>(null) }
     /** The hidden cards' picker is open. */
     var pickHidden by remember { mutableStateOf(false) }
+    /** Add storage is open (hub 6a2003dd41690a06). */
+    var addingStorage by remember { mutableStateOf(false) }
     val listState = dev.niccc2007.filet.browser.rememberKeptListState("home")
     val viewport = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
     /**
@@ -544,7 +546,10 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                     options = options,
                 ) { id ->
                     when (id) {
-                        HomeCards.STORAGE -> storageTiles(true)
+                        HomeCards.STORAGE -> androidx.compose.foundation.layout.Column {
+                            storageTiles(true)
+                            AddStorageTile { addingStorage = true }
+                        }
                         HomeCards.ARRIVED -> Inert { arrivedCard(true) }
                         HomeCards.CATEGORIES -> Inert { categoriesCard(true) }
                         HomeCards.OPENED -> Inert { openedCard(true) }
@@ -579,6 +584,17 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                                         .padding(horizontal = 8.dp, vertical = 4.dp),
                                 )
                             }
+                            // A card added by hand: a network drive or a granted folder.
+                            Text(
+                                "Add",
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                color = colors.accent,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { addingStorage = true }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
                             Text(
                                 if (hideStorage) "Show all" else "Hide all",
                                 fontSize = 10.sp,
@@ -638,6 +654,8 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
             }
         }
     }
+
+    if (addingStorage) AddStorageSheet(vm) { addingStorage = false }
 
     if (pickHidden) {
         val back = HomeArrange.hiddenOf(natural, hiddenCards)

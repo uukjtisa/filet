@@ -825,7 +825,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * An empty list is still allowed to win when it is the truth, which is the first run, before
      * any volume has been seen.
      */
-    suspend fun loadVolumes() {
+    suspend fun loadVolumes(asked: Boolean = false) {
         val roots = runCatching { graph.vfs.roots() }.getOrNull()
         if (roots == null) {
             dev.niccc2007.filet.log.FiletLog.w("volumes", "roots() failed; keeping the cards that were already there")
@@ -836,7 +836,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 _state.value.volumes.size + " known volume(s); keeping them")
             return
         }
-        measureVolumes(roots)
+        measureVolumes(roots, asked)
     }
 
     /**
@@ -1161,7 +1161,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** Measurement passes so far, which is what the backoff counts in. */
     private var passes = 0L
 
-    private suspend fun measureVolumes(roots: List<VNode>) {
+    /** [asked]: something has a reason to ask now, so the backoff is skipped; see [VolumePolling.shouldProbe]. */
+    private suspend fun measureVolumes(roots: List<VNode>, asked: Boolean = false) {
         _state.update { it.copy(volumes = volumeInfos(roots)) }
         // Pushed on every pass, because the volume list is not fixed at launch: a share
         // connects, a card is slotted, a folder is granted. Equipping panes only at creation
@@ -1177,7 +1178,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 // share was costing five seconds of the eight-second poll, for ever, to be told
                 // the same thing - and the backoff is what makes the poll affordable rather than
                 // something to switch off.
-                if (!VolumePolling.shouldProbe(passes, failures[node.path] ?: 0)) continue
+                if (!VolumePolling.shouldProbe(passes, failures[node.path] ?: 0, asked)) continue
                 launch {
                     val began = System.nanoTime()
                     val measured = runCatching {
@@ -1395,7 +1396,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     private suspend fun applyRefresh(target: RefreshTarget, pane: PaneController?) {
         when (target) {
             RefreshTarget.LISTING -> pane?.refresh()
-            RefreshTarget.VOLUMES -> loadVolumes()
+            RefreshTarget.VOLUMES -> loadVolumes(asked = true)
             RefreshTarget.HOME_FEED -> graph.home.refresh()
             RefreshTarget.NEARBY -> graph.nearby.resync()
             // A round now, not a start: the Share page holds its own scan while it is open.
@@ -7905,11 +7906,19 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * is what lets it recognise anything at all afterwards.
      */
     fun watchDiscoveredAddresses(): kotlinx.coroutines.Job = viewModelScope.launch {
+        // The devices heard at the last announcement. One heard now that was not then has just
+        // come back (woken, joined this network, started sharing), so its drive answers now,
+        // whether or not its address changed (hub 6a2003dd41690a06).
+        var heard = emptySet<String>()
         graph.davBeacon.state.collect { state ->
             var learned = false
             for (h in state.hosts) {
                 if (graph.connections.learnFrom(sightingOf(h))) learned = true
             }
+            val now = state.hosts.mapTo(HashSet()) { it.key }
+            val arrived = (now - heard).isNotEmpty()
+            heard = now
+            if (arrived && !learned) applyRefresh(RefreshTarget.VOLUMES, null)
             // Only when something actually changed: discovery re-announces constantly, and a
             // bump per packet would re-list the panes forever.
             if (learned) {
@@ -8141,12 +8150,16 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun saveConnection(c: dev.niccc2007.filet.vfs.provider.net.NetConnection) {
         graph.connections.save(c)
         bumpRemotes()
+        // Its card now, not at the next poll - which, with no network drive saved before this
+        // one, never comes (watchVolumes polls only while one exists).
+        viewModelScope.launch { loadVolumes(asked = true) }
         toast("Saved ${c.label.ifEmpty { c.host }}")
     }
 
     fun deleteConnection(id: String) {
         graph.connections.delete(id)
         bumpRemotes()
+        viewModelScope.launch { loadVolumes(asked = true) }
     }
 
     fun openRemote(c: dev.niccc2007.filet.vfs.provider.net.NetConnection) {

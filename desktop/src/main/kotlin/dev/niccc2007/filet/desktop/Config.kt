@@ -33,6 +33,11 @@ data class Config(
      * not, so the next launch - at login too - shares again as it was left.
      */
     val sharing: Boolean = false,
+    /**
+     * A start with this computer opens in the tray, with no window, and says so with a card
+     * (hub 353c355bbd4a42f1). Only with [autostart]: opening the tool by hand always shows it.
+     */
+    val trayAtStart: Boolean = false,
 ) {
     companion object {
         /**
@@ -57,6 +62,7 @@ object ConfigCodec {
         put("port", c.port)
         put("autostart", c.autostart)
         put("sharing", c.sharing)
+        put("trayAtStart", c.trayAtStart)
         put("deviceId", c.deviceId)
         put("password", c.account.password)
         c.host?.let { put("host", it) }
@@ -147,6 +153,7 @@ object ConfigCodec {
                 host = o.optString("host").takeIf { it.isNotBlank() },
                 phones = phones,
                 sharing = o.optBoolean("sharing", false),
+                trayAtStart = o.optBoolean("trayAtStart", false),
             ),
             repaired,
         )

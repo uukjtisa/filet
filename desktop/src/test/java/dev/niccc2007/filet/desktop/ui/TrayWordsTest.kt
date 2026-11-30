@@ -1,0 +1,34 @@
+package dev.niccc2007.filet.desktop.ui
+
+import dev.niccc2007.filet.desktop.Autostart
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TrayWordsTest {
+    @Test
+    fun `only a start with this computer that asks for it opens in the tray`() {
+        assertTrue(startsInTray(arrayOf(Autostart.FLAG), trayAtStart = true, traySupported = true))
+        assertFalse("opened by hand", startsInTray(emptyArray(), trayAtStart = true, traySupported = true))
+        assertFalse("not asked for", startsInTray(arrayOf(Autostart.FLAG), trayAtStart = false, traySupported = true))
+        assertFalse("no tray to start in", startsInTray(arrayOf(Autostart.FLAG), trayAtStart = true, traySupported = false))
+    }
+
+    @Test
+    fun `the card says what it is doing and where`() {
+        assertEquals("Sharing from the tray" to "3 folders at 192.168.1.5:8322", TrayWords.card(true, 3, "192.168.1.5:8322"))
+        assertEquals("Sharing from the tray" to "1 folder shared", TrayWords.card(true, 1, null))
+        assertEquals("Running in the tray", TrayWords.card(false, 2, null).first)
+        assertEquals("192.168.1.5:8322", TrayWords.hostPort("http://192.168.1.5:8322/"))
+    }
+
+    @Test
+    fun `the menu's first line is status and the count rounds up`() {
+        assertEquals("Sharing · 2 folders · 192.168.1.5:8322", TrayWords.status(true, 2, "192.168.1.5:8322"))
+        assertEquals("Not sharing", TrayWords.status(false, 2, "x"))
+        assertEquals("Closing in 5s", TrayWords.closingIn(TrayWords.CARD_MS))
+        assertEquals("Closing in 1s", TrayWords.closingIn(100))
+        assertEquals("Closing in 0s", TrayWords.closingIn(-50))
+    }
+}
