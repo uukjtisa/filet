@@ -417,6 +417,40 @@ object FiletIcons {
         "m20 16-2 2-2.2-1.4",
     )
     val RotateLeft = stroke("rotl", "M4 12a8 8 0 1 0 2.6-5.9", "M4 4v4h4")
+    // How the screen is held, one icon a hold, for the video player's orientation list (icons
+    // only, no words). The arrow points to where the top of the phone is: up, down, left or
+    // right for a fixed hold, both ways for "either way". Follow the phone is ScreenTurn.
+    val HoldPortrait = stroke(
+        "holdp",
+        "M8 3.5h8a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 19V5A1.5 1.5 0 0 1 8 3.5z",
+        "M12 15.5v-7", "m9.6 10.9 2.4-2.4 2.4 2.4",
+    )
+    val HoldPortraitUpside = stroke(
+        "holdpu",
+        "M8 3.5h8a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 19V5A1.5 1.5 0 0 1 8 3.5z",
+        "M12 8.5v7", "m9.6 13.1 2.4 2.4 2.4-2.4",
+    )
+    val HoldPortraitEither = stroke(
+        "holdpe",
+        "M8 3.5h8a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 19V5A1.5 1.5 0 0 1 8 3.5z",
+        "M12 8v8", "m10 10 2-2 2 2", "m10 14 2 2 2-2",
+    )
+    val HoldLandscape = stroke(
+        "holdl",
+        "M3.5 8A1.5 1.5 0 0 1 5 6.5h14A1.5 1.5 0 0 1 20.5 8v8a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 16z",
+        "M15.5 12h-7", "m10.9 9.6-2.4 2.4 2.4 2.4",
+    )
+    val HoldLandscapeTurned = stroke(
+        "holdlt",
+        "M3.5 8A1.5 1.5 0 0 1 5 6.5h14A1.5 1.5 0 0 1 20.5 8v8a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 16z",
+        "M8.5 12h7", "m13.1 9.6 2.4 2.4-2.4 2.4",
+    )
+    val HoldLandscapeEither = stroke(
+        "holdle",
+        "M3.5 8A1.5 1.5 0 0 1 5 6.5h14A1.5 1.5 0 0 1 20.5 8v8a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 16z",
+        "M8 12h8", "m10 10-2 2 2 2", "m14 10 2 2-2 2",
+    )
+
     val FlipH = stroke("fliph", "M12 3v18", "M9 7 4 12l5 5z", "m15 7 5 5-5 5z")
     val FlipV = stroke("flipv", "M3 12h18", "M7 9 12 4l5 5z", "m7 15 5 5 5-5z")
     val Invert = stroke("invert", "M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0", "M12 3.5v17", "M15 7h3.2M14 10h5.2M14 14h5.2M15 17h3.2")

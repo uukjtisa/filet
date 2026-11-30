@@ -49,49 +49,23 @@ internal object VideoTurn {
     }
 
     /**
-     * The four ways a screen can be held, in the order one Rotate press after another goes
-     * through them.
+     * Which way the screen is held while the video plays. [FOLLOW] leaves it to the phone.
      *
-     * Decision: Rotate turns the screen, not the picture inside it. A picture turned inside a
-     * screen that stays put shrinks to a strip (a landscape clip turned upright on a landscape
-     * screen is a third of its size), and a list of seven ways to hold the screen was a menu to
-     * read for what a turn of the phone does. One press turns the screen a quarter and holds it
-     * there; a long press gives it back to the phone.
+     * Shown as a list of icons only, one a hold (see `iconOf` in VideoScreen): the label is what
+     * a screen reader says, never drawn. Rotate, beside it, turns the picture, not the screen.
      */
-    val RING = listOf(
-        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
-        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
-        ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT,
-        ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE,
-    )
+    enum class Hold(val label: String, val request: Int) {
+        FOLLOW("Follow the phone", ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED),
+        PORTRAIT("Portrait", ActivityInfo.SCREEN_ORIENTATION_PORTRAIT),
+        PORTRAIT_UPSIDE("Portrait, upside down", ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT),
+        PORTRAIT_EITHER("Portrait, either way", ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT),
+        LANDSCAPE("Landscape", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE),
+        LANDSCAPE_TURNED("Landscape, turned over", ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE),
+        LANDSCAPE_EITHER("Landscape, either way", ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
 
-    /**
-     * How the screen is held now, from the display's rotation (`Surface.ROTATION_*`, 0 to 3) and
-     * whether the device stands upright unrotated (a phone) or lies wide (most tablets).
-     */
-    fun heldNow(rotation: Int, naturalPortrait: Boolean): Int {
-        val r = ((rotation % 4) + 4) % 4
-        return if (naturalPortrait) RING[r]
-        else when (r) {
-            0 -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-            1 -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            2 -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
-            else -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+        companion object {
+            /** The hold that asks for [request], or [FOLLOW] for anything else (null included). */
+            fun of(request: Int?): Hold = entries.firstOrNull { it.request == request } ?: FOLLOW
         }
-    }
-
-    /** One Rotate press on from [held] (a [RING] value, or anything else for "the phone decides"). */
-    fun next(held: Int?, rotation: Int, naturalPortrait: Boolean): Int {
-        val from = held?.takeIf { it in RING } ?: heldNow(rotation, naturalPortrait)
-        return RING[(RING.indexOf(from) + 1) % RING.size]
-    }
-
-    /** What the button says for [held]: how the screen is held, and how to give it back. */
-    fun label(held: Int?): String = when (held) {
-        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT -> "Held upright"
-        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE -> "Held sideways"
-        ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT -> "Held upside down"
-        ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE -> "Held sideways, the other way"
-        else -> "Rotate the screen"
     }
 }

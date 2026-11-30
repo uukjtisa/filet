@@ -478,23 +478,26 @@ private fun FocusRing(mark: FocusMark, touched: Long, gone: () -> Unit) {
 @Composable
 private fun EvSlider(index: Int, min: Int, max: Int, modifier: Modifier = Modifier, onTouch: () -> Unit, onIndex: (Int) -> Unit) {
     fun pick(y: Float, h: Float): Int = (min + (1f - (y / h).coerceIn(0f, 1f)) * (max - min)).roundToInt()
+    val touch = rememberUpdatedState(onTouch)
+    val pickIndex = rememberUpdatedState(onIndex)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Icon(FiletIcons.Brightness, null, tint = Color.White, modifier = Modifier.size(15.dp))
         Canvas(
             Modifier.width(28.dp).height(96.dp)
                 .pointerInput(min, max) {
-                    detectTapGestures(onPress = { onTouch() }) { onIndex(pick(it.y, size.height.toFloat())) }
+                    detectTapGestures(onPress = { touch.value() }) { pickIndex.value(pick(it.y, size.height.toFloat())) }
                 }
                 .pointerInput(min, max) {
-                    detectVerticalDragGestures(onDragStart = { onTouch() }) { change, _ ->
+                    detectVerticalDragGestures(onDragStart = { touch.value() }) { change, _ ->
                         change.consume()
-                        onTouch()
-                        onIndex(pick(change.position.y, size.height.toFloat()))
+                        touch.value()
+                        pickIndex.value(pick(change.position.y, size.height.toFloat()))
                     }
                 },
         ) {
             val x = size.width / 2
             val pad = 7.dp.toPx()
+            // STANDARD OK: drawn on the camera picture, so light on dark whatever the theme.
             drawLine(Color(0x99FFFFFF), Offset(x, pad), Offset(x, size.height - pad), 2.dp.toPx(), StrokeCap.Round)
             val f = if (max > min) (index - min).toFloat() / (max - min) else 0.5f
             val y = pad + (1f - f) * (size.height - 2 * pad)
@@ -505,6 +508,7 @@ private fun EvSlider(index: Int, min: Int, max: Int, modifier: Modifier = Modifi
 }
 
 /** A held focus, and a brightness moved off the camera's own: the yellow Rely-A-Cam uses. */
+// STANDARD OK: drawn on the camera picture, not on a themed surface.
 private val HELD = Color(0xFFFFD24A)
 
 /**
@@ -605,9 +609,11 @@ private fun Viewfinder(caught: Long) {
 }
 
 /** The sweep's red, VRUM Remote's. */
+// STANDARD OK: drawn on the camera picture, not on a themed surface.
 private val SWEEP = Color(0xFFFF5A4E)
 
 /** The corners' colour for a moment after a catch. */
+// STANDARD OK: drawn on the camera picture, not on a themed surface.
 private val CAUGHT = Color(0xFF7BD88F)
 
 /** A control on the camera: light on dark, whatever the theme, because it sits on a picture. */

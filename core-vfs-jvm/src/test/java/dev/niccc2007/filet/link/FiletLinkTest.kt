@@ -77,6 +77,18 @@ class FiletLinkTest {
     }
 
     @Test
+    fun `a second list address rides along, and a bad one is dropped without losing the link`() {
+        val key = "B".repeat(43)
+        val p = PortalLink("https://litter.catbox.moe/x.bin", key, "https://x0.at/y.bin")
+        assertEquals(p, PortalLink.of(FiletLink.parse(p.link().web())!!))
+        assertEquals(listOf("https://litter.catbox.moe/x.bin", "https://x0.at/y.bin"), p.lists)
+        fun l(m2: String) = PortalLink.of(FiletLink(LinkKind.PORTAL, mapOf("m" to "https://litter.catbox.moe/x.bin", "m2" to m2, "k" to key)))
+        assertEquals("", l("http://x0.at/y.bin")!!.mirror)
+        assertEquals("", l("https://litter.catbox.moe/x.bin")!!.mirror)
+        assertEquals(listOf("https://litter.catbox.moe/x.bin"), l("")!!.lists)
+    }
+
+    @Test
     fun `a locked message reads back, and one missing a part or its rounds is not one`() {
         val m = MessageLink("c2FsdA", "bm9uY2U", "c2VhbGVk-_x", 150_000)
         val web = m.link().web()

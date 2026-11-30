@@ -39,27 +39,12 @@ class VideoTurnTest {
         assertEquals(-1f, side.scaleY)
     }
 
-    // ActivityInfo's values, written out: android.jar's constants are inlined at compile time.
-    private val portrait = 1
-    private val landscape = 0
-    private val upsideDown = 9
-    private val otherSideways = 8
-
     @Test
-    fun `rotate goes through all four holds, starting from how the screen is now`() {
-        // A phone held upright and not yet held: the first press holds it sideways.
-        assertEquals(landscape, VideoTurn.next(null, 0, naturalPortrait = true))
-        assertEquals(upsideDown, VideoTurn.next(landscape, 1, naturalPortrait = true))
-        assertEquals(otherSideways, VideoTurn.next(upsideDown, 2, naturalPortrait = true))
-        assertEquals(portrait, VideoTurn.next(otherSideways, 3, naturalPortrait = true))
-        // Already sideways by turning the phone: the press goes on from there, not from upright.
-        assertEquals(upsideDown, VideoTurn.next(null, 1, naturalPortrait = true))
-    }
-
-    @Test
-    fun `a tablet lying wide is read as sideways at rest`() {
-        assertEquals(landscape, VideoTurn.heldNow(0, naturalPortrait = false))
-        assertEquals(portrait, VideoTurn.heldNow(1, naturalPortrait = false))
-        assertEquals(upsideDown, VideoTurn.next(null, 0, naturalPortrait = false))
+    fun `every hold is found by what it asks for, and anything else follows the phone`() {
+        for (h in VideoTurn.Hold.entries) assertEquals(h, VideoTurn.Hold.of(h.request))
+        assertEquals(VideoTurn.Hold.FOLLOW, VideoTurn.Hold.of(null))
+        assertEquals(VideoTurn.Hold.FOLLOW, VideoTurn.Hold.of(12345))
+        // Seven holds, each asking for something different.
+        assertEquals(7, VideoTurn.Hold.entries.map { it.request }.toSet().size)
     }
 }

@@ -41,6 +41,13 @@
   .btn[disabled] { opacity: .5; cursor: default; }
   .small { font-size: 12.5px; color: #6B6860; margin-top: 16px; }
   .hide { display: none; }
+  .msg { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 14px; padding: 10px 12px; border-radius: 12px; background: #232320; }
+  .msg q { flex: 1; font-size: 14px; line-height: 1.45; color: #E8E6E1; quotes: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg .att { flex: none; width: 88px; height: 88px; border-radius: 9px; overflow: hidden; background: #2A2A26; display: grid; place-items: center;
+    font-size: 10px; color: #6B6860; }
+  .msg .att img, .msg .att video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .msg.solo .att { width: 100%; height: auto; max-height: 50vh; }
+  .msg.solo .att img, .msg.solo .att video { height: auto; max-height: 50vh; object-fit: contain; }
   .stats { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
   .stat { font-size: 12px; padding: 4px 9px; border-radius: 8px; background: #232320; color: #9A968D; }
   .stat b { color: #E8E6E1; font-weight: 600; }
@@ -73,6 +80,7 @@
   <div class="kind" id="kind">Filet link</div>
   <h1 id="title">Open this in Filet</h1>
   <p id="line">This link is for Filet, a file manager for Android.</p>
+  <div class="msg hide" id="msg"><q id="msgtext"></q></div>
   <div class="stats hide" id="stats"></div>
   <ul class="files hide" id="files"></ul>
   <a class="btn go hide" id="open" href="#">Open in Filet</a>
@@ -142,6 +150,8 @@
     var RELAY = "";
     var SEG = 65536, TAG = 16, HEADER = 12;
     var MAX_MANIFEST = 4 * 1024 * 1024;
+    // The largest picture, GIF or video a send carries beside its message; see PortalAttach.MAX.
+    var MAX_ATTACHMENT = 25 * 1024 * 1024;
 
     function on(url, list) {
       if (typeof url !== "string" || url.indexOf("https://") !== 0) return false;
@@ -302,27 +312,78 @@
       return openAll(key, buf);
     }).then(function (text) {
       var o = JSON.parse(text);
+      // Version 1 throughout: a send's name, message and attachment are optional fields an older
+      // reader skips, so a link made by a newer Filet still opens in an older one.
       if (o.v !== 1 || !Array.isArray(o.files) || !o.files.length) throw new Error("the list is from a newer Filet");
-      var files = o.files.map(function (f) {
+      function entry(f) {
         var parts = (f.p || []).map(function (p) { return { u: String(p.u), l: Number(p.l) }; });
         var total = parts.reduce(function (a, p) { return a + p.l; }, 0);
         if (!parts.length || parts.some(function (p) { return !owned(p.u) || !(p.l >= 0); }) || total !== Number(f.s)) {
           throw new Error("the list points somewhere Portal does not use");
         }
-        return { name: String(f.n || "file").slice(0, 240), size: Number(f.s), parts: parts };
-      });
-      show(o, files);
+        var c = Number(f.c);
+        return { name: String(f.n || "file").slice(0, 240), size: Number(f.s), parts: parts, inside: c > 0 ? c : 0 };
+      }
+      var files = o.files.map(entry);
+      var att = null;
+      if (o.att && typeof o.att === "object") {
+        try {
+          att = entry(o.att);
+          att.type = String(o.att.t || "");
+          if (att.size > MAX_ATTACHMENT || !/^(image|video)\//.test(att.type)) att = null;
+        } catch (x) { att = null; }
+      }
+      show(o, files, att);
     }).catch(function (e) {
       $("title").textContent = "Could not open these files";
       $("line").textContent = "The list of files could not be read: " + (e && e.message ? e.message : "it failed") +
         ". They may have expired. " + (android ? "Open in Filet to try there." : "Try again later, or open the link on a phone with Filet.");
     });
 
-    function show(o, files) {
+    /** The sender's picture, GIF or video, opened in this browser and shown beside the message. */
+    function attachment(att, box) {
+      var chunks = [];
+      att.parts.reduce(function (p, part) {
+        return p.then(function () { return openPart(key, part.u, part.l, function (c) { chunks.push(c); }, function () {}); });
+      }, Promise.resolve()).then(function () {
+        var url = URL.createObjectURL(new Blob(chunks, { type: att.type }));
+        var el;
+        if (att.type.indexOf("video/") === 0) {
+          el = document.createElement("video");
+          el.muted = true; el.loop = true; el.playsInline = true; el.controls = true;
+          if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) el.autoplay = true;
+        } else {
+          el = document.createElement("img");
+          el.alt = att.name;
+        }
+        el.src = url;
+        box.textContent = "";
+        box.appendChild(el);
+      }, function () { box.textContent = "picture unavailable"; });
+    }
+
+    function show(o, files, att) {
       var total = files.reduce(function (a, f) { return a + f.size; }, 0);
       var from = String(o.from || "").slice(0, 80);
-      $("title").textContent = files.length === 1 ? files[0].name : files.length + " files";
-      $("line").textContent = (from ? from + " sent " : "Sent ") + (files.length === 1 ? "this file" : "these files") + " with Filet Portal. They are sealed: only this link opens them.";
+      var name = String(o.name || "").slice(0, 120);
+      var text = String(o.msg || "").slice(0, 2000);
+      $("title").textContent = name || (files.length === 1 ? files[0].name : files.length + " files");
+      $("line").textContent = name
+        ? "Sent " + (from ? "from " + from + " " : "") + "with Filet Portal. Sealed: only this link opens it."
+        : (from ? from + " sent " : "Sent ") + (files.length === 1 ? "this file" : "these files") + " with Filet Portal. They are sealed: only this link opens them.";
+      if (text || att) {
+        var msg = $("msg");
+        $("msgtext").textContent = text;
+        if (!text) { $("msgtext").remove(); msg.classList.add("solo"); }
+        if (att) {
+          var box = document.createElement("div");
+          box.className = "att";
+          box.innerHTML = '<span class="spin"></span>';
+          msg.insertBefore(box, msg.firstChild);
+          attachment(att, box);
+        }
+        msg.classList.remove("hide");
+      }
       var stats = $("stats");
       function stat(label, value, warn) {
         var s = document.createElement("span");
@@ -349,7 +410,7 @@
         var ico = document.createElement("div"); ico.className = "ico"; ico.textContent = ext || "file";
         var nm = document.createElement("div"); nm.className = "nm";
         var n = document.createElement("div"); n.className = "n"; n.textContent = f.name; n.title = f.name;
-        var mline = document.createElement("div"); mline.className = "m"; mline.textContent = size(f.size);
+        var mline = document.createElement("div"); mline.className = "m"; mline.textContent = size(f.size) + (f.inside ? " · " + f.inside + " files" : "");
         var bar = document.createElement("div"); bar.className = "bar hide"; var fill = document.createElement("i"); bar.appendChild(fill);
         nm.appendChild(n); nm.appendChild(mline); nm.appendChild(bar);
         var btn = document.createElement("button"); btn.type = "button"; btn.className = "one"; btn.textContent = "Download";

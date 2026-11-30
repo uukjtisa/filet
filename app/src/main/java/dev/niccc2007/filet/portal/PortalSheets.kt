@@ -1,0 +1,656 @@
+package dev.niccc2007.filet.portal
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.niccc2007.filet.browser.BrowserViewModel
+import dev.niccc2007.filet.browser.FileKind
+import dev.niccc2007.filet.browser.FileThumb
+import dev.niccc2007.filet.browser.FiletIcons
+import dev.niccc2007.filet.browser.humanSize
+import dev.niccc2007.filet.link.PortalLink
+import dev.niccc2007.filet.ui.dialogs.BtnKind
+import dev.niccc2007.filet.ui.dialogs.Dlg
+import dev.niccc2007.filet.ui.dialogs.DlgAction
+import dev.niccc2007.filet.ui.dialogs.DlgBody
+import dev.niccc2007.filet.ui.dialogs.DlgBtn
+import dev.niccc2007.filet.ui.dialogs.DlgCaption
+import dev.niccc2007.filet.ui.dialogs.DlgField
+import dev.niccc2007.filet.ui.dialogs.DlgFooter
+import dev.niccc2007.filet.ui.dialogs.DlgHeader
+import dev.niccc2007.filet.ui.dialogs.DlgSection
+import dev.niccc2007.filet.ui.dialogs.DlgTick
+import dev.niccc2007.filet.ui.dialogs.DlgTone
+import dev.niccc2007.filet.ui.dialogs.DlgWarn
+import dev.niccc2007.filet.ui.tabs.ChipRow
+import dev.niccc2007.filet.ui.tabs.SmallBtn
+import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.vfs.VNode
+import dev.niccc2007.filet.vfs.VPath
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** A send's sheet, from inside Filet: Open location leads into the file list. See the one below. */
+@Composable
+fun PortalSendSheet(vm: BrowserViewModel, id: Long, onClose: () -> Unit) =
+    PortalSendSheet(
+        vm.portal, { text, message -> vm.copyText(text, message) }, id, onClose,
+        openPlace = { paths -> vm.showJobItems(paths.map { it.toString() }); onClose() },
+        toast = vm::toast,
+    )
+
+/**
+ * A send, in the state it is in: written (the draft: name, message, picture, one zip, how long),
+ * going up (each file and where it went), or done (the message and picture as the receiver sees
+ * them, the QR, the link, and every item with its own Open location). The same sheet from the
+ * Portal page, from sending in Filet, and over another app by [PortalShareTarget], which has no
+ * file list to open a place in, so [openPlace] is null there and Open location is not offered.
+ */
+@Composable
+fun PortalSendSheet(
+    portal: Portal,
+    copyText: (text: String, message: String) -> Unit,
+    id: Long,
+    onClose: () -> Unit,
+    openPlace: ((List<VPath>) -> Unit)? = null,
+    toast: (String) -> Unit = {},
+) {
+    val sends by portal.sends.collectAsState()
+    val s = sends.firstOrNull { it.id == id } ?: run { LaunchedEffect(id) { onClose() }; return }
+    when {
+        s.draft -> ComposeSheet(portal, s, onClose, toast)
+        s.running -> SendingSheet(portal, s, onClose)
+        else -> ReadySheet(portal, s, copyText, onClose, openPlace)
+    }
+}
+
+// ── writing a send ──
+
+/**
+ * The send before anything goes up: its name (filled in from the first item), a message, one
+ * picture, GIF or video, what goes, one zip or not with what that costs, and how long it is kept.
+ * Any way out but Send drops the draft: nothing was uploaded, so nothing is left.
+ */
+@Composable
+private fun ComposeSheet(portal: Portal, s: PortalSend, onClose: () -> Unit, toast: (String) -> Unit) {
+    val colors = Filet.colors
+    val scope = rememberCoroutineScope()
+    val keep by portal.keep.collectAsState()
+    val hostsOn by portal.hosts.collectAsState()
+    val scatter by portal.scatter.collectAsState()
+    var name by remember(s.id) { mutableStateOf(s.name) }
+    var message by remember(s.id) { mutableStateOf("") }
+    var oneZip by remember(s.id) { mutableStateOf(false) }
+    var attaching by remember(s.id) { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            attaching = true
+            scope.launch {
+                portal.attach(s.id, uri)?.let(toast)
+                attaching = false
+            }
+        }
+    }
+    val drop = { portal.discard(s.id); onClose() }
+    val usable = remember(hostsOn, keep) { portal.usable() }
+    val counting = s.files.any { it.size < 0 }
+    val folders = s.files.count { it.folder }
+    val loose = s.files.size - folders
+    Dlg(drop) {
+        DlgHeader(
+            FiletIcons.Share, "Send with Filet Portal",
+            sub = listOfNotNull(
+                folders.takeIf { it > 0 }?.let { plural(it, "folder", "folders") },
+                loose.takeIf { it > 0 }?.let { plural(it, "file", "files") },
+            ).joinToString(" and ") + if (counting) " · counting…" else " · ${humanSize(s.total)}",
+        )
+        DlgBody {
+            DlgField("Name", name, { name = it.take(PortalManifest.MAX_NAME) })
+            DlgField("Message", message, { message = it.take(PortalManifest.MAX_MESSAGE) }, hint = "Optional, shown with the files", singleLine = false)
+            val a = s.attachment
+            if (a != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 13.dp).clip(RoundedCornerShape(11.dp)).background(colors.sunken).padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AttachmentThumb(a.path, a.size, 44)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(a.name, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${humanSize(a.size)} · shown beside the message", fontSize = 10.5.sp, color = colors.fg3)
+                    }
+                    SmallBtn("Remove") { portal.detach(s.id) }
+                }
+            } else {
+                DlgAction(
+                    FiletIcons.Image,
+                    if (attaching) "Adding…" else "Add a picture, GIF or video",
+                    sub = "Shown beside the message · up to ${humanSize(PortalAttach.MAX)}",
+                    enabled = !attaching,
+                ) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+            }
+            DlgSection("What goes")
+            Boxed {
+                s.files.take(SHOWN_FILES).forEachIndexed { i, f ->
+                    if (i > 0) Rule()
+                    FileLine(
+                        f.name.removeSuffix(if (f.folder) ".zip" else "\u0000"), f.size,
+                        when {
+                            f.folder && f.size < 0 -> "folder · counting…"
+                            f.folder -> "folder · ${plural(f.inside, "file", "files")} · ${humanSize(f.size)}"
+                            else -> humanSize(f.size)
+                        },
+                        folder = f.folder,
+                    )
+                }
+            }
+            if (s.files.size > SHOWN_FILES) DlgCaption("and ${s.files.size - SHOWN_FILES} more")
+            if (s.files.size > 1 || folders > 0) {
+                Spacer(Modifier.height(10.dp))
+                val pieces = PortalRules.pieces(s.total, usable, scatter)
+                DlgTick(
+                    oneZip, "Pack everything into one zip",
+                    sub = if (!oneZip) "Off: each folder goes as its own zip, files go loose."
+                    else if (pieces > 1) "On: one ${humanSize(s.total)} zip, which goes up in $pieces pieces, since no host on takes that much in one."
+                    else "On: one ${humanSize(s.total)} zip, named “${PortalRules.zipName(name)}”.",
+                ) { oneZip = !oneZip }
+            }
+            DlgSection("Keep for")
+            ChipRow("", Portal.KEEPS.map { Portal.keepLabel(it) }, Portal.keepLabel(keep)) { picked ->
+                Portal.KEEPS.firstOrNull { Portal.keepLabel(it) == picked }?.let { portal.setKeep(it) }
+            }
+            if (usable.isEmpty()) DlgWarn("No host on keeps files for ${Portal.keepLabel(keep)}. Pick a shorter time or turn one on.")
+            else DlgCaption(
+                "${usable.joinToString(", ") { it.label }} keep files that long. Anyone with the link or the QR can download these until it expires.",
+            )
+        }
+        DlgFooter {
+            DlgBtn("Cancel", onClick = drop)
+            DlgBtn("Send", BtnKind.PRIMARY, enabled = usable.isNotEmpty() && !attaching) {
+                portal.start(s.id, name, message, oneZip)
+            }
+        }
+    }
+}
+
+// ── going up ──
+
+/** While it goes up: how far, each file and where it went, and Cancel (which asks) or Minimize. */
+@Composable
+private fun SendingSheet(portal: Portal, s: PortalSend, onClose: () -> Unit) {
+    val colors = Filet.colors
+    var asking by remember(s.id) { mutableStateOf(false) }
+    // Ticks once a second while it runs, so the time left moves between progress updates.
+    val now by produceState(System.currentTimeMillis(), s.running) {
+        while (s.running) { value = System.currentTimeMillis(); delay(1000) }
+    }
+    val frac = if (s.total > 0) (s.doneBytes.toFloat() / s.total).coerceIn(0f, 1f) else 0f
+    val left = PortalProgress.left(s.doneBytes, s.total, now - s.at)
+    val doneFiles = s.current.coerceIn(0, s.files.size)
+    Dlg(onClose) {
+        DlgHeader(
+            FiletIcons.Share, "Sending “${s.title}”",
+            // PROSE OK: figures, not prose.
+            sub = "$doneFiles of ${plural(s.files.size, "file", "files")} · ${humanSize(s.doneBytes)} of ${humanSize(s.total)}" + (left?.let { " · $it" } ?: ""),
+        )
+        DlgBody {
+            Bar(frac, 7.dp)
+            Spacer(Modifier.height(10.dp))
+            Boxed {
+                s.files.take(SHOWN_FILES).forEachIndexed { i, f ->
+                    if (i > 0) Rule()
+                    SentLine(s, i, f)
+                }
+            }
+            if (s.files.size > SHOWN_FILES) DlgCaption("and ${s.files.size - SHOWN_FILES} more")
+            if (s.doing.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(12.dp), color = colors.accent, strokeWidth = 1.5.dp)
+                    Spacer(Modifier.width(9.dp))
+                    Text(s.doing, fontSize = 11.sp, color = colors.fg2, lineHeight = 15.sp)
+                }
+            }
+            DlgCaption("Leaving this sheet keeps the send going in Activity.")
+        }
+        DlgFooter {
+            DlgBtn("Cancel") { asking = true }
+            DlgBtn("Minimize", BtnKind.PRIMARY, onClick = onClose)
+        }
+    }
+    if (asking) {
+        Dlg({ asking = false }) {
+            DlgHeader(FiletIcons.Close, "Cancel “${s.title}”?", sub = "$doneFiles of ${plural(s.files.size, "file", "files")} already went up", tone = DlgTone.BAD)
+            DlgBody {
+                Text("Nothing gets a link. What went up is left unreadable on the hosts until they expire it.", fontSize = 12.5.sp, lineHeight = 18.sp, color = colors.fg2)
+            }
+            DlgFooter {
+                DlgBtn("Keep sending") { asking = false }
+                DlgBtn("Cancel it", BtnKind.DANGER) { portal.cancel(s.id); asking = false }
+            }
+        }
+    }
+}
+
+/** One item of a send, with how it is going: sent and where, on its way with its own bar, or waiting. */
+@Composable
+private fun SentLine(s: PortalSend, i: Int, f: SentFile) {
+    val state = when {
+        f.failed -> "didn't go: every host refused it"
+        !s.running -> humanSize(f.size) + if (f.hosts.isNotEmpty()) " · " + f.hosts.joinToString() else ""
+        s.packed.isNotEmpty() -> humanSize(f.size) + " · in the zip"
+        i < s.current -> humanSize(f.size) + " · sent"
+        i == s.current -> "${humanSize(s.currentDone.coerceIn(0L, f.size))} of ${humanSize(f.size)}"
+        else -> humanSize(f.size) + " · waiting"
+    }
+    FileLine(
+        f.name, f.size, state,
+        bad = f.failed,
+        done = !f.failed && (if (s.running) i < s.current && s.packed.isEmpty() else s.link.isNotEmpty()),
+        bar = if (s.running && s.packed.isEmpty() && i == s.current && f.size > 0) (s.currentDone.toFloat() / f.size).coerceIn(0f, 1f) else null,
+    )
+}
+
+// ── the link ──
+
+/**
+ * The finished send: the message and picture as the receiver sees them, the QR with the facts
+ * beside it, the link, and every item with its own Open location (a folder opens its parent with
+ * it selected; something moved or deleted since says "Not there any more"; something shared in
+ * from another app has none). A warning line only when something failed.
+ */
+@Composable
+private fun ReadySheet(
+    portal: Portal,
+    s: PortalSend,
+    copyText: (String, String) -> Unit,
+    onClose: () -> Unit,
+    openPlace: ((List<VPath>) -> Unit)?,
+) {
+    val colors = Filet.colors
+    val ctx = LocalContext.current
+    val now = System.currentTimeMillis()
+    val live = s.link.isNotEmpty()
+    Dlg(onClose) {
+        DlgHeader(
+            FiletIcons.Share, s.title,
+            sub = filesLine(s) + if (live) " · until ${until(s.expires, now)}" else "",
+            tone = if (!live) DlgTone.WARN else DlgTone.NORMAL,
+        )
+        DlgBody {
+            // One banner: a send with no link, or the files of a live one that did not go.
+            val warn = when {
+                !live -> s.error.ifEmpty { "This send has no link." }
+                s.failed.isNotEmpty() -> "${plural(s.failed.size, "file", "files")} didn't go: ${s.failed.joinToString { it.name }}"
+                else -> null
+            }
+            warn?.let { DlgWarn(it) }
+            MessageBlock(s.message, s.attachment?.let { it.path to it.size })
+            if (live) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    dev.niccc2007.filet.qr.FiletQr(s.link, Modifier.size(124.dp))
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val on = s.files.flatMap { it.hosts }.distinct()
+                        if (on.isNotEmpty()) Fact(if (on.size > 1) "Scattered over" else "Kept on", on.joinToString(", "))
+                        Fact("Sealed", "only the link opens it")
+                        Fact("Time left", if (s.expires > now) PortalRules.timeLeft(s.expires - now) else "expired")
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Boxed(onClick = { copyText(s.link, "Link copied") }) {
+                    Row(Modifier.padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            s.link, fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = colors.fg2,
+                            lineHeight = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Icon(FiletIcons.Copy, "Copy link", tint = colors.fg3, modifier = Modifier.size(15.dp))
+                    }
+                }
+            }
+            DlgSection("What was sent")
+            Boxed {
+                s.files.take(SHOWN_FILES).forEachIndexed { i, f ->
+                    if (i > 0) Rule()
+                    PlacedLine(portal, f, openPlace)
+                }
+            }
+            if (s.files.size > SHOWN_FILES) DlgCaption("and ${s.files.size - SHOWN_FILES} more")
+            if (s.packed.isNotEmpty()) DlgCaption("Packed into one zip, “${s.packed}”: the list above is what went into it.")
+        }
+        DlgFooter {
+            if (!s.running && (s.failed.isNotEmpty() || !live)) {
+                DlgBtn("Send again", fill = false) { portal.resend(s, all = !live); onClose() }
+            }
+            if (live) {
+                DlgBtn("Share link") { shareLink(ctx, s) }
+                DlgBtn("Copy link") { copyText(s.link, "Link copied") }
+            }
+            DlgBtn("Done", BtnKind.PRIMARY, onClick = onClose)
+        }
+    }
+}
+
+/** An item of a finished send, with where it came from and its Open location. */
+@Composable
+private fun PlacedLine(portal: Portal, f: SentFile, openPlace: ((List<VPath>) -> Unit)?) {
+    val colors = Filet.colors
+    val path = remember(f.path) { f.path.takeIf { it.isNotEmpty() }?.let { runCatching { VPath.parse(it) }.getOrNull() } }
+    val sharedIn = path != null && portal.sharedIn(path)
+    val there by produceState<Boolean?>(null, path) { value = if (path == null || sharedIn) null else portal.exists(path) }
+    val from = when {
+        f.path.isEmpty() -> "from the Locker"
+        sharedIn -> "shared in from another app"
+        else -> path?.parent?.let { it.name.ifEmpty { it.path } } ?: ""
+    }
+    val detail = listOfNotNull(
+        if (f.folder) "folder" + if (f.inside > 0) " · ${plural(f.inside, "file", "files")}" else "" else null,
+        from.takeIf { it.isNotEmpty() },
+        humanSize(f.size),
+    ).joinToString(" · ")
+    Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        KindIcon(f.name, f.folder)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            dev.niccc2007.filet.browser.ListNameText(f.name.removeSuffix(if (f.folder) ".zip" else "\u0000"), MaterialTheme.colorScheme.onSurface, startSp = 12.5f)
+            Text(detail, fontSize = 10.5.sp, color = if (f.failed) colors.bad else colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        when {
+            openPlace == null || path == null || sharedIn -> Unit
+            there == false -> Text("Not there any more", fontSize = 10.5.sp, color = colors.fg3, modifier = Modifier.padding(start = 8.dp))
+            there == true -> Text(
+                "Open location", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.accent,
+                modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(6.dp)).clickable { openPlace(listOf(path)) }.padding(horizontal = 4.dp, vertical = 3.dp),
+            )
+        }
+    }
+}
+
+// ── receiving ──
+
+/**
+ * A Portal link opened in Filet: the sender's name for it, the message and picture, ticks per
+ * file with sizes, where to save, and Download. Only the list of files is fetched to show this
+ * (a few hundred bytes); the files themselves wait for Download. While the list is on its way the
+ * sheet says which host it is asking and for how long, so a slow host reads as a slow host.
+ */
+@Composable
+fun PortalReceiveSheet(vm: BrowserViewModel, link: PortalLink, onClose: () -> Unit) {
+    val portal = vm.portal
+    var manifest by remember(link) { mutableStateOf<PortalManifest?>(null) }
+    var problem by remember(link) { mutableStateOf<String?>(null) }
+    var asking by remember(link) { mutableStateOf<List<String>>(emptyList()) }
+    var chosen by remember(link) { mutableStateOf<Set<Int>?>(null) }
+    val into by vm.portalInto.collectAsState()
+    val started = remember(link) { System.currentTimeMillis() }
+    LaunchedEffect(link) {
+        runCatching { portal.look(link) { asking = it } }
+            .onSuccess { manifest = it }
+            .onFailure { problem = it.message ?: "These files could not be opened." }
+    }
+    val m = manifest
+    val waited by produceState(0L, m, problem) {
+        while (m == null && problem == null) { value = (System.currentTimeMillis() - started) / 1000; delay(1000) }
+    }
+    val picture by produceState<VPath?>(null, m) { value = m?.let { portal.attachment(link, it) } }
+    val colors = Filet.colors
+    val now = System.currentTimeMillis()
+    Dlg(onClose) {
+        DlgHeader(
+            FiletIcons.Download,
+            when {
+                m == null -> "Filet Portal"
+                m.name.isNotEmpty() -> "“${m.name}”" + if (m.from.isNotEmpty()) " from ${m.from}" else ""
+                else -> "Files from ${m.from.ifEmpty { "a Filet" }}"
+            },
+            sub = when {
+                m == null -> "Files sent over the internet"
+                m.expires in 1..now -> "via Filet Portal · may have expired"
+                else -> "via Filet Portal · until ${until(m.expires, now)}"
+            },
+            tone = if (problem != null) DlgTone.WARN else DlgTone.NORMAL,
+        )
+        DlgBody {
+            when {
+                problem != null -> DlgWarn(problem!!)
+                m == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator(Modifier.size(20.dp), color = colors.accent, strokeWidth = 2.dp)
+                    Text(
+                        (if (asking.isEmpty()) "Opening the list of files" else "Asking ${asking.distinct().joinToString(" and ")} for the list of files") +
+                            if (waited >= 2) " · ${waited}s" else "…",
+                        fontSize = 12.sp, color = colors.fg2, lineHeight = 16.sp,
+                    )
+                }
+                else -> {
+                    MessageBlock(m.message, picture?.let { it.path to (m.attachment?.size ?: 0L) }, waiting = m.attachment != null && picture == null)
+                    val picked = chosen ?: m.files.indices.toSet()
+                    val several = m.files.size > 1
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
+                        Text("FILES", fontSize = 9.5.sp, letterSpacing = 0.9.sp, fontWeight = FontWeight.SemiBold, color = colors.fg3, modifier = Modifier.weight(1f))
+                        if (several) {
+                            Text(
+                                "All", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.accent,
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { chosen = m.files.indices.toSet() }.padding(horizontal = 5.dp, vertical = 2.dp),
+                            )
+                            Text("·", fontSize = 11.sp, color = colors.fg3)
+                            Text(
+                                "None", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.accent,
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { chosen = emptySet() }.padding(horizontal = 5.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    Boxed {
+                        m.files.take(SHOWN_FILES).forEachIndexed { i, f ->
+                            if (i > 0) Rule()
+                            FileLine(
+                                f.name, f.size,
+                                humanSize(f.size) + if (f.inside > 0) " · ${plural(f.inside, "file", "files")}" else "",
+                                picked = if (several) i in picked else null,
+                                onClick = if (several) ({ chosen = if (i in picked) picked - i else picked + i }) else null,
+                            )
+                        }
+                    }
+                    if (m.files.size > SHOWN_FILES) DlgCaption("and ${m.files.size - SHOWN_FILES} more, in or out with All and None")
+                    Spacer(Modifier.height(4.dp))
+                    val other = into?.let { it.name.ifEmpty { it.toString() } }
+                    ChipRow(
+                        "Save to",
+                        listOfNotNull("Filet/Received", other, "Choose folder…"),
+                        other ?: "Filet/Received",
+                    ) { pickedChip ->
+                        when (pickedChip) {
+                            "Filet/Received" -> vm.setPortalInto(null)
+                            "Choose folder…" -> vm.pickPortalFolder()
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+        }
+        DlgFooter {
+            DlgBtn("Not now", onClick = onClose)
+            if (m != null) {
+                val picked = chosen ?: m.files.indices.toSet()
+                val some = m.only(picked)
+                DlgBtn(
+                    if (m.files.size == 1) "Download · ${humanSize(some.total)}" else "Download ${some.files.size} · ${humanSize(some.total)}",
+                    BtnKind.PRIMARY,
+                    enabled = some.files.isNotEmpty(),
+                ) {
+                    val target = into ?: portal.inbox
+                    portal.download(link, some, target)
+                    vm.toast("Downloading to " + (into?.name ?: "Filet/Received"))
+                    onClose()
+                }
+            }
+        }
+    }
+}
+
+// ── parts ──
+
+/** The message as the receiver sees it, with the picture beside it. Nothing when there is neither. */
+@Composable
+private fun MessageBlock(message: String, picture: Pair<String, Long>?, waiting: Boolean = false) {
+    if (message.isEmpty() && picture == null && !waiting) return
+    val colors = Filet.colors
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(11.dp)).background(colors.sunken).padding(9.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        if (picture != null) {
+            AttachmentThumb(picture.first, picture.second, if (message.isEmpty()) 160 else 72)
+            if (message.isNotEmpty()) Spacer(Modifier.width(10.dp))
+        } else if (waiting) {
+            Box(Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)).background(colors.raised), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(16.dp), color = colors.accent, strokeWidth = 1.5.dp)
+            }
+            if (message.isNotEmpty()) Spacer(Modifier.width(10.dp))
+        }
+        if (message.isNotEmpty()) {
+            Text(
+                message, fontSize = 12.5.sp, fontStyle = FontStyle.Italic, lineHeight = 18.sp,
+                color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/** A picture, GIF or video kept on this phone, drawn as its thumbnail. */
+@Composable
+private fun AttachmentThumb(path: String, size: Long, sizeDp: Int) {
+    val node = remember(path) { VNode(VPath.of("local", path.replace('\\', '/')), isDir = false, size = size, mtime = 0) }
+    Box(Modifier.size(sizeDp.dp).clip(RoundedCornerShape(10.dp)).background(Filet.colors.raised)) {
+        FileThumb(node, sizeDp.dp, Filet.colors.fg2, Modifier.size(sizeDp.dp))
+    }
+}
+
+@Composable
+private fun KindIcon(name: String, folder: Boolean) {
+    Icon(
+        if (folder) FiletIcons.Folder else FileKind.of(VNode(VPath.of("local", "/" + name), isDir = false, size = 0, mtime = 0)).icon,
+        null, tint = Filet.colors.fg2, modifier = Modifier.size(16.dp),
+    )
+}
+
+/** A file's line inside a [Boxed] list: its kind's icon, its name, a detail, and a tick when done. */
+@Composable
+private fun FileLine(
+    name: String,
+    size: Long,
+    detail: String,
+    bad: Boolean = false,
+    done: Boolean = false,
+    bar: Float? = null,
+    picked: Boolean? = null,
+    folder: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    val colors = Filet.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KindIcon(name, folder)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            dev.niccc2007.filet.browser.ListNameText(
+                name,
+                if (picked == false) colors.fg3 else MaterialTheme.colorScheme.onSurface,
+                startSp = 12.5f,
+            )
+            Text(detail, fontSize = 10.5.sp, color = if (bad) colors.bad else colors.fg3, maxLines = 1)
+            if (bar != null) {
+                Spacer(Modifier.height(5.dp))
+                Bar(bar, 3.dp)
+            }
+        }
+        when {
+            picked != null -> {
+                Spacer(Modifier.width(8.dp))
+                androidx.compose.material3.Checkbox(
+                    checked = picked, onCheckedChange = { onClick?.invoke() },
+                    modifier = Modifier.size(20.dp),
+                    colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = colors.accent),
+                )
+            }
+            done -> {
+                Spacer(Modifier.width(8.dp))
+                Icon(FiletIcons.Check, "Sent", tint = colors.good, modifier = Modifier.size(15.dp))
+            }
+        }
+    }
+}
+
+/** A small label over its value, for the facts beside the QR. */
+@Composable
+private fun Fact(label: String, value: String) {
+    val colors = Filet.colors
+    Column {
+        Text(label.uppercase(), fontSize = 9.sp, letterSpacing = 0.9.sp, fontWeight = FontWeight.SemiBold, color = colors.fg3)
+        Spacer(Modifier.height(1.dp))
+        Text(value, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, lineHeight = 16.sp)
+    }
+}
+
+/** The thin line between the lines of a [Boxed] list. */
+@Composable
+private fun Rule() {
+    HorizontalDivider(thickness = 1.dp, color = Filet.colors.fg3.copy(alpha = 0.22f))
+}
+
+/**
+ * How many items a sheet lists one by one. A send can hold thousands; the ones past this are
+ * named as a count.
+ */
+private const val SHOWN_FILES = 200
+
+/** Portal's sheets, wherever Filet is. */
+@Composable
+fun PortalPopups(vm: BrowserViewModel) {
+    val shown by vm.portalShown.collectAsState()
+    val receiving by vm.portalReceiving.collectAsState()
+    shown?.let { PortalSendSheet(vm, it, vm::closePortalSend) }
+    receiving?.let { PortalReceiveSheet(vm, it, vm::closePortalReceive) }
+}

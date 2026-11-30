@@ -82,25 +82,47 @@ object PortalPlan {
 
 data class ManifestPart(val url: String, val length: Long)
 
-data class ManifestFile(val name: String, val size: Long, val parts: List<ManifestPart>)
+/** A file of a send. [inside] is how many files a folder's zip holds, 0 for a plain file. */
+data class ManifestFile(val name: String, val size: Long, val parts: List<ManifestPart>, val inside: Int = 0)
+
+/** The picture, GIF or video shown beside a send's message: [type] is its MIME type. */
+data class ManifestAttachment(val name: String, val size: Long, val type: String, val parts: List<ManifestPart>)
 
 /**
  * What a Portal link opens: the files, and where each part of each file is. Sealed with the
  * send's key before it is uploaded, so names and sizes are as private as the files.
+ *
+ * Decision: the send's [name], [message] and [attachment] are optional fields on version 1, not a
+ * version 2. A reader skips fields it does not know, so a link from this Filet still opens in an
+ * older Filet and on an older copy of the web page, showing the files without the extras; a "v":2
+ * would have made every older reader refuse the whole send.
  */
-data class PortalManifest(val from: String, val at: Long, val expires: Long, val files: List<ManifestFile>) {
+data class PortalManifest(
+    val from: String,
+    val at: Long,
+    val expires: Long,
+    val files: List<ManifestFile>,
+    val name: String = "",
+    val message: String = "",
+    val attachment: ManifestAttachment? = null,
+) {
 
     fun json(): String = JSONObject().apply {
+        fun parts(list: List<ManifestPart>) = JSONArray().apply { list.forEach { put(JSONObject().put("u", it.url).put("l", it.length)) } }
         put("v", 1)
         put("from", from)
         put("at", at)
         put("exp", expires)
+        if (name.isNotEmpty()) put("name", name)
+        if (message.isNotEmpty()) put("msg", message)
+        attachment?.let { a -> put("att", JSONObject().put("n", a.name).put("s", a.size).put("t", a.type).put("p", parts(a.parts))) }
         put("files", JSONArray().apply {
             files.forEach { f ->
                 put(JSONObject().apply {
                     put("n", f.name)
                     put("s", f.size)
-                    put("p", JSONArray().apply { f.parts.forEach { put(JSONObject().put("u", it.url).put("l", it.length)) } })
+                    if (f.inside > 0) put("c", f.inside)
+                    put("p", parts(f.parts))
                 })
             }
         })
@@ -118,6 +140,29 @@ data class PortalManifest(val from: String, val at: Long, val expires: Long, val
     companion object {
         const val MAX_FILES = 5000
         const val MAX_PARTS = 20000
+        const val MAX_NAME = 120
+        const val MAX_MESSAGE = 2000
+
+        /** A file's parts, or null when one is off the hosts or they do not add up to [size]. */
+        private fun partsOf(p: JSONArray, size: Long): List<ManifestPart>? {
+            val list = (0 until p.length()).map { j ->
+                val x = p.getJSONObject(j)
+                ManifestPart(x.getString("u"), x.getLong("l"))
+            }
+            if (size < 0 || list.isEmpty() || list.any { it.length < 0 || !PortalHost.anyOwns(it.url) }) return null
+            if (list.sumOf { it.length } != size) return null
+            return list
+        }
+
+        /** The attachment in [o], or null when it is missing, too big, not a picture or video, or off the hosts. */
+        private fun attachmentOf(o: JSONObject?): ManifestAttachment? = runCatching {
+            if (o == null) return null
+            val size = o.getLong("s")
+            val type = o.optString("t")
+            if (size > PortalAttach.MAX || !PortalAttach.shown(type)) return null
+            val parts = partsOf(o.getJSONArray("p"), size) ?: return null
+            ManifestAttachment(o.optString("n").take(240), size, type, parts)
+        }.getOrNull()
 
         /**
          * The manifest in [text], or null where anything is off. Strict, because once the key
@@ -134,17 +179,18 @@ data class PortalManifest(val from: String, val at: Long, val expires: Long, val
                 val f = arr.getJSONObject(i)
                 val p = f.getJSONArray("p")
                 parts += p.length()
-                val list = (0 until p.length()).map { j ->
-                    val x = p.getJSONObject(j)
-                    ManifestPart(x.getString("u"), x.getLong("l"))
-                }
                 val size = f.getLong("s")
-                if (size < 0 || list.isEmpty() || list.any { it.length < 0 || !PortalHost.anyOwns(it.url) }) return null
-                if (list.sumOf { it.length } != size) return null
-                ManifestFile(f.getString("n").take(240), size, list)
+                val list = partsOf(p, size) ?: return null
+                ManifestFile(f.getString("n").take(240), size, list, f.optInt("c").coerceAtLeast(0))
             }
             if (files.isEmpty() || parts > MAX_PARTS) return null
-            PortalManifest(o.optString("from").take(80), o.optLong("at"), o.optLong("exp"), files)
+            PortalManifest(
+                o.optString("from").take(80), o.optLong("at"), o.optLong("exp"), files,
+                name = o.optString("name").take(MAX_NAME),
+                message = o.optString("msg").take(MAX_MESSAGE),
+                // A damaged attachment costs the picture, never the send.
+                attachment = attachmentOf(o.optJSONObject("att")),
+            )
         }.getOrNull()
     }
 }

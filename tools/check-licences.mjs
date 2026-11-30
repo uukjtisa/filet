@@ -136,6 +136,8 @@ const KNOWN = {
   apksig: { licence: "Apache-2.0", ok: true },
   ARSCLib: { licence: "Apache-2.0", ok: true },
   core: { licence: "Apache-2.0", ok: true, note: "zxing core" },
+  // io.github.zxing-cpp:android, the QR reader (qr/QrNative.kt). Apache-2.0 per its POM.
+  android: { licence: "Apache-2.0", ok: true, note: "zxing-cpp" },
   io: { licence: "Apache-2.0", ok: true, note: "libsu io" },
   "sqlite-android": { licence: "Apache-2.0", ok: true },
   "work-runtime-ktx": { licence: "Apache-2.0", ok: true },
