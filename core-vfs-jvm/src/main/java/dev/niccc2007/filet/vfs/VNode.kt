@@ -58,6 +58,7 @@ sealed class VfsException(message: String, cause: Throwable? = null) : Exception
     ) : VfsException("access denied: $path", cause)
     class NotADirectory(path: VPath) : VfsException("not a directory: $path")
     class IsADirectory(path: VPath) : VfsException("is a directory: $path")
-    class Unsupported(what: String) : VfsException("unsupported: $what")
+    /** @param what the refusal in words, which is what a person should see, without the prefix. */
+    class Unsupported(val what: String) : VfsException("unsupported: $what")
     class Io(path: VPath, cause: Throwable) : VfsException("io error: $path", cause)
 }

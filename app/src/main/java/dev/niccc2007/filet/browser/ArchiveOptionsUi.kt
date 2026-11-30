@@ -17,6 +17,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -135,6 +139,14 @@ fun ArchiveOptionsSection(
     // ── split ──
     Spacer(Modifier.height(12.dp))
     if (capability.canSplit) {
+        // Per format, as the part size itself is (Dialogs.kt keeps it by format): another
+        // format starts at One file, not at a custom size typed for the last one.
+        var custom by remember(capability) { mutableStateOf(false) }
+        var customText by remember(capability) { mutableStateOf("") }
+        var customUnit by remember(capability) { mutableStateOf(PartSizes.Unit.MB_UNIT) }
+        // Only while a size is set: the dialog drops the size when the format changes, and a
+        // Custom chip still lit over "one file" would be the one control lying about it.
+        val customOn = custom && splitBytes != null
         Text("Split into parts", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(5.dp))
         // FlowRow, not Row. Five chips do not fit across a 1080px phone, and a plain Row does
@@ -145,9 +157,40 @@ fun ArchiveOptionsSection(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Chip("One file", splitBytes == null) { onSplit(null) }
-            for ((label, size) in SPLIT_SIZES) {
-                Chip(label, splitBytes == size) { onSplit(size) }
+            Chip("One file", splitBytes == null) { custom = false; onSplit(null) }
+            for ((label, size) in PartSizes.PRESETS) {
+                Chip(label, !customOn && splitBytes == size) { custom = false; onSplit(size) }
+            }
+            // Any other size, typed. Zero while nothing usable is typed, which the format's own
+            // rule refuses ("Type a part size."), so Compress stays off rather than quietly
+            // making one file.
+            Chip("Custom", customOn) {
+                custom = true
+                onSplit(PartSizes.bytesOf(customText, customUnit) ?: 0L)
+            }
+        }
+        if (customOn) {
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+                    dev.niccc2007.filet.ui.dialogs.DlgField(
+                        label = "",
+                        value = customText,
+                        onValue = {
+                            customText = it
+                            onSplit(PartSizes.bytesOf(it, customUnit) ?: 0L)
+                        },
+                        numeric = true,
+                        tight = true,
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                for (unit in PartSizes.Unit.entries) {
+                    Chip(unit.label, customUnit == unit) {
+                        customUnit = unit
+                        onSplit(PartSizes.bytesOf(customText, unit) ?: 0L)
+                    }
+                }
             }
         }
         if (splitProblem != null) {
@@ -177,17 +220,3 @@ private fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 9.dp, vertical = 5.dp),
     )
 }
-
-/**
- * The part sizes worth offering.
- *
- * Chosen for what people actually send things over rather than for round numbers: 25 MB is a
- * common mail limit, 100 MB a common chat one, 700 MB a CD, 4 GB the largest file a FAT32 card
- * will hold - which is the one that catches people out with a phone's SD card.
- */
-private val SPLIT_SIZES = listOf(
-    "25 MB" to 25L * 1024 * 1024,
-    "100 MB" to 100L * 1024 * 1024,
-    "700 MB" to 700L * 1024 * 1024,
-    "4 GB" to 4L * 1024 * 1024 * 1024 - 1,
-)

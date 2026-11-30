@@ -168,6 +168,12 @@ object Archives {
      * folder read as the archive's contents rather than as a step in unwrapping it.
      */
     fun baseName(name: String): String {
+        // Any part of a split set names the set, not itself: `photos.7z.001` and
+        // `photos.part2.rar` both extract into `photos`. Without this the folder was named
+        // `photos.7z` for the one and `photos.part2` for the other.
+        PartSets.refFor(name)?.let { ref ->
+            return if (ref.style == PartStyle.NUMBERED) baseName(ref.setName) else ref.setName
+        }
         val format = of(name) ?: return name.substringBeforeLast('.', name)
         val lower = name.lowercase()
         val ext = format.extensions.filter { lower.endsWith(".$it") }.maxByOrNull { it.length }

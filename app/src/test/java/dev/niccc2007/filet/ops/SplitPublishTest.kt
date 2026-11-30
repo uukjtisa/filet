@@ -66,6 +66,30 @@ class SplitPublishTest {
     }
 
     @Test
+    fun `volumes built under a scratch name are published under the destination's name`() = runTest {
+        // Bug identified here: scratch names the set `build-backup.zip`, so its volumes were
+        // `build-backup.z01`..., and they arrived under those names. `backup.zip` then had no
+        // volumes beside it and opened as an empty folder.
+        val body = Random(11).nextBytes(200 * 1024)
+        val built = File(scratch, "build-backup.zip")
+        ArchiveWriter.writeToFile(
+            Archives.ALL.first { it.id == "zip" }, built,
+            listOf(ArchiveSource("data.bin", isDir = false, size = body.size.toLong(), mtime = 0L) { ByteArrayInputStream(body) }),
+            ArchiveOptions(splitBytes = 65_536L),
+        )
+        val volumes = scratch.list()!!.filter { it != "build-backup.zip" }.sorted()
+        assertTrue("zip4j should have written volumes: $volumes", volumes.isNotEmpty())
+
+        SplitPublish(vfs).zipVolumes(local(built), local(File(out, "backup.zip")))
+        val expected = volumes.map { it.removePrefix("build-") } + "backup.zip"
+        assertEquals(expected.sorted(), out.list()!!.sorted())
+        for (name in volumes) {
+            assertArrayEquals(name, File(scratch, name).readBytes(), File(out, name.removePrefix("build-")).readBytes())
+        }
+        assertArrayEquals(built.readBytes(), File(out, "backup.zip").readBytes())
+    }
+
+    @Test
     fun `a numbered split is cut at the part size and joins back exactly`() = runTest {
         val body = Random(3).nextBytes(3500)
         SplitPublish(vfs).numbered(local(File(out, "backup.tar.gz")), 1000L, 3) { it.write(body) }

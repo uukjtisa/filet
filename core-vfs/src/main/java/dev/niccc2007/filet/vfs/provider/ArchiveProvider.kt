@@ -116,7 +116,20 @@ class ArchiveProvider(
         pending(archive)?.spoolOf(inner)?.let { return@withContext File(it).inputStream() }
         val reader = readerOf(archive, path)
         val stream = runCatching { reader.open(inner) }.getOrElse { throw VfsException.Io(path, it) }
-        stream ?: throw VfsException.NotFound(path)
+        // A read that fails part way through a member is damage to that member, said so.
+        DamageAware(stream ?: throw VfsException.NotFound(path), inner.substringAfterLast('/'))
+    }
+
+    /**
+     * What was wrong with the archive [path] is in, when it was read anyway: the note above its
+     * listing. Known once the archive has been listed, which is what showing it does first.
+     */
+    override fun notice(path: VPath): String? {
+        if (path.scheme != SCHEME) return null
+        val host = File(runCatching { split(path).first }.getOrNull() ?: return null)
+        val set = runCatching { MultiPartOpen.resolve(host) }.getOrNull()
+        val read = set?.openWith ?: host
+        return ArchiveDamage.of(read)?.sentence()
     }
 
     // ── writing ──

@@ -127,6 +127,17 @@ class ArchiveFormatTest {
         assertEquals("app", Archives.baseName("app.apk"))
     }
 
+    @Test fun any_part_of_a_split_set_names_the_set() {
+        // The folder "Extract" makes is named from this, from whichever part was held.
+        assertEquals("photos", Archives.baseName("photos.7z.001"))
+        assertEquals("photos", Archives.baseName("photos.tar.gz.003"))
+        assertEquals("photos", Archives.baseName("photos.part2.rar"))
+        assertEquals("photos", Archives.baseName("photos.r00"))
+        assertEquals("photos", Archives.baseName("photos.z01"))
+        // Not a set: an unrelated numbered file keeps the old answer.
+        assertEquals("holiday", Archives.baseName("holiday.001"))
+    }
+
     @Test fun the_base_name_of_something_that_is_not_an_archive_still_answers() {
         assertEquals("photo", Archives.baseName("photo.jpg"))
         assertEquals("Makefile", Archives.baseName("Makefile"))

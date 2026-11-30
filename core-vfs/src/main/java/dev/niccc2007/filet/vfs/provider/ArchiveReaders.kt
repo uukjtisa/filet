@@ -61,14 +61,88 @@ internal fun normaliseMember(raw: String): String =
  */
 internal class ZipReader(private val file: File) : ArchiveReader {
 
-    override fun members(): List<Member> = ZipFile(file).use { zip ->
-        zip.entries().asSequence().map {
-            Member(normaliseMember(it.name), it.isDirectory, if (it.isDirectory) -1L else it.size, it.time)
-        }.toList()
+    override fun members(): List<Member> {
+        val listed = try {
+            ZipFile(file).use { zip ->
+                zip.entries().asSequence().map {
+                    Member(normaliseMember(it.name), it.isDirectory, if (it.isDirectory) -1L else it.size, it.time)
+                }.toList()
+            }
+        } catch (e: IOException) {
+            if (!file.isFile) throw e
+            return MemberCache.get(file) { salvage(e) }
+        }
+        ArchiveDamage.record(file, ArchiveDamage())
+        return listed
+    }
+
+    /**
+     * The files read from their own headers, front to back, when the table of contents at the
+     * end is missing or broken: what Info-ZIP's `zip -FF` does to rebuild one. A cut-short zip
+     * loses its table first, since it is the last thing written, while every file before the
+     * cut is intact. Also what reads a zip with other data written in front of it, which the
+     * table's offsets no longer match.
+     */
+    private fun salvage(cause: IOException): List<Member> {
+        val start = ArchiveStart.of(file, ArchiveKind.ZIP, "zip")
+            ?: throw ArchiveUnreadable("${file.name} is not a zip Filet can read: no file was found in it.", cause)
+        val out = ArrayList<Member>()
+        val cut = ArrayList<String>()
+        var stopped: String? = null
+        streamed(start).use { zip ->
+            while (true) {
+                val entry = try { zip.nextEntry } catch (e: IOException) { stopped = e.message ?: "damaged"; null } ?: break
+                val name = normaliseMember(entry.name)
+                var size = if (entry.isDirectory) -1L else entry.size
+                if (!entry.isDirectory) {
+                    // Read through, which is the only way to find where the next file starts
+                    // when sizes are written after the data, and the way a broken one shows.
+                    try {
+                        size = drain(zip)
+                    } catch (e: IOException) {
+                        cut += name
+                        out += Member(name, false, entry.size.coerceAtLeast(-1L), entry.time)
+                        stopped = e.message ?: "damaged"
+                        break
+                    }
+                }
+                out += Member(name, entry.isDirectory, size, entry.time)
+            }
+        }
+        if (out.isEmpty()) {
+            throw ArchiveUnreadable("${file.name} is too damaged to read: ${stopped ?: cause.message ?: "no file was found in it"}.", cause)
+        }
+        ArchiveDamage.record(file, ArchiveDamage(junk = start, rebuilt = true, stopped = stopped, cutShort = cut))
+        return out
+    }
+
+    private fun streamed(start: Long) =
+        org.apache.commons.compress.archivers.zip.ZipArchiveInputStream(
+            BufferedInputStream(inputFrom(file, start), 64 * 1024),
+            "UTF-8",
+            true,
+            // A stored file whose size is written after its data is legal and common from
+            // phones and streaming writers; without this the reader refuses it.
+            true,
+        )
+
+    private fun drain(input: InputStream): Long {
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) return total
+            total += n
+        }
     }
 
     override fun open(name: String): InputStream? {
-        val zip = ZipFile(file)
+        val zip = try {
+            ZipFile(file)
+        } catch (e: IOException) {
+            if (!file.isFile) throw e
+            return openSalvaged(name)
+        }
         val entry = zip.getEntry(name) ?: zip.getEntry("$name/")
         if (entry == null || entry.isDirectory) {
             zip.close()
@@ -83,6 +157,23 @@ internal class ZipReader(private val file: File) : ArchiveReader {
             override fun available() = src.available()
             override fun close() { src.close(); zip.close() }
         }
+    }
+
+    /** One member of a zip whose table is broken: read through the headers to it. */
+    private fun openSalvaged(name: String): InputStream? {
+        val start = ArchiveStart.of(file, ArchiveKind.ZIP, "zip") ?: return null
+        val zip = streamed(start)
+        try {
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (!entry.isDirectory && normaliseMember(entry.name) == name) return zip
+            }
+        } catch (e: IOException) {
+            zip.close()
+            throw ArchiveUnreadable(DamageAware.cutShortMessage(name.substringAfterLast('/')), e)
+        }
+        zip.close()
+        return null
     }
 }
 
@@ -158,23 +249,45 @@ internal class RangedZipReader(private val host: File, private val blocks: Range
  */
 internal class TarReader(private val file: File, private val format: ArchiveFormat) : ArchiveReader {
 
+    /**
+     * Every member up to the end, or up to where the archive breaks.
+     *
+     * Bug identified here: the first read error threw the whole listing away, so a `.tar.gz`
+     * whose download stopped at 90% showed nothing, though everything before the cut is intact.
+     * What was read is kept, the member the cut fell in is named, and the note says so.
+     */
     override fun members(): List<Member> = MemberCache.get(file) {
+        val out = ArrayList<Member>(64)
+        var stopped: String? = null
+        val cut = ArrayList<String>()
         openTar().use { tar ->
-            val out = ArrayList<Member>(64)
-            var entry = tar.nextEntry
-            while (entry != null) {
+            while (out.size < MAX_MEMBERS) {
+                val entry = try {
+                    tar.nextEntry
+                } catch (e: IOException) {
+                    // Moving to the next header reads past the last one's data, so a cut there
+                    // fell inside the last member listed.
+                    out.lastOrNull()?.takeIf { !it.isDir }?.let { cut += it.name }
+                    stopped = e.message ?: "damaged"
+                    null
+                } ?: break
                 out += Member(
                     normaliseMember(entry.name),
                     entry.isDirectory,
                     if (entry.isDirectory) -1L else entry.size,
                     entry.lastModifiedDate?.time ?: 0L,
                 )
-                if (out.size >= MAX_MEMBERS) break
-                entry = tar.nextEntry
             }
-            out
         }
+        if (out.isEmpty() && stopped != null) {
+            throw ArchiveUnreadable("${file.name} is too damaged to read: $stopped.")
+        }
+        ArchiveDamage.record(file, ArchiveDamage(junk = start, stopped = stopped, cutShort = cut))
+        out
     }
+
+    /** Where the archive starts: past anything written in front of it. */
+    private val start: Long by lazy { ArchiveStart.of(file, ArchiveKind.TAR, format.id) ?: 0L }
 
     override fun open(name: String): InputStream? {
         val tar = openTar()
@@ -194,7 +307,7 @@ internal class TarReader(private val file: File, private val format: ArchiveForm
      * to anything else the format is what the bytes said. See [formatOfFile].
      */
     private fun openTar(): TarArchiveInputStream {
-        val raw = BufferedInputStream(FileInputStream(file), 64 * 1024)
+        val raw = BufferedInputStream(inputFrom(file, start), 64 * 1024)
         val decompressed: InputStream = when (format.id) {
             "tar.gz" -> GzipCompressorInputStream(raw, true)
             "tar.bz2" -> BZip2CompressorInputStream(raw, true)
@@ -224,21 +337,56 @@ internal class TarReader(private val file: File, private val format: ArchiveForm
  */
 internal class SevenZipReader(private val file: File) : ArchiveReader {
 
+    /** Where the archive starts: past anything written in front of it. */
+    private val start: Long by lazy { ArchiveStart.of(file, ArchiveKind.SEVEN_ZIP, "7z") ?: 0L }
+
+    private fun sevenZ(recover: Boolean): SevenZFile {
+        val builder = SevenZFile.builder()
+        if (start == 0L) builder.setFile(file) else builder.setSeekableByteChannel(OffsetChannel(file, start))
+        if (recover) builder.setTryToRecoverBrokenArchives(true)
+        return builder.get()
+    }
+
+    /**
+     * The archive, opened plainly or, when its header is broken, with recovery. A 7z whose writer
+     * was stopped before it wrote the header (a multi-part set closed early is the known case)
+     * is read with commons-compress's own recovery, the same idea as 7-Zip's.
+     */
+    private fun opened(): SevenZFile = try {
+        sevenZ(false)
+    } catch (e: IOException) {
+        if (!file.isFile) throw e
+        sevenZ(true)
+    }
+
     override fun members(): List<Member> = MemberCache.get(file) {
-        SevenZFile.builder().setFile(file).get().use { z ->
-            z.entries.map {
+        var recovered = false
+        val z = try {
+            sevenZ(false)
+        } catch (e: IOException) {
+            if (!file.isFile) throw e
+            try {
+                sevenZ(true).also { recovered = true }
+            } catch (_: IOException) {
+                throw ArchiveUnreadable("${file.name} is too damaged to read: ${e.message ?: "its header is broken"}.", e)
+            }
+        }
+        val listed = z.use {
+            it.entries.map { e ->
                 Member(
-                    normaliseMember(it.name),
-                    it.isDirectory,
-                    if (it.isDirectory) -1L else it.size,
-                    runCatching { it.lastModifiedDate.time }.getOrDefault(0L),
+                    normaliseMember(e.name),
+                    e.isDirectory,
+                    if (e.isDirectory) -1L else e.size,
+                    runCatching { e.lastModifiedDate.time }.getOrDefault(0L),
                 )
             }
         }
+        ArchiveDamage.record(file, ArchiveDamage(junk = start, rebuilt = recovered))
+        listed
     }
 
     override fun open(name: String): InputStream? {
-        val z = SevenZFile.builder().setFile(file).get()
+        val z = opened()
         var entry = z.nextEntry
         while (entry != null) {
             if (!entry.isDirectory && normaliseMember(entry.name) == name) {
@@ -274,7 +422,10 @@ internal class StreamReader(private val file: File, private val format: ArchiveF
 
     override fun open(name: String): InputStream? {
         if (name != memberName) return null
-        val raw = BufferedInputStream(FileInputStream(file), 64 * 1024)
+        // Past anything written in front of the compressed stream, as for every other format.
+        val start = ArchiveStart.of(file, ArchiveKind.STREAM, format.id) ?: 0L
+        ArchiveDamage.record(file, ArchiveDamage(junk = start))
+        val raw = BufferedInputStream(inputFrom(file, start), 64 * 1024)
         // By format, for the same reason as the tar reader.
         return when (format.id) {
             "gz" -> GzipCompressorInputStream(raw, true)

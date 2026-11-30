@@ -55,7 +55,8 @@ const CONTROLS = [
   },
   {
     what: "the split sizes",
-    control: /SPLIT_SIZES/,
+    // The sizes, presets and Custom alike, come from PartSizes (browser/PartSizes.kt).
+    control: /PartSizes\.(PRESETS|bytesOf)/,
     guard: /capability\.canSplit/,
     why: "a split size on a format that cannot be split is refused only once writing starts",
   },

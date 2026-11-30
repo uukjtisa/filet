@@ -148,6 +148,9 @@ class Vfs(providers: List<FileSystemProvider>) {
     /** Why [path] cannot be written, naming the cause, or null. See [FileSystemProvider.writeRefusal]. */
     fun writeRefusal(path: VPath): String? = p(path).writeRefusal(path)
 
+    /** A note about the place [path] is in, or null. See [FileSystemProvider.notice]. */
+    fun notice(path: VPath): String? = runCatching { p(path).notice(path) }.getOrNull()
+
     /** [block] as one change to what [path] lives in. See [FileSystemProvider.batch]. */
     suspend fun <T> batch(path: VPath, onCommit: (Float) -> Unit = {}, block: suspend () -> T): T =
         p(path).batch(path, onCommit, block)

@@ -438,7 +438,7 @@ fun PaneView(
                                     pane, vm, s, app, metrics, side, registry, onGhost, reach, if (diskBody) pane.disk else null,
                                     top = if (lockerPage != null) {
                                         { dev.niccc2007.filet.locker.LockerAllTop(vm) }
-                                    } else null,
+                                    } else archiveNote(vm, s),
                                 )
                             }
                         }
@@ -1262,7 +1262,11 @@ private fun FolderBody(
                 wider = rungs.dropWhile { it.reach != current }.drop(1).firstOrNull()?.label,
                 index = vm.indexStatus.collectAsState().value,
             )
-        } else "This folder is empty"
+        // A failure says what failed in the same place (FILET-STANDARD §7, Empty states).
+        // Bug identified here: the pane kept a listing's error and never drew it, so an archive
+        // that could not be read - damaged, or a set with a part missing - said "This folder is
+        // empty", which is the one answer that was certainly wrong.
+        } else s.error ?: "This folder is empty"
         if (top == null) {
             EmptyNote(empty, Modifier.fillMaxSize())
         } else {
@@ -2685,5 +2689,23 @@ private fun Modifier.upOnEmptyDoubleTap(on: Boolean, rows: () -> List<LongRange>
         detectTapGestures(
             onDoubleTap = { at -> if (EmptyTap.empty(at.y, liveRows.value())) liveUp.value() },
         )
+    }
+}
+
+/**
+ * The note above a damaged archive's listing, when it was read anyway: what was wrong and what
+ * that means for what is listed. A `WarnNote` (FILET-STANDARD §5, Note), so it reads as the
+ * same kind of thing as every other caution in the app. Asked again when the listing finishes,
+ * since reading the archive is what finds the damage.
+ */
+@Composable
+private fun archiveNote(vm: BrowserViewModel, s: PaneState): (@Composable () -> Unit)? {
+    val cwd = s.cwd ?: return null
+    if (cwd.scheme != dev.niccc2007.filet.vfs.provider.ArchiveProvider.SCHEME) return null
+    val note = remember(cwd, s.loading) { vm.noticeFor(cwd) } ?: return null
+    return {
+        androidx.compose.foundation.layout.Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
+            dev.niccc2007.filet.ui.tabs.WarnNote(note)
+        }
     }
 }

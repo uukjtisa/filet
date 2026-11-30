@@ -2222,7 +2222,15 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 return@launch
             }
             val options = ExtractOptions()
-            val plan = graph.extractOps.plan(root, dest, node.name, options)
+            // An archive that cannot be read says why here, before a preview of nothing opens.
+            val plan = try {
+                graph.extractOps.plan(root, dest, node.name, options)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast(dev.niccc2007.filet.ops.FileOperations.readable(e))
+                return@launch
+            }
             _extractPlan.value = PendingExtract(root, dest, node.name, options, plan)
             // Drawn into the pane that is about to receive them, and re-made whenever an
             // option changes - or the folder does - so the ghosts never describe a stale plan.
@@ -2273,7 +2281,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     if (dest == null) return@collectLatest
                     val current = _extractPlan.value ?: return@collectLatest
                     if (current.into == dest) return@collectLatest
-                    val plan = graph.extractOps.plan(root, dest, label, current.options)
+                    // A failure here keeps the plan in hand; the archive was read once already.
+                    val plan = runCatching { graph.extractOps.plan(root, dest, label, current.options) }
+                        .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else return@collectLatest }
                     // Still the same extraction: a cancel or a commit between the two lines
                     // must not put a card back on screen.
                     if (_extractPlan.value == null) return@collectLatest
@@ -2298,7 +2308,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         val current = _extractPlan.value ?: return
         val options = change(current.options)
         viewModelScope.launch {
-            val plan = graph.extractOps.plan(current.archiveRoot, current.into, current.label, options)
+            val plan = runCatching { graph.extractOps.plan(current.archiveRoot, current.into, current.label, options) }
+                .getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else return@launch }
             _extractPlan.value = current.copy(options = options, plan = plan)
             // The ghosts follow the options. Lifting a wrapper changes what lands in this
             // folder, and a preview that kept the old answer would be the one thing on screen
@@ -2423,8 +2434,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     fun selectionIsArchive(): Boolean {
         val items = focusedPane()?.selectedNodes() ?: return false
-        return items.size == 1 && !items[0].isDir && Archives.canList(items[0].name)
+        // Any part of a split set, `.001` included, extracts the whole set: opensByName.
+        return items.size == 1 && !items[0].isDir && Archives.opensByName(items[0].name)
     }
+
+    /** The note a place wants shown above its listing: a damaged archive read anyway. */
+    fun noticeFor(path: VPath): String? = graph.vfs.notice(path)
 
     /** True when there is a second pane on screen to extract into. */
     fun isSplit(): Boolean = _state.value.split != SplitMode.OFF

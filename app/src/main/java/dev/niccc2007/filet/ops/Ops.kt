@@ -920,14 +920,17 @@ class FileOperations(
 
     companion object {
 
-        fun readable(t: Throwable): String = dev.niccc2007.filet.vfs.provider.net.NetUnreachable.within(t)?.message ?: when (t) {
+        fun readable(t: Throwable): String = dev.niccc2007.filet.vfs.provider.net.NetUnreachable.within(t)?.message
+            // A damaged archive or member says which and what happened, in its own words.
+            ?: generateSequence(t) { it.cause }.filterIsInstance<dev.niccc2007.filet.vfs.provider.ArchiveUnreadable>().firstOrNull()?.message
+            ?: when (t) {
             is VfsException.NotFound -> "no longer exists"
             is VfsException.AlreadyExists -> "already exists there"
             // The other device's own words when it gave some: "open in another program".
             is VfsException.AccessDenied -> (t.cause as? dev.niccc2007.filet.vfs.RemoteRefusal)?.message ?: "permission denied"
             is VfsException.NotADirectory -> "not a folder"
             is VfsException.IsADirectory -> "is a folder"
-            is VfsException.Unsupported -> t.message ?: "not supported"
+            is VfsException.Unsupported -> t.what
             else -> t.message ?: t::class.simpleName ?: "failed"
         }
     }

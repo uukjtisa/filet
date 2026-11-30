@@ -42,9 +42,31 @@ internal class RarReader(private val file: File) : ArchiveReader {
      *
      * `lazy`, so listing costs nothing until something is actually read.
      */
-    private val entries: List<RarNative.Entry> by lazy { RarNative.list(file.absolutePath) }
+    private val entries: List<RarNative.Entry> by lazy { listing.entries }
+
+    /**
+     * Where the archive starts in the file, past anything written in front of it, and what
+     * libarchive read from there. See `ArchiveStart` for the RAR that arrived behind a web
+     * page's error text and opened as an empty folder.
+     */
+    private val start: Long by lazy { ArchiveStart.of(file, ArchiveKind.RAR, "rar") ?: 0L }
+    private val listing: RarNative.Listing by lazy { RarNative.list(file.absolutePath, start) }
 
     override fun members(): List<Member> = MemberCache.get(file) {
+        val found = listing
+        // Nothing read and a reason given is an archive that could not be opened, which must
+        // not be shown as an empty one. That is what "Folder is empty" on a damaged RAR was.
+        if (found.entries.isEmpty() && found.stopped != null) {
+            throw ArchiveUnreadable("${file.name} could not be read as a RAR: ${found.stopped}.")
+        }
+        ArchiveDamage.record(
+            file,
+            ArchiveDamage(
+                junk = start,
+                stopped = found.stopped,
+                cutShort = found.entries.filter { it.damaged }.map { normaliseMember(it.path) },
+            ),
+        )
         entries.map {
             Member(
                 name = normaliseMember(it.path),
@@ -64,10 +86,12 @@ internal class RarReader(private val file: File) : ArchiveReader {
         val scratch = File.createTempFile("filet-rar", null)
         var ok = false
         try {
-            FileOutputStream(scratch).use { out ->
-                if (RarNative.extract(file.absolutePath, stored, out) < 0) return null
-            }
-            val stream = FileInputStream(scratch)
+            val result = FileOutputStream(scratch).use { out -> RarNative.extract(file.absolutePath, stored, out, start) }
+            if (result == -1L) return null
+            // Broken part way: what came out before the damage is handed on, and the stream
+            // then fails naming the file, so a copy keeps those bytes and still reports it.
+            val cut = RarNative.cutShortAt(result) != null
+            val stream = FileInputStream(scratch).let { if (cut) CutShort(it, wanted.substringAfterLast('/')) else it }
             // Unlink while open. The bytes stay reachable through this descriptor and vanish
             // the moment it closes, however that happens.
             scratch.delete()

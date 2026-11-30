@@ -31,6 +31,13 @@ interface FileSystemProvider {
     fun writeRefusal(path: VPath): String? = null
 
     /**
+     * A sentence about the place [path] is in that the person looking at it should see, or null.
+     * An archive that was damaged and read anyway is the one: it says what was wrong and what
+     * that means for what is listed.
+     */
+    fun notice(path: VPath): String? = null
+
+    /**
      * Run [block] as one change to whatever [path] lives in, written when it ends.
      *
      * For a backend where every write is a rewrite - an archive - so a paste of forty files is

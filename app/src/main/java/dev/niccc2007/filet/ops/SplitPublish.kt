@@ -41,8 +41,14 @@ internal class SplitPublish(private val vfs: Vfs) {
         val from = built.parent ?: throw IOException("Nowhere to read the parts from.")
         val into = dest.parent ?: throw IOException("Nowhere to put the parts.")
         val parts = zipParts(from, built.name)
-        refuseTaken(into, parts.firstOrNull() ?: dest.name)
-        for (name in parts) copy(from.child(name), into.child(name))
+        // Bug identified here: the set is built in scratch as `build-<name>.zip`, so its volumes
+        // are `build-<name>.z01`..., and they were copied out under those names. `<name>.zip`
+        // then had no volumes beside it and read as an empty folder. Each volume is renamed to
+        // the destination's set name, which is the only name a reader looks for.
+        val setName = dest.name.removeSuffix(".zip").removeSuffix(".ZIP")
+        val named = parts.mapIndexed { i, _ -> PartSets.nameFor(setName, PartStyle.ZIP_VOLUMES, i + 1, 2) }
+        refuseTaken(into, named.firstOrNull() ?: dest.name)
+        for ((name, target) in parts.zip(named)) copy(from.child(name), into.child(target))
         copy(built, dest)
     }
 

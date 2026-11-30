@@ -80,7 +80,10 @@ class ExtractOperations(
     /** Every entry in the archive, with paths relative to its root. */
     private suspend fun walk(root: VPath, prefix: String, out: MutableList<ArchiveEntry>) {
         currentCoroutineContext().ensureActive()
-        val kids = runCatching { vfs.list(root) }.getOrElse { return }
+        // Bug identified here: an archive that could not be read at all planned as an empty one,
+        // so Extract did nothing and said nothing. The top level's failure is the archive's, and
+        // is thrown; a folder deeper down that fails is skipped, as before.
+        val kids = runCatching { vfs.list(root) }.getOrElse { if (prefix.isEmpty()) throw it else return }
         for (node in kids) {
             val rel = if (prefix.isEmpty()) node.name else "$prefix/${node.name}"
             out += ArchiveEntry(rel, node.isDir, node.size.coerceAtLeast(0L))

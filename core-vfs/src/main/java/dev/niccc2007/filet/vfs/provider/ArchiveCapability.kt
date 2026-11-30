@@ -311,6 +311,8 @@ object ArchiveCapabilities {
      */
     fun splitProblem(capability: ArchiveCapability, partBytes: Long, totalBytes: Long): String? {
         if (!capability.canSplit) return capability.splitRefusal
+        // Custom, with nothing usable typed yet.
+        if (partBytes <= 0) return "Type a part size."
         if (partBytes < capability.minSplitBytes) {
             return "Parts must be at least ${capability.minSplitBytes / 1024} KB."
         }
