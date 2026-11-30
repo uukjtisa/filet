@@ -273,12 +273,17 @@ fun PaneView(
             val lockerOpenFlow = remember(paneLocker) { paneLocker?.open ?: kotlinx.coroutines.flow.MutableStateFlow(false) }
             val lockerOpen by lockerOpenFlow.collectAsState()
             val lockerHome = inLocker && lockerOpen && !s.search.active && s.cwd?.let(dev.niccc2007.filet.locker.LockerPaths::isTop) == true
+            // The Locker's Home or a category, drawn in place of the list at its top; All Content
+            // is the list. Asked here, ahead of Disk map's Back below, so Back closes By type over
+            // All Content before it leaves All Content.
+            val lockerPage = if (lockerHome) dev.niccc2007.filet.locker.rememberLockerPage(vm) else null
             // Disk map: the drive's walk, shared by every pane on that drive. Asked of the maps
             // here rather than handed over by the view model, so the strip is there on the first
-            // frame instead of on the first tick of the walk. In a Locker, only inside it once it
-            // is open: never over its gate or its Home (hub 2da5c2e8bb427938), and walked from its
-            // own top, off its list.
-            val diskShown = !inLocker || (lockerOpen && !lockerHome)
+            // frame instead of on the first tick of the walk. In a Locker, only once it is open and
+            // only over its list: never over its gate or a page drawn in place of the list
+            // (hub 2da5c2e8bb427938), and walked from its own top, off its list. All Content is
+            // that list (hub 9c3fa135403b7dbf); see LockerPlace.diskShown.
+            val diskShown = dev.niccc2007.filet.locker.LockerPlace.diskShown(inLocker, lockerOpen, pageCovers = lockerPage?.covers == true)
             val diskRoot = if (s.diskMap && s.kind == PaneKind.FOLDER && diskShown) s.cwd?.let { vm.diskRootOf(pane, it) } else null
             val diskMap = diskRoot?.let { r -> remember(r) { vm.diskMaps.of(r) } }
             // The list, By type, or By type's All files. Interim By type: see DiskTypes.
@@ -340,7 +345,6 @@ fun PaneView(
             // its Home and a page per category are drawn in place of the listing, and All Content
             // is the listing itself under its own top. A folder inside it has the strip above it.
             val lockerSetUp by dev.niccc2007.filet.locker.LockerSetupRun.finishing.collectAsState()
-            val lockerPage = if (lockerHome) dev.niccc2007.filet.locker.rememberLockerPage(vm) else null
             if (inLocker && lockerOpen && !s.search.active && !lockerHome) {
                 dev.niccc2007.filet.locker.ProvideLocker(paneLocker) { dev.niccc2007.filet.locker.LockerStrip(vm) }
             }
@@ -1209,6 +1213,9 @@ private fun FolderBody(
     val treeMoves = tree && !dev.niccc2007.filet.ui.reduceMotion()
     val treeNow = remember(freshTree, s.cwd) { TreeMotion.inputsOf(s.cwd, rows, s.open, branches, freshTree) }
     val treeRows = treeMotion.rows(freshTree, treeNow, treeMoves)
+    // Room for a chevron at the tree's top level only when that level has a folder in it: a level
+    // of files alone lines up at the edge, as a list does (hub 5c10f0aa54f18e51).
+    val topGutter = remember(treeRows) { TreeRows.topGutter(treeRows) }
     LaunchedEffect(treeMotion, treeNow) { treeMotion.settle(freshTree, treeNow, treeMoves) }
     val listKeys = remember(tree, rows, treeRows) { rowKeys(tree, rows, treeRows) }
     // Which folder a drop on each tree row lands in. See `TreeDrop`.
@@ -1427,7 +1434,7 @@ private fun FolderBody(
         if (s.revealIfHidden && index >= 0) {
             val shown = if (metrics.step.isGrid) gridState.layoutInfo.visibleItemsInfo.map { it.index }
             else listState.layoutInfo.visibleItemsInfo.map { it.index }
-            if (index + lead in shown) {
+            if (RevealScroll.stays(onlyIfHidden = true, row = index + lead, shown = shown)) {
                 pane.revealHandled()
                 return@LaunchedEffect
             }
@@ -1857,6 +1864,7 @@ private fun FolderBody(
                             enabled = node.isDir && RowDetails.needsCount(display),
                         ),
                         treeRow = tree,
+                        gutter = tree && topGutter,
                         steps = steps,
                         slide = if (tree) slide else null,
                         edge = frame?.let {

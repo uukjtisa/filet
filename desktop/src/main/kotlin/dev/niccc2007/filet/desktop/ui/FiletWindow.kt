@@ -38,9 +38,11 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
+import dev.niccc2007.filet.desktop.AddressHow
 import dev.niccc2007.filet.desktop.Autostart
 import dev.niccc2007.filet.desktop.Endpoint
 import dev.niccc2007.filet.desktop.HostService
+import dev.niccc2007.filet.desktop.LanAddress
 import dev.niccc2007.filet.desktop.Peer
 import dev.niccc2007.filet.desktop.Share
 import dev.niccc2007.filet.desktop.mount.DriveLetters
@@ -69,6 +71,8 @@ fun FiletWindow(
     rescan: () -> Unit,
     updater: Updater,
     install: (Offer) -> Unit,
+    /** Hides the window to the tray; null where the system has no tray. */
+    toTray: (() -> Unit)? = null,
 ) {
     val live by peers.collectAsState()
     val known by mounts.known.collectAsState()
@@ -85,7 +89,7 @@ fun FiletWindow(
 
     Box(Modifier.fillMaxSize().background(Ink.bg)) {
         Column(Modifier.fillMaxSize()) {
-            StatusStrip(host, rows, views.size, updater)
+            StatusStrip(host, rows, views.size, updater, toTray)
             Box(Modifier.fillMaxWidth().height(1.dp).background(Ink.line))
             UpdateBar(updater, install)
             // Two columns while they fit; one scrolling column in a narrow window.
@@ -145,7 +149,7 @@ private sealed interface Sheet {
 
 /** "Is it working", at a glance: sharing, this PC's address, what is on the network, autostart. */
 @Composable
-private fun StatusStrip(host: HostService, rows: List<MountModel.PhoneRow>, drives: Int, updater: Updater) {
+private fun StatusStrip(host: HostService, rows: List<MountModel.PhoneRow>, drives: Int, updater: Updater, toTray: (() -> Unit)?) {
     val shares by host.shares.collectAsState()
     val running by host.running.collectAsState()
     val chosen by host.chosenAddress.collectAsState()
@@ -173,6 +177,7 @@ private fun StatusStrip(host: HostService, rows: List<MountModel.PhoneRow>, driv
         Spacer(Modifier.weight(1f))
         val why = remember { Autostart.unavailable() }
         Box(Modifier.align(Alignment.CenterVertically)) { StartToggle(host, why) }
+        toTray?.let { hide -> Box(Modifier.align(Alignment.CenterVertically)) { Btn("Put in tray") { hide() } } }
         Box(Modifier.align(Alignment.CenterVertically).padding(start = 8.dp)) { VersionChip(updater) }
     }
 }
@@ -181,9 +186,20 @@ private fun StatusStrip(host: HostService, rows: List<MountModel.PhoneRow>, driv
 private fun StartToggle(host: HostService, why: String?) {
     // Read back from the OS, not from the saved preference: the switch shows what is written.
     var on by remember { mutableStateOf(Autostart.isEnabled()) }
-    Toggle(on, "Start with this computer", enabled = why == null) { want ->
-        on = Autostart.set(want)
-        host.autostart = on
+    var tray by remember { mutableStateOf(host.trayAtStart) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Toggle(on, "Start with this computer", enabled = why == null) { want ->
+            on = Autostart.set(want)
+            host.autostart = on
+        }
+        // How that start opens: in the tray with a card, or minimised. Only with it on, and only
+        // where there is a tray to start in.
+        if (androidx.compose.ui.window.isTraySupported) {
+            Toggle(tray, "Start in the tray", enabled = why == null && on) { want ->
+                host.trayAtStart = want
+                tray = want
+            }
+        }
     }
 }
 
@@ -245,7 +261,7 @@ private fun SharingColumn(host: HostService, pick: (PickRequest) -> Unit) {
     if (running && endpoints.any { !it.confident && it.urls.size > 1 }) {
         Txt(
             "This PC has more than one network address and Filet cannot tell which one other devices can reach. " +
-                "Pick the one on the same network as the phone or PC that will connect.",
+                "Pick the one on the same network as the phone or PC that will connect, under Connection below.",
             12.5, Ink.warn,
         )
     }
@@ -269,41 +285,101 @@ private fun SharingColumn(host: HostService, pick: (PickRequest) -> Unit) {
         )
     }
 
-    if (running) {
-        chosen?.let { c ->
+    // This PC's connection, in one place: the address the shares are reached at and the port,
+    // each saying where its value came from and offering only what changes it (hub
+    // 8fc254819cb83b6e). The old "Choose automatically" showed whenever an address was in use,
+    // including the ones Filet had chosen itself, where pressing it changed nothing; the port's
+    // row sat loose under the shares, away from the address it completes.
+    SectionHead("CONNECTION")
+    ConnectionPanel(
+        host = host,
+        running = running,
+        port = port,
+        editingPort = editing == "port",
+        draft = draft,
+        onDraft = { draft = it },
+        onEditPort = { on -> editing = if (on) "port" else null; if (on) draft = host.preferredPort.toString(); note = null },
+        onNote = { note = it },
+    )
+    Autostart.unavailable()?.let { Txt("Start with this computer: $it", 12, Ink.muted) }
+    note?.let { Txt(it, 13, Ink.warn) }
+}
+
+/**
+ * This PC's address and port. The address row says where it came from ([LanAddress.how]) and
+ * offers "Let Filet choose" only for one picked by hand; with several and no way to tell, it lists
+ * them to pick from. The port row edits in place, and Apply while sharing starts again on it.
+ */
+@Composable
+private fun ConnectionPanel(
+    host: HostService,
+    running: Boolean,
+    port: Int,
+    editingPort: Boolean,
+    draft: String,
+    onDraft: (String) -> Unit,
+    onEditPort: (Boolean) -> Unit,
+    onNote: (String?) -> Unit,
+) {
+    val chosen by host.chosenAddress.collectAsState()
+    val addresses by host.addresses.collectAsState()
+    val how by host.addressHow.collectAsState()
+    val label = Modifier.width(64.dp)
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Txt("Address", 12.5, Ink.muted, modifier = label)
+            val c = chosen
+            when {
+                how == AddressHow.NOTHING -> Txt("No network", 13, Ink.warn, modifier = Modifier.weight(1f))
+                how == AddressHow.UNKNOWN || c == null ->
+                    Txt("${addresses.size} addresses. Filet cannot tell which one your devices reach.", 12.5, Ink.warn, modifier = Modifier.weight(1f))
+                else -> Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Txt(c.ip, 13, mono = true)
+                    Txt(listOfNotNull(c.adapter, LanAddress.howWords(how)).joinToString(" · ", prefix = "· "), 12.5, Ink.muted, oneLine = true)
+                }
+            }
+            if (how == AddressHow.HAND) Btn("Let Filet choose", kind = BtnKind.GHOST) { host.chooseAddress(null) }
+        }
+        if (how == AddressHow.UNKNOWN) {
+            for (a in addresses) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(label)
+                Txt(a.ip, 13, mono = true)
+                Txt("· " + a.adapter, 12.5, Ink.muted, oneLine = true, modifier = Modifier.weight(1f))
+                Btn("Use this one", kind = BtnKind.GHOST) { host.chooseAddress(a.ip) }
+            }
+        }
+        if (editingPort) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Txt("Port", 12.5, Ink.muted, modifier = label)
+                Field(draft, { v -> onDraft(v.filter { it.isDigit() }.take(5)) }, "1024-65535", Modifier.width(110.dp))
+                Spacer(Modifier.weight(1f))
+                Btn("Apply", enabled = draft.isNotBlank(), primary = true) {
+                    val why = host.setPort(draft.toInt())
+                    onNote(why)
+                    if (why == null) onEditPort(false)
+                }
+                Btn("Cancel", kind = BtnKind.GHOST) { onEditPort(false) }
+            }
+            Txt(
+                if (running) "Apply starts sharing again on the new port at once." else "Used the next time sharing starts.",
+                12, Ink.muted,
+            )
+        } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Txt("Using ${c.ip} on ${c.adapter}.", 12.5, Ink.muted, modifier = Modifier.weight(1f))
-                Btn("Choose automatically", kind = BtnKind.GHOST) { host.chooseAddress(null) }
+                Txt("Port", 12.5, Ink.muted, modifier = label)
+                val shown = if (running && port > 0) port else host.preferredPort
+                Txt(shown.toString(), 13, mono = true)
+                Txt(
+                    if (running && port > 0 && port != host.preferredPort) "· ${host.preferredPort} was taken" else "",
+                    12.5, Ink.warn, modifier = Modifier.weight(1f),
+                )
+                Btn("Change", kind = BtnKind.GHOST) { onEditPort(true) }
             }
         }
         // Stated in the window rather than in a help page: plain HTTP on a LAN is the honest
         // trade, and whoever holds the address holds the share.
-        Txt("Plain HTTP on this network. Anyone with an address above can open that folder.", 12.5, Ink.muted)
+        Txt("Plain HTTP on this network. Anyone with a share's address can open that folder.", 12, Ink.muted)
     }
-    if (editing == "port") {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Txt("Port", 12.5, Ink.muted)
-            Field(draft, { v -> draft = v.filter { it.isDigit() }.take(5) }, "1024-65535", Modifier.width(110.dp))
-            Btn("Apply", enabled = draft.isNotBlank(), primary = true) {
-                note = host.setPort(draft.toInt())
-                if (note == null) editing = null
-            }
-            Btn("Cancel", kind = BtnKind.GHOST) { editing = null }
-        }
-        // Said here, not discovered: the server keeps the port it bound until it restarts.
-        Txt("Takes effect the next time sharing starts. Stop and Start to apply it now.", 12.5, Ink.muted)
-    } else {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val shown = if (running && port > 0) port else host.preferredPort
-            Txt(
-                "Port $shown" + if (running && port > 0 && port != host.preferredPort) " (${host.preferredPort} was taken)" else "",
-                12.5, Ink.muted, modifier = Modifier.weight(1f),
-            )
-            Btn("Change port", kind = BtnKind.GHOST) { editing = "port"; draft = host.preferredPort.toString(); note = null }
-        }
-    }
-    Autostart.unavailable()?.let { Txt("Start with this computer: $it", 12, Ink.muted) }
-    note?.let { Txt(it, 13, Ink.warn) }
 }
 
 /** One shared folder: its name and permission, its address, its QR, and what can be done to it. */
@@ -334,9 +410,11 @@ private fun SharePanel(
                 UrlRow(e.url)
             } else {
                 // Not confident: e.url is only the first candidate, so it is never shown alone.
+                // Each listed so the right one can be copied. Choosing among them is under Connection:
+                // the address is this PC's, not one folder's.
                 for (u in e.urls) {
                     Txt(u.adapter, 12, Ink.muted)
-                    UrlRow(u.url) { Btn("Use this one", kind = BtnKind.GHOST) { host.chooseAddress(u.ip) } }
+                    UrlRow(u.url)
                 }
             }
         }

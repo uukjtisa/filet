@@ -30,8 +30,11 @@ object VolumePolling {
      * @param misses how many times in a row this volume has failed to report. Zero means it is
      *   answering, and an answering volume is always measured.
      */
-    fun shouldProbe(pass: Long, misses: Int): Boolean {
-        if (misses <= 0) return true
+    fun shouldProbe(pass: Long, misses: Int, asked: Boolean = false): Boolean {
+        // Asked for (a refresh, the network moving, a device announcing itself): every volume,
+        // backoff or not. The backoff is for the background poll; applied to these, a refresh
+        // had a one-in-sixteen chance of asking a drive that had missed a few (hub 6a2003dd41690a06).
+        if (asked || misses <= 0) return true
         val every = 1L shl misses.coerceAtMost(MAX_DOUBLINGS)
         return pass % every == 0L
     }

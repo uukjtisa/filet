@@ -128,4 +128,11 @@ object RevealScroll {
         val to = firstVisible + rowsOnScreen - 1 - edge
         return targetIndex in from..to
     }
+
+    /**
+     * Whether a reveal leaves the list where it is: one asked for only if its row is hidden (a
+     * fold closed by its chevron, a focus put back by Back) whose row is on screen, even partly.
+     * Closing a fold you can see must not move the list at all (hub c3d82fe1370b6486).
+     */
+    fun stays(onlyIfHidden: Boolean, row: Int, shown: Collection<Int>): Boolean = onlyIfHidden && row in shown
 }

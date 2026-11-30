@@ -204,6 +204,11 @@ fun FileRow(
      * everywhere else. See [TreeSlide].
      */
     slide: TreeSlide? = null,
+    /**
+     * Room kept for a chevron on a row with none, so it lines up with those that have one. In a
+     * tree: one level in, always; at the top, only when the top has a folder (TreeRows.topGutter).
+     */
+    gutter: Boolean = treeRow,
 ) {
     // The rows' own long-press timing - see RowTaps. Provided here so the drag detector that
     // arrives in `modifier` reads it too, which is the press that starts every selection.
@@ -215,7 +220,7 @@ fun FileRow(
         FileRowBody(
             node, metrics, selected, dropTarget, modifier, thumbnails, display, count, depth, spines,
             lastOfSiblings, treeRow, edge, steps, openInPlace, onOpenInPlace, selecting, onIconClick,
-            onClick, onLongClick, onDoubleClick, onTaps, listensFor, included, slide, link,
+            onClick, onLongClick, onDoubleClick, onTaps, listensFor, included, slide, link, gutter,
         )
     }
 }
@@ -249,6 +254,7 @@ private fun FileRowBody(
     included: Boolean,
     slide: TreeSlide?,
     link: dev.niccc2007.filet.links.LinkLook?,
+    gutter: Boolean,
 ) {
     val colors = Filet.colors
     val accent = colors.accent
@@ -326,7 +332,7 @@ private fun FileRowBody(
                 // tree, following it sideways as the names slide (round 3d).
                 if (look != null) {
                     val iconX = if (treeRow) {
-                        ((steps.at(depth) + 26f).dp.toPx() - (slide?.offsetPx ?: 0f)).coerceAtLeast(0f)
+                        ((steps.at(depth) + if (gutter || depth > 0) 26f else 0f).dp.toPx() - (slide?.offsetPx ?: 0f)).coerceAtLeast(0f)
                     } else {
                         steps.at(depth).dp.toPx()
                     }
@@ -487,7 +493,7 @@ private fun FileRowBody(
                         .padding(7.dp)
                         .graphicsLayer { rotationZ = turn.value },
                 )
-            } else if (treeRow || depth > 0) {
+            } else if (gutter || depth > 0) {
                 // The chevron's width is reserved whether or not there is one. Without this a
                 // file, or a folder with nothing in it, sat a chevron to the left of everything
                 // around it - which reads as the list being broken rather than as that row being

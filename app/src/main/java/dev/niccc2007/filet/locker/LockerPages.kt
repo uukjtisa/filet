@@ -122,6 +122,7 @@ fun LockerAllTop(vm: BrowserViewModel) {
     Column(Modifier.fillMaxWidth()) {
         LockerHead(
             title = "All Content",
+            label = rememberHeadLabel(vm),
             sub = LockerCategory.allLine(count, bytes, folders),
             state = lock.words,
             lit = lock.lit,
@@ -139,6 +140,7 @@ internal fun LockerCategoryHead(vm: BrowserViewModel, category: MediaCategory, c
     val lock = rememberLockState(vm)
     LockerHead(
         title = category.label,
+        label = rememberHeadLabel(vm),
         sub = LockerCategory.countLine(category, count, bytes),
         state = lock.words,
         lit = lock.lit,
@@ -158,6 +160,7 @@ internal fun LockerNewHead(vm: BrowserViewModel, count: Int, bytes: Long, contro
     val lock = rememberLockState(vm)
     LockerHead(
         title = "New in the Locker",
+        label = rememberHeadLabel(vm),
         sub = countLine(count, bytes),
         state = lock.words,
         lit = lock.lit,

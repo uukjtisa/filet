@@ -999,10 +999,15 @@ class PaneController(
      * it in once the rows have settled. See [revealOnly] for why that is request-driven rather
      * than a timed scroll.
      */
+    //
+    // Only when its row is off screen, though. A fold closed by its own chevron is in view, the
+    // rows above it are untouched and the list's anchor sits above the branch that goes, so the
+    // list stays put by itself. Recentring it anyway moved the whole list under the thumb, and
+    // the next quick tap landed on something else (hub c3d82fe1370b6486). See RevealScroll.stays.
     fun collapseBranch(path: VPath) {
         if (path !in _state.value.open) return
         toggleBranch(path)
-        _state.update { it.copy(revealTarget = path) }
+        _state.update { it.copy(revealTarget = path, revealIfHidden = true) }
     }
 
     /**

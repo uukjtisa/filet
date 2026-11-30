@@ -248,16 +248,37 @@ internal fun rememberLockState(vm: BrowserViewModel): LockState {
     val inBackground = rules.lockInBackground
     val now = rememberHoldClock(hold)
     val h = hold
+    // A backup looked inside has no lock, timer or rules of its own to describe (LockerPlace).
+    val look = rememberLook(vm) != null
     return LockState(
-        words = when {
-            pending -> if (sending) "locks when the send finishes" else "locks when the copy finishes"
-            h != null -> TimeLeft.words(h.leftMs(now))
-            else -> lockWord(onLeave, inBackground)
-        },
-        lit = h != null && !pending,
-        fraction = h?.fraction(now) ?: 0f,
-        hold = h,
+        words = LockerPlace.stateLine(
+            look,
+            when {
+                pending -> if (sending) "locks when the send finishes" else "locks when the copy finishes"
+                h != null -> TimeLeft.words(h.leftMs(now))
+                else -> lockWord(onLeave, inBackground)
+            },
+        ),
+        lit = !look && h != null && !pending,
+        fraction = if (look) 0f else h?.fraction(now) ?: 0f,
+        hold = if (look) null else h,
     )
+}
+
+/** The backup being looked inside where this is drawn, or null in the Locker itself. */
+@Composable
+internal fun rememberLook(vm: BrowserViewModel): Lockers.Look? {
+    val vault = currentLocker(vm)
+    val looks by vm.lockers.looks.collectAsState()
+    return looks.firstOrNull { it.id == vault.id }
+}
+
+/** The line over a header's title where this is drawn: the Locker's own name, or the backup's. */
+@Composable
+internal fun rememberHeadLabel(vm: BrowserViewModel): String {
+    val vault = currentLocker(vm)
+    val roster by vm.lockers.roster.collectAsState()
+    return LockerPlace.label(rememberLook(vm)?.name, roster.of(vault.id)?.name ?: LockerRoster.FIRST_NAME)
 }
 
 /**
@@ -480,7 +501,11 @@ fun LockerStrip(vm: BrowserViewModel) {
     }
 }
 
-/** The Locker's ⋮: Keep unlocked, its history, and its settings, which live only in here. */
+/**
+ * The Locker's ⋮: Keep unlocked, its history, and its settings, which live only in here. In a
+ * backup looked inside, none of those (it has no lock, history or settings of its own): its way
+ * in and out instead. The rows are [LockerPlace.menu]'s.
+ */
 @Composable
 internal fun LockerMenuButton(vm: BrowserViewModel) {
     val colors = Filet.colors
@@ -495,10 +520,26 @@ internal fun LockerMenuButton(vm: BrowserViewModel) {
             tint = colors.fg2,
             modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { menu = true }.padding(9.dp).size(20.dp),
         )
+        val look = rememberLook(vm)
         PopMenu(expanded = menu, onDismiss = { menu = false }) {
-            PopRow(FiletIcons.Timer, "Keep unlocked…", detail = "Stay open for a set time") { menu = false; keep = true }
-            PopRow(FiletIcons.Clock, "History", detail = "Added and released, newest first") { menu = false; history = true }
-            PopRow(FiletIcons.Shield, "Locker settings", detail = "Locking, fingerprint, recovery, backup") { menu = false; settings = true }
+            for (row in LockerPlace.menu(look = look != null)) when (row) {
+                LockerPlace.Row.KEEP_UNLOCKED ->
+                    PopRow(FiletIcons.Timer, "Keep unlocked…", detail = "Stay open for a set time") { menu = false; keep = true }
+                LockerPlace.Row.HISTORY ->
+                    PopRow(FiletIcons.Clock, "History", detail = "Added and released, newest first") { menu = false; history = true }
+                LockerPlace.Row.SETTINGS ->
+                    PopRow(FiletIcons.Shield, "Locker settings", detail = "Locking, fingerprint, recovery, backup") { menu = false; settings = true }
+                LockerPlace.Row.IMPORT_ALL ->
+                    PopRow(FiletIcons.Download, "Import all", detail = "Copy everything in it into the Locker") {
+                        menu = false
+                        look?.let { vm.importAllFromLook(it.id) }
+                    }
+                LockerPlace.Row.CLOSE ->
+                    PopRow(FiletIcons.Close, "Close", detail = "Stop looking inside this backup") {
+                        menu = false
+                        look?.let { vm.closeLook(it.id) }
+                    }
+            }
         }
     }
     if (keep) KeepUnlockedSheet(vm) { keep = false }

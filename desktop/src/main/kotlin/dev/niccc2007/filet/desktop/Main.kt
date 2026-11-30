@@ -1,10 +1,15 @@
 package dev.niccc2007.filet.desktop
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
@@ -16,6 +21,9 @@ import dev.niccc2007.filet.desktop.mount.Probe
 import dev.niccc2007.filet.desktop.mount.ProbeResult
 import dev.niccc2007.filet.desktop.ui.FiletWindow
 import dev.niccc2007.filet.desktop.ui.MountController
+import dev.niccc2007.filet.desktop.ui.TrayCard
+import dev.niccc2007.filet.desktop.ui.TrayWords
+import dev.niccc2007.filet.desktop.ui.startsInTray
 import dev.niccc2007.filet.desktop.update.Updater
 import kotlin.system.exitProcess
 
@@ -53,14 +61,27 @@ fun main(args: Array<String>) {
     // An install that moved leaves a login entry pointing at the old path; point it here.
     runCatching { Autostart.repair() }
     if (sharesAtLaunch(args, host.wasSharing)) host.start()?.let { System.err.println(it) }
+    // Put in tray, and a start with this computer that opens in it (hub 353c355bbd4a42f1). Where
+    // the system has no tray, neither is offered and a start with this computer opens minimised.
+    val traySupported = androidx.compose.ui.window.isTraySupported
+    val inTray = startsInTray(args, host.trayAtStart, traySupported)
 
     // The process outlives the window by the shutdown below, so the application must not end it.
     application(exitProcessOnExit = false) {
         val state = rememberWindowState(
             size = fitted(DpSize(1100.dp, 860.dp)),
             position = WindowPosition(Alignment.Center),
-            isMinimized = Autostart.FLAG in args,
+            isMinimized = Autostart.FLAG in args && !inTray,
         )
+        // The window is hidden, not closed, while in the tray: its state and the mounts live on.
+        var shown by remember { mutableStateOf(!inTray) }
+        // The card that says where the tool went: at a start in the tray, and when it is put there.
+        var card by remember { mutableStateOf(inTray) }
+        val open = {
+            card = false
+            shown = true
+            state.isMinimized = false
+        }
         val scope = rememberCoroutineScope()
         val mounts = remember {
             MountController(mounter, watch.peers, scope, loadPhones = { host.phones }, savePhones = host::savePhones, selfId = host.deviceId).also { it.start() }
@@ -77,9 +98,32 @@ fun main(args: Array<String>) {
                 kotlinx.coroutines.delay(12 * 60 * 60 * 1000L)
             }
         }
+        if (traySupported) {
+            val running by host.running.collectAsState()
+            val shares by host.shares.collectAsState()
+            val address by host.address.collectAsState()
+            Tray(
+                icon = androidx.compose.ui.res.painterResource("filet.png"),
+                tooltip = "Filet Desktop Network Tool",
+                onAction = open,
+                menu = {
+                    Item(TrayWords.status(running, shares.size, address?.let(TrayWords::hostPort)), enabled = false, onClick = {})
+                    Item("Open Filet Desktop", onClick = open)
+                    Item(if (running) "Stop sharing" else "Start sharing", enabled = running || shares.isNotEmpty()) {
+                        if (running) host.stop() else host.start()?.let { System.err.println(it) }
+                    }
+                    Separator()
+                    // The only way out while the window is hidden.
+                    Item("Quit", onClick = ::exitApplication)
+                },
+            )
+        }
+        if (card) TrayCard(host, onOpen = open, onGone = { card = false })
         Window(
             // The window goes at once. Stopping the server and the goodbyes happen after it, below.
+            // Closing still quits: the tray is where it is put on purpose, not where X sends it.
             onCloseRequest = ::exitApplication,
+            visible = shown,
             title = "Filet Desktop Network Tool",
             // The phone's folder mark, so the window and the taskbar say Filet rather than Java.
             // Rasterised from desktop/icons/filet.svg by make_icons.py there.
@@ -88,10 +132,13 @@ fun main(args: Array<String>) {
         ) {
             // Small enough for a half-screen window; below the two-column width the window stacks.
             androidx.compose.runtime.LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(640, 480) }
+            // Brought back from the tray: in front, not behind whatever was opened meanwhile.
+            androidx.compose.runtime.LaunchedEffect(shown) { if (shown) window.toFront() }
             FiletWindow(
                 host, watch.peers, mounts, rescan = { watch.rescan() },
                 updater = updater,
                 install = { offer -> updater.install(offer, share = host.running.value, quit = ::exitApplication) },
+                toTray = if (traySupported) ({ shown = false; card = true }) else null,
             )
         }
     }
