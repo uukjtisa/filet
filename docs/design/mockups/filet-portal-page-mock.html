@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filet - Portal link page, round 2</title>
+<style>
+/* Slate, from ui/theme/Palette.kt: the page wears the app's own colours, light and dark. */
+.light {
+  --bg:#F5F4F0; --surface:#FFFFFF; --raised:#FAF9F6; --sunken:#EBE9E3; --high:#E4E1DA;
+  --line:#DDDAD2; --soft:#E9E6DF; --fg:#22211E; --fg2:#615D55; --fg3:#8B867C;
+  --accent:#3E6E82; --accentDim:#CBDDE4; --onAccent:#FFFFFF; --good:#4B7A52; --warn:#8A6A2E; --bad:#9B4A4A;
+  --glow:rgba(62,110,130,.16); --shadow:0 1px 2px rgba(0,0,0,.05), 0 10px 34px rgba(0,0,0,.08);
+  --k-img:#4F8A72; --k-vid:#8A5A9E; --k-aud:#B07A3A; --k-doc:#3E6E82; --k-zip:#7A6A4A; --k-apk:#5C8A3E;
+}
+.dark {
+  --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+  --line:#2E2E2A; --soft:#262623; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860;
+  --accent:#7FA8B8; --accentDim:#31434B; --onAccent:#0E1417; --good:#8FB894; --warn:#C9A36A; --bad:#C97F7F;
+  --glow:rgba(127,168,184,.13); --shadow:0 1px 2px rgba(0,0,0,.3), 0 14px 38px rgba(0,0,0,.4);
+  --k-img:#7FB89F; --k-vid:#B48CC6; --k-aud:#D6A566; --k-doc:#7FA8B8; --k-zip:#B7A57E; --k-apk:#9CC27E;
+}
+* { box-sizing:border-box; }
+body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:#0C0C0B; color:#D9D6CF; }
+
+/* ── the mock's own controls ── */
+.top { position:sticky; top:0; z-index:20; background:#0C0C0B; border-bottom:1px solid #222; padding:14px 24px 12px; }
+.top h1 { margin:0 0 3px; font-size:18px; color:#EDEAE3; font-weight:650; }
+.top p { margin:0 0 10px; color:#9A968D; font-size:12.5px; max-width:1100px; }
+.ctl { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.ctl .grp { display:flex; gap:2px; background:#1A1A18; border:1px solid #2A2A26; border-radius:10px; padding:3px; margin-right:10px; }
+.ctl button { border:0; background:none; color:#9A968D; font:inherit; font-size:12px; padding:6px 10px; border-radius:7px; cursor:pointer; }
+.ctl button.on { background:#31434B; color:#CFE3EA; }
+.stage { display:flex; justify-content:center; padding:28px 16px 60px; }
+.screen { border-radius:28px; overflow:hidden; border:1px solid #2A2A26; box-shadow:0 20px 60px rgba(0,0,0,.5); position:relative; }
+.screen.phone { width:390px; height:800px; }
+.screen.desk { width:1060px; height:720px; border-radius:12px; }
+.chrome { height:34px; background:#202020; display:flex; align-items:center; gap:8px; padding:0 12px; font-size:11.5px; color:#8B867C; }
+.chrome .url { flex:1; background:#2B2B2B; border-radius:8px; padding:4px 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.chrome .url b { color:#D9D6CF; font-weight:500; }
+.page { height:calc(100% - 34px); overflow:auto; background:var(--bg); color:var(--fg); position:relative; }
+.notes { max-width:1060px; margin:0 auto; padding:0 16px 60px; color:#B9B5AC; font-size:13px; }
+.notes h2 { color:#EDEAE3; font-size:15px; margin:0 0 8px; }
+.notes li { margin:5px 0; }
+.notes b { color:#EDEAE3; }
+
+/* ── THE PAGE ── */
+.band { position:absolute; inset:0 0 auto 0; height:260px; background:radial-gradient(120% 100% at 50% 0%, var(--glow), transparent 70%); pointer-events:none; }
+.wrap { position:relative; max-width:560px; margin:0 auto; padding:18px 16px 28px; }
+.desk .wrap { max-width:940px; padding:34px 28px 40px; }
+.brand { display:flex; align-items:center; gap:9px; margin:0 2px 16px; }
+.brand svg { width:28px; height:25px; }
+.brand .wm { font-weight:700; font-size:17px; letter-spacing:.2px; }
+.brand .tag { margin-left:auto; display:flex; align-items:center; gap:6px; font-size:11.5px; font-weight:600; color:var(--accent); background:var(--accentDim); padding:4px 10px 4px 8px; border-radius:999px; }
+.brand .tag svg { width:13px; height:13px; }
+
+.card { background:var(--surface); border:1px solid var(--line); border-radius:20px; box-shadow:var(--shadow); padding:18px; }
+.desk .card { padding:24px; display:grid; grid-template-columns:1fr 1.08fr; gap:26px; }
+.from { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+.av { width:38px; height:38px; border-radius:50%; flex:none; display:grid; place-items:center; font-weight:700; font-size:15px; color:var(--onAccent); background:linear-gradient(135deg, var(--accent), var(--k-img)); }
+.from .who { font-size:13.5px; line-height:1.3; }
+.from .who b { font-weight:650; }
+.from .who span { display:block; color:var(--fg3); font-size:12px; }
+h2.title { font-size:24px; line-height:1.2; margin:0 0 12px; font-weight:700; letter-spacing:-.2px; overflow-wrap:anywhere; }
+.pic { position:relative; border-radius:16px; overflow:hidden; aspect-ratio:16/10; margin-bottom:12px; cursor:zoom-in;
+  background:radial-gradient(circle at 74% 30%, #F6D38A 0 8%, transparent 9%), linear-gradient(180deg, #5E93B0 0%, #A9CFE0 50%, #E9D6A8 51%, #D8BE86 64%, #3F7690 65%, #2D5C73 100%); }
+.pic .zoom { position:absolute; right:10px; bottom:10px; width:32px; height:32px; border-radius:50%; display:grid; place-items:center; background:rgba(0,0,0,.42); color:#fff; backdrop-filter:blur(6px); }
+.pic .zoom svg { width:16px; height:16px; }
+.bubble { position:relative; background:var(--raised); border:1px solid var(--soft); border-radius:4px 16px 16px 16px; padding:11px 14px; font-size:14.5px; line-height:1.5; margin-bottom:14px; white-space:pre-wrap; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
+.chip { display:flex; align-items:center; gap:6px; font-size:12.5px; padding:5px 10px; border-radius:9px; background:var(--sunken); color:var(--fg2); }
+.chip b { color:var(--fg); font-weight:600; }
+.chip svg { width:13px; height:13px; }
+.chip.warn, .chip.warn b { color:var(--warn); }
+.ring { width:14px; height:14px; border-radius:50%; background:conic-gradient(var(--accent) var(--p), var(--high) 0); -webkit-mask:radial-gradient(circle, transparent 3.5px, #000 4px); mask:radial-gradient(circle, transparent 3.5px, #000 4px); }
+.warn .ring { background:conic-gradient(var(--warn) var(--p), var(--high) 0); }
+
+.sec { display:flex; align-items:baseline; gap:8px; margin:2px 2px 8px; }
+.sec h3 { margin:0; font-size:10.5px; letter-spacing:1.1px; text-transform:uppercase; color:var(--fg3); font-weight:700; }
+.sec span { font-size:12px; color:var(--fg3); }
+.files { list-style:none; margin:0 0 14px; padding:0; border:1px solid var(--line); border-radius:15px; overflow:hidden; background:var(--raised); }
+.files li { display:flex; align-items:center; gap:12px; padding:10px 12px; border-top:1px solid var(--soft); }
+.files li:first-child { border-top:0; }
+.ico { width:40px; height:40px; flex:none; border-radius:11px; display:grid; place-items:center; color:#fff; position:relative; }
+.ico svg { width:20px; height:20px; }
+.ico small { position:absolute; bottom:-4px; right:-6px; font-size:8.5px; font-weight:700; letter-spacing:.3px; text-transform:uppercase; background:var(--surface); color:var(--fg2); border:1px solid var(--line); border-radius:5px; padding:0 3px; line-height:13px; }
+.ico.thumb { background-size:cover; background-position:center; }
+.nm { flex:1; min-width:0; }
+.nm .n { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:560; font-size:14px; }
+.nm .m { font-size:12px; color:var(--fg3); }
+.nm .m.ok { color:var(--good); } .nm .m.bad { color:var(--bad); }
+.bar { height:4px; border-radius:2px; background:var(--high); margin-top:6px; overflow:hidden; }
+.bar i { display:block; height:100%; background:var(--accent); border-radius:2px; }
+.one { flex:none; border:0; border-radius:10px; background:var(--accentDim); color:var(--accent); font:inherit; font-size:13px; font-weight:650; padding:8px 0; width:78px; cursor:pointer; }
+.one.open { background:var(--accent); color:var(--onAccent); }
+.one.wait { background:var(--sunken); color:var(--fg3); }
+.btn { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; border:0; border-radius:14px; padding:14px 16px; font:inherit; font-weight:650; font-size:15px; cursor:pointer; text-decoration:none; position:relative; overflow:hidden; }
+.btn svg { width:18px; height:18px; }
+.go { background:var(--accent); color:var(--onAccent); }
+.go .fill { position:absolute; inset:0 auto 0 0; background:rgba(255,255,255,.18); }
+.get { background:var(--high); color:var(--fg); }
+.btn small { font-weight:500; opacity:.8; }
+.dock { position:sticky; bottom:0; z-index:2; margin:0 -18px -18px; padding:14px 18px 18px; border-radius:0 0 20px 20px; background:linear-gradient(transparent, var(--surface) 26%); }
+.desk .dock { position:static; margin:0; padding:0; background:none; }
+.foot { display:flex; gap:9px; align-items:flex-start; font-size:12px; color:var(--fg3); margin:16px 6px 0; }
+.foot svg { width:15px; height:15px; flex:none; margin-top:1px; color:var(--good); }
+.foot a { color:var(--accent); text-decoration:none; font-weight:600; }
+.hosts { display:flex; flex-direction:column; gap:8px; margin:4px 0 6px; }
+.host { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:12px; background:var(--raised); border:1px solid var(--soft); font-size:13px; }
+.host span { flex:1; }
+.host em { font-style:normal; font-size:12px; color:var(--fg3); }
+.host.won { border-color:var(--accent); }
+.host.won em { color:var(--accent); font-weight:600; }
+.spin { width:15px; height:15px; border-radius:50%; border:2px solid var(--accentDim); border-top-color:var(--accent); animation:s .8s linear infinite; flex:none; }
+.dotok { width:15px; height:15px; border-radius:50%; background:var(--accent); flex:none; display:grid; place-items:center; color:var(--onAccent); }
+.dotok svg { width:10px; height:10px; }
+@keyframes s { to { transform:rotate(360deg); } }
+.sk { background:linear-gradient(90deg, var(--sunken), var(--high), var(--sunken)); background-size:200% 100%; animation:sh 1.4s linear infinite; border-radius:8px; }
+@keyframes sh { to { background-position:-200% 0; } }
+.empty { text-align:center; padding:26px 10px 8px; }
+.empty .big { width:64px; height:64px; margin:0 auto 14px; border-radius:20px; display:grid; place-items:center; }
+.empty .big svg { width:30px; height:30px; }
+.empty h2 { font-size:20px; margin:0 0 6px; }
+.empty p { margin:0 auto 18px; color:var(--fg2); max-width:360px; }
+.desk .card.solo { display:block; max-width:560px; margin:0 auto; }
+.steps { text-align:left; margin:0 0 16px; padding:0; list-style:none; counter-reset:st; }
+.steps li { display:flex; gap:10px; align-items:flex-start; padding:7px 0; color:var(--fg2); font-size:13.5px; }
+.steps li::before { counter-increment:st; content:counter(st); width:22px; height:22px; flex:none; border-radius:50%; background:var(--sunken); color:var(--fg); display:grid; place-items:center; font-size:12px; font-weight:650; }
+
+/* the viewer, over the page */
+.viewer { position:absolute; inset:0; z-index:5; background:rgba(10,10,9,.94); display:flex; flex-direction:column; }
+.viewer .vb { display:flex; align-items:center; gap:10px; padding:12px 14px; color:#E8E6E1; }
+.viewer .vb span { flex:1; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.viewer .vb button { border:0; border-radius:10px; background:#2A2A26; color:#E8E6E1; font:inherit; font-weight:600; padding:8px 12px; display:flex; gap:6px; align-items:center; }
+.viewer .vb button svg { width:15px; height:15px; }
+.viewer .vc { flex:1; display:grid; place-items:center; padding:8px 12px 14px; }
+.viewer .vc .pic { width:100%; max-width:860px; margin:0; cursor:default; }
+.viewer .vn { display:flex; justify-content:center; gap:8px; padding:0 0 18px; }
+.viewer .vn i { width:7px; height:7px; border-radius:50%; background:#555; }
+.viewer .vn i.on { background:#E8E6E1; }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Portal link page, round 2</h1>
+  <p>The page a Portal link opens on a computer, or on a phone without Filet. Everything is unsealed in the browser with the key from the link. Pick a state, a screen and a theme. The phone screen is the main one: most links are opened from a chat on a phone.</p>
+  <div class="ctl">
+    <div class="grp" id="states"></div>
+    <div class="grp" id="screens"><button data-v="phone" class="on">Phone</button><button data-v="desk">Computer</button></div>
+    <div class="grp" id="themes"><button data-v="dark" class="on">Dark</button><button data-v="light">Light</button></div>
+  </div>
+</div>
+<div class="stage"><div class="screen phone dark" id="screen">
+  <div class="chrome"><span>&#9679; &#9679; &#9679;</span><div class="url"><b>uukjtisa.github.io</b>/filet/l/#p=…</div></div>
+  <div class="page" id="page"></div>
+</div></div>
+
+<div class="notes">
+  <h2>What changes from the page as built</h2>
+  <ul>
+    <li><b>Who and when lead.</b> The sender's initial and name, when it was sent, and the time left as a small ring. The ring turns amber under six hours.</li>
+    <li><b>The picture is shown big</b>, above the message, at the card's full width, and opens in the viewer on a tap. The message is a chat bubble, so it reads as something someone said, not as a caption.</li>
+    <li><b>Summary chips:</b> files, total size, time left. They are the same three facts the app's send card shows.</li>
+    <li><b>Each file has one button</b> that goes Get, then a percentage with a bar under the name, then Open. A picture gets its thumbnail as its icon once it is downloaded.</li>
+    <li><b>Download all is held to the bottom of the screen</b> on a phone, with the total in it, and fills as it goes. On a computer the card splits in two: what was said on the left, the files on the right.</li>
+    <li><b>Asking the hosts</b> shows the two file hosts racing, and which one answered, instead of a bare spinner. A wait past 10 seconds says it is still trying.</li>
+    <li><b>Every dead end says why and what to do:</b> expired (ask for it again), a damaged link (copy the whole link, which is cut short by some chats), and a network drive link (open it in Filet).</li>
+    <li>Nothing is fetched except from the two file hosts. The fonts are the system's own and the art is drawn in the page.</li>
+  </ul>
+</div>
+
+<script>
+(function () {
+  var FOLDER = '<svg viewBox="14 20 80 70" aria-hidden="true"><path fill="#4E7382" d="M26,24h16l6,8h30a6,6 0 0 1 6,6v8H16V30a6,6 0 0 1 6,-6z"/><path fill="#7FA8B8" d="M24,53h64a4,4 0 0 1 3.9,4.9l-5.6,24A6,6 0 0 1 80.4,86H21a4,4 0 0 1 -3.9,-4.9l5.6,-24A6,6 0 0 1 24,53z"/></svg>';
+  var I = {
+    portal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></svg>',
+    img: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>',
+    vid: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 8 5.5z"/></svg>',
+    doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
+    zip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M12 3v2M12 7v2M12 11v2"/><rect x="10" y="14" width="4" height="4" rx="1"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
+    down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>',
+    files: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
+    disk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    broke: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15l-2 2a3.5 3.5 0 0 1-5-5l2-2M15 9l2-2a3.5 3.5 0 0 1 5 5l-2 2M8 3v3M3 8h3M16 21v-3M21 16h-3"/></svg>',
+    zoom: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>'
+  };
+  var FILES = [
+    { n: "IMG_20261129_172204.jpg", s: "4.8 MB", k: "img", e: "jpg" },
+    { n: "Sunset at the pier.mp4", s: "386 MB", k: "vid", e: "mp4" },
+    { n: "Rental receipt.pdf", s: "212 KB", k: "doc", e: "pdf" },
+    { n: "All photos.zip", s: "21 MB", k: "zip", e: "zip" }
+  ];
+  function brand(tag) {
+    return '<header class="brand">' + FOLDER + '<span class="wm">Filet</span>' +
+      (tag ? '<span class="tag">' + I.portal + tag + '</span>' : '') + '</header>';
+  }
+  function foot() {
+    return '<div class="foot">' + I.lock + '<span>Sealed end to end. The key is in the link and never leaves this page; the file hosts hold only scrambled bytes. Sent with <a href="#">Filet</a>, a free file manager for Android.</span></div>';
+  }
+  function chips(warn) {
+    return '<div class="chips">' +
+      '<span class="chip">' + I.files + '<b>4</b> files</span>' +
+      '<span class="chip">' + I.disk + '<b>412 MB</b></span>' +
+      (warn ? '<span class="chip warn"><i class="ring" style="--p:8%"></i><b>4 h</b> left</span>'
+            : '<span class="chip"><i class="ring" style="--p:64%"></i><b>1 day 22 h</b> left</span>') +
+      '</div>';
+  }
+  function said() {
+    return '<div class="from"><div class="av">M</div><div class="who"><b>Mika</b> sent you 4 files<span>Today, 17:40</span></div></div>' +
+      '<h2 class="title">Beach weekend</h2>' +
+      '<div class="pic" data-view="1"><span class="zoom">' + I.zoom + '</span></div>' +
+      '<div class="bubble">Here are the ones from Saturday. The video is long, so start it before you go to sleep!</div>';
+  }
+  function row(f, st) {
+    var ico = st === "done" && f.k === "img"
+      ? '<div class="ico thumb" style="background-image:radial-gradient(circle at 72% 30%, #F6D38A 0 9%, transparent 10%), linear-gradient(180deg,#5E93B0 0%,#A9CFE0 50%,#E9D6A8 51%,#2D5C73 100%)"><small>' + f.e + '</small></div>'
+      : '<div class="ico" style="background:var(--k-' + f.k + ')">' + I[f.k] + '<small>' + f.e + '</small></div>';
+    var meta, btn, bar = "";
+    if (st === "done") { meta = '<div class="m ok">' + f.s + ' · saved to Downloads</div>'; btn = '<button class="one open">Open</button>'; }
+    else if (st && st.p != null) { meta = '<div class="m">' + st.got + ' of ' + f.s + '</div>'; bar = '<div class="bar"><i style="width:' + st.p + '%"></i></div>'; btn = '<button class="one wait">' + st.p + '%</button>'; }
+    else if (st === "next") { meta = '<div class="m">' + f.s + ' · waiting</div>'; btn = '<button class="one wait">Next</button>'; }
+    else { meta = '<div class="m">' + f.s + '</div>'; btn = '<button class="one">Get</button>'; }
+    return '<li>' + ico + '<div class="nm"><div class="n">' + f.n + '</div>' + meta + bar + '</div>' + btn + '</li>';
+  }
+  function list(states) {
+    return '<div class="sec"><h3>Files</h3><span>tap Get for one, or take them all</span></div><ul class="files">' +
+      FILES.map(function (f, i) { return row(f, states && states[i]); }).join("") + '</ul>';
+  }
+  function send(states, dockHtml, warn) {
+    return '<div class="card"><div>' + said() + chips(warn) + '</div><div>' + list(states) +
+      '<div class="dock">' + dockHtml + '</div></div></div>' + foot();
+  }
+  var S = {
+    asking: { label: "Asking", html: function () {
+      return '<div class="card solo"><div class="from"><div class="av" style="background:var(--high);color:var(--fg3)">·</div><div class="who"><b>A Portal send</b><span>Unsealing it in this browser</span></div></div>' +
+        '<div class="sk" style="height:26px;width:62%;margin:0 0 14px"></div>' +
+        '<div class="hosts">' +
+        '<div class="host"><i class="spin"></i><span>litter.catbox.moe</span><em>asking · 3 s</em></div>' +
+        '<div class="host"><i class="spin"></i><span>0x0.st</span><em>asking · 3 s</em></div></div>' +
+        '<p style="font-size:12.5px;color:var(--fg3);margin:10px 2px 0">The list of files is on two hosts; the first to answer is used.</p>' +
+        '<div class="sk" style="height:150px;margin:16px 0 0"></div></div>' + foot();
+    } },
+    ready: { label: "Ready", html: function () {
+      return send(null, '<button class="btn go">' + I.down + 'Download all <small>· 412 MB</small></button>');
+    } },
+    going: { label: "Downloading", html: function () {
+      return send(["done", { p: 37, got: "143 MB" }, "next", "next"],
+        '<button class="btn go"><span class="fill" style="width:36%"></span>Downloading 2 of 4 <small>· 36%</small></button>');
+    } },
+    done: { label: "Downloaded", html: function () {
+      return send(["done", "done", "done", "done"], '<button class="btn get">' + I.check + 'All 4 saved to Downloads</button>', true);
+    } },
+    viewer: { label: "Viewer", html: function () {
+      return send(["done", "done", "done", "done"], '<button class="btn get">' + I.check + 'All 4 saved to Downloads</button>') +
+        '<div class="viewer"><div class="vb"><span>IMG_20261129_172204.jpg</span><button>' + I.save + 'Save</button><button>' + I.x + 'Close</button></div>' +
+        '<div class="vc"><div class="pic"></div></div><div class="vn"><i class="on"></i><i></i></div></div>';
+    } },
+    expired: { label: "Expired", html: function () {
+      return '<div class="card solo"><div class="empty"><div class="big" style="background:var(--sunken);color:var(--fg3)">' + I.clock + '</div>' +
+        '<h2>This send has expired</h2><p>Mika\'s files were kept for 3 days and were taken down on 27 Nov. Ask Mika to send them again.</p>' +
+        '<a class="btn get" href="#">What is Filet?</a></div></div>' + foot();
+    } },
+    damaged: { label: "Damaged link", html: function () {
+      return '<div class="card solo"><div class="empty"><div class="big" style="background:rgba(201,127,127,.14);color:var(--bad)">' + I.broke + '</div>' +
+        '<h2>This link is incomplete</h2><p>Its key is cut short, so the files cannot be unsealed. Some chats break long links across lines.</p>' +
+        '<ol class="steps"><li>Go back to the message the link came in.</li><li>Press and hold the link and choose Copy link, so nothing is left behind.</li><li>Paste it into this browser\'s address bar.</li></ol>' +
+        '</div></div>' + foot();
+    } },
+    drive: { label: "Drive link", html: function () {
+      return '<div class="card solo"><div class="from"><div class="av" style="background:var(--accentDim);color:var(--accent)">' + I.disk.replace('<svg', '<svg width="18" height="18"') + '</div><div class="who"><b>A network drive</b><span>shared from Filet</span></div></div>' +
+        '<h2 class="title">Home NAS</h2><p style="color:var(--fg2);margin:0 0 16px">This link adds a drive to Filet. It opens in the app, which reaches the drive on its own; nothing about it is sent to this page.</p>' +
+        '<div style="display:grid;gap:10px"><a class="btn go" href="#">Open in Filet</a><a class="btn get" href="#">Get Filet</a></div></div>' + foot().replace("Sealed end to end. The key is in the link and never leaves this page; the file hosts hold only scrambled bytes.", "The drive's access code is in the link and never leaves this page.");
+    } },
+    nofilet: { label: "No Filet", html: function () {
+      return '<div class="card solo"><div class="empty"><div class="big" style="background:var(--accentDim)">' + FOLDER.replace('<svg', '<svg width="34" height="30"') + '</div>' +
+        '<h2>Open this in Filet</h2><p>This link is for Filet, a free file manager for Android. On a phone with Filet it opens in the app.</p>' +
+        '<div style="display:grid;gap:10px"><a class="btn go" href="#">Open in Filet</a><a class="btn get" href="#">Get Filet</a></div></div></div>';
+    } }
+  };
+  var state = "ready", screen = "phone", theme = "dark";
+  var $ = function (id) { return document.getElementById(id); };
+  function draw() {
+    var sc = $("screen");
+    sc.className = "screen " + screen + " " + theme;
+    var tag = (state === "drive" || state === "nofilet") ? "Filet link" : "Portal send";
+    $("page").innerHTML = '<div class="band"></div><div class="wrap">' + brand(tag) + S[state].html() + '</div>';
+    var pic = $("page").querySelector('.card .pic[data-view]');
+    if (pic) pic.onclick = function () { state = "viewer"; sync(); draw(); };
+    var close = $("page").querySelector('.viewer .vb button:last-child');
+    if (close) close.onclick = function () { state = "done"; sync(); draw(); };
+  }
+  function sync() {
+    Array.prototype.forEach.call($("states").children, function (b) { b.className = b.dataset.v === state ? "on" : ""; });
+  }
+  Object.keys(S).forEach(function (k) {
+    var b = document.createElement("button");
+    b.dataset.v = k; b.textContent = S[k].label;
+    b.onclick = function () { state = k; sync(); draw(); };
+    $("states").appendChild(b);
+  });
+  function group(id, set) {
+    Array.prototype.forEach.call($(id).children, function (b) {
+      b.onclick = function () {
+        Array.prototype.forEach.call($(id).children, function (x) { x.className = ""; });
+        b.className = "on"; set(b.dataset.v); draw();
+      };
+    });
+  }
+  group("screens", function (v) { screen = v; });
+  group("themes", function (v) { theme = v; });
+  sync(); draw();
+})();
+</script>
+</body>
+</html>
