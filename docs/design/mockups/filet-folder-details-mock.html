@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet - Folder details in List, Compact list and Grid (mock)</title>
+<style>
+/* Palette: Palette.kt SLATE, as the other mocks. Rows follow docs/design/FILET-STANDARD.md and
+   RowViews.kt: name sizes and row heights per ViewStep (Compact list 12 sp / 32 dp, List 13 sp /
+   42 dp, Comfortable 14 sp / 60 dp), metadata in fg3 at the step's metaSize, the side column
+   right-aligned. The details line is RowDetails' own line, joined with "  ·  ". */
+:root { --bg:#161614; --surface:#1C1C1A; --raised:#232320; --high:#2A2A26; --line:#2E2E2A;
+  --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860; --accent:#7FA8B8; --folder:#C9A36A; --sel:#243036; }
+* { box-sizing:border-box; }
+body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; background:#0b0b0a; color:#ddd; padding:24px; }
+h1 { font-size:16px; color:#fff; margin:0 0 4px; }
+.sub { color:#999; font-size:12px; margin-bottom:18px; max-width:1100px; }
+.opt { margin:0 0 30px; }
+.opt h2 { font-size:12px; letter-spacing:.6px; color:#cdb; margin:0 0 4px; }
+.opt .why { color:#aaa; font-size:11.5px; margin:0 0 10px; max-width:1100px; }
+.row { display:flex; gap:20px; align-items:flex-start; flex-wrap:wrap; }
+.col { width:330px; }
+.col h3 { font-size:10.5px; letter-spacing:1px; text-transform:uppercase; color:#8a8; margin:0 0 6px; font-weight:600; }
+.screen { background:var(--bg); border-radius:16px; padding:6px 0 10px; overflow:hidden; }
+.it { display:flex; align-items:center; padding:0 14px; color:var(--fg); }
+.ic { flex:none; border-radius:5px; margin-right:10px; display:flex; align-items:center; justify-content:center; }
+.ic.d { background:rgba(201,163,106,.18); border:1.5px solid var(--folder); }
+.ic.f { background:var(--high); border:1px solid var(--line); }
+.t { flex:1; min-width:0; }
+.n { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.n.dir { font-weight:500; }
+.m { color:var(--fg3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.side { color:var(--fg3); flex:none; margin-left:8px; text-align:right; }
+.wait { color:var(--fg3); letter-spacing:1px; }
+/* Compact list */
+.c .it { height:32px; } .c .ic { width:18px; height:18px; } .c .n { font-size:12px; } .c .m, .c .side { font-size:9px; }
+.c .it.two { height:38px; }
+/* List */
+.l .it { height:42px; } .l .ic { width:24px; height:24px; } .l .n { font-size:13px; } .l .m, .l .side { font-size:10px; }
+.l .it.two { height:48px; }
+/* Grid */
+.g { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px 4px; padding:8px 10px; }
+.tile { display:flex; flex-direction:column; align-items:center; padding:6px 2px; border-radius:10px; }
+.tile .pic { width:62px; height:62px; border-radius:10px; margin-bottom:7px; }
+.tile .pic.d { background:rgba(201,163,106,.18); border:2px solid var(--folder); }
+.tile .pic.f { background:var(--high); border:1px solid var(--line); }
+.tile .n { font-size:12px; text-align:center; width:100%; }
+.tile .m { font-size:10.5px; text-align:center; width:100%; min-height:14px; }
+.new { color:var(--accent) !important; }
+.note { color:#aaa; font-size:11px; margin-top:6px; }
+.tag { display:inline-block; font-size:10px; padding:1px 6px; border-radius:6px; background:var(--sel); color:var(--accent); margin-left:6px; vertical-align:1px; }
+</style>
+</head>
+<body>
+<h1>Folder details in List, Compact list and Grid</h1>
+<div class="sub">
+Today a folder's details (its total size and date) show only in <b>Comfortable</b>. In <b>List</b> and <b>Compact list</b> a folder
+shows only "58 items" on the right, and in <b>Grid</b> nothing under its name. Below, the same folder (sorted the new default way:
+folders apart by name A to Z, files newest first) in each view, now and in two ways to show the details. In every option the line
+is the one already chosen in Settings › Row details (the parts and their order), so one setting drives all views. A total still being
+measured shows the waiting dots it does in Comfortable. Files are unchanged in every option. <span class="new">Accent</span> marks what is new.
+</div>
+
+<!-- ============================== NOW ============================== -->
+<div class="opt">
+<h2>NOW</h2>
+<div class="row">
+  <div class="col"><h3>Compact list</h3><div class="screen c">
+    <div class="it"><div class="ic d"></div><div class="t"><div class="n dir">Camera</div></div><div class="side">214 items</div></div>
+    <div class="it"><div class="ic d"></div><div class="t"><div class="n dir">Documents</div></div><div class="side">12 items</div></div>
+    <div class="it"><div class="ic d"></div><div class="t"><div class="n dir">Download</div></div><div class="side">58 items</div></div>
+    <div class="it"><div class="ic d"></div><div class="t"><div class="n dir">Music</div></div><div class="side">340 items</div></div>
+    <div class="it"><div class="ic f"></div><div class="t"><div class="n">IMG_20261201_0841.jpg</div></div><div class="side">3.1 MB</div></div>
+    <div class="it"><div class="ic f"></div><div class="t"><div class="n">report-final.pdf</div></div><div class="side">240 KB</div></div>
+  </div></div>
+  <div class="col"><h3>List</h3><div class="screen l">
+    <div class="it"><div class="ic d"></div><div class="t"><div class="n dir">Camera</div></div><div class="side">214 items</div></div>
+    <div class="it"><div class="ic d"></div><div class="t"><div class="n dir">Documents</div></div><div class="side">12 items</div></div>
+    <div class="it"><div class="ic d"></div><div class="t"><div class="n dir">Download</div></div><div class="side">58 items</div></div>
+    <div class="it"><div class="ic d"></div><div class="t"><div class="n dir">Music</div></div><div class="side">340 items</div></div>
+    <div class="it"><div class="ic f"></div><div class="t"><div class="n">IMG_20261201_0841.jpg</div></div><div class="side">3.1 MB</div></div>
+    <div class="it"><div class="ic f"></div><div class="t"><div class="n">report-final.pdf</div></div><div class="side">240 KB</div></div>
+  </div></div>
+  <div class="col"><h3>Grid (medium)</h3><div class="screen"><div class="g">
+    <div class="tile"><div class="pic d"></div><div class="n dir">Camera</div><div class="m"></div></div>
+    <div class="tile"><div class="pic d"></div><div class="n dir">Documents</div><div class="m"></div></div>
+    <div class="tile"><div class="pic d"></div><div class="n dir">Download</div><div class="m"></div></div>
+    <div class="tile"><div class="pic d"></div><div class="n dir">Music</div><div class="m"></div></div>
+    <div class="tile"><div class="pic f"></div><div class="n">IMG_2026…41.jpg</div><div class="m">3.1 MB</div></div>
+    <div class="tile"><div class="pic f"></div><div class="n">report-final.pdf</div><div class="m">240 KB</div></div>
+  </div></div></div>
+</div>
+</div>
+
+<!-- ============================== A ============================== -->
+<div class="opt">
+<h2>A · The details line under a folder's name <span class="tag">Recommended</span></h2>
+<div class="why">Folders get Comfortable's second line, at each view's own smaller size; the item count stays on the right. Files stay one
+line, so the list keeps its density where most of the rows are. Costs: a folder row is 6 dp taller than a file row, so rows are no
+longer all one height. Grid: the line goes under the name, as a file's size does; on Small grid (four or more across) it keeps only
+its first part, since two parts do not fit 84 dp.</div>
+<div class="row">
+  <div class="col"><h3>Compact list</h3><div class="screen c">
+    <div class="it two"><div class="ic d"></div><div class="t"><div class="n dir">Camera</div><div class="m new">3.2 GB  ·  Today 08:41</div></div><div class="side">214 items</div></div>
+    <div class="it two"><div class="ic d"></div><div class="t"><div class="n dir">Documents</div><div class="m new">18 MB  ·  3 Nov</div></div><div class="side">12 items</div></div>
+    <div class="it two"><div class="ic d"></div><div class="t"><div class="n dir">Download</div><div class="m new">640 MB  ·  Yesterday</div></div><div class="side">58 items</div></div>
+    <div class="it two"><div class="ic d"></div><div class="t"><div class="n dir">Music</div><div class="m new"><span class="wait">• • •</span>  ·  28 Oct</div></div><div class="side">340 items</div></div>
+    <div class="it"><div class="ic f"></div><div class="t"><div class="n">IMG_20261201_0841.jpg</div></div><div class="side">3.1 MB</div></div>
+    <div class="it"><div class="ic f"></div><div class="t"><div class="n">report-final.pdf</div></div><div class="side">240 KB</div></div>
+  </div></div>
+  <div class="col"><h3>List</h3><div class="screen l">
+    <div class="it two"><div class="ic d"></div><div class="t"><div class="n dir">Camera</div><div class="m new">3.2 GB  ·  Today 08:41</div></div><div class="side">214 items</div></div>
+    <div class="it two"><div class="ic d"></div><div class="t"><div class="n dir">Documents</div><div class="m new">18 MB  ·  3 Nov</div></div><div class="side">12 items</div></div>
+    <div class="it two"><div class="ic d"></div><div class="t"><div class="n dir">Download</div><div class="m new">640 MB  ·  Yesterday</div></div><div class="side">58 items</div></div>
+    <div class="it two"><div class="ic d"></div><div class="t"><div class="n dir">Music</div><div class="m new"><span class="wait">• • •</span>  ·  28 Oct</div></div><div class="side">340 items</div></div>
+    <div class="it"><div class="ic f"></div><div class="t"><div class="n">IMG_20261201_0841.jpg</div></div><div class="side">3.1 MB</div></div>
+    <div class="it"><div class="ic f"></div><div class="t"><div class="n">report-final.pdf</div></div><div class="side">240 KB</div></div>
+  </div></div>
+  <div class="col"><h3>Grid (medium)</h3><div class="screen"><div class="g">
+    <div class="tile"><div class="pic d"></div><div class="n dir">Camera</div><div class="m new">214 items · 3.2 GB</div></div>
+    <div class="tile"><div class="pic d"></div><div class="n dir">Documents</div><div class="m new">12 items · 18 MB</div></div>
+    <div class="tile"><div class="pic d"></div><div class="n dir">Download</div><div class="m new">58 items · 640 MB</div></div>
+    <div class="tile"><div class="pic d"></div><div class="n dir">Music</div><div class="m new">340 items · <span class="wait">•••</span></div></div>
+    <div class="tile"><div class="pic f"></div><div class="n">IMG_2026…41.jpg</div><div class="m">3.1 MB</div></div>
+    <div class="tile"><div class="pic f"></div><div class="n">report-final.pdf</div><div class="m">240 KB</div></div>
+  </div></div></div>
+</div>
+</div>
+
+<!-- ============================== B ============================== -->
+<div class="opt">
+<h2>B · One line kept, more on the right</h2>
+<div class="why">Every row stays one height. The right column of a folder reads "640 MB · 58 items"; the date shows there only on a
+pane 330 dp or wider, as dates already do. Costs: the right column is about twice as wide, so long folder names fade out sooner,
+and on a phone held upright the date never shows. Grid is the same as A.</div>
+<div class="row">
+  <div class="col"><h3>Compact list</h3><div class="screen c">
+    <div class="it"><div class="ic d"></div><div class="t"><div class="n dir">Camera</div></div><div class="side new">3.2 GB · 214 items</div></div>
+    <div class="it"><div class="ic d"></div><div class="t"><div class="n dir">Documents</div></div><div class="side new">18 MB · 12 items</div></div>
+    <div class="it"><div class="ic d"></div><div class="t"><div class="n dir">Download</div></div><div class="side new">640 MB · 58 items</div></div>
+    <div class="it"><div class="ic d"></div><div class="t"><div class="n dir">Music</div></div><div class="side new"><span class="wait">•••</span> · 340 items</div></div>
+    <div class="it"><div class="ic f"></div><div class="t"><div class="n">IMG_20261201_0841.jpg</div></div><div class="side">3.1 MB</div></div>
+    <div class="it"><div class="ic f"></div><div class="t"><div class="n">report-final.pdf</div></div><div class="side">240 KB</div></div>
+  </div></div>
+  <div class="col"><h3>List</h3><div class="screen l">
+    <div class="it"><div class="ic d"></div><div class="t"><div class="n dir">Camera</div></div><div class="side new">3.2 GB · 214 items</div></div>
+    <div class="it"><div class="ic d"></div><div class="t"><div class="n dir">Documents</div></div><div class="side new">18 MB · 12 items</div></div>
+    <div class="it"><div class="ic d"></div><div class="t"><div class="n dir">Download</div></div><div class="side new">640 MB · 58 items</div></div>
+    <div class="it"><div class="ic d"></div><div class="t"><div class="n dir">Music</div></div><div class="side new"><span class="wait">•••</span> · 340 items</div></div>
+    <div class="it"><div class="ic f"></div><div class="t"><div class="n">IMG_20261201_0841.jpg</div></div><div class="side">3.1 MB</div></div>
+    <div class="it"><div class="ic f"></div><div class="t"><div class="n">report-final.pdf</div></div><div class="side">240 KB</div></div>
+  </div></div>
+  <div class="col"><h3>Grid (medium)</h3><div class="screen"><div class="g">
+    <div class="tile"><div class="pic d"></div><div class="n dir">Camera</div><div class="m new">214 items · 3.2 GB</div></div>
+    <div class="tile"><div class="pic d"></div><div class="n dir">Documents</div><div class="m new">12 items · 18 MB</div></div>
+    <div class="tile"><div class="pic d"></div><div class="n dir">Download</div><div class="m new">58 items · 640 MB</div></div>
+    <div class="tile"><div class="pic d"></div><div class="n dir">Music</div><div class="m new">340 items · <span class="wait">•••</span></div></div>
+    <div class="tile"><div class="pic f"></div><div class="n">IMG_2026…41.jpg</div><div class="m">3.1 MB</div></div>
+    <div class="tile"><div class="pic f"></div><div class="n">report-final.pdf</div><div class="m">240 KB</div></div>
+  </div></div></div>
+</div>
+</div>
+</body>
+</html>
