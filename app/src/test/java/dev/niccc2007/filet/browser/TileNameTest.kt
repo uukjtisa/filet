@@ -122,6 +122,20 @@ class TileNameTest {
         assertEquals(null, NameEnd.extensionOf("x.waytoolongtobeatype", isDir = false))
     }
 
+    @Test
+    fun `the details sit under the name itself and the tile keeps its height`() {
+        // A one-line name in a 40px area: the details 2px under the line, not under the area.
+        assertEquals(22 to 40 + 2 + 12, TileName.foot(areaPx = 40, namePx = 20, footPx = 12, gapPx = 2))
+        // A three-line name filling the area: the same tile height.
+        assertEquals(42 to 40 + 2 + 12, TileName.foot(areaPx = 40, namePx = 40, footPx = 12, gapPx = 2))
+        // A name that runs past the area pushes the details down; it is never drawn over them.
+        val (top, height) = TileName.foot(areaPx = 40, namePx = 46, footPx = 12, gapPx = 2)
+        assertEquals(48, top)
+        assertEquals(46 + 2 + 12, height)
+        // No details: the area alone.
+        assertEquals(40, TileName.foot(areaPx = 40, namePx = 20, footPx = 0, gapPx = 2).second)
+    }
+
     private companion object {
         /** A Medium tile on a 360dp phone: 116dp, less 6dp padding each side. */
         const val WIDTH = 104f

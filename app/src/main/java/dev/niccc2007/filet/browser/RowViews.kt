@@ -1064,17 +1064,6 @@ private fun FileTileBody(
             }
         }
         Spacer(Modifier.height(7.dp))
-        // Whole, at whatever size it fits, in an area the same height on every tile - see
-        // TileName. Five or more across is a wide screen, which keeps a higher floor.
-        TileNameText(
-            name = link?.name ?: node.name,
-            isDir = shown.isDir,
-            startSp = TileName.startFor(step),
-            color = MaterialTheme.colorScheme.onSurface,
-            wide = step.tile != null &&
-                TileGrid.columns(metrics.widthDp - 12f, step.tile.toFloat()) >= 5,
-            modifier = Modifier.fillMaxWidth(),
-        )
         // A folder says what is in it, as a file says its size: its item count and total, or
         // the count alone on a Small grid tile (RowDetails.tileParts). Never a bare em dash where
         // nothing is known yet: that reads as a failed lookup, so an unknown count draws nothing
@@ -1085,6 +1074,17 @@ private fun FileTileBody(
             DetailPart.TOTAL in tileParts && LocalFolderBytes.current != null,
             LocalFolderBytes.current,
         )
+        // Whole, at whatever size it fits - see TileName. Five or more across is a wide screen,
+        // which keeps a higher floor. The details follow the name's own height, close under it.
+        TileNameWithFoot(
+            name = link?.name ?: node.name,
+            isDir = shown.isDir,
+            startSp = TileName.startFor(step),
+            color = MaterialTheme.colorScheme.onSurface,
+            wide = step.tile != null &&
+                TileGrid.columns(metrics.widthDp - 12f, step.tile.toFloat()) >= 5,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
         if (look != null) {
             dev.niccc2007.filet.storage.DiskTileFoot(look, node, step.metaSize)
         } else if (link?.tag == dev.niccc2007.filet.links.LinkTag.MISSING) {
@@ -1109,6 +1109,7 @@ private fun FileTileBody(
                 fontSize = step.metaSize.sp,
                 color = colors.fg3,
             )
+        }
         }
     }
 }

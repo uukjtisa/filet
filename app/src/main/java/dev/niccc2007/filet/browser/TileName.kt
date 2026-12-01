@@ -80,6 +80,24 @@ object TileName {
     /** How far the fade on an overflowing third line runs. */
     const val FADE_DP = 24f
 
+    /** Between a tile's name and its details line. */
+    const val FOOT_GAP_DP = 2f
+
+    /**
+     * Where a tile's details line goes and how tall the name and details take together, in px.
+     *
+     * The details sit [gapPx] under the name's own height, not under the name area: a one-line
+     * name used to leave a line and a half of nothing between itself and its size. The block
+     * stays [areaPx] tall plus the details, so every tile in a row is the same height and its
+     * icon level with the rest. A name taller than the area (a script whose marks reach past the
+     * line) pushes the details down rather than being drawn over them.
+     */
+    fun foot(areaPx: Int, namePx: Int, footPx: Int, gapPx: Int): Pair<Int, Int> {
+        if (footPx <= 0) return namePx to maxOf(areaPx, namePx)
+        val top = namePx + gapPx
+        return top to maxOf(areaPx, namePx) + gapPx + footPx
+    }
+
     /**
      * The steps for a tile [realTileDp] wide on the glass, from [startSp] - see [startFor] - a
      * point at a time down to the floor: two lines while the size is above [THIRD_LINE_SP], three
@@ -190,6 +208,7 @@ fun TileNameText(
     modifier: Modifier = Modifier,
     isDir: Boolean = false,
     startSp: Float = 13f,
+    fixedArea: Boolean = true,
 ) {
     val glass = LocalContext.current.resources.displayMetrics.density
     FittedName(
@@ -198,12 +217,54 @@ fun TileNameText(
         ladderKey = wide to startSp,
         ladderFor = { widthPx -> TileName.ladder(widthPx / glass, wide, startSp) },
         realSizes = true,
-        fixedArea = true,
+        fixedArea = fixedArea,
         align = TextAlign.Center,
         lineHeightFor = { it * TileName.LINE },
         extension = NameEnd.extensionOf(name, isDir),
         modifier = modifier,
     )
+}
+
+/**
+ * A grid tile's name and, right under it, its [foot] (size, a folder's count and total, Disk
+ * map's figures), placed by [TileName.foot]: the details close to the name, the block the same
+ * height on every tile, and a long name never drawn over its details.
+ */
+@Composable
+fun TileNameWithFoot(
+    name: String,
+    color: Color,
+    wide: Boolean,
+    isDir: Boolean,
+    startSp: Float,
+    modifier: Modifier = Modifier,
+    foot: @Composable () -> Unit,
+) {
+    val glass = LocalContext.current.resources.displayMetrics.density
+    val scale = LocalDensity.current.density / glass
+    androidx.compose.ui.layout.Layout(
+        contents = listOf(
+            { TileNameText(name, color, wide, isDir = isDir, startSp = startSp, fixedArea = false) },
+            // One node whatever the foot draws, so every piece of it is measured and placed.
+            {
+                androidx.compose.foundation.layout.Column(
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                ) { foot() }
+            },
+        ),
+        modifier = modifier,
+    ) { (n, f), c ->
+        val width = c.maxWidth
+        val ladder = TileName.ladder(width / glass, wide, startSp)
+        val area = ceil(TileName.nominal(TileName.areaSp(ladder), scale).sp.toPx()).toInt()
+        val named = n.first().measure(Constraints(width, width, 0, Constraints.Infinity))
+        val footed = f.firstOrNull()?.measure(Constraints(0, width, 0, Constraints.Infinity))
+        val (top, height) = TileName.foot(area, named.height, footed?.height ?: 0, TileName.FOOT_GAP_DP.dp.roundToPx())
+        layout(width, height) {
+            named.place(0, 0)
+            footed?.place((width - footed.width) / 2, top)
+        }
+    }
 }
 
 /**
