@@ -51,6 +51,19 @@ class VideoTurnTest {
     }
 
     @Test
+    fun `the panel's turn reaches upside down, and a phone that ignores a hold is caught`() {
+        // The panel turns with upside down allowed: right from sideways is upside down.
+        assertEquals(2, VideoTurn.screenTurned(1, +1, upsideDown = true))
+        assertEquals(2, VideoTurn.screenTurned(3, -1, upsideDown = true))
+        assertEquals("Upside down", VideoTurn.screenName(2))
+        // Held upside down but still drawn upright: refused. Held and drawn alike, or not held: not.
+        assertEquals(true, VideoTurn.holdRefused(2, 0))
+        assertEquals(false, VideoTurn.holdRefused(2, 2))
+        assertEquals(false, VideoTurn.holdRefused(null, 0))
+        assertEquals(false, VideoTurn.holdRefused(6, 2))
+    }
+
+    @Test
     fun `each held way asks for the orientation that keeps it, and reads back from it`() {
         for (q in 0..3) assertEquals(q, VideoTurn.screenQuarterOfRequest(VideoTurn.screenRequest(q)))
         // Four different requests: turned right and turned left are not the same landscape.

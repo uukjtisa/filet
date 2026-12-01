@@ -80,8 +80,13 @@ internal object VideoTurn {
 
     /**
      * One step from [from] in the direction [by] (+1 right, -1 left). Upside down is passed over
-     * when [upsideDown] is false, which it is on most phones: they refuse it, and a step that
-     * does nothing reads as a broken button.
+     * when [upsideDown] is false.
+     *
+     * The panel passes true. It used to pass false on the theory that phones refuse upside down,
+     * which holds only for the sensor: a phone that never turns itself upside down still honours
+     * an app that asks for it (Android's window manager answers `SCREEN_ORIENTATION_REVERSE_PORTRAIT`
+     * with its upside-down rotation). A phone that refuses anyway is caught by [holdRefused], so the
+     * step says so instead of reading as a broken button.
      */
     fun screenTurned(from: Int, by: Int, upsideDown: Boolean): Int {
         var next = q(from + by)
@@ -105,6 +110,13 @@ internal object VideoTurn {
         ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE -> 3
         else -> null
     }
+
+    /**
+     * Whether the phone ignored a hold: the screen is held at [held] and, once the turn has had
+     * time to land, is still drawn at [now]. Null [held] is the screen following the phone, which
+     * nothing can refuse.
+     */
+    fun holdRefused(held: Int?, now: Int): Boolean = held != null && q(held) != q(now)
 
     /** The screen's way in words, for the tile. */
     fun screenName(quarter: Int): String = SCREEN_NAMES[q(quarter)]

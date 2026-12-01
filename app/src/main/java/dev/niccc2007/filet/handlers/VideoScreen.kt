@@ -2389,7 +2389,16 @@ private fun TurnPanel(
     val screen = held ?: now
     val locked = lockedOrientation != null
     val picture = ((quarters % 4) + 4) % 4
-    fun turnScreen(by: Int) = onScreen(VideoTurn.screenRequest(VideoTurn.screenTurned(screen, by, upsideDown = false)))
+    fun turnScreen(by: Int) = onScreen(VideoTurn.screenRequest(VideoTurn.screenTurned(screen, by, upsideDown = true)))
+    // A turn lands a beat after it is asked for, so the screen still drawn the old way is only a
+    // refusal once it has had that beat. Read again whenever the hold or the screen moves.
+    val refused by androidx.compose.runtime.produceState(false, held, now) {
+        value = false
+        if (VideoTurn.holdRefused(held, now)) {
+            kotlinx.coroutines.delay(REFUSED_AFTER_MS)
+            value = true
+        }
+    }
 
     dev.niccc2007.filet.ui.dialogs.PanelPopover(side = dev.niccc2007.filet.ui.dialogs.PanelSide.ABOVE, onDismiss = onDismiss) {
         dev.niccc2007.filet.ui.dialogs.PanelHeading("Video", value = VideoTurn.pictureState(picture), lit = picture != 0)
@@ -2428,13 +2437,20 @@ private fun TurnPanel(
             onScreen(if (locked) null else VideoTurn.screenRequest(now))
         }
         Text(
-            if (locked) "On: stays this way when you tilt the phone." else "Off: the screen turns with the phone.",
+            when {
+                refused -> "This phone won't hold the screen ${VideoTurn.screenName(screen).lowercase()}."
+                locked -> "On: stays this way when you tilt the phone."
+                else -> "Off: the screen turns with the phone."
+            },
             fontSize = 10.5.sp,
-            color = Filet.colors.fg3,
+            color = if (refused) Filet.colors.warn else Filet.colors.fg3,
             modifier = Modifier.padding(start = 17.dp, end = 17.dp, top = 3.dp),
         )
     }
 }
+
+/** How long a held turn may take to land before the panel calls it refused. */
+private const val REFUSED_AFTER_MS = 900L
 
 @Composable
 private fun OverlayAction(
