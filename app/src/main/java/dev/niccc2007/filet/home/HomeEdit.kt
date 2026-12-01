@@ -102,7 +102,14 @@ private const val ARROW_LIFT_MS = 260L
  * @param undo whether the last thing done was Reset, in which case the same spot takes it back.
  */
 @Composable
-fun HomeEditHeader(undo: Boolean, onReset: () -> Unit, onUndo: () -> Unit, onDone: () -> Unit) {
+fun HomeEditHeader(
+    undo: Boolean,
+    onReset: () -> Unit,
+    onUndo: () -> Unit,
+    onDone: () -> Unit,
+    /** What is being edited: Home's, or the Locker's Home ([dev.niccc2007.filet.locker.LockerHomePage]). */
+    title: String = "Editing Home",
+) {
     val colors = Filet.colors
     val accentDim = MaterialTheme.colorScheme.primaryContainer
     BackHandler(onBack = onDone)
@@ -117,7 +124,7 @@ fun HomeEditHeader(undo: Boolean, onReset: () -> Unit, onUndo: () -> Unit, onDon
     ) {
         Icon(FiletIcons.Rename, null, tint = colors.accent, modifier = Modifier.size(16.dp))
         Text(
-            "Editing Home",
+            title,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = colors.accent,
@@ -164,6 +171,8 @@ fun HomeEditHeader(undo: Boolean, onReset: () -> Unit, onUndo: () -> Unit, onDon
  * @param body draws a card's own contents, live.
  * @param viewport the list's bounds in the window, for the edge scroll and for bringing an
  *   opened card's options into view.
+ * @param footnote where the arrangement is kept: Home's goes with the other settings, a Locker's
+ *   is sealed in the Locker and rides in its backups.
  */
 @Composable
 internal fun HomeEditCards(
@@ -175,6 +184,7 @@ internal fun HomeEditCards(
     onTouched: () -> Unit,
     onLayout: (SectionLayout) -> Unit,
     options: Map<String, @Composable () -> Unit>,
+    footnote: String = "Saved as you go, with your other settings. Export and Import carry it.",
     body: @Composable (String) -> Unit,
 ) {
     val colors = Filet.colors
@@ -345,7 +355,7 @@ internal fun HomeEditCards(
             }
         }
         Text(
-            "Saved as you go, with your other settings. Export and Import carry it.",
+            footnote,
             fontSize = 10.5.sp,
             color = colors.fg3,
             textAlign = TextAlign.Center,
@@ -633,6 +643,12 @@ internal fun FeedOptions(
         }
     }
     OptRow("Both feeds") { Seg(listOf(true to "Same density", false to "Each its own"), { it == linked }, onLinked) }
+}
+
+/** A card's one option, how many rows it lists: the Locker's New in the Locker. */
+@Composable
+internal fun CountOptions(count: Int, choices: List<Int>, onCount: (Int) -> Unit) {
+    OptRow("Show") { Seg(choices.map { it to it.toString() }, { it == count }, onCount) }
 }
 
 /** Categories' options: which show, and list or gallery for the three that offer it. */

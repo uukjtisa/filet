@@ -23,6 +23,13 @@ class LockerPlaceTest {
     }
 
     @Test
+    fun `Edit Home is offered only on the Locker's own Home`() {
+        assertEquals(listOf(Row.KEEP_UNLOCKED, Row.HISTORY, Row.EDIT_HOME, Row.SETTINGS), LockerPlace.menu(look = false, home = true))
+        assertFalse(Row.EDIT_HOME in LockerPlace.menu(look = false, home = false))
+        assertFalse("a backup's Home is read only", Row.EDIT_HOME in LockerPlace.menu(look = true, home = true))
+    }
+
+    @Test
     fun `a header says whose it is and a backup has no lock to describe`() {
         assertEquals("Holiday · a backup", LockerPlace.label("Holiday", "Locker"))
         assertEquals("Private", LockerPlace.label(null, "Private"))

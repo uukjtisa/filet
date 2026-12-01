@@ -76,6 +76,15 @@ class LockerMeta private constructor(private val o: JSONObject) {
     fun withView(json: String?): LockerMeta = copy { if (json.isNullOrEmpty()) remove(VIEW) else put(VIEW, json) }
 
     /**
+     * How its Home is laid out ([LockerHomeLayout]: the cards' order, the ones taken off, the
+     * folded ones, how many new files show), its own and sealed, so a backup carries it. Null for
+     * the default Home.
+     */
+    val home: String? get() = o.optString(HOME).takeIf { it.isNotEmpty() }
+
+    fun withHome(json: String?): LockerMeta = copy { if (json.isNullOrEmpty()) remove(HOME) else put(HOME, json) }
+
+    /**
      * Its name, sealed: what a backup of it is called again when it is added as a Locker. The name
      * on this phone is kept with the drive names ([LockerRoster]); this copy rides inside the
      * record, so a zip program looking at the backup sees no name.
@@ -124,6 +133,7 @@ class LockerMeta private constructor(private val o: JSONObject) {
         private const val FAST = "fast"
         private const val RULES = "rules"
         private const val VIEW = "view"
+        private const val HOME = "home"
         private const val NAME = "name"
         private const val V = "v"
 

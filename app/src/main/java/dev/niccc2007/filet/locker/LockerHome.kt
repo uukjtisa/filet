@@ -41,6 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +61,7 @@ import dev.niccc2007.filet.browser.ago
 import dev.niccc2007.filet.browser.humanSize
 import dev.niccc2007.filet.data.ViewStep
 import dev.niccc2007.filet.home.CategoryTiles
+import dev.niccc2007.filet.home.holdOnEmpty
 import dev.niccc2007.filet.home.MediaCategory
 import dev.niccc2007.filet.locker.LockerFeed.Shelf
 import dev.niccc2007.filet.media.AudioFacts
@@ -301,10 +305,12 @@ internal fun LockerHomePage(vm: BrowserViewModel, open: (LockerPage) -> Unit) {
     val vault = currentLocker(vm)
     val rev by vault.revision.collectAsState()
     val tries by vault.triesBeforeOpen.collectAsState()
-    val folds by vm.prefs.homeFolds.collectAsState()
+    // Its Home's arrangement, sealed in its own record (LockerHomeLayout): read as it changes.
+    val record by vault.record.meta.collectAsState()
+    val home = remember(record) { LockerHomeLayout.of(record) }
     val files = remember(rev) { runCatching { vault.read { it.files() } }.getOrDefault(emptyList()) }
     val folders = remember(rev) { runCatching { vault.read { it.folders() } }.getOrDefault(0) }
-    val fresh = remember(files) { LockerFeed.newest(files).take(NEW_SHOWN) }
+    val fresh = remember(files, home.shown) { LockerFeed.newest(files).take(home.shown) }
     val bytes = remember(files) { files.sumOf { it.size } }
     val lock = rememberLockState(vm)
     var keep by remember { mutableStateOf(false) }
@@ -312,8 +318,93 @@ internal fun LockerHomePage(vm: BrowserViewModel, open: (LockerPage) -> Unit) {
     val looks by vm.lockers.looks.collectAsState()
     val look = looks.firstOrNull { it.id == vault.id }
 
+    // Home's own edit state over the Locker's cards (HomeEditCards). Never in a backup being looked
+    // inside: it is read only. Held by the page, so leaving it, or locking, ends the editing.
+    var editing by remember { mutableStateOf(false) }
+    val edit = editing && look == null
+    /** The arrangement as it was before Reset, while Undo can bring it back. */
+    var undo by remember { mutableStateOf<LockerHomeLayout?>(null) }
+    /** The card whose heading was held, for its Edit Home / Hide menu. */
+    var sectionMenu by remember { mutableStateOf<String?>(null) }
+    // Each change reads the record afresh on its lane (LockerMetaStore.change), so a fold made
+    // while a move was being sealed is never written back over.
+    fun change(f: (LockerHomeLayout) -> LockerHomeLayout) {
+        vault.record.change { m -> m.withHome(f(LockerHomeLayout.of(m))) }
+    }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val enterEdit by androidx.compose.runtime.rememberUpdatedState {
+        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        editing = true
+    }
+    // Back ends the editing even when its header has scrolled away.
+    androidx.activity.compose.BackHandler(enabled = edit) { editing = false; undo = null }
+    val viewport = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
+
+    // One card's body, the same live in the list and under the edit strip.
+    val card: @Composable (String) -> Unit = { id ->
+        when (id) {
+            LockerHomeLayout.ALL -> Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 4.dp)) {
+                // Home's storage icon, not the lock: the card is a place, as a drive's is.
+                StorageTile(
+                    icon = FiletIcons.Storage,
+                    kind = "All Content",
+                    value = "${files.size} file${if (files.size == 1) "" else "s"}",
+                    caption = listOfNotNull(
+                        humanSize(bytes),
+                        if (folders > 0) "$folders folder${if (folders == 1) "" else "s"}" else null,
+                        "sealed with your password",
+                    ).joinToString(" · "),
+                    dotted = true,
+                ) { open(LockerPage.All) }
+            }
+            LockerHomeLayout.CATEGORIES -> SwitcherGroup(
+                title = "Categories",
+                detail = "",
+                open = edit || !home.folded(LockerHomeLayout.CATEGORIES),
+                onToggle = { if (!edit) change { it.toggleFold(LockerHomeLayout.CATEGORIES) } },
+                onLongClick = if (edit || look != null) null else ({ sectionMenu = LockerHomeLayout.CATEGORIES }),
+            ) {
+                CategoryTiles(MediaCategory.entries) { open(LockerPage.Category(it)) }
+            }
+            LockerHomeLayout.NEW -> if (fresh.isEmpty()) {
+                // Nothing to list until a file is put in; editing still shows the card, so it can
+                // be moved or taken off before it has anything in it.
+                if (edit) dev.niccc2007.filet.home.EditPlaceholder("Files put in the Locker show here, the last one first.")
+            } else {
+                SwitcherGroup(
+                    title = if (look != null) "Newest in the backup" else "New in the Locker",
+                    detail = "",
+                    open = edit || !home.folded(LockerHomeLayout.NEW),
+                    onToggle = { if (!edit) change { it.toggleFold(LockerHomeLayout.NEW) } },
+                    onLongClick = if (edit || look != null) null else ({ sectionMenu = LockerHomeLayout.NEW }),
+                ) {
+                    val nodes = remember(fresh) { fresh.map { LockerFeed.node(vault.id, it) } }
+                    for ((i, e) in fresh.withIndex()) {
+                        LockerRow(nodes[i], fromLine(e)) { vm.openNode(nodes[i], from = nodes) }
+                    }
+                    // Home's own last row for its New files card, opening the whole list as a
+                    // page of its own in place, as a category opens.
+                    dev.niccc2007.filet.browser.SwitcherRow(
+                        FiletIcons.Download, "See all", index = 0, reduced = true, quiet = true,
+                    ) { open(LockerPage.New) }
+                }
+            }
+        }
+    }
+
     val cued2 = dev.niccc2007.filet.browser.rememberKeptListState("locker.home")
-    LazyColumn(Modifier.fillMaxSize().downCue(cued2), state = cued2) {
+    LazyColumn(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { viewport[0] = it.boundsInWindow() }
+            // A hold on any empty part of the Home opens the edit state, as on Home (holdOnEmpty).
+            .then(
+                if (edit || look != null) Modifier
+                else Modifier.pointerInput(Unit) { holdOnEmpty { enterEdit() } },
+            )
+            .downCue(cued2),
+        state = cued2,
+    ) {
         // A backup being looked inside: the Home you know, read only, with the way in instead of
         // Lock and Keep unlocked (the approved Lockers mock, "Looking inside").
         if (look != null) {
@@ -328,6 +419,23 @@ internal fun LockerHomePage(vm: BrowserViewModel, open: (LockerPage) -> Unit) {
                 }
             }
             item(key = "readonly") { ReadOnlyLine() }
+        } else if (edit) {
+            item(key = "editHead") {
+                dev.niccc2007.filet.home.HomeEditHeader(
+                    undo = undo != null,
+                    onReset = {
+                        undo = home
+                        change { LockerHomeLayout.DEFAULT }
+                    },
+                    onUndo = {
+                        val back = undo
+                        undo = null
+                        if (back != null) change { back }
+                    },
+                    onDone = { editing = false; undo = null },
+                    title = "Editing the Locker's Home",
+                )
+            }
         } else item(key = "head") {
             val h = lock.hold
             LockerHead(
@@ -341,65 +449,63 @@ internal fun LockerHomePage(vm: BrowserViewModel, open: (LockerPage) -> Unit) {
                 state = lock.words,
                 lit = lock.lit,
                 fraction = lock.fraction,
-                menu = { LockerMenuButton(vm) },
+                menu = { LockerMenuButton(vm, onEditHome = { enterEdit() }) },
             ) {
                 HeadPill("Lock", primary = true) { vm.lockLocker(vault) }
                 if (h != null) HeadPill("Stop the timer") { vault.stopHold() } else HeadPill("Keep unlocked") { keep = true }
             }
         }
-        if (look == null && tries.isNotEmpty()) {
+        if (look == null && !edit && tries.isNotEmpty()) {
             item(key = "tries") { TriesLine(LockerFeed.triesLine(tries, System.currentTimeMillis())) { vault.dismissTries() } }
         }
-        item(key = "all") {
-            Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 4.dp)) {
-                // Home's storage icon, not the lock: the card is a place, as a drive's is.
-                StorageTile(
-                    icon = FiletIcons.Storage,
-                    kind = "All Content",
-                    value = "${files.size} file${if (files.size == 1) "" else "s"}",
-                    caption = listOfNotNull(
-                        humanSize(bytes),
-                        if (folders > 0) "$folders folder${if (folders == 1) "" else "s"}" else null,
-                        "sealed with your password",
-                    ).joinToString(" · "),
-                    dotted = true,
-                ) { open(LockerPage.All) }
+        if (edit) {
+            item(key = "edit") {
+                dev.niccc2007.filet.home.HomeEditCards(
+                    specs = LOCKER_CARDS,
+                    layout = home.layout,
+                    coach = false,
+                    listState = cued2,
+                    viewport = { viewport[0] },
+                    onTouched = { undo = null },
+                    onLayout = { l -> change { it.withLayout(l) } },
+                    options = mapOf(
+                        LockerHomeLayout.NEW to {
+                            dev.niccc2007.filet.home.CountOptions(home.shown, LockerHomeLayout.COUNTS) { n ->
+                                change { it.withNewCount(n) }
+                            }
+                        },
+                    ),
+                    footnote = "Saved in the Locker, sealed with it. Its backups carry it.",
+                ) { id -> dev.niccc2007.filet.home.Inert { card(id) } }
             }
-        }
-        item(key = "categories") {
-            SwitcherGroup(
-                title = "Categories",
-                detail = "",
-                open = FOLD_CATEGORIES !in folds,
-                onToggle = { vm.prefs.toggleHomeFold(FOLD_CATEGORIES) },
-            ) {
-                CategoryTiles(MediaCategory.entries) { open(LockerPage.Category(it)) }
-            }
-        }
-        if (fresh.isNotEmpty()) {
-            item(key = "new") {
-                SwitcherGroup(
-                    title = if (look != null) "Newest in the backup" else "New in the Locker",
-                    detail = "",
-                    open = FOLD_NEW !in folds,
-                    onToggle = { vm.prefs.toggleHomeFold(FOLD_NEW) },
-                ) {
-                    val nodes = remember(fresh) { fresh.map { LockerFeed.node(vault.id, it) } }
-                    for ((i, e) in fresh.withIndex()) {
-                        LockerRow(nodes[i], fromLine(e)) { vm.openNode(nodes[i], from = nodes) }
-                    }
-                    // Home's own last row for its New files card, opening the whole list as a
-                    // page of its own in place, as a category opens.
-                    dev.niccc2007.filet.browser.SwitcherRow(
-                        FiletIcons.Download, "See all", index = 0, reduced = true, quiet = true,
-                    ) { open(LockerPage.New) }
-                }
+        } else {
+            // In the order it was arranged, without the cards taken off. New in the Locker has
+            // nothing to draw until a file is put in.
+            for (id in home.layout.visible) {
+                if (id == LockerHomeLayout.NEW && fresh.isEmpty()) continue
+                item(key = id) { card(id) }
             }
         }
         item(key = "end") { Spacer(Modifier.height(28.dp)) }
     }
+    sectionMenu?.let { id ->
+        dev.niccc2007.filet.browser.SectionMenu(
+            LOCKER_CARDS.first { it.id == id },
+            onRearrange = { editing = true },
+            onHide = { change { h -> h.withLayout(h.layout.hide(id, emptySet())) } },
+            onClose = { sectionMenu = null },
+            rearrange = FiletIcons.Rename to "Edit Home",
+        )
+    }
     if (keep) KeepUnlockedSheet(vm) { keep = false }
 }
+
+/** The Locker Home's cards as its edit state names them, in their default order. */
+private val LOCKER_CARDS = listOf(
+    dev.niccc2007.filet.browser.SectionSpec(LockerHomeLayout.ALL, "All Content"),
+    dev.niccc2007.filet.browser.SectionSpec(LockerHomeLayout.CATEGORIES, "Categories"),
+    dev.niccc2007.filet.browser.SectionSpec(LockerHomeLayout.NEW, "New in the Locker"),
+)
 
 /** Under a backup's header: what can and cannot be done in it. */
 @Composable
@@ -416,19 +522,6 @@ private fun ReadOnlyLine() {
             .padding(horizontal = 16.dp, vertical = 9.dp),
     )
 }
-
-/**
- * The Locker Home's folds, kept with Home's own (`Prefs.homeFolds`) under ids of their own: folding
- * the Locker's categories leaves Home's open. Absent means open, as for Home's cards.
- */
-private const val FOLD_CATEGORIES = "locker.categories"
-private const val FOLD_NEW = "locker.new"
-
-/**
- * How many of the newest files the Home lists before "See all". The section shows whenever the
- * Locker holds a file, as Home's New files does: it is an order, never a window.
- */
-private const val NEW_SHOWN = 3
 
 internal fun countLine(files: Int, bytes: Long): String =
     "$files file${if (files == 1) "" else "s"} · ${humanSize(bytes)}"
@@ -510,7 +603,11 @@ fun LockerStrip(vm: BrowserViewModel) {
  * in and out instead. The rows are [LockerPlace.menu]'s.
  */
 @Composable
-internal fun LockerMenuButton(vm: BrowserViewModel) {
+internal fun LockerMenuButton(
+    vm: BrowserViewModel,
+    /** Opens the Locker Home's edit state; given only on the Home, where Edit Home is offered. */
+    onEditHome: (() -> Unit)? = null,
+) {
     val colors = Filet.colors
     var menu by remember { mutableStateOf(false) }
     var keep by remember { mutableStateOf(false) }
@@ -525,7 +622,12 @@ internal fun LockerMenuButton(vm: BrowserViewModel) {
         )
         val look = rememberLook(vm)
         PopMenu(expanded = menu, onDismiss = { menu = false }) {
-            for (row in LockerPlace.menu(look = look != null)) when (row) {
+            for (row in LockerPlace.menu(look = look != null, home = onEditHome != null)) when (row) {
+                LockerPlace.Row.EDIT_HOME ->
+                    PopRow(FiletIcons.Rename, "Edit Home", detail = "Arrange, hide and fold its cards") {
+                        menu = false
+                        onEditHome?.invoke()
+                    }
                 LockerPlace.Row.KEEP_UNLOCKED ->
                     PopRow(FiletIcons.Timer, "Keep unlocked…", detail = "Stay open for a set time") { menu = false; keep = true }
                 LockerPlace.Row.HISTORY ->
