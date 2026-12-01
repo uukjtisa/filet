@@ -23,14 +23,25 @@ class LockerFeedTest {
         assertEquals(Shelf.OTHER, LockerFeed.shelfOf("no-extension"))
     }
 
-    @Test fun new_means_added_in_the_last_week_newest_first() {
+    @Test fun new_is_every_file_the_last_put_in_first_however_old() {
         val files = listOf(
-            file("/old.jpg", now - 8 * day),
+            file("/old.jpg", now - 90 * day),
             file("/yesterday.mp4", now - day),
             file("/today.jpg", now - 60_000),
-            file("/never-stamped.txt", 0),
         )
-        assertEquals(listOf("/today.jpg", "/yesterday.mp4"), LockerFeed.added(files, now).map { it.path })
+        assertEquals(listOf("/today.jpg", "/yesterday.mp4", "/old.jpg"), LockerFeed.newest(files).map { it.path })
+    }
+
+    @Test fun a_file_never_stamped_goes_by_its_own_time_and_folders_never_show() {
+        val unstamped = file("/never-stamped.txt", 0).copy(mtime = now - 2 * day)
+        val files = listOf(
+            file("/a-week-ago.pdf", now - 7 * day),
+            unstamped,
+            file("/today.jpg", now - 60_000),
+            LockerIndex.Entry("/Folder", dir = true, added = now),
+        )
+        assertEquals(listOf("/today.jpg", "/never-stamped.txt", "/a-week-ago.pdf"), LockerFeed.newest(files).map { it.path })
+        assertEquals(now - 2 * day, LockerFeed.putIn(unstamped))
     }
 
     @Test fun the_tries_line_counts_them_and_says_each_day_once() {

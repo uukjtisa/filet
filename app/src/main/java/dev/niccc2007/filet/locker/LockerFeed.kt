@@ -37,12 +37,19 @@ object LockerFeed {
         TypeKind.ARCHIVE, TypeKind.APK, TypeKind.DEX, TypeKind.BINARY, TypeKind.OTHER, null -> Shelf.OTHER
     }
 
-    /** How long a file counts as new in the Locker: a week, so a Locker opened weekly sees each once. */
-    const val NEW_FOR = 7L * 24 * 60 * 60 * 1000
+    /**
+     * Every file, the last one put in first: an order, not a window, as Home's New files is. A file
+     * with no time put in (an index from before it was kept) goes by its own time, as the New page
+     * ([LockerNew]) sorts it, so the card and the page it opens agree.
+     *
+     * Bug identified here: this was every file put in during the last week, and the Home drew the
+     * section only when that list had something, so a week with nothing added hid it whole.
+     */
+    fun newest(files: List<LockerIndex.Entry>): List<LockerIndex.Entry> =
+        files.filter { !it.dir }.sortedByDescending { putIn(it) }
 
-    /** Every file added in the last [NEW_FOR], newest first. */
-    fun added(files: List<LockerIndex.Entry>, now: Long): List<LockerIndex.Entry> =
-        files.filter { !it.dir && it.added > 0 && now - it.added in 0..NEW_FOR }.sortedByDescending { it.added }
+    /** When [e] was put in, or its own time when that was never kept. */
+    fun putIn(e: LockerIndex.Entry): Long = if (e.added > 0) e.added else e.mtime
 
     /** The file of the Locker [id] as the rest of Filet sees it: the same node the Locker's drive lists. */
     fun node(id: String, e: LockerIndex.Entry): VNode =

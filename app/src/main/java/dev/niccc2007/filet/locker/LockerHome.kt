@@ -304,7 +304,7 @@ internal fun LockerHomePage(vm: BrowserViewModel, open: (LockerPage) -> Unit) {
     val folds by vm.prefs.homeFolds.collectAsState()
     val files = remember(rev) { runCatching { vault.read { it.files() } }.getOrDefault(emptyList()) }
     val folders = remember(rev) { runCatching { vault.read { it.folders() } }.getOrDefault(0) }
-    val fresh = remember(files) { LockerFeed.added(files, System.currentTimeMillis()) }
+    val fresh = remember(files) { LockerFeed.newest(files).take(NEW_SHOWN) }
     val bytes = remember(files) { files.sumOf { it.size } }
     val lock = rememberLockState(vm)
     var keep by remember { mutableStateOf(false) }
@@ -385,7 +385,7 @@ internal fun LockerHomePage(vm: BrowserViewModel, open: (LockerPage) -> Unit) {
                     onToggle = { vm.prefs.toggleHomeFold(FOLD_NEW) },
                 ) {
                     val nodes = remember(fresh) { fresh.map { LockerFeed.node(vault.id, it) } }
-                    for ((i, e) in fresh.take(NEW_SHOWN).withIndex()) {
+                    for ((i, e) in fresh.withIndex()) {
                         LockerRow(nodes[i], fromLine(e)) { vm.openNode(nodes[i], from = nodes) }
                     }
                     // Home's own last row for its New files card, opening the whole list as a
@@ -424,7 +424,10 @@ private fun ReadOnlyLine() {
 private const val FOLD_CATEGORIES = "locker.categories"
 private const val FOLD_NEW = "locker.new"
 
-/** How many of the newest files the Home lists before "See all". */
+/**
+ * How many of the newest files the Home lists before "See all". The section shows whenever the
+ * Locker holds a file, as Home's New files does: it is an order, never a window.
+ */
 private const val NEW_SHOWN = 3
 
 internal fun countLine(files: Int, bytes: Long): String =
@@ -443,7 +446,7 @@ internal fun fromWhere(e: LockerIndex.Entry): String? =
 
 /** "from Camera · 2 h ago": the folder it came from, by its own name, and when. */
 private fun fromLine(e: LockerIndex.Entry): String =
-    listOfNotNull(fromWhere(e), ago(e.added).ifEmpty { null }).joinToString(" · ")
+    listOfNotNull(fromWhere(e), ago(LockerFeed.putIn(e)).ifEmpty { null }).joinToString(" · ")
 
 /**
  * Along the top of a sub-folder of the open Locker: what is in the Locker, Lock, and the same ⋮
