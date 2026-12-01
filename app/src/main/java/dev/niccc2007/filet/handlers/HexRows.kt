@@ -30,8 +30,12 @@ internal class HexLayout(val digits: Int) {
         return (BYTES - 1 downTo 0).first { hexAt(it) <= index }
     }
 
-    /** The row starting at [offset] showing [values] (one to sixteen bytes). */
-    fun text(offset: Long, values: ByteArray): String {
+    /**
+     * The row starting at [offset] showing [values] (one to sixteen bytes). [column] is the text
+     * column as [HexText.Line.column] gives it; without one, a byte from 32 to 126 shows as itself
+     * and the rest as a dot.
+     */
+    fun text(offset: Long, values: ByteArray, column: CharArray? = null): String {
         val out = CharArray(chars) { ' ' }
         var o = offset
         for (d in digits - 1 downTo 0) {
@@ -43,7 +47,7 @@ internal class HexLayout(val digits: Int) {
             val at = hexAt(i)
             out[at] = DIGITS[b ushr 4]
             out[at + 1] = DIGITS[b and 0xF]
-            out[ascii + i] = if (b in 32..126) b.toChar() else '.'
+            out[ascii + i] = column?.getOrNull(i) ?: if (b in 32..126) b.toChar() else '.'
         }
         return String(out)
     }

@@ -15,6 +15,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -28,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
 import dev.niccc2007.filet.ui.dialogs.PanelRow
+import dev.niccc2007.filet.ui.dialogs.PanelHeading
+import dev.niccc2007.filet.ui.dialogs.PanelRule
 import dev.niccc2007.filet.ui.dialogs.BtnKind
 import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.dialogs.DlgBody
@@ -146,6 +151,14 @@ fun HexViewerScreen(vm: BrowserViewModel, node: VNode) {
 
     // The caret, and the other end of a selection: -1 while there is none.
     var caret by remember(node.path) { mutableLongStateOf(0L) }
+
+    // How the text column reads the bytes: what the file's byte order mark names, or UTF-8,
+    // until one is picked in the menu. Kept while the file is open.
+    var chosenText by remember(node.path) { mutableStateOf<HexText.Encoding?>(null) }
+    val namedText by androidx.compose.runtime.produceState(HexText.Encoding.UTF8, node.path, version) {
+        value = withContext(Dispatchers.IO) { HexText.guess(cache.bytes(0, 2)) }
+    }
+    val encoding = chosenText ?: namedText
     // The rows' scroll, out here so a switch to Page or Code can hand over where it is. See ModePlace.
     val cued = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(node.path) {
@@ -265,6 +278,14 @@ fun HexViewerScreen(vm: BrowserViewModel, node: VNode) {
                         discard()
                     }
                 }
+                PanelRule()
+                PanelHeading("Text as", first = false)
+                for (e in HexText.Encoding.entries) {
+                    PanelRow(e.label, colors.accent, null, FiletIcons.Doc, ink = if (e == encoding) colors.accent else null) {
+                        close()
+                        chosenText = e
+                    }
+                }
             }
         }
         BoxWithConstraints(
@@ -288,31 +309,54 @@ fun HexViewerScreen(vm: BrowserViewModel, node: VNode) {
                 LazyColumn(Modifier.width(width).weight(1f).downCue(cued), state = cued) {
                     items(rows.toInt()) { row ->
                         val offset = row.toLong() * HexLayout.BYTES
-                        var raw by remember(version, row) { mutableStateOf(cache.peek(offset, HexLayout.BYTES)) }
-                        if (raw == null) {
+                        // The row with the bytes either side of it, so a character that crosses
+                        // its edge is read whole (HexText).
+                        var win by remember(version, row) {
+                            mutableStateOf(cache.peekWindow(offset, HexLayout.BYTES, HexText.CONTEXT))
+                        }
+                        if (win == null) {
                             LaunchedEffect(version, row) {
-                                raw = withContext(Dispatchers.IO) { cache.bytes(offset, HexLayout.BYTES) }
+                                win = withContext(Dispatchers.IO) { cache.window(offset, HexLayout.BYTES, HexText.CONTEXT) }
                             }
                         }
-                        // This row's pending values, worked out again only when an edit lands in it.
-                        val mine by remember(row) {
+                        // The pending values in the row and the bytes either side of it, from
+                        // CONTEXT bytes before the row, worked out again only when an edit lands near.
+                        val near by remember(row) {
                             derivedStateOf {
                                 val c = edits.changes
                                 if (c.isEmpty()) null
-                                else List(HexLayout.BYTES) { c[offset + it] }.takeIf { l -> l.any { it != null } }
+                                else {
+                                    val from = offset - HexText.CONTEXT
+                                    List(HexLayout.BYTES + 2 * HexText.CONTEXT) { c[from + it] }.takeIf { l -> l.any { it != null } }
+                                }
                             }
                         }
-                        val bytes = raw
-                        val line = remember(bytes, mine, colors) {
-                            val shown = bytes?.let { b -> ByteArray(b.size) { mine?.get(it) ?: b[it] } } ?: ByteArray(0)
+                        val w = win
+                        val bytes = remember(w) { w?.row() }
+                        // The window as shown: pending values over the file's.
+                        val shownWin = remember(w, near) {
+                            w?.let { v -> ByteArray(v.bytes.size) { k -> near?.getOrNull(k - v.rowStart + HexText.CONTEXT) ?: v.bytes[k] } }
+                        }
+                        val textLine = remember(w, shownWin, encoding) {
+                            if (w == null || shownWin == null) null else HexText.line(shownWin, w.rowStart, w.count, encoding)
+                        }
+                        // Each character beyond ASCII, measured once, to be drawn over its bytes.
+                        val drawn = remember(textLine, style) {
+                            textLine?.glyphs.orEmpty().filter { !it.plain }.map { g ->
+                                g to measurer.measure(g.text, style, softWrap = false, maxLines = 1)
+                            }
+                        }
+                        fun pendingAt(cell: Int) = near?.getOrNull(HexText.CONTEXT + cell) != null
+                        val line = remember(w, shownWin, near, colors, textLine) {
+                            val shown = if (w == null || shownWin == null) ByteArray(0) else shownWin.copyOfRange(w.rowStart, w.rowStart + w.count)
                             buildAnnotatedString {
-                                append(layout.text(offset, shown))
+                                append(layout.text(offset, shown, textLine?.column()))
                                 addStyle(SpanStyle(color = colors.fg3), 0, layout.digits)
                                 addStyle(SpanStyle(color = colors.fg2), layout.ascii, layout.chars)
                                 // A pending byte is marked in both columns: the whole safety of
                                 // this screen is that a change is visible before it is written.
-                                mine?.forEachIndexed { i, v ->
-                                    if (v != null) {
+                                for (i in shown.indices) {
+                                    if (pendingAt(i)) {
                                         val warn = SpanStyle(color = colors.warn)
                                         addStyle(warn, layout.hexAt(i), layout.hexAt(i) + 2)
                                         addStyle(warn, layout.ascii + i, layout.ascii + i + 1)
@@ -354,6 +398,34 @@ fun HexViewerScreen(vm: BrowserViewModel, node: VNode) {
                                             lit(at, chars, caretFill)
                                             drawRect(colors.accent, Offset(at * cw, size.height - mark), Size(chars * cw, mark))
                                         }
+                                    }
+                                }
+                                .drawWithContent {
+                                    drawContent()
+                                    val c = textLine ?: return@drawWithContent
+                                    // A character beyond ASCII is drawn centred over all of its
+                                    // bytes, made smaller only when it is wider than they are, and
+                                    // a hairline under them says which bytes it is made of. The
+                                    // bytes stay one cell each, so nothing else moves.
+                                    val cw = size.width / layout.chars
+                                    val hair = 1.dp.toPx()
+                                    fun tie(from: Int, cells: Int) = drawRect(
+                                        colors.fg3.copy(alpha = 0.5f),
+                                        Offset((layout.ascii + from) * cw + cw * 0.2f, size.height - hair),
+                                        Size(cells * cw - cw * 0.4f, hair),
+                                    )
+                                    if (c.carried > 0) tie(0, c.carried)
+                                    for ((g, t) in drawn) {
+                                        val x0 = (layout.ascii + g.from) * cw
+                                        val span = g.cells * cw
+                                        val tw = t.size.width.toFloat()
+                                        val th = t.size.height.toFloat()
+                                        val fit = if (tw > span) span / tw else 1f
+                                        val ink = if ((g.from..g.to).any { pendingAt(it) }) colors.warn else colors.fg2
+                                        withTransform({ scale(fit, fit, pivot = Offset(x0 + span / 2, size.height / 2)) }) {
+                                            drawText(t, color = ink, topLeft = Offset(x0 + (span - tw) / 2, (size.height - th) / 2))
+                                        }
+                                        if (g.cells > 1) tie(g.from, g.cells)
                                     }
                                 }
                                 .pointerInput(row, bytes) {
@@ -402,7 +474,7 @@ fun HexViewerScreen(vm: BrowserViewModel, node: VNode) {
             }
         }
         // Read inside, so a caret move recomposes the status line and nothing above it.
-        HexStatus(cache, { caret }, { anchor }, edits, version, tooBig, layout)
+        HexStatus(cache, { caret }, { anchor }, edits, version, tooBig, layout, encoding)
     }
 
     if (tooBig) {
@@ -439,12 +511,21 @@ private fun HexStatus(
     version: Int,
     tooBig: Boolean,
     layout: HexLayout,
+    encoding: HexText.Encoding,
 ) {
     val colors = Filet.colors
     val caret = caretAt()
     val anchor = anchorAt()
     val value = remember(caret, edits, version) {
         cache.peek(caret, 1)?.firstOrNull()?.let { edits.valueAt(caret, it).toInt() and 0xFF }
+    }
+    // The character the caret's byte is part of, when it is one beyond ASCII: "U+0915".
+    val point = remember(caret, edits, version, encoding) {
+        cache.peekWindow(caret, 1, 4)?.let { w ->
+            val start = caret - w.rowStart
+            val shown = ByteArray(w.bytes.size) { k -> edits.valueAt(start + k, w.bytes[k]) }
+            HexText.codePointsAt(shown, w.rowStart, encoding)
+        }
     }
     val strong = SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
     Column {
@@ -465,6 +546,10 @@ private fun HexStatus(
                 buildAnnotatedString {
                     append("Byte ")
                     withStyle(strong) { append(value?.let { "%02X".format(it) } ?: "--") }
+                    if (point != null) {
+                        append("  ")
+                        withStyle(strong) { append(point) }
+                    }
                 },
                 style = mono,
             )
@@ -545,6 +630,11 @@ private fun ByteEditDialog(
  * The VFS deliberately offers no random access on every backend (an archive entry has none),
  * so seeking is `skip`, and caching whole pages is what keeps that from being quadratic.
  */
+/** Some bytes of a file: [count] bytes from [rowStart] are the ones asked for, the rest lie either side. */
+private class HexWindow(val bytes: ByteArray, val rowStart: Int, val count: Int) {
+    fun row(): ByteArray = bytes.copyOfRange(rowStart, rowStart + count)
+}
+
 private class HexPageCache(private val vm: BrowserViewModel, private val node: VNode) {
     private val pages = LinkedHashMap<Long, ByteArray>(8, 0.75f, true)
     private val pageSize = 64 * 1024
@@ -565,6 +655,34 @@ private class HexPageCache(private val vm: BrowserViewModel, private val node: V
         val end = minOf(start + count, page.size)
         if (start >= end) return ByteArray(0)
         return page.copyOfRange(start, end)
+    }
+
+    /**
+     * The [count] bytes at [offset] with up to [around] bytes either side, across pages, starting
+     * on an even offset so a UTF-16 unit is never split at the window's start.
+     */
+    @Synchronized
+    fun window(offset: Long, count: Int, around: Int): HexWindow = gather(offset, count, around) { at, n -> bytes(at, n) }!!
+
+    /** [window], if every page it needs is already held, without reading anything. */
+    @Synchronized
+    fun peekWindow(offset: Long, count: Int, around: Int): HexWindow? = gather(offset, count, around) { at, n -> peek(at, n) }
+
+    private inline fun gather(offset: Long, count: Int, around: Int, read: (Long, Int) -> ByteArray?): HexWindow? {
+        var from = (offset - around).coerceAtLeast(0)
+        from -= from % 2
+        val to = minOf(offset + count + around, node.size)
+        val out = java.io.ByteArrayOutputStream()
+        var at = from
+        while (at < to) {
+            val b = read(at, (to - at).toInt()) ?: return null
+            if (b.isEmpty()) break
+            out.write(b)
+            at += b.size
+        }
+        val all = out.toByteArray()
+        val start = (offset - from).toInt().coerceAtMost(all.size)
+        return HexWindow(all, start, minOf(count, all.size - start))
     }
 
     /** Drop every page, so the next read sees what was just written. */
