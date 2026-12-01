@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet - Portal hosts: Test and Test all (mock)</title>
+<style>
+/* Palette: Palette.kt SLATE, as the other mocks. Components follow docs/design/FILET-STANDARD.md:
+   the card is PortalCard (raised, 14 dp), Test and Test all are SmallBtn (§7 text button, 6 dp),
+   the wait is a spinner in place of the button (§7 "Waiting is not empty"), the switch is
+   CompactSwitch. */
+:root { --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+  --line:#2E2E2A; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860; --accent:#7FA8B8; --onAccent:#0E1417;
+  --sel:#243036; --warn:#C9A36A; --bad:#C97F7F; --good:#8FB58A; --seam:rgba(107,104,96,.28); }
+* { box-sizing:border-box; }
+body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; background:#0b0b0a; color:#ddd; padding:24px; }
+h1 { font-size:16px; color:#fff; margin:0 0 4px; }
+.sub { color:#999; font-size:12px; margin-bottom:18px; max-width:1060px; }
+.row { display:flex; gap:22px; align-items:flex-start; flex-wrap:wrap; }
+.col { width:340px; }
+.col h2 { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:#8a8; margin:0 0 8px; }
+.note { color:#aaa; font-size:11.5px; margin-top:8px; }
+.screen { background:var(--bg); border-radius:16px; padding:0 0 12px; overflow:hidden; }
+.label { display:flex; align-items:center; padding:16px 15px 4px; font-size:10px; letter-spacing:.9px; font-weight:600; color:var(--fg3); }
+.label .btn { margin-left:auto; letter-spacing:0; }
+.card { margin:4px 12px; background:var(--raised); border-radius:14px; padding:10px 14px; }
+.lede { color:var(--fg2); font-size:11.5px; margin:0 0 4px; }
+.chips { display:flex; gap:6px; flex-wrap:wrap; margin:2px 0 6px; }
+.chip { font-size:11.5px; padding:4px 9px; border-radius:7px; border:1px solid var(--line); color:var(--fg2); }
+.chip.on { background:var(--sel); color:var(--accent); border-color:var(--accent); }
+.host { display:flex; align-items:center; gap:8px; padding:7px 0; font-size:13px; color:var(--fg); }
+.host .t { flex:1; min-width:0; }
+.host small { display:block; color:var(--fg3); font-size:10.5px; line-height:14px; }
+.host small.res { color:var(--fg2); }
+.host small.res.ok { color:var(--good); } .host small.res.no { color:var(--warn); }
+.dot { width:8px; height:8px; border-radius:4px; flex:none; margin-right:4px; }
+.dot.g { background:var(--good); } .dot.w { background:var(--warn); } .dot.o { background:rgba(107,104,96,.5); } .dot.n { background:var(--fg3); }
+.btn { font-size:11px; color:var(--fg2); border-radius:6px; padding:4px 7px; flex:none; }
+.btn.dim { color:var(--fg3); }
+.spin { width:14px; height:14px; margin:0 13px 0 12px; border-radius:50%; border:2px solid var(--high); border-top-color:var(--accent); flex:none; animation:r .9s linear infinite; }
+@keyframes r { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation:none; } }
+.sw { width:30px; height:17px; border-radius:9px; background:var(--accent); position:relative; flex:none; }
+.sw::after { content:""; position:absolute; right:2px; top:2px; width:13px; height:13px; border-radius:50%; background:var(--onAccent); }
+.sw.off { background:var(--high); } .sw.off::after { left:2px; right:auto; background:var(--fg3); }
+.seam { height:1px; background:var(--seam); margin:2px 0; }
+.toast { margin:10px 12px 0; background:var(--high); border-radius:11px; padding:8px 12px; font-size:12px; color:var(--fg); }
+</style>
+</head>
+<body>
+<h1>Portal › Hosts: Test and Test all</h1>
+<div class="sub">
+Each host gets a <b>Test</b> button beside its switch, and the Hosts heading gets <b>Test all</b>. A test uploads a small
+<b>test.txt</b> (64 KB of plain text saying what it is) to the host, kept for the shortest time the host offers, through the
+same upload a send's piece goes through, so a pass means a send will work there now. The result is written under the host,
+and its dot follows it. A host that fails is <b>tried last</b> by any send started in the next 30 minutes, so a send moves
+past it from its first piece. Test all tests every host, on or off, at once: an off host that passes is one worth turning on.
+Nothing else on the card moves.
+</div>
+
+<div class="row">
+  <div class="col">
+    <h2>1. Before</h2>
+    <div class="screen">
+      <div class="label">HOSTS <span class="btn">Test all</span></div>
+      <div class="card">
+        <div class="lede">Keep files for</div>
+        <div class="chips"><span class="chip">1 hour</span><span class="chip on">12 hours</span><span class="chip">1 day</span><span class="chip">3 days</span></div>
+        <div class="host"><span class="dot g"></span><div class="t">Litterbox<small>up to 1 GB · up to 3 days</small></div><span class="btn">Test</span><div class="sw"></div></div>
+        <div class="host"><span class="dot w"></span><div class="t">0x0.st<small>up to 512 MB · up to 30 days · refused something last time</small></div><span class="btn">Test</span><div class="sw"></div></div>
+        <div class="host"><span class="dot o"></span><div class="t">Uguu<small>up to 128 MB · 3 hours · doesn't keep 12 hours</small></div><span class="btn">Test</span><div class="sw"></div></div>
+        <div class="host"><span class="dot o"></span><div class="t">tmpfiles<small>up to 100 MB · 1 hour · doesn't keep 12 hours</small></div><span class="btn">Test</span><div class="sw off"></div></div>
+        <div class="host"><span class="dot n"></span><div class="t">x0.at<small>up to 1 GB · up to 3 days</small></div><span class="btn">Test</span><div class="sw"></div></div>
+        <div class="seam"></div>
+        <div class="host"><span class="dot" style="background:none"></span><div class="t">Scatter<small>Every file split across all the hosts that are on. No host holds a whole file, even sealed.</small></div><div class="sw"></div></div>
+      </div>
+    </div>
+    <div class="note">Test is a text button (SmallBtn), so it stays quieter than the switch. Tapping the row still turns the host on or off; only the word Test tests.</div>
+  </div>
+
+  <div class="col">
+    <h2>2. Test all, running</h2>
+    <div class="screen">
+      <div class="label">HOSTS <span class="btn dim">Testing 3 of 5…</span></div>
+      <div class="card">
+        <div class="lede">Keep files for</div>
+        <div class="chips"><span class="chip">1 hour</span><span class="chip on">12 hours</span><span class="chip">1 day</span><span class="chip">3 days</span></div>
+        <div class="host"><span class="dot g"></span><div class="t">Litterbox<small>up to 1 GB · up to 3 days</small><small class="res ok">Took test.txt in 0.6 s · just now</small></div><span class="btn">Test</span><div class="sw"></div></div>
+        <div class="host"><span class="dot w"></span><div class="t">0x0.st<small>up to 512 MB · up to 30 days</small><small class="res">Uploading test.txt… 14 s</small></div><span class="spin"></span><div class="sw"></div></div>
+        <div class="host"><span class="dot o"></span><div class="t">Uguu<small>up to 128 MB · 3 hours · doesn't keep 12 hours</small><small class="res">Uploading test.txt… 14 s</small></div><span class="spin"></span><div class="sw"></div></div>
+        <div class="host"><span class="dot o"></span><div class="t">tmpfiles<small>up to 100 MB · 1 hour · doesn't keep 12 hours</small><small class="res">Uploading test.txt… 14 s</small></div><span class="spin"></span><div class="sw off"></div></div>
+        <div class="host"><span class="dot g"></span><div class="t">x0.at<small>up to 1 GB · up to 3 days</small><small class="res ok">Took test.txt in 1.2 s · just now</small></div><span class="btn">Test</span><div class="sw"></div></div>
+        <div class="seam"></div>
+        <div class="host"><span class="dot" style="background:none"></span><div class="t">Scatter<small>Every file split across all the hosts that are on. No host holds a whole file, even sealed.</small></div><div class="sw"></div></div>
+      </div>
+    </div>
+    <div class="note">The spinner takes the button's place, and the line counts the seconds, so a host that hangs is visible as hanging. A test gives up at 60 s.</div>
+  </div>
+
+  <div class="col">
+    <h2>3. Results</h2>
+    <div class="screen">
+      <div class="label">HOSTS <span class="btn">Test all</span></div>
+      <div class="card">
+        <div class="lede">Keep files for</div>
+        <div class="chips"><span class="chip">1 hour</span><span class="chip on">12 hours</span><span class="chip">1 day</span><span class="chip">3 days</span></div>
+        <div class="host"><span class="dot g"></span><div class="t">Litterbox<small>up to 1 GB · up to 3 days</small><small class="res ok">Took test.txt in 0.6 s · 1 min ago</small></div><span class="btn">Test</span><div class="sw"></div></div>
+        <div class="host"><span class="dot w"></span><div class="t">0x0.st<small>up to 512 MB · up to 30 days</small><small class="res no">No answer in 60 s · tried last until 15:42</small></div><span class="btn">Test</span><div class="sw"></div></div>
+        <div class="host"><span class="dot g"></span><div class="t">Uguu<small>up to 128 MB · 3 hours · doesn't keep 12 hours</small><small class="res ok">Took test.txt in 2.1 s · 1 min ago</small></div><span class="btn">Test</span><div class="sw"></div></div>
+        <div class="host"><span class="dot w"></span><div class="t">tmpfiles<small>up to 100 MB · 1 hour · doesn't keep 12 hours</small><small class="res no">Answered 503 · tried last until 15:42</small></div><span class="btn">Test</span><div class="sw off"></div></div>
+        <div class="host"><span class="dot g"></span><div class="t">x0.at<small>up to 1 GB · up to 3 days</small><small class="res ok">Took test.txt in 1.2 s · 1 min ago</small></div><span class="btn">Test</span><div class="sw"></div></div>
+        <div class="seam"></div>
+        <div class="host"><span class="dot" style="background:none"></span><div class="t">Scatter<small>Every file split across all the hosts that are on. No host holds a whole file, even sealed.</small></div><div class="sw"></div></div>
+      </div>
+      <div class="toast">3 of 5 hosts took test.txt. 0x0.st and tmpfiles are tried last for 30 minutes.</div>
+    </div>
+    <div class="note">Green: took it in under 20 s. Amber: no answer, an error, no link back, or over 20 s for a small file, with the reason in a few words. "Tried last until" is only on a host that is on; an off host just shows its result. The toast comes once, when Test all finishes.</div>
+  </div>
+</div>
+</body>
+</html>
