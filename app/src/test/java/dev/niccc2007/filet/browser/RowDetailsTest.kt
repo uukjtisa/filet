@@ -329,4 +329,19 @@ class RowDetailsTest {
         val line = folder(listOf(DetailPart.TOTAL), total = FolderTotal.AtLeast(4_938_100_000L))
         assertEquals("4.6 GB+", line)
     }
+
+    @Test
+    fun `a folder's line shows at every list step, a file's only at Comfortable`() {
+        assertTrue(RowDetails.lineShown(twoLine = true, isDir = false))
+        assertTrue(RowDetails.lineShown(twoLine = true, isDir = true))
+        assertTrue(RowDetails.lineShown(twoLine = false, isDir = true))
+        assertFalse(RowDetails.lineShown(twoLine = false, isDir = false))
+    }
+
+    @Test
+    fun `a folder tile says its count and total, and only its count on a Small grid tile`() {
+        assertEquals(listOf(DetailPart.COUNT), RowDetails.tileParts(84))
+        assertEquals(listOf(DetailPart.COUNT, DetailPart.TOTAL), RowDetails.tileParts(108))
+        assertEquals(listOf(DetailPart.COUNT, DetailPart.TOTAL), RowDetails.tileParts(150))
+    }
 }

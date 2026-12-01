@@ -1615,6 +1615,13 @@ private fun FolderBody(
                     onDoubleClick = { at -> onDoubleTapRow(node, at) },
                     onTaps = { n, at -> tapRow(node, n, at) },
                     listensFor = tapSet.listensFor(node.isDir),
+                    // A folder tile's count, for the line under its name (RowDetails.tileParts).
+                    count = rememberFolderCount(
+                        vfs = vm.vfs,
+                        path = node.path,
+                        mtime = node.mtime,
+                        enabled = node.isDir && metrics.showSize,
+                    ),
                 )
             }
         }

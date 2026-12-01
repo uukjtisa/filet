@@ -401,71 +401,14 @@ private fun FileRowBody(
             shown,
             (step.twoLine && DetailPart.BITRATE in display.parts) || (side == DetailPart.BITRATE && sideFits),
         )
+        val detailLine = RowDetails.lineShown(step.twoLine, shown.isDir)
         val wantsTotal = shown.isDir && bytes != null && (
-            (step.twoLine && DetailPart.TOTAL in display.parts) ||
+            (detailLine && DetailPart.TOTAL in display.parts) ||
                 (side == DetailPart.TOTAL && sideFits)
             )
-        // Polled until it stops moving, not read once.
-        //
-        // A one-shot read was enough while the only outcome was a figure or nothing. It is not
-        // enough now that the row says WHICH of three things is true: a total that arrives as
-        // Confirming would keep its spinner turning for as long as the row stayed on screen,
-        // because nothing would ever ask again - and a spinner that never stops is a worse
-        // claim than no spinner, since it reads as the app being stuck rather than as a figure
-        // settling.
-        //
-        // Stops on its own three ways: the moment the answer is Settled, after [SETTLE_TRIES]
-        // attempts so a device with indexing switched off is not polled for ever, and when the
-        // row leaves the list, which cancels the coroutine. Every attempt after the first is a
-        // map lookup, so the cost of watching is a timer rather than work.
-        val watched by produceState(RowTotal.NONE, shown.path, wantsTotal, bytes) {
-            if (!wantsTotal) {
-                value = RowTotal.NONE
-                return@produceState
-            }
-            // A source that says when the figure moves is followed rather than polled: Disk map's
-            // walk changes many figures a second, and none of the three stops above fit it.
-            bytes.watch(shown.path)?.let { live ->
-                // Disk map's walk breathes a missing figure while it runs; the size engine answers
-                // a running count instead, so a dash from it is drawn still.
-                val walks = runCatching { bytes.measures(shown.path) }.getOrDefault(false)
-                live.collect { value = RowTotal(it, waiting = walks) }
-                value = value.copy(waiting = false)
-                return@produceState
-            }
-            // Whether an answer can come at all. A folder nothing walks unasked draws a still dash
-            // from the start rather than breathing for half a minute.
-            val walks = runCatching { bytes.measures(shown.path) }.getOrDefault(false)
-            var tries = 0
-            while (tries < SETTLE_TRIES) {
-                val next = runCatching { bytes.of(shown.path) }.getOrDefault(FolderTotal.Unknown)
-                value = RowTotal(next, waiting = walks && tries + 1 < SETTLE_TRIES)
-                if (next is FolderTotal.Settled) return@produceState
-                // Ask for the real thing. The index can only ever offer a floor, so without
-                // this the row would show "703 MB+" for ever and never the 39 GB that is
-                // actually there. The request is de-duplicated and queued one at a time, so
-                // asking again on every tick costs a set lookup.
-                if (next.wantsWalk()) bytes.measure(shown.path)
-                tries++
-                delay(SETTLE_POLL_MS)
-            }
-            value = value.copy(waiting = false)
-        }
+        val watched = rememberRowTotal(shown, wantsTotal, bytes)
         val total = watched.total
         val waiting = watched.waiting
-        // The row says it is on screen once it has stayed a moment, so a fling past five hundred
-        // folders asks for none of them; leaving the screen withdraws it. The list declares its
-        // demand this way rather than each row starting work.
-        LaunchedEffect(shown.path, wantsTotal, bytes) {
-            if (!wantsTotal || bytes == null) return@LaunchedEffect
-            delay(SHOWN_SETTLE_MS)
-            val release = bytes.shown(shown.path)
-            try {
-                kotlinx.coroutines.awaitCancellation()
-            } finally {
-                release()
-            }
-        }
         // The row's own part: chevron, icon and name. Held as one piece so a tree can slide it
         // sideways without moving the column at the row's end.
         val own: @Composable RowScope.() -> Unit = {
@@ -558,7 +501,7 @@ private fun FileRowBody(
                 val linkLine = link?.line
                 if (step.twoLine && linkLine != null) {
                     Text(linkLine, fontSize = step.metaSize.sp, color = colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                } else if (step.twoLine && display.parts.isNotEmpty()) {
+                } else if (detailLine && display.parts.isNotEmpty()) {
                     // Remembered, not recomputed. Formatting a date is cheap once and expensive four
                     // hundred times a second: this is a list row, so the body below runs for every
                     // visible row on every recomposition, and a fling recomposes constantly. The
@@ -911,6 +854,75 @@ private fun ConfirmSpinner(size: Dp, colour: Color) {
     }
 }
 
+/**
+ * A folder's total as a row or a tile draws it, and the folder declared on screen while it
+ * stays there. [RowTotal.NONE] while [wantsTotal] is false. Shared by [FileRowBody] and
+ * [FileTileBody], so a tile's figure settles, breathes and asks for a walk exactly as a row's.
+ */
+@Composable
+private fun rememberRowTotal(shown: VNode, wantsTotal: Boolean, bytes: FolderBytes?): RowTotal {
+    // Polled until it stops moving, not read once.
+    //
+    // A one-shot read was enough while the only outcome was a figure or nothing. It is not
+    // enough now that the row says WHICH of three things is true: a total that arrives as
+    // Confirming would keep its spinner turning for as long as the row stayed on screen,
+    // because nothing would ever ask again - and a spinner that never stops is a worse
+    // claim than no spinner, since it reads as the app being stuck rather than as a figure
+    // settling.
+    //
+    // Stops on its own three ways: the moment the answer is Settled, after [SETTLE_TRIES]
+    // attempts so a device with indexing switched off is not polled for ever, and when the
+    // row leaves the list, which cancels the coroutine. Every attempt after the first is a
+    // map lookup, so the cost of watching is a timer rather than work.
+    val watched by produceState(RowTotal.NONE, shown.path, wantsTotal, bytes) {
+        if (!wantsTotal || bytes == null) {
+            value = RowTotal.NONE
+            return@produceState
+        }
+        // A source that says when the figure moves is followed rather than polled: Disk map's
+        // walk changes many figures a second, and none of the three stops above fit it.
+        bytes.watch(shown.path)?.let { live ->
+            // Disk map's walk breathes a missing figure while it runs; the size engine answers
+            // a running count instead, so a dash from it is drawn still.
+            val walks = runCatching { bytes.measures(shown.path) }.getOrDefault(false)
+            live.collect { value = RowTotal(it, waiting = walks) }
+            value = value.copy(waiting = false)
+            return@produceState
+        }
+        // Whether an answer can come at all. A folder nothing walks unasked draws a still dash
+        // from the start rather than breathing for half a minute.
+        val walks = runCatching { bytes.measures(shown.path) }.getOrDefault(false)
+        var tries = 0
+        while (tries < SETTLE_TRIES) {
+            val next = runCatching { bytes.of(shown.path) }.getOrDefault(FolderTotal.Unknown)
+            value = RowTotal(next, waiting = walks && tries + 1 < SETTLE_TRIES)
+            if (next is FolderTotal.Settled) return@produceState
+            // Ask for the real thing. The index can only ever offer a floor, so without
+            // this the row would show "703 MB+" for ever and never the 39 GB that is
+            // actually there. The request is de-duplicated and queued one at a time, so
+            // asking again on every tick costs a set lookup.
+            if (next.wantsWalk()) bytes.measure(shown.path)
+            tries++
+            delay(SETTLE_POLL_MS)
+        }
+        value = value.copy(waiting = false)
+    }
+    // The row says it is on screen once it has stayed a moment, so a fling past five hundred
+    // folders asks for none of them; leaving the screen withdraws it. The list declares its
+    // demand this way rather than each row starting work.
+    LaunchedEffect(shown.path, wantsTotal, bytes) {
+        if (!wantsTotal || bytes == null) return@LaunchedEffect
+        delay(SHOWN_SETTLE_MS)
+        val release = bytes.shown(shown.path)
+        try {
+            kotlinx.coroutines.awaitCancellation()
+        } finally {
+            release()
+        }
+    }
+    return watched
+}
+
 /** A row's folder total, and whether an answer may still arrive. See [TotalLook]. */
 private data class RowTotal(val total: FolderTotal, val waiting: Boolean) {
     companion object {
@@ -955,6 +967,8 @@ fun FileTile(
     /** Taps counted against the view's tap set (#34); null keeps one tap and a double tap. */
     onTaps: ((Int, Offset) -> Unit)? = null,
     listensFor: Int = 2,
+    /** A folder's item count for the line under its name, or null while it is not known. */
+    count: Int? = null,
 ) {
     val base = LocalViewConfiguration.current
     val quick = remember(base) { RowTaps.QuickPress(base) }
@@ -965,7 +979,7 @@ fun FileTile(
     ) {
         val link = dev.niccc2007.filet.links.rememberLinkLook(node)
         Box {
-            FileTileBody(node, metrics, selected, dropTarget, modifier, thumbnails, selecting, onClick, onLongClick, onDoubleClick, onTaps, listensFor, link)
+            FileTileBody(node, metrics, selected, dropTarget, modifier, thumbnails, selecting, onClick, onLongClick, onDoubleClick, onTaps, listensFor, link, count)
             // Only while selecting, as in Photos and Files. On every tile at rest it read as a
             // pick already in progress.
             if (onIconClick != null && selecting) {
@@ -991,6 +1005,7 @@ private fun FileTileBody(
     onTaps: ((Int, Offset) -> Unit)?,
     listensFor: Int,
     link: dev.niccc2007.filet.links.LinkLook?,
+    count: Int?,
 ) {
     val colors = Filet.colors
     // A link's target, as in FileRow.
@@ -1060,13 +1075,34 @@ private fun FileTileBody(
                 TileGrid.columns(metrics.widthDp - 12f, step.tile.toFloat()) >= 5,
             modifier = Modifier.fillMaxWidth(),
         )
-        // Folders deliberately print nothing here: a bare em dash where a size would be
-        // reads as a failed lookup rather than as "not applicable". Disk map is the exception:
-        // a folder's measured total is the point of it.
+        // A folder says what is in it, as a file says its size: its item count and total, or
+        // the count alone on a Small grid tile (RowDetails.tileParts). Never a bare em dash where
+        // nothing is known yet: that reads as a failed lookup, so an unknown count draws nothing
+        // and an unknown total breathes as it does on a row. Disk map draws its own foot.
+        val tileParts = if (look == null && shown.isDir && metrics.showSize) RowDetails.tileParts(step.tile ?: 0) else emptyList()
+        val tileTotal = rememberRowTotal(
+            shown,
+            DetailPart.TOTAL in tileParts && LocalFolderBytes.current != null,
+            LocalFolderBytes.current,
+        )
         if (look != null) {
             dev.niccc2007.filet.storage.DiskTileFoot(look, node, step.metaSize)
         } else if (link?.tag == dev.niccc2007.filet.links.LinkTag.MISSING) {
             dev.niccc2007.filet.links.LinkTagChip(link.tag)
+        } else if (tileParts.isNotEmpty()) {
+            val pieces = remember(tileParts, count, tileTotal.total) {
+                RowDetails.pieces(
+                    parts = tileParts.filter { it != DetailPart.COUNT || count != null },
+                    isDir = true,
+                    size = shown.size,
+                    at = shown.mtime,
+                    count = count,
+                    name = shown.name,
+                    display = EntryDisplay(),
+                    total = tileTotal.total,
+                )
+            }
+            DetailLine(pieces = pieces, total = tileTotal.total, waiting = tileTotal.waiting, size = step.metaSize, colour = colors.fg3)
         } else if (!shown.isDir && shown.size >= 0 && metrics.showSize) {
             Text(
                 remember(shown.size) { humanSize(shown.size) },

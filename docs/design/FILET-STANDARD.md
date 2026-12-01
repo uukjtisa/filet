@@ -99,6 +99,12 @@ code. Fraunces only for the maker's mark: the signature card and the name the op
 Sizes below 9.5 sp are for badges and tags only. A squeezed label shrinks by `LabelFit` and never by a new
 literal.
 
+The row detail line (the parts chosen in Settings › Row details) sits under every name at
+Comfortable, and under a folder's name at every list step: a file's one line already has its size
+beside it, a folder's only its item count (`RowDetails.lineShown`). A Grid folder tile says its item
+count and total under its name, as a file tile says its size, and the count alone on a tile narrower
+than 100 dp (`RowDetails.tileParts`). Nothing known yet draws nothing, never a bare dash.
+
 ### 1.3 Corners
 
 Every radius is a role. Off the ladder fails. [M corners]
@@ -270,6 +276,11 @@ Four kinds, each for one situation:
 
 - `MenuEntry`, `PopRow` and `PanelRow`: a 16 dp icon, then the label and, where the name alone
   does not say what the row does, a detail line (§1.2).
+- A row whose name needs more explaining than a detail line holds ends in an info circle, the
+  Settings one (`HintInfo`) in fg3: a tap on the circle shows the explanation in place and does not
+  run the row, and a tap anywhere else on the row runs it. One circle per row at most, before any
+  chevron or tick. Used where the reason for the row is not obvious from the menu (Send to Native
+  Index).
 - A submenu row ends in a chevron.
 - A row that opens a choice shows the current choice before its chevron, in the accent
   (`PanelRow(value = …)`: "Look  Halo ›"), so the panel says what is set without being opened.

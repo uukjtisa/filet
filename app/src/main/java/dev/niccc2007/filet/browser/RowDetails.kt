@@ -109,6 +109,25 @@ object RowDetails {
     const val JOIN = "  ·  "
 
     /**
+     * Whether a row draws the line under its name: every row at a two-line step (Comfortable),
+     * and a folder's at every list step. A file's one line already carries its size beside it; a
+     * folder's carried only its item count, so its size and date showed nowhere but Comfortable.
+     * Files stay one line, which keeps List and Compact list dense where most rows are.
+     */
+    fun lineShown(twoLine: Boolean, isDir: Boolean): Boolean = twoLine || isDir
+
+    /**
+     * What a folder's Grid tile says under its name, as a file's tile shows its size: the item
+     * count and the folder's total, or the count alone on a tile narrower than [WIDE_TILE_DP]
+     * (Small grid), where both do not fit.
+     */
+    fun tileParts(tileDp: Int): List<DetailPart> =
+        if (tileDp < WIDE_TILE_DP) listOf(DetailPart.COUNT) else listOf(DetailPart.COUNT, DetailPart.TOTAL)
+
+    /** The narrowest tile with room for a count and a total side by side. */
+    const val WIDE_TILE_DP = 100
+
+    /**
      * Read a stored list, keeping what somebody chose.
      *
      * **An empty list is a real answer here, and that is the whole point of the feature.** This
