@@ -21,7 +21,9 @@ other host through the relay.
 
 The relay (`relay/worker.js`) takes `GET /?u=<address of a piece>`, fetches it, and answers with the
 header that lets the page read it. It refuses anything that is not a GET, any address not on a
-Portal host, and a redirect off them, so it cannot be used to fetch the rest of the internet. It
+Portal host, a redirect off them, and any file that does not begin as a sealed Portal piece does
+(`FPT1`, asked for as the file's first bytes before the piece streams through), so it cannot be
+used to fetch the rest of the internet, nor anything else people keep on those hosts. It
 sees the piece's address and sealed bytes and nothing it could open: the key is in the link's `#`
 part, which a browser never sends, and a changed byte fails the page's check on that piece. It is
 deployed with `npx wrangler deploy` from `relay/`, and its address goes in `RELAY` and in

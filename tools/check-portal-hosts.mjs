@@ -12,6 +12,10 @@
  * reads directly although it refuses cross-site reads is a piece that never arrives. None of these
  * shows on the phone, where Filet reads every host itself.
  *
+ * The relay also carries only sealed Portal pieces, told apart by their first bytes. Its MAGIC is
+ * checked against the app's (`portal/PortalCrypto.kt`): a format change on one side alone would
+ * have the relay refuse every piece.
+ *
  *   node tools/check-portal-hosts.mjs              check
  *   node tools/check-portal-hosts.mjs --selftest   prove it fails on each known violation
  */
@@ -23,6 +27,7 @@ const read = (p) => readFileSync(new URL(p, ROOT), "utf8").replace(/\r\n/g, "\n"
 const HOST_KT = "app/src/main/java/dev/niccc2007/filet/portal/PortalHost.kt";
 const PAGE = "site/l/index.html";
 const RELAY_HOSTS = "site/relay/hosts.js";
+const CRYPTO_KT = "app/src/main/java/dev/niccc2007/filet/portal/PortalCrypto.kt";
 
 function strings(list) {
   return [...list.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
@@ -104,8 +109,19 @@ export function check({ kt, html, relayJs }) {
 
 /** The relay's own rule, run as the Worker runs it. */
 async function relayRule() {
-  const { allowed } = await import(new URL(RELAY_HOSTS, ROOT).href);
+  const { allowed, sealed, MAGIC } = await import(new URL(RELAY_HOSTS, ROOT).href);
   const problems = [];
+  const app = read(CRYPTO_KT).match(/val MAGIC = byteArrayOf\(([^)]*)\)/);
+  const appMagic = app ? app[1].split(",").map((s) => Number(s.trim())) : null;
+  if (!appMagic) problems.push("no MAGIC found in PortalCrypto.kt; the checker's reading of it is out of date");
+  else if (!MAGIC || appMagic.join() !== MAGIC.join()) {
+    problems.push(`the relay's MAGIC [${MAGIC}] is not the app's [${appMagic}], so it would refuse every piece`);
+  }
+  const piece = Uint8Array.from([...(appMagic || []), 1, 2, 3, 4, 5, 6, 7, 8]);
+  if (!sealed(piece)) problems.push("the relay refuses a sealed piece");
+  for (const [name, head] of [["a zip", [0x50, 0x4b, 3, 4, 0, 0]], ["a page", [...Buffer.from("<html>")]], ["nothing", []], ["three bytes", (appMagic || []).slice(0, 3)]]) {
+    if (sealed(Uint8Array.from(head))) problems.push(`the relay would carry ${name}, which is not a sealed piece`);
+  }
   const yes = ["https://x0.at/a.bin", "https://n.uguu.se/x.bin", "https://litter.catbox.moe/x.bin", "https://tmpfiles.org/dl/1/x.bin"];
   const no = [
     "http://x0.at/a.bin", "https://x0.at.evil.example/a", "https://user@x0.at/a", "https://x0.at:8443/a",

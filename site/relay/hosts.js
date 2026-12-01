@@ -7,6 +7,18 @@
  */
 export const HOSTS = ["litter.catbox.moe", "0x0.st", "uguu.se", "tmpfiles.org", "x0.at"];
 
+/** How every sealed Portal piece begins: "FPT1", PortalCrypto.MAGIC in the app. */
+export const MAGIC = [0x46, 0x50, 0x54, 0x31];
+
+/**
+ * Whether [head], a file's first bytes, is how a sealed Portal piece begins. Anything else on the
+ * hosts (other people's files) is refused, so the relay carries Filet's sealed pieces and nothing
+ * more.
+ */
+export function sealed(head) {
+  return !!head && head.length >= MAGIC.length && MAGIC.every((b, i) => head[i] === b);
+}
+
 /**
  * Whether [url] is an https link on a Portal host: no user part, no port, the host itself or a
  * subdomain of it. Anything else is refused, so the relay cannot be used to fetch the rest of the

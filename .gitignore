@@ -28,6 +28,9 @@ local.properties
 build/
 */build/
 
+# Wrangler's local state for the Portal relay (site/relay): a cache and a dev database.
+.wrangler/
+
 # Signing material. Nothing here should ever exist in the tree, but a rule that
 # only matters once is still worth having.
 *.jks
