@@ -49,7 +49,7 @@ object SelectionBarConfig {
         "shortcut" to "Shortcut",
         "install" to "Install",
         "metadata" to "Metadata",
-        "gallery" to "Add to gallery",
+        "gallery" to "Send to native index",
         "copypath" to "Copy as path",
     )
 

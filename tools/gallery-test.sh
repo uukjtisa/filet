@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# The test subject for Add to gallery and Hide from / Show in gallery apps.
+# The test subject for Send to native index and Hide from / Show in gallery apps.
 #
 # Puts a folder in Download with three pictures and prints what the phone's media index holds
 # for each, which is what every gallery app reads:
 #
-#   known.png        scanned, so it is in the gallery: Add to gallery should NOT be offered
+#   known.png        scanned, so it is in the index: Send to native index should NOT be offered
 #   missing.png      pushed and never scanned, so the index has no row or a stale one (0 bytes,
-#                    no type): Add to gallery SHOULD be offered, and pressing it puts it in
+#                    no type): Send to native index SHOULD be offered, and pressing it puts it in
 #   hide-me/pic.png  in the gallery, in a folder of its own to hide and show again
 #
 #   ./tools/gallery-test.sh stage   [serial]   make the folder (and start again from scratch)
@@ -54,11 +54,11 @@ look() {
         type="$(printf '%s' "$line" | sed -n 's/.*media_type=\([^,]*\).*/\1/p')"
         disk="$(dev "stat -c %s $DIR/$f 2>/dev/null")"
         if [ -z "$disk" ]; then what="not on the phone"
-        elif [ -z "$line" ]; then what="NOT in the index: Add to gallery should be offered"
+        elif [ -z "$line" ]; then what="NOT in the index: Send to native index should be offered"
         elif [ "$f" = hide-me/pic.png ] && [ -n "$(dev "ls $DIR/hide-me/.nomedia 2>/dev/null")" ]; then
             what="hidden (hide-me has a .nomedia)"; [ "$type" != 0 ] && what="$what, index not caught up yet"
         elif [ "$size" = 0 ] || [ "$size" = NULL ] || [ "$type" = 0 ] || [ "$type" = NULL ]; then
-            what="stale row: Add to gallery should be offered"
+            what="stale row: Send to native index should be offered"
         else what="in the gallery"
         fi
         printf '%-22s %-7s %-6s %s\n' "$f" "${size:--}" "${type:--}" "$what"
@@ -81,15 +81,15 @@ stage)
     look
     echo
     if dev "content query --uri content://media/external/file --projection media_type:_size --where \"_data='$DIR/missing.png'\"" | grep -q "media_type=[1-9].*_size=[1-9]\|_size=[1-9].*media_type=[1-9]"; then
-        echo "This phone indexed missing.png on its own, so the Add to gallery half can't be set up here."
+        echo "This phone indexed missing.png on its own, so the Send to native index half can't be set up here."
         echo "Hide and Show still can."
     fi
     cat <<EOF
 Now in Filet, Download/filet-gallery-test:
- 1. Hold known.png. Look for: no Add to gallery.
- 2. Hold missing.png > Add to gallery. Look for: "Added. It shows in Gallery in a few seconds."
+ 1. Hold known.png. Look for: no Send to native index.
+ 2. Hold missing.png > Send to native index. Look for: "Sent to the native index. Your apps can see it in a few seconds."
  3. Hold the hide-me folder > Hide from gallery apps. Then hold pic.png inside it.
-    Look for: a dim "Hidden from gallery by this folder" naming hide-me, and no Add to gallery.
+    Look for: a dim "Hidden from gallery by this folder" naming hide-me, and no Send to native index.
  4. Run: ./tools/gallery-test.sh look
     Look for: missing.png "in the gallery", pic.png "hidden".
  5. Hold hide-me > Show in gallery apps, then run look again. Look for: pic.png "in the gallery".

@@ -4169,8 +4169,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     /**
-     * Hand the pictures, video and audio among [nodes] that gallery apps are missing to the media
-     * index, at once, and say what came of it; false when none is on this phone's storage.
+     * Send to native index: hand the files among [nodes] that Android's index is missing to it, at
+     * once, and say what came of it; false when none is on this phone's storage. Every file type,
+     * not only pictures, video and audio: a document with no row is as invisible to the apps that
+     * list files through the index as a photo with none is to a gallery.
      *
      * Bug identified here: this queued them with everything Filet writes, to be scanned up to 8 s
      * later, and said "Sent to the media index" - nothing visible happened, so the row seemed to
@@ -4178,8 +4180,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * the missing ones are scanned at once, and the scanner's answer is what the message reports.
      */
     fun announceToMedia(nodes: List<VNode>): Boolean {
-        // Pictures, video and audio only - what the row counted when it said "3 of 5".
-        val items = nodes.filter { isGalleryMedia(it) && dev.niccc2007.filet.media.MediaAnnounce.worthAnnouncing(it.path) }
+        // Files only - what the row counted when it said "3 of 5".
+        val items = nodes.filter { !it.isDir && dev.niccc2007.filet.media.MediaAnnounce.worthAnnouncing(it.path) }
         if (items.isEmpty()) {
             toast("Nothing here is on this phone's own storage.")
             return false
@@ -4198,15 +4200,24 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // The scanner's uri says it made a row; the row's type says whether galleries list it.
             val after = if (scanned.isEmpty()) emptyMap() else dev.niccc2007.filet.media.MediaCatchUp.rowsFor(graph.app, scanned.keys)
             var added = 0
-            var refused = list.count { it.second == dev.niccc2007.filet.media.GalleryRule.FileFact.Refused }
+            var refused = list.count { (it.second as? dev.niccc2007.filet.media.GalleryRule.FileFact.Refused)?.untyped == false }
+            var untyped = list.count { (it.second as? dev.niccc2007.filet.media.GalleryRule.FileFact.Refused)?.untyped == true }
             for (node in missing) {
                 val p = node.path.path
-                val typed = after?.get(p)?.let { it.mediaType != dev.niccc2007.filet.media.GalleryRule.MEDIA_TYPE_NONE } ?: true
-                if (scanned[p] != null && typed) {
-                    added++
-                } else {
-                    refused++
-                    galleryRefused += refusedKey(node)
+                // A picture, video or song indexed with no media type is in the index and in no
+                // gallery; any other file's row has no media type by nature.
+                val bare = isGalleryMedia(node) &&
+                    after?.get(p)?.let { it.mediaType == dev.niccc2007.filet.media.GalleryRule.MEDIA_TYPE_NONE } == true
+                when {
+                    scanned[p] == null -> {
+                        refused++
+                        galleryRefused[refusedKey(node)] = false
+                    }
+                    bare -> {
+                        untyped++
+                        galleryRefused[refusedKey(node)] = true
+                    }
+                    else -> added++
                 }
             }
             toast(
@@ -4216,18 +4227,19 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     refused = refused,
                     hiddenBy = hidden.filter { it.why == dev.niccc2007.filet.media.NoMedia.Why.MARKER }.map { it.by },
                     dotted = hidden.count { it.why == dev.niccc2007.filet.media.NoMedia.Why.DOT },
+                    untyped = untyped,
                 ),
             )
         }
         return true
     }
 
-    // ── the gallery ──
+    // ── the native index and gallery apps ──
     //
-    // Add to gallery, Hide from / Show in gallery apps, and the Gallery line in Details all ask
-    // the same two things: does a folder on the way down hide this, and does the media index
-    // hold it. The rules are pure, in GalleryRule and NoMedia; what is here reads the disk and
-    // the index for them.
+    // Send to native index, Hide from / Show in gallery apps, and the Native index line in Details
+    // all ask the same two things: does a folder on the way down hide this, and does Android's
+    // index hold it. The rules are pure, in GalleryRule and NoMedia; what is here reads the disk
+    // and the index for them. The automatic sweep (media/NativeSweep.kt) asks the same rule.
 
     private fun isGalleryMedia(node: VNode): Boolean {
         val kind = FileKind.of(node)
@@ -4238,15 +4250,16 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     private val modernNoMedia = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
 
     /**
-     * Files that were scanned and that Android would not count as media, by path, size and time,
-     * so Add to gallery is not offered for them again. Kept while the app is: a scanner update
-     * may know the format next time.
+     * Files that were sent and that the scanner made no row for (false), or indexed with no media
+     * type though they are media (true), by path, size and time, so Send to native index is not
+     * offered for them again. Kept while the app is: a scanner update may know the format next
+     * time.
      */
-    private val galleryRefused: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+    private val galleryRefused: MutableMap<String, Boolean> = java.util.Collections.synchronizedMap(HashMap())
 
     private fun refusedKey(node: VNode) = "${node.path.path}|${node.size}|${node.mtime}"
 
-    /** What gallery apps make of a selection: each picture, video and song, and each folder. */
+    /** What the native index and gallery apps make of a selection: each file, and each folder. */
     private class GalleryFacts(
         val files: List<Pair<VNode, dev.niccc2007.filet.media.GalleryRule.FileFact>>,
         val folders: List<dev.niccc2007.filet.media.GalleryRule.FolderFact>,
@@ -4279,7 +4292,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 folders += dev.niccc2007.filet.media.GalleryRule.FolderFact(
                     chain.last().path, dev.niccc2007.filet.media.NoMedia.folder(chain, modernNoMedia),
                 )
-            } else if (isGalleryMedia(n)) {
+            } else {
                 val chain = n.path.parent?.let { chainOf(it.path) } ?: continue
                 files += n to dev.niccc2007.filet.media.NoMedia.file(chain, n.name, modernNoMedia)
             }
@@ -4292,8 +4305,11 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     is dev.niccc2007.filet.media.NoMedia.Seen.Hidden ->
                         dev.niccc2007.filet.media.GalleryRule.FileFact.Hidden(seen.by, seen.why)
                     is dev.niccc2007.filet.media.NoMedia.Seen.Shown -> when {
-                        refusedKey(n) in galleryRefused -> dev.niccc2007.filet.media.GalleryRule.FileFact.Refused
-                        dev.niccc2007.filet.media.GalleryRule.missing(rows[n.path.path], n.size, hiddenByFolder = false) ->
+                        galleryRefused[refusedKey(n)] != null ->
+                            dev.niccc2007.filet.media.GalleryRule.FileFact.Refused(galleryRefused[refusedKey(n)] == true)
+                        dev.niccc2007.filet.media.GalleryRule.missing(
+                            rows[n.path.path], n.size, hiddenByFolder = false, expectsMedia = isGalleryMedia(n),
+                        ) ->
                             dev.niccc2007.filet.media.GalleryRule.FileFact.Missing
                         else -> dev.niccc2007.filet.media.GalleryRule.FileFact.Seen
                     }
@@ -4330,7 +4346,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     private fun noteGalleryGate(nodes: List<VNode>) {
         val key = nodes.map { it.path }.toSet()
         if (key.isEmpty() || _galleryGate.value?.items == key) return
-        if (nodes.none { it.isDir || isGalleryMedia(it) }) return
+        if (nodes.none { dev.niccc2007.filet.media.MediaAnnounce.worthAnnouncing(it.path) }) return
         galleryCount?.cancel()
         galleryCount = viewModelScope.launch(Dispatchers.IO) {
             val facts = galleryFacts(nodes) ?: return@launch
@@ -4395,10 +4411,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
-    /** The Gallery line in [node]'s Details, or null where gallery apps have nothing to say about it. */
+    /**
+     * The line in [node]'s Details about Android's index: for a folder whether gallery apps see
+     * what is in it, for a file whether the native index holds it. Null off this phone's storage.
+     */
     suspend fun galleryLine(node: VNode): String? = withContext(Dispatchers.IO) {
         if (!dev.niccc2007.filet.media.MediaAnnounce.worthAnnouncing(node.path)) return@withContext null
-        if (!node.isDir && !isGalleryMedia(node)) return@withContext null
         val facts = galleryFacts(listOf(node)) ?: return@withContext null
         facts.folders.firstOrNull()?.let { dev.niccc2007.filet.media.GalleryRule.folderLine(it) }
             ?: facts.files.firstOrNull()?.let { dev.niccc2007.filet.media.GalleryRule.fileLine(it.second) }
@@ -8659,6 +8677,45 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             }
         }
     }
+
+    /** The folders the native index sweep sends from: the chosen ones, or the standard ones. */
+    suspend fun nativeFolders(): List<String> = graph.nativeSweep.folders()
+
+    /**
+     * Add a folder to the native index sweep's list, picked rather than typed. Its first sweep is
+     * the index's pass over it, started here as walking into a folder starts one.
+     */
+    fun pickNativeFolder() {
+        pick(
+            dev.niccc2007.filet.pick.PickSpec(
+                "Send missed files from a folder",
+                dev.niccc2007.filet.pick.PickSpec.Want.FOLDER,
+                confirmLabel = "Add this folder",
+                verb = "add",
+            ),
+        ) { r ->
+            val picked = (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.paths.orEmpty()
+            // Android's index holds this phone's storage only; a share's path names nothing in it.
+            val local = picked.filter { it.scheme == "local" && it.path.trimEnd('/').isNotEmpty() }
+            if (local.isEmpty()) {
+                if (picked.isNotEmpty()) toast("Android's index only holds this phone's own storage.")
+                return@pick
+            }
+            viewModelScope.launch {
+                val now = graph.nativeSweep.folders().toSet()
+                prefs.setNativeFolders(now + local.map { it.path.trimEnd('/') })
+                local.forEach { graph.indexCoordinator.indexFolderNow(it) }
+                toast("Sends missed files from " + if (local.size == 1) local.first().name else "${local.size} folders")
+            }
+        }
+    }
+
+    fun removeNativeFolder(path: String) {
+        viewModelScope.launch { prefs.setNativeFolders(graph.nativeSweep.folders().toSet() - path) }
+    }
+
+    /** Back to the standard folders, and to any a later Filet adds to them. */
+    fun resetNativeFolders() = prefs.setNativeFolders(null)
 
     /** Let a blocked folder back into the feed. */
     fun unblockHomeFolder(path: String) {

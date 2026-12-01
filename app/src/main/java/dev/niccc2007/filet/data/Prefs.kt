@@ -328,6 +328,32 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     val indexAuto: StateFlow<Boolean> = _indexAuto.asStateFlow()
 
     /**
+     * Whether the index's passes hand Android's own index (the native index) the files it is
+     * missing under [nativeFolders] (`media/NativeSweep.kt`). On by default; it runs only while
+     * the index updates on its own ([indexAuto]), on the index's schedule.
+     */
+    private val _nativeSweep = stored { sp.getBoolean(K_NATIVE_SWEEP, true) }
+    val nativeSweep: StateFlow<Boolean> = _nativeSweep.asStateFlow()
+
+    fun setNativeSweep(v: Boolean) { _nativeSweep.value = v; sp.edit().putBoolean(K_NATIVE_SWEEP, v).apply() }
+
+    /**
+     * The folders that sweep covers, as absolute paths, or null for the standard ones
+     * (`NativeIndex.defaults`: Android's standard folders on the phone and its SD cards,
+     * Android/media and Filet/Received). Null rather than the list written out, so a phone that
+     * never changed it gets a new SD card's folders and any folder a later Filet adds.
+     */
+    private val _nativeFolders = stored {
+        if (sp.contains(K_NATIVE_FOLDERS)) sp.getStringSet(K_NATIVE_FOLDERS, emptySet())!!.toSet() else null
+    }
+    val nativeFolders: StateFlow<Set<String>?> = _nativeFolders.asStateFlow()
+
+    fun setNativeFolders(v: Set<String>?) {
+        _nativeFolders.value = v
+        sp.edit().apply { if (v == null) remove(K_NATIVE_FOLDERS) else putStringSet(K_NATIVE_FOLDERS, v) }.apply()
+    }
+
+    /**
      * Minutes the media listener keeps going after Filet is minimised - Off, 2, 5 or 10.
      * SEARCH.md §14.6. Read at the moment of minimising, so a change applies to the next one.
      */
@@ -2044,6 +2070,8 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_HOME_HINT = "home.hint.shown"
         const val K_INDEX = "index.enabled"
         const val K_INDEX_AUTO = "index.auto"
+        const val K_NATIVE_SWEEP = "index.native"
+        const val K_NATIVE_FOLDERS = "index.nativeFolders"
         const val K_LISTEN_MINUTES = "index.listenMinutes"
         const val K_SEARCH_HIDDEN = "search.hidden"
         const val K_STOP_CONFIRM = "stop.confirm"

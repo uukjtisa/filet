@@ -254,6 +254,8 @@ fun PopRow(
     checked: Boolean? = null,
     /** Opens rows of its own beside the menu: a chevron at the end says so. */
     chevron: Boolean = false,
+    /** What the row's info circle says (FILET-STANDARD §4), or null for none. */
+    info: String? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -281,6 +283,10 @@ fun PopRow(
                 Spacer(Modifier.height(1.dp))
                 Text(detail, fontSize = 11.sp, lineHeight = 14.sp, color = colors.fg3)
             }
+        }
+        if (info != null) {
+            Spacer(Modifier.width(6.dp))
+            dev.niccc2007.filet.ui.tabs.InfoDot(info)
         }
         if (checked != null) {
             Spacer(Modifier.width(8.dp))

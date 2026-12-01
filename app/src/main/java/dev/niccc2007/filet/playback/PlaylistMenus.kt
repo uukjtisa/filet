@@ -89,7 +89,7 @@ internal object PlaylistHoldRows {
 
     /**
      * The rows of the music player's file rows a song in a list leaves out: Add to Stage moves a
-     * file out of a viewer onto a Stage, and Add to gallery is the gallery check's, which a list
+     * file out of a viewer onto a Stage, and Send to native index is the native index check's, which a list
      * of songs does not run.
      */
     val SONG_SKIP = setOf("tostage", "gallery")

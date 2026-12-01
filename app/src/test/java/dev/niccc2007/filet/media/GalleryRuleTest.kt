@@ -11,7 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** When Add to gallery, Hide and Show are offered, and what each press says. */
+/** When Send to native index, Hide and Show are offered, and what each press says. */
 class GalleryRuleTest {
 
     private val root = "/storage/emulated/0"
@@ -30,11 +30,19 @@ class GalleryRuleTest {
         assertFalse(GalleryRule.missing(null, 2048, hiddenByFolder = true))
     }
 
+    @Test fun a_document_row_without_a_media_type_is_whole() {
+        // A PDF's row has no media type by nature: not stale, so not sent again and again.
+        assertFalse(GalleryRule.missing(Row(2048, GalleryRule.MEDIA_TYPE_NONE), 2048, false, expectsMedia = false))
+        // Still missing with no row, or a 0-byte one.
+        assertTrue(GalleryRule.missing(null, 2048, false, expectsMedia = false))
+        assertTrue(GalleryRule.missing(Row(0, GalleryRule.MEDIA_TYPE_NONE), 2048, false, expectsMedia = false))
+    }
+
     @Test fun add_counts_the_missing_ones() {
         val rows = GalleryRule.Rows.of(3, listOf(FileFact.Missing, FileFact.Seen, FileFact.Missing), emptyList())
-        assertEquals("Add to gallery · 2 of 3", rows.add)
-        assertNull(GalleryRule.Rows.of(2, listOf(FileFact.Seen, FileFact.Refused), emptyList()).add)
-        assertEquals("Add to gallery", GalleryRule.Rows.of(1, listOf(FileFact.Missing), emptyList()).add)
+        assertEquals("Send to native index · 2 of 3", rows.add)
+        assertNull(GalleryRule.Rows.of(2, listOf(FileFact.Seen, FileFact.Refused(untyped = true)), emptyList()).add)
+        assertEquals("Send to native index", GalleryRule.Rows.of(1, listOf(FileFact.Missing), emptyList()).add)
     }
 
     private val shown = FolderFact("$root/A", Seen.Shown(canHide = true))
@@ -74,28 +82,29 @@ class GalleryRuleTest {
         assertNull(GalleryRule.Rows.of(1, listOf(FileFact.Hidden("$root/.x", Why.DOT)), emptyList()).hider)
     }
 
-    @Test fun add_says_what_happened() {
-        assertEquals("Added. It shows in Gallery in a few seconds.", GalleryRule.addReport(1, 0, 0, emptyList()))
-        assertEquals("Added 3. They show in Gallery in a few seconds.", GalleryRule.addReport(3, 0, 0, emptyList()))
-        assertEquals("It's already in the gallery.", GalleryRule.addReport(0, 1, 0, emptyList()))
-        assertEquals("They're all already in the gallery.", GalleryRule.addReport(0, 4, 0, emptyList()))
+    @Test fun send_says_what_happened() {
+        assertEquals("Sent to the native index. Your apps can see it in a few seconds.", GalleryRule.addReport(1, 0, 0, emptyList()))
+        assertEquals("Sent 3 to the native index. Your apps can see them in a few seconds.", GalleryRule.addReport(3, 0, 0, emptyList()))
+        assertEquals("It's already in the native index.", GalleryRule.addReport(0, 1, 0, emptyList()))
+        assertEquals("They're all already in the native index.", GalleryRule.addReport(0, 4, 0, emptyList()))
         assertEquals(
-            "Added 2. They show in Gallery in a few seconds. 1 was already there.",
+            "Sent 2 to the native index. Your apps can see them in a few seconds. 1 was already there.",
             GalleryRule.addReport(2, 1, 0, emptyList()),
         )
+        assertEquals("Android's index wouldn't take it.", GalleryRule.addReport(0, 0, 1, emptyList()))
         assertEquals(
-            "Android doesn't count it as a picture, video or sound, so galleries won't show it.",
-            GalleryRule.addReport(0, 0, 1, emptyList()),
+            "Android took it in, but not as a picture, video or sound, so galleries won't show it.",
+            GalleryRule.addReport(0, 0, 0, emptyList(), untyped = 1),
         )
         assertEquals(
-            "Not added: Pictures/Old is hidden from gallery apps. Show that folder in gallery apps first.",
+            "Not sent: Pictures/Old is hidden from gallery apps. Show that folder in gallery apps first.",
             GalleryRule.addReport(0, 0, 0, listOf("$root/Pictures/Old")),
         )
         assertEquals(
-            "Added. It shows in Gallery in a few seconds. 1 not added: Old is hidden from gallery apps.",
+            "Sent to the native index. Your apps can see it in a few seconds. 1 not sent: Old is hidden from gallery apps.",
             GalleryRule.addReport(1, 0, 0, listOf("$root/Old")),
         )
-        assertTrue(GalleryRule.addReport(0, 0, 0, emptyList(), dotted = 1).startsWith("Not added: Android keeps a file out"))
+        assertTrue(GalleryRule.addReport(0, 0, 0, emptyList(), dotted = 1).startsWith("Not sent: Android keeps a file out"))
     }
 
     @Test fun hide_and_show_say_what_happened() {
@@ -129,7 +138,9 @@ class GalleryRuleTest {
             "Hidden from gallery apps: its name starts with a dot",
             GalleryRule.folderLine(FolderFact("$root/.x", Seen.Hidden("$root/.x", Why.DOT))),
         )
-        assertEquals("Not in the gallery yet", GalleryRule.fileLine(FileFact.Missing))
+        assertEquals("Not in the native index yet", GalleryRule.fileLine(FileFact.Missing))
+        assertEquals("In the native index", GalleryRule.fileLine(FileFact.Seen))
+        assertEquals("In the native index, not as media: galleries won't show it", GalleryRule.fileLine(FileFact.Refused(untyped = true)))
         assertEquals("Hidden from gallery apps by Work", GalleryRule.fileLine(FileFact.Hidden("$root/Work", Why.MARKER)))
     }
 }

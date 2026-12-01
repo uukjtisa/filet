@@ -193,6 +193,8 @@ object ConfigKeys {
         act("home.feedPrefixes", ConfigType.STRING_SET, inFile = false, legacy = true),
         act("index.enabled", ConfigType.BOOL),
         act("index.auto", ConfigType.BOOL),
+        act("index.native", ConfigType.BOOL),
+        act("index.nativeFolders", ConfigType.STRING_SET),
         act("index.listenMinutes", ConfigType.INT),
         act("search.hidden", ConfigType.BOOL),
         act("stop.confirm", ConfigType.BOOL),

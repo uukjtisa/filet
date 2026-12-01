@@ -260,6 +260,8 @@ fun PanelRow(
      * the panel says what is set without being opened ("Look  Halo ›").
      */
     value: String? = null,
+    /** What the row's info circle says (FILET-STANDARD §4), or null for none. */
+    info: String? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -290,6 +292,10 @@ fun PanelRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (info != null) {
+            Spacer(Modifier.width(6.dp))
+            dev.niccc2007.filet.ui.tabs.InfoDot(info)
+        }
         if (on != null) PanelSwitch(on, tint)
         if (value != null) {
             Spacer(Modifier.width(8.dp))

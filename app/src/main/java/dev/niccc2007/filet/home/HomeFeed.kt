@@ -53,7 +53,8 @@ data class FeedItem(
  * On Android 11 and later the shared-storage filesystem is served by the media provider, so
  * every file any app creates there gets a MediaStore row as it is written, and `DATE_ADDED`
  * on that row is the moment the file appeared on the phone. Below 11 a file written without a
- * scan has no row until somebody announces it, which `MediaCatchUp` does. So the answer to
+ * scan has no row until somebody announces it, which the native index sweep (`NativeSweep`)
+ * does after the index's passes. So the answer to
  * "when did this turn up" already exists for every file, device-wide, indexed, and costs one
  * query - no walk, no FUSE traffic, nothing for the battery to notice (issue #13).
  *

@@ -131,8 +131,8 @@ class SelectionActionsTest {
         val mixed = music(all)
         assertEquals("Add to playlist · 11 of 12", mixed.getValue("playlist").label)
         assertEquals("Add to queue · 11 of 12", mixed.getValue("queue").label)
-        // All twelve are media, so the gallery row is unqualified.
-        assertEquals("Add to gallery", all.associateBy { it.id }.getValue("gallery").label)
+        // All twelve are files, so the native index row is unqualified.
+        assertEquals("Send to native index", all.associateBy { it.id }.getValue("gallery").label)
     }
 
     @Test fun make_beat_maps_goes_once_every_track_has_one() {
@@ -143,15 +143,25 @@ class SelectionActionsTest {
         assertEquals("Make beat maps", music(actions(3, shape = three, beatMapped = null)).getValue("beatmap").label)
     }
 
-    @Test fun gallery_needs_media_on_this_device() {
+    @Test fun send_to_native_index_needs_a_file_on_this_device() {
         val photo = SelectionShape(1, media = 1)
         assertTrue("gallery" in actions(1, shape = photo, announceable = true).map { it.id })
-        // On a share: the phone's media index cannot hold it.
+        // On a share: the phone's index cannot hold it.
         assertTrue("gallery" !in actions(1, shape = photo, announceable = false).map { it.id })
-        // A document on the phone: a gallery has nothing to show for it.
-        assertTrue("gallery" !in actions(1, shape = SelectionShape(1), announceable = true).map { it.id })
-        val some = actions(3, shape = SelectionShape(3, media = 1), announceable = true).associateBy { it.id }
-        assertEquals("Add to gallery · 1 of 3", some.getValue("gallery").label)
+        // A document on the phone: missing from Android's index, the apps that list files
+        // through it cannot see it, so it is offered as a photo is.
+        assertTrue("gallery" in actions(1, shape = SelectionShape(1), announceable = true).map { it.id })
+        // Folders are not sent; files are counted among them.
+        val some = actions(3, shape = SelectionShape(3, folders = 2), announceable = true).associateBy { it.id }
+        assertEquals("Send to native index · 1 of 3", some.getValue("gallery").label)
+        assertTrue("gallery" !in actions(1, shape = SelectionShape(1, folders = 1), announceable = true).map { it.id })
+    }
+
+    @Test fun send_to_native_index_carries_its_info_circle() {
+        val row = actions(1, shape = SelectionShape(1), announceable = true).single { it.id == "gallery" }
+        assertEquals(dev.niccc2007.filet.media.GalleryRule.SEND_INFO, row.info)
+        // One circle per row where it is needed, not on every row.
+        assertTrue(actions(1, shape = SelectionShape(1), announceable = true).filter { it.info != null }.map { it.id } == listOf("gallery"))
     }
 
     private val galleryOn = callbacks.copy(
@@ -167,12 +177,12 @@ class SelectionActionsTest {
         // Both already in the gallery: no row. It was on every photo on the phone.
         assertTrue("gallery" !in actions(2, shape = photos, announceable = true, gallery = rows()).map { it.id })
         // One missing: the row counts it.
-        val one = actions(2, shape = photos, announceable = true, gallery = rows(add = "Add to gallery · 1 of 2"))
-        assertEquals("Add to gallery · 1 of 2", one.single { it.id == "gallery" }.label)
+        val one = actions(2, shape = photos, announceable = true, gallery = rows(add = "Send to native index · 1 of 2"))
+        assertEquals("Send to native index · 1 of 2", one.single { it.id == "gallery" }.label)
         // Not known yet: offered as before, and the press checks again.
-        assertEquals("Add to gallery", actions(2, shape = photos, announceable = true, gallery = null).single { it.id == "gallery" }.label)
+        assertEquals("Send to native index", actions(2, shape = photos, announceable = true, gallery = null).single { it.id == "gallery" }.label)
         // Never for a file on a share, whatever the rows say.
-        assertTrue("gallery" !in actions(2, shape = photos, announceable = false, gallery = rows(add = "Add to gallery")).map { it.id })
+        assertTrue("gallery" !in actions(2, shape = photos, announceable = false, gallery = rows(add = "Send to native index")).map { it.id })
     }
 
     @Test fun one_folder_row_hides_or_shows_and_runs_the_matching_callback() {
@@ -205,7 +215,7 @@ class SelectionActionsTest {
     }
 
     @Test fun the_gallery_rows_stay_out_of_the_locker() {
-        val all = rows(add = "Add to gallery", nomedia = "Hide from gallery apps", hider = "/storage/emulated/0/x")
+        val all = rows(add = "Send to native index", nomedia = "Hide from gallery apps", hider = "/storage/emulated/0/x")
         val list = actions(1, shape = SelectionShape(1, media = 1), announceable = true, gallery = all, locker = true, on = galleryOn)
         assertTrue(list.none { it.id in setOf("gallery", "nomedia", "hiddenby") })
     }

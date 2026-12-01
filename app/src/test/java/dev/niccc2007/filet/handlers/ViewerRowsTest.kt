@@ -159,7 +159,7 @@ class ViewerRowsTest {
             // With a gallery gate that has every row in it, so the rows only a gate draws are seen too.
             selectionActions(1, null, icons, on, archive = true, otherPane = true, installable = true, hasMetadata = true,
                 announceable = true, shape = SelectionShape(1, media = 1, audio = 1, playable = 1), elsewhere = true,
-                gallery = GalleryRule.Rows("Add to gallery", null, false, "/storage/emulated/0/Download/Private")),
+                gallery = GalleryRule.Rows("Send to native index", null, false, "/storage/emulated/0/Download/Private")),
             selectionActions(1, null, icons, on, shape = SelectionShape(1, pdf = 1), elsewhere = true),
             selectionActions(2, null, icons, on, shape = SelectionShape(2, folders = 2), announceable = true,
                 gallery = GalleryRule.Rows(null, "Hide from gallery apps", false, null)),

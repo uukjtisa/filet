@@ -546,6 +546,7 @@ internal fun MenuEntry(
             else -> colors.fg2
         },
         lit = open,
+        info = action.info,
         modifier = Modifier.onGloballyPositioned { row = subs.measure(it) },
         onClick = { pressed(action, level, row, subs, onBlocked, onDone) },
     ) {
@@ -562,9 +563,9 @@ internal fun MenuEntry(
 }
 
 /**
- * How a menu row looks: the glyph, the name, the line under it, and whatever [end] adds.
- * Shared by the menus, their submenus and [MenuDialog], so a submenu drawn as a dialogue is the
- * same rows rather than a second drawing of them.
+ * How a menu row looks: the glyph, the name, the line under it, its info circle ([info]), and
+ * whatever [end] adds. Shared by the menus, their submenus and [MenuDialog], so a submenu drawn
+ * as a dialogue is the same rows rather than a second drawing of them.
  */
 @Composable
 internal fun MenuRow(
@@ -574,6 +575,7 @@ internal fun MenuRow(
     tint: Color,
     modifier: Modifier = Modifier,
     lit: Boolean = false,
+    info: String? = null,
     onClick: () -> Unit,
     end: @Composable () -> Unit = {},
 ) {
@@ -590,6 +592,10 @@ internal fun MenuRow(
         Column(Modifier.weight(1f)) {
             Text(label, fontSize = 13.sp, color = tint)
             if (under != null) Text(under, fontSize = 10.sp, lineHeight = 12.5.sp, color = Filet.colors.fg3)
+        }
+        if (info != null) {
+            Spacer(Modifier.width(6.dp))
+            dev.niccc2007.filet.ui.tabs.InfoDot(info)
         }
         end()
     }
@@ -643,6 +649,7 @@ internal fun ActionChoiceDialog(
                     child.danger -> Filet.colors.bad
                     else -> Filet.colors.fg2
                 },
+                info = child.info,
                 onClick = {
                     onDismiss()
                     val why = child.blocked

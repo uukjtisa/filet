@@ -1,21 +1,36 @@
 package dev.niccc2007.filet.media
 
 /**
- * Add to gallery, and Hide from / Show in gallery apps: when each row is offered, and what
+ * Send to native index, and Hide from / Show in gallery apps: when each row is offered, and what
  * pressing one says.
  *
- * Bug identified here: Add to gallery was offered for every picture, video and song on the
- * phone, gallery or not, and pressing it queued a scan up to 8 s later and said "Sent to the
- * media index". Nothing on screen changed, so it read as a row that does nothing.
+ * The native index is Android's own index of shared storage (MediaStore). It is not only for
+ * galleries: a document, an archive or an APK with no row in it is invisible to every app that
+ * lists files through it (the system file picker's Recent, office apps, "attach a file" sheets),
+ * and only a file manager reading the disk sees it. So the row is offered for every file type,
+ * and named for the index rather than for the gallery. The folder rows keep "gallery apps": a
+ * `.nomedia` hides media from galleries and does nothing else.
  *
- * Decision: the row is offered only where it has work to do: a file the media index has no row
- * for, or a stale one ([missing]). Pressing it scans at once and says what came of it
- * ([addReport]). A file a folder hides is not missing - scanning it changes nothing - so the menu
- * names the folder instead ([Rows.hider]), and that folder's own menu can show it again.
+ * Bug identified here: the row was offered for every picture, video and song on the phone, in
+ * the index or not, and pressing it queued a scan up to 8 s later and said "Sent to the media
+ * index". Nothing on screen changed, so it read as a row that does nothing.
+ *
+ * Decision: the row is offered only where it has work to do: a file the index has no row for,
+ * or a stale one ([missing]). Pressing it scans at once and says what came of it ([addReport]).
+ * A file a folder hides is not missing - scanning it changes nothing - so the menu names the
+ * folder instead ([Rows.hider]), and that folder's own menu can show it again. The automatic
+ * sweep (`NativeSweep`) asks the same [missing] about the files Filet's own index holds.
  *
  * Pure, so every gate and every sentence is tested without a phone.
  */
 object GalleryRule {
+
+    /** The row's name. Sentence case, as every menu row is (FILET-STANDARD §1.7). */
+    const val SEND = "Send to native index"
+
+    /** What the row's info circle says (FILET-STANDARD §4). */
+    const val SEND_INFO =
+        "Android only sees this inside file managers for now. Send it to the native index so your apps can see it too."
 
     /** `MediaStore.Files.FileColumns.MEDIA_TYPE_NONE`: a row no gallery or music app lists. */
     const val MEDIA_TYPE_NONE = 0
@@ -24,31 +39,34 @@ object GalleryRule {
     data class Row(val size: Long, val mediaType: Int)
 
     /**
-     * Whether gallery apps are missing a file: the index has no row for it, or a stale one - 0
-     * bytes, or no media type - while the file has bytes; and no folder hides it.
+     * Whether the native index is missing a file: it has no row for it, or a stale one - 0 bytes,
+     * or, for a picture, video or song ([expectsMedia]), no media type - while the file has
+     * bytes; and no folder hides it.
      *
      * A stale row is the shape a file written and never re-read takes: the provider made the row
      * when the file was opened and nothing told it the file was finished. [fileBytes] below 0 is
      * a size nobody has read yet, which counts as having bytes; an empty file's 0-byte row is
-     * right, not stale.
+     * right, not stale. A document's row has no media type by nature, so for anything that is not
+     * media a row with bytes is a whole one.
      */
-    fun missing(row: Row?, fileBytes: Long, hiddenByFolder: Boolean): Boolean {
+    fun missing(row: Row?, fileBytes: Long, hiddenByFolder: Boolean, expectsMedia: Boolean = true): Boolean {
         if (hiddenByFolder) return false
         if (row == null) return true
         if (fileBytes == 0L) return false
-        return row.size <= 0L || row.mediaType == MEDIA_TYPE_NONE
+        return row.size <= 0L || (expectsMedia && row.mediaType == MEDIA_TYPE_NONE)
     }
 
-    /** One selected picture, video or song, as gallery apps see it. */
+    /** One selected file, as the native index sees it. */
     sealed interface FileFact {
         data object Missing : FileFact
         data object Seen : FileFact
 
         /**
-         * Scanned already, and Android would not count it as media - a format its scanner does
-         * not know. Scanning again would change nothing, so nothing is offered.
+         * Sent already, and the scanner made no row for it ([untyped] false), or made one with no
+         * media type for a picture, video or song ([untyped] true) - a format it does not know.
+         * Sending again would change nothing, so nothing is offered.
          */
-        data object Refused : FileFact
+        data class Refused(val untyped: Boolean) : FileFact
 
         data class Hidden(val by: String, val why: NoMedia.Why) : FileFact
     }
@@ -60,7 +78,7 @@ object GalleryRule {
      * The gallery rows for a selection of [count] items, as the gate table in
      * `docs/design/mockups/filet-viewer-menu-mock.html` has them.
      *
-     * @param add Add to gallery, counting what is missing ("· 3 of 4"), or null when nothing is.
+     * @param add Send to native index, counting what is missing ("· 3 of 4"), or null when nothing is.
      * @param nomedia the folder row's label, or null: for a selection of folders only, "Show in
      *   gallery apps" when every one is hidden by a `.nomedia` of its own, else "Hide from gallery
      *   apps", counting the ones it would hide. Never for a folder Android keeps shown (DCIM,
@@ -84,7 +102,7 @@ object GalleryRule {
                     }
                 }
                 return Rows(
-                    add = if (missing > 0) partOf("Add to gallery", missing, count) else null,
+                    add = if (missing > 0) partOf(SEND, missing, count) else null,
                     nomedia = when {
                         !foldersOnly -> null
                         showing -> "Show in gallery apps"
@@ -107,51 +125,64 @@ object GalleryRule {
     private fun partOf(label: String, n: Int, of: Int): String = if (n < of) "$label · $n of $of" else label
 
     /**
-     * What pressing Add to gallery says.
+     * What pressing Send to native index says.
      *
-     * @param added scanned, and now in the index as media.
+     * @param added sent, and now in the index (as media, for a picture, video or song).
      * @param already in the index before the press.
-     * @param refused scanned, and Android would not count them as media.
+     * @param refused sent, and the scanner made no row for them.
      * @param hiddenBy for each file a folder's `.nomedia` hides, that folder.
      * @param dotted files hidden because their name, or a folder's above them, starts with a dot.
+     * @param untyped pictures, videos or songs sent and indexed with no media type: in the index,
+     *   and in no gallery.
      */
-    fun addReport(added: Int, already: Int, refused: Int, hiddenBy: List<String>, dotted: Int = 0): String {
-        val total = added + already + refused + hiddenBy.size + dotted
+    fun addReport(
+        added: Int,
+        already: Int,
+        refused: Int,
+        hiddenBy: List<String>,
+        dotted: Int = 0,
+        untyped: Int = 0,
+    ): String {
+        val total = added + already + refused + untyped + hiddenBy.size + dotted
         val parts = mutableListOf<String>()
         when {
-            added == 1 -> parts += "Added. It shows in Gallery in a few seconds."
-            added > 1 -> parts += "Added $added. They show in Gallery in a few seconds."
+            added == 1 -> parts += "Sent to the native index. Your apps can see it in a few seconds."
+            added > 1 -> parts += "Sent $added to the native index. Your apps can see them in a few seconds."
         }
         if (already > 0) {
             parts += when {
-                already == total -> if (total == 1) "It's already in the gallery." else "They're all already in the gallery."
+                already == total -> if (total == 1) "It's already in the native index." else "They're all already in the native index."
                 already == 1 -> "1 was already there."
                 else -> "$already were already there."
             }
         }
         if (refused > 0) {
-            parts += if (refused == total && total == 1) {
-                "Android doesn't count it as a picture, video or sound, so galleries won't show it."
+            parts += if (refused == total && total == 1) "Android's index wouldn't take it."
+            else "Android's index wouldn't take $refused of them."
+        }
+        if (untyped > 0) {
+            parts += if (untyped == total && total == 1) {
+                "Android took it in, but not as a picture, video or sound, so galleries won't show it."
             } else {
-                "Android doesn't count $refused of them as pictures, videos or sounds, so galleries won't show those."
+                "Android took $untyped of them in, but not as pictures, videos or sounds, so galleries won't show those."
             }
         }
         for ((folder, n) in hiddenBy.groupingBy { it }.eachCount()) {
             val where = NoMedia.shortPath(folder)
             parts += if (n == total) {
-                "Not added: $where is hidden from gallery apps. Show that folder in gallery apps first."
+                "Not sent: $where is hidden from gallery apps. Show that folder in gallery apps first."
             } else {
-                "$n not added: $where is hidden from gallery apps."
+                "$n not sent: $where is hidden from gallery apps."
             }
         }
         if (dotted > 0) {
             parts += if (dotted == total) {
-                "Not added: Android keeps a file out of galleries when its name, or its folder's, starts with a dot."
+                "Not sent: Android keeps a file out of its index when its name, or its folder's, starts with a dot."
             } else {
-                "$dotted not added: their name, or their folder's, starts with a dot, which Android keeps out of galleries."
+                "$dotted not sent: their name, or their folder's, starts with a dot, which Android keeps out of its index."
             }
         }
-        return parts.joinToString(" ").ifEmpty { "Nothing here is a picture, video or sound on this phone." }
+        return parts.joinToString(" ").ifEmpty { "Nothing here is on this phone's own storage." }
     }
 
     /**
@@ -195,11 +226,13 @@ object GalleryRule {
         }
     }
 
-    /** The Gallery line in a picture's, video's or song's Details. */
+    /** The Native index line in a file's Details. */
     fun fileLine(f: FileFact): String = when (f) {
-        FileFact.Seen -> "In the gallery"
-        FileFact.Missing -> "Not in the gallery yet"
-        FileFact.Refused -> "Not in the gallery: Android doesn't count it as media"
+        FileFact.Seen -> "In the native index"
+        FileFact.Missing -> "Not in the native index yet"
+        is FileFact.Refused ->
+            if (f.untyped) "In the native index, not as media: galleries won't show it"
+            else "Not in the native index: Android's index wouldn't take it"
         is FileFact.Hidden -> when (f.why) {
             NoMedia.Why.DOT -> "Hidden from gallery apps: ${NoMedia.shortPath(f.by).substringAfterLast('/')} starts with a dot"
             NoMedia.Why.MARKER -> "Hidden from gallery apps by ${NoMedia.shortPath(f.by)}"

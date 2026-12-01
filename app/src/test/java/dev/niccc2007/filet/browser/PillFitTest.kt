@@ -51,8 +51,8 @@ class PillFitTest {
 
     @Test
     fun `a long name goes to two lines at a space and is never cut`() {
-        val fit = LabelFit.of("Add to gallery", 37f, width)
-        assertEquals(listOf("Add to", "gallery"), fit.lines)
+        val fit = LabelFit.of("Open with", 37f, width)
+        assertEquals(listOf("Open", "with"), fit.lines)
         assertEquals(LabelFit.BASE, fit.sp)
     }
 

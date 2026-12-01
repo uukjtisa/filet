@@ -194,6 +194,26 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
             "everything in it. Content exclusion list",
     ),
     SettingsEntry(
+        key = Prefs.K_NATIVE_SWEEP,
+        title = "Send missed files to the native index",
+        tab = SettingsGroup.BROWSING,
+        section = "New files",
+        text = "Send missed files to the native index As the index updates, files Android's " +
+            "own index is missing in the folders below are sent to it, so your apps can " +
+            "see them too. Hidden files, folders with a .nomedia, app folders and files " +
+            "still downloading are never sent. A run that sends something leaves a line " +
+            "in Activity. Runs with the index's automatic updates, which are off.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_NATIVE_FOLDERS,
+        title = "Folders it sends from",
+        tab = SettingsGroup.BROWSING,
+        section = "New files",
+        text = "The folders it sends from. Out of the box, Android's standard folders on " +
+            "this phone and its SD card, Android/media and Filet/Received. Folders it " +
+            "sends from",
+    ),
+    SettingsEntry(
         key = Prefs.K_STOP_CONFIRM,
         title = "Confirm Shutdown Filet",
         tab = SettingsGroup.CONTROLS,

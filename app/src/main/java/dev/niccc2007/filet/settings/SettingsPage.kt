@@ -780,6 +780,83 @@ fun SettingsPage(vm: BrowserViewModel) {
                 }
             }
         }
+        // Send to native index, done for the files nobody pressed it on: after each pass of the
+        // index, what Android's own index is missing in these folders is sent to it
+        // (media/NativeSweep.kt). Here because what it fixes shows in New files first.
+        anchor(Prefs.K_NATIVE_SWEEP)
+        item {
+            val on by prefs.nativeSweep.collectAsState()
+            val indexOn by prefs.indexEnabled.collectAsState()
+            val auto by prefs.indexAuto.collectAsState()
+            ToggleRow(
+                "Send missed files to the native index",
+                "As the index updates, files Android's own index is missing in the folders below are sent to it, " +
+                    "so your apps can see them too. Hidden files, folders with a .nomedia, app folders and files " +
+                    "still downloading are never sent. A run that sends something leaves a line in Activity.",
+                on,
+                status = if (on && !(indexOn && auto)) "Runs with the index's automatic updates, which are off." else null,
+                key = Prefs.K_NATIVE_SWEEP,
+            ) { prefs.setNativeSweep(it) }
+        }
+        anchor(Prefs.K_NATIVE_FOLDERS)
+        item {
+            val on by prefs.nativeSweep.collectAsState()
+            val chosen by prefs.nativeFolders.collectAsState()
+            val folders by androidx.compose.runtime.produceState<List<String>>(emptyList(), chosen) {
+                value = runCatching { vm.nativeFolders() }.getOrDefault(emptyList())
+            }
+            var all by remember { mutableStateOf(false) }
+            if (on) {
+                Column(Modifier.padding(start = SUB_INDENT, end = 14.dp, top = 2.dp, bottom = 6.dp)) {
+                    HoldHint(
+                        "The folders it sends from. Out of the box, Android's standard folders on this phone and " +
+                            "its SD card, Android/media and Filet/Received.",
+                        key = Prefs.K_NATIVE_FOLDERS,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Folders it sends from", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                            HintInfo()
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SmallButton("Add a folder") { vm.pickNativeFolder() }
+                        if (chosen != null) SmallButton("Reset") { vm.resetNativeFolders() }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (chosen == null) {
+                            "The standard folders on this phone and its SD card, Android/media and Filet/Received."
+                        } else {
+                            "Your own list. Reset brings back the standard folders."
+                        },
+                        fontSize = 10.5.sp,
+                        color = colors.fg3,
+                    )
+                    val shown = if (all || folders.size <= NATIVE_FOLDERS_SHOWN) folders else folders.take(NATIVE_FOLDERS_SHOWN)
+                    for (path in shown) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(path.substringAfterLast('/').ifEmpty { path }, fontSize = 12.sp, color = colors.fg2)
+                                Text(path, fontSize = 10.sp, color = colors.fg3, maxLines = 2)
+                            }
+                            SmallButton("Remove") { vm.removeNativeFolder(path) }
+                        }
+                    }
+                    if (folders.size > NATIVE_FOLDERS_SHOWN) {
+                        Text(
+                            if (all) "Show fewer" else "Show all ${folders.size}",
+                            fontSize = 11.5.sp,
+                            color = colors.accent,
+                            modifier = Modifier.clickable { all = !all }.padding(vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
         // Directly under Browsing, not at the bottom. Buried at the end of the page,
         // "where is that?" was the result.
         defaultOpenersSection(vm) { pickingOpenerFor = it }
@@ -2620,6 +2697,9 @@ private fun IndexStatusCard(vm: BrowserViewModel) {
  * one of them is worth keeping - so the folders are listed with what each holds and what it
  * costs, and the row that cannot be made again is not offered for deletion at all.
  */
+/** How many of the native index sweep's folders show before "Show all". */
+private const val NATIVE_FOLDERS_SHOWN = 5
+
 /**
  * The name rules New files leaves out, and the folders anything matching them contains.
  *

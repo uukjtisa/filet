@@ -279,8 +279,8 @@ Four kinds, each for one situation:
 - A row whose name needs more explaining than a detail line holds ends in an info circle, the
   Settings one (`HintInfo`) in fg3: a tap on the circle shows the explanation in place and does not
   run the row, and a tap anywhere else on the row runs it. One circle per row at most, before any
-  chevron or tick. Used where the reason for the row is not obvious from the menu (Send to Native
-  Index).
+  chevron or tick. Used where the reason for the row is not obvious from the menu (Send to native
+  index).
 - A submenu row ends in a chevron.
 - A row that opens a choice shows the current choice before its chevron, in the accent
   (`PanelRow(value = …)`: "Look  Halo ›"), so the panel says what is set without being opened.
@@ -494,7 +494,7 @@ the count, and `--write-baseline` locks the lower count in.
   - jobs (`jobs/ActivitySheet.kt`)
   - sections (`browser/SectionEditor.kt`)
   - Home's file row (`home/HomeOverview.kt`)
-- **The hold menu's divider is edge to edge**, and "Add to gallery" (group PLACE) sits between
+- **The hold menu's divider is edge to edge**, and "Send to native index" (group PLACE) sits between
   FILE rows, so it is fenced by two dividers. Delete has no divider before it.
 - **"Open with" has three names**, "Shortcut" and "Add to home screen" are two, and three screens
   spell out "Open location" rather than using `Labels`.

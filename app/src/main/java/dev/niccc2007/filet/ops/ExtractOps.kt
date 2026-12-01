@@ -45,7 +45,7 @@ class ExtractOperations(
      * [FileOperations] is. It was missing here, which meant a picture extracted from a zip was
      * on the disk and absent from the gallery: everything Filet WRITES was announced, and
      * extraction is a write that went through its own class and so through its own gap.
-     * MediaCatchUp swept it up on the next reconcile, so it healed rather than staying broken -
+     * The catch-up sweep of the time swept it up later, so it healed rather than staying broken -
      * which is precisely why nobody noticed.
      */
     private val announce: (List<VPath>) -> Unit = {},

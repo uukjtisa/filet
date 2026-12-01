@@ -41,7 +41,7 @@ import java.util.concurrent.TimeUnit
  * | Path | Kind of work | Trigger | How often | Bound |
  * |---|---|---|---|---|
  * | [announce]: file operations, extraction, received files, network-drive writes, "send to gallery" | scanner | Filet wrote, moved or removed a file | per write | [AnnounceBatcher]: one hand-over per 1.5 s of quiet, at most 8 s late, at most 1,000 paths |
- * | [announceFound], from [MediaCatchUp.sweep] | MediaStore query of every path, a walk, then the scanner | app opened, only while visible | at most every 6 h | 2,000 announces and 4,000 folders per pass; echoes of Filet's own writes dropped |
+ * | [announceFound], from [NativeSweep] | Filet's own index read under the chosen folders, one MediaStore query per folder, then the scanner | after each pass of Filet's index (its schedule, no other), and never while the index is off or Manual | per pass | 2,000 announces per sweep; a folder unchanged since a sweep that found nothing is not asked again; echoes of Filet's own writes dropped |
  * | `HotWatcher` callback in `FiletApp` | FUSE: the on-screen pane re-lists, plus a 4 s index pass only while visible | inotify event in a folder on screen, from any app; Filet's own writes skipped | once per folder per 1.5 s burst | watches stop when the app leaves the screen |
  * | New files (`HomeFeed`) | MediaStore query, 2,000 rows by `DATE_ADDED` | tab open/resume, refresh, after Filet's own writes are scanned, and a MediaStore observer only while the tab is on screen | per open; changes coalesced over 2 s | 10,000 rows held, then range queries for the date jump |
  * | `MediaChangeJobService` in `IndexCoordinator` | RETIRED - cancels itself where it was armed | - | never | - |
@@ -142,7 +142,7 @@ object MediaAnnounce {
      * Scan [paths] now rather than in the next batch, and hand [done] each path's row in the
      * index, null where the scanner would not take it.
      *
-     * For a press somebody is waiting on - Add to gallery, Hide and Show in gallery apps - where
+     * For a press somebody is waiting on - Send to native index, Hide and Show in gallery apps - where
      * the batch's wait of up to 8 s read as a row that does nothing. A folder's path scans the
      * folder and everything in it, which is how Hide and Show reach the files under it. The
      * finished scan counts as a batch: categories and New files re-read, as they do after one.

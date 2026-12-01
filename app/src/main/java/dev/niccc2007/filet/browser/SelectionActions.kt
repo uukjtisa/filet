@@ -34,6 +34,11 @@ data class SelectionAction(
     val group: Group = Group.FILE,
     /** A line under the label saying what it does, where the label alone does not. */
     val detail: String? = null,
+    /**
+     * What the row's info circle says, for a row whose reason is not obvious from the menu: a tap
+     * on the circle shows it and does not run the row (FILET-STANDARD §4). Null draws no circle.
+     */
+    val info: String? = null,
     /** The heading this row sits under inside its parent's submenu. */
     val section: String? = null,
     /**
@@ -140,14 +145,14 @@ data class SelectionShape(
  * @param otherPane true when the view is split, so there is another pane to extract into.
  * @param picking true while a pick is live. Delete is dropped: somebody who came to CHOOSE a file
  *   should not have a destructive action one tap from the one they meant.
- * @param announceable the selection is on this device's own storage, so the media index can hold it.
+ * @param announceable the selection is on this device's own storage, so Android's index can hold it.
  * @param elsewhere the one selected item lives somewhere other than the folder on screen - a
  *   search hit, a category, New files - so Open location is a step somewhere rather than a
  *   step to where it already is.
  * @param locker the selection is inside the Locker. Only the rows in [IN_LOCKER] are kept, and
  *   Release is added. Every other row writes its path into something Filet keeps in plain
  *   settings (Bookmark, Shortcut, playlists, the queue, folder icons, beat maps, a Stage, a link)
- *   or hands it to the media index (Add to gallery), which no ask can take back. Extract, Compress
+ *   or hands it to Android's index (Send to native index), which no ask can take back. Extract, Compress
  *   and Metadata write inside the Locker, through it, so what they make is sealed as it lands.
  *   Share and every way under it, Open with, Install and Extract to the other pane hand a file
  *   out, and each asks first at its own door (`BrowserViewModel.leaving`), as copying or
@@ -155,7 +160,7 @@ data class SelectionShape(
  * @param local every selected item has a real path on this device. See [shareTargets].
  * @param beatMapped how many of the selected tracks already have a beat map, or null while that
  *   is not known. See [MusicRows].
- * @param gallery what gallery apps make of the selection, or null while that is not known. See
+ * @param gallery what Android's index and gallery apps make of the selection, or null while that is not known. See
  *   [dev.niccc2007.filet.media.GalleryRule].
  */
 fun selectionActions(
@@ -206,20 +211,24 @@ fun selectionActions(
         if (single && hasMetadata) {
             add(SelectionAction("metadata", "Metadata", icons.cog, run = on.metadata))
         }
-        // Add to gallery: pictures, video and audio on this phone's own storage. Filet announces
-        // what it writes; this is for files that arrived some other way and that no gallery or
-        // music app can see. A document or a file on a share has no place in the media index.
+        // Send to native index: any file on this phone's own storage. Filet announces what it
+        // writes; this is for files that arrived some other way and that Android's index never
+        // heard of, so no gallery, music app or file picker lists them. Every file type: a
+        // document missing from the index is as invisible to the apps that list files through it
+        // as a photo is to a gallery. A file on a share is not on this phone, so has no row.
         //
-        // Only where gallery apps are missing one, by [gallery]'s count (GalleryRule): it was on
-        // every picture, video and song, gallery or not. While that is not known yet the row
-        // shows as it did, and the press checks again.
-        if (announceable && shape.media > 0) {
-            val label = if (gallery == null) partOf("Add to gallery", shape.media) else gallery.add
+        // Only where the index is missing one, by [gallery]'s count (GalleryRule): it was on
+        // every picture, video and song, indexed or not. While that is not known yet the row
+        // shows counting every file, and the press checks again. The id stays "gallery": a bar
+        // configured before the rename keeps its button.
+        if (announceable && shape.files > 0) {
+            val label = if (gallery == null) partOf(dev.niccc2007.filet.media.GalleryRule.SEND, shape.files) else gallery.add
             if (label != null) {
                 add(
                     SelectionAction(
                         "gallery", label, icons.star,
                         group = SelectionAction.Group.PLACE,
+                        info = dev.niccc2007.filet.media.GalleryRule.SEND_INFO,
                         run = on.announce,
                     ),
                 )
@@ -246,7 +255,7 @@ fun selectionActions(
                     )
                 }
             }
-            // In place of Add to gallery, when a folder further up hides what is selected: dim,
+            // In place of Send to native index, when a folder further up hides what is selected: dim,
             // and it says which folder, whose own menu has Show. A Show here could not take away
             // another folder's .nomedia.
             gallery.hider?.let { hider ->

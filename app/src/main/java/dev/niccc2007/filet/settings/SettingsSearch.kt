@@ -72,6 +72,8 @@ internal val WORDS: Map<String, String> = mapOf(
     Prefs.K_PITCH_MODE to "speed slow chipmunk tape",
     Prefs.K_INDEX to "search index database fast",
     Prefs.K_INDEX_AUTO to "search index background charging battery",
+    Prefs.K_NATIVE_SWEEP to "mediastore media store gallery scan add native index missing download",
+    Prefs.K_NATIVE_FOLDERS to "mediastore media store gallery scan native index folders download dcim",
     Prefs.K_LISTEN_MINUTES to "watch new files background",
     Prefs.K_ROOT_VOLUMES to "su superuser system data",
     Prefs.K_UPD_OFF to "update version github notification",

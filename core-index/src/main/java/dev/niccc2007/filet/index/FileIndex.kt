@@ -39,6 +39,11 @@ fun interface SubtreeSink {
     fun accept(top: String, direct: Boolean, isDir: Boolean, size: Long, inode: Long, mtime: Long)
 }
 
+/** One entry under a folder, by its path below that folder ("Camera/a.jpg"). See [FileIndex.entriesUnder]. */
+fun interface EntrySink {
+    fun accept(rel: String, isDir: Boolean, size: Long, mtime: Long)
+}
+
 /** A candidate row from the index. Deliberately flat: the reranker touches 500 of these. */
 data class IndexRow(
     val id: Long,
@@ -341,6 +346,17 @@ interface FileIndex {
      *   "nothing indexed here" from "indexed, and empty".
      */
     suspend fun subtree(path: VPath, sink: SubtreeSink): Boolean = false
+
+    /**
+     * Everything the index holds under [path], one call to [sink] per entry, each by its path
+     * below [path], in no order. A folder whose name starts with a dot is listed and not gone
+     * into: what is under it is hidden, and the one reader of this (the native index sweep, which
+     * hands Android's index what it is missing) never hands over anything hidden. As fresh as
+     * the last pass.
+     *
+     * @return false when [path] is not in the index at all.
+     */
+    suspend fun entriesUnder(path: VPath, sink: EntrySink): Boolean = false
 
     /**
      * What Filet remembers about [path] - see [FileMemory]. Null when there is no memory at all

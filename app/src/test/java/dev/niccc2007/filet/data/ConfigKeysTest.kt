@@ -33,10 +33,10 @@ class ConfigKeysTest {
 
     private val constPattern = Regex("""const val (\w+)\s*=\s*"([A-Za-z][\w.]*)"""")
 
-    /** Constants that name a preference key, by name: K_*, KEY*, *_KEY, PREF_*, DAV_*, and the sweep stamp. */
+    /** Constants that name a preference key, by name: K_*, KEY*, *_KEY, PREF_*, DAV_*. */
     private fun isKeyConst(name: String) =
         name.startsWith("K_") || name.startsWith("KEY") || name.endsWith("_KEY") ||
-            name.startsWith("PREF_") || name.startsWith("DAV_") || name == "MEDIA_SWEEP_AT" ||
+            name.startsWith("PREF_") || name.startsWith("DAV_") ||
             name == "STORE_MIGRATED" || name == "CACHE_LOCATION"
 
     /** Every key constant declared in a file that uses the main store. */

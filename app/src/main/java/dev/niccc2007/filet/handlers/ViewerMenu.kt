@@ -206,6 +206,7 @@ private fun ColumnScope.PanelEntry(a: SelectionAction, host: SideMenuHost?, clos
         dim = a.blocked != null,
         chevron = parent,
         lit = parent && lit,
+        info = a.info,
         modifier = if (host != null) Modifier.onGloballyPositioned { row = host.subs.measure(it) } else Modifier,
     ) {
         // A blocked row answers with its reason and leaves the panel open.
@@ -243,6 +244,7 @@ internal fun PopEntry(a: SelectionAction, host: SideMenuHost?, close: () -> Unit
         danger = a.danger,
         active = parent && host?.subs?.isOpen(0, a.id) == true,
         chevron = parent,
+        info = a.info,
         modifier = if (host != null) Modifier.onGloballyPositioned { row = host.subs.measure(it) } else Modifier,
     ) {
         val why = a.blocked

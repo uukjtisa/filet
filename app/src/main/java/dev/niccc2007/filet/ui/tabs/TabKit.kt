@@ -1465,6 +1465,16 @@ val LocalSettingPulse = androidx.compose.runtime.compositionLocalOf<Pair<String,
 private val LocalHintShow = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /**
+ * A menu row's info circle (FILET-STANDARD §4): Settings' circle and bubble around [text] alone,
+ * so a tap on the circle shows the text and never runs the row it sits on, and a tap anywhere
+ * else on the row runs it. One per row, before any chevron or tick.
+ */
+@Composable
+fun InfoDot(text: String) {
+    HoldHint(text) { HintInfo() }
+}
+
+/**
  * The circle after a setting's name that opens its hint on a tap.
  *
  * 14dp on the glass and 40dp under the finger. The layout reports only the glyph's own room, so

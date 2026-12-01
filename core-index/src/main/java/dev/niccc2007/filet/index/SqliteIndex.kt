@@ -1384,6 +1384,32 @@ class SqliteIndex(
         true
     }
 
+    override suspend fun entriesUnder(path: VPath, sink: EntrySink): Boolean = withContext(io) {
+        val id = nodeIdFor(path) ?: return@withContext false
+        // The path is built on the way down, from the names the rows already hold: no row stores
+        // one (a move is one row's update), and a lookup per row would be a query per file.
+        db.rawQuery(
+            """
+            WITH RECURSIVE sub(id, name, rel, is_dir, size, mt, depth) AS (
+              SELECT id, name, name, is_dir, IFNULL(size, 0), IFNULL(mtime, 0), 0
+                FROM node WHERE parent_id = ?
+              UNION ALL
+              SELECT c.id, c.name, sub.rel || '/' || c.name, c.is_dir, IFNULL(c.size, 0), IFNULL(c.mtime, 0), sub.depth + 1
+                FROM node c JOIN sub ON c.parent_id = sub.id
+               WHERE sub.is_dir = 1 AND substr(sub.name, 1, 1) <> '.' AND sub.depth < 256
+            )
+            SELECT rel, is_dir, size, mt FROM sub
+            """.trimIndent(),
+            arrayOf(id.toString()),
+        ).use { c ->
+            while (c.moveToNext()) {
+                currentCoroutineContext().ensureActive()
+                sink.accept(c.getString(0), c.getInt(1) != 0, c.getLong(2), c.getLong(3))
+            }
+        }
+        true
+    }
+
     override suspend fun duplicates(scope: VPath?, minSize: Long, limitGroups: Int): List<List<VPath>> =
         withContext(io) {
             val scopeId = scope?.let { nodeIdFor(it) }
