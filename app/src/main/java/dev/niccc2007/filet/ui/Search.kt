@@ -1,5 +1,7 @@
 package dev.niccc2007.filet.ui
 
+import dev.niccc2007.filet.text.Clusters
+import dev.niccc2007.filet.index.Fuzzy
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.runtime.LaunchedEffect
@@ -40,22 +42,39 @@ object TextMatch {
 
     fun terms(query: String): List<String> = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
 
-    /** True for a blank query, so an empty box narrows nothing. */
+    /**
+     * True for a blank query, so an empty box narrows nothing.
+     *
+     * Folded as the file search folds ([Fuzzy.fold]), so a list and the file search agree on what
+     * matches. Bug identified here: this compared ignoring case only, so "resume" found
+     * "Résumé" among files and not among playlists or settings.
+     */
     fun matches(query: String, vararg fields: String?): Boolean {
-        val words = terms(query)
+        val words = terms(query).map { Fuzzy.fold(it) }.filter { it.isNotEmpty() }
         if (words.isEmpty()) return true
-        return words.all { w -> fields.any { it != null && it.contains(w, ignoreCase = true) } }
+        val folded = fields.map { it?.let(Fuzzy::fold) }
+        return words.all { w -> folded.any { it != null && it.contains(w) } }
     }
 
-    /** Where the query's words fall in [text], merged where they touch, in order. */
+    /**
+     * Where the query's words fall in [text], merged where they touch, in order, each widened to
+     * whole characters ([Clusters.snap]). Bug identified here: "ह" against "हिंदी" marked ह alone,
+     * and the style on it split the syllable from its vowel sign.
+     */
     fun spans(text: String, query: String): List<IntRange> {
+        val fold = Fuzzy.fold(text)
+        // A place in the folded text is the same place in the text only while folding keeps its
+        // length; otherwise the plain text is searched, ignoring case.
+        val aligned = fold.length == text.length
         val hits = ArrayList<IntRange>()
-        for (w in terms(query)) {
+        for (t in terms(query)) {
+            val w = if (aligned) Fuzzy.fold(t) else t
+            if (w.isEmpty()) continue
             var from = 0
             while (true) {
-                val at = text.indexOf(w, from, ignoreCase = true)
+                val at = if (aligned) fold.indexOf(w, from) else text.indexOf(w, from, ignoreCase = true)
                 if (at < 0) break
-                hits += at until at + w.length
+                hits += Clusters.snap(text, at until at + w.length)
                 from = at + w.length
             }
         }
@@ -90,7 +109,7 @@ object TextMatch {
 fun highlighted(text: String, query: String, ink: Color): AnnotatedString {
     val spans = TextMatch.spans(text, query)
     if (spans.isEmpty()) return AnnotatedString(text)
-    val style = matchStyle(ink)
+    val style = matchStyle(ink, Clusters.joins(text))
     return buildAnnotatedString {
         append(text)
         for (r in spans) addStyle(style, r.first, r.last + 1)
@@ -101,8 +120,13 @@ fun highlighted(text: String, query: String, ink: Color): AnnotatedString {
  * How a matched run is drawn, everywhere a search marks one. The one declaration: the file list's
  * rows (`matchedName`) and every other list ([highlighted]) both read it, so a change to how a
  * match looks cannot reach some lists and not others again.
+ *
+ * [joins]: the text is in a script whose letters join (Arabic and its kin). A change of weight
+ * inside a word splits it into two runs and the letters either side lose their joined shapes, so
+ * there the match is the wash alone ([Clusters.joins]).
  */
-fun matchStyle(ink: Color): SpanStyle = SpanStyle(background = matchWash(ink), fontWeight = FontWeight.SemiBold)
+fun matchStyle(ink: Color, joins: Boolean = false): SpanStyle =
+    if (joins) SpanStyle(background = matchWash(ink)) else SpanStyle(background = matchWash(ink), fontWeight = FontWeight.SemiBold)
 
 /**
  * How strongly a match's wash carries its ink, by how light the ink is. Checked against every

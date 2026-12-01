@@ -109,7 +109,8 @@ object LinuxMounts {
     }.firstOrNull()
 
     fun suggestedFstab(url: String, label: String): String {
-        val dir = "/media/filet/" + label.filter { it.isLetterOrDigit() || it == '-' }.ifEmpty { "filet-drive" }
+        // A mark is part of its letter: a Devanagari label keeps its vowel signs.
+        val dir = "/media/filet/" + label.filterIndexed { i, c -> dev.niccc2007.filet.text.Clusters.inWord(label, i) || c == '-' }.ifEmpty { "filet-drive" }
         return "$url  $dir  davfs  user,noauto,rw  0  0"
     }
 

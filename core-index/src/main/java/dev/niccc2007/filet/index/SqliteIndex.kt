@@ -5,6 +5,7 @@ import android.database.Cursor
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
+import dev.niccc2007.filet.vfs.types.FileTypes
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -135,6 +136,7 @@ class SqliteIndex(
 
     override suspend fun candidates(req: SearchRequest, parsed: ParsedQuery): List<IndexRow> =
         withContext(io) {
+            refoldIfStale()
             val free = Fuzzy.fold(parsed.free).trim()
             val where = StringBuilder()
             val args = ArrayList<Any>()
@@ -155,8 +157,10 @@ class SqliteIndex(
             // the best answer is the reranker's.
             var ftsJoin = ""
             val words = free.split(' ', '\t').filter { it.isNotEmpty() }
-            val longWords = words.filter { it.length >= 3 }
-            val shortWords = words.filter { it.length < 3 }
+            // Counted in characters, as the trigram tokenizer counts them. Bug identified here:
+            // counted in UTF-16 units, two emoji were "long", went to FTS, and found nothing.
+            val longWords = words.filter { it.codePointCount(0, it.length) >= 3 }
+            val shortWords = words.filter { it.codePointCount(0, it.length) < 3 }
 
             if (dbh.hasFts && longWords.isNotEmpty()) {
                 ftsJoin = " JOIN node_fts f ON f.rowid = n.id"
@@ -166,22 +170,26 @@ class SqliteIndex(
             } else {
                 for (w in longWords) {
                     if (where.isNotEmpty()) where.append(" AND ")
-                    where.append("n.name_fold LIKE ?")
-                    args += "%$w%"
+                    where.append("n.name_fold LIKE ? ESCAPE '\\'")
+                    args += "%" + Glob.literal(w) + "%"
                 }
             }
 
             for (w in shortWords) {
                 if (where.isNotEmpty()) where.append(" AND ")
-                if (words.size == 1) {
+                if (words.size == 1 && w.all { it.code < 0x80 }) {
                     // The whole query is one or two characters - the "just started typing"
                     // case. A prefix range uses node_pfx; LIKE '%x%' would scan the table.
+                    //
+                    // Latin only. Bug identified here: two Chinese or Japanese characters are a
+                    // whole word, not the start of one, and took this path too, so a word in the
+                    // middle of a name was never found.
                     where.append("(n.name_fold >= ? AND n.name_fold < ?)")
                     args += w
                     args += w + "￿"
                 } else {
-                    where.append("n.name_fold LIKE ?")
-                    args += "%$w%"
+                    where.append("n.name_fold LIKE ? ESCAPE '\\'")
+                    args += "%" + Glob.literal(w) + "%"
                 }
             }
 
@@ -332,6 +340,10 @@ class SqliteIndex(
                 is Node.Or -> Unit
                 is Node.Not -> Unit
                 is Node.Text, Node.Everything -> Unit
+                is Node.Glob -> if (!negated) {
+                    out += "n.name_fold LIKE ? ESCAPE '\\'"
+                    args += Glob.like(n.pattern)
+                }
                 is Node.Field -> if (!negated) pushField(n, out, args)
             }
         }
@@ -342,8 +354,9 @@ class SqliteIndex(
     private fun pushField(n: Node.Field, out: MutableList<String>, args: MutableList<Any>) {
         when (n.field) {
             QField.EXT -> {
-                out += "n.name_fold LIKE ?"
-                args += "%." + n.value.removePrefix(".").lowercase()
+                val exts = QueryEval.valuesOf(n.value).map { it.removePrefix(".") }
+                if (exts.isEmpty()) return
+                out += "n.is_dir = 0 AND " + endsWithAny(exts, args)
             }
             QField.SIZE -> {
                 val v = QueryEval.parseSize(n.value) ?: return
@@ -356,10 +369,23 @@ class SqliteIndex(
                 out += if (n.op == Cmp.GT || n.op == Cmp.GTE) "n.mtime < ?" else "n.mtime >= ?"
                 args += cutoff
             }
+            // Pushed whole. Bug identified here: only `type:dir` and `type:file` reached SQL, and the
+            // index's answers were never checked against the rest, so `type:image` returned the
+            // first rows of the table, of every kind. A kind is now its extensions, from the
+            // same table the file list draws its icons from.
             QField.TYPE -> {
-                val t = n.value.lowercase()
-                if (t == "dir" || t == "folder") out += "n.is_dir = 1"
-                else if (t == "file") out += "n.is_dir = 0"
+                val parts = ArrayList<String>()
+                for (t in QueryEval.valuesOf(n.value).map { it.lowercase() }) {
+                    parts += when {
+                        t in QueryEval.FOLDER_WORDS -> "n.is_dir = 1"
+                        t in QueryEval.FILE_WORDS -> "n.is_dir = 0"
+                        else -> {
+                            val exts = QueryEval.typeKind(t)?.let { FileTypes.extensions(it) } ?: listOf(t.removePrefix("."))
+                            "(n.is_dir = 0 AND " + endsWithAny(exts, args) + ")"
+                        }
+                    }
+                }
+                if (parts.isNotEmpty()) out += parts.joinToString(" OR ", "(", ")")
             }
             QField.FROM -> {
                 out += "p.origin LIKE ?"
@@ -381,12 +407,19 @@ class SqliteIndex(
             // per-row predicate can express.
             QField.DUP -> Unit
             QField.NAME -> {
-                out += "n.name_fold LIKE ?"
-                args += "%${Fuzzy.fold(n.value)}%"
+                out += "n.name_fold LIKE ? ESCAPE '\\'"
+                args += "%" + Glob.literal(Fuzzy.fold(n.value)) + "%"
             }
             else -> Unit   // the rest are post-filters over the 500
         }
     }
+
+    /** A name ending in any of [exts], as one parenthesised `OR` of `LIKE`s. */
+    private fun endsWithAny(exts: List<String>, args: MutableList<Any>): String =
+        exts.distinct().joinToString(" OR ", "(", ")") { e ->
+            args += "%." + Glob.literal(Fuzzy.fold(e))
+            "n.name_fold LIKE ? ESCAPE '\\'"
+        }
 
     private fun cmpSql(op: Cmp) = when (op) {
         Cmp.LT -> "<"
@@ -769,6 +802,7 @@ class SqliteIndex(
     ): CrawlResult =
         lock.withLock {
             withContext(io) {
+                refoldIfStale()
                 val started = System.currentTimeMillis()
                 // A zero or negative budget means "no deadline" - see FileIndex.crawl. Adding
                 // it blindly would also overflow on Long.MAX_VALUE and produce a deadline in
@@ -1878,6 +1912,7 @@ class SqliteIndex(
     }
 
     override suspend fun refreshFolders(dirs: Collection<VPath>): Int = lock.withLock { withContext(io) {
+        refoldIfStale()
         var read = 0
         val volumes = runCatching { allVolumes() }.getOrDefault(emptyList())
         for (dir in dirs.distinctBy { it.toString() }) {
@@ -2016,7 +2051,48 @@ class SqliteIndex(
 
     private val EDGE = 4096
 
+    @Volatile private var foldChecked = false
+
+    /**
+     * The stored names folded again, once, when [Fuzzy.fold] has changed since they were written
+     * ([Fuzzy.FOLD_VERSION]). A row's fold is written when it is first seen and never again, so
+     * without this an old row and a new query are folded two ways and never meet.
+     *
+     * In place, not a rebuild: a rebuild would take the open counts and pins with it. Only names
+     * with a character beyond ASCII can fold differently, so only they are read; the triggers keep
+     * the trigram table in step with each update.
+     */
+    @Synchronized
+    private fun refoldIfStale() {
+        if (foldChecked) return
+        foldChecked = true
+        val want = Fuzzy.FOLD_VERSION.toString()
+        if (runCatching { dbh.meta(META_FOLD) }.getOrNull() == want) return
+        runCatching {
+            val changed = ArrayList<Pair<Long, String>>()
+            db.rawQuery(
+                "SELECT id, name, name_fold FROM node WHERE length(CAST(name AS BLOB)) <> length(name)",
+                null,
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val fold = Fuzzy.fold(c.getString(1))
+                    if (fold != c.getString(2)) changed += c.getLong(0) to fold
+                }
+            }
+            db.beginTransaction()
+            try {
+                for ((id, fold) in changed) db.execSQL("UPDATE node SET name_fold = ? WHERE id = ?", arrayOf<Any>(fold, id))
+                dbh.putMeta(META_FOLD, want)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+    }
+
     private companion object {
+        /** The [Fuzzy.FOLD_VERSION] the stored names were folded with. */
+        const val META_FOLD = "fold"
         const val META_GEN = "gen"
         const val META_LAST_RUN = "lastRun"
 

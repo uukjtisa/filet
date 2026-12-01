@@ -147,16 +147,17 @@ fun naturalCompare(a: String, b: String): Int {
             var j2 = j
             while (i2 < a.length && a[i2].isDigit()) i2++
             while (j2 < b.length && b[j2].isDigit()) j2++
-            // Compare by value, not by text: skip leading zeros, then length, then digits.
+            // Compare by value, not by text: skip leading zeros, then length, then digits. By
+            // the digit's value, so Devanagari, Arabic-Indic and Western digits count alike.
             var si = i
             var sj = j
-            while (si < i2 - 1 && a[si] == '0') si++
-            while (sj < j2 - 1 && b[sj] == '0') sj++
+            while (si < i2 - 1 && Character.digit(a[si], 10) == 0) si++
+            while (sj < j2 - 1 && Character.digit(b[sj], 10) == 0) sj++
             val la = i2 - si
             val lb = j2 - sj
             if (la != lb) return la - lb
             for (k in 0 until la) {
-                val d = a[si + k] - b[sj + k]
+                val d = Character.digit(a[si + k], 10) - Character.digit(b[sj + k], 10)
                 if (d != 0) return d
             }
             i = i2

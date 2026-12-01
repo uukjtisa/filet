@@ -1126,7 +1126,7 @@ object SheetReader {
     }
 
     internal fun clip(s: String): String =
-        if (s.length > SheetLimits.MAX_CELL_CHARS) s.take(SheetLimits.MAX_CELL_CHARS) + "…" else s
+        if (s.length > SheetLimits.MAX_CELL_CHARS) dev.niccc2007.filet.text.Clusters.take(s, SheetLimits.MAX_CELL_CHARS) + "…" else s
 
     /**
      * `_x000D_` to a carriage return.

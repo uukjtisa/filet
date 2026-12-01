@@ -19,6 +19,10 @@ import java.util.Locale
  *
  * **Invalid syntax never errors.** An unparsable fragment degrades to a literal substring
  * term, because a search box that refuses to search is worse than one that guesses.
+ *
+ * A bare word holding `*` or `?` is a wildcard over the whole name, as in a desktop file
+ * manager's search: `*.md`, `report-*-2026.pdf`, `IMG_????.jpg`. Unlike a plain word it is a
+ * filter, not a ranking signal: a pattern says exactly which names are wanted.
  */
 sealed interface Node {
     data class And(val parts: List<Node>) : Node
@@ -26,6 +30,8 @@ sealed interface Node {
     data class Not(val part: Node) : Node
     /** A bare word or quoted phrase: matched fuzzily against the name. */
     data class Text(val value: String) : Node
+    /** A bare word with `*` or `?` in it: the whole name must fit it. See [Glob]. */
+    data class Glob(val pattern: String) : Node
     data class Field(val field: QField, val op: Cmp, val value: String) : Node
     data object Everything : Node
 }
@@ -186,14 +192,30 @@ object QueryParser {
 
         private fun term(t: Tok): Node {
             val colon = t.text.indexOf(':')
-            if (colon <= 0) return Node.Text(t.text)
-            val field = QField.of(t.text.substring(0, colon))
+            val field = if (colon > 0) QField.of(t.text.substring(0, colon)) else null
             if (field == null) {
                 // Not a known field. `10:30` in a filename is not a syntax error.
+                if (Glob.isPattern(t.text)) {
+                    t.consumedAsField = true
+                    return Node.Glob(t.text)
+                }
                 return Node.Text(t.text)
             }
             t.consumedAsField = true
             var v = t.text.substring(colon + 1).trim('"')
+            if (v.isEmpty()) {
+                // `ext: pdf`, with a space after the colon, is how the field reads aloud and how
+                // the search bar's chip shows it. The word after it is the value.
+                //
+                // Bug identified here: the field took an empty value and the next word was left
+                // as free text, so `ext: pdf` searched for names like "pdf" and filtered nothing.
+                val next = peek()
+                if (next != null && (next.kind == T.WORD || next.kind == T.QUOTED) && !next.text.contains(':')) {
+                    next.consumedAsField = true
+                    i++
+                    v = next.text.trim('"')
+                }
+            }
             if (v.isEmpty()) { unparsed += t.text; return Node.Everything }
             val op = when {
                 v.startsWith(">=") -> { v = v.drop(2); Cmp.GTE }
@@ -204,6 +226,62 @@ object QueryParser {
                 else -> Cmp.EQ
             }
             return Node.Field(field, op, v)
+        }
+    }
+}
+
+/**
+ * Wildcards over a whole name: `*` is any run of characters, `?` is one. Case and accents are
+ * folded on both sides, as the rest of search folds them, so `*.JPG` finds `a.jpg`.
+ */
+object Glob {
+
+    /** Whether [word] is a pattern rather than a word to look for. A lone `*` is every name. */
+    fun isPattern(word: String): Boolean = word.any { it == '*' || it == '?' }
+
+    private val cache = object : LinkedHashMap<String, Regex>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Regex>?) = size > 32
+    }
+
+    fun matches(pattern: String, name: String): Boolean {
+        val re = synchronized(cache) { cache.getOrPut(pattern) { regex(pattern) } }
+        return re.matches(Fuzzy.fold(name))
+    }
+
+    private fun regex(pattern: String): Regex {
+        val sb = StringBuilder()
+        for (ch in Fuzzy.fold(pattern)) {
+            when (ch) {
+                '*' -> sb.append(".*")
+                '?' -> sb.append('.')
+                else -> sb.append(Regex.escape(ch.toString()))
+            }
+        }
+        return Regex(sb.toString(), RegexOption.DOT_MATCHES_ALL)
+    }
+
+    /**
+     * The pattern as a SQL `LIKE` argument over the folded name, with `\` as its escape: `%` and
+     * `_` in a name are themselves, not wildcards.
+     */
+    fun like(pattern: String): String {
+        val sb = StringBuilder()
+        for (ch in Fuzzy.fold(pattern)) {
+            when (ch) {
+                '*' -> sb.append('%')
+                '?' -> sb.append('_')
+                '%', '_', '\\' -> sb.append('\\').append(ch)
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    /** [text] for a `LIKE` with `\` as its escape, matched as itself. */
+    fun literal(text: String): String = buildString {
+        for (ch in text) {
+            if (ch == '%' || ch == '_' || ch == '\\') append('\\')
+            append(ch)
         }
     }
 }
@@ -234,15 +312,57 @@ object QueryEval {
         // it matched. Filtering here too would drop the abbreviation matches that are the
         // whole point of the scorer.
         is Node.Text -> true
+        is Node.Glob -> Glob.matches(node.pattern, c.name)
         is Node.Field -> field(node, c, now)
+    }
+
+    /**
+     * [matches] for a candidate that cannot answer every field: null where the answer turns on
+     * a field [knows] says it cannot read, so the caller keeps the row rather than guess.
+     *
+     * The index's rows are the case. What is inside a file (`pkg:`, `perm:`, `tag:`) is answered
+     * by SQL before retrieval and is not on the row. Treating such a field as true would turn
+     * `-pkg:com.google` into "nothing", and as false would turn `pkg:com.google` into "nothing";
+     * unknown is neither, and only a definite false drops the row.
+     */
+    fun verdict(node: Node, c: Candidate, now: Long, knows: (QField) -> Boolean): Boolean? = when (node) {
+        is Node.Everything, is Node.Text -> true
+        is Node.Glob -> Glob.matches(node.pattern, c.name)
+        is Node.Field -> if (knows(node.field)) field(node, c, now) else null
+        is Node.Not -> verdict(node.part, c, now, knows)?.not()
+        is Node.And -> {
+            var unknown = false
+            var out: Boolean? = true
+            for (p in node.parts) {
+                when (verdict(p, c, now, knows)) {
+                    false -> { out = false; break }
+                    null -> unknown = true
+                    true -> Unit
+                }
+            }
+            if (out == false) false else if (unknown) null else true
+        }
+        is Node.Or -> {
+            var unknown = false
+            var out: Boolean? = false
+            for (p in node.parts) {
+                when (verdict(p, c, now, knows)) {
+                    true -> { out = true; break }
+                    null -> unknown = true
+                    false -> Unit
+                }
+            }
+            if (out == true) true else if (unknown) null else false
+        }
     }
 
     private fun field(n: Node.Field, c: Candidate, now: Long): Boolean {
         val v = n.value
         return when (n.field) {
             QField.NAME -> c.name.contains(v, ignoreCase = true)
-            QField.EXT -> c.extension.equals(v.removePrefix("."), ignoreCase = true)
-            QField.TYPE -> typeMatches(v, c)
+            // A list is any of them: `ext:jpg,png`. A folder has no extension, whatever its name.
+            QField.EXT -> !c.isDir && valuesOf(v).any { c.extension.equals(it.removePrefix("."), ignoreCase = true) }
+            QField.TYPE -> valuesOf(v).any { typeMatches(it, c) }
             QField.SIZE -> compareLong(c.size, n.op, v) { parseSize(it) }
             QField.MODIFIED -> compareTime(c.mtime, n.op, v, now)
             QField.CREATED -> compareTime(c.mtime, n.op, v, now)
@@ -261,11 +381,22 @@ object QueryEval {
 
     private fun typeMatches(v: String, c: Candidate): Boolean {
         val t = v.lowercase(Locale.US)
-        if (t == "dir" || t == "folder") return c.isDir
-        if (t == "file") return !c.isDir
-        val kind = TYPE_GROUPS[t]
-        return if (kind != null) FileTypes.kindOf(c.extension) == kind else c.extension.equals(t, true)
+        if (t in FOLDER_WORDS) return c.isDir
+        if (t in FILE_WORDS) return !c.isDir
+        if (c.isDir) return false
+        val kind = typeKind(t)
+        return if (kind != null) FileTypes.kindOf(c.extension) == kind else c.extension.equals(t.removePrefix("."), true)
     }
+
+    /** The values of a field that takes a list: `jpg,png` or `jpg;png`. */
+    fun valuesOf(v: String): List<String> = v.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** Words for a folder and for a file in `type:`. */
+    val FOLDER_WORDS = setOf("dir", "folder", "folders", "directory")
+    val FILE_WORDS = setOf("file", "files")
+
+    /** The kind `type:` names by [word], singular or plural, or null for none (then it is an extension). */
+    fun typeKind(word: String): TypeKind? = TYPE_GROUPS[word.lowercase(Locale.US)]
 
     /**
      * `type:image` and its siblings, as kinds in the file type table.
@@ -276,14 +407,20 @@ object QueryEval {
      * one the file list draws its icons from, so a search by type now finds what the list shows
      * as that type.
      */
-    private val TYPE_GROUPS: Map<String, TypeKind> = mapOf(
-        "image" to TypeKind.IMAGE,
-        "video" to TypeKind.VIDEO,
-        "audio" to TypeKind.AUDIO,
-        "archive" to TypeKind.ARCHIVE,
-        "code" to TypeKind.CODE,
-        "doc" to TypeKind.DOC,
-    )
+    //
+    // Bug identified here as well: only the six singular words were known, and any other word
+    // was taken for an extension, so `type:pictures`, `type:music` and `type:document` each
+    // searched for a file ending in that word and found nothing. The words people reach for
+    // now name the same kinds.
+    private val TYPE_GROUPS: Map<String, TypeKind> = buildMap {
+        for (w in listOf("image", "images", "picture", "pictures", "photo", "photos", "pic", "pics")) put(w, TypeKind.IMAGE)
+        for (w in listOf("video", "videos", "movie", "movies", "film", "films")) put(w, TypeKind.VIDEO)
+        for (w in listOf("audio", "music", "song", "songs", "sound", "sounds")) put(w, TypeKind.AUDIO)
+        for (w in listOf("archive", "archives", "compressed")) put(w, TypeKind.ARCHIVE)
+        for (w in listOf("code", "source")) put(w, TypeKind.CODE)
+        for (w in listOf("doc", "docs", "document", "documents")) put(w, TypeKind.DOC)
+        for (w in listOf("app", "apps", "apk", "apks")) put(w, TypeKind.APK)
+    }
 
     private inline fun compareLong(actual: Long, op: Cmp, raw: String, parse: (String) -> Long?): Boolean {
         if (op == Cmp.RANGE) {

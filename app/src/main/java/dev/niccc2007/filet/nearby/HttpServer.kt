@@ -609,7 +609,7 @@ class NearbyHttpServer(
         writeStatus(
             out, 200, "application/zip",
             listOf(
-                "Content-Disposition: attachment; filename=\"${zipSafe(node.name)}.zip\"",
+                "Content-Disposition: " + Disposition.attachment(node.name.ifBlank { "folder" } + ".zip"),
                 "Transfer-Encoding: chunked",
             ),
         )
@@ -665,8 +665,6 @@ class NearbyHttpServer(
         }
     }
 
-    private fun zipSafe(name: String): String =
-        name.replace(Regex("[^A-Za-z0-9._ -]"), "_").ifBlank { "folder" }
 
     /**
      * Serve one shared file, with `Range` support.
@@ -711,7 +709,7 @@ class NearbyHttpServer(
 
         val extra = ArrayList<String>()
         extra += "Accept-Ranges: bytes"
-        extra += "Content-Disposition: attachment; filename=\"${node.name.replace('"', '_')}\""
+        extra += "Content-Disposition: " + Disposition.attachment(node.name)
         if (partial && total > 0) extra += "Content-Range: bytes $start-$end/$total"
         if (length >= 0) extra += "Content-Length: $length"
 
@@ -938,7 +936,7 @@ class NearbyHttpServer(
 
     /** Names from the network are never trusted: no separators, no traversal, no control bytes. */
     private fun sanitise(name: String): String =
-        name.replace(Regex("[/\\\\\\u0000-\\u001f]"), "_").trim().ifEmpty { "upload" }.take(120)
+        dev.niccc2007.filet.text.Clusters.take(name.replace(Regex("[/\\\\\\u0000-\\u001f]"), "_").trim().ifEmpty { "upload" }, 120)
 
     // ────────────────────────── plumbing ──────────────────────────
 

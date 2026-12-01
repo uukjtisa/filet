@@ -94,7 +94,8 @@ private val NOISE_FRAGMENTS = listOf(
     "/cache/", "/caches/", "/.gradle", "/build/intermediates", "/lost.dir",
 )
 
-private val WORD_BREAK = Regex("[^\\p{L}\\p{N}]+")
+// Marks are part of a word: a Devanagari vowel sign is one. See Relevance.partsOf.
+private val WORD_BREAK = Regex("[^\\p{L}\\p{M}\\p{N}]+")
 
 /**
  * Reorder the pending directories toward [query].

@@ -94,6 +94,13 @@ class IndexSearchSource(
             // called `7_6M_views…jpg` is as hidden as the folder, and testing the name alone is
             // how a thumbnail cache became the first answer to a search. SEARCH.md §14.5.
             if (!req.showHidden && underHidden(path)) continue
+            // The whole query, checked against the row now that its path is known.
+            //
+            // Bug identified here: SQL narrows by the fields it can push and nothing checked the
+            // rest, so `in:`, an `OR`, a `-` and every field SQL could not express were ignored by
+            // the index and honoured only by the walk. The same query answered differently by
+            // source. Fields only SQL can see (what is inside a file) stay SQL's.
+            if (QueryEval.verdict(parsed.root, RowCandidate(row, path.path), now, ::rowKnows) == false) continue
             // Emitted unchecked, as Confirming. SEARCH.md §14.3.
             //
             // This used to stat every row before emitting it, one after another, so the first
@@ -113,6 +120,22 @@ class IndexSearchSource(
             )
             if (++emitted >= 200) break
         }
+    }
+
+    /** Whether an index row carries what [field] asks about. What is inside a file is SQL's alone. */
+    private fun rowKnows(field: QField): Boolean = when (field) {
+        QField.NAME, QField.EXT, QField.TYPE, QField.SIZE, QField.MODIFIED, QField.CREATED, QField.IN, QField.FROM -> true
+        QField.PKG, QField.CLASS, QField.PERM, QField.LABEL, QField.INZIP, QField.MEMBER, QField.DUP, QField.TAG -> false
+    }
+
+    /** An index row as the query evaluator reads it. */
+    private class RowCandidate(private val row: IndexRow, override val pathText: String) : Candidate {
+        override val name: String get() = row.name
+        override val isDir: Boolean get() = row.isDir
+        override val size: Long get() = row.size
+        override val mtime: Long get() = row.mtime
+        override val extension: String get() = if (row.isDir) "" else dev.niccc2007.filet.vfs.types.FileTypes.extensionOf(row.name)
+        override val origin: String? get() = row.origin
     }
 
     private fun extOf(name: String): String {

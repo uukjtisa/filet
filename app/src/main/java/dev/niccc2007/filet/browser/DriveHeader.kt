@@ -62,7 +62,8 @@ internal fun DriveHeader(group: ResultGroups.Group, modifier: Modifier = Modifie
             group.label,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.4.sp,
+            // Spacing pulls joined letters apart: none for Arabic and its kin.
+            letterSpacing = if (dev.niccc2007.filet.text.Clusters.joins(group.label)) 0.sp else 0.4.sp,
             color = colors.fg2,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

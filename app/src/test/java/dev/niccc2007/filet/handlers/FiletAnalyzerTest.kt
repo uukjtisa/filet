@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.handlers
 
+import dev.niccc2007.filet.text.Clusters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

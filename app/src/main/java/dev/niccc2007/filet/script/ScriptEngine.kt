@@ -274,12 +274,13 @@ class ScriptEngine(
         fun emit(text: String) {
             val kept = synchronized(out) {
                 val room = OUTPUT_CAP - out.length
-                if (room <= 0) {
+                // Whole characters: a cap that lands inside one ends before it.
+                val piece = if (text.length > room) dev.niccc2007.filet.text.Clusters.take(text, room) else text
+                if (room <= 0 || (piece.isEmpty() && text.isNotEmpty())) {
                     null
                 } else {
-                    val piece = if (text.length > room) text.take(room) else text
                     out.append(piece)
-                    tail = (tail + piece).substringAfterLast('\n').takeLast(PROMPT_CAP)
+                    tail = dev.niccc2007.filet.text.Clusters.takeLast((tail + piece).substringAfterLast('\n'), PROMPT_CAP)
                     piece
                 }
             }

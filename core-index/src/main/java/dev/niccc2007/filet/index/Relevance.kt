@@ -1,5 +1,7 @@
 package dev.niccc2007.filet.index
 
+import dev.niccc2007.filet.text.Clusters
+
 /**
  * Whether a name answers a query at all, and how well. SEARCH.md §14.4.
  *
@@ -63,7 +65,12 @@ object Relevance {
         val aligned = fold.length == name.length
         val parts = partsOf(name)
         val out = ArrayList<Hit>(words.size)
-        for (w in words) out += judgeWord(w, name, fold, aligned, parts) ?: return null
+        for (w in words) {
+            val hit = judgeWord(w, name, fold, aligned, parts) ?: return null
+            // Whole characters only: a span that ends inside a syllable or an emoji draws its two
+            // halves as two runs. See Clusters.snap.
+            out += if (hit.spans.isEmpty()) hit else hit.copy(spans = hit.spans.map { Clusters.snap(name, it) })
+        }
         return Verdict(out)
     }
 
@@ -102,7 +109,8 @@ object Relevance {
      */
     private fun acronym(q: String, name: String, parts: List<IntRange>, aligned: Boolean): Hit? {
         if (q.length < 2 || parts.size < q.length) return null
-        val initials = parts.map { Fuzzy.fold(name.substring(it.first, it.first + 1)).firstOrNull() ?: ' ' }
+        // A word's first character whole, so one outside the basic plane is not cut in half.
+        val initials = parts.map { Fuzzy.fold(Clusters.first(name.substring(it.first))).firstOrNull() ?: ' ' }
         for (start in 0..parts.size - q.length) {
             var ok = true
             for (k in q.indices) if (initials[start + k] != q[k]) { ok = false; break }
@@ -148,18 +156,24 @@ object Relevance {
      * (`mineCraft`), the end of a capital run before a capitalised word (`XMLFile` is XML and
      * File), and a letter-digit step (`IMG2026`). Those are the places a person reading the name
      * would say a new word starts, which is what an acronym or a word-start has to mean.
+     *
+     * A mark belongs to the word it is on ([Clusters.inWord]). Bug identified here: a Devanagari
+     * vowel sign is a mark and not a letter, so "हिंदी" was read as the words ह and द, and no
+     * word-start, acronym or typo in Hindi, Bangla or Thai could be judged.
      */
     fun partsOf(name: String): List<IntRange> {
         val out = ArrayList<IntRange>()
         var start = -1
         for (i in name.indices) {
             val c = name[i]
-            if (!c.isLetterOrDigit()) {
+            if (!Clusters.inWord(name, i)) {
                 if (start >= 0) out += start until i
                 start = -1
                 continue
             }
             if (start < 0) { start = i; continue }
+            // A mark, a joiner or the second half of a pair continues what it is on.
+            if (!c.isLetterOrDigit() || Character.isLowSurrogate(c)) continue
             val prev = name[i - 1]
             val next = name.getOrNull(i + 1)
             val boundary =

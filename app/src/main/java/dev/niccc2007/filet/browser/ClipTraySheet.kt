@@ -357,7 +357,7 @@ private fun Destination(dest: VPath, blocked: String?) {
 
 /** `/storage/emulated/0/Download/invoices` -> `…/0/Download/invoices`. Pure, so it is tested. */
 fun headTrimmed(path: String, max: Int): String =
-    if (path.length <= max) path else "…" + path.takeLast(max - 1)
+    if (path.length <= max) path else "…" + dev.niccc2007.filet.text.Clusters.takeLast(path, max - 1)
 
 /** A folder as a row names it: its own name, or the path for a root, which has none. */
 private fun folderName(p: VPath): String = p.name.ifEmpty { p.path }

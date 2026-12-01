@@ -97,9 +97,13 @@ object DavDiscovery {
      * hand back before the TXT records arrive. Both parts are clipped, because a DNS-SD instance
      * name has a 63-byte ceiling and an over-long one is refused by the registrar rather than
      * truncated for you.
+     *
+     * Clipped in bytes, on whole characters. Bug identified here: they were clipped in characters,
+     * and 24 Devanagari or Chinese characters are 72 bytes, so a phone with such a name was
+     * refused and never seen on the network; a cut through an emoji made the name invalid UTF-8.
      */
     fun serviceName(self: String, label: String): String =
-        NAME_PREFIX + self.take(20) + "-" + label.take(24)
+        NAME_PREFIX + dev.niccc2007.filet.text.Clusters.takeBytes(self, 20) + "-" + dev.niccc2007.filet.text.Clusters.takeBytes(label, 24)
 
     /** The display name inside an advertised service name. */
     fun displayName(serviceName: String): String = serviceName.removePrefix(NAME_PREFIX)

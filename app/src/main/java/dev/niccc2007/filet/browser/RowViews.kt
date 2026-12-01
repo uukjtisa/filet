@@ -1206,11 +1206,15 @@ internal fun matchedName(
     ink: Color,
 ): androidx.compose.ui.text.AnnotatedString = androidx.compose.ui.text.buildAnnotatedString {
     append(name)
-    val style = dev.niccc2007.filet.ui.matchStyle(ink)
+    val style = dev.niccc2007.filet.ui.matchStyle(ink, dev.niccc2007.filet.text.Clusters.joins(name))
     for (r in spans) {
         val start = r.first.coerceIn(0, name.length)
         val end = (r.last + 1).coerceIn(start, name.length)
-        if (end > start) addStyle(style, start, end)
+        // Whole characters, whatever the span says. See Clusters.snap.
+        if (end > start) {
+            val whole = dev.niccc2007.filet.text.Clusters.snap(name, start until end)
+            addStyle(style, whole.first, whole.last + 1)
+        }
     }
 }
 

@@ -1,5 +1,7 @@
 package dev.niccc2007.filet.handlers
 
+import dev.niccc2007.filet.text.Clusters
+
 /**
  * What the hex editor's text column shows for one row: each character drawn whole, over the cells
  * of the bytes it is made of. Pure, so the decoding and the cell arithmetic are tested off the

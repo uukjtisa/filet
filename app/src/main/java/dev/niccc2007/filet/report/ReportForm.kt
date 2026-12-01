@@ -357,7 +357,7 @@ object ReportForm {
         val cls = line.substringBefore(':').substringAfterLast('.')
         val msg = line.substringAfter(':', "").trim()
         val title = if (msg.isEmpty()) "Crash: $cls" else "Crash: $cls: $msg"
-        return if (title.length <= 120) title else title.take(119) + "…"
+        return dev.niccc2007.filet.text.Clusters.ellipsize(title, 120)
     }
 
     fun mb(bytes: Long): String {

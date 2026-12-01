@@ -1214,7 +1214,8 @@ fun MarqueeTitle(
             text,
             fontSize = size,
             fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.5).sp,
+            // Tightening overlaps joined letters: none for Arabic and its kin.
+            letterSpacing = if (dev.niccc2007.filet.text.Clusters.joins(text)) 0.sp else (-0.5).sp,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,

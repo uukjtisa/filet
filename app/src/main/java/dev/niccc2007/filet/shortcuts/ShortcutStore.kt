@@ -141,8 +141,8 @@ class ShortcutStore(private val context: Context, private val prefs: Prefs) {
             sm.updateShortcuts(
                 listOf(
                     android.content.pm.ShortcutInfo.Builder(context, live.id)
-                        .setShortLabel(label.take(24))
-                        .setLongLabel(label.take(48))
+                        .setShortLabel(dev.niccc2007.filet.text.Clusters.take(label, 24))
+                        .setLongLabel(dev.niccc2007.filet.text.Clusters.take(label, 48))
                         .build()
                 )
             )

@@ -1,4 +1,4 @@
-package dev.niccc2007.filet.handlers
+package dev.niccc2007.filet.text
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

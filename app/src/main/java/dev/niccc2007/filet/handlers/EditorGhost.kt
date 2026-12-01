@@ -142,7 +142,10 @@ private fun find(
         return Found(Suggest.completePath(partial, kids), null, line, col, midLine)
     }
     val next = lineText.getOrNull(col)
-    if (next != null && (next.isLetterOrDigit() || next == '_')) return null
+    // Mid-word, a vowel sign or other mark included: no ghost.
+    if (next != null && (next.isLetterOrDigit() || next == '_' || Character.getType(next) == Character.NON_SPACING_MARK.toInt() ||
+            Character.getType(next) == Character.COMBINING_SPACING_MARK.toInt())
+    ) return null
     val (owner, partial) = Suggest.prefixAt(lineText, col)
     return Found(Suggest.complete(owner, partial, vocab, words), null, line, col, midLine)
 }

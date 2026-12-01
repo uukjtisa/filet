@@ -274,7 +274,7 @@ class Playlists(private val prefs: Prefs) {
          * later - the dialogue that adds a track to one shows names, not ids.
          */
         fun cleanName(raw: String, taken: List<String>): String {
-            val base = raw.trim().take(60).ifEmpty { "Playlist" }
+            val base = dev.niccc2007.filet.text.Clusters.take(raw.trim(), 60).ifEmpty { "Playlist" }
             if (base !in taken) return base
             var n = 2
             while ("$base $n" in taken) n++

@@ -75,8 +75,8 @@ object Shortcuts {
         icon: Icon,
     ): ShortcutInfo? = runCatching {
         ShortcutInfo.Builder(context, shortcutId(fileId, path))
-            .setShortLabel(label.take(24))
-            .setLongLabel(label.take(48))
+            .setShortLabel(dev.niccc2007.filet.text.Clusters.take(label, 24))
+            .setLongLabel(dev.niccc2007.filet.text.Clusters.take(label, 48))
             .setIcon(icon)
             .setIntent(fileIntent(context, path, fileId, handlerOverride))
             .build()
@@ -121,8 +121,8 @@ object Shortcuts {
         }
         val info = runCatching {
             ShortcutInfo.Builder(context, id)
-                .setShortLabel(label.take(24))
-                .setLongLabel(label.take(48))
+                .setShortLabel(dev.niccc2007.filet.text.Clusters.take(label, 24))
+                .setLongLabel(dev.niccc2007.filet.text.Clusters.take(label, 48))
                 .setIcon(icon)
                 .setIntent(intent)
                 .build()
@@ -138,8 +138,8 @@ object Shortcuts {
         val sm = context.getSystemService(ShortcutManager::class.java) ?: return
         runCatching {
             val b = ShortcutInfo.Builder(context, record.id)
-                .setShortLabel(record.label.take(24))
-                .setLongLabel(record.label.take(48))
+                .setShortLabel(dev.niccc2007.filet.text.Clusters.take(record.label, 24))
+                .setLongLabel(dev.niccc2007.filet.text.Clusters.take(record.label, 48))
                 .setIcon(icon)
             if (record.kind == ShortcutKind.FILE) {
                 b.setIntent(fileIntent(context, VPath.parse(record.target), record.fileId, record.handler))
@@ -169,8 +169,8 @@ object Shortcuts {
             sm.updateShortcuts(
                 listOf(
                     ShortcutInfo.Builder(context, existing.id)
-                        .setShortLabel(label.take(24))
-                        .setLongLabel(label.take(48))
+                        .setShortLabel(dev.niccc2007.filet.text.Clusters.take(label, 24))
+                        .setLongLabel(dev.niccc2007.filet.text.Clusters.take(label, 48))
                         .build()
                 )
             )

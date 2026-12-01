@@ -116,7 +116,7 @@ object UpdateNotifier {
             ?.joinToString("") { it.text }
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
-            ?.let { if (it.length > 240) it.take(237) + "…" else it }
+            ?.let { if (it.length > 240) dev.niccc2007.filet.text.Clusters.take(it, 237) + "…" else it }
 
     private fun canPost(context: Context): Boolean {
         if (android.os.Build.VERSION.SDK_INT < 33) return true

@@ -65,8 +65,11 @@ object MusicScrollLabel {
      * numbers and the punctuation.
      */
     fun initial(name: String): String {
-        val c = name.trim().firstOrNull() ?: return "#"
-        return if (c.isLetter()) c.uppercaseChar().toString() else "#"
+        val t = name.trim()
+        if (t.isEmpty()) return "#"
+        // By code point, so a letter outside the basic plane is a letter and not half of one.
+        val cp = t.codePointAt(0)
+        return if (Character.isLetter(cp)) String(Character.toChars(cp)).uppercase() else "#"
     }
 
     /** `Oct 8 2026`. Spelled, for the reason in the class comment. */

@@ -133,13 +133,21 @@ object InstalledApps {
      * result writes a file called `.apk` that the next extraction overwrites.
      */
     fun sanitise(raw: String): String {
-        val cleaned = raw.asSequence()
-            .map { if (it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' || it == ' ') it else '_' }
-            .joinToString("")
-            .trim()
-            .trim('.')
-            .replace(Regex(" +"), " ")
-            .take(80)
+        // By character, not by UTF-16 unit, and a mark is part of its letter. Bug identified
+        // here: an app called "हिंदी" was saved as `ह__द_`, every vowel sign a `_`, and an emoji
+        // was two of them.
+        val sb = StringBuilder(raw.length)
+        var i = 0
+        while (i < raw.length) {
+            val cp = raw.codePointAt(i)
+            val c = raw[i]
+            sb.append(if (dev.niccc2007.filet.text.Clusters.inWord(raw, i) || c == '-' || c == '_' || c == '.' || c == ' ') String(Character.toChars(cp)) else "_")
+            i += Character.charCount(cp)
+        }
+        val cleaned = dev.niccc2007.filet.text.Clusters.take(
+            sb.toString().trim().trim('.').replace(Regex(" +"), " "),
+            80,
+        )
         return cleaned.ifBlank { "package" }
     }
 }

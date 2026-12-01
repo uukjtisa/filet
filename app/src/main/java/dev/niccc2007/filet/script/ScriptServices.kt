@@ -64,10 +64,10 @@ object ScriptNotice {
             Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val body = text.take(TEXT_CAP)
+        val body = dev.niccc2007.filet.text.Clusters.take(text, TEXT_CAP)
         val n = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(title.take(TITLE_CAP).ifBlank { script })
+            .setContentTitle(dev.niccc2007.filet.text.Clusters.take(title, TITLE_CAP).ifBlank { script })
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setSubText(script)

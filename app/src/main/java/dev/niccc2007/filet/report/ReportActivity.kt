@@ -361,7 +361,7 @@ private fun ReportScreen(
         }
 
         Spacer(Modifier.height(14.dp))
-        Field("Title", title, single = true) { title = it.take(ReportForm.TITLE_MAX) }
+        Field("Title", title, single = true) { title = dev.niccc2007.filet.text.Clusters.take(it, ReportForm.TITLE_MAX) }
         Field("What happened", description, minLines = 4) { description = it }
         Field("Steps to make it happen again (optional)", steps, minLines = 3) { steps = it }
 
@@ -515,7 +515,7 @@ private fun fallbackUrl(title: String, body: String): String =
         // The label applies when the person filing can triage, which the maintainer can; for
         // anyone else GitHub ignores it rather than refusing the page.
         "&labels=app-report" +
-        "&body=" + Uri.encode(body.take(6000))
+        "&body=" + Uri.encode(dev.niccc2007.filet.text.Clusters.take(body, 6000))
 
 private const val CRASH_LOG = "crash report"
 

@@ -36,12 +36,53 @@ object Fuzzy {
     fun fold(s: String): String {
         val nfd = Normalizer.normalize(s, Normalizer.Form.NFD)
         val sb = StringBuilder(nfd.length)
-        for (c in nfd) {
-            // Mn = non-spacing mark: the combining accents NFD just split off.
-            if (Character.getType(c) == Character.NON_SPACING_MARK.toInt()) continue
-            sb.append(Character.toLowerCase(c))
+        var i = 0
+        while (i < nfd.length) {
+            val cp = nfd.codePointAt(i)
+            i += Character.charCount(cp)
+            if (accent(cp)) continue
+            // By code point, so a cased letter outside the basic plane is lowered too.
+            sb.appendCodePoint(Character.toLowerCase(cp))
         }
         return Normalizer.normalize(sb, Normalizer.Form.NFC)
+    }
+
+    /**
+     * Raised whenever [fold] gives something new for a name it has given before, so the index
+     * folds the names it stored again (`SqliteIndex.refoldIfStale`). Without that, a stored
+     * name folded the old way and a query folded the new way never meet.
+     */
+    const val FOLD_VERSION = 2
+
+    /**
+     * Whether [cp] is an accent on a letter, which search ignores, rather than part of how a word
+     * is spelt.
+     *
+     * Bug identified here: every non-spacing mark was dropped. In Latin, Greek and Cyrillic a
+     * mark is an accent, and `resume` finding `Résumé` is right. In Devanagari, Bengali, Thai and
+     * the other Brahmic scripts a non-spacing mark is a vowel sign or a virama: dropping them
+     * folded "कुल" and "कल" to one word and "हिंदी" to "हद", so a search matched names it should
+     * not, and the folded name was shorter than the name, so a match was never highlighted.
+     * Hebrew points and Arabic vowel marks are left out of names as often as they are written,
+     * so they are still ignored; the kana voicing marks are kept, since が is not か.
+     */
+    private fun accent(cp: Int): Boolean {
+        if (Character.getType(cp) != Character.NON_SPACING_MARK.toInt()) return false
+        if (cp == 0x3099 || cp == 0x309A) return false
+        return when (Character.UnicodeScript.of(cp)) {
+            Character.UnicodeScript.INHERITED,
+            Character.UnicodeScript.COMMON,
+            Character.UnicodeScript.LATIN,
+            Character.UnicodeScript.GREEK,
+            Character.UnicodeScript.CYRILLIC,
+            Character.UnicodeScript.ARMENIAN,
+            Character.UnicodeScript.HEBREW,
+            Character.UnicodeScript.ARABIC,
+            Character.UnicodeScript.SYRIAC,
+            Character.UnicodeScript.THAANA,
+            -> true
+            else -> false
+        }
     }
 
     /** True at a position that starts a new "word": after a separator, or at a camelCase hump. */

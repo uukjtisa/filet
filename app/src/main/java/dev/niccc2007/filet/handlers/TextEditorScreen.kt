@@ -295,7 +295,7 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
         val body = ed.text.toString()
         val page = rendering
         vm.chooseSaveAs(node, node.extension) { target ->
-            vm.saveTextAs(target, body) { made ->
+            vm.saveTextAs(target, body, like = node.path) { made ->
                 vm.switchViewer(made, if (page) ViewModes.handlerFor(ViewMode.PAGE, made.extension) else HandlerId.TEXT)
             }
         }

@@ -5225,9 +5225,21 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
+    /**
+     * The encoding each text file was read in, by path, so a save writes it back the same way: a
+     * UTF-16 file stays UTF-16 and a byte order mark stays. See TextCodec.
+     */
+    private val textEncodings = java.util.concurrent.ConcurrentHashMap<String, dev.niccc2007.filet.text.TextCodec.Encoding>()
+
+    /** [text] as the file at [path] holds text: the encoding it was read in, or UTF-8. */
+    private fun textBytes(path: VPath, text: String): ByteArray =
+        dev.niccc2007.filet.text.TextCodec.encode(text, textEncodings[path.toString()] ?: dev.niccc2007.filet.text.TextCodec.Encoding.UTF8)
+
     suspend fun readText(node: VNode): String =
         kotlinx.coroutines.withContext(Dispatchers.IO) {
-            graph.vfs.openRead(node.path).use { String(it.readBytes(), Charsets.UTF_8) }
+            val read = dev.niccc2007.filet.text.TextCodec.decode(graph.vfs.openRead(node.path).use { it.readBytes() })
+            textEncodings[node.path.toString()] = read.encoding
+            read.text
         }
 
     /**
@@ -5265,7 +5277,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             val id = ledger.start("Saving into", pending.archiveName, kind = dev.niccc2007.filet.jobs.JobKind.SAVE)
             runCatching {
                 kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    val bytes = pending.text.toByteArray(Charsets.UTF_8)
+                    val bytes = textBytes(pending.node.path, pending.text)
                     ArchiveEdits.replace(pending.node.path, graph.stagedArchiveDirs()) { java.io.ByteArrayInputStream(bytes) }
                 }
             }.onSuccess {
@@ -5315,7 +5327,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     kotlinx.coroutines.withContext(Dispatchers.IO) {
                         graph.vfs.create(folder.child(name), isDir = false)
                         graph.vfs.openWrite(folder.child(name)).use {
-                            it.write(pending.text.toByteArray(Charsets.UTF_8))
+                            it.write(textBytes(pending.node.path, pending.text))
                         }
                     }
                     name
@@ -5638,7 +5650,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         viewModelScope.launch {
             val id = ledger.start("Saving", node.name, kind = dev.niccc2007.filet.jobs.JobKind.SAVE)
             runCatching {
-                val bytes = text.toByteArray(Charsets.UTF_8)
+                val bytes = textBytes(node.path, text)
                 kotlinx.coroutines.withContext(Dispatchers.IO) {
                     val folder = node.path.parent
                     // Bug identified here: this was `openWrite(node.path)`, which TRUNCATES
@@ -5718,13 +5730,14 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /**
      * Write [text] to [target]: a new file, or over the one there through the same written-beside
      * path a picture takes. [onSaved] is given the file as it now stands, for the editor to go on
-     * with.
+     * with. [like] is the file the text came from: the copy is written in its encoding.
      */
-    fun saveTextAs(target: VPath, text: String, onSaved: (VNode) -> Unit) {
+    fun saveTextAs(target: VPath, text: String, like: VPath? = null, onSaved: (VNode) -> Unit) {
         viewModelScope.launch {
             val id = ledger.start("Saving", target.name, kind = dev.niccc2007.filet.jobs.JobKind.SAVE)
             runCatching {
-                val bytes = text.toByteArray(Charsets.UTF_8)
+                like?.let { from -> textEncodings[from.toString()]?.let { textEncodings[target.toString()] = it } }
+                val bytes = textBytes(target, text)
                 writePicture(target, bytes) { back ->
                     require(back.size == bytes.size) { "The saved copy is " + back.size + " bytes, not " + bytes.size + "." }
                 }

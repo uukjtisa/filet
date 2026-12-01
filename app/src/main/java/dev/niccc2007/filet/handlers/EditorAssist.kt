@@ -63,7 +63,11 @@ class Vocabulary(
  * found in files, an exact-case match before any other, the shorter before the longer.
  */
 object Suggest {
-    private fun isWord(c: Char) = c.isLetterOrDigit() || c == '_'
+    // A mark is part of its word: a Devanagari vowel sign is one, and a word cut at it suggests pieces.
+    private fun isWord(c: Char) = c.isLetterOrDigit() || c == '_' || when (Character.getType(c)) {
+        Character.NON_SPACING_MARK.toInt(), Character.COMBINING_SPACING_MARK.toInt() -> true
+        else -> false
+    }
 
     /** The name being typed before [col] in [line], with its owner: `fs.li` is `fs` and `li`. */
     fun prefixAt(line: String, col: Int): Pair<String?, String> {
@@ -276,7 +280,8 @@ object EditorIndex {
                         if (n < 0) break
                         got += n
                     }
-                    String(buf, 0, got, Charsets.UTF_8)
+                    // A full buffer can end inside a character; the tail is dropped, not a box.
+                    String(buf, 0, if (got == buf.size) dev.niccc2007.filet.text.TextCodec.wholeUtf8(buf, got) else got, Charsets.UTF_8)
                 }
             }.getOrNull() ?: return
             read++

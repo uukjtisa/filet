@@ -169,7 +169,9 @@ data class IndexRun(
          */
         fun shortPath(p: String, max: Int = 42): String {
             if (p.length <= max) return p
-            val cut = p.length - max
+            var cut = p.length - max
+            // Between characters, never inside one.
+            while (cut < p.length && !dev.niccc2007.filet.text.Clusters.boundary(p, cut)) cut++
             val slash = p.indexOf('/', cut)
             return "…" + p.substring(if (slash in cut until p.length) slash else cut)
         }
