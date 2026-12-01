@@ -114,7 +114,8 @@ class SearchScopeTest {
     fun `a filtering tab does not offer a field it cannot use`() {
         assertEquals("filter Settings", searchFieldHint(PaneKind.SETTINGS, "Settings"))
         assertFalse(searchFieldHint(PaneKind.CATEGORY, "Photos").contains("from:"))
-        assertTrue(searchFieldHint(PaneKind.FOLDER, "Download").contains("from:"))
+        assertFalse(searchFieldHint(PaneKind.CATEGORY, "Photos").contains("*."))
+        assertTrue(searchFieldHint(PaneKind.FOLDER, "Download").contains("*.pdf"))
         assertEquals(searchHint(PaneKind.HOME), searchFieldHint(PaneKind.HOME, "Home"))
     }
 }

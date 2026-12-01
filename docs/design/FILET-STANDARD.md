@@ -380,6 +380,15 @@ No Material `Card`. [M material] Four kinds:
 - **Status:** `Pill`.
 - **A choice of two to four:** a segmented control (`SegmentRow`): an 8 dp group with a 1 dp
   `lineSoft` edge.
+- **Search pill:** `SearchPill` (`browser/SearchChips.kt`): round ends (20 dp), 9 × 3 dp
+  padding, 10 sp. In force: `sel` fill, 1 dp `accent` edge, `accent` text. Otherwise: 1 dp
+  `lineSoft` edge and `fg2`; `fg3` and no tap when it cannot apply. The reach row under the
+  search field and the filters at the start of the field are both this pill; a filter adds its
+  × (`onRemove`, a 16 dp round target) and is always in force. A tap on a filter's label puts
+  it back into the field as text.
+- **Query token:** the suggestions under the search field (`FieldChips`): 5 dp corners, 1 dp
+  `lineSoft` edge, 7 × 3 dp padding, 10 sp `fg2`. A token writes into the query; it is never
+  lit, because it is not a state.
 - A new chip uses these and never adds a private `Chip`.
 
 **Scroll cues** (`ui/ScrollCue.kt`, held by `check-scrollcue`)

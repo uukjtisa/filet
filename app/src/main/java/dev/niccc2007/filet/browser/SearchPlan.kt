@@ -97,11 +97,13 @@ fun searchChipsShown(kind: PaneKind): Boolean = searchPlan(kind) == SearchMode.F
  * The words in an empty search field on [kind], titled [title].
  *
  * `from:` is a field of the device search, so offering it on a tab that only filters what is
- * shown was promising something the field cannot do there.
+ * shown was promising something the field cannot do there. The same goes for a wildcard, which
+ * the device search reads and a tab's filter does not. The fields are taught by the row of
+ * suggestions under the field; the hint teaches the one thing that row cannot show, `*.pdf`.
  */
 fun searchFieldHint(kind: PaneKind, title: String): String = when (searchPlan(kind)) {
     // Home has no folder to name; what it searches is the whole device.
-    SearchMode.FILESYSTEM -> if (kind == PaneKind.HOME) searchHint(kind) else "search $title — or from:youtube"
+    SearchMode.FILESYSTEM -> if (kind == PaneKind.HOME) searchHint(kind) else "search $title, or *.pdf"
     SearchMode.FILTER -> "filter $title"
     SearchMode.NONE -> ""
 }

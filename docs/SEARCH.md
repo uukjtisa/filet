@@ -430,13 +430,28 @@ query      := or_expr
 or_expr    := and_expr ( "OR" and_expr )*
 and_expr   := unary ( " " | "AND" unary )*          -- space = AND
 unary      := "-" unary | "(" or_expr ")" | term
-term       := field ":" value | quoted | bare
+term       := field ":" " "? value | quoted | glob | bare
 field      := name|ext|type|size|modified|created|in|from|pkg|class|perm|label
             | inzip|member|dup|tag
-value      := comparator? literal | range
+value      := comparator? literal | range | literal ( "," literal )*
 comparator := ">" | ">=" | "<" | "<="
 range      := literal ".." literal
+glob       := a bare word holding "*" or "?"        -- matched against the whole name
 ```
+
+- **Wildcards.** `*.md`, `report-??.pdf`, `IMG_2024*` match the whole file name, as Windows
+  search does: `*` any run, `?` one character, both case- and accent-blind through the same fold
+  as everything else. A word without them is still a fuzzy word.
+- **A space after the colon is allowed.** `ext: pdf` is `ext:pdf`: the next word, if it holds no
+  colon of its own, is the value.
+- **Lists.** `ext:jpg,png` and `type:image,video` are either of them.
+- **`ext:` is the extension and never a folder.** `type:` takes the kinds the file list draws
+  (image, video, audio, document, archive, app, code) in the words people reach for (`pictures`,
+  `photos`, `music`, `songs`, `movies`, `docs`, `apks`), plus `folder` and `file`; any other
+  word after `type:` is taken as an extension.
+- **Pushed down.** `ext:`, `type:` and globs become SQL on the folded name before retrieval;
+  every row the index returns is then checked against the whole query, so a field the SQL could
+  not express still filters.
 
 ```
 type:apk size:>50mb modified:<7d -in:Android
@@ -457,6 +472,18 @@ A grammar nobody discovers is a grammar nobody uses. So the scope chips in the p
 bar are not decoration — **tapping one writes its token into the query**. `Whole device`
 inserts nothing, `Provenance` inserts `from:`, a long-press on a file's type chip inserts
 `type:apk`. The user learns the language by using the buttons.
+
+The field reads the grammar back. A finished filter (a field, its value and a space) leaves
+the text and becomes a pill at the start of the field: `ext:pdf holiday ` shows **ext: pdf ×**
+and then `holiday`. × drops it; a tap on it, or backspace with nothing typed, puts it back as
+text to edit. A query with `OR` or brackets is left as typed, since moving its filters to the
+front would change what it means. The query string stays the only state; the pills are a
+reading of it (`browser/QueryChips.kt`).
+
+The row under the field follows the typing. With no field being typed it offers the fields not
+yet used (`type:`, `ext:`, `size:>`, …). After `type:` it offers the kinds; after `ext:` the
+common extensions; after `size:>` and `modified:<` a few cut-offs. A tap finishes the filter, so
+it becomes a pill at once. The field's hint teaches the one thing the row cannot: `*.pdf`.
 
 Invalid syntax never errors. It degrades to a literal substring search, with the unparsed
 fragment marked in the field.

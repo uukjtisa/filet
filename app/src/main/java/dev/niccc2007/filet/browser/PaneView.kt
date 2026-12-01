@@ -27,6 +27,14 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -253,8 +261,9 @@ fun PaneView(
                         onNative = { pane.setNativeOnly(it) },
                     )
                     FieldChips(
+                        query = s.search.query,
                         containerFacts = index.containerFacts,
-                        onPick = { token -> pane.setQuery(appendToken(s.search.query, token)) },
+                        onPick = { pane.setQuery(it) },
                     )
                     CrawlNotice(index)
                 }
@@ -761,12 +770,44 @@ private fun PaneSearchField(pane: PaneController, s: PaneState, modifier: Modifi
     val colors = Filet.colors
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    val query = s.search.query
+    // Filters in the query are drawn as chips at the start of the field ("ext: pdf ×"), where the
+    // query language reads back as what it does (SEARCH.md §6.2). Typed as text, `ext:` was taken
+    // for part of a file name by anyone who had not read the grammar, and nothing on screen said
+    // otherwise. Only on the device search: a tab's filter is plain text and parses no fields.
+    val chipped = searchChipsShown(s.kind)
+    val split = remember(query, chipped) {
+        if (chipped) QueryChips.split(query) else QueryChips.Split(emptyList(), query)
+    }
+    // The field holds the words after the chips. Its last value is kept so the caret and the
+    // keyboard's composing word survive each keystroke; when a chip takes words out of it, or one
+    // comes back in, it starts again with the caret at the end.
+    var typed by remember { mutableStateOf(TextFieldValue(split.tail, TextRange(split.tail.length))) }
+    val field = if (typed.text == split.tail) typed else TextFieldValue(split.tail, TextRange(split.tail.length))
     Column(modifier) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(FiletIcons.Search, null, tint = colors.accent, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(6.dp))
+        if (split.chips.isNotEmpty()) {
+            // At most half the bar, scrolling past that, so there is always room left to type.
+            Row(
+                Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                split.chips.forEachIndexed { i, chip ->
+                    SearchPill(
+                        text = chip.label,
+                        on = true,
+                        onRemove = { pane.setQuery(QueryChips.remove(query, i)) },
+                        onClick = { pane.setQuery(QueryChips.edit(query, i)) },
+                    )
+                }
+            }
+            Spacer(Modifier.width(5.dp))
+        }
         Box(Modifier.weight(1f)) {
-            if (s.search.query.isEmpty()) {
+            if (query.isEmpty()) {
                 Text(
                     searchFieldHint(s.kind, s.title),
                     fontSize = 13.sp, color = colors.fg3,
@@ -774,12 +815,29 @@ private fun PaneSearchField(pane: PaneController, s: PaneState, modifier: Modifi
                 )
             }
             BasicTextField(
-                value = s.search.query,
-                onValueChange = { pane.setQuery(it) },
+                value = field,
+                onValueChange = { v ->
+                    typed = v
+                    pane.setQuery(QueryChips.join(split.chips, v.text))
+                },
                 singleLine = true,
                 textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(colors.accent),
-                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester)
+                    // Backspace with nothing typed opens the last chip back into text, to be
+                    // edited, as a tag field does; the chip's × is the way to drop one whole.
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.Backspace &&
+                            field.text.isEmpty() && split.chips.isNotEmpty()
+                        ) {
+                            pane.setQuery(QueryChips.unchip(query))
+                            true
+                        } else {
+                            false
+                        }
+                    },
             )
         }
         // The count is always shown once there is a query; whether it is final is the line
@@ -874,51 +932,20 @@ private fun ScopeChips(
         spacing = 5.dp,
     ) {
         for (rung in offered) {
-            val on = rung.reach == current
-            Text(
-                text = rung.label,
-                fontSize = 10.sp,
-                color = if (on) colors.accent else colors.fg2,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(if (on) colors.sel else Color.Transparent)
-                    .border(1.dp, if (on) colors.accent else colors.lineSoft, RoundedCornerShape(20.dp))
-                    .clickable { onPick(rung.reach) }
-                    .padding(horizontal = 9.dp, vertical = 3.dp),
-            )
+            SearchPill(rung.label, on = rung.reach == current) { onPick(rung.reach) }
         }
         // The precise path, after the fast one. Lit when the reach in force is a set of drives
         // no rung names - otherwise nothing in the row would be ticked and the chips would read
         // as having lost track of what is being searched.
         if (canChoose) {
             val custom = offered.none { it.reach == current }
-            Text(
-                text = if (custom) driveCount(current) else "Drives…",
-                fontSize = 10.sp,
-                color = if (custom) colors.accent else colors.fg2,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(if (custom) colors.sel else Color.Transparent)
-                    .border(1.dp, if (custom) colors.accent else colors.lineSoft, RoundedCornerShape(20.dp))
-                    .clickable { onChoose() }
-                    .padding(horizontal = 9.dp, vertical = 3.dp),
-            )
+            SearchPill(if (custom) driveCount(current) else "Drives…", on = custom) { onChoose() }
         }
         // Hidden folders, in the search bar itself and saved on its own. SEARCH.md §14.5. With
         // the browser's show-hidden on, the first answer to "minecraft" was a thumbnail inside
         // .hwthumbnails; whether to SEE dot-folders while browsing is not whether a cache belongs
         // in an answer, so the two are separate switches.
-        Text(
-            text = "Hidden folders",
-            fontSize = 10.sp,
-            color = if (hidden) colors.accent else colors.fg2,
-            modifier = Modifier
-                .clip(RoundedCornerShape(20.dp))
-                .background(if (hidden) colors.sel else Color.Transparent)
-                .border(1.dp, if (hidden) colors.accent else colors.lineSoft, RoundedCornerShape(20.dp))
-                .clickable { onHidden(!hidden) }
-                .padding(horizontal = 9.dp, vertical = 3.dp),
-        )
+        SearchPill("Hidden folders", on = hidden) { onHidden(!hidden) }
         // The native switch sits with the scopes because it answers the same question they do:
         // how hard to look. An index can be cold and nobody can see that from the outside, so
         // "look again properly" is a control rather than something to be guessed at.
@@ -926,25 +953,11 @@ private fun ScopeChips(
         // Dimmed where it cannot matter. For a single folder the index declines anyway, so the
         // walk is already the only source and turning this on removes nothing - which is
         // exactly what it looked like when it was drawn the same as everywhere else.
-        Text(
-            text = if (nativeMatters) "Native search" else "Native search · already",
-            fontSize = 10.sp,
-            color = when {
-                !nativeMatters -> colors.fg3
-                nativeOnly -> colors.accent
-                else -> colors.fg2
-            },
-            modifier = Modifier
-                .clip(RoundedCornerShape(20.dp))
-                .background(if (nativeOnly && nativeMatters) colors.sel else Color.Transparent)
-                .border(
-                    1.dp,
-                    if (nativeOnly && nativeMatters) colors.accent else colors.lineSoft,
-                    RoundedCornerShape(20.dp),
-                )
-                .clickable(enabled = nativeMatters) { onNative(!nativeOnly) }
-                .padding(horizontal = 9.dp, vertical = 3.dp),
-        )
+        SearchPill(
+            if (nativeMatters) "Native search" else "Native search · already",
+            on = nativeOnly,
+            enabled = nativeMatters,
+        ) { onNative(!nativeOnly) }
         // What actually answered. Without it a re-run that finds the same rows reads as a
         // control that is not connected to anything.
         if (origin.isNotEmpty()) {
@@ -960,43 +973,48 @@ private fun ScopeChips(
  * caret after it, so the field is learned by using it once - the same trick the scope chips
  * play, extended from "how far" to "by what".
  *
+ * The row follows what is being typed ([QueryChips.suggest]). While a field's value is being
+ * typed it offers that field's values (`type:` image, video…; `ext:` pdf, jpg…), and a tap
+ * finishes the filter into a chip in the field. Bug identified here: the row only ever offered
+ * the field names, so `type:` was left with no hint of what may follow it, and `type:pictures`
+ * or `type:pdf` were guesses. A field already in the query is not offered again.
+ *
  * The container fields are listed **only when something is registered to populate them**
  * (`IndexStatus.containerFacts`). A chip that inserts `pkg:` into an index that has never
  * looked inside an APK returns an empty list and reads as a broken search, which is exactly
  * what R1 exists to prevent.
  */
 @Composable
-private fun FieldChips(containerFacts: Boolean, onPick: (String) -> Unit) {
+private fun FieldChips(query: String, containerFacts: Boolean, onPick: (String) -> Unit) {
     val colors = Filet.colors
-    val fields = buildList {
-        addAll(listOf("type:", "ext:", "size:>", "modified:<", "name:", "from:"))
-        if (containerFacts) addAll(listOf("pkg:", "class:", "perm:", "label:", "inzip:"))
-        add("dup:1")
+    val fields = remember(containerFacts) {
+        buildList {
+            addAll(listOf("type:", "ext:", "size:>", "modified:<", "name:", "from:"))
+            if (containerFacts) addAll(listOf("pkg:", "class:", "perm:", "label:", "inzip:"))
+            add("dup:1")
+        }
     }
+    val offered = remember(query, fields) { QueryChips.suggest(query, fields) }
     HScroll(
-        modifier = Modifier.background(colors.raised).padding(vertical = 4.dp),
+        // A floor on the height, so the list below does not jump while a value with nothing to
+        // offer (`name:`) is typed.
+        modifier = Modifier.background(colors.raised).heightIn(min = 28.dp).padding(vertical = 4.dp),
         contentPadding = 8.dp,
         spacing = 5.dp,
     ) {
-        for (field in fields) {
+        for (s in offered) {
             Text(
-                text = field,
+                text = s.label,
                 fontSize = 10.sp,
                 color = colors.fg2,
                 modifier = Modifier
                     .clip(RoundedCornerShape(5.dp))
                     .border(1.dp, colors.lineSoft, RoundedCornerShape(5.dp))
-                    .clickable { onPick(field) }
+                    .clickable { onPick(s.query) }
                     .padding(horizontal = 7.dp, vertical = 3.dp),
             )
         }
     }
-}
-
-/** Append a token without duplicating it, and without eating what is already typed. */
-private fun appendToken(query: String, token: String): String {
-    if (query.contains(token)) return query
-    return if (query.isBlank()) token else query.trimEnd() + " " + token
 }
 
 /**
