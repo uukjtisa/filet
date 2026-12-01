@@ -16,7 +16,7 @@ rem    install    adb install -r the APK that is already built
 rem    go         test + apk + install          (the usual one)
 rem    fast       apk + install                 (no tests - for a UI tweak)
 rem    all        check + test + apk + install
-rem    pc         rebuild the PC tool's jar (desktopuild\compose\jars)
+rem    pc         rebuild the PC tool: its jar and its exe installer (desktop\build\compose\...)
 rem    shot       screenshot the phone to .unlazy\shot.png
 rem    logs       adb logcat, filtered to this app
 rem    diag       ask the app to write a diagnostics dump
@@ -170,10 +170,15 @@ if /i "%V%"=="install" (
     exit /b 0
 )
 if /i "%V%"=="pc" (
-    echo [pc] packageUberJarForCurrentOS
-    call "%GRADLE%" :desktop:packageUberJarForCurrentOS
+    rem The installer too, not the jar alone: the installed copy is updated by running it, and a
+    rem jar nobody launches leaves the tool on the PC out of date. Bug identified here as well:
+    rem the jar path held a backspace where "\b" of "desktop\build" had been read as an escape,
+    rem so the jar's location was never printed.
+    echo [pc] packageUberJarForCurrentOS packageExe
+    call "%GRADLE%" :desktop:packageUberJarForCurrentOS :desktop:packageExe
     if errorlevel 1 exit /b 1
-    for %%j in ("desktopuild\compose\jars\*.jar") do echo [pc] %%~fj
+    for %%j in ("desktop\build\compose\jars\*.jar") do echo [pc] jar: %%~fj
+    for %%e in ("desktop\build\compose\binaries\main\exe\*.exe") do echo [pc] installer: %%~fe
     exit /b 0
 )
 if /i "%V%"=="shot" (
