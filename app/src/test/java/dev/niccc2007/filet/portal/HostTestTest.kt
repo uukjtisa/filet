@@ -71,4 +71,60 @@ class HostTestTest {
         )
         assertEquals(PortalHost.LITTERBOX, PortalPlan.listOrder(hosts, emptyMap()).first())
     }
+
+    private val timeOf: (Long) -> String = { "t$it" }
+
+    @Test
+    fun `the line under a host counts while it tests, then says how it went and when`() {
+        val at = 1_000_000L
+        assertEquals("Uploading test.txt… 14 s", HostTest.line(null, testingSince = at, on = true, now = at + 14_500, timeOf = timeOf))
+        assertEquals(null, HostTest.line(null, null, on = true, now = at, timeOf = timeOf))
+        val passed = HostTest.of(at, 600, null)
+        assertEquals("Took test.txt in 0.6 s · just now", HostTest.line(passed, null, on = true, now = at + 20_000, timeOf = timeOf))
+        assertEquals("Took test.txt in 0.6 s · 3 min ago", HostTest.line(passed, null, on = true, now = at + 3 * 60_000, timeOf = timeOf))
+        assertEquals("Took test.txt in 0.6 s · at t$at", HostTest.line(passed, null, on = true, now = at + 2 * 60 * 60_000, timeOf = timeOf))
+    }
+
+    @Test
+    fun `a failed host that is on says until when sends try it last, one that is off only says when`() {
+        val at = 1_000_000L
+        val failed = HostTest.of(at, 60_000, HostTest.TimedOut())
+        assertEquals(
+            "No answer in 60 s · tried last until t${at + HostTest.FRESH_MS}",
+            HostTest.line(failed, null, on = true, now = at + 60_000, timeOf = timeOf),
+        )
+        assertEquals("No answer in 60 s · 1 min ago", HostTest.line(failed, null, on = false, now = at + 60_000, timeOf = timeOf))
+        // Once it no longer holds the host back, the line stops saying it does.
+        assertEquals("No answer in 60 s · at t$at", HostTest.line(failed, null, on = true, now = at + HostTest.FRESH_MS + 60 * 60_000, timeOf = timeOf))
+    }
+
+    @Test
+    fun `test all sums up, naming only the failed hosts that are on`() {
+        val ok = HostTest(0, true, 500, "")
+        val no = HostTest(0, false, 60_000, "")
+        val all = mapOf(
+            PortalHost.LITTERBOX to ok, PortalHost.ZERO_X0 to no, PortalHost.UGUU to ok,
+            PortalHost.TMPFILES to no, PortalHost.X0AT to ok,
+        )
+        assertEquals(
+            "3 of 5 hosts took test.txt. 0x0.st and tmpfiles are tried last for 30 minutes.",
+            HostTest.summary(all, on = PortalHost.entries.toSet()),
+        )
+        assertEquals(
+            "3 of 5 hosts took test.txt. 0x0.st is tried last for 30 minutes.",
+            HostTest.summary(all, on = PortalHost.entries.toSet() - PortalHost.TMPFILES),
+        )
+        assertEquals("All 2 hosts took test.txt.", HostTest.summary(mapOf(PortalHost.LITTERBOX to ok, PortalHost.X0AT to ok), on = emptySet()))
+    }
+
+    @Test
+    fun `a fresh test decides a host's dot, on or off and whatever it keeps`() {
+        val day = 24 * 3_600_000L
+        val passed = HostTest(at = 1_000, ok = true, ms = 400, said = "")
+        val failed = HostTest(at = 1_000, ok = false, ms = 60_000, said = "")
+        assertEquals(HostMark.ANSWERED, PortalRules.mark(PortalHost.TMPFILES, on = true, keepFor = day, last = null, test = passed, now = 2_000))
+        assertEquals(HostMark.REFUSED, PortalRules.mark(PortalHost.TMPFILES, on = false, keepFor = 3_600_000, last = true, test = failed, now = 2_000))
+        // A test past its time leaves the dot to the last send again.
+        assertEquals(HostMark.OFF, PortalRules.mark(PortalHost.TMPFILES, on = false, keepFor = 3_600_000, last = true, test = failed, now = 1_000 + HostTest.FRESH_MS))
+    }
 }

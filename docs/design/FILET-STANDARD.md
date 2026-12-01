@@ -362,7 +362,10 @@ No Material `Card`. [M material] Four kinds:
 
 - **Action chip:** 7 dp corners, 10 × 5 dp padding, 11–11.5 sp, as `ConsoleChip`. Quiet in
   `fg2`; a primary one in `accent` with `onPrimary` text.
-- **Text button:** `SmallBtn`, 6 dp corners.
+- **Text button:** `SmallBtn`, 6 dp corners. While its work runs it says so ("Testing 3 of 5…")
+  with `enabled = false`: `fg3`, no tap. A row's own text button whose work is running gives its
+  place to a 14 dp spinner (`accent`, 1.5 dp stroke) until the result is written under the row
+  (Portal's host Test).
 - **Status:** `Pill`.
 - **A choice of two to four:** a segmented control (`SegmentRow`): an 8 dp group with a 1 dp
   `lineSoft` edge.

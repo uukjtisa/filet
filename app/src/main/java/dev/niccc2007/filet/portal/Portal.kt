@@ -19,6 +19,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -128,42 +129,70 @@ class Portal(
     /** Each host's last test, this run of Filet: what its row says, and who a send tries last. */
     val tests: StateFlow<Map<PortalHost, HostTest>> = _tests.asStateFlow()
 
-    private val _testing = MutableStateFlow<Set<PortalHost>>(emptySet())
+    private val _testing = MutableStateFlow<Map<PortalHost, Long>>(emptyMap())
 
-    /** The hosts being tested now. */
-    val testing: StateFlow<Set<PortalHost>> = _testing.asStateFlow()
+    /** The hosts being tested now, each with when its test began (wall clock, for its row's count). */
+    val testing: StateFlow<Map<PortalHost, Long>> = _testing.asStateFlow()
+
+    private val _testingAll = MutableStateFlow<Set<PortalHost>>(emptySet())
+
+    /** The hosts a running Test all is waiting on; empty when none is running. */
+    val testingAll: StateFlow<Set<PortalHost>> = _testingAll.asStateFlow()
+
+    /** Each host's running test, so a second press joins it instead of starting another. */
+    private val testJobs = java.util.concurrent.ConcurrentHashMap<PortalHost, Job>()
 
     /**
      * Test [host] now: upload [HostTest.NAME] to it, kept for the shortest time it offers, through
      * the same upload a send's piece goes through, and say how it went ([HostTest]). The result
      * counts as the host's last outcome too, the mark its row shows, since it is the newest word
-     * on that host. A host already being tested is left to finish.
+     * on that host. A host already being tested is left to finish, and its test is returned.
      */
-    fun test(host: PortalHost) {
-        if (host in _testing.value) return
-        _testing.value = _testing.value + host
-        scope.launch(Dispatchers.IO) {
-            val began = android.os.SystemClock.elapsedRealtime()
-            val error = try {
-                val link = withTimeoutOrNull(HostTest.LIMIT_MS) {
-                    upload(host, HOUR, HostTest.SIZE.toLong(), name = HostTest.NAME) { it.write(HostTest.TEXT) }
+    fun test(host: PortalHost): Job {
+        testJobs[host]?.takeIf { it.isActive }?.let { return it }
+        _testing.update { it + (host to System.currentTimeMillis()) }
+        val job = scope.launch(Dispatchers.IO) {
+            try {
+                val began = android.os.SystemClock.elapsedRealtime()
+                val error = try {
+                    val link = withTimeoutOrNull(HostTest.LIMIT_MS) {
+                        upload(host, HOUR, HostTest.SIZE.toLong(), name = HostTest.NAME) { it.write(HostTest.TEXT) }
+                    }
+                    if (link == null) HostTest.TimedOut() else null
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    e
                 }
-                if (link == null) HostTest.TimedOut() else null
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                _testing.value = _testing.value - host
-                throw e
-            } catch (e: Exception) {
-                e
+                val result = HostTest.of(System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime() - began, error)
+                _tests.update { it + (host to result) }
+                noteOutcomes(mapOf(host to result.ok))
+            } finally {
+                _testing.update { it - host }
             }
-            val result = HostTest.of(System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime() - began, error)
-            _tests.value = _tests.value + (host to result)
-            _testing.value = _testing.value - host
-            noteOutcomes(mapOf(host to result.ok))
         }
+        testJobs[host] = job
+        return job
     }
 
-    /** Test every host at once, on or off: the list shows which to turn on, too. */
-    fun testAll() = PortalHost.entries.forEach(::test)
+    /**
+     * Test every host at once, on or off: an off host that passes is one worth turning on. When
+     * the last has answered, [onDone] gets what to say ([HostTest.summary]). A Test all already
+     * running is left to finish.
+     */
+    fun testAll(onDone: (String) -> Unit) {
+        if (_testingAll.value.isNotEmpty()) return
+        val all = PortalHost.entries.toSet()
+        _testingAll.value = all
+        scope.launch {
+            try {
+                all.map { test(it) }.forEach { it.join() }
+            } finally {
+                _testingAll.value = emptySet()
+            }
+            onDone(HostTest.summary(_tests.value.filterKeys { it in all }, _hosts.value))
+        }
+    }
 
     private fun noteOutcomes(m: Map<PortalHost, Boolean>) {
         if (m.isEmpty()) return

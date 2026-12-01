@@ -159,9 +159,11 @@ object PortalRules {
 
     /**
      * The dot for [host]. [last] is how it did last time: true answered, false refused, null not
-     * used yet.
+     * used yet. A [test] still fresh at [now] decides it first, on or off and whatever the length:
+     * it is the newest word on the host, and the row says what it was.
      */
-    fun mark(host: PortalHost, on: Boolean, keepFor: Long, last: Boolean?): HostMark = when {
+    fun mark(host: PortalHost, on: Boolean, keepFor: Long, last: Boolean?, test: HostTest? = null, now: Long = 0): HostMark = when {
+        test != null && test.fresh(now) -> if (test.ok) HostMark.ANSWERED else HostMark.REFUSED
         !on -> HostMark.OFF
         !host.keeps(keepFor) -> HostMark.UNUSED
         last == true -> HostMark.ANSWERED

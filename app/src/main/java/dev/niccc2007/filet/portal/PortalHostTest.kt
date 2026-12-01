@@ -56,7 +56,42 @@ data class HostTest(val at: Long, val ok: Boolean, val ms: Long, val said: Strin
 
         /** The hosts whose test failed within [FRESH_MS] of [now]: tried last by a new send. */
         fun tiredNow(tests: Map<PortalHost, HostTest>, now: Long): Set<PortalHost> =
-            tests.filterValues { !it.ok && now - it.at in 0 until FRESH_MS }.keys
+            tests.filterValues { !it.ok && it.fresh(now) }.keys
+
+        /**
+         * The line under a host on the Hosts card: the test going ([testingSince], wall clock), or
+         * the last [test]'s result and how long ago, or, for a host that is [on] and failed, until
+         * when sends try it last ([timeOf] writes a time as the phone does). Null with no test.
+         */
+        fun line(test: HostTest?, testingSince: Long?, on: Boolean, now: Long, timeOf: (Long) -> String): String? = when {
+            testingSince != null -> "Uploading $NAME… ${((now - testingSince).coerceAtLeast(0)) / 1000} s"
+            test == null -> null
+            !test.ok && on && test.fresh(now) -> "${test.said} · tried last until ${timeOf(test.at + FRESH_MS)}"
+            else -> "${test.said} · ${ago(now - test.at, test.at, timeOf)}"
+        }
+
+        /**
+         * What Test all says when every host has answered: how many took the file, and which of
+         * the hosts that are [on] sends now try last. A failed host that is off is only counted:
+         * no send uses it.
+         */
+        fun summary(results: Map<PortalHost, HostTest>, on: Set<PortalHost>): String {
+            val took = results.count { it.value.ok }
+            val head = if (took == results.size) "All ${results.size} hosts took $NAME."
+            else "$took of ${results.size} hosts took $NAME."
+            val last = PortalHost.entries.filter { it in on && results[it]?.ok == false }.map { it.label }
+            return when (last.size) {
+                0 -> head
+                1 -> "$head ${last[0]} is tried last for ${FRESH_MS / 60_000} minutes."
+                else -> "$head ${last.dropLast(1).joinToString(", ")} and ${last.last()} are tried last for ${FRESH_MS / 60_000} minutes."
+            }
+        }
+
+        private fun ago(ms: Long, at: Long, timeOf: (Long) -> String): String = when {
+            ms < 60_000 -> "just now"
+            ms < 60 * 60_000 -> "${ms / 60_000} min ago"
+            else -> "at ${timeOf(at)}"
+        }
 
         private fun why(e: Throwable): String = when {
             e is TimedOut -> "No answer in ${LIMIT_MS / 1000} s"
@@ -75,6 +110,9 @@ data class HostTest(val at: Long, val ok: Boolean, val ms: Long, val said: Strin
         private fun seconds(ms: Long): String =
             if (ms < 10_000) "%.1f s".format(java.util.Locale.US, ms / 1000.0) else "${ms / 1000} s"
     }
+
+    /** Whether this test still speaks for its host at [now]: within [FRESH_MS], never ahead of it. */
+    fun fresh(now: Long): Boolean = now - at in 0 until FRESH_MS
 
     /** The test ran out of [LIMIT_MS]: kept apart from a cancel, which is not a verdict. */
     class TimedOut : java.io.IOException("no answer in time")

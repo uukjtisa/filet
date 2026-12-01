@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,6 +61,7 @@ import dev.niccc2007.filet.ui.tabs.EmptyTab
 import dev.niccc2007.filet.ui.tabs.SmallBtn
 import dev.niccc2007.filet.ui.tabs.TabHeader
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import kotlinx.coroutines.delay
@@ -140,7 +142,7 @@ fun PortalScreen(vm: BrowserViewModel) {
                 }
             }
         }
-        item { HostsCard(portal) }
+        item { HostsCard(portal, vm::toast) }
         item { Spacer(Modifier.height(24.dp)) }
     }
 
@@ -494,43 +496,92 @@ private fun CancelConfirm(s: PortalSend, onDismiss: () -> Unit, onConfirm: () ->
  * Hosts and how long files are kept, in one card. Each host has a dot for how it did last time:
  * green answered, amber refused, grey not used for this length; so a failing host shows before a
  * send, not after it. Scatter sits with them, as the way the hosts are used.
+ *
+ * Each host has Test, and the heading Test all ([Portal.test], [Portal.testAll]): a small
+ * `test.txt` uploaded the way a piece is. The result is written under the host and its dot
+ * follows it while it is fresh; Test all ends with one [toast] saying how it went.
  */
 @Composable
-private fun HostsCard(portal: Portal) {
+private fun HostsCard(portal: Portal, toast: (String) -> Unit) {
     val colors = Filet.colors
     val hosts by portal.hosts.collectAsState()
     val keep by portal.keep.collectAsState()
     val scatter by portal.scatter.collectAsState()
     val last by portal.lastOutcome.collectAsState()
-    Text(
-        "HOSTS", fontSize = 10.sp, letterSpacing = 0.9.sp, fontWeight = FontWeight.SemiBold, color = colors.fg3,
-        modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 18.dp, bottom = 4.dp),
-    )
+    val tests by portal.tests.collectAsState()
+    val testing by portal.testing.collectAsState()
+    val testingAll by portal.testingAll.collectAsState()
+    // Every second while a test counts up, every half minute for "1 min ago" otherwise.
+    val now by produceState(System.currentTimeMillis(), testing.isEmpty()) {
+        while (true) {
+            value = System.currentTimeMillis()
+            delay(if (testing.isEmpty()) 30_000 else 1_000)
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 15.dp, end = 8.dp, top = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "HOSTS", fontSize = 10.sp, letterSpacing = 0.9.sp, fontWeight = FontWeight.SemiBold, color = colors.fg3,
+            modifier = Modifier.weight(1f),
+        )
+        if (testingAll.isEmpty()) SmallBtn("Test all") { portal.testAll(toast) }
+        else SmallBtn("Testing ${testingAll.count { it in testing }} of ${testingAll.size}…", enabled = false) {}
+    }
     PortalCard {
         ChipRow("Keep files for", Portal.KEEPS.map { Portal.keepLabel(it) }, Portal.keepLabel(keep)) { picked ->
             Portal.KEEPS.firstOrNull { Portal.keepLabel(it) == picked }?.let { portal.setKeep(it) }
         }
         for (h in PortalHost.entries) {
             val on = h in hosts
-            val mark = PortalRules.mark(h, on, keep, last[h])
+            val test = tests[h]
+            val since = testing[h]
+            val mark = PortalRules.mark(h, on, keep, last[h], test, now)
+            // While a test speaks for the host, its own line says how it did, not the last send.
+            val fromTest = since != null || test?.fresh(now) == true
             HostLine(
                 mark, h.label,
-                "up to ${humanSize(h.maxBytes)} · ${keeps(h)}" + when (mark) {
-                    HostMark.REFUSED -> " · refused something last time"
-                    HostMark.UNUSED -> " · doesn't keep ${Portal.keepLabel(keep)}"
+                "up to ${humanSize(h.maxBytes)} · ${keeps(h)}" + when {
+                    mark == HostMark.REFUSED && !fromTest -> " · refused something last time"
+                    on && !h.keeps(keep) -> " · doesn't keep ${Portal.keepLabel(keep)}"
                     else -> ""
                 },
                 on,
+                result = HostTest.line(test, since, on, now) { until(it, now) }?.let { line ->
+                    line to when {
+                        since != null || test == null -> colors.fg2
+                        test.ok -> colors.good
+                        else -> colors.warn
+                    }
+                },
+                testing = since != null,
+                onTest = { portal.test(h) },
             ) { portal.setHost(h, it) }
         }
+        Box(Modifier.fillMaxWidth().padding(vertical = 2.dp).height(1.dp).background(colors.seam))
         HostLine(null, "Scatter", "Every file split across all the hosts that are on. No host holds a whole file, even sealed.", scatter) {
             portal.setScatter(it)
         }
     }
 }
 
+/**
+ * One row of the Hosts card: its dot, name and details, the last test's [result] in its tone,
+ * then Test ([onTest]; a spinner while [testing]) and the switch. Tapping the row turns it on or
+ * off; only the word Test tests.
+ */
 @Composable
-private fun HostLine(mark: HostMark?, title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
+private fun HostLine(
+    mark: HostMark?,
+    title: String,
+    sub: String,
+    on: Boolean,
+    result: Pair<String, androidx.compose.ui.graphics.Color>? = null,
+    testing: Boolean = false,
+    onTest: (() -> Unit)? = null,
+    onChange: (Boolean) -> Unit,
+) {
     val colors = Filet.colors
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onChange(!on) }.padding(vertical = 7.dp),
@@ -549,6 +600,17 @@ private fun HostLine(mark: HostMark?, title: String, sub: String, on: Boolean, o
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
             Text(sub, fontSize = 10.5.sp, color = colors.fg3, lineHeight = 14.sp)
+            result?.let { (line, tone) -> Text(line, fontSize = 10.5.sp, color = tone, lineHeight = 14.sp) }
+        }
+        if (onTest != null) {
+            Spacer(Modifier.width(4.dp))
+            if (testing) {
+                Box(Modifier.padding(horizontal = 11.dp).size(14.dp)) {
+                    CircularProgressIndicator(Modifier.size(14.dp), color = colors.accent, strokeWidth = 1.5.dp)
+                }
+            } else {
+                SmallBtn("Test", onClick = onTest)
+            }
         }
         Spacer(Modifier.width(8.dp))
         CompactSwitch(on, onChange)

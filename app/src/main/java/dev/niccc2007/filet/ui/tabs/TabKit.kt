@@ -292,17 +292,24 @@ fun SortPair(options: List<String>, selected: String, onSelect: (String) -> Unit
     }
 }
 
-/** `.sb`. A quiet verb at the end of a row - Copy, Revoke, Kick. */
+/**
+ * `.sb`. A quiet verb at the end of a row - Copy, Revoke, Kick. Not [enabled], it is the same
+ * words in `fg3` and takes no tap, for a button whose work is already running ("Testing 3 of 5…").
+ */
 @Composable
-fun SmallBtn(text: String, onClick: () -> Unit) {
+fun SmallBtn(text: String, onClick: () -> Unit) = SmallBtn(text, enabled = true, onClick = onClick)
+
+/** [SmallBtn] that can be shown off while its work runs. */
+@Composable
+fun SmallBtn(text: String, enabled: Boolean, onClick: () -> Unit) {
     Text(
         text,
         fontSize = 11.sp,
         maxLines = 1,
-        color = Filet.colors.fg2,
+        color = if (enabled) Filet.colors.fg2 else Filet.colors.fg3,
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 7.dp, vertical = 4.dp),
     )
 }
