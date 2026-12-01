@@ -6,7 +6,7 @@ them holds anything secret.
 | File | Served at | What it does |
 |---|---|---|
 | `l/index.html` | `https://uukjtisa.github.io/filet/l` | The page a Filet link lands on when a phone did not hand it to Filet: Open in Filet, or Get Filet. It reads the link's `#` part in the browser. A drive link shows only the drive's name. A Filet Portal link is opened in the browser: the sealed list of files is fetched from its host and opened with the key in the `#`, the names, sizes and dates are shown, and each file can be downloaded and opened right there - so a browser, or a Filet too old to read the link, still gets the files. |
-| `relay/` | A Cloudflare Worker at `https://filet-portal-relay.<account>.workers.dev` | Fetches a sealed Portal piece from a Portal host for the page, for the hosts that refuse a page's read. See below. |
+| `relay/` | A Cloudflare Worker at `https://filet-portal-relay.niccc2007.workers.dev` | Fetches a sealed Portal piece from a Portal host for the page, for the hosts that refuse a page's read. See below. |
 | `.well-known/assetlinks.json` | `https://uukjtisa.github.io/.well-known/assetlinks.json` | Android's check before it opens `https://uukjtisa.github.io/filet/l` links straight in Filet instead of the browser. It names the app and the certificates allowed to. |
 
 `l/index.html` is published from the `gh-pages` branch, which holds only it and `.nojekyll`; the
@@ -26,9 +26,9 @@ Portal host, a redirect off them, and any file that does not begin as a sealed P
 used to fetch the rest of the internet, nor anything else people keep on those hosts. It
 sees the piece's address and sealed bytes and nothing it could open: the key is in the link's `#`
 part, which a browser never sends, and a changed byte fails the page's check on that piece. It is
-deployed with `npx wrangler deploy` from `relay/`, and its address goes in `RELAY` and in
-`connect-src` in `l/index.html`. Until it is, `RELAY` is empty and a piece on another host fails on
-the page with that reason, pointing to Open in Filet on Android.
+deployed with `npx wrangler deploy` from `relay/`, and its address is in `RELAY` and in
+`connect-src` in `l/index.html`. With `RELAY` empty, a piece on another host fails on the page
+with that reason, pointing to Open in Filet on Android.
 
 The page's Content-Security-Policy lets it reach the Portal hosts and the relay and nothing else.
 `tools/check-portal-hosts.mjs` fails when the app's hosts, the page's lists, its
