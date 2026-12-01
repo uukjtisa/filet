@@ -2,6 +2,7 @@ package dev.niccc2007.filet.ui
 
 import dev.niccc2007.filet.text.Clusters
 import dev.niccc2007.filet.index.Fuzzy
+import dev.niccc2007.filet.index.Glob
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.runtime.LaunchedEffect
@@ -48,12 +49,18 @@ object TextMatch {
      * Folded as the file search folds ([Fuzzy.fold]), so a list and the file search agree on what
      * matches. Bug identified here: this compared ignoring case only, so "resume" found
      * "Résumé" among files and not among playlists or settings.
+     *
+     * A word with `*` or `?` is a wildcard over a whole field ([Glob]), as in the device search,
+     * so `*.pdf` narrows Documents or New files the way it narrows a folder search.
      */
     fun matches(query: String, vararg fields: String?): Boolean {
         val words = terms(query).map { Fuzzy.fold(it) }.filter { it.isNotEmpty() }
         if (words.isEmpty()) return true
         val folded = fields.map { it?.let(Fuzzy::fold) }
-        return words.all { w -> folded.any { it != null && it.contains(w) } }
+        return words.all { w ->
+            if (Glob.isPattern(w)) fields.any { it != null && Glob.matches(w, it) }
+            else folded.any { it != null && it.contains(w) }
+        }
     }
 
     /**

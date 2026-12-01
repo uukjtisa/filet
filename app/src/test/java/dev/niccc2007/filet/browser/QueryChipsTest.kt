@@ -138,6 +138,17 @@ class QueryChipsTest {
         assertEquals(emptyList<QueryChips.Suggestion>(), QueryChips.suggest("name:rep", fields))
     }
 
+    @Test fun every_suggested_value_is_one_the_search_knows() {
+        for (s in QueryChips.suggest("ext:", fields)) {
+            assertTrue(s.label, dev.niccc2007.filet.vfs.types.FileTypes.kindOf(s.label) != null)
+        }
+        for (s in QueryChips.suggest("type:", fields)) {
+            val known = dev.niccc2007.filet.index.QueryEval.typeKind(s.label) != null ||
+                s.label in dev.niccc2007.filet.index.QueryEval.FOLDER_WORDS
+            assertTrue(s.label, known)
+        }
+    }
+
     @Test fun suggestions_never_move_the_words_of_an_or_query() {
         assertEquals("a OR type:image ", QueryChips.suggest("a OR type:im", fields)[0].query)
     }

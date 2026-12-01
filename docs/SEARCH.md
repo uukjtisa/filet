@@ -441,7 +441,8 @@ glob       := a bare word holding "*" or "?"        -- matched against the whole
 
 - **Wildcards.** `*.md`, `report-??.pdf`, `IMG_2024*` match the whole file name, as Windows
   search does: `*` any run, `?` one character, both case- and accent-blind through the same fold
-  as everything else. A word without them is still a fuzzy word.
+  as everything else. A word without them is still a fuzzy word. The filter on a tab that narrows
+  what it shows (a category, New files, playlists) reads wildcards the same way (`TextMatch`).
 - **A space after the colon is allowed.** `ext: pdf` is `ext:pdf`: the next word, if it holds no
   colon of its own, is the value.
 - **Lists.** `ext:jpg,png` and `type:image,video` are either of them.

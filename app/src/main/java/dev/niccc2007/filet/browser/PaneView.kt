@@ -6,7 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -789,11 +789,12 @@ private fun PaneSearchField(pane: PaneController, s: PaneState, modifier: Modifi
         Icon(FiletIcons.Search, null, tint = colors.accent, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(6.dp))
         if (split.chips.isNotEmpty()) {
-            // At most half the bar, scrolling past that, so there is always room left to type.
-            Row(
-                Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // As wide as the pills, up to half the bar, scrolling with its cue past that, so there
+            // is always room left to type. IntrinsicSize.Max because HScroll fills its width, and a
+            // weight alone would give one short pill half the bar.
+            HScroll(
+                modifier = Modifier.weight(1f, fill = false).width(IntrinsicSize.Max),
+                spacing = 4.dp,
             ) {
                 split.chips.forEachIndexed { i, chip ->
                     SearchPill(

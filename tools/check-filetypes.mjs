@@ -50,6 +50,9 @@ const ALLOWED = [
   // Which rows Settings > Default openers shows first: a choice of display, not a type
   // declaration. MimeTableTest holds every row to the table's kind for its heading.
   "app/src/main/java/dev/niccc2007/filet/handlers/DefaultOpeners.kt",
+  // Which extensions the search bar suggests after `ext:`, in the order people reach for them: a
+  // choice of display, not a type declaration. QueryChipsTest holds each one to the table.
+  "app/src/main/java/dev/niccc2007/filet/browser/QueryChips.kt",
 ];
 
 function kotlinFiles(dir) {
