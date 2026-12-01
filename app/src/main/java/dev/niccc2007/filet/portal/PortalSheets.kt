@@ -1,8 +1,5 @@
 package dev.niccc2007.filet.portal
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +61,6 @@ import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /** A send's sheet, from inside Filet: Open location leads into the file list. See the one below. */
 @Composable
@@ -73,7 +68,7 @@ fun PortalSendSheet(vm: BrowserViewModel, id: Long, onClose: () -> Unit) =
     PortalSendSheet(
         vm.portal, { text, message -> vm.copyText(text, message) }, id, onClose,
         openPlace = { paths -> vm.showJobItems(paths.map { it.toString() }); onClose() },
-        toast = vm::toast,
+        pickPicture = vm::pickPortalPicture,
     )
 
 /**
@@ -82,6 +77,11 @@ fun PortalSendSheet(vm: BrowserViewModel, id: Long, onClose: () -> Unit) =
  * them, the QR, the link, and every item with its own Open location). The same sheet from the
  * Portal page, from sending in Filet, and over another app by [PortalShareTarget], which has no
  * file list to open a place in, so [openPlace] is null there and Open location is not offered.
+ *
+ * [pickPicture] is the draft's "Add a picture, GIF or video": always Filet's own picker, through
+ * the pane inside Filet and through [dev.niccc2007.filet.pick.FiletPick] over another app, never
+ * the system's. The sheet keeps what was typed in the draft first, since it may leave the screen
+ * while the picker is up.
  */
 @Composable
 fun PortalSendSheet(
@@ -90,12 +90,12 @@ fun PortalSendSheet(
     id: Long,
     onClose: () -> Unit,
     openPlace: ((List<VPath>) -> Unit)? = null,
-    toast: (String) -> Unit = {},
+    pickPicture: (id: Long) -> Unit,
 ) {
     val sends by portal.sends.collectAsState()
     val s = sends.firstOrNull { it.id == id } ?: run { LaunchedEffect(id) { onClose() }; return }
     when {
-        s.draft -> ComposeSheet(portal, s, onClose, toast)
+        s.draft -> ComposeSheet(portal, s, onClose, pickPicture)
         s.running -> SendingSheet(portal, s, onClose)
         else -> ReadySheet(portal, s, copyText, onClose, openPlace)
     }
@@ -109,25 +109,16 @@ fun PortalSendSheet(
  * Any way out but Send drops the draft: nothing was uploaded, so nothing is left.
  */
 @Composable
-private fun ComposeSheet(portal: Portal, s: PortalSend, onClose: () -> Unit, toast: (String) -> Unit) {
+private fun ComposeSheet(portal: Portal, s: PortalSend, onClose: () -> Unit, pickPicture: (Long) -> Unit) {
     val colors = Filet.colors
-    val scope = rememberCoroutineScope()
     val keep by portal.keep.collectAsState()
     val hostsOn by portal.hosts.collectAsState()
     val scatter by portal.scatter.collectAsState()
     var name by remember(s.id) { mutableStateOf(s.name) }
-    var message by remember(s.id) { mutableStateOf("") }
-    var oneZip by remember(s.id) { mutableStateOf(false) }
-    var attaching by remember(s.id) { mutableStateOf(false) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) {
-            attaching = true
-            scope.launch {
-                portal.attach(s.id, uri)?.let(toast)
-                attaching = false
-            }
-        }
-    }
+    // From the draft, so they come back as they were after the sheet stepped aside for a pick.
+    var message by remember(s.id) { mutableStateOf(s.message) }
+    var oneZip by remember(s.id) { mutableStateOf(s.oneZip) }
+    val attaching = s.adding
     val drop = { portal.discard(s.id); onClose() }
     val usable = remember(hostsOn, keep) { portal.usable() }
     val counting = s.files.any { it.size < 0 }
@@ -164,7 +155,10 @@ private fun ComposeSheet(portal: Portal, s: PortalSend, onClose: () -> Unit, toa
                     if (attaching) "Adding…" else "Add a picture, GIF or video",
                     sub = "Shown beside the message · up to ${humanSize(PortalAttach.MAX)}",
                     enabled = !attaching,
-                ) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+                ) {
+                    portal.keepDraft(s.id, name, message, oneZip)
+                    pickPicture(s.id)
+                }
             }
             DlgSection("What goes")
             Boxed {

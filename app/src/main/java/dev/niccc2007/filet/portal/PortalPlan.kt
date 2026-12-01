@@ -72,11 +72,28 @@ object PortalPlan {
      * and a scattered send deals it a part in turn, so a send of two hundred pieces made two
      * hundred doomed requests before each piece went elsewhere. A host that has refused [GIVE_UP]
      * times is moved to the end rather than dropped, so a send whose other hosts fail too still
-     * tries it.
+     * tries it. So is a host in [tired], one that failed a test shortly before the send
+     * ([HostTest.tiredNow]): it starts the send where a host that refused twice would be.
      */
-    fun tryOrder(hosts: List<PortalHost>, refused: Map<PortalHost, Int>): List<PortalHost> {
-        val (live, tired) = hosts.partition { (refused[it] ?: 0) < GIVE_UP }
-        return live + tired
+    fun tryOrder(hosts: List<PortalHost>, refused: Map<PortalHost, Int>, tired: Set<PortalHost> = emptySet()): List<PortalHost> {
+        val (live, back) = hosts.partition { (refused[it] ?: 0) < GIVE_UP && it !in tired }
+        return live + back
+    }
+
+    /**
+     * Where the list of files is offered, in order: the hosts a web page can read from first, even
+     * one that refused a piece of this send, then the rest in [tryOrder].
+     *
+     * Bug identified here: the list went to the first two hosts of [tryOrder], so once Litterbox
+     * had refused twice it went last, and the list landed on hosts a page is not allowed to read.
+     * The link then opened in Filet and failed in a browser, the place a link without Filet is
+     * opened. The list is a few hundred bytes; offering it to Litterbox once more costs nothing.
+     * A readable host that failed a test just now ([tired]) is not offered it first: a dead host
+     * costs the whole wait for its answer.
+     */
+    fun listOrder(hosts: List<PortalHost>, refused: Map<PortalHost, Int>, tired: Set<PortalHost> = emptySet()): List<PortalHost> {
+        val (reads, rest) = hosts.partition { it.browserReads && it !in tired }
+        return reads + tryOrder(rest, refused, tired)
     }
 }
 

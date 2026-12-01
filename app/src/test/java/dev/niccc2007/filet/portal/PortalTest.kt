@@ -226,6 +226,19 @@ class PortalPlanTest {
     }
 
     @Test
+    fun `the list is offered to the host a page can read first, even after it refused`() {
+        val order = listOf(PortalHost.LITTERBOX, PortalHost.ZERO_X0, PortalHost.X0AT)
+        val tired = mapOf(PortalHost.LITTERBOX to PortalPlan.GIVE_UP, PortalHost.ZERO_X0 to PortalPlan.GIVE_UP)
+        assertEquals(
+            listOf(PortalHost.LITTERBOX, PortalHost.X0AT, PortalHost.ZERO_X0),
+            PortalPlan.listOrder(order, tired),
+        )
+        // With no host a page can read, the order is the pieces' order.
+        val noReads = listOf(PortalHost.ZERO_X0, PortalHost.X0AT)
+        assertEquals(PortalPlan.tryOrder(noReads, tired), PortalPlan.listOrder(noReads, tired))
+    }
+
+    @Test
     fun `scatter over Litterbox and x0 dot at puts pieces on both`() {
         val two = listOf(PortalHost.LITTERBOX, PortalHost.X0AT)
         val plan = PortalPlan.plan(listOf(20L * 1024 * 1024), two, scatter = true)

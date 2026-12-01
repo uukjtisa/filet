@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -73,6 +74,10 @@ data class PortalSend(
      */
     val manifest: String = "",
     val listAt: String = "",
+    /** A draft's "Pack everything into one zip", kept while its sheet is away for a pick. */
+    val oneZip: Boolean = false,
+    /** A draft's picture is being copied in: Send waits for it. */
+    val adding: Boolean = false,
 ) {
     val total: Long get() = files.sumOf { it.size.coerceAtLeast(0) }
     val failed: List<SentFile> get() = files.filter { it.failed }
@@ -117,6 +122,48 @@ class Portal(
     /** How each host did the last time a send used it: true answered, false refused. */
     private val _lastOutcome = MutableStateFlow(PortalRules.outcomesOf(prefs.getString(KEY_HOST_LAST)))
     val lastOutcome: StateFlow<Map<PortalHost, Boolean>> = _lastOutcome.asStateFlow()
+
+    private val _tests = MutableStateFlow<Map<PortalHost, HostTest>>(emptyMap())
+
+    /** Each host's last test, this run of Filet: what its row says, and who a send tries last. */
+    val tests: StateFlow<Map<PortalHost, HostTest>> = _tests.asStateFlow()
+
+    private val _testing = MutableStateFlow<Set<PortalHost>>(emptySet())
+
+    /** The hosts being tested now. */
+    val testing: StateFlow<Set<PortalHost>> = _testing.asStateFlow()
+
+    /**
+     * Test [host] now: upload [HostTest.NAME] to it, kept for the shortest time it offers, through
+     * the same upload a send's piece goes through, and say how it went ([HostTest]). The result
+     * counts as the host's last outcome too, the mark its row shows, since it is the newest word
+     * on that host. A host already being tested is left to finish.
+     */
+    fun test(host: PortalHost) {
+        if (host in _testing.value) return
+        _testing.value = _testing.value + host
+        scope.launch(Dispatchers.IO) {
+            val began = android.os.SystemClock.elapsedRealtime()
+            val error = try {
+                val link = withTimeoutOrNull(HostTest.LIMIT_MS) {
+                    upload(host, HOUR, HostTest.SIZE.toLong(), name = HostTest.NAME) { it.write(HostTest.TEXT) }
+                }
+                if (link == null) HostTest.TimedOut() else null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _testing.value = _testing.value - host
+                throw e
+            } catch (e: Exception) {
+                e
+            }
+            val result = HostTest.of(System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime() - began, error)
+            _tests.value = _tests.value + (host to result)
+            _testing.value = _testing.value - host
+            noteOutcomes(mapOf(host to result.ok))
+        }
+    }
+
+    /** Test every host at once, on or off: the list shows which to turn on, too. */
+    fun testAll() = PortalHost.entries.forEach(::test)
 
     private fun noteOutcomes(m: Map<PortalHost, Boolean>) {
         if (m.isEmpty()) return
@@ -257,23 +304,61 @@ class Portal(
     }
 
     /**
-     * Copy the picture, GIF or video at [uri] into Filet's own storage as draft [id]'s attachment.
+     * Keep what draft [id]'s sheet holds - its [name], [message] and [oneZip] - in the draft
+     * itself. The sheet calls this before it steps aside for a pick: the sheet leaves the screen
+     * while Filet's picker is up, and what was typed would go with it.
+     */
+    fun keepDraft(id: Long, name: String, message: String, oneZip: Boolean) {
+        _sends.value = _sends.value.map {
+            if (it.id == id && it.draft) it.copy(name = name, message = message, oneZip = oneZip) else it
+        }
+    }
+
+    /**
+     * Copy the picture, GIF or video at [uri] (from Filet's own picker over another app; see
+     * [dev.niccc2007.filet.pick.FiletPick]) into Filet's own storage as draft [id]'s attachment.
      * Returns what went wrong, in a sentence, or null. Copied rather than kept as a uri, because a
      * picker's grant ends with the screen that asked for it and the send runs after.
      */
     suspend fun attach(id: Long, uri: android.net.Uri): String? = withContext(Dispatchers.IO) {
         val cr = context.contentResolver
-        val type = cr.getType(uri).orEmpty()
-        if (!PortalAttach.shown(type)) return@withContext "That is not a picture, GIF or video."
         val name = runCatching {
             cr.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) c.getString(0) else null
             }
         }.getOrNull()?.takeIf { it.isNotBlank() } ?: "picture"
+        attachFrom(id, name, cr.getType(uri).orEmpty()) { cr.openInputStream(uri) ?: error("unreadable") }
+    }
+
+    /**
+     * The same, for a file picked in Filet's own window (`BrowserViewModel.pickPortalPicture`):
+     * any place Filet can read, a share or a drive included.
+     */
+    suspend fun attach(id: Long, path: VPath): String? = withContext(Dispatchers.IO) {
+        val type = dev.niccc2007.filet.handlers.knownMime(path.name.substringAfterLast('.', "")).orEmpty()
+        attachFrom(id, path.name, type) { vfs.openRead(path) }
+    }
+
+    /** The one copy behind both doors: the type checked, the size capped, the old picture replaced. */
+    private suspend fun attachFrom(id: Long, name: String, type: String, open: suspend () -> java.io.InputStream): String? {
+        if (!PortalAttach.shown(type)) return "That is not a picture, GIF or video."
+        setAdding(id, true)
+        try {
+            return copyAttachment(id, name, type, open)
+        } finally {
+            setAdding(id, false)
+        }
+    }
+
+    private fun setAdding(id: Long, on: Boolean) {
+        _sends.value = _sends.value.map { if (it.id == id && it.draft) it.copy(adding = on) else it }
+    }
+
+    private suspend fun copyAttachment(id: Long, name: String, type: String, open: suspend () -> java.io.InputStream): String? = withContext(Dispatchers.IO) {
         val target = files.portalAttachment("$id-" + name.replace(Regex("""[\/:*?"<>|]"""), "_").take(80))
         var total = 0L
         val ok = runCatching {
-            (cr.openInputStream(uri) ?: error("unreadable")).use { input ->
+            open().use { input ->
                 vfs.openWrite(target).use { o ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
@@ -325,6 +410,8 @@ class Portal(
     }
 
     private fun run(id: Long, nodes: List<VNode>, keepFor: Long, hosts: List<PortalHost>, pack: Boolean) {
+        // Hosts that failed a test just now start the send at the back.
+        val tired = HostTest.tiredNow(_tests.value, System.currentTimeMillis())
         lateinit var job: Job
         job = scope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val temps = ArrayList<VPath>()
@@ -395,7 +482,8 @@ class Portal(
                             _sends.value = _sends.value.map { if (it.id == id) it.copy(doneBytes = done, currentDone = fileDone) else it }
                         }
                     },
-                    upload = { host, keep, length, onAnswering, body -> upload(host, keep, length, onAnswering, body) },
+                    upload = { host, keep, length, onAnswering, body -> upload(host, keep, length, onAnswering, body = body) },
+                    tired = tired,
                 ).run()
                 val parts = sent.parts
                 val used = sent.used
@@ -418,7 +506,7 @@ class Portal(
                 // One slow host was enough to leave the receive sheet on "Opening the list" for
                 // most of a minute, for a list of a few hundred bytes.
                 val lists = ArrayList<Pair<PortalHost, String>>()
-                for (host in PortalPlan.tryOrder(hosts, refused)) {
+                for (host in PortalPlan.listOrder(hosts, refused, tired)) {
                     val where = runCatching { upload(host, keepFor, sealed.size.toLong()) { it.write(sealed) } }.getOrNull()
                     // A cancel ends the send here too, rather than reading as every host refusing.
                     currentCoroutineContext().ensureActive()
@@ -532,10 +620,11 @@ class Portal(
         keepFor: Long,
         length: Long,
         onAnswering: () -> Unit = {},
+        name: String = randomName(),
         body: (java.io.OutputStream) -> Unit,
     ): String {
-        val text = PortalHttp.upload(host.request(keepFor), randomName(), length, onAnswering, body)
-        return host.answer(text) ?: throw IOException("${host.label} gave no link")
+        val text = PortalHttp.upload(host.request(keepFor), name, length, onAnswering, body)
+        return host.answer(text) ?: throw IOException("${host.label} ${HostTest.GAVE_NO_LINK}")
     }
 
     /** A name that says nothing: the host sees this and ciphertext, never the file's own name. */

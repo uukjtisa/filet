@@ -36,7 +36,7 @@ class PortalProgressTest {
 
     @Test
     fun `the line names the file, the piece and the host`() {
-        assertEquals("Sealing a.jpg · piece 3 of 12 · to x0.at", PortalProgress.sending("a.jpg", 3, 12, "x0.at"))
-        assertEquals("Sealing a.jpg · to Litterbox", PortalProgress.sending("a.jpg", 1, 1, "Litterbox"))
+        assertEquals("Sending a.jpg · piece 3 of 12 · to x0.at", PortalProgress.sending("a.jpg", 3, 12, "x0.at"))
+        assertEquals("Sending a.jpg · to Litterbox", PortalProgress.sending("a.jpg", 1, 1, "Litterbox"))
     }
 }

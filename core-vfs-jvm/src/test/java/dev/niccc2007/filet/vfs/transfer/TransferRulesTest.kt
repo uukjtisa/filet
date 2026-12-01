@@ -159,4 +159,53 @@ class TransferRulesTest {
         assertEquals(42, r)
         assertEquals(0, cuts)
     }
+
+    // ── SlowRule / RateWindow ──
+
+    @Test
+    fun `nothing is called slow before the grace or a full window`() {
+        assertFalse(SlowRule.tooSlow(sinceStartMs = 19_999, recentBytes = 0, recentMs = 19_999, left = 10_000_000, bestBps = 0))
+        assertFalse(SlowRule.tooSlow(sinceStartMs = 30_000, recentBytes = 0, recentMs = 10_000, left = 10_000_000, bestBps = 0))
+        assertTrue(SlowRule.tooSlow(sinceStartMs = 30_000, recentBytes = 0, recentMs = 20_000, left = 10_000_000, bestBps = 0))
+    }
+
+    @Test
+    fun `a crawl under the floor is slow, a working rate is not`() {
+        // 2 KB/s, what the 0x0.st piece moved at.
+        assertTrue(SlowRule.tooSlow(30_000, recentBytes = 40_960, recentMs = 20_000, left = 150_000_000, bestBps = 0))
+        // 200 KB/s with nothing better seen: a slow phone connection, kept.
+        assertFalse(SlowRule.tooSlow(30_000, recentBytes = 4_096_000, recentMs = 20_000, left = 150_000_000, bestBps = 0))
+    }
+
+    @Test
+    fun `a host far behind the best this send has seen is slow`() {
+        // 200 KB/s against 3 MB/s seen on another host: left. Against 1 MB/s: kept.
+        assertTrue(SlowRule.tooSlow(30_000, 4_096_000, 20_000, left = 150_000_000, bestBps = 3L * 1024 * 1024))
+        assertFalse(SlowRule.tooSlow(30_000, 4_096_000, 20_000, left = 150_000_000, bestBps = 1024L * 1024))
+    }
+
+    @Test
+    fun `a piece nearly done is let finish however slow`() {
+        // 8 KB/s with 800 KB left: under two minutes to go.
+        assertFalse(SlowRule.tooSlow(30_000, recentBytes = 163_840, recentMs = 20_000, left = 800_000, bestBps = 0))
+        assertTrue(SlowRule.tooSlow(30_000, recentBytes = 163_840, recentMs = 20_000, left = 8_000_000, bestBps = 0))
+    }
+
+    @Test
+    fun `the window measures only its last stretch`() {
+        val w = RateWindow(windowMs = 20_000)
+        // A burst into the phone's own buffer at first, then a trickle.
+        w.add(0, 0); w.add(3_000, 4_000_000); w.add(6_000, 4_000_000)
+        for (t in 9_000L..45_000L step 3_000) w.add(t, 4_000_000 + (t - 6_000) * 2)
+        assertTrue(w.spanMs() >= 20_000)
+        // 2 bytes a millisecond across the last 21 s; the burst is out of the window.
+        assertEquals(2_000L, w.bps())
+    }
+
+    @Test
+    fun `rates read as words`() {
+        assertEquals("512 B/s", SlowRule.rate(512))
+        assertEquals("2 KB/s", SlowRule.rate(2048))
+        assertEquals("3.0 MB/s", SlowRule.rate(3L * 1024 * 1024))
+    }
 }

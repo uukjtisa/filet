@@ -31,9 +31,20 @@ object PortalProgress {
         } + " left"
     }
 
-    /** "Sealing photo.jpg · piece 3 of 12 · to x0.at"; a file in one piece leaves the count out. */
+    /** "Sending photo.jpg · piece 3 of 12 · to x0.at"; a file in one piece leaves the count out. */
+    /**
+     * Sealing happens as the bytes go, so the line says Sending: it said Sealing for the whole
+     * upload, which read as a phone still preparing while it was in fact waiting on a host.
+     */
     fun sending(name: String, piece: Int, pieces: Int, host: String): String =
-        "Sealing $name" + (if (pieces > 1) " · piece $piece of $pieces" else "") + " · to $host"
+        "Sending $name" + (if (pieces > 1) " · piece $piece of $pieces" else "") + " · to $host"
+
+    /** The host as the line names it: its try, and why the last host was left, when one was. */
+    fun hostLabel(host: String, attempt: Int, leftWhy: String?): String =
+        (if (attempt == 1) host else "$host (try $attempt)") + (leftWhy?.let { " · $it" } ?: "")
+
+    /** Why a host was left for the next: "0x0.st was too slow (2 KB/s)". */
+    fun leftSlow(host: String, rate: String): String = "$host was too slow ($rate)"
 
     /**
      * Every byte of a piece is out and the host has not answered yet. A host that stores a large

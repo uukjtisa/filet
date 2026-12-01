@@ -21,6 +21,12 @@ object PortalAttach {
      */
     const val MAX = 25L * 1024 * 1024
 
+    /** What can be shown beside a message, as MIME patterns: what Filet's picker offers for it. */
+    val TYPES = listOf("image/*", "video/*")
+
+    /** The same, in words, for the picker's sentence. */
+    const val WHAT = "a picture, GIF or video"
+
     /** Whether a file of MIME [type] can be shown beside a message: a picture, a GIF or a video. */
     fun shown(type: String): Boolean = type.startsWith("image/") || type.startsWith("video/")
 }

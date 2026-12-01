@@ -4,7 +4,9 @@ import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.transfer.HttpStatusException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -21,16 +23,20 @@ class PortalUploadTest {
 
     private fun send(
         onBytes: (Long) -> Unit = {},
+        onState: (String) -> Unit = {},
+        plan: List<PlanPart> = listOf(part),
+        clock: () -> Long = { System.nanoTime() / 1_000_000 },
         upload: suspend (PortalHost, Long, Long, () -> Unit, (java.io.OutputStream) -> Unit) -> String,
     ) = PortalUpload(
         key = PortalCrypto.newKey(),
         keepFor = 3_600_000,
         items = listOf(item),
-        plan = listOf(part),
+        plan = plan,
         open = { _, offset -> ByteArrayInputStream(bytes, offset.toInt(), bytes.size - offset.toInt()) },
-        onState = { _, _, _ -> },
+        onState = { _, doing, _ -> onState(doing) },
         onBytes = { _, done, _ -> onBytes(done) },
         upload = upload,
+        clock = clock,
     )
 
     private fun drain(body: (java.io.OutputStream) -> Unit): Int = ByteArrayOutputStream().also(body).size()
@@ -106,5 +112,43 @@ class PortalUploadTest {
         assertTrue(plan.size >= 4)
         assertTrue(plan.all { it.length <= PortalPlan.MAX_PIECE })
         assertEquals(900L * 1024 * 1024, plan.sumOf { it.length })
+    }
+
+    // ── a host too slow to wait for ──
+
+    @Test
+    fun `a host that takes nothing for a while is left for the next host, which takes the piece`() = runTest {
+        val asked = ArrayList<PortalHost>()
+        val said = ArrayList<String>()
+        val r = send(onState = { said += it }, clock = { testScheduler.currentTime }) { host, _, _, _, body ->
+            asked += host
+            // Litterbox holds the piece and moves nothing; x0.at takes it at once.
+            if (host == PortalHost.LITTERBOX) delay(30 * 60_000L)
+            drain(body)
+            "https://${host.name}/x"
+        }.run()
+        assertEquals(listOf(PortalHost.LITTERBOX, PortalHost.X0AT), asked)
+        assertEquals(setOf(PortalHost.X0AT), r.used[0])
+        assertTrue(r.failed.isEmpty())
+        // Tried last for the rest of the send, as a host that refused twice is.
+        assertEquals(PortalPlan.GIVE_UP, r.refused[PortalHost.LITTERBOX])
+        // Left within a minute, not after the half hour it would have held the piece.
+        assertTrue("left after ${testScheduler.currentTime} ms", testScheduler.currentTime < 60_000)
+        assertTrue(said.toString(), said.any { "x0.at" in it && "Litterbox was too slow" in it })
+    }
+
+    @Test
+    fun `the last host left is never cut for being slow`() = runTest {
+        val asked = ArrayList<PortalHost>()
+        val only = PlanPart(0, 0, bytes.size.toLong(), listOf(PortalHost.LITTERBOX))
+        val r = send(plan = listOf(only), clock = { testScheduler.currentTime }) { host, _, _, _, body ->
+            asked += host
+            delay(10 * 60_000L)
+            drain(body)
+            "https://${host.name}/x"
+        }.run()
+        assertEquals(listOf(PortalHost.LITTERBOX), asked)
+        assertEquals(setOf(PortalHost.LITTERBOX), r.used[0])
+        assertTrue(r.refused.isEmpty())
     }
 }

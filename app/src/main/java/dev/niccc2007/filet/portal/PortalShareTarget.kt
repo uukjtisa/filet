@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import dev.niccc2007.filet.FiletApp
 import dev.niccc2007.filet.nearby.ShareIntake
+import dev.niccc2007.filet.pick.FiletPick
 import dev.niccc2007.filet.ui.theme.FiletTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -28,6 +30,11 @@ import kotlinx.coroutines.withContext
  * closes and the upload outlives that.
  */
 class PortalShareTarget : ComponentActivity() {
+
+    private companion object {
+        /** A send's picture, GIF or video, in Filet's own picker. */
+        val PICTURE = FiletPick(PortalAttach.TYPES, multiple = false, verb = "attach", subject = "to the Portal send")
+    }
 
     private var sendId by mutableStateOf<Long?>(null)
 
@@ -49,6 +56,14 @@ class PortalShareTarget : ComponentActivity() {
         setContent {
             FiletTheme(theme = graph.prefs.theme.value, accent = graph.prefs.accent.value) {
                 val id = sendId
+                // Filet's own picker, through the door other apps use: there is no file list here.
+                val picker = rememberLauncherForActivityResult(PICTURE) { picked ->
+                    val uri = picked.firstOrNull() ?: return@rememberLauncherForActivityResult
+                    val send = sendId ?: return@rememberLauncherForActivityResult
+                    lifecycleScope.launch {
+                        graph.portal.attach(send, uri)?.let { Toast.makeText(app, it, Toast.LENGTH_SHORT).show() }
+                    }
+                }
                 if (id != null) {
                     PortalSendSheet(
                         graph.portal,
@@ -58,6 +73,7 @@ class PortalShareTarget : ComponentActivity() {
                         },
                         id = id,
                         onClose = { finish() },
+                        pickPicture = { picker.launch(Unit) },
                     )
                 }
             }

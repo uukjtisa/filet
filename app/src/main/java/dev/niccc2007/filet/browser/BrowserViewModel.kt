@@ -7452,6 +7452,44 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     fun closePortalSend() { _portalShown.value = null }
 
+    /**
+     * Draft [id]'s "Add a picture, GIF or video", in Filet's own picker: the sheet steps aside for
+     * the pick and comes back with the picture, or as it was on a cancel, the way the link
+     * dialogue does for its Change.
+     *
+     * Bug identified here: the sheet launched the system's photo picker, a second picker beside
+     * Filet's own, which saw only the media index (no shares, no drives, no Filet folders) and
+     * looked like another app.
+     *
+     * A Locker file is refused: a Portal send is public to anyone with its link, and the Locker's
+     * files leave only through the Locker's own door, which offers no Portal.
+     */
+    fun pickPortalPicture(id: Long) {
+        _portalShown.value = null
+        pick(
+            dev.niccc2007.filet.pick.PickSpec(
+                title = "Choose " + dev.niccc2007.filet.portal.PortalAttach.WHAT,
+                want = dev.niccc2007.filet.pick.PickSpec.Want.FILE,
+                accept = dev.niccc2007.filet.pick.PickFilter.Mime(
+                    dev.niccc2007.filet.portal.PortalAttach.TYPES,
+                    dev.niccc2007.filet.portal.PortalAttach.WHAT,
+                ),
+                verb = "attach",
+                subject = "to the Portal send",
+            ),
+        ) pick@{ r ->
+            val path = (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.first
+            // Back on a cancel too, with what was typed (kept in the draft by the sheet).
+            if (portal.sends.value.any { it.id == id && it.draft }) _portalShown.value = id
+            if (path == null) return@pick
+            if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(path)) {
+                toast("Locker files can't be shown on a Portal send.")
+                return@pick
+            }
+            viewModelScope.launch { portal.attach(id, path)?.let(::toast) }
+        }
+    }
+
     private val _portalReceiving = MutableStateFlow<dev.niccc2007.filet.link.PortalLink?>(null)
 
     /** The Portal link whose files are on offer. */
