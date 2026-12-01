@@ -132,14 +132,24 @@ async function relayRule() {
   return problems;
 }
 
+/** [html] with its connect-src list rewritten by [f]. */
+function withConnect(html, f) {
+  return html.replace(/connect-src ([^;"]*)/, (_, list) => "connect-src " + f(list.trim().split(/\s+/)).join(" "));
+}
+
+/** [html] with RELAY set to [origin], whatever it was. */
+function withRelay(html, origin) {
+  return html.replace(/var RELAY = "[^"]*"/, `var RELAY = "${origin}"`);
+}
+
 async function selftest() {
   const base = { kt: read(HOST_KT), html: read(PAGE), relayJs: read(RELAY_HOSTS) };
   const mustFail = {
     "a host missing from the page": { ...base, html: base.html.replace('"x0.at"];', "];").replace(', "x0.at"]', "]") },
     "the page reading a host directly that refuses it": { ...base, html: base.html.replace('var READS = ["litter.catbox.moe"]', 'var READS = ["litter.catbox.moe", "uguu.se"]') },
-    "a host missing from connect-src": { ...base, html: base.html.replace(" https://x0.at\"", "\"") },
+    "a host missing from connect-src": { ...base, html: withConnect(base.html, (srcs) => srcs.filter((s) => s !== "https://x0.at")) },
     "a stranger in connect-src": { ...base, html: base.html.replace("connect-src ", "connect-src https://example.com ") },
-    "a relay not allowed by connect-src": { ...base, html: base.html.replace('var RELAY = ""', 'var RELAY = "https://relay.example.workers.dev"') },
+    "a relay not allowed by connect-src": { ...base, html: withRelay(base.html, "https://relay.example.workers.dev") },
     "a host missing from the relay": { ...base, relayJs: base.relayJs.replace(', "x0.at"]', "]") },
   };
   let bad = 0;
@@ -148,8 +158,13 @@ async function selftest() {
     const p = check(input);
     if (!p.length) { console.log(`SELFTEST: not caught - ${name}`); bad++; }
   }
-  const relayed = 'var RELAY = "https://relay.example.workers.dev"';
-  const fixed = { ...base, html: base.html.replace('var RELAY = ""', relayed).replace("connect-src ", "connect-src https://relay.example.workers.dev ") };
+  // Another relay, allowed by connect-src in place of the page's own, passes.
+  const own = pageParts(base.html).relay;
+  const other = "https://relay.example.workers.dev";
+  const fixed = {
+    ...base,
+    html: withConnect(withRelay(base.html, other), (srcs) => [...srcs.filter((s) => s !== own), other]),
+  };
   if (check(fixed).length) { console.log("SELFTEST: a relay allowed by connect-src fails:", check(fixed)); bad++; }
   if (bad) process.exit(1);
   console.log("SELFTEST OK");

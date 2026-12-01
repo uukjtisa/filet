@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src https://litter.catbox.moe https://0x0.st https://uguu.se https://*.uguu.se https://tmpfiles.org https://x0.at">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src https://litter.catbox.moe https://0x0.st https://uguu.se https://*.uguu.se https://tmpfiles.org https://x0.at https://filet-portal-relay.niccc2007.workers.dev">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F5F4F0" media="(prefers-color-scheme: light)">
@@ -348,9 +348,9 @@
     var DOMAINS = ["litter.catbox.moe", "0x0.st", "uguu.se", "tmpfiles.org", "x0.at"];
     // The hosts that let a page read their files directly (PortalHost.browserReads).
     var READS = ["litter.catbox.moe"];
-    // The relay a piece on any other host is read through (site/relay), or "" before it is
-    // deployed. Its origin goes in connect-src above as well.
-    var RELAY = "";
+    // The relay a piece on any other host is read through (site/relay, a Cloudflare Worker that
+    // carries only sealed pieces). Its origin goes in connect-src above as well.
+    var RELAY = "https://filet-portal-relay.niccc2007.workers.dev";
     var SEG = 65536, TAG = 16, HEADER = 12;
     var MAX_MANIFEST = 4 * 1024 * 1024;
     // The largest picture, GIF or video a send carries beside its message; see PortalAttach.MAX.
