@@ -1,6 +1,7 @@
 package dev.niccc2007.filet.index
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -78,6 +79,15 @@ class ScriptSearchTest {
         assertEquals("report", QueryParser.parse("report *.pdf").free)
         assertTrue(matches("-*.tmp", Row("a.txt")))
         assertTrue(!matches("-*.tmp", Row("a.tmp")))
+    }
+
+    @Test fun a_prefix_and_a_contains_wildcard() {
+        assertTrue(Glob.matches("cache_*", "cache_thumbs.db"))
+        assertFalse(Glob.matches("cache_*", "my cache_x"))
+        assertTrue(Glob.matches("*cache*", "WebCache.db"))
+        assertFalse(Glob.matches("*cache*", "notes.txt"))
+        assertEquals("cache\\_%", Glob.like("cache_*"))
+        assertEquals("%cache%", Glob.like("*cache*"))
     }
 
     @Test fun a_wildcard_as_sql_like() {

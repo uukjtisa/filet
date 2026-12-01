@@ -385,7 +385,12 @@ No Material `Card`. [M material] Four kinds:
   `lineSoft` edge and `fg2`; `fg3` and no tap when it cannot apply. The reach row under the
   search field and the filters at the start of the field are both this pill; a filter adds its
   × (`onRemove`, a 16 dp round target) and is always in force. A tap on a filter's label puts
-  it back into the field as text.
+  it back into the field as text. A finished wildcard (`*.md`) is a filter pill too, labelled as
+  typed.
+- **Search field's clear:** `FiletIcons.Clear` (a cross in a ring), `fg3`, a 22 dp round target
+  after the field, shown while there is a query. It empties the query, pills included, and keeps
+  the search open. The bar's plain cross (`FiletIcons.Close`) at the end closes the search; the
+  two are never the same glyph.
 - **Query token:** the suggestions under the search field (`FieldChips`): 5 dp corners, 1 dp
   `lineSoft` edge, 7 × 3 dp padding, 10 sp `fg2`. A token writes into the query; it is never
   lit, because it is not a state.

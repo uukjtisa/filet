@@ -19,6 +19,7 @@
   .caret{display:inline-block;width:1px;height:14px;background:#7fa8b8;vertical-align:middle}
   .n{font-size:10px;color:#77746d}
   .close{color:#a9a69e;font-size:13px;padding:0 3px}
+  .clr{color:#77746d;font-size:14px;padding:0 2px}
   .row{display:flex;gap:5px;padding:5px 8px;background:#232320;overflow:hidden}
   .tok{font-size:10px;padding:3px 7px;border-radius:5px;border:1px solid #3a3a36;color:#a9a69e;white-space:nowrap}
   .note{font-size:11px;color:#77746d;max-width:380px}
@@ -47,11 +48,11 @@
 <div>
   <h2>3. Finished filters are pills at the start; the words after them stay text</h2>
   <div class="pane">
-    <div class="bar"><span class="q">⌕</span><span class="pills"><span class="pill on f">ext: pdf<span class="x">✕</span></span><span class="pill on f">size: &gt;1mb<span class="x">✕</span></span></span><span class="field">holiday<span class="caret"></span></span><span class="n">12</span><span class="close">✕</span></div>
+    <div class="bar"><span class="q">⌕</span><span class="pills"><span class="pill on f">ext: pdf<span class="x">✕</span></span><span class="pill on f">size: &gt;1mb<span class="x">✕</span></span></span><span class="field">holiday<span class="caret"></span></span><span class="clr">⊗</span><span class="n">12</span><span class="close">✕</span></div>
     <div class="row"><span class="pill on">This folder</span><span class="pill">This phone</span><span class="pill">Everywhere</span></div>
     <div class="row"><span class="tok">type:</span><span class="tok">modified:&lt;</span><span class="tok">name:</span><span class="tok">from:</span><span class="tok">dup:1</span></div>
   </div>
-  <p class="note">✕ drops a filter. A tap on its label, or backspace with nothing typed, puts it back into the field as text. A space after the colon is the same filter: <code>ext: pdf</code>. A query with OR or brackets is left as typed.</p>
+  <p class="note">⊗ empties the query and keeps the search open; the ✕ at the end closes it. A finished wildcard is a pill too (<code>*.md ×</code>), and a word being typed is offered as a prefix (<code>cache</code> → <code>cache*</code>). A space right after a field's colon is taken back, so <code>type:</code> and a space stays <code>type:</code> with its kinds offered. ✕ on a pill drops that filter. A tap on its label, or backspace with nothing typed, puts it back into the field as text. A space after the colon is the same filter: <code>ext: pdf</code>. A query with OR or brackets is left as typed.</p>
 </div>
 
 </body>

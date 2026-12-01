@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.browser
 
+import dev.niccc2007.filet.index.Glob
 import dev.niccc2007.filet.index.QField
 
 /**
@@ -19,15 +20,21 @@ import dev.niccc2007.filet.index.QField
  */
 object QueryChips {
 
-    /** One finished filter, as it is written in the query (`ext:pdf`, `-in:Android`). */
+    /**
+     * One finished filter, as it is written in the query: a field (`ext:pdf`, `-in:Android`) or a
+     * wildcard over the whole name (`*.md`, `cache_*`).
+     */
     data class Chip(val text: String) {
         val negated: Boolean get() = text.startsWith("-")
-        val field: String get() = text.removePrefix("-").substringBefore(':').lowercase()
-        val value: String get() = text.substringAfter(':').trim('"')
 
-        /** As the chip reads: "ext: pdf", "-in: Android". */
+        /** A wildcard rather than a field: it has no field name and no value to split. */
+        val pattern: Boolean get() = fieldOf(text) == null
+        val field: String get() = if (pattern) "" else text.removePrefix("-").substringBefore(':').lowercase()
+        val value: String get() = if (pattern) text.removePrefix("-") else text.substringAfter(':').trim('"')
+
+        /** As the chip reads: "ext: pdf", "-in: Android", "*.md". */
         // `this.field`: a bare `field` inside a getter is the getter's own backing field.
-        val label: String get() = (if (negated) "-" else "") + this.field + ": " + value
+        val label: String get() = if (pattern) text else (if (negated) "-" else "") + this.field + ": " + value
     }
 
     /** The chips, and the rest of the query as the field shows it for typing. */
@@ -82,6 +89,15 @@ object QueryChips {
         while (k < ws.size) {
             val w = ws[k]
             val done = w.end < query.length
+            // A finished wildcard is a filter too, and reads as one: `*.md` as a pill, not as a
+            // word that might be part of a name.
+            if (done && fieldOf(w.text) == null && Glob.isPattern(w.text.removePrefix("-")) &&
+                w.text.removePrefix("-").isNotEmpty()
+            ) {
+                chips += Chip(w.text)
+                k++
+                continue
+            }
             if (done && fieldOf(w.text) != null) {
                 val value = valueOf(w.text)
                 if (value.isNotEmpty()) {
@@ -139,6 +155,20 @@ object QueryChips {
         return edit(query, s.chips.lastIndex)
     }
 
+    /**
+     * The field's text after a keystroke, [before] to [after], with a space typed straight after a
+     * bare field taken back: `type:` then a space stays `type:`, its values offered under the bar,
+     * and the next word typed is its value. Typed `type: folder`, the space read as the end of the
+     * filter and `folder` as a word of its own to anyone not knowing the grammar; this way there
+     * is only one way to type a filter. The parser still reads `type: folder` when it is pasted.
+     */
+    fun absorb(before: String, after: String): String {
+        if (after != "$before ") return after
+        val last = words(before).lastOrNull() ?: return after
+        if (last.end != before.length) return after
+        return if (fieldOf(last.text) != null && valueOf(last.text).isEmpty()) before else after
+    }
+
     /** One tap under the bar: [label] as shown, [query] the bar's query after the tap. */
     data class Suggestion(val label: String, val query: String)
 
@@ -185,8 +215,19 @@ object QueryChips {
             }
         }
         val used = ws.mapNotNull { w -> fieldOf(w.text)?.let { fieldName(w.text) } }.toSet()
-        return fields
+        val offered = fields
             .filter { f -> fieldName(f) !in used }
             .map { f -> Suggestion(f, if (query.isBlank()) f else query.trimEnd() + " " + f) }
+        // A plain word being typed is also offered as a prefix, `cache` as `cache*`, which is how a
+        // wildcard gets found without reading about it. Containing is what a plain word already
+        // does, so `*cache*` is not offered.
+        val word = ws.lastOrNull()
+        if (typing && word != null && ':' !in word.text && !Glob.isPattern(word.text) &&
+            !word.text.startsWith("-") && word.text.length >= 2
+        ) {
+            val head = query.substring(0, word.start)
+            return listOf(Suggestion(word.text + "*", head + word.text + "* ")) + offered
+        }
+        return offered
     }
 }

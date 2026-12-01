@@ -788,26 +788,26 @@ private fun PaneSearchField(pane: PaneController, s: PaneState, modifier: Modifi
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(FiletIcons.Search, null, tint = colors.accent, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(6.dp))
-        if (split.chips.isNotEmpty()) {
-            // As wide as the pills, up to half the bar, scrolling with its cue past that, so there
-            // is always room left to type. IntrinsicSize.Max because HScroll fills its width, and a
-            // weight alone would give one short pill half the bar.
-            HScroll(
-                modifier = Modifier.weight(1f, fill = false).width(IntrinsicSize.Max),
-                spacing = 4.dp,
-            ) {
-                split.chips.forEachIndexed { i, chip ->
-                    SearchPill(
-                        text = chip.label,
-                        on = true,
-                        onRemove = { pane.setQuery(QueryChips.remove(query, i)) },
-                        onClick = { pane.setQuery(QueryChips.edit(query, i)) },
-                    )
+        PillsThenField(
+            modifier = Modifier.weight(1f),
+            pills = {
+                if (split.chips.isNotEmpty()) {
+                    // As wide as the pills, scrolling with its cue past half the bar.
+                    // IntrinsicSize.Max because HScroll fills the width it is given.
+                    HScroll(modifier = Modifier.width(IntrinsicSize.Max), spacing = 4.dp) {
+                        split.chips.forEachIndexed { i, chip ->
+                            SearchPill(
+                                text = chip.label,
+                                on = true,
+                                onRemove = { pane.setQuery(QueryChips.remove(query, i)) },
+                                onClick = { pane.setQuery(QueryChips.edit(query, i)) },
+                            )
+                        }
+                    }
                 }
-            }
-            Spacer(Modifier.width(5.dp))
-        }
-        Box(Modifier.weight(1f)) {
+            },
+        ) {
+        Box(Modifier.fillMaxWidth()) {
             if (query.isEmpty()) {
                 Text(
                     searchFieldHint(s.kind, s.title),
@@ -818,8 +818,9 @@ private fun PaneSearchField(pane: PaneController, s: PaneState, modifier: Modifi
             BasicTextField(
                 value = field,
                 onValueChange = { v ->
-                    typed = v
-                    pane.setQuery(QueryChips.join(split.chips, v.text))
+                    val text = if (chipped) QueryChips.absorb(field.text, v.text) else v.text
+                    typed = if (text == v.text) v else TextFieldValue(text, TextRange(text.length))
+                    pane.setQuery(QueryChips.join(split.chips, text))
                 },
                 singleLine = true,
                 textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface),
@@ -840,6 +841,17 @@ private fun PaneSearchField(pane: PaneController, s: PaneState, modifier: Modifi
                         }
                     },
             )
+        }
+        }
+        // Empties the query, pills and all, and keeps the search open; the plain cross at the end
+        // closes it. FILET-STANDARD section 7.
+        if (query.isNotEmpty()) {
+            Icon(
+                FiletIcons.Clear, "Clear search", tint = colors.fg3,
+                modifier = Modifier.size(22.dp).clip(CircleShape)
+                    .clickable { pane.setQuery("") }.padding(4.dp),
+            )
+            Spacer(Modifier.width(4.dp))
         }
         // The count is always shown once there is a query; whether it is final is the line
         // below's job. A spinner in its place hid the number while it was the thing changing.
@@ -866,6 +878,35 @@ private fun PaneSearchField(pane: PaneController, s: PaneState, modifier: Modifi
     } else {
         Spacer(Modifier.padding(top = 4.dp).height(1.5.dp))
     }
+    }
+}
+
+/**
+ * The pills, then the field in the rest of the width.
+ *
+ * Bug identified here: the two were weighted children of the bar's row, the pills with
+ * `fill = false`. A row hands each weighted child its share up front and never gives back what a
+ * `fill = false` child leaves unused, so with one short pill the field took half the bar, the row
+ * ended in the middle, and the count and the close cross were drawn there, next to the field. The
+ * pills are measured first, up to half the width; the field gets exactly what is left.
+ */
+@Composable
+private fun PillsThenField(
+    modifier: Modifier,
+    pills: @Composable () -> Unit,
+    field: @Composable () -> Unit,
+) {
+    androidx.compose.ui.layout.Layout(contents = listOf(pills, field), modifier = modifier) { (p, f), c ->
+        val gap = 5.dp.roundToPx()
+        val pill = p.firstOrNull()?.measure(androidx.compose.ui.unit.Constraints(0, c.maxWidth / 2, 0, c.maxHeight))
+        val used = if (pill == null) 0 else pill.width + gap
+        val w = (c.maxWidth - used).coerceAtLeast(0)
+        val box = f.first().measure(androidx.compose.ui.unit.Constraints(w, w, 0, c.maxHeight))
+        val h = maxOf(pill?.height ?: 0, box.height).coerceIn(c.minHeight, c.maxHeight)
+        layout(c.maxWidth, h) {
+            pill?.placeRelative(0, (h - pill.height) / 2)
+            box.placeRelative(used, (h - box.height) / 2)
+        }
     }
 }
 

@@ -476,13 +476,17 @@ inserts nothing, `Provenance` inserts `from:`, a long-press on a file's type chi
 
 The field reads the grammar back. A finished filter (a field, its value and a space) leaves
 the text and becomes a pill at the start of the field: `ext:pdf holiday ` shows **ext: pdf ×**
-and then `holiday`. × drops it; a tap on it, or backspace with nothing typed, puts it back as
-text to edit. A query with `OR` or brackets is left as typed, since moving its filters to the
+and then `holiday`. A finished wildcard does the same (**\*.md ×**). × drops it; a tap on it, or
+backspace with nothing typed, puts it back as text to edit. A space typed straight after a
+field's colon is taken back, so `type:` and a space stays `type:` with its values offered, and
+there is one way to type a filter. A clear button (a cross in a ring) empties the query and
+keeps the search open; the plain cross at the end closes it. A query with `OR` or brackets is left as typed, since moving its filters to the
 front would change what it means. The query string stays the only state; the pills are a
 reading of it (`browser/QueryChips.kt`).
 
 The row under the field follows the typing. With no field being typed it offers the fields not
-yet used (`type:`, `ext:`, `size:>`, …). After `type:` it offers the kinds; after `ext:` the
+yet used (`type:`, `ext:`, `size:>`, …), and while a plain word is typed, that word as a prefix
+first (`cache` offers `cache*`). After `type:` it offers the kinds; after `ext:` the
 common extensions; after `size:>` and `modified:<` a few cut-offs. A tap finishes the filter, so
 it becomes a pill at once. The field's hint teaches the one thing the row cannot: `*.pdf`.
 

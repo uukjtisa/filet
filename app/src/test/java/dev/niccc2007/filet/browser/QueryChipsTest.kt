@@ -149,6 +149,37 @@ class QueryChipsTest {
         }
     }
 
+    @Test fun a_finished_wildcard_is_a_pill_too() {
+        val s = QueryChips.split("*.md -cache_* notes")
+        assertEquals(listOf(Chip("*.md"), Chip("-cache_*")), s.chips)
+        assertEquals("*.md", s.chips[0].label)
+        assertEquals("-cache_*", s.chips[1].label)
+        assertEquals("notes", s.tail)
+        // Still being typed: text.
+        assertEquals(emptyList<Chip>(), QueryChips.split("*.m").chips)
+    }
+
+    @Test fun a_space_straight_after_a_field_is_taken_back() {
+        assertEquals("type:", QueryChips.absorb("type:", "type: "))
+        assertEquals("a -ext:", QueryChips.absorb("a -ext:", "a -ext: "))
+        // Anything else is the keyboard's.
+        assertEquals("holiday ", QueryChips.absorb("holiday", "holiday "))
+        assertEquals("type:image ", QueryChips.absorb("type:image", "type:image "))
+        assertEquals("type:f", QueryChips.absorb("type:", "type:f"))
+        assertEquals("10:30 ", QueryChips.absorb("10:30", "10:30 "))
+    }
+
+    @Test fun a_word_being_typed_is_offered_as_a_prefix() {
+        val got = QueryChips.suggest("ext:pdf cache", fields)
+        assertEquals("cache*", got[0].label)
+        assertEquals("ext:pdf cache* ", got[0].query)
+        assertEquals(listOf(Chip("ext:pdf"), Chip("cache*")), QueryChips.split(got[0].query).chips)
+        // One letter, a wildcard already, or a finished word: no prefix.
+        assertTrue(QueryChips.suggest("c", fields).none { it.label.endsWith("*") })
+        assertTrue(QueryChips.suggest("cache*", fields).none { it.label == "cache**" })
+        assertTrue(QueryChips.suggest("cache ", fields).none { it.label.endsWith("*") })
+    }
+
     @Test fun suggestions_never_move_the_words_of_an_or_query() {
         assertEquals("a OR type:image ", QueryChips.suggest("a OR type:im", fields)[0].query)
     }
