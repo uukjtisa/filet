@@ -118,7 +118,7 @@ class ViewSettings(
          * Filet's does from its own (Prefs.diskSort).
          */
         fun of(v: LockerView): ViewChoice {
-            val sort = v.sort ?: SortSpec()
+            val sort = v.sort ?: Prefs.DEFAULT_SORT
             return ViewChoice(
                 step = v.step ?: Prefs.DEFAULT_VIEW_STEP,
                 sort = sort,

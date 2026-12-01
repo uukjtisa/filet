@@ -107,7 +107,9 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     private val _diskSort = stored { if (sp.contains(SortKeys.DISK.key)) readSort(SortKeys.DISK) else _sort.value }
     val diskSort: StateFlow<SortSpec> = _diskSort.asStateFlow()
 
-    private fun readSort(k: SortKeys) = SortSpec(
+    // A sort is written whole (writeSort), so a missing key means it was never chosen: that reads
+    // as DEFAULT_SORT whole, and a stored one reads exactly as it was saved.
+    private fun readSort(k: SortKeys) = if (!sp.contains(k.key)) DEFAULT_SORT else SortSpec(
         key = SortKey.valueOfOr(sp.getString(k.key, null), SortKey.NAME),
         descending = sp.getBoolean(k.desc, dev.niccc2007.filet.browser.SortOrder.DEFAULT_DESCENDING),
         foldersFirst = sp.getBoolean(k.foldersFirst, true),
@@ -2014,8 +2016,27 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_CUSTOM_EXT = "openers.customExtensions"
         const val K_VIEW_STEP = "browse.viewStep"
 
-        /** Show as before it is ever changed: also where a new Locker's view starts (ViewSettings.of). */
-        const val DEFAULT_VIEW_STEP = 2
+        /**
+         * Show as before it is ever changed: Comfortable. Also where a new Locker's view starts
+         * (ViewSettings.of).
+         */
+        const val DEFAULT_VIEW_STEP = 3
+
+        /**
+         * The folder lists' order before it is ever changed, in Filet and in every Locker: files
+         * newest first, folders apart from them by name A to Z. One order cannot serve both,
+         * since folders are found by name and new files by date (see [SortSpec.folderKey]).
+         *
+         * Not `SortSpec()`: that constructor's defaults are also the media queue's, which plays
+         * a folder in name order.
+         */
+        val DEFAULT_SORT = SortSpec(
+            key = SortKey.MODIFIED,
+            descending = true,
+            foldersFirst = true,
+            folderKey = SortKey.NAME,
+            folderDescending = true,
+        )
         const val K_THEME = "ui.theme"
         const val K_ACCENT = "ui.accent"
         const val K_SPLIT = "browse.split"
