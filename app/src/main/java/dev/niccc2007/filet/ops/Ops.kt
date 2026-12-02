@@ -50,6 +50,8 @@ data class OpResult(
      * when two files share a name; the clipboard follows a move by this map instead.
      */
     val landed: Map<VPath, VPath> = emptyMap(),
+    /** What happened beyond the items, in words for the message that ends the job: "originals deleted". */
+    val note: String? = null,
 ) {
     val ok: Boolean get() = failed.isEmpty()
 
@@ -378,6 +380,8 @@ class FileOperations(
         format: ArchiveFormat,
         scratch: (String) -> VPath,
         options: ArchiveOptions = ArchiveOptions.NONE,
+        /** Delete [items] once the archive reads back whole with every file in it. See [CompressCleanup]. */
+        deleteOriginals: Boolean = false,
     ): OpResult {
         val into = dest.parent ?: dest
         permit(FileAction.CREATE_FILE, into)?.let { return refused(dest, it) }
@@ -420,6 +424,7 @@ class FileOperations(
         }
         val failed = ArrayList<Pair<VPath, String>>()
         var count = 0
+        var filesIn = 0
         // Every part of a split archive, so a failure removes all of them. See SplitPublish.
         val parts = SplitPublish(vfs)
         try {
@@ -445,6 +450,7 @@ class FileOperations(
                     .onFailure { failed += node.path to readable(it) }
             }
             counted.total = sources.sumOf { if (it.isDir) 0L else it.size.coerceAtLeast(0L) }
+            filesIn = sources.count { !it.isDir }
             report()
             val partBytes = options.splitBytes?.takeIf { it > 0 }
             val padding = partBytes?.let { SplitSink.paddingFor(counted.total, it) } ?: 3
@@ -499,11 +505,59 @@ class FileOperations(
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { parts.abandon() }
             ledger.fail(id, readable(e))
             // The half-written archive was removed, so the same work can simply be done again.
-            offerAgain(id) { compress(items, dest, format, scratch, options) }
+            offerAgain(id) { compress(items, dest, format, scratch, options, deleteOriginals) }
             return OpResult(count, failed + (dest to readable(e)))
         }
+        if (!deleteOriginals) {
+            report(id, count, failed)
+            return OpResult(count, failed)
+        }
+        return deleteOriginals(id, items, dest, parts.written.firstOrNull() ?: dest, options, count, failed, filesIn)
+    }
+
+    /**
+     * Compress's last step when its originals are to go: the archive read back with its password,
+     * and [items] deleted through [delete] only when every file in it read back whole. Anything
+     * less keeps them and says why. See [CompressCleanup].
+     */
+    private suspend fun deleteOriginals(
+        id: Long,
+        items: List<VNode>,
+        dest: VPath,
+        firstPart: VPath,
+        options: ArchiveOptions,
+        count: Int,
+        failed: List<Pair<VPath, String>>,
+        filesIn: Int,
+    ): OpResult {
+        val folder = dest.parent ?: dest
+        val blocked = CompressCleanup.blocked(items.map { it.path }, folder, vfs.osPath(folder) != null)
+        val report = if (blocked != null || failed.isNotEmpty()) null else vfs.osPath(firstPart)?.let { os ->
+            ledger.progress(id, 0f, "Reading the archive back")
+            try {
+                dev.niccc2007.filet.vfs.provider.PartPaths.readBack(
+                    os, options.password,
+                    { f -> ledger.progress(id, f, "Reading the archive back") },
+                    { false },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
+        val verdict = CompressCleanup.verdict(blocked, failed.size, filesIn, report)
+        if (verdict is CompressCleanup.Verdict.Keep) {
+            val note = "originals kept: ${verdict.why}"
+            if (failed.isEmpty()) ledger.finish(id, "$count item(s), $note") else report(id, count, failed)
+            return OpResult(count, failed, note = note)
+        }
         report(id, count, failed)
-        return OpResult(count, failed)
+        // Through the one delete: its permission check, an archive's members in one rewrite, the
+        // media index told. Its own row in Activity, after this one.
+        val gone = delete(items.map { it.path })
+        val note = if (gone.ok) "originals deleted" else "${gone.failed.size} of the originals could not be deleted"
+        return OpResult(count, failed, gone.denials, note = note)
     }
 
     /**

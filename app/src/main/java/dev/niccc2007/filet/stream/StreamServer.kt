@@ -73,8 +73,15 @@ class StreamServer private constructor(private val vfs: Vfs) {
      * video's plain bytes stayed in [cache] after the Locker was locked, and were served from
      * memory - with no look at the Locker at all - to any request still holding the link.
      */
-    fun forgetPrivate() {
-        val gone = tokens.forgetPrivate()
+    fun forgetPrivate() = forget(tokens.forgetPrivate())
+
+    /**
+     * The same for every file [gone] names: an encrypted archive's, when its password is
+     * forgotten, so none of its plain bytes outlive it in memory (ArchiveKeyring).
+     */
+    fun forgetWhere(gone: (VPath) -> Boolean) = forget(tokens.forgetWhere(gone))
+
+    private fun forget(gone: Set<String>) {
         if (gone.isEmpty()) return
         cache.forget(gone)
         val readers = synchronized(this) {
@@ -338,6 +345,11 @@ class StreamServer private constructor(private val vfs: Vfs) {
         /** [forgetPrivate] on the server, when one has been made. Called at every lock. */
         fun forgetPrivateIfRunning() {
             instance?.forgetPrivate()
+        }
+
+        /** [forgetWhere] on the server, when one has been made. */
+        fun forgetIfRunning(gone: (VPath) -> Boolean) {
+            instance?.forgetWhere(gone)
         }
 
         /** The one server, over [vfs]. */

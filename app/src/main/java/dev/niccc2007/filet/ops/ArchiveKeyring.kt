@@ -131,6 +131,12 @@ object ArchiveKeyring : ArchiveKeys {
         return runCatching { VPath.parse(path) }.getOrNull()?.let(::seals) == true
     }
 
+    /** The archive [path] is inside, by its own path, or null for a path in no archive. */
+    fun archiveOf(path: VPath): String? {
+        if (path.scheme != ArchiveProvider.SCHEME) return null
+        return runCatching { ArchiveProvider.split(path).first }.getOrNull()
+    }
+
     /** Whether the password of the archive [path] is in is held. */
     fun holds(path: VPath): Boolean {
         if (path.scheme != ArchiveProvider.SCHEME) return false

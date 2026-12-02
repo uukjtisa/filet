@@ -44,11 +44,14 @@ class StreamTokens(
     fun resolve(token: String): Entry? = byToken[token]
 
     /** Drops every token for a Locker file, and returns them, so what they named goes too. */
+    fun forgetPrivate(): Set<String> = forgetWhere { dev.niccc2007.filet.locker.LockerPaths.isPrivate(it) }
+
+    /** Drops every token whose file [gone] names, and returns them. */
     @Synchronized
-    fun forgetPrivate(): Set<String> {
-        val gone = byToken.filterValues { dev.niccc2007.filet.locker.LockerPaths.isPrivate(it.path) }.keys.toSet()
-        for (t in gone) byToken.remove(t)?.let { byPath.remove(it.path) }
-        return gone
+    fun forgetWhere(gone: (VPath) -> Boolean): Set<String> {
+        val out = byToken.filterValues { gone(it.path) }.keys.toSet()
+        for (t in out) byToken.remove(t)?.let { byPath.remove(it.path) }
+        return out
     }
 
     companion object {

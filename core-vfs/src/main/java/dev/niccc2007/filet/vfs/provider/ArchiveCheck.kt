@@ -61,12 +61,17 @@ object ArchiveCheck {
      *
      * @param progress the fraction of the bytes read so far.
      * @param record whether to keep the damaged files for the listing's tags.
+     * @param password the archive's, when it has one: its encrypted files are read back with it
+     *   instead of counted as locked. Bug identified here: a read-back of an archive just written
+     *   with a password counted every file locked and still called the archive whole, so a gate
+     *   that deletes originals on "whole" was passed by an archive nothing had read.
      */
     suspend fun run(
         file: File,
         progress: (Float) -> Unit = {},
         cancelled: () -> Boolean = { false },
         record: Boolean = true,
+        password: CharArray? = null,
     ): CheckReport {
         val set = MultiPartOpen.resolve(file)
         val name = displayName(file, set)
@@ -80,9 +85,9 @@ object ArchiveCheck {
             ?: return CheckReport(name, 0, emptyList(), missingParts = set.missing, unreadable = "${file.name} is not an archive Filet knows.")
         format.refusal?.let { return CheckReport(name, 0, emptyList(), missingParts = set.missing, unreadable = it) }
         val report = if (format.kind == ArchiveKind.ZIP) {
-            zip(target, name, progress, cancelled) ?: walked(target, format, set.style, name, progress, cancelled)
+            zip(target, name, progress, cancelled, password) ?: walked(target, format, set.style, name, progress, cancelled, password)
         } else {
-            walked(target, format, set.style, name, progress, cancelled)
+            walked(target, format, set.style, name, progress, cancelled, password)
         }
         val done = report.copy(missingParts = set.missing)
         // A read-back of something just written is not a Check somebody asked for: not kept.
@@ -102,9 +107,15 @@ object ArchiveCheck {
      * A zip, one file or a volume set's final `.zip`, through zip4j with each CRC compared here.
      * Null when zip4j cannot open it (a broken table of contents), so the salvaging reader has a go.
      */
-    private suspend fun zip(target: File, name: String, progress: (Float) -> Unit, cancelled: () -> Boolean): CheckReport? {
+    private suspend fun zip(
+        target: File,
+        name: String,
+        progress: (Float) -> Unit,
+        cancelled: () -> Boolean,
+        password: CharArray?,
+    ): CheckReport? {
         val z = try {
-            ZipFile(target).also { it.fileHeaders }
+            (if (password != null) ZipFile(target, password) else ZipFile(target)).also { it.fileHeaders }
         } catch (e: Exception) {
             return null
         }
@@ -119,10 +130,14 @@ object ArchiveCheck {
                 currentCoroutineContext().ensureActive()
                 if (cancelled()) throw kotlinx.coroutines.CancellationException("stopped")
                 val member = normaliseMember(h.fileName)
-                if (h.isEncrypted) {
+                if (h.isEncrypted && password == null) {
                     locked++
                 } else {
-                    val ok = runCatching {
+                    // AES (AE-2) stores no CRC: zip4j checks the entry's authentication code as
+                    // it reaches the end and throws on a mismatch, so a read to the end is the check.
+                    val noCrc = h.isEncrypted &&
+                        h.encryptionMethod == net.lingala.zip4j.model.enums.EncryptionMethod.AES && h.crc == 0L
+                    val read = runCatching {
                         val crc = CRC32()
                         z.getInputStream(h).use { input ->
                             while (true) {
@@ -131,9 +146,14 @@ object ArchiveCheck {
                                 crc.update(buf, 0, n)
                             }
                         }
-                        crc.value == h.crc
-                    }.getOrDefault(false)
-                    if (!ok) damaged += member
+                        noCrc || crc.value == h.crc
+                    }
+                    when {
+                        read.getOrNull() == true -> Unit
+                        // A password that does not open it is not damage.
+                        read.exceptionOrNull()?.let(::isLocked) == true -> locked++
+                        else -> damaged += member
+                    }
                 }
                 read += h.compressedSize.coerceAtLeast(0L)
                 progress((read.toFloat() / total).coerceIn(0f, 1f))
@@ -150,8 +170,9 @@ object ArchiveCheck {
         name: String,
         progress: (Float) -> Unit,
         cancelled: () -> Boolean,
+        password: CharArray?,
     ): CheckReport {
-        val reader = (if (style == PartStyle.ZIP_VOLUMES) SplitZipReader(target) else readerFor(target, format))
+        val reader = (if (style == PartStyle.ZIP_VOLUMES) SplitZipReader(target, password) else readerFor(target, format, password))
             ?: return CheckReport(name, 0, emptyList(), unreadable = "${format.label} is not readable here.")
         val listed = try {
             reader.members().filter { !it.isDir }

@@ -2173,6 +2173,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         format: ArchiveFormat,
         suffix: String = format.suffix,
         options: ArchiveOptions = ArchiveOptions.NONE,
+        deleteOriginals: Boolean = false,
     ) {
         val items = compressItems()
         if (items.isEmpty()) return
@@ -2182,6 +2183,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         // they were looking at. See `PaneState.target`.
         val dest = compressDestination() ?: return
         compressing = null
+        // The work is captured; the selection is done with. Bug identified here: it stayed up,
+        // with its bar, while the archive was already being made in Activity, as Extract's did.
+        compressFrom?.clearSelection()
+        compressFrom = null
         // Said before any work starts, because the work may finish in a tenth of a second or
         // run for a minute and the reader cannot tell which in advance. The job row is where
         // the progress is; this is the pointer to it.
@@ -2196,12 +2201,16 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             val r = graph.ops.compress(
                 // A 7z is built in a real file first: a Locker one in Filet's private cache.
                 items, dest.child(name), format, { graph.files.scratchPath(it, items.firstOrNull()?.path) }, options,
+                deleteOriginals,
             )
             // Blanked whatever happened. The array exists so it can be wiped, and a password
             // left in the heap after a failed compress is the same password left after a
             // successful one.
             options.clearPassword()
-            reportAndRefresh(r.succeeded, r.failed, "compressed into $name", r.denial, dev.niccc2007.filet.jobs.JobKind.COMPRESS)
+            reportAndRefresh(
+                r.succeeded, r.failed, "compressed into $name" + (r.note?.let { ", $it" } ?: ""), r.denial,
+                dev.niccc2007.filet.jobs.JobKind.COMPRESS,
+            )
         }
     }
 
@@ -3945,6 +3954,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     private data class Compressing(val items: List<VNode>, val into: VPath)
     private var compressing: Compressing? = null
 
+    /**
+     * The pane whose selection Compress was opened on, taken when it opens: its selection is
+     * cleared the moment the archive is started. Null when New archive picked what goes in.
+     */
+    private var compressFrom: PaneController? = null
+
     /** What Compress acts on: what New archive picked, else the selection. */
     private fun compressItems(): List<VNode> = compressing?.items ?: focusedPane()?.selectedNodes().orEmpty()
 
@@ -3956,6 +3971,17 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * gallery or New files no folder is on screen, and the archive used to land unsaid.
      */
     fun compressPlace(): String = compressDestination()?.let(::placeWords) ?: "No folder"
+
+    /**
+     * Why Compress's "Delete original files after compression" cannot be ticked where the archive
+     * is going now, or null when it can. See [dev.niccc2007.filet.ops.CompressCleanup.blocked].
+     */
+    fun compressDeleteBlock(): String? {
+        val folder = compressDestination() ?: return "There is no folder to save the archive to."
+        return dev.niccc2007.filet.ops.CompressCleanup.blocked(
+            compressItems().map { it.path }, folder, graph.vfs.osPath(folder) != null,
+        )
+    }
 
     /**
      * Compress's Change: the dialogue closes for Filet's folder pick and opens again with [draft],
@@ -3994,6 +4020,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         // selected it now asks what goes in first, through Filet's own picker, and the archive
         // is made in the folder New archive was tapped in.
         compressing = null
+        compressFrom = null
         if (focusedPane()?.selectedNodes().isNullOrEmpty()) {
             val into = focusedPane()?.state?.value?.target
             if (into == null) {
@@ -4034,6 +4061,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             toast("These are in different folders. Pick them from one folder to compress them together.")
             return
         }
+        compressFrom = focusedPane()
         _dialog.update { Dialog.Compress() }
     }
     /**

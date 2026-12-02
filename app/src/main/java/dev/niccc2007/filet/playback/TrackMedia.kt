@@ -9,6 +9,7 @@ import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -31,9 +32,10 @@ object TrackMedia {
     /**
      * The largest file worth copying into the cache so it can be played.
      *
-     * `MediaPlayer` needs a seekable source and cannot take an `InputStream`, so anything with
-     * no real path - an entry in an archive, a file on a share - is copied first. Honest but
-     * slow, hence the cap: past it the player says so rather than silently copying 2 GB.
+     * `MediaPlayer` needs a seekable source and cannot take an `InputStream`, so a file with no
+     * real path that cannot be streamed (a share without ranges, another app's file without a
+     * link of its own) is copied first. Honest but slow, hence the cap: past it the player says
+     * so rather than silently copying 2 GB. A file inside an archive streams instead.
      */
     const val CACHE_COPY_LIMIT = 256L * 1024 * 1024
 
@@ -50,6 +52,18 @@ object TrackMedia {
         // copy would be the song in the clear on disk, and the beat measuring that keys on a
         // file would keep its decoded samples under Filet/ for good.
         val private = dev.niccc2007.filet.locker.LockerPaths.isPrivate(node.path)
+        // A file inside an archive streams as well, read out as it is unpacked: a jump is answered
+        // by reading the member again up to it (FileSystemProvider.openReadAt). Bug identified
+        // here: it was copied out whole before the first sound, so a song in an encrypted split
+        // zip sat silent for seconds while every part was decrypted, and the copy was its plain
+        // bytes on disk. An encrypted one asks for its password here, before the link exists: a
+        // player waiting on a link gives up while somebody is still typing.
+        if (stream && node.path.scheme == dev.niccc2007.filet.vfs.provider.ArchiveProvider.SCHEME) {
+            return withContext(Dispatchers.IO) {
+                if (node.encrypted) vfs.openRead(node.path).use { it.read() }
+                dev.niccc2007.filet.stream.StreamServer.of(vfs).linkFor(node)
+            }
+        }
         if (stream && (vfs.isRemote(node.path) || private) && runCatching { vfs.supportsRanges(node.path) }.getOrDefault(false)) {
             // Off the main thread: the first link binds the server's socket.
             return withContext(Dispatchers.IO) { dev.niccc2007.filet.stream.StreamServer.of(vfs).linkFor(node) }
@@ -63,17 +77,26 @@ object TrackMedia {
         if (node.size > CACHE_COPY_LIMIT) return null
         return withContext(Dispatchers.IO) {
             val out = files.playCache(node.name, node.path)
-            // Reused when it is already there at the right size. A re-open of the same track
-            // must not re-copy it off a share, and size is the cheap check that catches a copy
-            // that was interrupted half way.
-            if (!files.exists(out) || files.size(out) != node.size) {
-                vfs.openRead(node.path).use { input ->
-                    vfs.openWrite(files.vpath(out)).use { o -> input.copyTo(o) }
+            // One copy at a time per file. Bug identified here: the video screen and the player
+            // both open a file the moment it is tapped, and each found the copy missing and wrote
+            // it, two writers into one file; whichever finished first handed the player a file
+            // the other was still rewriting.
+            copying.computeIfAbsent(out.absolutePath) { kotlinx.coroutines.sync.Mutex() }.withLock {
+                // Reused when it is already there at the right size. A re-open of the same track
+                // must not re-copy it off a share, and size is the cheap check that catches a copy
+                // that was interrupted half way.
+                if (!files.exists(out) || files.size(out) != node.size) {
+                    vfs.openRead(node.path).use { input ->
+                        vfs.openWrite(files.vpath(out)).use { o -> input.copyTo(o) }
+                    }
                 }
             }
             files.localUri(out)
         }
     }
+
+    /** The copies being made now, by where they go. See [uriFor]. */
+    private val copying = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
 
     /** The same, addressed by the id a [Track] carries. Null when the file has gone. */
     suspend fun uriFor(vfs: Vfs, files: AppFiles, id: String): Uri? {

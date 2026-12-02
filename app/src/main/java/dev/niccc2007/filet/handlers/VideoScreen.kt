@@ -1047,7 +1047,17 @@ private fun VideoPlayer(
         // swap happens in `onPrepared`, at the last instant, off the LIVE position. See
         // `takingOver`.
         takingOver = vm.playback.isCurrent(node.path.toString())
-        val u = runCatching { vm.localUriFor(node) }.getOrNull()
+        // Why it could not open, said as it is: a password not given, a drive gone. Bug
+        // identified here: every failure read "has to be copied to local storage", which sent
+        // the reader to copy a file that only needed its password.
+        val u = try {
+            vm.localUriFor(node)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = dev.niccc2007.filet.ops.FileOperations.readable(e)
+            return@LaunchedEffect
+        }
         // A share is copied in to play, and the picture's wait is longer for it. See VideoDecode.
         staged = runCatching { vm.osPathOf(node) }.getOrNull() == null
         if (u == null) {

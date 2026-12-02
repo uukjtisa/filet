@@ -204,6 +204,7 @@ class FiletGraph(context: Context) {
         dev.niccc2007.filet.data.FiletStore.wipeArchiveOpen(app)
         dev.niccc2007.filet.ops.ArchiveKeyring.onForget = { archive ->
             archiveProvider.forget(archive)
+            dev.niccc2007.filet.stream.StreamServer.forgetIfRunning { p -> dev.niccc2007.filet.ops.ArchiveKeyring.archiveOf(p) == archive }
             val delete = dev.niccc2007.filet.data.FiletStore.retireArchiveScratch(app, archive)
             scope.launch(Dispatchers.IO) { delete() }
         }
@@ -346,6 +347,18 @@ class FiletGraph(context: Context) {
                 prefs.pitchMode.collect {
                     player.setPitchMode(dev.niccc2007.filet.playback.PitchMode.of(it))
                 }
+            }
+            // The track loaded in the player holds its archive open, as a window in it does: a
+            // song from an encrypted zip keeps playing after its folder is left, and the password
+            // goes when the player moves on or stops. See ArchiveKeyring.occupy.
+            scope.launch {
+                player.state.map { it.current?.id }
+                    .distinctUntilChanged()
+                    .collect { id ->
+                        val archive = id?.let { runCatching { dev.niccc2007.filet.vfs.VPath.parse(it) }.getOrNull() }
+                            ?.let { dev.niccc2007.filet.ops.ArchiveKeyring.archiveOf(it) }
+                        dev.niccc2007.filet.ops.ArchiveKeyring.occupy(player, setOfNotNull(archive))
+                    }
             }
         }
     }

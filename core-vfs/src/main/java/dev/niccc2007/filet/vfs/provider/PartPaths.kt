@@ -83,6 +83,13 @@ object PartPaths {
     suspend fun check(path: String, progress: (Float) -> Unit, cancelled: () -> Boolean): CheckReport =
         ArchiveCheck.run(File(path), progress, cancelled)
 
+    /**
+     * Read an archive just written at [path] back whole, with its [password]: not kept as a Check
+     * (nobody asked for one). The gate before originals are deleted. See [ArchiveCheck.run].
+     */
+    suspend fun readBack(path: String, password: CharArray?, progress: (Float) -> Unit, cancelled: () -> Boolean): CheckReport =
+        ArchiveCheck.run(File(path), progress, cancelled, record = false, password = password)
+
     /** The damaged files a Check found in the archive at [path]. See [ArchiveChecks.damagedIn]. */
     fun damagedIn(path: String): Set<String> = ArchiveChecks.damagedIn(File(path))
 

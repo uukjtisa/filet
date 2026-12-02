@@ -528,7 +528,18 @@ class Playback(
 
         loadJob = scope.launch {
             val job = coroutineContext[Job]
-            val uri = runCatching { resolve(track.id) }.getOrNull()
+            // A load replaced by the next one ends here in silence. Bug identified here: the
+            // replaced load's cancellation was caught as a failure, so the screen said the track
+            // "has to be copied to local storage" while the next load was already playing it.
+            val uri = try {
+                resolve(track.id)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fail(dev.niccc2007.filet.ops.FileOperations.readable(e))
+                orFailed?.invoke()
+                return@launch
+            }
             if (uri == null) {
                 fail("This track has to be copied to local storage before it can play.")
                 orFailed?.invoke()

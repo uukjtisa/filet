@@ -74,6 +74,12 @@ data class CompressDraft(
     val encryption: EncryptionMethod? = null,
     val split: SplitChoice = SplitChoice(),
     val fresh: Boolean = true,
+    /**
+     * "Delete original files after compression". Off whenever the dialogue opens and never
+     * remembered: a box that deletes files and stays ticked from last time is how originals get
+     * lost to a habit. Carried only through Change, which is the same compression.
+     */
+    val deleteOriginals: Boolean = false,
 ) {
     /**
      * Another format chosen. What belongs to the format goes back to its default: a strength,

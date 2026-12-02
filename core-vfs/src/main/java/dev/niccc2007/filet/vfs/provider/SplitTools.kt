@@ -198,7 +198,7 @@ object SplitTools {
         try {
             val made = File(work, into.name)
             joinInto(set, made, { progress(it * 0.6f) }, cancelled, password)
-            val check = ArchiveCheck.run(made, { progress(0.6f + it * 0.4f) }, cancelled, record = false)
+            val check = ArchiveCheck.run(made, { progress(0.6f + it * 0.4f) }, cancelled, record = false, password = password)
             if (!made.renameTo(into)) {
                 made.copyTo(into)
                 made.delete()

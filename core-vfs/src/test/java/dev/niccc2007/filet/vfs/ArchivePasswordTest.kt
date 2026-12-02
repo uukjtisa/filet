@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.vfs
 
+import dev.niccc2007.filet.vfs.provider.ArchiveCheck
 import dev.niccc2007.filet.vfs.provider.ArchiveKeys
 import dev.niccc2007.filet.vfs.provider.ArchiveOptions
 import dev.niccc2007.filet.vfs.provider.ArchiveProvider
@@ -265,12 +266,45 @@ class ArchivePasswordTest {
         assertEquals("alpha", readAll(merged, "test").getValue("Sounds/one.txt").decodeToString())
     }
 
+    // ── read back ──
+
+    @Test fun a_read_back_with_the_password_reads_every_file_in_every_mode() = runTest {
+        for (mode in modes) for (split in listOf(false, true)) {
+            val file = sealed("back-${mode.name}-$split.zip", mode, split)
+            val without = ArchiveCheck.run(file, record = false)
+            assertEquals("$mode split=$split without", 4, without.locked)
+            val with = ArchiveCheck.run(file, record = false, password = "test".toCharArray())
+            assertEquals("$mode split=$split locked", 0, with.locked)
+            assertTrue("$mode split=$split whole", with.whole)
+            assertEquals("$mode split=$split read", 4, with.intact)
+        }
+    }
+
+    @Test fun a_wrong_password_reads_back_as_locked_not_damaged() = runTest {
+        for (mode in modes) {
+            val file = sealed("wrong-${mode.name}.zip", mode)
+            val r = ArchiveCheck.run(file, record = false, password = "testing".toCharArray())
+            assertTrue("$mode damaged ${r.damaged}", r.damaged.isEmpty())
+            assertEquals("$mode", 4, r.locked)
+        }
+    }
+
     // ── 7z, made by 7-Zip ──
 
     private fun fixture(name: String): File {
         val f = File(tmp, name)
         javaClass.getResourceAsStream("/sealed/$name")!!.use { input -> f.outputStream().use { input.copyTo(it) } }
         return f
+    }
+
+    @Test fun an_encrypted_7z_reads_back_with_its_password() = runTest {
+        val file = fixture("aes.7z")
+        val r = ArchiveCheck.run(file, record = false, password = "test".toCharArray())
+        assertTrue(r.files > 0)
+        assertEquals(0, r.locked)
+        assertTrue(r.whole)
+        assertEquals(r.files, r.intact)
+        assertEquals(r.files, ArchiveCheck.run(file, record = false).locked)
     }
 
     @Test fun an_encrypted_7z_lists_freely_and_opens_with_its_password() = runTest {

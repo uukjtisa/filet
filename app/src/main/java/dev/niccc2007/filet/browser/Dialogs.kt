@@ -782,6 +782,8 @@ private fun CompressDialog(vm: BrowserViewModel, draft: CompressDraft?) {
     val invalid = name.text.contains('/') || name.text.trim() == "." || name.text.trim() == ".."
     val mismatch = remember(form.suffix, format) { ArchiveNaming.mismatchNote(form.suffix, format) }
     val place = remember(draft) { vm.compressPlace() }
+    // Asked again when Change brings the dialogue back with another folder.
+    val keepWhy = remember(draft) { vm.compressDeleteBlock() }
 
     Dlg(onDismiss = vm::dismissDialog, dismissOnScrim = false) {
         DlgHeader(
@@ -826,6 +828,12 @@ private fun CompressDialog(vm: BrowserViewModel, draft: CompressDraft?) {
                 onSplit = { form = form.copy(split = it) },
                 splitProblem = splitProblem,
             )
+            DlgTick(
+                on = form.deleteOriginals && keepWhy == null,
+                label = "Delete original files after compression",
+                sub = keepWhy ?: "Only once the archive reads back whole. Filet has no bin.",
+                enabled = keepWhy == null,
+            ) { form = form.copy(deleteOriginals = !form.deleteOriginals) }
             EstimateLine(estimate)
         }
         DlgFooter {
@@ -849,6 +857,7 @@ private fun CompressDialog(vm: BrowserViewModel, draft: CompressDraft?) {
                         encryption = form.encryption ?: capability.password.default.takeIf { password.isNotEmpty() },
                         splitBytes = form.split.bytes,
                     ),
+                    deleteOriginals = form.deleteOriginals && keepWhy == null,
                 )
             }
         }
