@@ -27,8 +27,17 @@ data class Peer(
     val lastSeen: Long,
     val paired: Boolean,
     val reachable: Boolean = true,
+    /**
+     * Every announcement name this phone is still heard under, [uuid] included while its own
+     * record lives; empty means [uuid] alone. One phone can be heard under several: mDNS renames
+     * an announcement that clashes with a record still alive on the network ("Filet-X (2)"), and
+     * those rows are folded into this one ([PeerList.found]).
+     */
+    val aliases: Set<String> = emptySet(),
 ) {
     val label: String get() = name.ifEmpty { host }
+    /** The announcement names this row answers to. */
+    val heardAs: Set<String> get() = aliases.ifEmpty { setOf(uuid) }
     val base: String get() = "http://" + NetHost.authority(host, port)
 }
 
@@ -136,17 +145,64 @@ object PairedPeers {
  */
 internal object PeerList {
 
-    /** [peer] heard or looked up again: it replaces the row with the same key. */
-    fun found(peers: List<Peer>, peer: Peer): List<Peer> =
-        (peers.filterNot { it.uuid == peer.uuid } + peer).sortedBy { it.label.lowercase() }
+    /** The suffix mDNS adds to an announcement whose name clashed: "Filet-X (2)" (RFC 6762 §9). */
+    private val RENAMED = Regex(""" \(\d+\)$""")
 
-    /** The announcement [serviceName] went away. A row typed in by hand never came from one. */
-    fun lost(peers: List<Peer>, serviceName: String): List<Peer> =
-        peers.filterNot { it.foundBy != FoundBy.MANUAL && it.uuid == serviceName }
+    /** [service] without a clash suffix: "Filet-X (3)" is "Filet-X". */
+    fun plain(service: String): String = service.replace(RENAMED, "")
+
+    /**
+     * [peer] heard or looked up again. It replaces every row it is the same phone as: one with
+     * the same name, or one heard at the same address, which on a local network is one phone.
+     *
+     * Bug identified here: a phone that announced again while its old record was still alive was
+     * renamed by mDNS to "Filet-X (2)", then "Filet-X (3)", and each name became a row of its
+     * own. The copies read as new phones with Pair, because pairing is looked up by the name, so
+     * the paired phone was listed three times and two of them looked like strangers. The row
+     * keeps the paired name when one of its names is paired, otherwise the name without a clash
+     * suffix, which is the name the phone sends under; the address, port and time come from the
+     * newest answer. Folding goes by address and never by the name alone: two phones of the same
+     * model both announce "Filet-<model>" and must stay two rows.
+     */
+    fun found(peers: List<Peer>, peer: Peer): List<Peer> {
+        if (peer.foundBy == FoundBy.MANUAL) {
+            return (peers.filterNot { it.uuid == peer.uuid } + peer).sortedBy { it.label.lowercase() }
+        }
+        val same = peers.filter {
+            it.foundBy != FoundBy.MANUAL && (peer.uuid in it.heardAs || it.host == peer.host)
+        }
+        val all = same + peer
+        val keep = all.firstOrNull { it.paired }
+            ?: all.firstOrNull { it.uuid == plain(it.uuid) }
+            ?: peer
+        val row = peer.copy(
+            uuid = keep.uuid,
+            name = keep.name,
+            foundBy = keep.foundBy,
+            paired = keep.paired,
+            aliases = all.flatMapTo(LinkedHashSet()) { it.heardAs },
+        )
+        return (peers.filterNot { it in same } + row).sortedBy { it.label.lowercase() }
+    }
+
+    /**
+     * The announcement [serviceName] went away. A row typed in by hand never came from one. A
+     * row heard under several names leaves only when the last of them has gone.
+     */
+    fun lost(peers: List<Peer>, serviceName: String): List<Peer> = peers.mapNotNull { p ->
+        val left = p.heardAs - serviceName
+        when {
+            p.foundBy == FoundBy.MANUAL || serviceName !in p.heardAs -> p
+            left.isEmpty() -> null
+            // Still heard under another name. The key stays, paired name and all; only the
+            // names it is heard under shrink.
+            else -> p.copy(aliases = left)
+        }
+    }
 
     /** [serviceName] answered a fresh round of announcements: its row is current as of [now]. */
     fun heard(peers: List<Peer>, serviceName: String, now: Long): List<Peer> =
-        peers.map { if (it.uuid == serviceName) it.copy(lastSeen = now) else it }
+        peers.map { if (serviceName in it.heardAs) it.copy(lastSeen = now) else it }
 
     /**
      * A fresh scan starts from nothing heard. What an earlier scan collected is not evidence a
@@ -207,7 +263,42 @@ class NearbyDiscovery(private val context: Context) {
         // An announcement nobody can hear: Android 17 refuses the local network without the
         // permission. See LocalNetwork.
         if (!LocalNetwork.allowed(context)) return
-        stopAdvertising()
+        // Bug identified here: announcing again meant unregistering and registering in the same
+        // breath. The old record was still alive when the new one probed for its name, so mDNS
+        // renamed it "Filet-X (2)", and every other phone listed this one twice. The new record
+        // now goes up once the old one has said goodbye, or after [REANNOUNCE_WAIT_MS] if that
+        // callback never comes.
+        // Already waiting for a goodbye: the newest port is the one that goes up.
+        if (waitingPort > 0) {
+            waitingPort = port
+            return
+        }
+        val old = registrationListener
+        if (old != null) {
+            val turn = ++announceTurn
+            registrationListener = null
+            waitingPort = port
+            runCatching { manager.unregisterService(old) }.onFailure { waitingPort = 0; register(manager, port) }
+            handler.postDelayed({ if (turn == announceTurn) registerWaiting() }, REANNOUNCE_WAIT_MS)
+            return
+        }
+        register(manager, port)
+    }
+
+    /** The port waiting for the old record's goodbye before it is announced; 0 when none. */
+    @Volatile private var waitingPort = 0
+
+    /** Which re-announcement a delayed fallback belongs to, so a later one cancels it. */
+    @Volatile private var announceTurn = 0
+
+    private fun registerWaiting() {
+        val manager = nsd ?: return
+        val port = waitingPort.takeIf { it > 0 } ?: return
+        waitingPort = 0
+        if (registrationListener == null) register(manager, port)
+    }
+
+    private fun register(manager: NsdManager, port: Int) {
         val info = NsdServiceInfo().apply {
             serviceName = PairedPeers.serviceName(context)
             serviceType = SERVICE_TYPE
@@ -223,8 +314,12 @@ class NearbyDiscovery(private val context: Context) {
             }
             override fun onServiceUnregistered(info: NsdServiceInfo) {
                 _state.value = _state.value.copy(advertising = false)
+                // The goodbye this re-announcement waited for.
+                handler.post { registerWaiting() }
             }
-            override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) = Unit
+            override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) {
+                handler.post { registerWaiting() }
+            }
         }
         registrationListener = listener
         MulticastHold.hold(context, "nearby.ads", true)
@@ -233,6 +328,8 @@ class NearbyDiscovery(private val context: Context) {
 
     fun stopAdvertising() {
         val manager = nsd ?: return
+        waitingPort = 0
+        announceTurn++
         registrationListener?.let { runCatching { manager.unregisterService(it) } }
         registrationListener = null
         MulticastHold.hold(context, "nearby.ads", false)
@@ -416,11 +513,15 @@ class NearbyDiscovery(private val context: Context) {
     fun refresh(peer: Peer) {
         val manager = nsd ?: return
         if (peer.foundBy == FoundBy.MANUAL || !LocalNetwork.allowed(context)) return
-        val info = NsdServiceInfo().apply {
-            serviceName = peer.uuid
-            serviceType = SERVICE_TYPE
+        // Every name the phone was heard under: the one the row is keyed by may be the record
+        // that went stale.
+        for (name in peer.heardAs) {
+            val info = NsdServiceInfo().apply {
+                serviceName = name
+                serviceType = SERVICE_TYPE
+            }
+            runCatching { resolve(manager, info, tries = 0) }
         }
-        runCatching { resolve(manager, info, tries = 0) }
     }
 
     /** Record a peer typed in by hand, for the case where discovery cannot work at all. */
@@ -457,5 +558,7 @@ class NearbyDiscovery(private val context: Context) {
         const val SWEEP_GRACE_MS = 6_000L
         const val RESOLVE_TRIES = 3
         const val RESOLVE_RETRY_MS = 400L
+        /** How long a re-announcement waits for the old record's goodbye before going ahead. */
+        const val REANNOUNCE_WAIT_MS = 1_500L
     }
 }
