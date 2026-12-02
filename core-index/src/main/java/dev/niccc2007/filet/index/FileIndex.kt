@@ -260,6 +260,21 @@ interface FileIndex {
     /** Reassembles the current path for an ID by walking `parent_id`. Null when it is gone. */
     suspend fun pathFor(id: Long): VPath?
 
+    /**
+     * Which build of the index issued the ids it hands out now. Changes when the index is
+     * cleared, because ids start again from 1 then and an old id names some other file.
+     * Whoever keeps an id keeps this beside it and trusts the id only while the two match.
+     * Null for an index that keeps no ids.
+     */
+    suspend fun epoch(): String? = null
+
+    /**
+     * Where the file last seen at [last] is now, by the file history's certain moves (Filet's own
+     * renames and moves, and crawl relinks matched on inode). Null when the history knows of
+     * none. See [FileMemory.whereNow].
+     */
+    suspend fun movedTo(last: VPath): VPath? = null
+
     /** Records a real interaction for frecency. Never called for a mere appearance in a list. */
     suspend fun recordOpen(path: VPath)
 

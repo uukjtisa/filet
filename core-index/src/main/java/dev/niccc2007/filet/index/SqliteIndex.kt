@@ -103,6 +103,14 @@ class SqliteIndex(
             .mapNotNull { (k, v) -> byString[k]?.let { it to v } }.toMap()
     }
 
+    override suspend fun epoch(): String? = withContext(io) { runCatching { dbh.epoch() }.getOrNull() }
+
+    override suspend fun movedTo(last: VPath): VPath? = withContext(io) {
+        val m = memory ?: return@withContext null
+        if (!remembers(last)) return@withContext null
+        runCatching { m.whereNow(last.toString()) }.getOrNull()?.let { runCatching { VPath.parse(it) }.getOrNull() }
+    }
+
     override suspend fun memoryOf(path: VPath): MemoryView? = withContext(io) {
         val m = memory ?: return@withContext null
         if (!remembers(path)) return@withContext null

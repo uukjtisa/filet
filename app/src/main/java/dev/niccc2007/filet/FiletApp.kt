@@ -340,7 +340,10 @@ class FiletGraph(context: Context) {
     val apkTools = dev.niccc2007.filet.apk.ApkTools(app, vfs, ledger, staging)
     val bridge = dev.niccc2007.filet.bridge.TrawlBridge(app, ledger)
     /** What Filet has put on the home screen, so it is manageable from inside the app. */
-    val shortcuts = dev.niccc2007.filet.shortcuts.ShortcutStore(app, prefs)
+    val shortcuts = dev.niccc2007.filet.shortcuts.ShortcutStore(app, prefs).also { s ->
+        // A rename or move by Filet carries every shortcut on it at once.
+        vfs.onRelocated { from, to, isDir -> s.relocated(from, to, isDir) }
+    }
     /** Filet Portal: sending over the internet. Lazy, as nothing of it runs until a send. */
     val portal: dev.niccc2007.filet.portal.Portal by lazy {
         dev.niccc2007.filet.portal.Portal(app, vfs, prefs, scope, nearby.shared.quarantine, ledger, files) {

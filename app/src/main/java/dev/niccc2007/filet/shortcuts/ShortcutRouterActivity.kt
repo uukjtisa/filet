@@ -44,23 +44,31 @@ class ShortcutRouterActivity : ComponentActivity() {
         }
 
         lifecycleScope.launch {
-            val resolved: VPath? = when {
-                fileId > 0 -> graph.index.pathFor(fileId)
-                else -> null
-            } ?: fallback?.let { runCatching { VPath.parse(it) }.getOrNull() }
-
-            if (resolved == null) {
-                fail(fileId, "Filet no longer knows where that file is.")
-                return@launch
+            // The record Filet keeps for this icon, when it still has one: it knows where the file
+            // went since, and which index build its id is from. An icon whose record is gone is
+            // found by what it carries, the old way.
+            val record = graph.shortcuts.all.value.firstOrNull {
+                (fileId > 0 && it.fileId == fileId) || (fileId <= 0 && fallback != null && it.id == "path:$fallback")
             }
-
-            // Resolved is only a claim until the filesystem agrees - the same
-            // verify-before-display rule the search results obey.
-            val node = runCatching { graph.vfs.stat(resolved) }.getOrNull()
+            val node = if (record != null) shortcutFile(graph, record) else {
+                val pinned = fallback?.let { runCatching { VPath.parse(it) }.getOrNull() }
+                dev.niccc2007.filet.identity.IdentityRules.locate(
+                    last = listOfNotNull(pinned),
+                    id = fileId.takeIf { it > 0 },
+                    // No record says which build of the index the id is from.
+                    trust = dev.niccc2007.filet.identity.IdentityRules.IdTrust.AFTER_PLACE,
+                    movedTo = { p -> runCatching { graph.index.movedTo(p) }.getOrNull() },
+                    byId = { id -> runCatching { graph.index.pathFor(id) }.getOrNull() },
+                    look = { p -> if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(p)) null else runCatching { graph.vfs.stat(p) }.getOrNull() },
+                )?.first
+            }
+            // Found means the filesystem agreed: every step of the lookup looks before it answers,
+            // the same verify-before-display rule the search results obey.
             if (node == null) {
-                fail(fileId, "That file has been deleted.")
+                fail(fileId, "Filet can't find that file. It may have been deleted.")
                 return@launch
             }
+            val resolved = node.path
 
             val open = Intent(this@ShortcutRouterActivity, MainActivity::class.java).apply {
                 action = Intent.ACTION_VIEW

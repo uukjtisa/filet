@@ -26,6 +26,9 @@ class IndexDb private constructor(val db: SQLiteDatabase, val hasFts: Boolean) {
         const val NAME = "filet-index.db"
         const val VERSION = 1
 
+        /** The meta key holding [epoch]. */
+        private const val EPOCH = "index_epoch"
+
         /**
          * @param inDir where to keep the database, as a plain path, or null for the app's own
          *   database directory.
@@ -349,12 +352,23 @@ class IndexDb private constructor(val db: SQLiteDatabase, val hasFts: Boolean) {
 
     fun close() = db.close()
 
+    /**
+     * This build of the index, made the first time it is asked for and again by [wipe]. See
+     * [FileIndex.epoch].
+     */
+    fun epoch(): String = meta(EPOCH) ?: newEpoch().also { putMeta(EPOCH, it) }
+
+    private fun newEpoch(): String = java.lang.Long.toString(System.currentTimeMillis(), 36) +
+        "-" + java.lang.Long.toString(java.util.concurrent.ThreadLocalRandom.current().nextLong(1L shl 30), 36)
+
     /** Drop every row but keep the schema: a rebuild, not a reinstall. */
     fun wipe() {
         db.execSQL("DELETE FROM node")
         db.execSQL("DELETE FROM volume")
         db.execSQL("DELETE FROM inner_fact")
         db.execSQL("DELETE FROM meta")
+        // Ids start again from 1 after this, so every id handed out before names nothing now.
+        putMeta(EPOCH, newEpoch())
         if (hasFts) {
             db.execSQL("INSERT INTO node_fts(node_fts) VALUES('rebuild')")
             db.execSQL("INSERT INTO inner_fts(inner_fts) VALUES('rebuild')")

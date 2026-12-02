@@ -161,6 +161,27 @@ object Shortcuts {
     /** What a removed shortcut says when it is tapped. The launcher shows it as it is. */
     const val REMOVED = "Removed in Filet. Hold it and drag it off the home screen."
 
+    /**
+     * A file shortcut whose file was renamed or moved: its name and where its tap looks first,
+     * changed in place. The icon is left as it is: an update only changes what it sets.
+     */
+    fun follow(context: Context, record: ShortcutRecord) {
+        if (record.kind != ShortcutKind.FILE) return
+        val sm = context.getSystemService(ShortcutManager::class.java) ?: return
+        runCatching {
+            if (sm.pinnedShortcuts.none { it.id == record.id }) return
+            sm.updateShortcuts(
+                listOf(
+                    ShortcutInfo.Builder(context, record.id)
+                        .setShortLabel(dev.niccc2007.filet.text.Clusters.take(record.label, 24))
+                        .setLongLabel(dev.niccc2007.filet.text.Clusters.take(record.label, 48))
+                        .setIntent(fileIntent(context, VPath.parse(record.target), record.fileId, record.handler))
+                        .build()
+                )
+            )
+        }
+    }
+
     /** Rename a live shortcut. `updateShortcuts` only touches ones this app still owns. */
     fun rename(context: Context, fileId: Long, label: String) {
         val sm = context.getSystemService(ShortcutManager::class.java) ?: return

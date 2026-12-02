@@ -89,4 +89,33 @@ class FileMemoryRulesTest {
         assertEquals(own, PhoneSinceRule.merge(own, PhoneSince.NotYetSeen))
         assertEquals(PhoneSince.At(1, true), PhoneSinceRule.merge(PhoneSince.NotYetSeen, PhoneSince.At(1, true)))
     }
+
+    // ── where a file went ──
+
+    @Test
+    fun `a move carries the path itself and everything under it, and nothing beside it`() {
+        val from = "local:///storage/emulated/0/Music/Live"
+        val to = "local:///storage/emulated/0/Music/Concerts"
+        assertEquals(to, MemoryRules.carried(from, from, to))
+        assertEquals("$to/set/01.m4a", MemoryRules.carried("$from/set/01.m4a", from, to))
+        assertEquals(null, MemoryRules.carried("${from}ly/01.m4a", from, to))
+        assertEquals(null, MemoryRules.carried("local:///storage/emulated/0/Music/other.m4a", from, to))
+        assertEquals("$to/a.m4a", MemoryRules.carried("$from/a.m4a", "$from/", "$to/"))
+    }
+
+    @Test
+    fun `a path's folders run nearest first and stop at the root`() {
+        assertEquals(
+            listOf(
+                "local:///storage/emulated/0/Music/Live",
+                "local:///storage/emulated/0/Music",
+                "local:///storage/emulated/0",
+                "local:///storage/emulated",
+                "local:///storage",
+            ),
+            MemoryRules.ancestors("local:///storage/emulated/0/Music/Live/01.m4a"),
+        )
+        assertEquals(emptyList<String>(), MemoryRules.ancestors("local:///storage"))
+        assertEquals(listOf("smb://nas/share", "smb://nas"), MemoryRules.ancestors("smb://nas/share/a.txt"))
+    }
 }

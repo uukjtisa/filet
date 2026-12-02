@@ -51,6 +51,14 @@ interface FileMemory {
     fun of(path: String): ItemMemory?
 
     /**
+     * Where the file that was at [lastPath] is now, when a CERTAIN move carried it (see the class
+     * notes): renamed or moved itself, or inside a folder that was. Null when no recorded move
+     * left that path, or the lineage that left it has gone since. The caller still looks at the
+     * answer: a path is where it was carried, not proof it is there now.
+     */
+    fun whereNow(lastPath: String): String? = null
+
+    /**
      * First-seen for many paths in one go, for a list. Paths with no record are absent.
      * One query per few hundred paths rather than one per row: this is called while a list is
      * being built, and a lookup per row is the slow version of that list.
@@ -115,6 +123,34 @@ enum class MemoryEventKind(val key: String) {
  * The decisions, kept out of SQL so they can be tested.
  */
 object MemoryRules {
+
+    /**
+     * [path] after its folder or itself moved from [from] to [to], or null when that move did not
+     * touch it. `a/b` moved to `x/b` carries `a/b/c.mp3` to `x/b/c.mp3`; `a/bc` is not under `a/b`.
+     */
+    fun carried(path: String, from: String, to: String): String? {
+        val f = from.trimEnd('/')
+        return when {
+            path == f -> to
+            path.startsWith("$f/") -> to.trimEnd('/') + path.substring(f.length)
+            else -> null
+        }
+    }
+
+    /** [path]'s folders, nearest first: `a/b/c` gives `a/b`, then `a`. */
+    fun ancestors(path: String): List<String> {
+        val out = ArrayList<String>()
+        var p = path.trimEnd('/')
+        while (true) {
+            val cut = p.lastIndexOf('/')
+            if (cut <= 0) break
+            p = p.substring(0, cut)
+            // A VPath's root ("local://") is not a folder anything moves out of.
+            if (p.endsWith("/") || p.endsWith(":")) break
+            out += p
+        }
+        return out
+    }
 
     /** Same folder, new name, is a rename; anything else is a move. */
     fun kindOf(from: String, to: String): MemoryEventKind =

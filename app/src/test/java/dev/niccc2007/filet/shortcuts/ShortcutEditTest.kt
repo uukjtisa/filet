@@ -78,6 +78,37 @@ class ShortcutEditTest {
         assertNull(findForEdit(oldFolder, byId = { moved }) { null })
     }
 
+    @Test fun `a record keeps the index build its id is from`() {
+        val r = ShortcutRecord("id:42", ShortcutKind.FILE, "Camera", camera.toString(), ix = "k1")
+        assertEquals("k1", ShortcutStore.decode(ShortcutStore.encode(listOf(r))).single().ix)
+    }
+
+    @Test fun `an id from a cleared index is not asked, the pinned place is`() = runBlocking {
+        val asked = ArrayList<Long>()
+        val found = findForEdit(
+            oldFolder,
+            byId = { asked += it; moved },
+            trust = dev.niccc2007.filet.identity.IdentityRules.IdTrust.NONE,
+        ) { p -> node(p, dir = true) }
+        assertEquals(camera, found?.path)
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test fun `a rename in the file history is followed before the index has caught up`() = runBlocking {
+        val found = findForEdit(oldFolder, byId = { camera }, movedTo = { if (it == camera) moved else null }) { p ->
+            node(p, dir = true)
+        }
+        assertEquals(moved, found?.path)
+    }
+
+    @Test fun `a file with no picture starts on its type icon, even when it was given Picture`() {
+        val song = PinSubject.File(node(VPath.of("local", "/storage/emulated/0/Music/a.m4a"), dir = false), picture = false)
+        assertEquals(IconSource.TYPE, IconDraft.start(song).source)
+        assertEquals(IconSource.TYPE, IconDraft.start(song, current = ShortcutIcon.Picture(false)).source)
+        val photo = PinSubject.File(node(VPath.of("local", "/storage/emulated/0/DCIM/a.jpg"), dir = false), picture = true)
+        assertEquals(IconSource.PICTURE, IconDraft.start(photo).source)
+    }
+
     // ── What the sheet edits ──
 
     @Test fun `every kind kept by an older build opens the sheet on its own icon`() {

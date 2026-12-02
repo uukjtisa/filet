@@ -27,6 +27,8 @@ enum class ShortcutKind { FILE, SCRIPT, ACTION, TAB }
  *   was kept: the name alone cannot say, so those rows draw a neutral glyph rather than a guess.
  * @param icon the icon chosen on the shortcut sheet, as [ShortcutIcon.encode] writes it. Null on
  *   records made before the choice existed, and on any this build cannot read: the kind's own.
+ * @param ix the index build [fileId] was issued under ([dev.niccc2007.filet.index.FileIndex.epoch]).
+ *   Null on records from before it was kept, whose id is trusted as it always was.
  */
 data class ShortcutRecord(
     val id: String,
@@ -38,6 +40,7 @@ data class ShortcutRecord(
     val unconfirmed: Boolean = false,
     val dir: Boolean? = null,
     val icon: String? = null,
+    val ix: String? = null,
 ) {
     /** The file id a file shortcut is addressed by, from its id. Null for one pinned by path, and for every other kind. */
     val fileId: Long?
@@ -321,6 +324,47 @@ class ShortcutStore(private val context: Context, private val prefs: Prefs) {
         prefs.putString(KEY, encode(_all.value))
     }
 
+    /**
+     * [record]'s file, found again at [node]: the record, and the icon on the home screen, follow
+     * it. Where its tap looks first moves to the file's place now, and a name that was still the
+     * file's old name becomes its new one; a name somebody chose stays. [ix] is the index build
+     * the record's id is now known to belong to, or null to keep what it had.
+     *
+     * Bug identified here: a renamed file's shortcut kept the old name and the old place, so its
+     * sheet and the home screen named a file that no longer existed under that name.
+     */
+    fun followed(record: ShortcutRecord, node: dev.niccc2007.filet.vfs.VNode, ix: String? = null): ShortcutRecord {
+        val current = _all.value.firstOrNull { it.id == record.id } ?: record
+        val oldName = runCatching { dev.niccc2007.filet.vfs.VPath.parse(current.target).name }.getOrNull() ?: node.name
+        val next = current.copy(
+            target = node.path.toString(),
+            label = dev.niccc2007.filet.identity.IdentityRules.followName(current.label, oldName, node.name),
+            dir = current.dir ?: node.isDir,
+            ix = ix ?: current.ix,
+        )
+        if (next == current || !keeps(next)) return current
+        _all.value = _all.value.map { if (it.id == next.id) next else it }
+        save()
+        Shortcuts.follow(context, next)
+        return next
+    }
+
+    /**
+     * Filet renamed or moved [from] to [to]: every file shortcut on it or inside it follows at
+     * once, without waiting for a tap or the index to catch up.
+     */
+    fun relocated(from: dev.niccc2007.filet.vfs.VPath, to: dev.niccc2007.filet.vfs.VPath, isDir: Boolean) {
+        val f = from.toString()
+        val t = to.toString()
+        for (r in _all.value) {
+            if (r.kind != ShortcutKind.FILE) continue
+            val now = dev.niccc2007.filet.index.MemoryRules.carried(r.target, f, t) ?: continue
+            val path = runCatching { dev.niccc2007.filet.vfs.VPath.parse(now) }.getOrNull() ?: continue
+            val dir = if (r.target == f) isDir else (r.dir ?: false)
+            followed(r, dev.niccc2007.filet.vfs.VNode(path, isDir = dir, size = -1, mtime = 0))
+        }
+    }
+
     /** Keep [record] as it now is, by its id: a new name or icon chosen on the sheet's Edit. */
     fun update(record: ShortcutRecord) {
         if (!keeps(record)) return
@@ -360,6 +404,7 @@ class ShortcutStore(private val context: Context, private val prefs: Prefs) {
                         unconfirmed = o.optBoolean("unconfirmed", false),
                         dir = if (o.has("dir")) o.optBoolean("dir") else null,
                         icon = o.optString("icon").ifEmpty { null },
+                        ix = o.optString("ix").ifEmpty { null },
                     )
                 }
             }.getOrElse { emptyList() }
@@ -375,6 +420,7 @@ class ShortcutStore(private val context: Context, private val prefs: Prefs) {
                         .put("unconfirmed", r.unconfirmed)
                         .apply { r.dir?.let { put("dir", it) } }
                         .apply { r.icon?.let { put("icon", it) } }
+                        .apply { r.ix?.let { put("ix", it) } }
                 )
             }
             return arr.toString()

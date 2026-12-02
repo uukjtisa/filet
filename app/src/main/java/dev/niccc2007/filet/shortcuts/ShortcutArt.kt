@@ -111,14 +111,26 @@ object ShortcutArt {
 
     private suspend fun resendNow(context: Context, record: ShortcutRecord) {
         val graph = FiletApp.graphOf(context)
-        val file = if (record.kind != ShortcutKind.FILE) null else findForEdit(
-            record,
-            byId = { id -> runCatching { graph.index.pathFor(id) }.getOrNull() },
-            stat = { p -> runCatching { graph.vfs.stat(p) }.getOrNull() },
-        )?.let { PinSubject.File(it, picture = !it.isDir && Thumbnails.canPreview(it.extension)) }
+        val file = shortcutFile(graph, record)?.let { fileSubject(context, it) }
         val subject = editSubject(record, file) { null } ?: return
         val icon = ShortcutIcon.parse(record.icon) ?: defaultIcon(subject)
         Shortcuts.update(context, record, launcherIcon(context, draw(context, subject, icon)))
+    }
+
+    /**
+     * [node] as the shortcut sheet's subject. Picture is offered, and is the first choice, only
+     * when the file has a picture to show: a song with no cover or a document with no preview
+     * starts on its file-type icon instead.
+     *
+     * Bug identified here: Picture was offered for every type that CAN have a picture, so an m4a
+     * with no cover opened the sheet on a Picture icon that drew nothing.
+     */
+    suspend fun fileSubject(context: Context, node: dev.niccc2007.filet.vfs.VNode): PinSubject.File {
+        val picture = !node.isDir && Thumbnails.canPreview(node.extension) && withContext(Dispatchers.IO) {
+            val graph = FiletApp.graphOf(context)
+            runCatching { Thumbnails.get(context, graph.vfs, node.path, node.size, node.mtime, px = PICTURE) }.getOrNull() != null
+        }
+        return PinSubject.File(node, picture = picture)
     }
 
     /** The launcher's icon for what [draw] made. */

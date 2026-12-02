@@ -78,6 +78,8 @@ class MemoryDb private constructor(private val db: SQLiteDatabase) : FileMemory 
                 """.trimIndent()
             )
             db.execSQL("CREATE INDEX IF NOT EXISTS event_item ON event(item_id, at)")
+            // whereNow asks by the path a lineage left; without this it reads every event.
+            db.execSQL("CREATE INDEX IF NOT EXISTS event_from ON event(from_path)")
         }
 
         private const val SEEDED = "seeded"
@@ -205,6 +207,27 @@ class MemoryDb private constructor(private val db: SQLiteDatabase) : FileMemory 
         } finally {
             db.endTransaction()
         }
+    }
+
+    /** Where the lineage that left [from] by a rename or move is now, or null. */
+    private fun leftTo(from: String): String? = db.rawQuery(
+        "SELECT item.path FROM event JOIN item ON item.id = event.item_id " +
+            "WHERE event.from_path = ? AND event.kind IN (?, ?) AND item.path IS NOT NULL " +
+            "ORDER BY event.at DESC, event.id DESC LIMIT 1",
+        arrayOf(from, MemoryEventKind.RENAMED.key, MemoryEventKind.MOVED.key),
+    ).use { if (it.moveToFirst()) it.getString(0) else null }
+
+    @Synchronized
+    override fun whereNow(lastPath: String): String? {
+        // The file itself was renamed or moved: its lineage's path is where it is now, however
+        // many moves later, because every certain move re-keys the lineage.
+        leftTo(lastPath)?.let { return it }
+        // Or a folder above it was: a moved folder's files ride along without events of their own.
+        for (dir in MemoryRules.ancestors(lastPath)) {
+            val now = leftTo(dir) ?: continue
+            return MemoryRules.carried(lastPath, dir, now)
+        }
+        return null
     }
 
     override fun of(path: String): ItemMemory? {

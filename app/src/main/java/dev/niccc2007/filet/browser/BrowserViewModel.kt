@@ -3466,7 +3466,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     /**
-     * The message that ends a job, if Settings > Activity lets this kind say so.
+     * The message that ends a job, if Settings > System > Activity lets this kind say so.
      *
      * The one door every finished message for a job goes through, so the Ends switches cannot be
      * forgotten by a call site: a message raised with plain [toast] after a job is one this page
@@ -8683,7 +8683,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun shortcutOne(node: VNode) {
         // A shortcut's target lives in the launcher and in plain settings, outside the Locker.
         if (lockerPrivate(node)) { toast("Locker files get no shortcut: their names stay in the Locker."); return }
-        openShortcutSheet(fileSubject(node), dev.niccc2007.filet.shortcuts.SheetFrom.MENU)
+        viewModelScope.launch { openShortcutSheet(fileSubject(node), dev.niccc2007.filet.shortcuts.SheetFrom.MENU) }
     }
 
     private fun lockerPrivate(node: VNode): Boolean = dev.niccc2007.filet.locker.LockerPaths.isPrivate(node.path)
@@ -8742,24 +8742,19 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** The Shortcuts tab's Edit on a placed shortcut: the sheet, filled in as it is now. */
     fun editShortcut(record: dev.niccc2007.filet.shortcuts.ShortcutRecord) {
         viewModelScope.launch {
-            val file = if (record.kind != dev.niccc2007.filet.shortcuts.ShortcutKind.FILE) null else {
-                dev.niccc2007.filet.shortcuts.findForEdit(
-                    record,
-                    byId = { id -> runCatching { graph.index.pathFor(id) }.getOrNull() },
-                    stat = { p -> runCatching { graph.vfs.stat(p) }.getOrNull() },
-                )?.let(::fileSubject)
-            }
-            val subject = dev.niccc2007.filet.shortcuts.editSubject(record, file) { id -> scripts.scripts.value.firstOrNull { it.id == id } }
+            val file = dev.niccc2007.filet.shortcuts.shortcutFile(graph, record)?.let { fileSubject(it) }
+            // What the record says now: a file renamed since has its new name and place.
+            val now = graph.shortcuts.all.value.firstOrNull { it.id == record.id } ?: record
+            val subject = dev.niccc2007.filet.shortcuts.editSubject(now, file) { id -> scripts.scripts.value.firstOrNull { it.id == id } }
             if (subject == null) {
                 toast("What \"${record.label}\" opened is gone. Remove it here, then drag it off the home screen.")
                 return@launch
             }
-            _shortcutSheet.value = dev.niccc2007.filet.shortcuts.ShortcutSheetState.Sheet(dev.niccc2007.filet.shortcuts.ShortcutAsk(subject, dev.niccc2007.filet.shortcuts.SheetFrom.EDIT, editing = record))
+            _shortcutSheet.value = dev.niccc2007.filet.shortcuts.ShortcutSheetState.Sheet(dev.niccc2007.filet.shortcuts.ShortcutAsk(subject, dev.niccc2007.filet.shortcuts.SheetFrom.EDIT, editing = now))
         }
     }
 
-    private fun fileSubject(node: VNode) =
-        dev.niccc2007.filet.shortcuts.PinSubject.File(node, picture = !node.isDir && dev.niccc2007.filet.media.Thumbnails.canPreview(node.extension))
+    private suspend fun fileSubject(node: VNode) = dev.niccc2007.filet.shortcuts.ShortcutArt.fileSubject(graph.app, node)
 
     /**
      * The sheet's Add or Save.
@@ -8808,11 +8803,17 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 toast("Saved \"$label\" on the home screen")
                 return@launch
             }
+            // The file's id, with the index build that issued it: a file the index has not met yet
+            // has its folder read first, so the shortcut can follow it through a rename.
+            val anchor = (s as? dev.niccc2007.filet.shortcuts.PinSubject.File)?.let {
+                dev.niccc2007.filet.identity.FileIdentity.of(graph).anchorOf(it.node.path)
+            }
             val record = when (s) {
                 // The ids and payloads are the ones pinned icons already carry; changing them
                 // would leave every existing icon pointing at nothing.
                 is dev.niccc2007.filet.shortcuts.PinSubject.File -> dev.niccc2007.filet.shortcuts.ShortcutRecord(
-                    id = dev.niccc2007.filet.shortcuts.Shortcuts.shortcutId(graph.index.idFor(s.node.path), s.node.path),
+                    id = dev.niccc2007.filet.shortcuts.Shortcuts.shortcutId(anchor?.id, s.node.path),
+                    ix = anchor?.epoch,
                     kind = dev.niccc2007.filet.shortcuts.ShortcutKind.FILE,
                     label = label,
                     target = s.node.path.toString(),
