@@ -2115,6 +2115,7 @@ private fun SpecialBodyContent(pane: PaneController, vm: BrowserViewModel, s: Pa
                     showInFolder = vm::showJobInFolder,
                     copy = { vm.copyText(it, "Details copied") },
                     showAll = vm::showJobItems,
+                    report = vm::showCheckReport,
                 )
             },
             focus = vm.activityFocus.collectAsState().value,
@@ -2407,6 +2408,7 @@ private fun PaneContextMenu(
             link = FiletIcons.Link, nodes = FiletIcons.ShareNodes,
             stage = FiletIcons.Stage,
             eye = FiletIcons.Eye, eyeOff = FiletIcons.EyeOff,
+            merge = FiletIcons.Merge, split = FiletIcons.SplitFile, verify = FiletIcons.Verify,
         ),
         on = SelectionCallbacks(
             toStage = dev.niccc2007.filet.stage.StageWays.offer(vm, nodes = { pane.selectedNodes() }, before = { pane.clearSelection() }),
@@ -2436,6 +2438,9 @@ private fun PaneContextMenu(
             metadata = { vm.metadataForSelection() },
             extractHere = { vm.extractSelection() },
             extractToOtherPane = { vm.extractSelectionToOtherPane() },
+            mergeParts = { vm.askMergeParts() },
+            splitParts = { vm.askSplitParts() },
+            checkArchive = { vm.checkSelectedArchive() },
             addToPlaylist = { vm.addToPlaylistSelection() },
             makeBeatMaps = { vm.makeBeatMapsForSelection() },
             enqueue = { vm.enqueueSelection() },
@@ -2471,6 +2476,7 @@ private fun PaneContextMenu(
         beatMapped = vm.beatMapped.collectAsState().value?.countFor(pane.selectedNodes()),
         // Worked out with the beat maps, as the selection changed.
         gallery = vm.galleryGate.collectAsState().value?.rowsFor(pane.selectedNodes()),
+        archiveTools = vm.archiveToolsFor(pane.selectedNodes()),
     )
 
     // "Select" is gone, and it had to go for two reasons rather than one. It was asked to be
@@ -2763,10 +2769,26 @@ private fun Modifier.upOnEmptyDoubleTap(on: Boolean, rows: () -> List<LongRange>
 private fun archiveNote(vm: BrowserViewModel, s: PaneState): (@Composable () -> Unit)? {
     val cwd = s.cwd ?: return null
     if (cwd.scheme != dev.niccc2007.filet.vfs.provider.ArchiveProvider.SCHEME) return null
-    val note = remember(cwd, s.loading) { vm.noticeFor(cwd) } ?: return null
+    val note = remember(cwd, s.loading) { vm.noticeFor(cwd) }
+    // The whole split set this archive is read from, for the Merge note (archive tools mock §3).
+    // Keyed by the archive, not the folder inside it, so walking its folders reads it once.
+    val root = remember(cwd) { dev.niccc2007.filet.vfs.provider.ArchiveProvider.split(cwd).first }
+    val set by androidx.compose.runtime.produceState<dev.niccc2007.filet.vfs.provider.SplitSet?>(null, root, s.loading) {
+        value = vm.splitSetAt(cwd)
+    }
+    val folded by vm.splitNoteFolded.collectAsState()
+    val merge = set?.takeIf { !folded }
+    if (note == null && merge == null) return null
     return {
-        androidx.compose.foundation.layout.Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
-            dev.niccc2007.filet.ui.tabs.WarnNote(note)
+        androidx.compose.foundation.layout.Column {
+            if (note != null) {
+                androidx.compose.foundation.layout.Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
+                    dev.niccc2007.filet.ui.tabs.WarnNote(note)
+                }
+            }
+            if (merge != null) {
+                SplitNote(merge, onMerge = { vm.mergeFromNote(merge) }, onFold = { vm.setSplitNoteFolded(true) })
+            }
         }
     }
 }

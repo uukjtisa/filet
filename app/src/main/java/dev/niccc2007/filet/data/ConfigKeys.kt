@@ -150,6 +150,8 @@ object ConfigKeys {
         act("disk.sort.folderKey", ConfigType.STRING, names(SortKey.entries)),
         act("disk.sort.folderDesc", ConfigType.BOOL),
         act("browse.hidden", ConfigType.BOOL),
+        // The Merge note folded into the path bar's pill (Prefs.splitNoteFolded).
+        look("browse.splitNoteFolded", ConfigType.BOOL),
         act("files.rootVolumes", ConfigType.BOOL),
         act("view.tree", ConfigType.BOOL),
         act("view.tree.backFolds", ConfigType.BOOL),

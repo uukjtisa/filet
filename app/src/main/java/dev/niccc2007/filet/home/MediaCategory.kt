@@ -250,8 +250,25 @@ object CategoryQuery {
                 if (node == null) unplaced++ else out.add(node)
             }
         }
+        if (category == MediaCategory.ARCHIVES) return out.filter { archiveRow(it) } to unplaced
         return out to unplaced
     }
+
+    /**
+     * Whether a row the Archives query fetched is one: by its extension, or for a split part,
+     * by part 1's first bytes. The query fetches every name shaped like a part (`.001`, `.z01`,
+     * `.r00`), and `.3gp` or a renamed `notes.zip.001` holding text is shaped like one too.
+     */
+    private fun archiveRow(node: VNode): Boolean {
+        val exts = BY_EXTENSION[MediaCategory.ARCHIVES].orEmpty()
+        if (exts.any { node.name.endsWith(".$it", ignoreCase = true) }) return true
+        if (!dev.niccc2007.filet.vfs.provider.PartSets.mayBePart(node.name, bare = true)) return false
+        return runCatching { dev.niccc2007.filet.vfs.provider.PartVerdicts.of(java.io.File(node.path.path))?.archive }
+            .getOrNull() ?: (dev.niccc2007.filet.vfs.provider.PartSets.refFor(node.name) != null)
+    }
+
+    /** Names shaped like a split archive's part, fetched for Archives and decided by [archiveRow]. */
+    internal val PART_SHAPES = listOf("%.0__", "%.1__", "%.z__", "%.r__")
 
     /**
      * A sorted, limited query in whichever form this Android version's media provider accepts.
@@ -875,10 +892,12 @@ object CategoryQuery {
                 // One LIKE per extension, OR'd and bracketed so the clause stays one term if the
                 // provider ANDs its own conditions onto it. DISPLAY_NAME rather than DATA, so a
                 // folder called "Documents" does not drag in everything inside it.
-                val clause = exts.joinToString(" OR ", "(", ")") {
+                val patterns = exts.map { "%.$it" } +
+                    (if (category == MediaCategory.ARCHIVES) PART_SHAPES else emptyList())
+                val clause = patterns.joinToString(" OR ", "(", ")") {
                     MediaStore.Files.FileColumns.DISPLAY_NAME + " LIKE ?"
                 }
-                clause to exts.map { "%.$it" }.toTypedArray()
+                clause to patterns.toTypedArray()
             }
         }
     }

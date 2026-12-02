@@ -133,21 +133,45 @@ object PartSets {
     }
 
     /**
+     * [refFor], and also a numbered part whose name says nothing about what it holds:
+     * `photos.001`, `scan.tar.002` under a name the table does not know, `movie.mp4.001`.
+     *
+     * Only a CANDIDATE. Whether it is part of an archive is answered by part 1's first bytes
+     * ([Sniff]), never by this name: `movie.mp4.001` is a video cut into pieces, `notes.001` may
+     * be anything. [refFor] stays name-only and strict, since everything that reads a set without
+     * looking at its bytes goes through it.
+     */
+    fun candidateFor(name: String): PartRef? {
+        refFor(name)?.let { return it }
+        val m = NUMBERED.find(name) ?: return null
+        val digits = m.groupValues[2]
+        if (m.groupValues[1].isEmpty()) return null
+        return PartRef(m.groupValues[1], PartStyle.NUMBERED, digits.toInt(), digits.length)
+    }
+
+    /**
      * Whether [name] could be in a set at all: a part's own name, or a bare `.zip` or `.rar` that
      * a sibling may make the last or first part. Read off the name alone, so a folder is listed
      * only for these.
+     *
+     * @param bare also a numbered name that claims no archive ([candidateFor]); a caller that
+     *   says yes here looks at part 1's bytes before treating it as one.
      */
-    fun mayBePart(name: String): Boolean {
+    fun mayBePart(name: String, bare: Boolean = false): Boolean {
         val lower = name.lowercase()
-        return lower.endsWith(".zip") || lower.endsWith(".rar") || refFor(name) != null
+        if (lower.endsWith(".zip") || lower.endsWith(".rar")) return true
+        return (if (bare) candidateFor(name) else refFor(name)) != null
     }
+
+    /** Whether [ref] is a numbered part whose name claims no archive: one only its bytes can confirm. */
+    fun isBare(ref: PartRef): Boolean = ref.style == PartStyle.NUMBERED && Archives.of(ref.setName) == null
 
     /**
      * [name]'s number in a set of [style]: 1 for the bare `.rar` that starts an old set, [TAIL]
      * for the `.zip` that ends a volume set.
      */
     fun indexOf(name: String, style: PartStyle): Int =
-        refFor(name)?.index ?: if (style == PartStyle.RAR_OLD) 1 else TAIL
+        candidateFor(name)?.index ?: if (style == PartStyle.RAR_OLD) 1 else TAIL
 
     /**
      * Every present part's name, size and date, then the gaps: changes whenever a part goes,
@@ -192,18 +216,24 @@ object PartSets {
      * @param member any one part; the caller does not have to find part 1 first, which is the
      *   whole point - tapping part 3 should not be an error.
      * @param siblings every name in the same folder.
+     * @param ref how a name is read: [refFor], or [candidateFor] once part 1's bytes have said
+     *   the set is an archive.
      */
-    fun stateOf(member: String, siblings: Collection<String>): PartSetState? {
-        val direct = refFor(member)
+    fun stateOf(
+        member: String,
+        siblings: Collection<String>,
+        ref: (String) -> PartRef? = ::refFor,
+    ): PartSetState? {
+        val direct = ref(member)
         // A bare `name.rar` or `name.zip` is only a set when its siblings say so.
-        val ref = direct ?: impliedFirstPart(member, siblings) ?: return null
+        val ref0 = direct ?: impliedFirstPart(member, siblings) ?: return null
 
         val found = sortedMapOf<Int, String>()
         var tail: String? = null
         for (s in siblings) {
-            val r = refFor(s) ?: impliedFirstPart(s, siblings) ?: continue
-            if (r.style != ref.style) continue
-            if (!r.setName.equals(ref.setName, ignoreCase = true)) continue
+            val r = ref(s) ?: impliedFirstPart(s, siblings) ?: continue
+            if (r.style != ref0.style) continue
+            if (!r.setName.equals(ref0.setName, ignoreCase = true)) continue
             // The zip set's final `.zip` carries no number, so it is held aside rather than
             // given an index. Giving it one - and Int.MAX_VALUE in particular - made the gap
             // scan below try to build a two-billion-entry range.
@@ -216,17 +246,17 @@ object PartSets {
 
         val highest = found.keys.max()
         val gaps = (1..highest).filter { it !in found.keys }
-            .map { nameFor(ref.setName, ref.style, it, ref.padding) }
+            .map { nameFor(ref0.setName, ref0.style, it, ref0.padding) }
 
         val present = found.values.toList() + listOfNotNull(tail)
         // Only a zip set can be known to be whole from its names: its last part is always the
         // plain `.zip`. RAR and numbered sets flag the end INSIDE the archive, so a set with no
         // gaps may still be missing everything after the highest part present.
-        val endKnown = ref.style == PartStyle.ZIP_VOLUMES && tail != null
+        val endKnown = ref0.style == PartStyle.ZIP_VOLUMES && tail != null
 
         return PartSetState(
-            setName = ref.setName,
-            style = ref.style,
+            setName = ref0.setName,
+            style = ref0.style,
             present = present,
             gaps = gaps,
             endKnown = endKnown,

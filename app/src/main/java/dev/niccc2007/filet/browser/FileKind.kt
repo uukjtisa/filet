@@ -48,8 +48,16 @@ enum class FileKind {
          */
         fun of(node: VNode): FileKind {
             if (node.isDir) return FOLDER
-            // A part of a split archive is drawn and opened as the archive: see Archives.opensByName.
-            if (dev.niccc2007.filet.vfs.provider.PartSets.refFor(node.name) != null) return ARCHIVE
+            // A part of a split archive is drawn and opened as the archive. Once its folder has
+            // been read, part 1's bytes decide (PartLooks): `photos.001` holding zip bytes is an
+            // archive, a renamed `notes.zip.001` holding text is what its extension says. Until
+            // then the strict name rule of Archives.opensByName stands.
+            val part = PartLooks.of(node)
+            if (part != null) {
+                if (part.archive) return ARCHIVE
+            } else if (dev.niccc2007.filet.vfs.provider.PartSets.refFor(node.name) != null) {
+                return ARCHIVE
+            }
             return when (FileTypes.kindOf(node.extension)) {
                 TypeKind.APK -> APK
                 TypeKind.DEX -> DEX

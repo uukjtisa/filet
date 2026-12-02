@@ -238,6 +238,13 @@ object RowDetails {
         .map { part -> Piece(part, one(part, isDir, size, at, count, name, display, total, now, bitrate)) }
         .filter { it.text.isNotEmpty() }
 
+    /**
+     * [pieces] for a part of a split archive: its kind says the set ("7z archive · part 2 of 4")
+     * instead of the extension, which for `.002` says nothing. Only where the line has a kind.
+     */
+    fun namingSet(pieces: List<Piece>, typeLine: String): List<Piece> =
+        pieces.map { if (it.part == DetailPart.KIND) it.copy(text = typeLine) else it }
+
     /** The whole line as one string, which is what a row with nothing pending draws. */
     fun render(
         parts: List<DetailPart>,

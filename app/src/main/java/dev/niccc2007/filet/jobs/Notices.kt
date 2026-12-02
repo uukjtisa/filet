@@ -81,6 +81,8 @@ fun JobKind.label(): Pair<String, String?> = when (this) {
     JobKind.RECEIVED -> "Files received" to "from another Filet, nearby or by Portal"
     JobKind.UPLOAD -> "Portal sends" to "over the internet"
     JobKind.OPEN -> "Opening files" to "while one takes a while to arrive"
+    JobKind.PARTS -> "Split archives" to "merged or cut into parts"
+    JobKind.CHECK -> "Archive checks" to null
     JobKind.OTHER -> "Everything else" to null
 }
 
@@ -94,7 +96,7 @@ data class Notice(val group: NoticeGroup, val ends: Boolean)
 /** See [Notices]. Exhaustive on purpose: a new kind is a compile error until it is placed. */
 fun JobKind.notice(): Notice = when (this) {
     JobKind.COPY, JobKind.MOVE -> Notice(NoticeGroup.COPY_MOVE, ends = true)
-    JobKind.COMPRESS, JobKind.EXTRACT -> Notice(NoticeGroup.ARCHIVES, ends = true)
+    JobKind.COMPRESS, JobKind.EXTRACT, JobKind.PARTS, JobKind.CHECK -> Notice(NoticeGroup.ARCHIVES, ends = true)
     JobKind.DELETE -> Notice(NoticeGroup.DELETE, ends = true)
     JobKind.FETCH, JobKind.DOWNLOAD -> Notice(NoticeGroup.NETWORK, ends = false)
     // Both end with a message by design: a download by someone else and a file that arrived are

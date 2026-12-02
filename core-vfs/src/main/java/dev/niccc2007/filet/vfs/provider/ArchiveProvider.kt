@@ -45,10 +45,13 @@ import kotlin.coroutines.coroutineContext
  *   file, so it is refused.
  * @param ranged zips on another device read where they lie, through a stand-in file. Read-only
  *   for the same reason as a staged copy: see [RangedMounts].
+ * @param splitEdits where a change inside a split set is asked about first (Merge first, or
+ *   Rebuild the parts); the default refuses, leaving the set as it was. See [SplitTools].
  */
 class ArchiveProvider(
     private val stagedUnder: () -> List<String> = { emptyList() },
     private val ranged: RangedMounts = RangedMounts.NONE,
+    private val splitEdits: SplitEditHost = SplitEditHost.NONE,
 ) : FileSystemProvider {
 
     override val scheme: String = SCHEME
@@ -58,14 +61,30 @@ class ArchiveProvider(
     override fun capabilitiesFor(path: VPath): Set<Capability> {
         val host = File(split(path).first)
         if (writeRefusal(path) != null) return capabilities
-        return ArchiveWrites.capabilities(ArchiveWrites.kindOf(Archives.of(host.name)))
+        return ArchiveWrites.capabilities(ArchiveWrites.kindOf(Archives.of(formatName(host))))
     }
+
+    /** The name the archive's format is read from: a split set's own name, not its part's. */
+    private fun formatName(host: File): String = if (ranged.holds(host)) host.name else Sets.of(host)?.archiveName ?: host.name
 
     override fun writeRefusal(path: VPath): String? {
         val host = File(split(path).first)
         // First, and from the path alone: this is asked every time a menu is drawn, and a
         // stand-in's bytes are on another device.
         if (ranged.holds(host)) return RANGED
+        // A split set: writable when it is whole and of a kind Filet writes. Every change is asked
+        // about before it is written (Merge first, or Rebuild the parts); see [commitOps].
+        Sets.of(host)?.let { set ->
+            set.refusal("changed")?.let { return it }
+            val name = set.archiveName
+            if (Archives.of(name) == null) return "Filet can't tell what kind of archive ${set.setName} is, so it opens it read-only."
+            ArchiveWrites.formatRefusal(name)?.let { return it }
+            if (ArchiveWrites.kindOf(Archives.of(name)) == ArchiveWrites.Kind.STREAM) {
+                return "A ${Archives.of(name)?.label} file holds exactly one file, so Filet can't add, remove or rename anything in it."
+            }
+            ArchiveWrites.stagedRefusal(host, stagedUnder())?.let { return it }
+            return null
+        }
         // Opened by its bytes under some other name: readable, and kept read-only, because the
         // writers choose what to write from the name and this name names nothing.
         if (Archives.of(host.name) == null) {
@@ -233,9 +252,7 @@ class ArchiveProvider(
             val result = withContext(Batch(sessions)) { block() }
             if (session.ops.isNotEmpty()) {
                 val ctx = coroutineContext
-                withContext(Dispatchers.IO) {
-                    commit(path, host, session.ops, onCommit) { !ctx.isActive }
-                }
+                commitOps(path, host, session.ops, onCommit) { !ctx.isActive }
             }
             return result
         } finally {
@@ -260,9 +277,55 @@ class ArchiveProvider(
     private suspend fun commitNow(path: VPath, archive: String, op: EditOp, spool: File?) {
         try {
             val ctx = coroutineContext
-            withContext(Dispatchers.IO) { commit(path, File(archive), listOf(op), {}) { !ctx.isActive } }
+            commitOps(path, File(archive), listOf(op), {}) { !ctx.isActive }
         } finally {
             spool?.delete()
+        }
+    }
+
+    /**
+     * The one door every change takes: [commit] for one archive file; for a split set, the
+     * question first and then the choice.
+     *
+     * A split set cannot be changed in place by any format here: a renamed member changes the
+     * length of its header, every byte after it moves, and the parts are cut at fixed offsets.
+     * So the change is either made in a merged copy (the recommended answer, which leaves one
+     * ordinary archive) or the set is rebuilt and swapped in part by part. Asked once per batch,
+     * with the change, the size and the free space, because the cost scales with the set and not
+     * with the change.
+     */
+    private suspend fun commitOps(path: VPath, host: File, ops: List<EditOp>, onCommit: (Float) -> Unit, cancelled: () -> Boolean) {
+        val set = withContext(Dispatchers.IO) { Sets.of(host) }
+        if (set == null) {
+            withContext(Dispatchers.IO) { commit(path, host, ops, onCommit, cancelled) }
+            return
+        }
+        writeRefusal(path)?.let { throw VfsException.Unsupported(it) }
+        val ask = SplitEditAsk(set, SplitTools.describe(ops), SplitTools.editNeeds(set), set.dir.usableSpace)
+        val choice = splitEdits.ask(ask)
+            ?: throw VfsException.Unsupported("Nothing was changed: ${set.archiveName} was left as it was.")
+        withContext(Dispatchers.IO) {
+            try {
+                when (choice) {
+                    SplitEditChoice.MERGE_FIRST -> {
+                        val into = File(set.dir, SplitTools.freeName(set.dir, set.archiveName))
+                        SplitTools.merge(set, into, deleteParts = false, progress = { onCommit(it * 0.5f) }, cancelled = cancelled)
+                        ArchiveCommit.run(into, ops, { onCommit(0.5f + it * 0.5f) }, cancelled)
+                        splitEdits.merged(set.parts, into)
+                    }
+                    SplitEditChoice.REBUILD -> SplitTools.rebuild(set, ops, onCommit, cancelled)
+                }
+            } catch (e: PlanException) {
+                throw planFailure(path, e)
+            } catch (e: IOException) {
+                throw VfsException.Io(path, e)
+            } finally {
+                Sets.forget()
+                for (p in set.parts) {
+                    Refusals.forget(p)
+                    listings.forget(p)
+                }
+            }
         }
     }
 
@@ -293,7 +356,7 @@ class ArchiveProvider(
         @Synchronized
         fun add(path: VPath, op: EditOp, spool: File?) {
             spool?.let { spools += it }
-            val format = Archives.of(host.name)
+            val format = Archives.of(formatName(host))
             ArchiveWrites.opRefusal(ArchiveWrites.kindOf(format), format?.label ?: "this", baseMembers, op)
                 ?.let { throw VfsException.Unsupported(it) }
             try {
@@ -356,6 +419,8 @@ class ArchiveProvider(
         // Opened after a rewrite was killed between moving the original aside and putting the
         // new one in: the original goes back first, so the archive is there to open.
         if (!asked.exists()) recover(asked)
+        // A rebuild of a split set killed part way: its journal finishes it first. See [SetSwap].
+        if (PartSets.mayBePart(asked.name, bare = true)) Sets.recoverBeside(asked)
 
         // Tapping any part of a multi-part set opens the whole archive. Which file actually
         // does the opening differs per scheme, and for a numbered set the parts have to be
@@ -417,6 +482,40 @@ class ArchiveProvider(
     private val listings = ArchiveListings()
 
     /**
+     * The split set an archive path's file is a part of, kept against the file and its folder:
+     * asked every time a menu is drawn, and a folder's date changes when a part is added,
+     * deleted or renamed.
+     */
+    private object Sets {
+        private val seen: MutableMap<String, Any> =
+            Collections.synchronizedMap(object : LinkedHashMap<String, Any>(16, 0.75f, true) {
+                override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any>) = size > 32
+            })
+        private val NONE = Any()
+
+        fun of(host: File): SplitSet? {
+            if (!PartSets.mayBePart(host.name, bare = true)) return null
+            val dir = host.absoluteFile.parentFile ?: return null
+            val key = "${host.absolutePath}|${host.length()}|${host.lastModified()}|${dir.lastModified()}"
+            val known = seen[key] ?: (SplitTools.setOf(host) ?: NONE).also { seen[key] = it }
+            return known as? SplitSet
+        }
+
+        fun forget() = seen.clear()
+
+        /** Finish any rebuild of a set beside [file] that was killed part way. */
+        fun recoverBeside(file: File) {
+            val dir = file.absoluteFile.parentFile ?: return
+            val work = dir.list()?.filter { it.startsWith(".") && it.endsWith(".filet-rebuild") } ?: return
+            for (w in work) {
+                val setName = w.removePrefix(".").removeSuffix(".filet-rebuild")
+                runCatching { SetSwap.recover(SetSwap.filesIn(dir), setName) }
+            }
+            if (work.isNotEmpty()) forget()
+        }
+    }
+
+    /**
      * The refusals that need a look inside the archive or beside it - encrypted, split into
      * parts - remembered by path, length and modification time, because the question is asked
      * every time a menu is drawn and the answer only changes when the file does.
@@ -440,8 +539,6 @@ class ArchiveProvider(
 
         private fun measure(host: File): String? {
             if (!host.isFile) return null
-            val set = runCatching { MultiPartOpen.resolve(host) }.getOrNull()
-            if (set?.isSet == true) return SPLIT
             // The editor's sentences end in "save the edited file somewhere else", which is
             // advice for a save and makes no sense on a paste.
             return when (val r = runCatching { EditCosts.refusalFor(host) }.getOrNull()) {
@@ -455,9 +552,6 @@ class ArchiveProvider(
     companion object {
         const val SCHEME = "zip"
         private const val SEP = "!"
-
-        private const val SPLIT =
-            "This archive is split into parts. Join the parts into one file to change what is inside."
 
         private const val RANGED =
             "This archive is being read from another device, not copied. Download it to change what is inside."

@@ -224,6 +224,14 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
        two ends in words (10.5 sp `fg3`). A number on a scale that changes with the format
        never stands alone.
      - `DlgSegments`: a choice of two to four (§7). `DlgChip`: a choice chip (§7).
+   - `DlgOption` for one of two or three answers that each need a sentence
+     (`ui/dialogs/DlgOption.kt`): the round mark, the answer, what it leads to under it, drawn
+     as `DlgTick` is (`sunken`, lit `accent` at 9% with an `accent` edge). A recommended answer
+     carries a filled `FiletTag` ("Recommended") and is the one chosen when the dialogue opens.
+     A choice of short words is a segmented control instead.
+   - `DlgStatus` for one finding of a check: an 8 dp dot in the finding's colour (`good`,
+     `warn`, `bad`, or `fg3` for a neutral one) and the words, on `sunken` with 11 dp corners.
+     A report is a few of these, one per kind of finding.
    - `DlgSection` for headings
    - `DlgCaption` for a quiet line
    - at most **one** `DlgWarn`
@@ -344,6 +352,7 @@ No Material `Card`. [M material] Four kinds:
 | **Card in a list** | `ShortcutsEmpty`, `IndexStatusCard` (a settings card, 10 dp) | `raised`, 1 dp `lineSoft` edge | 12 dp | none |
 | **Floating card** | the pick dock (`PickDock`) | `high` | 14 dp | 8 dp |
 | **Note** | `WarnNote`, `DlgWarn` | the tone at 12%, its border at about 35% | 11 dp | none |
+| **Strip note** | `SplitNote` (above a split archive's listing) | `sunken`, no edge | 11 dp | none |
 
 **Rules**
 
@@ -351,6 +360,10 @@ No Material `Card`. [M material] Four kinds:
   is in dp (8 dp), never a raw pixel figure.
 - A card's colours are the theme's, in dark and in light. A card that must look the same over any
   app (the incoming send card) uses the theme's dark side, not hex. [M colours]
+- **A strip note** says what a place is and offers its one action: a 14 dp glyph, the words in
+  11.5 sp `fg2`, the action as accent text on `sel` with 7 dp corners, and a fold (`CaretUp`,
+  `fg3`) last. Folded, it is a search pill at the end of the path bar ("4 parts") until the pill
+  is tapped; the fold is app-wide and kept. A warning is a Note, never a strip, and never folds.
 
 ## 6. Bars
 
@@ -420,6 +433,12 @@ No Material `Card`. [M material] Four kinds:
   after the field, shown while there is a query. It empties the query, pills included, and keeps
   the search open. The bar's plain cross (`FiletIcons.Close`) at the end closes the search; the
   two are never the same glyph.
+- **Tag:** `FiletTag(text, tone)` (`ui/tabs/TabKit.kt`), a word that marks a row: after the
+  name in a list, under the size on a tile. 6 dp corners, 9 sp bold, 6 × 1 dp padding, the tone's
+  colour on the same colour at 16%. `ACCENT` says what a thing is (a link's "Folder"), `WARN`
+  that it may not be whole ("Part missing"), `BAD` that it is broken ("Damaged", a link's
+  "Missing"). `filled` puts `onPrimary` on the tone, for a word that recommends rather than
+  marks ("Recommended"). One tag per row at most.
 - **Query token:** the suggestions under the search field (`FieldChips`): 5 dp corners, 1 dp
   `lineSoft` edge, 7 × 3 dp padding, 10 sp `fg2`. A token writes into the query; it is never
   lit, because it is not a state.

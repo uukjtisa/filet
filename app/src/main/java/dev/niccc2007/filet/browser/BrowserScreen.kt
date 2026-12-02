@@ -1012,6 +1012,9 @@ private fun PathBar(vm: BrowserViewModel, active: PaneController?, s: PaneState?
         } else {
             // walking: a breadcrumb is a step back up the pane's own path.
             Breadcrumb(s, vm, Modifier.weight(1f)) { active?.crumbTo(it) }
+            // The Merge note folded away (archive tools mock §3): a pill naming the parts, which
+            // puts the note back above the listing for every split archive.
+            PartsPill(vm, s)
             Icon(
                 FiletIcons.Copy, "Copy path", tint = colors.fg3,
                 // The path the bar names, which in a tree is the focused branch.
@@ -1022,6 +1025,23 @@ private fun PathBar(vm: BrowserViewModel, active: PaneController?, s: PaneState?
                 modifier = Modifier.size(21.dp).clickable { active?.startEditingPath(true) }.padding(4.dp),
             )
         }
+    }
+}
+
+/** The folded Merge note: "4 parts" at the end of the path bar while inside a whole split archive. */
+@Composable
+private fun PartsPill(vm: BrowserViewModel, s: PaneState) {
+    val cwd = s.cwd ?: return
+    if (cwd.scheme != dev.niccc2007.filet.vfs.provider.ArchiveProvider.SCHEME) return
+    val folded by vm.splitNoteFolded.collectAsState()
+    if (!folded) return
+    val root = remember(cwd) { dev.niccc2007.filet.vfs.provider.ArchiveProvider.split(cwd).first }
+    val set by androidx.compose.runtime.produceState<dev.niccc2007.filet.vfs.provider.SplitSet?>(null, root) {
+        value = vm.splitSetAt(cwd)
+    }
+    val whole = set ?: return
+    SearchPill("${whole.parts.size} parts", on = false, modifier = Modifier.padding(horizontal = 4.dp)) {
+        vm.setSplitNoteFolded(false)
     }
 }
 
@@ -1601,6 +1621,7 @@ private fun SelectionBar(
             link = FiletIcons.Link, nodes = FiletIcons.ShareNodes,
             stage = FiletIcons.Stage,
             eye = FiletIcons.Eye, eyeOff = FiletIcons.EyeOff,
+            merge = FiletIcons.Merge, split = FiletIcons.SplitFile, verify = FiletIcons.Verify,
         ),
         on = SelectionCallbacks(
             toStage = dev.niccc2007.filet.stage.StageWays.offer(
@@ -1639,6 +1660,9 @@ private fun SelectionBar(
             showInGallery = { vm.showSelectionInGallery() },
             extractHere = { vm.extractSelection() },
             extractToOtherPane = { vm.extractSelectionToOtherPane() },
+            mergeParts = { vm.askMergeParts() },
+            splitParts = { vm.askSplitParts() },
+            checkArchive = { vm.checkSelectedArchive() },
             addToPlaylist = { vm.addToPlaylistSelection() },
             makeBeatMaps = { vm.makeBeatMapsForSelection() },
             enqueue = { vm.enqueueSelection() },
@@ -1671,6 +1695,7 @@ private fun SelectionBar(
         beatMapped = beatMapped?.countFor(selected),
         gallery = galleryGate?.rowsFor(selected),
         tree = vm.treeViewOn,
+        archiveTools = vm.archiveToolsFor(selected),
     ).let { all ->
         // New inside › stands in the strip beside All and Invert, not among the bar's buttons.
         newInsideRow = all.firstOrNull { it.id == NewInside.ROW_ID }

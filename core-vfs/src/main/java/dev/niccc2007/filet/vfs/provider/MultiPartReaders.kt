@@ -101,6 +101,13 @@ internal object JoinedSets {
     fun peek(setName: String, parts: List<File?>, fill: Long = 0L): File? =
         joined[slotOf(setName, parts)]?.takeIf { it.first == keyOf(parts, fill) && it.second.isFile }?.second
 
+    /** Forget and delete the join of the set [setName] in [dir], after its parts changed. */
+    @Synchronized
+    fun forgetSet(dir: File, setName: String) {
+        val slot = dir.absolutePath + "|" + setName
+        joined.remove(slot)?.let { (_, f) -> runCatching { f.delete() } }
+    }
+
     /** Forget and delete every join. For a low-memory signal or an explicit clear. */
     @Synchronized
     fun clear() {

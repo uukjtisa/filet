@@ -38,3 +38,19 @@ object PartSizes {
         return bytes.toLong().takeIf { it > 0 }
     }
 }
+
+/** The part size a Split sheet opens on. */
+object SplitPick {
+    /**
+     * The index into [PartSizes.PRESETS] to light first: the size a set was cut at when it is one
+     * of them, else the largest that still makes two parts or more, else the smallest.
+     */
+    fun presetFor(totalBytes: Long, setPartBytes: Long?): Int {
+        if (setPartBytes != null) {
+            val same = PartSizes.PRESETS.indexOfFirst { it.second == setPartBytes }
+            if (same >= 0) return same
+        }
+        val fits = PartSizes.PRESETS.indexOfLast { it.second < totalBytes }
+        return if (fits >= 0) fits else 0
+    }
+}

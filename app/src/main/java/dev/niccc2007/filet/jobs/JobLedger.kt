@@ -37,6 +37,12 @@ enum class JobKind {
 
     /** A file that is taking a while to open. Gone once it is open. See [OpenWatch]. */
     OPEN,
+
+    /** A split archive merged into one, or an archive cut into parts. See PartOperations. */
+    PARTS,
+
+    /** An archive read back whole to find damaged files and missing parts. Its result is a report. */
+    CHECK,
     OTHER;
 
     companion object {

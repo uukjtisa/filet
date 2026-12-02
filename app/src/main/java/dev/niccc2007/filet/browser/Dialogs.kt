@@ -81,6 +81,8 @@ sealed interface Dialog {
     data class Rename(val node: VNode, val open: Boolean = false) : Dialog
     /** @param draft the form as it was when it closed for Change's folder pick; null opens a fresh one. */
     data class Compress(val draft: CompressDraft? = null) : Dialog
+    /** Merge parts, Split into parts, or a Check's report. See ArchiveToolSheets.kt. */
+    data class ArchiveTool(val sheet: ArchiveSheet) : Dialog
     /**
      * @param items what to delete when it is not the focused pane's selection - a gallery tile
      *   held for its peek, where there is no selection. Carried on the dialogue itself, so a
@@ -144,6 +146,8 @@ fun FiletDialogs(vm: BrowserViewModel) {
     // one of a pick's callers, so drawn while picking too: the picker handing a Locker file to
     // the app that asked is one of the ways that asks.
     dev.niccc2007.filet.locker.LockerLeaveHost(vm)
+    // A change inside a split archive: Merge first, or Rebuild the parts. Not a pick's caller.
+    SplitEditPrompt()
 
     // The shortcut sheet is its own flow rather than a `Dialog` case: it carries what the
     // shortcut opens, a name, an opener and an icon, and its chooser picks through the browser,
@@ -235,6 +239,7 @@ fun FiletDialogs(vm: BrowserViewModel) {
             vm.rename(d.node.path, it, follow = d.open)
         }
         is Dialog.Compress -> CompressDialog(vm, d.draft)
+        is Dialog.ArchiveTool -> ArchiveToolSheet(vm, d.sheet)
         is Dialog.ConfirmDelete -> {
             val many = d.items?.takeIf { it.size > 1 }
             if (many != null) {
@@ -561,6 +566,57 @@ private fun SoundFacts(vm: BrowserViewModel, node: VNode) {
     f.sampleRate?.let { DlgKv("Sample rate", dev.niccc2007.filet.media.AudioFacts.khz(it)) }
 }
 
+/**
+ * Every part of the split set [node] belongs to, in order: present ones with their size, a missing
+ * one in the careful colour and saying so (archive tools mock §8). Sizes are read off the disk as
+ * the card opens; the names are already known.
+ */
+@Composable
+private fun PartFacts(vm: BrowserViewModel, node: VNode, verdict: dev.niccc2007.filet.vfs.provider.PartVerdict) {
+    val colors = Filet.colors
+    var sizes by remember(node.path, verdict) { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    LaunchedEffect(node.path, verdict) {
+        val dir = vm.osPathOf(node)?.let { java.io.File(it).parentFile } ?: return@LaunchedEffect
+        sizes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            verdict.parts.associateWith { java.io.File(dir, it).length() }
+        }
+    }
+    val all = remember(verdict) {
+        (verdict.parts + verdict.missing).distinct()
+            .sortedBy { dev.niccc2007.filet.vfs.provider.PartSets.indexOf(it, verdict.style) }
+    }
+    DlgSection("Parts · ${all.size}")
+    for (name in all) {
+        val gone = name in verdict.missing
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.layout.Box(
+                Modifier
+                    .size(7.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .then(
+                        if (gone) Modifier.border(1.dp, colors.warn, androidx.compose.foundation.shape.CircleShape)
+                        else Modifier.background(colors.good),
+                    ),
+            )
+            Spacer(Modifier.width(9.dp))
+            Text(
+                name,
+                fontSize = 12.sp,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                color = if (gone) colors.warn else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (gone) "missing" else sizes[name]?.let { humanSize(it) } ?: "",
+                fontSize = 11.sp,
+                color = if (gone) colors.warn else colors.fg3,
+            )
+        }
+    }
+}
+
 @Composable
 private fun PropertiesDialog(vm: BrowserViewModel, node: VNode, onDismiss: () -> Unit) {
     val colors = Filet.colors
@@ -571,6 +627,10 @@ private fun PropertiesDialog(vm: BrowserViewModel, node: VNode, onDismiss: () ->
     // moment after the card.
     var gallery by remember(node.path) { mutableStateOf<String?>(null) }
     LaunchedEffect(node.path) { gallery = runCatching { vm.galleryLine(node) }.getOrNull() }
+    // A part of a split archive: the set it belongs to, judged by part 1's bytes. Known already
+    // when its folder was listed; read here when Details was reached some other way (a search).
+    var part by remember(node.path) { mutableStateOf(PartLooks.of(node)) }
+    LaunchedEffect(node.path) { if (part == null) part = vm.partVerdictOf(node) }
 
     Dlg(onDismiss = onDismiss) {
         DlgHeader(
@@ -580,7 +640,14 @@ private fun PropertiesDialog(vm: BrowserViewModel, node: VNode, onDismiss: () ->
             onClose = onDismiss,
         )
         DlgBody {
-            DlgKv("Type", if (node.isDir) "Folder" else FileKind.of(node).name.lowercase())
+            DlgKv(
+                "Type",
+                when {
+                    node.isDir -> "Folder"
+                    part?.archive == true -> part!!.typeLine()
+                    else -> FileKind.of(node).name.lowercase()
+                },
+            )
             DlgKv("Volume", node.path.scheme, mono = true)
             DlgKv("Path", node.path.path, mono = true)
             if (node.isDir) FolderFacts(node)
@@ -603,6 +670,7 @@ private fun PropertiesDialog(vm: BrowserViewModel, node: VNode, onDismiss: () ->
             gallery?.let { DlgKv(if (node.isDir) "Gallery" else "Native index", it) }
             MemoryFacts(node)
             if (dev.niccc2007.filet.media.AudioFacts.isAudio(node)) SoundFacts(vm, node)
+            part?.takeIf { it.archive }?.let { PartFacts(vm, node, it) }
 
             // The Source block, kept whole and kept last.
             //

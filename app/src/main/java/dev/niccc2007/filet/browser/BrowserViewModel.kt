@@ -338,6 +338,13 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     private val diskWatches = HashMap<Int, kotlinx.coroutines.Job>()
 
     init {
+        // A change inside a split set made in a merged copy: the panes follow it there.
+        viewModelScope.launch {
+            SplitEditGate.merges.collect { (parts, into) -> followMerge(parts, into) }
+        }
+    }
+
+    init {
         // Disk map is a view every file tab follows, as List, Grid and Tree are: on, every tab -
         // the ones open now, new ones, the ones put back at launch - is linked to its drive's
         // walk; off, none is. A closed tab's link goes with it.
@@ -1625,6 +1632,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // A Locker backup is a zip underneath, but opening it as one shows only sealed parts:
             // it offers Look inside instead (see LockerBackupTap).
             dev.niccc2007.filet.locker.LockerBackupTap.claims(node) -> dev.niccc2007.filet.locker.LockerBackupTap.tapped.value = node.path
+            // A split part whose folder has been read: part 1's bytes decided (PartLooks), so a
+            // bare `photos.002` opens the set and a renamed `notes.zip.001` is not walked into.
+            PartLooks.of(node) != null ->
+                if (PartLooks.of(node)?.archive == true) mountArchive(node, target) else openUnclaimed(node, from, back, target)
             // By whole name, not by extension: `backup.tar.gz` has the extension "gz". Any part
             // of a split set counts, and opens the whole set.
             Archives.opensByName(node.name) -> mountArchive(node, target)
@@ -2436,8 +2447,249 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     fun selectionIsArchive(): Boolean {
         val items = focusedPane()?.selectedNodes() ?: return false
-        // Any part of a split set, `.001` included, extracts the whole set: opensByName.
-        return items.size == 1 && !items[0].isDir && Archives.opensByName(items[0].name)
+        // Any part of a split set, `.001` included, extracts the whole set: opensByName, or part
+        // 1's bytes once the folder has been read (PartLooks).
+        return items.size == 1 && !items[0].isDir &&
+            (PartLooks.of(items[0])?.archive ?: Archives.opensByName(items[0].name))
+    }
+
+    /**
+     * The split set [node] is a part of, judged by part 1's bytes: what the listing published
+     * (PartLooks), else read now. Null for a file that is not part-shaped or not on this device.
+     */
+    suspend fun partVerdictOf(node: VNode): dev.niccc2007.filet.vfs.provider.PartVerdict? {
+        PartLooks.of(node)?.let { return it }
+        if (node.isDir || !dev.niccc2007.filet.vfs.provider.PartSets.mayBePart(node.name, bare = true)) return null
+        val os = graph.vfs.osPath(node.path) ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching { dev.niccc2007.filet.vfs.provider.PartVerdicts.of(java.io.File(os)) }.getOrNull()
+        }
+    }
+
+    // ── split archive tools: Merge, Split, Check (archive tools mock §3-§8) ──
+
+    /**
+     * Merge, Split and Check for [nodes] when they are one archive on this device; null otherwise.
+     * From what the listing already judged (PartLooks), so a menu draws without a disk read; a
+     * part not judged yet falls back on its name, and the sheet checks again before anything runs.
+     */
+    fun archiveToolsFor(nodes: List<VNode>): ArchiveTools? {
+        val one = nodes.singleOrNull()?.takeIf { !it.isDir } ?: return null
+        if (one.path.scheme != dev.niccc2007.filet.vfs.provider.LocalProvider.SCHEME) return null
+        PartLooks.of(one)?.let { v ->
+            if (!v.archive) return null
+            return ArchiveTools(set = true, mergeBlocked = v.refusal("merged"), splitBlocked = v.refusal("split"), rar = v.isRar)
+        }
+        dev.niccc2007.filet.vfs.provider.PartSets.refFor(one.name)?.let { ref ->
+            val rar = ref.style == dev.niccc2007.filet.vfs.provider.PartStyle.RAR_PART ||
+                ref.style == dev.niccc2007.filet.vfs.provider.PartStyle.RAR_OLD
+            return ArchiveTools(set = true, mergeBlocked = if (rar) dev.niccc2007.filet.vfs.provider.SplitTools.refusal(true, emptyList(), "merged") else null, rar = rar)
+        }
+        if (!Archives.opensByName(one.name)) return null
+        return ArchiveTools(set = false)
+    }
+
+    /** The one archive file selected, on this device, with the pane it was selected in. */
+    private fun selectedArchiveFile(): Pair<PaneController, java.io.File>? {
+        val pane = focusedPane() ?: return null
+        val one = pane.selectedNodes().singleOrNull()?.takeIf { !it.isDir } ?: return null
+        val os = graph.vfs.osPath(one.path) ?: return null
+        return pane to java.io.File(os)
+    }
+
+    /** Merge parts: the sheet for the selected part's set, after its parts are counted again. */
+    fun askMergeParts() {
+        val (pane, file) = selectedArchiveFile() ?: return
+        viewModelScope.launch {
+            val set = withContext(Dispatchers.IO) { dev.niccc2007.filet.vfs.provider.SplitTools.setOf(file) }
+            if (set == null) {
+                toast("${file.name} is not part of a split archive.")
+                return@launch
+            }
+            set.refusal("merged")?.let { toast(it); return@launch }
+            pane.clearSelection()
+            openMerge(set)
+        }
+    }
+
+    private suspend fun openMerge(set: dev.niccc2007.filet.vfs.provider.SplitSet) {
+        val free = withContext(Dispatchers.IO) { dev.niccc2007.filet.vfs.provider.SplitTools.freeName(set.dir, set.archiveName) }
+        val base = Archives.baseName(free)
+        _dialog.update {
+            Dialog.ArchiveTool(ArchiveSheet.Merge(set, localPathOf(set.dir), base))
+        }
+    }
+
+    /** Split into parts: the sheet for the selected archive, or the set it is a part of. */
+    fun askSplitParts() {
+        val (pane, file) = selectedArchiveFile() ?: return
+        viewModelScope.launch {
+            val set = withContext(Dispatchers.IO) { dev.niccc2007.filet.vfs.provider.SplitTools.setOf(file) }
+            set?.refusal("split")?.let { toast(it); return@launch }
+            val total = withContext(Dispatchers.IO) { set?.totalBytes ?: file.length() }
+            pane.clearSelection()
+            val dir = set?.dir ?: file.absoluteFile.parentFile ?: return@launch
+            _dialog.update {
+                Dialog.ArchiveTool(
+                    ArchiveSheet.Split(file, set, total, localPathOf(dir), SplitPick.presetFor(total, set?.partBytes)),
+                )
+            }
+        }
+    }
+
+    /** Check the selected archive as an Activity job; its report opens when it ends. */
+    fun checkSelectedArchive() {
+        val (pane, file) = selectedArchiveFile() ?: return
+        pane.clearSelection()
+        checkArchive(file)
+    }
+
+    private fun checkArchive(file: java.io.File) {
+        toast("Added the check to the activity list")
+        graph.scope.launch {
+            val done = graph.partOps.check(file) ?: return@launch
+            val (_, report) = done
+            withContext(Dispatchers.Main) {
+                // Its damaged files are tagged at once in any pane showing the archive.
+                for (p in _tabs.value) p.state.value.cwd?.let { PartLooks.tagArchive(it) }
+                _dialog.update { Dialog.ArchiveTool(ArchiveSheet.Report(report, reportSub(file, report))) }
+            }
+        }
+    }
+
+    private fun reportSub(file: java.io.File, report: dev.niccc2007.filet.vfs.provider.CheckReport): String {
+        val parts = PartLooks.of(localPathOf(file))?.takeIf { it.archive }?.let { it.parts.size + it.missing.size }
+        return if (parts != null && parts > 1) "${report.archiveName} · $parts parts" else report.archiveName
+    }
+
+    /** A finished Check's report again, from its Activity row. */
+    fun showCheckReport(job: dev.niccc2007.filet.jobs.Job) {
+        val report = dev.niccc2007.filet.ops.CheckReports.load(job.id)
+        if (report == null) {
+            toast("This check's report is no longer kept. Check the archive again to see it.")
+            return
+        }
+        _dialog.update { Dialog.ArchiveTool(ArchiveSheet.Report(report, report.archiveName)) }
+    }
+
+    /** Merge, from the sheet. */
+    fun runMerge(set: dev.niccc2007.filet.vfs.provider.SplitSet, into: java.io.File, deleteParts: Boolean) {
+        _dialog.update { null }
+        toast("Added the merge to the activity list")
+        graph.scope.launch {
+            val r = graph.partOps.merge(set, into, deleteParts)
+            withContext(Dispatchers.Main) {
+                if (r.error != null) toast("${into.name}: ${r.error}") else ended(dev.niccc2007.filet.jobs.JobKind.PARTS, false, "Merged into ${into.name}")
+                refreshPanes()
+            }
+        }
+    }
+
+    /** Split, from the sheet. */
+    fun runSplit(source: java.io.File, partBytes: Long, intoDir: java.io.File, deleteOriginal: Boolean) {
+        _dialog.update { null }
+        toast("Added the split to the activity list")
+        graph.scope.launch {
+            val r = graph.partOps.split(source, partBytes, intoDir, deleteOriginal)
+            withContext(Dispatchers.Main) {
+                if (r.error != null) toast("${source.name}: ${r.error}") else ended(dev.niccc2007.filet.jobs.JobKind.PARTS, false, "Split into ${r.made.size} parts")
+                refreshPanes()
+            }
+        }
+    }
+
+    /**
+     * A sheet's Change: it closes for Filet's folder pick and opens again with [draft], everything
+     * chosen in it kept and the result going to the folder picked. As Compress's Change does.
+     */
+    fun changeArchiveToolPlace(draft: ArchiveSheet) {
+        val from = when (draft) {
+            is ArchiveSheet.Merge -> draft.into
+            is ArchiveSheet.Split -> draft.into
+            is ArchiveSheet.Report -> return
+        }
+        _dialog.update { null }
+        pick(
+            dev.niccc2007.filet.pick.PickSpec(
+                title = if (draft is ArchiveSheet.Merge) "Choose where the merged archive goes" else "Choose where the parts go",
+                want = dev.niccc2007.filet.pick.PickSpec.Want.FOLDER,
+                start = from,
+                verb = "save",
+                subject = if (draft is ArchiveSheet.Merge) draft.set.archiveName else (draft as ArchiveSheet.Split).source.name,
+            ),
+        ) { r ->
+            val picked = (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.first
+            val blocked = picked?.let { writeBlockReason(it) }
+                ?: picked?.takeIf { osPathOf(it) == null }?.let { "Merged and split archives are written on this device. Pick a folder here." }
+            if (blocked != null) toast(blocked)
+            val into = if (picked != null && blocked == null) picked else from
+            _dialog.update {
+                Dialog.ArchiveTool(
+                    when (draft) {
+                        is ArchiveSheet.Merge -> draft.copy(into = into)
+                        is ArchiveSheet.Split -> draft.copy(into = into)
+                        is ArchiveSheet.Report -> draft
+                    },
+                )
+            }
+        }
+    }
+
+    /** Merge, from the note above a split archive's listing. */
+    fun mergeFromNote(set: dev.niccc2007.filet.vfs.provider.SplitSet) {
+        set.refusal("merged")?.let { toast(it); return }
+        viewModelScope.launch { openMerge(set) }
+    }
+
+    /**
+     * The whole split set the archive [cwd] is inside is read from, for the Merge note and the
+     * path bar's pill; null when it is one file or has a part missing (that set has a warning).
+     */
+    suspend fun splitSetAt(cwd: VPath): dev.niccc2007.filet.vfs.provider.SplitSet? {
+        if (cwd.scheme != dev.niccc2007.filet.vfs.provider.ArchiveProvider.SCHEME) return null
+        val host = runCatching { dev.niccc2007.filet.vfs.provider.ArchiveProvider.split(cwd).first }.getOrNull() ?: return null
+        val file = java.io.File(host)
+        if (!dev.niccc2007.filet.vfs.provider.PartSets.mayBePart(file.name, bare = true)) return null
+        return withContext(Dispatchers.IO) {
+            runCatching { dev.niccc2007.filet.vfs.provider.SplitTools.setOf(file) }.getOrNull()
+        }?.takeIf { it.missing.isEmpty() }
+    }
+
+    /** Folded: the Merge note is the path bar's pill, for every split archive, until the pill is tapped. */
+    val splitNoteFolded: StateFlow<Boolean> get() = graph.prefs.splitNoteFolded
+
+    fun setSplitNoteFolded(on: Boolean) = graph.prefs.setSplitNoteFolded(on)
+
+    /**
+     * A folder as words for a sheet's Saves to: "Download › Backups". The one wording for Compress,
+     * Merge and Split, so a place reads the same in every dialogue that writes something new.
+     */
+    fun placeWords(dest: VPath): String {
+        val (top, drive) = linkTop(dest)
+        val under = if (top.contains(dest)) dest.segments.drop(top.segments.size) else dest.segments
+        val primary = dest.scheme == "local" && top.path.startsWith("/storage/emulated/")
+        return CompressForm.placeWords(under, drive, primary)
+    }
+
+    private fun localPathOf(file: java.io.File): VPath =
+        VPath(dev.niccc2007.filet.vfs.provider.LocalProvider.SCHEME, file.absolutePath)
+
+    /**
+     * A change inside a split set that was made in a merged copy instead: every pane inside one
+     * of the old parts moves to the same place in the merged archive, which is where the change is.
+     */
+    private fun followMerge(parts: List<java.io.File>, into: java.io.File) {
+        val old = parts.mapTo(HashSet()) { it.absolutePath.replace(java.io.File.separatorChar, '/') }
+        val mount = dev.niccc2007.filet.vfs.provider.ArchiveProvider.mount(into.absolutePath)
+        for (p in _tabs.value) {
+            val cwd = p.state.value.cwd ?: continue
+            if (cwd.scheme != dev.niccc2007.filet.vfs.provider.ArchiveProvider.SCHEME) continue
+            val (host, inner) = runCatching { dev.niccc2007.filet.vfs.provider.ArchiveProvider.split(cwd) }.getOrNull() ?: continue
+            if (host.replace(java.io.File.separatorChar, '/') !in old) continue
+            // walking: the same place, in the archive that now stands for the parts.
+            p.navigateTo(VPath.of(mount.scheme, mount.path + inner))
+        }
+        toast("Changed in ${into.name}, merged from the parts")
     }
 
     /** The note a place wants shown above its listing: a damaged archive read anyway. */
@@ -3664,13 +3916,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * Where Compress writes, in words, for the dialogue's Saves to: "Download › Trips". From a
      * gallery or New files no folder is on screen, and the archive used to land unsaid.
      */
-    fun compressPlace(): String {
-        val dest = compressDestination() ?: return "No folder"
-        val (top, drive) = linkTop(dest)
-        val under = if (top.contains(dest)) dest.segments.drop(top.segments.size) else dest.segments
-        val primary = dest.scheme == "local" && top.path.startsWith("/storage/emulated/")
-        return CompressForm.placeWords(under, drive, primary)
-    }
+    fun compressPlace(): String = compressDestination()?.let(::placeWords) ?: "No folder"
 
     /**
      * Compress's Change: the dialogue closes for Filet's folder pick and opens again with [draft],

@@ -488,12 +488,21 @@ private fun FileRowBody(
                         fontWeight = if (shown.isDir) FontWeight.Medium else FontWeight.Normal,
                     )
                 }
+                // One word after the name at most: a link's, else a split part's or a damaged
+                // member's. See PartLooks for where the last two are worked out.
                 val tag = link?.tag
-                if (tag != null) {
+                val part = if (link == null) PartLooks.of(node) else null
+                val flag: (@Composable () -> Unit)? = when {
+                    tag != null -> { { dev.niccc2007.filet.links.LinkTagChip(tag) } }
+                    part?.incomplete == true -> { { dev.niccc2007.filet.ui.tabs.FiletTag(PART_MISSING, dev.niccc2007.filet.ui.tabs.TagTone.WARN) } }
+                    link == null && PartLooks.isDamaged(node) -> { { dev.niccc2007.filet.ui.tabs.FiletTag(DAMAGED, dev.niccc2007.filet.ui.tabs.TagTone.BAD) } }
+                    else -> null
+                }
+                if (flag != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         name(Modifier.weight(1f, fill = false))
                         Spacer(Modifier.width(6.dp))
-                        dev.niccc2007.filet.links.LinkTagChip(tag)
+                        flag()
                     }
                 } else {
                     name(Modifier)
@@ -507,7 +516,7 @@ private fun FileRowBody(
                     // visible row on every recomposition, and a fling recomposes constantly. The
                     // keys are everything the line is derived from, so a row whose file has not
                     // changed formats its line exactly once.
-                    val pieces = remember(shown.isDir, shown.size, shown.mtime, display, rowCount, shown.name, total, bitrate) {
+                    val pieces = remember(shown.isDir, shown.size, shown.mtime, display, rowCount, shown.name, total, bitrate, part) {
                         RowDetails.pieces(
                             parts = display.parts,
                             isDir = shown.isDir,
@@ -518,7 +527,7 @@ private fun FileRowBody(
                             display = display,
                             total = total,
                             bitrate = bitrate,
-                        )
+                        ).let { all -> if (part?.archive == true) RowDetails.namingSet(all, part.typeLine()) else all }
                     }
                     DetailLine(pieces = pieces, total = total, waiting = waiting, size = step.metaSize, colour = colors.fg3)
                 }
@@ -1085,10 +1094,21 @@ private fun FileTileBody(
                 TileGrid.columns(metrics.widthDp - 12f, step.tile.toFloat()) >= 5,
             modifier = Modifier.fillMaxWidth(),
         ) {
+        // A tile's tag sits under its size (archive tools mock §2): the size first, then the word.
+        val partGone = link == null && PartLooks.of(node)?.incomplete == true
         if (look != null) {
             dev.niccc2007.filet.storage.DiskTileFoot(look, node, step.metaSize)
         } else if (link?.tag == dev.niccc2007.filet.links.LinkTag.MISSING) {
             dev.niccc2007.filet.links.LinkTagChip(link.tag)
+        } else if (partGone || (link == null && PartLooks.isDamaged(node))) {
+            if (shown.size >= 0 && metrics.showSize) {
+                Text(remember(shown.size) { humanSize(shown.size) }, fontSize = step.metaSize.sp, color = colors.fg3)
+            }
+            if (partGone) {
+                dev.niccc2007.filet.ui.tabs.FiletTag(PART_MISSING, dev.niccc2007.filet.ui.tabs.TagTone.WARN)
+            } else {
+                dev.niccc2007.filet.ui.tabs.FiletTag(DAMAGED, dev.niccc2007.filet.ui.tabs.TagTone.BAD)
+            }
         } else if (tileParts.isNotEmpty()) {
             val pieces = remember(tileParts, count, tileTotal.total) {
                 RowDetails.pieces(
@@ -1113,6 +1133,12 @@ private fun FileTileBody(
         }
     }
 }
+
+/** The tag on every present part of a split set with a part gone. */
+private const val PART_MISSING = "Part missing"
+
+/** The tag on a file inside an archive that Check, or its listing, found broken. */
+private const val DAMAGED = "Damaged"
 
 /** A hit inside a search result list: name plus where it was found. */
 @Composable

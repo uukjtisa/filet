@@ -380,8 +380,19 @@ class SqliteIndex(
                         t in QueryEval.FOLDER_WORDS -> "n.is_dir = 1"
                         t in QueryEval.FILE_WORDS -> "n.is_dir = 0"
                         else -> {
-                            val exts = QueryEval.typeKind(t)?.let { FileTypes.extensions(it) } ?: listOf(t.removePrefix("."))
-                            "(n.is_dir = 0 AND " + endsWithAny(exts, args) + ")"
+                            val kind = QueryEval.typeKind(t)
+                            val exts = kind?.let { FileTypes.extensions(it) } ?: listOf(t.removePrefix("."))
+                            // Split archive parts carry no archive extension (`.001`, `.z01`, `.r00`):
+                            // fetched by shape here and decided by their bytes in QueryEval.
+                            val parts = if (kind == dev.niccc2007.filet.vfs.types.TypeKind.ARCHIVE) {
+                                PART_SHAPES.joinToString(" OR ", " OR ") { shape ->
+                                    args += shape
+                                    "n.name_fold LIKE ?"
+                                }
+                            } else {
+                                ""
+                            }
+                            "(n.is_dir = 0 AND (" + endsWithAny(exts, args) + parts + "))"
                         }
                     }
                 }
@@ -415,6 +426,9 @@ class SqliteIndex(
     }
 
     /** A name ending in any of [exts], as one parenthesised `OR` of `LIKE`s. */
+    /** Names shaped like a split archive's part: `.001`-`.199`, `.z01`, `.r00`. See QField.TYPE. */
+    private val PART_SHAPES = listOf("%.0__", "%.1__", "%.z__", "%.r__")
+
     private fun endsWithAny(exts: List<String>, args: MutableList<Any>): String =
         exts.distinct().joinToString(" OR ", "(", ")") { e ->
             args += "%." + Glob.literal(Fuzzy.fold(e))

@@ -183,6 +183,8 @@ fun selectionActions(
     beatMapped: Int? = null,
     gallery: dev.niccc2007.filet.media.GalleryRule.Rows? = null,
     tree: Boolean = false,
+    /** Merge, Split and Check for the one archive selected; null when it is not one on this device. */
+    archiveTools: ArchiveTools? = null,
 ): List<SelectionAction> {
     val single = shape.count == 1
     val oneFile = single && shape.files == 1
@@ -307,6 +309,33 @@ fun selectionActions(
                     ),
                 )
             }
+        }
+        // Merge, Split and Check (archive tools mock §8). Not blocked by a read-only folder: each
+        // sheet has a Saves to of its own, as Extract's card has, and Check writes nothing.
+        if (archiveTools != null) {
+            if (archiveTools.set) {
+                add(
+                    SelectionAction(
+                        "mergeparts", "Merge parts", icons.merge ?: icons.zip,
+                        blocked = archiveTools.mergeBlocked, group = SelectionAction.Group.EDIT, run = on.mergeParts,
+                    ),
+                )
+            }
+            // A RAR set has no Split: re-cutting RAR volumes would need a RAR writer.
+            if (!archiveTools.rar) {
+                add(
+                    SelectionAction(
+                        "splitparts", "Split into parts…", icons.split ?: icons.zip,
+                        blocked = archiveTools.splitBlocked, group = SelectionAction.Group.EDIT, run = on.splitParts,
+                    ),
+                )
+            }
+            add(
+                SelectionAction(
+                    "checkarchive", "Check", icons.verify ?: icons.zip,
+                    group = SelectionAction.Group.EDIT, run = on.checkArchive,
+                ),
+            )
         }
         // Rename: one item, file or folder. Blocked rather than absent on a read-only volume,
         // because that is the place, not the selection, and moving the file elsewhere fixes it.
@@ -556,6 +585,22 @@ enum class NewInside(val label: String) {
     }
 }
 
+/**
+ * Merge, Split and Check, as the menus offer them for one archive (archive tools mock §8). Worked
+ * out from what the listing already knows (PartLooks), so the menu draws with no disk read.
+ *
+ * @param set it is a part of a split set, so Merge is offered.
+ * @param mergeBlocked why Merge cannot run: a part missing, or RAR.
+ * @param splitBlocked why Split cannot run: a part missing.
+ * @param rar RAR volumes, which have no Split row at all.
+ */
+data class ArchiveTools(
+    val set: Boolean,
+    val mergeBlocked: String? = null,
+    val splitBlocked: String? = null,
+    val rar: Boolean = false,
+)
+
 /** The rows a selection inside the Locker keeps. See the `locker` parameter of [selectionActions]. */
 val IN_LOCKER = setOf(
     "reveal", "copy", "move", "rename", "details", "copypath", "release", "delete",
@@ -593,6 +638,12 @@ data class SelectionIcons(
     val eye: ImageVector? = null,
     /** Hide from gallery apps, and the dim row naming the folder that hides something. */
     val eyeOff: ImageVector? = null,
+    /** Merge parts. */
+    val merge: ImageVector? = null,
+    /** Split into parts. */
+    val split: ImageVector? = null,
+    /** Check an archive. */
+    val verify: ImageVector? = null,
 )
 
 /** What each action does. Separate from the list so the list can be built in a test. */
@@ -662,4 +713,10 @@ data class SelectionCallbacks(
     val hideFromGallery: (() -> Unit)? = null,
     /** Show in gallery apps, for folders hidden by their own `.nomedia`. */
     val showInGallery: (() -> Unit)? = null,
+    /** The Merge parts sheet for the selected part's set. */
+    val mergeParts: () -> Unit = {},
+    /** The Split into parts sheet for the selected archive or set. */
+    val splitParts: () -> Unit = {},
+    /** Check the selected archive, as an Activity job. */
+    val checkArchive: () -> Unit = {},
 )

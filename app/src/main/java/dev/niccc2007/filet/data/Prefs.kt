@@ -127,6 +127,13 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     val showHidden: StateFlow<Boolean> = _showHidden.asStateFlow()
 
     /**
+     * The Merge note above a split archive's listing is folded into the path bar's parts pill.
+     * App-wide and kept: folded once, every split archive opens with the pill until it is tapped.
+     */
+    private val _splitNoteFolded = stored { sp.getBoolean(K_SPLIT_NOTE_FOLDED, false) }
+    val splitNoteFolded: StateFlow<Boolean> = _splitNoteFolded.asStateFlow()
+
+    /**
      * What a row in the file list shows, and how it writes a date.
      *
      * Read as one value rather than as seven flags, because the settings screen previews it and a
@@ -1842,6 +1849,8 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
 
     fun setShowHidden(v: Boolean) { _showHidden.value = v; sp.edit().putBoolean(K_HIDDEN, v).apply() }
 
+    fun setSplitNoteFolded(v: Boolean) { _splitNoteFolded.value = v; sp.edit().putBoolean(K_SPLIT_NOTE_FOLDED, v).apply() }
+
     fun setRestoreTabs(v: Boolean) { _restoreTabs.value = v; sp.edit().putBoolean(K_RESTORE_TABS, v).apply() }
 
     fun setBottomBar(v: String) { _bottomBar.value = v; sp.edit().putString(K_BOTTOM_BAR, v).apply() }
@@ -2037,6 +2046,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_DISK_SORT_FOLDER = "disk.sort.folderKey"
         const val K_DISK_SORT_FOLDER_DESC = "disk.sort.folderDesc"
         const val K_HIDDEN = "browse.hidden"
+        const val K_SPLIT_NOTE_FOLDED = "browse.splitNoteFolded"
         const val K_RESTORE_TABS = "browse.restoreTabs"
         const val K_BOTTOM_BAR = "browse.bottomBar"
         const val K_CUSTOM_EXT = "openers.customExtensions"

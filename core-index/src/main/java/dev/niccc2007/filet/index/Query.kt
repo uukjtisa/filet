@@ -385,7 +385,22 @@ object QueryEval {
         if (t in FILE_WORDS) return !c.isDir
         if (c.isDir) return false
         val kind = typeKind(t)
+        // A part of a split archive is an archive when part 1's bytes say so, not when its name
+        // does: `photos.001` holding zip bytes is one, `notes.zip.001` holding text is not. Read
+        // where the file is on this device; elsewhere the strict name rule (`.7z.001`) stands.
+        if (kind == TypeKind.ARCHIVE && dev.niccc2007.filet.vfs.provider.PartSets.mayBePart(c.name, bare = true)) {
+            return partArchive(c.pathText) ?: (dev.niccc2007.filet.vfs.provider.PartSets.refFor(c.name) != null)
+        }
         return if (kind != null) FileTypes.kindOf(c.extension) == kind else c.extension.equals(t.removePrefix("."), true)
+    }
+
+    /**
+     * Whether the part-like file at [pathText] belongs to an archive, by part 1's first bytes, or
+     * null when the file is not readable here. A field so a test can answer without a disk.
+     */
+    @Volatile
+    var partArchive: (pathText: String) -> Boolean? = { p ->
+        runCatching { dev.niccc2007.filet.vfs.provider.PartVerdicts.of(java.io.File(p))?.archive }.getOrNull()
     }
 
     /** The values of a field that takes a list: `jpg,png` or `jpg;png`. */

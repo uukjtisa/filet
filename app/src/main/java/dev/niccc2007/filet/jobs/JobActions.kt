@@ -18,6 +18,9 @@ enum class JobAction(val label: String) {
     STOP("Stop"),
     RETRY("Retry"),
     RUN_AGAIN("Run again"),
+
+    /** What a finished Check found: the report it opened with, again. */
+    REPORT("Report"),
 }
 
 /**
@@ -64,6 +67,10 @@ object JobActions {
         JobKind.UPLOAD -> Result.NONE
         // The file is on screen once its row has gone; a row left behind is one that failed.
         JobKind.OPEN -> Result.NONE
+        // One merged archive, or the parts of one: what was made is recorded, and shown.
+        JobKind.PARTS -> Result.FILE
+        // Nothing made. What it found is its report, offered as [JobAction.REPORT].
+        JobKind.CHECK -> Result.NONE
     }
 
     /** Everything [job] offers now, in the order the buttons stand. */
@@ -73,6 +80,7 @@ object JobActions {
             if (job.cancellable) add(JobAction.STOP)
             return@buildList
         }
+        if (job.kind == JobKind.CHECK && job.state == JobState.DONE) add(JobAction.REPORT)
         if (job.opened.isNotEmpty()) addAll(results(job))
         if (job.canRunAgain) {
             val retry = job.state == JobState.FAILED || job.state == JobState.CANCELLED

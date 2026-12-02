@@ -94,6 +94,7 @@ object StartedCards {
             JobKind.COMPRESS -> job.subtitle.ifBlank { null }?.let { "into $it" }
             JobKind.SAVE, JobKind.INDEX, JobKind.MEASURE, JobKind.BEAT, JobKind.SCRIPT,
             JobKind.APK, JobKind.FETCH, JobKind.DOWNLOAD, JobKind.SERVED, JobKind.RECEIVED, JobKind.UPLOAD, JobKind.OPEN,
+            JobKind.PARTS, JobKind.CHECK,
             JobKind.OTHER,
             -> job.subtitle.ifBlank { null } ?: job.source.takeIf { it != "Filet" }
         } ?: job.subtitle.ifBlank { null }

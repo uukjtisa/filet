@@ -58,6 +58,7 @@ object MultiPartOpen {
      * @param warning the note above a set opened with a part missing, or that may end early.
      * @param stamp every part's name, size and date, and the gaps. A listing kept for the set is
      *   kept against this, since deleting part 2 changes nothing about part 1 itself.
+     * @param parts every part present, in order: the numbered ones, then a zip set's final `.zip`.
      */
     data class Resolution(
         val setName: String?,
@@ -69,6 +70,7 @@ object MultiPartOpen {
         val refusal: String? = null,
         val warning: String? = null,
         val stamp: String = "",
+        val parts: List<File> = emptyList(),
     ) {
         val isSet: Boolean get() = style != null
 
@@ -104,12 +106,12 @@ object MultiPartOpen {
         // Only a part's own name, or a bare `.zip` or `.rar` a sibling may make a part, can be in
         // a set. Anything else is answered without listing its folder: this is asked on every
         // read inside an archive.
-        if (!PartSets.mayBePart(file.name)) return Resolution(null, null, file)
+        if (!PartSets.mayBePart(file.name, bare = true)) return Resolution(null, null, file)
         val siblings = file.parentFile?.list()?.toList() ?: emptyList()
-        val state = PartSets.stateOf(file.name, siblings)
+        val dir = file.parentFile ?: return Resolution(null, null, file)
+        val state = PartSets.stateOf(file.name, siblings) ?: bareSet(file.name, dir, siblings)
             ?: return Resolution(null, null, file)
 
-        val dir = file.parentFile ?: return Resolution(null, null, file)
         val parts = state.present.map { File(dir, it) }
         val missing = state.gaps
         // The numbered parts by their number; a zip set's final `.zip` has none.
@@ -124,6 +126,7 @@ object MultiPartOpen {
             style = state.style,
             openWith = file,
             stamp = PartSets.stamp(state) { n -> File(dir, n).let { it.length() to it.lastModified() } },
+            parts = parts,
         )
         val refused = base.copy(missing = missing, refusal = refusalFor(state.setName, state.present.size, missing))
 
@@ -184,6 +187,19 @@ object MultiPartOpen {
         }
     }
 
+    /**
+     * The set a numbered name that claims no archive (`photos.001`) is part of, when part 1's
+     * first bytes say archive; null when they say anything else, or part 1 is not here to ask.
+     * See [PartVerdicts].
+     */
+    private fun bareSet(name: String, dir: File, siblings: List<String>): PartSetState? {
+        val ref = PartSets.candidateFor(name)?.takeIf { PartSets.isBare(it) } ?: return null
+        val state = PartSets.stateOf(name, siblings, PartSets::candidateFor) ?: return null
+        val first = state.present.firstOrNull { PartSets.indexOf(it, ref.style) == 1 } ?: return null
+        val head = PartVerdicts.headOfFile(File(dir, first)) ?: return null
+        return state.takeIf { Sniff.kindOf(head) != Sniff.Kind.UNKNOWN }
+    }
+
     private fun refusalFor(setName: String, have: Int, missing: List<String>): String =
         "$setName is incomplete: $have part(s) here, missing ${named(missing)}."
 
@@ -234,7 +250,7 @@ object MultiPartOpen {
     private const val ZIP_TAIL = 22 + 0xFFFF + 20
 
     /** [zipDisks] for [zip], reading the last few bytes first, since a comment is rare. */
-    private fun zipDisksOf(zip: File): Int? = RandomAccessFile(zip, "r").use { f ->
+    internal fun zipDisksOf(zip: File): Int? = RandomAccessFile(zip, "r").use { f ->
         fun tail(n: Long): ByteArray {
             val size = minOf(n, f.length()).toInt()
             f.seek(f.length() - size)

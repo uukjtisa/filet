@@ -454,6 +454,39 @@ fun Pill(text: String, tone: PillTone = PillTone.Plain) {
     )
 }
 
+/** What a [FiletTag] marks, which decides its colour. FILET-STANDARD §7, Tag. */
+enum class TagTone { ACCENT, WARN, BAD }
+
+/**
+ * A word that marks a row: after the name in a list, under the size on a tile. The one tag
+ * every surface draws (FILET-STANDARD §7): 6 dp corners, 9 sp bold, the tone's colour on a
+ * ground of the same colour at 16%. [TagTone.ACCENT] says what a thing is (a link's "Folder"),
+ * [TagTone.WARN] that it may not be whole ("Part missing"), [TagTone.BAD] that it is broken
+ * ("Damaged", a link's "Missing").
+ */
+@Composable
+fun FiletTag(text: String, tone: TagTone, modifier: Modifier = Modifier, filled: Boolean = false) {
+    val colors = Filet.colors
+    val ink = when (tone) {
+        TagTone.ACCENT -> colors.accent
+        TagTone.WARN -> colors.warn
+        TagTone.BAD -> colors.bad
+    }
+    Text(
+        text,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.Bold,
+        // Filled for a word that recommends rather than marks ("Recommended"): onPrimary on the
+        // tone, as a badge is (FILET-STANDARD §1.2).
+        color = if (filled) MaterialTheme.colorScheme.onPrimary else ink,
+        maxLines = 1,
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (filled) ink else ink.copy(alpha = 0.16f))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
+}
+
 /** The relative time or size at the end of a [TRow]. `.rt`. */
 @Composable
 fun Trailing(text: String) {

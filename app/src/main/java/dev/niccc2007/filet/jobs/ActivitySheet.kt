@@ -85,6 +85,8 @@ class ActivityActions(
      * where a surface cannot select several, which goes to the folder instead.
      */
     val showAll: ((List<String>) -> Unit)? = null,
+    /** A finished Check's report, opened again. Null where a surface has no dialogue for it. */
+    val report: ((Job) -> Unit)? = null,
 )
 
 /**
@@ -442,6 +444,7 @@ private fun perform(job: Job, action: JobAction, ledger: JobLedger, actions: Act
         JobAction.RESUME -> ledger.resume(job.id)
         JobAction.STOP -> ledger.requestCancel(job.id)
         JobAction.RETRY, JobAction.RUN_AGAIN -> ledger.runAgain(job.id)
+        JobAction.REPORT -> actions.report?.invoke(job)
     }
 }
 
@@ -452,6 +455,7 @@ private fun iconOf(action: JobAction): ImageVector = when (action) {
     JobAction.RESUME -> FiletIcons.Play
     JobAction.STOP -> FiletIcons.Close
     JobAction.RETRY, JobAction.RUN_AGAIN -> FiletIcons.Refresh
+    JobAction.REPORT -> FiletIcons.Verify
 }
 
 private fun subline(job: Job): String = buildString {
@@ -490,5 +494,7 @@ internal fun jobIcon(job: Job): ImageVector = when (job.kind) {
     JobKind.FETCH, JobKind.DOWNLOAD, JobKind.RECEIVED -> FiletIcons.Download
     JobKind.SERVED, JobKind.UPLOAD -> FiletIcons.Share
     JobKind.OPEN -> FiletIcons.Open
+    JobKind.PARTS -> FiletIcons.Parts
+    JobKind.CHECK -> FiletIcons.Verify
     JobKind.OTHER -> FiletIcons.Jobs
 }

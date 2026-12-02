@@ -120,6 +120,25 @@ object FiletIcons {
         "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z",
         "M11 6h2M11 9h2M11 12h2M11 15h2",
     )
+    /** A split archive: one file cut into stacked parts. The Merge note, its chip, the sheets. */
+    val Parts = stroke("parts", "M5 4h14v16H5z", "M5 9.3h14M5 14.6h14")
+
+    /** Merge parts: two lines joining into one, going down. */
+    val Merge = stroke("merge", "M7 4v4l5 5", "M17 4v4l-5 5v7", "m9 17 3 3 3-3")
+
+    /** Split into parts: a file with a cut across it. */
+    val SplitFile = stroke(
+        "splitfile",
+        "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z",
+        "M3 12h2.5M8 12h3M13.5 12h3M19 12h2",
+    )
+
+    /** Check an archive: a file with a tick on it. */
+    val Verify = stroke(
+        "verify",
+        "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z",
+        "m9 14 2 2 4-4.5",
+    )
     val Audio = stroke("audio", "M9 18V6l10-2v12", "M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0", "M19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0")
     val Image = stroke("image", "M3 4h18v16H3z", "M10 9.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0", "m4 17 5-5 4 4 3-3 4 4")
     val Video = stroke("video", "M3 5h18v14H3z", "m10 9 5 3-5 3z")

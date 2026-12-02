@@ -173,7 +173,8 @@ class FiletGraph(context: Context) {
     private val providers: MutableList<FileSystemProvider> = mutableListOf(
         AndroidStorage.localProvider(app),
         SafProvider(app),
-        ArchiveProvider(stagedUnder = { stagedArchiveDirs() }, ranged = rangedArchives),
+        // A change inside a split set asks first (Merge first, or Rebuild the parts): SplitEditGate.
+        ArchiveProvider(stagedUnder = { stagedArchiveDirs() }, ranged = rangedArchives, splitEdits = dev.niccc2007.filet.browser.SplitEditGate),
         ApkProvider(),
         RootProvider(),
         SmbProvider(connections),
@@ -249,6 +250,17 @@ class FiletGraph(context: Context) {
     // then carry out exactly that - and the preview reads the first without the second.
     val extractOps = dev.niccc2007.filet.ops.ExtractOperations(vfs, ledger, relaunch = { block -> scope.launch { block() } }) { touched ->
         wrote(touched)
+    }
+    // Merge, Split and Check: SplitTools and ArchiveCheck as Activity jobs.
+    val partOps = dev.niccc2007.filet.ops.PartOperations(vfs, ledger, relaunch = { block -> scope.launch { block() } }) { touched ->
+        wrote(touched)
+    }
+
+    init {
+        // What Check found, kept through restarts: the damaged files against the archive, so the
+        // listing tags them, and each report against its job, so the row opens it again.
+        dev.niccc2007.filet.vfs.provider.ArchiveChecks.dir = java.io.File(app.filesDir, "archive-checks")
+        dev.niccc2007.filet.ops.CheckReports.dir = java.io.File(app.filesDir, "archive-checks/reports")
     }
     val scripts = dev.niccc2007.filet.script.ScriptStore(app, prefs)
     // Kept values, notifications and Android's media reader: what a script reaches that is

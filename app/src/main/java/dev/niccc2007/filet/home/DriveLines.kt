@@ -237,6 +237,6 @@ internal object DriveLineText {
     /** The kinds of work that put files onto a drive. */
     private val WRITES = setOf(
         JobKind.COPY, JobKind.MOVE, JobKind.EXTRACT, JobKind.COMPRESS, JobKind.SAVE,
-        JobKind.DOWNLOAD, JobKind.RECEIVED, JobKind.FETCH, JobKind.DELETE,
+        JobKind.DOWNLOAD, JobKind.RECEIVED, JobKind.FETCH, JobKind.DELETE, JobKind.PARTS,
     )
 }

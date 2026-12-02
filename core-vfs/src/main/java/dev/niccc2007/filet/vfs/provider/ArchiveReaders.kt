@@ -44,7 +44,40 @@ internal interface ArchiveReader {
 
     /** @return a stream over one member, or null when the archive has no such member. */
     fun open(name: String): InputStream?
+
+    /**
+     * Every file member front to back, each handed to [visit] with a stream over its bytes, which
+     * [visit] reads and does not close; it returns false to stop. A member that cannot be opened
+     * comes with the failure instead of a stream. When the archive itself breaks between members,
+     * [visit] is called once more with an empty name and the failure, and the walk ends.
+     *
+     * The default opens each member in turn. A reader that can only stream (tar, 7z) overrides
+     * it, since opening member 900 there means reading the 899 before it again.
+     */
+    fun walk(visit: (Member, InputStream?, Throwable?) -> Boolean) {
+        for (m in members()) {
+            if (m.isDir) continue
+            val opened = runCatching { open(m.name) }
+            val stream = opened.getOrNull()
+            val go = try {
+                visit(m, stream, opened.exceptionOrNull())
+            } finally {
+                runCatching { stream?.close() }
+            }
+            if (!go) return
+        }
+    }
 }
+
+/** A member's bytes inside a stream the walk still owns: closing this leaves it open. */
+private class Unclosed(private val inner: InputStream) : InputStream() {
+    override fun read(): Int = inner.read()
+    override fun read(b: ByteArray, off: Int, len: Int): Int = inner.read(b, off, len)
+    override fun close() {}
+}
+
+/** The marker [ArchiveReader.walk] hands over when the archive breaks between members. */
+internal val BROKE_BETWEEN = Member("", isDir = false, size = -1L, mtime = 0L)
 
 /** Normalise a stored path: `./a\b/` and `/a/b` both become `a/b`. */
 internal fun normaliseMember(raw: String): String =
@@ -289,6 +322,23 @@ internal class TarReader(private val file: File, private val format: ArchiveForm
     /** Where the archive starts: past anything written in front of it. */
     private val start: Long by lazy { ArchiveStart.of(file, ArchiveKind.TAR, format.id) ?: 0L }
 
+    /** Front to back once: a tar has no index, so opening members one by one rereads the rest. */
+    override fun walk(visit: (Member, InputStream?, Throwable?) -> Boolean) {
+        openTar().use { tar ->
+            while (true) {
+                val entry = try {
+                    tar.nextEntry
+                } catch (e: IOException) {
+                    visit(BROKE_BETWEEN, null, e)
+                    return
+                } ?: return
+                if (entry.isDirectory) continue
+                val m = Member(normaliseMember(entry.name), false, entry.size, entry.lastModifiedDate?.time ?: 0L)
+                if (!visit(m, Unclosed(tar), null)) return
+            }
+        }
+    }
+
     override fun open(name: String): InputStream? {
         val tar = openTar()
         var entry = tar.nextEntry
@@ -383,6 +433,42 @@ internal class SevenZipReader(private val file: File) : ArchiveReader {
         }
         ArchiveDamage.record(file, ArchiveDamage(junk = start, rebuilt = recovered))
         listed
+    }
+
+    /**
+     * Front to back once. Each member's checksum is checked as its last byte is read, which is
+     * what makes this the walk Check uses: a damaged member fails with "Checksum verification
+     * failed" instead of handing back wrong bytes.
+     */
+    override fun walk(visit: (Member, InputStream?, Throwable?) -> Boolean) {
+        val z = try {
+            opened()
+        } catch (e: IOException) {
+            visit(BROKE_BETWEEN, null, e)
+            return
+        }
+        z.use {
+            while (true) {
+                val entry = try {
+                    z.nextEntry
+                } catch (e: IOException) {
+                    visit(BROKE_BETWEEN, null, e)
+                    return
+                } ?: return
+                if (entry.isDirectory) continue
+                val m = Member(
+                    normaliseMember(entry.name),
+                    false,
+                    entry.size,
+                    runCatching { entry.lastModifiedDate.time }.getOrDefault(0L),
+                )
+                val bytes = object : InputStream() {
+                    override fun read(): Int = z.read()
+                    override fun read(b: ByteArray, off: Int, len: Int): Int = z.read(b, off, len)
+                }
+                if (!visit(m, bytes, null)) return
+            }
+        }
     }
 
     override fun open(name: String): InputStream? {

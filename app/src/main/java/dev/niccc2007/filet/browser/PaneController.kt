@@ -330,6 +330,20 @@ class PaneController(
      * are rare and each is a hundred-byte file read once and then held by Links, so this costs
      * nothing where there are none: the filter is the whole of it.
      */
+    /**
+     * Split archive parts in [folder] judged by part 1's bytes, and an archive's damaged members
+     * read from its last Check, both published to [PartLooks] for the rows to draw. Off the main
+     * thread and after the rows are up: a part is drawn by its name until its answer arrives.
+     */
+    private fun lookAtParts(folder: VPath, nodes: List<VNode>) {
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                PartLooks.judge(vfs, folder, nodes)
+                PartLooks.tagArchive(folder)
+            }
+        }
+    }
+
     private fun sortLinksAsTargets(nodes: List<VNode>) {
         val links = nodes.filter(dev.niccc2007.filet.links.LinkSort::isLinkFile)
         if (links.isEmpty()) return
@@ -586,6 +600,7 @@ class PaneController(
                     onListed(path, acc)
                     _state.update { render(it.copy(loading = false)) }
                     sortLinksAsTargets(acc)
+                    lookAtParts(path, acc)
                     // A search that was open stays open across navigation; re-run it here
                     // rather than leaving stale hits from the previous folder on screen.
                     if (_state.value.search.active) runSearch(_state.value.search.query)
@@ -896,6 +911,7 @@ class PaneController(
                     acc.toList().filter { showHidden || !it.name.startsWith('.') }.sortedBy(sort, dirLike)
                 }
                 sortLinksAsTargets(rows)
+                lookAtParts(path, rows)
                 // Closed while it sorted: publishing now would reopen it.
                 if (path !in _state.value.open) return
                 _state.value = _state.value.copy(branches = _state.value.branches + (path to rows))

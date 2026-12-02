@@ -116,20 +116,12 @@ fun LinkBadge(size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** The word after the name: `.tag` and `.tag.miss` in the links mock. */
+/** The word after the name: `.tag` and `.tag.miss` in the links mock, drawn as the kit's tag. */
 @Composable
 fun LinkTagChip(tag: LinkTag, modifier: Modifier = Modifier) {
-    val colors = Filet.colors
-    val missing = tag == LinkTag.MISSING
-    Text(
+    dev.niccc2007.filet.ui.tabs.FiletTag(
         tag.text,
-        fontSize = 9.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = if (missing) colors.bad else colors.accent,
-        maxLines = 1,
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (missing) colors.bad.copy(alpha = 0.16f) else colors.accent.copy(alpha = 0.18f))
-            .padding(horizontal = 6.dp, vertical = 1.dp),
+        if (tag == LinkTag.MISSING) dev.niccc2007.filet.ui.tabs.TagTone.BAD else dev.niccc2007.filet.ui.tabs.TagTone.ACCENT,
+        modifier,
     )
 }
