@@ -323,10 +323,10 @@ private fun Made(vm: BrowserViewModel, kind: QrMake.Kind, raw: String, sealing: 
             val name = "QR " + kind.label.lowercase().let { if (kind == QrMake.Kind.TEXT && f.lock) "locked message" else if (kind == QrMake.Kind.TEXT) "message" else it }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionChip(FiletIcons.Download, "Save as picture") {
-                    scope.launch { png(layer)?.let { vm.saveQrPicture(it, name) } ?: vm.toast("Could not draw the picture.") }
+                    scope.launch { qrPng(layer)?.let { vm.saveQrPicture(it, name) } ?: vm.toast("Could not draw the picture.") }
                 }
                 ActionChip(FiletIcons.Share, "Share") {
-                    scope.launch { png(layer)?.let { vm.shareQrPicture(it, name) } ?: vm.toast("Could not draw the picture.") }
+                    scope.launch { qrPng(layer)?.let { vm.shareQrPicture(it, name) } ?: vm.toast("Could not draw the picture.") }
                 }
                 ActionChip(FiletIcons.Copy, "Copy text") { vm.copyText(raw, "Copied") }
             }
@@ -337,15 +337,6 @@ private fun Made(vm: BrowserViewModel, kind: QrMake.Kind, raw: String, sealing: 
         }
     }
 }
-
-private suspend fun png(layer: androidx.compose.ui.graphics.layer.GraphicsLayer): ByteArray? = runCatching {
-    val shot = layer.toImageBitmap().asAndroidBitmap()
-    // A hardware bitmap cannot always be encoded as it is.
-    val soft = if (shot.config == Bitmap.Config.HARDWARE) shot.copy(Bitmap.Config.ARGB_8888, false) else shot
-    withContext(Dispatchers.IO) {
-        ByteArrayOutputStream().also { soft.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-    }
-}.getOrNull()
 
 /** The maker can read a locked message back: paste its link, give the passphrase. */
 @Composable

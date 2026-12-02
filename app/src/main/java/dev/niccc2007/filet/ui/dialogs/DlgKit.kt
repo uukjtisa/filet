@@ -432,6 +432,8 @@ enum class BtnKind { PLAIN, PRIMARY, DANGER }
  *
  * @param fill true makes it share the row's width, which is what a sheet does on a phone. The
  *   caller decides because only the caller knows whether the row has a spacer in it.
+ * @param copied null for a button that copies nothing; for one that does, whether its check shows
+ *   ([CopiedCheck]). [DlgCopyBtn] keeps the state for a plain copy.
  */
 @Composable
 fun RowScope.DlgBtn(
@@ -439,6 +441,7 @@ fun RowScope.DlgBtn(
     kind: BtnKind = BtnKind.PLAIN,
     enabled: Boolean = true,
     fill: Boolean = true,
+    copied: Boolean? = null,
     onClick: () -> Unit,
 ) {
     val colors = Filet.colors
@@ -456,9 +459,12 @@ fun RowScope.DlgBtn(
         BtnKind.DANGER -> MaterialTheme.colorScheme.onError
     }
     val shape = RoundedCornerShape(10.dp)
+    // The outer box takes the row's share and does not clip, so a copy's check can sit half
+    // outside the button's corner.
+    Box(Modifier.then(if (fill) Modifier.weight(1f) else Modifier)) {
     Box(
         Modifier
-            .then(if (fill) Modifier.weight(1f) else Modifier)
+            .then(if (fill) Modifier.fillMaxWidth() else Modifier)
             .clip(shape)
             .background(if (enabled) bg else bg.copy(alpha = 0.4f))
             .then(
@@ -476,6 +482,8 @@ fun RowScope.DlgBtn(
             color = if (enabled) fg else fg.copy(alpha = 0.5f),
             maxLines = 1,
         )
+    }
+    if (copied != null) CopiedCheck(copied)
     }
 }
 
@@ -851,6 +859,21 @@ fun DlgKv(key: String, value: String, mono: Boolean = false) {
 }
 
 /**
+ * A fact beside something it describes, its name above it: Portal's Kept on, Sealed and Time left
+ * beside the code, Remotes' Address, Access and Reach. `DlgKv` is the row form for a list of
+ * facts; this is the column form, for three or four beside a picture.
+ */
+@Composable
+fun DlgFact(label: String, value: String) {
+    val colors = Filet.colors
+    Column {
+        Text(label.uppercase(), fontSize = 9.sp, letterSpacing = 0.9.sp, fontWeight = FontWeight.SemiBold, color = colors.fg3)
+        Spacer(Modifier.height(1.dp))
+        Text(value, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, lineHeight = 16.sp)
+    }
+}
+
+/**
  * A chooser row: icon tile, name, detail, optional tag.
  *
  * `.pick{grid-template-columns:30px 1fr auto;padding:10px 11px;border-radius:11px}`
@@ -871,6 +894,7 @@ fun DlgPick(
     tag: String? = null,
     ours: Boolean = false,
     selected: Boolean = false,
+    copied: Boolean? = null,
     onClick: () -> Unit,
 ) {
     val colors = Filet.colors
@@ -885,19 +909,24 @@ fun DlgPick(
             .padding(horizontal = 11.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (selected) colors.accent.copy(alpha = 0.18f) else colors.sunken),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                icon,
-                null,
-                tint = if (selected) colors.accent else colors.fg2,
-                modifier = Modifier.size(16.dp),
-            )
+        // A row that copies wears its check on the glyph's tile, the one corner the row's own
+        // clip does not cut.
+        Box {
+            Box(
+                Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (selected) colors.accent.copy(alpha = 0.18f) else colors.sunken),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    null,
+                    tint = if (selected) colors.accent else colors.fg2,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            if (copied != null) CopiedCheck(copied)
         }
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {

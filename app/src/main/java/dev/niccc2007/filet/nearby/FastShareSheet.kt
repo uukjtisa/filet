@@ -31,6 +31,13 @@ import dev.niccc2007.filet.ui.dialogs.BtnKind
 import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.dialogs.DlgBody
 import dev.niccc2007.filet.ui.dialogs.DlgBtn
+import dev.niccc2007.filet.qr.QrLargeStep
+import dev.niccc2007.filet.qr.QrShown
+import dev.niccc2007.filet.qr.TappableQr
+import dev.niccc2007.filet.ui.dialogs.DlgCopyBox
+import dev.niccc2007.filet.ui.dialogs.DlgCopyBtn
+import dev.niccc2007.filet.ui.dialogs.DlgFact
+import dev.niccc2007.filet.ui.dialogs.rememberCopied
 import dev.niccc2007.filet.ui.dialogs.DlgCaption
 import dev.niccc2007.filet.ui.dialogs.DlgFooter
 import dev.niccc2007.filet.ui.dialogs.DlgHeader
@@ -54,8 +61,8 @@ import kotlinx.coroutines.withContext
  * A locked file asks first, because the key the QR carries opens it without the lock code.
  */
 @Composable
-fun FastShareSheet(vm: BrowserViewModel, nodes: List<VNode>, onClose: () -> Unit) =
-    FastShareSheet(vm.nearby, { text, message -> vm.copyText(text, message) }, nodes, onClose)
+fun FastShareSheet(vm: BrowserViewModel, nodes: List<VNode>, onClose: () -> Unit, hidden: Boolean = false) =
+    FastShareSheet(vm.nearby, { text, message -> vm.copyText(text, message) }, nodes, onClose, hidden, vm::saveQrPicture)
 
 /**
  * The fast share dialogue with only what it uses, so it can be drawn over another app by
@@ -67,6 +74,14 @@ fun FastShareSheet(
     copyText: (text: String, message: String) -> Unit,
     nodes: List<VNode>,
     onClose: () -> Unit,
+    /**
+     * True while Filet's picker is up for the code's Save image. The share's state stays in
+     * composition and only the dialogue is not drawn: [NearbyManager.fastShare] makes a new key on
+     * every call, so leaving and coming back would print a different code.
+     */
+    hidden: Boolean = false,
+    /** Save image in the code's large view; null over another app, where there is no Filet picker. */
+    saveQr: ((png: ByteArray, name: String) -> Unit)? = null,
 ) {
     val entries = nearby.shared.entries.value
     val locked = remember(nodes) {
@@ -115,7 +130,24 @@ fun FastShareSheet(
         nearby.stopFast(fast.key)
         onClose()
     }
-    Dlg(end, dismissOnScrim = false) {
+    // The large view is a step of this dialogue with its own way back, so Back and its cross
+    // return to the share and never reach `end`.
+    var large by remember(fast) { mutableStateOf(false) }
+    if (hidden) return
+    Dlg({ if (large) large = false else end() }, dismissOnScrim = false) {
+        if (large && link.isNotEmpty()) {
+            val what = nodes.singleOrNull()?.let { "“${it.name}”" } ?: "these ${nodes.size} files"
+            QrLargeStep(
+                QrShown(
+                    link, FiletIcons.Share, title, "Fast share",
+                    caption = "Opens $what on this phone, while the share is open.",
+                    saveName = "Fast share - $title",
+                ),
+                onBack = { large = false },
+                onSave = saveQr,
+            )
+            return@Dlg
+        }
         DlgHeader(FiletIcons.Share, "Fast share", sub = title, onClose = end)
         DlgBody {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -126,7 +158,7 @@ fun FastShareSheet(
                         Text("Starting the share…", fontSize = 12.sp, color = colors.fg2)
                     }
                 } else {
-                    dev.niccc2007.filet.qr.FiletQr(link, Modifier.size(196.dp))
+                    TappableQr(link, Modifier.size(196.dp)) { large = true }
                 }
             }
             if (link.isNotEmpty()) {
@@ -175,7 +207,7 @@ fun FastShareSheet(
                 DlgBtn("Rescan", fill = false) { nearby.rescan() }
                 DlgSpacer()
             }
-            DlgBtn("Copy link", BtnKind.PRIMARY, enabled = link.isNotEmpty()) { copyText(link, "Link copied") }
+            DlgCopyBtn("Copy link", BtnKind.PRIMARY, enabled = link.isNotEmpty()) { copyText(link, "Link copied") }
         }
     }
 }

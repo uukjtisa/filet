@@ -198,7 +198,9 @@ fun FiletDialogs(vm: BrowserViewModel) {
         dev.niccc2007.filet.icons.AppIconAsk(to, onUse = vm::useImportedAppIcon, onKeep = vm::keepAppIcon)
     }
     vm.fastShareFor.collectAsState().value?.let { nodes ->
-        dev.niccc2007.filet.nearby.FastShareSheet(vm, nodes, onClose = vm::closeFastShare)
+        // Drawn while picking too, only hidden: its code's Save image is the pick, and the share
+        // must outlive it (see FastShareSheet's `hidden`).
+        dev.niccc2007.filet.nearby.FastShareSheet(vm, nodes, onClose = vm::closeFastShare, hidden = picking)
     }
     // Another Filet pushing or asking to pair, whatever screen Filet is on.
     dev.niccc2007.filet.nearby.NearbyPopups(vm)
@@ -390,6 +392,7 @@ fun DropDialog(
                 ours = true,
                 onClick = { onAnswer(DropAction.MOVE) },
             )
+            // STANDARD OK: copies the files, not to the clipboard
             DlgPick(
                 icon = FiletIcons.Copy,
                 label = "Copy",

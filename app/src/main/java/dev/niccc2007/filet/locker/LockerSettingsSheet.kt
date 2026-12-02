@@ -44,6 +44,7 @@ import dev.niccc2007.filet.ui.dialogs.BtnKind
 import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.dialogs.DlgBody
 import dev.niccc2007.filet.ui.dialogs.DlgBtn
+import dev.niccc2007.filet.ui.dialogs.DlgCopyBtn
 import dev.niccc2007.filet.ui.dialogs.DlgFooter
 import dev.niccc2007.filet.ui.dialogs.DlgHeader
 import dev.niccc2007.filet.ui.dialogs.DlgSection
@@ -332,7 +333,7 @@ internal fun RecoveryCodeBox(vm: BrowserViewModel, code: String) {
             .padding(vertical = 14.dp, horizontal = 10.dp),
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        DlgBtn("Copy") {
+        DlgCopyBtn("Copy") {
             copySecret(context, shown)
             vm.toast("Recovery key copied.")
         }

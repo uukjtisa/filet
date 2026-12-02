@@ -36,6 +36,9 @@ Paths are under `app/src/main/java/dev/niccc2007/filet/`.
 And anything that scrolls says so: a column is `Modifier.scrollDown()`, a lazy list carries
 `.downCue(state)`, a strip is `HScroll` (§7, Scroll cues; `check-scrollcue`).
 
+A QR is a **`TappableQr`** that opens its large view [M qr], and a copy that stays on screen
+answers with a **check** where it was tapped [M copy] (§7, QR codes and Copy).
+
 ---
 
 ## 1. Foundations
@@ -233,6 +236,11 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
      as `DlgTick` is (`sunken`, lit `accent` at 9% with an `accent` edge). A recommended answer
      carries a filled `FiletTag` ("Recommended") and is the one chosen when the dialogue opens.
      A choice of short words is a segmented control instead.
+   - `DlgFact` for a fact beside a picture: its name above it in 9 sp SemiBold `fg3` capitals,
+     the value in 12 sp. Three or four in a column beside a QR (Portal, Remotes' Show QR).
+     `DlgKv` is the row form, for a list of facts.
+   - `DlgCopyBox` for one string worth copying whole (a link): mono 10 sp `fg2` on `sunken`
+     with an `outline` edge and 11 dp corners, the copy glyph after it, a tap copies (§7, Copy).
    - `DlgStatus` for one finding of a check: an 8 dp dot in the finding's colour (`good`,
      `warn`, `bad`, or `fg3` for a neutral one) and the words, on `sunken` with 11 dp corners.
      A report is a few of these, one per kind of finding.
@@ -261,7 +269,8 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
   beside a 4 dp bar (2 dp corners) of the result against what goes in, `accent` at 70% on
   `sunken`. A figure that cannot be measured is "At least", with no bar.
 - A dialogue never opens a dialogue on top of itself. It turns into the next step, as the welcome
-  card turns into the permission list.
+  card turns into the permission list. A QR's large view is such a step (`QrLargeStep`): Back and its
+  cross return to the dialogue, never out of it.
 - **Menu-style choices** (`MenuDialog`, `ActionChoiceDialog`) are `Dlg` too. They are used where
   a bar has no menu to sit beside.
 
@@ -447,6 +456,33 @@ No Material `Card`. [M material] Four kinds:
   `lineSoft` edge, 7 × 3 dp padding, 10 sp `fg2`. A token writes into the query; it is never
   lit, because it is not a state.
 - A new chip uses these and never adds a private `Chip`.
+
+**QR codes** (`qr/QrLarge.kt`, [M qr])
+
+- Every QR outside the QR maker is a **`TappableQr`**: `FiletQr` with a 22 dp grow mark
+  (`FiletIcons.Expand` at 11 dp on `high`, a 2 dp ring of `raised`) half outside its bottom-end
+  corner, clear of the modules. The code and the mark both open the large view.
+- **The large view**, `QrLargeStep`: the host's icon and name, "<kind> · scan with Filet or any
+  camera", the code at up to 280 dp (narrower screens get the width), one centred 11 sp `fg3`
+  line saying what it opens and until when, then Save image and Done. A dialogue turns into it
+  (§2); a code on a screen opens it as `QrLargeDialog`. Brightness is left alone.
+- **Save image** writes the code as drawn, white margin and badge included, through Filet's
+  picker in save mode (`saveQrPicture`), named "<kind> - <name>.png" (`QrShown.fileName`). A
+  sheet that calls it steps aside while the picker is up. Not offered over another app, where
+  there is no Filet picker.
+- The QR maker keeps its own large code and its own Save, Share and Copy.
+
+**Copy** (`ui/dialogs/CopyCheck.kt`, [M copy])
+
+- A copy that leaves its control on screen **answers with a check on it**: an 18 dp `good` disc,
+  a `raised` tick and a 2 dp `raised` ring, half outside the control's top-end corner (a row's
+  on its glyph tile), for 1.5 s after each tap. A second tap restarts it. It springs in and
+  fades out over `Motion.MID`. The toast still says what was copied; the check says which
+  control did it.
+- Footer buttons are `DlgCopyBtn`, rows `DlgCopyPick`, a link `DlgCopyBox`; `SmallBtn` and
+  `SmallButton` take `copied =` from `rememberCopied()`.
+- A copy that closes its dialogue has nothing left to wear a check, and says so with
+  `STANDARD OK`.
 
 **Scroll cues** (`ui/ScrollCue.kt`, held by `check-scrollcue`)
 

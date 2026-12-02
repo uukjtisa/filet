@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import dev.niccc2007.filet.ui.dialogs.CopiedCheck
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -299,19 +300,25 @@ fun SortPair(options: List<String>, selected: String, onSelect: (String) -> Unit
 @Composable
 fun SmallBtn(text: String, onClick: () -> Unit) = SmallBtn(text, enabled = true, onClick = onClick)
 
-/** [SmallBtn] that can be shown off while its work runs. */
+/**
+ * [SmallBtn] that can be shown off while its work runs. [copied] is null for a button that copies
+ * nothing, and for one that does, whether its check shows (FILET-STANDARD §7).
+ */
 @Composable
-fun SmallBtn(text: String, enabled: Boolean, onClick: () -> Unit) {
-    Text(
-        text,
-        fontSize = 11.sp,
-        maxLines = 1,
-        color = if (enabled) Filet.colors.fg2 else Filet.colors.fg3,
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 7.dp, vertical = 4.dp),
-    )
+fun SmallBtn(text: String, enabled: Boolean, copied: Boolean? = null, onClick: () -> Unit) {
+    Box {
+        Text(
+            text,
+            fontSize = 11.sp,
+            maxLines = 1,
+            color = if (enabled) Filet.colors.fg2 else Filet.colors.fg3,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(enabled = enabled, onClick = onClick)
+                .padding(horizontal = 7.dp, vertical = 4.dp),
+        )
+        if (copied != null) CopiedCheck(copied)
+    }
 }
 
 /** `.tgl`. A labelled switch on its own line. */

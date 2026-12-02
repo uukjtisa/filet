@@ -80,7 +80,7 @@ fun LockedMessage(message: MessageLink, vm: BrowserViewModel) {
     Column {
         if (text != null) {
             MessageCard(text)
-            DlgPick(FiletIcons.Copy, "Copy the message") { vm.copySecret(text, "Message copied") }
+            dev.niccc2007.filet.ui.dialogs.DlgCopyPick("Copy the message") { vm.copySecret(text, "Message copied") }
             return@Column
         }
         DlgField("Passphrase", pass, { pass = it; wrong = false }, password = true)

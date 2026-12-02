@@ -42,6 +42,7 @@ import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.dialogs.DlgBody
 import dev.niccc2007.filet.ui.dialogs.DlgCaption
 import dev.niccc2007.filet.ui.dialogs.DlgHeader
+import dev.niccc2007.filet.ui.dialogs.DlgCopyPick
 import dev.niccc2007.filet.ui.dialogs.DlgPick
 import dev.niccc2007.filet.ui.dialogs.DlgTone
 import dev.niccc2007.filet.ui.theme.Filet
@@ -128,7 +129,7 @@ fun QrDialog(content: QrContent, vm: BrowserViewModel, fromPicture: Boolean, onC
             when (content) {
                 is QrContent.Link -> {
                     DlgPick(FiletIcons.Open, "Open link", detail = host(content.url)) { onClose(); vm.openUrl(content.url) }
-                    DlgPick(FiletIcons.Copy, "Copy link") { copy(content.url, "Link") }
+                    DlgCopyPick("Copy link") { copy(content.url, "Link") }
                 }
                 is QrContent.Wifi -> {
                     DlgPick(FiletIcons.Wifi, "Add this network", detail = "Android asks before saving it") {
@@ -150,13 +151,13 @@ fun QrDialog(content: QrContent, vm: BrowserViewModel, fromPicture: Boolean, onC
                     DlgPick(FiletIcons.Device, "Call", detail = "Opens the dialler; nothing is dialled until you press call") {
                         go(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(content.number))))
                     }
-                    DlgPick(FiletIcons.Copy, "Copy number") { copy(content.number, "Number") }
+                    DlgCopyPick("Copy number") { copy(content.number, "Number") }
                 }
                 is QrContent.Sms -> {
                     DlgPick(FiletIcons.Device, "Write the message", detail = "Nothing is sent until you send it") {
                         go(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(content.number))).putExtra("sms_body", content.body))
                     }
-                    DlgPick(FiletIcons.Copy, "Copy number") { copy(content.number, "Number") }
+                    DlgCopyPick("Copy number") { copy(content.number, "Number") }
                 }
                 is QrContent.Email -> {
                     DlgPick(FiletIcons.Share, "Write the email") {
@@ -166,14 +167,14 @@ fun QrDialog(content: QrContent, vm: BrowserViewModel, fromPicture: Boolean, onC
                                 .putExtra(Intent.EXTRA_TEXT, content.body),
                         )
                     }
-                    DlgPick(FiletIcons.Copy, "Copy address") { copy(content.to, "Address") }
+                    DlgCopyPick("Copy address") { copy(content.to, "Address") }
                 }
                 is QrContent.Geo -> {
                     DlgPick(FiletIcons.Pin, "Open in maps") {
                         val q = if (content.query.isNotEmpty()) "?q=" + Uri.encode(content.query) else ""
                         go(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${content.lat},${content.lon}$q")))
                     }
-                    DlgPick(FiletIcons.Copy, "Copy coordinates") { copy("${content.lat}, ${content.lon}", "Coordinates") }
+                    DlgCopyPick("Copy coordinates") { copy("${content.lat}, ${content.lon}", "Coordinates") }
                 }
                 is QrContent.Contact -> {
                     DlgPick(FiletIcons.Plus, "Add to contacts") { go(contactIntent(content)) }
@@ -190,7 +191,7 @@ fun QrDialog(content: QrContent, vm: BrowserViewModel, fromPicture: Boolean, onC
                     DlgPick(FiletIcons.Key, "Add to an authenticator app", detail = "Google Authenticator, Aegis, 2FAS and the like") {
                         handOff("No authenticator app on this phone takes these codes. Install one, or copy the secret into one.")
                     }
-                    DlgPick(FiletIcons.Copy, "Copy the secret", detail = "For an app that asks for it typed in") {
+                    DlgCopyPick("Copy the secret", detail = "For an app that asks for it typed in") {
                         vm.copySecret(content.secret, "Secret copied")
                     }
                 }
@@ -234,12 +235,12 @@ fun QrDialog(content: QrContent, vm: BrowserViewModel, fromPicture: Boolean, onC
                     DlgPick(FiletIcons.Open, "Open in a wallet") {
                         handOff("No " + content.coin + " wallet on this phone takes these codes.")
                     }
-                    DlgPick(FiletIcons.Copy, "Copy the address") { copy(content.address, "Address") }
+                    DlgCopyPick("Copy the address") { copy(content.address, "Address") }
                 }
                 is QrContent.Locked -> LockedMessage(content.message, vm)
                 is QrContent.Text -> {
                     MessageCard(content.raw)
-                    DlgPick(FiletIcons.Copy, "Copy text") { copy(content.raw, "Text") }
+                    DlgCopyPick("Copy text") { copy(content.raw, "Text") }
                     DlgPick(FiletIcons.Share, "Share text") {
                         go(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, content.raw), null))
                     }
@@ -247,7 +248,7 @@ fun QrDialog(content: QrContent, vm: BrowserViewModel, fromPicture: Boolean, onC
             }
             if (content !is QrContent.Text) {
                 if (plain) {
-                    DlgPick(FiletIcons.Copy, "Copy the plain text") { copy(content.raw, "Text") }
+                    DlgCopyPick("Copy the plain text") { copy(content.raw, "Text") }
                 } else {
                     DlgPick(FiletIcons.Doc, "See the plain text") { plain = true }
                 }
@@ -431,7 +432,7 @@ private fun PaymentActions(p: QrContent.Payment, vm: BrowserViewModel, fromPictu
             onClose()
             if (!ctx.startFirst(Intent(Intent.ACTION_VIEW, Uri.parse(p.raw)))) vm.toast("No UPI app on this phone.")
         }
-        DlgPick(FiletIcons.Copy, "Copy the UPI ID") { vm.copyText(p.account, "UPI ID copied") }
+        DlgCopyPick("Copy the UPI ID") { vm.copyText(p.account, "UPI ID copied") }
         return
     }
     val pm = ctx.packageManager
@@ -470,7 +471,7 @@ private fun PaymentActions(p: QrContent.Payment, vm: BrowserViewModel, fromPictu
             pm.getLaunchIntentForPackage(w.pkg)?.let { vm.onIntent?.invoke(it) } ?: vm.toast(w.label + " would not open.")
         }
     }
-    DlgPick(FiletIcons.Copy, "Copy the whole code") { vm.copyText(p.raw, "Code copied") }
+    DlgCopyPick("Copy the whole code") { vm.copyText(p.raw, "Code copied") }
 }
 
 
@@ -572,7 +573,7 @@ private fun EsimActions(e: QrContent.Esim, vm: BrowserViewModel, onClose: () -> 
             )
         }
     }
-    DlgPick(FiletIcons.Copy, "Copy the code") { vm.copySecret(e.raw, "Activation code copied") }
+    DlgCopyPick("Copy the code") { vm.copySecret(e.raw, "Activation code copied") }
 }
 
 /**

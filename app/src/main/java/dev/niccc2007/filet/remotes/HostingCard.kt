@@ -30,7 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import dev.niccc2007.filet.link.DriveLink
-import dev.niccc2007.filet.qr.FiletQr
+import dev.niccc2007.filet.qr.QrLargeStep
+import dev.niccc2007.filet.qr.QrShown
+import dev.niccc2007.filet.qr.TappableQr
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,6 +52,11 @@ import dev.niccc2007.filet.ui.dialogs.BtnKind
 import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.dialogs.DlgBody
 import dev.niccc2007.filet.ui.dialogs.DlgBtn
+import dev.niccc2007.filet.ui.dialogs.CopiedCheck
+import dev.niccc2007.filet.ui.dialogs.DlgCopyBox
+import dev.niccc2007.filet.ui.dialogs.DlgCopyBtn
+import dev.niccc2007.filet.ui.dialogs.DlgFact
+import dev.niccc2007.filet.ui.dialogs.rememberCopied
 import dev.niccc2007.filet.ui.dialogs.DlgCaption
 import dev.niccc2007.filet.ui.dialogs.DlgField
 import dev.niccc2007.filet.ui.dialogs.DlgFooter
@@ -132,6 +139,8 @@ fun HostingCard(vm: BrowserViewModel) {
                     onEdit = { editing = s.share },
                     onWritable = { vm.setShareWritable(s.id, it) },
                     onCopy = { vm.copyText(it, "Address copied") },
+                    onCopyLink = { vm.copyText(it, "Link copied") },
+                    onSaveQr = vm::saveQrPicture,
                 )
                 Spacer(Modifier.height(8.dp))
             }
@@ -269,6 +278,8 @@ private fun ShareRow(
     onEdit: () -> Unit,
     onWritable: (Boolean) -> Unit,
     onCopy: (String) -> Unit,
+    onCopyLink: (String) -> Unit,
+    onSaveQr: (png: ByteArray, name: String) -> Unit,
 ) {
     val colors = Filet.colors
     val s = state.share
@@ -346,7 +357,7 @@ private fun ShareRow(
     }
 
     if (showQr && state.running && reachable.isNotEmpty()) {
-        ShareQrDialog(state, port, reachable) { showQr = false }
+        ShareQrDialog(state, port, reachable, onCopyLink, onSaveQr) { showQr = false }
     }
 }
 
@@ -358,7 +369,14 @@ private fun ShareRow(
  * code in it is the password, the same as a Wi-Fi QR.
  */
 @Composable
-private fun ShareQrDialog(state: DavShareState, port: Int, hosts: List<String>, onDismiss: () -> Unit) {
+private fun ShareQrDialog(
+    state: DavShareState,
+    port: Int,
+    hosts: List<String>,
+    onCopyLink: (String) -> Unit,
+    onSaveQr: (png: ByteArray, name: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val link = remember(state.code, port, hosts) {
         DriveLink(
@@ -370,23 +388,46 @@ private fun ShareQrDialog(state: DavShareState, port: Int, hosts: List<String>, 
             tls = false,
         ).link().web()
     }
-    Dlg(onDismiss = onDismiss) {
+    val warning = "Holds the access code. Show it only to devices that should have this share."
+    // Portal's ready sheet is the model: the code and its facts side by side, the link in a box
+    // that copies, the warning, and Done alone in the middle at its own width (a stretched Done
+    // beside a stretched spacer took half the row for no reason). The large view is a step.
+    var large by remember { mutableStateOf(false) }
+    Dlg(onDismiss = { if (large) large = false else onDismiss() }) {
+        if (large) {
+            QrLargeStep(
+                QrShown(link, FiletIcons.Wifi, state.share.label, "Remotes share", warning, "Remotes - " + state.share.label),
+                onBack = { large = false },
+                // The picker opens over the file list, so this card closes first: left standing on
+                // the other half of a split screen, it would cover the picker.
+                onSave = { png, name -> onDismiss(); onSaveQr(png, name) },
+            )
+            return@Dlg
+        }
         DlgHeader(
             icon = FiletIcons.Wifi,
             title = state.share.label,
-            sub = "Scan with Filet, or any camera",
+            sub = "Shared on this network · scan with Filet or any camera",
             onClose = onDismiss,
         )
         DlgBody {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                FiletQr(link, Modifier.size(240.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TappableQr(link, Modifier.size(124.dp)) { large = true }
+                Spacer(Modifier.width(13.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DlgFact("Address", hosts.joinToString(", ") + " · port " + port)
+                    DlgFact("Access", "code inside the link")
+                    DlgFact("Reach", "this network only")
+                }
             }
             Spacer(Modifier.height(10.dp))
-            DlgCaption("Holds the access code. Show it only to devices that should have this share.")
+            DlgCopyBox(link) { onCopyLink(link) }
+            DlgCaption(warning)
         }
         DlgFooter {
             DlgSpacer()
-            DlgBtn("Done", kind = BtnKind.PRIMARY, onClick = onDismiss)
+            DlgBtn("Done", kind = BtnKind.PRIMARY, fill = false, onClick = onDismiss)
+            DlgSpacer()
         }
     }
 }
@@ -596,25 +637,29 @@ private fun PortDialog(
 @Composable
 private fun UncRow(kind: String, text: String, onCopy: (String) -> Unit) {
     val colors = Filet.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(colors.raised)
-            .clickable { onCopy(text) }
-            .padding(horizontal = 9.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(kind, fontSize = 8.5.sp, color = colors.fg3)
-            Text(
-                text,
-                fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+    val copied = rememberCopied()
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(colors.raised)
+                .clickable { copied.fire(); onCopy(text) }
+                .padding(horizontal = 9.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(kind, fontSize = 8.5.sp, color = colors.fg3)
+                Text(
+                    text,
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Icon(FiletIcons.Copy, null, Modifier.size(15.dp), tint = colors.fg3)
         }
-        Icon(FiletIcons.Copy, null, Modifier.size(15.dp), tint = colors.fg3)
+        CopiedCheck(copied.shown)
     }
 }
 

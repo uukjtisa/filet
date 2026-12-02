@@ -78,6 +78,14 @@ import dev.niccc2007.filet.ui.dialogs.BtnKind
 import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.dialogs.DlgBody
 import dev.niccc2007.filet.ui.dialogs.DlgBtn
+import dev.niccc2007.filet.qr.QrLargeDialog
+import dev.niccc2007.filet.qr.QrLargeStep
+import dev.niccc2007.filet.qr.QrShown
+import dev.niccc2007.filet.qr.TappableQr
+import dev.niccc2007.filet.ui.dialogs.DlgCopyBox
+import dev.niccc2007.filet.ui.dialogs.DlgCopyBtn
+import dev.niccc2007.filet.ui.dialogs.DlgFact
+import dev.niccc2007.filet.ui.dialogs.rememberCopied
 import dev.niccc2007.filet.ui.dialogs.DlgCaption
 import dev.niccc2007.filet.ui.dialogs.DlgField
 import dev.niccc2007.filet.ui.dialogs.DlgFooter
@@ -462,7 +470,8 @@ private fun GrantRow(
             )
         }
         if (url.isNotEmpty()) {
-            SmallButton("Copy link") { onCopy(url) }
+            val copied = rememberCopied()
+            SmallButton("Copy link", copied = copied.shown) { copied.fire(); onCopy(url) }
             Spacer(Modifier.width(5.dp))
         }
         SmallButton("Revoke", onClick = onRevoke)
@@ -632,8 +641,21 @@ private fun ShareCard(
             return@Column
         }
 
+        var large by remember { mutableStateOf(false) }
+        if (large) {
+            QrLargeDialog(
+                QrShown(
+                    server.url, FiletIcons.Wifi, nearby.selfName, "Nearby share",
+                    caption = "Opens what this phone shares, in a browser on this network" +
+                        (if (server.pinRequired) ", with the access code." else "."),
+                    saveName = "Nearby - " + nearby.selfName,
+                ),
+                onDismiss = { large = false },
+                onSave = { png, name -> vm.saveQrPicture(png, name) },
+            )
+        }
         Row(verticalAlignment = Alignment.Top) {
-            dev.niccc2007.filet.qr.FiletQr(server.url, Modifier.size(132.dp))
+            TappableQr(server.url, Modifier.size(132.dp)) { large = true }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 if (server.pinRequired) {
@@ -646,7 +668,8 @@ private fun ShareCard(
                             modifier = Modifier.clickable { vm.copyText(server.pin, "Code copied") },
                         )
                         Spacer(Modifier.width(8.dp))
-                        SmallButton("Copy") { vm.copyText(server.pin, "Code copied") }
+                        val copied = rememberCopied()
+                        SmallButton("Copy", copied = copied.shown) { copied.fire(); vm.copyText(server.pin, "Code copied") }
                         Spacer(Modifier.width(5.dp))
                         SmallButton("Set") { onEditPin() }
                     }

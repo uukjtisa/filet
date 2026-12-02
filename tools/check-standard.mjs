@@ -20,6 +20,9 @@
  *   loading     an empty state is not a loading state: no EmptyTab that says "Looking…"
  *   quotes      a file name in a dialogue is in curly quotes, not straight ones
  *   verbs       a button says what it does: no OK, Yes or No
+ *   qr          a QR outside the qr package is TappableQr, so every code opens its large view
+ *   copy        a copy control that stays on screen answers with a check: DlgCopyBtn, DlgCopyBox,
+ *               DlgCopyPick, or copied = on SmallBtn, SmallButton and DlgPick
  *
  * Existing deviations are the debt listed in the standard, counted per file in
  * check-standard.baseline.json. The count can fall and never rise: a file that gains one fails,
@@ -296,6 +299,31 @@ const RULES = {
         .map((c) => ({ at: c.at, note: text.slice(c.args[0], c.args[1]).match(/"([^"]*)"/)[1] }));
     },
   },
+  qr: {
+    says: "a QR drawn as a picture only; TappableQr opens the large view with Save image",
+    find({ short, code }) {
+      if (short.startsWith("qr/")) return [];
+      return [...code.matchAll(/(?<![A-Za-z0-9_.])(?:dev\.niccc2007\.filet\.qr\.)?FiletQr\s*\(/g)].map((m) => ({ at: m.index, note: "" }));
+    },
+  },
+  copy: {
+    says: "a copy with no check where it was tapped; DlgCopyBtn, DlgCopyBox, DlgCopyPick, or copied = from rememberCopied()",
+    find({ short, code, text }) {
+      if (KIT(short)) return [];
+      const out = [];
+      for (const name of ["DlgBtn", "SmallBtn", "SmallButton"]) {
+        for (const c of calls(code, name)) {
+          const args = text.slice(c.args[0], c.args[1]);
+          if (/^\s*"Copy\b/.test(args) && !/\bcopied\s*=/.test(args)) out.push({ at: c.at, note: name });
+        }
+      }
+      for (const c of calls(code, "DlgPick")) {
+        const args = text.slice(c.args[0], c.args[1]);
+        if (/FiletIcons\.Copy\b/.test(args) && !/\bcopied\s*=/.test(args)) out.push({ at: c.at, note: "DlgPick" });
+      }
+      return out;
+    },
+  },
 };
 
 /**
@@ -376,6 +404,11 @@ if (process.argv.includes("--selftest")) {
     ["two branches of a footer are two rows", "x/A.kt", dlg('i, "Add"', '    if (e) {\n      DlgBtn("Cancel", onClick = c)\n      DlgBtn("Save", kind = BtnKind.PRIMARY) { }\n    } else {\n      DlgBtn("Cancel", onClick = c)\n      DlgBtn("Add", kind = BtnKind.PRIMARY) { }\n    }'), null],
     ["an OK button", "x/A.kt", 'DlgBtn("OK", kind = BtnKind.PRIMARY, onClick = d)', "verbs"],
     ["a button that names its action, and a label that starts with No", "x/A.kt", 'DlgBtn("Close", onClick = d)\nDlgBtn("Not now", onClick = d)', null],
+    ["a QR drawn as a picture only", "x/A.kt", "dev.niccc2007.filet.qr.FiletQr(link, Modifier.size(124.dp))", "qr"],
+    ["a tappable QR, and the maker's own code", "qr/QrMakerScreen.kt", "FiletQr(raw, Modifier.fillMaxSize())\nTappableQr(link, Modifier.size(124.dp)) { }", null],
+    ["a copy button with no check", "x/A.kt", 'DlgBtn("Copy link") { copy() }', "copy"],
+    ["a copy row with no check", "x/A.kt", 'DlgPick(FiletIcons.Copy, "Copy link") { copy() }', "copy"],
+    ["copies that answer, and a Copy that is not a button", "x/A.kt", 'DlgCopyBtn("Copy link") { copy() }\nSmallButton("Copy", copied = c.shown) { }\nDlgPick(FiletIcons.Copy, "Copy link", copied = c.shown) { }\nText("Copy")', null],
     ["an exception that says why", "x/A.kt", "// STANDARD OK: a QR code is black on white by definition\nval c = Color(0xFF000000)", null],
     ["a URL in a string is not a comment", "x/A.kt", 'val u = "https://x.org"; val c = Color(0xFF000000)', "colours"],
   ];

@@ -424,6 +424,7 @@ private fun JobMenu(job: Job, now: Long, ledger: JobLedger, actions: ActivityAct
             for (a in JobActions.of(job)) {
                 DlgPick(iconOf(a), a.label) { onClose(); perform(job, a, ledger, actions) }
             }
+            // STANDARD OK: the sheet closes as it copies, so nothing is left to wear a check
             DlgPick(FiletIcons.Copy, "Copy details") { onClose(); actions.copy(JobText.details(job, now)) }
             if (!job.running) {
                 DlgPick(FiletIcons.Delete, "Remove") { onClose(); ledger.remove(job.id) }

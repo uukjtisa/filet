@@ -1005,6 +1005,7 @@ private fun LinkSheet(url: String, onDismiss: () -> Unit, say: (String) -> Unit)
         }
         DlgFooter {
             DlgSpacer()
+            // STANDARD OK: the dialogue closes as it copies, so nothing is left to wear a check
             DlgBtn("Copy") {
                 context.getSystemService(ClipboardManager::class.java)
                     ?.setPrimaryClip(ClipData.newPlainText("link", if (mail) url.removePrefix("mailto:") else url))

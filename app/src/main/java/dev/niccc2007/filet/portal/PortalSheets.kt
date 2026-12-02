@@ -47,6 +47,13 @@ import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.dialogs.DlgAction
 import dev.niccc2007.filet.ui.dialogs.DlgBody
 import dev.niccc2007.filet.ui.dialogs.DlgBtn
+import dev.niccc2007.filet.qr.QrLargeStep
+import dev.niccc2007.filet.qr.QrShown
+import dev.niccc2007.filet.qr.TappableQr
+import dev.niccc2007.filet.ui.dialogs.DlgCopyBox
+import dev.niccc2007.filet.ui.dialogs.DlgCopyBtn
+import dev.niccc2007.filet.ui.dialogs.DlgFact
+import dev.niccc2007.filet.ui.dialogs.rememberCopied
 import dev.niccc2007.filet.ui.dialogs.DlgCaption
 import dev.niccc2007.filet.ui.dialogs.DlgField
 import dev.niccc2007.filet.ui.dialogs.DlgFooter
@@ -69,6 +76,7 @@ fun PortalSendSheet(vm: BrowserViewModel, id: Long, onClose: () -> Unit) =
         vm.portal, { text, message -> vm.copyText(text, message) }, id, onClose,
         openPlace = { paths -> vm.showJobItems(paths.map { it.toString() }); onClose() },
         pickPicture = vm::pickPortalPicture,
+        saveQr = vm::saveQrPicture,
     )
 
 /**
@@ -91,13 +99,14 @@ fun PortalSendSheet(
     onClose: () -> Unit,
     openPlace: ((List<VPath>) -> Unit)? = null,
     pickPicture: (id: Long) -> Unit,
+    saveQr: ((png: ByteArray, name: String) -> Unit)? = null,
 ) {
     val sends by portal.sends.collectAsState()
     val s = sends.firstOrNull { it.id == id } ?: run { LaunchedEffect(id) { onClose() }; return }
     when {
         s.draft -> ComposeSheet(portal, s, onClose, pickPicture)
         s.running -> SendingSheet(portal, s, onClose)
-        else -> ReadySheet(portal, s, copyText, onClose, openPlace)
+        else -> ReadySheet(portal, s, copyText, onClose, openPlace, saveQr)
     }
 }
 
@@ -297,12 +306,27 @@ private fun ReadySheet(
     copyText: (String, String) -> Unit,
     onClose: () -> Unit,
     openPlace: ((List<VPath>) -> Unit)?,
+    saveQr: ((png: ByteArray, name: String) -> Unit)?,
 ) {
-    val colors = Filet.colors
     val ctx = LocalContext.current
     val now = System.currentTimeMillis()
     val live = s.link.isNotEmpty()
-    Dlg(onClose) {
+    // The code's large view is a step this sheet turns into; Back returns from it.
+    var large by remember(s.id) { mutableStateOf(false) }
+    Dlg({ if (large) large = false else onClose() }) {
+        if (large && live) {
+            QrLargeStep(
+                QrShown(
+                    s.link, FiletIcons.Share, s.title, "Portal link",
+                    caption = if (s.expires > now) "Anyone with this picture can open these files until ${until(s.expires, now)}."
+                    else "This link has expired.",
+                    saveName = "Portal - " + s.title,
+                ),
+                onBack = { large = false },
+                onSave = saveQr,
+            )
+            return@Dlg
+        }
         DlgHeader(
             FiletIcons.Share, s.title,
             sub = filesLine(s) + if (live) " · until ${until(s.expires, now)}" else "",
@@ -319,26 +343,17 @@ private fun ReadySheet(
             MessageBlock(s.message, s.attachment?.let { it.path to it.size })
             if (live) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    dev.niccc2007.filet.qr.FiletQr(s.link, Modifier.size(124.dp))
+                    TappableQr(s.link, Modifier.size(124.dp)) { large = true }
                     Spacer(Modifier.width(13.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val on = s.files.flatMap { it.hosts }.distinct()
-                        if (on.isNotEmpty()) Fact(if (on.size > 1) "Scattered over" else "Kept on", on.joinToString(", "))
-                        Fact("Sealed", "only the link opens it")
-                        Fact("Time left", if (s.expires > now) PortalRules.timeLeft(s.expires - now) else "expired")
+                        if (on.isNotEmpty()) DlgFact(if (on.size > 1) "Scattered over" else "Kept on", on.joinToString(", "))
+                        DlgFact("Sealed", "only the link opens it")
+                        DlgFact("Time left", if (s.expires > now) PortalRules.timeLeft(s.expires - now) else "expired")
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Boxed(onClick = { copyText(s.link, "Link copied") }) {
-                    Row(Modifier.padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            s.link, fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = colors.fg2,
-                            lineHeight = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Icon(FiletIcons.Copy, "Copy link", tint = colors.fg3, modifier = Modifier.size(15.dp))
-                    }
-                }
+                DlgCopyBox(s.link) { copyText(s.link, "Link copied") }
             }
             DlgSection("What was sent")
             Boxed {
@@ -356,7 +371,7 @@ private fun ReadySheet(
             }
             if (live) {
                 DlgBtn("Share link") { shareLink(ctx, s) }
-                DlgBtn("Copy link") { copyText(s.link, "Link copied") }
+                DlgCopyBtn("Copy link") { copyText(s.link, "Link copied") }
             }
             DlgBtn("Done", BtnKind.PRIMARY, onClick = onClose)
         }
@@ -617,17 +632,6 @@ private fun FileLine(
     }
 }
 
-/** A small label over its value, for the facts beside the QR. */
-@Composable
-private fun Fact(label: String, value: String) {
-    val colors = Filet.colors
-    Column {
-        Text(label.uppercase(), fontSize = 9.sp, letterSpacing = 0.9.sp, fontWeight = FontWeight.SemiBold, color = colors.fg3)
-        Spacer(Modifier.height(1.dp))
-        Text(value, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, lineHeight = 16.sp)
-    }
-}
-
 /** The thin line between the lines of a [Boxed] list. */
 @Composable
 private fun Rule() {
@@ -645,6 +649,9 @@ private const val SHOWN_FILES = 200
 fun PortalPopups(vm: BrowserViewModel) {
     val shown by vm.portalShown.collectAsState()
     val receiving by vm.portalReceiving.collectAsState()
-    shown?.let { PortalSendSheet(vm, it, vm::closePortalSend) }
+    // A send's sheet is a pick's caller (its picture, its code's Save image), so it steps aside
+    // while the picker is up and comes back when it closes.
+    val picking = vm.inAppPick.collectAsState().value != null
+    shown?.takeUnless { picking }?.let { PortalSendSheet(vm, it, vm::closePortalSend) }
     receiving?.let { PortalReceiveSheet(vm, it, vm::closePortalReceive) }
 }

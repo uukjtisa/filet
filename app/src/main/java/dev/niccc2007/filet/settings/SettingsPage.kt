@@ -23,6 +23,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import dev.niccc2007.filet.ui.dialogs.CopiedCheck
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -2931,20 +2932,24 @@ private fun StorageAccessCard(vm: BrowserViewModel) {
     }
 }
 
+/** [copied]: null for a button that copies nothing; for one that does, whether its check shows. */
 @Composable
-fun SmallButton(text: String, onClick: () -> Unit) {
+fun SmallButton(text: String, copied: Boolean? = null, onClick: () -> Unit) {
     val colors = Filet.colors
-    Text(
-        text,
-        fontSize = 11.5.sp,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier
-            .clip(RoundedCornerShape(7.dp))
-            .border(1.dp, colors.lineSoft, RoundedCornerShape(7.dp))
-            .background(colors.high)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 6.dp),
-    )
+    Box {
+        Text(
+            text,
+            fontSize = 11.5.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .clip(RoundedCornerShape(7.dp))
+                .border(1.dp, colors.lineSoft, RoundedCornerShape(7.dp))
+                .background(colors.high)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 11.dp, vertical = 6.dp),
+        )
+        if (copied != null) CopiedCheck(copied)
+    }
 }
 
 /** The app volume as the row says it, with the boost's read-back rule where there is a boost. */
