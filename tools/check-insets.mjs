@@ -86,6 +86,7 @@ export const KNOWN = {
   "stage/StageScreen.kt": [{ n: 1, kind: "inner", why: "a tile's controls, along the bottom of the tile on the board, never at the screen edge" }],
   "nearby/IncomingViews.kt": [{ n: 4, kind: "inner", why: "the floating window's corner grip, a player's track row and a tile's View label: inside a small window, a preview stage or a 64 dp tile, never at the screen's edge" }],
   "browser/ThumbIcon.kt": [{ n: 1, kind: "inner", why: "a badge on a thumbnail" }],
+  "qr/QrLarge.kt": [{ n: 1, kind: "inner", why: "the grow mark on the corner of a QR, inside a dialogue or a card" }],
   "ui/dialogs/DlgKit.kt": [{ n: 1, kind: "host", why: "a dialogue drawn as a sheet, inside the room Dlg has already cleared by safeDrawing" }],
   "docs/DocCode.kt": [{ n: 1, kind: "inner", why: "the chip row inside a code block" }],
   "docs/PdfScreen.kt": [{ n: 1, kind: "host", why: "the page counter, in a viewer: HandlerHost stops it at the bar" }],

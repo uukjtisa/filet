@@ -11,7 +11,7 @@ class QrShownTest {
 
     @Test
     fun charactersNoFileSystemTakesBecomeSpaces() {
-        assertEquals("Fast share - a b c d e", QrShown.fileName("Fast share - a/b\c:d*e"))
+        assertEquals("Fast share - a b c d e", QrShown.fileName("Fast share - a/b\\c:d*e"))
         assertEquals("Remotes - x y", QrShown.fileName("Remotes - x?\"<>|y"))
     }
 
