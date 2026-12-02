@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet - Portal: hosts that work, Check a share, Share again (mock)</title>
+<style>
+/* Palette: Palette.kt SLATE, as the other mocks. Components follow docs/design/FILET-STANDARD.md:
+   the share sheet is Portal's ReadySheet (a kit Dlg), the hosts card is PortalCard with
+   CompactSwitch rows and SmallBtn, tags are FiletTag, the Share again choice is DlgOption. */
+:root { --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+  --line:#2E2E2A; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860; --accent:#7FA8B8; --onAccent:#0E1417;
+  --sel:#243036; --warn:#C9A36A; --bad:#C97F7F; --good:#8FB58A; --seam:rgba(107,104,96,.28); }
+* { box-sizing:border-box; }
+body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; background:#0b0b0a; color:#ddd; padding:24px; }
+h1 { font-size:16px; color:#fff; margin:0 0 4px; }
+.sub { color:#999; font-size:12px; margin-bottom:18px; max-width:1100px; }
+.row { display:flex; gap:22px; align-items:flex-start; flex-wrap:wrap; margin-bottom:26px; }
+.col { width:340px; }
+.col h2 { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:#8a8; margin:0 0 8px; }
+.note { color:#aaa; font-size:11.5px; margin-top:8px; } .note b { color:#ddd; }
+.screen { background:var(--bg); border-radius:16px; padding:0 0 12px; overflow:hidden; }
+.label { display:flex; align-items:center; padding:16px 15px 4px; font-size:10px; letter-spacing:.9px; font-weight:600; color:var(--fg3); }
+.label .btn { margin-left:auto; letter-spacing:0; }
+.card { margin:4px 12px; background:var(--raised); border-radius:14px; padding:10px 14px; }
+.host { display:flex; align-items:center; gap:8px; padding:7px 0; font-size:13px; color:var(--fg); }
+.host .t { flex:1; min-width:0; }
+.host small { display:block; color:var(--fg3); font-size:10.5px; line-height:14px; }
+.dot { width:8px; height:8px; border-radius:4px; flex:none; margin-right:4px; }
+.dot.g { background:var(--good); } .dot.w { background:var(--warn); } .dot.b { background:var(--bad); } .dot.n { background:var(--fg3); }
+.btn { font-size:11px; color:var(--fg2); border-radius:6px; padding:4px 7px; flex:none; }
+.sw { width:30px; height:17px; border-radius:9px; background:var(--accent); position:relative; flex:none; }
+.sw::after { content:""; position:absolute; right:2px; top:2px; width:13px; height:13px; border-radius:50%; background:var(--onAccent); }
+.sw.off { background:var(--high); } .sw.off::after { left:2px; right:auto; background:var(--fg3); }
+.seam { height:1px; background:var(--seam); margin:2px 0; }
+.new { font-size:9.5px; padding:1px 6px; border-radius:5px; background:var(--sel); color:var(--accent); margin-left:6px; vertical-align:1px; }
+.gone { color:var(--fg3); font-size:11.5px; padding:8px 0 2px; }
+.gone s { color:var(--fg3); }
+.dlg { background:var(--surface); border-radius:22px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+.hd { display:flex; align-items:center; gap:11px; padding:16px 16px 10px; }
+.hd .ic { width:34px; height:34px; border-radius:10px; background:var(--sel); color:var(--accent); display:flex; align-items:center; justify-content:center; font-size:16px; flex:none; }
+.hd .ic.w { background:rgba(201,163,106,.16); color:var(--warn); }
+.hd .t { flex:1; min-width:0; } .hd b { display:block; font-size:15px; color:var(--fg); font-weight:600; }
+.hd small { color:var(--fg3); font-size:11.5px; }
+.body { padding:2px 16px 8px; }
+.ft { display:flex; gap:8px; padding:10px 14px 14px; }
+.b { flex:1; text-align:center; border-radius:11px; padding:9px 0; font-size:12.5px; font-weight:600; color:var(--fg); background:var(--raised); }
+.b.p { background:var(--accent); color:var(--onAccent); } .b.nf { flex:none; padding:9px 14px; }
+.sect { display:flex; align-items:center; color:var(--fg3); font-size:10px; letter-spacing:.9px; font-weight:600; margin:12px 0 6px; }
+.sect .btn { margin-left:auto; letter-spacing:0; font-weight:500; }
+.boxed { background:var(--raised); border-radius:12px; }
+.line { display:flex; align-items:center; gap:8px; padding:8px 11px; font-size:12px; color:var(--fg); }
+.line .t { flex:1; min-width:0; } .line small { display:block; color:var(--fg3); font-size:10.5px; }
+.line small.bad { color:var(--bad); } .line small.warn { color:var(--warn); }
+.rule { height:1px; background:var(--seam); margin:0 11px; }
+.tag { font-size:10px; padding:2px 7px; border-radius:6px; flex:none; font-weight:600; }
+.tag.g { background:rgba(143,181,138,.16); color:var(--good); } .tag.b { background:rgba(201,127,127,.16); color:var(--bad); }
+.tag.w { background:rgba(201,163,106,.16); color:var(--warn); } .tag.n { background:var(--high); color:var(--fg2); }
+.banner { background:rgba(201,163,106,.12); color:var(--warn); border-radius:11px; padding:8px 11px; font-size:12px; margin-bottom:8px; }
+.cap { color:var(--fg3); font-size:11px; margin:6px 0 0; }
+.opt { display:flex; gap:10px; padding:10px 11px; border-radius:12px; background:var(--raised); margin-bottom:6px; border:1px solid transparent; }
+.opt.on { border-color:var(--accent); background:var(--sel); }
+.opt .r { width:16px; height:16px; border-radius:50%; border:2px solid var(--fg3); flex:none; margin-top:1px; }
+.opt.on .r { border-color:var(--accent); box-shadow:inset 0 0 0 3px var(--sel); background:var(--accent); }
+.opt b { display:block; font-size:12.5px; color:var(--fg); } .opt small { color:var(--fg2); font-size:11px; }
+.spin { width:12px; height:12px; border-radius:50%; border:2px solid var(--high); border-top-color:var(--accent); flex:none; animation:r .9s linear infinite; }
+@keyframes r { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation:none; } }
+.prow { display:flex; align-items:center; gap:10px; padding:10px 14px; }
+.prow .t { flex:1; min-width:0; } .prow b { display:block; font-size:13px; color:var(--fg); font-weight:500; }
+.prow small { color:var(--fg3); font-size:11px; }
+.thumb { width:36px; height:36px; border-radius:9px; background:var(--high); flex:none; }
+.plan { background:#141413; border:1px solid #2a2a28; border-radius:14px; padding:12px 16px; max-width:1060px; color:#cfcfcf; font-size:12.5px; }
+.plan h3 { font-size:12px; color:#fff; margin:10px 0 4px; } .plan h3:first-child { margin-top:0; }
+.plan p { margin:3px 0; } .plan code { color:#b9d3dc; }
+</style>
+</head>
+<body>
+<h1>Portal: hosts that work, Check a share, Share again</h1>
+<div class="sub">
+<b>Hosts.</b> tmpfiles and 0x0.st leave the list: tmpfiles' saved links now answer with its web page instead of the file, and 0x0.st
+has stopped taking uploads. Two working hosts come in: <b>pomf.lain.la</b> (up to 1 GiB) and <b>tmpfile.link</b> (up to 100 MB,
+7 days). <b>Check</b> asks every host for the first 16 bytes of each piece and of each copy of the file list, never the whole
+file, so a send of any size is checked in seconds. The report stays with the send and its row on the Portal page shows the
+verdict. <b>Share again</b> gives a new link: an old link can't be mended, because it names where the list is and every upload
+gets a new address. It sends up only what is gone when it can.
+</div>
+
+<div class="row">
+  <div class="col">
+    <h2>1 · Portal › Hosts, after</h2>
+    <div class="screen">
+      <div class="label">HOSTS<span class="btn">Test all</span></div>
+      <div class="card">
+        <div class="host"><span class="dot g"></span><div class="t">Litterbox<small>up to 1 GB · keeps 1 h to 3 days · the page reads it directly</small></div><span class="btn">Test</span><div class="sw"></div></div><div class="seam"></div>
+        <div class="host"><span class="dot g"></span><div class="t">Uguu<small>up to 128 MB · keeps 3 h</small></div><span class="btn">Test</span><div class="sw"></div></div><div class="seam"></div>
+        <div class="host"><span class="dot g"></span><div class="t">x0.at<small>up to 1 GB · keeps 3 to 100 days</small></div><span class="btn">Test</span><div class="sw"></div></div><div class="seam"></div>
+        <div class="host"><span class="dot n"></span><div class="t">pomf.lain.la<span class="new">NEW</span><small>up to 1 GB · keeps files with no end date</small></div><span class="btn">Test</span><div class="sw"></div></div><div class="seam"></div>
+        <div class="host"><span class="dot n"></span><div class="t">tmpfile.link<span class="new">NEW</span><small>up to 100 MB · keeps 7 days</small></div><span class="btn">Test</span><div class="sw"></div></div>
+        <div class="gone">No longer offered: <s>tmpfiles</s> (its links open a web page, not the file) · <s>0x0.st</s> (closed to uploads)</div>
+      </div>
+    </div>
+    <div class="note">A new host is <b>on</b> by default (the off-list rule: a host added later is on until switched off). The
+    "no longer offered" line shows on the first open after the update, then it goes. Links from older sends on those two still
+    open if the host still serves them; Filet just stops putting new pieces there.</div>
+  </div>
+
+  <div class="col">
+    <h2>2 · A share's sheet: Check, then its report</h2>
+    <div class="dlg">
+      <div class="hd"><div class="ic">⇪</div><div class="t"><b>Holiday photos</b><small>14 files · 312 MB · until tomorrow 18:40</small></div></div>
+      <div class="body">
+        <div class="banner">2 pieces of 1 file are gone: anyone opening the link gets 13 of 14 files.</div>
+        <div class="sect">THE LIST OF FILES<span class="btn">Checked 12:41 · 1.8 s</span></div>
+        <div class="boxed">
+          <div class="line"><div class="t">The file list<small>the first thing the link asks for</small></div><span class="tag g">2 of 2 copies</span></div>
+        </div>
+        <div class="sect">WHAT WAS SENT<span class="btn">Check again</span></div>
+        <div class="boxed">
+          <div class="line"><div class="t">IMG_2031.jpg<small>1 piece · Litterbox</small></div><span class="tag g">There</span></div><div class="rule"></div>
+          <div class="line"><div class="t">trip.mp4<small class="bad">piece 7 gone on Uguu · piece 9 gone on Uguu</small></div><span class="tag b">10 of 12</span></div><div class="rule"></div>
+          <div class="line"><div class="t">notes.pdf<small class="warn">x0.at did not answer in 10 s</small></div><span class="tag w">Not sure</span></div><div class="rule"></div>
+          <div class="line"><div class="t">IMG_2032.jpg … and 10 more<small>all there</small></div><span class="tag g">11 files</span></div>
+        </div>
+      </div>
+      <div class="ft"><div class="b">Share again</div><div class="b">Copy link</div><div class="b p">Done</div></div>
+    </div>
+    <div class="note">Before the first check the section headers carry a plain <b>Check</b>, and the rows show no tags. While it
+    runs, each row shows a small spinner in place of its tag and fills as its answers come. <b>Share again</b> appears in the
+    footer once something is gone, in place of Share link (a link with pieces gone is not worth sharing). <b>Not sure</b> is a
+    host that did not answer: never counted as gone.</div>
+  </div>
+
+  <div class="col">
+    <h2>3 · Share again</h2>
+    <div class="dlg">
+      <div class="hd"><div class="ic w">↻</div><div class="t"><b>Share Holiday photos again?</b><small>A new link: the old one can't be mended</small></div></div>
+      <div class="body">
+        <div class="opt on"><div class="r"></div><div><b>Only what's gone</b><small>2 pieces of trip.mp4 go up (16 MB). The other 42 stay where they are. The new link lasts until tomorrow 18:40, as the old one.</small></div></div>
+        <div class="opt"><div class="r"></div><div><b>Everything again</b><small>All 14 files go up (312 MB), with the full time you choose.</small></div></div>
+        <div class="cap">The old link stops being useful once pieces are gone; send the new one to whoever had it.</div>
+      </div>
+      <div class="ft"><div class="b">Cancel</div><div class="b p">Share again</div></div>
+    </div>
+    <div class="note"><b>Only what's gone</b> is offered when the files the gone pieces came from are still on this phone and
+    unchanged since the send (same size, not modified after it). Otherwise the dialogue says why and offers <b>Everything
+    again</b> only. The new send gets its own row with the same name and message; the old row stays until you remove it.</div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col">
+    <h2>4 · The Portal page: the verdict on each row</h2>
+    <div class="screen">
+      <div class="label">SENT<span class="btn">Check all</span></div>
+      <div class="card" style="padding:0">
+        <div class="prow"><div class="thumb"></div><div class="t"><b>Holiday photos</b><small>14 files · 23 h left · checked 12:41</small></div><span class="tag b">2 pieces gone</span></div><div class="seam" style="margin:0 14px"></div>
+        <div class="prow"><div class="thumb"></div><div class="t"><b>Lecture slides</b><small>3 files · 2 days left · checked 12:41</small></div><span class="tag g">All there</span></div><div class="seam" style="margin:0 14px"></div>
+        <div class="prow"><div class="thumb"></div><div class="t"><b>Band demo</b><small>1 file · 5 h left</small></div><div class="spin"></div></div><div class="seam" style="margin:0 14px"></div>
+        <div class="prow"><div class="thumb"></div><div class="t"><b>Scans</b><small>8 files · 40 min left · not checked</small></div></div>
+      </div>
+    </div>
+    <div class="note"><b>Check all</b> checks every live send, a few hosts' requests at a time. A tag shows only after a check;
+    it says what was found then, with its time in the row's line, so an old "All there" is read as old. Expired sends are not
+    checked: their row already says expired.</div>
+  </div>
+
+  <div class="col" style="width:720px">
+    <h2>The plan, and whether it can be fast</h2>
+    <div class="plan">
+      <h3>Fast: yes, a few seconds for any size</h3>
+      <p>Every piece Filet uploads starts with the same four bytes (<code>FPT1</code>) and has a size Filet knows exactly. A check asks
+      for <code>Range: bytes=0-15</code>: one tiny request per piece. A host that has the piece answers <code>206</code> with its total
+      size; Filet compares the size and the four bytes. That catches a host that answers with a web page instead of the file,
+      which tmpfiles now does. A missing piece answers 404 (x0.at says 403). Six requests at a time: a 312 MB send in 8 MB pieces is
+      about 40 requests, under 2 s on Wi-Fi. HEAD can't be used, because catbox answers 200 for files that don't exist (checked
+      2026-12-02).</p>
+      <h3>Hosts (<code>PortalHost.kt</code>, one entry each)</h3>
+      <p>tmpfiles and 0x0.st come out of the upload list. Their domains stay readable, so an older link still opens if the host still
+      serves it. In: pomf.lain.la (<code>files[]</code> to <code>upload.php</code>, JSON answer, links on pomf2.lain.la) and
+      tmpfile.link (<code>file</code> to <code>/api/upload</code>, links on d.tmpfile.link and tfdl.net). Pieces sent there are named
+      <code>.enc</code>, because it refuses <code>.bin</code>. Both go through the existing upload, retries, slow-host rule and Test.</p>
+      <h3>Check (<code>portal-send</code>'s owner, <code>Portal.kt</code>)</h3>
+      <p><code>Portal.check(send)</code> reads the send's own manifest (kept on the send, so no download is needed), asks each piece and
+      each list copy, and keeps the report on the send (saved with it). Each answer goes through a pure function,
+      <code>PortalCheck.verdict(code, contentRange, firstBytes, expectedSize)</code>, which returns There, Gone or Not sure and is
+      unit-tested with each host's real answers. Check all runs it over the live sends.</p>
+      <h3>Share again</h3>
+      <p>Only what's gone: the gone pieces are sealed again from the original file at the same offset, with the send's own key (each
+      piece has its own random nonce, so sealing again is safe). They go up, then the list is rewritten with the new addresses and
+      sealed with the same key. The new link has the new list's address and the same key. Everything again is the existing
+      <code>Portal.resend(all = true)</code>, kept as it is. The choice between the two is a pure function with a test.</p>
+      <h3>Standard</h3>
+      <p>Nothing new in the kit: DlgOption, FiletTag, SmallBtn and the spinner already exist. The verdict tags follow the existing tones
+      (good, bad, warn).</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -171,6 +171,11 @@
     </div>
   </section>
 
+  <section id="lockerPickSec">
+    <h2>Locker backup icon: pick one <span class="opt">.filetlocker, beside an archive. The one picked replaces the plain padlock; this section then goes</span></h2>
+    <div id="lockerPick"></div>
+  </section>
+
   <section>
     <h2>File types <span class="opt">only for files that don't show a thumbnail: photos, videos, app packages and music with cover art keep their picture</span></h2>
     <div id="types"></div>
@@ -877,6 +882,53 @@ function render() {
   document.getElementById('types').innerHTML = Object.entries(FAMILIES).map(([k, f]) =>
     `<div class="fam"><div class="head"><b>${f.label}</b><span>${f.exts.filter(Boolean).map(e => '.' + e).join(' ')}${f.note ? ' · ' + f.note : ''}</span></div><div class="grid small">` +
     f.exts.map(e => cell('type-' + (e || 'none'), e ? '.' + e : 'no extension', typeSVG(e))).join('') + '</div></div>').join('');
+
+  // The Locker backup candidates: drawn with the real file tile, then taken out of GLYPHS again so
+  // make-icon-art never writes them.
+  {
+    const CAND = {
+      'A · Sealed zipper (recommended)': [
+        F(RR(10.6, 2.2, 2.8, 2, .4)), F(RR(10.6, 4.8, 2.8, 2, .4), { tone: 'light' }), F(RR(10.6, 7.4, 2.8, 2, .4)),
+        S('M9.4,15 V13 a2.6,2.6 0 0 1 5.2,0 V15', 1.7),
+        F(RR(7.4, 14.4, 9.2, 7.4, 1.8) + C(12, 18.1, 1.3), { e: 1 }),
+      ],
+      'B · Locker door': [
+        F(RR(5, 2.5, 14, 19, 2.2) + RR(7.8, 5, 8.4, 1.3, .65) + RR(7.8, 7.5, 8.4, 1.3, .65) + RR(7.8, 10, 8.4, 1.3, .65), { e: 1 }),
+        S('M13.2,15.2 V14 a1.7,1.7 0 0 1 3.4,0 V15.2', 1.2, { tone: 'light' }),
+        F(RR(12.3, 15, 5.2, 4.2, 1), { tone: 'light' }),
+      ],
+      'C · Strongbox': [
+        F(RR(3, 4.5, 18, 4.6, 1.8), { tone: 'light' }),
+        F(RR(3, 9.8, 18, 10.7, 2) + C(12, 14.6, 1.5), { e: 1 }),
+        F(RR(10.4, 7.4, 3.2, 3.8, .8)),
+      ],
+    };
+    const was = FAMILIES.locker.glyph;
+    // The app draws no tag on .filetlocker (too long for one: TypeArt's TAG_MAX), so neither does this.
+    const bare = (html) => html.replace(/<path d="M21,64[\s\S]*<\/text>/, '');
+    // With no tag under it, the glyph has the page to itself: larger, and in the middle of it.
+    const centred = (parts) => svg(
+      `<ellipse cx="55" cy="93.5" rx="24" ry="3" fill="url(#gGround)"/>` +
+      `<path d="M34,16 H66 L80,30 V86 a6,6 0 0 1 -6,6 H34 a6,6 0 0 1 -6,-6 V22 a6,6 0 0 1 6,-6z" fill="url(#gPaper)"/>` +
+      `<path d="M66,16 L80,30 V86 a6,6 0 0 1 -6,6 H66z" fill="#000" fill-opacity=".05"/>` +
+      `<path d="M66,16 V26 a4,4 0 0 0 4,4 H80z" fill="url(#gSteel)"/>` +
+      `<path d="M34.5,17.6 H65" stroke="#fff" stroke-opacity=".8" stroke-width="1.6" stroke-linecap="round"/>` +
+      emblemOn(parts, 'steel', 53, 56, 1.75));
+    const out = [];
+    for (const [name, parts] of Object.entries(CAND)) {
+      GLYPHS.__cand = parts;
+      FAMILIES.locker.glyph = '__cand';
+      out.push(`<div class="fam"><div class="head"><b>${name}</b><span>.filetlocker, then a .zip beside it</span></div><div class="grid small">` +
+        cell('cand-' + out.length, 'as today', bare(typeSVG('filetlocker'))) + cell('cand-big-' + out.length, 'larger, centred', centred(parts)) +
+        cell('cand-zip-' + out.length, '.zip', typeSVG('zip')) + '</div></div>');
+    }
+    delete GLYPHS.__cand;
+    FAMILIES.locker.glyph = was;
+    const now = `<div class="fam"><div class="head"><b>Today</b><span>the plain padlock</span></div><div class="grid small">` +
+      cell('cand-now', '.filetlocker', bare(typeSVG('filetlocker'))) + '</div></div>';
+    const host = document.getElementById('lockerPick');
+    if (host) host.innerHTML = now + out.join('');
+  }
 
   // The list and the grid.
   const ROWS = [

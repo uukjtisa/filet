@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet - QR codes: the large view, Save image, Show QR, the copy check (mock)</title>
+<style>
+/* Palette: Palette.kt SLATE, as the other mocks. Components follow docs/design/FILET-STANDARD.md:
+   every panel here is a kit Dlg (DlgHeader, DlgBody, DlgFooter, DlgBtn), the link box is Portal's
+   Boxed, the QR is FiletQr (dark modules on white, the badge in the middle). */
+:root { --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+  --line:#2E2E2A; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860; --accent:#7FA8B8; --onAccent:#0E1417;
+  --sel:#243036; --warn:#C9A36A; --bad:#C97F7F; --good:#8FB58A; --seam:rgba(107,104,96,.28); }
+* { box-sizing:border-box; }
+body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; background:#0b0b0a; color:#ddd; padding:24px; }
+h1 { font-size:16px; color:#fff; margin:0 0 4px; }
+.sub { color:#999; font-size:12px; margin-bottom:18px; max-width:1100px; }
+.row { display:flex; gap:22px; align-items:flex-start; flex-wrap:wrap; margin-bottom:26px; }
+.col { width:330px; }
+.col h2 { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:#8a8; margin:0 0 8px; }
+.note { color:#aaa; font-size:11.5px; margin-top:8px; }
+.note b { color:#ddd; }
+.dlg { background:var(--surface); border-radius:22px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+.hd { display:flex; align-items:center; gap:11px; padding:16px 16px 10px; }
+.hd .ic { width:34px; height:34px; border-radius:10px; background:var(--sel); color:var(--accent); display:flex; align-items:center; justify-content:center; font-size:16px; flex:none; }
+.hd .t { flex:1; min-width:0; } .hd b { display:block; font-size:15px; color:var(--fg); font-weight:600; }
+.hd small { color:var(--fg3); font-size:11.5px; } .hd .x { color:var(--fg3); font-size:16px; }
+.body { padding:2px 16px 8px; }
+.ft { display:flex; gap:8px; padding:10px 14px 14px; align-items:center; }
+.b { flex:1; text-align:center; border-radius:11px; padding:9px 0; font-size:12.5px; font-weight:600; color:var(--fg); background:var(--raised); position:relative; }
+.b.p { background:var(--accent); color:var(--onAccent); }
+.b.nf { flex:none; padding:9px 22px; }
+.sp { flex:1; }
+.check { position:absolute; top:-7px; right:-7px; width:18px; height:18px; border-radius:50%; background:var(--good); color:#10200f; font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center; box-shadow:0 0 0 2px var(--surface); animation:pop 3s ease infinite; }
+/* In the app it shows once per tap for 1.5 s; here it repeats so the mock shows it. */
+@keyframes pop { 0% { transform:scale(.3); opacity:0; } 6% { transform:scale(1.15); opacity:1; } 10% { transform:scale(1); } 45% { opacity:1; } 50%,100% { opacity:0; } }
+@media (prefers-reduced-motion: reduce) { .check { animation:none; } }
+.boxed { background:var(--raised); border-radius:12px; position:relative; }
+.link { display:flex; align-items:center; gap:8px; padding:9px 11px; font:10px/14px Consolas, monospace; color:var(--fg2); word-break:break-all; }
+.link .cp { color:var(--fg3); font-size:13px; flex:none; }
+.facts { display:flex; flex-direction:column; gap:8px; flex:1; }
+.fact small { display:block; color:var(--fg3); font-size:10.5px; } .fact span { color:var(--fg); font-size:12px; }
+.cap { color:var(--fg3); font-size:11px; margin:8px 0 0; }
+.sect { color:var(--fg3); font-size:10px; letter-spacing:.9px; font-weight:600; margin:12px 0 6px; }
+.qr { position:relative; background:#fff; border-radius:8px; flex:none; display:block; }
+.qr svg { display:block; width:100%; height:100%; }
+.qr .grow { position:absolute; right:-6px; bottom:-6px; width:22px; height:22px; border-radius:50%; background:var(--high); color:var(--fg); display:flex; align-items:center; justify-content:center; font-size:11px; box-shadow:0 0 0 2px var(--surface); }
+.tap { outline:2px dashed var(--accent); outline-offset:4px; }
+.picker { background:var(--bg); border-radius:16px; padding:12px; }
+.picker .bar { display:flex; align-items:center; gap:8px; color:var(--fg); font-size:13px; font-weight:600; margin-bottom:8px; }
+.picker .path { color:var(--fg3); font-size:11px; margin-bottom:8px; }
+.picker .f { padding:7px 4px; color:var(--fg2); font-size:12px; border-bottom:1px solid var(--seam); }
+.picker .dock { display:flex; gap:8px; align-items:center; margin-top:10px; background:var(--raised); border-radius:12px; padding:8px 10px; }
+.picker .dock .name { flex:1; color:var(--fg); font-size:12px; border-bottom:1px solid var(--accent); padding:2px 0; }
+.picker .dock .go { background:var(--accent); color:var(--onAccent); border-radius:9px; padding:6px 14px; font-weight:600; font-size:12px; }
+.card { background:var(--raised); border-radius:14px; padding:12px 14px; }
+.was { opacity:.55; }
+.tag { display:inline-block; font-size:10px; padding:1px 7px; border-radius:6px; background:var(--sel); color:var(--accent); margin-left:6px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<h1>QR codes everywhere: tap for a large view with Save image · Show QR to the standard · Copy link answers with a check</h1>
+<div class="sub">
+Every QR Filet draws for someone to scan (Portal's share sheet, fast share, the Nearby share card, Remotes' Show QR) can be
+<b>tapped</b>. A small grow mark on its corner says so. The tap opens one <b>large view</b>, the same everywhere: the code as big
+as the screen allows, what it opens, and <b>Save image</b>, which opens Filet's own picker in save mode with a name filled in (the
+same save the QR maker already uses). Closing the large view goes back to the dialogue it came from and stops nothing: a fast
+share keeps running. <b>Show QR</b> in Remotes is rebuilt on Portal's share sheet: the code with its facts beside it, the link in a
+box you tap to copy, and <b>Done centred</b>, its own width. <b>Copy link</b> answers with a green check on the edge of the button
+for 1.5 s, beside the toast it gives today.
+</div>
+
+<div class="row">
+  <div class="col">
+    <h2>1 · Portal share sheet, as it is, now tappable</h2>
+    <div class="dlg">
+      <div class="hd"><div class="ic">⇪</div><div class="t"><b>Holiday photos</b><small>14 files · 312 MB · until tomorrow 18:40</small></div></div>
+      <div class="body">
+        <div style="display:flex;gap:13px;align-items:center">
+          <div class="qr tap" style="width:124px;height:124px" id="q1"><div class="grow">⤢</div></div>
+          <div class="facts">
+            <div class="fact"><small>Scattered over</small><span>Litterbox, Uguu, x0.at</span></div>
+            <div class="fact"><small>Sealed</small><span>only the link opens it</span></div>
+            <div class="fact"><small>Time left</small><span>23 h</span></div>
+          </div>
+        </div>
+        <div class="boxed" style="margin-top:10px"><div class="link"><span style="flex:1">https://filet.page/p/#l=litter.catbox.moe/k2h7…&amp;k=Qm1xR…</span><span class="cp">⧉</span></div></div>
+        <div class="sect">WHAT WAS SENT</div>
+        <div class="boxed" style="padding:8px 11px;color:var(--fg2);font-size:12px">IMG_2031.jpg · IMG_2032.jpg · and 12 more</div>
+      </div>
+      <div class="ft"><div class="b">Share link</div><div class="b">Copy link<div class="check">✓</div></div><div class="b p">Done</div></div>
+    </div>
+    <div class="note"><b>The dashed ring is the tap target</b> (not drawn in the app). The grow mark sits on the code's corner, outside
+    the modules, so it never touches what a camera reads. <b>Copy link</b> shows the check as it would 0.2 s after a tap; it fades
+    by 1.5 s. Tapping the link box gives the same check on the box's corner.</div>
+  </div>
+
+  <div class="col">
+    <h2>2 · The large view (any QR, one component)</h2>
+    <div class="dlg">
+      <div class="hd"><div class="ic">▦</div><div class="t"><b>Holiday photos</b><small>Portal link · scan with Filet or any camera</small></div><div class="x">✕</div></div>
+      <div class="body">
+        <div class="qr" style="width:280px;height:280px;margin:4px auto 0" id="q2"></div>
+        <div class="cap" style="text-align:center">Anyone with this picture can open these files until tomorrow 18:40.</div>
+      </div>
+      <div class="ft"><div class="b">Save image</div><div class="b p">Done</div></div>
+    </div>
+    <div class="note">A kit <b>Dlg</b> card (sheet on a phone, centred card on a tablet), not full screen: a code at about 280 dp is what a
+    camera across a table reads, and more is white space. Brightness is left alone. The line under the code says what it opens,
+    from the dialogue it came from: a Portal link (key inside), a Remotes share (access code inside), a fast share (this phone,
+    while it is sharing), a Nearby share (this Wi-Fi).</div>
+  </div>
+
+  <div class="col">
+    <h2>3 · Save image: Filet's picker, save mode</h2>
+    <div class="picker">
+      <div class="bar">✕ &nbsp;Save the QR code</div>
+      <div class="path">Internal › Pictures</div>
+      <div class="f">📁 Screenshots</div><div class="f">📁 Filet</div><div class="f">🖼 QR Wi-Fi.png</div>
+      <div class="dock"><div class="name">Portal - Holiday photos.png</div><div class="go">Save</div></div>
+    </div>
+    <div class="note">The QR maker's own save (<b>saveQrPicture</b>): the folder you were last in, the name filled in and editable,
+    then a toast <i>Saved as Portal - Holiday photos.png</i>. The picture is the code exactly as drawn in the large view, white
+    margin and badge included, so it scans from the file. Names: <b>Portal - &lt;send&gt;</b>, <b>Fast share - &lt;file&gt;</b>,
+    <b>Nearby - &lt;phone&gt;</b>, <b>Remotes - &lt;share&gt;</b>.</div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col">
+    <h2>4a · Remotes › Show QR, today</h2>
+    <div class="dlg was">
+      <div class="hd"><div class="ic">≋</div><div class="t"><b>Camera</b><small>Scan with Filet, or any camera</small></div><div class="x">✕</div></div>
+      <div class="body"><div class="qr" style="width:200px;height:200px;margin:0 auto" id="q3"></div>
+        <div class="cap">Holds the access code. Show it only to devices that should have this share.</div></div>
+      <div class="ft"><div class="sp"></div><div class="b p">Done</div></div>
+    </div>
+    <div class="note">Done takes half the row (it fills, beside a spacer that also fills). No link, nothing to copy, nothing said
+    about where it points.</div>
+  </div>
+
+  <div class="col">
+    <h2>4b · Remotes › Show QR, on Portal's sheet</h2>
+    <div class="dlg">
+      <div class="hd"><div class="ic">≋</div><div class="t"><b>Camera</b><small>Shared on Wi-Fi · scan with Filet or any camera</small></div><div class="x">✕</div></div>
+      <div class="body">
+        <div style="display:flex;gap:13px;align-items:center">
+          <div class="qr tap" style="width:124px;height:124px" id="q4"><div class="grow">⤢</div></div>
+          <div class="facts">
+            <div class="fact"><small>Address</small><span>192.168.1.24 · port 8443</span></div>
+            <div class="fact"><small>Access</small><span>code inside the link</span></div>
+            <div class="fact"><small>Reach</small><span>this Wi-Fi only</span></div>
+          </div>
+        </div>
+        <div class="boxed" style="margin-top:10px"><div class="link"><span style="flex:1">https://filet.page/d/#n=Pixel%20·%20Camera&amp;h=192.168.1.24&amp;p=8443&amp;s=a/7Q…</span><span class="cp">⧉</span></div><div class="check">✓</div></div>
+        <div class="cap">Holds the access code. Show it only to devices that should have this share.</div>
+      </div>
+      <div class="ft"><div class="sp"></div><div class="b p nf">Done</div><div class="sp"></div></div>
+    </div>
+    <div class="note">Portal's layout: code and facts side by side, the link in a box (tap to copy, shown with its check), the
+    warning kept. <b>Done is centred, its own width</b>. No Share link or Copy link buttons in the footer, so Done stays alone in the
+    middle; the link box is the copy.</div>
+  </div>
+
+  <div class="col">
+    <h2>5 · Fast share and Nearby: the same tap</h2>
+    <div class="dlg" style="margin-bottom:12px">
+      <div class="hd"><div class="ic">⚡</div><div class="t"><b>Fast share</b><small>trip.mp4 · waiting for someone to scan</small></div></div>
+      <div class="body"><div class="qr tap" style="width:150px;height:150px;margin:0 auto" id="q5"><div class="grow">⤢</div></div></div>
+      <div class="ft"><div class="b">Stop</div><div class="b p">Copy link<div class="check">✓</div></div></div>
+    </div>
+    <div class="card">
+      <div style="display:flex;gap:12px;align-items:center">
+        <div class="qr tap" style="width:84px;height:84px" id="q6"><div class="grow">⤢</div></div>
+        <div style="color:var(--fg2);font-size:12px">Sharing on this Wi-Fi<br><span style="color:var(--fg)">http://192.168.1.24:8080</span><br>Code <b style="color:var(--fg)">4 1 7 9</b></div>
+      </div>
+    </div>
+    <div class="note">The fast share's large view closes back to the share; the share keeps running (closing that sheet is still
+    what stops it). The Nearby card is on the pane, not a dialogue, and opens the same large view. The QR maker is left as it is:
+    its code is already large and has its own Save.</div>
+  </div>
+</div>
+
+<script>
+// A stand-in code: a fixed pseudo-random module pattern with the three finder squares. Not scannable; it shows size and margin.
+function qr(el, n = 29) {
+  let s = 1234567; const r = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const q = 3, N = n + 2 * q; let p = '';
+  const finder = (x, y) => (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    let on;
+    if (finder(x, y)) { const fx = x >= n - 7 ? x - (n - 7) : x, fy = y >= n - 7 ? y - (n - 7) : y;
+      on = fx === 0 || fy === 0 || fx === 6 || fy === 6 || (fx >= 2 && fx <= 4 && fy >= 2 && fy <= 4); }
+    else on = r() > .52;
+    const c = n / 2; if (Math.abs(x - c + .5) < 4 && Math.abs(y - c + .5) < 4) on = false;
+    if (on) p += `M${x + q},${y + q}h1v1h-1z`;
+  }
+  const c = N / 2;
+  el.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 ${N} ${N}" shape-rendering="crispEdges"><path d="${p}" fill="#161614"/>` +
+    `<rect x="${c - 3}" y="${c - 3}" width="6" height="6" rx="1.4" fill="#7FA8B8"/><path d="M${c - 1.6},${c - 1.2}h3.2M${c - 1.6},${c}h2.4M${c - 1.6},${c + 1.2}h1.6" stroke="#0E1417" stroke-width=".55" stroke-linecap="round"/></svg>`);
+}
+['q1', 'q2', 'q3', 'q4', 'q5', 'q6'].forEach(id => qr(document.getElementById(id)));
+</script>
+</body>
+</html>
