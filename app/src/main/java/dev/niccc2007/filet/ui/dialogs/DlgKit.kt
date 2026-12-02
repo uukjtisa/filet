@@ -49,6 +49,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -458,49 +462,171 @@ fun DlgField(
      * describing the field reads as belonging to whatever comes next.
      */
     tight: Boolean = false,
+    /** Text after the input, past a seam: an extension, a unit. See [FieldFrame]. */
+    suffix: String? = null,
+    /** Makes [suffix] typed into rather than shown. */
+    onSuffix: ((String) -> Unit)? = null,
+    /** Why the input cannot be used: under the field in `bad`, and its edge `bad`. */
+    error: String? = null,
+    /** An eye at the end of a [password] field that shows what was typed. */
+    reveal: Boolean = false,
+) = FieldFrame(label, hint, tight, enabled, password, reveal, suffix, onSuffix, error) { modifier, shown, style ->
+    BasicTextField(
+        value = value,
+        onValueChange = onValue,
+        enabled = enabled,
+        singleLine = singleLine,
+        textStyle = style,
+        cursorBrush = SolidColor(Filet.colors.accent),
+        visualTransformation = shown,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text,
+        ),
+        modifier = modifier,
+    )
+}
+
+/**
+ * [DlgField] over a [TextFieldValue], for a field that opens with its text selected so typing
+ * replaces it: a suggested name. The String form cannot hold a selection.
+ */
+@Composable
+fun DlgField(
+    label: String,
+    value: TextFieldValue,
+    onValue: (TextFieldValue) -> Unit,
+    hint: String? = null,
+    enabled: Boolean = true,
+    tight: Boolean = false,
+    suffix: String? = null,
+    onSuffix: ((String) -> Unit)? = null,
+    error: String? = null,
+) = FieldFrame(label, hint, tight, enabled, false, false, suffix, onSuffix, error) { modifier, shown, style ->
+    BasicTextField(
+        value = value,
+        onValueChange = onValue,
+        enabled = enabled,
+        singleLine = true,
+        textStyle = style,
+        cursorBrush = SolidColor(Filet.colors.accent),
+        visualTransformation = shown,
+        modifier = modifier,
+    )
+}
+
+/** A field's name above it: 10 sp capitals in `fg3`, shared by every part of a form. */
+@Composable
+fun DlgFieldLabel(label: String) {
+    Text(
+        label.uppercase(),
+        fontSize = 10.sp,
+        letterSpacing = 1.0.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = Filet.colors.fg3,
+    )
+    Spacer(Modifier.height(6.dp))
+}
+
+/**
+ * Everything of a [DlgField] but the input itself, which [input] draws with the modifier, the
+ * transformation and the style it is handed.
+ *
+ * A field with nothing at its end is the input alone wearing the frame, exactly as it always
+ * was. A [suffix] or an eye puts the frame on a row around the input and its end instead, so the
+ * extension sits inside the box the name is typed in, past a seam, rather than in a second box
+ * that reads as a second question.
+ */
+@Composable
+private fun FieldFrame(
+    label: String,
+    hint: String?,
+    tight: Boolean,
+    enabled: Boolean,
+    password: Boolean,
+    reveal: Boolean,
+    suffix: String?,
+    onSuffix: ((String) -> Unit)?,
+    error: String?,
+    input: @Composable (modifier: Modifier, shown: VisualTransformation, style: TextStyle) -> Unit,
 ) {
     val colors = Filet.colors
+    var revealed by remember { mutableStateOf(false) }
+    val shown = if (password && !revealed) PasswordVisualTransformation() else VisualTransformation.None
+    val style = LocalTextStyle.current.copy(color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+    val shape = RoundedCornerShape(9.dp)
+    val frame = Modifier
+        .fillMaxWidth()
+        .clip(shape)
+        .background(colors.sunken)
+        .border(1.dp, if (error != null) colors.bad else MaterialTheme.colorScheme.outline, shape)
+    val eye = password && reveal
     Column(Modifier.fillMaxWidth().padding(bottom = if (tight) 0.dp else 13.dp)) {
         // A blank label draws nothing at all. It used to draw an empty Text plus its 6dp spacer,
         // so a field under a section heading - where the heading already names it - left a gap
         // the height of a label with nothing in it.
-        if (label.isNotBlank()) {
-            Text(
-                label.uppercase(),
-                fontSize = 10.sp,
-                letterSpacing = 1.0.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.fg3,
-            )
-            Spacer(Modifier.height(6.dp))
+        if (label.isNotBlank()) DlgFieldLabel(label)
+        if (suffix == null && !eye) {
+            input(frame.padding(horizontal = 11.dp, vertical = 9.dp), shown, style)
+        } else {
+            Row(frame.padding(start = 11.dp, end = if (eye) 6.dp else 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                input(Modifier.weight(1f).padding(vertical = 9.dp), shown, style)
+                if (suffix != null) {
+                    Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(16.dp).background(colors.seam))
+                    FieldSuffix(suffix, onSuffix, enabled)
+                }
+                if (eye) {
+                    Icon(
+                        if (revealed) FiletIcons.EyeOff else FiletIcons.Eye,
+                        if (revealed) "Hide the password" else "Show the password",
+                        tint = colors.fg3,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { revealed = !revealed }
+                            .padding(5.dp)
+                            .size(16.dp),
+                    )
+                }
+            }
         }
-        BasicTextField(
-            value = value,
-            onValueChange = onValue,
-            enabled = enabled,
-            singleLine = singleLine,
-            textStyle = LocalTextStyle.current.copy(
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 13.sp,
-            ),
-            cursorBrush = SolidColor(colors.accent),
-            visualTransformation =
-                if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(9.dp))
-                .background(colors.sunken)
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(9.dp))
-                .padding(horizontal = 11.dp, vertical = 9.dp),
-        )
+        if (error != null) {
+            Spacer(Modifier.height(5.dp))
+            Text(error, fontSize = 10.5.sp, color = colors.bad, lineHeight = 15.sp)
+        }
         if (hint != null) {
             Spacer(Modifier.height(5.dp))
             Text(hint, fontSize = 10.5.sp, color = colors.fg3, lineHeight = 15.sp)
         }
     }
+}
+
+/**
+ * A field's end: mono in `accent`, sized to what it holds, so ".tar.gz" and ".7z" both sit snug
+ * against the seam. Typed into when [onSuffix] is given.
+ */
+@Composable
+private fun FieldSuffix(suffix: String, onSuffix: ((String) -> Unit)?, enabled: Boolean) {
+    val colors = Filet.colors
+    val style = TextStyle(fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = colors.accent)
+    if (onSuffix == null) {
+        Text(suffix, style = style, maxLines = 1)
+        return
+    }
+    // Measured rather than guessed, so the box fits the text at any font scale; never narrower
+    // than three characters, so an emptied end still has somewhere to tap.
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val wide = with(density) {
+        measurer.measure(suffix.padEnd(3, '0'), style).size.width.toDp() + 2.dp
+    }
+    BasicTextField(
+        value = suffix,
+        onValueChange = onSuffix,
+        enabled = enabled,
+        singleLine = true,
+        textStyle = style,
+        cursorBrush = SolidColor(colors.accent),
+        modifier = Modifier.width(wide).padding(vertical = 9.dp),
+    )
 }
 
 /**

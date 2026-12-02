@@ -6,6 +6,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,12 +45,15 @@ import dev.niccc2007.filet.ui.dialogs.DlgBody
 import dev.niccc2007.filet.ui.dialogs.DlgBtn
 import dev.niccc2007.filet.ui.dialogs.DlgCaption
 import dev.niccc2007.filet.ui.dialogs.DlgCheckItem
+import dev.niccc2007.filet.ui.dialogs.DlgChoice
+import dev.niccc2007.filet.ui.dialogs.DlgChoiceGrid
 import dev.niccc2007.filet.ui.dialogs.DlgChecklist
 import dev.niccc2007.filet.ui.dialogs.DlgField
 import dev.niccc2007.filet.ui.dialogs.DlgFooter
 import dev.niccc2007.filet.ui.dialogs.DlgHeader
 import dev.niccc2007.filet.ui.dialogs.DlgKv
 import dev.niccc2007.filet.ui.dialogs.DlgPick
+import dev.niccc2007.filet.ui.dialogs.DlgPlace
 import dev.niccc2007.filet.ui.dialogs.DlgSection
 import dev.niccc2007.filet.ui.dialogs.DlgSpacer
 import dev.niccc2007.filet.ui.dialogs.DlgTick
@@ -75,7 +79,8 @@ sealed interface Dialog {
     data object NewFile : Dialog
     /** @param open the file is open in a viewer, which stays on it under the new name. */
     data class Rename(val node: VNode, val open: Boolean = false) : Dialog
-    data object Compress : Dialog
+    /** @param draft the form as it was when it closed for Change's folder pick; null opens a fresh one. */
+    data class Compress(val draft: CompressDraft? = null) : Dialog
     /**
      * @param items what to delete when it is not the focused pane's selection - a gallery tile
      *   held for its peek, where there is no selection. Carried on the dialogue itself, so a
@@ -229,7 +234,7 @@ fun FiletDialogs(vm: BrowserViewModel) {
         is Dialog.Rename -> NameDialog("Rename", d.node.name, "Rename", vm::dismissDialog, selectStem = true) {
             vm.rename(d.node.path, it, follow = d.open)
         }
-        is Dialog.Compress -> CompressDialog(vm)
+        is Dialog.Compress -> CompressDialog(vm, d.draft)
         is Dialog.ConfirmDelete -> {
             val many = d.items?.takeIf { it.size > 1 }
             if (many != null) {
@@ -691,43 +696,50 @@ private fun hostOf(url: String): String =
 private val STAMP = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
 
 /**
- * Name it, pick a container, compress.
+ * Name it, say where it goes, pick a container, compress.
  *
- * The formats are rows rather than a dropdown because a dropdown hides the choice behind a
- * tap and the choice is the point: zip is what everything opens, tar keeps unix permissions,
- * 7z is smaller and much slower. Each row says which it is rather than leaving the user to
- * already know.
- *
- * The extension is a field of its own rather than a label, because plenty of formats in the
- * world are an ordinary archive under a name of their own - `.mcaddon`, `.cbz`, `.epub`. It
- * follows the format while it still holds a default, so switching to Tar + gzip with a
+ * The extension sits in the name's own box, past a seam, and can be typed over, because plenty
+ * of formats in the world are an ordinary archive under a name of their own - `.mcaddon`, `.cbz`,
+ * `.epub`. It follows the format while it still holds a default, so switching to Tar.gz with a
  * pre-filled `.zip` in it moves to `.tar.gz`; once it holds something typed, it is left alone.
  * See `ArchiveNaming`.
+ *
+ * Saves to is always shown. Opened in a folder, the folder is on screen; opened from a gallery
+ * or New files, nothing said where the archive would land. Change closes this for Filet's folder
+ * pick and opens it again with everything typed kept: the form is a [CompressDraft] carried by
+ * [Dialog.Compress], not this composable's own memory.
+ *
+ * The formats are a grid of cards rather than rows: six rows with a sentence each pushed the
+ * options that depend on the choice off the screen, so the choice and its consequences were never
+ * seen together. The words and order are [CompressForm]'s, which is tested.
  */
 @Composable
-private fun CompressDialog(vm: BrowserViewModel) {
+private fun CompressDialog(vm: BrowserViewModel, draft: CompressDraft?) {
     val colors = Filet.colors
-    val formats = vm.archiveFormats
-    var format by remember { mutableStateOf(formats.first()) }
+    val formats = remember { CompressForm.ordered(vm.archiveFormats) }
+    var form by remember(draft) {
+        mutableStateOf(draft ?: CompressDraft.start(Archives.baseName(vm.suggestedArchiveName()), formats.first()))
+    }
+    // The suggested name opens selected, so typing replaces it; back from a pick, the cursor waits
+    // at the end of what was typed.
+    var name by remember(draft) {
+        val text = form.name
+        mutableStateOf(TextFieldValue(text, if (form.fresh) TextRange(0, text.length) else TextRange(text.length)))
+    }
+    val format = formats.firstOrNull { it.id == form.formatId } ?: formats.first()
     // Everything the window offers comes from here rather than from a `when` over format ids.
     val capability = remember(format) { ArchiveCapabilities.of(format) }
-    var strength by remember(format) { mutableStateOf<Int?>(null) }
-    var password by remember { mutableStateOf("") }
-    var encryption by remember(format) { mutableStateOf<EncryptionMethod?>(null) }
-    var splitBytes by remember(format) { mutableStateOf<Long?>(null) }
     val totalBytes = remember { vm.selectionBytes() }
-    val splitProblem = remember(capability, splitBytes, totalBytes) {
-        splitBytes?.let { ArchiveCapabilities.splitProblem(capability, it, totalBytes) }
+    val splitProblem = remember(capability, form.split.bytes, totalBytes) {
+        form.split.bytes?.let { ArchiveCapabilities.splitProblem(capability, it, totalBytes) }
     }
     // Measured once. Re-walking the selection on every keystroke in the name field would make
     // a dialog that stutters, and the selection cannot change while the dialog is up.
     val sizes = remember { vm.selectionSizes() }
-    val estimate = remember(format, strength, sizes) { CompressEstimate.of(sizes, format, strength) }
-    val suggested = remember { Archives.baseName(vm.suggestedArchiveName()) }
-    var value by remember { mutableStateOf(TextFieldValue(suggested, TextRange(0, suggested.length))) }
-    val invalid = value.text.contains('/') || value.text.trim() == "." || value.text.trim() == ".."
-    var suffix by remember { mutableStateOf(formats.first().suffix) }
-    val mismatch = remember(suffix, format) { ArchiveNaming.mismatchNote(suffix, format) }
+    val estimate = remember(format, form.strength, sizes) { CompressEstimate.of(sizes, format, form.strength) }
+    val invalid = name.text.contains('/') || name.text.trim() == "." || name.text.trim() == ".."
+    val mismatch = remember(form.suffix, format) { ArchiveNaming.mismatchNote(form.suffix, format) }
+    val place = remember(draft) { vm.compressPlace() }
 
     Dlg(onDismiss = vm::dismissDialog, dismissOnScrim = false) {
         DlgHeader(
@@ -738,96 +750,40 @@ private fun CompressDialog(vm: BrowserViewModel) {
             onClose = vm::dismissDialog,
         )
         DlgBody {
-                // The name and the extension side by side: two fields, because the extension
-                // is a choice now rather than a label reporting the format's own.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = value,
-                        onValueChange = { value = it },
-                        singleLine = true,
-                        isError = invalid,
-                        label = { Text("Name") },
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedTextField(
-                        value = suffix,
-                        onValueChange = { suffix = ArchiveNaming.cleanSuffix(it) },
-                        singleLine = true,
-                        label = { Text("Ext") },
-                        textStyle = androidx.compose.ui.text.TextStyle(
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = colors.accent,
-                        ),
-                        modifier = Modifier.width(120.dp),
-                    )
-                }
-                if (invalid) {
-                    Text(
-                        "A name cannot contain a slash.",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                if (mismatch != null) {
-                    // Said, not prevented. Writing a 7z under another name is the feature;
-                    // doing it by accident is the mistake, and the two look identical here.
-                    Spacer(Modifier.height(4.dp))
-                    Text(mismatch, fontSize = 10.sp, lineHeight = 14.sp, color = colors.fg3)
-                }
-                Spacer(Modifier.height(10.dp))
-                for (f in formats) {
-                    val on = f.id == format.id
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (on) colors.sel else Color.Transparent)
-                            .clickable {
-                                suffix = ArchiveNaming.suffixWhenFormatChanges(suffix, f, formats)
-                                format = f
-                            }
-                            .padding(horizontal = 8.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                f.label,
-                                fontSize = 13.sp,
-                                color = if (on) colors.accent else MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(FORMAT_NOTES[f.id].orEmpty(), fontSize = 9.5.sp, color = colors.fg3)
-                        }
-                        Text(
-                            f.suffix,
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = colors.fg3,
-                        )
-                        if (on) {
-                            Spacer(Modifier.width(8.dp))
-                            Icon(
-                                FiletIcons.Check, null,
-                                tint = colors.accent, modifier = Modifier.size(14.dp),
-                            )
-                        }
-                    }
-                }
-
-                ArchiveOptionsSection(
-                    capability = capability,
-                    strength = strength,
-                    onStrength = { strength = it },
-                    password = password,
-                    onPassword = { password = it },
-                    encryption = encryption,
-                    onEncryption = { encryption = it },
-                    splitBytes = splitBytes,
-                    onSplit = { splitBytes = it },
-                    splitProblem = splitProblem,
-                )
-
+            DlgField(
+                label = "Name",
+                value = name,
+                onValue = { name = it; form = form.copy(name = it.text) },
+                suffix = form.suffix,
+                onSuffix = { form = form.copy(suffix = ArchiveNaming.cleanSuffix(it)) },
+                error = if (invalid) "A name cannot contain a slash." else null,
+                tight = mismatch != null,
+            )
+            if (mismatch != null) {
+                // Said, not prevented. Writing a 7z under another name is the feature; doing it
+                // by accident is the mistake, and the two look identical here.
+                DlgCaption(mismatch)
+                Spacer(Modifier.height(13.dp))
+            }
+            DlgPlace("Saves to", place) { vm.changeCompressPlace(form.copy(name = name.text, fresh = false)) }
+            DlgChoiceGrid(
+                label = "Format",
+                options = formats.map { DlgChoice(CompressForm.cardName(it), it.suffix, CompressForm.cardNote(it)) },
+                selected = formats.indexOf(format),
+            ) { i -> form = form.withFormat(formats[i], formats) }
+            DlgSection("Options")
+            ArchiveOptionsSection(
+                capability = capability,
+                strength = form.strength,
+                onStrength = { form = form.copy(strength = it) },
+                password = form.password,
+                onPassword = { form = form.copy(password = it) },
+                encryption = form.encryption,
+                onEncryption = { form = form.copy(encryption = it) },
+                split = form.split,
+                onSplit = { form = form.copy(split = it) },
+                splitProblem = splitProblem,
+            )
             EstimateLine(estimate)
         }
         DlgFooter {
@@ -837,18 +793,19 @@ private fun CompressDialog(vm: BrowserViewModel) {
                 kind = BtnKind.PRIMARY,
                 // A part size that cannot work is refused HERE, before a byte is written - the
                 // alternative is finding out at part 100 of a 4 GB archive.
-                enabled = value.text.isNotBlank() && !invalid && splitProblem == null,
+                enabled = name.text.isNotBlank() && !invalid && splitProblem == null,
             ) {
                 vm.dismissDialog()
+                val password = form.password
                 vm.compressSelection(
-                    value.text.trim(),
+                    name.text.trim(),
                     format,
-                    suffix,
+                    form.suffix,
                     ArchiveOptions(
-                        strength = strength,
+                        strength = form.strength,
                         password = password.takeIf { it.isNotEmpty() }?.toCharArray(),
-                        encryption = encryption ?: capability.password.default.takeIf { password.isNotEmpty() },
-                        splitBytes = splitBytes,
+                        encryption = form.encryption ?: capability.password.default.takeIf { password.isNotEmpty() },
+                        splitBytes = form.split.bytes,
                     ),
                 )
             }
@@ -856,56 +813,44 @@ private fun CompressDialog(vm: BrowserViewModel) {
     }
 }
 
-/** One line each, saying what the format is actually for. */
-private val FORMAT_NOTES = mapOf(
-    "zip" to "Opens on everything. The safe answer.",
-    "tar" to "No compression. Fast, and keeps unix permissions.",
-    "tar.gz" to "Smaller than zip on text. Common on Linux.",
-    "tar.bz2" to "Smaller again, and slower.",
-    "tar.xz" to "Smallest of the tars, and the slowest.",
-    "7z" to "Usually the smallest. Slow on a phone, and built in the cache first.",
-)
-
 /**
- * What the archive will probably weigh.
+ * What the archive will probably weigh: the range in words, a bar of it against what goes in,
+ * and "already compressed" when most of it is media that will not shrink.
  *
- * Phrased as a range and labelled a guess on purpose. A single confident number is the version
- * of this feature that is wrong in public: compression depends on the bytes, not the format, and
- * the one case where the answer is certain - already-compressed media, which does not shrink -
- * is the case where somebody is about to spend ten minutes finding that out the slow way.
+ * A range and "About" on purpose. A single confident number is the version of this feature that
+ * is wrong in public: compression depends on the bytes, not the format, and the one case where the
+ * answer is certain - already-compressed media, which does not shrink - is the case where somebody
+ * is about to spend ten minutes finding that out the slow way. A folder that was never measured
+ * makes it "At least", with no bar, since a bar against part of the input would look known.
  *
- * The numbers come from [CompressEstimate], which is tested. Nothing is computed here.
+ * The words and the bar come from [CompressForm] over [CompressEstimate], both tested; nothing is
+ * computed here. The estimate's `mostlyIncompressible` and `partial` are read there.
  */
 @Composable
 private fun EstimateLine(estimate: SizeEstimate) {
     if (estimate.empty) return
     val colors = Filet.colors
-    Spacer(Modifier.height(10.dp))
-    Text(
-        if (estimate.partial) {
-            // A folder in the selection: its contents were never listed, so the honest form is
-            // a floor rather than a range.
-            "At least ~${byteSize(estimate.low)} (folders not measured)"
+    val bar = CompressForm.estimateBar(estimate)
+    val note = CompressForm.estimateNote(estimate)
+    Row(
+        Modifier.fillMaxWidth().padding(top = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(CompressForm.estimateWords(estimate), fontSize = 11.sp, color = colors.fg3)
+        if (bar != null) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(colors.sunken),
+            ) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(bar).background(colors.accent.copy(alpha = 0.7f)))
+            }
         } else {
-            "~${byteSize(estimate.low)} to ~${byteSize(estimate.high)}"
-        },
-        fontSize = 11.sp,
-        color = colors.fg2,
-    )
-    Text(
-        if (estimate.mostlyIncompressible) {
-            "An estimate. Most of this is already compressed."
-        } else {
-            "An estimate."
-        },
-        fontSize = 9.5.sp,
-        color = colors.fg3,
-    )
-}
-
-private fun byteSize(n: Long): String = when {
-    n < 1024 -> "$n B"
-    n < 1024 * 1024 -> "%.0f KB".format(n / 1024.0)
-    n < 1024L * 1024 * 1024 -> "%.1f MB".format(n / 1024.0 / 1024)
-    else -> "%.2f GB".format(n / 1024.0 / 1024 / 1024)
+            Spacer(Modifier.weight(1f))
+        }
+        if (note != null) Text(note, fontSize = 11.sp, color = colors.fg3)
+    }
 }

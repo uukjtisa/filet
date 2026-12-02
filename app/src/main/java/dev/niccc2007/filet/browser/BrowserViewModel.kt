@@ -2132,7 +2132,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         // only `active` moves as somebody opens branches - so `cwd` is not "where the user is",
         // and reading it here put the result at the top of the storage instead of in the folder
         // they were looking at. See `PaneState.target`.
-        val dest = compressing?.into ?: selectionFolder() ?: return
+        val dest = compressDestination() ?: return
         compressing = null
         // Said before any work starts, because the work may finish in a tenth of a second or
         // run for a minute and the reader cannot tell which in advance. The job row is where
@@ -3657,6 +3657,52 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** What Compress acts on: what New archive picked, else the selection. */
     private fun compressItems(): List<VNode> = compressing?.items ?: focusedPane()?.selectedNodes().orEmpty()
 
+    /** Where Compress writes: the folder New archive was asked in or Change chose, else the selection's own. */
+    private fun compressDestination(): VPath? = compressing?.into ?: selectionFolder()
+
+    /**
+     * Where Compress writes, in words, for the dialogue's Saves to: "Download › Trips". From a
+     * gallery or New files no folder is on screen, and the archive used to land unsaid.
+     */
+    fun compressPlace(): String {
+        val dest = compressDestination() ?: return "No folder"
+        val (top, drive) = linkTop(dest)
+        val under = if (top.contains(dest)) dest.segments.drop(top.segments.size) else dest.segments
+        val primary = dest.scheme == "local" && top.path.startsWith("/storage/emulated/")
+        return CompressForm.placeWords(under, drive, primary)
+    }
+
+    /**
+     * Compress's Change: the dialogue closes for Filet's folder pick and opens again with [draft],
+     * everything typed in it kept, and the archive going to the folder picked.
+     *
+     * The files are taken before the pick and held with the folder: a selection is the pane's,
+     * and a pick runs in a tab of its own, so reading the selection again afterwards could find
+     * another pane's or none.
+     */
+    fun changeCompressPlace(draft: CompressDraft) {
+        val items = compressItems()
+        if (items.isEmpty()) return
+        val from = compressDestination()
+        _dialog.update { null }
+        pick(
+            dev.niccc2007.filet.pick.PickSpec(
+                title = "Choose where the archive goes",
+                want = dev.niccc2007.filet.pick.PickSpec.Want.FOLDER,
+                start = from,
+                verb = "save",
+                subject = dev.niccc2007.filet.vfs.provider.ArchiveNaming.fileName(draft.name, draft.suffix) { false },
+            ),
+        ) { r ->
+            val picked = (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.first
+            val blocked = picked?.let { writeBlockReason(it) }
+            if (blocked != null) toast(blocked)
+            val into = if (picked != null && blocked == null) picked else from
+            if (into != null) compressing = Compressing(items, into)
+            _dialog.update { Dialog.Compress(draft) }
+        }
+    }
+
     fun askCompress() {
         // Bug identified here: New archive in the + menu opened Compress with nothing selected,
         // and Compress acts on the selection, so the button did nothing at all. With nothing
@@ -3692,7 +3738,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                         return@launch
                     }
                     compressing = Compressing(nodes, into)
-                    _dialog.update { Dialog.Compress }
+                    _dialog.update { Dialog.Compress() }
                 }
             }
             return
@@ -3703,7 +3749,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             toast("These are in different folders. Pick them from one folder to compress them together.")
             return
         }
-        _dialog.update { Dialog.Compress }
+        _dialog.update { Dialog.Compress() }
     }
     /**
      * Properties, which re-stats a node nobody has measured.

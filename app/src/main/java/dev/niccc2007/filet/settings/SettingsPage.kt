@@ -44,15 +44,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -2451,41 +2447,10 @@ internal fun CompactSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-/** See [CompactSwitch]. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** See [CompactSwitch]. The kit's slider, the one a dialogue's `DlgSlider` draws as well. */
 @Composable
-private fun CompactSlider(value: Float, onChange: (Float) -> Unit) {
-    val colors = Filet.colors
-    val sliderColors = SliderDefaults.colors(
-        thumbColor = colors.accent,
-        activeTrackColor = colors.accent,
-        inactiveTrackColor = colors.sunken,
-    )
-    val interaction = remember { MutableInteractionSource() }
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-        Slider(
-            value = value,
-            onValueChange = onChange,
-            modifier = Modifier.fillMaxWidth().height(32.dp),
-            colors = sliderColors,
-            interactionSource = interaction,
-            thumb = {
-                SliderDefaults.Thumb(
-                    interactionSource = interaction,
-                    colors = sliderColors,
-                    thumbSize = DpSize(4.dp, 24.dp),
-                )
-            },
-            track = { state ->
-                SliderDefaults.Track(
-                    sliderState = state,
-                    modifier = Modifier.height(10.dp),
-                    colors = sliderColors,
-                )
-            },
-        )
-    }
-}
+private fun CompactSlider(value: Float, onChange: (Float) -> Unit) =
+    dev.niccc2007.filet.ui.dialogs.FiletSlider(value, onChange)
 
 @Composable
 fun ToggleRow(

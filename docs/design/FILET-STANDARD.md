@@ -201,10 +201,29 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
    14.5 sp, and an optional subtitle. The close cross is there when `onClose` is passed.
 2. **`DlgBody { }`**, which scrolls. `scroll = false` only when the body is itself a list. Inside
    it:
-   - `DlgField`, `DlgTick`, `DlgPick`, `DlgAction`, `DlgKv`
+   - `DlgField`, `DlgTick`, `DlgPick`, `DlgAction`, `DlgKv`. A `DlgField` can carry a
+     `suffix` after a seam (an extension, a unit), typed into when `onSuffix` is given; an
+     `error`, the reason under it in `bad` with its edge `bad`; and `reveal`, an eye that shows
+     a password. Its `TextFieldValue` form is for a field that opens with its text selected.
    - `DlgChecklist` for many things to tick (`ui/dialogs/DlgChecklist.kt`): a count with
      All or None, a search from 8 rows, and one-line rows in a box of their own that scrolls,
      so a hundred files are a list and not a page. `DlgTick` stays the one-choice row.
+   - the form parts in `ui/dialogs/DlgForm.kt`, for a dialogue that makes something (Compress
+     is the model):
+     - `DlgPlace`: where the result goes. A folder glyph, the place in words ("Download ›
+       Trips"), and Change, which opens the in-app folder pick. On a `sunken` box with 9 dp
+       corners, like a field.
+     - `DlgChoiceGrid`: one of up to six named options, three to a row. Each is a card with
+       11 dp corners and a 1 dp `outline` edge: its name (12.5 sp Medium), a tag in mono and a
+       note of two or three words (both 10 sp `fg3`). The chosen one is `sel` with an `accent`
+       edge, its name and tag in `accent`. For options that differ in kind, where rows would
+       push the rest of the form off the screen.
+     - `DlgSlider`: a value on a scale. Its name (12 sp), what the position means in words
+       (10.5 sp `accent`), then the exact value (10.5 sp mono `fg3`); under it Settings' slider
+       (`FiletSlider`: a 4 × 24 dp bar thumb on a 10 dp track, `accent` over `sunken`), and the
+       two ends in words (10.5 sp `fg3`). A number on a scale that changes with the format
+       never stands alone.
+     - `DlgSegments`: a choice of two to four (§7). `DlgChip`: a choice chip (§7).
    - `DlgSection` for headings
    - `DlgCaption` for a quiet line
    - at most **one** `DlgWarn`
@@ -222,8 +241,13 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
   `ConfirmDialog` (`browser/Dialogs.kt`) is the model. [M confirm]
 - **`dismissOnScrim = false`** when there is typed input or work in progress. Back still works.
 - **Validation**: the primary is disabled while the input cannot be used. A reason, when there is
-  one, shows under the field in `bad` at 10.5 sp, as `NameDialog` does. (`DlgField` has no error
-  state yet; see §8.)
+  one, shows under the field in `bad` at 10.5 sp: `DlgField(error = …)` draws it, and
+  `NameDialog` still draws its own.
+- **A dialogue that writes a new file says where**, with `DlgPlace`, wherever it was opened from.
+  A gallery or a list of new files has no folder on screen to imply one.
+- **A predicted size is a range in words** ("About 22–24 MB"), never one confident figure,
+  beside a 4 dp bar (2 dp corners) of the result against what goes in, `accent` at 70% on
+  `sunken`. A figure that cannot be measured is "At least", with no bar.
 - A dialogue never opens a dialogue on top of itself. It turns into the next step, as the welcome
   card turns into the permission list.
 - **Menu-style choices** (`MenuDialog`, `ActionChoiceDialog`) are `Dlg` too. They are used where
@@ -378,8 +402,13 @@ No Material `Card`. [M material] Four kinds:
   place to a 14 dp spinner (`accent`, 1.5 dp stroke) until the result is written under the row
   (Portal's host Test).
 - **Status:** `Pill`.
+- **Choice chip:** one chip in a row of choices (a part size): `DlgChip`. The action chip's
+  measures with a 1 dp `outline` edge, text `fg2`; the chosen one `sel` with an `accent` edge
+  and `accent` text, as a search pill in force. A size is in mono.
 - **A choice of two to four:** a segmented control (`SegmentRow`): an 8 dp group with a 1 dp
-  `lineSoft` edge.
+  `lineSoft` edge. Inside a dialogue it is `DlgSegments`, cells of equal width with a 1 dp
+  `outline` edge and dividers, since `lineSoft` vanishes on raised. The lit cell is `accent`
+  with `onPrimary` text in both.
 - **Search pill:** `SearchPill` (`browser/SearchChips.kt`): round ends (20 dp), 9 × 3 dp
   padding, 10 sp. In force: `sel` fill, 1 dp `accent` edge, `accent` text. Otherwise: 1 dp
   `lineSoft` edge and `fg2`; `fg3` and no tap when it cannot apply. The reach row under the
@@ -462,10 +491,8 @@ the count, and `--write-baseline` locks the lower count in.
 - **verbs (1)**: "OK" on the Not allowed card (`browser/Dialogs.kt`, `DeniedDialog`), which
   should be Close. The script prompts' Yes and No answer the script's own question, which Filet
   cannot name, so they carry a `STANDARD OK`.
-- **material (8 in 6 files)**: `OutlinedTextField` in
+- **material (5 in 4 files)**: `OutlinedTextField` in
   - `apk/ManifestEditorScreen.kt` ×2
-  - `browser/ArchiveOptionsUi.kt`
-  - `browser/Dialogs.kt` ×2 (Compress)
   - `remotes/RemotesScreen.kt`
   - `report/ReportActivity.kt`
   - `settings/SettingsPage.kt`

@@ -26,6 +26,11 @@ import { readFileSync, existsSync } from "node:fs";
 
 const UI = "app/src/main/java/dev/niccc2007/filet/browser/ArchiveOptionsUi.kt";
 const DIALOG = "app/src/main/java/dev/niccc2007/filet/browser/Dialogs.kt";
+/** The dialogue's words and estimate, pure and tested, read as part of the dialogue. */
+const FORM = "app/src/main/java/dev/niccc2007/filet/browser/CompressForm.kt";
+
+/** The compress window as one text: the dialogue, and the form functions it draws from. */
+const readDialog = () => [DIALOG, FORM].filter(existsSync).map((f) => readFileSync(f, "utf8")).join("\n");
 
 /**
  * Each control, the capability that governs it, and how that check is spelled.
@@ -43,7 +48,8 @@ const CONTROLS = [
   },
   {
     what: "the password field",
-    control: /PasswordVisualTransformation/,
+    // The kit's field hides what is typed when told it is a password.
+    control: /PasswordVisualTransformation|password\s*=\s*true/,
     guard: /capability\.password\.supported/,
     why: "a password on a format with no encryption produces an unprotected archive that looks protected",
   },
@@ -129,7 +135,7 @@ export function check(text, dialog = "") {
 
 if (process.argv.includes("--selftest")) {
   const good = existsSync(UI) ? readFileSync(UI, "utf8") : "";
-  const dlg = existsSync(DIALOG) ? readFileSync(DIALOG, "utf8") : "";
+  const dlg = existsSync(DIALOG) ? readDialog() : "";
   if (!good || !dlg) {
     console.error("SELFTEST FAIL: the real file is missing, so the positive control is meaningless");
     process.exit(1);
@@ -173,7 +179,7 @@ if (!existsSync(DIALOG)) {
   console.error(`FAIL: ${DIALOG} is missing — the estimated output size has nowhere to be checked`);
   process.exit(1);
 }
-const problems = check(readFileSync(UI, "utf8"), readFileSync(DIALOG, "utf8"));
+const problems = check(readFileSync(UI, "utf8"), readDialog());
 if (problems.length) {
   console.error(`ARCHIVEUI PROBLEMS: ${problems.length}`);
   for (const p of problems) console.error("  " + p);
