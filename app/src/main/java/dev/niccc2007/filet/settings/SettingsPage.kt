@@ -514,7 +514,17 @@ fun SettingsPage(vm: BrowserViewModel) {
             val all = dev.niccc2007.filet.ui.TopCue.entries
             SegmentRow(
                 "Back to the top", all.map { it.label }, scrollCues.top.ordinal, sub = true, fresh = true,
-                hint = "A Top button far down a long list jumps back to its start, grown from a small arrow or alone.", key = Prefs.K_SCROLL_TOP,
+                // Said for the choice that is on, in full: the one-line version ("grown from a
+                // small arrow or alone") read as a riddle to anyone who had not seen both.
+                hint = when (scrollCues.top) {
+                    dev.niccc2007.filet.ui.TopCue.MORPH ->
+                        "Once you scroll down, a small up arrow sits at the top of the list. On a long list it turns " +
+                            "into a Top button after the first screen: tap it to go back to the start."
+                    dev.niccc2007.filet.ui.TopCue.PILL ->
+                        "On a long list, a Top button shows at the top once you scroll past the first screen: tap it " +
+                            "to go back to the start. No arrow shows before it."
+                },
+                key = Prefs.K_SCROLL_TOP,
             ) { prefs.setScrollTop(all[it]) }
         }
         anchor(Prefs.K_SCROLL_FILES)
