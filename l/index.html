@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src https://litter.catbox.moe https://0x0.st https://uguu.se https://*.uguu.se https://tmpfiles.org https://x0.at https://filet-portal-relay.niccc2007.workers.dev">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src https://litter.catbox.moe https://0x0.st https://uguu.se https://*.uguu.se https://tmpfiles.org https://x0.at https://pomf2.lain.la https://pomf.lain.la https://tmpfile.link https://*.tmpfile.link https://tfdl.net https://*.tfdl.net https://filet-portal-relay.niccc2007.workers.dev">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F5F4F0" media="(prefers-color-scheme: light)">
@@ -345,7 +345,7 @@
   function portal() {
     // The same hosts PortalHost.kt allows, and the same rule: https, on one of their domains.
     // tools/check-portal-hosts.mjs keeps this list, the app's and the relay's the same.
-    var DOMAINS = ["litter.catbox.moe", "0x0.st", "uguu.se", "tmpfiles.org", "x0.at"];
+    var DOMAINS = ["litter.catbox.moe", "0x0.st", "uguu.se", "tmpfiles.org", "x0.at", "pomf2.lain.la", "pomf.lain.la", "tmpfile.link", "tfdl.net"];
     // The hosts that let a page read their files directly (PortalHost.browserReads).
     var READS = ["litter.catbox.moe"];
     // The relay a piece on any other host is read through (site/relay, a Cloudflare Worker that
