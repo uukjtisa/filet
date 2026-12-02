@@ -57,7 +57,7 @@ object ArchiveEditor {
      *   is not in the archive.
      */
     @Throws(IOException::class)
-    fun replace(archive: File, member: String, open: () -> InputStream) {
+    fun replace(archive: File, member: String, password: CharArray? = null, open: () -> InputStream) {
         val format = Archives.of(archive.name)
             ?: throw IOException("${archive.name} is not an archive Filet knows.")
         if (modeFor(archive.name) == EditMode.COPY_ONLY) {
@@ -70,7 +70,7 @@ object ArchiveEditor {
         if (members.none { it.name == want && !it.isDir }) throw IOException("$want is not in ${archive.name}")
         val spool = Spool.of(open)
         try {
-            ArchiveCommit.run(archive, listOf(EditOp.Put(want, spool.absolutePath, spool.length())))
+            ArchiveCommit.run(archive, listOf(EditOp.Put(want, spool.absolutePath, spool.length())), password = password)
         } finally {
             spool.delete()
         }
@@ -91,6 +91,7 @@ object ArchiveEditor {
         outcomes: List<Outcome>,
         progress: (Float) -> Unit = {},
         cancelled: () -> Boolean = { false },
+        lock: ZipLock? = null,
     ) {
         val dir = archive.absoluteFile.parentFile ?: throw IOException("${archive.name} has no folder")
         val fs = ArchiveSwap.filesIn(dir)
@@ -98,7 +99,7 @@ object ArchiveEditor {
         val meter = Meter(members, outcomes, progress, cancelled)
         try {
             when (ArchiveWrites.kindOf(format)) {
-                ArchiveWrites.Kind.ZIP -> writeZip(archive, temp, outcomes, meter)
+                ArchiveWrites.Kind.ZIP -> writeZip(archive, temp, outcomes, meter, lock)
                 ArchiveWrites.Kind.TAR -> writeTar(format, archive, temp, outcomes, meter)
                 ArchiveWrites.Kind.SEVEN_ZIP -> write7z(archive, temp, outcomes, meter)
                 ArchiveWrites.Kind.STREAM -> writeStream(format, temp, outcomes)
@@ -118,7 +119,13 @@ object ArchiveEditor {
 
     // ── zip ──
 
-    private fun writeZip(archive: File, temp: File, outcomes: List<Outcome>, meter: Meter) {
+    /**
+     * @param lock an encrypted zip's password and method. Kept files are copied raw whatever it
+     *   is, so they stay encrypted as they were; a new file is sealed with it first ([seal]) and
+     *   then copied raw the same way. Without it, a new file is written in the clear.
+     */
+    private fun writeZip(archive: File, temp: File, outcomes: List<Outcome>, meter: Meter, lock: ZipLock?) {
+        if (lock != null) return writeSealedZip(archive, temp, outcomes, meter, lock)
         ZipFile.builder().setFile(archive).get().use { zf ->
             val byName = HashMap<String, ZipArchiveEntry>()
             for (e in zf.entries) byName.putIfAbsent(normaliseMember(e.name), e)
@@ -134,10 +141,10 @@ object ArchiveEditor {
                             meter.done(o)
                         }
                         is Outcome.Fresh -> {
-                            val fresh = ZipArchiveEntry(o.name)
-                            fresh.method = ZipArchiveEntry.DEFLATED
-                            fresh.time = System.currentTimeMillis()
-                            out.putArchiveEntry(fresh)
+                            val plain = ZipArchiveEntry(o.name)
+                            plain.method = ZipArchiveEntry.DEFLATED
+                            plain.time = System.currentTimeMillis()
+                            out.putArchiveEntry(plain)
                             File(o.spool).inputStream().use { meter.copy(it, out) }
                             out.closeArchiveEntry()
                             meter.done(o)
@@ -149,6 +156,46 @@ object ArchiveEditor {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * An encrypted zip, written whole by zip4j with its password (see ZipLocks): every kept file
+     * read and sealed again as it was, every new one sealed the way the others are. Slower than
+     * the raw copy a plain zip gets, since each file is unpacked and packed again, and the one
+     * way that keeps every file locked: nothing here writes an encrypted member as it stands.
+     *
+     * Every kept file is read through to its check on the way, so a wrong password or a damaged
+     * file fails the change here, with the archive untouched.
+     */
+    private fun writeSealedZip(archive: File, temp: File, outcomes: List<Outcome>, meter: Meter, lock: ZipLock) {
+        val readKey = lock.password.copyOf()
+        val writeKey = lock.password.copyOf()
+        try {
+            net.lingala.zip4j.ZipFile(archive, readKey).use { zin ->
+                val byName = HashMap<String, net.lingala.zip4j.model.FileHeader>()
+                for (h in zin.fileHeaders) byName.putIfAbsent(normaliseMember(h.fileName), h)
+                net.lingala.zip4j.io.outputstream.ZipOutputStream(temp.outputStream().buffered(BUFFER), writeKey).use { out ->
+                    for (o in outcomes) {
+                        meter.stop()
+                        when (o) {
+                            is Outcome.Keep -> {
+                                val h = byName[o.from] ?: continue
+                                ZipLocks.putKept(zin, h, o.name, out, meter::copy)
+                                meter.done(o)
+                            }
+                            is Outcome.Fresh -> {
+                                ZipLocks.putFresh(o.name, File(o.spool), lock.method, out, meter::copy)
+                                meter.done(o)
+                            }
+                            is Outcome.Dir -> ZipLocks.putDir(o.name, out)
+                        }
+                    }
+                }
+            }
+        } finally {
+            readKey.fill('\u0000')
+            writeKey.fill('\u0000')
         }
     }
 
@@ -441,22 +488,29 @@ internal object ArchiveCommit {
      * @throws IOException for a format or archive that cannot take the edit, with the reason.
      * @throws PlanException for an edit whose names do not work against the archive.
      */
+    /**
+     * @param password an encrypted zip's, proven by the caller. Kept files stay as they were and
+     *   new ones are sealed with it (see [ArchiveEditor.rewrite]). Without it an encrypted zip is
+     *   refused, never rewritten with its new files in the clear.
+     */
     fun run(
         archive: File,
         ops: List<EditOp>,
         progress: (Float) -> Unit = {},
         cancelled: () -> Boolean = { false },
+        password: CharArray? = null,
     ) = synchronized(lockFor(archive)) {
         val dir = archive.absoluteFile.parentFile ?: throw IOException("${archive.name} has no folder")
         ArchiveSwap.recover(ArchiveSwap.filesIn(dir), archive.name)
         ArchiveWrites.formatRefusal(archive.name)?.let { throw IOException(it) }
-        EditCosts.refusalFor(archive)?.let { throw IOException(it) }
+        EditCosts.refusalFor(archive, unlocked = password != null)?.let { throw IOException(it) }
         val format = Archives.of(archive.name) ?: throw IOException("${archive.name} is not an archive Filet knows.")
         val members = ArchiveEditor.membersOf(archive, format)
         val kind = ArchiveWrites.kindOf(format)
         for (op in ops) ArchiveWrites.opRefusal(kind, format.label, members, op)?.let { throw IOException(it) }
         val outcomes = ArchivePlan.apply(members, ops)
-        ArchiveEditor.rewrite(archive, format, members, outcomes, progress, cancelled)
+        val lock = password?.takeIf { format.kind == ArchiveKind.ZIP }?.let { pw -> ZipLocks.methodOf(archive)?.let { ZipLock(pw, it) } }
+        ArchiveEditor.rewrite(archive, format, members, outcomes, progress, cancelled, lock)
         // Forgotten whatever the clock and the length say: a rewrite inside the same second at the
         // same length would otherwise keep the old listing.
         MemberCache.forget(archive)

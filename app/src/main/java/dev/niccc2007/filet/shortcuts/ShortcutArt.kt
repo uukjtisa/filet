@@ -126,7 +126,7 @@ object ShortcutArt {
      * with no cover opened the sheet on a Picture icon that drew nothing.
      */
     suspend fun fileSubject(context: Context, node: dev.niccc2007.filet.vfs.VNode): PinSubject.File {
-        val picture = !node.isDir && Thumbnails.canPreview(node.extension) && withContext(Dispatchers.IO) {
+        val picture = !node.isDir && Thumbnails.canPreview(node) && withContext(Dispatchers.IO) {
             val graph = FiletApp.graphOf(context)
             runCatching { Thumbnails.get(context, graph.vfs, node.path, node.size, node.mtime, px = PICTURE) }.getOrNull() != null
         }

@@ -2,6 +2,8 @@ package dev.niccc2007.filet.vfs.provider
 
 import dev.niccc2007.filet.vfs.RangedBlocks
 import dev.niccc2007.filet.vfs.RangedChannel
+import org.apache.commons.compress.PasswordRequiredException
+import org.apache.commons.compress.archivers.sevenz.SevenZMethod
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
@@ -36,6 +38,11 @@ internal data class Member(
     val isDir: Boolean,
     val size: Long,
     val mtime: Long,
+    /**
+     * Its bytes are encrypted: listed by name like any other, read only with the archive's
+     * password. Never set on a folder; a folder holds no bytes to encrypt.
+     */
+    val encrypted: Boolean = false,
 )
 
 internal interface ArchiveReader {
@@ -92,7 +99,17 @@ internal fun normaliseMember(raw: String): String =
  * `ApkTools` and `ArchiveFacts` already use, and swapping the reader under the APK work to
  * gain nothing measurable is how a working feature breaks.
  */
-internal class ZipReader(private val file: File) : ArchiveReader {
+/**
+ * @param password reads the members through zip4j with it; the encrypted ones need it, and the
+ *   provider only passes one for those. Null reads through the JDK, as every other zip is.
+ * @param flags marks the encrypted members, which costs a second read of the table. A listing
+ *   that only wants names (the index's) does without.
+ */
+internal class ZipReader(
+    private val file: File,
+    private val password: CharArray? = null,
+    private val flags: Boolean = true,
+) : ArchiveReader {
 
     override fun members(): List<Member> {
         val listed = try {
@@ -103,10 +120,23 @@ internal class ZipReader(private val file: File) : ArchiveReader {
             }
         } catch (e: IOException) {
             if (!file.isFile) throw e
+            // Refused for its encryption, not for damage: a newer JDK will not list a zip with an
+            // encrypted member at all ("invalid CEN header (encrypted entry)"), though its table
+            // is whole. Bug identified here: that zip went to the salvage below, whose read
+            // through each member fails on encrypted bytes, and it was called damaged.
+            ZipLocks.listing(file)?.let {
+                ArchiveDamage.record(file, ArchiveDamage())
+                return it
+            }
             return MemberCache.get(file) { salvage(e) }
         }
         ArchiveDamage.record(file, ArchiveDamage())
-        return listed
+        if (!flags) return listed
+        // Android's JDK lists an encrypted zip and fails on, or returns the encrypted bytes of,
+        // each member, so which members are encrypted is read from the table once more.
+        val locked = ZipLocks.encryptedNames(file)
+        if (locked.isEmpty()) return listed
+        return listed.map { if (!it.isDir && it.name in locked) it.copy(encrypted = true) else it }
     }
 
     /**
@@ -170,6 +200,7 @@ internal class ZipReader(private val file: File) : ArchiveReader {
     }
 
     override fun open(name: String): InputStream? {
+        password?.let { return ZipLocks.open(file, name, it) }
         val zip = try {
             ZipFile(file)
         } catch (e: IOException) {
@@ -239,7 +270,9 @@ internal class RangedZipReader(private val host: File, private val blocks: Range
     override fun members(): List<Member> = MemberCache.get(host) {
         zip().use { zip ->
             zip.entries.asSequence().map {
-                Member(normaliseMember(it.name), it.isDirectory, if (it.isDirectory) -1L else it.size, it.time)
+                // Marked, so it carries the lock and gets no thumbnail; [open] says why it cannot be read.
+                val sealed = !it.isDirectory && it.generalPurposeBit.usesEncryption()
+                Member(normaliseMember(it.name), it.isDirectory, if (it.isDirectory) -1L else it.size, it.time, encrypted = sealed)
             }.toList()
         }
     }
@@ -385,7 +418,12 @@ internal class TarReader(private val file: File, private val format: ArchiveForm
  * has no OS path, and the honest answer is to say so rather than to spool a gigabyte into the
  * cache to find out what is in it.
  */
-internal class SevenZipReader(private val file: File) : ArchiveReader {
+/**
+ * @param password opens encrypted members, and lists an archive whose names are encrypted too
+ *   (7-Zip's "Encrypt file names"). Such a listing is never kept in [MemberCache]: the names
+ *   are as secret as the bytes, and are read again once the password has been forgotten.
+ */
+internal class SevenZipReader(private val file: File, private val password: CharArray? = null) : ArchiveReader {
 
     /** Where the archive starts: past anything written in front of it. */
     private val start: Long by lazy { ArchiveStart.of(file, ArchiveKind.SEVEN_ZIP, "7z") ?: 0L }
@@ -394,6 +432,7 @@ internal class SevenZipReader(private val file: File) : ArchiveReader {
         val builder = SevenZFile.builder()
         if (start == 0L) builder.setFile(file) else builder.setSeekableByteChannel(OffsetChannel(file, start))
         if (recover) builder.setTryToRecoverBrokenArchives(true)
+        password?.let { builder.setPassword(it) }
         return builder.get()
     }
 
@@ -409,12 +448,20 @@ internal class SevenZipReader(private val file: File) : ArchiveReader {
         sevenZ(true)
     }
 
-    override fun members(): List<Member> = MemberCache.get(file) {
+    override fun members(): List<Member> = if (password != null) list() else MemberCache.get(file) { list() }
+
+    private fun list(): List<Member> {
         var recovered = false
         val z = try {
             sevenZ(false)
+        } catch (e: PasswordRequiredException) {
+            // Its names are encrypted: the provider asks for the password and lists again.
+            throw e
         } catch (e: IOException) {
             if (!file.isFile) throw e
+            // Only an archive whose names are encrypted is listed with a password, and a header
+            // that does not decode with one is that password's fault.
+            if (password != null) throw WrongPassword(cause = e)
             try {
                 sevenZ(true).also { recovered = true }
             } catch (_: IOException) {
@@ -422,17 +469,23 @@ internal class SevenZipReader(private val file: File) : ArchiveReader {
             }
         }
         val listed = z.use {
-            it.entries.map { e ->
+            val entries = it.entries.toList()
+            // The coders are known only once walked to: see SevenZLocks. Bug identified here: the
+            // listing read them before any were known, so no file of an encrypted 7z carried the
+            // lock, and opening one failed for want of a password nobody had asked for.
+            val walked = SevenZLocks.walk(it)
+            entries.map { e ->
                 Member(
                     normaliseMember(e.name),
                     e.isDirectory,
                     if (e.isDirectory) -1L else e.size,
                     runCatching { e.lastModifiedDate.time }.getOrDefault(0L),
+                    encrypted = !e.isDirectory && e.hasStream() && (walked == SevenZLocks.ALL || SevenZLocks.sealed(e)),
                 )
             }
         }
         ArchiveDamage.record(file, ArchiveDamage(junk = start, rebuilt = recovered))
-        listed
+        return listed
     }
 
     /**
@@ -472,22 +525,72 @@ internal class SevenZipReader(private val file: File) : ArchiveReader {
     }
 
     override fun open(name: String): InputStream? {
+        if (password == null) return find(name)
+        // With a password, noise from a wrong one can fail before the member's own first byte:
+        // getting to a member in a solid block decodes every member before it, and an LZMA
+        // stream reads its first bytes as it is set up. Bug identified here: that failure came
+        // out as damage ("Compressed data is corrupt"), so a wrong password was never asked again.
+        val stream = try {
+            find(name)
+        } catch (e: PasswordRequiredException) {
+            throw e
+        } catch (e: IOException) {
+            throw if (e is WrongPassword) e else WrongPassword(cause = e)
+        } ?: return null
+        return proven(stream)
+    }
+
+    private fun find(name: String): InputStream? {
         val z = opened()
-        var entry = z.nextEntry
-        while (entry != null) {
-            if (!entry.isDirectory && normaliseMember(entry.name) == name) {
-                val src = z.getInputStream(entry)
-                return object : InputStream() {
-                    override fun read() = src.read()
-                    override fun read(b: ByteArray, off: Int, len: Int) = src.read(b, off, len)
-                    override fun close() { src.close(); z.close() }
+        try {
+            var entry = z.nextEntry
+            while (entry != null) {
+                if (!entry.isDirectory && normaliseMember(entry.name) == name) {
+                    val src = z.getInputStream(entry)
+                    return object : InputStream() {
+                        override fun read() = src.read()
+                        override fun read(b: ByteArray, off: Int, len: Int) = src.read(b, off, len)
+                        override fun close() { src.close(); z.close() }
+                    }
                 }
+                entry = z.nextEntry
             }
-            entry = z.nextEntry
+        } catch (t: Throwable) {
+            z.close()
+            throw t
         }
         z.close()
         return null
     }
+}
+
+/**
+ * [stream] with its first block already decoded, or [WrongPassword].
+ *
+ * A 7z keeps no check of the password: a wrong one decrypts to noise, and the decoder finds out
+ * when it reads it. LZMA's first byte must be zero and LZMA2's first byte is a control code, so
+ * noise fails within the first block nearly always; reading that block here is what lets the
+ * question be asked again before a viewer is handed a stream that fails half way. A member read
+ * correctly but damaged in its first block is reported the same way, which costs one more try.
+ */
+private fun proven(stream: InputStream): InputStream {
+    val probe = 64 * 1024
+    val b = BufferedInputStream(stream, probe)
+    try {
+        b.mark(probe)
+        val buf = ByteArray(probe)
+        var n = 0
+        while (n < probe) {
+            val r = b.read(buf, n, probe - n)
+            if (r < 0) break
+            n += r
+        }
+        b.reset()
+    } catch (e: IOException) {
+        runCatching { b.close() }
+        throw WrongPassword(cause = e)
+    }
+    return b
 }
 
 // ── one compressed file ─────────────────────────────────────────────────────
@@ -558,10 +661,10 @@ internal object MemberCache {
 }
 
 /** Pick the reader for a file, or null when nothing here can read it. */
-internal fun readerFor(file: File, format: ArchiveFormat?): ArchiveReader? = when (format?.kind) {
-    ArchiveKind.ZIP -> ZipReader(file)
+internal fun readerFor(file: File, format: ArchiveFormat?, password: CharArray? = null): ArchiveReader? = when (format?.kind) {
+    ArchiveKind.ZIP -> ZipReader(file, password)
     ArchiveKind.TAR -> TarReader(file, format)
-    ArchiveKind.SEVEN_ZIP -> SevenZipReader(file)
+    ArchiveKind.SEVEN_ZIP -> SevenZipReader(file, password)
     ArchiveKind.STREAM -> StreamReader(file, format)
     // RAR goes through libarchive, and only when its .so actually loaded. A build without the
     // native module reports "cannot read" rather than crashing on a missing symbol.
@@ -637,6 +740,8 @@ object ArchiveMembers {
         val reader = when {
             set?.style == PartStyle.ZIP_VOLUMES && set.refusal == null && set.openWith == file -> SplitZipReader(file)
             set?.isSet == true -> return null
+            // Names only, so the second read of the table that marks encrypted members is skipped.
+            format.kind == ArchiveKind.ZIP -> ZipReader(file, flags = false)
             else -> readerFor(file, format) ?: return null
         }
         val all = runCatching { reader.members() }.getOrNull() ?: return null

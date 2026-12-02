@@ -170,11 +170,21 @@ class FiletGraph(context: Context) {
         startWipe = { dev.niccc2007.filet.data.FiletStore.wipeLockerLeftovers(app) },
     )
 
+    /**
+     * Archives as folders. A change inside a split set asks first (SplitEditGate); an encrypted
+     * archive's password comes from ArchiveKeyring.
+     */
+    private val archiveProvider = ArchiveProvider(
+        stagedUnder = { stagedArchiveDirs() },
+        ranged = rangedArchives,
+        splitEdits = dev.niccc2007.filet.browser.SplitEditGate,
+        keys = dev.niccc2007.filet.ops.ArchiveKeyring,
+    )
+
     private val providers: MutableList<FileSystemProvider> = mutableListOf(
         AndroidStorage.localProvider(app),
         SafProvider(app),
-        // A change inside a split set asks first (Merge first, or Rebuild the parts): SplitEditGate.
-        ArchiveProvider(stagedUnder = { stagedArchiveDirs() }, ranged = rangedArchives, splitEdits = dev.niccc2007.filet.browser.SplitEditGate),
+        archiveProvider,
         ApkProvider(),
         RootProvider(),
         SmbProvider(connections),
@@ -186,6 +196,23 @@ class FiletGraph(context: Context) {
     )
 
     val vfs = Vfs(providers.toList())
+
+    init {
+        // Encrypted archives (ArchiveKeyring). What a Filet that died with one open had read out of
+        // it goes first. A forgotten password then takes the archive's listing and every copy read
+        // out with it, and any of Filet's own jobs running keeps every password held.
+        dev.niccc2007.filet.data.FiletStore.wipeArchiveOpen(app)
+        dev.niccc2007.filet.ops.ArchiveKeyring.onForget = { archive ->
+            archiveProvider.forget(archive)
+            val delete = dev.niccc2007.filet.data.FiletStore.retireArchiveScratch(app, archive)
+            scope.launch(Dispatchers.IO) { delete() }
+        }
+        scope.launch {
+            ledger.jobs.map { all -> all.any { it.running && it.source == "Filet" } }
+                .distinctUntilChanged()
+                .collect { dev.niccc2007.filet.ops.ArchiveKeyring.busy(it) }
+        }
+    }
 
     /**
      * The one engine behind every folder size: rows, Details, the selection's total. Made on first
@@ -270,7 +297,12 @@ class FiletGraph(context: Context) {
     /** Local copies of remote files, for the operations that cannot take a stream. */
     /** Opening rows in Activity for files that take a while to open. See OpenWatch. */
     val opens = dev.niccc2007.filet.jobs.OpenWatch(ledger, scope)
-    val staging = dev.niccc2007.filet.ops.RemoteStaging(vfs, opens, privateDirOf = { dev.niccc2007.filet.data.FiletStore.privateRoot(app) }) {
+    val staging = dev.niccc2007.filet.ops.RemoteStaging(
+        vfs,
+        opens,
+        privateDirOf = { dev.niccc2007.filet.data.FiletStore.privateRoot(app) },
+        sealedDirOf = { p -> dev.niccc2007.filet.data.FiletStore.dirFor(app, dev.niccc2007.filet.data.FiletStore.Area.REMOTE, p) },
+    ) {
         dev.niccc2007.filet.data.FiletStore.dir(app, dev.niccc2007.filet.data.FiletStore.Area.REMOTE)
     }
 

@@ -22,8 +22,11 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal class ArchiveTree(val members: List<Member>) {
 
+    /** Whether any file in it is encrypted. */
+    val sealed: Boolean by lazy { members.any { it.encrypted && !it.isDir } }
+
     /** One entry of a folder's listing. */
-    class Child(val name: String, val isDir: Boolean, val size: Long, val mtime: Long)
+    class Child(val name: String, val isDir: Boolean, val size: Long, val mtime: Long, val encrypted: Boolean = false)
 
     private val folders = HashMap<String, LinkedHashMap<String, Child>>()
     private val byName = HashMap<String, Member>()
@@ -41,7 +44,7 @@ internal class ArchiveTree(val members: List<Member>) {
                 when {
                     !last -> here.putIfAbsent(part, Child(part, true, -1L, m.mtime))
                     m.isDir -> here.putIfAbsent(part, Child(part, true, -1L, m.mtime))
-                    else -> here[part] = Child(part, false, m.size, m.mtime)
+                    else -> here[part] = Child(part, false, m.size, m.mtime, m.encrypted)
                 }
                 folder = if (folder.isEmpty()) part else "$folder/$part"
             }

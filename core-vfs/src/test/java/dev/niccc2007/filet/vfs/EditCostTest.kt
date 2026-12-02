@@ -130,15 +130,22 @@ class EditCostTest {
         assertNull(EditCosts.refusalFor(build("zip")))
     }
 
-    @Test fun an_aes_zip_is_refused_with_the_reason_and_the_way_out() = runTest {
+    @Test fun an_aes_zip_is_refused_without_its_password_with_the_way_out() = runTest {
         val file = build(
             "zip",
             options = ArchiveOptions(password = "correct horse".toCharArray(), encryption = EncryptionMethod.AES_256),
         )
         val refusal = EditCosts.refusalFor(file)
-        assertNotNull("an encrypted zip must refuse", refusal)
+        assertNotNull("an encrypted zip must refuse without its password", refusal)
         assertTrue("does not say it is encrypted: $refusal", refusal!!.contains("encrypted"))
-        assertTrue("does not offer the way out: $refusal", refusal.contains("somewhere else"))
+        assertTrue("does not offer the way out: $refusal", refusal.contains("give the password"))
+    }
+
+    @Test fun an_encrypted_zip_is_written_once_its_password_is_held() = runTest {
+        for (method in listOf(EncryptionMethod.AES_256, EncryptionMethod.AES_128, EncryptionMethod.ZIP_CRYPTO)) {
+            val file = build("zip", options = ArchiveOptions(password = "pw".toCharArray(), encryption = method))
+            assertNull("$method", EditCosts.refusalFor(file, unlocked = true))
+        }
     }
 
     @Test fun a_zipcrypto_zip_is_refused_too() = runTest {

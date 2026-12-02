@@ -188,6 +188,8 @@ object SplitTools {
         deleteParts: Boolean = false,
         progress: (Float) -> Unit = {},
         cancelled: () -> Boolean = { false },
+        /** An encrypted volume set's password ([sealed]): its members are joined with it. */
+        password: CharArray? = null,
     ): ToolResult {
         set.refusal("merged")?.let { throw IOException(it) }
         if (into.exists()) throw IOException("${into.name} is already there.")
@@ -195,7 +197,7 @@ object SplitTools {
         val work = File(dir, ".${into.name}.filet-merge").apply { deleteRecursively(); mkdirs() }
         try {
             val made = File(work, into.name)
-            joinInto(set, made, { progress(it * 0.6f) }, cancelled)
+            joinInto(set, made, { progress(it * 0.6f) }, cancelled, password)
             val check = ArchiveCheck.run(made, { progress(0.6f + it * 0.4f) }, cancelled, record = false)
             if (!made.renameTo(into)) {
                 made.copyTo(into)
@@ -214,8 +216,49 @@ object SplitTools {
      * [set]'s bytes as one archive in [target]: the parts end to end for a byte split, zip4j's
      * own merge for a zip volume set, whose headers count volumes and have to be rewritten.
      */
-    private suspend fun joinInto(set: SplitSet, target: File, progress: (Float) -> Unit, cancelled: () -> Boolean) {
+    private suspend fun joinInto(
+        set: SplitSet,
+        target: File,
+        progress: (Float) -> Unit,
+        cancelled: () -> Boolean,
+        password: CharArray? = null,
+    ) {
         when (set.style) {
+            PartStyle.ZIP_VOLUMES if sealed(set) -> {
+                // commons-compress cannot copy an encrypted member (see ZipLocks), so an encrypted
+                // set is joined by zip4j: every member read with the password and sealed again as
+                // it was. A wrong password fails on the first member, before much is written.
+                val key = password ?: throw IOException(needsPassword(set))
+                val readKey = key.copyOf()
+                val writeKey = key.copyOf()
+                try {
+                    net.lingala.zip4j.ZipFile(set.parts.last(), readKey).use { zin ->
+                        val headers = zin.fileHeaders.toList()
+                        val total = headers.sumOf { it.uncompressedSize.coerceAtLeast(0L) }.coerceAtLeast(1L)
+                        var done = 0L
+                        net.lingala.zip4j.io.outputstream.ZipOutputStream(target.outputStream().buffered(BUFFER), writeKey).use { out ->
+                            for (h in headers) {
+                                currentCoroutineContext().ensureActive()
+                                if (cancelled()) throw CancellationException("stopped")
+                                ZipLocks.putKept(zin, h, normaliseMember(h.fileName), out) { input, o ->
+                                    val buf = ByteArray(BUFFER)
+                                    while (true) {
+                                        if (cancelled()) throw CancellationException("stopped")
+                                        val n = input.read(buf)
+                                        if (n < 0) break
+                                        o.write(buf, 0, n)
+                                        done += n
+                                        progress((done.toFloat() / total).coerceIn(0f, 1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    readKey.fill('\u0000')
+                    writeKey.fill('\u0000')
+                }
+            }
             PartStyle.ZIP_VOLUMES -> {
                 // Every member copied raw into one zip, its compressed bytes untouched, with
                 // headers written for one file. A volume's offsets count from the start of its own
@@ -276,6 +319,8 @@ object SplitTools {
         deleteOriginal: Boolean = false,
         progress: (Float) -> Unit = {},
         cancelled: () -> Boolean = { false },
+        /** An encrypted volume set's password ([sealed]): its members are joined with it first. */
+        password: CharArray? = null,
     ): ToolResult {
         require(partBytes > 0) { "a part has to have a size" }
         val set = setOf(source)
@@ -293,7 +338,7 @@ object SplitTools {
         try {
             // A zip volume set is not a byte split: merged first, then cut.
             val bytes: File? = if (set?.style == PartStyle.ZIP_VOLUMES) {
-                File(work, archiveName).also { joinInto(set, it, { f -> progress(f * 0.3f) }, cancelled) }
+                File(work, archiveName).also { joinInto(set, it, { f -> progress(f * 0.3f) }, cancelled, password) }
             } else null
             val inputs = bytes?.let { listOf(it) } ?: olds
             val before = MessageDigest.getInstance("SHA-256")
@@ -388,6 +433,8 @@ object SplitTools {
         ops: List<EditOp>,
         progress: (Float) -> Unit = {},
         cancelled: () -> Boolean = { false },
+        /** An encrypted set's password: the change is written with it, and the parts cut again encrypted. */
+        password: CharArray? = null,
     ) {
         set.refusal("changed")?.let { throw IOException(it) }
         val fs = SetSwap.filesIn(set.dir)
@@ -396,12 +443,12 @@ object SplitTools {
         val staged = File(set.dir, SetSwap.staged(set.setName)).apply { mkdirs() }
         try {
             val scratch = File(work, set.archiveName)
-            joinInto(set, scratch, { progress(it * 0.25f) }, cancelled)
-            ArchiveCommit.run(scratch, ops, { progress(0.25f + it * 0.25f) }, cancelled)
+            joinInto(set, scratch, { progress(it * 0.25f) }, cancelled, password)
+            ArchiveCommit.run(scratch, ops, { progress(0.25f + it * 0.25f) }, cancelled, password)
             val partBytes = set.partBytes ?: throw IOException("The part size of this set is not known, so it can't be cut the same way.")
             val names: List<String>
             if (set.style == PartStyle.ZIP_VOLUMES) {
-                names = resplitZip(scratch, File(staged, "${set.setName}.zip"), partBytes, { progress(0.5f + it * 0.3f) })
+                names = resplitZip(scratch, File(staged, "${set.setName}.zip"), partBytes, { progress(0.5f + it * 0.3f) }, password)
                 val back = ArchiveCheck.run(File(staged, "${set.setName}.zip"), { progress(0.8f + it * 0.2f) }, cancelled, record = false)
                 val expected = ArchiveEditor.membersOf(scratch, Archives.of(scratch.name)!!).count { !it.isDir }
                 if (!back.whole || back.files != expected) throw IOException("The rebuilt parts did not read back whole. Nothing was changed.")
@@ -432,8 +479,15 @@ object SplitTools {
     }
 
     /** [scratch], one zip, written again as a volume set at [target] (`name.zip`, `name.z01`…). */
-    private suspend fun resplitZip(scratch: File, target: File, partBytes: Long, progress: (Float) -> Unit): List<String> {
-        java.util.zip.ZipFile(scratch).use { zip ->
+    private suspend fun resplitZip(
+        scratch: File,
+        target: File,
+        partBytes: Long,
+        progress: (Float) -> Unit,
+        password: CharArray? = null,
+    ): List<String> {
+        val method = password?.let { ZipLocks.methodOf(scratch) }
+        if (method != null) resealSplit(scratch, target, partBytes, progress, password, method) else java.util.zip.ZipFile(scratch).use { zip ->
             val entries = zip.entries().toList()
             val sources = entries.map { e ->
                 val open: (suspend () -> InputStream)? = if (e.isDirectory) null else suspend { zip.getInputStream(e) }
@@ -451,6 +505,49 @@ object SplitTools {
             ?.sortedBy { PartSets.refFor(it)!!.index }.orEmpty()
         return vols + target.name
     }
+
+    /**
+     * [scratch], an encrypted zip, cut again as an encrypted volume set: each file read with
+     * [password] and written again with it and [method]. The parts are written afresh, and
+     * options without the password would write every file in the clear. A zip where only some
+     * files were encrypted comes out with all of them encrypted.
+     */
+    private suspend fun resealSplit(
+        scratch: File,
+        target: File,
+        partBytes: Long,
+        progress: (Float) -> Unit,
+        password: CharArray,
+        method: EncryptionMethod,
+    ) {
+        net.lingala.zip4j.ZipFile(scratch, password).use { z ->
+            val headers = z.fileHeaders
+            val sources = headers.map { h ->
+                val open: (suspend () -> InputStream)? = if (h.isDirectory) null else suspend { z.getInputStream(h) }
+                ArchiveSource(normaliseMember(h.fileName), h.isDirectory, if (h.isDirectory) 0L else h.uncompressedSize, h.lastModifiedTimeEpoch, open)
+            }
+            val options = ArchiveOptions(splitBytes = partBytes, password = password.copyOf(), encryption = method)
+            try {
+                var started = 0
+                ZipWriter.writeSplit(target, sources, options) { _ ->
+                    started++
+                    progress((started.toFloat() / headers.size.coerceAtLeast(1)).coerceIn(0f, 1f))
+                }
+            } finally {
+                options.clearPassword()
+            }
+        }
+    }
+
+    /**
+     * Whether [set] is a zip volume set with encrypted members: one that is joined, merged or cut
+     * again only with its password. A byte split is joined end to end and needs none.
+     */
+    fun sealed(set: SplitSet): Boolean =
+        set.style == PartStyle.ZIP_VOLUMES && ZipLocks.encryptedNames(set.parts.last()).isNotEmpty()
+
+    /** The refusal for [set] when its password is needed and was not given. */
+    fun needsPassword(set: SplitSet): String = "Nothing was done: ${set.archiveName} is encrypted, and its parts are joined only with its password."
 
     /** Forget everything kept about [set]'s parts: listings, joins, refusals. */
     private fun forget(set: SplitSet) {

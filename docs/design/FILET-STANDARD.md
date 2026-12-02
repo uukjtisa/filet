@@ -275,6 +275,11 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
   cross return to the dialogue, never out of it.
 - **Menu-style choices** (`MenuDialog`, `ActionChoiceDialog`) are `Dlg` too. They are used where
   a bar has no menu to sit beside.
+- **A password asked for** is a `DlgField(password = true, reveal = true)` under `FiletIcons.Lock`
+  in the header, with `DlgWarn` above it when the last one did not open the thing, and the field
+  emptied. The primary stays disabled while it is empty. A password that is kept says for how
+  long in a `DlgCaption` under the field: an encrypted archive's is kept "until you leave the
+  archive" (`browser/ArchivePasswordPrompt.kt`). The PDF's (`docs/PdfScreen.kt`) has the same shape.
 
 ## 3. Sheets
 
@@ -420,6 +425,14 @@ No Material `Card`. [M material] Four kinds:
   - `CompactSwitch` in Settings
   - `PanelSwitch` in a panel
   - the tick in a menu
+- **A mark on a file's icon** is drawn by `FileThumb` (`browser/ThumbIcon.kt`), so every list,
+  tile, tree row, result and picker carries it at once: a disc in the icon's bottom-end corner,
+  under half the slot, ringed 1.5 dp in `high`, its glyph at about 60%. One at a time: the pick's
+  chosen tick (`accent`, `Check` in white) wins over the lock of a file encrypted inside an archive
+  (`fg2`, `Lock` in `high`; `VNode.encrypted`). A folder never carries the lock, and a file with
+  it gets no thumbnail.
+- **A part of a split archive** (`Sounds.z01`, `x.7z.001`) is drawn as its archive's type
+  (`FileKind.partArtOf`), the same call that decides its glyph and its tap.
 
 **Chips**
 

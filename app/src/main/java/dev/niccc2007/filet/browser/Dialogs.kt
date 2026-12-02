@@ -148,6 +148,9 @@ fun FiletDialogs(vm: BrowserViewModel) {
     dev.niccc2007.filet.locker.LockerLeaveHost(vm)
     // A change inside a split archive: Merge first, or Rebuild the parts. Not a pick's caller.
     SplitEditPrompt()
+    // An encrypted archive's password, asked for when a file in it is first read. Not a pick's
+    // caller, and drawn above every screen, so a viewer opening a file can ask too.
+    ArchivePasswordPrompt()
 
     // The shortcut sheet is its own flow rather than a `Dialog` case: it carries what the
     // shortcut opens, a name, an opener and an icon, and its chooser picks through the browser,

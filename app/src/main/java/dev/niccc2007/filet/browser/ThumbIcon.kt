@@ -69,12 +69,16 @@ fun FileThumb(
     // and that tab has no selection. A tap that does not look like it did anything reads as a
     // broken tab, which is how it was reported - and then "Use these" naming a count the row
     // had never shown confirmed it.
-    if (isChosenForPick(node.path)) {
+    val chosen = isChosenForPick(node.path)
+    if (chosen || node.encrypted) {
         // No size on the Box, so it takes the thumbnail's own and the layout is byte-for-byte
-        // what it was unchosen. The tick is held under half the slot for the same reason.
+        // what it was unmarked. A mark is held under half the slot for the same reason.
         Box(contentAlignment = Alignment.BottomEnd) {
             Thumb(node, size, modifier, enabled, fallbackTint, glyphSize ?: size)
-            ChosenTick((size * 0.5f).coerceIn(14.dp, 22.dp).coerceAtMost(size * 0.6f))
+            // One mark in the corner: the pick's tick answers the tap just made and wins it over
+            // the lock (FILET-STANDARD §7, marks on a file's icon).
+            if (chosen) ChosenTick((size * 0.5f).coerceIn(14.dp, 22.dp).coerceAtMost(size * 0.6f))
+            else LockMark((size * 0.42f).coerceIn(12.dp, 18.dp).coerceAtMost(size * 0.6f))
         }
         return
     }
@@ -114,6 +118,28 @@ private fun ChosenTick(side: Dp) {
     }
 }
 
+/**
+ * The lock on a file whose bytes are encrypted inside an archive ([VNode.encrypted]): the same
+ * corner and ringed disc as [ChosenTick], in `fg2`, because it says what the file is rather than
+ * that anything happened. Files only; a folder in an encrypted archive holds nothing encrypted.
+ */
+@Composable
+private fun LockMark(side: Dp) {
+    Box(
+        Modifier
+            .padding(1.dp)
+            .size(side)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(Filet.colors.high)
+            .padding(1.5.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(Filet.colors.fg2),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(FiletIcons.Lock, "Encrypted", tint = Filet.colors.high, modifier = Modifier.size(side * 0.6f))
+    }
+}
+
 @Composable
 private fun Thumb(
     node: VNode,
@@ -130,7 +156,7 @@ private fun Thumb(
         place.folders == dev.niccc2007.filet.icons.FolderDrawing.OUTLINE
     val plain = place.files == dev.niccc2007.filet.icons.IconStyle.LEGACY
     // A sample entry (the Row details preview) has no file behind it to read a thumbnail from.
-    val previewable = enabled && !node.isDir && Thumbnails.canPreview(node.extension) &&
+    val previewable = enabled && !node.isDir && Thumbnails.canPreview(node) &&
         LocalSampleInside.current == null
 
     // A folder is drawn rather than lettered, and it carries what is inside it. Here rather
@@ -262,7 +288,11 @@ private fun Fallback(
         Box(modifier.size(size), contentAlignment = Alignment.Center) { ClassicFileGlyph(node, glyph, tint) }
         return
     }
-    androidx.compose.foundation.Canvas(modifier.size(size)) { drawTypeIcon(node.extension) }
+    // A part of a split archive is drawn as its archive (`Sounds.z01` as a zip), the call FileKind
+    // makes for its glyph and its tap. Read here and not in the drawing, so a verdict on part 1's
+    // bytes that arrives later redraws it.
+    val ext = FileKind.partArtOf(node) ?: node.extension
+    androidx.compose.foundation.Canvas(modifier.size(size)) { drawTypeIcon(ext) }
 }
 
 /**

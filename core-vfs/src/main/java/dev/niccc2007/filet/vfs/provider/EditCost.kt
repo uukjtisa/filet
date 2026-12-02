@@ -74,14 +74,18 @@ object EditCosts {
      * an archive whose other entries are still encrypted and whose new one is not, which opens
      * in nothing and looks like corruption. Refusing is not a limitation to apologise for - it
      * is the difference between a refusal and a lost archive.
+     *
+     * With the password ([unlocked]) an encrypted zip is written: kept files are copied as they
+     * are, and new ones sealed with the same method and password (ArchiveEditor.seal). A 7z is
+     * refused either way, since nothing here writes an encrypted one.
      */
-    fun refusalFor(archive: File): String? {
+    fun refusalFor(archive: File, unlocked: Boolean = false): String? {
         val format = Archives.of(archive.name) ?: return "${archive.name} is not an archive Filet knows."
         if (ArchiveCapabilities.editModeFor(archive.name) == EditMode.COPY_ONLY) {
             return "Filet can read ${format.label} but not write it, so this can only be saved somewhere else."
         }
         return when (format.kind) {
-            ArchiveKind.ZIP -> if (zipIsEncrypted(archive)) ENCRYPTED_ZIP else null
+            ArchiveKind.ZIP -> zipRefusal(archive, unlocked)
             ArchiveKind.SEVEN_ZIP -> if (sevenZipIsEncrypted(archive)) ENCRYPTED_7Z else null
             // Neither tar nor a bare compressed stream has encryption in the format at all, so
             // there is nothing here that could be silently dropped.
@@ -90,8 +94,8 @@ object EditCosts {
     }
 
     const val ENCRYPTED_ZIP =
-        "This zip is encrypted. Filet cannot rewrite one file inside it without dropping the " +
-            "protection on the rest, so save the edited file somewhere else instead."
+        "This zip is encrypted, and its password is no longer held. Open a file in it again, " +
+            "give the password, then save."
 
     const val ENCRYPTED_7Z =
         "This 7z is encrypted. Filet cannot rebuild it without the password, so save the edited " +
@@ -162,19 +166,22 @@ object EditCosts {
         }
     }.getOrDefault(false)
 
+    /** An encrypted zip: written with its password, refused without it or in a method Filet cannot write. */
+    private fun zipRefusal(archive: File, unlocked: Boolean): String? {
+        if (!zipIsEncrypted(archive)) return null
+        if (runCatching { ZipLocks.methodOf(archive) }.isFailure) return ZipLocks.STRONG
+        return if (unlocked) null else ENCRYPTED_ZIP
+    }
+
     /**
-     * Is this 7z encrypted?
+     * Is this 7z encrypted, its names or the content of any member?
      *
-     * Opening one with an encrypted header throws before a single entry is visible, and that
-     * throw IS the answer. An archive with a readable header but encrypted content reports
-     * `hasStream` entries that cannot be decoded, so the header read alone is not enough and
-     * the failure is treated as encrypted rather than as a broken file - the safe direction,
-     * since both end in "save it somewhere else".
+     * Bug identified here: this read only the names, so a 7z with encrypted content and plain
+     * names (7-Zip's default) passed as unencrypted, and a change inside it failed half way,
+     * reading members it had no password for. See [SevenZLocks]. A 7z that cannot be read counts
+     * as encrypted, the safe direction, since both end in "save it somewhere else".
      */
-    private fun sevenZipIsEncrypted(archive: File): Boolean = runCatching {
-        SevenZFile.builder().setFile(archive).get().use { it.entries.count() }
-        false
-    }.getOrDefault(true)
+    private fun sevenZipIsEncrypted(archive: File): Boolean = SevenZLocks.any(archive)
 
     private fun bytes(n: Long): String = when {
         n < 1024 -> "$n B"

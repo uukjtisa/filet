@@ -333,20 +333,54 @@ object FiletStore {
 
     /**
      * [area]'s folder for something made from [source]: the usual one, or a private one when
-     * [source] is in the Locker.
+     * [source] is in the Locker or in an encrypted archive whose password is held.
      *
      * Everything here is under shared storage on purpose - see the top of this file - and that is
      * exactly where nothing read out of the Locker may land: a decoded song, a copy made so a PDF
      * can be opened, a staged file. Anything derived from a Locker file goes to [privateRoot]
      * instead, which is Filet's own cache, unreadable to other apps and emptied at every lock.
      */
-    fun dirFor(context: Context, area: Area, source: dev.niccc2007.filet.vfs.VPath): File =
-        if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(source)) {
-            // Its own Locker's folder, which that Locker's lock empties.
+    fun dirFor(context: Context, area: Area, source: dev.niccc2007.filet.vfs.VPath): File = when {
+        // Its own Locker's folder, which that Locker's lock empties.
+        dev.niccc2007.filet.locker.LockerPaths.isPrivate(source) ->
             File(lockerScratchFor(privateRoot(context), source.toString()), area.folder).apply { runCatching { mkdirs() } }
-        } else {
-            dir(context, area)
-        }
+        // Its archive's folder, deleted when the password is forgotten. See ArchiveKeyring.
+        dev.niccc2007.filet.ops.ArchiveKeyring.seals(source) ->
+            File(archiveScratch(context, dev.niccc2007.filet.vfs.provider.ArchiveProvider.split(source).first), area.folder)
+                .apply { runCatching { mkdirs() } }
+        else -> dir(context, area)
+    }
+
+    /**
+     * Where files read out of encrypted archives go while their passwords are held: Filet's own
+     * cache, one folder per archive. Never the shared cache, where any app with storage access
+     * could read the file the password was protecting.
+     */
+    fun archiveOpenRoot(context: Context): File = File(context.cacheDir, ARCHIVE_OPEN_FOLDER)
+
+    /** [archive]'s folder of [archiveOpenRoot], named by a hash so the name says nothing of it. */
+    fun archiveScratch(context: Context, archive: String): File {
+        val d = java.security.MessageDigest.getInstance("SHA-256").digest(archive.toByteArray())
+        return File(archiveOpenRoot(context), d.take(8).joinToString("") { "%02x".format(it) })
+    }
+
+    /** Deletes what was read out of every encrypted archive: at start, for a Filet that died with one open. */
+    fun wipeArchiveOpen(context: Context) {
+        runCatching { archiveOpenRoot(context).deleteRecursively() }
+    }
+
+    /**
+     * [archive]'s folder moved aside at once, and the delete to run off the main thread. Moved
+     * first so a copy made the moment after, under a password asked for again, is not caught by
+     * a delete still working through the old folder.
+     */
+    fun retireArchiveScratch(context: Context, archive: String): () -> Unit {
+        val from = archiveScratch(context, archive)
+        if (!from.exists()) return {}
+        val to = File(archiveOpenRoot(context), ".gone-" + System.nanoTime())
+        val doomed = if (from.renameTo(to)) to else from
+        return { runCatching { doomed.deleteRecursively() } }
+    }
 
     /** Where things read out of the Locker go while it is open. See [dirFor] and `LockerVault.scratch`. */
     fun privateRoot(context: Context): File = File(context.cacheDir, PRIVATE_FOLDER)
@@ -382,6 +416,9 @@ object FiletStore {
      * is a path under here, not a Locker path.
      */
     const val PRIVATE_FOLDER = "locker-open"
+
+    /** [archiveOpenRoot]'s folder in Filet's cache. */
+    const val ARCHIVE_OPEN_FOLDER = "archive-open"
 
     // ── size and clearing ─────────────────────────────────────────────────────────────────
 

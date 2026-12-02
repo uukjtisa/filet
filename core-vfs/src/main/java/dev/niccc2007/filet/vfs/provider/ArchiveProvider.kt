@@ -52,6 +52,8 @@ class ArchiveProvider(
     private val stagedUnder: () -> List<String> = { emptyList() },
     private val ranged: RangedMounts = RangedMounts.NONE,
     private val splitEdits: SplitEditHost = SplitEditHost.NONE,
+    /** Where an encrypted archive's password comes from. See [ArchiveKeys]. */
+    private val keys: ArchiveKeys = ArchiveKeys.NONE,
 ) : FileSystemProvider {
 
     override val scheme: String = SCHEME
@@ -109,7 +111,7 @@ class ArchiveProvider(
         val tree = treeOf(archive, path)
         val writable = Capability.WRITE in capabilitiesFor(path)
         // Implicit folders, and which entry wins a name, are [ArchiveTree]'s rules.
-        tree.children(inner).map { c -> VNode(path.child(c.name), c.isDir, c.size, c.mtime, writable = writable) }
+        tree.children(inner).map { c -> VNode(path.child(c.name), c.isDir, c.size, c.mtime, writable = writable, encrypted = c.encrypted) }
     }
 
     override suspend fun stat(path: VPath): VNode? = withContext(Dispatchers.IO) {
@@ -122,7 +124,7 @@ class ArchiveProvider(
         val tree = treeOf(archive, path)
         val writable = Capability.WRITE in capabilitiesFor(path)
         tree.member(inner)?.let {
-            return@withContext VNode(path, it.isDir, it.size, it.mtime, writable = writable)
+            return@withContext VNode(path, it.isDir, it.size, it.mtime, writable = writable, encrypted = it.encrypted)
         }
         if (tree.isFolder(inner)) {
             VNode(path, isDir = true, size = -1L, mtime = 0L, writable = writable)
@@ -134,16 +136,169 @@ class ArchiveProvider(
         // A file put in this batch and not yet written is read from where it waits.
         pending(archive)?.spoolOf(inner)?.let { return@withContext File(it).inputStream() }
         val set = setOf(File(archive))
-        val reader = readerOf(archive, path, set)
         val leaf = inner.substringAfterLast('/')
         // Out of a set opened with a part missing, a member that fails is most likely stored in
         // that part, and is said so.
         val missing = set?.memberUnreadable(leaf)
+        // An encrypted member is read with the archive's password, asked for the first time a
+        // file in it is opened. Listing never asks: see ArchiveKeys. A zip read where it lies on
+        // another device has no reader that decrypts, so it is not asked for there: the read
+        // below says to copy the zip over instead.
+        if (treeOf(archive, path).member(inner)?.encrypted == true && !ranged.holds(File(archive))) {
+            return@withContext DamageAware(openSealed(archive, path, inner, set, missing), leaf, missing)
+        }
+        val reader = readerOf(archive, path, set)
         val stream = runCatching { reader.open(inner) }.getOrElse {
             throw VfsException.Io(path, if (missing != null && it !is VfsException) ArchiveUnreadable(missing, it) else it)
         }
         // A read that fails part way through a member is damage to that member, said so.
         DamageAware(stream ?: throw VfsException.NotFound(path), leaf, missing)
+    }
+
+    /**
+     * An encrypted member, read with [archive]'s password: the held one, or asked for. A wrong
+     * one is forgotten and asked for again, saying so; Cancel opens nothing.
+     */
+    private suspend fun openSealed(
+        archive: String,
+        path: VPath,
+        inner: String,
+        set: MultiPartOpen.Resolution?,
+        missing: String?,
+    ): InputStream {
+        var wrong = false
+        while (true) {
+            val password = keys.passwordFor(archive, "to open ${path.name}", wrong)
+                ?: throw VfsException.Unsupported("Nothing was opened: ${File(archive).name} needs its password.")
+            try {
+                prove(archive, path, set, password)
+                return readerOf(archive, path, set, password).open(inner) ?: throw VfsException.NotFound(path)
+            } catch (e: VfsException) {
+                throw e
+            } catch (e: Exception) {
+                if (!ZipLocks.isWrong(e)) throw VfsException.Io(path, if (missing != null) ArchiveUnreadable(missing, e) else e)
+                rejected(archive)
+                wrong = true
+            } finally {
+                // The reader has made its key by now; the provider keeps no copy.
+                password.fill('\u0000')
+            }
+        }
+    }
+
+    /**
+     * A 7z whose names are encrypted ("Encrypt file names" in 7-Zip): nothing in it can be listed
+     * without the password, so this is the one way into an archive that asks on the way in. The
+     * listing is dropped with the password ([forget]).
+     */
+    private suspend fun sealedTree(archive: String, path: VPath, set: MultiPartOpen.Resolution?): ArchiveTree {
+        val host = File(archive)
+        var wrong = false
+        while (true) {
+            val password = keys.passwordFor(archive, "to see what is inside", wrong)
+                ?: throw VfsException.Unsupported("${host.name} hides even its file names behind its password, so nothing in it is shown without it.")
+            try {
+                return listings.of(host, set?.stamp.orEmpty()) { readerOf(archive, path, set, password).members() }
+            } catch (e: Exception) {
+                if (!ZipLocks.isWrong(e)) throw if (e is VfsException) e else VfsException.Io(path, e)
+                rejected(archive)
+                wrong = true
+            } finally {
+                password.fill('\u0000')
+            }
+        }
+    }
+
+    /**
+     * The password a change inside [archive] is written with, or null when nothing in it is
+     * encrypted. Proven before anything is rewritten ([prove]): a wrong password found half way
+     * through a rewrite would leave new files sealed with a password the rest do not open with.
+     */
+    private suspend fun passwordToChange(path: VPath, archive: String): CharArray? {
+        if (treeOf(archive, path).members.none { it.encrypted && !it.isDir }) return null
+        val set = setOf(File(archive))
+        var wrong = false
+        while (true) {
+            val password = keys.passwordFor(archive, "to change what is inside", wrong)
+                ?: throw VfsException.Unsupported("Nothing was changed: ${File(archive).name} needs its password.")
+            try {
+                prove(archive, path, set, password, strict = true)
+                return password
+            } catch (e: Exception) {
+                password.fill('\u0000')
+                if (!ZipLocks.isWrong(e)) throw if (e is VfsException) e else VfsException.Io(path, e)
+                rejected(archive)
+                wrong = true
+            }
+        }
+    }
+
+    /**
+     * The archives whose password has been read through to a check, each by a salted hash of
+     * that password, so a held one is proven once per visit and a different one again. Dropped
+     * with a rejected password and by [forget].
+     */
+    private val proven = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val provenSalt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+
+    private fun provenKey(password: CharArray): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        md.update(provenSalt)
+        for (c in password) {
+            md.update((c.code ushr 8).toByte())
+            md.update(c.code.toByte())
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun rejected(archive: String) {
+        proven.remove(archive)
+        keys.reject(archive)
+    }
+
+    /**
+     * Proves [password] opens [archive], by reading its smallest encrypted file through to the
+     * check at its end. Bug identified here: a zip's own check of a password is a short verifier
+     * read before the first byte, and ZipCrypto's is one byte, so one wrong password in 256 passed
+     * it. That one was held as right, and every file then failed at its end as an IO error, with
+     * no way back to the question. Only zips: a 7z reader proves its own stream as it opens it,
+     * and its smallest file can sit at the end of a solid block that would be unpacked whole.
+     *
+     * A failure that is not the password's (damage in that one small file) does not stop the file
+     * asked for from being opened, unless [strict]: a change rewrites every file, so damage
+     * anywhere is the change's business.
+     */
+    private suspend fun prove(archive: String, path: VPath, set: MultiPartOpen.Resolution?, password: CharArray, strict: Boolean = false) {
+        val key = provenKey(password)
+        if (proven[archive] == key) return
+        val probe = treeOf(archive, path).members.filter { it.encrypted && !it.isDir }.minByOrNull { it.size.coerceAtLeast(0L) } ?: return
+        withContext(Dispatchers.IO) {
+            val reader = readerOf(archive, path, set, password)
+            if (reader !is ZipReader && reader !is SplitZipReader) return@withContext
+            try {
+                reader.open(probe.name)?.use { s ->
+                    val buf = ByteArray(64 * 1024)
+                    while (s.read(buf) >= 0) Unit
+                }
+            } catch (e: Exception) {
+                if (strict || ZipLocks.isWrong(e)) throw e
+                return@withContext
+            }
+            proven[archive] = key
+        }
+    }
+
+    /**
+     * Drop everything kept about [archive]: its listing, its members, its refusals. For an archive
+     * whose password has just been forgotten, so a listing that needed it (a 7z with encrypted
+     * names) is not shown again without it.
+     */
+    fun forget(archive: String) {
+        proven.remove(archive)
+        val host = File(archive)
+        listings.forget(host)
+        MemberCache.forget(host)
+        Refusals.forget(host)
     }
 
     /**
@@ -241,9 +396,11 @@ class ArchiveProvider(
         val host = File(archive)
         val session = withContext(Dispatchers.IO) {
             recover(host)
-            // Refused before anything is read or copied. An encrypted zip is one that the JDK's
-            // own reader will not even list, so reading first turned the refusal into an I/O error.
+            // Refused before anything is read or copied: a refusal found after the copy is work
+            // thrown away. An encrypted archive's password is asked for here too, for the same
+            // reason, and held, so the commit at the end finds it proven.
             writeRefusal(path)?.let { throw VfsException.Unsupported(it) }
+            passwordToChange(path, archive)?.fill('\u0000')
             Session(host, membersOf(archive, path))
         }
         val sessions = HashMap(coroutineContext[Batch]?.sessions.orEmpty())
@@ -295,9 +452,27 @@ class ArchiveProvider(
      * with the change.
      */
     private suspend fun commitOps(path: VPath, host: File, ops: List<EditOp>, onCommit: (Float) -> Unit, cancelled: () -> Boolean) {
+        // An encrypted zip's password, proven before anything is rewritten and blanked after:
+        // kept files are copied as they are, new ones sealed with it. See ArchiveCommit.
+        val password = passwordToChange(path, split(path).first)
+        try {
+            commitSealed(path, host, ops, onCommit, cancelled, password)
+        } finally {
+            password?.fill('\u0000')
+        }
+    }
+
+    private suspend fun commitSealed(
+        path: VPath,
+        host: File,
+        ops: List<EditOp>,
+        onCommit: (Float) -> Unit,
+        cancelled: () -> Boolean,
+        password: CharArray?,
+    ) {
         val set = withContext(Dispatchers.IO) { Sets.of(host) }
         if (set == null) {
-            withContext(Dispatchers.IO) { commit(path, host, ops, onCommit, cancelled) }
+            withContext(Dispatchers.IO) { commit(path, host, ops, onCommit, cancelled, password) }
             return
         }
         writeRefusal(path)?.let { throw VfsException.Unsupported(it) }
@@ -309,11 +484,11 @@ class ArchiveProvider(
                 when (choice) {
                     SplitEditChoice.MERGE_FIRST -> {
                         val into = File(set.dir, SplitTools.freeName(set.dir, set.archiveName))
-                        SplitTools.merge(set, into, deleteParts = false, progress = { onCommit(it * 0.5f) }, cancelled = cancelled)
-                        ArchiveCommit.run(into, ops, { onCommit(0.5f + it * 0.5f) }, cancelled)
+                        SplitTools.merge(set, into, deleteParts = false, progress = { onCommit(it * 0.5f) }, cancelled = cancelled, password = password)
+                        ArchiveCommit.run(into, ops, { onCommit(0.5f + it * 0.5f) }, cancelled, password)
                         splitEdits.merged(set.partPaths, into.absolutePath)
                     }
-                    SplitEditChoice.REBUILD -> SplitTools.rebuild(set, ops, onCommit, cancelled)
+                    SplitEditChoice.REBUILD -> SplitTools.rebuild(set, ops, onCommit, cancelled, password)
                 }
             } catch (e: PlanException) {
                 throw planFailure(path, e)
@@ -329,10 +504,17 @@ class ArchiveProvider(
         }
     }
 
-    private fun commit(path: VPath, host: File, ops: List<EditOp>, onCommit: (Float) -> Unit, cancelled: () -> Boolean) {
+    private fun commit(
+        path: VPath,
+        host: File,
+        ops: List<EditOp>,
+        onCommit: (Float) -> Unit,
+        cancelled: () -> Boolean,
+        password: CharArray? = null,
+    ) {
         writeRefusal(path)?.let { throw VfsException.Unsupported(it) }
         try {
-            ArchiveCommit.run(host, ops, onCommit, cancelled)
+            ArchiveCommit.run(host, ops, onCommit, cancelled, password)
         } catch (e: PlanException) {
             throw planFailure(path, e)
         } catch (e: IOException) {
@@ -405,7 +587,12 @@ class ArchiveProvider(
      * than with "not found", because "not found" on a file you can see is the least useful
      * error an app can produce.
      */
-    private fun readerOf(archive: String, path: VPath, known: MultiPartOpen.Resolution? = null): ArchiveReader {
+    private fun readerOf(
+        archive: String,
+        path: VPath,
+        known: MultiPartOpen.Resolution? = null,
+        password: CharArray? = null,
+    ): ArchiveReader {
         val asked = File(archive)
         // A zip on another device, read where it lies. Before everything below, all of which
         // reads the file at this path, and this file is only a note of where the zip is.
@@ -439,9 +626,9 @@ class ArchiveProvider(
 
         // A zip volume set needs a reader that follows volumes; the ordinary one looks for the
         // central directory in the file it was handed and a set puts it in the last part.
-        if (set.style == PartStyle.ZIP_VOLUMES) return SplitZipReader(file)
+        if (set.style == PartStyle.ZIP_VOLUMES) return SplitZipReader(file, password)
 
-        return readerFor(file, format) ?: throw VfsException.Unsupported(format.label + " is not readable here.")
+        return readerFor(file, format, password) ?: throw VfsException.Unsupported(format.label + " is not readable here.")
     }
 
     /** What is in the archive, as this coroutine's batch will leave it when there is one. */
@@ -457,11 +644,15 @@ class ArchiveProvider(
         // Kept against the set's other parts as well: deleting part 2 changes nothing about part
         // 1, and the listing kept from before came back with no word of the gap.
         val set = setOf(host)
-        return runCatching {
+        val tree = runCatching {
             listings.of(host, set?.stamp.orEmpty()) { missingSaid(set) { readerOf(archive, path, set).members() } }
         }.getOrElse {
+            if (namesLocked(it)) return sealedTree(archive, path, set).also { keys.noticed(archive) }
             if (it is VfsException) throw it else throw VfsException.Io(path, it)
         }
+        // Before anything is read out of it: see ArchiveKeys.noticed.
+        if (tree.sealed) keys.noticed(archive)
+        return tree
     }
 
     /**
@@ -480,6 +671,16 @@ class ArchiveProvider(
     }
 
     private val listings = ArchiveListings()
+
+    /** [t] is a 7z refusing to list without its password: its names are encrypted. */
+    private fun namesLocked(t: Throwable): Boolean {
+        var e: Throwable? = t
+        while (e != null) {
+            if (e is org.apache.commons.compress.PasswordRequiredException) return true
+            e = e.cause
+        }
+        return false
+    }
 
     /**
      * The split set an archive path's file is a part of, kept against the file and its folder:
@@ -539,10 +740,11 @@ class ArchiveProvider(
 
         private fun measure(host: File): String? {
             if (!host.isFile) return null
+            // An encrypted zip is not refused here: its password is asked for when the change is
+            // written (passwordToChange), so the menus offer rename, add and delete as for any zip.
             // The editor's sentences end in "save the edited file somewhere else", which is
             // advice for a save and makes no sense on a paste.
-            return when (val r = runCatching { EditCosts.refusalFor(host) }.getOrNull()) {
-                EditCosts.ENCRYPTED_ZIP -> ENCRYPTED_ZIP
+            return when (val r = runCatching { EditCosts.refusalFor(host, unlocked = true) }.getOrNull()) {
                 EditCosts.ENCRYPTED_7Z -> ENCRYPTED_7Z
                 else -> r
             }
@@ -555,10 +757,6 @@ class ArchiveProvider(
 
         private const val RANGED =
             "This archive is being read from another device, not copied. Download it to change what is inside."
-
-        private const val ENCRYPTED_ZIP =
-            "This zip is encrypted. Filet cannot change what is inside without dropping the " +
-                "protection on the rest. Extract what you need and change it there."
 
         private const val ENCRYPTED_7Z =
             "This 7z is encrypted. Filet cannot rebuild it without the password. Extract what " +

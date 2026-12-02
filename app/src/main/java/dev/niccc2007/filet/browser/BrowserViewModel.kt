@@ -823,6 +823,34 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     private val _openRequest = MutableStateFlow<OpenRequest?>(null)
     val openRequest: StateFlow<OpenRequest?> = _openRequest.asStateFlow()
 
+    init {
+        // The encrypted archives this window is in: a tab's folder or its tree opened into one,
+        // and the viewer's file. ArchiveKeyring forgets a password, and deletes what was read out
+        // with it, once no window is in its archive and no job is running. Below [_openRequest],
+        // which the first collection reads at once.
+        viewModelScope.launch {
+            _tabs.collectLatest { panes ->
+                val inside: List<kotlinx.coroutines.flow.Flow<Set<String>>> =
+                    panes.map { p -> p.state.map { st -> archivesIn(listOfNotNull(st.cwd) + st.open) } } +
+                        _openRequest.map { r -> archivesIn(listOfNotNull(r?.node?.path)) }
+                combine(inside) { sets -> sets.flatMapTo(HashSet()) { it } as Set<String> }
+                    .distinctUntilChanged()
+                    .collect { dev.niccc2007.filet.ops.ArchiveKeyring.occupy(this@BrowserViewModel, it) }
+            }
+        }
+    }
+
+    /** The archives [paths] are inside, by the path their passwords are held under. */
+    private fun archivesIn(paths: Collection<VPath>): Set<String> =
+        paths.filter { it.scheme == ArchiveProvider.SCHEME }
+            .mapNotNullTo(HashSet()) { runCatching { ArchiveProvider.split(it).first }.getOrNull() }
+
+    override fun onCleared() {
+        super.onCleared()
+        // A window gone holds no archive open.
+        dev.niccc2007.filet.ops.ArchiveKeyring.release(this)
+    }
+
     /** The file the "Open with" sheet is asking about. */
     private val _chooserFor = MutableStateFlow<VNode?>(null)
     val chooserFor: StateFlow<VNode?> = _chooserFor.asStateFlow()
@@ -5581,7 +5609,13 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             runCatching {
                 kotlinx.coroutines.withContext(Dispatchers.IO) {
                     val bytes = textBytes(pending.node.path, pending.text)
-                    ArchiveEdits.replace(pending.node.path, graph.stagedArchiveDirs()) { java.io.ByteArrayInputStream(bytes) }
+                    // An encrypted zip is saved into with the password that opened the file.
+                    val password = dev.niccc2007.filet.ops.ArchiveKeyring.held(pending.node.path)
+                    try {
+                        ArchiveEdits.replace(pending.node.path, graph.stagedArchiveDirs(), password) { java.io.ByteArrayInputStream(bytes) }
+                    } finally {
+                        password?.fill('\u0000')
+                    }
                 }
             }.onSuccess {
                 ledger.finish(id)
@@ -5933,7 +5967,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         if (ArchiveEdits.isMember(node.path)) {
             viewModelScope.launch {
                 val refusal = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    runCatching { ArchiveEdits.refusalFor(node.path, graph.stagedArchiveDirs()) }.getOrElse { it.message }
+                    runCatching {
+                        ArchiveEdits.refusalFor(node.path, graph.stagedArchiveDirs(), unlocked = dev.niccc2007.filet.ops.ArchiveKeyring.holds(node.path))
+                    }.getOrElse { it.message }
                 }
                 val cost = kotlinx.coroutines.withContext(Dispatchers.IO) {
                     runCatching { EditCosts.describe(ArchiveEdits.costOf(node.path)) }

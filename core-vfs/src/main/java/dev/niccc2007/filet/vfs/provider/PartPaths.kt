@@ -39,7 +39,10 @@ object PartPaths {
         deleteParts: Boolean,
         progress: (Float) -> Unit,
         cancelled: () -> Boolean,
-    ): ToolResult = SplitTools.merge(set, File(into), deleteParts, progress, cancelled)
+        keys: ArchiveKeys = ArchiveKeys.NONE,
+    ): ToolResult = withPassword(set, keys, "to merge its parts") { pw ->
+        SplitTools.merge(set, File(into), deleteParts, progress, cancelled, pw)
+    }
 
     suspend fun split(
         source: String,
@@ -48,7 +51,33 @@ object PartPaths {
         deleteOriginal: Boolean,
         progress: (Float) -> Unit,
         cancelled: () -> Boolean,
-    ): ToolResult = SplitTools.split(File(source), partBytes, File(intoDir), deleteOriginal, progress, cancelled)
+        keys: ArchiveKeys = ArchiveKeys.NONE,
+    ): ToolResult = withPassword(SplitTools.setOf(File(source)), keys, "to cut it into parts again") { pw ->
+        SplitTools.split(File(source), partBytes, File(intoDir), deleteOriginal, progress, cancelled, pw)
+    }
+
+    /**
+     * [work] with [set]'s password when it is an encrypted volume set ([SplitTools.sealed]):
+     * asked through [keys] as the archive's own, asked again after a wrong one, and blanked after.
+     * Null for anything else.
+     */
+    private suspend fun <T> withPassword(set: SplitSet?, keys: ArchiveKeys, reason: String, work: suspend (CharArray?) -> T): T {
+        if (set == null || !SplitTools.sealed(set)) return work(null)
+        val archive = set.parts.last().absolutePath.replace(File.separatorChar, '/')
+        var wrong = false
+        while (true) {
+            val password = keys.passwordFor(archive, reason, wrong) ?: throw java.io.IOException(SplitTools.needsPassword(set))
+            try {
+                return work(password)
+            } catch (e: Exception) {
+                if (!ZipLocks.isWrong(e)) throw e
+                keys.reject(archive)
+                wrong = true
+            } finally {
+                password.fill('\u0000')
+            }
+        }
+    }
 
     /** Read [path]'s archive back whole, keeping its damaged files for the listing. See [ArchiveCheck.run]. */
     suspend fun check(path: String, progress: (Float) -> Unit, cancelled: () -> Boolean): CheckReport =

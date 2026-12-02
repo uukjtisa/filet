@@ -18,7 +18,7 @@ import java.io.InputStream
  * earlier files it has no idea exist. zip4j follows the volumes, so a split set gets its own
  * reader rather than a patched version of the ordinary one.
  */
-internal class SplitZipReader(private val file: File) : ArchiveReader {
+internal class SplitZipReader(private val file: File, private val password: CharArray? = null) : ArchiveReader {
 
     override fun members(): List<Member> = ZipFile(file).use { z ->
         z.fileHeaders.map {
@@ -27,11 +27,14 @@ internal class SplitZipReader(private val file: File) : ArchiveReader {
                 it.isDirectory,
                 if (it.isDirectory) -1L else it.uncompressedSize,
                 runCatching { it.lastModifiedTimeEpoch }.getOrDefault(0L),
+                encrypted = it.isEncrypted && !it.isDirectory,
             )
         }
     }
 
     override fun open(name: String): InputStream? {
+        // With the password, through the same door a single zip's encrypted member takes.
+        password?.let { return ZipLocks.open(file, name, it) }
         val z = ZipFile(file)
         val header = z.fileHeaders.firstOrNull { normaliseMember(it.fileName) == name }
             ?: run { z.close(); return null }

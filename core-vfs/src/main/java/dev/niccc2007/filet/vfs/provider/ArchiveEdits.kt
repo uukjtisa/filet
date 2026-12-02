@@ -41,9 +41,9 @@ object ArchiveEdits {
      *   here: a member of an archive opened from a share saved into the staged copy, reported
      *   success, and left the archive on the share as it was.
      */
-    fun refusalFor(member: VPath, stagedUnder: List<String> = emptyList()): String? {
+    fun refusalFor(member: VPath, stagedUnder: List<String> = emptyList(), unlocked: Boolean = false): String? {
         val file = File(archiveOf(member))
-        return ArchiveWrites.stagedRefusal(file, stagedUnder) ?: EditCosts.refusalFor(file)
+        return ArchiveWrites.stagedRefusal(file, stagedUnder) ?: EditCosts.refusalFor(file, unlocked)
     }
 
     /** How much of the archive gets rewritten. */
@@ -62,12 +62,17 @@ object ArchiveEdits {
      * check is here and not only in the caller.
      */
     @Throws(IOException::class)
-    fun replace(member: VPath, stagedUnder: List<String> = emptyList(), open: () -> InputStream) {
+    fun replace(
+        member: VPath,
+        stagedUnder: List<String> = emptyList(),
+        password: CharArray? = null,
+        open: () -> InputStream,
+    ) {
         val (archive, inner) = ArchiveProvider.split(member)
         if (inner.isEmpty()) throw IOException("that is the archive itself, not a file inside it")
         val file = File(archive)
-        (ArchiveWrites.stagedRefusal(file, stagedUnder) ?: EditCosts.refusalFor(file))?.let { throw IOException(it) }
-        ArchiveEditor.replace(file, inner, open)
+        (ArchiveWrites.stagedRefusal(file, stagedUnder) ?: EditCosts.refusalFor(file, unlocked = password != null))?.let { throw IOException(it) }
+        ArchiveEditor.replace(file, inner, password, open)
     }
 
     /** The name of the archive the member lives in, for a sentence about it. */

@@ -85,7 +85,12 @@ export function checks(bin, dir) {
 
   // 1 & 2. Encryption, both ways round. Listing a zip shows names whatever the contents are
   //        encrypted with, so the claim has to be tested by EXTRACTING.
-  for (const [file, label] of [["aes.zip", "AES-256"], ["legacy.zip", "ZipCrypto"]]) {
+  for (const [file, label] of [
+    ["aes.zip", "AES-256"],
+    ["legacy.zip", "ZipCrypto"],
+    ["edited-aes.zip", "AES-256 changed in place"],
+    ["edited-legacy.zip", "ZipCrypto changed in place"],
+  ]) {
     t(`${label} opens with its password`, () => {
       const out = mkdtempSync(join(tmpdir(), "fx-"));
       try {
@@ -117,6 +122,36 @@ export function checks(bin, dir) {
       } finally {
         rmSync(out, { recursive: true, force: true });
       }
+    });
+  }
+
+  // 6 & 7. In the zips changed in place, the file added after is there, reads right with the
+  //        password, and is as encrypted as the rest: no file of it comes out without one.
+  for (const [file, label] of [["edited-aes.zip", "AES-256"], ["edited-legacy.zip", "ZipCrypto"]]) {
+    t(`${label} changed in place keeps its new file and its rename`, () => {
+      const out = mkdtempSync(join(tmpdir(), "fx-"));
+      try {
+        const r = sevenZip(bin, ["x", join(dir, file), `-p${PASSWORD}`, `-o${out}`, "-y"]);
+        if (!r.ok) return `7-Zip could not extract it with the password: ${r.out.slice(0, 200)}`;
+        if (!existsSync(join(out, "data", "added.txt"))) return "the added file is not in it";
+        const body = readFileSync(join(out, "data", "added.txt"), "utf8");
+        if (body !== "added after, sealed the same") return `the added file came out as ${JSON.stringify(body.slice(0, 40))}`;
+        if (!existsSync(join(out, "data", "one.bin"))) return "the renamed file is not under its new name";
+        if (existsSync(join(out, "data", "f1.bin"))) return "the renamed file is still under its old name";
+        return null;
+      } finally {
+        rmSync(out, { recursive: true, force: true });
+      }
+    });
+
+    t(`${label} changed in place has no file in the clear`, () => {
+      const r = sevenZip(bin, ["l", "-slt", join(dir, file)]);
+      if (!r.ok) return `7-Zip could not list it: ${r.out.slice(0, 200)}`;
+      const blocks = r.out.split(/\r?\n\r?\n/).filter((b) => /^Path = data[\\/]/m.test(b) && !/^Folder = \+/m.test(b));
+      if (blocks.length < 3) return `listed only ${blocks.length} file(s) under data/`;
+      const open = blocks.filter((b) => !/^Encrypted = \+/m.test(b)).map((b) => (b.match(/^Path = (.*)$/m) || [])[1]);
+      if (open.length) return `not encrypted: ${open.join(", ")}`;
+      return null;
     });
   }
 

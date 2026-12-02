@@ -96,7 +96,7 @@ class FolderPeek(private val vfs: Vfs) {
         /** A child with a picture of its own is drawn as that picture; any other file as its type. */
         fun kindOf(node: VNode): PeekKind = when {
             node.isDir -> PeekKind.FOLDER
-            Thumbnails.canPreview(node.extension) -> PeekKind.MEDIA
+            Thumbnails.canPreview(node) -> PeekKind.MEDIA
             else -> PeekKind.FILE
         }
 

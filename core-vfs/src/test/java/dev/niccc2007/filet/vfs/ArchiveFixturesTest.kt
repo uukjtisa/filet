@@ -1,6 +1,8 @@
 package dev.niccc2007.filet.vfs
 
+import dev.niccc2007.filet.vfs.provider.ArchiveKeys
 import dev.niccc2007.filet.vfs.provider.ArchiveOptions
+import dev.niccc2007.filet.vfs.provider.ArchiveProvider
 import dev.niccc2007.filet.vfs.provider.ArchiveSource
 import dev.niccc2007.filet.vfs.provider.ArchiveWriter
 import dev.niccc2007.filet.vfs.provider.Archives
@@ -104,6 +106,24 @@ class ArchiveFixturesTest {
             }
         }
 
-        assertTrue("no fixtures were written", (out.listFiles()?.size ?: 0) >= 7)
+        // 6 & 7. An encrypted zip changed in place, in both methods: a file renamed (copied over
+        //    raw) and one added (sealed on its own, then copied in). The claim is that a reader
+        //    that is not Filet's takes the joined result, and that the added file is as locked as
+        //    the rest.
+        for ((name, method) in listOf("edited-aes.zip" to EncryptionMethod.AES_256, "edited-legacy.zip" to EncryptionMethod.ZIP_CRYPTO)) {
+            val file = File(out, name)
+            file.outputStream().use { ArchiveWriter.writeToStream(zip, it, sources(2, 4_000), ArchiveOptions(password = "filet-test".toCharArray(), encryption = method)) }
+            val keys = object : ArchiveKeys {
+                override suspend fun passwordFor(archive: String, reason: String, wrong: Boolean) =
+                    if (wrong) null else "filet-test".toCharArray()
+                override fun reject(archive: String) {}
+            }
+            val v = Vfs(listOf(ArchiveProvider(keys = keys)))
+            val data = ArchiveProvider.mount(file.absolutePath.replace(File.separatorChar, '/')).child("data")
+            v.rename(data.child("f1.bin"), "one.bin")
+            v.openWrite(data.child("added.txt")).use { it.write("added after, sealed the same".toByteArray()) }
+        }
+
+        assertTrue("no fixtures were written", (out.listFiles()?.size ?: 0) >= 9)
     }
 }

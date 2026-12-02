@@ -297,7 +297,7 @@ class ArchiveWriteTest {
         assertArrayEquals(original, f.readBytes())
     }
 
-    @Test fun an_encrypted_zip_is_refused_before_anything_is_copied() = runTest {
+    @Test fun an_encrypted_zip_asks_for_its_password_before_anything_is_copied() = runTest {
         val f = File(tmp, "locked.zip")
         val bytes = "secret".toByteArray()
         val src = ArchiveSource("inside.txt", isDir = false, size = bytes.size.toLong(), mtime = 1_700_000_000_000L) {
@@ -310,13 +310,14 @@ class ArchiveWriteTest {
             )
         }
         val original = f.readBytes()
-        val why = vfs.writeRefusal(mountOf(f))
-        assertTrue("$why", why != null && why.contains("encrypted"))
-        assertFalse(vfs.canWrite(mountOf(f)))
+        // Written with its password (ArchivePasswordTest), so not refused as such; with no
+        // password given, nothing goes in.
+        assertEquals(null, vfs.writeRefusal(mountOf(f)))
         val spoolsBefore = spools()
         val e = runCatching { vfs.copy(local(loose("a.txt", "a")), mountOf(f)) }.exceptionOrNull()
         assertTrue("expected Unsupported, got $e from ${e?.cause}", e is VfsException.Unsupported)
-        // Refused at the first write, before a byte of the file was spooled.
+        assertTrue("${e?.message}", e?.message.orEmpty().contains("needs its password"))
+        // Asked at the start of the batch, before a byte of the file was spooled.
         assertEquals(spoolsBefore, spools())
         assertArrayEquals(original, f.readBytes())
     }

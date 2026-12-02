@@ -1627,7 +1627,7 @@ private fun FolderBody(
         val warmPx = thumbPx(TileGrid.picture(metrics.widthDp - 12f, metrics.step).slot)
         WarmAhead(state = gridState, count = rows.size) { i ->
             val node = rows.getOrNull(i)
-            if (node != null && !node.isDir && Thumbnails.canPreview(node.extension)) {
+            if (node != null && !node.isDir && Thumbnails.canPreview(node)) {
                 runCatching {
                     Thumbnails.load(
                         warmCtx, vm.vfs, node.path, node.size, node.mtime, warmPx, ahead = true,
@@ -1798,7 +1798,7 @@ private fun FolderBody(
                 offset = ghosts,
             ) { i ->
                 val node = if (tree) treeRows.getOrNull(i)?.node else rows.getOrNull(i)
-                if (node != null && !node.isDir && Thumbnails.canPreview(node.extension)) {
+                if (node != null && !node.isDir && Thumbnails.canPreview(node)) {
                     runCatching {
                         Thumbnails.load(
                             warmCtx, vm.vfs, node.path, node.size, node.mtime, warmPx,

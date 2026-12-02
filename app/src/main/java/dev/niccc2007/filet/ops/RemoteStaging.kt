@@ -37,6 +37,12 @@ class RemoteStaging(
      */
     private val privateDirOf: (() -> File)? = null,
     /**
+     * Where a copy of a file in an open encrypted archive goes: that archive's private folder,
+     * emptied when its password is forgotten (`FiletStore.dirFor`). Null where there is none,
+     * and then such a file gets no copy here rather than one in the shared cache.
+     */
+    private val sealedDirOf: ((VPath) -> File)? = null,
+    /**
      * Where staged copies go.
      *
      * A folder rather than a cache ROOT, and a lambda rather than a File: the folder is
@@ -65,8 +71,15 @@ class RemoteStaging(
             return@withContext null
         }
 
-        // A Locker file's copy goes to Filet's private cache, never to the shared one.
-        val folder = if (private) privateDir(path) else dir()
+        // A Locker file's copy goes to Filet's private cache, never to the shared one; so does a
+        // file read out of an encrypted archive, into that archive's own folder.
+        val sealed = !private && dev.niccc2007.filet.ops.ArchiveKeyring.seals(path)
+        if (sealed && sealedDirOf == null) return@withContext null
+        val folder = when {
+            private -> privateDir(path)
+            sealed -> sealedDirOf!!(path)
+            else -> dir()
+        }
         val target = File(folder, keyFor(path, size, mtime))
         // Already here, and the key guarantees it is a copy of THIS version of the file.
         if (target.isFile && target.length() == size) {
@@ -108,7 +121,7 @@ class RemoteStaging(
         }
         dev.niccc2007.filet.log.FiletLog.i("staging", "fetched " + target.length() + " bytes to " + target.name)
         opening.done()
-        if (!private) evictDownTo(keep = target)
+        if (!private && !sealed) evictDownTo(keep = target)
         target
     }
 
@@ -116,7 +129,14 @@ class RemoteStaging(
     fun cached(path: VPath, size: Long, mtime: Long): File? {
         val private = dev.niccc2007.filet.locker.LockerPaths.isPrivate(path)
         if (private && privateDirOf == null) return null
-        return File(if (private) privateDir(path) else dir(), keyFor(path, size, mtime)).takeIf { it.isFile && it.length() == size }
+        val sealed = !private && dev.niccc2007.filet.ops.ArchiveKeyring.seals(path)
+        if (sealed && sealedDirOf == null) return null
+        val folder = when {
+            private -> privateDir(path)
+            sealed -> sealedDirOf!!(path)
+            else -> dir()
+        }
+        return File(folder, keyFor(path, size, mtime)).takeIf { it.isFile && it.length() == size }
     }
 
     /**

@@ -279,7 +279,7 @@ internal fun CategoryGallery(
         // index lands on the tile it names.
         WarmAhead(state = state, count = cells.size, offset = 1) { i ->
             val node = (cells.getOrNull(i) as? GalleryCell.Tile)?.node ?: return@WarmAhead
-            if (Thumbnails.canPreview(node.extension)) {
+            if (Thumbnails.canPreview(node)) {
                 runCatching {
                     Thumbnails.load(context, vm.vfs, node.path, node.size, node.mtime, px, ahead = true)
                 }

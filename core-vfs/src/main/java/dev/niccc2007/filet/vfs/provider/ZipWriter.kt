@@ -39,6 +39,27 @@ import net.lingala.zip4j.model.enums.EncryptionMethod as Zip4jEncryption
 internal object ZipWriter {
 
     /**
+     * [params] set to encrypt with [method]: the one mapping from Filet's names to zip4j's, used
+     * by Compress and by a file added to an encrypted zip (ArchiveEditor.seal).
+     */
+    internal fun encrypt(params: ZipParameters, method: EncryptionMethod) {
+        params.isEncryptFiles = true
+        when (method) {
+            EncryptionMethod.AES_256 -> {
+                params.encryptionMethod = Zip4jEncryption.AES
+                params.aesKeyStrength = AesKeyStrength.KEY_STRENGTH_256
+            }
+            EncryptionMethod.AES_128 -> {
+                params.encryptionMethod = Zip4jEncryption.AES
+                params.aesKeyStrength = AesKeyStrength.KEY_STRENGTH_128
+            }
+            // Offered only because some very old tools read nothing else. It is broken and
+            // labelled broken wherever it is shown.
+            EncryptionMethod.ZIP_CRYPTO -> params.encryptionMethod = Zip4jEncryption.ZIP_STANDARD
+        }
+    }
+
+    /**
      * Write [sources] as a zip to a stream.
      *
      * @throws IllegalArgumentException when [options] asks for splitting - that needs a real
@@ -99,22 +120,7 @@ internal object ZipWriter {
 
             val params = ZipParameters()
             params.compressionLevel = level
-            if (options.hasPassword) {
-                params.isEncryptFiles = true
-                when (options.encryption ?: EncryptionMethod.AES_256) {
-                    EncryptionMethod.AES_256 -> {
-                        params.encryptionMethod = Zip4jEncryption.AES
-                        params.aesKeyStrength = AesKeyStrength.KEY_STRENGTH_256
-                    }
-                    EncryptionMethod.AES_128 -> {
-                        params.encryptionMethod = Zip4jEncryption.AES
-                        params.aesKeyStrength = AesKeyStrength.KEY_STRENGTH_128
-                    }
-                    // Offered only because some very old tools read nothing else. It is broken
-                    // and labelled broken wherever it is shown.
-                    EncryptionMethod.ZIP_CRYPTO -> params.encryptionMethod = Zip4jEncryption.ZIP_STANDARD
-                }
-            }
+            if (options.hasPassword) encrypt(params, options.encryption ?: EncryptionMethod.AES_256)
 
             if (s.isDir) {
                 // The trailing separator IS the directory marker in a zip. Without it the entry

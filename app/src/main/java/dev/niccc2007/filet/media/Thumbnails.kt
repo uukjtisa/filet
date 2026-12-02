@@ -100,6 +100,13 @@ object Thumbnails {
     fun canPreview(extension: String): Boolean = previewOf(extension) != null
 
     /**
+     * Whether [node] gets a picture: its type can have one, and it is not a file encrypted inside
+     * an archive. Its picture would ask for the archive's password just to scroll past it, and a
+     * picture of it kept on disk would be its content in the clear.
+     */
+    fun canPreview(node: dev.niccc2007.filet.vfs.VNode): Boolean = !node.encrypted && canPreview(node.extension)
+
+    /**
      * Drop every size held for [path]. For a file changed in place, so a list that still holds
      * its old size and time does not find its old pixels - a photo turned and saved would
      * otherwise keep its old thumbnail wherever the list had not been read again yet.
@@ -530,5 +537,6 @@ object Thumbnails {
 }
 
 /** Blocking read, for the two-pass decode above. Kept here rather than widening the Vfs API. */
+// Quiet: a picture is never a reason to ask for an encrypted archive's password.
 private fun Vfs.openReadBlocking(path: VPath) =
-    kotlinx.coroutines.runBlocking { openRead(path) }
+    kotlinx.coroutines.runBlocking(dev.niccc2007.filet.ops.ArchiveKeyring.Quiet()) { openRead(path) }

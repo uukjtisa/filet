@@ -57,7 +57,7 @@ class PartOperations(
         val ctx = currentCoroutineContext()
         return try {
             val r = withContext(Dispatchers.IO) {
-                PartPaths.merge(set, into, deleteParts, progress = { ledger.progress(id, it) }, cancelled = { !ctx.isActive })
+                PartPaths.merge(set, into, deleteParts, progress = { ledger.progress(id, it) }, cancelled = { !ctx.isActive }, keys = ArchiveKeyring)
             }
             val made = r.writtenPaths
             ledger.landed(id, dir.toString(), made.map { local(it).toString() to false })
@@ -90,7 +90,7 @@ class PartOperations(
         val ctx = currentCoroutineContext()
         return try {
             val r = withContext(Dispatchers.IO) {
-                PartPaths.split(source, partBytes, intoDir, deleteOriginal, progress = { ledger.progress(id, it) }, cancelled = { !ctx.isActive })
+                PartPaths.split(source, partBytes, intoDir, deleteOriginal, progress = { ledger.progress(id, it) }, cancelled = { !ctx.isActive }, keys = ArchiveKeyring)
             }
             val made = r.writtenPaths
             ledger.landed(id, dir.toString(), made.map { local(it).toString() to false })

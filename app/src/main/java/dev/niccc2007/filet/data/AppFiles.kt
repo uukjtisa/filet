@@ -41,8 +41,22 @@ class AppFiles(private val context: Context) {
     /** A cached copy of a file that a seeking API refuses to read as a stream. */
     fun playCache(name: String): File = File(FiletStore.dir(context, FiletStore.Area.PLAYBACK), name)
 
-    /** The same, for a copy of [source]: private when [source] is in the Locker. See FiletStore.dirFor. */
-    fun playCache(name: String, source: VPath): File = File(FiletStore.dirFor(context, FiletStore.Area.PLAYBACK, source), name)
+    /**
+     * The same, for a copy of [source]: private when [source] is in the Locker or an open
+     * encrypted archive (FiletStore.dirFor), and in a folder of its own named by [source]'s path.
+     *
+     * Bug identified here: copies were kept by file name alone and reused when the size matched,
+     * so a song copied out of one archive was played again for another archive's file of the same
+     * name and size. Files in a password-protected zip played without its password that way: the
+     * player was handed the copy made earlier from an unprotected zip of the same folder, and the
+     * protected file was never read.
+     */
+    fun playCache(name: String, source: VPath): File {
+        val d = java.security.MessageDigest.getInstance("SHA-256").digest(source.toString().toByteArray())
+        val own = File(FiletStore.dirFor(context, FiletStore.Area.PLAYBACK, source), d.take(6).joinToString("") { "%02x".format(it) })
+        runCatching { own.mkdirs() }
+        return File(own, name)
+    }
 
     /**
      * A folder zipped to be sent with Filet Portal: a copy made to go somewhere else, so it sits

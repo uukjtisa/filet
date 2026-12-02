@@ -71,6 +71,24 @@ enum class FileKind {
                 TypeKind.OTHER, null -> OTHER
             }
         }
+
+        /**
+         * The type a part of a split archive is drawn as: its archive's own (`zip` for
+         * `Sounds.z01`, `7z` for `x.7z.001`), or null when [node] is not a part drawn as an
+         * archive. Bug identified here: the type art read the bare extension, and `z01` or `001`
+         * names nothing, so a set's parts drew as blank pages beside their own `.zip`.
+         */
+        fun partArtOf(node: VNode): String? {
+            if (node.isDir || FileTypes.kindOf(node.extension) == TypeKind.ARCHIVE || of(node) != ARCHIVE) return null
+            val ref = dev.niccc2007.filet.vfs.provider.PartSets.refFor(node.name)
+            return when (ref?.style) {
+                dev.niccc2007.filet.vfs.provider.PartStyle.ZIP_VOLUMES -> "zip"
+                dev.niccc2007.filet.vfs.provider.PartStyle.RAR_PART,
+                dev.niccc2007.filet.vfs.provider.PartStyle.RAR_OLD -> "rar"
+                else -> ref?.setName?.substringAfterLast('.', "")?.lowercase()
+                    ?.takeIf { FileTypes.kindOf(it) == TypeKind.ARCHIVE } ?: "zip"
+            }
+        }
     }
 }
 

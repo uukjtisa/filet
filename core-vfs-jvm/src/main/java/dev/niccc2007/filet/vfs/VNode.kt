@@ -27,6 +27,12 @@ data class VNode(
      * must have a fallback rather than assuming it is there.
      */
     val inode: Long = 0,
+    /**
+     * A file inside an archive whose bytes are encrypted: listed like any other, read only with
+     * the archive's password, which is asked for when it is opened. Drawn with a lock on its
+     * icon and never given a thumbnail. Never set on a folder, nor by any provider but archives.
+     */
+    val encrypted: Boolean = false,
 ) {
     val name: String get() = path.name
 
