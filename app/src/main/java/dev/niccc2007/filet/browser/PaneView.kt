@@ -221,6 +221,7 @@ fun PaneView(
                     paneId = pane.id,
                     atBottom = reach,
                     prefs = vm.prefs,
+                    beforeCount = { PartsPill(vm, s) },
                 )
             }
             val chips: @Composable () -> Unit = {
@@ -655,6 +656,8 @@ private fun PaneHeader(
     atBottom: Boolean = false,
     /** For Home's edit header: Reset and its Undo write the whole of Home's arrangement. */
     prefs: dev.niccc2007.filet.data.Prefs,
+    /** What is said about this folder before its count: the folded Merge note of a split archive. */
+    beforeCount: @Composable () -> Unit = {},
 ) {
     val colors = Filet.colors
     val homeEditing by pane.homeEditing.collectAsState()
@@ -739,6 +742,7 @@ private fun PaneHeader(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                beforeCount()
                 if (widthDp >= 200) {
                     Text(
                         countLabel(s), fontSize = 10.sp, color = colors.fg3,

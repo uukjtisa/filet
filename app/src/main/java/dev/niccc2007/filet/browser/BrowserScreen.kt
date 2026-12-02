@@ -1012,9 +1012,6 @@ private fun PathBar(vm: BrowserViewModel, active: PaneController?, s: PaneState?
         } else {
             // walking: a breadcrumb is a step back up the pane's own path.
             Breadcrumb(s, vm, Modifier.weight(1f)) { active?.crumbTo(it) }
-            // The Merge note folded away (archive tools mock §3): a pill naming the parts, which
-            // puts the note back above the listing for every split archive.
-            PartsPill(vm, s)
             Icon(
                 FiletIcons.Copy, "Copy path", tint = colors.fg3,
                 // The path the bar names, which in a tree is the focused branch.
@@ -1028,9 +1025,17 @@ private fun PathBar(vm: BrowserViewModel, active: PaneController?, s: PaneState?
     }
 }
 
-/** The folded Merge note: "4 parts" at the end of the path bar while inside a whole split archive. */
+/**
+ * The folded Merge note (archive tools mock §3): "4 parts" in the pane's own path row, before the
+ * count, while inside a whole split archive. A tap puts the note back above the listing for every
+ * split archive.
+ *
+ * In the pane's row, not the path bar: the bar is the address, and a pill wedged between the name
+ * and the copy and edit icons read as part of it and cut the crumbs short. The row under it is
+ * where what this folder holds is said, and each pane has its own, so it stays right with two.
+ */
 @Composable
-private fun PartsPill(vm: BrowserViewModel, s: PaneState) {
+internal fun PartsPill(vm: BrowserViewModel, s: PaneState) {
     val cwd = s.cwd ?: return
     if (cwd.scheme != dev.niccc2007.filet.vfs.provider.ArchiveProvider.SCHEME) return
     val folded by vm.splitNoteFolded.collectAsState()
@@ -1040,7 +1045,7 @@ private fun PartsPill(vm: BrowserViewModel, s: PaneState) {
         value = vm.splitSetAt(cwd)
     }
     val whole = set ?: return
-    SearchPill("${whole.parts.size} parts", on = false, modifier = Modifier.padding(horizontal = 4.dp)) {
+    SearchPill("${whole.parts.size} parts", on = false, modifier = Modifier.padding(start = 6.dp)) {
         vm.setSplitNoteFolded(false)
     }
 }
