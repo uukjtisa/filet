@@ -124,6 +124,23 @@ data class PortalManifest(
     val attachment: ManifestAttachment? = null,
 ) {
 
+    /**
+     * This list with the pieces in [fresh] at their new addresses, written at [now]. [fresh] is
+     * keyed by file index and piece index, -1 for the attachment. Every other piece keeps its
+     * address, whichever host holds it, so a scattered file is mended piece by piece: only what
+     * went up again moves. Order and lengths never change, because a piece is a byte range of
+     * its file. Share again's "Only what's gone" writes its new list through this.
+     */
+    fun mended(fresh: Map<Pair<Int, Int>, String>, now: Long): PortalManifest {
+        fun mend(fi: Int, parts: List<ManifestPart>) =
+            parts.mapIndexed { pi, p -> fresh[fi to pi]?.let { p.copy(url = it) } ?: p }
+        return copy(
+            at = now,
+            files = files.mapIndexed { fi, f -> f.copy(parts = mend(fi, f.parts)) },
+            attachment = attachment?.let { a -> a.copy(parts = mend(-1, a.parts)) },
+        )
+    }
+
     fun json(): String = JSONObject().apply {
         fun parts(list: List<ManifestPart>) = JSONArray().apply { list.forEach { put(JSONObject().put("u", it.url).put("l", it.length)) } }
         put("v", 1)

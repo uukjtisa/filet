@@ -970,13 +970,8 @@ class Portal(
                         newHosts.getOrPut(fi) { HashSet() } += used.map { it.label }
                     }
                 }
-                fun mend(fi: Int, parts: List<ManifestPart>) = parts.mapIndexed { pi, p -> fresh[fi to pi]?.let { p.copy(url = it) } ?: p }
                 val now = System.currentTimeMillis()
-                val manifest = old.copy(
-                    at = now,
-                    files = old.files.mapIndexed { fi, f -> f.copy(parts = mend(fi, f.parts)) },
-                    attachment = old.attachment?.let { a -> a.copy(parts = mend(-1, a.parts)) },
-                )
+                val manifest = old.mended(fresh, now)
                 val json = manifest.json()
                 note(id, "Sending the list of files", -1, 0)
                 val sealed = PortalCrypto.sealBytes(key, json.toByteArray())

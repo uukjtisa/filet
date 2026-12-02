@@ -327,4 +327,36 @@ class PortalManifestTest {
         assertNull(PortalManifest.of("""{"v":2,"files":[]}"""))
         assertNotNull(PortalManifest.of(m.json()))
     }
+
+    @Test
+    fun `a scattered file is mended piece by piece, only its gone pieces get new addresses`() {
+        val scattered = PortalManifest(
+            from = "NCO-LX1", at = 1L, expires = 9L,
+            files = listOf(
+                ManifestFile(
+                    "files.txt", 30,
+                    listOf(
+                        ManifestPart("https://litter.catbox.moe/a.bin", 10),
+                        ManifestPart("https://uguu.se/b.bin", 10),
+                        ManifestPart("https://litter.catbox.moe/c.bin", 10),
+                    ),
+                ),
+                ManifestFile("b.jpg", 4, listOf(ManifestPart("https://uguu.se/d.bin", 4))),
+            ),
+            attachment = ManifestAttachment("p.png", 6, "image/png", listOf(ManifestPart("https://uguu.se/e.bin", 6))),
+        )
+        val mended = scattered.mended(mapOf((0 to 1) to "https://litter.catbox.moe/new.bin", (-1 to 0) to "https://litter.catbox.moe/pic.bin"), now = 5L)
+        assertEquals(
+            listOf("https://litter.catbox.moe/a.bin", "https://litter.catbox.moe/new.bin", "https://litter.catbox.moe/c.bin"),
+            mended.files[0].parts.map { it.url },
+        )
+        // Lengths and order are the anchor: they never move.
+        assertEquals(scattered.files[0].parts.map { it.length }, mended.files[0].parts.map { it.length })
+        assertEquals(scattered.files[1], mended.files[1])
+        assertEquals("https://litter.catbox.moe/pic.bin", mended.attachment!!.parts.single().url)
+        assertEquals(5L, mended.at)
+        assertEquals(scattered.expires, mended.expires)
+        // Nothing gone, nothing moves.
+        assertEquals(scattered.copy(at = 5L), scattered.mended(emptyMap(), now = 5L))
+    }
 }
