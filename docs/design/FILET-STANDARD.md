@@ -205,6 +205,10 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
      `suffix` after a seam (an extension, a unit), typed into when `onSuffix` is given; an
      `error`, the reason under it in `bad` with its edge `bad`; and `reveal`, an eye that shows
      a password. Its `TextFieldValue` form is for a field that opens with its text selected.
+     **Focus:** inside a `Dlg`, the first field drawn takes the cursor and the keyboard as the
+     dialogue opens, and a field that appears later because of a tap takes them when it
+     appears (`DlgFocus`). The String form opens with the cursor at the end of its text. A
+     field on a full screen is not focused. No dialogue asks for focus itself.  [M fields]
    - `DlgChecklist` for many things to tick (`ui/dialogs/DlgChecklist.kt`): a count with
      All or None, a search from 8 rows, and one-line rows in a box of their own that scrolls,
      so a hundred files are a list and not a page. `DlgTick` stays the one-choice row.

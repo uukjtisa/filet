@@ -429,45 +429,13 @@ fun NameDialog(
     Dlg(onDismiss = onDismiss, dismissOnScrim = false) {
         DlgHeader(FiletIcons.Rename, title, onClose = onDismiss)
         DlgBody {
-            // A raw BasicTextField rather than DlgField, for one reason: this dialogue needs the
-            // TextFieldValue so it can pre-select the stem, and DlgField takes a String. The
-            // frame around it is drawn to DlgField's spec so the two are indistinguishable.
-            Text(
-                "NAME",
-                fontSize = 10.sp,
-                letterSpacing = 1.0.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Filet.colors.fg3,
+            // The kit's field over a TextFieldValue, which keeps the stem selected, so typing
+            // replaces the name and leaves the extension; and, as the dialogue's first field, it
+            // opens with the cursor in it and the keyboard up (DlgFocus).
+            DlgField(
+                "Name", value, { value = it }, tight = true,
+                error = if (invalid) "A name can't be . or .. or hold a /." else null,
             )
-            Spacer(Modifier.height(6.dp))
-            androidx.compose.foundation.text.BasicTextField(
-                value = value,
-                onValueChange = { value = it },
-                singleLine = true,
-                textStyle = androidx.compose.material3.LocalTextStyle.current.copy(
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 13.sp,
-                ),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(Filet.colors.accent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(Filet.colors.sunken)
-                    .border(
-                        1.dp,
-                        if (invalid) Filet.colors.bad else MaterialTheme.colorScheme.outline,
-                        RoundedCornerShape(9.dp),
-                    )
-                    .padding(horizontal = 11.dp, vertical = 9.dp),
-            )
-            if (invalid) {
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    "A name cannot contain a slash.",
-                    fontSize = 10.5.sp,
-                    color = Filet.colors.bad,
-                )
-            }
         }
         DlgFooter {
             DlgBtn("Cancel", onClick = onDismiss)

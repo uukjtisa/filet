@@ -62,6 +62,16 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.TextRange
+import kotlinx.coroutines.flow.first
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.FileThumb
 import dev.niccc2007.filet.vfs.VNode
@@ -150,6 +160,8 @@ fun Dlg(
     val colors = Filet.colors
     // Holds a viewer's controls up while this is open. See OverlayHold.
     OverlayHold.Hold()
+    // The first text field drawn in here takes the cursor and the keyboard. See DlgFocus.
+    val focus = remember { DlgFocus() }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -241,13 +253,47 @@ fun Dlg(
                             enabled = false,
                             onClick = {},
                         ),
-                    content = content,
-                )
+                ) {
+                    CompositionLocalProvider(LocalDlgFocus provides focus) { content() }
+                }
             }
             }
         }
     }
 }
+
+/**
+ * Which text field in a [Dlg] takes the cursor and the keyboard.
+ *
+ * Bug identified here: no dialogue asked for focus, so Rename, New folder and every other
+ * dialogue with a field opened with the keyboard down and nothing focused, and typing began with
+ * a tap into the field. Fixed once for the kit rather than per dialogue, so a new dialogue cannot
+ * forget it: every [DlgField] offers itself as it first appears, and the first one offered in a
+ * composition pass wins. That is the topmost field when the dialogue opens, and a field that
+ * appears later because of a tap (Custom size, Find a name, a password switched on) when it
+ * appears, since that tap was the request to type into it. Several fields appearing in one pass
+ * (a connection's address, port, user and password) give it to the first, not the last.
+ *
+ * Only inside a [Dlg]: a field on a full screen (the QR maker, Network check) is not offered,
+ * since a keyboard rising over a screen nobody asked to type into hides what it shows.
+ */
+internal class DlgFocus {
+    private var next: FocusRequester? = null
+
+    /** True when [r] is the field to focus: nothing else was offered in this pass. */
+    fun offer(r: FocusRequester): Boolean {
+        if (next != null) return false
+        next = r
+        return true
+    }
+
+    /** Called by the winner once it has asked for focus, so the next pass can offer again. */
+    fun taken(r: FocusRequester) {
+        if (next === r) next = null
+    }
+}
+
+internal val LocalDlgFocus = staticCompositionLocalOf<DlgFocus?> { null }
 
 /** The tone of a header, which sets its icon tile's colour. */
 enum class DlgTone { NORMAL, BAD, WARN }
@@ -470,10 +516,19 @@ fun DlgField(
     error: String? = null,
     /** An eye at the end of a [password] field that shows what was typed. */
     reveal: Boolean = false,
-) = FieldFrame(label, hint, tight, enabled, password, reveal, suffix, onSuffix, error) { modifier, shown, style ->
+) {
+    // Held as a TextFieldValue so a field that opens with text in it puts the cursor at its end.
+    // The String form of BasicTextField starts the cursor at 0, so the first key typed went in
+    // front of the name. Text set from outside (not typed) moves the cursor to the end again.
+    var held by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val shownValue = if (held.text == value) held else TextFieldValue(value, TextRange(value.length))
+    FieldFrame(label, hint, tight, enabled, password, reveal, suffix, onSuffix, error) { modifier, shown, style ->
     BasicTextField(
-        value = value,
-        onValueChange = onValue,
+        value = shownValue,
+        onValueChange = {
+            held = it
+            if (it.text != value) onValue(it.text)
+        },
         enabled = enabled,
         singleLine = singleLine,
         textStyle = style,
@@ -484,6 +539,7 @@ fun DlgField(
         ),
         modifier = modifier,
     )
+    }
 }
 
 /**
@@ -550,6 +606,22 @@ private fun FieldFrame(
     input: @Composable (modifier: Modifier, shown: VisualTransformation, style: TextStyle) -> Unit,
 ) {
     val colors = Filet.colors
+    // The focus claim (DlgFocus): offered once, as this field first appears in a dialogue.
+    val requester = remember { FocusRequester() }
+    val claim = LocalDlgFocus.current
+    val mine = remember { enabled && claim?.offer(requester) == true }
+    if (mine) {
+        val window = LocalWindowInfo.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        LaunchedEffect(Unit) {
+            // A dialogue's window takes input focus a moment after it is drawn, and a focus asked
+            // for before that is dropped: the cursor never shows and the keyboard never rises.
+            snapshotFlow { window.isWindowFocused }.first { it }
+            runCatching { requester.requestFocus() }
+            claim?.taken(requester)
+            keyboard?.show()
+        }
+    }
     var revealed by remember { mutableStateOf(false) }
     val shown = if (password && !revealed) PasswordVisualTransformation() else VisualTransformation.None
     val style = LocalTextStyle.current.copy(color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
@@ -566,10 +638,10 @@ private fun FieldFrame(
         // the height of a label with nothing in it.
         if (label.isNotBlank()) DlgFieldLabel(label)
         if (suffix == null && !eye) {
-            input(frame.padding(horizontal = 11.dp, vertical = 9.dp), shown, style)
+            input(frame.padding(horizontal = 11.dp, vertical = 9.dp).focusRequester(requester), shown, style)
         } else {
             Row(frame.padding(start = 11.dp, end = if (eye) 6.dp else 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                input(Modifier.weight(1f).padding(vertical = 9.dp), shown, style)
+                input(Modifier.weight(1f).padding(vertical = 9.dp).focusRequester(requester), shown, style)
                 if (suffix != null) {
                     Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(16.dp).background(colors.seam))
                     FieldSuffix(suffix, onSuffix, enabled)

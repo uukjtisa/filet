@@ -14,6 +14,8 @@
  *   separators  no hairline filled with lineSoft, which is the raised colour in every dark palette
  *   stillness   anything that animates for ever asks reduceMotion() first
  *   material    no Material text field or card: DlgField, BasicTextField and the kit's cards
+ *   fields      a text field in a dialogue is DlgField, which takes the focus itself (DlgFocus):
+ *               no BasicTextField, FocusRequester or requestFocus inside a Dlg
  *   corners     corner radii come from the kit's ladder: up to 11 by role, then 12 14 18 20 22
  *   loading     an empty state is not a loading state: no EmptyTab that says "Looking…"
  *   quotes      a file name in a dialogue is in curly quotes, not straight ones
@@ -237,6 +239,21 @@ const RULES = {
       return [...code.matchAll(/(?<![A-Za-z0-9_])(OutlinedTextField|TextField|Card|ElevatedCard|OutlinedCard)\s*\(/g)].map((m) => ({ at: m.index, note: m[1] }));
     },
   },
+  fields: {
+    says: "a raw text field or a focus request in a dialogue; DlgField takes the cursor and the keyboard itself (DlgFocus)",
+    find({ short, code }) {
+      if (KIT(short)) return [];
+      const out = [];
+      for (const dlg of calls(code, "Dlg")) {
+        if (!dlg.block) continue;
+        const [s, e] = dlg.block;
+        for (const m of code.slice(s, e).matchAll(/(?<![A-Za-z0-9_])(BasicTextField|FocusRequester|requestFocus)\s*\(/g)) {
+          out.push({ at: s + m.index, note: m[1] });
+        }
+      }
+      return out;
+    },
+  },
   corners: {
     says: "a corner no role uses; the ladder is in the standard (up to 11 by role, then 12 14 18 20 22)",
     find({ code }) {
@@ -346,6 +363,9 @@ if (process.argv.includes("--selftest")) {
     ["a loop that asks", "x/A.kt", 'if (!reduceMotion()) { val t = rememberInfiniteTransition(label = "x") }', null],
     ["a Material text field", "x/A.kt", "OutlinedTextField(value = v, onValueChange = f)", "material"],
     ["a basic text field and a card of the app's", "x/A.kt", "BasicTextField(v, f)\nStorageCard(x)", null],
+    ["a raw field in a dialogue", "x/A.kt", "Dlg(onDismiss = d) {\n  androidx.compose.foundation.text.BasicTextField(v, f)\n}", "fields"],
+    ["a dialogue asking for focus itself", "x/A.kt", "Dlg(onDismiss = d) {\n  LaunchedEffect(Unit) { r.requestFocus() }\n}", "fields"],
+    ["a kit field in a dialogue, a raw one on a screen", "x/A.kt", "Dlg(onDismiss = d) {\n  DlgField(\"Name\", v, f)\n}\nBasicTextField(v, f)", null],
     ["a corner off the ladder", "x/A.kt", "RoundedCornerShape(16.dp)", "corners"],
     ["corners on the ladder, and a mark", "x/A.kt", "RoundedCornerShape(10.dp)\nRoundedCornerShape(9.dp)\nRoundedCornerShape(2.dp)\nRoundedCornerShape(50)", null],
     ["an empty state that is waiting", "x/A.kt", 'EmptyTab(FiletIcons.Search, "Looking…")', "loading"],
