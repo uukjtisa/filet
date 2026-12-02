@@ -544,9 +544,9 @@ private fun PartFacts(vm: BrowserViewModel, node: VNode, verdict: dev.niccc2007.
     val colors = Filet.colors
     var sizes by remember(node.path, verdict) { mutableStateOf<Map<String, Long>>(emptyMap()) }
     LaunchedEffect(node.path, verdict) {
-        val dir = vm.osPathOf(node)?.let { java.io.File(it).parentFile } ?: return@LaunchedEffect
+        val dir = vm.osPathOf(node)?.let { dev.niccc2007.filet.vfs.provider.PartPaths.folderOf(it) } ?: return@LaunchedEffect
         sizes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            verdict.parts.associateWith { java.io.File(dir, it).length() }
+            dev.niccc2007.filet.vfs.provider.PartPaths.sizesIn(dir, verdict.parts)
         }
     }
     val all = remember(verdict) {

@@ -8,6 +8,7 @@ import dev.niccc2007.filet.vfs.Vfs
 import dev.niccc2007.filet.vfs.provider.ArchiveCheck
 import dev.niccc2007.filet.vfs.provider.CheckReport
 import dev.niccc2007.filet.vfs.provider.LocalProvider
+import dev.niccc2007.filet.vfs.provider.PartPaths
 import dev.niccc2007.filet.vfs.provider.SplitSet
 import dev.niccc2007.filet.vfs.provider.SplitTools
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +17,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 
 /**
  * Merge, Split and Check as Activity jobs: the app's half of [SplitTools] and [ArchiveCheck].
@@ -24,7 +24,8 @@ import java.io.File
  * Each is a row with progress and a Stop, as every long piece of work is. The engines do the
  * bytes and the read-back; this file only starts the row, reports into it and says what came of
  * it. All three work on files on this device: a set is cut and joined where it lies, and a
- * check reads every byte, which over a share is the whole archive downloaded.
+ * check reads every byte, which over a share is the whole archive downloaded. Files are named by
+ * their OS path, as the VFS answers it; the engines' `java.io.File` stays behind [PartPaths].
  */
 class PartOperations(
     private val vfs: Vfs,
@@ -35,33 +36,34 @@ class PartOperations(
     private val announce: (List<VPath>) -> Unit = {},
 ) {
 
-    /** What a merge or a split came to: the files made, or why nothing was. */
-    data class Outcome(val made: List<File>, val error: String? = null)
+    /** What a merge or a split came to: the files made (OS paths), or why nothing was. */
+    data class Outcome(val made: List<String>, val error: String? = null)
 
     /**
      * Join [set] into the one archive [into]. The parts go only when [deleteParts] is on, and
      * only after the merged archive has read back whole (see [SplitTools.merge]).
      */
-    suspend fun merge(set: SplitSet, into: File, deleteParts: Boolean): Outcome {
-        val dir = local(into.absoluteFile.parentFile ?: set.dir)
+    suspend fun merge(set: SplitSet, into: String, deleteParts: Boolean): Outcome {
+        val dir = local(PartPaths.folderOf(into) ?: set.dirPath)
         vfs.permit(FileAction.CREATE_FILE, dir)?.let { return Outcome(emptyList(), it.headline) }
         val id = ledger.start(
-            "Merging ${set.parts.size} parts", into.name,
+            "Merging ${set.parts.size} parts", PartPaths.nameOf(into),
             cancel = currentCoroutineContext()[kotlinx.coroutines.Job],
             opened = local(into).toString(),
             kind = JobKind.PARTS,
-            from = local(set.dir).toString(),
+            from = local(set.dirPath).toString(),
             to = dir.toString(),
         )
         val ctx = currentCoroutineContext()
         return try {
             val r = withContext(Dispatchers.IO) {
-                SplitTools.merge(set, into, deleteParts, progress = { ledger.progress(id, it) }, cancelled = { !ctx.isActive })
+                PartPaths.merge(set, into, deleteParts, progress = { ledger.progress(id, it) }, cancelled = { !ctx.isActive })
             }
-            ledger.landed(id, dir.toString(), r.written.map { local(it).toString() to false })
+            val made = r.writtenPaths
+            ledger.landed(id, dir.toString(), made.map { local(it).toString() to false })
             ledger.finish(id, if (r.deletedOriginals) "merged, the parts deleted" else "merged")
-            announce(r.written.map { local(it) } + (if (r.deletedOriginals) set.parts.map { local(it) } else emptyList()))
-            Outcome(r.written)
+            announce(made.map { local(it) } + (if (r.deletedOriginals) set.partPaths.map { local(it) } else emptyList()))
+            Outcome(made)
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) ledger.cancel(id) else ledger.fail(id, FileOperations.readable(e))
             offerAgain(id) { merge(set, into, deleteParts) }
@@ -74,26 +76,27 @@ class PartOperations(
      * Cut [source] (an archive, or any part of a set) into numbered parts of [partBytes] in
      * [intoDir]. The original goes only when [deleteOriginal] is on, after the parts read back.
      */
-    suspend fun split(source: File, partBytes: Long, intoDir: File, deleteOriginal: Boolean): Outcome {
+    suspend fun split(source: String, partBytes: Long, intoDir: String, deleteOriginal: Boolean): Outcome {
         val dir = local(intoDir)
         vfs.permit(FileAction.CREATE_FILE, dir)?.let { return Outcome(emptyList(), it.headline) }
         val id = ledger.start(
-            "Splitting ${source.name}", intoDir.name,
+            "Splitting ${PartPaths.nameOf(source)}", PartPaths.nameOf(intoDir),
             cancel = currentCoroutineContext()[kotlinx.coroutines.Job],
             opened = dir.toString(),
             kind = JobKind.PARTS,
-            from = local(source.absoluteFile.parentFile ?: intoDir).toString(),
+            from = local(PartPaths.folderOf(source) ?: intoDir).toString(),
             to = dir.toString(),
         )
         val ctx = currentCoroutineContext()
         return try {
             val r = withContext(Dispatchers.IO) {
-                SplitTools.split(source, partBytes, intoDir, deleteOriginal, progress = { ledger.progress(id, it) }, cancelled = { !ctx.isActive })
+                PartPaths.split(source, partBytes, intoDir, deleteOriginal, progress = { ledger.progress(id, it) }, cancelled = { !ctx.isActive })
             }
-            ledger.landed(id, dir.toString(), r.written.map { local(it).toString() to false })
-            ledger.finish(id, "${r.written.size} parts")
-            announce(r.written.map { local(it) } + (if (r.deletedOriginals) listOf(local(source)) else emptyList()))
-            Outcome(r.written)
+            val made = r.writtenPaths
+            ledger.landed(id, dir.toString(), made.map { local(it).toString() to false })
+            ledger.finish(id, "${made.size} parts")
+            announce(made.map { local(it) } + (if (r.deletedOriginals) listOf(local(source)) else emptyList()))
+            Outcome(made)
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) ledger.cancel(id) else ledger.fail(id, FileOperations.readable(e))
             offerAgain(id) { split(source, partBytes, intoDir, deleteOriginal) }
@@ -108,9 +111,9 @@ class PartOperations(
      * so the listing tags them, and the report is kept with the job, so its row can open it
      * again. Null when the work was stopped.
      */
-    suspend fun check(file: File): Pair<Long, CheckReport>? {
+    suspend fun check(file: String): Pair<Long, CheckReport>? {
         val id = ledger.start(
-            "Checking ${file.name}", "",
+            "Checking ${PartPaths.nameOf(file)}", "",
             cancel = currentCoroutineContext()[kotlinx.coroutines.Job],
             kind = JobKind.CHECK,
             from = local(file).toString(),
@@ -118,7 +121,7 @@ class PartOperations(
         val ctx = currentCoroutineContext()
         return try {
             val report = withContext(Dispatchers.IO) {
-                ArchiveCheck.run(file, progress = { ledger.progress(id, it) }, cancelled = { !ctx.isActive })
+                PartPaths.check(file, progress = { ledger.progress(id, it) }, cancelled = { !ctx.isActive })
             }
             CheckReports.save(id, report)
             ledger.finish(id, CheckReports.line(report))
@@ -138,7 +141,13 @@ class PartOperations(
         ledger.runAgainWith(id) { r(block) }
     }
 
-    private fun local(file: File): VPath = VPath(LocalProvider.SCHEME, file.absolutePath)
+    private fun local(path: String): VPath = VPath(LocalProvider.SCHEME, path)
+}
+
+/** Where kept reports are written: one small text per job id. The app's is [dev.niccc2007.filet.data.AppFiles.checkReports]. */
+interface ReportShelf {
+    fun read(jobId: Long): String?
+    fun write(jobId: Long, text: String)
 }
 
 /**
@@ -146,22 +155,20 @@ class PartOperations(
  * through a restart. One small file per job; a report whose job has gone is never read again.
  */
 object CheckReports {
+    /** Null keeps reports for this run only (tests). */
     @Volatile
-    var dir: File? = null
+    var shelf: ReportShelf? = null
 
     private val memory = java.util.concurrent.ConcurrentHashMap<Long, CheckReport>()
 
     fun save(jobId: Long, report: CheckReport) {
         memory[jobId] = report
-        val d = dir ?: return
-        runCatching {
-            d.mkdirs()
-            File(d, "$jobId.json").writeText(encode(report).toString())
-        }
+        val s = shelf ?: return
+        runCatching { s.write(jobId, encode(report).toString()) }
     }
 
-    fun load(jobId: Long): CheckReport? = memory[jobId] ?: dir?.let { d ->
-        runCatching { decode(JSONObject(File(d, "$jobId.json").readText())) }.getOrNull()?.also { memory[jobId] = it }
+    fun load(jobId: Long): CheckReport? = memory[jobId] ?: shelf?.let { s ->
+        runCatching { s.read(jobId)?.let { decode(JSONObject(it)) } }.getOrNull()?.also { memory[jobId] = it }
     }
 
     /** The row's one line: "212 whole · 2 damaged · 1 part missing". */

@@ -84,6 +84,31 @@ class AppFiles(private val context: Context) {
         }
     }
 
+    /** Where Check keeps the damaged files it found against each archive (ArchiveChecks). App-private. */
+    val archiveChecksDir: String get() = File(context.filesDir, CHECKS).path
+
+    /**
+     * Each finished Check's report, `archive-checks/reports/<job id>.json` in app-private storage,
+     * written beside and swapped in as a Stage is. A job id is a number, so it cannot reach out of
+     * the folder.
+     */
+    val checkReports: dev.niccc2007.filet.ops.ReportShelf = object : dev.niccc2007.filet.ops.ReportShelf {
+        private val dir: File get() = File(context.filesDir, "$CHECKS/reports").apply { mkdirs() }
+
+        override fun read(jobId: Long): String? =
+            runCatching { File(dir, "$jobId.json").takeIf { it.isFile }?.readText() }.getOrNull()
+
+        override fun write(jobId: Long, text: String) {
+            val f = File(dir, "$jobId.json")
+            val tmp = File(dir, "$jobId.json.tmp")
+            tmp.writeText(text)
+            if (!tmp.renameTo(f)) {
+                f.delete()
+                tmp.renameTo(f)
+            }
+        }
+    }
+
     /**
      * Where Stages are kept: `stages/<id>.json` in app-private storage, each written beside and
      * swapped in, so a write cut short leaves the last copy whole.
@@ -265,6 +290,7 @@ class AppFiles(private val context: Context) {
     private companion object {
         const val SCRIPT_RUNS = "script-runs.json"
         const val STAGES = "stages"
+        const val CHECKS = "archive-checks"
         const val SCRIPT_KEPT = "script-kept"
         const val BROKEN = ".broken.json"
         val STAGE_ID = Regex("[A-Za-z0-9_-]{1,64}")

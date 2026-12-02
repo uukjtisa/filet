@@ -44,11 +44,11 @@ import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.provider.Archives
 import dev.niccc2007.filet.vfs.provider.CheckReport
+import dev.niccc2007.filet.vfs.provider.PartPaths
 import dev.niccc2007.filet.vfs.provider.SplitSet
 import dev.niccc2007.filet.vfs.provider.SplitTools
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * The split archive tools' sheets (archive tools mock §4, §6, §7). Each one is a [Dialog.ArchiveTool]
@@ -61,11 +61,11 @@ sealed interface ArchiveSheet {
     data class Merge(val set: SplitSet, val into: VPath, val name: String, val deleteParts: Boolean = false) : ArchiveSheet
 
     /**
-     * Split into parts: [source] (an archive, or a part of [set]) cut into parts in [into].
+     * Split into parts: [source] (an archive, or a part of [set], its OS path) cut into parts in [into].
      * [preset] is an index into [PartSizes.PRESETS], or null for the typed [custom] size in MB.
      */
     data class Split(
-        val source: File,
+        val source: String,
         val set: SplitSet?,
         val totalBytes: Long,
         val into: VPath,
@@ -96,9 +96,9 @@ private fun MergeSheet(vm: BrowserViewModel, s: ArchiveSheet.Merge) {
     val suffix = remember(set) { set.archiveName.removePrefix(Archives.baseName(set.archiveName)) }
     var name by remember(s) { mutableStateOf(s.name) }
     var delete by remember(s) { mutableStateOf(s.deleteParts) }
-    val dir = remember(s.into) { vm.osPathOf(s.into)?.let(::File) }
-    val free by produceState(-1L, dir) { value = withContext(Dispatchers.IO) { dir?.usableSpace ?: -1L } }
-    val problem = remember(name, dir) { SplitWords.nameProblem(name, suffix) { dir != null && File(dir, it).exists() } }
+    val dir = remember(s.into) { vm.osPathOf(s.into) }
+    val free by produceState(-1L, dir) { value = withContext(Dispatchers.IO) { dir?.let { PartPaths.freeBytes(it) } ?: -1L } }
+    val problem = remember(name, dir) { SplitWords.nameProblem(name, suffix) { dir != null && PartPaths.exists(PartPaths.inside(dir, it)) } }
     val place = remember(s.into) { vm.placeWords(s.into) }
     Dlg(onDismiss = vm::dismissDialog, dismissOnScrim = false) {
         DlgHeader(
@@ -117,7 +117,7 @@ private fun MergeSheet(vm: BrowserViewModel, s: ArchiveSheet.Merge) {
             DlgBtn(
                 "Merge", kind = BtnKind.PRIMARY,
                 enabled = problem == null && dir != null && (free < 0 || free >= total),
-            ) { vm.runMerge(set, File(dir!!, name.trim() + suffix), delete) }
+            ) { vm.runMerge(set, PartPaths.inside(dir!!, name.trim() + suffix), delete) }
         }
     }
 }
@@ -130,16 +130,16 @@ private fun SplitSheet(vm: BrowserViewModel, s: ArchiveSheet.Split) {
     var custom by remember(s) { mutableStateOf(s.custom) }
     var delete by remember(s) { mutableStateOf(s.deleteOriginal) }
     val partBytes = preset?.let { PartSizes.PRESETS[it].second } ?: PartSizes.bytesOf(custom, PartSizes.Unit.MB_UNIT)
-    val dir = remember(s.into) { vm.osPathOf(s.into)?.let(::File) }
+    val dir = remember(s.into) { vm.osPathOf(s.into) }
     val plan by produceState<SplitTools.SplitPlan?>(null, partBytes, dir, delete) {
         value = if (partBytes == null || dir == null) null else withContext(Dispatchers.IO) {
-            runCatching { SplitTools.plan(s.source, s.set, partBytes, dir, delete) }.getOrNull()
+            runCatching { PartPaths.plan(s.source, s.set, partBytes, dir, delete) }.getOrNull()
         }
     }
-    val free by produceState(-1L, dir) { value = withContext(Dispatchers.IO) { dir?.usableSpace ?: -1L } }
+    val free by produceState(-1L, dir) { value = withContext(Dispatchers.IO) { dir?.let { PartPaths.freeBytes(it) } ?: -1L } }
     val place = remember(s.into) { vm.placeWords(s.into) }
     val tooBig = partBytes != null && partBytes >= s.totalBytes
-    val name = s.set?.archiveName ?: s.source.name
+    val name = s.set?.archiveName ?: PartPaths.nameOf(s.source)
     Dlg(onDismiss = vm::dismissDialog, dismissOnScrim = false) {
         DlgHeader(FiletIcons.Parts, "Split into parts", sub = "$name · ${humanSize(s.totalBytes)}", onClose = vm::dismissDialog)
         DlgBody {

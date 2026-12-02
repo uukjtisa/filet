@@ -4,14 +4,12 @@ import androidx.compose.runtime.mutableStateMapOf
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
-import dev.niccc2007.filet.vfs.provider.ArchiveChecks
 import dev.niccc2007.filet.vfs.provider.ArchiveProvider
+import dev.niccc2007.filet.vfs.provider.PartPaths
 import dev.niccc2007.filet.vfs.provider.PartSets
 import dev.niccc2007.filet.vfs.provider.PartVerdict
-import dev.niccc2007.filet.vfs.provider.PartVerdicts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * What the rows on screen need to know about split archives that their names cannot say: which
@@ -62,7 +60,7 @@ object PartLooks {
         val byName = candidates.associateBy { it.name }
         val judged = withContext(Dispatchers.IO) {
             runCatching {
-                PartVerdicts.ofFolder(File(os), candidates.associate { it.name to (it.size to it.mtime) })
+                PartPaths.verdictsIn(os, candidates.associate { it.name to (it.size to it.mtime) })
             }.getOrDefault(emptyMap())
         }
         withContext(Dispatchers.Main) {
@@ -80,7 +78,7 @@ object PartLooks {
     suspend fun tagArchive(path: VPath) {
         if (path.scheme != ArchiveProvider.SCHEME) return
         val archive = runCatching { ArchiveProvider.split(path).first }.getOrNull() ?: return
-        val found = withContext(Dispatchers.IO) { runCatching { ArchiveChecks.damagedIn(File(archive)) }.getOrDefault(emptySet()) }
+        val found = withContext(Dispatchers.IO) { runCatching { PartPaths.damagedIn(archive) }.getOrDefault(emptySet()) }
         withContext(Dispatchers.Main) {
             if (found.isEmpty()) damaged.remove(archive) else damaged[archive] = found
         }

@@ -259,8 +259,8 @@ class FiletGraph(context: Context) {
     init {
         // What Check found, kept through restarts: the damaged files against the archive, so the
         // listing tags them, and each report against its job, so the row opens it again.
-        dev.niccc2007.filet.vfs.provider.ArchiveChecks.dir = java.io.File(app.filesDir, "archive-checks")
-        dev.niccc2007.filet.ops.CheckReports.dir = java.io.File(app.filesDir, "archive-checks/reports")
+        dev.niccc2007.filet.vfs.provider.PartPaths.keepChecksIn(files.archiveChecksDir)
+        dev.niccc2007.filet.ops.CheckReports.shelf = files.checkReports
     }
     val scripts = dev.niccc2007.filet.script.ScriptStore(app, prefs)
     // Kept values, notifications and Android's media reader: what a script reaches that is

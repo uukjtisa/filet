@@ -281,12 +281,12 @@ class SplitToolsTest {
 
     private class Answer(val choice: SplitEditChoice?) : SplitEditHost {
         var asked: SplitEditAsk? = null
-        var merged: Pair<List<File>, File>? = null
+        var merged: Pair<List<String>, String>? = null
         override suspend fun ask(ask: SplitEditAsk): SplitEditChoice? {
             asked = ask
             return choice
         }
-        override fun merged(parts: List<File>, into: File) {
+        override fun merged(parts: List<String>, into: String) {
             merged = parts to into
         }
     }
@@ -323,7 +323,7 @@ class SplitToolsTest {
         val merged = File(tmp, "first.zip")
         assertEquals(listOf("data/f1.bin", "data/f2.bin"), names(merged, v))
         assertEquals(before, parts.map { it.readBytes().contentHashCode() })
-        assertEquals(merged.absoluteFile, host.merged!!.second.absoluteFile)
+        assertEquals(merged.absoluteFile, File(host.merged!!.second).absoluteFile)
     }
 
     @Test fun a_change_cancelled_at_the_question_leaves_the_set_as_it_was() = runTest {

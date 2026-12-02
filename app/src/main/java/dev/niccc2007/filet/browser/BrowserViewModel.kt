@@ -2471,7 +2471,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         if (node.isDir || !dev.niccc2007.filet.vfs.provider.PartSets.mayBePart(node.name, bare = true)) return null
         val os = graph.vfs.osPath(node.path) ?: return null
         return withContext(Dispatchers.IO) {
-            runCatching { dev.niccc2007.filet.vfs.provider.PartVerdicts.of(java.io.File(os)) }.getOrNull()
+            runCatching { dev.niccc2007.filet.vfs.provider.PartPaths.verdict(os) }.getOrNull()
         }
     }
 
@@ -2498,21 +2498,21 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         return ArchiveTools(set = false)
     }
 
-    /** The one archive file selected, on this device, with the pane it was selected in. */
-    private fun selectedArchiveFile(): Pair<PaneController, java.io.File>? {
+    /** The one archive file selected, on this device, as its OS path, with the pane it was selected in. */
+    private fun selectedArchiveFile(): Pair<PaneController, String>? {
         val pane = focusedPane() ?: return null
         val one = pane.selectedNodes().singleOrNull()?.takeIf { !it.isDir } ?: return null
         val os = graph.vfs.osPath(one.path) ?: return null
-        return pane to java.io.File(os)
+        return pane to os
     }
 
     /** Merge parts: the sheet for the selected part's set, after its parts are counted again. */
     fun askMergeParts() {
         val (pane, file) = selectedArchiveFile() ?: return
         viewModelScope.launch {
-            val set = withContext(Dispatchers.IO) { dev.niccc2007.filet.vfs.provider.SplitTools.setOf(file) }
+            val set = withContext(Dispatchers.IO) { dev.niccc2007.filet.vfs.provider.PartPaths.setOf(file) }
             if (set == null) {
-                toast("${file.name} is not part of a split archive.")
+                toast("${dev.niccc2007.filet.vfs.provider.PartPaths.nameOf(file)} is not part of a split archive.")
                 return@launch
             }
             set.refusal("merged")?.let { toast(it); return@launch }
@@ -2522,10 +2522,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     private suspend fun openMerge(set: dev.niccc2007.filet.vfs.provider.SplitSet) {
-        val free = withContext(Dispatchers.IO) { dev.niccc2007.filet.vfs.provider.SplitTools.freeName(set.dir, set.archiveName) }
+        val free = withContext(Dispatchers.IO) { dev.niccc2007.filet.vfs.provider.PartPaths.freeName(set.dirPath, set.archiveName) }
         val base = Archives.baseName(free)
         _dialog.update {
-            Dialog.ArchiveTool(ArchiveSheet.Merge(set, localPathOf(set.dir), base))
+            Dialog.ArchiveTool(ArchiveSheet.Merge(set, localPathOf(set.dirPath), base))
         }
     }
 
@@ -2533,11 +2533,13 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun askSplitParts() {
         val (pane, file) = selectedArchiveFile() ?: return
         viewModelScope.launch {
-            val set = withContext(Dispatchers.IO) { dev.niccc2007.filet.vfs.provider.SplitTools.setOf(file) }
+            val set = withContext(Dispatchers.IO) { dev.niccc2007.filet.vfs.provider.PartPaths.setOf(file) }
             set?.refusal("split")?.let { toast(it); return@launch }
-            val total = withContext(Dispatchers.IO) { set?.totalBytes ?: file.length() }
+            val total = withContext(Dispatchers.IO) {
+                set?.totalBytes ?: runCatching { graph.vfs.stat(localPathOf(file))?.size }.getOrNull() ?: 0L
+            }
             pane.clearSelection()
-            val dir = set?.dir ?: file.absoluteFile.parentFile ?: return@launch
+            val dir = set?.dirPath ?: dev.niccc2007.filet.vfs.provider.PartPaths.folderOf(file) ?: return@launch
             _dialog.update {
                 Dialog.ArchiveTool(
                     ArchiveSheet.Split(file, set, total, localPathOf(dir), SplitPick.presetFor(total, set?.partBytes)),
@@ -2553,7 +2555,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         checkArchive(file)
     }
 
-    private fun checkArchive(file: java.io.File) {
+    private fun checkArchive(file: String) {
         toast("Added the check to the activity list")
         graph.scope.launch {
             val done = graph.partOps.check(file) ?: return@launch
@@ -2566,7 +2568,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
-    private fun reportSub(file: java.io.File, report: dev.niccc2007.filet.vfs.provider.CheckReport): String {
+    private fun reportSub(file: String, report: dev.niccc2007.filet.vfs.provider.CheckReport): String {
         val parts = PartLooks.of(localPathOf(file))?.takeIf { it.archive }?.let { it.parts.size + it.missing.size }
         return if (parts != null && parts > 1) "${report.archiveName} · $parts parts" else report.archiveName
     }
@@ -2582,26 +2584,27 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     /** Merge, from the sheet. */
-    fun runMerge(set: dev.niccc2007.filet.vfs.provider.SplitSet, into: java.io.File, deleteParts: Boolean) {
+    fun runMerge(set: dev.niccc2007.filet.vfs.provider.SplitSet, into: String, deleteParts: Boolean) {
         _dialog.update { null }
         toast("Added the merge to the activity list")
+        val name = dev.niccc2007.filet.vfs.provider.PartPaths.nameOf(into)
         graph.scope.launch {
             val r = graph.partOps.merge(set, into, deleteParts)
             withContext(Dispatchers.Main) {
-                if (r.error != null) toast("${into.name}: ${r.error}") else ended(dev.niccc2007.filet.jobs.JobKind.PARTS, false, "Merged into ${into.name}")
+                if (r.error != null) toast("$name: ${r.error}") else ended(dev.niccc2007.filet.jobs.JobKind.PARTS, false, "Merged into $name")
                 refreshPanes()
             }
         }
     }
 
     /** Split, from the sheet. */
-    fun runSplit(source: java.io.File, partBytes: Long, intoDir: java.io.File, deleteOriginal: Boolean) {
+    fun runSplit(source: String, partBytes: Long, intoDir: String, deleteOriginal: Boolean) {
         _dialog.update { null }
         toast("Added the split to the activity list")
         graph.scope.launch {
             val r = graph.partOps.split(source, partBytes, intoDir, deleteOriginal)
             withContext(Dispatchers.Main) {
-                if (r.error != null) toast("${source.name}: ${r.error}") else ended(dev.niccc2007.filet.jobs.JobKind.PARTS, false, "Split into ${r.made.size} parts")
+                if (r.error != null) toast("${dev.niccc2007.filet.vfs.provider.PartPaths.nameOf(source)}: ${r.error}") else ended(dev.niccc2007.filet.jobs.JobKind.PARTS, false, "Split into ${r.made.size} parts")
                 refreshPanes()
             }
         }
@@ -2624,7 +2627,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 want = dev.niccc2007.filet.pick.PickSpec.Want.FOLDER,
                 start = from,
                 verb = "save",
-                subject = if (draft is ArchiveSheet.Merge) draft.set.archiveName else (draft as ArchiveSheet.Split).source.name,
+                subject = if (draft is ArchiveSheet.Merge) draft.set.archiveName else dev.niccc2007.filet.vfs.provider.PartPaths.nameOf((draft as ArchiveSheet.Split).source),
             ),
         ) { r ->
             val picked = (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.first
@@ -2657,10 +2660,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     suspend fun splitSetAt(cwd: VPath): dev.niccc2007.filet.vfs.provider.SplitSet? {
         if (cwd.scheme != dev.niccc2007.filet.vfs.provider.ArchiveProvider.SCHEME) return null
         val host = runCatching { dev.niccc2007.filet.vfs.provider.ArchiveProvider.split(cwd).first }.getOrNull() ?: return null
-        val file = java.io.File(host)
-        if (!dev.niccc2007.filet.vfs.provider.PartSets.mayBePart(file.name, bare = true)) return null
+        if (!dev.niccc2007.filet.vfs.provider.PartSets.mayBePart(dev.niccc2007.filet.vfs.provider.PartPaths.nameOf(host), bare = true)) return null
         return withContext(Dispatchers.IO) {
-            runCatching { dev.niccc2007.filet.vfs.provider.SplitTools.setOf(file) }.getOrNull()
+            runCatching { dev.niccc2007.filet.vfs.provider.PartPaths.setOf(host) }.getOrNull()
         }?.takeIf { it.missing.isEmpty() }
     }
 
@@ -2680,25 +2682,25 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         return CompressForm.placeWords(under, drive, primary)
     }
 
-    private fun localPathOf(file: java.io.File): VPath =
-        VPath(dev.niccc2007.filet.vfs.provider.LocalProvider.SCHEME, file.absolutePath)
+    private fun localPathOf(os: String): VPath =
+        VPath(dev.niccc2007.filet.vfs.provider.LocalProvider.SCHEME, os)
 
     /**
      * A change inside a split set that was made in a merged copy instead: every pane inside one
      * of the old parts moves to the same place in the merged archive, which is where the change is.
      */
-    private fun followMerge(parts: List<java.io.File>, into: java.io.File) {
-        val old = parts.mapTo(HashSet()) { it.absolutePath.replace(java.io.File.separatorChar, '/') }
-        val mount = dev.niccc2007.filet.vfs.provider.ArchiveProvider.mount(into.absolutePath)
+    private fun followMerge(parts: List<String>, into: String) {
+        val old = parts.mapTo(HashSet()) { dev.niccc2007.filet.vfs.provider.PartPaths.slashed(it) }
+        val mount = dev.niccc2007.filet.vfs.provider.ArchiveProvider.mount(into)
         for (p in _tabs.value) {
             val cwd = p.state.value.cwd ?: continue
             if (cwd.scheme != dev.niccc2007.filet.vfs.provider.ArchiveProvider.SCHEME) continue
             val (host, inner) = runCatching { dev.niccc2007.filet.vfs.provider.ArchiveProvider.split(cwd) }.getOrNull() ?: continue
-            if (host.replace(java.io.File.separatorChar, '/') !in old) continue
+            if (dev.niccc2007.filet.vfs.provider.PartPaths.slashed(host) !in old) continue
             // walking: the same place, in the archive that now stands for the parts.
             p.navigateTo(VPath.of(mount.scheme, mount.path + inner))
         }
-        toast("Changed in ${into.name}, merged from the parts")
+        toast("Changed in ${dev.niccc2007.filet.vfs.provider.PartPaths.nameOf(into)}, merged from the parts")
     }
 
     /** The note a place wants shown above its listing: a damaged archive read anyway. */

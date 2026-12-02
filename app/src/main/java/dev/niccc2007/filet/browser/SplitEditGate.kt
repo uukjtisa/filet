@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -51,10 +50,10 @@ object SplitEditGate : SplitEditHost {
     /** How many prompts are on screen to answer. */
     private val drawn = AtomicInteger()
 
-    private val _merges = MutableSharedFlow<Pair<List<File>, File>>(extraBufferCapacity = 4)
+    private val _merges = MutableSharedFlow<Pair<List<String>, String>>(extraBufferCapacity = 4)
 
     /** A set merged in place of a change: its old parts and the archive that stands for them now. */
-    val merges: SharedFlow<Pair<List<File>, File>> = _merges.asSharedFlow()
+    val merges: SharedFlow<Pair<List<String>, String>> = _merges.asSharedFlow()
 
     override suspend fun ask(ask: SplitEditAsk): SplitEditChoice? {
         if (drawn.get() == 0) return null
@@ -75,7 +74,7 @@ object SplitEditGate : SplitEditHost {
         }
     }
 
-    override fun merged(parts: List<File>, into: File) {
+    override fun merged(parts: List<String>, into: String) {
         _merges.tryEmit(parts to into)
     }
 

@@ -30,6 +30,12 @@ data class SplitSet(
     val padding: Int,
 ) {
     val totalBytes: Long get() = parts.sumOf { it.length() }
+
+    /** The folder, as the path the layers above the providers name it by (see [PartPaths]). */
+    val dirPath: String get() = dir.absolutePath
+
+    /** The parts, as paths. */
+    val partPaths: List<String> get() = parts.map { it.absolutePath }
     val isRar: Boolean get() = style == PartStyle.RAR_PART || style == PartStyle.RAR_OLD
 
     /**
@@ -66,8 +72,8 @@ interface SplitEditHost {
     /** The choice, or null when the change was cancelled. */
     suspend fun ask(ask: SplitEditAsk): SplitEditChoice?
 
-    /** The set made of [parts] was merged into [into] so a change could land there. */
-    fun merged(parts: List<File>, into: File) {}
+    /** The set made of [parts] was merged into [into] so a change could land there. Paths, for the app. */
+    fun merged(parts: List<String>, into: String) {}
 
     companion object {
         val NONE: SplitEditHost = object : SplitEditHost {
@@ -84,7 +90,10 @@ data class ToolResult(
     val check: CheckReport?,
     /** Whether the originals were deleted (only when asked, and only after a whole read-back). */
     val deletedOriginals: Boolean,
-)
+) {
+    /** [written], as paths. */
+    val writtenPaths: List<String> get() = written.map { it.absolutePath }
+}
 
 /**
  * Merge, split, and rebuild after a change: the split archive tools.

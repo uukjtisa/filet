@@ -311,7 +311,7 @@ class ArchiveProvider(
                         val into = File(set.dir, SplitTools.freeName(set.dir, set.archiveName))
                         SplitTools.merge(set, into, deleteParts = false, progress = { onCommit(it * 0.5f) }, cancelled = cancelled)
                         ArchiveCommit.run(into, ops, { onCommit(0.5f + it * 0.5f) }, cancelled)
-                        splitEdits.merged(set.parts, into)
+                        splitEdits.merged(set.partPaths, into.absolutePath)
                     }
                     SplitEditChoice.REBUILD -> SplitTools.rebuild(set, ops, onCommit, cancelled)
                 }

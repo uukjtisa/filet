@@ -388,7 +388,12 @@ object QueryEval {
         // A part of a split archive is an archive when part 1's bytes say so, not when its name
         // does: `photos.001` holding zip bytes is one, `notes.zip.001` holding text is not. Read
         // where the file is on this device; elsewhere the strict name rule (`.7z.001`) stands.
-        if (kind == TypeKind.ARCHIVE && dev.niccc2007.filet.vfs.provider.PartSets.mayBePart(c.name, bare = true)) {
+        // An archive by its own extension is one without asking: mayBePart also says yes to every
+        // `.zip` and `.rar` (a sibling may make one a set's end), and reading the bytes of each
+        // would put a disk read under every zip a search lists.
+        if (kind == TypeKind.ARCHIVE && FileTypes.kindOf(c.extension) != TypeKind.ARCHIVE &&
+            dev.niccc2007.filet.vfs.provider.PartSets.mayBePart(c.name, bare = true)
+        ) {
             return partArchive(c.pathText) ?: (dev.niccc2007.filet.vfs.provider.PartSets.refFor(c.name) != null)
         }
         return if (kind != null) FileTypes.kindOf(c.extension) == kind else c.extension.equals(t.removePrefix("."), true)
@@ -400,7 +405,7 @@ object QueryEval {
      */
     @Volatile
     var partArchive: (pathText: String) -> Boolean? = { p ->
-        runCatching { dev.niccc2007.filet.vfs.provider.PartVerdicts.of(java.io.File(p))?.archive }.getOrNull()
+        runCatching { dev.niccc2007.filet.vfs.provider.PartPaths.verdict(p)?.archive }.getOrNull()
     }
 
     /** The values of a field that takes a list: `jpg,png` or `jpg;png`. */

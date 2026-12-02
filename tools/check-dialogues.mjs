@@ -65,6 +65,8 @@ const SINCE_THE_MOCK = {
   "Hidden from gallery by this folder": "came after the mock; drawn in the viewer menu mock's gate table (docs/design/mockups/filet-viewer-menu-mock.html, row hiddenby)",
   "Make a link…": "link files came after the mock; drawn in the links mock (docs/design/mockups/filet-links-mock.html)",
   "Send to…": "Send, moved under Share as its last way, under Other, so Share is every way to share; drawn in the menus survey mock",
+  "Merge parts": "split archive tools came after the mock; drawn in the archive tools mock (docs/design/mockups/filet-archive-tools-mock.html)",
+  "Split into parts…": "split archive tools came after the mock; drawn in the archive tools mock (docs/design/mockups/filet-archive-tools-mock.html)",
 };
 
 /**
