@@ -168,8 +168,11 @@ fun Dock(
             // become unreachable because something is on the clipboard. The pill while anything
             // is new, the circle once all of it has been used - or is being pasted, since the job
             // is in Activity then and a second Paste over the list would only start it again.
+            //
+            // Not while the fan is out: its Clipboard leaf is the same way in, and the two drew one
+            // clipboard glyph and badge right under the other, off the leaves' line.
             val fresh = app.clips.waiting
-            if (fresh.isNotEmpty()) {
+            if (!open && fresh.isNotEmpty()) {
                 PastePill(
                     count = app.clips.waitingPicked,
                     move = app.clips.waitingAllMoves,
@@ -177,7 +180,7 @@ fun Dock(
                     onPaste = { vm.pasteInto(pane) },
                     onOpenTray = { tray = true },
                 )
-            } else if (loaded > 0) {
+            } else if (!open && loaded > 0) {
                 ClipDot(held = app.clips.history.size) { tray = true }
             }
 
