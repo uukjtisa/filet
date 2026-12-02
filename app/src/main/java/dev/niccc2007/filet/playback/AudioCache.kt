@@ -90,31 +90,70 @@ object AudioCache {
     }.getOrNull()?.takeIf { it.isDirectory }
 
     /**
-     * The name a track's entries live under.
+     * The name a track's entries live under: the sound's print ([ContentPrint]), its length and
+     * its first and last 64 KiB, not its address.
      *
-     * Length and modification time as well as the path, so a file replaced in place does
-     * not come back as whatever used to be there.
+     * Bug identified here: the key was the URI with the length and modification time, so a song
+     * renamed or moved was a stranger. Its beat map was measured again, and its nudge was lost.
+     * A map is a property of the recording, so it is kept under the recording's name. Audio
+     * replaced in place reads different bytes, so it still does not come back as what used to be
+     * there, which is what the length and time were for.
+     *
+     * A map and samples stored under the old key are moved to the new one the first time the
+     * track is asked about, so nothing measured before is measured again. Where the bytes cannot
+     * be read at a position (a stream some apps hand over), the old key is kept.
      */
     fun keyFor(context: Context, uri: android.net.Uri): String? = runCatching {
         // Nothing read out of the Locker is measured into the shared cache - see FiletStore.dirFor.
         if (uri.scheme == "file" && uri.path?.startsWith(FiletStore.privateRoot(context).path) == true) return null
         var size = -1L
         var mtime = -1L
-        context.contentResolver.openFileDescriptor(uri, "r")?.use { size = it.statSize }
-        if (uri.scheme == "file") {
-            val f = File(uri.path ?: return null)
-            size = f.length()
-            mtime = f.lastModified()
+        var print: String? = null
+        context.contentResolver.openFileDescriptor(uri, "r")?.use { fd ->
+            size = fd.statSize
+            if (uri.scheme == "file") {
+                val f = File(uri.path ?: return null)
+                size = f.length()
+                mtime = f.lastModified()
+            }
+            if (size <= 0L) return null
+            val seen = "$uri|$size|$mtime"
+            print = prints[seen] ?: dev.niccc2007.filet.identity.ContentPrint
+                .read(java.io.FileInputStream(fd.fileDescriptor).channel, size)
+                ?.also { if (prints.size > PRINTS_KEPT) prints.clear(); prints[seen] = it }
         }
         if (size <= 0L) return null
+        val legacy = legacyKey(uri, size, mtime)
+        val now = print ?: return legacy
+        moveOver(context, legacy, now)
+        now
+    }.getOrNull()
+
+    /** The prints worked out this run, by address, length and time: a track is asked about often. */
+    private val prints = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private const val PRINTS_KEPT = 512
+
+    /** The key before [keyFor] went by the sound: a hash of the address, length and time. */
+    private fun legacyKey(uri: android.net.Uri, size: Long, mtime: Long): String {
         val raw = "$uri|$size|$mtime"
         var h = -0x7ee3_623bL
         for (c in raw) {
             h = h xor c.code.toLong()
             h *= 0x0100_0000_01b3L
         }
-        java.lang.Long.toHexString(h)
-    }.getOrNull()
+        return java.lang.Long.toHexString(h)
+    }
+
+    /** A map and samples kept under [old] go under [now], unless [now] has its own already. */
+    private fun moveOver(context: Context, old: String, now: String) {
+        if (old == now) return
+        for ((dir, ext) in listOf(beatDir(context) to ".beat", pcmDir(context) to ".pcm")) {
+            val folder = dir ?: continue
+            val from = File(folder, old + ext)
+            val to = File(folder, now + ext)
+            if (from.isFile && !to.exists()) from.renameTo(to)
+        }
+    }
 
     // ── samples ───────────────────────────────────────────────────────────────────
 

@@ -255,9 +255,15 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
     // Which beats fire. Not the same control as depth: see `PULSE_SENSE`.
     val pulseSenseGain by vm.prefs.pulseSense.collectAsStateWithLifecycle()
     // This track's own beat correction, 0 unless it was set for it. See `BeatNudge`.
-    val nudges = dev.niccc2007.filet.playback.BeatNudges.of(LocalContext.current)
-    val nudge by remember(track?.id) { nudges.of(track?.id) }
-        .collectAsStateWithLifecycle(nudges.nudgeOf(track?.id))
+    val nudgeContext = LocalContext.current
+    val nudges = dev.niccc2007.filet.playback.BeatNudges.of(nudgeContext)
+    // Kept under the song's sound, as its beat map is, so a rename does not lose it.
+    val nudgeKey by androidx.compose.runtime.produceState<String?>(null, source, track?.id) {
+        value = null // not the last song's while this one's is worked out
+        value = withContext(kotlinx.coroutines.Dispatchers.IO) { nudges.keyFor(nudgeContext, source, track?.id) }
+    }
+    val nudge by remember(nudgeKey) { nudges.of(nudgeKey) }
+        .collectAsStateWithLifecycle(nudges.nudgeOf(nudgeKey))
     val signal = dev.niccc2007.filet.playback.rememberBeatSignal(
         beats = beat.map,
         playback = playback,
@@ -307,8 +313,8 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
         scratch = scratchAudio,
         pulse = beatPulse,
         nudge = nudge,
-        onNudge = { delta -> track?.id?.let { nudges.add(it, delta) } },
-        onNudgeReset = { track?.id?.let { nudges.set(it, 0) } },
+        onNudge = { delta -> nudgeKey?.let { nudges.add(it, delta) } },
+        onNudgeReset = { nudgeKey?.let { nudges.set(it, 0) } },
         signal = beating,
         ready = beat.ready,
         pulseSense = dev.niccc2007.filet.playback.sensePosition(pulseSenseGain),

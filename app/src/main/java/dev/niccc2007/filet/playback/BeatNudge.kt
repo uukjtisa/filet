@@ -53,7 +53,9 @@ object BeatNudge {
 }
 
 /**
- * Every track's nudge, by the track's id (its `VPath`, the key "Remember for this track" uses).
+ * Every track's nudge, by the track's sound ([AudioCache.keyFor], the key its beat map is kept
+ * under), so a song renamed, moved or copied keeps its correction. Nudges set before that were
+ * kept by the track's id (its `VPath`); [keyFor] moves one over the first time its song plays.
  *
  * Kept in `filet.beatnudge`, beside `filet.remember` and out of a settings export for the same
  * reason: it is what this phone's listener did about these files, not how the app is set up.
@@ -81,6 +83,20 @@ class BeatNudges(private val store: RememberStore) {
             all.value = all.value + (trackId to v)
             store.put(trackId, v.toString())
         }
+    }
+
+    /**
+     * The key [uri]'s nudge is kept under, moving one still kept under [trackId] (the old key) to
+     * it. [trackId] itself where the sound cannot be read. Reads the file: call off the main thread.
+     */
+    fun keyFor(context: Context, uri: android.net.Uri?, trackId: String?): String? {
+        val sound = uri?.let { AudioCache.keyFor(context, it) } ?: return trackId
+        if (trackId != null && trackId != sound) {
+            val old = all.value[trackId]
+            if (old != null && all.value[sound] == null) set(sound, old)
+            if (old != null) set(trackId, 0)
+        }
+        return sound
     }
 
     private fun load(): Map<String, Int> =
