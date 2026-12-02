@@ -561,6 +561,15 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
+    /** Whether [password] is [vault]'s, without opening it (Erase's check). Clears [password]. */
+    fun checkLockerPassword(vault: dev.niccc2007.filet.locker.LockerVault, password: CharArray, done: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.Default) { runCatching { vault.passwordRight(password) }.getOrDefault(false) }
+            password.fill(' ')
+            done(ok)
+        }
+    }
+
     /** Opens [vault] with the file key a fingerprint handed back. */
     fun unlockLockerWith(vault: dev.niccc2007.filet.locker.LockerVault, key: ByteArray) {
         viewModelScope.launch {

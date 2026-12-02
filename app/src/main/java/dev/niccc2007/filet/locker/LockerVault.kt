@@ -561,6 +561,33 @@ class LockerVault(
     }
 
     /**
+     * Whether [password] is this Locker's, without opening it: Erase's check when it asks first.
+     * A wrong one counts as a wrong try and the wait is honoured, exactly as [unlock] does, so a
+     * second door that takes a password is not a way round the waits.
+     */
+    fun passwordRight(password: CharArray): Boolean {
+        if (waitLeftMs() > 0L) {
+            failure = Failure.WAITING
+            return false
+        }
+        val k = try {
+            keyFrom(password)
+        } catch (e: TiedElsewhere) {
+            failure = Failure.TIED_ELSEWHERE
+            return false
+        } catch (e: IllegalArgumentException) {
+            failure = Failure.KEY_DAMAGED
+            return false
+        } ?: run {
+            failure = Failure.WRONG_PASSWORD
+            failedTry()
+            return false
+        }
+        k.fill(0)
+        return true
+    }
+
+    /**
      * Opens with the file key itself, as a fingerprint hands it back. False when it is not this
      * Locker's key - checked by opening the index, which only the right key can.
      */

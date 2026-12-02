@@ -274,4 +274,21 @@ class LockerHoldTest {
         assertFalse(v.unlockWithRecovery("AAAA-BBBB-CCCC-DDDD-EEEE-FFFF"))
         assertEquals(1, v.tries.value.size)
     }
+
+    @Test fun `Erase's password check leaves the Locker shut and counts a wrong try like unlocking`() {
+        vault().also { it.create("pw".toCharArray()); it.lock() }
+        val v = vault()
+        assertTrue(v.passwordRight("pw".toCharArray()))
+        assertFalse("checking is not opening", v.open.value)
+        assertFalse(v.passwordRight("nope".toCharArray()))
+        assertEquals(LockerVault.Failure.WRONG_PASSWORD, v.failure)
+        assertEquals(1, v.tries.value.size)
+        repeat(LockerAttempts.FREE - 1) {
+            assertFalse(v.passwordRight("nope".toCharArray()))
+            wall += 1_000
+        }
+        // The wait holds for this door too: the right password is not even tried during it.
+        assertFalse(v.passwordRight("pw".toCharArray()))
+        assertEquals(LockerVault.Failure.WAITING, v.failure)
+    }
 }

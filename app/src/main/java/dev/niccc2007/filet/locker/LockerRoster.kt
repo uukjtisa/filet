@@ -25,6 +25,12 @@ data class LockerRoster(val entries: List<Entry>) {
         val name: String,
         /** "Show what's in it while locked": its count and size on the card. */
         val showCount: Boolean = false,
+        /**
+         * Erase asks for its password before the typed word. Kept here, in Filet's settings, and
+         * not in the sealed record, because Erase is offered while it is locked, when the record
+         * cannot be read; and changed only from Locker settings, which only the open Locker has.
+         */
+        val eraseAsks: Boolean = false,
     )
 
     init {
@@ -40,6 +46,8 @@ data class LockerRoster(val entries: List<Entry>) {
 
     fun showCount(id: String, on: Boolean): LockerRoster = change(id) { it.copy(showCount = on) }
 
+    fun eraseAsks(id: String, on: Boolean): LockerRoster = change(id) { it.copy(eraseAsks = on) }
+
     /**
      * Without [id]. Taking the last one away leaves the first Locker, unmade, in its place: Home
      * then offers to set one up, as on a phone that never had one.
@@ -50,7 +58,14 @@ data class LockerRoster(val entries: List<Entry>) {
     }
 
     fun encode(): String = JSONArray().apply {
-        for (e in entries) put(JSONObject().put("id", e.id).put("name", e.name).apply { if (e.showCount) put("count", true) })
+        for (e in entries) {
+            put(
+                JSONObject().put("id", e.id).put("name", e.name).apply {
+                    if (e.showCount) put("count", true)
+                    if (e.eraseAsks) put("erase", true)
+                },
+            )
+        }
     }.toString()
 
     private fun change(id: String, block: (Entry) -> Entry): LockerRoster {
@@ -76,7 +91,7 @@ data class LockerRoster(val entries: List<Entry>) {
                     val o = a.optJSONObject(i) ?: return@mapNotNull null
                     val id = o.optString("id").takeIf { LockerPaths.validId(it) && !LockerPaths.isBackupId(it) } ?: return@mapNotNull null
                     val name = clean(o.optString("name")) ?: if (id == LockerPaths.MAIN) FIRST_NAME else return@mapNotNull null
-                    Entry(id, name, o.optBoolean("count", false))
+                    Entry(id, name, o.optBoolean("count", false), o.optBoolean("erase", false))
                 }.distinctBy { it.id }
             }.getOrNull()
             return if (read.isNullOrEmpty()) LockerRoster(listOf(Entry(LockerPaths.MAIN, FIRST_NAME, showCountBefore))) else LockerRoster(read)

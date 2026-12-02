@@ -129,7 +129,11 @@ private fun LockedPane(vm: BrowserViewModel) {
                         .clickable { erase = true }
                         .padding(vertical = 4.dp),
                 )
-                Text("Deletes every sealed file. Asks for a typed word first.", fontSize = 11.sp, color = colors.fg3)
+                Text(
+                    if (rememberEraseAsks(vm, vault)) "Deletes every sealed file. Asks for the password, then a typed word."
+                    else "Deletes every sealed file. Asks for a typed word first.",
+                    fontSize = 11.sp, color = colors.fg3,
+                )
             }
         }
     }
@@ -252,12 +256,19 @@ private fun ForgotForm(vm: BrowserViewModel, onCancel: () -> Unit) {
     }
 }
 
-/** Erase, behind the typed word: every sealed file goes, and nothing brings them back. */
+/**
+ * Erase, behind the typed word: every sealed file goes, and nothing brings them back. With "Ask for
+ * the password to erase" on, the password comes first. Not for a Locker whose key is missing: no
+ * password can be checked without the key, and erasing is the only way on from there.
+ */
 @Composable
 internal fun EraseDialog(vm: BrowserViewModel, sealed: Int, onDismiss: () -> Unit) {
     val vault = currentLocker(vm)
     val colors = Filet.colors
     var typed by remember { mutableStateOf("") }
+    val asks = rememberEraseAsks(vm, vault) && remember { vault.health() == LockerVault.Health.OK }
+    var proven by remember { mutableStateOf(false) }
+    if (asks && !proven) return ErasePasswordDialog(vm, onDismiss) { proven = true }
     Dlg(onDismiss = onDismiss, dismissOnScrim = false) {
         DlgHeader(FiletIcons.Delete, "Erase the Locker?", tone = DlgTone.BAD)
         DlgBody {
@@ -277,6 +288,54 @@ internal fun EraseDialog(vm: BrowserViewModel, sealed: Int, onDismiss: () -> Uni
             DlgBtn("Erase the sealed files", kind = BtnKind.DANGER, enabled = LockerVault.eraseConfirmed(typed)) {
                 vm.eraseLocker(vault.id)
                 onDismiss()
+            }
+        }
+    }
+}
+
+/** Erase's first step when it asks: the Locker's password, checked without opening it. */
+@Composable
+private fun ErasePasswordDialog(vm: BrowserViewModel, onDismiss: () -> Unit, onRight: () -> Unit) {
+    val vault = currentLocker(vm)
+    val colors = Filet.colors
+    var pw by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var wrong by remember { mutableStateOf(false) }
+    val tries by vault.tries.collectAsState()
+    val wait by produceState(vault.waitLeftMs(), tries) {
+        value = vault.waitLeftMs()
+        while (value > 0L) {
+            delay((value % 1000L).let { if (it == 0L) 1000L else it })
+            value = vault.waitLeftMs()
+        }
+    }
+    val line = when {
+        wait > 0L -> "Too many wrong tries. The next is taken in ${AudioFacts.length((wait + 999) / 1000 * 1000)}."
+        !wrong -> null
+        vault.failure == LockerVault.Failure.TIED_ELSEWHERE -> "This Locker is tied to another phone's secure chip, so its password can't be checked here."
+        else -> "That is not the password."
+    }
+    Dlg(onDismiss = onDismiss, dismissOnScrim = false) {
+        DlgHeader(FiletIcons.Delete, "Erase the Locker?", tone = DlgTone.BAD)
+        DlgBody {
+            Text(
+                "Enter the Locker's password first.",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 10.dp),
+            )
+            DlgField("Password", pw, { pw = it; wrong = false }, password = true, reveal = true, error = line)
+        }
+        DlgFooter {
+            DlgBtn("Cancel", onClick = onDismiss)
+            DlgBtn(if (busy) "Checking…" else "Continue", kind = BtnKind.PRIMARY, enabled = !busy && pw.isNotEmpty() && wait <= 0L) {
+                busy = true
+                vm.checkLockerPassword(vault, pw.toCharArray()) { ok ->
+                    busy = false
+                    wrong = !ok
+                    if (ok) {
+                        pw = ""
+                        onRight()
+                    }
+                }
             }
         }
     }

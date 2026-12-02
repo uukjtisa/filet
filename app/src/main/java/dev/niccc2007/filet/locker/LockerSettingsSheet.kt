@@ -186,6 +186,14 @@ internal fun PrivacyRows(vm: BrowserViewModel) {
             status = "Sharing, Open with, installing, extracting, copying or moving out, and Release, " +
                 "ask for the password or a fingerprint first. Portal warns either way.",
         ) { on -> vault.record.change { it.withAskToLeave(on) } }
+        // Only while open, like every row that guards it: a switch that someone holding the
+        // phone could turn off would guard nothing.
+        ToggleRow(
+            "Ask for the password to erase",
+            null,
+            rememberEraseAsks(vm, vault),
+            status = "Erase asks for it before the typed word. Forgotten, the recovery key sets a new one first.",
+        ) { on -> vm.lockers.setEraseAsks(vault.id, on) }
     }
 }
 

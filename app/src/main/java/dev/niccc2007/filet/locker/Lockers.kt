@@ -276,6 +276,11 @@ class Lockers(
         if (_roster.value.of(id) != null) save(_roster.value.showCount(id, on))
     }
 
+    /** Whether Erase asks for [id]'s password first. See [LockerRoster.Entry.eraseAsks]. */
+    fun setEraseAsks(id: String, on: Boolean) {
+        if (_roster.value.of(id) != null) save(_roster.value.eraseAsks(id, on))
+    }
+
     /**
      * Erases [id]: its key, its list and every sealed file, and takes it off the list. The last
      * one leaves the first Locker unmade in its place (see [LockerRoster.remove]).

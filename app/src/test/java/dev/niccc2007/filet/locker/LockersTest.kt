@@ -81,6 +81,15 @@ class LockersTest {
     }
 
     @Test
+    fun `asking for the password to erase is kept per Locker, and off until turned on`() {
+        val r = LockerRoster.decode(null)
+        assertEquals(false, r.of("main")!!.eraseAsks)
+        val on = r.eraseAsks("main", true)
+        assertEquals(true, LockerRoster.decode(on.encode()).of("main")!!.eraseAsks)
+        assertEquals(false, LockerRoster.decode(on.eraseAsks("main", false).encode()).of("main")!!.eraseAsks)
+    }
+
+    @Test
     fun `the list reads back as it was written, leaving out what does not read`() {
         val r = LockerRoster.decode(null).rename("main", "Work").showCount("main", true)
         assertEquals(r, LockerRoster.decode(r.encode()))

@@ -29,6 +29,13 @@ fun rememberRules(vm: BrowserViewModel, vault: LockerVault): LockerMeta.Rules {
     return all[vault.id] ?: LockerMeta.Rules()
 }
 
+/** Whether Erase asks for [vault]'s password before the typed word. */
+@Composable
+fun rememberEraseAsks(vm: BrowserViewModel, vault: LockerVault): Boolean {
+    val roster by vm.lockers.roster.collectAsState()
+    return roster.of(vault.id)?.eraseAsks == true
+}
+
 /** Whether [vault]'s card and locked screen count what is in it while it is locked. */
 @Composable
 fun rememberShowCount(vm: BrowserViewModel, vault: LockerVault): Boolean {
