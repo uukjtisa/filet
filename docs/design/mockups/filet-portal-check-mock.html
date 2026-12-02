@@ -35,6 +35,12 @@ h1 { font-size:16px; color:#fff; margin:0 0 4px; }
 .new { font-size:9.5px; padding:1px 6px; border-radius:5px; background:var(--sel); color:var(--accent); margin-left:6px; vertical-align:1px; }
 .gone { color:var(--fg3); font-size:11.5px; padding:8px 0 2px; }
 .gone s { color:var(--fg3); }
+.klabel { color:var(--fg3); font-size:10px; letter-spacing:.9px; font-weight:600; margin:2px 0 6px; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+.chip { font-size:11px; padding:4px 9px; border-radius:7px; border:1px solid var(--outline, #3a3a37); color:var(--fg2); }
+.chip.on { background:var(--sel); border-color:var(--accent); color:var(--accent); }
+.chip i { font-style:normal; color:var(--fg3); font-size:10px; margin-left:4px; }
+.chip.on i { color:var(--accent); opacity:.8; }
 .dlg { background:var(--surface); border-radius:22px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,.5); }
 .hd { display:flex; align-items:center; gap:11px; padding:16px 16px 10px; }
 .hd .ic { width:34px; height:34px; border-radius:10px; background:var(--sel); color:var(--accent); display:flex; align-items:center; justify-content:center; font-size:16px; flex:none; }
@@ -78,8 +84,10 @@ h1 { font-size:16px; color:#fff; margin:0 0 4px; }
 <h1>Portal: hosts that work, Check a share, Share again</h1>
 <div class="sub">
 <b>Hosts.</b> tmpfiles and 0x0.st leave the list: tmpfiles' saved links now answer with its web page instead of the file, and 0x0.st
-has stopped taking uploads. Two working hosts come in: <b>pomf.lain.la</b> (up to 1 GiB) and <b>tmpfile.link</b> (up to 100 MB,
-7 days). <b>Check</b> asks every host for the first 16 bytes of each piece and of each copy of the file list, never the whole
+has stopped taking uploads. Two working hosts come in: <b>pomf.lain.la</b> (up to 1 GiB, no end date, <b>off until switched on</b>)
+and <b>tmpfile.link</b> (up to 100 MB, 7 days). <b>Exact times:</b> a time is kept only by the hosts that keep files exactly that
+long, so every piece of a send ends at the same moment and the time shown is the real one. x0.at keeps a file 3 to 100 days by its
+size, never one time, so it is used for none and leaves the list too. <b>Check</b> asks every host for the first 16 bytes of each piece and of each copy of the file list, never the whole
 file, so a send of any size is checked in seconds. The report stays with the send and its row on the Portal page shows the
 verdict. <b>Share again</b> gives a new link: an old link can't be mended, because it names where the list is and every upload
 gets a new address. It sends up only what is gone when it can.
@@ -91,17 +99,24 @@ gets a new address. It sends up only what is gone when it can.
     <div class="screen">
       <div class="label">HOSTS<span class="btn">Test all</span></div>
       <div class="card">
-        <div class="host"><span class="dot g"></span><div class="t">Litterbox<small>up to 1 GB · keeps 1 h to 3 days · the page reads it directly</small></div><span class="btn">Test</span><div class="sw"></div></div><div class="seam"></div>
-        <div class="host"><span class="dot g"></span><div class="t">Uguu<small>up to 128 MB · keeps 3 h</small></div><span class="btn">Test</span><div class="sw"></div></div><div class="seam"></div>
-        <div class="host"><span class="dot g"></span><div class="t">x0.at<small>up to 1 GB · keeps 3 to 100 days</small></div><span class="btn">Test</span><div class="sw"></div></div><div class="seam"></div>
-        <div class="host"><span class="dot n"></span><div class="t">pomf.lain.la<span class="new">NEW</span><small>up to 1 GB · keeps files with no end date</small></div><span class="btn">Test</span><div class="sw"></div></div><div class="seam"></div>
-        <div class="host"><span class="dot n"></span><div class="t">tmpfile.link<span class="new">NEW</span><small>up to 100 MB · keeps 7 days</small></div><span class="btn">Test</span><div class="sw"></div></div>
-        <div class="gone">No longer offered: <s>tmpfiles</s> (its links open a web page, not the file) · <s>0x0.st</s> (closed to uploads)</div>
+        <div class="klabel">KEEP FILES FOR</div>
+        <div class="chips">
+          <span class="chip">1 hour</span><span class="chip">3 hours</span><span class="chip">12 hours</span><span class="chip on">1 day</span>
+          <span class="chip">3 days</span><span class="chip">7 days</span><span class="chip">No end</span>
+        </div>
+        <div class="host"><span class="dot g"></span><div class="t">Litterbox<small>up to 1 GB · keeps 1 hour, 12 hours, 1 day or 3 days · the page reads it directly</small></div><span class="btn">Test</span><div class="sw"></div></div><div class="seam"></div>
+        <div class="host"><span class="dot n" style="opacity:.5"></span><div class="t">Uguu<small>up to 128 MB · keeps 3 hours · not used for 1 day</small></div><span class="btn">Test</span><div class="sw"></div></div><div class="seam"></div>
+        <div class="host"><span class="dot n" style="opacity:.5"></span><div class="t">tmpfile.link<span class="new">NEW</span><small>up to 100 MB · keeps 7 days · not used for 1 day</small></div><span class="btn">Test</span><div class="sw"></div></div><div class="seam"></div>
+        <div class="host"><span class="dot n" style="opacity:.5"></span><div class="t">pomf.lain.la<span class="new">NEW</span><small>up to 1 GB · keeps files with no end date · off until you switch it on</small></div><span class="btn">Test</span><div class="sw off"></div></div>
+        <div class="gone">No longer offered: <s>tmpfiles</s> (its links open a web page, not the file) · <s>0x0.st</s> (closed to uploads) ·
+        <s>x0.at</s> (keeps a file 3 to 100 days by its size, never one exact time)</div>
       </div>
     </div>
-    <div class="note">A new host is <b>on</b> by default (the off-list rule: a host added later is on until switched off). The
-    "no longer offered" line shows on the first open after the update, then it goes. Links from older sends on those two still
-    open if the host still serves them; Filet just stops putting new pieces there.</div>
+    <div class="note"><b>The time picks the hosts.</b> 1 hour, 12 hours, 1 day and 3 days go to Litterbox; 3 hours to Uguu; 7 days
+    to tmpfile.link; No end to pomf.lain.la, which is <b>off until switched on</b> (the one host that keeps files for ever, and run
+    by one person), so No end says "Turn on pomf.lain.la to keep files with no end" until it is. A host that does not keep the
+    chosen time reads "not used for 1 day" and its dot dims. tmpfile.link is on like any new host. Links from older sends on the
+    three hosts that left still open if the host still serves them; Filet stops putting new pieces there.</div>
   </div>
 
   <div class="col">
@@ -117,8 +132,8 @@ gets a new address. It sends up only what is gone when it can.
         <div class="sect">WHAT WAS SENT<span class="btn">Check again</span></div>
         <div class="boxed">
           <div class="line"><div class="t">IMG_2031.jpg<small>1 piece · Litterbox</small></div><span class="tag g">There</span></div><div class="rule"></div>
-          <div class="line"><div class="t">trip.mp4<small class="bad">piece 7 gone on Uguu · piece 9 gone on Uguu</small></div><span class="tag b">10 of 12</span></div><div class="rule"></div>
-          <div class="line"><div class="t">notes.pdf<small class="warn">x0.at did not answer in 10 s</small></div><span class="tag w">Not sure</span></div><div class="rule"></div>
+          <div class="line"><div class="t">trip.mp4<small class="bad">piece 7 gone on Litterbox · piece 9 gone on Litterbox</small></div><span class="tag b">10 of 12</span></div><div class="rule"></div>
+          <div class="line"><div class="t">notes.pdf<small class="warn">Litterbox did not answer in 10 s</small></div><span class="tag w">Not sure</span></div><div class="rule"></div>
           <div class="line"><div class="t">IMG_2032.jpg … and 10 more<small>all there</small></div><span class="tag g">11 files</span></div>
         </div>
       </div>
@@ -175,8 +190,9 @@ gets a new address. It sends up only what is gone when it can.
       about 40 requests, under 2 s on Wi-Fi. HEAD can't be used, because catbox answers 200 for files that don't exist (checked
       2026-12-02).</p>
       <h3>Hosts (<code>PortalHost.kt</code>, one entry each)</h3>
-      <p>tmpfiles and 0x0.st come out of the upload list. Their domains stay readable, so an older link still opens if the host still
-      serves it. In: pomf.lain.la (<code>files[]</code> to <code>upload.php</code>, JSON answer, links on pomf2.lain.la) and
+      <p>tmpfiles, 0x0.st and x0.at come out of the upload list. Their domains stay readable, so an older link still opens if the host
+      still serves it. Each host lists the exact times it keeps a file; a time uses the hosts that list it, and a send's until is
+      its own time from the moment it went up, the same for every piece. No end is stored as no expiry at all. In: pomf.lain.la (<code>files[]</code> to <code>upload.php</code>, JSON answer, links on pomf2.lain.la) and
       tmpfile.link (<code>file</code> to <code>/api/upload</code>, links on d.tmpfile.link and tfdl.net). Pieces sent there are named
       <code>.enc</code>, because it refuses <code>.bin</code>. Both go through the existing upload, retries, slow-host rule and Test.</p>
       <h3>Check (<code>portal-send</code>'s owner, <code>Portal.kt</code>)</h3>
