@@ -15,8 +15,17 @@ package dev.niccc2007.filet.portal
  * then ends at the same moment, so the time shown for a send is the real one. The fault this
  * replaced: "keeps at least" let a 12-hour send land partly on x0.at, which keeps a file for 3 to
  * 100 days, and partly on a host that keeps it 12 hours, so the send's files outlived what it said
- * by months on one host while another dropped them on time. The cost is fewer fallbacks: most
- * times are kept by one host, so a host that is down fails a send it once would have moved.
+ * by months on one host while another dropped them on time.
+ *
+ * Decision: every host that can keep a time exactly is listed under it, and a host that is down is
+ * kept rather than removed. Hosts go down for days and come back (0x0.st closed to uploads on
+ * 2026-11-19; Uguu's DNS failed and Litterbox answered 500 on 2026-12-03), and a host one network
+ * or country cannot reach is often reachable from another: the DNS of the network these were found
+ * on returned nothing for tmpfiles, temp.sh and oshi.at while Google's resolved them. A host that
+ * fails is tried last for half an hour (HostTest.tiredNow) and a send moves to the next, so a
+ * stacked list costs a retry when a host is down and saves the send when it is the only one up.
+ * A host stays out only when it cannot give a piece back: tmpfiles' file links have redirected to
+ * its web page since 2026-12-02 (checked again 2026-12-03), so a piece put there is lost.
  */
 enum class PortalHost(
     val id: String,
@@ -55,13 +64,17 @@ enum class PortalHost(
         times = listOf(1 * HOUR, 12 * HOUR, 1 * DAY, 3 * DAY),
     ),
 
-    /** No longer sent to: it stopped taking uploads on 2026-11-19. */
+    /**
+     * Takes an expiry in hours, so it keeps every time up to 7 days exactly (its own limit by size
+     * is 30 days and more). Closed to uploads since 2026-11-19 ("will be back with a few changes
+     * at some point"); kept so it is used the day it opens, and tried last while it refuses.
+     */
     ZERO_X0(
         "0x0", "0x0.st", 512L * 1024 * 1024,
         listOf("0x0.st"),
         "https://0x0.st", "file",
         browserReads = false,
-        times = RETIRED,
+        times = listOf(1 * HOUR, 3 * HOUR, 12 * HOUR, 1 * DAY, 3 * DAY, 7 * DAY),
     ),
     UGUU(
         "uguu", "Uguu", 128L * 1024 * 1024,
@@ -84,16 +97,16 @@ enum class PortalHost(
     ),
 
     /**
-     * No longer sent to. Added on 2026-11-19 when 0x0.st closed; it keeps a file 3 to 100 days
-     * by its size and takes no time to keep it for, so it keeps no one time exactly and no send
-     * can use it. Its links from before stay readable.
+     * Keeps a file 3 to 100 days by its size and takes no time to keep it for, so it serves one
+     * time of its own, [X0AT_KEEP], and no other: under a shorter time its pieces would outlive
+     * the send by months. See [X0AT_KEEP] for why that time is a floor.
      */
     X0AT(
         "x0at", "x0.at", 1024L * 1024 * 1024,
         listOf("x0.at"),
         "https://x0.at/", "file",
         browserReads = false,
-        times = RETIRED,
+        times = listOf(X0AT_KEEP),
     ),
 
     /**
@@ -220,6 +233,15 @@ const val DAY = 24 * HOUR
 
 /** A send kept with no end date: its time, and its `expires`, which is never reached. */
 const val NO_END = 0L
+
+/**
+ * x0.at's time: the least it keeps any piece. It keeps a file
+ * `3 + 97 * (1 - size / 1024 MiB)^2` days, so a full piece ([PortalPlan.MAX_PIECE], 256 MiB) lasts
+ * 57.5 days and a small one up to 100. A send's time is the moment its link stops opening, which is
+ * when its first piece goes, so it is this floor; smaller pieces outlive it, which is the trade
+ * this one time makes and says ("2 to 3 months").
+ */
+const val X0AT_KEEP = 57 * DAY
 
 /** The times of a host Filet no longer sends to. */
 private val RETIRED: List<Long> = emptyList()

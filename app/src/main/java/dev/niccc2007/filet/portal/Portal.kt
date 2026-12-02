@@ -1262,7 +1262,7 @@ class Portal(
          * ([PortalHost.times]). A time no host on keeps is still offered, and the sheet says
          * which host to turn on for it.
          */
-        val KEEPS = listOf(1 * HOUR, 3 * HOUR, 12 * HOUR, 1 * DAY, 3 * DAY, 7 * DAY, NO_END)
+        val KEEPS = listOf(1 * HOUR, 3 * HOUR, 12 * HOUR, 1 * DAY, 3 * DAY, 7 * DAY, X0AT_KEEP, NO_END)
 
         fun keepLabel(ms: Long): String = when (ms) {
             NO_END -> "No end"
@@ -1272,6 +1272,7 @@ class Portal(
             1 * DAY -> "1 day"
             3 * DAY -> "3 days"
             7 * DAY -> "7 days"
+            X0AT_KEEP -> "2 to 3 months"
             else -> if (ms % DAY == 0L) "${ms / DAY} days" else "${ms / HOUR} hours"
         }
 

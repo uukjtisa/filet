@@ -138,17 +138,28 @@ class PortalHostTest {
     }
 
     @Test
-    fun `every time offered is one host's, and each time picks only its own hosts`() {
+    fun `every time offered is kept exactly by every host listed under it`() {
         for (t in Portal.KEEPS) assertTrue(Portal.keepLabel(t), PortalHost.offered.any { it.keeps(t) })
-        assertEquals(listOf(PortalHost.LITTERBOX), PortalHost.offered.filter { it.keeps(1 * DAY) })
-        assertEquals(listOf(PortalHost.UGUU), PortalHost.offered.filter { it.keeps(3 * HOUR) })
-        assertEquals(listOf(PortalHost.TMPFILELINK), PortalHost.offered.filter { it.keeps(7 * DAY) })
+        assertEquals(listOf(PortalHost.LITTERBOX, PortalHost.ZERO_X0), PortalHost.offered.filter { it.keeps(1 * DAY) })
+        assertEquals(listOf(PortalHost.ZERO_X0, PortalHost.UGUU), PortalHost.offered.filter { it.keeps(3 * HOUR) })
+        assertEquals(listOf(PortalHost.ZERO_X0, PortalHost.TMPFILELINK), PortalHost.offered.filter { it.keeps(7 * DAY) })
         assertEquals(listOf(PortalHost.POMF), PortalHost.offered.filter { it.keeps(NO_END) })
+        // x0.at keeps by size, so it serves its own time and no other.
+        assertEquals(listOf(PortalHost.X0AT), PortalHost.offered.filter { it.keeps(X0AT_KEEP) })
+        assertEquals(listOf(X0AT_KEEP), PortalHost.X0AT.times)
+        assertEquals("2 to 3 months", Portal.keepLabel(X0AT_KEEP))
+    }
+
+    @Test
+    fun `x0's time is the least it keeps a full piece`() {
+        val days = 3 + 97 * Math.pow(1 - PortalPlan.MAX_PIECE.toDouble() / (1024L * 1024 * 1024), 2.0)
+        assertTrue("$days", X0AT_KEEP <= (days * DAY).toLong())
+        assertTrue("$days", X0AT_KEEP > ((days - 1) * DAY).toLong())
     }
 
     @Test
     fun `hosts no longer sent to stay readable for the links made on them`() {
-        for (h in listOf(PortalHost.ZERO_X0, PortalHost.TMPFILES, PortalHost.X0AT)) {
+        for (h in listOf(PortalHost.TMPFILES)) {
             assertFalse(h.sends)
             assertFalse(h in PortalHost.offered)
             for (t in Portal.KEEPS) assertFalse(h.keeps(t))
@@ -184,7 +195,9 @@ class PortalHostTest {
         val byDefault = offered - PortalHost.POMF
         assertEquals(byDefault, PortalHost.on(null, null))
         assertEquals(byDefault, PortalHost.on("", null))
-        assertEquals(byDefault - PortalHost.UGUU, PortalHost.on("uguu,x0at", "litterbox"))
+        assertEquals(byDefault - PortalHost.UGUU - PortalHost.X0AT, PortalHost.on("uguu,x0at", "litterbox"))
+        // 0x0.st and x0.at send again: on for everyone who never switched them off.
+        assertTrue(PortalHost.ZERO_X0 in byDefault && PortalHost.X0AT in byDefault)
         assertEquals(byDefault, PortalHost.on("nothing-known", null))
         assertEquals(offered, PortalHost.on("", null, "pomf"))
         // An off-list naming pomf does not turn it on, and an opted-in list cannot turn on another host.
@@ -201,8 +214,10 @@ class PortalHostTest {
 
     @Test
     fun `an older list of the hosts on turns on the hosts added since`() {
-        assertEquals(setOf(PortalHost.LITTERBOX, PortalHost.TMPFILELINK), PortalHost.on(null, "litterbox"))
-        assertEquals(setOf(PortalHost.TMPFILELINK), PortalHost.on(null, "-"))
+        assertEquals(setOf(PortalHost.LITTERBOX, PortalHost.X0AT, PortalHost.TMPFILELINK), PortalHost.on(null, "litterbox"))
+        assertEquals(setOf(PortalHost.X0AT, PortalHost.TMPFILELINK), PortalHost.on(null, "-"))
+        // 0x0.st was there when the older list was written, so the list decides it.
+        assertTrue(PortalHost.ZERO_X0 in PortalHost.on(null, "litterbox,0x0"))
     }
 }
 
