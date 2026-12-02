@@ -8,7 +8,9 @@ import dev.niccc2007.filet.vfs.types.FileTypes
 import java.util.Locale
 
 // A file with no picture of its own: a page, its corner folded, the type's glyph in the type's
-// colour, and a tag naming the extension. The mock's `typeSVG`.
+// colour, and a tag naming the extension. The mock's `typeSVG`. With no tag (no extension, or one
+// too long for it, as `.filetlocker`), the glyph is drawn larger and in the middle of the page,
+// which would otherwise be empty below it.
 
 private const val PAGE = "M34,16 H66 L80,30 V86 a6,6 0 0 1 -6,6 H34 a6,6 0 0 1 -6,-6 V22 a6,6 0 0 1 6,-6z"
 private const val PAGE_SHADE = "M66,16 L80,30 V86 a6,6 0 0 1 -6,6 H66z"
@@ -53,7 +55,10 @@ fun DrawScope.drawTypeIcon(extension: String) {
         fill(PAGE_SHADE, ink(Color.Black), alpha = 0.05f)
         fill(CORNER, grad("gSteel"))
         line(TOP_LIP, Color.White, 1.6f, alpha = 0.8f)
-        family.glyph?.let { emblemGlyph(TYPE_GLYPHS.getValue(it), family.accent, 53f, 43f, 1.3f) }
+        family.glyph?.let {
+            if (tag != null) emblemGlyph(TYPE_GLYPHS.getValue(it), family.accent, 53f, 43f, 1.3f)
+            else emblemGlyph(TYPE_GLYPHS.getValue(it), family.accent, 53f, 55f, 1.75f)
+        }
         if (tag != null) {
             fill(TAG, a.ramp)
             fill(TAG_FOLD, ink(a.deep))

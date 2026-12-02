@@ -203,6 +203,13 @@ internal val TYPE_GLYPHS: Map<String, List<GlyphPart>> = mapOf(
         GlyphPart("M6.7,10.4h10.6a2.2,2.2 0 0 1 2.2,2.2v6.6a2.2,2.2 0 0 1 -2.2,2.2h-10.6a2.2,2.2 0 0 1 -2.2,-2.2v-6.6a2.2,2.2 0 0 1 2.2,-2.2zM10,15.9a2,2 0 1 0 4,0a2,2 0 1 0 -4,0z", evenOdd = true),
         GlyphPart("M8,10.6 V8 a4,4 0 0 1 8,0 V10.6", stroke = 2.4f),
     ),
+    "lockzip" to listOf(
+        GlyphPart("M11,2.2h2a0.4,0.4 0 0 1 0.4,0.4v1.2a0.4,0.4 0 0 1 -0.4,0.4h-2a0.4,0.4 0 0 1 -0.4,-0.4v-1.2a0.4,0.4 0 0 1 0.4,-0.4z"),
+        GlyphPart("M11,4.8h2a0.4,0.4 0 0 1 0.4,0.4v1.2a0.4,0.4 0 0 1 -0.4,0.4h-2a0.4,0.4 0 0 1 -0.4,-0.4v-1.2a0.4,0.4 0 0 1 0.4,-0.4z", light = true),
+        GlyphPart("M11,7.4h2a0.4,0.4 0 0 1 0.4,0.4v1.2a0.4,0.4 0 0 1 -0.4,0.4h-2a0.4,0.4 0 0 1 -0.4,-0.4v-1.2a0.4,0.4 0 0 1 0.4,-0.4z"),
+        GlyphPart("M9.4,15 V13 a2.6,2.6 0 0 1 5.2,0 V15", stroke = 1.7f),
+        GlyphPart("M9.2,14.4h5.6a1.8,1.8 0 0 1 1.8,1.8v3.8a1.8,1.8 0 0 1 -1.8,1.8h-5.6a1.8,1.8 0 0 1 -1.8,-1.8v-3.8a1.8,1.8 0 0 1 1.8,-1.8zM10.7,18.1a1.3,1.3 0 1 0 2.6,0a1.3,1.3 0 1 0 -2.6,0z", evenOdd = true),
+    ),
     "picture" to listOf(
         GlyphPart("M5,4h14a2.5,2.5 0 0 1 2.5,2.5v11a2.5,2.5 0 0 1 -2.5,2.5h-14a2.5,2.5 0 0 1 -2.5,-2.5v-11a2.5,2.5 0 0 1 2.5,-2.5zM4.8,17.6 L9.6,11.4 L13,15.6 L15.2,13 L19.2,17.6zM14.3,8.6a1.9,1.9 0 1 0 3.8,0a1.9,1.9 0 1 0 -3.8,0z", evenOdd = true),
     ),
@@ -247,7 +254,7 @@ internal val TYPE_FAMILIES: Map<String, TypeFamily> = mapOf(
     "torrent" to TypeFamily("Torrents", "coral", "magnet"),
     "font" to TypeFamily("Fonts", "rose", "font"),
     "wasm" to TypeFamily("WebAssembly", "violet", "hex"),
-    "locker" to TypeFamily("Locker backups", "steel", "lock"),
+    "locker" to TypeFamily("Locker backups", "steel", "lockzip"),
     "image" to TypeFamily("Pictures without a preview", "amber", "picture"),
     "video" to TypeFamily("Videos without a preview", "red", "film"),
     "audio" to TypeFamily("Music without cover art", "violet", "music"),
