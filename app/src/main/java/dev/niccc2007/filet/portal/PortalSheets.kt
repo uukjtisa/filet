@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,6 +59,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgCaption
 import dev.niccc2007.filet.ui.dialogs.DlgField
 import dev.niccc2007.filet.ui.dialogs.DlgFooter
 import dev.niccc2007.filet.ui.dialogs.DlgHeader
+import dev.niccc2007.filet.ui.dialogs.DlgOption
 import dev.niccc2007.filet.ui.dialogs.DlgSection
 import dev.niccc2007.filet.ui.dialogs.DlgTick
 import dev.niccc2007.filet.ui.dialogs.DlgTone
@@ -196,13 +198,24 @@ private fun ComposeSheet(portal: Portal, s: PortalSend, onClose: () -> Unit, pic
                 ) { oneZip = !oneZip }
             }
             DlgSection("Keep for")
-            ChipRow("", Portal.KEEPS.map { Portal.keepLabel(it) }, Portal.keepLabel(keep)) { picked ->
-                Portal.KEEPS.firstOrNull { Portal.keepLabel(it) == picked }?.let { portal.setKeep(it) }
+            KeepChips(keep) { portal.setKeep(it) }
+            // Exactly that long, on every host it goes to: the time picks the hosts (PortalHost).
+            val offHosts = PortalHost.offered.filter { it.keeps(keep) && it !in hostsOn }
+            if (usable.isNotEmpty()) {
+                DlgCaption(
+                    "${usable.joinToString(" and ") { it.label }} ${if (usable.size == 1) "keeps" else "keep"} files exactly " +
+                        "${Portal.keptLabel(keep).removePrefix("for ")}. Anyone with the link or the QR can download these " +
+                        if (keep == NO_END) "for as long as the link is kept." else "until then.",
+                )
+            } else {
+                // The sheet's one banner: why nothing can go for this time.
+                val only = offHosts.joinToString(" and ") { it.label }
+                val time = Portal.keptLabel(keep)
+                DlgWarn(
+                    if (offHosts.isNotEmpty()) "Only $only keeps files $time. Turn it on under Hosts, on the Portal page."
+                    else "No host keeps files $time. Pick another time.",
+                )
             }
-            if (usable.isEmpty()) DlgWarn("No host on keeps files for ${Portal.keepLabel(keep)}. Pick a shorter time or turn one on.")
-            else DlgCaption(
-                "${usable.joinToString(", ") { it.label }} keep files that long. Anyone with the link or the QR can download these until it expires.",
-            )
         }
         DlgFooter {
             DlgBtn("Cancel", onClick = drop)
@@ -311,15 +324,24 @@ private fun ReadySheet(
     val ctx = LocalContext.current
     val now = System.currentTimeMillis()
     val live = s.link.isNotEmpty()
-    // The code's large view is a step this sheet turns into; Back returns from it.
+    // The code's large view and Share again are steps this sheet turns into; Back returns from them.
     var large by remember(s.id) { mutableStateOf(false) }
-    Dlg({ if (large) large = false else onClose() }) {
+    var again by remember(s.id) { mutableStateOf(false) }
+    val r = s.report
+    Dlg({ if (large) large = false else if (again) again = false else onClose() }) {
+        if (again && live) {
+            AgainStep(portal, s, onBack = { again = false }, onDone = onClose)
+            return@Dlg
+        }
         if (large && live) {
             QrLargeStep(
                 QrShown(
                     s.link, FiletIcons.Share, s.title, "Portal link",
-                    caption = if (s.expires > now) "Anyone with this picture can open these files until ${until(s.expires, now)}."
-                    else "This link has expired.",
+                    caption = when {
+                        s.expires == NO_END -> "Anyone with this picture can open these files. They have no end date."
+                        s.expires > now -> "Anyone with this picture can open these files until ${until(s.expires, now)}."
+                        else -> "This link has expired."
+                    },
                     saveName = "Portal - " + s.title,
                 ),
                 onBack = { large = false },
@@ -329,13 +351,15 @@ private fun ReadySheet(
         }
         DlgHeader(
             FiletIcons.Share, s.title,
-            sub = filesLine(s) + if (live) " · until ${until(s.expires, now)}" else "",
+            sub = filesLine(s) + if (live) " · ${lasts(s.expires, now)}" else "",
             tone = if (!live) DlgTone.WARN else DlgTone.NORMAL,
         )
         DlgBody {
-            // One banner: a send with no link, or the files of a live one that did not go.
+            // One banner: a send with no link, what its last check found gone, or the files of a
+            // live one that did not go.
             val warn = when {
                 !live -> s.error.ifEmpty { "This send has no link." }
+                r != null && !r.running && PortalCheck.headline(r) != null -> PortalCheck.headline(r)
                 s.failed.isNotEmpty() -> "${plural(s.failed.size, "file", "files")} didn't go: ${s.failed.joinToString { it.name }}"
                 else -> null
             }
@@ -347,30 +371,75 @@ private fun ReadySheet(
                     Spacer(Modifier.width(13.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val on = s.files.flatMap { it.hosts }.distinct()
-                        if (on.isNotEmpty()) DlgFact(if (on.size > 1) "Scattered over" else "Kept on", on.joinToString(", "))
+                        // Each host with its time. Every host of a send keeps the same time now;
+                        // an older send's is its shortest host's, and says nothing more.
+                        val kept = PortalRules.keptFor(s.at, s.expires)?.let { " · " + Portal.keepLabel(it).lowercase() }.orEmpty()
+                        if (on.isNotEmpty()) DlgFact(if (on.size > 1) "Scattered over" else "Kept on", on.joinToString(", ") + kept)
                         DlgFact("Sealed", "only the link opens it")
-                        DlgFact("Time left", if (s.expires > now) PortalRules.timeLeft(s.expires - now) else "expired")
+                        DlgFact(
+                            "Time left",
+                            when {
+                                s.expires == NO_END -> "no end date"
+                                s.expires > now -> PortalRules.timeLeft(s.expires - now)
+                                else -> "expired"
+                            },
+                        )
                     }
                 }
                 Spacer(Modifier.height(10.dp))
                 DlgCopyBox(s.link) { copyText(s.link, "Link copied") }
             }
-            DlgSection("What was sent")
-            Boxed {
-                s.files.take(SHOWN_FILES).forEachIndexed { i, f ->
-                    if (i > 0) Rule()
-                    PlacedLine(portal, f, openPlace)
-                }
+            if (live && r != null && r.lists.isNotEmpty()) {
+                DlgSection("The list of files", action = if (r.running) "Checking" else "Checked ${until(r.at, now)} · ${PortalCheck.took(r.ms)}")
+                Boxed { CheckLine("The file list", PortalCheck.list(r)) }
             }
-            if (s.files.size > SHOWN_FILES) DlgCaption("and ${s.files.size - SHOWN_FILES} more")
+            DlgSection(
+                "What was sent",
+                action = if (!live) null else if (r == null) "Check" else "Check again",
+                busy = live && r?.running == true,
+                onAction = { portal.checkSend(s.id) },
+            )
+            val sentOk = s.files.filterNot { it.failed }
+            if (!live || r == null || r.files.isEmpty()) {
+                Boxed {
+                    s.files.take(SHOWN_FILES).forEachIndexed { i, f ->
+                        if (i > 0) Rule()
+                        PlacedLine(portal, f, openPlace)
+                    }
+                }
+                if (s.files.size > SHOWN_FILES) DlgCaption("and ${s.files.size - SHOWN_FILES} more")
+            } else {
+                // A row each for what is wrong and the first few that are fine; the rest share one.
+                val (single, tail) = PortalCheck.rows(r.files)
+                val matched = s.packed.isEmpty() && sentOk.size == r.files.size
+                Boxed {
+                    single.forEachIndexed { k, i ->
+                        if (k > 0) Rule()
+                        val v = PortalCheck.file(r.files[i])
+                        if (matched) PlacedLine(portal, sentOk[i], openPlace, v) else CheckLine(r.files[i].name, v)
+                    }
+                    if (tail.isNotEmpty()) {
+                        if (single.isNotEmpty()) Rule()
+                        CheckLine("${r.files[tail[0]].name} … and ${tail.size - 1} more", PortalCheck.tail(r.files, tail))
+                    }
+                    r.attachment?.let { a ->
+                        Rule()
+                        CheckLine("The picture with the message", PortalCheck.file(a))
+                    }
+                }
+                if (s.failed.isNotEmpty()) DlgCaption("Didn't go, so not in the link: ${s.failed.joinToString { it.name }}")
+            }
             if (s.packed.isNotEmpty()) DlgCaption("Packed into one zip, “${s.packed}”: the list above is what went into it.")
         }
+        // Share again takes Share link's place once something is gone: a link with pieces
+        // gone is not worth sharing.
+        val gone = live && r != null && !r.running && r.anyGone
         DlgFooter {
-            if (!s.running && (s.failed.isNotEmpty() || !live)) {
+            if (!s.running && !gone && (s.failed.isNotEmpty() || !live)) {
                 DlgBtn("Send again", fill = false) { portal.resend(s, all = !live); onClose() }
             }
             if (live) {
-                DlgBtn("Share link") { shareLink(ctx, s) }
+                if (gone) DlgBtn("Share again") { again = true } else DlgBtn("Share link") { shareLink(ctx, s) }
                 DlgCopyBtn("Copy link") { copyText(s.link, "Link copied") }
             }
             DlgBtn("Done", BtnKind.PRIMARY, onClick = onClose)
@@ -378,9 +447,96 @@ private fun ReadySheet(
     }
 }
 
-/** An item of a finished send, with where it came from and its Open location. */
+/**
+ * Share again, as the step the send's sheet turns into: Only what's gone when it can be done
+ * ([Portal.againFor]), with what it sends and until when, and Everything again. When only what is
+ * gone cannot go, the warning says why and Everything again is the one answer.
+ */
 @Composable
-private fun PlacedLine(portal: Portal, f: SentFile, openPlace: ((List<VPath>) -> Unit)?) {
+private fun ColumnScope.AgainStep(portal: Portal, s: PortalSend, onBack: () -> Unit, onDone: () -> Unit) {
+    val colors = Filet.colors
+    val now = System.currentTimeMillis()
+    val keep by portal.keep.collectAsState()
+    val a by produceState<PortalCheck.Again?>(null, s.report) { value = portal.againFor(s) }
+    var only by remember(a) { mutableStateOf(a?.onlyGone == true) }
+    DlgHeader(FiletIcons.Refresh, "Share “${s.title}” again?", sub = "A new link: the old one can't be mended", tone = DlgTone.WARN, onClose = onBack)
+    DlgBody {
+        val x = a
+        if (x == null) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(14.dp), color = colors.accent, strokeWidth = 1.5.dp)
+                Spacer(Modifier.width(10.dp))
+                Text("Looking at what is still on this phone", fontSize = 12.sp, color = colors.fg2)
+            }
+        } else {
+            if (x.onlyGone) {
+                DlgOption(only, "Only what's gone", PortalCheck.againLine(x, humanSize(x.bytes), if (s.expires == NO_END) null else until(s.expires, now))) { only = true }
+            } else {
+                DlgWarn("Only what's gone can't be sent: ${x.why.replaceFirstChar { it.lowercase() }}")
+            }
+            DlgOption(
+                !only || !x.onlyGone,
+                "Everything again",
+                "All ${plural(s.files.size, "file", "files")} go up (${humanSize(s.total)}), kept ${Portal.keptLabel(keep)}" +
+                    (if (keep == NO_END) "." else " from now.") + " This send leaves the list.",
+            ) { only = false }
+            DlgCaption("The old link stops being useful once pieces are gone; send the new one to whoever had it.")
+        }
+    }
+    DlgFooter {
+        DlgBtn("Cancel", onClick = onBack)
+        DlgBtn("Share again", BtnKind.PRIMARY, enabled = a != null) {
+            portal.shareAgain(s, onlyGone = only && a?.onlyGone == true)
+            onDone()
+        }
+    }
+}
+
+/** A row of a check's report that is not one sent item: the list of files, the rest, the picture. */
+@Composable
+private fun CheckLine(name: String, v: PortalCheck.Verdict) {
+    val colors = Filet.colors
+    Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(name, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(v.line, fontSize = 10.5.sp, color = lineInk(v), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(8.dp))
+        VerdictMark(v)
+    }
+}
+
+/** A verdict's tag, or the spinner while it is being worked out (FILET-STANDARD §7, Tag). */
+@Composable
+internal fun VerdictMark(v: PortalCheck.Verdict?) {
+    val tag = v?.tag
+    if (v == null || tag == null) {
+        CircularProgressIndicator(Modifier.size(14.dp), color = Filet.colors.accent, strokeWidth = 1.5.dp)
+    } else {
+        dev.niccc2007.filet.ui.tabs.FiletTag(
+            tag,
+            when (v.tone) {
+                PortalCheck.Tone.GOOD -> dev.niccc2007.filet.ui.tabs.TagTone.GOOD
+                PortalCheck.Tone.WARN -> dev.niccc2007.filet.ui.tabs.TagTone.WARN
+                PortalCheck.Tone.BAD -> dev.niccc2007.filet.ui.tabs.TagTone.BAD
+            },
+        )
+    }
+}
+
+@Composable
+private fun lineInk(v: PortalCheck.Verdict) = when (v.lineTone) {
+    PortalCheck.Tone.BAD -> Filet.colors.bad
+    PortalCheck.Tone.WARN -> Filet.colors.warn
+    else -> Filet.colors.fg3
+}
+
+/**
+ * An item of a finished send, with where it came from and its Open location. After a check, [v]
+ * is what was found: its line replaces the facts, and its tag sits above Open location.
+ */
+@Composable
+private fun PlacedLine(portal: Portal, f: SentFile, openPlace: ((List<VPath>) -> Unit)?, v: PortalCheck.Verdict? = null) {
     val colors = Filet.colors
     val path = remember(f.path) { f.path.takeIf { it.isNotEmpty() }?.let { runCatching { VPath.parse(it) }.getOrNull() } }
     val sharedIn = path != null && portal.sharedIn(path)
@@ -400,15 +556,19 @@ private fun PlacedLine(portal: Portal, f: SentFile, openPlace: ((List<VPath>) ->
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             dev.niccc2007.filet.browser.ListNameText(f.name.removeSuffix(if (f.folder) ".zip" else "\u0000"), MaterialTheme.colorScheme.onSurface, startSp = 12.5f)
-            Text(detail, fontSize = 10.5.sp, color = if (f.failed) colors.bad else colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (v != null) Text(v.line, fontSize = 10.5.sp, color = lineInk(v), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            else Text(detail, fontSize = 10.5.sp, color = if (f.failed) colors.bad else colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        when {
-            openPlace == null || path == null || sharedIn -> Unit
-            there == false -> Text("Not there any more", fontSize = 10.5.sp, color = colors.fg3, modifier = Modifier.padding(start = 8.dp))
-            there == true -> Text(
-                "Open location", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.accent,
-                modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(6.dp)).clickable { openPlace(listOf(path)) }.padding(horizontal = 4.dp, vertical = 3.dp),
-            )
+        Column(horizontalAlignment = Alignment.End) {
+            if (v != null) Box(Modifier.padding(start = 8.dp)) { VerdictMark(v) }
+            when {
+                openPlace == null || path == null || sharedIn -> Unit
+                there == false -> Text("Not there any more", fontSize = 10.5.sp, color = colors.fg3, modifier = Modifier.padding(start = 8.dp))
+                there == true -> Text(
+                    "Open location", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.accent,
+                    modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(6.dp)).clickable { openPlace(listOf(path)) }.padding(horizontal = 4.dp, vertical = 3.dp),
+                )
+            }
         }
     }
 }
@@ -453,7 +613,7 @@ fun PortalReceiveSheet(vm: BrowserViewModel, link: PortalLink, onClose: () -> Un
             sub = when {
                 m == null -> "Files sent over the internet"
                 m.expires in 1..now -> "via Filet Portal · may have expired"
-                else -> "via Filet Portal · until ${until(m.expires, now)}"
+                else -> "via Filet Portal · ${lasts(m.expires, now)}"
             },
             tone = if (problem != null) DlgTone.WARN else DlgTone.NORMAL,
         )
@@ -643,6 +803,22 @@ private fun Rule() {
  * named as a count.
  */
 private const val SHOWN_FILES = 200
+
+/**
+ * The times a send can be kept, as choice chips that wrap: seven do not fit across a phone. The
+ * Portal page's Hosts card and the send's sheet draw the same chips.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun KeepChips(keep: Long, onPick: (Long) -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (t in Portal.KEEPS) dev.niccc2007.filet.ui.dialogs.DlgChip(Portal.keepLabel(t), t == keep) { onPick(t) }
+    }
+}
 
 /** Portal's sheets, wherever Filet is. */
 @Composable

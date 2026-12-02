@@ -288,6 +288,7 @@ object ConfigKeys {
         sharing("nearby.incoming.bootStart", ConfigType.BOOL),
         sharing("portal.hosts", ConfigType.STRING),
         sharing("portal.hosts.off", ConfigType.STRING),
+        sharing("portal.hosts.in", ConfigType.STRING),
         sharing("portal.keep", ConfigType.STRING),
         sharing("portal.scatter", ConfigType.STRING),
     )

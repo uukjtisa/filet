@@ -462,20 +462,22 @@ fun Pill(text: String, tone: PillTone = PillTone.Plain) {
 }
 
 /** What a [FiletTag] marks, which decides its colour. FILET-STANDARD §7, Tag. */
-enum class TagTone { ACCENT, WARN, BAD }
+enum class TagTone { ACCENT, GOOD, WARN, BAD }
 
 /**
  * A word that marks a row: after the name in a list, under the size on a tile. The one tag
  * every surface draws (FILET-STANDARD §7): 6 dp corners, 9 sp bold, the tone's colour on a
  * ground of the same colour at 16%. [TagTone.ACCENT] says what a thing is (a link's "Folder"),
- * [TagTone.WARN] that it may not be whole ("Part missing"), [TagTone.BAD] that it is broken
- * ("Damaged", a link's "Missing").
+ * [TagTone.GOOD] that it was checked and found whole (a Portal check's "There"), [TagTone.WARN]
+ * that it may not be whole ("Part missing"), [TagTone.BAD] that it is broken ("Damaged", a
+ * link's "Missing").
  */
 @Composable
 fun FiletTag(text: String, tone: TagTone, modifier: Modifier = Modifier, filled: Boolean = false) {
     val colors = Filet.colors
     val ink = when (tone) {
         TagTone.ACCENT -> colors.accent
+        TagTone.GOOD -> colors.good
         TagTone.WARN -> colors.warn
         TagTone.BAD -> colors.bad
     }

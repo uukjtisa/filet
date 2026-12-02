@@ -5,7 +5,7 @@
  * build when the three disagree. Kept apart from worker.js so the checker can load the rule
  * without loading the Worker.
  */
-export const HOSTS = ["litter.catbox.moe", "0x0.st", "uguu.se", "tmpfiles.org", "x0.at"];
+export const HOSTS = ["litter.catbox.moe", "0x0.st", "uguu.se", "tmpfiles.org", "x0.at", "pomf2.lain.la", "pomf.lain.la", "tmpfile.link", "tfdl.net"];
 
 /** How every sealed Portal piece begins: "FPT1", PortalCrypto.MAGIC in the app. */
 export const MAGIC = [0x46, 0x50, 0x54, 0x31];

@@ -122,10 +122,11 @@ async function relayRule() {
   for (const [name, head] of [["a zip", [0x50, 0x4b, 3, 4, 0, 0]], ["a page", [...Buffer.from("<html>")]], ["nothing", []], ["three bytes", (appMagic || []).slice(0, 3)]]) {
     if (sealed(Uint8Array.from(head))) problems.push(`the relay would carry ${name}, which is not a sealed piece`);
   }
-  const yes = ["https://x0.at/a.bin", "https://n.uguu.se/x.bin", "https://litter.catbox.moe/x.bin", "https://tmpfiles.org/dl/1/x.bin"];
+  const yes = ["https://x0.at/a.bin", "https://n.uguu.se/x.bin", "https://litter.catbox.moe/x.bin", "https://tmpfiles.org/dl/1/x.bin",
+    "https://pomf2.lain.la/f/ab12cd34.bin", "https://d3.tfdl.net/public/2026-12-02/abc/x.enc", "https://d.tmpfile.link/public/x.enc"];
   const no = [
     "http://x0.at/a.bin", "https://x0.at.evil.example/a", "https://user@x0.at/a", "https://x0.at:8443/a",
-    "https://example.com/", "https://evilx0.at/a", "", "javascript:alert(1)",
+    "https://example.com/", "https://evilx0.at/a", "", "javascript:alert(1)", "https://lain.la/f/x.bin", "https://tfdl.net.evil.example/x",
   ];
   for (const u of yes) if (!allowed(u)) problems.push(`the relay refuses ${u}, a Portal address`);
   for (const u of no) if (allowed(u)) problems.push(`the relay would fetch ${JSON.stringify(u)}, which is not a Portal address`);
@@ -145,12 +146,12 @@ function withRelay(html, origin) {
 async function selftest() {
   const base = { kt: read(HOST_KT), html: read(PAGE), relayJs: read(RELAY_HOSTS) };
   const mustFail = {
-    "a host missing from the page": { ...base, html: base.html.replace('"x0.at"];', "];").replace(', "x0.at"]', "]") },
+    "a host missing from the page": { ...base, html: base.html.replace(', "x0.at"', "") },
     "the page reading a host directly that refuses it": { ...base, html: base.html.replace('var READS = ["litter.catbox.moe"]', 'var READS = ["litter.catbox.moe", "uguu.se"]') },
     "a host missing from connect-src": { ...base, html: withConnect(base.html, (srcs) => srcs.filter((s) => s !== "https://x0.at")) },
     "a stranger in connect-src": { ...base, html: base.html.replace("connect-src ", "connect-src https://example.com ") },
     "a relay not allowed by connect-src": { ...base, html: withRelay(base.html, "https://relay.example.workers.dev") },
-    "a host missing from the relay": { ...base, relayJs: base.relayJs.replace(', "x0.at"]', "]") },
+    "a host missing from the relay": { ...base, relayJs: base.relayJs.replace(', "x0.at"', "") },
   };
   let bad = 0;
   if (check(base).length) { console.log("SELFTEST: the real files fail:", check(base)); bad++; }

@@ -31,7 +31,8 @@ object PortalCrypto {
     const val TAG = 16
     const val HEADER = 12
     const val KEY_BYTES = 32
-    private val MAGIC = byteArrayOf(0x46, 0x50, 0x54, 0x31) // "FPT1"
+    /** How every sealed blob begins. [PortalCheck] reads it to tell a piece from a host's page. */
+    internal val MAGIC = byteArrayOf(0x46, 0x50, 0x54, 0x31) // "FPT1"
     private val random = SecureRandom()
 
     fun newKey(): ByteArray = ByteArray(KEY_BYTES).also { random.nextBytes(it) }

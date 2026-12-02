@@ -114,6 +114,38 @@ object PortalHttp {
         }
     }
 
+    /**
+     * How [url]'s host answers a read of its first [PortalCheck.HEAD] bytes, for a check. Never
+     * more than those bytes are read, whatever the host sends. Identity encoding, so a length is
+     * the file's and not a compressed one.
+     */
+    fun peek(url: String): PortalCheck.Peek {
+        if (!PortalHost.anyOwns(url)) throw IOException("not a Portal host")
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = PortalCheck.TIMEOUT_MS
+            readTimeout = PortalCheck.TIMEOUT_MS
+            setRequestProperty("User-Agent", AGENT)
+            setRequestProperty("Range", "bytes=0-${PortalCheck.HEAD - 1}")
+            setRequestProperty("Accept-Encoding", "identity")
+        }
+        try {
+            val code = conn.responseCode
+            val first = if (code in 200..299) conn.inputStream.use { input ->
+                val buf = ByteArray(PortalCheck.HEAD)
+                var got = 0
+                while (got < buf.size) {
+                    val n = input.read(buf, got, buf.size - got)
+                    if (n < 0) break
+                    got += n
+                }
+                buf.copyOf(got)
+            } else ByteArray(0)
+            return PortalCheck.Peek(code, conn.getHeaderField("Content-Range"), conn.contentLengthLong, first)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     private fun open(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 20_000
         readTimeout = 60_000

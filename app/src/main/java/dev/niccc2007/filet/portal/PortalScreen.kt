@@ -124,7 +124,12 @@ fun PortalScreen(vm: BrowserViewModel) {
                 val rows = shown.filter { PortalRules.shelf(it, now) == shelf }
                 if (rows.isEmpty()) continue
                 item(key = "head-${shelf.name}") {
-                    ShelfHead(shelf, if (shelf == PortalShelf.EXPIRED) ({ portal.clearExpired() }) else null)
+                    ShelfHead(
+                        shelf,
+                        onClear = if (shelf == PortalShelf.EXPIRED) ({ portal.clearExpired() }) else null,
+                        onCheck = if (shelf == PortalShelf.LIVE) ({ portal.checkAll() }) else null,
+                        checking = shelf == PortalShelf.LIVE && rows.any { it.report?.running == true },
+                    )
                 }
                 items(rows, key = { it.id }) { s ->
                     SendRow(
@@ -222,9 +227,9 @@ private fun Stat(count: Int, label: String, on: Boolean, bad: Boolean, modifier:
     }
 }
 
-/** A section's heading, with Clear all on Expired. */
+/** A section's heading, with Clear all on Expired and Check all on Live (the spinner while it runs). */
 @Composable
-private fun ShelfHead(shelf: PortalShelf, onClear: (() -> Unit)?) {
+private fun ShelfHead(shelf: PortalShelf, onClear: (() -> Unit)?, onCheck: (() -> Unit)? = null, checking: Boolean = false) {
     val colors = Filet.colors
     Row(
         Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 4.dp),
@@ -238,6 +243,14 @@ private fun ShelfHead(shelf: PortalShelf, onClear: (() -> Unit)?) {
             Text(
                 "Clear all", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = colors.accent,
                 modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClear).padding(horizontal = 6.dp, vertical = 3.dp),
+            )
+        }
+        if (checking) {
+            CircularProgressIndicator(Modifier.padding(horizontal = 6.dp).size(14.dp), color = colors.accent, strokeWidth = 1.5.dp)
+        } else if (onCheck != null) {
+            Text(
+                "Check all", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = colors.accent,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onCheck).padding(horizontal = 6.dp, vertical = 3.dp),
             )
         }
     }
@@ -296,6 +309,12 @@ private fun SendRow(
                     )
                 }
                 shelf == PortalShelf.LIVE -> {
+                    // A check's verdict, once there is one: it says what was found then, and the
+                    // line says when, so an old All there reads as old.
+                    s.report?.let { r ->
+                        Spacer(Modifier.width(8.dp))
+                        VerdictMark(PortalCheck.row(r))
+                    }
                     Spacer(Modifier.width(8.dp))
                     Icon(FiletIcons.QrMake, "Show the QR", tint = colors.fg2, modifier = Modifier.size(22.dp))
                 }
@@ -331,10 +350,14 @@ private fun rowLine(s: PortalSend, now: Long): String {
         }
         s.link.isEmpty() -> s.error.ifEmpty { "No link" } + " · $what"
         s.expires in 1..now -> "$what · expired ${until(s.expires, now)}"
-        s.failed.isNotEmpty() -> "${s.failed.size} of ${s.files.size} didn't go: ${s.failed.joinToString { it.name }}. The rest are live until ${until(s.expires, now)}"
-        else -> "$what · until ${until(s.expires, now)}"
+        s.failed.isNotEmpty() -> "${s.failed.size} of ${s.files.size} didn't go: ${s.failed.joinToString { it.name }}. The rest are live ${lasts(s.expires, now)}"
+        else -> "$what · ${lasts(s.expires, now)}" + checked(s, now)
     }
 }
+
+/** " · checked 12:41" once a send has been checked, so a verdict carries its age. */
+private fun checked(s: PortalSend, now: Long): String =
+    s.report?.takeIf { !it.running }?.let { " · checked ${until(it.at, now)}" }.orEmpty()
 
 /** "48 files · 1.2 GB": the items, with what a folder holds counted in. */
 internal fun filesLine(s: PortalSend): String {
@@ -440,12 +463,12 @@ internal fun shareLink(ctx: android.content.Context, s: PortalSend) {
 private fun DeleteConfirm(list: List<PortalSend>, now: Long, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val colors = Filet.colors
     val one = list.singleOrNull()
-    val live = list.filter { it.link.isNotEmpty() && it.expires > now }
+    val live = list.filter { it.link.isNotEmpty() && (it.expires > now || it.expires == NO_END) }
     Dlg(onDismiss) {
         DlgHeader(
             FiletIcons.Delete,
             if (one != null) "Delete “${one.title}”?" else "Delete ${list.size} sends?",
-            sub = one?.let { s -> filesLine(s) + if (s in live) " · live until ${until(s.expires, now)}" else "" },
+            sub = one?.let { s -> filesLine(s) + if (s in live) " · live ${lasts(s.expires, now)}" else "" },
             tone = DlgTone.BAD,
         )
         DlgBody {
@@ -453,7 +476,7 @@ private fun DeleteConfirm(list: List<PortalSend>, now: Long, onDismiss: () -> Un
             Text(
                 when {
                     live.isEmpty() -> "It leaves this list. Nothing of it is live any more."
-                    one != null -> "It leaves this list. The link itself keeps working until ${until(one.expires, now)}: " +
+                    one != null -> "It leaves this list. The link itself keeps working ${lasts(one.expires, now)}: " +
                         "none of the hosts lets Filet take files down early. Without the link the files can't be read."
                     else -> "They leave this list. ${plural(live.size, "link is", "links are")} still live and keep working until they expire: " +
                         "none of the hosts lets Filet take files down early. Without a link its files can't be read."
@@ -530,10 +553,9 @@ private fun HostsCard(portal: Portal, toast: (String) -> Unit) {
         else SmallBtn("Testing ${testingAll.count { it in testing }} of ${testingAll.size}…", enabled = false) {}
     }
     PortalCard {
-        ChipRow("Keep files for", Portal.KEEPS.map { Portal.keepLabel(it) }, Portal.keepLabel(keep)) { picked ->
-            Portal.KEEPS.firstOrNull { Portal.keepLabel(it) == picked }?.let { portal.setKeep(it) }
-        }
-        for (h in PortalHost.entries) {
+        Text("Keep files for", fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        KeepChips(keep) { portal.setKeep(it) }
+        for (h in PortalHost.offered) {
             val on = h in hosts
             val test = tests[h]
             val since = testing[h]
@@ -542,9 +564,11 @@ private fun HostsCard(portal: Portal, toast: (String) -> Unit) {
             val fromTest = since != null || test?.fresh(now) == true
             HostLine(
                 mark, h.label,
-                "up to ${humanSize(h.maxBytes)} · ${keeps(h)}" + when {
+                "up to ${humanSize(h.maxBytes)} · ${PortalRules.keepsLine(h)}" +
+                    (if (h.browserReads) " · the page reads it directly" else "") + when {
                     mark == HostMark.REFUSED && !fromTest -> " · refused something last time"
-                    on && !h.keeps(keep) -> " · doesn't keep ${Portal.keepLabel(keep)}"
+                    !on && h in PortalHost.OPT_IN -> " · off until you switch it on"
+                    on && !h.keeps(keep) -> " · not used ${Portal.keptLabel(keep)}"
                     else -> ""
                 },
                 on,
@@ -558,6 +582,16 @@ private fun HostsCard(portal: Portal, toast: (String) -> Unit) {
                 testing = since != null,
                 onTest = { portal.test(h) },
             ) { portal.setHost(h, it) }
+        }
+        val gone = PortalHost.entries.filterNot { it.sends }
+        if (gone.isNotEmpty()) {
+            // PROSE OK: a host gone from the list says why, once, at the foot of the card.
+            Text(
+                "No longer offered: " + gone.joinToString(" · ") { "${it.label} (${PortalRules.whyGone(it)})" } +
+                    ". Links made while they were used still open while the host serves them.",
+                fontSize = 10.5.sp, lineHeight = 14.sp, color = colors.fg3,
+                modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+            )
         }
         Box(Modifier.fillMaxWidth().padding(vertical = 2.dp).height(1.dp).background(colors.seam))
         HostLine(null, "Scatter", "Every file split across all the hosts that are on. No host holds a whole file, even sealed.", scatter) {
@@ -617,8 +651,6 @@ private fun HostLine(
     }
 }
 
-private fun keeps(h: PortalHost): String =
-    if (h.keepsUpTo >= DAY) "up to ${h.keepsUpTo / DAY} days" else if (h.keepsUpTo > HOUR) "${h.keepsUpTo / HOUR} hours" else "1 hour"
 
 /** A raised card on the page, the kit's card shape. */
 @Composable
@@ -633,6 +665,10 @@ private fun PortalCard(content: @Composable ColumnScope.() -> Unit) {
         content = content,
     )
 }
+
+/** How long a send lasts, after a word like "live": "until 18:40", "with no end date". */
+internal fun lasts(expires: Long, now: Long): String =
+    if (expires == NO_END) "with no end date" else "until " + until(expires, now)
 
 /** A time as the phone writes it, with the day when it is not today. */
 internal fun until(at: Long, now: Long): String {

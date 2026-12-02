@@ -244,7 +244,9 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
    - `DlgStatus` for one finding of a check: an 8 dp dot in the finding's colour (`good`,
      `warn`, `bad`, or `fg3` for a neutral one) and the words, on `sunken` with 11 dp corners.
      A report is a few of these, one per kind of finding.
-   - `DlgSection` for headings
+   - `DlgSection` for headings. It may carry one thing at its end: an action that applies to
+     the group under it (accent text, "Check again"), or a quiet fact about it (`fg3`,
+     "Checked 12:41 · 1.8 s"), or the 14 dp spinner while that action runs.
    - `DlgCaption` for a quiet line
    - at most **one** `DlgWarn`
    - long text behind a shut `DlgNote`
@@ -448,9 +450,10 @@ No Material `Card`. [M material] Four kinds:
   two are never the same glyph.
 - **Tag:** `FiletTag(text, tone)` (`ui/tabs/TabKit.kt`), a word that marks a row: after the
   name in a list, under the size on a tile. 6 dp corners, 9 sp bold, 6 × 1 dp padding, the tone's
-  colour on the same colour at 16%. `ACCENT` says what a thing is (a link's "Folder"), `WARN`
-  that it may not be whole ("Part missing"), `BAD` that it is broken ("Damaged", a link's
-  "Missing"). `filled` puts `onPrimary` on the tone, for a word that recommends rather than
+  colour on the same colour at 16%. `ACCENT` says what a thing is (a link's "Folder"), `GOOD`
+  that it was checked and found whole (a Portal check's "There", "All there"), `WARN` that it
+  may not be whole ("Part missing", "Not sure"), `BAD` that it is broken ("Damaged", a link's
+  "Missing"). A tag still being worked out is the 14 dp spinner in its place. `filled` puts `onPrimary` on the tone, for a word that recommends rather than
   marks ("Recommended"). One tag per row at most.
 - **Query token:** the suggestions under the search field (`FieldChips`): 5 dp corners, 1 dp
   `lineSoft` edge, 7 × 3 dp padding, 10 sp `fg2`. A token writes into the query; it is never

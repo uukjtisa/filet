@@ -1008,7 +1008,7 @@ fun DlgAction(
  * a gap does not say what changed across it.
  */
 @Composable
-fun DlgSection(label: String) {
+fun DlgSection(label: String, action: String? = null, busy: Boolean = false, onAction: (() -> Unit)? = null) {
     val colors = Filet.colors
     Row(
         // Its own air above. A caller adding a Spacer before one of these stacks 14dp onto the
@@ -1026,6 +1026,25 @@ fun DlgSection(label: String) {
         )
         Spacer(Modifier.width(10.dp))
         HorizontalDivider(color = colors.seam, modifier = Modifier.weight(1f))
+        // One thing at the end (FILET-STANDARD §2): the action for the group under it, a quiet
+        // fact about it, or the spinner while that action runs.
+        when {
+            busy -> androidx.compose.material3.CircularProgressIndicator(
+                Modifier.padding(start = 10.dp).size(14.dp), color = colors.accent, strokeWidth = 1.5.dp,
+            )
+            action != null && onAction != null -> Text(
+                action,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.accent,
+                modifier = Modifier
+                    .padding(start = 6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onAction)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+            action != null -> Text(action, fontSize = 10.sp, color = colors.fg3, modifier = Modifier.padding(start = 10.dp))
+        }
     }
 }
 

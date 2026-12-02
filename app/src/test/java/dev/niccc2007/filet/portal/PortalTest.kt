@@ -124,42 +124,85 @@ class PortalHostTest {
     }
 
     @Test
-    fun `a host is only used for what it keeps`() {
+    fun `a host keeps exactly the times it lists, and nothing between them`() {
         assertTrue(PortalHost.LITTERBOX.keeps(3 * DAY))
+        assertTrue(PortalHost.LITTERBOX.keeps(12 * HOUR))
+        assertFalse(PortalHost.LITTERBOX.keeps(13 * HOUR))
         assertFalse(PortalHost.UGUU.keeps(12 * HOUR))
-        assertEquals(12 * HOUR, PortalHost.LITTERBOX.lifetime(12 * HOUR))
-        assertEquals(24 * HOUR, PortalHost.LITTERBOX.lifetime(13 * HOUR))
+        assertTrue(PortalHost.UGUU.keeps(3 * HOUR))
+        assertTrue(PortalHost.TMPFILELINK.keeps(7 * DAY))
+        assertTrue(PortalHost.POMF.keeps(NO_END))
+        assertFalse(PortalHost.LITTERBOX.keeps(NO_END))
         assertEquals(listOf("reqtype" to "fileupload", "time" to "12h"), PortalHost.LITTERBOX.request(12 * HOUR).fields)
+        assertEquals(listOf("reqtype" to "fileupload", "time" to "72h"), PortalHost.LITTERBOX.request(3 * DAY).fields)
     }
 
     @Test
-    fun `x0 dot at keeps three days whatever is asked, under a long name`() {
+    fun `every time offered is one host's, and each time picks only its own hosts`() {
+        for (t in Portal.KEEPS) assertTrue(Portal.keepLabel(t), PortalHost.offered.any { it.keeps(t) })
+        assertEquals(listOf(PortalHost.LITTERBOX), PortalHost.offered.filter { it.keeps(1 * DAY) })
+        assertEquals(listOf(PortalHost.UGUU), PortalHost.offered.filter { it.keeps(3 * HOUR) })
+        assertEquals(listOf(PortalHost.TMPFILELINK), PortalHost.offered.filter { it.keeps(7 * DAY) })
+        assertEquals(listOf(PortalHost.POMF), PortalHost.offered.filter { it.keeps(NO_END) })
+    }
+
+    @Test
+    fun `hosts no longer sent to stay readable for the links made on them`() {
+        for (h in listOf(PortalHost.ZERO_X0, PortalHost.TMPFILES, PortalHost.X0AT)) {
+            assertFalse(h.sends)
+            assertFalse(h in PortalHost.offered)
+            for (t in Portal.KEEPS) assertFalse(h.keeps(t))
+        }
+        assertTrue(PortalHost.anyOwns("https://x0.at/AbCdEfGhIjKlMnOpQrStUvWx.bin"))
+        assertTrue(PortalHost.anyOwns("https://tmpfiles.org/dl/1/x.bin"))
         assertEquals("https://x0.at/AbCdEfGhIjKlMnOpQrStUvWx.bin", PortalHost.X0AT.answer("https://x0.at/AbCdEfGhIjKlMnOpQrStUvWx.bin\n"))
         assertNull(PortalHost.X0AT.answer("https://x0.at.evil.example/x.bin"))
-        assertTrue(PortalHost.X0AT.keeps(3 * DAY))
-        assertEquals(3 * DAY, PortalHost.X0AT.lifetime(1 * HOUR))
-        assertEquals(listOf("id_length" to "24"), PortalHost.X0AT.request(12 * HOUR).fields)
     }
 
     @Test
-    fun `scatter has two hosts for the default twelve hours, with 0x0 dot st closed`() {
-        val usable = PortalHost.entries.filter { it.keeps(12 * HOUR) && it != PortalHost.ZERO_X0 }
-        assertEquals(listOf(PortalHost.LITTERBOX, PortalHost.X0AT), usable)
+    fun `pomf and tmpfile dot link answers are read, on their own domains only`() {
+        assertEquals(
+            "https://pomf2.lain.la/f/ab12cd34.bin",
+            PortalHost.POMF.answer("""{"success":true,"files":[{"hash":"x","name":"a.bin","url":"https://pomf2.lain.la/f/ab12cd34.bin","size":12}]}"""),
+        )
+        assertEquals(
+            "https://d3.tfdl.net/public/2026-12-02/abc/x.enc",
+            PortalHost.TMPFILELINK.answer(
+                """{"fileName":"x.enc","downloadLinkEncoded":"https%3A%2F%2Fd3.tfdl.net","downloadLink":"https:\/\/d3.tfdl.net\/public\/2026-12-02\/abc\/x.enc","size":12}""",
+            ),
+        )
+        assertEquals("https://d.tmpfile.link/public/x.enc", PortalHost.TMPFILELINK.answer("""{"downloadLink":"https://d.tmpfile.link/public/x.enc"}"""))
+        assertNull(PortalHost.TMPFILELINK.answer("""{"downloadLink":"https://tfdl.net.evil.example/x.enc"}"""))
+        assertNull(PortalHost.POMF.answer("https://lain.la.evil.example/f/x.bin"))
+        assertEquals(".enc", PortalHost.TMPFILELINK.pieceExt)
+        assertEquals(".bin", PortalHost.POMF.pieceExt)
     }
 
     @Test
-    fun `the hosts on are every host but those switched off`() {
-        val all = PortalHost.entries.toSet()
-        assertEquals(all, PortalHost.on(null, null))
-        assertEquals(all, PortalHost.on("", null))
-        assertEquals(all - PortalHost.UGUU - PortalHost.X0AT, PortalHost.on("uguu,x0at", "litterbox"))
-        assertEquals(all, PortalHost.on("nothing-known", null))
+    fun `the hosts on are every host sent to but those switched off, and pomf only when switched on`() {
+        val offered = PortalHost.offered.toSet()
+        val byDefault = offered - PortalHost.POMF
+        assertEquals(byDefault, PortalHost.on(null, null))
+        assertEquals(byDefault, PortalHost.on("", null))
+        assertEquals(byDefault - PortalHost.UGUU, PortalHost.on("uguu,x0at", "litterbox"))
+        assertEquals(byDefault, PortalHost.on("nothing-known", null))
+        assertEquals(offered, PortalHost.on("", null, "pomf"))
+        // An off-list naming pomf does not turn it on, and an opted-in list cannot turn on another host.
+        assertEquals(byDefault, PortalHost.on("", null, "uguu"))
+    }
+
+    @Test
+    fun `the switches are saved so that they read back the same`() {
+        for (hosts in listOf(emptySet(), PortalHost.offered.toSet(), setOf(PortalHost.POMF), setOf(PortalHost.LITTERBOX, PortalHost.TMPFILELINK))) {
+            val (off, optedIn) = PortalHost.saved(hosts)
+            assertEquals(hosts, PortalHost.on(off, null, optedIn))
+        }
     }
 
     @Test
     fun `an older list of the hosts on turns on the hosts added since`() {
-        assertEquals(setOf(PortalHost.LITTERBOX, PortalHost.X0AT), PortalHost.on(null, "litterbox"))
-        assertEquals(setOf(PortalHost.X0AT), PortalHost.on(null, "-"))
+        assertEquals(setOf(PortalHost.LITTERBOX, PortalHost.TMPFILELINK), PortalHost.on(null, "litterbox"))
+        assertEquals(setOf(PortalHost.TMPFILELINK), PortalHost.on(null, "-"))
     }
 }
 

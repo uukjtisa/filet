@@ -130,6 +130,36 @@ object PortalRules {
     fun pieces(total: Long, hosts: List<PortalHost>, scatter: Boolean): Int =
         if (hosts.isEmpty() || total <= 0) 1 else PortalPlan.plan(listOf(total), hosts, scatter).size.coerceAtLeast(1)
 
+    /** When a send kept for [keepFor] from [now] expires: never for [NO_END] (stored as 0), else then. */
+    fun expiresAt(now: Long, keepFor: Long): Long = if (keepFor == NO_END) NO_END else now + keepFor
+
+    /**
+     * The time a send was kept for, from its [at] and [expires]: one of [Portal.KEEPS], or null
+     * for a send made before times were exact, whose end was its shortest host's.
+     */
+    fun keptFor(at: Long, expires: Long): Long? =
+        if (expires == NO_END) NO_END
+        else Portal.KEEPS.firstOrNull { it != NO_END && kotlin.math.abs(expires - at - it) < 60_000 }
+
+    /** What a host's row says it keeps: "keeps 3 hours", "keeps 1 hour, 12 hours, 1 day or 3 days". */
+    fun keepsLine(h: PortalHost): String {
+        if (h.times == listOf(NO_END)) return "keeps files with no end date"
+        val words = h.times.map { Portal.keepLabel(it).lowercase() }
+        return when (words.size) {
+            0 -> "no longer sent to"
+            1 -> "keeps " + words[0]
+            else -> "keeps " + words.dropLast(1).joinToString(", ") + " or " + words.last()
+        }
+    }
+
+    /** Why a host Filet used to send to is not offered any more, for the Hosts card. */
+    fun whyGone(h: PortalHost): String = when (h) {
+        PortalHost.TMPFILES -> "its links open a web page, not the file"
+        PortalHost.ZERO_X0 -> "closed to uploads"
+        PortalHost.X0AT -> "keeps a file 3 to 100 days by its size, never one exact time"
+        else -> ""
+    }
+
     /** How long [ms] is, as the page says a time left: "40 min", "3 h 12 min", "2 days". */
     fun timeLeft(ms: Long): String {
         val min = ms / 60_000
