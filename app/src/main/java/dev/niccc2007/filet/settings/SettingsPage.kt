@@ -2865,13 +2865,30 @@ private fun CacheCard(vm: BrowserViewModel) {
         key = PrefKeys.CACHE_LOCATION,
     ) { i -> vm.prefs.setCacheLocation(FiletStore.Location.entries[i]) }
     val remindPast by vm.prefs.cacheRemindPast.collectAsState()
+    // A size typed in rather than picked: the last chip, which then says what it is.
+    val remindCustom = remindPast !in FiletStore.REMIND_STEPS
+    var remindTyping by remember { mutableStateOf(false) }
     SegmentRow(
         "Remind me past",
-        FiletStore.REMIND_STEPS.map(FiletStore::remindLabel),
-        FiletStore.REMIND_STEPS.indexOf(remindPast).coerceAtLeast(0),
-        hint = "Home mentions the cache once it grows past this.",
+        FiletStore.REMIND_STEPS.map(FiletStore::remindLabel) +
+            (if (remindCustom) "Custom · " + FiletStore.remindLabel(remindPast) else "Custom"),
+        if (remindCustom) FiletStore.REMIND_STEPS.size else FiletStore.REMIND_STEPS.indexOf(remindPast),
+        hint = "Home mentions the cache once it grows past this. Custom takes any size.",
         key = Prefs.K_CACHE_REMIND,
-    ) { i -> vm.prefs.setCacheRemindPast(FiletStore.REMIND_STEPS[i]) }
+    ) { i ->
+        if (i == FiletStore.REMIND_STEPS.size) remindTyping = true
+        else vm.prefs.setCacheRemindPast(FiletStore.REMIND_STEPS[i])
+    }
+    if (remindTyping) {
+        CustomSizeDialog(
+            "Remind me past",
+            start = if (remindCustom) remindPast else 0L,
+            onDismiss = { remindTyping = false },
+        ) { bytes ->
+            vm.prefs.setCacheRemindPast(bytes)
+            remindTyping = false
+        }
+    }
     // What the setting does not move is the hint on App data location, above the folder list.
     //
     // The setting moves the derived half - the things Filet can work out again. It does not

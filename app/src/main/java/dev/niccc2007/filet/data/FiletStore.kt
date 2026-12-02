@@ -539,11 +539,19 @@ object FiletStore {
 
     const val REMIND_DEFAULT = 500L * MB
 
-    /** A step as Settings names it. */
+    /**
+     * A step, or a Custom size, as Settings names it: "500 MB", "1.5 GB". To a tenth, so a typed
+     * 1.5 GB does not read back as 1 GB.
+     */
     fun remindLabel(bytes: Long): String = when {
         bytes <= 0L -> "Never"
-        bytes >= GB -> "${bytes / GB} GB"
-        else -> "${bytes / MB} MB"
+        bytes >= GB -> tenths(bytes, GB) + " GB"
+        else -> tenths(bytes, MB) + " MB"
+    }
+
+    private fun tenths(bytes: Long, unit: Long): String {
+        val t = Math.round(bytes * 10.0 / unit)
+        return if (t % 10 == 0L) "${t / 10}" else "${t / 10}.${t % 10}"
     }
 
 

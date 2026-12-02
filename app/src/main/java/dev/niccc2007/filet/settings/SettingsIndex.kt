@@ -641,7 +641,8 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         title = "Remind me past",
         tab = SettingsGroup.STORAGE,
         section = "Filet storage",
-        text = "Remind me past Home mentions the cache once it grows past this.",
+        text = "Remind me past Custom · Custom Home mentions the cache once it grows past " +
+            "this. Custom takes any size.",
     ),
     SettingsEntry(
         key = Prefs.K_ROOT_VOLUMES,

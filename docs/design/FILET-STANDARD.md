@@ -446,6 +446,14 @@ No Material `Card`. [M material] Four kinds:
 - **Choice chip:** one chip in a row of choices (a part size): `DlgChip`. The action chip's
   measures with a 1 dp `outline` edge, text `fg2`; the chosen one `sel` with an `accent` edge
   and `accent` text, as a search pill in force. A size is in mono.
+- **A Custom value:** a setting whose choices are sizes (or counts, or times) ends its chips in
+  **Custom**. The tap opens a `Dlg` (`CustomSizeDialog`, `settings/CustomSize.kt`): one
+  `DlgField` with the number keyboard and the unit as its suffix, a `DlgSegments` under it for
+  the unit, Cancel and a primary Set that stays off until the value parses. While a typed value
+  is in force the chip is lit and reads `Custom · 1.5 GB`; the field opens filled with it. What
+  is accepted is a pure function with a test (`CustomSize.parse`): an empty field, zero, a
+  negative and an absurd size are refused under the field in `bad`, never read as Never or as
+  another step. A unit is a segment, not a second field, so a size has one place to be typed.
 - **A choice of two to four:** a segmented control (`SegmentRow`): an 8 dp group with a 1 dp
   `lineSoft` edge. Inside a dialogue it is `DlgSegments`, cells of equal width with a 1 dp
   `outline` edge and dividers, since `lineSoft` vanishes on raised. The lit cell is `accent`
