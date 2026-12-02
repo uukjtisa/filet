@@ -84,10 +84,13 @@ class ArchiveTreeTest {
         val listings = ArchiveListings()
         var reads = 0
         val read = { reads++; listOf(file("a/b")) }
-        val first = listings.of(host, read)
-        val second = listings.of(host, read)
+        val first = listings.of(host, read = read)
+        val second = listings.of(host, read = read)
         assertEquals(1, reads)
         assertSame(first, second)
+        // A part of a set changed beside it: read again.
+        listings.of(host, set = "a.z01:10:1/a.z02", read = read)
+        assertEquals(2, reads)
     }
 
     @Test

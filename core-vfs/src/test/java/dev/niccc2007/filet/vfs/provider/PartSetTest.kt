@@ -2,6 +2,7 @@ package dev.niccc2007.filet.vfs.provider
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -217,6 +218,52 @@ class PartSetTest {
 
     @Test fun a_part_size_bigger_than_the_archive_gives_exactly_one_part() {
         assertEquals(1, PartSets.plannedNames("a.7z", PartStyle.NUMBERED, 50, 100).size)
+    }
+
+    // ── what a set's listing is kept against ──
+
+    @Test fun only_a_parts_name_or_a_bare_zip_or_rar_can_be_in_a_set() {
+        assertTrue(PartSets.mayBePart("trip.z01"))
+        assertTrue(PartSets.mayBePart("trip.ZIP"))
+        assertTrue(PartSets.mayBePart("movie.rar"))
+        assertTrue(PartSets.mayBePart("box.7z.002"))
+        assertFalse(PartSets.mayBePart("box.7z"))
+        assertFalse(PartSets.mayBePart("notes.txt"))
+        assertFalse(PartSets.mayBePart("holiday.001"))
+    }
+
+    @Test fun a_sets_stamp_changes_when_any_part_goes_or_changes() {
+        val names = listOf("trip.z01", "trip.z02", "trip.zip")
+        val whole = PartSets.stateOf("trip.z01", names)!!
+        val stat = { _: String -> 100L to 5L }
+        val before = PartSets.stamp(whole, stat)
+        // Part 2 deleted: part 1 is the same file, and the stamp is not the same stamp.
+        val holed = PartSets.stateOf("trip.z01", names - "trip.z02")!!
+        assertNotEquals(before, PartSets.stamp(holed, stat))
+        // Part 2 rewritten in place.
+        assertNotEquals(before, PartSets.stamp(whole) { n -> if (n == "trip.z02") 100L to 6L else 100L to 5L })
+        assertEquals(before, PartSets.stamp(whole, stat))
+    }
+
+    @Test fun a_number_for_every_part_including_the_unnumbered_ends() {
+        assertEquals(1, PartSets.indexOf("movie.rar", PartStyle.RAR_OLD))
+        assertEquals(2, PartSets.indexOf("movie.r00", PartStyle.RAR_OLD))
+        assertEquals(PartSets.TAIL, PartSets.indexOf("trip.zip", PartStyle.ZIP_VOLUMES))
+        assertEquals(3, PartSets.indexOf("box.7z.003", PartStyle.NUMBERED))
+    }
+
+    @Test fun the_part_size_comes_from_the_parts_below_the_highest() {
+        assertEquals(16L, PartSets.regularSize(mapOf(1 to 16L, 3 to 16L, 4 to 7L)))
+        // Only the highest is here: nothing says what size the others were.
+        assertNull(PartSets.regularSize(mapOf(4 to 7L)))
+        // Parts that disagree are not a split at a fixed size.
+        assertNull(PartSets.regularSize(mapOf(1 to 16L, 2 to 12L, 3 to 7L)))
+    }
+
+    @Test fun a_last_part_as_large_as_the_rest_may_not_be_the_last() {
+        assertTrue(PartSets.endMaybeMissing(mapOf(1 to 16L, 2 to 16L, 3 to 16L)))
+        assertFalse(PartSets.endMaybeMissing(mapOf(1 to 16L, 2 to 16L, 3 to 9L)))
+        assertFalse(PartSets.endMaybeMissing(mapOf(1 to 16L)))
     }
 
     @Test fun a_zero_part_size_is_refused_rather_than_looping_forever() {

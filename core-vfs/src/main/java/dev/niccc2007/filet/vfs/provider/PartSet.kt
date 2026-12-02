@@ -3,7 +3,7 @@ package dev.niccc2007.filet.vfs.provider
 /**
  * Which files are one archive cut into pieces.
  *
- on both sides: hand
+ * Split archives are handled on both sides: hand
  * Filet one part of a set somebody sent and have it open as a whole, and produce a set when
  * making one.
  *
@@ -130,6 +130,50 @@ object PartSets {
             return PartRef(base, PartStyle.NUMBERED, digits.toInt(), digits.length)
         }
         return null
+    }
+
+    /**
+     * Whether [name] could be in a set at all: a part's own name, or a bare `.zip` or `.rar` that
+     * a sibling may make the last or first part. Read off the name alone, so a folder is listed
+     * only for these.
+     */
+    fun mayBePart(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.endsWith(".zip") || lower.endsWith(".rar") || refFor(name) != null
+    }
+
+    /**
+     * [name]'s number in a set of [style]: 1 for the bare `.rar` that starts an old set, [TAIL]
+     * for the `.zip` that ends a volume set.
+     */
+    fun indexOf(name: String, style: PartStyle): Int =
+        refFor(name)?.index ?: if (style == PartStyle.RAR_OLD) 1 else TAIL
+
+    /**
+     * Every present part's name, size and date, then the gaps: changes whenever a part goes,
+     * comes back or is replaced. [stat] gives a name's (length, last modified).
+     */
+    fun stamp(state: PartSetState, stat: (String) -> Pair<Long, Long>): String =
+        state.present.joinToString(",") { n -> stat(n).let { (len, at) -> "$n:$len:$at" } } +
+            "/" + state.gaps.joinToString(",")
+
+    /**
+     * The size of every part but the last, in a set cut at a fixed size, from [sizes] by part
+     * number. Null when no part below the highest is here, or the ones that are disagree.
+     */
+    fun regularSize(sizes: Map<Int, Long>): Long? {
+        val highest = sizes.keys.maxOrNull() ?: return null
+        return sizes.filterKeys { it < highest }.values.toSet().singleOrNull()?.takeIf { it > 0 }
+    }
+
+    /**
+     * Whether a set may end after its highest part here: that part is as large as the ones
+     * before it, where the last part of a split is nearly always smaller. A set whose whole size
+     * is an exact multiple of its part size looks the same, which is why this is "may".
+     */
+    fun endMaybeMissing(sizes: Map<Int, Long>): Boolean {
+        val regular = regularSize(sizes) ?: return false
+        return sizes[sizes.keys.max()] == regular
     }
 
     /** The name of part [index] of a set, in the same scheme and width. */

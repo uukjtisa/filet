@@ -228,7 +228,12 @@ internal class OffsetChannel(file: File, private val base: Long) : SeekableByteC
  * "Unexpected end of ZLIB input stream", or names a CRC. What a person needs is which file and
  * what happened to it; the bytes already read have been passed on, and extraction keeps them.
  */
-internal class DamageAware(input: InputStream, private val leaf: String) : FilterInputStream(input) {
+internal class DamageAware(
+    input: InputStream,
+    private val leaf: String,
+    /** The sentence for a failed read when it is known better than as damage: a missing part. */
+    private val why: String? = null,
+) : FilterInputStream(input) {
     override fun read(): Int = guard { super.read() }
     override fun read(b: ByteArray, off: Int, len: Int): Int = guard { super.read(b, off, len) }
     override fun skip(n: Long): Long = guard { super.skip(n) }
@@ -238,7 +243,7 @@ internal class DamageAware(input: InputStream, private val leaf: String) : Filte
     } catch (e: ArchiveUnreadable) {
         throw e
     } catch (e: IOException) {
-        throw ArchiveUnreadable(cutShortMessage(leaf), e)
+        throw ArchiveUnreadable(why ?: cutShortMessage(leaf), e)
     }
 
     companion object {

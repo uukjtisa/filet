@@ -68,7 +68,8 @@ internal class ArchiveTree(val members: List<Member>) {
  * archive was a spinner on every folder, where a reader that keeps what it read once walks the
  * folders instantly.
  *
- * Kept by path, length and modification time, so an archive changed by anything else is read
+ * Kept by path, length and modification time, and for a part of a split set by every other
+ * part too (`MultiPartOpen.Resolution.stamp`), so an archive changed by anything else is read
  * again; Filet's own writes into one [forget] it outright, since a rewrite inside the same
  * millisecond with the same length would otherwise look unchanged. Held to a total number of
  * members rather than of archives - one archive of two hundred thousand members weighs what a
@@ -79,9 +80,13 @@ internal class ArchiveListings(private val maxMembers: Int = 250_000) {
     private val kept = object : LinkedHashMap<String, ArchiveTree>(8, 0.75f, true) {}
     private val loading = ConcurrentHashMap<String, Any>()
 
-    /** The tree for [host], from [read] when it is not kept or the file has changed since. */
-    fun of(host: File, read: () -> List<Member>): ArchiveTree {
-        val key = stampOf(host) ?: return ArchiveTree(read())
+    /**
+     * The tree for [host], from [read] when it is not kept or the file has changed since.
+     *
+     * @param set what else the listing depends on: the stamp of the set [host] is a part of.
+     */
+    fun of(host: File, set: String = "", read: () -> List<Member>): ArchiveTree {
+        val key = stampOf(host)?.let { "$it|$set" } ?: return ArchiveTree(read())
         synchronized(kept) { kept[key] }?.let { return it }
         // One read per archive at a time: a folder and its rows' counts arrive together, and
         // each of them reading the same table at once is the cost being removed.

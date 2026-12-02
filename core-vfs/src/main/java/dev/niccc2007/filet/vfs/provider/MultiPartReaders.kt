@@ -59,31 +59,52 @@ internal class SplitZipReader(private val file: File) : ArchiveReader {
  *
  * Joined into the JVM's temp directory - on Android that is the app's own cache, which the
  * system may clear when space runs short, and which is exactly the right lifetime for this.
- * The cache key includes each part's length, so a set that changed on disk is re-joined rather
- * than read from a stale copy.
+ * One join is kept per set, against each part's name, length and date, so a set that changed on
+ * disk is joined again rather than read from a stale copy, and the old join is deleted.
+ *
+ * Bug identified here: every join of a set went to one file named after the set, so two sets of
+ * the same name in different folders wrote over each other, and a set joined again after a part
+ * went missing overwrote the file an older entry still pointed at. Each version now has a folder
+ * of its own.
  */
 internal object JoinedSets {
 
-    private val joined = HashMap<String, File>()
+    /** By folder and set name: the parts the join was made from, and the join. */
+    private val joined = HashMap<String, Pair<String, File>>()
+
+    private fun keyOf(parts: List<File?>, fill: Long) =
+        parts.joinToString("|") { p -> p?.let { "${it.name}:${it.length()}:${it.lastModified()}" } ?: "hole:$fill" }
+
+    private fun slotOf(setName: String, parts: List<File?>) =
+        (parts.firstNotNullOfOrNull { it }?.absoluteFile?.parent ?: "") + "|" + setName
 
     @Synchronized
-    fun materialise(setName: String, parts: List<File>): File {
-        val key = setName + "|" + parts.joinToString("|") { "${it.name}:${it.length()}:${it.lastModified()}" }
-        joined[key]?.let { if (it.isFile && it.length() > 0) return it }
-
-        val dir = File(System.getProperty("java.io.tmpdir"), "filet-joined").apply { mkdirs() }
+    fun materialise(setName: String, parts: List<File?>, fill: Long = 0L): File {
+        val key = keyOf(parts, fill)
+        val slot = slotOf(setName, parts)
+        joined[slot]?.let { (made, file) ->
+            if (made == key && file.isFile && file.length() > 0) return file
+            runCatching { file.delete() }
+        }
+        val dir = File(System.getProperty("java.io.tmpdir"), "filet-joined/" + Integer.toHexString("$slot|$key".hashCode()))
+            .apply { mkdirs() }
         // Named after the set so `Archives.of` reads the right format off it: a join of
         // `backup.7z.001`… has to end up called `backup.7z` or the reader is chosen wrong.
         val target = File(dir, setName)
-        MultiPartOpen.join(parts, target)
-        joined[key] = target
+        MultiPartOpen.join(parts, target, fill)
+        joined[slot] = key to target
         return target
     }
+
+    /** The join made from exactly these [parts], or null when there is none yet. */
+    @Synchronized
+    fun peek(setName: String, parts: List<File?>, fill: Long = 0L): File? =
+        joined[slotOf(setName, parts)]?.takeIf { it.first == keyOf(parts, fill) && it.second.isFile }?.second
 
     /** Forget and delete every join. For a low-memory signal or an explicit clear. */
     @Synchronized
     fun clear() {
-        for (f in joined.values) runCatching { f.delete() }
+        for ((_, f) in joined.values) runCatching { f.delete() }
         joined.clear()
     }
 }

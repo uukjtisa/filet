@@ -114,10 +114,17 @@ class ArchiveProvider(
         val (archive, inner) = split(path)
         // A file put in this batch and not yet written is read from where it waits.
         pending(archive)?.spoolOf(inner)?.let { return@withContext File(it).inputStream() }
-        val reader = readerOf(archive, path)
-        val stream = runCatching { reader.open(inner) }.getOrElse { throw VfsException.Io(path, it) }
+        val set = setOf(File(archive))
+        val reader = readerOf(archive, path, set)
+        val leaf = inner.substringAfterLast('/')
+        // Out of a set opened with a part missing, a member that fails is most likely stored in
+        // that part, and is said so.
+        val missing = set?.memberUnreadable(leaf)
+        val stream = runCatching { reader.open(inner) }.getOrElse {
+            throw VfsException.Io(path, if (missing != null && it !is VfsException) ArchiveUnreadable(missing, it) else it)
+        }
         // A read that fails part way through a member is damage to that member, said so.
-        DamageAware(stream ?: throw VfsException.NotFound(path), inner.substringAfterLast('/'))
+        DamageAware(stream ?: throw VfsException.NotFound(path), leaf, missing)
     }
 
     /**
@@ -127,10 +134,16 @@ class ArchiveProvider(
     override fun notice(path: VPath): String? {
         if (path.scheme != SCHEME) return null
         val host = File(runCatching { split(path).first }.getOrNull() ?: return null)
-        val set = runCatching { MultiPartOpen.resolve(host) }.getOrNull()
-        val read = set?.openWith ?: host
-        return ArchiveDamage.of(read)?.sentence()
+        val set = setOf(host)
+        // A joined set was read from its join, which is where its damage was found.
+        val read = set?.join?.let { JoinedSets.peek(set.setName ?: host.name, it, set.fill) } ?: set?.openWith ?: host
+        // A part missing first, then what reading found.
+        return listOfNotNull(set?.warning, ArchiveDamage.of(read)?.sentence()).joinToString(" ").ifEmpty { null }
     }
+
+    /** The set [host] is a part of; null for a zip read from another device, whose file is a note. */
+    private fun setOf(host: File): MultiPartOpen.Resolution? =
+        if (ranged.holds(host)) null else runCatching { MultiPartOpen.resolve(host) }.getOrNull()
 
     // ── writing ──
 
@@ -329,7 +342,7 @@ class ArchiveProvider(
      * than with "not found", because "not found" on a file you can see is the least useful
      * error an app can produce.
      */
-    private fun readerOf(archive: String, path: VPath): ArchiveReader {
+    private fun readerOf(archive: String, path: VPath, known: MultiPartOpen.Resolution? = null): ArchiveReader {
         val asked = File(archive)
         // A zip on another device, read where it lies. Before everything below, all of which
         // reads the file at this path, and this file is only a note of where the zip is.
@@ -347,11 +360,11 @@ class ArchiveProvider(
         // Tapping any part of a multi-part set opens the whole archive. Which file actually
         // does the opening differs per scheme, and for a numbered set the parts have to be
         // joined first - see MultiPartOpen.
-        val set = MultiPartOpen.resolve(asked)
+        val set = known ?: MultiPartOpen.resolve(asked)
         set.refusal?.let { throw VfsException.Unsupported(it) }
 
         val file = when {
-            set.join != null -> JoinedSets.materialise(set.setName ?: asked.name, set.join)
+            set.join != null -> JoinedSets.materialise(set.setName ?: asked.name, set.join, set.fill)
             else -> set.openWith
         }
 
@@ -375,8 +388,29 @@ class ArchiveProvider(
      */
     private suspend fun treeOf(archive: String, path: VPath): ArchiveTree {
         pending(archive)?.let { return ArchiveTree(it.members()) }
-        return runCatching { listings.of(File(archive)) { readerOf(archive, path).members() } }.getOrElse {
+        val host = File(archive)
+        // Kept against the set's other parts as well: deleting part 2 changes nothing about part
+        // 1, and the listing kept from before came back with no word of the gap.
+        val set = setOf(host)
+        return runCatching {
+            listings.of(host, set?.stamp.orEmpty()) { missingSaid(set) { readerOf(archive, path, set).members() } }
+        }.getOrElse {
             if (it is VfsException) throw it else throw VfsException.Io(path, it)
+        }
+    }
+
+    /**
+     * [read], and when it fails for a set opened with a part missing, that said as the reason:
+     * "not an archive" about a join whose first part is zeros blames the wrong thing.
+     */
+    private inline fun <T> missingSaid(set: MultiPartOpen.Resolution?, read: () -> T): T {
+        val why = set?.cannotRead() ?: return read()
+        return try {
+            read()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw ArchiveUnreadable(why, e)
         }
     }
 
