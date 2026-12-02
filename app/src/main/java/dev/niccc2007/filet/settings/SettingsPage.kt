@@ -202,17 +202,20 @@ enum class SettingsGroup(val label: String) {
     APPEARANCE("Appearance"),
     BROWSING("Browsing"),
     CONTROLS("Controls"),
-    PLAYBACK("Playback"),
-    READING("Reading"),
-    SEARCH("Search"),
+    /**
+     * Every viewer and player: how they open, play, sound and read. Playback and Reading were
+     * two tabs, and Reading held four rows; a tab that thin is a tap that finds almost nothing.
+     */
+    VIEWERS("Viewers"),
     STORAGE("Storage"),
 
     /**
-     * What work says while it runs and when it ends. Its own room rather than a section of
-     * Storage: Keep finished jobs sat there alone because Activity's history is kept on disk,
-     * which is where it is stored and not what it is about.
+     * How this phone talks to others: what it does when another phone sends something. The
+     * transfer settings join it here, so networking has one room rather than rows in three.
      */
-    ACTIVITY("Activity"),
+    NETWORK("Network"),
+
+    /** Filet itself: permissions, its own work in Activity and the cards, updates, logs. */
     MAINTENANCE("System"),
 
     /**
@@ -226,8 +229,35 @@ enum class SettingsGroup(val label: String) {
         /** The groups this build actually has. */
         val shown: List<SettingsGroup>
             get() = entries.filter { it != DEVELOPER || dev.niccc2007.filet.BuildConfig.DEBUG }
+
+        /**
+         * Where a tab kept from an earlier version now lives. Playback and Reading became Viewers,
+         * Search went into Browsing, and Activity into System (its Nearby rows into Network).
+         * Bug avoided here: the kept name of a tab that no longer exists matched nothing, and the
+         * page fell back to Appearance, so a return to Settings opened somewhere unexplained.
+         */
+        private val MOVED = mapOf(
+            "PLAYBACK" to VIEWERS,
+            "READING" to VIEWERS,
+            "SEARCH" to BROWSING,
+            "ACTIVITY" to MAINTENANCE,
+        )
+
+        /** The tab saved as [name], following a tab that moved; null for a name never used. */
+        fun kept(name: String): SettingsGroup? = entries.firstOrNull { it.name == name } ?: MOVED[name]
     }
 }
+
+/**
+ * Which player a sound setting's [key] belongs to, or null for any other setting. The Sound
+ * section shows one player's rows at a time, so a jump to a row of the other set flips the
+ * section's switch before it scrolls.
+ */
+fun soundScopeOf(key: String): dev.niccc2007.filet.playback.SoundTarget? =
+    dev.niccc2007.filet.playback.SoundTarget.entries.firstOrNull { t ->
+        val k = Prefs.soundKeys(t)
+        key in listOf(k.eqOn, k.bands, k.bass, k.volume, k.space, k.filter)
+    }
 
 
 @Composable
@@ -306,7 +336,11 @@ fun SettingsPage(vm: BrowserViewModel) {
     // out of the saved state on purpose, on the theory that a page restored a week later would
     // open somewhere unexplained; in use, a tab coming back exactly as it was left is the
     // expected behaviour, and Settings is a tab like any other.
-    var group by dev.niccc2007.filet.browser.rememberKeptEnum("settings.group", SettingsGroup.APPEARANCE)
+    var group by dev.niccc2007.filet.browser.rememberKept(
+        "settings.group", SettingsGroup.APPEARANCE, save = { it.name }, load = SettingsGroup::kept,
+    )
+    // Which player's set the Sound section shows. Kept like the tab.
+    var soundFor by dev.niccc2007.filet.browser.rememberKeptEnum("settings.sound", dev.niccc2007.filet.playback.SoundTarget.MUSIC)
 
     // The pane's search box. While it has letters in it the page is the settings that match -
     // see SettingsResults - and a tap goes to that setting's tab, brings its row into view and
@@ -327,6 +361,8 @@ fun SettingsPage(vm: BrowserViewModel) {
     }
     androidx.compose.runtime.LaunchedEffect(target) {
         val (key, _) = target ?: return@LaunchedEffect
+        // A sound row is in the list only while its player's set is shown.
+        soundScopeOf(key)?.let { soundFor = it }
         // The tab's list is rebuilt for the switch on the next frame, and its anchors with it.
         androidx.compose.runtime.withFrameNanos { }
         androidx.compose.runtime.withFrameNanos { }
@@ -854,6 +890,58 @@ fun SettingsPage(vm: BrowserViewModel) {
                 }
             }
         }
+        // The search index, beside the native index rows above, so all indexing is in one place.
+        // It was a tab of three rows; you go looking for it from search, and Browsing is where
+        // Filet's search lives.
+        item { SettingsSection("Search index", "") }
+        anchor(Prefs.K_INDEX)
+        item {
+            ToggleRow(
+                "Index files",
+                "Makes whole-device search instant.",
+                indexOn,
+                key = Prefs.K_INDEX,
+            ) {
+                prefs.setIndexEnabled(it)
+                vm.onIndexToggled(it)
+            }
+        }
+        // Only with an index to keep. A switch for how the index updates, drawn while there is
+        // no index, is a control with nothing behind it.
+        if (indexOn) {
+            anchor(Prefs.K_INDEX_AUTO)
+            item {
+                ToggleRow(
+                    "Update automatically",
+                    if (indexAuto) {
+                        "Updates on open and while charging."
+                    } else {
+                        "Updates only when started manually."
+                    },
+                    indexAuto,
+                    key = Prefs.K_INDEX_AUTO,
+                ) {
+                    prefs.setIndexAuto(it)
+                    vm.onIndexAutoToggled(it)
+                }
+            }
+            // Under "on its own", because it is one of the ways it is on its own - and only while
+            // that is on, since Manual means nothing runs unasked, a listener included.
+            if (indexAuto) {
+                anchor(Prefs.K_LISTEN_MINUTES)
+                item {
+                    SegmentRow(
+                        "Watch after leaving",
+                        dev.niccc2007.filet.index.ListenWindow.CHOICES.map(dev.niccc2007.filet.index.ListenWindow::label),
+                        dev.niccc2007.filet.index.ListenWindow.CHOICES.indexOf(listenMinutes).coerceAtLeast(0),
+                        sub = true,
+                        hint = dev.niccc2007.filet.index.ListenWindow.describe(listenMinutes),
+                        key = Prefs.K_LISTEN_MINUTES,
+                    ) { i -> prefs.setListenMinutes(dev.niccc2007.filet.index.ListenWindow.CHOICES[i]) }
+                }
+            }
+        }
+        item { IndexStatusCard(vm) }
         // Directly under Browsing, not at the bottom. Buried at the end of the page,
         // "where is that?" was the result.
         defaultOpenersSection(vm) { pickingOpenerFor = it }
@@ -1016,7 +1104,7 @@ fun SettingsPage(vm: BrowserViewModel) {
             }
         }
         }
-        if (group == SettingsGroup.PLAYBACK) {
+        if (group == SettingsGroup.VIEWERS) {
         item {
             SettingsSection(
                 "Viewers",
@@ -1174,6 +1262,50 @@ fun SettingsPage(vm: BrowserViewModel) {
                 key = Prefs.K_GLOW_SPILL,
             ) { prefs.setGlowSpill(it) }
         }
+        item { SettingsSection("Documents", "") }
+        anchor(Prefs.K_READ_SIZE)
+        item {
+            SegmentRow(
+                "Text size",
+                READ_SIZES.map { "$it%" },
+                READ_SIZES.indexOf(reading.size),
+                hint = "How large Markdown, Word and slide text is drawn. Pinching a page moves this too.",
+                status = if (reading.size !in READ_SIZES) "Now ${reading.size}%, from a pinch" else null,
+                key = Prefs.K_READ_SIZE,
+            ) { i -> prefs.setReadSize(READ_SIZES[i]) }
+        }
+        anchor(Prefs.K_READ_COLUMN)
+        item {
+            ToggleRow(
+                "Readable column",
+                "Holds text to about seventy characters a line on a wide screen. Tables and code still take the width.",
+                reading.column,
+                key = Prefs.K_READ_COLUMN,
+            ) { prefs.setReadColumn(it) }
+        }
+        anchor(Prefs.K_READ_TABLES)
+        item {
+            // Compact is offered in the document's own Aa panel, where the table that needs it is
+            // on screen; here it is said rather than hidden when it is the one in force.
+            val modes = listOf(dev.niccc2007.filet.docs.TableMode.FIT, dev.niccc2007.filet.docs.TableMode.COMFORTABLE)
+            SegmentRow(
+                "Tables",
+                modes.map { it.label },
+                modes.indexOf(reading.tables),
+                hint = "Fit wraps tables to the screen. Comfortable keeps cells on one line and scrolls.",
+                status = if (reading.tables !in modes) "Compact, chosen on a document" else null,
+                key = Prefs.K_READ_TABLES,
+            ) { i -> prefs.setReadTables(modes[i]) }
+        }
+        anchor(Prefs.K_READ_WEB_PICTURES)
+        item {
+            ToggleRow(
+                "Load web pictures automatically",
+                "Pictures a document links from the web, like badges and screenshots, load as it opens. Off, each shows its name and loads when tapped.",
+                reading.webPictures,
+                key = Prefs.K_READ_WEB_PICTURES,
+            ) { prefs.setReadWebPictures(it) }
+        }
         item { SettingsSection("Halo disc", "") }
         anchor(Prefs.K_SCRATCH)
         item {
@@ -1318,9 +1450,15 @@ fun SettingsPage(vm: BrowserViewModel) {
                 ) { prefs.setVideoPipOnHome(it) }
             }
         }
-        // Music's own: the same as its sheet, which is where they are usually set. Here so they
-        // can be found by searching, and reset without a file open. A file remembered from its sheet keeps its own.
+        // One Sound section: the same controls for music and for video, as in each player's
+        // sheet, which is where they are usually set. Here so they can be found by searching, and
+        // reset without a file open; a file remembered from its sheet keeps its own. One set is
+        // shown at a time under a Music | Video switch, instead of the same rows twice.
+        // Both sets stay written out: the settings index reads each row's literal key, and a key
+        // passed through a parameter would leave the other player's rows unsearchable.
+        if (soundFor == dev.niccc2007.filet.playback.SoundTarget.MUSIC) {
         item { SettingsSection("Sound · Music", "") }
+        item { SoundScopeRow(soundFor) { soundFor = it } }
         anchor(Prefs.K_SOUND_MUSIC_VOLUME)
         item {
             val top = dev.niccc2007.filet.playback.SoundMaths.MAX_VOLUME.toFloat()
@@ -1563,9 +1701,9 @@ fun SettingsPage(vm: BrowserViewModel) {
                 }
             }
         }
-        // Video's own: the same as its sheet, which is where they are usually set. Here so they
-        // can be found by searching, and reset without a file open. Apart from the music since the two were split.
+        } else {
         item { SettingsSection("Sound · Video", "") }
+        item { SoundScopeRow(soundFor) { soundFor = it } }
         anchor(Prefs.K_SOUND_VIDEO_VOLUME)
         item {
             val top = dev.niccc2007.filet.playback.SoundMaths.MAX_VOLUME.toFloat()
@@ -1809,103 +1947,6 @@ fun SettingsPage(vm: BrowserViewModel) {
             }
         }
         }
-        if (group == SettingsGroup.READING) {
-        item { SettingsSection("Documents", "") }
-        anchor(Prefs.K_READ_SIZE)
-        item {
-            SegmentRow(
-                "Text size",
-                READ_SIZES.map { "$it%" },
-                READ_SIZES.indexOf(reading.size),
-                hint = "How large Markdown, Word and slide text is drawn. Pinching a page moves this too.",
-                status = if (reading.size !in READ_SIZES) "Now ${reading.size}%, from a pinch" else null,
-                key = Prefs.K_READ_SIZE,
-            ) { i -> prefs.setReadSize(READ_SIZES[i]) }
-        }
-        anchor(Prefs.K_READ_COLUMN)
-        item {
-            ToggleRow(
-                "Readable column",
-                "Holds text to about seventy characters a line on a wide screen. Tables and code still take the width.",
-                reading.column,
-                key = Prefs.K_READ_COLUMN,
-            ) { prefs.setReadColumn(it) }
-        }
-        anchor(Prefs.K_READ_TABLES)
-        item {
-            // Compact is offered in the document's own Aa panel, where the table that needs it is
-            // on screen; here it is said rather than hidden when it is the one in force.
-            val modes = listOf(dev.niccc2007.filet.docs.TableMode.FIT, dev.niccc2007.filet.docs.TableMode.COMFORTABLE)
-            SegmentRow(
-                "Tables",
-                modes.map { it.label },
-                modes.indexOf(reading.tables),
-                hint = "Fit wraps tables to the screen. Comfortable keeps cells on one line and scrolls.",
-                status = if (reading.tables !in modes) "Compact, chosen on a document" else null,
-                key = Prefs.K_READ_TABLES,
-            ) { i -> prefs.setReadTables(modes[i]) }
-        }
-        anchor(Prefs.K_READ_WEB_PICTURES)
-        item {
-            ToggleRow(
-                "Load web pictures automatically",
-                "Pictures a document links from the web, like badges and screenshots, load as it opens. Off, each shows its name and loads when tapped.",
-                reading.webPictures,
-                key = Prefs.K_READ_WEB_PICTURES,
-            ) { prefs.setReadWebPictures(it) }
-        }
-        }
-        if (group == SettingsGroup.SEARCH) {
-        item { SettingsSection("Search index", "") }
-        anchor(Prefs.K_INDEX)
-        item {
-            ToggleRow(
-                "Index files",
-                "Makes whole-device search instant.",
-                indexOn,
-                key = Prefs.K_INDEX,
-            ) {
-                prefs.setIndexEnabled(it)
-                vm.onIndexToggled(it)
-            }
-        }
-        // Only with an index to keep. A switch for how the index updates, drawn while there is
-        // no index, is a control with nothing behind it.
-        if (indexOn) {
-            anchor(Prefs.K_INDEX_AUTO)
-            item {
-                ToggleRow(
-                    "Update automatically",
-                    if (indexAuto) {
-                        "Updates on open and while charging."
-                    } else {
-                        "Updates only when started manually."
-                    },
-                    indexAuto,
-                    key = Prefs.K_INDEX_AUTO,
-                ) {
-                    prefs.setIndexAuto(it)
-                    vm.onIndexAutoToggled(it)
-                }
-            }
-            // Under "on its own", because it is one of the ways it is on its own - and only while
-            // that is on, since Manual means nothing runs unasked, a listener included.
-            if (indexAuto) {
-                anchor(Prefs.K_LISTEN_MINUTES)
-                item {
-                    SegmentRow(
-                        "Watch after leaving",
-                        dev.niccc2007.filet.index.ListenWindow.CHOICES.map(dev.niccc2007.filet.index.ListenWindow::label),
-                        dev.niccc2007.filet.index.ListenWindow.CHOICES.indexOf(listenMinutes).coerceAtLeast(0),
-                        sub = true,
-                        hint = dev.niccc2007.filet.index.ListenWindow.describe(listenMinutes),
-                        key = Prefs.K_LISTEN_MINUTES,
-                    ) { i -> prefs.setListenMinutes(dev.niccc2007.filet.index.ListenWindow.CHOICES[i]) }
-                }
-            }
-        }
-        item { IndexStatusCard(vm) }
-
         }
         if (group == SettingsGroup.STORAGE) {
         item {
@@ -1992,116 +2033,21 @@ fun SettingsPage(vm: BrowserViewModel) {
         anchor(dev.niccc2007.filet.locker.LOCKER_SETTINGS_KEY)
         item { dev.niccc2007.filet.locker.LockerSettingsPointer(vm) }
         }
-        if (group == SettingsGroup.DEVELOPER) {
-            item {
-                SettingsSection(
-                    "Developer",
-                    "",
-                    first = true,
-                )
-            }
-            item { DeveloperCard(vm) }
-        }
-        if (group == SettingsGroup.ACTIVITY) {
-        // How long Activity keeps what finished. The history survives a restart; this is where
-        // it stops. See JobHistory.prune. First on the page: it is the setting people came for
-        // before this room existed.
-        item { SettingsSection("Activity", "", first = true) }
-        anchor(Prefs.K_JOBS_KEEP_DAYS)
-        item {
-            val keep by prefs.jobsKeepDays.collectAsState()
-            val choices = dev.niccc2007.filet.jobs.JobHistory.KEEP_CHOICES
-            SegmentRow(
-                "Keep finished jobs",
-                choices.map(dev.niccc2007.filet.jobs.JobHistory::keepLabel),
-                choices.indexOf(keep).takeIf { it >= 0 } ?: choices.indexOf(dev.niccc2007.filet.jobs.JobHistory.DEFAULT_KEEP_DAYS),
-                hint = "How long a finished copy, download or other job stays in the Activity list. " +
-                    "Jobs still running always stay.",
-                key = Prefs.K_JOBS_KEEP_DAYS,
-            ) { i -> prefs.setJobsKeepDays(choices[i]) }
-        }
-        // ── what pops up ──
-        //
-        // Read from the one list of job kinds (`Notices`), so a kind cannot exist without its
-        // switches here. A failure's message shows whatever its Ends switch says - see
-        // `Notices.showsEnd` for why.
-        item {
-            SettingsSection(
-                "Cards and messages",
-                "When a job starts, a small card says so. When it ends, a short message says how it went.",
-            )
-        }
-        anchor(Prefs.K_NOTICES)
-        item {
-            HoldHint(
-                "Switch the card or the message off for any kind of job. The job still runs and is " +
-                    "still listed in Activity. If something fails, the message shows anyway.",
-                key = Prefs.K_NOTICES,
-            ) {
-                NoticeColumns("Kinds of work")
-            }
-        }
-        for (g in dev.niccc2007.filet.jobs.NoticeGroup.entries) {
-            item(key = "notice-" + g.name) {
-                NoticeGroupRow(
-                    group = g,
-                    prefs = notices,
-                    open = g in openNotices,
-                    onFold = { openNotices = if (g in openNotices) openNotices - g else openNotices + g },
-                ) { prefs.setNotices(it) }
-            }
-        }
-        // The three started-card settings are one row: they all tune the same card.
-        anchor(ActivityKeys.LIFE)
-        anchor(ActivityKeys.PLACE)
-        anchor(ActivityKeys.STACK)
-        item {
-            val life = dev.niccc2007.filet.jobs.Notices.LIFE_CHOICES
-            val places = dev.niccc2007.filet.jobs.CardPlace.entries
-            val stacks = dev.niccc2007.filet.jobs.Notices.STACK_CHOICES
-            HoldHint(
-                "The card that says a job has started. Stays: how long it shows before sliding away, " +
-                    "with a line along its bottom counting down. Corner: where it appears. At the " +
-                    "bottom, cards stack upward from just above the finished message. At once: how " +
-                    "many show together; one more pushes the oldest out early.",
-                key = ActivityKeys.LIFE,
-            ) {
-                ChoiceGroups(
-                    "Started cards",
-                    listOf(
-                        ChoiceGroup("Stays", life.map { "${it / 1000} s" }, life.indexOf(notices.lifeMs).coerceAtLeast(0)) {
-                            prefs.setNotices(notices.copy(lifeMs = life[it]))
-                        },
-                        ChoiceGroup(
-                            "Corner",
-                            places.map {
-                                when (it) {
-                                    dev.niccc2007.filet.jobs.CardPlace.TOP_END -> "Top right"
-                                    dev.niccc2007.filet.jobs.CardPlace.TOP_START -> "Top left"
-                                    dev.niccc2007.filet.jobs.CardPlace.BOTTOM_END -> "Bottom right"
-                                    dev.niccc2007.filet.jobs.CardPlace.BOTTOM_START -> "Bottom left"
-                                }
-                            },
-                            notices.place.ordinal,
-                        ) { prefs.setNotices(notices.copy(place = places[it])) },
-                        ChoiceGroup("At once", stacks.map { it.toString() }, stacks.indexOf(notices.stack).coerceAtLeast(0)) {
-                            prefs.setNotices(notices.copy(stack = stacks[it]))
-                        },
-                    ),
-                )
-            }
-        }
+        if (group == SettingsGroup.NETWORK) {
         // ── a send from another Filet ──
         //
-        // Decision: here, beside the other things that pop up, rather than on the Share page or in
-        // a tab of its own. The Share page keeps one row that jumps here (see SettingsJump).
+        // Decision: in Network, under Receiving, rather than on the Share page. How this phone takes
+        // a send is networking; it sat in Activity, beside the other things that pop up, until
+        // Settings was regrouped. The Share page and Network check keep rows that jump here
+        // (see SettingsJump); a jump goes by key, so it followed the move by itself.
         //
         // Three rows, one question each: whether a send asks, how it asks, and how a file looks
         // before it is taken. What only refines a row is a line inside it. See PopupRows.
         item {
             SettingsSection(
-                "Nearby",
+                "Receiving",
                 "When another phone with Filet sends you something.",
+                first = true,
             )
         }
         anchor(dev.niccc2007.filet.nearby.PushInbox.KEY_POPUPS)
@@ -2207,6 +2153,16 @@ fun SettingsPage(vm: BrowserViewModel) {
             }
         }
         }
+        if (group == SettingsGroup.DEVELOPER) {
+            item {
+                SettingsSection(
+                    "Developer",
+                    "",
+                    first = true,
+                )
+            }
+            item { DeveloperCard(vm) }
+        }
         if (group == SettingsGroup.MAINTENANCE) {
         // First on System rather than inside Storage. Most of the list is not about storage at
         // all - notifications, the camera, installing packages - and under Storage it read as
@@ -2216,6 +2172,94 @@ fun SettingsPage(vm: BrowserViewModel) {
             // Re-read whenever the app comes back to the front, which is the only moment a
             // permission can have changed - see PermissionWatch for why that beats a timer.
             dev.niccc2007.filet.perms.PermissionsCard(say = { vm.toast(it) })
+        }
+        // How long Activity keeps what finished. The history survives a restart; this is where
+        // it stops. See JobHistory.prune. In System since Activity stopped being a tab: the job
+        // history and the cards are how Filet reports its own work.
+        item { SettingsSection("Activity", "") }
+        anchor(Prefs.K_JOBS_KEEP_DAYS)
+        item {
+            val keep by prefs.jobsKeepDays.collectAsState()
+            val choices = dev.niccc2007.filet.jobs.JobHistory.KEEP_CHOICES
+            SegmentRow(
+                "Keep finished jobs",
+                choices.map(dev.niccc2007.filet.jobs.JobHistory::keepLabel),
+                choices.indexOf(keep).takeIf { it >= 0 } ?: choices.indexOf(dev.niccc2007.filet.jobs.JobHistory.DEFAULT_KEEP_DAYS),
+                hint = "How long a finished copy, download or other job stays in the Activity list. " +
+                    "Jobs still running always stay.",
+                key = Prefs.K_JOBS_KEEP_DAYS,
+            ) { i -> prefs.setJobsKeepDays(choices[i]) }
+        }
+        // ── what pops up ──
+        //
+        // Read from the one list of job kinds (`Notices`), so a kind cannot exist without its
+        // switches here. A failure's message shows whatever its Ends switch says - see
+        // `Notices.showsEnd` for why.
+        item {
+            SettingsSection(
+                "Cards and messages",
+                "When a job starts, a small card says so. When it ends, a short message says how it went.",
+            )
+        }
+        anchor(Prefs.K_NOTICES)
+        item {
+            HoldHint(
+                "Switch the card or the message off for any kind of job. The job still runs and is " +
+                    "still listed in Activity. If something fails, the message shows anyway.",
+                key = Prefs.K_NOTICES,
+            ) {
+                NoticeColumns("Kinds of work")
+            }
+        }
+        for (g in dev.niccc2007.filet.jobs.NoticeGroup.entries) {
+            item(key = "notice-" + g.name) {
+                NoticeGroupRow(
+                    group = g,
+                    prefs = notices,
+                    open = g in openNotices,
+                    onFold = { openNotices = if (g in openNotices) openNotices - g else openNotices + g },
+                ) { prefs.setNotices(it) }
+            }
+        }
+        // The three started-card settings are one row: they all tune the same card.
+        anchor(ActivityKeys.LIFE)
+        anchor(ActivityKeys.PLACE)
+        anchor(ActivityKeys.STACK)
+        item {
+            val life = dev.niccc2007.filet.jobs.Notices.LIFE_CHOICES
+            val places = dev.niccc2007.filet.jobs.CardPlace.entries
+            val stacks = dev.niccc2007.filet.jobs.Notices.STACK_CHOICES
+            HoldHint(
+                "The card that says a job has started. Stays: how long it shows before sliding away, " +
+                    "with a line along its bottom counting down. Corner: where it appears. At the " +
+                    "bottom, cards stack upward from just above the finished message. At once: how " +
+                    "many show together; one more pushes the oldest out early.",
+                key = ActivityKeys.LIFE,
+            ) {
+                ChoiceGroups(
+                    "Started cards",
+                    listOf(
+                        ChoiceGroup("Stays", life.map { "${it / 1000} s" }, life.indexOf(notices.lifeMs).coerceAtLeast(0)) {
+                            prefs.setNotices(notices.copy(lifeMs = life[it]))
+                        },
+                        ChoiceGroup(
+                            "Corner",
+                            places.map {
+                                when (it) {
+                                    dev.niccc2007.filet.jobs.CardPlace.TOP_END -> "Top right"
+                                    dev.niccc2007.filet.jobs.CardPlace.TOP_START -> "Top left"
+                                    dev.niccc2007.filet.jobs.CardPlace.BOTTOM_END -> "Bottom right"
+                                    dev.niccc2007.filet.jobs.CardPlace.BOTTOM_START -> "Bottom left"
+                                }
+                            },
+                            notices.place.ordinal,
+                        ) { prefs.setNotices(notices.copy(place = places[it])) },
+                        ChoiceGroup("At once", stacks.map { it.toString() }, stacks.indexOf(notices.stack).coerceAtLeast(0)) {
+                            prefs.setNotices(notices.copy(stack = stacks[it]))
+                        },
+                    ),
+                )
+            }
         }
         // Only on the flavour that has an updater at all. R1, no dead switches: on F-Droid
         // this would be a control over something that is compiled out.
@@ -2566,6 +2610,22 @@ fun SegmentRow(
             Text(status, fontSize = 11.5.sp, color = colors.fg3, lineHeight = 15.sp)
         }
     }
+}
+
+/**
+ * The Music | Video switch at the top of the Sound section: which player's set is shown.
+ * It writes no preference (it only picks which rows are shown), so it names none.
+ */
+@Composable
+private fun SoundScopeRow(scope: dev.niccc2007.filet.playback.SoundTarget, pick: (dev.niccc2007.filet.playback.SoundTarget) -> Unit) {
+    val all = dev.niccc2007.filet.playback.SoundTarget.entries
+    SegmentRow(
+        "Player",
+        all.map { it.label },
+        all.indexOf(scope),
+        hint = "Which player the rows below change. Music and video each keep their own sound.",
+        key = null,
+    ) { pick(all[it]) }
 }
 
 @Composable

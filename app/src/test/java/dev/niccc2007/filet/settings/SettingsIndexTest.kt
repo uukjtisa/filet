@@ -48,7 +48,39 @@ class SettingsIndexTest {
     @Test
     fun `a result says where it lives`() {
         val disc = SETTINGS_INDEX.first { it.key == Prefs.K_DISC_GLOW }
-        assertEquals("Viewers · Playback", SettingsSearch.pathOf(disc))
+        // The Viewers section of the Viewers tab: said once, not "Viewers · Viewers".
+        assertEquals("Viewers", SettingsSearch.pathOf(disc))
+        val docs = SETTINGS_INDEX.first { it.key == Prefs.K_READ_SIZE }
+        assertEquals("Documents · Viewers", SettingsSearch.pathOf(docs))
+    }
+
+    @Test
+    fun `a tab kept from before the regroup opens the tab it moved into`() {
+        assertEquals(SettingsGroup.VIEWERS, SettingsGroup.kept("PLAYBACK"))
+        assertEquals(SettingsGroup.VIEWERS, SettingsGroup.kept("READING"))
+        assertEquals(SettingsGroup.BROWSING, SettingsGroup.kept("SEARCH"))
+        assertEquals(SettingsGroup.MAINTENANCE, SettingsGroup.kept("ACTIVITY"))
+        assertEquals(SettingsGroup.STORAGE, SettingsGroup.kept("STORAGE"))
+        assertEquals(null, SettingsGroup.kept("NOT_A_TAB"))
+    }
+
+    @Test
+    fun `moved rows land in their new tabs`() {
+        fun tabOf(key: String) = SETTINGS_INDEX.first { it.key == key }.tab
+        assertEquals(SettingsGroup.BROWSING, tabOf(Prefs.K_INDEX))
+        assertEquals(SettingsGroup.VIEWERS, tabOf(Prefs.K_READ_SIZE))
+        assertEquals(SettingsGroup.MAINTENANCE, tabOf(Prefs.K_JOBS_KEEP_DAYS))
+        assertEquals(SettingsGroup.NETWORK, tabOf(dev.niccc2007.filet.nearby.PushInbox.KEY_POPUPS))
+        assertEquals(SettingsGroup.NETWORK, tabOf(dev.niccc2007.filet.nearby.IncomingStore.KEY_READY))
+    }
+
+    @Test
+    fun `a sound key says which player's set holds it`() {
+        val music = dev.niccc2007.filet.playback.SoundTarget.MUSIC
+        val video = dev.niccc2007.filet.playback.SoundTarget.VIDEO
+        assertEquals(music, soundScopeOf(Prefs.K_SOUND_MUSIC_VOLUME))
+        assertEquals(video, soundScopeOf(Prefs.K_SOUND_VIDEO_BASS))
+        assertEquals(null, soundScopeOf(Prefs.K_THEME))
     }
 
     @Test
@@ -59,7 +91,8 @@ class SettingsIndexTest {
         val root = listOf(File("src/main/java"), File("app/src/main/java")).first { File(it, "dev/niccc2007/filet").isDirectory }
         val page = File(root, "dev/niccc2007/filet/settings/SettingsPage.kt").readText()
         val index = File(root, "dev/niccc2007/filet/settings/SettingsIndex.kt").readText()
-        val named = Regex("""(?:^|[\s,(])key\s*=\s*([A-Za-z_][\w.]*)""").findAll(page).map { it.groupValues[1] }.toSet()
+        // `key = null` is a row that writes no preference: there is nothing to search for.
+        val named = Regex("""(?:^|[\s,(])key\s*=\s*([A-Za-z_][\w.]*)""").findAll(page).map { it.groupValues[1] }.toSet() - "null"
         val indexed = Regex("""key = ([A-Za-z_][\w.]*),""").findAll(index).map { it.groupValues[1] }.toSet()
         assertTrue("named on the page but not searchable: ${named - indexed}", (named - indexed).isEmpty())
     }

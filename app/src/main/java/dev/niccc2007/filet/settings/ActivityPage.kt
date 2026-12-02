@@ -34,7 +34,7 @@ import dev.niccc2007.filet.ui.tabs.HoldHint
 import dev.niccc2007.filet.ui.theme.Filet
 
 /**
- * Settings > Activity: which kinds of work raise a card when they start and a message when they
+ * Settings > System > Activity: which kinds of work raise a card when they start and a message when they
  * end, and how the cards behave.
  *
  * Every row here is drawn from [Notices] and [JobKind.notice], never from a list of its own, so a

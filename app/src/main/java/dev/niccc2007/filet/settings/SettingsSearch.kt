@@ -99,7 +99,8 @@ internal object SettingsSearch {
 
     /** "Disc glow · Viewers": what a result says it is and where it lives. */
     fun pathOf(e: SettingsEntry): String =
-        if (e.section.isBlank() || e.section == e.title) e.tab.label else e.section + " · " + e.tab.label
+        if (e.section.isBlank() || e.section == e.title || e.section == e.tab.label) e.tab.label
+        else e.section + " · " + e.tab.label
 }
 
 /**

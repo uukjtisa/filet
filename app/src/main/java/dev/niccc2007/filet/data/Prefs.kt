@@ -1798,7 +1798,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     fun setJobsKeepDays(days: Int) { _jobsKeepDays.value = days; sp.edit().putInt(K_JOBS_KEEP_DAYS, days).apply() }
 
     /**
-     * Settings › Activity: which kinds of job raise a started card or a finished message, and how
+     * Settings › System › Activity: which kinds of job raise a started card or a finished message, and how
      * the cards behave. One JSON value; see [dev.niccc2007.filet.jobs.NoticePrefs] for why only
      * what is switched OFF is kept.
      */

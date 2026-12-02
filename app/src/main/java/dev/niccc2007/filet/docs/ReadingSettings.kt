@@ -5,7 +5,7 @@ package dev.niccc2007.filet.docs
  *
  * One setting for all of them rather than one per file, because these are about the reader's
  * eyes and hands, not about the file: somebody who needs larger text needs it in the next
- * README too. Kept in `Prefs`, offered under Settings, Reading and in the reader's own Aa
+ * README too. Kept in `Prefs`, offered under Settings, Viewers, Documents and in the reader's own Aa
  * panel, which move the same values.
  *
  * @param size the text size as a percentage, which IS the pinch: pinching and the Aa steps move

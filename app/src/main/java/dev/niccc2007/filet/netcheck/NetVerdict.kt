@@ -65,7 +65,7 @@ object NetVerdict {
         val ipv4: String?,
         val localNetworkAllowed: Boolean,
         val vpn: Boolean,
-        /** Settings > Activity > Nearby > "Also while Filet is closed". */
+        /** Settings > Network > Receiving > "Also while Filet is closed". */
         val closedTick: Boolean,
         val batteryFree: Boolean,
         val bootStart: Boolean,

@@ -33,7 +33,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgHeader
 
 /**
  * The one way to ask for starting after a restart, for every door that offers it: Settings'
- * permissions, the introduction slides, Settings > Activity and Network check. The permission
+ * permissions, the introduction slides, Settings > Network and Network check. The permission
  * asker's [Perms.Way.MAKER] goes through here too.
  *
  * The returned action opens the maker's own page at once when this phone has one. When it

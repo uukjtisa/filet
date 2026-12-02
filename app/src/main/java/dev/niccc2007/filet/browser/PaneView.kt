@@ -2157,7 +2157,7 @@ private fun emptySearchNote(reach: Reach, wider: String?, index: IndexStatus): S
     index.running ->
         "No match yet.\nThe index is still building; results appear as it goes."
     index.lastRunAt == 0L ->
-        "No match.\nThe index hasn't finished a full pass yet.\nSettings ▸ Search ▸ Build index."
+        "No match.\nThe index hasn't finished a full pass yet.\nSettings ▸ Browsing ▸ Build index."
     wider != null -> "No match.\nTry $wider."
     else -> "No match."
 }

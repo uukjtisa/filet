@@ -214,6 +214,28 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
             "sends from",
     ),
     SettingsEntry(
+        key = Prefs.K_INDEX,
+        title = "Index files",
+        tab = SettingsGroup.BROWSING,
+        section = "Search index",
+        text = "Index files Makes whole-device search instant.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_INDEX_AUTO,
+        title = "Update automatically",
+        tab = SettingsGroup.BROWSING,
+        section = "Search index",
+        text = "Update automatically Updates on open and while charging. Updates only when " +
+            "started manually.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_LISTEN_MINUTES,
+        title = "Watch after leaving",
+        tab = SettingsGroup.BROWSING,
+        section = "Search index",
+        text = "Watch after leaving",
+    ),
+    SettingsEntry(
         key = Prefs.K_STOP_CONFIRM,
         title = "Confirm Shutdown Filet",
         tab = SettingsGroup.CONTROLS,
@@ -298,7 +320,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_AWAKE_MEDIA,
         title = "Screen stays on while playing",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Viewers",
         text = "Screen stays on while playing While a video or song plays in its full-screen " +
             "player, or a video in picture-in-picture. Paused, in the small player or in " +
@@ -307,7 +329,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_AWAKE_VIEWERS,
         title = "Screen stays on in other viewers",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Viewers",
         text = "Screen stays on in other viewers Documents, pictures, text, archives and the " +
             "rest keep the screen on while they are open.",
@@ -315,7 +337,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_DEVICE_TIER,
         title = "Player detail",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Viewers",
         text = "Player detail Automatic Full Light Light updates the beat and glow less " +
             "often.",
@@ -323,14 +345,14 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_PLAYER_FACE,
         title = "Music player",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Viewers",
         text = "Music player",
     ),
     SettingsEntry(
         key = Prefs.K_DISC_GLOW,
         title = "Disc glow",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Viewers",
         text = "Disc glow Casts the cover's colour around the disc. The disc keeps only a " +
             "thin rim of light.",
@@ -338,7 +360,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_BEAT_PULSE,
         title = "Beat pulse",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Viewers",
         text = "Beat pulse The glow swells on each drum. The glow drifts slowly. Not " +
             "available on Classic",
@@ -346,36 +368,69 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_PULSE_DEPTH,
         title = "Beat strength",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Viewers",
         text = "Beat strength How far each beat moves the glow and wave.",
     ),
     SettingsEntry(
         key = Prefs.K_WAVE_GAP,
         title = "Wave distance",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Viewers",
         text = "Wave distance Gap between the artwork and the wave.",
     ),
     SettingsEntry(
         key = Prefs.K_GLOW_STRENGTH,
         title = "Glow strength",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Viewers",
         text = "Glow strength How bright the glow is.",
     ),
     SettingsEntry(
         key = Prefs.K_GLOW_SPILL,
         title = "Glow over the list",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Viewers",
         text = "Glow over the list The mini player's glow spreads over the list. The glow " +
             "stays inside the mini player.",
     ),
     SettingsEntry(
+        key = Prefs.K_READ_SIZE,
+        title = "Text size",
+        tab = SettingsGroup.VIEWERS,
+        section = "Documents",
+        text = "Text size How large Markdown, Word and slide text is drawn. Pinching a page " +
+            "moves this too. Now %, from a pinch",
+    ),
+    SettingsEntry(
+        key = Prefs.K_READ_COLUMN,
+        title = "Readable column",
+        tab = SettingsGroup.VIEWERS,
+        section = "Documents",
+        text = "Readable column Holds text to about seventy characters a line on a wide " +
+            "screen. Tables and code still take the width.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_READ_TABLES,
+        title = "Tables",
+        tab = SettingsGroup.VIEWERS,
+        section = "Documents",
+        text = "Tables Fit wraps tables to the screen. Comfortable keeps cells on one line " +
+            "and scrolls. Compact, chosen on a document",
+    ),
+    SettingsEntry(
+        key = Prefs.K_READ_WEB_PICTURES,
+        title = "Load web pictures automatically",
+        tab = SettingsGroup.VIEWERS,
+        section = "Documents",
+        text = "Load web pictures automatically Pictures a document links from the web, like " +
+            "badges and screenshots, load as it opens. Off, each shows its name and loads " +
+            "when tapped.",
+    ),
+    SettingsEntry(
         key = Prefs.K_SCRATCH,
         title = "Scratch audio",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Halo disc",
         text = "Scratch audio Turning the disc plays the audio, backwards too. Turning the " +
             "disc seeks in silence.",
@@ -383,14 +438,14 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_DISC_TURN,
         title = "Disc travel",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Halo disc",
         text = "Disc travel How much of the track one full turn covers.",
     ),
     SettingsEntry(
         key = Prefs.K_RESUME,
         title = "Resume playback",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Playing",
         text = "Resume playback Tracks and videos open where they stopped. Tracks and videos " +
             "open at the start and offer where they stopped.",
@@ -398,7 +453,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_MUSIC_UNINTERRUPTED,
         title = "Uninterruptible music",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Playing",
         text = "Uninterruptible music Plays over other apps; only calls pause it. Pauses for " +
             "calls and other audio.",
@@ -406,7 +461,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_VIDEO_UNINTERRUPTED,
         title = "Uninterruptible video",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Playing",
         text = "Uninterruptible video Plays over other apps, and they do not pause it. " +
             "Pauses for calls and other audio.",
@@ -414,14 +469,14 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_PITCH_MODE,
         title = "Pitch when slowed",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Playing",
         text = "Pitch when slowed",
     ),
     SettingsEntry(
         key = Prefs.K_VIDEO_ENGINE,
         title = "Video player",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Video",
         text = "Video player Filet's The phone's Plays the most kinds of video. Uses FFmpeg " +
             "where the phone has no decoder. The phone's own decoder. Lightest on " +
@@ -430,7 +485,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_VIDEO_NEXT_PLAYS,
         title = "Next video",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Video",
         text = "Next video Tap to play Start playing A video you swipe or step to in a " +
             "gallery starts playing. A video you swipe or step to in a gallery waits for " +
@@ -439,7 +494,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_VIDEO_SKIP,
         title = "Double-tap skip",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Video",
         text = "Double-tap skip How far a double tap on either side moves the video. The " +
             "buttons beside Play skip 5s.",
@@ -447,7 +502,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_VIDEO_PIP_HOME,
         title = "Picture-in-picture on leaving",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Video",
         text = "Picture-in-picture on leaving A playing video goes on in a small window when " +
             "you leave Filet, instead of stopping.",
@@ -455,7 +510,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_SOUND_MUSIC_VOLUME,
         title = "App volume",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Sound · Music",
         text = "App volume Of the phone's own volume, for every track. Above 100% a limiter " +
             "keeps the loud parts under full scale.",
@@ -463,7 +518,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_SOUND_MUSIC_SPACE,
         title = "Reverb",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Sound · Music",
         text = "Reverb A room around the sound, for every track: from a small room to a " +
             "large hall. Size Set while the reverb is off, it is the size heard when it " +
@@ -472,7 +527,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_SOUND_MUSIC_FILTER,
         title = "Muffled",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Sound · Music",
         text = "Muffled Through a wall: the top goes and the bass stays. Muffled strength " +
             "How thick the wall is. Set while off, it is heard when Muffled is on. Radio " +
@@ -490,7 +545,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_SOUND_MUSIC_EQ_ON,
         title = "Equalizer",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Sound · Music",
         text = "Equalizer The five bands and the bass boost, for every track. It never " +
             "raises the level.",
@@ -498,7 +553,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_SOUND_MUSIC_BANDS,
         title = "EQ preset",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Sound · Music",
         text = "EQ preset The equalizer's curves, the same seventeen as the sheet. Picking " +
             "one turns it on. Custom, from the music player's sheet",
@@ -506,7 +561,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_SOUND_MUSIC_BASS,
         title = "Bass boost",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Sound · Music",
         text = "Bass boost Lifts what is under 250 Hz, by up to 9 dB. Part of the equalizer, " +
             "so it is off when that is.",
@@ -514,7 +569,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_SOUND_VIDEO_VOLUME,
         title = "App volume",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Sound · Video",
         text = "App volume Of the phone's own volume, for every video. Above 100% a limiter " +
             "keeps the loud parts under full scale.",
@@ -522,7 +577,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_SOUND_VIDEO_SPACE,
         title = "Reverb",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Sound · Video",
         text = "Reverb A room around the sound, for every video: from a small room to a " +
             "large hall. Size Set while the reverb is off, it is the size heard when it " +
@@ -531,7 +586,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_SOUND_VIDEO_FILTER,
         title = "Muffled",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Sound · Video",
         text = "Muffled Through a wall: the top goes and the bass stays. Muffled strength " +
             "How thick the wall is. Set while off, it is heard when Muffled is on. Radio " +
@@ -549,7 +604,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_SOUND_VIDEO_EQ_ON,
         title = "Equalizer",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Sound · Video",
         text = "Equalizer The five bands and the bass boost, for every video. It never " +
             "raises the level.",
@@ -557,7 +612,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_SOUND_VIDEO_BANDS,
         title = "EQ preset",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Sound · Video",
         text = "EQ preset The equalizer's curves, the same seventeen as the sheet. Picking " +
             "one turns it on. Custom, from the video player's sheet",
@@ -565,65 +620,10 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_SOUND_VIDEO_BASS,
         title = "Bass boost",
-        tab = SettingsGroup.PLAYBACK,
+        tab = SettingsGroup.VIEWERS,
         section = "Sound · Video",
         text = "Bass boost Lifts what is under 250 Hz, by up to 9 dB. Part of the equalizer, " +
             "so it is off when that is.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_READ_SIZE,
-        title = "Text size",
-        tab = SettingsGroup.READING,
-        section = "Documents",
-        text = "Text size How large Markdown, Word and slide text is drawn. Pinching a page " +
-            "moves this too. Now %, from a pinch",
-    ),
-    SettingsEntry(
-        key = Prefs.K_READ_COLUMN,
-        title = "Readable column",
-        tab = SettingsGroup.READING,
-        section = "Documents",
-        text = "Readable column Holds text to about seventy characters a line on a wide " +
-            "screen. Tables and code still take the width.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_READ_TABLES,
-        title = "Tables",
-        tab = SettingsGroup.READING,
-        section = "Documents",
-        text = "Tables Fit wraps tables to the screen. Comfortable keeps cells on one line " +
-            "and scrolls. Compact, chosen on a document",
-    ),
-    SettingsEntry(
-        key = Prefs.K_READ_WEB_PICTURES,
-        title = "Load web pictures automatically",
-        tab = SettingsGroup.READING,
-        section = "Documents",
-        text = "Load web pictures automatically Pictures a document links from the web, like " +
-            "badges and screenshots, load as it opens. Off, each shows its name and loads " +
-            "when tapped.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_INDEX,
-        title = "Index files",
-        tab = SettingsGroup.SEARCH,
-        section = "Search index",
-        text = "Index files Makes whole-device search instant.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_INDEX_AUTO,
-        title = "Update automatically",
-        tab = SettingsGroup.SEARCH,
-        section = "Search index",
-        text = "Update automatically Updates on open and while charging. Updates only when " +
-            "started manually.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_LISTEN_MINUTES,
-        title = "Watch after leaving",
-        tab = SettingsGroup.SEARCH,
-        section = "Search index",
-        text = "Watch after leaving",
     ),
     SettingsEntry(
         key = PrefKeys.CACHE_LOCATION,
@@ -658,9 +658,70 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
             "open Opens the Locker. Locked, it asks for the password first.",
     ),
     SettingsEntry(
+        key = dev.niccc2007.filet.nearby.PushInbox.KEY_POPUPS,
+        title = "Sends ask you",
+        tab = SettingsGroup.NETWORK,
+        section = "Receiving",
+        text = "Sends ask you On Off for an hour Off On: a send pops up and asks before " +
+            "anything arrives. Off: nothing pops up; sends wait on the Share page until " +
+            "you look. Back on at",
+    ),
+    SettingsEntry(
+        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_READY,
+        title = "Also while Filet is closed",
+        tab = SettingsGroup.NETWORK,
+        section = "Receiving",
+        text = "Also while Filet is closed Filet keeps listening in the background, so a " +
+            "send can ask even when Filet is not open, and other phones can see this one. " +
+            "A quiet notification says it is listening; swipe it away any time.",
+    ),
+    SettingsEntry(
+        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_BOOT_START,
+        title = "Also after the phone restarts",
+        tab = SettingsGroup.NETWORK,
+        section = "Receiving",
+        text = "Also after the phone restarts Filet starts listening when the phone turns " +
+            "on, so other phones can see this one before Filet is opened.",
+    ),
+    SettingsEntry(
+        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_ASK,
+        title = "How a send asks",
+        tab = SettingsGroup.NETWORK,
+        section = "Receiving",
+        text = "How a send asks Side card: a card in the corner, and you can keep using the " +
+            "screen; one file shows large on it. Full dialog: in the middle, with every " +
+            "file shown.",
+    ),
+    SettingsEntry(
+        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_OVER_APPS,
+        title = "Ask over other apps",
+        tab = SettingsGroup.NETWORK,
+        section = "Receiving",
+        text = "Ask over other apps Outside Filet, the card is drawn over the app you are " +
+            "in. Off: a notification with Accept and Decline asks instead, and nothing is " +
+            "drawn over other apps. Inside Filet the card always asks.",
+    ),
+    SettingsEntry(
+        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_VIEW,
+        title = "Looking before you accept",
+        tab = SettingsGroup.NETWORK,
+        section = "Receiving",
+        text = "Looking before you accept Tap View on a send to see a file before taking it. " +
+            "Full screen covers the screen. Floating window can be dragged and resized " +
+            "while the app under it stays in use.",
+    ),
+    SettingsEntry(
+        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_MUTED,
+        title = "Start videos and sounds muted",
+        tab = SettingsGroup.NETWORK,
+        section = "Receiving",
+        text = "Start videos and sounds muted A video or a song looked at before accepting " +
+            "starts with no sound. A tap turns the sound on.",
+    ),
+    SettingsEntry(
         key = Prefs.K_JOBS_KEEP_DAYS,
         title = "Keep finished jobs",
-        tab = SettingsGroup.ACTIVITY,
+        tab = SettingsGroup.MAINTENANCE,
         section = "Activity",
         text = "Keep finished jobs How long a finished copy, download or other job stays in " +
             "the Activity list. Jobs still running always stay.",
@@ -668,7 +729,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = Prefs.K_NOTICES,
         title = "Kinds of work",
-        tab = SettingsGroup.ACTIVITY,
+        tab = SettingsGroup.MAINTENANCE,
         section = "Cards and messages",
         text = "Switch the card or the message off for any kind of job. The job still runs " +
             "and is still listed in Activity. If something fails, the message shows " +
@@ -677,7 +738,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     SettingsEntry(
         key = ActivityKeys.LIFE,
         title = "Started cards",
-        tab = SettingsGroup.ACTIVITY,
+        tab = SettingsGroup.MAINTENANCE,
         section = "Cards and messages",
         text = "The card that says a job has started. Stays: how long it shows before " +
             "sliding away, with a line along its bottom counting down. Corner: where it " +
@@ -685,67 +746,6 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
             "message. At once: how many show together; one more pushes the oldest out " +
             "early. Started cards Stays Corner Top right Top left Bottom right Bottom " +
             "left At once",
-    ),
-    SettingsEntry(
-        key = dev.niccc2007.filet.nearby.PushInbox.KEY_POPUPS,
-        title = "Sends ask you",
-        tab = SettingsGroup.ACTIVITY,
-        section = "Nearby",
-        text = "Sends ask you On Off for an hour Off On: a send pops up and asks before " +
-            "anything arrives. Off: nothing pops up; sends wait on the Share page until " +
-            "you look. Back on at",
-    ),
-    SettingsEntry(
-        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_READY,
-        title = "Also while Filet is closed",
-        tab = SettingsGroup.ACTIVITY,
-        section = "Nearby",
-        text = "Also while Filet is closed Filet keeps listening in the background, so a " +
-            "send can ask even when Filet is not open, and other phones can see this one. " +
-            "A quiet notification says it is listening; swipe it away any time.",
-    ),
-    SettingsEntry(
-        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_BOOT_START,
-        title = "Also after the phone restarts",
-        tab = SettingsGroup.ACTIVITY,
-        section = "Nearby",
-        text = "Also after the phone restarts Filet starts listening when the phone turns " +
-            "on, so other phones can see this one before Filet is opened.",
-    ),
-    SettingsEntry(
-        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_ASK,
-        title = "How a send asks",
-        tab = SettingsGroup.ACTIVITY,
-        section = "Nearby",
-        text = "How a send asks Side card: a card in the corner, and you can keep using the " +
-            "screen; one file shows large on it. Full dialog: in the middle, with every " +
-            "file shown.",
-    ),
-    SettingsEntry(
-        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_OVER_APPS,
-        title = "Ask over other apps",
-        tab = SettingsGroup.ACTIVITY,
-        section = "Nearby",
-        text = "Ask over other apps Outside Filet, the card is drawn over the app you are " +
-            "in. Off: a notification with Accept and Decline asks instead, and nothing is " +
-            "drawn over other apps. Inside Filet the card always asks.",
-    ),
-    SettingsEntry(
-        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_VIEW,
-        title = "Looking before you accept",
-        tab = SettingsGroup.ACTIVITY,
-        section = "Nearby",
-        text = "Looking before you accept Tap View on a send to see a file before taking it. " +
-            "Full screen covers the screen. Floating window can be dragged and resized " +
-            "while the app under it stays in use.",
-    ),
-    SettingsEntry(
-        key = dev.niccc2007.filet.nearby.IncomingStore.KEY_MUTED,
-        title = "Start videos and sounds muted",
-        tab = SettingsGroup.ACTIVITY,
-        section = "Nearby",
-        text = "Start videos and sounds muted A video or a song looked at before accepting " +
-            "starts with no sound. A tap turns the sound on.",
     ),
     SettingsEntry(
         key = Prefs.K_UPD_OFF,

@@ -121,7 +121,8 @@ export function rowsIn(src) {
     if (close < 0) continue;
     const args = src.slice(open + 1, close);
     const key = /(?:^|[\s,(])key\s*=\s*([A-Za-z_][\w.]*)/.exec(args);
-    if (!key) continue;
+    // `key = null` is a row that writes no preference (a switch that only picks which rows show).
+    if (!key || key[1] === "null") continue;
     const words = literals(src, open + 1, close);
     // The title: the first argument when it is written out. A HoldHint's own first argument is
     // its hint, so its name is the first word in the lambda it wraps.

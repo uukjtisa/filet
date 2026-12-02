@@ -116,7 +116,7 @@ private class Shown(val job: Job) {
 
 /**
  * The stack of started cards, at most [NoticePrefs.stack] of them, in the corner Settings >
- * Activity chose (top right by default, where they have always been).
+ * System > Cards and messages chose (top right by default, where they have always been).
  *
  * Counting starts at the newest job when this comes up, so history read back from disk and jobs
  * that ran while the screen was away never raise a burst of cards on arrival. A kind switched off
@@ -177,7 +177,7 @@ fun StartedCardStack(
 
 /**
  * One card. Slides in from its side in 180 ms, leaves the same way in 160 ms, after its
- * life (Settings > Activity > Stays for), on its ×, on a tap, swiped back toward its side, or
+ * life (Settings > System > Cards and messages > Stays for), on its ×, on a tap, swiped back toward its side, or
  * when one too many pushes it out.
  *
  * The life is a timer, not the hairline's animation: with animations turned off in the system the

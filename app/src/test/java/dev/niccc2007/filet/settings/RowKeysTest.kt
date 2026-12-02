@@ -10,6 +10,8 @@ import java.io.File
  * The key is the last line of a row's hint, and it is the name the setting goes by in the
  * settings file. A row added without one would be the one setting whose hint cannot say what
  * to look for, so the call sites are read and any row missing `key =` fails here by title.
+ * A row that writes no preference (a switch that only picks which rows are shown) says so
+ * with an explicit `key = null`, so it is a decision on the page and never an omission.
  */
 class RowKeysTest {
 

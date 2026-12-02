@@ -46,8 +46,8 @@ import dev.niccc2007.filet.ui.theme.Filet
 
 /**
  * Share > Pop-ups and incoming files: one row saying how a send asks, which opens Settings >
- * Activity > Nearby on Pop-ups. The options themselves live there, beside the other things that
- * pop up; see the decision at that group.
+ * Network > Receiving on Pop-ups. The options themselves live there; see the decision at that
+ * group. The jump goes by key, so it followed the rows when they moved out of Activity.
  */
 @Composable
 internal fun IncomingRow(vm: dev.niccc2007.filet.browser.BrowserViewModel) {

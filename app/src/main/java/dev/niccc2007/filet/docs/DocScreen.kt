@@ -911,7 +911,7 @@ private fun ContentsSheet(page: DocPageState, onDismiss: () -> Unit) {
     }
 }
 
-/** Aa: the reading settings, the same ones Settings, Reading holds. */
+/** Aa: the reading settings, the same ones Settings, Viewers, Documents holds. */
 @Composable
 private fun ReadingSheet(
     reading: ReadingSettings,
