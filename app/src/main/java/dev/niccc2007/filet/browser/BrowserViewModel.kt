@@ -1694,7 +1694,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     private fun openUnclaimed(node: VNode, from: List<VNode>?, back: OpenRequest?, pane: PaneController) {
         viewModelScope.launch {
-            val kind = runCatching {
+            var unread: Exception? = null
+            val kind = try {
                 // Sniffing reads the first few hundred bytes of the file, which for an unclaimed
                 // file on a mounted share is a socket read.
                 kotlinx.coroutines.withContext(Dispatchers.IO) {
@@ -1709,7 +1710,22 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                         dev.niccc2007.filet.vfs.provider.Sniff.kindOf(head.copyOf(read))
                     }
                 }
-            }.getOrDefault(dev.niccc2007.filet.vfs.provider.Sniff.Kind.UNKNOWN)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                unread = e
+                dev.niccc2007.filet.vfs.provider.Sniff.Kind.UNKNOWN
+            }
+            // A file encrypted inside an archive asks for its password on this first read. See
+            // LockedOpen for why a Cancel there ends the open instead of falling through to it.
+            when (LockedOpen.after(unread != null, node.encrypted, dev.niccc2007.filet.ops.ArchiveKeyring.holds(node.path))) {
+                LockedOpen.Next.OPEN -> Unit
+                LockedOpen.Next.STOP -> return@launch
+                LockedOpen.Next.SAY -> {
+                    toast("Could not open ${node.name}: " + dev.niccc2007.filet.ops.FileOperations.readable(unread!!))
+                    return@launch
+                }
+            }
 
             val confidence = dev.niccc2007.filet.vfs.provider.Sniff.confidence(
                 kind = kind,
@@ -2520,7 +2536,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * part not judged yet falls back on its name, and the sheet checks again before anything runs.
      */
     fun archiveToolsFor(nodes: List<VNode>): ArchiveTools? {
-        val one = nodes.singleOrNull()?.takeIf { !it.isDir } ?: return null
+        val one = archiveStandIn(nodes) ?: return null
         if (one.path.scheme != dev.niccc2007.filet.vfs.provider.LocalProvider.SCHEME) return null
         PartLooks.of(one)?.let { v ->
             if (!v.archive) return null
@@ -2535,10 +2551,31 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         return ArchiveTools(set = false)
     }
 
-    /** The one archive file selected, on this device, as its OS path, with the pane it was selected in. */
+    /**
+     * The one file [nodes] stand for as an archive: the one file selected, or, when every file
+     * selected is a part of one split set in one folder, a part of that set ([SetSelection]).
+     */
+    private fun archiveStandIn(nodes: List<VNode>): VNode? {
+        nodes.singleOrNull()?.let { return it.takeIf { n -> !n.isDir } }
+        if (nodes.isEmpty() || nodes.any { it.isDir } || nodes.map { it.path.parent }.distinct().size != 1) return null
+        val at = SetSelection.standIn(
+            nodes.map { n ->
+                val verdict = PartLooks.of(n)
+                val ref = dev.niccc2007.filet.vfs.provider.PartSets.refFor(n.name)
+                SetSelection.Part(
+                    n.name,
+                    verdict?.setName ?: ref?.setName,
+                    (verdict?.style ?: ref?.style) == dev.niccc2007.filet.vfs.provider.PartStyle.ZIP_VOLUMES,
+                )
+            },
+        ) ?: return null
+        return nodes[at]
+    }
+
+    /** The one archive file selected (or the set its selected parts are), on this device, as its OS path, with the pane it was selected in. */
     private fun selectedArchiveFile(): Pair<PaneController, String>? {
         val pane = focusedPane() ?: return null
-        val one = pane.selectedNodes().singleOrNull()?.takeIf { !it.isDir } ?: return null
+        val one = archiveStandIn(pane.selectedNodes()) ?: return null
         val os = graph.vfs.osPath(one.path) ?: return null
         return pane to os
     }

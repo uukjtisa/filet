@@ -2380,10 +2380,8 @@ private fun countLabel(s: PaneState): String = when {
 /**
  * The context menu for whatever the press landed on.
  *
- * Built from the same `selectionActions` list the selection bar and the Actions menu use, so an
- * action cannot exist in one surface and be missing from another. The extras below it are the
- * ones that only make sense from an item: Select, which starts a multi-selection without needing
- * a second gesture, and Copy path.
+ * Built by [paneSelectionActions], the call the selection bar and its More use too, so an action
+ * cannot be wired in one and missing from the other.
  */
 @Composable
 private fun PaneContextMenu(
@@ -2397,91 +2395,10 @@ private fun PaneContextMenu(
     val count = state.selected.size.coerceAtLeast(1)
     val readOnly = vm.writeBlockReason(state.cwd)
 
-    val base = selectionActions(
-        count = count,
-        readOnly = readOnly,
-        icons = SelectionIcons(
-            copy = FiletIcons.Copy, cut = FiletIcons.Cut, share = FiletIcons.Share,
-            delete = FiletIcons.Delete, zip = FiletIcons.Zip, rename = FiletIcons.Rename,
-            open = FiletIcons.Open, info = FiletIcons.Info, star = FiletIcons.Star,
-            wifi = FiletIcons.Wifi, home = FiletIcons.Home,
-            apk = FiletIcons.Apk, cog = FiletIcons.Cog,
-            audio = FiletIcons.Audio, rows = FiletIcons.Rows,
-            folder = FiletIcons.FolderOpen,
-            fast = FiletIcons.Scan, lock = FiletIcons.Lock,
-            link = FiletIcons.Link, nodes = FiletIcons.ShareNodes,
-            stage = FiletIcons.Stage,
-            eye = FiletIcons.Eye, eyeOff = FiletIcons.EyeOff,
-            merge = FiletIcons.Merge, split = FiletIcons.SplitFile, verify = FiletIcons.Verify,
-        ),
-        on = SelectionCallbacks(
-            toStage = dev.niccc2007.filet.stage.StageWays.offer(vm, nodes = { pane.selectedNodes() }, before = { pane.clearSelection() }),
-            copy = { vm.copySelection() },
-            move = { vm.cutSelection() },
-            send = { vm.shareSelectionToApps() },
-            delete = { vm.confirmDelete() },
-            compress = { vm.askCompress() },
-            rename = { vm.renameSelection() },
-            openWith = { vm.openWithSelection() },
-            details = { vm.detailsForSelection() },
-            bookmark = { vm.bookmarkSelection() },
-            nearby = { vm.shareSelectionNearby() },
-            fastShare = { vm.fastShareSelection() },
-            portal = {
-                val items = pane.selectedNodes()
-                pane.clearSelection()
-                vm.portalSend(items)
-            },
-            toLocker = { vm.moveToLockerSelection() },
-            release = { vm.releaseSelection() },
-            shortcut = { vm.shortcutSelection() },
-            linkFile = { vm.linkFileSelection() },
-            editLink = { vm.editLinkSelection() },
-            newInside = { vm.newInside(it) },
-            install = { vm.installSelection() },
-            metadata = { vm.metadataForSelection() },
-            extractHere = { vm.extractSelection() },
-            extractToOtherPane = { vm.extractSelectionToOtherPane() },
-            mergeParts = { vm.askMergeParts() },
-            splitParts = { vm.askSplitParts() },
-            checkArchive = { vm.checkSelectedArchive() },
-            addToPlaylist = { vm.addToPlaylistSelection() },
-            makeBeatMaps = { vm.makeBeatMapsForSelection() },
-            enqueue = { vm.enqueueSelection() },
-            announce = { vm.announceSelectionToMedia() },
-            hideFromGallery = { vm.hideSelectionFromGallery() },
-            showInGallery = { vm.showSelectionInGallery() },
-            copyPath = { vm.copyPathsOfSelection() },
-            reveal = { vm.revealSelection() },
-            folderIcon = {
-                dev.niccc2007.filet.icons.FolderIconAsk.open(pane.selectedNodes())
-                pane.clearSelection()
-            },
-            pdfPassword = {
-                dev.niccc2007.filet.docs.PdfPasswordAsk.open(pane.selectedNodes())
-                pane.clearSelection()
-            },
-        ),
-        archive = vm.selectionIsArchive(),
-        otherPane = vm.isSplit(),
-        picking = vm.pickingAnything,
-        installable = vm.selectionIsInstallable(),
-        hasMetadata = vm.selectionHasMetadata(),
-        // Both of these were missing here while the selection bar had them, so "Add to
-        // gallery" - which exists only when it applies - never appeared in this menu.
-        announceable = vm.selectionIsOnThisDevice(),
-        shape = SelectionShape.of(pane.selectedNodes()),
-        tree = vm.treeViewOn,
-        elsewhere = vm.selectionIsElsewhere(),
-        locker = vm.selectionInLocker(),
-        look = vm.selectionInLook(),
-        local = vm.selectionIsLocal(),
-        // Counted as the selection changed, under the bar; null if the menu opened first.
-        beatMapped = vm.beatMapped.collectAsState().value?.countFor(pane.selectedNodes()),
-        // Worked out with the beat maps, as the selection changed.
-        gallery = vm.galleryGate.collectAsState().value?.rowsFor(pane.selectedNodes()),
-        archiveTools = vm.archiveToolsFor(pane.selectedNodes()),
-    )
+    // The one list, built where the selection bar builds it too (paneSelectionActions). Every
+    // action is here, the bar's included: with no bar between the finger and the rows, nothing
+    // is shown elsewhere to leave out.
+    val base = paneSelectionActions(vm, { pane }, pane.selectedNodes(), count, readOnly)
 
     // "Select" is gone, and it had to go for two reasons rather than one. It was asked to be
     // removed, and it was also a dead switch: `run` was an empty lambda, so the row closed the
