@@ -241,9 +241,14 @@ internal fun RunKindsSwitch(vm: BrowserViewModel, node: VNode) {
  * than a black page that looks like a video with no picture. A page passing in a swipe and the
  * picture viewer's placeholder read only what is here, so a swipe through a network folder does
  * not read every video in it.
+ *
+ * [covered]: something above the poster is already showing the picture (the preview's glimpse,
+ * once its first frame is drawn), so there is nothing left to wait for. Bug identified here: the
+ * poster's own read is held back while a player is up, so its wait stayed on under a glimpse
+ * that was already playing, saying "Waiting for preview" over a preview.
  */
 @Composable
-internal fun RunPoster(node: VNode, video: Boolean, preview: Boolean = false) {
+internal fun RunPoster(node: VNode, video: Boolean, preview: Boolean = false, covered: Boolean = false) {
     val context = LocalContext.current
     val known = remember(node.path) { Thumbnails.peek(node.path, node.size, node.mtime, POSTER_PX, Thumbnails.Shape.WHOLE)?.bitmap }
     var bitmap by remember(node.path) { mutableStateOf<Bitmap?>(known) }
@@ -267,7 +272,7 @@ internal fun RunPoster(node: VNode, video: Boolean, preview: Boolean = false) {
         }
         if (video) PlayMark()
         // Below the play mark, which the preview draws in the middle.
-        if (preview && asking && slow) {
+        if (preview && asking && slow && !covered) {
             dev.niccc2007.filet.ui.PictureWait(
                 "Waiting for preview",
                 Modifier.align(androidx.compose.ui.BiasAlignment(0f, 0.42f)),

@@ -122,7 +122,7 @@ internal fun VideoPreview(
             if (playFrom > 0L) {
                 StoppedStill(vm, node, playFrom, still)
             } else {
-                RunPoster(node, video = false, preview = true)
+                RunPoster(node, video = false, preview = true, covered = progress.showing)
                 GlimpseLoop(vm, node, progress)
             }
             // The tap, on a layer of its own over the picture: the glimpse is a view of its own
