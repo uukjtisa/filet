@@ -91,6 +91,11 @@ internal class PortalUpload(
     private val atOnce: Int = AT_ONCE,
     /** Bytes between two progress calls while nothing else changes. */
     private val showEvery: Long = SHOW_EVERY,
+    /**
+     * Every try's outcome, in a line, with what it was waiting on when it ended: FiletLog for a
+     * real send. A failed try used to leave nothing behind but "try 2" on the row.
+     */
+    private val log: (warn: Boolean, line: String) -> Unit = { _, _ -> },
 ) {
     class Result(
         val parts: Map<Int, List<ManifestPart>>,
@@ -125,6 +130,10 @@ internal class PortalUpload(
     /** Hosts left in this send for being too slow. */
     private val slow = HashSet<PortalHost>()
 
+    /** Tries made and tries failed over the whole send, for its last log line. */
+    private var tries = 0
+    private var failedTries = 0
+
     suspend fun run(): Result {
         // Which piece of its file each part is, counted from 1, and where it goes in the file's list.
         val number = IntArray(plan.size)
@@ -133,6 +142,8 @@ internal class PortalUpload(
         val hostOf = arrayOfNulls<PortalHost>(plan.size)
         val next = AtomicInteger()
         val lanes = atOnce.coerceIn(1, maxOf(1, plan.size))
+        val began = clock()
+        log(false, "send: ${items.size} files, ${plan.size} pieces, ${items.sumOf { it.size }} bytes, $lanes at once, hosts ${plan.flatMap { it.hosts }.distinct().joinToString { it.label }}")
         coroutineScope {
             repeat(lanes) {
                 launch {
@@ -154,6 +165,9 @@ internal class PortalUpload(
                     }
                 }
             }
+        }
+        synchronized(lock) {
+            log(failed.isNotEmpty(), "send ended in ${clock() - began} ms: ${up.size} of ${items.size} files up, ${failed.size} failed, $tries tries ($failedTries failed), refused $refused, slow $slow")
         }
         val parts = HashMap<Int, MutableList<ManifestPart>>()
         val used = HashMap<Int, MutableSet<PortalHost>>()
@@ -227,12 +241,16 @@ internal class PortalUpload(
             val moved = AtomicLong()
             var tooSlowAt = -1L
             val began = clock()
+            // When the last byte was handed to the connection: the host's answer is waited for from here.
+            var answeringAt = -1L
+            val sharingAtStart = going.get()
             val got = runCatching {
                 coroutineScope {
                     val sending = async {
                         // Straight from where the file is, a network drive too: no copy first.
                         open(items[part.file].path, part.offset).use { input ->
                             upload(host, keepFor, PortalCrypto.sealedSize(part.length), {
+                                answeringAt = clock()
                                 synchronized(lock) { lines[part.file] = PortalProgress.confirmingOn(host.label); tell(true) }
                             }) { out ->
                                 PortalCrypto.seal(key, input, part.length, out) { n ->
@@ -262,6 +280,7 @@ internal class PortalUpload(
                             }
                             val left = part.length - moved.get()
                             if (mayLeave && SlowRule.tooSlow(now - began, window.bytes(), window.spanMs(), left, best / sharing)) {
+                                log(true, "${host.label}: piece $k of $of of file ${part.file + 1} judged too slow at ${SlowRule.rate(bps)} with $sharing going; best whole rate ${SlowRule.rate(best)}, so the bar was ${SlowRule.rate(maxOf(SlowRule.FLOOR_BPS, best / sharing / SlowRule.BEHIND))}; ${moved.get()} of ${part.length} bytes handed over")
                                 tooSlowAt = bps
                                 sending.cancel()
                                 break
@@ -288,6 +307,22 @@ internal class PortalUpload(
             // A cancel is the end of the send, never a host's failure. The watch's own cut is not
             // a cancel of the send: this coroutine is still active after it.
             currentCoroutineContext().ensureActive()
+            run {
+                val end = clock()
+                val e = got.exceptionOrNull()
+                val ok = e == null && tooSlowAt < 0
+                synchronized(lock) { tries++; if (!ok) failedTries++ }
+                log(
+                    !ok,
+                    "${host.label}: piece $k of $of of file ${part.file + 1} (${part.length} bytes), try $attempt " +
+                        (if (ok) "ok" else "FAILED") + " after ${end - began} ms; " +
+                        "${moved.get()} bytes handed over" +
+                        (if (answeringAt >= 0) ", last byte handed over at ${answeringAt - began} ms, then ${end - answeringAt} ms waiting for the answer" else ", the last byte was never handed over") +
+                        "; $sharingAtStart going at the start, ${going.get()} now" +
+                        (e?.let { "; ${it.javaClass.simpleName}: ${it.message}" + (it.cause?.let { c -> " (cause ${c.javaClass.simpleName}: ${c.message})" } ?: "") } ?: "") +
+                        (if (tooSlowAt >= 0) "; left as too slow" else ""),
+                )
+            }
             got.getOrNull()?.let { url ->
                 // A whole piece's rate counts too, times the pieces it shared the line with.
                 val took = clock() - began

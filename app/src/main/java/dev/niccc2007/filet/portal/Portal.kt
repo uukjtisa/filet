@@ -544,6 +544,7 @@ class Portal(
                     },
                     upload = { host, keep, length, onAnswering, body -> upload(host, keep, length, onAnswering, body = body) },
                     tired = tired,
+                    log = { warn, line -> if (warn) dev.niccc2007.filet.log.FiletLog.w("Portal", line) else dev.niccc2007.filet.log.FiletLog.i("Portal", line) },
                 ).run()
                 val parts = sent.parts
                 val used = sent.used
@@ -987,6 +988,7 @@ class Portal(
                             _sends.update { all -> all.map { if (it.id == id && it.running) it.copy(doneBytes = p.done, doing = doing) else it } }
                         },
                         upload = { host, keepFor, length, onAnswering, body -> upload(host, keepFor, length, onAnswering, body = body) },
+                        log = { warn, line -> if (warn) dev.niccc2007.filet.log.FiletLog.w("Portal", line) else dev.niccc2007.filet.log.FiletLog.i("Portal", line) },
                     ).run()
                     sent.failed.firstOrNull()?.let { error("No host took ${items[it].name}. Try again later.") }
                     sent.parts.forEach { (item, parts) ->
