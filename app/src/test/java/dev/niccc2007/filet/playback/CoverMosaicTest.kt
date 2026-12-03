@@ -72,4 +72,33 @@ class CoverMosaicTest {
         }
         assertEquals(0, CoverMosaic.cells(0, cols, rows).size)
     }
+
+    @Test
+    fun `with as many covers as cells, every cell shows a different one`() {
+        val map = CoverMosaic.cells(tiles = 42, cols = 8, rows = 3)
+        assertEquals(24, map.toSet().size)
+        assertEquals((0 until 24).toList(), map.toList())
+    }
+
+    @Test
+    fun `a growing wall keeps each cover in the cell it first took`() {
+        val small = CoverMosaic.cells(tiles = 9, cols = 8, rows = 3)
+        val more = CoverMosaic.cells(tiles = 15, cols = 8, rows = 3)
+        for (i in 0 until 9) assertEquals(small[i], more[i])
+    }
+
+    @Test
+    fun `short of covers, the repeats are spread, the least used first`() {
+        val map = CoverMosaic.cells(tiles = 20, cols = 8, rows = 3)
+        val counts = map.toList().groupingBy { it }.eachCount()
+        assertTrue(counts.values.all { it <= 2 })
+    }
+
+    @Test
+    fun `one tile an album, and an unnamed album is never merged`() {
+        assertEquals(CoverMosaic.albumKey("Blue", "Joni"), CoverMosaic.albumKey(" blue ", "JONI"))
+        assertNotEquals(CoverMosaic.albumKey("Blue", "Joni"), CoverMosaic.albumKey("Blue", "Eiffel 65"))
+        assertEquals(null, CoverMosaic.albumKey("", "Joni"))
+        assertEquals(null, CoverMosaic.albumKey("Unknown album", null))
+    }
 }

@@ -198,6 +198,11 @@ class FiletGraph(context: Context) {
     val vfs = Vfs(providers.toList())
 
     init {
+        // The Playlists wall kept from the last run, read now so its first visit draws it at once.
+        scope.launch(Dispatchers.IO) { dev.niccc2007.filet.playback.prewarmMosaic(app, vfs) }
+    }
+
+    init {
         // Encrypted archives (ArchiveKeyring). What a Filet that died with one open had read out of
         // it goes first. A forgotten password then takes the archive's listing and every copy read
         // out with it, and any of Filet's own jobs running keeps every password held.

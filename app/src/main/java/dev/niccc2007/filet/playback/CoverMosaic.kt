@@ -132,6 +132,16 @@ object CoverMosaic {
     fun sameCover(a: Long, b: Long): Boolean = java.lang.Long.bitCount(a xor b) <= SAME_BITS
 
     /**
+     * The album a track's cover stands for, or null when its tags do not name one (blank, or the
+     * "unknown" a tagger writes), which is never merged with anything.
+     */
+    fun albumKey(album: String?, artist: String?): String? {
+        val a = album?.trim()?.lowercase().orEmpty()
+        if (a.isEmpty() || a == "unknown" || a == "<unknown>" || a == "unknown album") return null
+        return a + "\u0000" + artist?.trim()?.lowercase().orEmpty()
+    }
+
+    /**
      * The covers worth a tile, as indices into [samples], in order.
      *
      * Null is a track with no picture. Bland ones are skipped, and so is any cover that matches
@@ -152,19 +162,38 @@ object CoverMosaic {
     }
 
     /**
-     * Which tile each cell of a [cols] by [rows] wall shows, row by row.
+     * Which tile each cell of a [cols] by [rows] wall shows, row by row: tile i in cell i while
+     * there are tiles, so a wall with as many covers as cells shows each once, and a growing wall
+     * keeps every cover where it first appeared. Only past the last tile does a cover repeat, and
+     * then the least-used one that is neither the cell above nor the cell to the left - a column
+     * or a pair of the same cover reads as a rendering fault.
      *
-     * With fewer tiles than cells, each row starts further round the list, so a picture is not
-     * stacked directly over itself - a column of the same cover reads as a rendering fault.
+     * Bug identified here: each row used to start half a row further round the list, which only
+     * helps with fewer tiles than cells. With more, it repeated covers anyway - forty-two
+     * distinct covers on an eight-wide wall showed covers 5 to 7 twice, with twenty-odd unused.
      */
     fun cells(tiles: Int, cols: Int, rows: Int): IntArray {
         if (tiles <= 0 || cols <= 0 || rows <= 0) return IntArray(0)
-        // Bug identified here: a shift of half a row is a whole number of turns round the list
-        // whenever the tile count divides it - five covers on an eight-wide wall shifted by five
-        // - and every row came out identical, a column of each cover. So the shift is taken
-        // round the list first, and a shift of nothing becomes a shift of one.
-        val shift = ((cols / 2 + 1) % tiles).let { if (it == 0 && tiles > 1) 1 else it }
-        return IntArray(cols * rows) { i -> (i % cols + (i / cols) * shift) % tiles }
+        val out = IntArray(cols * rows)
+        val used = IntArray(tiles)
+        for (i in out.indices) {
+            if (i < tiles) {
+                out[i] = i
+                used[i]++
+                continue
+            }
+            val above = if (i >= cols) out[i - cols] else -1
+            val left = if (i % cols > 0) out[i - 1] else -1
+            var best = -1
+            for (j in 0 until tiles) {
+                if (j == above || j == left) continue
+                if (best == -1 || used[j] < used[best]) best = j
+            }
+            if (best == -1) best = i % tiles
+            out[i] = best
+            used[best]++
+        }
+        return out
     }
 
     private inline fun median(pixels: IntArray, channel: (Int) -> Int): Int {
@@ -184,7 +213,15 @@ object CoverMosaic {
 }
 
 /** The wall and its colour. [tint] is null when the covers had no colour worth taking. */
-data class Mosaic(val tiles: List<ImageBitmap>, val tint: Color?) {
+data class Mosaic(
+    val tiles: List<ImageBitmap>,
+    val tint: Color?,
+    /**
+     * Still being built from nothing: drawn as it fills, each cover in the next cell and the rest
+     * of the wall empty, never repeated to fill it ([MosaicBanner]).
+     */
+    val growing: Boolean = false,
+) {
     /** Enough distinct covers to draw the wall at all. See [CoverMosaic.HOME_WALL_MIN]. */
     val full: Boolean get() = tiles.size >= CoverMosaic.HOME_WALL_MIN
 
@@ -253,7 +290,7 @@ fun rememberAllMusicMosaic(vm: BrowserViewModel): Mosaic {
         val built = buildMosaic(vm.trackCards, list) { partial ->
             // Shown as it fills only when there was nothing before; replacing a full wall with
             // a third of one and growing it back reads as the banner breaking.
-            if (value.tiles.isEmpty()) value = partial
+            if (value.tiles.isEmpty() || value.growing) value = partial.copy(growing = true)
         }
         MosaicMemo.key = key
         MosaicMemo.value = built
@@ -267,17 +304,25 @@ private suspend fun buildMosaic(cards: TrackCards, heads: List<VPath>, publish: 
     val tiles = ArrayList<ImageBitmap>()
     val prints = ArrayList<Long>()
     val samples = ArrayList<IntArray>()
+    // One tile an album: the tracks of one album share its cover, and a cover embedded per track
+    // can differ by more than the fingerprint forgives (a different crop, a scan of the same sleeve).
+    val albums = HashSet<String>()
     fun current() = Mosaic(tiles.toList(), tintOf(samples))
     for (path in heads) {
         if (tiles.size >= CoverMosaic.MAX_TILES) break
-        val art = runCatching { cards.warm(path).art }.getOrNull() ?: continue
+        val card = runCatching { cards.warm(path) }.getOrNull() ?: continue
+        val art = card.art ?: continue
+        val album = CoverMosaic.albumKey(card.album, card.artist)
+        if (album != null && album in albums) continue
         val made = withContext(Dispatchers.Default) { prepare(art) } ?: continue
         val fp = CoverMosaic.fingerprint(made.first)
         if (prints.any { CoverMosaic.sameCover(it, fp) }) continue
         prints += fp
+        if (album != null) albums += album
         samples += made.first
         tiles += made.second.asImageBitmap()
-        if (tiles.size % 6 == 0) publish(current())
+        // Every few covers, so a wall built from nothing visibly fills.
+        if (tiles.size % 3 == 0) publish(current())
     }
     return current()
 }
@@ -325,10 +370,16 @@ private fun tintOf(samples: List<IntArray>): Color? {
 @Composable
 fun MosaicBanner(mosaic: Mosaic, modifier: Modifier) {
     val tiles = mosaic.tiles
-    if (!mosaic.full) return
+    // A wall still being built is drawn as it fills; a finished one only with enough covers.
+    if (tiles.isEmpty() || !mosaic.full && !mosaic.growing) return
     val ground = MaterialTheme.colorScheme.background
-    val shown = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { shown.animateTo(1f, tween(500)) }
+    // Faded in the first time in a run only. Bug identified here: every visit faded the wall in
+    // over half a second, the wall already in memory, which read as it being slow to appear.
+    val shown = remember { Animatable(if (MosaicSeen.once) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (shown.value < 1f) shown.animateTo(1f, tween(300))
+        MosaicSeen.once = true
+    }
     Canvas(modifier.clipToBounds()) {
         val rows = 3
         val side = size.height / rows
@@ -336,6 +387,8 @@ fun MosaicBanner(mosaic: Mosaic, modifier: Modifier) {
         val map = CoverMosaic.cells(tiles.size, cols, rows)
         val px = ceil(side).toInt() + 1
         for (r in 0 until rows) for (c in 0 until cols) {
+            // Growing: only the cells that have a cover of their own; never a repeat to fill it.
+            if (mosaic.growing && r * cols + c >= tiles.size) continue
             drawImage(
                 tiles[map[r * cols + c]],
                 dstOffset = IntOffset((c * side).toInt(), (r * side).toInt()),
@@ -355,3 +408,17 @@ fun MosaicBanner(mosaic: Mosaic, modifier: Modifier) {
 
 /** Faint: it is a backdrop for the header, not a second thing to look at. */
 private const val TILE_ALPHA = 0.45f
+
+/** Whether a wall has been shown in this run: only the first fades in. */
+private object MosaicSeen {
+    @Volatile var once = false
+}
+
+/**
+ * Reads the wall kept from the last run into memory, so the first visit to Playlists draws it at
+ * once. Started with the app ([dev.niccc2007.filet.FiletGraph]); the screens that draw the wall
+ * read the same memo, and whichever asks first waits for this read rather than doing a second.
+ */
+suspend fun prewarmMosaic(context: android.content.Context, vfs: dev.niccc2007.filet.vfs.Vfs) {
+    runCatching { MosaicMemo.restore(context, vfs) }
+}
