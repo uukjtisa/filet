@@ -135,15 +135,23 @@ class PortalCheckTest {
     }
 
     @Test
-    fun `what is wrong gets a row each, the first that are fine fill the rest, and the others share one`() {
+    fun `after a check every file of an ordinary send keeps its own row`() {
         val r = mockReport()
         val (single, tail) = PortalCheck.rows(r.files)
+        assertEquals(r.files.indices.toList(), single)
+        assertEquals(emptyList<Int>(), tail)
+    }
+
+    @Test
+    fun `what is wrong gets a row each, the first that are fine fill the rest, and the others share one`() {
+        val r = mockReport()
+        val (single, tail) = PortalCheck.rows(r.files, shown = 3)
         assertEquals(listOf(0, 1, 2), single)
         assertEquals((3..13).toList(), tail)
         assertEquals(PortalCheck.Verdict("all there", "11 files", Tone.GOOD), PortalCheck.tail(r.files, tail))
         // One file left over gets its own row.
         val four = r.files.take(4)
-        assertEquals(listOf(0, 1, 2, 3) to emptyList<Int>(), PortalCheck.rows(four))
+        assertEquals(listOf(0, 1, 2, 3) to emptyList<Int>(), PortalCheck.rows(four, shown = 3))
         // Still being checked: the shared row has no tag yet.
         val asking = r.files.mapIndexed { i, f -> if (i == 9) f.copy(pieces = listOf(null)) else f }
         assertNull(PortalCheck.tail(asking, tail).tag)

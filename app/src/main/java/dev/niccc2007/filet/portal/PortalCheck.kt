@@ -127,8 +127,14 @@ object PortalCheck {
      */
     const val AT_ONCE = PortalUpload.AT_ONCE
 
-    /** Rows shown one by one in a report before the rest that are all there share one row. */
-    const val SHOWN = 3
+    /**
+     * Rows shown one by one in a report before the rest that are all there share one row: the
+     * same cap as the list before a check, so checking a send never hides a file of it.
+     *
+     * Bug identified here: it was 3, so after Check a send of sixteen files showed three of them
+     * and "… and 12 more", and the twelve lost their rows and their Open location with them.
+     */
+    const val SHOWN = 200
 
     const val NO_ANSWER = "did not answer in 10 s"
     const val OTHER = "holds something else now"
