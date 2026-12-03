@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import dev.niccc2007.filet.data.AppFiles
+import dev.niccc2007.filet.media.MediaUris
+import dev.niccc2007.filet.media.setUri
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
@@ -95,6 +97,23 @@ object TrackMedia {
         }
     }
 
+    /**
+     * An address a picture of [node] (a song's cover, a video's poster) is read from without a
+     * copy, or null when it is read another way or not at all. See [MediaUris.pictureReadOf].
+     */
+    suspend fun pictureUri(vfs: Vfs, node: VNode): Uri? = withContext(Dispatchers.IO) {
+        val here = vfs.osPath(node.path) != null
+        val remote = vfs.isRemote(node.path)
+        // Asked only of a network drive's file: on WebDAV it is a request.
+        val ranges = !here && remote && runCatching { vfs.supportsRanges(node.path) }.getOrDefault(false)
+        val read = MediaUris.pictureReadOf(node.path.scheme, here, remote, ranges)
+        when (read) {
+            MediaUris.PictureRead.LINK -> runCatching { dev.niccc2007.filet.stream.StreamServer.of(vfs).linkFor(node) }.getOrNull()
+            MediaUris.PictureRead.DOCUMENT -> runCatching { vfs.contentUri(node.path) }.getOrNull()?.let(Uri::parse)
+            MediaUris.PictureRead.NONE -> null
+        }
+    }
+
     /** The copies being made now, by where they go. See [uriFor]. */
     private val copying = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
 
@@ -122,7 +141,8 @@ object TrackMedia {
         val r = MediaMetadataRetriever()
         try {
             val os = path?.let { vfs.osPath(it) }
-            if (os != null) r.setDataSource(os) else r.setDataSource(context, uri)
+            // A link by its URL: the context form throws on one. See MediaUris.byUrl.
+            if (os != null) r.setDataSource(os) else r.setUri(context, uri)
             Playback.TrackTags(
                 title = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
                     ?.takeIf { it.isNotBlank() } ?: fallback,
@@ -155,7 +175,9 @@ object TrackMedia {
                     )
                 } ?: posterOf(r),
             )
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            // Said in the log, so a song that plays with no cover says why.
+            dev.niccc2007.filet.log.FiletLog.w("cover", "no tags read from a ${uri.scheme} address: ${e.javaClass.simpleName}")
             Playback.TrackTags(fallback, null, null, null)
         } finally {
             // MediaMetadataRetriever only became AutoCloseable at API 29 and this app floors

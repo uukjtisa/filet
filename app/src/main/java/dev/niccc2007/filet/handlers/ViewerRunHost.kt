@@ -234,27 +234,51 @@ internal fun RunKindsSwitch(vm: BrowserViewModel, node: VNode) {
  *
  * Also what the picture viewer shows while the full image decodes, so arriving at a photo goes
  * from soft to sharp rather than through a spinner on black.
+ *
+ * [preview]: this is the video preview a video opens into, the one file being looked at. Its
+ * picture is then read from a network drive or another app's drive too (TrackMedia.pictureUri),
+ * and while it is on its way the poster says so: "Waiting for preview" under a spinner, rather
+ * than a black page that looks like a video with no picture. A page passing in a swipe and the
+ * picture viewer's placeholder read only what is here, so a swipe through a network folder does
+ * not read every video in it.
  */
 @Composable
-internal fun RunPoster(node: VNode, video: Boolean) {
+internal fun RunPoster(node: VNode, video: Boolean, preview: Boolean = false) {
     val context = LocalContext.current
     val known = remember(node.path) { Thumbnails.peek(node.path, node.size, node.mtime, POSTER_PX, Thumbnails.Shape.WHOLE)?.bitmap }
     var bitmap by remember(node.path) { mutableStateOf<Bitmap?>(known) }
+    var asking by remember(node.path) { mutableStateOf(known == null) }
+    // Said only once a read has taken a moment: a picture decoded here would only flash it.
+    var slow by remember(node.path) { mutableStateOf(false) }
     if (known == null) {
         LaunchedEffect(node.path) {
             val graph = runCatching { FiletApp.graphOf(context) }.getOrNull() ?: return@LaunchedEffect
+            val far = if (preview) runCatching { dev.niccc2007.filet.playback.TrackMedia.pictureUri(graph.vfs, node) }.getOrNull() else null
             bitmap = runCatching {
-                Thumbnails.load(context, graph.vfs, node.path, node.size, node.mtime, POSTER_PX, shape = Thumbnails.Shape.WHOLE)
+                Thumbnails.load(context, graph.vfs, node.path, node.size, node.mtime, POSTER_PX, shape = Thumbnails.Shape.WHOLE, far = far)
             }.getOrNull()
+            asking = false
         }
+        if (preview) LaunchedEffect(node.path) { kotlinx.coroutines.delay(WAIT_SAID_AFTER_MS); slow = true }
     }
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
         bitmap?.let {
             Image(it.asImageBitmap(), node.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         }
         if (video) PlayMark()
+        // Below the play mark, which the preview draws in the middle.
+        if (preview && asking && slow) {
+            dev.niccc2007.filet.ui.PictureWait(
+                "Waiting for preview",
+                Modifier.align(androidx.compose.ui.BiasAlignment(0f, 0.42f)),
+                size = 24.dp, stroke = 2.dp,
+            )
+        }
     }
 }
+
+/** How long a poster's read runs before "Waiting for preview" shows. */
+private const val WAIT_SAID_AFTER_MS = 350L
 
 /** The play button over a video's picture: a page passing in a swipe, and the preview's. */
 @Composable

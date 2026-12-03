@@ -197,21 +197,31 @@ object Thumbnails {
         px: Int,
         ahead: Boolean = false,
         shape: Shape = Shape.SQUARE,
+        /**
+         * Where a song or video with no path here is read from ([dev.niccc2007.filet.playback.TrackMedia.pictureUri]):
+         * given only by the viewer's poster and the player, for the one file being looked at.
+         * A list never passes it, so scrolling a network folder does not read every video in it.
+         */
+        far: android.net.Uri? = null,
     ): Bitmap? {
         val key = keyOf(path, size, mtime, px, shape)
-        cache.get(key)?.let { return it.bitmap }
+        // A remembered "no picture" from a list, which could not read the file, is not this answer.
+        cache.get(key)?.let { if (it.bitmap != null || far == null) return it.bitmap }
         kept(context, path, size, mtime, px, shape, ahead)?.let { return it }
         if (previewOf(FileTypes.extensionOf(path.name)) == Kind.VIDEO && videoHolds.value > 0) {
             videoHolds.first { it == 0 }
         }
-        val body = { get(context, vfs, path, size, mtime, px, shape); Unit }
+        val body = { get(context, vfs, path, size, mtime, px, shape, far); Unit }
+        // Apart from a list's decode of the same file, which reads without the address and would
+        // answer "no picture" to this one.
+        val job = if (far != null) "$key|far" else key
         if (ahead) {
-            queue.ahead(key, body)
+            queue.ahead(job, body)
         } else {
             // A row on screen whose request was dropped from a full queue asks again, as the
             // newest - it is still being looked at, or this coroutine would have been cancelled.
             // See LoadQueue: an empty cache after a drop is not "no preview".
-            while (!queue.join(key, body) && cache.get(key) == null) Unit
+            while (!queue.join(job, body) && (if (far != null) cache.get(key)?.bitmap == null else cache.get(key) == null)) Unit
         }
         return cache.get(key)?.bitmap
     }
@@ -261,9 +271,9 @@ object Thumbnails {
         return cache.get(key)?.bitmap
     }
 
-    fun get(context: Context, vfs: Vfs, path: VPath, size: Long, mtime: Long, px: Int, shape: Shape = Shape.SQUARE): Bitmap? {
+    fun get(context: Context, vfs: Vfs, path: VPath, size: Long, mtime: Long, px: Int, shape: Shape = Shape.SQUARE, far: android.net.Uri? = null): Bitmap? {
         val key = keyOf(path, size, mtime, px, shape)
-        cache.get(key)?.let { return it.bitmap }
+        cache.get(key)?.let { if (it.bitmap != null || far == null) return it.bitmap }
         val rest = restOf(size, mtime, px, shape)
         ThumbDisk.read(context, path.toString(), rest)?.let {
             cache.put(key, Answer(it.ready()))
@@ -283,14 +293,24 @@ object Thumbnails {
             when (kind) {
                 Kind.IMAGE -> fromImage(vfs, path, os, px, ext, square)
                 Kind.SVG -> fromSvg(vfs, path, px, square)
-                Kind.VIDEO -> if (os != null) fromVideo({ it.setDataSource(os) }, px, square) else sealed(context, path) { fromVideo(it, px, square) }
-                Kind.AUDIO -> if (os != null) fromAudio({ it.setDataSource(os) }, px, square) else sealed(context, path) { fromAudio(it, px, square) }
+                Kind.VIDEO -> when {
+                    os != null -> fromVideo({ it.setDataSource(os) }, px, square)
+                    far != null -> fromVideo({ it.setUri(context, far) }, px, square)
+                    else -> sealed(context, path) { fromVideo(it, px, square) }
+                }
+                Kind.AUDIO -> when {
+                    os != null -> fromAudio({ it.setDataSource(os) }, px, square)
+                    far != null -> fromAudio({ it.setUri(context, far) }, px, square)
+                    else -> sealed(context, path) { fromAudio(it, px, square) }
+                }
                 Kind.APK -> os?.let { fromApk(context, it, px) }
                 null -> null
             }
         }.getOrNull()
 
-        cache.put(key, Answer(bitmap?.ready()))
+        // A read over the network that failed is not remembered as "no picture": the drive may
+        // only have been out of reach for a moment.
+        if (bitmap != null || far == null) cache.put(key, Answer(bitmap?.ready()))
         // Failures are not written down: a file that would not decode today may be a download
         // that had not finished, and memory already stops it being tried again this run.
         if (bitmap != null) ThumbDisk.write(context, path.toString(), rest, bitmap)

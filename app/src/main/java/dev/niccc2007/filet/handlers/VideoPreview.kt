@@ -76,7 +76,8 @@ import kotlin.coroutines.resume
  *
  * Over a network share the poster stays and nothing plays, as it does on a held tile: a glimpse
  * that pulls a video across the network a few seconds at a time is a stall dressed up as a
- * preview. Play still plays it.
+ * preview. Play still plays it. The poster itself is read through the stream (or another app's
+ * document address), one frame, and says "Waiting for preview" while it comes; see RunPoster.
  *
  * ## Stopped
  *
@@ -121,7 +122,7 @@ internal fun VideoPreview(
             if (playFrom > 0L) {
                 StoppedStill(vm, node, playFrom, still)
             } else {
-                RunPoster(node, video = false)
+                RunPoster(node, video = false, preview = true)
                 GlimpseLoop(vm, node, progress)
             }
             // The tap, on a layer of its own over the picture: the glimpse is a view of its own
@@ -259,7 +260,7 @@ private fun StoppedStill(vm: BrowserViewModel, node: VNode, at: Long, still: Bit
     }
     val shown = frame
     if (shown == null) {
-        RunPoster(node, video = false)
+        RunPoster(node, video = false, preview = true)
     } else {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             Image(shown.asImageBitmap(), node.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)

@@ -1448,8 +1448,10 @@ private fun VideoPlayer(
                 }
             }
 
-            uri == null -> CircularProgressIndicator(
-                Modifier.align(Alignment.Center).size(26.dp), strokeWidth = 2.dp,
+            // The address is being made: a link at once, a copy into the play cache for a drive
+            // that cannot seek. See VideoWait.
+            uri == null -> dev.niccc2007.filet.ui.PictureWait(
+                VideoWait.GETTING_READY, Modifier.align(Alignment.Center), size = 26.dp, stroke = 2.dp,
             )
 
             // Keyed on the rung: moving to the next player is a new view with a new engine in it.
@@ -1637,11 +1639,12 @@ private fun VideoPlayer(
             )
         }
 
-        // Over the picture, not instead of it: the last frame stays, with the sign that more is coming.
-        if (stalled && error == null && uri != null) {
-            CircularProgressIndicator(
-                Modifier.align(Alignment.Center).size(34.dp), strokeWidth = 2.5.dp, color = Color.White,
-            )
+        // Over the picture, not instead of it: the last frame stays, with the sign that more is
+        // coming and which wait it is (opening a stream, buffering it). See VideoWait.
+        if (uri != null) {
+            VideoWait.captionOf(haveUri = true, ready = ready, stalled = stalled, streamed = staged, failed = error != null)?.let { line ->
+                dev.niccc2007.filet.ui.PictureWait(line, Modifier.align(Alignment.Center), size = 34.dp)
+            }
         }
 
         // The chrome and the gestures are laid out, not stacked.

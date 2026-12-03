@@ -370,6 +370,7 @@ No Material `Card`. [M material] Four kinds:
 |---|---|---|---|---|
 | **Tile** | `StorageTile` | its own art | 14 dp | none |
 | **Card in a list** | `ShortcutsEmpty`, `IndexStatusCard` (a settings card, 10 dp) | `raised`, 1 dp `lineSoft` edge | 12 dp | none |
+| **Card of rows** | a Tools page group (`tools/ToolsScreen.kt`) | as a card in a list, 12 dp in from the sides; rows split by the seam from the text's start | 12 dp | none |
 | **Floating card** | the pick dock (`PickDock`) | `high` | 14 dp | 8 dp |
 | **Note** | `WarnNote`, `DlgWarn` | the tone at 12%, its border at about 35% | 11 dp | none |
 | **Strip note** | `SplitNote` (above a split archive's listing) | `sunken`, no edge | 11 dp | none |
@@ -458,9 +459,16 @@ No Material `Card`. [M material] Four kinds:
   `lineSoft` edge. Inside a dialogue it is `DlgSegments`, cells of equal width with a 1 dp
   `outline` edge and dividers, since `lineSoft` vanishes on raised. The lit cell is `accent`
   with `onPrimary` text in both.
-- **A row's pin:** a tab-list row that can be kept somewhere else (a tool in the side bar,
-  `tools/ToolsScreen.kt` `PinToggle`) ends in a pin on a 40 dp round target in `TRow`'s trailing
-  slot: `PinFilled` in `accent` when on, `Pin` in `fg3` at 55% when off, 18 dp. Always there, never
+- **A wait over a picture** is `PictureWait` (`ui/PictureWait.kt`): a white spinner (26 to 34 dp
+  over a player, 24 dp on a poster) and under it, at 11 sp white on a 45% black chip, which wait it
+  is ("Waiting for preview", "Buffering the stream"). Never a bare spinner over a picture or a
+  video, and never over the controls. Still at a quarter with animations off. In a list, waiting
+  is still a progress row (rule 9).
+- **A row in a card of rows** (§5): a 44 dp `sunken` well with 12 dp corners holding the thing's own
+  picture (its tab art through `TabArt`, 38 dp; the line glyph with the plainer icon style), the name
+  at 14 sp Medium, what it is for at 11 sp `fg2` on up to two lines, then its trailing control.
+- **A row's pin:** a row that can be kept somewhere else (a tool in the side bar,
+  `tools/ToolsScreen.kt` `PinToggle`) ends in a pin on a 40 dp round target: `PinFilled` in `accent` when on, `Pin` in `fg3` at 55% when off, 18 dp. Always there, never
   an edit mode: the rows stay rows that open things, and nothing reads as a selection left on.
 - **A tab's parts:** a Settings tab too long for one page is split into two to four parts
   (`SettingsPart`), shown as one row of segments the width of the page under the tab strip
