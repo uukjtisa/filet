@@ -121,8 +121,11 @@ object PortalCheck {
     /** How long one answer is waited for. */
     const val TIMEOUT_MS = 10_000
 
-    /** Requests in flight at once, over every send being checked. */
-    const val AT_ONCE = 6
+    /**
+     * Requests in flight at once, over every send being checked: as many as a send puts up at
+     * once ([PortalUpload.AT_ONCE]), so checking a send takes no longer per piece than sending it.
+     */
+    const val AT_ONCE = PortalUpload.AT_ONCE
 
     /** Rows shown one by one in a report before the rest that are all there share one row. */
     const val SHOWN = 3

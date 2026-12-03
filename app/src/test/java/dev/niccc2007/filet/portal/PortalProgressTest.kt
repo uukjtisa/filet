@@ -35,8 +35,14 @@ class PortalProgressTest {
     }
 
     @Test
-    fun `the line names the file, the piece and the host`() {
-        assertEquals("Sending a.jpg · piece 3 of 12 · to x0.at", PortalProgress.sending("a.jpg", 3, 12, "x0.at"))
-        assertEquals("Sending a.jpg · to Litterbox", PortalProgress.sending("a.jpg", 1, 1, "Litterbox"))
+    fun `a file's row names the piece and the host`() {
+        assertEquals("piece 3 of 12 · to x0.at", PortalProgress.toHost(3, 12, "x0.at"))
+        assertEquals("to Litterbox", PortalProgress.toHost(1, 1, "Litterbox"))
+    }
+
+    @Test
+    fun `the send's line says how many go together and how far it is`() {
+        assertEquals("16 at once · 34 of 120 sent", PortalProgress.atOnce(16, 34, 120))
+        assertEquals("0 of 1 sent", PortalProgress.atOnce(1, 0, 1))
     }
 }

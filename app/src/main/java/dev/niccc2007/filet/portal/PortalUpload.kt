@@ -10,16 +10,32 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /** One file of a send as it goes up: its name, where its bytes are, its size, and where it came from. */
 internal data class PortalItem(val name: String, val path: VPath, val size: Long, val origin: String)
 
 /**
- * The pieces of a send, uploaded: each tried on its hosts in turn, a few times on each.
+ * How a send's upload stands: the bytes gone ([done], a piece given up counted as gone, so the bar
+ * ends full), the files with a piece on its way ([going]), the files every piece of which is up
+ * ([up]), the files a piece of which no host took ([lost]), and how many pieces go at once.
+ */
+internal data class UploadProgress(
+    val done: Long,
+    val going: Map<Int, FileGoing>,
+    val up: Set<Int>,
+    val lost: Set<Int>,
+    val atOnce: Int,
+)
+
+/**
+ * The pieces of a send, uploaded: up to [PortalUpload.AT_ONCE] at a time, each tried on its hosts
+ * in turn, a few times on each.
  *
  * Its own file so the send's front half (what is packed, and the list a link opens) can change
  * without touching how the bytes go up, and the other way round.
@@ -36,6 +52,20 @@ internal data class PortalItem(val name: String, val path: VPath, val size: Long
  *   nothing counted that as a failure, with other hosts on and idle. While another host is left
  *   to try, a piece is also watched for its rate ([SlowRule]); a host that is too slow is left for
  *   the next at once, and tried last for the rest of the send.
+ * - Pieces went up one after another, so a send of a hundred photos paid a hundred request
+ *   round trips and a hundred host answers in a row, with the connection idle between them. Every
+ *   piece of a send goes at once up to [AT_ONCE]; a larger send keeps that many going, each lane
+ *   taking the next piece as it finishes one.
+ *
+ * Decision: a fixed number at once, not one that adapts to how the hosts answer. A send of ten
+ * goes as ten; a send of a thousand goes sixteen at a time. The alternative, lanes that grow and
+ * shrink with refusals, is the 0.6.0 transfer scheduler's job across every way Filet sends, and
+ * would be a second copy of it here.
+ *
+ * With lanes sharing one connection, a piece's rate is its share of the line, so the slow rule
+ * measures the send's whole rate and holds each piece to its share of that ([bestBps] is the best
+ * whole rate, a piece is held to it divided by the pieces going). Held to the best single rate, a
+ * piece sharing the line sixteen ways read as a host too slow to wait for.
  */
 internal class PortalUpload(
     private val key: ByteArray,
@@ -44,10 +74,11 @@ internal class PortalUpload(
     private val plan: List<PlanPart>,
     /** Opens a file's bytes from an offset: [Vfs.openReadAt] for a real send. */
     private val open: suspend (VPath, Long) -> InputStream,
-    /** What the send is doing now, on file [file], with [fileDone] of that file gone. */
-    private val onState: (file: Int, doing: String, fileDone: Long) -> Unit,
-    /** Every byte that went: the whole send's count, and the file's. Called often. */
-    private val onBytes: (file: Int, sendDone: Long, fileDone: Long) -> Unit,
+    /**
+     * How the upload stands. Called at every piece's start, try and end, and every [showEvery]
+     * bytes between; from the lanes' threads, one call at a time, never an older state after a newer.
+     */
+    private val onProgress: (UploadProgress) -> Unit,
     /** A host's upload: [PortalHttp.upload] for a real send, a fake in a test. */
     private val upload: suspend (host: PortalHost, keepFor: Long, length: Long, onAnswering: () -> Unit, body: (OutputStream) -> Unit) -> String,
     /** Milliseconds, for the rate: a monotonic clock for a real send, the test's own in a test. */
@@ -56,6 +87,10 @@ internal class PortalUpload(
     private val checkEveryMs: Long = 3_000,
     /** Hosts that failed a test just before this send: tried last from the first piece. */
     private val tired: Set<PortalHost> = emptySet(),
+    /** Pieces going up at once. */
+    private val atOnce: Int = AT_ONCE,
+    /** Bytes between two progress calls while nothing else changes. */
+    private val showEvery: Long = SHOW_EVERY,
 ) {
     class Result(
         val parts: Map<Int, List<ManifestPart>>,
@@ -64,72 +99,149 @@ internal class PortalUpload(
         val refused: Map<PortalHost, Int>,
     )
 
-    private val starts = items.runningFold(0L) { at, it -> at + it.size }
+    /** Everything the lanes share, read and written only while holding it. */
+    private val lock = Any()
 
-    /** The whole send's count of bytes in pieces that are finished, gone or given up. */
+    /** The whole send's bytes gone: pieces up, pieces on their way, and pieces given up. */
     private var done = 0L
+    private var shown = Long.MIN_VALUE / 2
 
-    /** The best rate this send has seen, in bytes a second: what "slow" is measured against. */
+    /** Each file's bytes gone, its pieces on their way, and its pieces up. */
+    private val fileDone = LongArray(items.size)
+    private val fileGoing = IntArray(items.size)
+    private val fileUp = IntArray(items.size)
+    private val lines = HashMap<Int, String>()
+    private val pieces = IntArray(items.size).also { n -> plan.forEach { n[it.file]++ } }
+    private val up = HashSet<Int>()
+    private val failed = HashSet<Int>()
+    private val refused = HashMap<PortalHost, Int>()
+
+    /** The best whole rate this send has seen, in bytes a second: what "slow" is measured against. */
     private var bestBps = 0L
 
-    /** Hosts left in this send for being too slow, and the words saying so for the next host. */
+    /** Pieces on their way now: a piece's fair share of the line is the whole rate over this. */
+    private val going = AtomicInteger()
+
+    /** Hosts left in this send for being too slow. */
     private val slow = HashSet<PortalHost>()
-    private var leftWhy: String? = null
 
     suspend fun run(): Result {
+        // Which piece of its file each part is, counted from 1, and where it goes in the file's list.
+        val number = IntArray(plan.size)
+        HashMap<Int, Int>().let { seen -> plan.forEachIndexed { i, p -> number[i] = (seen[p.file] ?: 0) + 1; seen[p.file] = number[i] } }
+        val urls = arrayOfNulls<String>(plan.size)
+        val hostOf = arrayOfNulls<PortalHost>(plan.size)
+        val next = AtomicInteger()
+        val lanes = atOnce.coerceIn(1, maxOf(1, plan.size))
+        coroutineScope {
+            repeat(lanes) {
+                launch {
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val i = next.getAndIncrement()
+                        if (i >= plan.size) break
+                        val part = plan[i]
+                        val skip = synchronized(lock) {
+                            (part.file in failed).also { if (it) { done += part.length; tell(true) } }
+                        }
+                        if (skip) continue
+                        going.incrementAndGet()
+                        try {
+                            onePiece(part, number[i])?.let { (url, host) -> urls[i] = url; hostOf[i] = host }
+                        } finally {
+                            going.decrementAndGet()
+                        }
+                    }
+                }
+            }
+        }
         val parts = HashMap<Int, MutableList<ManifestPart>>()
         val used = HashMap<Int, MutableSet<PortalHost>>()
-        val failed = HashSet<Int>()
-        val refused = HashMap<PortalHost, Int>()
-        val pieces = plan.groupingBy { it.file }.eachCount()
-        val piece = HashMap<Int, Int>()
-        for (part in plan) {
-            currentCoroutineContext().ensureActive()
-            if (part.file in failed) { done += part.length; continue }
-            val item = items[part.file]
-            val k = (piece[part.file] ?: 0) + 1
-            piece[part.file] = k
-            var url: String? = null
-            val order = PortalPlan.tryOrder(part.hosts, refused, tired)
-            for ((i, host) in order.withIndex()) {
-                url = onHost(host, item, part, k, pieces[part.file] ?: 1, mayLeave = i < order.lastIndex)
-                if (url != null) { used.getOrPut(part.file) { HashSet() } += host; break }
-                // A host left for being slow goes to the back at once; a refusal counts once.
-                refused[host] = (refused[host] ?: 0) + if (host in slow) PortalPlan.GIVE_UP else 1
-            }
-            leftWhy = null
-            if (url == null) failed += part.file
-            else parts.getOrPut(part.file) { ArrayList() } += ManifestPart(url, part.length)
-            done += part.length
+        // In the plan's order, which is each file's own: a file's pieces join in the order they were cut.
+        plan.forEachIndexed { i, part ->
+            if (part.file in failed) return@forEachIndexed
+            val url = urls[i] ?: return@forEachIndexed
+            parts.getOrPut(part.file) { ArrayList() } += ManifestPart(url, part.length)
+            hostOf[i]?.let { used.getOrPut(part.file) { HashSet() } += it }
         }
-        return Result(parts, used, failed, refused)
+        return Result(parts, used, HashSet(failed), HashMap(refused))
+    }
+
+    /** One piece, on its hosts in turn: its address and the host that took it, or null once every host gave it up. */
+    private suspend fun onePiece(part: PlanPart, k: Int): Pair<String, PortalHost>? {
+        val order = synchronized(lock) {
+            fileGoing[part.file]++
+            PortalPlan.tryOrder(part.hosts, HashMap(refused), tired)
+        }
+        var leftWhy: String? = null
+        var took: Pair<String, PortalHost>? = null
+        try {
+            for ((h, host) in order.withIndex()) {
+                val url = onHost(host, part, k, mayLeave = h < order.lastIndex, leftWhy) { leftWhy = it }
+                if (url != null) { took = url to host; break }
+                synchronized(lock) {
+                    // A host left for being slow goes to the back at once; a refusal counts once.
+                    refused[host] = (refused[host] ?: 0) + if (host in slow) PortalPlan.GIVE_UP else 1
+                }
+            }
+        } finally {
+            // Stopped: nothing more is said, or a late call would put a stopped send back on screen.
+            val live = currentCoroutineContext().isActive
+            synchronized(lock) {
+                fileGoing[part.file]--
+                if (took == null) {
+                    // Given up (or cancelled): what it sent is taken back, and the whole piece
+                    // counts as gone, so the send's bar still ends full.
+                    failed += part.file
+                    done += part.length
+                } else {
+                    fileUp[part.file]++
+                    if (fileUp[part.file] == pieces[part.file]) up += part.file
+                }
+                if (fileGoing[part.file] == 0) lines.remove(part.file)
+                if (live) tell(true)
+            }
+        }
+        return took
     }
 
     /**
      * [part] on [host], tried again while the failure is one a retry can get past; null once given
-     * up. With [mayLeave], another host is left to try, so a host too slow to wait for is left.
+     * up. With [mayLeave], another host is left to try, so a host too slow to wait for is left, and
+     * why is handed to [onLeft] for the next host's line.
      */
-    private suspend fun onHost(host: PortalHost, item: PortalItem, part: PlanPart, k: Int, of: Int, mayLeave: Boolean): String? {
-        val fileStart = starts[part.file]
+    private suspend fun onHost(
+        host: PortalHost,
+        part: PlanPart,
+        k: Int,
+        mayLeave: Boolean,
+        leftWhy: String?,
+        onLeft: (String) -> Unit,
+    ): String? {
+        val of = pieces[part.file]
         var attempt = 0
         while (true) {
             attempt++
             val label = PortalProgress.hostLabel(host.label, attempt, leftWhy)
-            onState(part.file, PortalProgress.sending(item.name, k, of, label), done - fileStart)
+            synchronized(lock) { lines[part.file] = PortalProgress.toHost(k, of, label); tell(true) }
             val moved = AtomicLong()
             var tooSlowAt = -1L
             val began = clock()
             val got = runCatching {
                 coroutineScope {
-                    val going = async {
+                    val sending = async {
                         // Straight from where the file is, a network drive too: no copy first.
-                        open(item.path, part.offset).use { input ->
+                        open(items[part.file].path, part.offset).use { input ->
                             upload(host, keepFor, PortalCrypto.sealedSize(part.length), {
-                                onState(part.file, PortalProgress.confirming(item.name, host.label), done + moved.get() - fileStart)
+                                synchronized(lock) { lines[part.file] = PortalProgress.confirmingOn(host.label); tell(true) }
                             }) { out ->
                                 PortalCrypto.seal(key, input, part.length, out) { n ->
-                                    val m = moved.addAndGet(n.toLong())
-                                    onBytes(part.file, done + m, done + m - fileStart)
+                                    moved.addAndGet(n.toLong())
+                                    synchronized(lock) {
+                                        done += n
+                                        fileDone[part.file] += n
+                                        tell(false)
+                                    }
                                 }
                             }
                         }
@@ -143,38 +255,50 @@ internal class PortalUpload(
                             val now = clock()
                             window.add(now, moved.get())
                             val bps = window.bps()
-                            if (window.spanMs() >= SlowRule.WINDOW_MS && bps > bestBps) bestBps = bps
+                            val sharing = going.get().coerceAtLeast(1)
+                            val best = synchronized(lock) {
+                                if (window.spanMs() >= SlowRule.WINDOW_MS) bestBps = maxOf(bestBps, bps * sharing)
+                                bestBps
+                            }
                             val left = part.length - moved.get()
-                            if (mayLeave && SlowRule.tooSlow(now - began, window.bytes(), window.spanMs(), left, bestBps)) {
+                            if (mayLeave && SlowRule.tooSlow(now - began, window.bytes(), window.spanMs(), left, best / sharing)) {
                                 tooSlowAt = bps
-                                going.cancel()
+                                sending.cancel()
                                 break
                             }
                         }
                     }
                     try {
-                        going.await()
+                        sending.await()
                     } finally {
                         watching.cancel()
                     }
+                }
+            }
+            if (got.isFailure || tooSlowAt >= 0) {
+                // What this try sent is taken back: the next try starts the piece over.
+                val back = moved.get()
+                val live = currentCoroutineContext().isActive
+                synchronized(lock) {
+                    done -= back
+                    fileDone[part.file] -= back
+                    if (live) tell(true)
                 }
             }
             // A cancel is the end of the send, never a host's failure. The watch's own cut is not
             // a cancel of the send: this coroutine is still active after it.
             currentCoroutineContext().ensureActive()
             got.getOrNull()?.let { url ->
-                // A whole piece's rate counts too: a fast host makes the slow ones stand out.
+                // A whole piece's rate counts too, times the pieces it shared the line with.
                 val took = clock() - began
-                if (took > 0) bestBps = maxOf(bestBps, part.length * 1000 / took)
+                if (took > 0) synchronized(lock) { bestBps = maxOf(bestBps, part.length * 1000 / took * going.get().coerceAtLeast(1)) }
                 return url
             }
             if (tooSlowAt >= 0) {
-                onBytes(part.file, done, done - fileStart)
-                slow += host
-                leftWhy = PortalProgress.leftSlow(host.label, SlowRule.rate(tooSlowAt))
+                synchronized(lock) { slow += host }
+                onLeft(PortalProgress.leftSlow(host.label, SlowRule.rate(tooSlowAt)))
                 return null
             }
-            onBytes(part.file, done, done - fileStart)
             val e = got.exceptionOrNull() ?: return null
             val next = RetryRule.next(attempt, e, HOST_TRIES)
             if (next !is RetryRule.Next.Again) return null
@@ -182,8 +306,29 @@ internal class PortalUpload(
         }
     }
 
+    /** Hands the state on: always when [changed], otherwise once [showEvery] more bytes have gone. Called holding [lock]. */
+    private fun tell(changed: Boolean) {
+        if (!changed && done - shown < showEvery && done > shown - showEvery) return
+        shown = done
+        val moving = HashMap<Int, FileGoing>()
+        lines.forEach { (file, line) -> moving[file] = FileGoing(fileDone[file].coerceIn(0, items[file].size), line) }
+        onProgress(UploadProgress(done, moving, HashSet(up), HashSet(failed), atOnce.coerceIn(1, maxOf(1, plan.size))))
+    }
+
     companion object {
         /** Tries of one piece on one host before the next host is asked. */
         const val HOST_TRIES = 3
+
+        /**
+         * Pieces of one send going up at once. Every piece of a send of this many or fewer goes
+         * together. Sixteen: enough that a send of many small files stops being a queue of round
+         * trips, and few enough that one phone keeps a modest load on a free host. It is not
+         * measured against each host's own limits; a host that refuses a piece sends it on to the
+         * next host, as one at a time did.
+         */
+        const val AT_ONCE = 16
+
+        /** Bytes between two progress calls while nothing else changes. */
+        const val SHOW_EVERY = 512L * 1024
     }
 }

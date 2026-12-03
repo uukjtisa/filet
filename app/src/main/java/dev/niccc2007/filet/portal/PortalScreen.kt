@@ -495,7 +495,7 @@ private fun DeleteConfirm(list: List<PortalSend>, now: Long, onDismiss: () -> Un
 @Composable
 private fun CancelConfirm(s: PortalSend, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val colors = Filet.colors
-    val done = s.current.coerceAtLeast(0).coerceAtMost(s.files.size)
+    val done = s.upCount
     Dlg(onDismiss) {
         DlgHeader(
             FiletIcons.Close, "Cancel “${s.title}”?",

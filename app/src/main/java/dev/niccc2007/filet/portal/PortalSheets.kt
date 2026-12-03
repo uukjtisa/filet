@@ -239,7 +239,7 @@ private fun SendingSheet(portal: Portal, s: PortalSend, onClose: () -> Unit) {
     }
     val frac = if (s.total > 0) (s.doneBytes.toFloat() / s.total).coerceIn(0f, 1f) else 0f
     val left = PortalProgress.left(s.doneBytes, s.total, now - s.at)
-    val doneFiles = s.current.coerceIn(0, s.files.size)
+    val doneFiles = s.upCount
     Dlg(onClose) {
         DlgHeader(
             FiletIcons.Share, "Sending “${s.title}”",
@@ -250,10 +250,11 @@ private fun SendingSheet(portal: Portal, s: PortalSend, onClose: () -> Unit) {
             Bar(frac, 7.dp)
             Spacer(Modifier.height(10.dp))
             Boxed {
-                s.files.take(SHOWN_FILES).forEachIndexed { i, f ->
-                    if (i > 0) Rule()
-                    SentLine(s, i, f)
-                }
+                PortalRows.order(s.files.size, s.running && s.packed.isEmpty(), s.going.keys, s.up, s.files.indices.filter { s.files[it].failed }.toSet())
+                    .take(SHOWN_FILES).forEachIndexed { n, i ->
+                        if (n > 0) Rule()
+                        SentLine(s, i, s.files[i])
+                    }
             }
             if (s.files.size > SHOWN_FILES) DlgCaption("and ${s.files.size - SHOWN_FILES} more")
             if (s.doing.isNotEmpty()) {
@@ -285,22 +286,26 @@ private fun SendingSheet(portal: Portal, s: PortalSend, onClose: () -> Unit) {
     }
 }
 
-/** One item of a send, with how it is going: sent and where, on its way with its own bar, or waiting. */
+/**
+ * One item of a send, with how it is going: sent and where, on its way with its own bar and its
+ * host, or waiting. Several are on their way at once (PortalUpload.AT_ONCE).
+ */
 @Composable
 private fun SentLine(s: PortalSend, i: Int, f: SentFile) {
+    val going = if (s.running && s.packed.isEmpty()) s.going[i] else null
     val state = when {
         f.failed -> "didn't go: every host refused it"
         !s.running -> humanSize(f.size) + if (f.hosts.isNotEmpty()) " · " + f.hosts.joinToString() else ""
         s.packed.isNotEmpty() -> humanSize(f.size) + " · in the zip"
-        i < s.current -> humanSize(f.size) + " · sent"
-        i == s.current -> "${humanSize(s.currentDone.coerceIn(0L, f.size))} of ${humanSize(f.size)}"
+        i in s.up -> humanSize(f.size) + " · sent"
+        going != null -> "${humanSize(going.done.coerceIn(0L, f.size))} of ${humanSize(f.size)} · ${going.line}"
         else -> humanSize(f.size) + " · waiting"
     }
     FileLine(
         f.name, f.size, state,
         bad = f.failed,
-        done = !f.failed && (if (s.running) i < s.current && s.packed.isEmpty() else s.link.isNotEmpty()),
-        bar = if (s.running && s.packed.isEmpty() && i == s.current && f.size > 0) (s.currentDone.toFloat() / f.size).coerceIn(0f, 1f) else null,
+        done = !f.failed && (if (s.running) i in s.up && s.packed.isEmpty() else s.link.isNotEmpty()),
+        bar = if (going != null && f.size > 0) (going.done.toFloat() / f.size).coerceIn(0f, 1f) else null,
     )
 }
 

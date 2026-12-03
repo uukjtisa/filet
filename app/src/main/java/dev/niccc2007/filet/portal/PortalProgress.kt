@@ -31,13 +31,19 @@ object PortalProgress {
         } + " left"
     }
 
-    /** "Sending photo.jpg · piece 3 of 12 · to x0.at"; a file in one piece leaves the count out. */
     /**
-     * Sealing happens as the bytes go, so the line says Sending: it said Sealing for the whole
-     * upload, which read as a phone still preparing while it was in fact waiting on a host.
+     * Where a file on its way is going, under its name in the send's list: "piece 3 of 12 · to
+     * x0.at"; a file in one piece leaves the count out.
      */
-    fun sending(name: String, piece: Int, pieces: Int, host: String): String =
-        "Sending $name" + (if (pieces > 1) " · piece $piece of $pieces" else "") + " · to $host"
+    fun toHost(piece: Int, pieces: Int, host: String): String =
+        (if (pieces > 1) "piece $piece of $pieces · " else "") + "to $host"
+
+    /**
+     * The send's own line while its files go: "16 at once · 34 of 120 sent". Each file's host
+     * is on its own row, so this says only how many go together and how far the send is.
+     */
+    fun atOnce(lanes: Int, up: Int, files: Int): String =
+        (if (lanes > 1) "$lanes at once · " else "") + "$up of $files sent"
 
     /** The host as the line names it: its try, and why the last host was left, when one was. */
     fun hostLabel(host: String, attempt: Int, leftWhy: String?): String =
@@ -50,5 +56,5 @@ object PortalProgress {
      * Every byte of a piece is out and the host has not answered yet. A host that stores a large
      * piece before it answers can take a minute, and a full bar with no word read as stuck at 99%.
      */
-    fun confirming(name: String, host: String): String = "Waiting for $host to confirm $name"
+    fun confirmingOn(host: String): String = "waiting for $host to confirm"
 }
