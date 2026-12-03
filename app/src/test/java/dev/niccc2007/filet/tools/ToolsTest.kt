@@ -23,6 +23,14 @@ class ToolsTest {
     }
 
     @Test
+    fun `every tool has its own picture, but Trawl, which shows its own app icon`() {
+        val all = Tools.all(trawl = true)
+        assertTrue(all.filter { it.id != Tools.TRAWL }.all { it.art != null })
+        assertTrue(all.first { it.id == Tools.TRAWL }.art == null)
+        assertEquals(Tools.DISK_MAP, all.first { it.id == Tools.DISK_MAP }.art)
+    }
+
+    @Test
     fun `Trawl is a row only when it is installed`() {
         assertTrue(Tools.TRAWL in Tools.all(trawl = true).map { it.id })
         assertTrue(Tools.TRAWL !in Tools.all(trawl = false).map { it.id })

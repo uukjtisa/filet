@@ -19,6 +19,8 @@ data class Tool(
     val section: String,
     val desc: String,
     val kind: PaneKind?,
+    /** Its picture: the tab icon mock's id (a tab's [TabTarget.art]), or null for Trawl, which shows its own app icon. */
+    val art: String?,
 )
 
 /**
@@ -51,11 +53,11 @@ object Tools {
      */
     fun all(trawl: Boolean): List<Tool> {
         val panes = SpecialPanes.inFold(SpecialPanes.Fold.TOOLS).filter { it.seeAll == null }.map { d ->
-            Tool(idOf(d.kind), d.label, d.icon, d.section, d.desc, d.kind)
+            Tool(idOf(d.kind), d.label, d.icon, d.section, d.desc, d.kind, TabTarget.entries.firstOrNull { it.kind == d.kind }?.art)
         }
         val extra = listOfNotNull(
-            Tool(DISK_MAP, "Disk map", FiletIcons.DiskMap, "On this phone", "What fills the storage, as boxes by size", null),
-            if (trawl) Tool(TRAWL, "Trawl", FiletIcons.Trawl, "On this phone", "Saves videos from the web, in its own app", null) else null,
+            Tool(DISK_MAP, "Disk map", FiletIcons.DiskMap, "On this phone", "What fills the storage, as boxes by size", null, DISK_MAP),
+            if (trawl) Tool(TRAWL, "Trawl", FiletIcons.Trawl, "On this phone", "Saves videos from the web, in its own app", null, null) else null,
         )
         val list = panes + extra
         return SECTIONS.flatMap { s -> list.filter { it.section == s } } + list.filter { it.section !in SECTIONS }

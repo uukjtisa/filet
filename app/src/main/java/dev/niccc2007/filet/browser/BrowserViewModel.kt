@@ -6739,9 +6739,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     /** Whether Trawl is on the phone. A row that opens a store page is an advertisement. */
-    fun trawlInstalled(): Boolean {
+    fun trawlInstalled(): Boolean = trawlPackage() != null
+
+    /** The installed Trawl's package (release or debug), or null: the Tools page draws its own icon from it. */
+    fun trawlPackage(): String? {
         val pm = graph.app.packageManager
-        return TRAWL_PACKAGES.any { runCatching { pm.getLaunchIntentForPackage(it) }.getOrNull() != null }
+        return TRAWL_PACKAGES.firstOrNull { runCatching { pm.getLaunchIntentForPackage(it) }.getOrNull() != null }
     }
 
     /** Opens Trawl if it is installed, or its release page if it is not. */
