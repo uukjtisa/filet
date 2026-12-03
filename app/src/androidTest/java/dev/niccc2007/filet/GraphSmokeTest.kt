@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
 /**
  * The object graph builds, and every provider the milestones promised is registered.
  *
- * PLAN.md R4 says every claim is checkable. This is the cheapest possible check of the
+ * Rule R4 says every claim is checkable. This is the cheapest possible check of the
  * biggest claim: that the layer model actually exists at runtime rather than on paper.
  */
 @RunWith(AndroidJUnit4::class)
@@ -27,7 +27,7 @@ class GraphSmokeTest {
 
     @Test fun the_package_is_the_frozen_application_id() {
         // Debug builds carry ".debug" on purpose, so a development build cannot see the
-        // release Trawl through the bridge (PLAN.md §5.4).
+        // release Trawl through the bridge.
         assertTrue(
             "unexpected package ${context.packageName}",
             context.packageName == "dev.niccc2007.filet" || context.packageName == "dev.niccc2007.filet.debug",

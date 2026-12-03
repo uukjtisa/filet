@@ -294,7 +294,7 @@ interface Candidate {
     val size: Long
     val mtime: Long
     val extension: String
-    /** Provenance origin (PLAN.md §5.1), or null when nothing recorded it. */
+    /** Provenance origin, or null when nothing recorded it. */
     val origin: String? get() = null
     /** Container facts: package name, class names, permissions, inner entry names. */
     fun inner(kind: String): List<String> = emptyList()

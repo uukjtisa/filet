@@ -34,7 +34,7 @@ dependencies {
     // field-of-use restriction and GPL-3 cannot take one; libarchive's are BSD-2-Clause.
     api(project(":core-native"))
     implementation(libs.kotlinx.coroutines.android)
-    // The APK-as-a-filesystem provider (PLAN.md L0): a dex entry is a walkable tree of
+    // The APK-as-a-filesystem provider (layer L0): a dex entry is a walkable tree of
     // smali, which means the disassembler belongs to the provider, not to a screen.
     api(libs.smali.dexlib2)
     api(libs.smali.baksmali)

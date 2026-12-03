@@ -16,7 +16,7 @@ import java.io.OutputStream
 
 /**
  * Storage Access Framework volumes - SD cards, `Android/data`, and anything else the user has
- * granted a tree for. First-class, not a fallback: PLAN.md L0 makes this the path that keeps
+ * granted a tree for. First-class, not a fallback: layer L0 makes this the path that keeps
  * the app usable when all-files access is refused.
  *
  * Addressing: `saf:///<treeUriEncoded>/<documentId>`. The tree URI is carried in the path so a

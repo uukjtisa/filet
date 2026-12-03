@@ -6,7 +6,7 @@
  * possible and the decisions stay in Kotlin. It does not decide what an archive is, where a
  * file goes, or what to do when something fails - it answers two questions and returns.
  *
- * Paths arrive already resolved by the VFS (PLAN.md R3). Nothing here builds a path, joins one,
+ * Paths arrive already resolved by the VFS (rule R3). Nothing here builds a path, joins one,
  * or interprets one beyond handing it to libarchive.
  */
 #include <jni.h>

@@ -649,7 +649,7 @@ private fun PropertiesDialog(vm: BrowserViewModel, node: VNode, onDismiss: () ->
             // The Source block, kept whole and kept last.
             //
             // Android has no mark-of-the-web, so this is the only memory a file has of where it
-            // came from (PLAN.md 5.1), and it carries three actions that exist nowhere else in
+            // came from, and it carries three actions that exist nowhere else in
             // the app: open the page it came from, find other files from the same host, fetch it
             // again. An earlier pass at this dialogue invented a hash row and dropped this
             // entirely, which is why it is called out here - it is the one part of Details that

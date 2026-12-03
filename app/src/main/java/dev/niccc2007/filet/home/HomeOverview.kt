@@ -95,7 +95,7 @@ import dev.niccc2007.filet.ui.downCue
  * must not follow the grid's jump to a 56px icon (mock round 3).
  *
  * Sections with nothing in them are not rendered. An empty "New downloads" heading is a dead
- * switch (PLAN.md R1) dressed up as a layout.
+ * switch (rule R1) dressed up as a layout.
  *
  * ## The edit state
  *

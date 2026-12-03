@@ -260,7 +260,7 @@ fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
 /**
  * The overflow menu: the folder and the app, never the selection.
  *
- * Entries appear only when they would do something: no greyed-out rows, per PLAN.md R1.
+ * Entries appear only when they would do something: no greyed-out rows, per rule R1.
  *
  * Bug identified here: through a selection this menu carried Select all, Invert selection, New
  * file, New folder and a copy of half the selection's own actions - so a selection had two menus,

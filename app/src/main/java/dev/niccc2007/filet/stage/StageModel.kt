@@ -3,7 +3,7 @@ package dev.niccc2007.filet.stage
 /**
  * A Stage: a dark board on which several videos, pictures and songs play at once, each one a
  * [StageTile]. Saved by itself and reopened exactly as it was left. Pure Kotlin, no Android, so
- * the rules over it and the file it is kept in are tests. See docs/design/specs/filet-stage-spec.md.
+ * the rules over it and the file it is kept in are tests.
  */
 data class Stage(
     val id: String,

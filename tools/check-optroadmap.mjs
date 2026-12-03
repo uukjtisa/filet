@@ -107,7 +107,13 @@ if (process.argv.includes("--selftest")) {
   process.exit(0);
 }
 
-const doc = existsSync(DOC) ? readFileSync(DOC, "utf8") : "";
+// The optimisation roadmap is kept on this machine only, off the public repository, so a clone without it
+// skips this check rather than failing it.
+if (!existsSync("docs/OPTIMISATION.md")) {
+  console.log("SKIP: docs/OPTIMISATION.md not on this machine (local only)");
+  process.exit(2);
+}
+const doc = readFileSync(DOC, "utf8");
 const found = problems(doc);
 if (found.length) {
   console.error("The optimisation roadmap cannot be held to anything:\n");

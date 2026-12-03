@@ -24,7 +24,7 @@ import java.io.File
 /**
  * M7's exit criterion.
  *
- * > A file is found by where it came from, with provenance written by Trawl (PLAN.md §8, M7).
+ * > A file is found by where it came from, with provenance written by Trawl (milestone M7).
  *
  * Trawl is not installed here, so its **role** is played by the instrumentation APK: a
  * different package name, signed with the same key, holding only

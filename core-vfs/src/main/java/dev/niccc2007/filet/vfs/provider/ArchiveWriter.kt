@@ -128,7 +128,7 @@ object ArchiveWriter {
     /**
      * The 7z path, by OS path.
      *
-     * The caller is in the app layer and may not hold a `java.io.File` - see PLAN.md R3 - so
+     * The caller is in the app layer and may not hold a `java.io.File` - see rule R3 - so
      * it passes the spelling it got from `Vfs.osPath` and the File stops here, inside L0.
      */
     suspend fun writeToPath(

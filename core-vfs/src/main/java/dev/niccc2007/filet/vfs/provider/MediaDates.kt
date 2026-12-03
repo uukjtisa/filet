@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
  *   yesterday can have been taken years ago, so it is never mixed into the arrival date; it is
  *   its own row.
  *
- * Here rather than above the VFS because it is a MediaStore query, which PLAN.md R3 keeps in
+ * Here rather than above the VFS because it is a MediaStore query, which rule R3 keeps in
  * the provider layer. It takes an OS path - what `Vfs.osPath` answers for a local file - and
  * answers null for anything the media index has no row for.
  */

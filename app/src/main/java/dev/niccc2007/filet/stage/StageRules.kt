@@ -10,7 +10,7 @@ import kotlin.math.sin
 /**
  * Every decision on a Stage that can be wrong, as pure functions: snapping, turning, where a new
  * tile goes, Fit all, which videos the phone plays at once, which controls fit a tile, what may be
- * added, and a Stage drawn in miniature. See docs/design/specs/filet-stage-spec.md, section 7.
+ * added, and a Stage drawn in miniature.
  *
  * The board's view: a point on the board at (x, y) is on screen at (x * zoom + boardX,
  * y * zoom + boardY), in dp. Board units are dp at 100%.

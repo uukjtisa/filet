@@ -14,7 +14,7 @@ import java.util.Locale
 /**
  * What opens what, inside Filet.
  *
- * PLAN.md L2 names two tables that are constantly confused and are not the same thing:
+ * Layer L2 names two tables that are constantly confused and are not the same thing:
  * **inbound** routing (other apps to Filet) is manifest work, and **internal** routing (tap a
  * file, something opens) is this registry. Only the second one is a user preference.
  *

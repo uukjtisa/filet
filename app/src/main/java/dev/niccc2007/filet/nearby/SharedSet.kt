@@ -108,7 +108,7 @@ data class FastShare(
  * 2. **Nothing is exposed by default.** Sharing is a mode you enter. The server does not run
  *    until it is turned on, and the set is empty until something is put in it.
  *
- * Proxies store the path today; PLAN.md L1's stable IDs make that a node id once the index is
+ * Proxies store the path today; layer L1's stable IDs make that a node id once the index is
  * the source of truth for identity, at which point a moved file keeps its share automatically.
  */
 class SharedSet(

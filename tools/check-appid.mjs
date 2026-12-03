@@ -18,7 +18,7 @@
  *   node tools/check-appid.mjs              check
  *   node tools/check-appid.mjs --selftest   prove it fails on each known violation
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 
 /**
  * Attributes whose value has to be unique per installed app.
@@ -180,6 +180,12 @@ if (process.argv.includes("--selftest")) {
     `APPID SELFTEST OK  (1 positive control, ${cases.length + 1} negative controls all caught)`,
   );
 } else {
+  // The plan that records the frozen applicationId is kept on this machine only, off the public repository, so a clone without it
+  // skips this check rather than failing it.
+  if (!existsSync("docs/PLAN.md")) {
+    console.log("SKIP: docs/PLAN.md not on this machine (local only)");
+    process.exit(2);
+  }
   const gradle = readFileSync("app/build.gradle.kts", "utf8");
   const plan = readFileSync("docs/PLAN.md", "utf8");
   const manifest = readFileSync("app/src/main/AndroidManifest.xml", "utf8");

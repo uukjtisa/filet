@@ -36,9 +36,8 @@ data class TreeRow(
  *
  * ## What this is, and what it deliberately is not
  *
- * It is not a second browser. Asked for after using X-plore, and the useful finding from that
- * is that X-plore's tree is not a different screen - it is the same list with a different ROW
- * RENDERER. Same thumbnails, same path bar at the top, same everything; a folder row simply
+ * It is not a second browser. The useful finding behind it is that a good tree is not a
+ * different screen - it is the same list with a different ROW RENDERER. Same thumbnails, same path bar at the top, same everything; a folder row simply
  * opens underneath itself instead of replacing the screen. That is why it coexists with a
  * path bar at all, and it is why this can be a view mode rather than a redesign.
  *

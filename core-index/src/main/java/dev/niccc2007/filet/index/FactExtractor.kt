@@ -6,7 +6,7 @@ import dev.niccc2007.filet.vfs.VNode
  * Pulls the facts that live *inside* a file out so the index can search them.
  *
  * > `pkg:` `label:` `perm:` via ARSCLib; `class:` as deduped package prefixes via dexlib2
- * > (~2 KB per APK, not 2 MB). **Nothing else on Android does this.** (FEATURES.md F59)
+ * > (~2 KB per APK, not 2 MB). **Nothing else on Android does this.**
  *
  * An interface rather than code in the crawler because the parsers live above L0: ARSCLib and
  * dexlib2 are `:app` dependencies, and `:core-index` must not reach up to get them. The

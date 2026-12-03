@@ -25,10 +25,10 @@ import java.io.File
 /**
  * M4's exit criterion.
  *
- * > A pinned shortcut still opens its file after that file has been moved (PLAN.md §8, M4).
+ * > A pinned shortcut still opens its file after that file has been moved (milestone M4).
  *
  * > A shortcut never stores a path. It stores a Filet file ID, and Filet resolves ID to the
- * > current path at launch (PLAN.md L5).
+ * > current path at launch (layer L5).
  *
  * This exercises the resolution `ShortcutRouterActivity` performs - `index.pathFor(id)` then
  * `vfs.stat` - against the app's **real** graph and its real index, not a fixture instance.

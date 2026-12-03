@@ -10,7 +10,7 @@ import java.security.MessageDigest
 
 /**
  * Where kept values live: one text per script, by [ScriptKept.idOf]. On the phone it is
- * `AppFiles.keptFiles`, which is where the file handles stay (PLAN.md R3); in the tests, a map.
+ * `AppFiles.keptFiles`, which is where the file handles stay (rule R3); in the tests, a map.
  */
 interface KeptFiles {
     /** The text kept under [id], or null when there is none. */

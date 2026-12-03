@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The Stage's pure rules. See docs/design/specs/filet-stage-spec.md, section 7. */
+/** The Stage's pure rules. */
 class StageRulesTest {
 
     private fun near(want: Float, got: Float) = assertEquals(want, got, 0.01f)

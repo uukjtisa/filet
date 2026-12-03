@@ -33,7 +33,7 @@ A bug fix needs no issue. Send it.
 
 ## The shape, and the four rules a change is measured against
 
-[`PLAN.md`](../docs/PLAN.md) is the architecture. The short version is a layer model — L0 pure logic,
+The architecture is a layer model — L0 pure logic,
 L1 the virtual filesystem, L2 providers, L3 services, L4 view models, L5 Compose — and four
 rules that are not style preferences. Every one of them exists because breaking it has already
 cost this app a round of work.

@@ -32,7 +32,7 @@ import java.util.zip.ZipOutputStream
  * M1's mechanics: two independent panes, sort, hidden files, bookmarks, archive browsing and
  * live (non-indexed) search.
  *
- * > Used daily in place of the incumbent file manager (PLAN.md §8, M1).
+ * > Used daily in place of the incumbent file manager (milestone M1).
  *
  * That criterion is a verdict only its user can give, so it is not asserted here. What *is*
  * asserted is every capability it rests on - and in particular the one genuinely hard part of

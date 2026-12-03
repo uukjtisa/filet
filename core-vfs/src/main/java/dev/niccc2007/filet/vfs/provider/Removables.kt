@@ -22,7 +22,7 @@ import java.io.File
  * folders alone made it vanish instead of saying so.
  *
  * Here and not in the app, for the same reason as [AndroidStorage]: this is storage knowledge, and
- * PLAN.md R3 keeps it in this package.
+ * Rule R3 keeps it in this package.
  */
 object Removables {
 

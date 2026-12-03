@@ -129,7 +129,7 @@
             -->
 
             <!--
-              Inbound routing (PLAN.md L2). Cast wide: being IN the Open-With list is manifest
+              Inbound routing (layer L2). Cast wide: being IN the Open-With list is manifest
               work, being CHOSEN is the user's call and cannot be forced.
             -->
             <intent-filter>
@@ -968,7 +968,7 @@
         </provider>
 
         <!--
-          The Trawl bridge (PLAN.md §5.4). Guarded by a signature permission, so only apps
+          The Trawl bridge. Guarded by a signature permission, so only apps
           signed with the same key can read or write provenance and the job ledger. No server,
           no account, works offline, and no third app can spoof a record.
 

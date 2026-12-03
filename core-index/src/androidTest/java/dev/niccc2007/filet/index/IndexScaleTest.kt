@@ -19,7 +19,7 @@ import java.io.RandomAccessFile
 /**
  * M3's exit criterion, measured rather than asserted.
  *
- * > A 100k-file device is searched in under one second (PLAN.md §8, M3).
+ * > A 100k-file device is searched in under one second (milestone M3).
  *
  * The number that matters is the one a person feels: time from "query string" to "list of
  * verified hits". So this measures [IndexSearchSource] end to end - SQL candidates, fuzzy

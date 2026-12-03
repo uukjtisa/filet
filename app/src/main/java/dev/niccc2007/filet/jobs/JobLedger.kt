@@ -139,8 +139,8 @@ interface JobStore {
  * "What is this phone doing, and what did it do while I was not looking."
  *
  * One ledger for every long operation - copies, indexing, hashing, signing - so the answer
- * is a single surface rather than a notification stack with no history. PLAN.md §5.2 has
- * Trawl publishing into the same ledger through the bridge; that is why [Job.source] exists
+ * is a single surface rather than a notification stack with no history. Trawl publishes into
+ * the same ledger through the bridge; that is why [Job.source] exists
  * from the start instead of being retrofitted.
  *
  * ## History survives a restart

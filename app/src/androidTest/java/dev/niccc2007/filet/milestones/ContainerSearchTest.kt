@@ -26,7 +26,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * Searching for what is *inside* a file (FEATURES.md F59, F60, F62).
+ * Searching for what is *inside* a file.
  *
  * > `pkg:` `label:` `perm:` via ARSCLib; `class:` as deduped package prefixes via dexlib2.
  * > **Nothing else on Android does this.**

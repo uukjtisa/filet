@@ -115,7 +115,7 @@ object Updater {
      * Where the last successful download landed.
      *
      * Held here rather than handed up through the UI state so no layer above this one has to
-     * name a `java.io.File` (PLAN.md R3). Cleared by [sweep]; null after a process restart,
+     * name a `java.io.File` (rule R3). Cleared by [sweep]; null after a process restart,
      * which is correct - a download that did not survive the process should not be offered
      * for install as though it had.
      */

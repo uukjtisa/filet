@@ -6,7 +6,6 @@ import android.net.Uri
  * The contract between Filet and any app that wants to tell it where a file came from.
  *
  * > Trawl acquires. Filet operates. The contract between them is a file's biography.
- * > (PLAN.md §5)
  *
  * This is deliberately **generic**. Trawl is simply the first writer: publish the contract and
  * a camera app, a torrent client or a share-sheet target can write provenance too, and every
@@ -49,7 +48,7 @@ object BridgeContract {
      *
      * `applicationIdSuffix ".debug"` means a development build is a *different package* and
      * cannot see the release app's provider. Checking only one name is why a bridge works in
-     * production and is invisible during development (PLAN.md §5.4).
+     * production and is invisible during development.
      */
     val AUTHORITIES = listOf(AUTHORITY_RELEASE, AUTHORITY_DEBUG)
 

@@ -139,7 +139,7 @@ class Vfs(providers: List<FileSystemProvider>) {
      * What the backend behind [path] can do.
      *
      * Exposed so the UI can grey a write action it already knows will be refused, rather than
-     * offering it and turning the refusal into an error message (PLAN.md R1). Still a
+     * offering it and turning the refusal into an error message (rule R1). Still a
      * capability *declaration*, not a permission check - a writable provider can refuse an
      * individual file, so callers must still handle the failure.
      */

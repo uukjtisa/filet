@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Side-by-side is the default because it is the MT Manager layout the mock settled on. */
+/** Side-by-side is the default: two narrow columns, the layout the mock settled on. */
 /**
  * Dual pane, or not.
  *
@@ -4917,7 +4917,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
-    // ── handlers (PLAN.md L2) ──
+    // ── handlers (layer L2) ──
 
     /** The routing table itself, for the Settings list of per-extension defaults. */
     val handlers get() = graph.registry
@@ -5587,7 +5587,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /**
      * A local file holding [node]'s bytes, for the readers that cannot take a stream.
      *
-     * The work is `LocalCopy`'s: PLAN.md R3 keeps `java.io.File` out of this layer, and
+     * The work is `LocalCopy`'s: rule R3 keeps `java.io.File` out of this layer, and
      * `check-r3.mjs` refused the first version of this, which did the copying here. It was
      * right to - "give me a local copy of this" is a storage operation, and it belongs beside
      * the staging it shares a cache directory with.
@@ -6477,7 +6477,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     suspend fun shareUrisFor(nodes: List<VNode>): List<android.net.Uri> =
         nodes.filterNot { it.isDir }.mapNotNull { localUriForShare(it) }
 
-    // ── inbound intents (PLAN.md L2) ──
+    // ── inbound intents (layer L2) ──
 
     /** Another app asked Filet to VIEW something. */
     /**
@@ -7134,7 +7134,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
-    // ── scripts (PLAN.md L4) ──
+    // ── scripts (layer L4) ──
 
     val scripts get() = graph.scripts
 
@@ -7164,7 +7164,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * Run [script], asking first when this exact version has not been approved.
      *
      * The consent itself lives in the UI, because it must be an explicit, unambiguous act -
-     * an intent may OFFER a script, only a person may run one (PLAN.md L4).
+     * an intent may OFFER a script, only a person may run one (layer L4).
      *
      * @param from where it was started, as the history says it: "Scripts" or "Editor".
      */
@@ -7424,7 +7424,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** Re-reads scripts from disk after the editor saved one. */
     fun reloadScripts() = graph.scripts.reload()
 
-    // ── APK work (PLAN.md M6) ──
+    // ── APK work (milestone M6) ──
 
     private val _apkWork = MutableStateFlow<String?>(null)
     val apkWork: StateFlow<String?> = _apkWork.asStateFlow()
@@ -7461,7 +7461,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /**
      * Why an APK action cannot run right now, or null when it can.
      *
-     * PLAN.md R1 the other way round: a button that throws a toast the moment you press it
+     * Rule R1 the other way round: a button that throws a toast the moment you press it
      * was never a button, it was a trap. Each of these mirrors an early return in the action
      * it names, so the two cannot drift into disagreeing.
      */
@@ -7755,7 +7755,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             permissions = b.usesPermissions.orEmpty().sorted(),
         )
 
-    // ── provenance (PLAN.md §5.1) ──
+    // ── provenance ──
 
     val bridge get() = graph.bridge
 
@@ -7789,7 +7789,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         viewModelScope.launch { runCatching { graph.bridge.pullJobs() } }
     }
 
-    // ── nearby (PLAN.md M9) ──
+    // ── nearby (milestone M9) ──
 
     val nearby get() = graph.nearby
     val connections get() = graph.connections
@@ -8090,7 +8090,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         toast(message)
     }
 
-    // ── remotes (PLAN.md M8) ──
+    // ── remotes (milestone M8) ──
 
     private val _remotesRevision = MutableStateFlow(0)
     val remotesRevision: StateFlow<Int> = _remotesRevision.asStateFlow()
@@ -8702,7 +8702,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
-    // ── surfaces (PLAN.md L5) ──
+    // ── surfaces (layer L5) ──
 
     /**
      * Pin the selection to the home screen.
@@ -10384,7 +10384,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         /** The clipboard's one key in its own file. See [keepClipboard]. */
         const val CLIP_KEY = "tray"
 
-        /** Release and debug both, so a development build is never bridge-blind (PLAN.md §5.4). */
+        /** Release and debug both, so a development build is never bridge-blind. */
         val TRAWL_PACKAGES = listOf("dev.niccc2007.trawl", "dev.niccc2007.trawl.debug", "com.junkfood.seal")
 
         /** Past this, copying a file into the cache just to play it is not worth the wait. */

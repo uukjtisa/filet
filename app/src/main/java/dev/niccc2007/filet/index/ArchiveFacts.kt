@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
  * Every member name in an archive, for `inzip:`.
  *
  * > Zip central directory only - every member name without inflating a byte. Capped at 5,000
- * > members + honest `truncated` flag. (FEATURES.md F60)
+ * > members + honest `truncated` flag.
  *
  * Round 7 widened it past zip. The reading is [ArchiveMembers], beside the provider that does
  * it, so the index and the browser agree about what is in an archive rather than each having

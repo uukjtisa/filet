@@ -43,7 +43,7 @@ const val SHARE_OTHER = "Other"
  *
  * @param local whether every one of them has a real path on this device. Inside an archive or
  *   on a remote, the two ways that serve from this phone are left out: offering something that
- *   cannot work is worse than not offering it (PLAN.md R1). Every one and not merely some,
+ *   cannot work is worse than not offering it (rule R1). Every one and not merely some,
  *   because a share that quietly serves four of six is worse than one that is not offered.
  */
 fun shareTargets(files: Int, folders: Int = 0, local: Boolean = true): List<ShareTarget> {

@@ -24,7 +24,7 @@ import java.util.zip.ZipFile
 /**
  * An APK browsed as a tree, with **`classes.dex` as a folder of smali**.
  *
- * > The APK-as-a-filesystem provider is the whole product feel (PLAN.md L0). You browse into
+ * > The APK-as-a-filesystem provider is the whole product feel (layer L0). You browse into
  * > an APK like a folder, tap a dex, and it opens as smali.
  *
  * That is a provider, not a feature - which is why the VFS had to exist before any of it.

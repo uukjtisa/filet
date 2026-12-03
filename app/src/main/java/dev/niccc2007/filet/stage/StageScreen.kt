@@ -127,8 +127,7 @@ import kotlin.math.sin
 
 /**
  * One Stage, full screen: the bar, the board and its tiles. Edited as a working copy on every
- * gesture frame and saved 500 ms after the changes stop, and at once when it is left. See
- * docs/design/specs/filet-stage-spec.md, section 5.
+ * gesture frame and saved 500 ms after the changes stop, and at once when it is left.
  *
  * @param parked a pick this Stage started is running in the browser. The Stage stays composed,
  *   so nothing it holds is lost, but it takes no Back and plays nothing.

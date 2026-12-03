@@ -86,8 +86,8 @@ android {
         applicationId = "dev.niccc2007.filet"
         minSdk = 26
         targetSdk = 37
-        versionCode = 23
-        versionName = "0.4.0"
+        versionCode = 24
+        versionName = "0.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "REPORT_ENDPOINT", "\"" + reportEndpoint.replace("\"", "") + "\"")
@@ -106,7 +106,7 @@ android {
         }
         debug {
             // A different package, so a development build cannot see the release install and
-            // vice versa. Bridge discovery enumerates both names (PLAN.md 5.4).
+            // vice versa. Bridge discovery enumerates both names.
             //
             // Deliberately left on the default debug key rather than the publishing one. That
             // key can push an update to every installed copy of Filet, and a debug APK is the
@@ -118,7 +118,7 @@ android {
     }
 
     /**
-     * Distribution flavours (PLAN.md §4).
+     * Distribution flavours.
      *
      * The updater is a build concern, not a runtime setting: F-Droid updates its own apps and
      * rejects one that updates itself, so `fdroid` compiles the whole thing out - the check,

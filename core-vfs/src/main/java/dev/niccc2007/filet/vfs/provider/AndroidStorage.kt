@@ -7,7 +7,7 @@ import java.io.File
 /**
  * The one place that asks Android where storage is.
  *
- * Isolated here so [LocalProvider] stays plain JVM and unit-testable, and so PLAN.md R3 has
+ * Isolated here so [LocalProvider] stays plain JVM and unit-testable, and so rule R3 has
  * exactly one file to point at when someone asks where `Environment` is allowed to appear.
  */
 object AndroidStorage {

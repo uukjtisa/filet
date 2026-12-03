@@ -1,13 +1,21 @@
-# How this was built
+# How Filet is built
 
-Filet is written with heavy AI assistance. This page says exactly what that means here,
-because the phrase covers everything from "autocomplete finished my variable name" to "I
-typed a prompt and pushed whatever came out", and those are not the same project.
+Filet is built on careful specs and rigorous tests. AI writes most of the code; it never decides
+what Filet is.
 
-This page is written the same way the project is. **"Why I am telling you" below is mine** - my words and my
-argument, with nothing done to them but the spelling. The rest of this page was drafted by AI
-against a brief from me and edited by me, which would be a silly thing to hide on a page about
-exactly that.
+- **Every feature starts as a spec in my own words**, pinned down question by question until
+  nothing in it is a guess, and a change to a screen is mocked before any code is written.
+- **Over 4,300 unit tests and more than sixty checks run on every build** and in CI. The checks
+  are not style preferences: they hold the architecture, the design standard and the release
+  rules to what is written down.
+- **Nothing is done until I have confirmed it on my own phone**, from a short list of steps
+  written for each change. A green build is not a pass.
+- **AI writes most of the code and drafts the docs under that process.** I design it, decide
+  what goes in, and review what comes out.
+
+The section "Why I am telling you" below is mine, word for word. The rest of this page was
+drafted by AI against a brief from me and edited by me, which would be a silly thing to hide on
+a page about exactly that.
 
 ## Who decided what
 
@@ -19,14 +27,12 @@ I designed the system. That is the part that determines what this app is:
 - **The rules that constrain it**, and the fact that they are enforced by scripts rather than
   by intention. R1: no control that does nothing. R3: nothing above L0 touches storage
   directly, checked by `tools/check-r3.mjs` on every build. R4: every claim is checkable.
-- **What goes in and what does not.** Read `FIXES.md` and `GATES.md`: the rejections are
-  mine, the scope calls are mine, and so is the decision to mark the root gate failed rather
-  than quietly drop it.
-- **The review loop.** I use this app every day on my own phone, on my own files. Eight
-  rounds of that are written down in `FIXES.md`, item by item, with what was wrong and what
-  the evidence is that it is fixed now.
+- **What goes in and what does not.** Every request is written down as a spec before it is
+  built, the scope calls are mine, and so are the rejections.
+- **The review loop.** I use this app every day on my own phone, on my own files. Every change
+  goes back to me as steps to try, and comes back passed or with what was wrong.
 
-AI wrote most of the code. Implementation, refactoring, test authoring, documentation
+AI wrote most of the code: implementation, refactoring, test authoring, documentation
 drafting, and the exploratory work of finding out whether an approach is viable at all.
 
 ## Why I am telling you
@@ -39,13 +45,12 @@ creating something, cause I have a lot of ideas popping in mind. It's the "scrat
 itch" thing. I like to create stuff that will solve my smallest to biggest problems.
 And AI use has helped me with that a lot.
 
-
 ## What that means for you as a user or a contributor
 
 - Read the code. It is GPL-3.0 and it is all here.
-- The design documents are published with it on purpose: `PLAN.md`, `SEARCH.md`,
-  `NEARBY.md`, `TEMPLATE.md`. They are the argument, and the code is the implementation of
-  it. If the two disagree, that is a bug worth filing.
+- The design notes are published with it: `SEARCH.md`, `NEARBY.md`, `SHARING.md`,
+  `TEMPLATE.md` and the design standard. They are the argument, and the code is the
+  implementation of it. If the two disagree, that is a bug worth filing.
 - The check scripts in `tools/` run in CI. If a change breaks the layering, the build says
   so before a human has to notice.
 - Issues and pull requests are read by me.

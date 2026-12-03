@@ -223,7 +223,7 @@ class IndexDb private constructor(val db: SQLiteDatabase, val hasFts: Boolean) {
             )
 
             // Provenance: where a file came from. Android has no mark-of-the-web and no
-            // kMDItemWhereFroms, so this table is the only memory a file has (PLAN.md §5.1).
+            // kMDItemWhereFroms, so this table is the only memory a file has.
             db.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS provenance (

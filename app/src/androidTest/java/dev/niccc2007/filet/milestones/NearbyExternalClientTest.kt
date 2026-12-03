@@ -22,7 +22,7 @@ import java.io.File
  * M9's second clause, with a client that is genuinely not Filet.
  *
  * > A browser with no Filet installed downloads a shared file from the served URL
- * > (PLAN.md §8, M9).
+ * > (milestone M9).
  *
  * `NearbyServerTest` already drives the server over a real socket, but from inside the same
  * process - which proves the protocol and not the premise. Here the server is started on the

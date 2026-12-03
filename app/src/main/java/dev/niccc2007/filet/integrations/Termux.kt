@@ -17,7 +17,7 @@ import dev.niccc2007.filet.vfs.provider.SafProvider
  *
  * Termux solves this itself: it ships a `DocumentsProvider` (`com.termux.documents`) that
  * exposes exactly that tree through the Storage Access Framework, and SAF is already a
- * first-class provider in Filet (PLAN.md L0). So the whole integration is: notice Termux is
+ * first-class provider in Filet (layer L0). So the whole integration is: notice Termux is
  * installed, send the user to its provider with one tap, and let `saf://` do the rest. After
  * that the tree is an ordinary volume - two panes, drag between them, copy in either direction.
  *

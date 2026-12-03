@@ -7,7 +7,7 @@ import dev.niccc2007.filet.vfs.types.FileTypes
  *
  * The unit of work of the size engine is this, never a tree walk: a folder's total is arithmetic
  * over the facts of every folder beneath it, each read once and replaced alone when it changes.
- * See `docs/design/specs/filet-folder-sizes-plan.md`, section 2.2.
+ *
  *
  * Extensions are kept as written (lower-cased), not as kinds: the type table in `FileTypes`
  * decides what a kind is when the figures are read, so it stays the only place that does.

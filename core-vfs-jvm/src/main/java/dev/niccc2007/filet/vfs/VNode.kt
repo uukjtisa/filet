@@ -21,7 +21,7 @@ data class VNode(
      * On a real filesystem this is the inode, and a rename inside that filesystem keeps it -
      * which is the only thing that tells a move apart from "deleted here, created there".
      * The index needs that distinction: without it, moving a file destroys its stable id and
-     * takes every pinned shortcut and provenance record attached to it (PLAN.md L5).
+     * takes every pinned shortcut and provenance record attached to it (layer L5).
      *
      * Archives and network shares have no such number and report 0, so anything reading this
      * must have a fallback rather than assuming it is there.

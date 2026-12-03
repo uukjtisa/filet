@@ -241,7 +241,7 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .windowInsetsPadding(WindowInsets.statusBars),
                     ) {
-                        // The app is usable without all-files access - PLAN.md L0 makes SAF a
+                        // The app is usable without all-files access - layer L0 makes SAF a
                         // first-class provider rather than a fallback. So this is a banner,
                         // not a wall. A wall would be easier and would also be a lie.
                         if (!allFiles) PermissionBanner { browser.requestAllFiles() }
@@ -367,7 +367,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Inbound routing (PLAN.md L2).
+     * Inbound routing (layer L2).
      *
      * VIEW hands us a file to open; SEND hands us a file to put somewhere. They are different
      * verbs and are deliberately not collapsed: one opens a viewer, the other starts a paste.

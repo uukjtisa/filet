@@ -7,7 +7,7 @@ import java.io.OutputStream
  * One storage backend. Local, SAF, archive, APK, root, SMB — each implements this and
  * nothing above L0 knows which one it is holding.
  *
- * Modelled on the shape of Java NIO2's provider model (PLAN.md L0). Deliberately narrow:
+ * Modelled on the shape of Java NIO2's provider model (layer L0). Deliberately narrow:
  * cross-provider work (copy, move) belongs to [Vfs], because a provider cannot stream to a
  * backend it has never heard of.
  */

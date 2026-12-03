@@ -29,7 +29,7 @@ import java.util.zip.ZipOutputStream
  * M5's exit criterion.
  *
  * > A Lua script processes a file on a share it has never seen, proving the script API is
- * > bound to the VFS and not to `java.io.File` (PLAN.md §8, M5).
+ * > bound to the VFS and not to `java.io.File` (milestone M5).
  *
  * Two volumes, neither of which has a `java.io.File` the script could have reached by
  * accident:

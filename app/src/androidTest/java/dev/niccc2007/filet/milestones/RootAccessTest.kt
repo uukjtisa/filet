@@ -15,7 +15,7 @@ import java.io.File
 /**
  * M8's root half - and what must happen when it is *not* available.
  *
- * > Root browse works on a rooted emulator image (PLAN.md §8, M8).
+ * > Root browse works on a rooted emulator image (milestone M8).
  *
  * This device is not rooted, and neither is a stock `google_apis` emulator image: its
  * `/system/xbin/su` is mode 4750 `root:shell` and refuses any caller that is not uid shell or

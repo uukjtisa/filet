@@ -75,7 +75,7 @@ fun wasIndexOnly(reach: Reach, provenance: Boolean = false): Boolean =
  * Bug identified, reported twice: the toggle appeared to do nothing. Part of it was a real
  * fault in how a source was chosen, and part of it is this - for a single-folder scope the
  * index never answers anyway, so removing it removes nothing and the list correctly does not
- * move. A control that cannot change the outcome is a dead switch (PLAN.md R1), and the honest
+ * move. A control that cannot change the outcome is a dead switch (rule R1), and the honest
  * fix is not to hide the control but to say when it is already the only thing running.
  */
 fun nativeToggleMatters(indexUsable: Boolean, reach: Reach, provenance: Boolean = false): Boolean {

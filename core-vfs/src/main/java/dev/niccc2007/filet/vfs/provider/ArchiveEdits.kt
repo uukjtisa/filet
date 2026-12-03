@@ -12,7 +12,7 @@ import java.io.InputStream
  * The editor itself works on a real file, because rewriting a container means seeking in one.
  * That file handle stops here. Without this façade the view model would have to take a
  * `zip:///a/b.zip!/notes.txt` apart and build a `java.io.File` from the front half, which is a
- * raw path in L2 and exactly what PLAN.md R3 forbids - and `tools/check-r3.mjs` would say so.
+ * raw path in L2 and exactly what rule R3 forbids - and `tools/check-r3.mjs` would say so.
  *
  * Three questions, in the order a save asks them:
  *

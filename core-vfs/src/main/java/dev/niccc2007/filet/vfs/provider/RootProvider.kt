@@ -18,7 +18,7 @@ import java.io.OutputStream
 /**
  * The whole filesystem, through root.
  *
- * **libsu, never `Runtime.exec("su")`** (PLAN.md L0). The difference is not style: a fresh
+ * **libsu, never `Runtime.exec("su")`** (layer L0). The difference is not style: a fresh
  * `su` process per command is slow, unquoted, and impossible to reason about when a filename
  * contains a space or a newline. libsu keeps one managed shell and escapes for you.
  *
@@ -26,7 +26,7 @@ import java.io.OutputStream
  * the scheme is what says "use elevated access to read this", which is exactly the
  * distinction the VFS exists to carry.
  *
- * The provider is registered only when root is actually available, so PLAN.md R1 holds: if
+ * The provider is registered only when root is actually available, so rule R1 holds: if
  * the device is not rooted, the scheme does not exist and no UI offers it.
  */
 class RootProvider : FileSystemProvider {
@@ -154,7 +154,7 @@ class RootProvider : FileSystemProvider {
          * Whether the root volumes are offered at all, even to a rooted phone.
          *
          * A plain flag rather than a `Prefs` read, because this module is below the settings
-         * layer and is deliberately kept that way - see PLAN.md R3. `FiletApp` mirrors the
+         * layer and is deliberately kept that way - see rule R3. `FiletApp` mirrors the
          * preference into it, which keeps one direction of dependency and means a test can set
          * it without a `Context`.
          *

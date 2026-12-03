@@ -12,7 +12,7 @@ import java.security.MessageDigest
 /**
  * What a script is allowed to touch.
  *
- * > A script runner reachable by intent is remote code execution (PLAN.md L4).
+ * > A script runner reachable by intent is remote code execution (layer L4).
  *
  * Two rules make that survivable, and both are enforced here rather than by convention:
  *

@@ -21,7 +21,7 @@ import kotlinx.coroutines.sync.withLock
  * @param at when the file last CHANGED, from its modification time.
  * @param added when the file first APPEARED on the phone, as the media index says - see
  *   [HomeFeed] for where that comes from and what it is not.
- * @param origin the provenance chip (PLAN.md §5.1), null until something has written a biography
+ * @param origin the provenance chip, null until something has written a biography
  *   record. Rendering "unknown" there would be worse than rendering nothing.
  */
 data class FeedItem(

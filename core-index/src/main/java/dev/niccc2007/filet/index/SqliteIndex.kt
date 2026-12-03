@@ -30,7 +30,7 @@ class SqliteIndex(
     private val vfs: Vfs,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /**
-     * What can look inside a file (FEATURES.md F59, F60).
+     * What can look inside a file.
      *
      * Empty means `pkg:` `class:` `perm:` `label:` `inzip:` and `member:` find nothing -
      * which [IndexStatus.containerFacts] reports, so the search UI can decline to offer a
@@ -1216,7 +1216,7 @@ class SqliteIndex(
      * rule exists to prevent:
      *
      * > A shortcut never stores a path. It stores a Filet file ID, and Filet resolves ID to
-     * > the current path at launch (PLAN.md L5).
+     * > the current path at launch (layer L5).
      *
      * The tie is the **inode**, which a rename inside a filesystem preserves. Where the
      * backend has no such number - archives, SMB, WebDAV - the fallback is an exact
@@ -1396,7 +1396,7 @@ class SqliteIndex(
     }
 
     /**
-     * The three-stage duplicate hunt (FEATURES.md F62).
+     * The three-stage duplicate hunt.
      *
      * Stage 1 is free: SQL groups by size, and any file with a unique size cannot have a twin.
      * On a real device that removes the overwhelming majority before a single byte is read.

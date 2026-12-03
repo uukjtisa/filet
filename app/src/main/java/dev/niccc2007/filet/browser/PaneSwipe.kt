@@ -5,9 +5,9 @@ package dev.niccc2007.filet.browser
  *
  * ## What it switches, and why that was wrong the first time
  *
- * It was built first as "swipe to change which pane you are in", copied from X-plore without
- * copying the reason. X-plore's gesture moves between panes because only ONE of its panes is
- * on screen at a time, so the other pane is somewhere to go. Here both panes are visible at
+ * It was built first as "swipe to change which pane you are in", a gesture that belongs to a
+ * two-pane layout showing only ONE pane at a time, where the other pane is somewhere to go.
+ * Here both panes are visible at
  * once, so that gesture moved a focus ring between two things already in front of you and
  * changed nothing else - a gesture whose whole result is a highlight.
  *

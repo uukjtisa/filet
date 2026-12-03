@@ -24,7 +24,7 @@ import java.io.File
  * M6's exit criterion, end to end.
  *
  * > An APK is decompiled, one smali line edited, rebuilt, re-signed and installed on device
- * > (PLAN.md §8, M6).
+ * > (milestone M6).
  *
  * The fixture is `tools/fixture` - an 8 KB app whose only job is to record one string
  * constant. It deliberately has **no launcher entry**: it is started by component name, and

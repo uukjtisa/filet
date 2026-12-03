@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.first
 
 /**
  * The one engine behind every folder size: rows, Details, the selection's total and Disk map read
- * what it keeps. See `docs/design/specs/filet-folder-sizes-plan.md`.
+ * what it keeps.
  *
  * It reads one folder at a time and never a tree: each listing replaces that folder's record in
  * the [store], which adds the difference to every folder above it. Readers run in parallel (up to

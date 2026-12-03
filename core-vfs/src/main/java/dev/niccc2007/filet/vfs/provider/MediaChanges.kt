@@ -10,7 +10,7 @@ import android.provider.MediaStore
 /**
  * What the media store can say about what changed, and when. SEARCH.md §14.6.
  *
- * Here rather than above the VFS because every call is a MediaStore query, which PLAN.md R3
+ * Here rather than above the VFS because every call is a MediaStore query, which rule R3
  * keeps in the provider layer. Callers get OS paths - what `Vfs.osPath` answers for a local
  * file - and never a cursor or a URI.
  */

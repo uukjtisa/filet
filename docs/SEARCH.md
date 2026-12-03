@@ -1,6 +1,6 @@
 # Filet — the search model
 
-Opened 2026-09-13 · v2 (flagship). Owns L1 of `PLAN.md`.
+Opened 2026-09-13 · v2 (flagship). Owns L1 of the layer model.
 
 Two requirements that fight each other:
 
@@ -755,8 +755,8 @@ It is the permission that makes a file manager a file manager, and the one Googl
 Three facts to design around:
 
 - **Play requires a declaration form** and approves it only for listed categories. File managers
-  are on that list, but review is adversarial — which is why `PLAN.md` puts Play behind GitHub
-  and F-Droid.
+  are on that list, but review is adversarial — which is why Play comes after GitHub and
+  F-Droid.
 - `Environment.isExternalStorageManager()` is the **only** trustworthy check. Never infer it
   from anything else.
 - **The app must be fully usable without it.** `SafProvider` is not a fallback bolted on later —

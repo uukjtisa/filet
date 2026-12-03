@@ -13,7 +13,7 @@ import kotlin.math.min
  * Pinned shortcuts, done the way the problem actually requires.
  *
  * > **THE SHORTCUT RULE:** a shortcut never stores a path. It stores a Filet file ID, and
- * > Filet resolves ID to the current path at launch (PLAN.md L5).
+ * > Filet resolves ID to the current path at launch (layer L5).
  *
  * Paths break on every move and rename, which is why every other file manager's shortcuts
  * quietly rot. The index assigns the ID and maintains the mapping as the crawler observes

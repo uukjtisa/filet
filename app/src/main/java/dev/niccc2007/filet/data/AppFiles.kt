@@ -9,7 +9,7 @@ import java.io.File
 /**
  * The one place in the app layer that holds a `java.io.File`.
  *
- * PLAN.md R3 says everything above L0 talks only to the VFS, and that rule has exactly two
+ * Rule R3 says everything above L0 talks only to the VFS, and that rule has exactly two
  * kinds of genuine exception:
  *
  * 1. **App-private working storage** - a script file, an APK working copy, a cached decode.

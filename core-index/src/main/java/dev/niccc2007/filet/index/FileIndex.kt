@@ -5,7 +5,7 @@ import dev.niccc2007.filet.vfs.VPath
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * A file's biography (PLAN.md §5.1).
+ * A file's biography.
  *
  * Android has no mark-of-the-web and no `kMDItemWhereFroms`: a file on your phone has no
  * memory of where it came from. Trawl already knows all of this and currently discards it.
@@ -107,7 +107,7 @@ data class IndexStatus(
      *
      * Without it `pkg:` `class:` `perm:` `label:` `inzip:` and `member:` cannot match, and the
      * search UI must not offer them - a field that always returns nothing is a dead switch
-     * (PLAN.md R1).
+     * (rule R1).
      */
     val containerFacts: Boolean = false,
     /**
@@ -200,7 +200,7 @@ data class CrawlResult(
     /**
      * Files recognised as *moved* rather than deleted-and-recreated, and therefore carried
      * forward with their stable id intact. Every one of these is a pinned shortcut, a
-     * provenance record and an open-count that survived (PLAN.md L5).
+     * provenance record and an open-count that survived (layer L5).
      */
     val movedFiles: Int = 0,
     /** Files whose insides were parsed this pass - APK manifests, archive directories. */
@@ -217,7 +217,7 @@ data class CrawlResult(
 )
 
 /**
- * The index (PLAN.md L1).
+ * The index (layer L1).
  *
  * > The index is a candidate generator. The filesystem is the truth.
  *
@@ -236,7 +236,7 @@ interface FileIndex {
     /**
      * The stable ID for a path, assigning one if the file is known.
      *
-     * **A shortcut never stores a path. It stores this ID** (PLAN.md L5). Paths break on
+     * **A shortcut never stores a path. It stores this ID** (layer L5). Paths break on
      * every move and rename; the ID survives both because the crawler maintains the mapping.
      */
     suspend fun idFor(path: VPath): Long?
@@ -338,7 +338,7 @@ interface FileIndex {
     fun steerCrawl(query: String)
 
     /**
-     * Files that are byte-for-byte identical to at least one other file (FEATURES.md F62).
+     * Files that are byte-for-byte identical to at least one other file.
      *
      * > size group (SQL, no IO) -> head+tail 4 KB xxHash64 -> full hash. Reaches stage 3 with
      * > dozens of files, not thousands.

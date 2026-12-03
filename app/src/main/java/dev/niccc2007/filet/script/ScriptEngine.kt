@@ -40,7 +40,7 @@ data class ScriptResult(
 /**
  * Lua on LuaJ, bound to the VFS.
  *
- * > Scripts bind to the VFS, not to `java.io.File` (PLAN.md L4).
+ * > Scripts bind to the VFS, not to `java.io.File` (layer L4).
  *
  * Do that and a script works over SMB, inside an archive and through root for free. Bind it
  * to raw `File` and we have rebuilt the thing this project exists to replace.

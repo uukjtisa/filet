@@ -83,7 +83,7 @@ import dev.niccc2007.filet.ui.downCue
 /**
  * Settings.
  *
- * Every row here changes something observable immediately. PLAN.md R1 forbids a toggle whose
+ * Every row here changes something observable immediately. Rule R1 forbids a toggle whose
  * handler is a TODO, so a setting that is not wired is simply absent from this file.
  */
 /**

@@ -135,7 +135,7 @@ data class Rung(val label: String, val reach: Reach)
  *
  * Strictness is not decoration either. On a phone with no card and no shares, "this drive",
  * "this phone" and "everywhere" are the same set, and offering three chips that do one thing is
- * the dead-control rule (PLAN.md R1) three times over. Rungs that would not widen the search are
+ * the dead-control rule (rule R1) three times over. Rungs that would not widen the search are
  * dropped, so the ladder is as long as the device makes it and no longer.
  */
 object ReachLadder {

@@ -162,6 +162,13 @@ function read() {
   return out;
 }
 
+// The plan and the feature ledger is kept on this machine only, off the public repository, so a clone without it
+// skips this check rather than failing it.
+if (!existsSync("docs/PLAN.md") || !existsSync("docs/FEATURES.md")) {
+  console.log("SKIP: docs/PLAN.md, docs/FEATURES.md not on this machine (local only)");
+  process.exit(2);
+}
+
 if (process.argv.includes("--selftest")) {
   const good = read();
   const files = publicTextFiles() || [];

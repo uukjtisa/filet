@@ -3,7 +3,6 @@
 # The on-device suite (tools/run-gates.sh, 66 tests) is deliberately NOT here: it
 # needs real storage, a real launcher and a real package installer, and an
 # emulator on a CI runner would turn a meaningful pass into a decorative one.
-# GATES.md records where that suite was measured and on what.
 
 name: checks
 

@@ -6,7 +6,7 @@
 [![Android](https://img.shields.io/badge/Android-8.0%2B-4E7382?style=for-the-badge&logo=android&logoColor=white)](#building-it-yourself)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Compose-4E7382?style=for-the-badge&logo=kotlin&logoColor=white)](#building-it-yourself)
 [![Release](https://img.shields.io/github/v/release/uukjtisa/filet?style=for-the-badge&color=4E7382&label=release)](https://github.com/uukjtisa/filet/releases/latest)
-[![Status](https://img.shields.io/badge/early%20development-C25E3A?style=for-the-badge)](docs/FIXES.md)
+[![Status](https://img.shields.io/badge/early%20development-C25E3A?style=for-the-badge)](https://github.com/uukjtisa/filet/issues)
 [![Support](https://img.shields.io/badge/Support-Ko--fi-C25E3A?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/thethirdy2007)
 
 ### PC-grade tools and native viewers, in a file manager that looks the part.
@@ -196,8 +196,7 @@ or on a network share.
 
 ## Where it's going
 
-The big pieces still to come. The full plan, with the test each one has to pass, is
-[`docs/PLAN.md`](docs/PLAN.md).
+The big pieces still to come.
 
 - **Network drives that just work** - find a PC by its name instead of its IP address, play a
   film off a share without downloading it, and have a big copy survive the Wi-Fi dropping. The

@@ -75,7 +75,13 @@ if (process.argv.includes("--selftest")) {
   process.exit(0);
 }
 
-const doc = existsSync(DOC) ? readFileSync(DOC, "utf8") : "";
+// The redesign translation spec is kept on this machine only, off the public repository, so a clone without it
+// skips this check rather than failing it.
+if (!existsSync("docs/early_mockups_preDev/REDESIGN-SPEC.md")) {
+  console.log("SKIP: docs/early_mockups_preDev/REDESIGN-SPEC.md not on this machine (local only)");
+  process.exit(2);
+}
+const doc = readFileSync(DOC, "utf8");
 const found = problems(doc);
 if (found.length) {
   console.error("The translation spec cannot be relied on:\n");

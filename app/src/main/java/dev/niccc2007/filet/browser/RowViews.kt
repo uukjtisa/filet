@@ -181,7 +181,7 @@ fun FileRow(
     /** Whether a selection is live in this pane. Taps are timed differently - see [RowTaps]. */
     selecting: Boolean = false,
     /**
-     * Tapping the icon itself toggles the row's selection, ZArchiver's way - null where the row
+     * Tapping the icon itself toggles the row's selection - null where the row
      * cannot be selected. A target of its own, so the first selection is a tap, not a press.
      */
     onIconClick: (() -> Unit)? = null,

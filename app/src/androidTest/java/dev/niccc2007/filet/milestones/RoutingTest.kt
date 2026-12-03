@@ -21,7 +21,7 @@ import org.junit.runner.RunWith
  * M2's exit criterion.
  *
  * > Single/double tap routing resolves through the handler registry, and another app can open
- * > a file in Filet via an inbound intent (PLAN.md §8, M2).
+ * > a file in Filet via an inbound intent (milestone M2).
  *
  * Two halves, both checkable here:
  *

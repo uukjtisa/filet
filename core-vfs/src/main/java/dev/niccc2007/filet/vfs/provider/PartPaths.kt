@@ -8,7 +8,7 @@ import java.io.File
  * The engines ([SplitTools], [PartVerdicts], [ArchiveCheck], [ArchiveChecks]) work on
  * `java.io.File`, which is right where they are: they cut, join and read back files on this
  * device. Above the providers a file is a [dev.niccc2007.filet.vfs.VPath], or the OS path the
- * VFS answered for one (`Vfs.osPath`), and never a `File` (PLAN.md R3, held by check-r3). This
+ * VFS answered for one (`Vfs.osPath`), and never a `File` (rule R3, held by check-r3). This
  * is the seam: a path string goes in, the `File` is made here, and paths come back out.
  *
  * Decision: a facade, not String overloads on each engine. The engines keep one signature each,

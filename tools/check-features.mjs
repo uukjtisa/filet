@@ -123,6 +123,13 @@ export function check(features, readme, fixes) {
   return problems;
 }
 
+// The feature ledger and the review backlog is kept on this machine only, off the public repository, so a clone without it
+// skips this check rather than failing it.
+if (!existsSync("docs/FEATURES.md") || !existsSync("docs/FIXES.md")) {
+  console.log("SKIP: docs/FEATURES.md, docs/FIXES.md not on this machine (local only)");
+  process.exit(2);
+}
+
 if (process.argv.includes("--selftest")) {
   const files = [FEATURES, README, FIXES];
   if (files.some((f) => !existsSync(f))) {

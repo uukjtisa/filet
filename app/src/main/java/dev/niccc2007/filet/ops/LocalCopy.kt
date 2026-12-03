@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
  *
  * ## Why it lives here and not in the ViewModel
  *
- * It was written there first and `check-r3.mjs` refused it, correctly: PLAN.md R3 keeps
+ * It was written there first and `check-r3.mjs` refused it, correctly: rule R3 keeps
  * `java.io.File` out of the layers above storage, so that there is exactly one place to look
  * when somebody asks how this app touches the filesystem. A screen asking for "a local copy of
  * this" is a storage operation, and it belongs beside [RemoteStaging], which is the same idea

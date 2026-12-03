@@ -67,7 +67,7 @@ class FiletGraph(context: Context) {
             dev.niccc2007.filet.nearby.BootMark.noteFirst(prefs, dev.niccc2007.filet.nearby.BootMark.bootCount(app))
         }
     }
-    /** The app layer's single, documented `java.io.File` bridge. See R3 in PLAN.md. */
+    /** The app layer's single, documented `java.io.File` bridge. See rule R3. */
     val files = dev.niccc2007.filet.data.AppFiles(app)
     val bookmarks = Bookmarks(prefs)
     val playlists = dev.niccc2007.filet.playback.Playlists(prefs)
@@ -117,7 +117,7 @@ class FiletGraph(context: Context) {
      * Provider registration - the one list that matters.
      *
      * Root is registered unconditionally but answers nothing without a granted shell, which
-     * keeps PLAN.md R1 honest: the UI asks the provider whether it can work rather than
+     * keeps rule R1 honest: the UI asks the provider whether it can work rather than
      * offering a scheme that silently fails.
      */
     /**
@@ -370,7 +370,7 @@ class FiletGraph(context: Context) {
 
     init {
         // Mirrored rather than read, because `RootProvider` sits below the settings layer and
-        // is kept there deliberately (PLAN.md R3). One direction of dependency, and a test can
+        // is kept there deliberately (rule R3). One direction of dependency, and a test can
         // set the flag without a Context.
         scope.launch { prefs.rootVolumes.collect { RootProvider.showVolumes = it } }
     }
@@ -625,7 +625,7 @@ class FiletGraph(context: Context) {
     }
 
     /**
-     * The index is optional by construction (PLAN.md L1, SEARCH.md §7.1).
+     * The index is optional by construction (layer L1, SEARCH.md §7.1).
      *
      * If SQLite fails to open - a corrupt file, a device with no writable database dir - the
      * app keeps working and search falls back to walking. An index that can take the app down
@@ -637,7 +637,7 @@ class FiletGraph(context: Context) {
             extractors = listOf(
                 // What makes `pkg:` `class:` `perm:` `label:` and `inzip:` able to answer.
                 // Supplied from here rather than built into the index because the parsers are
-                // :app dependencies - L1 must not reach up for them (PLAN.md R3).
+                // :app dependencies - L1 must not reach up for them (rule R3).
                 dev.niccc2007.filet.apk.ApkFacts(vfs, apkTools),
                 dev.niccc2007.filet.index.ArchiveFacts(vfs),
             ),

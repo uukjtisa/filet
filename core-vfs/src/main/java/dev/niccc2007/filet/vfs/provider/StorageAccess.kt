@@ -12,7 +12,7 @@ import android.provider.Settings
  * Whether this process may actually read storage, and how to ask.
  *
  * Lives beside the provider rather than in the UI layer: a storage permission is a storage
- * concern, and this keeps `Environment` inside the one package PLAN.md R3 allows it in.
+ * concern, and this keeps `Environment` inside the one package rule R3 allows it in.
  *
  * SEARCH.md §8.2 rule 5 — always ask the OS, never a cached boolean.
  */

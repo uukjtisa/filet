@@ -4,7 +4,7 @@ package dev.niccc2007.filet.vfs
  * A location in the VFS: a provider [scheme] plus an absolute, normalised path.
  *
  * Nothing above L0 constructs a platform path. Everything addresses storage through
- * this type, which is what makes PLAN.md R3 enforceable rather than aspirational.
+ * this type, which is what makes rule R3 enforceable rather than aspirational.
  *
  * Rendered as `scheme://path`, e.g. `local:///storage/emulated/0/Download`.
  */

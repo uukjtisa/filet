@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Tells a folder on screen that something outside Filet changed it.
  *
  * Here rather than above the VFS because it watches the filesystem and asks the media store, which
- * PLAN.md R3 keeps in the provider layer. The caller passes an OS path - what `Vfs.osPath` answers -
+ * Rule R3 keeps in the provider layer. The caller passes an OS path - what `Vfs.osPath` answers -
  * and gets a callback, never a file.
  *
  * Bug identified here: a folder was re-read when Filet wrote to it and when Filet came back to

@@ -45,7 +45,7 @@ import java.util.Locale
 fun MemoryFacts(node: VNode) {
     val context = LocalContext.current
     val graph = remember { FiletApp.graphOf(context) }
-    // PLAN.md R1: off until it has been driven on a device. `adb shell` can flip `details.memory`.
+    // Rule R1: off until it has been driven on a device. `adb shell` can flip `details.memory`.
     // The switch lives here, not in Settings: this is the only place the rows exist, and a
     // hidden detail is best revealed where it is read.
     val enabled by graph.prefs.memoryDetails.collectAsState()

@@ -2,7 +2,7 @@
 
 What a hosted share offers, what it refuses, and what it tells the other side about itself.
 
-`PLAN.md` owns the layer model and `NEARBY.md` owns browser sharing. This is the design for the
+`NEARBY.md` owns browser sharing. This is the design for the
 WebDAV hosting side: four features that arrived as one request, plus two faults found while
 measuring it.
 

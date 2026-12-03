@@ -30,7 +30,7 @@ import kotlinx.coroutines.ensureActive
  * up until the archive that made them disagree - which nobody would notice until afterwards,
  * because by then the files are already on disk.
  *
- * Everything here goes through the VFS (PLAN.md R3), so an archive on a network share extracts
+ * Everything here goes through the VFS (rule R3), so an archive on a network share extracts
  * to an SD card with no branch per backend.
  */
 class ExtractOperations(

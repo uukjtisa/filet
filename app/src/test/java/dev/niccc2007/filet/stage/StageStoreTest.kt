@@ -6,7 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Stages kept and read back. See docs/design/specs/filet-stage-spec.md, section 7. */
+/** Stages kept and read back. */
 class StageStoreTest {
 
     /** Files in memory, with what was set aside. */

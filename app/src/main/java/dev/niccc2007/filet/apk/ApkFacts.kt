@@ -14,7 +14,7 @@ import java.util.zip.ZipFile
  * What is inside an APK, as searchable facts.
  *
  * > `pkg:` `label:` `perm:` via ARSCLib; `class:` as deduped package prefixes via dexlib2
- * > (~2 KB per APK, not 2 MB). **Nothing else on Android does this.** (FEATURES.md F59)
+ * > (~2 KB per APK, not 2 MB). **Nothing else on Android does this.**
  *
  * The size discipline is the whole design. A large app has a hundred thousand classes, and
  * storing them all would make the index bigger than the apps it describes. Class names are

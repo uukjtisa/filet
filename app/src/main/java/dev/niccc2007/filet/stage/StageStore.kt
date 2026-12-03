@@ -8,7 +8,7 @@ import org.json.JSONObject
 
 /**
  * Where Stages are kept: one file per Stage, by its id. An interface so the store is a test with
- * no files at all; the app's own is `AppFiles.stageFiles`, the one bridge to storage (PLAN.md R3).
+ * no files at all; the app's own is `AppFiles.stageFiles`, the one bridge to storage (rule R3).
  */
 interface StageFiles {
     /** The ids of every Stage kept. */
