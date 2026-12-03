@@ -21,16 +21,27 @@ Built by **[Niccc2007](https://github.com/uukjtisa)**. Free and open source, alw
 
 ## Support Filet
 
-**Filet is independent.** It is built by one student, in the hours around studying, and every
-line of it is shared.<br>
-There is no company behind it and no paid tier coming - nothing is locked and nothing ever will be.
+**Filet is made by one person.** I'm a student, not a professional developer, and Filet is one of
+the most ambitious things I've ever made. I build it in the hours around school, test it on my own
+phone every day, and give every line of it away.
 
-**Support goes straight to me**, and it buys the time and the test phones that keep Filet moving.
+There's no company behind it, no ads, and no paid tier coming. Nothing is locked, and nothing ever
+will be.
+
+**Here's what your support actually does.** It buys time: the hours that go into Filet instead of
+somewhere else. It also tells me that something I built at my desk is worth something to a
+stranger, and honestly, that matters to me more than anything. If Filet has ever saved you a trip
+to your PC, an app you didn't trust, or just an annoying afternoon, even a little makes a real
+difference.
+
+I genuinely love building systems and building ambitious things. Your donation would help me keep
+going, and keep sharing what I built with all of you, especially now that I am in my younger years
+with no income of my own. Consider supporting me :)
 
 <a href="https://ko-fi.com/thethirdy2007"><img src="https://img.shields.io/badge/Support%20Filet%20on%20Ko--fi-C25E3A?style=for-the-badge&logo=kofi&logoColor=white" height="44" alt="Support Filet on Ko-fi"></a>
 
-<sub>If it is not for you, the app is exactly the same. It never asks: the only mention of this
-inside it is one row on the About screen.</sub>
+<sub>Can't donate right now? That's completely okay. Filet stays exactly the same, and it never
+asks: the only mention of this inside the app is one row on the About screen.</sub>
 
 </div>
 

@@ -208,8 +208,14 @@ So there is no opener to write and no apology to make. Name the change:
 
 **Every release body ends with the support line.** A release page is where somebody arrives
 having decided the app is worth installing, which is the one moment the question is fair to
-ask - and it is the page people actually land on, unlike the foot of a long README. One
-sentence, after Known limits, never before the changes. `check-releasedoc.mjs` requires it.
+ask - and it is the page people actually land on, unlike the foot of a long README. It goes
+after Known limits, never before the changes, and reads the same every release:
+
+> Filet is free and made by one student. If it helped you, supporting me on
+> [Ko-fi](https://ko-fi.com/thethirdy2007) helps me keep going and keep sharing what I build. It
+> means a lot.
+
+`check-releasedoc.mjs` requires the Ko-fi link.
 
 `check-releasedoc.mjs` enforces the opener rule from **0.1.13 onward**. Releases published before that keep
 the opener the old rule asked for; nothing already public is rewritten.
