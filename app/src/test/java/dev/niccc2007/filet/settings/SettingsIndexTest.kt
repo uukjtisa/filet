@@ -77,12 +77,18 @@ class SettingsIndexTest {
     }
 
     @Test
-    fun `a sound key says which player's set holds it`() {
-        val music = dev.niccc2007.filet.playback.SoundTarget.MUSIC
-        val video = dev.niccc2007.filet.playback.SoundTarget.VIDEO
-        assertEquals(music, soundScopeOf(Prefs.K_SOUND_MUSIC_VOLUME))
-        assertEquals(video, soundScopeOf(Prefs.K_SOUND_VIDEO_BASS))
-        assertEquals(null, soundScopeOf(Prefs.K_THEME))
+    fun `a row in a part of a tab opens that part, and its path says it`() {
+        fun entry(key: String) = SETTINGS_INDEX.first { it.key == key }
+        assertEquals(SettingsPart.MUSIC, entry(Prefs.K_SOUND_MUSIC_VOLUME).part)
+        assertEquals(SettingsPart.VIDEO, entry(Prefs.K_SOUND_VIDEO_BASS).part)
+        assertEquals(SettingsPart.GENERAL, entry(Prefs.K_RESUME).part)
+        assertEquals(null, entry(Prefs.K_THEME).part)
+        // Every row of a tab with parts is on one of them.
+        assertTrue(SETTINGS_INDEX.filter { SettingsPart.of(it.tab).isNotEmpty() }.all { it.part != null })
+        assertEquals("Sound · Video · Viewers", SettingsSearch.pathOf(entry(Prefs.K_SOUND_VIDEO_BASS)))
+        // A part kept from another tab gives way to the tab's first; a tab of one page has none.
+        assertEquals(SettingsPart.GENERAL, SettingsPart.shown(SettingsGroup.VIEWERS, SettingsPart.GENERAL))
+        assertEquals(null, SettingsPart.shown(SettingsGroup.APPEARANCE, SettingsPart.MUSIC))
     }
 
     @Test

@@ -458,6 +458,12 @@ No Material `Card`. [M material] Four kinds:
   `lineSoft` edge. Inside a dialogue it is `DlgSegments`, cells of equal width with a 1 dp
   `outline` edge and dividers, since `lineSoft` vanishes on raised. The lit cell is `accent`
   with `onPrimary` text in both.
+- **A tab's parts:** a Settings tab too long for one page is split into two to four parts
+  (`SettingsPart`), shown as one row of segments the width of the page under the tab strip
+  (`SettingsParts`, 12 dp in from each side): the segmented control's group and cells, each cell an
+  equal share, the lit one `accent` with `onPrimary` text and semibold. Segments, not a second pill
+  strip, so the row reads as inside the tab rather than as more tabs. Hidden while searching; a
+  result opens its part.
 - **Search pill:** `SearchPill` (`browser/SearchChips.kt`): round ends (20 dp), 9 × 3 dp
   padding, 10 sp. In force: `sel` fill, 1 dp `accent` edge, `accent` text. Otherwise: 1 dp
   `lineSoft` edge and `fg2`; `fg3` and no tap when it cannot apply. The reach row under the

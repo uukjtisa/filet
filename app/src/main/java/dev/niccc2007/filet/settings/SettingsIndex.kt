@@ -324,16 +324,18 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         key = Prefs.K_RESUME,
         title = "Resume playback",
         tab = SettingsGroup.VIEWERS,
-        section = "Playing",
+        section = "General",
         text = "Resume playback Tracks and videos open where they stopped. Tracks and videos " +
             "open at the start and offer where they stopped.",
+        part = SettingsPart.GENERAL,
     ),
     SettingsEntry(
         key = Prefs.K_PITCH_MODE,
         title = "Pitch when slowed",
         tab = SettingsGroup.VIEWERS,
-        section = "Playing",
+        section = "General",
         text = "Pitch when slowed",
+        part = SettingsPart.GENERAL,
     ),
     SettingsEntry(
         key = Prefs.K_PLAYER_FACE,
@@ -341,6 +343,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         tab = SettingsGroup.VIEWERS,
         section = "Music",
         text = "Music player",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_DISC_GLOW,
@@ -349,6 +352,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         section = "Music",
         text = "Disc glow Casts the cover's colour around the disc. The disc keeps only a " +
             "thin rim of light.",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_SCRATCH,
@@ -357,6 +361,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         section = "Music",
         text = "Scratch audio Turning the disc plays the audio, backwards too. Turning the " +
             "disc seeks in silence.",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_DISC_TURN,
@@ -364,6 +369,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         tab = SettingsGroup.VIEWERS,
         section = "Music",
         text = "Disc travel How much of the track one full turn covers.",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_MUSIC_UNINTERRUPTED,
@@ -372,6 +378,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         section = "Music",
         text = "Uninterruptible music Plays over other apps; only calls pause it. Pauses for " +
             "calls and other audio.",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_GLOW_STRENGTH,
@@ -379,6 +386,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         tab = SettingsGroup.VIEWERS,
         section = "Music",
         text = "Glow strength How bright the glow is.",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_GLOW_SPILL,
@@ -387,6 +395,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         section = "Music",
         text = "Glow over the list The mini player's glow spreads over the list. The glow " +
             "stays inside the mini player.",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_BEAT_PULSE,
@@ -395,6 +404,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         section = "Music",
         text = "Beat pulse The glow swells on each drum. The glow drifts slowly. Not " +
             "available on Classic",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_PULSE_DEPTH,
@@ -402,6 +412,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         tab = SettingsGroup.VIEWERS,
         section = "Music",
         text = "Beat strength How far each beat moves the glow and wave.",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_WAVE_GAP,
@@ -409,6 +420,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         tab = SettingsGroup.VIEWERS,
         section = "Music",
         text = "Wave distance Gap between the artwork and the wave.",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_DEVICE_TIER,
@@ -417,6 +429,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         section = "Music",
         text = "Player detail Automatic Full Light Light updates the beat and glow less " +
             "often.",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_VIDEO_ENGINE,
@@ -426,6 +439,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         text = "Video player Filet's The phone's Plays the most kinds of video. Uses FFmpeg " +
             "where the phone has no decoder. The phone's own decoder. Lightest on " +
             "battery.",
+        part = SettingsPart.VIDEO,
     ),
     SettingsEntry(
         key = Prefs.K_VIDEO_UNINTERRUPTED,
@@ -434,6 +448,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         section = "Video",
         text = "Uninterruptible video Plays over other apps, and they do not pause it. " +
             "Pauses for calls and other audio.",
+        part = SettingsPart.VIDEO,
     ),
     SettingsEntry(
         key = Prefs.K_VIDEO_NEXT_PLAYS,
@@ -443,6 +458,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         text = "Next video Tap to play Start playing A video you swipe or step to in a " +
             "gallery starts playing. A video you swipe or step to in a gallery waits for " +
             "a tap, like one you open.",
+        part = SettingsPart.VIDEO,
     ),
     SettingsEntry(
         key = Prefs.K_VIDEO_SKIP,
@@ -451,6 +467,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         section = "Video",
         text = "Double-tap skip How far a double tap on either side moves the video. The " +
             "buttons beside Play skip 5s.",
+        part = SettingsPart.VIDEO,
     ),
     SettingsEntry(
         key = Prefs.K_VIDEO_PIP_HOME,
@@ -459,29 +476,32 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         section = "Video",
         text = "Picture-in-picture on leaving A playing video goes on in a small window when " +
             "you leave Filet, instead of stopping.",
+        part = SettingsPart.VIDEO,
     ),
     SettingsEntry(
         key = Prefs.K_SOUND_MUSIC_VOLUME,
         title = "App volume",
         tab = SettingsGroup.VIEWERS,
-        section = "Sound · Music",
+        section = "Sound",
         text = "App volume Of the phone's own volume, for every track. Above 100% a limiter " +
             "keeps the loud parts under full scale.",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_SOUND_MUSIC_SPACE,
         title = "Reverb",
         tab = SettingsGroup.VIEWERS,
-        section = "Sound · Music",
+        section = "Sound",
         text = "Reverb A room around the sound, for every track: from a small room to a " +
             "large hall. Size Set while the reverb is off, it is the size heard when it " +
             "is switched on.",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_SOUND_MUSIC_FILTER,
         title = "Muffled",
         tab = SettingsGroup.VIEWERS,
-        section = "Sound · Music",
+        section = "Sound",
         text = "Muffled Through a wall: the top goes and the bass stays. Muffled strength " +
             "How thick the wall is. Set while off, it is heard when Muffled is on. Radio " +
             "A small speaker or a phone line: the middle, with both ends cut. Radio " +
@@ -494,53 +514,59 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
             "Slower and lower together, on top of the speed. Switches Nightcore off. The " +
             "sound sweeps from ear to ear every 8 seconds, on headphones. Its swing is on " +
             "the sheet.",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_SOUND_MUSIC_EQ_ON,
         title = "Equalizer",
         tab = SettingsGroup.VIEWERS,
-        section = "Sound · Music",
+        section = "Sound",
         text = "Equalizer The five bands and the bass boost, for every track. It never " +
             "raises the level.",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_SOUND_MUSIC_BANDS,
         title = "EQ preset",
         tab = SettingsGroup.VIEWERS,
-        section = "Sound · Music",
+        section = "Sound",
         text = "EQ preset The equalizer's curves, the same seventeen as the sheet. Picking " +
             "one turns it on. Custom, from the music player's sheet",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_SOUND_MUSIC_BASS,
         title = "Bass boost",
         tab = SettingsGroup.VIEWERS,
-        section = "Sound · Music",
+        section = "Sound",
         text = "Bass boost Lifts what is under 250 Hz, by up to 9 dB. Part of the equalizer, " +
             "so it is off when that is.",
+        part = SettingsPart.MUSIC,
     ),
     SettingsEntry(
         key = Prefs.K_SOUND_VIDEO_VOLUME,
         title = "App volume",
         tab = SettingsGroup.VIEWERS,
-        section = "Sound · Video",
+        section = "Sound",
         text = "App volume Of the phone's own volume, for every video. Above 100% a limiter " +
             "keeps the loud parts under full scale.",
+        part = SettingsPart.VIDEO,
     ),
     SettingsEntry(
         key = Prefs.K_SOUND_VIDEO_SPACE,
         title = "Reverb",
         tab = SettingsGroup.VIEWERS,
-        section = "Sound · Video",
+        section = "Sound",
         text = "Reverb A room around the sound, for every video: from a small room to a " +
             "large hall. Size Set while the reverb is off, it is the size heard when it " +
             "is switched on.",
+        part = SettingsPart.VIDEO,
     ),
     SettingsEntry(
         key = Prefs.K_SOUND_VIDEO_FILTER,
         title = "Muffled",
         tab = SettingsGroup.VIEWERS,
-        section = "Sound · Video",
+        section = "Sound",
         text = "Muffled Through a wall: the top goes and the bass stays. Muffled strength " +
             "How thick the wall is. Set while off, it is heard when Muffled is on. Radio " +
             "A small speaker or a phone line: the middle, with both ends cut. Radio " +
@@ -553,30 +579,34 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
             "Slower and lower together, on top of the speed. Switches Nightcore off. The " +
             "sound sweeps from ear to ear every 8 seconds, on headphones. Its swing is on " +
             "the sheet.",
+        part = SettingsPart.VIDEO,
     ),
     SettingsEntry(
         key = Prefs.K_SOUND_VIDEO_EQ_ON,
         title = "Equalizer",
         tab = SettingsGroup.VIEWERS,
-        section = "Sound · Video",
+        section = "Sound",
         text = "Equalizer The five bands and the bass boost, for every video. It never " +
             "raises the level.",
+        part = SettingsPart.VIDEO,
     ),
     SettingsEntry(
         key = Prefs.K_SOUND_VIDEO_BANDS,
         title = "EQ preset",
         tab = SettingsGroup.VIEWERS,
-        section = "Sound · Video",
+        section = "Sound",
         text = "EQ preset The equalizer's curves, the same seventeen as the sheet. Picking " +
             "one turns it on. Custom, from the video player's sheet",
+        part = SettingsPart.VIDEO,
     ),
     SettingsEntry(
         key = Prefs.K_SOUND_VIDEO_BASS,
         title = "Bass boost",
         tab = SettingsGroup.VIEWERS,
-        section = "Sound · Video",
+        section = "Sound",
         text = "Bass boost Lifts what is under 250 Hz, by up to 9 dB. Part of the equalizer, " +
             "so it is off when that is.",
+        part = SettingsPart.VIDEO,
     ),
     SettingsEntry(
         key = Prefs.K_READ_SIZE,
@@ -585,6 +615,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         section = "Documents",
         text = "Text size How large Markdown, Word and slide text is drawn. Pinching a page " +
             "moves this too. Now %, from a pinch",
+        part = SettingsPart.DOCUMENTS,
     ),
     SettingsEntry(
         key = Prefs.K_READ_COLUMN,
@@ -593,6 +624,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         section = "Documents",
         text = "Readable column Holds text to about seventy characters a line on a wide " +
             "screen. Tables and code still take the width.",
+        part = SettingsPart.DOCUMENTS,
     ),
     SettingsEntry(
         key = Prefs.K_READ_TABLES,
@@ -601,6 +633,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         section = "Documents",
         text = "Tables Fit wraps tables to the screen. Comfortable keeps cells on one line " +
             "and scrolls. Compact, chosen on a document",
+        part = SettingsPart.DOCUMENTS,
     ),
     SettingsEntry(
         key = Prefs.K_READ_WEB_PICTURES,
@@ -610,6 +643,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         text = "Load web pictures automatically Pictures a document links from the web, like " +
             "badges and screenshots, load as it opens. Off, each shows its name and loads " +
             "when tapped.",
+        part = SettingsPart.DOCUMENTS,
     ),
     SettingsEntry(
         key = PrefKeys.CACHE_LOCATION,

@@ -40,6 +40,8 @@ internal data class SettingsEntry(
     val tab: SettingsGroup,
     val section: String,
     val text: String,
+    /** The part of [tab] it is on, for a tab split into parts ([SettingsPart]); null otherwise. */
+    val part: SettingsPart? = null,
 )
 
 /**
@@ -97,10 +99,15 @@ internal object SettingsSearch {
         return hits.sortedBy { if (TextMatch.matches(query, it.title)) 0 else 1 }
     }
 
-    /** "Disc glow · Viewers": what a result says it is and where it lives. */
+    /**
+     * "Music · Viewers", "Sound · Video · Viewers": where a result lives, its section, its part
+     * and its tab, each said once.
+     */
     fun pathOf(e: SettingsEntry): String =
-        if (e.section.isBlank() || e.section == e.title || e.section == e.tab.label) e.tab.label
-        else e.section + " · " + e.tab.label
+        listOf(e.section.takeUnless { it == e.title }.orEmpty(), e.part?.label.orEmpty(), e.tab.label)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(" · ")
 }
 
 /**

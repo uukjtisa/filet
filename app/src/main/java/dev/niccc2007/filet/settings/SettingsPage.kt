@@ -249,15 +249,28 @@ enum class SettingsGroup(val label: String) {
 }
 
 /**
- * Which player a sound setting's [key] belongs to, or null for any other setting. The Sound
- * section shows one player's rows at a time, so a jump to a row of the other set flips the
- * section's switch before it scrolls.
+ * The parts a tab is split into, each its own page under a row of segments below the tab strip.
+ * Only Viewers has them: General, then each player with its own Sound, then Documents, because
+ * one page of every viewer's rows ran long and put a player's sound away from the player.
+ *
+ * The page writes each part as `if (part == SettingsPart.X)`, which the settings index reads
+ * (tools/make-settings-index.mjs), so a search result opens its part before it scrolls.
  */
-fun soundScopeOf(key: String): dev.niccc2007.filet.playback.SoundTarget? =
-    dev.niccc2007.filet.playback.SoundTarget.entries.firstOrNull { t ->
-        val k = Prefs.soundKeys(t)
-        key in listOf(k.eqOn, k.bands, k.bass, k.volume, k.space, k.filter)
+enum class SettingsPart(val tab: SettingsGroup, val label: String) {
+    GENERAL(SettingsGroup.VIEWERS, "General"),
+    MUSIC(SettingsGroup.VIEWERS, "Music"),
+    VIDEO(SettingsGroup.VIEWERS, "Video"),
+    DOCUMENTS(SettingsGroup.VIEWERS, "Documents");
+
+    companion object {
+        /** [tab]'s parts, in order; empty for a tab of one page. */
+        fun of(tab: SettingsGroup): List<SettingsPart> = entries.filter { it.tab == tab }
+
+        /** The part [kept] if it is one of [tab]'s, else the tab's first; null for a tab with none. */
+        fun shown(tab: SettingsGroup, kept: SettingsPart): SettingsPart? =
+            of(tab).let { parts -> if (kept in parts) kept else parts.firstOrNull() }
     }
+}
 
 
 @Composable
@@ -337,14 +350,15 @@ fun SettingsPage(vm: BrowserViewModel) {
     var group by dev.niccc2007.filet.browser.rememberKept(
         "settings.group", SettingsGroup.APPEARANCE, save = { it.name }, load = SettingsGroup::kept,
     )
-    // Which player's set the Sound section shows. Kept like the tab.
-    var soundFor by dev.niccc2007.filet.browser.rememberKeptEnum("settings.sound", dev.niccc2007.filet.playback.SoundTarget.MUSIC)
+    // Which part of a tab with parts is open (SettingsPart). Kept like the tab.
+    var keptPart by dev.niccc2007.filet.browser.rememberKeptEnum("settings.part", SettingsPart.GENERAL)
+    val part = SettingsPart.shown(group, keptPart)
 
     // The pane's search box. While it has letters in it the page is the settings that match -
     // see SettingsResults - and a tap goes to that setting's tab, brings its row into view and
     // marks it.
     val query = dev.niccc2007.filet.ui.LocalPaneQuery.current
-    val listState = dev.niccc2007.filet.browser.rememberKeptListState("settings:" + group.name)
+    val listState = dev.niccc2007.filet.browser.rememberKeptListState("settings:" + group.name + (part?.let { ":" + it.name } ?: ""))
     val marks = remember { HashMap<String, Int>() }
     var target by remember { mutableStateOf<Pair<String, Long>?>(null) }
     // A row asked for from elsewhere in Filet: its tab, then the row, as a search result is.
@@ -353,15 +367,14 @@ fun SettingsPage(vm: BrowserViewModel) {
         val wanted = jump ?: return@LaunchedEffect
         SETTINGS_INDEX.firstOrNull { it.key == wanted }?.let { e ->
             group = e.tab
+            e.part?.let { keptPart = it }
             target = e.key to System.nanoTime()
         }
         SettingsJump.taken()
     }
     androidx.compose.runtime.LaunchedEffect(target) {
         val (key, _) = target ?: return@LaunchedEffect
-        // A sound row is in the list only while its player's set is shown.
-        soundScopeOf(key)?.let { soundFor = it }
-        // The tab's list is rebuilt for the switch on the next frame, and its anchors with it.
+        // The tab's list is rebuilt for its part on the next frame, and its anchors with it.
         androidx.compose.runtime.withFrameNanos { }
         androidx.compose.runtime.withFrameNanos { }
         marks[key]?.let { listState.animateScrollToItem(it) }
@@ -397,6 +410,8 @@ fun SettingsPage(vm: BrowserViewModel) {
                 )
             }
         }
+        // A tab's parts, under its name: segments, so they read as inside the tab, not as tabs.
+        if (part != null && query.isBlank()) SettingsParts(SettingsPart.of(group), part) { keptPart = it }
         // The seam: the strip above is raised, which lineSoft equals in every dark palette.
         HorizontalDivider(color = colors.seam)
         // Until the first hint has been opened and closed. The descriptions stopped being
@@ -415,6 +430,7 @@ fun SettingsPage(vm: BrowserViewModel) {
         if (query.isNotBlank()) {
             SettingsResults(query) { e ->
                 group = e.tab
+                e.part?.let { keptPart = it }
                 target = e.key to System.nanoTime()
                 vm.focusedPane()?.openSearch(false)
             }
@@ -1113,8 +1129,9 @@ fun SettingsPage(vm: BrowserViewModel) {
         }
         }
         if (group == SettingsGroup.VIEWERS) {
-        // What both players do. Each player's own follows, under its name.
-        item { SettingsSection("Playing", "") }
+        // What both players do. Each player's own is its own part, with its Sound after it.
+        if (part == SettingsPart.GENERAL) {
+        item { SettingsSection("General", "") }
         anchor(Prefs.K_RESUME)
         item {
             ToggleRow(
@@ -1143,6 +1160,8 @@ fun SettingsPage(vm: BrowserViewModel) {
                 }
             }
         }
+        }
+        if (part == SettingsPart.MUSIC) {
         // Each player with everything about it: the look, what the look offers indented under
         // it, what interrupts it, the glow and the beat, and how much of that the phone draws.
         item { SettingsSection("Music", "") }
@@ -1325,6 +1344,8 @@ fun SettingsPage(vm: BrowserViewModel) {
                 ) { prefs.setDeviceTier(dev.niccc2007.filet.data.PLAYER_TIERS[it]) }
             }
         }
+        }
+        if (part == SettingsPart.VIDEO) {
         item { SettingsSection("Video", "") }
         // The same choice as the PLAYER group in the video player's menu, which is where it is
         // usually made: it switches there at the same moment of the video.
@@ -1399,15 +1420,14 @@ fun SettingsPage(vm: BrowserViewModel) {
                 ) { prefs.setVideoPipOnHome(it) }
             }
         }
-        // One Sound section: the same controls for music and for video, as in each player's
-        // sheet, which is where they are usually set. Here so they can be found by searching, and
-        // reset without a file open; a file remembered from its sheet keeps its own. One set is
-        // shown at a time under a Music | Video switch, instead of the same rows twice.
+        }
+        // Each player's Sound, on its part after the player's own rows: the same controls as in
+        // the player's sheet, which is where they are usually set. Here so they can be found by
+        // searching, and reset without a file open; a file remembered from its sheet keeps its own.
         // Both sets stay written out: the settings index reads each row's literal key, and a key
         // passed through a parameter would leave the other player's rows unsearchable.
-        if (soundFor == dev.niccc2007.filet.playback.SoundTarget.MUSIC) {
-        item { SettingsSection("Sound · Music", "") }
-        item { SoundScopeRow(soundFor) { soundFor = it } }
+        if (part == SettingsPart.MUSIC) {
+        item { SettingsSection("Sound", "") }
         anchor(Prefs.K_SOUND_MUSIC_VOLUME)
         item {
             val top = dev.niccc2007.filet.playback.SoundMaths.MAX_VOLUME.toFloat()
@@ -1650,9 +1670,9 @@ fun SettingsPage(vm: BrowserViewModel) {
                 }
             }
         }
-        } else {
-        item { SettingsSection("Sound · Video", "") }
-        item { SoundScopeRow(soundFor) { soundFor = it } }
+        }
+        if (part == SettingsPart.VIDEO) {
+        item { SettingsSection("Sound", "") }
         anchor(Prefs.K_SOUND_VIDEO_VOLUME)
         item {
             val top = dev.niccc2007.filet.playback.SoundMaths.MAX_VOLUME.toFloat()
@@ -1896,6 +1916,7 @@ fun SettingsPage(vm: BrowserViewModel) {
             }
         }
         }
+        if (part == SettingsPart.DOCUMENTS) {
         item { SettingsSection("Documents", "") }
         anchor(Prefs.K_READ_SIZE)
         item {
@@ -1939,6 +1960,7 @@ fun SettingsPage(vm: BrowserViewModel) {
                 reading.webPictures,
                 key = Prefs.K_READ_WEB_PICTURES,
             ) { prefs.setReadWebPictures(it) }
+        }
         }
         }
         if (group == SettingsGroup.STORAGE) {
@@ -2609,16 +2631,39 @@ fun SegmentRow(
  * The Music | Video switch at the top of the Sound section: which player's set is shown.
  * It writes no preference (it only picks which rows are shown), so it names none.
  */
+/**
+ * A tab's parts as one row of segments the width of the page (FILET-STANDARD §7, a choice of
+ * two to four), under the tab strip: the same cells as a [SegmentRow], stretched to share the row.
+ */
 @Composable
-private fun SoundScopeRow(scope: dev.niccc2007.filet.playback.SoundTarget, pick: (dev.niccc2007.filet.playback.SoundTarget) -> Unit) {
-    val all = dev.niccc2007.filet.playback.SoundTarget.entries
-    SegmentRow(
-        "Player",
-        all.map { it.label },
-        all.indexOf(scope),
-        hint = "Which player the rows below change. Music and video each keep their own sound.",
-        key = null,
-    ) { pick(all[it]) }
+private fun SettingsParts(parts: List<SettingsPart>, on: SettingsPart, pick: (SettingsPart) -> Unit) {
+    val colors = Filet.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .border(1.dp, colors.lineSoft, RoundedCornerShape(8.dp)),
+    ) {
+        for (p in parts) {
+            val chosen = p == on
+            Text(
+                p.label,
+                fontSize = 11.5.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (chosen) MaterialTheme.colorScheme.onPrimary else colors.fg2,
+                modifier = Modifier
+                    .weight(1f)
+                    .background(if (chosen) colors.accent else Color.Transparent)
+                    .clickable { pick(p) }
+                    .padding(vertical = 7.dp),
+            )
+        }
+    }
 }
 
 @Composable

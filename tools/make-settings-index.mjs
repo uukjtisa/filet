@@ -173,7 +173,14 @@ export function pageLayout(src) {
       const p = m.index + "SettingsSection".length;
       return { at: m.index, title: literals(src, p, closing(src, p))[0] ?? "" };
     });
-  return { open, close, tabs, sections };
+  // A tab split into parts writes each as `if (part == SettingsPart.X) {` (SettingsPart).
+  const parts = codeMatches(src, /if \(part == SettingsPart\.(\w+)\)\s*\{/g)
+    .filter((m) => m.index > open && m.index < close)
+    .map((m) => {
+      const brace = m.index + m[0].length - 1;
+      return { part: m[1], from: brace, to: closing(src, brace) };
+    });
+  return { open, close, tabs, sections, parts };
 }
 
 /** Each entry, merged by key: the first title wins, the words are pooled. */
@@ -206,14 +213,15 @@ export function entries(page, helpers = []) {
       const tab = layout.tabs.filter((t) => at > t.from && at < t.to).pop()?.tab;
       if (!tab) continue;
       const section = layout.sections.filter((s) => s.at < at).pop()?.title ?? "";
-      placed.push({ ...r, pageAt: at, tab, section });
+      const part = layout.parts.filter((t) => at > t.from && at < t.to).pop()?.part ?? null;
+      placed.push({ ...r, pageAt: at, tab, section, part });
     }
   }
   const byKey = new Map();
   for (const p of placed.sort((a, b) => a.pageAt - b.pageAt)) {
     const e = byKey.get(p.key);
     if (!e) {
-      byKey.set(p.key, { key: p.key, title: p.title ?? p.section, tab: p.tab, section: p.section, words: [...p.words], at: p.pageAt });
+      byKey.set(p.key, { key: p.key, title: p.title ?? p.section, tab: p.tab, section: p.section, part: p.part, words: [...p.words], at: p.pageAt });
     } else {
       e.words.push(...p.words);
     }
@@ -264,6 +272,7 @@ export function render(list) {
       lines.push(`        text = ${kt(pieces[0])} +`);
       pieces.slice(1).forEach((p, i) => lines.push(`            ${kt(p)}${i === pieces.length - 2 ? "," : " +"}`));
     }
+    if (e.part) lines.push(`        part = SettingsPart.${e.part},`);
     lines.push("    ),");
   }
   lines.push(")", "");
