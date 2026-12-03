@@ -94,9 +94,9 @@ Free and open source. No ads, no accounts, no telemetry, no paid tier.
 ## A glimpse of it
 
 <p align="center">
-  <img src="docs/screenshots/16-apk.png" width="23%" alt="The APK inspector on Filet's own package: SDK levels and ABIs, 17 permissions with 2 flagged dangerous, 26 dex files and 48,083 classes, the signer, and actions to decompile, sign and edit the manifest">
-  <img src="docs/screenshots/12-hex.png" width="23%" alt="The hex viewer on a firmware file, offsets, bytes and the text they spell side by side">
-  <img src="docs/screenshots/06-extract.png" width="23%" alt="An extraction preview: the folder it will create drawn into the listing as a ghost row marked new, one of two doubled parent folders lifted, and seven files, 353 KB, mostly media that will not shrink">
+  <img src="docs/screenshots/16-apk.png" width="23%" alt="The APK inspector on Filet's own debug package: SDK levels and ABIs, 21 permissions with 2 flagged dangerous, 29 dex files and 56,578 classes, the signer, and actions to decompile, sign and edit the manifest">
+  <img src="docs/screenshots/12-hex.png" width="23%" alt="The hex viewer on a firmware file, offsets, bytes and the text they spell side by side, with a run of bytes selected">
+  <img src="docs/screenshots/06-extract.png" width="23%" alt="An extraction preview: the folder it will create drawn into the listing as a ghost row marked new, and the sheet with its seven files and how their folders will be laid out">
   <img src="docs/screenshots/11-image-editor.png" width="23%" alt="The image editor on a landscape photo, with crop, draw, text, resize, turn, mirror, flip and invert along the bottom">
 </p>
 
@@ -122,18 +122,32 @@ included &middot; <b>spreadsheets</b> with their tabs and frozen headers &middot
 </sub></p>
 
 <p align="center">
-  <img src="docs/screenshots/callouts/01-home.png" width="23%" alt="The home screen, with internal storage and another phone mounted over the network side by side as tiles, the network one ringed and labelled, then categories and the newest files">
-  <img src="docs/screenshots/19-search.png" width="23%" alt="A search inside one folder, with scope chips from this folder out to every drive and filters for type, extension, size, date, name, package, class and permission">
-  <img src="docs/screenshots/04-view.png" width="23%" alt="The view menu over a folder of photos: a slider from compact list to large grid, sort by name, date, size or type, folders sorted separately, hidden files and tree view">
-  <img src="docs/screenshots/09-remotes.png" width="23%" alt="Remotes: a phone found on the network, two saved WebDAV shares, and this phone hosted as a drive with its Windows path and address, the access codes blacked out">
+  <img src="docs/screenshots/callouts/01-home.png" width="23%" alt="The home screen: internal storage and the Locker side by side, a PC's two drives mounted over Wi-Fi as tiles, ringed and labelled, an app's folder, then categories">
+  <img src="docs/screenshots/19-search.png" width="23%" alt="A search inside one folder with a type: document filter as a pill, scope chips from this folder out to everywhere, and the field filters under them">
+  <img src="docs/screenshots/04-view.png" width="23%" alt="The view menu over the demo folder: a slider from compact list to grid, sort by name, date, size or type, folders sorted separately, hidden files, Tree view and Disk map">
+  <img src="docs/screenshots/09-remotes.png" width="23%" alt="Remotes: a PC found on the network, four saved WebDAV shares, and this phone hosted as a drive with the Windows command that mounts it, the access codes blacked out">
 </p>
 
 <p align="center"><sub>
-<b>Another phone on the network sits beside internal storage</b> as a tile like any other, the
-bar under each coloured by how full it is &middot; <b>search</b> that reaches from the folder you
-are in out to every drive, with filters for size, date, package, class and permission &middot;
-one <b>view</b> menu for density, sort and the tree &middot; and <b>Remotes</b>, which both mounts
-other machines and hosts this phone as a drive on yours
+<b>A PC's drives sit beside internal storage</b> as tiles like any other, the Locker next to it,
+the bar under each coloured by how full it is &middot; <b>search</b> that reaches from the folder
+you are in out to every drive, its filters written as pills &middot; one <b>view</b> menu for
+density, sort, the tree and Disk map &middot; and <b>Remotes</b>, which both mounts other machines
+and hosts this phone as a drive on yours
+</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/20-tools.png" width="23%" alt="The Tools page: every tool grouped under Sharing and On this phone, each with its own picture, a line on what it does, and a pin">
+  <img src="docs/screenshots/21-diskmap.png" width="23%" alt="Disk map on the demo folder: its size and share of internal storage, then its folders and files largest first, each with a bar for its share">
+  <img src="docs/screenshots/22-share.png" width="23%" alt="Share over this network: a QR code and an address any browser on the same Wi-Fi can open, with Require a PIN, Allow uploads and Stop after idle">
+  <img src="docs/screenshots/23-qr.png" width="23%" alt="The QR maker: a text code with Filet's badge in the middle, Save as picture, Share and Copy text, and a passphrase lock for messages only Filet opens">
+</p>
+
+<p align="center"><sub>
+<b>Tools</b>, every tool on one page with a pin for the side bar &middot; <b>Disk map</b>, what
+fills a drive, largest first &middot; <b>sharing to any browser</b> on your Wi-Fi from a QR code,
+nothing installed at the other end &middot; and a <b>QR maker</b> for text, links, Wi-Fi,
+contacts and messages locked with a passphrase
 </sub></p>
 
 <p align="center"><sub>

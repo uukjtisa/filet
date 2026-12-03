@@ -63,6 +63,10 @@ const SHOWS = {
   "17-slides.png": ["app/src/main/java/dev/niccc2007/filet/docs/DocViewers.kt"],
   "18-pdf.png": ["app/src/main/java/dev/niccc2007/filet/docs/PdfScreen.kt"],
   "19-search.png": ["app/src/main/java/dev/niccc2007/filet/browser/SearchReach.kt"],
+  "20-tools.png": ["app/src/main/java/dev/niccc2007/filet/tools/ToolsScreen.kt"],
+  "21-diskmap.png": ["app/src/main/java/dev/niccc2007/filet/storage/DiskMapViews.kt"],
+  "22-share.png": ["app/src/main/java/dev/niccc2007/filet/nearby/NearbyScreen.kt"],
+  "23-qr.png": ["app/src/main/java/dev/niccc2007/filet/qr/QrMakerScreen.kt"],
 };
 
 /** The section, as markdown. */
