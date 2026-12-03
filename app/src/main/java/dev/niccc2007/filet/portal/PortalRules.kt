@@ -47,9 +47,6 @@ enum class HostMark {
     /** It refused or dropped something, which another host then took. */
     REFUSED,
 
-    /** It does not keep files as long as is asked now, so a send would not use it. */
-    UNUSED,
-
     /** Switched off. */
     OFF,
 
@@ -130,26 +127,80 @@ object PortalRules {
     fun pieces(total: Long, hosts: List<PortalHost>, scatter: Boolean): Int =
         if (hosts.isEmpty() || total <= 0) 1 else PortalPlan.plan(listOf(total), hosts, scatter).size.coerceAtLeast(1)
 
-    /** When a send kept for [keepFor] from [now] expires: never for [NO_END] (stored as 0), else then. */
-    fun expiresAt(now: Long, keepFor: Long): Long = if (keepFor == NO_END) NO_END else now + keepFor
+    /** [a] or [b], whichever comes first, where [NO_END] is never. */
+    private fun sooner(a: Long, b: Long): Long = when {
+        a == NO_END -> b
+        b == NO_END -> a
+        else -> minOf(a, b)
+    }
 
     /**
-     * The time a send was kept for, from its [at] and [expires]: one of [Portal.KEEPS], or null
-     * for a send made before times were exact, whose end was its shortest host's.
+     * When the list of files put on [hosts] at [at] stops opening: its longest-kept copy's end, since
+     * a link opens from either copy. [NO_END] when one has no end; [at] itself when there is none.
      */
-    fun keptFor(at: Long, expires: Long): Long? =
-        if (expires == NO_END) NO_END
-        else Portal.KEEPS.firstOrNull { it != NO_END && kotlin.math.abs(expires - at - it) < 60_000 }
+    fun longestOf(hosts: List<PortalHost>, at: Long): Long {
+        val ends = hosts.map { it.until(at) }
+        return if (NO_END in ends) NO_END else ends.maxOrNull() ?: at
+    }
 
-    /** What a host's row says it keeps: "keeps 3 hours", "keeps 1 hour, 12 hours, 1 day or 3 days". */
-    fun keepsLine(h: PortalHost): String {
-        if (h.times == listOf(NO_END)) return "keeps files with no end date"
-        val words = h.times.map { Portal.keepLabel(it).lowercase() }
-        return when (words.size) {
-            0 -> "no longer sent to"
-            1 -> "keeps " + words[0]
-            else -> "keeps " + words.dropLast(1).joinToString(", ") + " or " + words.last()
+    /**
+     * When a file whose pieces went to [hosts] from [at] goes: the first of those hosts to drop a
+     * piece, and never after the list the link opens from ([listUntil]); [NO_END] when none ever does.
+     */
+    fun fileExpires(hosts: Collection<PortalHost>, at: Long, listUntil: Long): Long =
+        hosts.fold(listUntil) { end, h -> sooner(end, h.until(at)) }
+
+    /** When a send ends, from its files' ends: its first file's, [NO_END] when none has one. */
+    fun sendExpires(ends: List<Long>): Long = ends.fold(NO_END, ::sooner)
+
+    /** A file's end, falling back to its send's for a send saved before files had their own. */
+    fun fileEnd(f: SentFile, send: PortalSend): Long = if (f.expires >= 0) f.expires else send.expires
+
+    /** The ends of a send's files that went. */
+    fun ends(s: PortalSend): List<Long> = s.files.filterNot { it.failed }.map { fileEnd(it, s) }
+
+    /** Whether every file of [s] ends together, so the send's one time says it all. */
+    fun oneEnd(s: PortalSend): Boolean = ends(s).distinct().size <= 1
+
+    /** A length of time as a host keeps a file: "3 hours", "1 day", "7 days", "4 weeks", "2 months". */
+    fun span(ms: Long): String {
+        val hours = ms / HOUR
+        val days = ms / DAY
+        return when {
+            ms <= 0 -> "moments"
+            hours < 1 -> "${ms / 60_000} min"
+            days < 1 -> plural(hours, "hour")
+            days < 14 -> plural(days, "day")
+            days < 60 -> plural(days / 7, "week")
+            else -> plural(days / 30, "month")
         }
+    }
+
+    private fun plural(n: Long, one: String) = if (n == 1L) "1 $one" else "$n ${one}s"
+
+    /**
+     * How long a send's files are kept, from when it went ([at]) and each file's end:
+     * "Kept 3 days", "Kept 3 days to 1 month", "Kept 3 days, some with no end date",
+     * "Kept with no end date". Empty with no files.
+     */
+    fun keptRange(at: Long, ends: List<Long>): String {
+        if (ends.isEmpty()) return ""
+        val dated = ends.filter { it != NO_END }
+        if (dated.isEmpty()) return "Kept with no end date"
+        val lo = span(dated.min() - at)
+        if (dated.size < ends.size) return "Kept $lo, some with no end date"
+        val hi = span(dated.max() - at)
+        return if (lo == hi) "Kept $lo" else "Kept $lo to $hi"
+    }
+
+    /**
+     * What a host's row says it keeps: "keeps files 3 days", "keeps files 4 weeks or more" for a
+     * host that keeps a small file longer than a full piece, "keeps files with no end date".
+     */
+    fun keepsLine(h: PortalHost): String = when (val k = h.keeps) {
+        null -> "no longer sent to"
+        NO_END -> "keeps files with no end date"
+        else -> "keeps files " + span(k) + if (h.bySize) " or more" else ""
     }
 
     /** Why a host Filet used to send to is not offered any more, for the Hosts card. */
@@ -192,10 +243,9 @@ object PortalRules {
      * used yet. A [test] still fresh at [now] decides it first, on or off and whatever the length:
      * it is the newest word on the host, and the row says what it was.
      */
-    fun mark(host: PortalHost, on: Boolean, keepFor: Long, last: Boolean?, test: HostTest? = null, now: Long = 0): HostMark = when {
+    fun mark(host: PortalHost, on: Boolean, last: Boolean?, test: HostTest? = null, now: Long = 0): HostMark = when {
         test != null && test.fresh(now) -> if (test.ok) HostMark.ANSWERED else HostMark.REFUSED
         !on -> HostMark.OFF
-        !host.keeps(keepFor) -> HostMark.UNUSED
         last == true -> HostMark.ANSWERED
         last == false -> HostMark.REFUSED
         else -> HostMark.NEW

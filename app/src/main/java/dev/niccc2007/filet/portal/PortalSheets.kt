@@ -122,7 +122,6 @@ fun PortalSendSheet(
 @Composable
 private fun ComposeSheet(portal: Portal, s: PortalSend, onClose: () -> Unit, pickPicture: (Long) -> Unit) {
     val colors = Filet.colors
-    val keep by portal.keep.collectAsState()
     val hostsOn by portal.hosts.collectAsState()
     val scatter by portal.scatter.collectAsState()
     var name by remember(s.id) { mutableStateOf(s.name) }
@@ -131,7 +130,7 @@ private fun ComposeSheet(portal: Portal, s: PortalSend, onClose: () -> Unit, pic
     var oneZip by remember(s.id) { mutableStateOf(s.oneZip) }
     val attaching = s.adding
     val drop = { portal.discard(s.id); onClose() }
-    val usable = remember(hostsOn, keep) { portal.usable() }
+    val usable = remember(hostsOn) { portal.usable() }
     val counting = s.files.any { it.size < 0 }
     val folders = s.files.count { it.folder }
     val loose = s.files.size - folders
@@ -197,24 +196,17 @@ private fun ComposeSheet(portal: Portal, s: PortalSend, onClose: () -> Unit, pic
                     else "On: one ${humanSize(s.total)} zip, named “${PortalRules.zipName(name)}”.",
                 ) { oneZip = !oneZip }
             }
-            DlgSection("Keep for")
-            KeepChips(keep) { portal.setKeep(it) }
-            // Exactly that long, on every host it goes to: the time picks the hosts (PortalHost).
-            val offHosts = PortalHost.offered.filter { it.keeps(keep) && it !in hostsOn }
+            // No time to pick: each file lasts as long as the host it lands on keeps it (PortalHost).
             if (usable.isNotEmpty()) {
+                val likely = usable.filterNot { it.lastResort }.ifEmpty { usable }
+                val range = PortalRules.keptRange(0, likely.map { it.until(0) }).removePrefix("Kept ")
                 DlgCaption(
-                    "${usable.joinToString(" and ") { it.label }} ${if (usable.size == 1) "keeps" else "keep"} files exactly " +
-                        "${Portal.keptLabel(keep).removePrefix("for ")}. Anyone with the link or the QR can download these " +
-                        if (keep == NO_END) "for as long as the link is kept." else "until then.",
+                    "Each file is kept as long as the host it lands on keeps it: $range with the hosts on. " +
+                        "Anyone with the link or the QR can download them until then, and each file says its own date.",
                 )
             } else {
-                // The sheet's one banner: why nothing can go for this time.
-                val only = offHosts.joinToString(" and ") { it.label }
-                val time = Portal.keptLabel(keep)
-                DlgWarn(
-                    if (offHosts.isNotEmpty()) "Only $only keeps files $time. Turn it on under Hosts, on the Portal page."
-                    else "No host keeps files $time. Pick another time.",
-                )
+                // The sheet's one banner: nothing can go with every host off.
+                DlgWarn(Portal.NO_HOST_ON)
             }
         }
         DlgFooter {
@@ -344,6 +336,7 @@ private fun ReadySheet(
                     s.link, FiletIcons.Share, s.title, "Portal link",
                     caption = when {
                         s.expires == NO_END -> "Anyone with this picture can open these files. They have no end date."
+                        s.expires > now && !PortalRules.oneEnd(s) -> "Anyone with this picture can open these files, each until its own date; the first goes ${until(s.expires, now)}."
                         s.expires > now -> "Anyone with this picture can open these files until ${until(s.expires, now)}."
                         else -> "This link has expired."
                     },
@@ -376,13 +369,12 @@ private fun ReadySheet(
                     Spacer(Modifier.width(13.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val on = s.files.flatMap { it.hosts }.distinct()
-                        // Each host with its time. Every host of a send keeps the same time now;
-                        // an older send's is its shortest host's, and says nothing more.
-                        val kept = PortalRules.keptFor(s.at, s.expires)?.let { " · " + Portal.keepLabel(it).lowercase() }.orEmpty()
-                        if (on.isNotEmpty()) DlgFact(if (on.size > 1) "Scattered over" else "Kept on", on.joinToString(", ") + kept)
+                        if (on.isNotEmpty()) DlgFact(if (on.size > 1) "Scattered over" else "Kept on", on.joinToString(", "))
+                        // Files on different hosts end on different days: the range, and each row its own.
+                        if (!PortalRules.oneEnd(s)) DlgFact("Kept", PortalRules.keptRange(s.at, PortalRules.ends(s)).removePrefix("Kept "))
                         DlgFact("Sealed", "only the link opens it")
                         DlgFact(
-                            "Time left",
+                            if (PortalRules.oneEnd(s)) "Time left" else "First goes in",
                             when {
                                 s.expires == NO_END -> "no end date"
                                 s.expires > now -> PortalRules.timeLeft(s.expires - now)
@@ -409,7 +401,7 @@ private fun ReadySheet(
                 Boxed {
                     s.files.take(SHOWN_FILES).forEachIndexed { i, f ->
                         if (i > 0) Rule()
-                        PlacedLine(portal, f, openPlace)
+                        PlacedLine(portal, f, openPlace, ends = if (live && !f.failed) lasts(PortalRules.fileEnd(f, s), now) else null)
                     }
                 }
                 if (s.files.size > SHOWN_FILES) DlgCaption("and ${s.files.size - SHOWN_FILES} more")
@@ -421,7 +413,7 @@ private fun ReadySheet(
                     single.forEachIndexed { k, i ->
                         if (k > 0) Rule()
                         val v = PortalCheck.file(r.files[i])
-                        if (matched) PlacedLine(portal, sentOk[i], openPlace, v) else CheckLine(r.files[i].name, v)
+                        if (matched) PlacedLine(portal, sentOk[i], openPlace, v, ends = lasts(PortalRules.fileEnd(sentOk[i], s), now)) else CheckLine(r.files[i].name, v)
                     }
                     if (tail.isNotEmpty()) {
                         if (single.isNotEmpty()) Rule()
@@ -461,7 +453,6 @@ private fun ReadySheet(
 private fun ColumnScope.AgainStep(portal: Portal, s: PortalSend, onBack: () -> Unit, onDone: () -> Unit) {
     val colors = Filet.colors
     val now = System.currentTimeMillis()
-    val keep by portal.keep.collectAsState()
     val a by produceState<PortalCheck.Again?>(null, s.report) { value = portal.againFor(s) }
     var only by remember(a) { mutableStateOf(a?.onlyGone == true) }
     DlgHeader(FiletIcons.Refresh, "Share “${s.title}” again?", sub = "A new link: the old one can't be mended", tone = DlgTone.WARN, onClose = onBack)
@@ -482,8 +473,8 @@ private fun ColumnScope.AgainStep(portal: Portal, s: PortalSend, onBack: () -> U
             DlgOption(
                 !only || !x.onlyGone,
                 "Everything again",
-                "All ${plural(s.files.size, "file", "files")} go up (${humanSize(s.total)}), kept ${Portal.keptLabel(keep)}" +
-                    (if (keep == NO_END) "." else " from now.") + " This send leaves the list.",
+                "All ${plural(s.files.size, "file", "files")} go up (${humanSize(s.total)}), each kept as long as its host keeps it from now." +
+                    " This send leaves the list.",
             ) { only = false }
             DlgCaption("The old link stops being useful once pieces are gone; send the new one to whoever had it.")
         }
@@ -541,7 +532,7 @@ private fun lineInk(v: PortalCheck.Verdict) = when (v.lineTone) {
  * is what was found: its line replaces the facts, and its tag sits above Open location.
  */
 @Composable
-private fun PlacedLine(portal: Portal, f: SentFile, openPlace: ((List<VPath>) -> Unit)?, v: PortalCheck.Verdict? = null) {
+private fun PlacedLine(portal: Portal, f: SentFile, openPlace: ((List<VPath>) -> Unit)?, v: PortalCheck.Verdict? = null, ends: String? = null) {
     val colors = Filet.colors
     val path = remember(f.path) { f.path.takeIf { it.isNotEmpty() }?.let { runCatching { VPath.parse(it) }.getOrNull() } }
     val sharedIn = path != null && portal.sharedIn(path)
@@ -555,6 +546,8 @@ private fun PlacedLine(portal: Portal, f: SentFile, openPlace: ((List<VPath>) ->
         if (f.folder) "folder" + if (f.inside > 0) " · ${plural(f.inside, "file", "files")}" else "" else null,
         from.takeIf { it.isNotEmpty() },
         humanSize(f.size),
+        // Its own end: the files of one send can be on hosts that keep them for different times.
+        ends,
     ).joinToString(" · ")
     Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         KindIcon(f.name, f.folder)
@@ -809,21 +802,6 @@ private fun Rule() {
  */
 private const val SHOWN_FILES = 200
 
-/**
- * The times a send can be kept, as choice chips that wrap: seven do not fit across a phone. The
- * Portal page's Hosts card and the send's sheet draw the same chips.
- */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-internal fun KeepChips(keep: Long, onPick: (Long) -> Unit) {
-    androidx.compose.foundation.layout.FlowRow(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        for (t in Portal.KEEPS) dev.niccc2007.filet.ui.dialogs.DlgChip(Portal.keepLabel(t), t == keep) { onPick(t) }
-    }
-}
 
 /** Portal's sheets, wherever Filet is. */
 @Composable

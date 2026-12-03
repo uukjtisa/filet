@@ -69,34 +69,52 @@ class PortalRulesTest {
     }
 
     @Test
-    fun `a send kept with no end never expires, and any other ends exactly its time later`() {
-        assertEquals(0L, PortalRules.expiresAt(1_000, NO_END))
-        assertEquals(1_000 + 7 * DAY, PortalRules.expiresAt(1_000, 7 * DAY))
-        assertEquals(NO_END, PortalRules.keptFor(1_000, 0))
-        assertEquals(1 * DAY, PortalRules.keptFor(1_000, 1_000 + DAY))
-        // A send from before exact times ended at its shortest host's time, which is no choice.
-        assertEquals(null, PortalRules.keptFor(1_000, 1_000 + 5 * HOUR))
+    fun `a file ends when the first of its hosts drops it, and never after its list`() {
+        val at = 1_000L
+        // Pieces on Litterbox and x0.at: gone with Litterbox's.
+        assertEquals(at + 3 * DAY, PortalRules.fileExpires(listOf(PortalHost.X0AT, PortalHost.LITTERBOX), at, listUntil = at + X0AT_KEEP))
+        // On x0.at alone, but its list only on Litterbox: the link stops opening first.
+        assertEquals(at + 3 * DAY, PortalRules.fileExpires(listOf(PortalHost.X0AT), at, listUntil = at + 3 * DAY))
+        assertEquals(NO_END, PortalRules.fileExpires(listOf(PortalHost.POMF), at, listUntil = NO_END))
+        assertEquals(at + 7 * DAY, PortalRules.fileExpires(listOf(PortalHost.POMF, PortalHost.TMPFILELINK), at, listUntil = NO_END))
+        // The list outlives its shorter copy.
+        assertEquals(at + X0AT_KEEP, PortalRules.longestOf(listOf(PortalHost.LITTERBOX, PortalHost.X0AT), at))
+        assertEquals(NO_END, PortalRules.longestOf(listOf(PortalHost.LITTERBOX, PortalHost.POMF), at))
+        // A send ends with its first file; never with none dated.
+        assertEquals(5L, PortalRules.sendExpires(listOf(9L, NO_END, 5L)))
+        assertEquals(NO_END, PortalRules.sendExpires(listOf(NO_END, NO_END)))
         assertEquals(PortalShelf.LIVE, PortalRules.shelf(send(9, expires = NO_END), now = now + 365 * DAY))
     }
 
     @Test
-    fun `a host's row says the times it keeps`() {
-        assertEquals("keeps 1 hour, 12 hours, 1 day or 3 days", PortalRules.keepsLine(PortalHost.LITTERBOX))
-        assertEquals("keeps 3 hours", PortalRules.keepsLine(PortalHost.UGUU))
-        assertEquals("keeps 7 days", PortalRules.keepsLine(PortalHost.TMPFILELINK))
-        assertEquals("keeps files with no end date", PortalRules.keepsLine(PortalHost.POMF))
-        assertEquals("for 3 hours", Portal.keptLabel(3 * HOUR))
-        assertEquals("with no end date", Portal.keptLabel(NO_END))
+    fun `a send's files say their range, and a file saved before files had their own takes the send's`() {
+        assertEquals("Kept 3 days", PortalRules.keptRange(0, listOf(3 * DAY, 3 * DAY)))
+        assertEquals("Kept 3 days to 4 weeks", PortalRules.keptRange(0, listOf(3 * DAY, ZERO_X0_KEEP)))
+        assertEquals("Kept 3 hours, some with no end date", PortalRules.keptRange(0, listOf(3 * HOUR, NO_END)))
+        assertEquals("Kept with no end date", PortalRules.keptRange(0, listOf(NO_END)))
+        assertEquals("2 months", PortalRules.span(65 * DAY))
+        assertEquals("1 day", PortalRules.span(DAY))
+        val old = send(1, expires = 77L).let { it.copy(files = it.files.map { f -> f.copy(expires = -1) }) }
+        assertEquals(77L, PortalRules.fileEnd(old.files.first(), old))
+        assertTrue(PortalRules.oneEnd(old))
     }
 
     @Test
-    fun `a host's dot says off, unused, answered, refused or new, in that order`() {
-        val day = 24 * 3_600_000L
-        assertEquals(HostMark.OFF, PortalRules.mark(PortalHost.LITTERBOX, on = false, keepFor = 3_600_000, last = true))
-        assertEquals(HostMark.UNUSED, PortalRules.mark(PortalHost.TMPFILES, on = true, keepFor = day, last = true))
-        assertEquals(HostMark.ANSWERED, PortalRules.mark(PortalHost.LITTERBOX, on = true, keepFor = 3_600_000, last = true))
-        assertEquals(HostMark.REFUSED, PortalRules.mark(PortalHost.LITTERBOX, on = true, keepFor = 3_600_000, last = false))
-        assertEquals(HostMark.NEW, PortalRules.mark(PortalHost.LITTERBOX, on = true, keepFor = 3_600_000, last = null))
+    fun `a host's row says how long it keeps a file`() {
+        assertEquals("keeps files 3 days", PortalRules.keepsLine(PortalHost.LITTERBOX))
+        assertEquals("keeps files 3 hours", PortalRules.keepsLine(PortalHost.UGUU))
+        assertEquals("keeps files 7 days", PortalRules.keepsLine(PortalHost.TMPFILELINK))
+        assertEquals("keeps files 4 weeks or more", PortalRules.keepsLine(PortalHost.ZERO_X0))
+        assertEquals("keeps files with no end date", PortalRules.keepsLine(PortalHost.POMF))
+        assertEquals("no longer sent to", PortalRules.keepsLine(PortalHost.TMPFILES))
+    }
+
+    @Test
+    fun `a host's dot says off, answered, refused or new, in that order`() {
+        assertEquals(HostMark.OFF, PortalRules.mark(PortalHost.LITTERBOX, on = false, last = true))
+        assertEquals(HostMark.ANSWERED, PortalRules.mark(PortalHost.LITTERBOX, on = true, last = true))
+        assertEquals(HostMark.REFUSED, PortalRules.mark(PortalHost.LITTERBOX, on = true, last = false))
+        assertEquals(HostMark.NEW, PortalRules.mark(PortalHost.LITTERBOX, on = true, last = null))
     }
 
     @Test

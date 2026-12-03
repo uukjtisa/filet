@@ -119,12 +119,11 @@ class HostTestTest {
 
     @Test
     fun `a fresh test decides a host's dot, on or off and whatever it keeps`() {
-        val day = 24 * 3_600_000L
         val passed = HostTest(at = 1_000, ok = true, ms = 400, said = "")
         val failed = HostTest(at = 1_000, ok = false, ms = 60_000, said = "")
-        assertEquals(HostMark.ANSWERED, PortalRules.mark(PortalHost.TMPFILES, on = true, keepFor = day, last = null, test = passed, now = 2_000))
-        assertEquals(HostMark.REFUSED, PortalRules.mark(PortalHost.TMPFILES, on = false, keepFor = 3_600_000, last = true, test = failed, now = 2_000))
+        assertEquals(HostMark.ANSWERED, PortalRules.mark(PortalHost.TMPFILES, on = true, last = null, test = passed, now = 2_000))
+        assertEquals(HostMark.REFUSED, PortalRules.mark(PortalHost.TMPFILES, on = false, last = true, test = failed, now = 2_000))
         // A test past its time leaves the dot to the last send again.
-        assertEquals(HostMark.OFF, PortalRules.mark(PortalHost.TMPFILES, on = false, keepFor = 3_600_000, last = true, test = failed, now = 1_000 + HostTest.FRESH_MS))
+        assertEquals(HostMark.OFF, PortalRules.mark(PortalHost.TMPFILES, on = false, last = true, test = failed, now = 1_000 + HostTest.FRESH_MS))
     }
 }

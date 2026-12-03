@@ -2,6 +2,7 @@ package dev.niccc2007.filet.portal
 
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
+import dev.niccc2007.filet.vfs.transfer.HttpStatusException
 import dev.niccc2007.filet.vfs.transfer.RateWindow
 import dev.niccc2007.filet.vfs.transfer.RetryRule
 import dev.niccc2007.filet.vfs.transfer.SlowRule
@@ -10,6 +11,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.InputStream
@@ -66,10 +70,25 @@ internal data class UploadProgress(
  * measures the send's whole rate and holds each piece to its share of that ([bestBps] is the best
  * whole rate, a piece is held to it divided by the pieces going). Held to the best single rate, a
  * piece sharing the line sixteen ways read as a host too slow to wait for.
+ *
+ * Bug identified here: every piece of a send went to the same first host, sixteen at once. That
+ * host answered one with 403 and then cut all sixteen connections in the same second; each cut
+ * counted as a dropped connection and was tried again on the same host, so the row said "try 2"
+ * with nothing up, and the send pushed gigabytes at a host that had already refused it. Three
+ * rules now hold a send back:
+ * - At most [PER_HOST] pieces go to one host at a time. A piece whose first host is full takes
+ *   the next host in its order that has room, so sixteen at once means sixteen across the hosts
+ *   on. A [lastResort] host (one that keeps files only a few hours) is never taken for room, only
+ *   when every other host the piece fits on has been tried.
+ * - A host that refuses ([DROP_CODES]: not allowed, too many requests) or cuts [CUTS] different
+ *   pieces within [CUT_WINDOW_MS], while no other host lost one, is left for the rest of the send.
+ *   Its pieces go straight to the next host, never a second try there. A cut on two hosts at once
+ *   is the phone's own connection, and leaves both.
+ * - The bytes thrown away by failed tries are capped per send ([budget]). Past it a failed piece
+ *   is not tried again anywhere; its file is shown as failed, to be sent again by hand.
  */
 internal class PortalUpload(
     private val key: ByteArray,
-    private val keepFor: Long,
     private val items: List<PortalItem>,
     private val plan: List<PlanPart>,
     /** Opens a file's bytes from an offset: [Vfs.openReadAt] for a real send. */
@@ -80,7 +99,7 @@ internal class PortalUpload(
      */
     private val onProgress: (UploadProgress) -> Unit,
     /** A host's upload: [PortalHttp.upload] for a real send, a fake in a test. */
-    private val upload: suspend (host: PortalHost, keepFor: Long, length: Long, onAnswering: () -> Unit, body: (OutputStream) -> Unit) -> String,
+    private val upload: suspend (host: PortalHost, length: Long, onAnswering: () -> Unit, body: (OutputStream) -> Unit) -> String,
     /** Milliseconds, for the rate: a monotonic clock for a real send, the test's own in a test. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     /** How often a piece's rate is looked at. */
@@ -96,6 +115,12 @@ internal class PortalUpload(
      * real send. A failed try used to leave nothing behind but "try 2" on the row.
      */
     private val log: (warn: Boolean, line: String) -> Unit = { _, _ -> },
+    /** Pieces going to one host at once. */
+    private val perHost: Int = PER_HOST,
+    /** Hosts taken only once every other host a piece fits on has been tried. */
+    private val lastResort: Set<PortalHost> = emptySet(),
+    /** Bytes the send may throw away on failed tries before a failed piece stops being tried. */
+    private val budget: Long = budgetFor(items.sumOf { it.size }),
 ) {
     class Result(
         val parts: Map<Int, List<ManifestPart>>,
@@ -134,6 +159,29 @@ internal class PortalUpload(
     private var tries = 0
     private var failedTries = 0
 
+    /** Pieces on their way to each host now; never more than [perHost]. */
+    private val busy = HashMap<PortalHost, Int>()
+
+    /** Bumped each time a host's place frees, for a piece waiting for one. */
+    private val freed = MutableStateFlow(0L)
+
+    /** Hosts left for the rest of the send, with why: a refusal, or connections cut together. */
+    private val down = HashMap<PortalHost, String>()
+
+    /** Recent cut connections: when, on which host, and which piece. */
+    private val cuts = ArrayDeque<Triple<Long, PortalHost, PlanPart>>()
+
+    /** Bytes thrown away by failed tries; past [budget], nothing failed is tried again. */
+    private var wasted = 0L
+    private var spent = false
+
+    /** Pieces that can go at once: the limit, the pieces there are, and the room on the hosts. */
+    private val lanes: Int = run {
+        val hosts = plan.flatMap { it.hosts }.distinct()
+        val roomy = hosts.filterNot { it in lastResort }.ifEmpty { hosts }
+        minOf(atOnce, plan.size, perHost * maxOf(1, roomy.size)).coerceAtLeast(1)
+    }
+
     suspend fun run(): Result {
         // Which piece of its file each part is, counted from 1, and where it goes in the file's list.
         val number = IntArray(plan.size)
@@ -141,9 +189,8 @@ internal class PortalUpload(
         val urls = arrayOfNulls<String>(plan.size)
         val hostOf = arrayOfNulls<PortalHost>(plan.size)
         val next = AtomicInteger()
-        val lanes = atOnce.coerceIn(1, maxOf(1, plan.size))
         val began = clock()
-        log(false, "send: ${items.size} files, ${plan.size} pieces, ${items.sumOf { it.size }} bytes, $lanes at once, hosts ${plan.flatMap { it.hosts }.distinct().joinToString { it.label }}")
+        log(false, "send: ${items.size} files, ${plan.size} pieces, ${items.sumOf { it.size }} bytes, $lanes at once, $perHost a host, re-upload budget $budget bytes, hosts ${plan.flatMap { it.hosts }.distinct().joinToString { it.label }}")
         coroutineScope {
             repeat(lanes) {
                 launch {
@@ -153,21 +200,18 @@ internal class PortalUpload(
                         if (i >= plan.size) break
                         val part = plan[i]
                         val skip = synchronized(lock) {
+                            // Past the budget nothing new starts: a send that keeps failing stops pushing.
+                            if (spent) failed += part.file
                             (part.file in failed).also { if (it) { done += part.length; tell(true) } }
                         }
                         if (skip) continue
-                        going.incrementAndGet()
-                        try {
-                            onePiece(part, number[i])?.let { (url, host) -> urls[i] = url; hostOf[i] = host }
-                        } finally {
-                            going.decrementAndGet()
-                        }
+                        onePiece(part, number[i])?.let { (url, host) -> urls[i] = url; hostOf[i] = host }
                     }
                 }
             }
         }
         synchronized(lock) {
-            log(failed.isNotEmpty(), "send ended in ${clock() - began} ms: ${up.size} of ${items.size} files up, ${failed.size} failed, $tries tries ($failedTries failed), refused $refused, slow $slow")
+            log(failed.isNotEmpty(), "send ended in ${clock() - began} ms: ${up.size} of ${items.size} files up, ${failed.size} failed, $tries tries ($failedTries failed, $wasted bytes thrown away), refused $refused, slow $slow, left $down")
         }
         val parts = HashMap<Int, MutableList<ManifestPart>>()
         val used = HashMap<Int, MutableSet<PortalHost>>()
@@ -183,20 +227,29 @@ internal class PortalUpload(
 
     /** One piece, on its hosts in turn: its address and the host that took it, or null once every host gave it up. */
     private suspend fun onePiece(part: PlanPart, k: Int): Pair<String, PortalHost>? {
-        val order = synchronized(lock) {
-            fileGoing[part.file]++
-            PortalPlan.tryOrder(part.hosts, HashMap(refused), tired)
-        }
+        synchronized(lock) { fileGoing[part.file]++ }
         var leftWhy: String? = null
         var took: Pair<String, PortalHost>? = null
+        val tried = HashSet<PortalHost>()
         try {
-            for ((h, host) in order.withIndex()) {
-                val url = onHost(host, part, k, mayLeave = h < order.lastIndex, leftWhy) { leftWhy = it }
+            while (true) {
+                val (host, mayLeave) = takeHost(part, tried) ?: break
+                tried += host
+                going.incrementAndGet()
+                val url = try {
+                    onHost(host, part, k, mayLeave, leftWhy) { leftWhy = it }
+                } finally {
+                    going.decrementAndGet()
+                    synchronized(lock) { busy[host] = (busy[host] ?: 1) - 1 }
+                    freed.update { it + 1 }
+                }
                 if (url != null) { took = url to host; break }
-                synchronized(lock) {
+                val stop = synchronized(lock) {
                     // A host left for being slow goes to the back at once; a refusal counts once.
                     refused[host] = (refused[host] ?: 0) + if (host in slow) PortalPlan.GIVE_UP else 1
+                    spent
                 }
+                if (stop) break
             }
         } finally {
             // Stopped: nothing more is said, or a late call would put a stopped send back on screen.
@@ -217,6 +270,56 @@ internal class PortalUpload(
             }
         }
         return took
+    }
+
+    /**
+     * The next host for [part] with a place free, and whether another is left after it; null when
+     * none is left. Waits while every host it may take is full. Its own first host when that has
+     * room, otherwise the next in its order that has; a [lastResort] host only when nothing else is.
+     */
+    private suspend fun takeHost(part: PlanPart, tried: Set<PortalHost>): Pair<PortalHost, Boolean>? {
+        while (true) {
+            val seen = synchronized(lock) {
+                if (spent) return null
+                val order = PortalPlan.tryOrder(part.hosts.filter { it !in tried && it !in down }, HashMap(refused), tired)
+                if (order.isEmpty()) return null
+                val pool = order.filterNot { it in lastResort }.ifEmpty { order }
+                pool.firstOrNull { (busy[it] ?: 0) < perHost }?.let { h ->
+                    busy[h] = (busy[h] ?: 0) + 1
+                    return h to (order.size > 1)
+                }
+                freed.value
+            }
+            freed.first { it != seen }
+        }
+    }
+
+    /**
+     * A failed try on [host], weighed under the lock: the bytes it threw away against the budget,
+     * and whether the host refused or cut pieces together. Returns why the host is left, if it is.
+     */
+    private fun weigh(host: PortalHost, part: PlanPart, e: Throwable?, thrown: Long, at: Long): String? {
+        wasted += thrown
+        if (!spent && wasted > budget) {
+            spent = true
+            log(true, "re-upload budget spent: $wasted bytes thrown away by failed tries (budget $budget); nothing that fails from here is tried again")
+        }
+        down[host]?.let { return it }
+        val why = when {
+            e is HttpStatusException && e.code in DROP_CODES -> PortalProgress.leftRefused(host.label, e.code)
+            e == null || e is HttpStatusException && e.code < 500 && e.code != 408 -> null
+            RetryRule.transient(e) -> {
+                cuts.addLast(Triple(at, host, part))
+                while (cuts.isNotEmpty() && at - cuts.first().first > CUT_WINDOW_MS) cuts.removeFirst()
+                val mine = cuts.filter { it.second == host }.map { it.third }.distinct().size
+                val elsewhere = cuts.any { it.second != host }
+                if (mine >= CUTS && !elsewhere) PortalProgress.leftCut(host.label) else null
+            }
+            else -> null
+        } ?: return null
+        down[host] = why
+        log(true, "${host.label} left for the rest of this send: $why")
+        return why
     }
 
     /**
@@ -249,7 +352,7 @@ internal class PortalUpload(
                     val sending = async {
                         // Straight from where the file is, a network drive too: no copy first.
                         open(items[part.file].path, part.offset).use { input ->
-                            upload(host, keepFor, PortalCrypto.sealedSize(part.length), {
+                            upload(host, PortalCrypto.sealedSize(part.length), {
                                 answeringAt = clock()
                                 synchronized(lock) { lines[part.file] = PortalProgress.confirmingOn(host.label); tell(true) }
                             }) { out ->
@@ -294,6 +397,8 @@ internal class PortalUpload(
                     }
                 }
             }
+            var leftFor: String? = null
+            var stop = false
             if (got.isFailure || tooSlowAt >= 0) {
                 // What this try sent is taken back: the next try starts the piece over.
                 val back = moved.get()
@@ -301,7 +406,11 @@ internal class PortalUpload(
                 synchronized(lock) {
                     done -= back
                     fileDone[part.file] -= back
-                    if (live) tell(true)
+                    if (live) {
+                        leftFor = weigh(host, part, got.exceptionOrNull(), back, clock())
+                        stop = spent
+                        tell(true)
+                    }
                 }
             }
             // A cancel is the end of the send, never a host's failure. The watch's own cut is not
@@ -334,10 +443,15 @@ internal class PortalUpload(
                 onLeft(PortalProgress.leftSlow(host.label, SlowRule.rate(tooSlowAt)))
                 return null
             }
+            // Left for the send, or the budget is gone: no second try here.
+            leftFor?.let { onLeft(it); return null }
+            if (stop) return null
             val e = got.exceptionOrNull() ?: return null
             val next = RetryRule.next(attempt, e, HOST_TRIES)
             if (next !is RetryRule.Next.Again) return null
             delay(next.afterMs)
+            // Left while this piece waited to try again, or the budget went meanwhile.
+            synchronized(lock) { if (spent) return null; down[host] }?.let { onLeft(it); return null }
         }
     }
 
@@ -347,7 +461,7 @@ internal class PortalUpload(
         shown = done
         val moving = HashMap<Int, FileGoing>()
         lines.forEach { (file, line) -> moving[file] = FileGoing(fileDone[file].coerceIn(0, items[file].size), line) }
-        onProgress(UploadProgress(done, moving, HashSet(up), HashSet(failed), atOnce.coerceIn(1, maxOf(1, plan.size))))
+        onProgress(UploadProgress(done, moving, HashSet(up), HashSet(failed), lanes))
     }
 
     companion object {
@@ -365,5 +479,25 @@ internal class PortalUpload(
 
         /** Bytes between two progress calls while nothing else changes. */
         const val SHOW_EVERY = 512L * 1024
+
+        /**
+         * Pieces going to one host at a time. Litterbox cut sixteen at once from one phone; four
+         * is what a browser opens to one server over HTTP/1.1 at the low end, and keeps a free
+         * host's load from one sender modest.
+         */
+        const val PER_HOST = 4
+
+        /** Answers that mean the host will not take this sender now: not allowed, too many requests, blocked. */
+        val DROP_CODES = setOf(401, 403, 429, 451)
+
+        /** Different pieces cut on one host within [CUT_WINDOW_MS] that leave it for the send. */
+        const val CUTS = 2
+        const val CUT_WINDOW_MS = 10_000L
+
+        /**
+         * Bytes a send may throw away on failed tries: a quarter of the send, at least 256 MB so a
+         * small send can still try a large piece again, and at most 1 GB.
+         */
+        fun budgetFor(bytes: Long): Long = maxOf(256L shl 20, minOf(bytes / 4, 1L shl 30))
     }
 }

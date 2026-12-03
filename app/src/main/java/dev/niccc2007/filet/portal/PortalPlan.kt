@@ -9,10 +9,11 @@ data class PlanPart(val file: Int, val offset: Long, val length: Long, val hosts
 /**
  * How a send is spread over the hosts.
  *
- * Every file is cut into parts no bigger than the largest host takes. Each part tries first the
- * hosts a web page can read from ([PortalHost.browserReads]), in turn, and only then the others,
- * in turn. Scatter cuts every file small and deals the pieces over all hosts, so no host holds
- * even the ciphertext of a whole file.
+ * Every file is cut into parts no bigger than the largest host takes. Each part tries the hosts in
+ * the order given, longest-keeping first (Portal.usable), and only the ones it fits on; the
+ * upload's per-host limit (PortalUpload.PER_HOST) is what spreads a send over them. Scatter cuts
+ * every file small and deals the pieces over all hosts, so no host holds even the ciphertext of a
+ * whole file.
  *
  * Bug identified here: parts were dealt round all the hosts in turn, so the second file of a send
  * went to a host whose files a browser is not allowed to read. Filet opened the link fine, and the
@@ -21,6 +22,11 @@ data class PlanPart(val file: Int, val offset: Long, val length: Long, val hosts
  * first for every part, and the others are where a part goes when that host refuses it. Scatter
  * still deals over every host: spreading is what it is for, and the page reads the pieces on
  * hosts it cannot read directly through the relay (site/relay).
+ *
+ * Decision: since the relay, the page reads every host, so a part no longer goes to a readable
+ * host first. It goes to the host that keeps it longest, because with no time to choose that is
+ * what decides how long the file lasts. The list a link opens still goes to a readable host first
+ * ([listOrder]), so the page opens it without the relay.
  */
 object PortalPlan {
     /** A scattered piece: small enough that every host takes it, large enough not to be thousands. */
@@ -41,8 +47,6 @@ object PortalPlan {
         val cut = if (scatter) minOf(SCATTER_PART, smallest) else minOf(MAX_PIECE, biggest)
         var turn = 0
         val out = ArrayList<PlanPart>()
-        val readable = hosts.filter { it.browserReads }
-        val others = hosts.filterNot { it.browserReads }
         fun inTurn(group: List<PortalHost>): List<PortalHost> =
             if (group.isEmpty()) emptyList() else group.indices.map { group[(turn + it) % group.size] }
         sizes.forEachIndexed { file, size ->
@@ -52,7 +56,7 @@ object PortalPlan {
                 val sealed = PortalCrypto.sealedSize(length)
                 // This turn's host first, then the rest in turn; only hosts the part fits on. Out
                 // of scatter, the hosts a browser can read from come before the rest.
-                val order = (if (scatter) inTurn(hosts) else inTurn(readable) + inTurn(others))
+                val order = (if (scatter) inTurn(hosts) else hosts)
                     .filter { it.maxBytes >= sealed }
                 out += PlanPart(file, offset, length, order)
                 turn++
@@ -99,8 +103,12 @@ object PortalPlan {
 
 data class ManifestPart(val url: String, val length: Long)
 
-/** A file of a send. [inside] is how many files a folder's zip holds, 0 for a plain file. */
-data class ManifestFile(val name: String, val size: Long, val parts: List<ManifestPart>, val inside: Int = 0)
+/**
+ * A file of a send. [inside] is how many files a folder's zip holds, 0 for a plain file. [expires]
+ * is when its host drops it ([NO_END] never), or -1 in a list made before files had their own,
+ * which ends with the send ([PortalManifest.expires]). Written as an optional "x", as the extras are.
+ */
+data class ManifestFile(val name: String, val size: Long, val parts: List<ManifestPart>, val inside: Int = 0, val expires: Long = -1)
 
 /** The picture, GIF or video shown beside a send's message: [type] is its MIME type. */
 data class ManifestAttachment(val name: String, val size: Long, val type: String, val parts: List<ManifestPart>)
@@ -156,6 +164,7 @@ data class PortalManifest(
                     put("n", f.name)
                     put("s", f.size)
                     if (f.inside > 0) put("c", f.inside)
+                    if (f.expires >= 0) put("x", f.expires)
                     put("p", parts(f.parts))
                 })
             }
@@ -215,7 +224,7 @@ data class PortalManifest(
                 parts += p.length()
                 val size = f.getLong("s")
                 val list = partsOf(p, size) ?: return null
-                ManifestFile(f.getString("n").take(240), size, list, f.optInt("c").coerceAtLeast(0))
+                ManifestFile(f.getString("n").take(240), size, list, f.optInt("c").coerceAtLeast(0), f.optLong("x", -1).coerceAtLeast(-1))
             }
             if (files.isEmpty() || parts > MAX_PARTS) return null
             PortalManifest(

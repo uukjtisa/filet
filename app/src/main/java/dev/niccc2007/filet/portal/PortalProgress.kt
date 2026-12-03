@@ -52,6 +52,12 @@ object PortalProgress {
     /** Why a host was left for the next: "0x0.st was too slow (2 KB/s)". */
     fun leftSlow(host: String, rate: String): String = "$host was too slow ($rate)"
 
+    /** A host that refused this sender, left for the rest of the send: "Litterbox refused (403)". */
+    fun leftRefused(host: String, code: Int): String = "$host refused ($code)"
+
+    /** A host that cut several pieces together, left for the rest of the send. */
+    fun leftCut(host: String): String = "$host dropped the uploads"
+
     /**
      * Every byte of a piece is out and the host has not answered yet. A host that stores a large
      * piece before it answers can take a minute, and a full bar with no word read as stuck at 99%.

@@ -124,30 +124,27 @@ class PortalHostTest {
     }
 
     @Test
-    fun `a host keeps exactly the times it lists, and nothing between them`() {
-        assertTrue(PortalHost.LITTERBOX.keeps(3 * DAY))
-        assertTrue(PortalHost.LITTERBOX.keeps(12 * HOUR))
-        assertFalse(PortalHost.LITTERBOX.keeps(13 * HOUR))
-        assertFalse(PortalHost.UGUU.keeps(12 * HOUR))
-        assertTrue(PortalHost.UGUU.keeps(3 * HOUR))
-        assertTrue(PortalHost.TMPFILELINK.keeps(7 * DAY))
-        assertTrue(PortalHost.POMF.keeps(NO_END))
-        assertFalse(PortalHost.LITTERBOX.keeps(NO_END))
-        assertEquals(listOf("reqtype" to "fileupload", "time" to "12h"), PortalHost.LITTERBOX.request(12 * HOUR).fields)
-        assertEquals(listOf("reqtype" to "fileupload", "time" to "72h"), PortalHost.LITTERBOX.request(3 * DAY).fields)
+    fun `every upload asks its host for the longest it keeps`() {
+        assertEquals(listOf("reqtype" to "fileupload", "time" to "72h"), PortalHost.LITTERBOX.request().fields)
+        // No expires: 0x0.st's own time by size is longer than any it takes.
+        assertEquals(listOf("secret" to "1"), PortalHost.ZERO_X0.request().fields)
+        assertEquals(3 * DAY, PortalHost.LITTERBOX.keeps)
+        assertEquals(3 * HOUR, PortalHost.UGUU.keeps)
+        assertEquals(7 * DAY, PortalHost.TMPFILELINK.keeps)
+        assertEquals(NO_END, PortalHost.POMF.keeps)
+        assertEquals(X0AT_KEEP, PortalHost.X0AT.keeps)
+        assertEquals(ZERO_X0_KEEP, PortalHost.ZERO_X0.keeps)
+        assertEquals(1_000 + 3 * DAY, PortalHost.LITTERBOX.until(1_000))
+        assertEquals(NO_END, PortalHost.POMF.until(1_000))
     }
 
     @Test
-    fun `every time offered is kept exactly by every host listed under it`() {
-        for (t in Portal.KEEPS) assertTrue(Portal.keepLabel(t), PortalHost.offered.any { it.keeps(t) })
-        assertEquals(listOf(PortalHost.LITTERBOX, PortalHost.ZERO_X0), PortalHost.offered.filter { it.keeps(1 * DAY) })
-        assertEquals(listOf(PortalHost.ZERO_X0, PortalHost.UGUU), PortalHost.offered.filter { it.keeps(3 * HOUR) })
-        assertEquals(listOf(PortalHost.ZERO_X0, PortalHost.TMPFILELINK), PortalHost.offered.filter { it.keeps(7 * DAY) })
-        assertEquals(listOf(PortalHost.POMF), PortalHost.offered.filter { it.keeps(NO_END) })
-        // x0.at keeps by size, so it serves its own time and no other.
-        assertEquals(listOf(PortalHost.X0AT), PortalHost.offered.filter { it.keeps(X0AT_KEEP) })
-        assertEquals(listOf(X0AT_KEEP), PortalHost.X0AT.times)
-        assertEquals("2 to 3 months", Portal.keepLabel(X0AT_KEEP))
+    fun `hosts are tried longest-keeping first, and only a few hours' host is a last resort`() {
+        assertEquals(
+            listOf(PortalHost.POMF, PortalHost.X0AT, PortalHost.ZERO_X0, PortalHost.TMPFILELINK, PortalHost.LITTERBOX, PortalHost.UGUU),
+            PortalHost.byKeep(PortalHost.offered),
+        )
+        assertEquals(listOf(PortalHost.UGUU), PortalHost.offered.filter { it.lastResort })
     }
 
     @Test
@@ -162,7 +159,7 @@ class PortalHostTest {
         for (h in listOf(PortalHost.TMPFILES)) {
             assertFalse(h.sends)
             assertFalse(h in PortalHost.offered)
-            for (t in Portal.KEEPS) assertFalse(h.keeps(t))
+            assertNull(h.keeps)
         }
         assertTrue(PortalHost.anyOwns("https://x0.at/AbCdEfGhIjKlMnOpQrStUvWx.bin"))
         assertTrue(PortalHost.anyOwns("https://tmpfiles.org/dl/1/x.bin"))
@@ -246,18 +243,17 @@ class PortalPlanTest {
     }
 
     @Test
-    fun `every part tries a host a browser can read first, the rest after it in turn`() {
-        val plan = PortalPlan.plan(listOf(10L, 10L, 10L), hosts, scatter = false)
-        assertEquals(List(3) { PortalHost.LITTERBOX }, plan.map { it.hosts.first() })
-        // The others are the fallback, and they still take turns.
-        assertEquals(listOf(PortalHost.ZERO_X0, PortalHost.UGUU, PortalHost.ZERO_X0), plan.map { it.hosts[1] })
+    fun `out of Scatter every part tries the hosts in the order given, longest-keeping first`() {
+        val order = PortalHost.byKeep(hosts)
+        val plan = PortalPlan.plan(listOf(10L, 10L, 10L), order, scatter = false)
+        // The upload's per-host limit spreads them; the plan only says who comes first.
+        assertTrue(plan.all { it.hosts == order })
     }
 
     @Test
-    fun `with no host a browser can read, parts take turns over the rest`() {
-        val rest = listOf(PortalHost.ZERO_X0, PortalHost.UGUU)
-        val plan = PortalPlan.plan(listOf(10L, 10L), rest, scatter = false)
-        assertEquals(rest, plan.map { it.hosts.first() })
+    fun `the list of files still goes to a host a browser can read first`() {
+        val order = PortalHost.byKeep(listOf(PortalHost.LITTERBOX, PortalHost.X0AT, PortalHost.UGUU))
+        assertEquals(listOf(PortalHost.LITTERBOX, PortalHost.X0AT, PortalHost.UGUU), PortalPlan.listOrder(order, emptyMap()))
     }
 
     @Test

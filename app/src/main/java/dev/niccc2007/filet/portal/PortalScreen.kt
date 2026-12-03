@@ -528,7 +528,6 @@ private fun CancelConfirm(s: PortalSend, onDismiss: () -> Unit, onConfirm: () ->
 private fun HostsCard(portal: Portal, toast: (String) -> Unit) {
     val colors = Filet.colors
     val hosts by portal.hosts.collectAsState()
-    val keep by portal.keep.collectAsState()
     val scatter by portal.scatter.collectAsState()
     val last by portal.lastOutcome.collectAsState()
     val tests by portal.tests.collectAsState()
@@ -553,13 +552,15 @@ private fun HostsCard(portal: Portal, toast: (String) -> Unit) {
         else SmallBtn("Testing ${testingAll.count { it in testing }} of ${testingAll.size}…", enabled = false) {}
     }
     PortalCard {
-        Text("Keep files for", fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-        KeepChips(keep) { portal.setKeep(it) }
-        for (h in PortalHost.offered) {
+        Text(
+            "A file is kept as long as its host keeps it. A send tries the hosts top to bottom.",
+            fontSize = 11.sp, color = colors.fg3, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+        )
+        for (h in PortalHost.byKeep(PortalHost.offered)) {
             val on = h in hosts
             val test = tests[h]
             val since = testing[h]
-            val mark = PortalRules.mark(h, on, keep, last[h], test, now)
+            val mark = PortalRules.mark(h, on, last[h], test, now)
             // While a test speaks for the host, its own line says how it did, not the last send.
             val fromTest = since != null || test?.fresh(now) == true
             HostLine(
@@ -568,7 +569,6 @@ private fun HostsCard(portal: Portal, toast: (String) -> Unit) {
                     (if (h.browserReads) " · the page reads it directly" else "") + when {
                     mark == HostMark.REFUSED && !fromTest -> " · refused something last time"
                     !on && h in PortalHost.OPT_IN -> " · off until you switch it on"
-                    on && !h.keeps(keep) -> " · not used ${Portal.keptLabel(keep)}"
                     else -> ""
                 },
                 on,
@@ -624,7 +624,7 @@ private fun HostLine(
         val dot = when (mark) {
             HostMark.ANSWERED -> colors.good
             HostMark.REFUSED -> colors.warn
-            HostMark.UNUSED, HostMark.OFF -> colors.fg3.copy(alpha = 0.5f)
+            HostMark.OFF -> colors.fg3.copy(alpha = 0.5f)
             HostMark.NEW -> colors.fg3
             null -> null
         }

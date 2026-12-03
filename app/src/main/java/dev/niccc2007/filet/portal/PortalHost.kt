@@ -3,22 +3,22 @@ package dev.niccc2007.filet.portal
 /**
  * The free file hosts Portal sends to, and the ones it used to. One entry per host, so adding a
  * host is one entry here: where to post, what it calls the file field, which domains its links
- * live on, and the exact times it keeps a file.
+ * live on, and how long it keeps a file.
  *
  * The limits come from the hosts' published figures and from uploads made to each (pomf.lain.la
  * and tmpfile.link on 2026-12-02), and they change without notice. Nothing relies on them beyond
  * the plan: a host that refuses an upload hands the part to the next one, so a host that shrank
  * its limit costs a retry, not a failed send.
  *
- * Decision: a time is kept exactly. Each host lists the times it keeps a file for and nothing
- * else, and a send uses only the hosts that list the time chosen ([keeps]). Every piece of a send
- * then ends at the same moment, so the time shown for a send is the real one. The fault this
- * replaced: "keeps at least" let a 12-hour send land partly on x0.at, which keeps a file for 3 to
- * 100 days, and partly on a host that keeps it 12 hours, so the send's files outlived what it said
- * by months on one host while another dropped them on time.
+ * Decision: there is no time to choose. Every upload asks its host for the longest it keeps
+ * ([keeps]), and each file lasts as long as the host holding its pieces keeps them, so the files
+ * of one send can end on different days and each says its own (PortalRules.fileExpires). The
+ * choice this replaced kept a send to one exact time and to the hosts that offered it, which left
+ * most hosts out of most sends and asked the sender for something the hosts decide anyway. The
+ * hosts are tried longest-keeping first ([byKeep]); one that keeps files only hours is a
+ * [lastResort], taken only when no other host would take the piece.
  *
- * Decision: every host that can keep a time exactly is listed under it, and a host that is down is
- * kept rather than removed. Hosts go down for days and come back (0x0.st closed to uploads on
+ * Decision: a host that is down is kept rather than removed. Hosts go down for days and come back (0x0.st closed to uploads on
  * 2026-11-19; Uguu's DNS failed and Litterbox answered 500 on 2026-12-03), and a host one network
  * or country cannot reach is often reachable from another: the DNS of the network these were found
  * on returned nothing for tmpfiles, temp.sh and oshi.at while Google's resolved them. A host that
@@ -48,11 +48,12 @@ enum class PortalHost(
      */
     val browserReads: Boolean,
     /**
-     * The times the host keeps a file, exactly, in milliseconds; [NO_END] for no end at all.
-     * Empty for a host Filet no longer sends to: its domains stay here so that a link made
-     * while it was used still opens, for as long as the host still serves the file.
+     * The longest the host keeps a file Filet sends it, in milliseconds, and what every upload asks
+     * for; [NO_END] for no end at all. Where the host keeps a file by its size, the least it keeps
+     * a full piece. Null for a host Filet no longer sends to: its domains stay here so that a link
+     * made while it was used still opens, for as long as the host still serves the file.
      */
-    val times: List<Long>,
+    val keeps: Long?,
     /** What a piece's name ends in. Some hosts refuse names they take for programs. */
     val pieceExt: String = ".bin",
 ) {
@@ -61,7 +62,8 @@ enum class PortalHost(
         listOf("litter.catbox.moe"),
         "https://litterbox.catbox.moe/resources/internals/api.php", "fileToUpload",
         browserReads = true,
-        times = listOf(1 * HOUR, 12 * HOUR, 1 * DAY, 3 * DAY),
+        // Its longest: it takes 1h, 12h, 24h or 72h (its tools page, 2026-12-03).
+        keeps = 3 * DAY,
     ),
 
     /**
@@ -74,14 +76,14 @@ enum class PortalHost(
         listOf("0x0.st"),
         "https://0x0.st", "file",
         browserReads = false,
-        times = listOf(1 * HOUR, 3 * HOUR, 12 * HOUR, 1 * DAY, 3 * DAY, 7 * DAY),
+        keeps = ZERO_X0_KEEP,
     ),
     UGUU(
         "uguu", "Uguu", 128L * 1024 * 1024,
         listOf("uguu.se"),
         "https://uguu.se/upload?output=text", "files[]",
         browserReads = false,
-        times = listOf(3 * HOUR),
+        keeps = 3 * HOUR,
     ),
 
     /**
@@ -93,7 +95,7 @@ enum class PortalHost(
         listOf("tmpfiles.org"),
         "https://tmpfiles.org/api/v1/upload", "file",
         browserReads = false,
-        times = RETIRED,
+        keeps = null,
     ),
 
     /**
@@ -106,7 +108,7 @@ enum class PortalHost(
         listOf("x0.at"),
         "https://x0.at/", "file",
         browserReads = false,
-        times = listOf(X0AT_KEEP),
+        keeps = X0AT_KEEP,
     ),
 
     /**
@@ -119,7 +121,7 @@ enum class PortalHost(
         listOf("pomf2.lain.la", "pomf.lain.la"),
         "https://pomf.lain.la/upload.php", "files[]",
         browserReads = false,
-        times = listOf(NO_END),
+        keeps = NO_END,
     ),
 
     /**
@@ -131,21 +133,30 @@ enum class PortalHost(
         listOf("tmpfile.link", "tfdl.net"),
         "https://tmpfile.link/api/upload", "file",
         browserReads = false,
-        times = listOf(7 * DAY),
+        keeps = 7 * DAY,
         pieceExt = ".enc",
     );
 
     /** Whether Filet still sends to it. */
-    val sends: Boolean get() = times.isNotEmpty()
+    val sends: Boolean get() = keeps != null
 
-    /** Whether the host keeps a file exactly [wanted] milliseconds ([NO_END] for no end). */
-    fun keeps(wanted: Long): Boolean = wanted in times
+    /** When a file put on it at [at] goes: [NO_END] for never. */
+    fun until(at: Long): Long = when (val k = keeps ?: 0L) {
+        NO_END -> NO_END
+        else -> at + k
+    }
+
+    /** Whether it keeps a file by its size, so a small one outlasts [keeps]: 0x0.st and x0.at. */
+    val bySize: Boolean get() = this == ZERO_X0 || this == X0AT
+
+    /** A host that keeps a file only hours: taken only when no other host would take a piece. */
+    val lastResort: Boolean get() = keeps != null && keeps != NO_END && keeps < DAY
 
     /** The upload: where it goes, the form fields before the file, and the file's field name. */
-    fun request(wanted: Long): Upload = when (this) {
-        LITTERBOX -> Upload(endpoint, listOf("reqtype" to "fileupload", "time" to "${wanted / HOUR}h"), fileField)
-        // A secret link is long and unlisted; expires is in hours.
-        ZERO_X0 -> Upload(endpoint, listOf("expires" to "${(wanted / HOUR).coerceAtLeast(1)}", "secret" to "1"), fileField)
+    fun request(): Upload = when (this) {
+        LITTERBOX -> Upload(endpoint, listOf("reqtype" to "fileupload", "time" to "${(keeps ?: HOUR) / HOUR}h"), fileField)
+        // A secret link is long and unlisted. No expires: its own time by size is longer than any it takes.
+        ZERO_X0 -> Upload(endpoint, listOf("secret" to "1"), fileField)
         UGUU, TMPFILES, POMF, TMPFILELINK -> Upload(endpoint, emptyList(), fileField)
         // The longest name it gives, 24 characters, so a link cannot be guessed from a short one.
         X0AT -> Upload(endpoint, listOf("id_length" to "24"), fileField)
@@ -183,6 +194,10 @@ enum class PortalHost(
 
         /** The hosts Filet sends to, in the order the Hosts card lists them. */
         val offered: List<PortalHost> get() = entries.filter { it.sends }
+
+        /** [hosts] longest-keeping first, no end before any end; the order a send tries them in. */
+        fun byKeep(hosts: Collection<PortalHost>): List<PortalHost> =
+            hosts.sortedByDescending { h -> h.keeps?.let { if (it == NO_END) Long.MAX_VALUE else it } ?: -1L }
 
         /**
          * Hosts that came after the switches were first saved, which a saved list cannot name.
@@ -243,5 +258,10 @@ const val NO_END = 0L
  */
 const val X0AT_KEEP = 57 * DAY
 
-/** The times of a host Filet no longer sends to. */
-private val RETIRED: List<Long> = emptyList()
+/**
+ * 0x0.st's time with no expires field: the least it keeps any piece. Its own rule keeps a file 30
+ * days at its largest size, 512 MiB, and up to a year when small (the fhost defaults it runs, min 30
+ * and max 365 days); its page could not be read on 2026-12-03 to check again. A file's time is
+ * this floor, so a small one outlives what it says, never the other way round.
+ */
+const val ZERO_X0_KEEP = 30 * DAY

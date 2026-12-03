@@ -287,7 +287,6 @@ object ConfigKeys {
         sharing("portal.hosts", ConfigType.STRING),
         sharing("portal.hosts.off", ConfigType.STRING),
         sharing("portal.hosts.in", ConfigType.STRING),
-        sharing("portal.keep", ConfigType.STRING),
         sharing("portal.scatter", ConfigType.STRING),
     )
 
@@ -308,6 +307,7 @@ object ConfigKeys {
         "cache.remindDismissedAt" to "a reminder dismissed at this phone's cache size",
         "play.pulseLead" to "retired: the lateness is measured now, see BeatLatency",
         "play.screenAwake" to "retired: the players keep the screen on while they play, see ScreenAwake",
+        "portal.keep" to "retired: there is no time to choose, each upload asks its host for the longest it keeps (PortalHost.keeps)",
         "view.screenAwake" to "retired: every viewer keeps the screen on while it is open, see ScreenAwake",
         "drag.behaviour" to "retired: dragging between panes always asks",
         "nearby.incoming.oneFile" to "retired: one file always asks with the file card",

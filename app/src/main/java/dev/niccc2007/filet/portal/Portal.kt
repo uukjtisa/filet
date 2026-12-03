@@ -46,6 +46,8 @@ data class SentFile(
     val failed: Boolean,
     val folder: Boolean = false,
     val inside: Int = 0,
+    /** When its host drops it ([NO_END] never); -1 for a send saved before files had their own, which ends with the send. */
+    val expires: Long = -1,
 )
 
 /** A file of a running send with a piece on its way: how much of it has gone, and to where. */
@@ -118,8 +120,6 @@ class Portal(
     private val _hosts = MutableStateFlow(readHosts())
     val hosts: StateFlow<Set<PortalHost>> = _hosts.asStateFlow()
 
-    private val _keep = MutableStateFlow(prefs.getString(KEY_KEEP)?.toLongOrNull()?.takeIf { it in KEEPS } ?: 12 * HOUR)
-    val keep: StateFlow<Long> = _keep.asStateFlow()
 
     /**
      * Decision: Scatter is on until it is switched off. It was off until switched on, so a send
@@ -169,7 +169,7 @@ class Portal(
                 val began = android.os.SystemClock.elapsedRealtime()
                 val error = try {
                     val link = withTimeoutOrNull(HostTest.LIMIT_MS) {
-                        upload(host, HOUR, HostTest.SIZE.toLong(), name = HostTest.NAME) { it.write(HostTest.TEXT) }
+                        upload(host, HostTest.SIZE.toLong(), name = HostTest.NAME) { it.write(HostTest.TEXT) }
                     }
                     if (link == null) HostTest.TimedOut() else null
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -234,18 +234,13 @@ class Portal(
         prefs.putString(KEY_HOSTS_IN, optedIn)
     }
 
-    fun setKeep(ms: Long) {
-        _keep.value = ms
-        prefs.putString(KEY_KEEP, ms.toString())
-    }
-
     fun setScatter(on: Boolean) {
         _scatter.value = on
         prefs.putString(KEY_SCATTER, if (on) "1" else "0")
     }
 
-    /** The hosts a send would use now: on, and keeping files exactly as long as asked. */
-    fun usable(): List<PortalHost> = PortalHost.offered.filter { it in _hosts.value && it.keeps(_keep.value) }
+    /** The hosts a send would use now: the ones on, longest-keeping first ([PortalHost.byKeep]). */
+    fun usable(): List<PortalHost> = PortalHost.byKeep(PortalHost.offered.filter { it in _hosts.value })
 
     /** Read the sends again: a running one is kept as it is, and the list is drawn afresh. */
     fun reload() {
@@ -442,7 +437,6 @@ class Portal(
     fun start(id: Long, name: String, message: String, oneZip: Boolean) {
         val nodes = drafts.remove(id) ?: return
         val pack = oneZip && (nodes.size > 1 || nodes.any { it.isDir })
-        val keepFor = _keep.value
         val hosts = usable()
         val named = name.trim().take(PortalManifest.MAX_NAME).ifEmpty { PortalRules.defaultName(nodes.map { it.name }) }
         _sends.value = _sends.value.map {
@@ -452,10 +446,10 @@ class Portal(
                 packed = if (pack) PortalRules.zipName(named) else "",
             )
         }
-        run(id, nodes, keepFor, hosts, pack)
+        run(id, nodes, hosts, pack)
     }
 
-    private fun run(id: Long, nodes: List<VNode>, keepFor: Long, hosts: List<PortalHost>, pack: Boolean) {
+    private fun run(id: Long, nodes: List<VNode>, hosts: List<PortalHost>, pack: Boolean) {
         // Hosts that failed a test just now start the send at the back.
         val tired = HostTest.tiredNow(_tests.value, System.currentTimeMillis())
         lateinit var job: Job
@@ -467,7 +461,7 @@ class Portal(
             val hold = if (fromLocker) lockerHold?.invoke(nodes.map { it.path }) else null
             try {
                 if (fromLocker && hold == null) error("The Locker is locked. Open it and send again.")
-                if (hosts.isEmpty()) error("No host is on that keeps files that long. Turn one on, or keep files for less time.")
+                if (hosts.isEmpty()) error("No host is on. Turn one on under Hosts, on the Portal page.")
                 val s0 = _sends.value.first { it.id == id }
                 // A folder goes as a zip made first, because a host is told the size before the upload.
                 val items: List<PortalItem>
@@ -514,9 +508,10 @@ class Portal(
                 val plan = PortalPlan.plan(upload.map { it.size }, hosts, _scatter.value)
                 var shown = -SHOW_EVERY
                 var shownUp = -1
+                // A piece's time runs from when the send began: never later than the host's own.
+                val began = System.currentTimeMillis()
                 val sent = PortalUpload(
                     key = key,
-                    keepFor = keepFor,
                     items = upload,
                     plan = plan,
                     open = { path, offset -> vfs.openReadAt(path, offset) },
@@ -542,8 +537,9 @@ class Portal(
                             ledger.progress(jobId, if (total > 0) p.done.toFloat() / total else null, name, doneItems = p.up.size, doneBytes = p.done, totalBytes = total)
                         }
                     },
-                    upload = { host, keep, length, onAnswering, body -> upload(host, keep, length, onAnswering, body = body) },
+                    upload = { host, length, onAnswering, body -> upload(host, length, onAnswering, body = body) },
                     tired = tired,
+                    lastResort = hosts.filter { it.lastResort }.toSet(),
                     log = { warn, line -> if (warn) dev.niccc2007.filet.log.FiletLog.w("Portal", line) else dev.niccc2007.filet.log.FiletLog.i("Portal", line) },
                 ).run()
                 val parts = sent.parts
@@ -554,9 +550,13 @@ class Portal(
                 val okFiles = items.indices.filter { it !in failed }
                 if (okFiles.isEmpty()) error("No host took the files. Check the connection, or turn on another host.")
                 val now = System.currentTimeMillis()
+                // The list goes up last and holds the link open, so it goes to the longest-keeping
+                // hosts that take it; until then a file's time is its own hosts' alone.
+                val listUntil = PortalRules.longestOf(PortalPlan.listOrder(hosts, refused, tired).take(2), now)
+                val ends = items.indices.map { i -> PortalRules.fileExpires(used[i].orEmpty(), began, listUntil) }
                 val manifest = PortalManifest(
-                    selfName(), now, PortalRules.expiresAt(now, keepFor),
-                    okFiles.map { i -> ManifestFile(items[i].name, items[i].size, parts[i].orEmpty(), counts[i]) },
+                    selfName(), now, PortalRules.sendExpires(okFiles.map { ends[it] }),
+                    okFiles.map { i -> ManifestFile(items[i].name, items[i].size, parts[i].orEmpty(), counts[i], ends[i]) },
                     name = s0.name,
                     message = s0.message,
                     attachment = if (att != null && attAt !in failed) ManifestAttachment(att.name, att.size, att.type, parts[attAt].orEmpty()) else null,
@@ -568,7 +568,7 @@ class Portal(
                 // most of a minute, for a list of a few hundred bytes.
                 val lists = ArrayList<Pair<PortalHost, String>>()
                 for (host in PortalPlan.listOrder(hosts, refused, tired)) {
-                    val where = runCatching { upload(host, keepFor, sealed.size.toLong()) { it.write(sealed) } }.getOrNull()
+                    val where = runCatching { upload(host, sealed.size.toLong()) { it.write(sealed) } }.getOrNull()
                     // A cancel ends the send here too, rather than reading as every host refusing.
                     currentCoroutineContext().ensureActive()
                     if (where != null) lists += host to where
@@ -580,12 +580,11 @@ class Portal(
                 noteOutcomes(PortalRules.outcomes(hosts, used.values.flatten() + listHosts, refused))
                 update(id) { s ->
                     s.copy(
-                        // Every host used keeps files exactly this long (PortalHost.keeps), so this
-                        // is when the whole send ends, not when its first piece does.
-                        at = now, expires = PortalRules.expiresAt(now, keepFor), link = link, running = false, doing = "", going = emptyMap(),
+                        // The send ends when its first file does; each file says its own.
+                        at = now, expires = manifest.expires, link = link, running = false, doing = "", going = emptyMap(),
                         manifest = manifest.json(), listAt = lists[0].second,
-                        files = if (pack) s.files.map { f -> f.copy(hosts = used[0].orEmpty().map { h -> h.label }, failed = 0 in failed) }
-                        else items.mapIndexed { i, it -> SentFile(it.name, it.origin, it.size, used[i].orEmpty().map { h -> h.label }, i in failed, folder = nodes[i].isDir, inside = counts[i]) },
+                        files = if (pack) s.files.map { f -> f.copy(hosts = used[0].orEmpty().map { h -> h.label }, failed = 0 in failed, expires = ends[0]) }
+                        else items.mapIndexed { i, it -> SentFile(it.name, it.origin, it.size, used[i].orEmpty().map { h -> h.label }, i in failed, folder = nodes[i].isDir, inside = counts[i], expires = ends[i]) },
                     )
                 }
                 val bad = items.indices.count { it in failed }
@@ -679,13 +678,12 @@ class Portal(
 
     private suspend fun upload(
         host: PortalHost,
-        keepFor: Long,
         length: Long,
         onAnswering: () -> Unit = {},
         name: String? = null,
         body: (java.io.OutputStream) -> Unit,
     ): String {
-        val text = PortalHttp.upload(host.request(keepFor), name ?: randomName(host), length, onAnswering, body)
+        val text = PortalHttp.upload(host.request(), name ?: randomName(host), length, onAnswering, body)
         return host.answer(text) ?: throw IOException("${host.label} ${HostTest.GAVE_NO_LINK}")
     }
 
@@ -823,12 +821,12 @@ class Portal(
     /**
      * What Share again can do for [s] now ([PortalCheck.again]), or null when its last check found
      * nothing gone. Only what's gone needs every gone piece's file still on this phone and
-     * unchanged since the send, and a host on that keeps the send's time.
+     * unchanged since the send, and a host on.
      */
     suspend fun againFor(s: PortalSend): PortalCheck.Again? = withContext(Dispatchers.IO) {
         val r = s.report?.takeIf { it.anyGone && !it.running } ?: return@withContext null
         val m = PortalManifest.of(s.manifest)
-        val (time, hosts) = againHosts(s)
+        val hosts = usable()
         PortalCheck.again(
             r,
             listKept = m != null,
@@ -836,23 +834,8 @@ class Portal(
             attachment = m?.attachment?.parts?.map { it.length }.orEmpty(),
             blocked = sourcesOf(s, m).map { it.second },
             attachmentBlocked = attachmentBlocked(s, m),
-            hostsWhy = if (hosts.isEmpty()) "No host on keeps files ${keptLabel(time)}. Turn one on under Hosts, on the Portal page." else null,
+            hostsWhy = if (hosts.isEmpty()) NO_HOST_ON else null,
         )
-    }
-
-    /**
-     * The time Share again keeps new pieces for, and the hosts on that keep it: the send's own
-     * time, or for a send whose time is not one of [KEEPS] (one shared again, or made before times
-     * were exact) the shortest time that still outlasts it.
-     */
-    private fun againHosts(s: PortalSend): Pair<Long, List<PortalHost>> {
-        val now = System.currentTimeMillis()
-        fun on(t: Long) = PortalHost.offered.filter { it in _hosts.value && it.keeps(t) }
-        val time = PortalRules.keptFor(s.at, s.expires)
-            ?: if (s.expires == NO_END) NO_END
-            else KEEPS.filter { it != NO_END && it >= s.expires - now }.let { fits -> fits.firstOrNull { on(it).isNotEmpty() } ?: fits.firstOrNull() }
-            ?: (s.expires - now)
-        return time to on(time)
     }
 
     /**
@@ -924,11 +907,11 @@ class Portal(
                 val key = PortalCrypto.keyOf(link.key) ?: error("This send's link is damaged.")
                 val old = PortalManifest.of(s.manifest) ?: error(PortalCheck.LIST_NOT_KEPT)
                 val r = s.report ?: error("Check the send first.")
-                val (time, hosts) = againHosts(s)
-                if (hosts.isEmpty()) error("No host on keeps files ${keptLabel(time)}. Turn one on under Hosts, on the Portal page.")
+                val hosts = usable()
+                if (hosts.isEmpty()) error(NO_HOST_ON)
                 val sources = sourcesOf(s, old)
-                fun order(length: Long) =
-                    (hosts.filter { it.browserReads } + hosts.filterNot { it.browserReads }).filter { it.maxBytes >= PortalCrypto.sealedSize(length) }
+                // Longest-keeping first, as a send's pieces go ([usable]).
+                fun order(length: Long) = hosts.filter { it.maxBytes >= PortalCrypto.sealedSize(length) }
                 // One item per file with a gone piece, and the picture; each planned piece remembers
                 // which file (-1 for the picture) and which of its pieces it replaces.
                 val items = ArrayList<PortalItem>()
@@ -975,7 +958,6 @@ class Portal(
                 if (plan.isNotEmpty()) {
                     val sent = PortalUpload(
                         key = key,
-                        keepFor = time,
                         items = items,
                         plan = plan,
                         open = { path, offset -> vfs.openReadAt(path, offset) },
@@ -987,7 +969,8 @@ class Portal(
                             ledger.progress(jobId, if (goneBytes > 0) p.done.toFloat() / goneBytes else null, name, doneItems = p.up.size, doneBytes = p.done, totalBytes = goneBytes)
                             _sends.update { all -> all.map { if (it.id == id && it.running) it.copy(doneBytes = p.done, doing = doing) else it } }
                         },
-                        upload = { host, keepFor, length, onAnswering, body -> upload(host, keepFor, length, onAnswering, body = body) },
+                        upload = { host, length, onAnswering, body -> upload(host, length, onAnswering, body = body) },
+                        lastResort = hosts.filter { it.lastResort }.toSet(),
                         log = { warn, line -> if (warn) dev.niccc2007.filet.log.FiletLog.w("Portal", line) else dev.niccc2007.filet.log.FiletLog.i("Portal", line) },
                     ).run()
                     sent.failed.firstOrNull()?.let { error("No host took ${items[it].name}. Try again later.") }
@@ -1006,7 +989,7 @@ class Portal(
                 val sealed = PortalCrypto.sealBytes(key, json.toByteArray())
                 val lists = ArrayList<Pair<PortalHost, String>>()
                 for (host in PortalPlan.listOrder(hosts, emptyMap())) {
-                    val where = runCatching { upload(host, time, sealed.size.toLong()) { it.write(sealed) } }.getOrNull()
+                    val where = runCatching { upload(host, sealed.size.toLong()) { it.write(sealed) } }.getOrNull()
                     currentCoroutineContext().ensureActive()
                     if (where != null) lists += host to where
                     if (lists.size == 2) break
@@ -1209,7 +1192,7 @@ class Portal(
                     val hs = f.optJSONArray("hosts") ?: JSONArray()
                     SentFile(
                         f.getString("n"), f.optString("path"), f.optLong("s"), (0 until hs.length()).map { hs.getString(it) }, f.optBoolean("bad"),
-                        folder = f.optBoolean("dir"), inside = f.optInt("in"),
+                        folder = f.optBoolean("dir"), inside = f.optInt("in"), expires = f.optLong("x", -1),
                     )
                 },
                 // A send that was running when Filet closed did not finish.
@@ -1256,6 +1239,7 @@ class Portal(
                         put(JSONObject().put("n", name).put("path", path).put("s", f.size).put("bad", f.failed).put("hosts", JSONArray(f.hosts)).apply {
                             if (f.folder) put("dir", true)
                             if (f.inside > 0) put("in", f.inside)
+                            if (f.expires >= 0) put("x", f.expires)
                         })
                     }
                 })
@@ -1270,7 +1254,6 @@ class Portal(
         const val KEY_HOSTS_OFF = "portal.hosts.off"
         /** The hosts off until switched on ([PortalHost.OPT_IN]) that are switched on. */
         const val KEY_HOSTS_IN = "portal.hosts.in"
-        const val KEY_KEEP = "portal.keep"
         const val KEY_SCATTER = "portal.scatter"
         /** Holds every send's link, key included, so it never leaves the phone in an export. */
         const val KEY_SENDS = "portal.sends.v1"
@@ -1286,26 +1269,7 @@ class Portal(
         /** What a cancelled send says where its link would be. */
         const val CANCELLED = "Cancelled"
 
-        /**
-         * The times offered, shortest first, and No end: every time a host keeps exactly
-         * ([PortalHost.times]). A time no host on keeps is still offered, and the sheet says
-         * which host to turn on for it.
-         */
-        val KEEPS = listOf(1 * HOUR, 3 * HOUR, 12 * HOUR, 1 * DAY, 3 * DAY, 7 * DAY, X0AT_KEEP, NO_END)
-
-        fun keepLabel(ms: Long): String = when (ms) {
-            NO_END -> "No end"
-            1 * HOUR -> "1 hour"
-            3 * HOUR -> "3 hours"
-            12 * HOUR -> "12 hours"
-            1 * DAY -> "1 day"
-            3 * DAY -> "3 days"
-            7 * DAY -> "7 days"
-            X0AT_KEEP -> "2 to 3 months"
-            else -> if (ms % DAY == 0L) "${ms / DAY} days" else "${ms / HOUR} hours"
-        }
-
-        /** The time as it follows "kept": "for 1 day", "with no end date". */
-        fun keptLabel(ms: Long): String = if (ms == NO_END) "with no end date" else "for " + keepLabel(ms).lowercase()
+        /** What a send or Share again says when every host is switched off. */
+        const val NO_HOST_ON = "No host is on. Turn one on under Hosts, on the Portal page."
     }
 }

@@ -637,7 +637,9 @@
           throw new Error("the list points somewhere Portal does not use");
         }
         var c = Number(f.c);
-        return { name: String(f.n || "file").slice(0, 240), size: Number(f.s), parts: parts, inside: c > 0 ? c : 0 };
+        // Each file's own end ("x", 0 for none); -1 in a list from before files had their own.
+        var x = typeof f.x === "number" && f.x >= 0 ? f.x : -1;
+        return { name: String(f.n || "file").slice(0, 240), size: Number(f.s), parts: parts, inside: c > 0 ? c : 0, exp: x };
       }
       var files = o.files.map(entry);
       var att = null;
@@ -794,12 +796,15 @@
       $("chips").textContent = "";
       chip(I.files, String(n), n === 1 ? "file" : "files");
       chip(I.disk, size(total), "");
+      // Files on hosts that keep them for different times end on different days: the chip is
+      // the first to go, and each row says its own.
+      var dates = files.map(function (f) { return f.exp; }).filter(function (x, i, a) { return x >= 0 && a.indexOf(x) === i; });
       if (o.exp > 0) {
         var rest = o.exp - Date.now();
         if (rest <= 0) chip(I.clock, "Expired", when(o.exp), true);
         else {
           var span = o.at > 0 && o.exp > o.at ? o.exp - o.at : rest;
-          chip(null, left(rest), "left", rest < 6 * 3600000, Math.max(3, Math.min(100, Math.round(rest * 100 / span))));
+          chip(null, left(rest), dates.length > 1 ? "left for the first" : "left", rest < 6 * 3600000, Math.max(3, Math.min(100, Math.round(rest * 100 / span))));
         }
       }
       vis("chips", true);
@@ -907,7 +912,13 @@
       ui.btn.disabled = false;
       ui.btn.textContent = "Get";
       ui.line.className = "m";
-      ui.line.textContent = size(f.size) + (f.inside ? " · a folder of " + f.inside + " files, zipped" : "");
+      ui.line.textContent = size(f.size) + (f.inside ? " · a folder of " + f.inside + " files, zipped" : "") + ends(f);
+    }
+    // A file's own end, for a list that carries one.
+    function ends(f) {
+      if (f.exp < 0) return "";
+      if (f.exp === 0) return " · no end date";
+      return f.exp > Date.now() ? " · until " + when(f.exp) : " · expired";
     }
     function queued(f) {
       var ui = f.ui;
