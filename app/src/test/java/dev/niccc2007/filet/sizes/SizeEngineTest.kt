@@ -108,8 +108,11 @@ class SizeEngineTest {
         tree(root, dirs = 8, files = 2)
         val doomed = File(root, "d7")
         val e = engine(lister = lister { path ->
-            // The first time a folder beside it is read, d7 goes, after its parent listed it.
-            if (path.name == "d1" && doomed.exists()) doomed.deleteRecursively()
+            // d7 goes after its parent listed it and just before its own read, so the read finds
+            // it gone. The deletion used to ride on d1's read; the reads run in parallel, and when
+            // d7 was read first (as on CI's runner) its bytes were counted before it went, which
+            // no engine can see without a watcher. The race was the test's, not the engine's.
+            if (path.name == "d7" && doomed.exists()) doomed.deleteRecursively()
         })
         e.demand(SizeClass.VISIBLE, listOf(v(root)))
         settle(e)
