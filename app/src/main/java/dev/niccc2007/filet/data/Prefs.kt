@@ -926,6 +926,20 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         sp.edit().putBoolean(K_DRAWER_TOOLS, on).apply()
     }
 
+    /**
+     * The tools pinned to the side bar, as ids in the order pinned (dev.niccc2007.filet.tools.Tools);
+     * null until the pins are first changed, which reads as the default four. Kept as one joined
+     * string, not a string set, because a set has no order and "never changed" must stay apart
+     * from "every pin taken off".
+     */
+    private val _toolPins = stored { if (sp.contains(K_TOOL_PINS)) sp.getString(K_TOOL_PINS, "").orEmpty().split('|').filter { it.isNotEmpty() } else null }
+    val toolPins: StateFlow<List<String>?> = _toolPins.asStateFlow()
+
+    fun setToolPins(ids: List<String>) {
+        _toolPins.value = ids
+        sp.edit().putString(K_TOOL_PINS, ids.joinToString("|")).apply()
+    }
+
     /** Which list the side bar's Recent fold shows: false is Opened, true is New files. */
     private val _drawerRecentNew = stored { sp.getBoolean(K_DRAWER_RECENT_NEW, false) }
     val drawerRecentNew: StateFlow<Boolean> = _drawerRecentNew.asStateFlow()
@@ -2174,6 +2188,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_DRAWER_HIDDEN = "drawer.hidden"
         const val K_DRAWER_QUICK = "drawer.quick"
         const val K_DRAWER_TOOLS = "drawer.tools"
+        const val K_TOOL_PINS = "drawer.toolPins"
         const val K_DRAWER_RECENT_NEW = "drawer.recentNew"
         const val K_HOME_FOLDS = "home.folds"
         const val K_TREE_VIEW = "view.tree"

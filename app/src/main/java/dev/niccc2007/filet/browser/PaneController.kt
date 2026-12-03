@@ -87,6 +87,12 @@ enum class PaneKind {
      * `netcheck/NetCheckScreen.kt`. Stored by name in saved tabs, so the name is final.
      */
     NETCHECK,
+
+    /**
+     * Every tool, grouped, each with a pin that keeps it in the side bar. See `tools/ToolsScreen.kt`.
+     * Stored by name in saved tabs, so the name is final.
+     */
+    TOOLS,
 }
 
 data class SearchUi(

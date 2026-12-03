@@ -458,6 +458,10 @@ No Material `Card`. [M material] Four kinds:
   `lineSoft` edge. Inside a dialogue it is `DlgSegments`, cells of equal width with a 1 dp
   `outline` edge and dividers, since `lineSoft` vanishes on raised. The lit cell is `accent`
   with `onPrimary` text in both.
+- **A row's pin:** a tab-list row that can be kept somewhere else (a tool in the side bar,
+  `tools/ToolsScreen.kt` `PinToggle`) ends in a pin on a 40 dp round target in `TRow`'s trailing
+  slot: `PinFilled` in `accent` when on, `Pin` in `fg3` at 55% when off, 18 dp. Always there, never
+  an edit mode: the rows stay rows that open things, and nothing reads as a selection left on.
 - **A tab's parts:** a Settings tab too long for one page is split into two to four parts
   (`SettingsPart`), shown as one row of segments the width of the page under the tab strip
   (`SettingsParts`, 12 dp in from each side): the segmented control's group and cells, each cell an

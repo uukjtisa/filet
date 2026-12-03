@@ -8984,7 +8984,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             TabTarget.DOCUMENTS, TabTarget.ARCHIVES -> target.category?.let { pane?.openCategory(it) }
             TabTarget.BOOKMARKS, TabTarget.OPENED, TabTarget.PLAYLISTS, TabTarget.STAGES, TabTarget.CARRY_ON,
             TabTarget.REMOTES, TabTarget.SHARE, TabTarget.PORTAL, TabTarget.APPS, TabTarget.SHORTCUTS,
-            TabTarget.SCRIPTS, TabTarget.SCAN, TabTarget.QR_MAKER, TabTarget.NETCHECK, TabTarget.SETTINGS -> pane?.openSpecial(target.kind, target.label)
+            TabTarget.SCRIPTS, TabTarget.SCAN, TabTarget.QR_MAKER, TabTarget.NETCHECK, TabTarget.TOOLS, TabTarget.SETTINGS -> pane?.openSpecial(target.kind, target.label)
         }
     }
 

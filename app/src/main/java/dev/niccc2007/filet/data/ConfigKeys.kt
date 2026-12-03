@@ -127,6 +127,7 @@ object ConfigKeys {
         look("drawer.storage", ConfigType.BOOL),
         look("drawer.places", ConfigType.BOOL),
         look("drawer.tools", ConfigType.BOOL),
+        look("drawer.toolPins", ConfigType.STRING),
         look("drives.names", ConfigType.JSON),
         look("folder.styles.v1", ConfigType.JSON),
         look("look.legacy.v1", ConfigType.JSON),

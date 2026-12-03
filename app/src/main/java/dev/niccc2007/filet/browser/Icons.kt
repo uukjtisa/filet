@@ -178,6 +178,8 @@ object FiletIcons {
     val Stage = stroke("stage", "M3 5h18v14H3z", "M6 8h7v5H6z", "M15.5 8.5h3v3h-3z", "M6 16h12")
     val Cog = stroke("cog", "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0", "M12 3v2.5M12 18.5V21M4.2 7.5l2.2 1.3M17.6 15.2l2.2 1.3M4.2 16.5l2.2-1.3M17.6 8.8l2.2-1.3")
     val Pin = stroke("pin", "M9 4h6l-1 6 3 3H7l3-3z", "M12 13v7")
+    /** A pin pressed in: a tool kept in the side bar (ToolsScreen). [Pin]'s shape, its head filled. */
+    val PinFilled = mixed("pinfilled", listOf("M12 13v7"), listOf("M9 4h6l-1 6 3 3H7l3-3z"))
     val Copy = stroke("copy", "M9 9h11v11H9z", "M5 15V6a2 2 0 0 1 2-2h8")
     /** "Hand this to something else" — an arrow leaving a box. */
     val Open = stroke("openwith", "M14 4h6v6", "M20 4 11 13", "M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4")
@@ -474,6 +476,9 @@ object FiletIcons {
 
     /** A code with a pencil on it: the QR maker. */
     val QrMake = stroke("qrmake", "M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "m13 21 1-3 6-6 2 2-6 6z")
+
+    /** Every tool: three tiles and a fourth being added. The tab icon mock's line glyph. */
+    val Tools = stroke("tools", "M4 4h6v6H4z", "M14 4h6v6h-6z", "M4 14h6v6H4z", "M17 14v6M14 17h6")
 
     /** The scanner's light. */
     val Torch = stroke("torch", "M8 3h8v4l-2 3v11h-4V10L8 7z", "M8 7h8", "M12 13.5v2.5")

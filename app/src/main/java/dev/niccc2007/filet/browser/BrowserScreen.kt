@@ -814,6 +814,7 @@ private fun tabIcon(s: PaneState) = when (s.kind) {
     PaneKind.SCAN -> FiletIcons.Scan
     PaneKind.QR_MAKER -> FiletIcons.QrMake
     PaneKind.NETCHECK -> FiletIcons.Wifi
+    PaneKind.TOOLS -> FiletIcons.Tools
     PaneKind.FOLDER -> if (s.cwd?.scheme == "zip") FiletIcons.Zip else FiletIcons.Folder
 }
 

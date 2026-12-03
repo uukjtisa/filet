@@ -148,6 +148,9 @@ fun refreshPlan(kind: PaneKind): RefreshPlan = when (kind) {
     PaneKind.QR_MAKER -> RefreshPlan(setOf(RefreshTarget.REMOTES), "QR maker")
     // Listening again is what a pull can do; the page's own "Check again" re-measures.
     PaneKind.NETCHECK -> RefreshPlan(setOf(RefreshTarget.NEARBY_SCAN, RefreshTarget.REMOTES), "Network check")
+    // Whether Trawl is installed is the one thing on the page that changes; ToolsScreen
+    // re-checks it on the revision the refresh bumps.
+    PaneKind.TOOLS -> RefreshPlan(setOf(RefreshTarget.INSTALLED_APPS), "Tools")
     PaneKind.PORTAL -> RefreshPlan(setOf(RefreshTarget.PORTAL), "Portal")
     PaneKind.RECENT -> RefreshPlan(setOf(RefreshTarget.RECENTS), "Opened")
 

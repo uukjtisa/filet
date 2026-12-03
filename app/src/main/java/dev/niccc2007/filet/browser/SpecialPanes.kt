@@ -46,6 +46,10 @@ object SpecialPanes {
          * is the redundancy the side bar was redesigned to remove.
          */
         val seeAll: String? = null,
+        /** A tool's group on the Tools page (dev.niccc2007.filet.tools.Tools.SECTIONS). */
+        val section: String = "",
+        /** A tool's one line on the Tools page: what it is for. */
+        val desc: String = "",
     )
 
     /**
@@ -70,15 +74,17 @@ object SpecialPanes {
         // Rows of their own in Tools, not a "see all" at the foot of Drives. Drives lists the
         // shares already saved; these two are where a share is found, added or hosted, and as
         // the last row of a fold of mounts they read as one more mount and were not found.
-        Destination(PaneKind.REMOTES, "Remotes", FiletIcons.Device, Fold.TOOLS),
-        Destination(PaneKind.NEARBY, "Nearby", FiletIcons.Wifi, Fold.TOOLS),
-        Destination(PaneKind.PORTAL, "Portal", FiletIcons.Link, Fold.TOOLS),
-        Destination(PaneKind.APPS, "Apps", FiletIcons.Apk, Fold.TOOLS),
-        Destination(PaneKind.SHORTCUTS, "Shortcuts", FiletIcons.Pin, Fold.TOOLS),
-        Destination(PaneKind.SCRIPTS, "Scripts", FiletIcons.Script, Fold.TOOLS),
-        Destination(PaneKind.SCAN, "QR Scanner", FiletIcons.Scan, Fold.TOOLS),
-        Destination(PaneKind.QR_MAKER, "QR maker", FiletIcons.QrMake, Fold.TOOLS),
-        Destination(PaneKind.NETCHECK, "Network check", FiletIcons.Wifi, Fold.TOOLS),
+        // The fold shows only the pinned tools (dev.niccc2007.filet.tools.Tools), then this.
+        Destination(PaneKind.TOOLS, "Tools", FiletIcons.Tools, Fold.TOOLS, seeAll = "All tools"),
+        Destination(PaneKind.PORTAL, "Portal", FiletIcons.Link, Fold.TOOLS, section = "Sharing", desc = "Send files by a link anyone can open"),
+        Destination(PaneKind.NEARBY, "Nearby", FiletIcons.Wifi, Fold.TOOLS, section = "Sharing", desc = "Phone to phone, and to the desktop, without the internet"),
+        Destination(PaneKind.REMOTES, "Remotes", FiletIcons.Device, Fold.TOOLS, section = "Sharing", desc = "Your computers and servers"),
+        Destination(PaneKind.APPS, "Apps", FiletIcons.Apk, Fold.TOOLS, section = "On this phone", desc = "Installed apps, their files and their APKs"),
+        Destination(PaneKind.SHORTCUTS, "Shortcuts", FiletIcons.Pin, Fold.TOOLS, section = "On this phone", desc = "Pages and files kept on the home screen"),
+        Destination(PaneKind.SCRIPTS, "Scripts", FiletIcons.Script, Fold.TOOLS, section = "On this phone", desc = "Steps of your own, run on files"),
+        Destination(PaneKind.SCAN, "QR Scanner", FiletIcons.Scan, Fold.TOOLS, section = "QR", desc = "Open a link, a Wi-Fi network or a Portal code"),
+        Destination(PaneKind.QR_MAKER, "QR maker", FiletIcons.QrMake, Fold.TOOLS, section = "QR", desc = "Turn text or a link into a code"),
+        Destination(PaneKind.NETCHECK, "Network check", FiletIcons.Wifi, Fold.TOOLS, section = "Network", desc = "Whether it is Filet or the network, for every device around"),
     )
 
     /** One fold's destinations, in the declared order. */

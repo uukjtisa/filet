@@ -53,6 +53,7 @@ enum class BarItem(val id: String, val label: String, val tab: TabTarget? = null
     SCAN(TabTarget.SCAN),
     QR_MAKER(TabTarget.QR_MAKER),
     NETCHECK(TabTarget.NETCHECK),
+    TOOLS(TabTarget.TOOLS),
     ACTIVITY(TabTarget.ACTIVITY),
     SETTINGS(TabTarget.SETTINGS),
 

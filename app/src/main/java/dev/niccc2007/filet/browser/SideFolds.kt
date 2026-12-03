@@ -41,7 +41,8 @@ import dev.niccc2007.filet.ui.theme.Filet
  *  - **Recent** - Opened or New files, switched in the heading, six rows of either.
  *  - **Drives** - the phone's storage, then each saved share by name.
  *  - **Collections** - New files, Playlists, Carry on.
- *  - **Tools** - Apps, Shortcuts, Scripts, and Trawl when it is installed.
+ *  - **Tools** - the tools pinned on the Tools page (Portal, Nearby, Remotes, Apps until changed),
+ *    then All tools. See dev.niccc2007.filet.tools.Tools.
  *  - **Filet** - [SpecialPanes.PINNED]: Activity, Settings, About, Shutdown Filet. Always open, so
  *    Settings and Stop are never behind a shut fold. At the end of the scroll in both surfaces:
  *    pinned below the rail, a titled card costs half the height of a phone in landscape.
@@ -235,21 +236,24 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
 
             SpecialPanes.Fold.TOOLS -> {
                 val open by prefs.drawerTools.collectAsState()
+                val saved by prefs.toolPins.collectAsState()
+                // The pinned tools only, from the one list the Tools page shows; then All tools.
+                val all = dev.niccc2007.filet.tools.Tools.all(trawl)
+                val pinned = dev.niccc2007.filet.tools.Tools.pinned(all, saved)
                 SwitcherGroup(
                     "Tools",
-                    detail = plural(rows.size + 1 + if (trawl) 1 else 0, "tool", "tools"),
+                    detail = "${pinned.size} of ${plural(all.size, "tool", "tools")}",
                     open = open,
                     onToggle = { prefs.setDrawerTools(!open) },
                     onLongClick = hold(id),
                 ) {
-                    Rows(rows, vm, bookmarks.size, i, reduced, onGo)
-                    i += rows.size
-                    // The storage analyzer: switches the Disk map view on, where the list is or at
-                    // Internal storage. A view, so Back afterwards is ordinary Back.
-                    SwitcherRow(FiletIcons.DiskMap, "Disk map", i++, reduced) { vm.openDiskMapTool(); onGo() }
-                    // Trawl is a different app, so it sits with the tools; only when installed,
-                    // because an entry that opens a store page is an advertisement.
-                    if (trawl) SwitcherRow(FiletIcons.Trawl, "Trawl", i++, reduced) { vm.openTrawl(); onGo() }
+                    for (t in pinned) {
+                        SwitcherRow(
+                            t.icon, t.label, i++, reduced,
+                            onLongClick = t.kind?.let { pinTab(vm, dev.niccc2007.filet.shortcuts.tabOfPane(it, null), onGo) },
+                        ) { dev.niccc2007.filet.tools.Tools.open(vm, t); onGo() }
+                    }
+                    SeeAll(seeAll, vm, i++, reduced, onGo)
                 }
             }
         }

@@ -93,16 +93,18 @@ class SpecialPanesTest {
         // The redundancy the side bar was redesigned to remove: Bookmarks beside the pinned
         // folders, Opened beside the recent files.
         val seeAll = SpecialPanes.DESTINATIONS.filter { it.seeAll != null }.map { it.kind }.toSet()
-        assertEquals(setOf(PaneKind.BOOKMARKS, PaneKind.RECENT), seeAll)
+        assertEquals(setOf(PaneKind.BOOKMARKS, PaneKind.RECENT, PaneKind.TOOLS), seeAll)
         assertEquals(SpecialPanes.Fold.QUICK, SpecialPanes.DESTINATIONS.first { it.kind == PaneKind.BOOKMARKS }.fold)
         assertEquals(SpecialPanes.Fold.RECENT, SpecialPanes.DESTINATIONS.first { it.kind == PaneKind.RECENT }.fold)
+        // The Tools page is the Tools fold's way out: the fold shows only the pinned tools.
+        assertEquals(SpecialPanes.Fold.TOOLS, SpecialPanes.DESTINATIONS.first { it.kind == PaneKind.TOOLS }.fold)
     }
 
     @Test
     fun `finding, adding and hosting a share are tools, not one more drive`() {
         val tools = SpecialPanes.inFold(SpecialPanes.Fold.TOOLS).map { it.kind }
         assertEquals(
-            listOf(PaneKind.REMOTES, PaneKind.NEARBY, PaneKind.PORTAL, PaneKind.APPS, PaneKind.SHORTCUTS, PaneKind.SCRIPTS, PaneKind.SCAN, PaneKind.QR_MAKER, PaneKind.NETCHECK),
+            listOf(PaneKind.TOOLS, PaneKind.PORTAL, PaneKind.NEARBY, PaneKind.REMOTES, PaneKind.APPS, PaneKind.SHORTCUTS, PaneKind.SCRIPTS, PaneKind.SCAN, PaneKind.QR_MAKER, PaneKind.NETCHECK),
             tools,
         )
         assertTrue(SpecialPanes.inFold(SpecialPanes.Fold.DRIVES).isEmpty())

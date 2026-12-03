@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filet - Tools page and the side bar's pinned tools (mock)</title>
+<style>
+/* Palette: Palette.kt SLATE, as the other mocks. Rows follow docs/design/FILET-STANDARD.md:
+   section labels, a list row with icon + title + one line, a trailing icon button. */
+:root { --bg:#161614; --raised:#232320; --high:#2A2A26; --line:#2E2E2A; --fg:#E8E6E1; --fg2:#9A968D;
+  --fg3:#6B6860; --accent:#7FA8B8; --onAccent:#0E1417; --sel:#243036; }
+* { box-sizing:border-box; }
+body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; background:#0b0b0a; color:#ddd; padding:14px; }
+h1 { font-size:15px; color:#fff; margin:0 0 4px; }
+.sub { color:#999; font-size:11.5px; margin:0 0 12px; max-width:800px; }
+.wrap { display:flex; gap:18px; flex-wrap:wrap; align-items:flex-start; }
+.cap { color:#aaa; font-size:11px; margin:0 0 6px; }
+.screen { background:var(--bg); border-radius:16px; padding:2px 0 12px; width:360px; overflow:hidden; }
+.top { display:flex; align-items:center; gap:10px; padding:12px 16px 6px; color:var(--fg); font-size:15px; font-weight:600; }
+.hint { padding:0 16px 4px; font-size:11px; color:var(--fg3); }
+.label { padding:14px 16px 5px; font-size:10px; letter-spacing:.9px; font-weight:600; color:var(--fg3); text-transform:uppercase; }
+.r { display:flex; align-items:center; gap:12px; padding:8px 8px 8px 16px; color:var(--fg); }
+.ic { width:34px; height:34px; border-radius:9px; background:var(--raised); color:var(--accent); display:flex; align-items:center; justify-content:center; font-size:16px; flex:none; }
+.r .t { flex:1; min-width:0; }
+.r small { display:block; color:var(--fg3); font-size:10.5px; line-height:14px; }
+.pin { width:36px; height:36px; display:flex; align-items:center; justify-content:center; flex:none; border-radius:50%; }
+.pin svg { width:17px; height:17px; }
+.pin.on svg { fill:var(--accent); stroke:var(--accent); }
+.pin.off svg { fill:none; stroke:var(--fg3); opacity:.55; }
+/* side bar */
+.side { background:#1B1B19; width:280px; border-radius:16px; padding:8px 0 12px; }
+.fold { display:flex; align-items:center; padding:10px 16px 4px; font-size:10px; letter-spacing:.9px; font-weight:600; color:var(--fg3); text-transform:uppercase; }
+.fold span { flex:1; }
+.s { display:flex; align-items:center; gap:12px; padding:8px 16px; color:var(--fg); font-size:13px; }
+.s i { width:20px; text-align:center; color:var(--fg2); font-style:normal; }
+.s.all { color:var(--accent); }
+.s.all i { color:var(--accent); }
+.muted { opacity:.45; }
+.notes { margin-top:14px; max-width:800px; color:#aaa; font-size:11.5px; }
+.notes b { color:#ddd; }
+</style>
+</head>
+<body>
+<h1>Tools page, and the side bar's pinned tools</h1>
+<p class="sub">Every tool on one page, grouped by what it is for. A tap on a row opens the tool. The pin at the end
+puts it in the side bar: lit when pinned, a faint outline when not. No selection mode, no checkboxes, no highlighted rows.</p>
+
+<div class="wrap">
+<div>
+<p class="cap">The Tools page (a pane, like Portal or Apps)</p>
+<div class="screen">
+  <div class="top">Tools</div>
+  <div class="hint">Pinned tools also show in the side bar.</div>
+
+  <div class="label">Sharing</div>
+  <div class="r"><div class="ic">⇄</div><div class="t">Portal<small>Send files by a link anyone can open</small></div><div class="pin on"><svg viewBox="0 0 24 24" stroke-width="1.8"><path d="M9 3h6l-1 6 4 4v2h-5v6l-1 1-1-1v-6H6v-2l4-4z"/></svg></div></div>
+  <div class="r"><div class="ic">≈</div><div class="t">Nearby<small>Phone to phone, no internet</small></div><div class="pin on"><svg viewBox="0 0 24 24" stroke-width="1.8"><path d="M9 3h6l-1 6 4 4v2h-5v6l-1 1-1-1v-6H6v-2l4-4z"/></svg></div></div>
+  <div class="r"><div class="ic">▣</div><div class="t">Remotes<small>Your computers and servers</small></div><div class="pin on"><svg viewBox="0 0 24 24" stroke-width="1.8"><path d="M9 3h6l-1 6 4 4v2h-5v6l-1 1-1-1v-6H6v-2l4-4z"/></svg></div></div>
+
+  <div class="label">On this phone</div>
+  <div class="r"><div class="ic">▤</div><div class="t">Apps<small>Installed apps and their files</small></div><div class="pin on"><svg viewBox="0 0 24 24" stroke-width="1.8"><path d="M9 3h6l-1 6 4 4v2h-5v6l-1 1-1-1v-6H6v-2l4-4z"/></svg></div></div>
+  <div class="r"><div class="ic">✦</div><div class="t">Shortcuts<small>Pages and files you keep at hand</small></div><div class="pin off"><svg viewBox="0 0 24 24" stroke-width="1.8"><path d="M9 3h6l-1 6 4 4v2h-5v6l-1 1-1-1v-6H6v-2l4-4z"/></svg></div></div>
+  <div class="r"><div class="ic">‹›</div><div class="t">Scripts<small>Your own steps, run on files</small></div><div class="pin off"><svg viewBox="0 0 24 24" stroke-width="1.8"><path d="M9 3h6l-1 6 4 4v2h-5v6l-1 1-1-1v-6H6v-2l4-4z"/></svg></div></div>
+  <div class="r"><div class="ic">▦</div><div class="t">Disk map<small>What fills the storage, as boxes by size</small></div><div class="pin off"><svg viewBox="0 0 24 24" stroke-width="1.8"><path d="M9 3h6l-1 6 4 4v2h-5v6l-1 1-1-1v-6H6v-2l4-4z"/></svg></div></div>
+
+  <div class="label">QR</div>
+  <div class="r"><div class="ic">⌗</div><div class="t">QR Scanner<small>Open a link, Wi-Fi or Portal code</small></div><div class="pin off"><svg viewBox="0 0 24 24" stroke-width="1.8"><path d="M9 3h6l-1 6 4 4v2h-5v6l-1 1-1-1v-6H6v-2l4-4z"/></svg></div></div>
+  <div class="r"><div class="ic">▦</div><div class="t">QR maker<small>Turn text or a link into a code</small></div><div class="pin off"><svg viewBox="0 0 24 24" stroke-width="1.8"><path d="M9 3h6l-1 6 4 4v2h-5v6l-1 1-1-1v-6H6v-2l4-4z"/></svg></div></div>
+
+  <div class="label">Network</div>
+  <div class="r"><div class="ic">≋</div><div class="t">Network check<small>What reaches this phone, and how fast</small></div><div class="pin off"><svg viewBox="0 0 24 24" stroke-width="1.8"><path d="M9 3h6l-1 6 4 4v2h-5v6l-1 1-1-1v-6H6v-2l4-4z"/></svg></div></div>
+</div>
+</div>
+
+<div>
+<p class="cap">The side bar: Tools shows the pinned ones, then All tools</p>
+<div class="side">
+  <div class="fold muted"><span>Quick</span>⌃</div>
+  <div class="s muted"><i>★</i>Bookmarks</div>
+  <div class="fold muted"><span>Drives</span>⌃</div>
+  <div class="s muted"><i>▭</i>Internal storage</div>
+  <div class="fold"><span>Tools</span>⌃</div>
+  <div class="s"><i>⇄</i>Portal</div>
+  <div class="s"><i>≈</i>Nearby</div>
+  <div class="s"><i>▣</i>Remotes</div>
+  <div class="s"><i>▤</i>Apps</div>
+  <div class="s all"><i>⋯</i>All tools</div>
+</div>
+<p class="notes" style="max-width:280px">Pinned ones in the Tools page's order. "All tools" is the same kind of
+row as "All bookmarks" under Quick. With nothing pinned the fold shows only All tools.</p>
+</div>
+</div>
+
+<p class="notes"><b>Also:</b> Tools, and every page that can open in a tab, can be put on the bottom bar
+(Settings, Controls, Bottom bar) and added to Shortcuts. Pages added lately that are missing from those lists get added too.<br>
+<b>Defaults:</b> Portal, Nearby, Remotes and Apps pinned; the rest one tap away under All tools.<br>
+<b>Icons:</b> the glyphs here are placeholders. Each row uses the icon its tool already has in the side bar and
+on its tab, so a tool looks the same everywhere. Trawl gets a row under On this phone only when it is installed.</p>
+</body>
+</html>
