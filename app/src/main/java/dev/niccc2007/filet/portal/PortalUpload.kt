@@ -127,6 +127,8 @@ internal class PortalUpload(
         val used: Map<Int, Set<PortalHost>>,
         val failed: Set<Int>,
         val refused: Map<PortalHost, Int>,
+        /** The hosts left for refusing or cutting this send, with the Hosts card's line for it (HostTest.afterSend). */
+        val benched: Map<PortalHost, String> = emptyMap(),
     )
 
     /** Everything the lanes share, read and written only while holding it. */
@@ -169,6 +171,8 @@ internal class PortalUpload(
 
     /** Hosts left for the rest of the send, with why: a refusal, or connections cut together. */
     private val down = HashMap<PortalHost, String>()
+    /** The same hosts, worded for the Hosts card, handed back in [Result.benched]. */
+    private val benched = HashMap<PortalHost, String>()
 
     /** Recent cut connections: when, on which host, and which piece. */
     private val cuts = ArrayDeque<Triple<Long, PortalHost, PlanPart>>()
@@ -224,7 +228,7 @@ internal class PortalUpload(
             parts.getOrPut(part.file) { ArrayList() } += ManifestPart(url, part.length)
             hostOf[i]?.let { used.getOrPut(part.file) { HashSet() } += it }
         }
-        return Result(parts, used, HashSet(failed), HashMap(refused))
+        return Result(parts, used, HashSet(failed), HashMap(refused), synchronized(lock) { HashMap(benched) })
     }
 
     /** One piece, on its hosts in turn: its address and the host that took it, or null once every host gave it up. */
@@ -307,8 +311,9 @@ internal class PortalUpload(
             log(true, "re-upload budget spent: $wasted bytes thrown away by failed tries (budget $budget); nothing that fails from here is tried again")
         }
         down[host]?.let { return it }
+        val refusal = e is HttpStatusException && e.code in DROP_CODES
         val why = when {
-            e is HttpStatusException && e.code in DROP_CODES -> PortalProgress.leftRefused(host.label, e.code)
+            refusal -> PortalProgress.leftRefused(host.label, (e as HttpStatusException).code)
             e == null || e is HttpStatusException && e.code < 500 && e.code != 408 -> null
             RetryRule.transient(e) -> {
                 cuts.addLast(Triple(at, host, part))
@@ -320,6 +325,7 @@ internal class PortalUpload(
             else -> null
         } ?: return null
         down[host] = why
+        benched[host] = if (refusal) "Refused a send (${(e as HttpStatusException).code})" else "Cut a send's uploads"
         log(true, "${host.label} left for the rest of this send: $why")
         return why
     }

@@ -547,6 +547,8 @@ class Portal(
                     lastResort = hosts.filter { it.lastResort }.toSet(),
                     log = { warn, line -> if (warn) dev.niccc2007.filet.log.FiletLog.w("Portal", line) else dev.niccc2007.filet.log.FiletLog.i("Portal", line) },
                 ).run()
+                // Before anything can end the send: the next one tries these last. See HostTest.afterSend.
+                if (sent.benched.isNotEmpty()) _tests.update { HostTest.afterSend(it, sent.benched, System.currentTimeMillis()) }
                 val parts = sent.parts
                 val used = sent.used
                 val failed = sent.failed

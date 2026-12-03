@@ -54,6 +54,19 @@ data class HostTest(val at: Long, val ok: Boolean, val ms: Long, val said: Strin
             else -> HostTest(at, true, ms, "Took $NAME in ${seconds(ms)}")
         }
 
+        /**
+         * [tests] after a send that left the [benched] hosts for refusing it or cutting its
+         * uploads: each gets a failed result at [now], so new sends try it last for [FRESH_MS],
+         * as after a failed test, and the Hosts card says why and until when.
+         *
+         * Bug identified here: a send forgot a refusal when it ended, so the next send went to the
+         * same host first. A host behind a firewall that bans an address for a burst of errors
+         * (Litterbox's, 2026-12-03) took a few more refused uploads from every new send, and each
+         * could start its ban over.
+         */
+        fun afterSend(tests: Map<PortalHost, HostTest>, benched: Map<PortalHost, String>, now: Long): Map<PortalHost, HostTest> =
+            tests + benched.mapValues { (_, said) -> HostTest(now, false, 0, said) }
+
         /** The hosts whose test failed within [FRESH_MS] of [now]: tried last by a new send. */
         fun tiredNow(tests: Map<PortalHost, HostTest>, now: Long): Set<PortalHost> =
             tests.filterValues { !it.ok && it.fresh(now) }.keys

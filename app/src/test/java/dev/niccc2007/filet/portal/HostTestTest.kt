@@ -41,6 +41,18 @@ class HostTestTest {
     }
 
     @Test
+    fun `a host a send left is tried last by the next sends, until a test passes`() {
+        val passed = HostTest(at = 1_000, ok = true, ms = 300, said = "Took test.txt in 0.3 s")
+        val tests = mapOf(PortalHost.LITTERBOX to passed, PortalHost.X0AT to passed)
+        val after = HostTest.afterSend(tests, mapOf(PortalHost.LITTERBOX to "Refused a send (403)"), now = 5_000)
+        assertEquals(setOf(PortalHost.LITTERBOX), HostTest.tiredNow(after, now = 6_000))
+        assertEquals("Refused a send (403) · tried last until T", HostTest.line(after[PortalHost.LITTERBOX], null, on = true, now = 6_000) { "T" })
+        // Over once it is no longer fresh, or a test of the host passes again.
+        assertEquals(emptySet<PortalHost>(), HostTest.tiredNow(after, now = 5_000 + HostTest.FRESH_MS))
+        assertEquals(emptySet<PortalHost>(), HostTest.tiredNow(after + (PortalHost.LITTERBOX to passed.copy(at = 7_000)), now = 8_000))
+    }
+
+    @Test
     fun `a failed test makes its host tired only while it is fresh`() {
         val failed = HostTest(at = 1_000, ok = false, ms = 60_000, said = "No answer in 60 s")
         val passed = HostTest(at = 1_000, ok = true, ms = 300, said = "Took test.txt in 0.3 s")

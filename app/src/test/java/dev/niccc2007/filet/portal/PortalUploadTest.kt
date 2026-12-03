@@ -248,6 +248,8 @@ class PortalUploadTest {
         assertTrue(r.failed.isEmpty())
         assertTrue(r.used.values.all { it == setOf(PortalHost.X0AT) })
         assertTrue(said.toString(), said.any { "Litterbox refused (403)" in it })
+        // Handed back, so the next send tries it last (HostTest.afterSend).
+        assertEquals(mapOf(PortalHost.LITTERBOX to "Refused a send (403)"), r.benched)
     }
 
     @Test
