@@ -49,6 +49,7 @@ import dev.niccc2007.filet.BuildConfig
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.SectionLabel
+import dev.niccc2007.filet.browser.appIcon
 import dev.niccc2007.filet.ui.Motion
 import dev.niccc2007.filet.ui.reduceMotion
 import dev.niccc2007.filet.ui.theme.Filet
@@ -314,7 +315,15 @@ private fun SignatureBanner() {
 
         Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(FiletIcons.Mark, null, tint = colors.accent, modifier = Modifier.size(19.dp))
+                // The APP icon, not the maker's mark: the line at the foot of this card describes
+                // Filet, so the icon heading it is Filet's. The maker's mark stays as the
+                // watermark behind the card, which is where it means "who made this".
+                Icon(
+                    appIcon(body = colors.fg2, flap = colors.accent),
+                    null,
+                    tint = Color.Unspecified,
+                    modifier = Modifier.size(20.dp),
+                )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     "BUILT BY",
@@ -372,7 +381,7 @@ private fun SignatureBanner() {
                 modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
             )
             Text(
-                "A file manager for people who values: convenience, power, versatility and seamless sharing." +
+                "A file manager for people who value: convenience, power, versatility and seamless sharing. " +
                     "Open source, GPL-3.0, premium feel, no ads, no accounts, no paywalls.",
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
