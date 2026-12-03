@@ -56,6 +56,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1280,6 +1284,111 @@ private fun TrackRow(
 }
 
 /**
+ * A track row while the scroll bar is held ([ScrubRow]): [TrackRow]'s size and places, painted as
+ * one element - the cover's well (and the cover only when it is already read, [TrackCards.cached],
+ * never a read), the name and the line under it as plain single lines at the sizes they start at,
+ * the time and the dots - with nothing to press. It becomes the full row a moment after the bar is
+ * let go.
+ *
+ * One drawn element, not a row of composables: measured on the phone, a light row of Row, Box,
+ * two BasicTexts and an Icon still cost most of a frame for each screenful a drag brought in, the
+ * text measuring and the dots' vector most of it. Painted text skips both.
+ */
+@Composable
+private fun LightTrackRow(card: TrackCard, path: VPath, playing: Boolean, selected: Boolean?, tint: Color) {
+    val colors = Filet.colors
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val ink = if (playing) tint else MaterialTheme.colorScheme.onSurface
+    val byline = card.byline(path)
+    val art = card.art
+    val ground = when {
+        selected == true -> tint.copy(alpha = 0.22f)
+        playing -> tint.copy(alpha = 0.10f)
+        else -> Color.Transparent
+    }
+    // The full row's height: the cover's 44 dp, or the two lines when a large font makes them taller.
+    val height = with(density) { maxOf(44.dp, (17.sp.toPx() + 2.dp.toPx() + 14.5.sp.toPx()).toDp()) + 12.dp }
+    Spacer(
+        Modifier
+            .fillMaxWidth()
+            .height(height)
+            .drawBehind {
+                if (ground != Color.Transparent) drawRect(ground)
+                val cover = 44.dp.toPx()
+                val left = 14.dp.toPx()
+                val top = (size.height - cover) / 2f
+                val corner = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx())
+                drawRoundRect(colors.sunken, androidx.compose.ui.geometry.Offset(left, top), androidx.compose.ui.geometry.Size(cover, cover), corner)
+                if (art != null) {
+                    val path2 = androidx.compose.ui.graphics.Path().apply {
+                        addRoundRect(androidx.compose.ui.geometry.RoundRect(left, top, left + cover, top + cover, corner))
+                    }
+                    clipPath(path2) {
+                        // Cropped to the square, as ContentScale.Crop does.
+                        val side = minOf(art.width, art.height)
+                        drawImage(
+                            art.asImageBitmap(),
+                            srcOffset = androidx.compose.ui.unit.IntOffset((art.width - side) / 2, (art.height - side) / 2),
+                            srcSize = androidx.compose.ui.unit.IntSize(side, side),
+                            dstOffset = androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()),
+                            dstSize = androidx.compose.ui.unit.IntSize(cover.toInt(), cover.toInt()),
+                        )
+                    }
+                }
+                // The dots, where the full row's button draws them: three discs down a 14 dp glyph.
+                val dotsX = size.width - 2.dp.toPx() - 17.dp.toPx()
+                val unit = 14.dp.toPx() / 24f
+                for (y in floatArrayOf(5f, 12f, 19f)) {
+                    drawCircle(colors.fg3, 1.7f * unit, androidx.compose.ui.geometry.Offset(dotsX, size.height / 2f + (y - 12f) * unit))
+                }
+                val canvas = drawContext.canvas.nativeCanvas
+                var right = size.width - 2.dp.toPx() - 34.dp.toPx()
+                if (card.clock.isNotEmpty()) {
+                    val p = LightText.paint(10.5.sp.toPx(), colors.fg3, false)
+                    val w = p.measureText(card.clock)
+                    canvas.drawText(card.clock, right - w, LightText.baseline(p, 0f, size.height), p)
+                    right -= w + 8.dp.toPx()
+                }
+                val x = left + cover + 12.dp.toPx()
+                val titleH = 17.sp.toPx()
+                val lineH = 14.5.sp.toPx()
+                val blockTop = (size.height - (titleH + 2.dp.toPx() + lineH)) / 2f
+                val avail = (right - x).coerceAtLeast(0f)
+                val tp = LightText.paint(13.sp.toPx(), ink, playing)
+                canvas.drawText(LightText.fit(card.title, tp, avail), x, LightText.baseline(tp, blockTop, titleH), tp)
+                val bp = LightText.paint(10.5.sp.toPx(), colors.fg3, false)
+                canvas.drawText(LightText.fit(byline, bp, avail), x, LightText.baseline(bp, blockTop + titleH + 2.dp.toPx(), lineH), bp)
+            },
+    )
+}
+
+/** Painted single lines for the light rows: one reused paint, text cut with an ellipsis. */
+private object LightText {
+    private val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    /** The one paint, set for this line. Drawing happens on the main thread only. */
+    fun paint(px: Float, color: Color, bold: Boolean): android.text.TextPaint = paint.apply {
+        textSize = px
+        this.color = color.toArgb()
+        typeface = if (bold) semi else android.graphics.Typeface.DEFAULT
+    }
+
+    /** The playing row's semibold; bold below Android 9, which has no weights. */
+    private val semi: android.graphics.Typeface =
+        if (android.os.Build.VERSION.SDK_INT >= 28) android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false)
+        else android.graphics.Typeface.DEFAULT_BOLD
+
+    fun fit(text: String, p: android.text.TextPaint, width: Float): String =
+        android.text.TextUtils.ellipsize(text, p, width, android.text.TextUtils.TruncateAt.END).toString()
+
+    /** The baseline that centres a line of [p] in a box [height] tall starting at [top]. */
+    fun baseline(p: android.text.TextPaint, top: Float, height: Float): Float {
+        val m = p.fontMetrics
+        return top + (height - (m.descent - m.ascent)) / 2f - m.ascent
+    }
+}
+
+/**
  * What a multi-selection can do, floating over the bottom of the list.
  *
  * It used to be the list's second item, under the playlist header - so after selecting tracks
@@ -1508,6 +1617,8 @@ private fun AllMusicDetail(
     // Wrapped so the fast scroller can sit over the list. All Music runs to two thousand
     // rows, where a flick is about a screen and reaching a letter is luck.
     val listState = dev.niccc2007.filet.browser.rememberKeptListState("allmusic")
+    // Held while the scroll bar is dragged: the rows coming into view draw light. See ScrubRow.
+    val scrub = rememberScrollBarHold()
     var barPx by remember { mutableIntStateOf(0) }
     val barPad = with(LocalDensity.current) { (if (selecting) barPx else 0).toDp() }
     // A search result's track: brought into view in the full list, marked, and played from -
@@ -1654,6 +1765,15 @@ private fun AllMusicDetail(
         items(shown, key = { it.value.node.path.toString() }) { (i, row) ->
             val path = row.node.path
             val mine = state.current?.id == path.toString()
+            ScrubRow(scrub, i, light = {
+                LightTrackRow(
+                    card = vm.trackCards.cached(path),
+                    path = path,
+                    playing = mine && state.active,
+                    selected = if (selecting) path.toString() in picked else null,
+                    tint = colors.accent,
+                )
+            }) {
             Box(Modifier.highlightPulse(target?.takeIf { it.path == path }?.tick)) {
             TrackRow(
                 vm = vm,
@@ -1681,6 +1801,7 @@ private fun AllMusicDetail(
                 onAddTo = { vm.askAddToPlaylistPath(path) },
                 onBeatMap = { vm.makeBeatMapForPath(path) },
             )
+            }
             }
         }
         if (rows.size >= dev.niccc2007.filet.home.CategoryQuery.LIMIT) {
@@ -1710,6 +1831,7 @@ private fun AllMusicDetail(
             state = listState,
             itemCount = shown.size,
             indexOffset = 1,
+            scrub = scrub,
             labelAt = { i ->
                 shown.getOrNull(i)?.value?.let { row ->
                     MusicScrollLabel.of(

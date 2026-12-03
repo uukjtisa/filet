@@ -9,8 +9,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -406,13 +404,19 @@ private fun FittedName(
                 val placeable = measurable.measure(Constraints.fixed(width, heightPx))
                 layout(width, heightPx) { placeable.place(0, 0) }
             }
-            // Offscreen only so the fade can take alpha away from what is already drawn.
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawBehind {
                 val fit = holder.fit ?: return@drawBehind
                 val laid = fit.layout
+                if (!fit.fade || laid.lineCount == 0) {
+                    drawText(laid)
+                    return@drawBehind
+                }
+                // A layer of its own only for a name whose end fades, so the fade can take alpha
+                // away from what is already drawn. Bug identified here: every name had one (an
+                // Offscreen graphicsLayer), faded or not: thirty new offscreen buffers a frame
+                // while a list brought in a screenful of rows, for the few names that fade.
+                drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height), androidx.compose.ui.graphics.Paint())
                 drawText(laid)
-                if (!fit.fade || laid.lineCount == 0) return@drawBehind
                 val line = laid.lineCount - 1
                 val top = laid.getLineTop(line)
                 val bottom = laid.getLineBottom(line)
@@ -431,6 +435,7 @@ private fun FittedName(
                     drawRect(Color.Black, Offset(cut, top), Size(size.width - cut, bottom - top), blendMode = BlendMode.Clear)
                     drawText(tail, topLeft = Offset(cut, top + (bottom - top - tail.size.height) / 2f))
                 }
+                drawContext.canvas.restore()
             },
     )
 }

@@ -57,6 +57,12 @@ interface ScrollTrack {
     val shown: Int
     val moving: Boolean
     suspend fun jumpTo(index: Int)
+
+    /** Pixels into the first visible item. With [itemPx], how far the list has gone ([ScrollSpeed]). */
+    val offset: Int get() = 0
+
+    /** The viewport's height over the items in it: the pixels one index step stands for, roughly. */
+    val itemPx: Float get() = 0f
 }
 
 private class ListTrack(private val s: LazyListState) : ScrollTrack {
@@ -64,6 +70,8 @@ private class ListTrack(private val s: LazyListState) : ScrollTrack {
     override val shown get() = s.layoutInfo.visibleItemsInfo.size
     override val moving get() = s.isScrollInProgress
     override suspend fun jumpTo(index: Int) = s.scrollToItem(index)
+    override val offset get() = s.firstVisibleItemScrollOffset
+    override val itemPx get() = s.layoutInfo.let { i -> if (i.visibleItemsInfo.isEmpty()) 0f else (i.viewportEndOffset - i.viewportStartOffset).toFloat() / i.visibleItemsInfo.size }
 }
 
 private class GridTrack(private val s: LazyGridState) : ScrollTrack {
@@ -71,7 +79,82 @@ private class GridTrack(private val s: LazyGridState) : ScrollTrack {
     override val shown get() = s.layoutInfo.visibleItemsInfo.size
     override val moving get() = s.isScrollInProgress
     override suspend fun jumpTo(index: Int) = s.scrollToItem(index)
+    override val offset get() = s.firstVisibleItemScrollOffset
+    override val itemPx get() = s.layoutInfo.let { i -> if (i.visibleItemsInfo.isEmpty()) 0f else (i.viewportEndOffset - i.viewportStartOffset).toFloat() / i.visibleItemsInfo.size }
 }
+
+/**
+ * When a moving list is too fast for full rows: on above [fastPx] a second, off again below
+ * [slowPx], so a fling settling around one speed does not flick its rows between forms. A pure
+ * rule, so the thresholds are tested rather than tuned by eye.
+ */
+internal object ScrollSpeed {
+    fun fast(wasFast: Boolean, pxPerSecond: Float, fastPx: Float, slowPx: Float): Boolean =
+        if (wasFast) pxPerSecond > slowPx else pxPerSecond > fastPx
+
+    /** The speed after one more frame: smoothed, so one long frame does not read as a burst. */
+    fun smooth(speed: Float, movedPx: Float, seconds: Float): Float =
+        if (seconds <= 0f) speed else speed * 0.6f + (movedPx / seconds) * 0.4f
+}
+
+/**
+ * Whether a list's scroll bar is held. Every row of a list with a scroll bar is a [ScrubRow] that
+ * reads it (FILET-STANDARD §7, "A list with a scroll bar").
+ */
+@androidx.compose.runtime.Stable
+class ScrollBarHold {
+    var dragging by mutableStateOf(false)
+        internal set
+
+    /** The list is flung faster than full rows can be built ([ScrollSpeed]). */
+    var fast by mutableStateOf(false)
+        internal set
+
+    /** Rows coming into view now are drawn light. */
+    val light: Boolean get() = dragging || fast
+}
+
+@Composable
+fun rememberScrollBarHold(): ScrollBarHold = remember { ScrollBarHold() }
+
+/**
+ * One row (or tile) of a list with a scroll bar: [full] as ever, but [light] when it first comes
+ * into view while the bar is held, until the bar is let go.
+ *
+ * Bug identified here: a drag of the bar jumps the list a screen at a time, so every frame of it
+ * built a screenful of rows the list had never drawn. Measured on the phone, a track row cost about
+ * 2 ms to build and 1.3 ms to size its two names, a gallery tile about 1.7 ms, a dozen of them a
+ * frame: frames of 130 to 290 ms, six to nine a second, in both lists. Flinging was smooth because
+ * a fling brings in a row or two a frame. A light row is the same size in the same places, drawn
+ * plainly (a name as one plain line, a picture only when it is already decoded, nothing to press),
+ * which is what Google Photos and Contacts show under a fast scroller.
+ *
+ * A row on screen when the drag starts stays as it is; a light one turns full after the drag ends,
+ * a few a frame ([UPGRADE_FRAMES] frames for a screenful), so letting go does not cost one long
+ * frame either.
+ */
+@Composable
+fun ScrubRow(scrub: ScrollBarHold?, index: Int, light: @Composable () -> Unit, full: @Composable () -> Unit) {
+    val dragging = scrub?.light == true
+    // Decided when the row is first drawn; a reused slot starts again (ReusableContent).
+    var whole by remember { mutableStateOf(!dragging) }
+    if (!whole && !dragging) {
+        LaunchedEffect(Unit) {
+            repeat(1 + index % UPGRADE_FRAMES) { androidx.compose.runtime.withFrameNanos { } }
+            whole = true
+        }
+    }
+    if (whole) full() else light()
+}
+
+/** Over how many frames a screenful of light rows turns full once the bar is let go: two a frame. */
+private const val UPGRADE_FRAMES = 6
+
+/** A list moving faster than this, in dp a second, brings in rows light. */
+private const val FAST_DP_S = 2_500f
+
+/** And back to full rows below this. */
+private const val SLOW_DP_S = 1_200f
 
 /** For a list. What it does, and why, is on the [ScrollTrack] overload below. */
 @Composable
@@ -81,7 +164,8 @@ fun BoxScope.FastScroller(
     labelAt: (Int) -> String?,
     indexOffset: Int = 0,
     modifier: Modifier = Modifier,
-) = FastScroller(remember(state) { ListTrack(state) }, itemCount, labelAt, indexOffset, modifier)
+    scrub: ScrollBarHold? = null,
+) = FastScroller(remember(state) { ListTrack(state) }, itemCount, labelAt, indexOffset, modifier, scrub)
 
 /** For a grid: the gallery, where the bubble names the day. */
 @Composable
@@ -91,7 +175,8 @@ fun BoxScope.FastScroller(
     labelAt: (Int) -> String?,
     indexOffset: Int = 0,
     modifier: Modifier = Modifier,
-) = FastScroller(remember(state) { GridTrack(state) }, itemCount, labelAt, indexOffset, modifier)
+    scrub: ScrollBarHold? = null,
+) = FastScroller(remember(state) { GridTrack(state) }, itemCount, labelAt, indexOffset, modifier, scrub)
 
 /**
  * A fast scroller for a long list, with a bubble that says where you are going.
@@ -140,7 +225,40 @@ fun BoxScope.FastScroller(
      */
     indexOffset: Int = 0,
     modifier: Modifier = Modifier,
+    /** Told when the bar is held, so the rows can draw light ([ScrubRow]). */
+    scrub: ScrollBarHold? = null,
 ) {
+    // A scroller that leaves mid-drag does not leave its rows light.
+    if (scrub != null) androidx.compose.runtime.DisposableEffect(scrub) { onDispose { scrub.dragging = false; scrub.fast = false } }
+    // How fast the list goes, frame by frame, while it moves: a fast fling brings rows in light too.
+    // Bug identified here: a fling of All Music brought in two or three new full rows a frame,
+    // which is more than a frame holds on this phone, and read as choppy flinging.
+    if (scrub != null) {
+        val density = LocalDensity.current
+        val fastPx = with(density) { FAST_DP_S.dp.toPx() }
+        val slowPx = with(density) { SLOW_DP_S.dp.toPx() }
+        LaunchedEffect(state, scrub) {
+            snapshotFlow { state.moving }.collectLatest { moving ->
+                if (!moving) {
+                    scrub.fast = false
+                    return@collectLatest
+                }
+                var speed = 0f
+                var lastFirst = state.first
+                var lastOffset = state.offset
+                var lastT = androidx.compose.runtime.withFrameNanos { it }
+                while (true) {
+                    val t = androidx.compose.runtime.withFrameNanos { it }
+                    val first = state.first
+                    val offset = state.offset
+                    val moved = kotlin.math.abs((first - lastFirst) * state.itemPx + (offset - lastOffset))
+                    speed = ScrollSpeed.smooth(speed, moved, (t - lastT) / 1e9f)
+                    scrub.fast = ScrollSpeed.fast(scrub.fast, speed, fastPx, slowPx)
+                    lastFirst = first; lastOffset = offset; lastT = t
+                }
+            }
+        }
+    }
     // Below this a flick reaches everything and a scrubber is a control in the way.
     if (itemCount < MIN_ROWS) return
 
@@ -184,6 +302,7 @@ fun BoxScope.FastScroller(
 
     val thumbPx = with(density) { THUMB.toPx() }
     val travel = (trackPx - thumbPx).coerceAtLeast(1f)
+    val travelNow = androidx.compose.runtime.rememberUpdatedState(travel)
 
     // Up while the list moves and for a moment after, and otherwise not there at all - for touch
     // as much as for the eye.
@@ -264,19 +383,33 @@ fun BoxScope.FastScroller(
                 .offset { IntOffset(0, (fraction * travel - with(density) { GRAB.toPx() }).roundToInt()) }
                 .height(THUMB + GRAB * 2)
                 .width(TOUCH)
-                .pointerInput(itemCount, trackPx) {
-                    detectVerticalDragGestures(
-                        onDragStart = {
-                            dragging = true
-                            // From where the thumb already is: the press landed on it, so the
-                            // first frame of the drag must not move it.
-                            held = startAt.value
-                        },
-                        onDragEnd = { dragging = false },
-                        onDragCancel = { dragging = false },
-                    ) { change, dragAmount ->
-                        change.consume()
-                        held = (held + dragAmount / travel).coerceIn(0f, 1f)
+                // Started once, reading the travel as it is now. Bug identified here: keyed on the
+                // row count and the track's height, the gesture was torn down and started again
+                // whenever either changed under the finger (a gallery still filling in on its
+                // first open), and a torn-down detector never says the drag ended: the bar stayed
+                // held, its bubble up and the rows light, until it was touched again.
+                .pointerInput(Unit) {
+                    try {
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                dragging = true
+                                scrub?.dragging = true
+                                // From where the thumb already is: the press landed on it, so the
+                                // first frame of the drag must not move it.
+                                held = startAt.value
+                            },
+                            onDragEnd = { dragging = false; scrub?.dragging = false },
+                            onDragCancel = { dragging = false; scrub?.dragging = false },
+                        ) { change, dragAmount ->
+                            change.consume()
+                            held = (held + dragAmount / travelNow.value).coerceIn(0f, 1f)
+                        }
+                    } finally {
+                        // The strip leaving mid-drag (the list emptied, the bar hid) ends the hold too.
+                        if (dragging) {
+                            dragging = false
+                            scrub?.dragging = false
+                        }
                     }
                 },
         )

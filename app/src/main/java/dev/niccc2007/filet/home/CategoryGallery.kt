@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -286,6 +287,8 @@ internal fun CategoryGallery(
             }
         }
 
+        // Held while the scroll bar is dragged: the tiles coming into view draw light. See ScrubRow.
+        val scrub = dev.niccc2007.filet.playback.rememberScrollBarHold()
         LazyVerticalGrid(
             columns = GridCells.Fixed(grid.columns),
             state = state,
@@ -308,7 +311,9 @@ internal fun CategoryGallery(
                     is GalleryCell.Day -> Box(Modifier.bleed()) {
                         DayHeader(c.group, c.group.key in collapsed) { onFold(c.group) }
                     }
-                    is GalleryCell.Tile -> GalleryTile(
+                    is GalleryCell.Tile -> dev.niccc2007.filet.playback.ScrubRow(scrub, i, light = {
+                        LightTile(c.node, c.entry.name, grid.tile, captioned, pick.has(c.node.path))
+                    }) { GalleryTile(
                         node = c.node,
                         name = c.entry.name,
                         side = grid.tile,
@@ -319,7 +324,7 @@ internal fun CategoryGallery(
                         // Touch is the grid's; these are what a screen reader offers instead.
                         onClick = { live.value.tap(c) },
                         onLongClick = { live.value.hold(c) },
-                    )
+                    ) }
                 }
             }
             item(key = "end", span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(28.dp + dev.niccc2007.filet.browser.LocalPickInset.current)) }
@@ -334,6 +339,7 @@ internal fun CategoryGallery(
             itemCount = cells.size,
             indexOffset = 1,
             labelAt = { i -> days.getOrNull(i) },
+            scrub = scrub,
         )
     }
 }
@@ -444,6 +450,45 @@ private fun Modifier.bleed(): Modifier = layout { measurable, constraints ->
     val wide = constraints.maxWidth + edge * 2
     val placeable = measurable.measure(constraints.copy(minWidth = wide, maxWidth = wide))
     layout(constraints.maxWidth, placeable.height) { placeable.place(-edge, 0) }
+}
+
+/**
+ * A tile while the scroll bar is held ([dev.niccc2007.filet.playback.ScrubRow]): [GalleryTile]'s
+ * size, its picture only when it is already decoded (Thumbnails.peek, never a decode), its name as
+ * plain text in at most two lines at the size it starts at. It becomes the full tile a moment after
+ * the bar is let go.
+ */
+@Composable
+private fun LightTile(node: VNode, name: String, side: Dp, captioned: Boolean, selected: Boolean) {
+    val colors = Filet.colors
+    Column(
+        Modifier
+            .width(side)
+            .clip(RoundedCornerShape(6.dp))
+            .then(if (selected) Modifier.border(2.dp, colors.accent, RoundedCornerShape(6.dp)) else Modifier),
+    ) {
+        Box(Modifier.size(side).clip(RoundedCornerShape(6.dp)).background(colors.sunken)) {
+            val known = remember(node.path) {
+                dev.niccc2007.filet.media.Thumbnails.peek(node.path, node.size, node.mtime, dev.niccc2007.filet.browser.thumbPx(side.value))?.bitmap
+            }
+            if (known != null) {
+                androidx.compose.foundation.Image(
+                    known.asImageBitmap(), null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        if (captioned) {
+            androidx.compose.foundation.text.BasicText(
+                name,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                style = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, lineHeight = 13.sp, color = MaterialTheme.colorScheme.onSurface),
+                modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 5.dp, bottom = 6.dp),
+            )
+        }
+    }
 }
 
 @Composable

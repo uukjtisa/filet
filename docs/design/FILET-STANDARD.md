@@ -459,6 +459,14 @@ No Material `Card`. [M material] Four kinds:
   `lineSoft` edge. Inside a dialogue it is `DlgSegments`, cells of equal width with a 1 dp
   `outline` edge and dividers, since `lineSoft` vanishes on raised. The lit cell is `accent`
   with `onPrimary` text in both.
+- **A list with a scroll bar** (`FastScroller`, `playback/FastScroller.kt`) passes it a
+  `ScrollBarHold` and makes every row a `ScrubRow`: a row that comes into view while the bar is held,
+  or while the list is flung faster than 2,500 dp a second (`ScrollSpeed`), is drawn light - the full
+  row's size and places, painted as one element where it can be (`LightTrackRow`), names as plain
+  lines at their starting size, a picture only when already decoded, nothing to press - and turns
+  full two rows a frame once the bar is let go or the list slows below 1,200 dp a second. A drag
+  brings in a screenful of new rows a frame and a fast fling two or three; full rows there are what
+  dropped frames. A new list with a scroll bar writes its light row first.
 - **A wait over a picture** is `PictureWait` (`ui/PictureWait.kt`): a white spinner (26 to 34 dp
   over a player, 24 dp on a poster) and under it, at 11 sp white on a 45% black chip, which wait it
   is ("Waiting for preview", "Buffering the stream"). Never a bare spinner over a picture or a
