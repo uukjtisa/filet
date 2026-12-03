@@ -168,14 +168,22 @@ The things a phone file manager usually sends you to a PC for.
   edit a file inside one and save it back, and make zip (with AES-256) or 7z. RAR opens, but
   Filet cannot create one, and a 7z cannot be given a password here.
   Use zip if the archive needs a password. Both are licence limits, measured in
-  [`core-native/`](core-native/README.md)
+  [`core-native/`](core-native/README.md). Any part of a split set opens the whole set, sets can
+  be merged, split and checked, and a damaged archive is read past the damage
+- **The Locker** - a drive sealed with your password, opened with it or your fingerprint. Every
+  file is sealed under its own key, and a recovery key and a backup file keep you from being
+  locked out
+- **Disk map** - what fills a drive: folders and files largest first with a bar for their share,
+  the largest files, and a breakdown by type
 - **App packages** - inspect one before installing it, read and edit its smali and manifest,
   then rebuild, re-sign and install it on the phone
 - **Hex and pictures** - a hex editor whose edits are staged until you save, and an image editor
   that crops, draws, rotates and adds text
+- **PDF passwords** - lock a PDF, or change or remove its password
 - **Tags** - music tags and cover art, and PDF and Office properties, read and written without
   touching the original until the new copy checks out
-- **Lua scripts** that can only touch what they declared, approved by you before they run
+- **Lua scripts** that can only touch what they declared, approved by you before they run, with a
+  terminal that shows their output live
 
 ---
 
@@ -187,8 +195,10 @@ or on a network share.
 - **Documents** - Markdown, Word, PowerPoint, PDF and spreadsheets, with pinch zoom. A link to
   another file opens it, and Back returns you to the exact spot
 - **Code and text**, highlighted, in a real editor
-- **Pictures, video and music**, swiped through together, with playlists from your own files
-- **A QR scanner** that shows what a code really is - a payment code shows who it pays
+- **Pictures, video and music**, swiped through together, with Filet's own video player and
+  playlists from your own files
+- **A QR scanner** that shows what a code really is - a payment code shows who it pays - and a
+  **QR maker** for text, links, Wi-Fi, contacts and messages only Filet can open
 
 ---
 
@@ -209,13 +219,20 @@ or on a network share.
 
 ## Your phone and your network
 
+- **Portal** - send files to anyone by a link or a QR code. They are sealed on the phone and
+  carried by free file hosts, and whoever opens the link needs only a browser
+- **Nearby and Fast share** - phone to phone over the same Wi-Fi, no internet needed, with the
+  other phone choosing which files to take
 - **Share to any browser** on your network, with nothing installed on the other machine. A PIN
   by default, a QR code to open it, every session listed and revocable, and a 4 GB video
   streamed without a copy
-- **Host this phone as a drive** on your PC
+- **Host this phone as a drive** on your PC. **Filet Desktop Network Tool** for Windows finds
+  the phone, mounts it as a drive letter in Explorer and shares the PC's folders back
 - **Mount other machines** over WebDAV, SMB, SFTP and FTP, as a storage tile beside internal
   storage. WebDAV is proven against a real server; SMB, SFTP and FTP are written and are the
   next thing to be proven against real ones - see below
+- **Network check** - when a device can't be reached, it says whether it is Filet or the
+  network, and how to fix it
 
 ---
 
@@ -223,9 +240,10 @@ or on a network share.
 
 The big pieces still to come.
 
-- **Network drives that just work** - find a PC by its name instead of its IP address, play a
-  film off a share without downloading it, and have a big copy survive the Wi-Fi dropping. The
+- **Network drives that just work** - find a PC by its name instead of its IP address, and the
   phone itself showing up in Windows' Network folder
+- **Android/data and Android/obb** opened on Android 11 and newer, through Filet's own elevated
+  access
 - **Cloud drives** - OneDrive or Dropbox first, then Google Drive, browsed, searched and copied
   exactly like a local folder
 - **APK reverse engineering, taken much further** - a code editor with jump-to-definition and a
