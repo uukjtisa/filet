@@ -9,16 +9,11 @@ import org.junit.Test
 class ScreenAwakeTest {
 
     @Test fun `a full-screen player keeps it on only while playing`() {
-        assertTrue(ScreenAwake.wanted(Where.MEDIA_PLAYER, playing = true, mediaOn = true, othersOn = false))
-        assertFalse("paused lets the phone's timeout run", ScreenAwake.wanted(Where.MEDIA_PLAYER, playing = false, mediaOn = true, othersOn = false))
+        assertTrue(ScreenAwake.wanted(Where.MEDIA_PLAYER, playing = true))
+        assertFalse("paused lets the phone's timeout run", ScreenAwake.wanted(Where.MEDIA_PLAYER, playing = false))
     }
 
-    @Test fun `its switch off leaves the timeout alone even while playing`() {
-        assertFalse(ScreenAwake.wanted(Where.MEDIA_PLAYER, playing = true, mediaOn = false, othersOn = true))
-    }
-
-    @Test fun `other viewers follow their own switch, off unless asked`() {
-        assertFalse(ScreenAwake.wanted(Where.OTHER_VIEWER, playing = false, mediaOn = true, othersOn = false))
-        assertTrue(ScreenAwake.wanted(Where.OTHER_VIEWER, playing = false, mediaOn = false, othersOn = true))
+    @Test fun `every other viewer keeps it on while it is open`() {
+        assertTrue(ScreenAwake.wanted(Where.OTHER_VIEWER, playing = false))
     }
 }

@@ -47,9 +47,11 @@ class SettingsIndexTest {
 
     @Test
     fun `a result says where it lives`() {
+        val theme = SETTINGS_INDEX.first { it.key == Prefs.K_THEME }
+        // The Appearance section of the Appearance tab: said once, not "Appearance · Appearance".
+        assertEquals("Appearance", SettingsSearch.pathOf(theme))
         val disc = SETTINGS_INDEX.first { it.key == Prefs.K_DISC_GLOW }
-        // The Viewers section of the Viewers tab: said once, not "Viewers · Viewers".
-        assertEquals("Viewers", SettingsSearch.pathOf(disc))
+        assertEquals("Music · Viewers", SettingsSearch.pathOf(disc))
         val docs = SETTINGS_INDEX.first { it.key == Prefs.K_READ_SIZE }
         assertEquals("Documents · Viewers", SettingsSearch.pathOf(docs))
     }

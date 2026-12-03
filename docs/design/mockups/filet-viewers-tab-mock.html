@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filet - Settings, Viewers tab regrouped (mock)</title>
+<style>
+/* Palette: Palette.kt SLATE, as the other mocks. Rows follow docs/design/FILET-STANDARD.md:
+   SettingsSection labels, ToggleRow / SliderRow / SegmentRow, a sub row indented on a guide line. */
+:root { --bg:#161614; --raised:#232320; --high:#2A2A26; --line:#2E2E2A; --fg:#E8E6E1; --fg2:#9A968D;
+  --fg3:#6B6860; --accent:#7FA8B8; --onAccent:#0E1417; --sel:#243036; --warn:#C9A36A; }
+* { box-sizing:border-box; }
+body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; background:#0b0b0a; color:#ddd; padding:14px; }
+h1 { font-size:15px; color:#fff; margin:0 0 4px; }
+.sub { color:#999; font-size:11.5px; margin:0 0 12px; max-width:384px; }
+.screen { background:var(--bg); border-radius:16px; padding:2px 0 12px; width:384px; overflow:hidden; }
+.label { padding:15px 16px 5px; font-size:10px; letter-spacing:.9px; font-weight:600; color:var(--fg3); text-transform:uppercase; }
+.r { display:flex; align-items:center; gap:10px; padding:7px 16px; color:var(--fg); }
+.r .t { flex:1; min-width:0; }
+.r small { display:block; color:var(--fg3); font-size:10.5px; line-height:14px; }
+.r.sub { margin-left:30px; padding-left:12px; border-left:2px solid var(--line); }
+.only { font-size:9.5px; color:var(--warn); border:1px solid #4a3f2c; border-radius:5px; padding:0 4px; margin-left:5px; }
+.sw { width:30px; height:17px; border-radius:9px; background:var(--accent); position:relative; flex:none; }
+.sw::after { content:""; position:absolute; right:2px; top:2px; width:13px; height:13px; border-radius:50%; background:var(--onAccent); }
+.sw.off { background:var(--high); } .sw.off::after { left:2px; right:auto; background:var(--fg3); }
+.seg { display:flex; gap:3px; margin-top:5px; }
+.seg span { font-size:10.5px; padding:3px 8px; border-radius:7px; background:var(--high); color:var(--fg2); }
+.seg span.on { background:var(--sel); color:var(--accent); }
+.sl { width:92px; height:4px; border-radius:2px; background:var(--high); position:relative; flex:none; }
+.sl::before { content:""; position:absolute; left:0; top:0; bottom:0; width:60%; border-radius:2px; background:var(--accent); }
+.gone { margin-top:14px; width:384px; color:#aaa; font-size:11.5px; }
+.gone b { color:#ddd; }
+</style>
+</head>
+<body>
+<h1>Settings · Viewers, regrouped</h1>
+<p class="sub">One page. Rows for both players first, then each player with everything about it, then Sound and Documents.
+Shown with Halo picked: rows marked <span class="only">Halo</span> are hidden on the other looks.</p>
+
+<div class="screen">
+  <div class="label">Playing</div>
+  <div class="r"><div class="t">Resume playback<small>Tracks and videos open where they stopped.</small></div><div class="sw"></div></div>
+  <div class="r"><div class="t">Pitch when slowed<small>Keeps the pitch until holding it would warble.</small>
+    <div class="seg"><span class="on">Automatic</span><span>Keep pitch</span><span>Follow speed</span></div></div></div>
+
+  <div class="label">Music</div>
+  <div class="r"><div class="t">Music player<small>Artwork on a spinning disc, ringed with light.</small>
+    <div class="seg"><span>Classic</span><span>Ambient</span><span>Editorial</span><span>Immersive</span><span class="on">Halo</span></div></div></div>
+  <div class="r sub"><div class="t">Disc glow<span class="only">Halo</span><small>Casts the cover's colour around the disc.</small></div><div class="sw"></div></div>
+  <div class="r sub"><div class="t">Scratch audio<span class="only">Halo</span><small>Turning the disc plays the audio, backwards too.</small></div><div class="sw off"></div></div>
+  <div class="r sub"><div class="t">Disc travel<span class="only">Halo</span><small>How much of the track one full turn covers.</small></div><div class="sl"></div></div>
+  <div class="r"><div class="t">Uninterruptible music<small>Pauses for calls and other audio.</small></div><div class="sw off"></div></div>
+  <div class="r"><div class="t">Glow strength<small>How bright the glow is.</small></div><div class="sl"></div></div>
+  <div class="r"><div class="t">Glow over the list<small>The mini player's glow spreads over the list.</small></div><div class="sw"></div></div>
+  <div class="r"><div class="t">Beat pulse<small>The glow swells on each drum.</small></div><div class="sw"></div></div>
+  <div class="r sub"><div class="t">Beat strength<small>How far each beat moves the glow and wave.</small></div><div class="sl"></div></div>
+  <div class="r sub"><div class="t">Wave distance<span class="only">Halo</span><small>Gap between the artwork and the wave.</small></div><div class="sl"></div></div>
+  <div class="r"><div class="t">Player detail<small>Light updates the beat and glow less often.</small>
+    <div class="seg"><span class="on">Automatic</span><span>Full</span><span>Light</span></div></div></div>
+
+  <div class="label">Video</div>
+  <div class="r"><div class="t">Video player<small>Plays the most kinds of video.</small>
+    <div class="seg"><span class="on">Filet's</span><span>The phone's</span></div></div></div>
+  <div class="r"><div class="t">Uninterruptible video<small>Pauses for calls and other audio.</small></div><div class="sw off"></div></div>
+  <div class="r"><div class="t">Next video<small>A video you swipe to waits for a tap.</small>
+    <div class="seg"><span class="on">Tap to play</span><span>Start playing</span></div></div></div>
+  <div class="r"><div class="t">Double-tap skip
+    <div class="seg"><span>2s</span><span class="on">5s</span><span>10s</span></div></div></div>
+  <div class="r"><div class="t">Picture-in-picture on leaving<small>A playing video goes on in a small window.</small></div><div class="sw"></div></div>
+
+  <div class="label">Sound</div>
+  <div class="r"><div class="t"><div class="seg"><span class="on">Music</span><span>Video</span></div></div></div>
+  <div class="r"><div class="t">App volume · Reverb · Muffled · Equalizer · EQ preset · Bass boost<small>Unchanged, one set at a time.</small></div></div>
+
+  <div class="label">Documents</div>
+  <div class="r"><div class="t">Text size · Readable column · Tables · Load web pictures<small>Unchanged.</small></div></div>
+</div>
+
+<p class="gone"><b>Gone:</b> both "Screen stays on" switches. The players keep the screen on while they play,
+and every other viewer keeps it on while it is open.<br>
+<b>Moved:</b> the Halo disc section into Music, under the look it belongs to; each Uninterruptible
+row into its own player.</p>
+</body>
+</html>

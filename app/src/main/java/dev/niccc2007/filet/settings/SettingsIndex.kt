@@ -321,153 +321,12 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         text = "",
     ),
     SettingsEntry(
-        key = Prefs.K_AWAKE_MEDIA,
-        title = "Screen stays on while playing",
-        tab = SettingsGroup.VIEWERS,
-        section = "Viewers",
-        text = "Screen stays on while playing While a video or song plays in its full-screen " +
-            "player, or a video in picture-in-picture. Paused, in the small player or in " +
-            "the background, the phone's own timeout applies.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_AWAKE_VIEWERS,
-        title = "Screen stays on in other viewers",
-        tab = SettingsGroup.VIEWERS,
-        section = "Viewers",
-        text = "Screen stays on in other viewers Documents, pictures, text, archives and the " +
-            "rest keep the screen on while they are open.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_DEVICE_TIER,
-        title = "Player detail",
-        tab = SettingsGroup.VIEWERS,
-        section = "Viewers",
-        text = "Player detail Automatic Full Light Light updates the beat and glow less " +
-            "often.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_PLAYER_FACE,
-        title = "Music player",
-        tab = SettingsGroup.VIEWERS,
-        section = "Viewers",
-        text = "Music player",
-    ),
-    SettingsEntry(
-        key = Prefs.K_DISC_GLOW,
-        title = "Disc glow",
-        tab = SettingsGroup.VIEWERS,
-        section = "Viewers",
-        text = "Disc glow Casts the cover's colour around the disc. The disc keeps only a " +
-            "thin rim of light.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_BEAT_PULSE,
-        title = "Beat pulse",
-        tab = SettingsGroup.VIEWERS,
-        section = "Viewers",
-        text = "Beat pulse The glow swells on each drum. The glow drifts slowly. Not " +
-            "available on Classic",
-    ),
-    SettingsEntry(
-        key = Prefs.K_PULSE_DEPTH,
-        title = "Beat strength",
-        tab = SettingsGroup.VIEWERS,
-        section = "Viewers",
-        text = "Beat strength How far each beat moves the glow and wave.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_WAVE_GAP,
-        title = "Wave distance",
-        tab = SettingsGroup.VIEWERS,
-        section = "Viewers",
-        text = "Wave distance Gap between the artwork and the wave.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_GLOW_STRENGTH,
-        title = "Glow strength",
-        tab = SettingsGroup.VIEWERS,
-        section = "Viewers",
-        text = "Glow strength How bright the glow is.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_GLOW_SPILL,
-        title = "Glow over the list",
-        tab = SettingsGroup.VIEWERS,
-        section = "Viewers",
-        text = "Glow over the list The mini player's glow spreads over the list. The glow " +
-            "stays inside the mini player.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_READ_SIZE,
-        title = "Text size",
-        tab = SettingsGroup.VIEWERS,
-        section = "Documents",
-        text = "Text size How large Markdown, Word and slide text is drawn. Pinching a page " +
-            "moves this too. Now %, from a pinch",
-    ),
-    SettingsEntry(
-        key = Prefs.K_READ_COLUMN,
-        title = "Readable column",
-        tab = SettingsGroup.VIEWERS,
-        section = "Documents",
-        text = "Readable column Holds text to about seventy characters a line on a wide " +
-            "screen. Tables and code still take the width.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_READ_TABLES,
-        title = "Tables",
-        tab = SettingsGroup.VIEWERS,
-        section = "Documents",
-        text = "Tables Fit wraps tables to the screen. Comfortable keeps cells on one line " +
-            "and scrolls. Compact, chosen on a document",
-    ),
-    SettingsEntry(
-        key = Prefs.K_READ_WEB_PICTURES,
-        title = "Load web pictures automatically",
-        tab = SettingsGroup.VIEWERS,
-        section = "Documents",
-        text = "Load web pictures automatically Pictures a document links from the web, like " +
-            "badges and screenshots, load as it opens. Off, each shows its name and loads " +
-            "when tapped.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_SCRATCH,
-        title = "Scratch audio",
-        tab = SettingsGroup.VIEWERS,
-        section = "Halo disc",
-        text = "Scratch audio Turning the disc plays the audio, backwards too. Turning the " +
-            "disc seeks in silence.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_DISC_TURN,
-        title = "Disc travel",
-        tab = SettingsGroup.VIEWERS,
-        section = "Halo disc",
-        text = "Disc travel How much of the track one full turn covers.",
-    ),
-    SettingsEntry(
         key = Prefs.K_RESUME,
         title = "Resume playback",
         tab = SettingsGroup.VIEWERS,
         section = "Playing",
         text = "Resume playback Tracks and videos open where they stopped. Tracks and videos " +
             "open at the start and offer where they stopped.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_MUSIC_UNINTERRUPTED,
-        title = "Uninterruptible music",
-        tab = SettingsGroup.VIEWERS,
-        section = "Playing",
-        text = "Uninterruptible music Plays over other apps; only calls pause it. Pauses for " +
-            "calls and other audio.",
-    ),
-    SettingsEntry(
-        key = Prefs.K_VIDEO_UNINTERRUPTED,
-        title = "Uninterruptible video",
-        tab = SettingsGroup.VIEWERS,
-        section = "Playing",
-        text = "Uninterruptible video Plays over other apps, and they do not pause it. " +
-            "Pauses for calls and other audio.",
     ),
     SettingsEntry(
         key = Prefs.K_PITCH_MODE,
@@ -477,6 +336,89 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         text = "Pitch when slowed",
     ),
     SettingsEntry(
+        key = Prefs.K_PLAYER_FACE,
+        title = "Music player",
+        tab = SettingsGroup.VIEWERS,
+        section = "Music",
+        text = "Music player",
+    ),
+    SettingsEntry(
+        key = Prefs.K_DISC_GLOW,
+        title = "Disc glow",
+        tab = SettingsGroup.VIEWERS,
+        section = "Music",
+        text = "Disc glow Casts the cover's colour around the disc. The disc keeps only a " +
+            "thin rim of light.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_SCRATCH,
+        title = "Scratch audio",
+        tab = SettingsGroup.VIEWERS,
+        section = "Music",
+        text = "Scratch audio Turning the disc plays the audio, backwards too. Turning the " +
+            "disc seeks in silence.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_DISC_TURN,
+        title = "Disc travel",
+        tab = SettingsGroup.VIEWERS,
+        section = "Music",
+        text = "Disc travel How much of the track one full turn covers.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_MUSIC_UNINTERRUPTED,
+        title = "Uninterruptible music",
+        tab = SettingsGroup.VIEWERS,
+        section = "Music",
+        text = "Uninterruptible music Plays over other apps; only calls pause it. Pauses for " +
+            "calls and other audio.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_GLOW_STRENGTH,
+        title = "Glow strength",
+        tab = SettingsGroup.VIEWERS,
+        section = "Music",
+        text = "Glow strength How bright the glow is.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_GLOW_SPILL,
+        title = "Glow over the list",
+        tab = SettingsGroup.VIEWERS,
+        section = "Music",
+        text = "Glow over the list The mini player's glow spreads over the list. The glow " +
+            "stays inside the mini player.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_BEAT_PULSE,
+        title = "Beat pulse",
+        tab = SettingsGroup.VIEWERS,
+        section = "Music",
+        text = "Beat pulse The glow swells on each drum. The glow drifts slowly. Not " +
+            "available on Classic",
+    ),
+    SettingsEntry(
+        key = Prefs.K_PULSE_DEPTH,
+        title = "Beat strength",
+        tab = SettingsGroup.VIEWERS,
+        section = "Music",
+        text = "Beat strength How far each beat moves the glow and wave.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_WAVE_GAP,
+        title = "Wave distance",
+        tab = SettingsGroup.VIEWERS,
+        section = "Music",
+        text = "Wave distance Gap between the artwork and the wave.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_DEVICE_TIER,
+        title = "Player detail",
+        tab = SettingsGroup.VIEWERS,
+        section = "Music",
+        text = "Player detail Automatic Full Light Light updates the beat and glow less " +
+            "often.",
+    ),
+    SettingsEntry(
         key = Prefs.K_VIDEO_ENGINE,
         title = "Video player",
         tab = SettingsGroup.VIEWERS,
@@ -484,6 +426,14 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         text = "Video player Filet's The phone's Plays the most kinds of video. Uses FFmpeg " +
             "where the phone has no decoder. The phone's own decoder. Lightest on " +
             "battery.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_VIDEO_UNINTERRUPTED,
+        title = "Uninterruptible video",
+        tab = SettingsGroup.VIEWERS,
+        section = "Video",
+        text = "Uninterruptible video Plays over other apps, and they do not pause it. " +
+            "Pauses for calls and other audio.",
     ),
     SettingsEntry(
         key = Prefs.K_VIDEO_NEXT_PLAYS,
@@ -627,6 +577,39 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         section = "Sound · Video",
         text = "Bass boost Lifts what is under 250 Hz, by up to 9 dB. Part of the equalizer, " +
             "so it is off when that is.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_READ_SIZE,
+        title = "Text size",
+        tab = SettingsGroup.VIEWERS,
+        section = "Documents",
+        text = "Text size How large Markdown, Word and slide text is drawn. Pinching a page " +
+            "moves this too. Now %, from a pinch",
+    ),
+    SettingsEntry(
+        key = Prefs.K_READ_COLUMN,
+        title = "Readable column",
+        tab = SettingsGroup.VIEWERS,
+        section = "Documents",
+        text = "Readable column Holds text to about seventy characters a line on a wide " +
+            "screen. Tables and code still take the width.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_READ_TABLES,
+        title = "Tables",
+        tab = SettingsGroup.VIEWERS,
+        section = "Documents",
+        text = "Tables Fit wraps tables to the screen. Comfortable keeps cells on one line " +
+            "and scrolls. Compact, chosen on a document",
+    ),
+    SettingsEntry(
+        key = Prefs.K_READ_WEB_PICTURES,
+        title = "Load web pictures automatically",
+        tab = SettingsGroup.VIEWERS,
+        section = "Documents",
+        text = "Load web pictures automatically Pictures a document links from the web, like " +
+            "badges and screenshots, load as it opens. Off, each shows its name and loads " +
+            "when tapped.",
     ),
     SettingsEntry(
         key = PrefKeys.CACHE_LOCATION,

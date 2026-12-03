@@ -281,8 +281,6 @@ fun SettingsPage(vm: BrowserViewModel) {
     val musicUninterrupted by prefs.musicUninterrupted.collectAsState()
     val videoUninterrupted by prefs.videoUninterrupted.collectAsState()
     val videoNextPlays by prefs.videoNextPlays.collectAsState()
-    val awakeMedia by prefs.awakeMedia.collectAsState()
-    val awakeViewers by prefs.awakeViewers.collectAsState()
     val videoSkip by prefs.videoSkipSeconds.collectAsState()
     val videoPip by prefs.videoPipOnHome.collectAsState()
     val pipOnLeave = dev.niccc2007.filet.handlers.pipOnLeaveOffered(LocalContext.current)
@@ -1115,44 +1113,39 @@ fun SettingsPage(vm: BrowserViewModel) {
         }
         }
         if (group == SettingsGroup.VIEWERS) {
-        item {
-            SettingsSection(
-                "Viewers",
-                "",
-            )
-        }
-        anchor(Prefs.K_AWAKE_MEDIA)
+        // What both players do. Each player's own follows, under its name.
+        item { SettingsSection("Playing", "") }
+        anchor(Prefs.K_RESUME)
         item {
             ToggleRow(
-                "Screen stays on while playing",
-                hint = "While a video or song plays in its full-screen player, or a video in picture-in-picture. " +
-                    "Paused, in the small player or in the background, the phone's own timeout applies.",
-                checked = awakeMedia,
-                key = Prefs.K_AWAKE_MEDIA,
-            ) { prefs.setAwakeMedia(it) }
+                "Resume playback",
+                if (resumePlayback) {
+                    "Tracks and videos open where they stopped."
+                } else {
+                    "Tracks and videos open at the start and offer where they stopped."
+                },
+                resumePlayback,
+                key = Prefs.K_RESUME,
+            ) { prefs.setResumePlayback(it) }
         }
-        anchor(Prefs.K_AWAKE_VIEWERS)
+        anchor(Prefs.K_PITCH_MODE)
         item {
-            ToggleRow(
-                "Screen stays on in other viewers",
-                hint = "Documents, pictures, text, archives and the rest keep the screen on while they are open.",
-                checked = awakeViewers,
-                key = Prefs.K_AWAKE_VIEWERS,
-            ) { prefs.setAwakeViewers(it) }
-        }
-        anchor(Prefs.K_DEVICE_TIER)
-        item {
+            val mode = dev.niccc2007.filet.playback.PitchMode.of(pitchMode)
             Column {
                 SegmentRow(
-                    "Player detail",
-                    listOf("Automatic", "Full", "Light"),
-                    dev.niccc2007.filet.data.PLAYER_TIERS.indexOf(deviceTier)
-                        .coerceAtLeast(0),
-                    hint = "Light updates the beat and glow less often.",
-                    key = Prefs.K_DEVICE_TIER,
-                ) { prefs.setDeviceTier(dev.niccc2007.filet.data.PLAYER_TIERS[it]) }
+                    "Pitch when slowed",
+                    dev.niccc2007.filet.playback.PitchMode.entries.map { it.label },
+                    dev.niccc2007.filet.playback.PitchMode.entries.indexOf(mode),
+                    hint = mode.about,
+                    key = Prefs.K_PITCH_MODE,
+                ) {
+                    prefs.setPitchMode(dev.niccc2007.filet.playback.PitchMode.entries[it].id)
+                }
             }
         }
+        // Each player with everything about it: the look, what the look offers indented under
+        // it, what interrupts it, the glow and the beat, and how much of that the phone draws.
+        item { SettingsSection("Music", "") }
         anchor(Prefs.K_PLAYER_FACE)
         item {
             Column {
@@ -1173,7 +1166,8 @@ fun SettingsPage(vm: BrowserViewModel) {
         // answers it down to nearly nothing for anybody who wants that.
         //
         // The switch that remains is over the DISC's glow, which is what the old one was
-        // usually reached for, and it is offered only on a look that has a disc to ring.
+        // usually reached for, and it is offered only on a look that has a disc to ring,
+        // indented under the look that has it.
         if (face.hasDiscGlow) {
             anchor(Prefs.K_DISC_GLOW)
             item {
@@ -1185,14 +1179,84 @@ fun SettingsPage(vm: BrowserViewModel) {
                         "The disc keeps only a thin rim of light."
                     },
                     discGlow,
+                    sub = true,
                     key = Prefs.K_DISC_GLOW,
                 ) { prefs.setDiscGlow(it) }
             }
         }
+        // Halo's own: only Halo has a disc to turn (PlayerFace.hasDisc), so these sit under the
+        // look that has them and show only on it. They were a section of their own, shown on
+        // every look, where on four of the five they did nothing.
+        if (face.hasDisc) {
+            anchor(Prefs.K_SCRATCH)
+            item {
+                ToggleRow(
+                    "Scratch audio",
+                    if (scratchAudio) {
+                        "Turning the disc plays the audio, backwards too."
+                    } else {
+                        "Turning the disc seeks in silence."
+                    },
+                    scratchAudio,
+                    beta = true,
+                    sub = true,
+                    key = Prefs.K_SCRATCH,
+                ) { prefs.setScratchAudio(it) }
+            }
+            anchor(Prefs.K_DISC_TURN)
+            item {
+                // Not under the switch above. The disc moves through the track whether or not
+                // anything is audible, so how far a turn goes is its own question.
+                SliderRow(
+                    "Disc travel",
+                    "How much of the track one full turn covers.",
+                    dev.niccc2007.filet.playback.Scratch.turnPosition(discTurn),
+                    beta = true,
+                    sub = true,
+                    status = dev.niccc2007.filet.playback.Scratch.travelLabel(discTurn),
+                    key = Prefs.K_DISC_TURN,
+                ) { prefs.setDiscTurnMs(dev.niccc2007.filet.playback.Scratch.turnMsFor(it)) }
+            }
+        }
+        anchor(Prefs.K_MUSIC_UNINTERRUPTED)
+        item {
+            ToggleRow(
+                "Uninterruptible music",
+                if (musicUninterrupted) {
+                    "Plays over other apps; only calls pause it."
+                } else {
+                    "Pauses for calls and other audio."
+                },
+                musicUninterrupted,
+                key = Prefs.K_MUSIC_UNINTERRUPTED,
+            ) { prefs.setMusicUninterrupted(it) }
+        }
+        anchor(Prefs.K_GLOW_STRENGTH)
+        item {
+            SliderRow(
+                "Glow strength",
+                "How bright the glow is.",
+                glowStrength,
+                beta = true,
+                key = Prefs.K_GLOW_STRENGTH,
+            ) { prefs.setGlowStrength(it) }
+        }
+        anchor(Prefs.K_GLOW_SPILL)
+        item {
+            ToggleRow(
+                "Glow over the list",
+                if (glowSpill) {
+                    "The mini player's glow spreads over the list."
+                } else {
+                    "The glow stays inside the mini player."
+                },
+                glowSpill,
+                key = Prefs.K_GLOW_SPILL,
+            ) { prefs.setGlowSpill(it) }
+        }
         anchor(Prefs.K_BEAT_PULSE)
         item {
-            // Under the glow, because it IS the glow answering the music, and indented to
-            // say so.
+            // The glow answering the music. Its own sliders are indented under it.
             ToggleRow(
                 "Beat pulse",
                 if (!face.pulses) {
@@ -1205,7 +1269,6 @@ fun SettingsPage(vm: BrowserViewModel) {
                 beatPulse && face.pulses,
                 status = if (!face.pulses) "Not available on Classic" else null,
                 beta = true,
-                sub = true,
                 key = Prefs.K_BEAT_PULSE,
             ) { prefs.setBeatPulse(it) }
         }
@@ -1249,158 +1312,19 @@ fun SettingsPage(vm: BrowserViewModel) {
                 }
             }
         }
-        anchor(Prefs.K_GLOW_STRENGTH)
+        anchor(Prefs.K_DEVICE_TIER)
         item {
-            SliderRow(
-                "Glow strength",
-                "How bright the glow is.",
-                glowStrength,
-                beta = true,
-                key = Prefs.K_GLOW_STRENGTH,
-            ) { prefs.setGlowStrength(it) }
-        }
-        anchor(Prefs.K_GLOW_SPILL)
-        item {
-            ToggleRow(
-                "Glow over the list",
-                if (glowSpill) {
-                    "The mini player's glow spreads over the list."
-                } else {
-                    "The glow stays inside the mini player."
-                },
-                glowSpill,
-                key = Prefs.K_GLOW_SPILL,
-            ) { prefs.setGlowSpill(it) }
-        }
-        item { SettingsSection("Documents", "") }
-        anchor(Prefs.K_READ_SIZE)
-        item {
-            SegmentRow(
-                "Text size",
-                READ_SIZES.map { "$it%" },
-                READ_SIZES.indexOf(reading.size),
-                hint = "How large Markdown, Word and slide text is drawn. Pinching a page moves this too.",
-                status = if (reading.size !in READ_SIZES) "Now ${reading.size}%, from a pinch" else null,
-                key = Prefs.K_READ_SIZE,
-            ) { i -> prefs.setReadSize(READ_SIZES[i]) }
-        }
-        anchor(Prefs.K_READ_COLUMN)
-        item {
-            ToggleRow(
-                "Readable column",
-                "Holds text to about seventy characters a line on a wide screen. Tables and code still take the width.",
-                reading.column,
-                key = Prefs.K_READ_COLUMN,
-            ) { prefs.setReadColumn(it) }
-        }
-        anchor(Prefs.K_READ_TABLES)
-        item {
-            // Compact is offered in the document's own Aa panel, where the table that needs it is
-            // on screen; here it is said rather than hidden when it is the one in force.
-            val modes = listOf(dev.niccc2007.filet.docs.TableMode.FIT, dev.niccc2007.filet.docs.TableMode.COMFORTABLE)
-            SegmentRow(
-                "Tables",
-                modes.map { it.label },
-                modes.indexOf(reading.tables),
-                hint = "Fit wraps tables to the screen. Comfortable keeps cells on one line and scrolls.",
-                status = if (reading.tables !in modes) "Compact, chosen on a document" else null,
-                key = Prefs.K_READ_TABLES,
-            ) { i -> prefs.setReadTables(modes[i]) }
-        }
-        anchor(Prefs.K_READ_WEB_PICTURES)
-        item {
-            ToggleRow(
-                "Load web pictures automatically",
-                "Pictures a document links from the web, like badges and screenshots, load as it opens. Off, each shows its name and loads when tapped.",
-                reading.webPictures,
-                key = Prefs.K_READ_WEB_PICTURES,
-            ) { prefs.setReadWebPictures(it) }
-        }
-        item { SettingsSection("Halo disc", "") }
-        anchor(Prefs.K_SCRATCH)
-        item {
-            ToggleRow(
-                "Scratch audio",
-                if (scratchAudio) {
-                    "Turning the disc plays the audio, backwards too."
-                } else {
-                    "Turning the disc seeks in silence."
-                },
-                scratchAudio,
-                beta = true,
-                key = Prefs.K_SCRATCH,
-            ) { prefs.setScratchAudio(it) }
-        }
-        anchor(Prefs.K_DISC_TURN)
-        item {
-            // Not under the switch above. The disc moves through the track whether or not
-            // anything is audible, so how far a turn goes is its own question.
-            SliderRow(
-                "Disc travel",
-                "How much of the track one full turn covers.",
-                dev.niccc2007.filet.playback.Scratch.turnPosition(discTurn),
-                beta = true,
-                status = dev.niccc2007.filet.playback.Scratch.travelLabel(discTurn),
-                key = Prefs.K_DISC_TURN,
-            ) { prefs.setDiscTurnMs(dev.niccc2007.filet.playback.Scratch.turnMsFor(it)) }
-        }
-        item { SettingsSection("Playing", "") }
-        anchor(Prefs.K_RESUME)
-        item {
-            ToggleRow(
-                "Resume playback",
-                if (resumePlayback) {
-                    "Tracks and videos open where they stopped."
-                } else {
-                    "Tracks and videos open at the start and offer where they stopped."
-                },
-                resumePlayback,
-                key = Prefs.K_RESUME,
-            ) { prefs.setResumePlayback(it) }
-        }
-        anchor(Prefs.K_MUSIC_UNINTERRUPTED)
-        item {
-            ToggleRow(
-                "Uninterruptible music",
-                if (musicUninterrupted) {
-                    "Plays over other apps; only calls pause it."
-                } else {
-                    "Pauses for calls and other audio."
-                },
-                musicUninterrupted,
-                key = Prefs.K_MUSIC_UNINTERRUPTED,
-            ) { prefs.setMusicUninterrupted(it) }
-        }
-        anchor(Prefs.K_VIDEO_UNINTERRUPTED)
-        item {
-            ToggleRow(
-                "Uninterruptible video",
-                if (videoUninterrupted) {
-                    "Plays over other apps, and they do not pause it."
-                } else {
-                    "Pauses for calls and other audio."
-                },
-                videoUninterrupted,
-                key = Prefs.K_VIDEO_UNINTERRUPTED,
-            ) { prefs.setVideoUninterrupted(it) }
-        }
-        anchor(Prefs.K_PITCH_MODE)
-        item {
-            val mode = dev.niccc2007.filet.playback.PitchMode.of(pitchMode)
             Column {
                 SegmentRow(
-                    "Pitch when slowed",
-                    dev.niccc2007.filet.playback.PitchMode.entries.map { it.label },
-                    dev.niccc2007.filet.playback.PitchMode.entries.indexOf(mode),
-                    hint = mode.about,
-                    key = Prefs.K_PITCH_MODE,
-                ) {
-                    prefs.setPitchMode(dev.niccc2007.filet.playback.PitchMode.entries[it].id)
-                }
+                    "Player detail",
+                    listOf("Automatic", "Full", "Light"),
+                    dev.niccc2007.filet.data.PLAYER_TIERS.indexOf(deviceTier)
+                        .coerceAtLeast(0),
+                    hint = "Light updates the beat and glow less often.",
+                    key = Prefs.K_DEVICE_TIER,
+                ) { prefs.setDeviceTier(dev.niccc2007.filet.data.PLAYER_TIERS[it]) }
             }
         }
-        // The video player's own. Every video opens under its silent preview; this is what one
-        // reached by a gallery's arrows or swipe does. The same switch as the viewer's menu.
         item { SettingsSection("Video", "") }
         // The same choice as the PLAYER group in the video player's menu, which is where it is
         // usually made: it switches there at the same moment of the video.
@@ -1424,6 +1348,21 @@ fun SettingsPage(vm: BrowserViewModel) {
                 dev.niccc2007.filet.handlers.VideoEngines.choose(context, engine)
             }
         }
+        anchor(Prefs.K_VIDEO_UNINTERRUPTED)
+        item {
+            ToggleRow(
+                "Uninterruptible video",
+                if (videoUninterrupted) {
+                    "Plays over other apps, and they do not pause it."
+                } else {
+                    "Pauses for calls and other audio."
+                },
+                videoUninterrupted,
+                key = Prefs.K_VIDEO_UNINTERRUPTED,
+            ) { prefs.setVideoUninterrupted(it) }
+        }
+        // Every video opens under its silent preview; this is what one reached by a gallery's
+        // arrows or swipe does. The same switch as the viewer's menu.
         anchor(Prefs.K_VIDEO_NEXT_PLAYS)
         item {
             SegmentRow(
@@ -1956,6 +1895,50 @@ fun SettingsPage(vm: BrowserViewModel) {
                 }
             }
         }
+        }
+        item { SettingsSection("Documents", "") }
+        anchor(Prefs.K_READ_SIZE)
+        item {
+            SegmentRow(
+                "Text size",
+                READ_SIZES.map { "$it%" },
+                READ_SIZES.indexOf(reading.size),
+                hint = "How large Markdown, Word and slide text is drawn. Pinching a page moves this too.",
+                status = if (reading.size !in READ_SIZES) "Now ${reading.size}%, from a pinch" else null,
+                key = Prefs.K_READ_SIZE,
+            ) { i -> prefs.setReadSize(READ_SIZES[i]) }
+        }
+        anchor(Prefs.K_READ_COLUMN)
+        item {
+            ToggleRow(
+                "Readable column",
+                "Holds text to about seventy characters a line on a wide screen. Tables and code still take the width.",
+                reading.column,
+                key = Prefs.K_READ_COLUMN,
+            ) { prefs.setReadColumn(it) }
+        }
+        anchor(Prefs.K_READ_TABLES)
+        item {
+            // Compact is offered in the document's own Aa panel, where the table that needs it is
+            // on screen; here it is said rather than hidden when it is the one in force.
+            val modes = listOf(dev.niccc2007.filet.docs.TableMode.FIT, dev.niccc2007.filet.docs.TableMode.COMFORTABLE)
+            SegmentRow(
+                "Tables",
+                modes.map { it.label },
+                modes.indexOf(reading.tables),
+                hint = "Fit wraps tables to the screen. Comfortable keeps cells on one line and scrolls.",
+                status = if (reading.tables !in modes) "Compact, chosen on a document" else null,
+                key = Prefs.K_READ_TABLES,
+            ) { i -> prefs.setReadTables(modes[i]) }
+        }
+        anchor(Prefs.K_READ_WEB_PICTURES)
+        item {
+            ToggleRow(
+                "Load web pictures automatically",
+                "Pictures a document links from the web, like badges and screenshots, load as it opens. Off, each shows its name and loads when tapped.",
+                reading.webPictures,
+                key = Prefs.K_READ_WEB_PICTURES,
+            ) { prefs.setReadWebPictures(it) }
         }
         }
         if (group == SettingsGroup.STORAGE) {

@@ -17,6 +17,12 @@ import java.util.WeakHashMap
  * brings the hold back. Only the full-screen players count - the video player (picture-in-picture
  * included, which is the same screen in a small window) and the music player opened full - so a
  * song in the background or in the small player never touches the timeout.
+ *
+ * Decision: every other viewer keeps it on while it is open. A document, a picture or a text file
+ * is read, and reading is exactly when no finger touches the screen for the length of a phone's
+ * timeout. This was two switches (players on, other viewers off); neither is a choice worth a row,
+ * so both went. What it costs: a viewer left open on a table keeps the screen on until it is
+ * closed or the phone is locked.
  */
 object ScreenAwake {
     enum class Where {
@@ -27,9 +33,9 @@ object ScreenAwake {
         OTHER_VIEWER,
     }
 
-    fun wanted(where: Where, playing: Boolean, mediaOn: Boolean, othersOn: Boolean): Boolean = when (where) {
-        Where.MEDIA_PLAYER -> mediaOn && playing
-        Where.OTHER_VIEWER -> othersOn
+    fun wanted(where: Where, playing: Boolean): Boolean = when (where) {
+        Where.MEDIA_PLAYER -> playing
+        Where.OTHER_VIEWER -> true
     }
 
     private val holds = WeakHashMap<View, Int>()

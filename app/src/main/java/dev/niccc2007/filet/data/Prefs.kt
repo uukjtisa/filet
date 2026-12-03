@@ -521,23 +521,6 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         sp.edit().putBoolean(K_VIDEO_NEXT_PLAYS, on).apply()
     }
 
-    /** The screen stays on while the full-screen video or music player plays. See `ScreenAwake`. */
-    private val _awakeMedia = stored { sp.getBoolean(K_AWAKE_MEDIA, true) }
-    val awakeMedia: StateFlow<Boolean> = _awakeMedia.asStateFlow()
-
-    fun setAwakeMedia(on: Boolean) {
-        _awakeMedia.value = on
-        sp.edit().putBoolean(K_AWAKE_MEDIA, on).apply()
-    }
-
-    /** The screen stays on while any other viewer or editor is open. Off unless asked. */
-    private val _awakeViewers = stored { sp.getBoolean(K_AWAKE_VIEWERS, false) }
-    val awakeViewers: StateFlow<Boolean> = _awakeViewers.asStateFlow()
-
-    fun setAwakeViewers(on: Boolean) {
-        _awakeViewers.value = on
-        sp.edit().putBoolean(K_AWAKE_VIEWERS, on).apply()
-    }
 
     /**
      * How far one double tap on either side of a video moves it, in seconds, and the two buttons
@@ -1389,6 +1372,9 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
      */
     init {
         if (sp.contains(K_PULSE_LEAD)) sp.edit().remove(K_PULSE_LEAD).apply()
+        // The two screen switches are gone: the players keep the screen on while they play and
+        // every other viewer while it is open (ScreenAwake). Their stored answers are dropped.
+        if (sp.contains(K_AWAKE_MEDIA) || sp.contains(K_AWAKE_VIEWERS)) sp.edit().remove(K_AWAKE_MEDIA).remove(K_AWAKE_VIEWERS).apply()
         // The stored override has to reach `Tiers` on START, not only when the row is touched.
         // Without this a phone set to Full or Light goes back to Automatic on every cold launch
         // and the setting reads as doing nothing - which is the shape of bug this repo keeps
@@ -2131,6 +2117,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
             sp.edit().putBoolean(K_VIDEO_UNINTERRUPTED, sp.getBoolean(K_MUSIC_UNINTERRUPTED, false)).apply()
         }
         const val K_VIDEO_NEXT_PLAYS = "play.videoNext"
+        /** Retired: dropped on sight. See ScreenAwake. */
         const val K_AWAKE_MEDIA = "play.screenAwake"
         const val K_AWAKE_VIEWERS = "view.screenAwake"
         const val K_VIDEO_SKIP = "play.videoSkip"

@@ -90,11 +90,8 @@ fun HandlerHost(vm: BrowserViewModel, content: @Composable () -> Unit) {
             ParkWhilePicking(parked)
             // Every viewer but the players, whose screens hold it themselves while playing.
             if (r.handler != HandlerId.MEDIA) {
-                val awakeViewers by vm.prefs.awakeViewers.collectAsState()
                 dev.niccc2007.filet.ui.KeepScreenOn(
-                    !parked && dev.niccc2007.filet.ui.ScreenAwake.wanted(
-                        dev.niccc2007.filet.ui.ScreenAwake.Where.OTHER_VIEWER, playing = false, mediaOn = false, othersOn = awakeViewers,
-                    ),
+                    !parked && dev.niccc2007.filet.ui.ScreenAwake.wanted(dev.niccc2007.filet.ui.ScreenAwake.Where.OTHER_VIEWER, playing = false),
                 )
             }
             // Parked, not removed, while a pick it started is running in the browser.
