@@ -36,7 +36,8 @@ class PortalUploadTest {
         open = { _, offset -> ByteArrayInputStream(bytes, offset.toInt(), bytes.size - offset.toInt()) },
         onProgress = { p ->
             onBytes(p.done)
-            p.going.values.forEach { onState(it.line) }
+            // The line and, apart from it, why the host before was left (FileGoing.why).
+            p.going.values.forEach { onState(if (it.why.isEmpty()) it.line else "${it.line} | ${it.why}") }
         },
         upload = upload,
         clock = clock,

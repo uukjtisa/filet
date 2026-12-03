@@ -51,7 +51,12 @@ data class SentFile(
 )
 
 /** A file of a running send with a piece on its way: how much of it has gone, and to where. */
-data class FileGoing(val done: Long, val line: String)
+/**
+ * A file on its way: bytes gone, where it is going ([line]), and why the host before was left
+ * ([why], empty when none was). Two fields, not one joined line: the reason on the end of the
+ * line was cut off at the row's edge mid-word.
+ */
+data class FileGoing(val done: Long, val line: String, val why: String = "")
 
 /** A Portal send as the Portal page lists it. [link] is empty while it runs and when it failed. */
 data class PortalSend(

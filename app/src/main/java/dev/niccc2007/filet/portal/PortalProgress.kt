@@ -45,9 +45,8 @@ object PortalProgress {
     fun atOnce(lanes: Int, up: Int, files: Int): String =
         (if (lanes > 1) "$lanes at once · " else "") + "$up of $files sent"
 
-    /** The host as the line names it: its try, and why the last host was left, when one was. */
-    fun hostLabel(host: String, attempt: Int, leftWhy: String?): String =
-        (if (attempt == 1) host else "$host (try $attempt)") + (leftWhy?.let { " · $it" } ?: "")
+    /** The host as the line names it, with its try. Why the host before was left is [FileGoing.why], a line of its own. */
+    fun hostLabel(host: String, attempt: Int): String = if (attempt == 1) host else "$host (try $attempt)"
 
     /** Why a host was left for the next: "0x0.st was too slow (2 KB/s)". */
     fun leftSlow(host: String, rate: String): String = "$host was too slow ($rate)"

@@ -298,6 +298,7 @@ private fun SentLine(s: PortalSend, i: Int, f: SentFile) {
         bad = f.failed,
         done = !f.failed && (if (s.running) i in s.up && s.packed.isEmpty() else s.link.isNotEmpty()),
         bar = if (going != null && f.size > 0) (going.done.toFloat() / f.size).coerceIn(0f, 1f) else null,
+        note = going?.why?.takeIf { it.isNotEmpty() },
     )
 }
 
@@ -750,6 +751,8 @@ private fun FileLine(
     picked: Boolean? = null,
     folder: Boolean = false,
     onClick: (() -> Unit)? = null,
+    /** Why the file moved to another host: its own line under [detail], so it is never cut off. */
+    note: String? = null,
 ) {
     val colors = Filet.colors
     Row(
@@ -767,7 +770,8 @@ private fun FileLine(
                 if (picked == false) colors.fg3 else MaterialTheme.colorScheme.onSurface,
                 startSp = 12.5f,
             )
-            Text(detail, fontSize = 10.5.sp, color = if (bad) colors.bad else colors.fg3, maxLines = 1)
+            Text(detail, fontSize = 10.5.sp, color = if (bad) colors.bad else colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (note != null) Text(note, fontSize = 10.sp, color = colors.warn, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (bar != null) {
                 Spacer(Modifier.height(5.dp))
                 Bar(bar, 3.dp)

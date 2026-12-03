@@ -141,6 +141,8 @@ internal class PortalUpload(
     private val fileGoing = IntArray(items.size)
     private val fileUp = IntArray(items.size)
     private val lines = HashMap<Int, String>()
+    /** Why each file's last host was left, beside [lines]: drawn as a line of its own. */
+    private val whys = HashMap<Int, String>()
     private val pieces = IntArray(items.size).also { n -> plan.forEach { n[it.file]++ } }
     private val up = HashSet<Int>()
     private val failed = HashSet<Int>()
@@ -265,7 +267,7 @@ internal class PortalUpload(
                     fileUp[part.file]++
                     if (fileUp[part.file] == pieces[part.file]) up += part.file
                 }
-                if (fileGoing[part.file] == 0) lines.remove(part.file)
+                if (fileGoing[part.file] == 0) { lines.remove(part.file); whys.remove(part.file) }
                 if (live) tell(true)
             }
         }
@@ -339,8 +341,12 @@ internal class PortalUpload(
         var attempt = 0
         while (true) {
             attempt++
-            val label = PortalProgress.hostLabel(host.label, attempt, leftWhy)
-            synchronized(lock) { lines[part.file] = PortalProgress.toHost(k, of, label); tell(true) }
+            val label = PortalProgress.hostLabel(host.label, attempt)
+            synchronized(lock) {
+                lines[part.file] = PortalProgress.toHost(k, of, label)
+                if (leftWhy != null) whys[part.file] = leftWhy
+                tell(true)
+            }
             val moved = AtomicLong()
             var tooSlowAt = -1L
             val began = clock()
@@ -460,7 +466,7 @@ internal class PortalUpload(
         if (!changed && done - shown < showEvery && done > shown - showEvery) return
         shown = done
         val moving = HashMap<Int, FileGoing>()
-        lines.forEach { (file, line) -> moving[file] = FileGoing(fileDone[file].coerceIn(0, items[file].size), line) }
+        lines.forEach { (file, line) -> moving[file] = FileGoing(fileDone[file].coerceIn(0, items[file].size), line, whys[file].orEmpty()) }
         onProgress(UploadProgress(done, moving, HashSet(up), HashSet(failed), lanes))
     }
 
