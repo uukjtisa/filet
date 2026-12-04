@@ -226,6 +226,24 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     private val _bottomBar = stored { sp.getString(K_BOTTOM_BAR, null) }
     val bottomBar: StateFlow<String?> = _bottomBar.asStateFlow()
 
+    /** Where the bottom bar sits where the side bar shows (landscape). */
+    private val _barPlace = stored { dev.niccc2007.filet.browser.BarPlace.of(sp.getString(K_BAR_PLACE, null)) }
+    val barPlace: StateFlow<dev.niccc2007.filet.browser.BarPlace> = _barPlace.asStateFlow()
+
+    /**
+     * Whether the selection bar shows its action buttons. Off leaves the slim pill (count, size,
+     * Select all, Invert, More, Clear), and More then holds every action.
+     */
+    private val _pillButtons = stored { sp.getBoolean(K_PILL_BUTTONS, true) }
+    val pillButtons: StateFlow<Boolean> = _pillButtons.asStateFlow()
+
+    /**
+     * The up row: a folder named "..." above a folder's rows that goes up one folder. On by
+     * default; where it shows is `browser.UpRow.shows`.
+     */
+    private val _upRow = stored { sp.getBoolean(K_UP_ROW, true) }
+    val upRow: StateFlow<Boolean> = _upRow.asStateFlow()
+
     /**
      * Extensions added by hand in the default-opener settings.
      *
@@ -1854,6 +1872,9 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     fun setRestoreTabs(v: Boolean) { _restoreTabs.value = v; sp.edit().putBoolean(K_RESTORE_TABS, v).apply() }
 
     fun setBottomBar(v: String) { _bottomBar.value = v; sp.edit().putString(K_BOTTOM_BAR, v).apply() }
+    fun setBarPlace(v: dev.niccc2007.filet.browser.BarPlace) { _barPlace.value = v; sp.edit().putString(K_BAR_PLACE, v.name).apply() }
+    fun setPillButtons(v: Boolean) { _pillButtons.value = v; sp.edit().putBoolean(K_PILL_BUTTONS, v).apply() }
+    fun setUpRow(v: Boolean) { _upRow.value = v; sp.edit().putBoolean(K_UP_ROW, v).apply() }
 
     fun addCustomExtension(ext: String) {
         if (ext.isBlank()) return
@@ -2049,6 +2070,9 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_SPLIT_NOTE_FOLDED = "browse.splitNoteFolded"
         const val K_RESTORE_TABS = "browse.restoreTabs"
         const val K_BOTTOM_BAR = "browse.bottomBar"
+        const val K_BAR_PLACE = "browse.barPlace"
+        const val K_PILL_BUTTONS = "browse.pillButtons"
+        const val K_UP_ROW = "browse.upRow"
         const val K_CUSTOM_EXT = "openers.customExtensions"
         const val K_VIEW_STEP = "browse.viewStep"
 

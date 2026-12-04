@@ -5,11 +5,15 @@ import android.view.View
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.composed
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -50,6 +54,116 @@ object CutoutRule {
         }
         return left to right
     }
+
+    /**
+     * How far one line (a row, a heading) steps in so its content clears a hole beside it: the
+     * side bar's rule, where the column runs to the screen's edge and only the line the hole is
+     * beside moves, while it is beside it (FILET-STANDARD §6).
+     *
+     * Bug identified here: the side bar stepped aside as a whole ([sidePads] on its column), so
+     * a 37 dp strip of bare ground ran the full height of the screen for a hole beside one row.
+     *
+     * @param startPad the line's own padding before its content, in px. Only what that padding
+     *   does not already give is added, so a line whose content is already clear does not move.
+     * @param gap px kept between the hole and the content.
+     * @param minOverlap a hole must share more than this many px of the line's height to move it,
+     *   so a hole grazing a line's edge leaves it where it is.
+     */
+    fun lineInsets(bounds: PxBox, holes: List<PxBox>, windowWidth: Int, startPad: Int, gap: Int, minOverlap: Int): Pair<Int, Int> {
+        var left = 0
+        var right = 0
+        for (h in holes) {
+            val shared = minOf(h.bottom, bounds.bottom) - maxOf(h.top, bounds.top)
+            if (shared <= minOverlap) continue
+            if (h.left <= 0 && h.right > bounds.left) left = maxOf(left, h.right + gap - (bounds.left + startPad))
+            if (h.right >= windowWidth && h.left < bounds.right) right = maxOf(right, bounds.right - startPad - (h.left - gap))
+        }
+        return left to right
+    }
+
+    /**
+     * Which slots of a column of [slot]-px entries, laid from [bounds]' top, a hole sits beside:
+     * the dock leaves them empty so no entry is drawn under the camera. Null for none.
+     */
+    fun slotsBeside(bounds: PxBox, holes: List<PxBox>, windowWidth: Int, slot: Int, minOverlap: Int): IntRange? {
+        if (slot <= 0) return null
+        var first = Int.MAX_VALUE
+        var last = -1
+        for (h in holes) {
+            val atLeft = h.left <= 0 && h.right > bounds.left
+            val atRight = h.right >= windowWidth && h.left < bounds.right
+            if (!atLeft && !atRight) continue
+            val top = maxOf(h.top, bounds.top) - bounds.top
+            val bottom = minOf(h.bottom, bounds.bottom) - bounds.top
+            if (bottom - top <= 0) continue
+            // Every slot the hole shares more than [minOverlap] px of.
+            for (i in top / slot..(bottom - 1) / slot) {
+                val shared = minOf(bottom, (i + 1) * slot) - maxOf(top, i * slot)
+                if (shared > minOverlap) { first = minOf(first, i); last = maxOf(last, i) }
+            }
+        }
+        return if (last < 0) null else first..last
+    }
+}
+
+/** Kept between a hole and the content of a line that steps aside from it. */
+val LINE_GAP = 4.dp
+
+/** How much of a line's height a hole must share before the line steps aside. */
+val LINE_MIN_OVERLAP = 4.dp
+
+/**
+ * The camera holes, in window pixels, read again when the screen turns. Empty on a phone without
+ * one, and before Android 9, which cannot say where they are.
+ */
+@Composable
+fun rememberHoles(): List<PxBox> {
+    val view = LocalView.current
+    val density = LocalDensity.current
+    // Read so that turning the screen recomposes with the hole where it is now.
+    val inLeft = WindowInsets.displayCutout.getLeft(density, LayoutDirection.Ltr)
+    val inRight = WindowInsets.displayCutout.getRight(density, LayoutDirection.Ltr)
+    return remember(view, inLeft, inRight) { holesOf(view) }
+}
+
+/**
+ * The holes for a surface whose lines step aside one by one, provided by that surface (the side
+ * bar) and null everywhere else, so [clearOfHolesByLine] costs nothing where it is not wanted.
+ * The portrait drawer draws the same folds and gets no provider, so nothing in it moves.
+ */
+val LocalLineHoles = staticCompositionLocalOf<List<PxBox>?> { null }
+
+/**
+ * Steps one line's content past a camera hole while the hole is beside it. See
+ * [CutoutRule.lineInsets]. Put it before the line's own padding, and pass that padding as
+ * [startPad]. Measured before its own padding, so the padding never changes what it is measured
+ * from, and a scroll only writes when the answer changes.
+ */
+fun Modifier.clearOfHolesByLine(startPad: Dp): Modifier = composed {
+    val holes = LocalLineHoles.current
+    if (holes.isNullOrEmpty()) {
+        Modifier
+    } else {
+        val view = LocalView.current
+        val density = LocalDensity.current
+        var pads by remember { mutableStateOf(0 to 0) }
+        val startPx = with(density) { startPad.roundToPx() }
+        val gapPx = with(density) { LINE_GAP.roundToPx() }
+        val minPx = with(density) { LINE_MIN_OVERLAP.roundToPx() }
+        Modifier
+            .onGloballyPositioned { c ->
+                val p = c.positionInWindow()
+                val x = p.x.roundToInt()
+                val y = p.y.roundToInt()
+                val box = PxBox(x, y, x + c.size.width, y + c.size.height)
+                val now = CutoutRule.lineInsets(box, holes, view.rootView.width, startPx, gapPx, minPx)
+                if (now != pads) pads = now
+            }
+            .absolutePadding(
+                left = with(density) { pads.first.toDp() },
+                right = with(density) { pads.second.toDp() },
+            )
+    }
 }
 
 /**
@@ -61,10 +175,7 @@ object CutoutRule {
 fun Modifier.clearOfHoles(): Modifier = composed {
     val view = LocalView.current
     val density = LocalDensity.current
-    // Read so that turning the screen recomposes with the hole where it is now.
-    val inLeft = WindowInsets.displayCutout.getLeft(density, LayoutDirection.Ltr)
-    val inRight = WindowInsets.displayCutout.getRight(density, LayoutDirection.Ltr)
-    val holes = remember(view, inLeft, inRight) { holesOf(view) }
+    val holes = rememberHoles()
     var pads by remember { mutableStateOf(0 to 0) }
     if (holes.isEmpty()) {
         Modifier

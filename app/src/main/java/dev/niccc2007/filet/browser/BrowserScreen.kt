@@ -246,7 +246,6 @@ private fun BrowserBody(vm: BrowserViewModel) {
                     onLive = { drawerLive = it },
                     onCommit = { vm.prefs.setDrawerWidth(it) },
                     onReset = { drawerLive = null; vm.prefs.setDrawerWidth(SideWidth.DEFAULT_DP) },
-                    line = false,
                 )
             }
         }
@@ -311,16 +310,22 @@ private fun BrowserBody(vm: BrowserViewModel) {
                 var pillPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
                 val pillInset = if (!selectionUp) 0.dp else with(LocalDensity.current) { pillPx.toDp() } + PILL_GAP * 2 + PaneInsets.PILL_BREATH.dp
 
+                // Where the bar goes beside the side bar on a landscape phone, null where it is not
+                // drawn there (portrait, where it is the bottom bar; a tablet, which has none).
+                val chosenPlace by vm.prefs.barPlace.collectAsState()
+                val smallest = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp
+                val barPlace = LandscapeBar.placeFor(wide, smallest, chosenPlace)
+
                 Row(Modifier.weight(1f).fillMaxWidth()) {
+                    if (barPlace == BarPlace.DOCK_LEFT) LandscapeDock(vm, active)
                     if (wide) {
-                        Box(Modifier.clearOfHoles()) { Rail(vm, app, railDp) }
+                        Rail(vm, app, railDp, barPlace, active)
                         SideEdge(
                             widthDp = railDp,
                             bounds = { SideWidth.clamp(it, SideWidth.Surface.RAIL, windowDp) },
                             onLive = { railLive = it },
                             onCommit = { vm.prefs.setRailWidth(it) },
                             onReset = { railLive = null; vm.prefs.setRailWidth(SideWidth.DEFAULT_DP) },
-                            line = true,
                         )
                     }
                     // The selection floats over the foot of the body as a pill. It used to be a
@@ -346,6 +351,7 @@ private fun BrowserBody(vm: BrowserViewModel) {
                             ) { pillPx = it }
                         }
                     }
+                    if (barPlace == BarPlace.DOCK_RIGHT) LandscapeDock(vm, active)
                 }
 
                 if (reach) {
@@ -1369,29 +1375,43 @@ private fun Divider(vertical: Boolean, modifier: Modifier) {
 
 // ────────────────────────────────── chrome ──────────────────────────────────
 
+/**
+ * The side bar of a wide window, with the bar at its top or foot when [bar] says so.
+ *
+ * Runs to the screen's edge. Bug identified here: the whole column stepped aside for a camera
+ * hole, leaving a strip of bare ground the full height of the screen for a hole beside one row.
+ * Now each line steps past the hole only while the hole is beside it (`clearOfHolesByLine`, fed
+ * by [LocalLineHoles] here and nowhere else, so the portrait drawer's same folds never move).
+ */
 @Composable
-private fun Rail(vm: BrowserViewModel, app: AppState, widthDp: Float) {
+private fun Rail(vm: BrowserViewModel, app: AppState, widthDp: Float, bar: BarPlace?, active: PaneController?) {
     val colors = Filet.colors
+    val holes = dev.niccc2007.filet.ui.rememberHoles()
 
     // The portrait drawer's folds, not a second design of them. The rail used to be flat
     // sections of its own - on a phone with no history yet, three plain headings that looked
     // nothing like the drawer it is the landscape version of. See SideFolds.
-    Column(
-        Modifier
-            .width(widthDp.dp)
-            .fillMaxHeight()
-            .background(colors.raised),
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalSideBarWidth provides widthDp,
+        dev.niccc2007.filet.ui.LocalLineHoles provides holes,
     ) {
         Column(
             Modifier
-                .weight(1f)
-                .scrollDown()
-                .padding(vertical = 8.dp),
+                .width(widthDp.dp)
+                .fillMaxHeight()
+                .background(colors.raised),
         ) {
-            // The Filet card is the last fold, inside the scroll - see SideFolds.
-            androidx.compose.runtime.CompositionLocalProvider(LocalSideBarWidth provides widthDp) {
+            if (bar == BarPlace.SIDE_TOP) SideBarBar(vm, active, atTop = true)
+            Column(
+                Modifier
+                    .weight(1f)
+                    .scrollDown()
+                    .padding(vertical = 8.dp),
+            ) {
+                // The Filet card is the last fold, inside the scroll - see SideFolds.
                 SideFolds(vm, app, reduced = true) {}
             }
+            if (bar == BarPlace.SIDE_FOOT) SideBarBar(vm, active, atTop = false)
         }
     }
 }
@@ -1406,16 +1426,10 @@ private fun BottomNav(
 ) {
     val colors = Filet.colors
     val jobs by vm.ledger.jobs.collectAsState()
-    val stored by vm.prefs.bottomBar.collectAsState()
-    val items = remember(stored) { BottomBarConfig.normalise(stored) }
+    val items = rememberBarItems(vm)
 
     val row: @Composable () -> Unit = {
-        for (item in items) {
-            val activity = item == BarItem.ACTIVITY
-            val badge = if (activity) jobs.count { it.running } else 0
-            val ring = if (activity) dev.niccc2007.filet.jobs.JobRate.overall(jobs) else null
-            NavItem(barIcon(item), item.label, badge, compact, ring, onLongClick = pinFromBar(item, vm)) { runBarItem(item, vm, active) }
-        }
+        for (item in items) key(item) { BarEntry(item, vm, active, jobs, compact) }
     }
 
     val base = Modifier
@@ -1433,6 +1447,37 @@ private fun BottomNav(
         HScroll(modifier = base, contentPadding = 6.dp) { row() }
     } else {
         Row(base, horizontalArrangement = Arrangement.SpaceEvenly) { row() }
+    }
+}
+
+/** The bar's entries in the order they were set, the one list every placement of the bar reads. */
+@Composable
+internal fun rememberBarItems(vm: BrowserViewModel): List<BarItem> {
+    val stored by vm.prefs.bottomBar.collectAsState()
+    return remember(stored) { BottomBarConfig.normalise(stored) }
+}
+
+/**
+ * One entry of the bar, wired: its icon and name, Activity's count and ring, the tap and the hold.
+ *
+ * The one builder for every placement of the bar: the bottom bar, the landscape dock and the side
+ * bar's bar differ only in how they lay these out. A placement that wired its own entries would be
+ * the copy that drifts, an entry or its ring missing from one of them.
+ */
+@Composable
+internal fun BarEntry(
+    item: BarItem,
+    vm: BrowserViewModel,
+    active: PaneController?,
+    jobs: List<dev.niccc2007.filet.jobs.Job>,
+    compact: Boolean,
+    dock: Boolean = false,
+) {
+    val activity = item == BarItem.ACTIVITY
+    val badge = if (activity) jobs.count { it.running } else 0
+    val ring = if (activity) dev.niccc2007.filet.jobs.JobRate.overall(jobs) else null
+    NavItem(barIcon(item), item.label, badge, compact, ring, onLongClick = pinFromBar(item, vm), dock = dock) {
+        runBarItem(item, vm, active)
     }
 }
 
@@ -1491,6 +1536,11 @@ internal fun NavItem(
     onLongClick: (() -> Unit)? = null,
     /** Handling inside the entry, after its tap: the bar picker's hold-and-drag. */
     gesture: Modifier = Modifier,
+    /**
+     * The dock's form (FILET-STANDARD §6): a cell [DOCK_WIDTH] by [DOCK_SLOT], the label fitted
+     * to it by [LabelFit] rather than cut.
+     */
+    dock: Boolean = false,
     /** Null where a tap does nothing, as in the bar picker's preview, so there is no ripple to promise it does. */
     onClick: (() -> Unit)?,
 ) {
@@ -1508,7 +1558,10 @@ internal fun NavItem(
     }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
         modifier = Modifier
+            // A fixed slot, so the dock knows which slot a camera hole is beside without measuring.
+            .then(if (dock) Modifier.size(DOCK_WIDTH, DOCK_SLOT) else Modifier)
             .clip(RoundedCornerShape(9.dp))
             .then(
                 if (onClick == null) Modifier
@@ -1523,7 +1576,14 @@ internal fun NavItem(
                 )
             )
             .then(gesture)
-            .padding(horizontal = 14.dp, vertical = if (compact) 7.dp else 4.dp),
+            .padding(
+                horizontal = if (dock) DOCK_SIDE else 14.dp,
+                vertical = when {
+                    compact -> 7.dp
+                    dock -> 2.dp
+                    else -> 4.dp
+                },
+            ),
     ) {
         Box {
             Icon(
@@ -1564,8 +1624,42 @@ internal fun NavItem(
                 )
             }
         }
-        if (!compact) Text(label, fontSize = 9.5.sp, color = colors.fg3)
+        when {
+            compact -> Unit
+            dock -> DockLabel(label)
+            else -> Text(label, fontSize = 9.5.sp, color = colors.fg3)
+        }
     }
+}
+
+/** The dock's width, each entry's least height, and the room either side of an entry's label. */
+internal val DOCK_WIDTH = 56.dp
+internal val DOCK_SLOT = 41.dp
+private val DOCK_SIDE = 3.dp
+
+/**
+ * An entry's name in the dock's narrow cell: whole at 9.5 sp where it fits, smaller or on two
+ * lines where it does not, never cut inside a word. The pill's rule ([LabelFit]), not a second one.
+ */
+@Composable
+private fun DockLabel(label: String) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = LocalDensity.current
+    val fit = remember(label, measurer, density) {
+        val room = with(density) { (DOCK_WIDTH - DOCK_SIDE * 2).toPx() }
+        LabelFit.of(label, room) { s, sp ->
+            measurer.measure(s, androidx.compose.ui.text.TextStyle(fontSize = sp.sp), softWrap = false, maxLines = 1).size.width.toFloat()
+        }
+    }
+    Text(
+        fit.lines.joinToString("\n"),
+        fontSize = fit.sp.sp,
+        lineHeight = (fit.sp + 1.5f).sp,
+        color = Filet.colors.fg3,
+        maxLines = fit.lines.size,
+        softWrap = false,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    )
 }
 
 /**
@@ -1586,7 +1680,10 @@ private fun SelectionBar(
     onHeight: (Int) -> Unit,
 ) {
     val colors = Filet.colors
-    val onBar = SelectionBarConfig.normalise(vm.prefs.selectionBar.collectAsState().value)
+    // With Action buttons off nothing is on the bar, so More holds every action: the same split
+    // over the same list, never a second path round it (SelectionBarConfig.split's partition).
+    val buttons by vm.prefs.pillButtons.collectAsState()
+    val onBar = if (buttons) SelectionBarConfig.normalise(vm.prefs.selectionBar.collectAsState().value) else emptyList()
     var moreOpen by remember { mutableStateOf(false) }
     // A bar button with rows of its own (Share) opens them as a dialogue: a bar at the bottom of
     // the screen has no menu to sit beside.
@@ -1633,6 +1730,18 @@ private fun SelectionBar(
             .background(colors.raised)
             .border(1.dp, colors.lineSoft, PillShape),
     ) {
+        if (!buttons) {
+            SlimPillRow(
+                count = count,
+                weight = weight,
+                canAll = count < total,
+                onAll = { vm.focusedPane()?.selectAll() },
+                onInvert = { vm.focusedPane()?.invertSelection() },
+                onNewInside = newInsideRow?.let { row -> { choice = row } },
+                onMore = { moreOpen = true },
+                onClear = { vm.focusedPane()?.clearSelection() },
+            )
+        } else {
         SelectionStrip(
             weight = weight,
             canAll = count < total,
@@ -1728,6 +1837,7 @@ private fun SelectionBar(
             if (more.isNotEmpty()) {
                 BarGlyph(FiletIcons.More, "More actions") { moreOpen = true }
             }
+        }
         }
     }
 

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.BuildConfig
 import dev.niccc2007.filet.ui.Motion
+import dev.niccc2007.filet.ui.clearOfHolesByLine
 import dev.niccc2007.filet.ui.reduceMotion
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.scrollDown
@@ -213,6 +214,9 @@ internal fun SwitcherGroup(
                         else -> Modifier
                     },
                 )
+                // In the landscape side bar, the heading's words step past a camera hole beside
+                // them; the card itself still runs to the edge. Nothing anywhere else.
+                .clearOfHolesByLine(13.dp)
                 .padding(horizontal = 13.dp, vertical = if (foldable) 12.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -282,6 +286,7 @@ internal fun SwitcherRow(
             .graphicsLayer { translationX = -30f * (1f - enter) }
             .alpha(enter)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .clearOfHolesByLine(14.dp)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -69,6 +69,12 @@ object Notifications {
      */
     const val TRANSFERS = 5001
 
+    /**
+     * A long job that ended with Filet off the screen: done or failed (transfer/DoneNote.kt).
+     * Posted with the job as its tag, so each ended job has one note of its own under this id.
+     */
+    const val ACTIVITY_DONE = 5101
+
     /** Every id above, for the checker and for a test to assert they are distinct. */
     val ALL: List<Pair<String, Int>> = listOf(
         "NEARBY" to NEARBY,
@@ -80,5 +86,6 @@ object Notifications {
         "SCRIPT" to SCRIPT,
         "LOCKER" to LOCKER,
         "TRANSFERS" to TRANSFERS,
+        "ACTIVITY_DONE" to ACTIVITY_DONE,
     )
 }

@@ -82,19 +82,25 @@ internal fun SelectionStrip(
         if (canAll) StripButton(FiletIcons.Check, "All", onAll)
         StripButton(FiletIcons.Invert, "Invert", onInvert)
     }
-    // The seam between the strip and the pill's buttons, fading out towards both ends so it reads
-    // as a join in the pill rather than a rule drawn across it.
-    //
-    // Bug identified here: it was drawn in lineSoft, which in every dark palette is the pill's own
-    // raised colour to the digit, so on a dark phone there was no line at all and the strip ran
-    // straight into the buttons. `line` is barely lighter than raised in the dark palettes and far
-    // darker in the light ones; the quiet text colour at this strength is the same step in both.
-    // That colour is now the kit's seam, so this rule and every other one are the same line.
-    val seam = colors.seam
+    FadingSeam(Modifier.padding(horizontal = 10.dp))
+}
+
+/**
+ * A join inside one surface: a 1 dp seam fading out towards both ends, so it reads as a join
+ * rather than a rule drawn across. The pill's strip and the side bar's bar both draw it.
+ *
+ * Bug identified here: it was drawn in lineSoft, which in every dark palette is the pill's own
+ * raised colour to the digit, so on a dark phone there was no line at all and the strip ran
+ * straight into the buttons. `line` is barely lighter than raised in the dark palettes and far
+ * darker in the light ones; the quiet text colour at this strength is the same step in both.
+ * That colour is now the kit's seam, so this rule and every other one are the same line.
+ */
+@Composable
+internal fun FadingSeam(modifier: Modifier = Modifier) {
+    val seam = Filet.colors.seam
     Spacer(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp)
             .height(1.dp)
             .background(
                 androidx.compose.ui.graphics.Brush.horizontalGradient(
@@ -109,6 +115,64 @@ internal fun SelectionStrip(
 
 /** How thin the strip is: one line of small text and its tap target, nothing more. */
 internal val STRIP_HEIGHT = 26.dp
+
+/**
+ * The selection pill with its action buttons off (Settings > Selection bar > Action buttons): one
+ * row with the count, what the selection weighs, the strip's own controls, then More and Clear.
+ *
+ * For people whose taps select (the Windows-like preset): the pill comes up on every tap, and its
+ * buttons repeat the hold menu, which already plays the right click's part. More holds every
+ * action, from the same list the buttons come from, so nothing becomes unreachable.
+ *
+ * Shared by the pill and its preview in Settings, so the preview cannot show a pill the real one
+ * does not draw.
+ *
+ * @param onMore opens More; null draws it inert (the preview).
+ */
+@Composable
+internal fun SlimPillRow(
+    count: Int,
+    weight: String?,
+    canAll: Boolean,
+    onAll: () -> Unit,
+    onInvert: () -> Unit,
+    onNewInside: (() -> Unit)?,
+    onMore: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val colors = Filet.colors
+    Row(
+        Modifier.padding(start = 4.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            count.toString(),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.accent,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+                .padding(start = 10.dp, end = 8.dp)
+                .semantics { contentDescription = "$count selected" },
+        )
+        Text(
+            weight.orEmpty(),
+            fontSize = 10.5.sp,
+            color = colors.fg3,
+            maxLines = 1,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { contentDescription = weight?.let { "Selection weighs $it" } ?: "" },
+        )
+        onNewInside?.let { StripButton(FiletIcons.NewFolder, "New inside", it) }
+        if (canAll) StripButton(FiletIcons.Check, "All", onAll)
+        StripButton(FiletIcons.Invert, "Invert", onInvert)
+        FootDivider()
+        BarGlyph(FiletIcons.More, "More actions", onMore)
+        BarGlyph(FiletIcons.Close, "Clear selection", onClear)
+    }
+}
 
 @Composable
 private fun StripButton(icon: ImageVector, label: String, onClick: () -> Unit) {

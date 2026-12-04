@@ -64,15 +64,24 @@ class ScrollMemory(private val cap: Int = CAP) {
          *
          * @param settled every row has arrived: the listing is complete and every open branch
          *   has been read. Before that, a missing row may simply not be here yet.
+         * @param lead the list's items above its rows (the up row, a note at the top). [keys] are
+         *   the rows only, and a scroll is to a list index, so a row found at `i` is item
+         *   `i + lead`.
+         *
+         * Bug identified here: the row's place among [keys] was used as the list index as it
+         * was, so a folder with an item above its rows was put back one row short of where it
+         * was left. Harmless while only an archive's note had one; every folder has one once the
+         * up row is on.
          */
-        fun resolve(mark: Mark, keys: List<Any>, settled: Boolean): Outcome {
+        fun resolve(mark: Mark, keys: List<Any>, settled: Boolean, lead: Int = 0): Outcome {
             val at = mark.key?.let { k -> keys.indexOf(k) } ?: -1
-            if (at >= 0) return Outcome.Scroll(at, mark.offset)
+            if (at >= 0) return Outcome.Scroll(at + lead, mark.offset)
             if (!settled) return Outcome.Wait
             // Gone, or never named: the index is the best there is. Clamped, and without the
-            // offset, which belonged to a row that is not the one now at that index.
+            // offset, which belonged to a row that is not the one now at that index. The mark's
+            // index is a list index already, the lead counted in.
             if (keys.isEmpty()) return Outcome.Scroll(0, 0)
-            val index = mark.index.coerceIn(0, keys.lastIndex)
+            val index = mark.index.coerceIn(0, keys.lastIndex + lead)
             return Outcome.Scroll(index, if (mark.key == null) mark.offset else 0)
         }
     }

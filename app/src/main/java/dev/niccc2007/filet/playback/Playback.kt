@@ -573,7 +573,7 @@ class Playback(
             } else {
                 null
             }
-            val remembered = stored?.takeIf { resumeWanted() }
+            val remembered = stored?.takeIf { ResumeRule.startsAtRemembered(by, resumeWanted()) }
             // The hand-over runs on the main thread, where every [load] and [stop] runs.
             //
             // Bug identified here: it ran on this scope's worker thread, in parallel with the

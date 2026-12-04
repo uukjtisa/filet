@@ -58,6 +58,7 @@ internal val WORDS: Map<String, String> = mapOf(
     Prefs.K_NAME_LINES to "wrap long names truncate cut",
     Prefs.K_E_REL to "today yesterday ago",
     Prefs.K_RESTORE_TABS to "startup launch session remember",
+    Prefs.K_UP_ROW to "parent back dots three folder above zarchiver",
     Prefs.K_FOLDERS_FIRST to "sort directories order",
     Prefs.K_STOP_CONFIRM to "quit exit close warning",
     Prefs.K_REACH_MODE to "thumb reach bottom one hand",
@@ -85,6 +86,8 @@ internal val WORDS: Map<String, String> = mapOf(
     Prefs.K_FEED_RULES to "hide exclude new files prefix suffix ending",
     Prefs.K_BOTTOM_BAR to "toolbar buttons bottom",
     Prefs.K_SELECTION_BAR to "selection actions toolbar",
+    Prefs.K_BAR_PLACE to "landscape dock rail side bar navigation wide",
+    Prefs.K_PILL_BUTTONS to "selection pill slim copy move rename delete buttons windows",
 )
 
 /** The search itself. Pure, so what a word finds is a test. */

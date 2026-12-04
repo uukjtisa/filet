@@ -166,3 +166,31 @@ object BottomBarConfig {
         return list
     }
 }
+
+/**
+ * Where the bottom bar is drawn when the side bar shows (the landscape layout,
+ * `RAIL_AT_DP` and wider), picked in Settings > Bottom bar > In landscape.
+ *
+ * Every place draws the same entries from [BottomBarConfig] through the same item, laid out in a
+ * column with labels (a dock at an edge) or in a row without them (pinned in the side bar). None
+ * keeps a list of its own, so an entry added to the bar shows in all four (FILET-STANDARD §6).
+ *
+ * Decision: the default is the left dock, the navigation rail Material gives a screen this wide
+ * (a landscape phone is about 800 dp, the medium width class). The side bar's foot spends no list
+ * width but fits only four or five entries without labels, so Activity's ring can slide out of view.
+ */
+enum class BarPlace(val label: String) {
+    DOCK_LEFT("Dock, left"),
+    DOCK_RIGHT("Dock, right"),
+    SIDE_TOP("Side bar, top"),
+    SIDE_FOOT("Side bar, foot");
+
+    val docked: Boolean get() = this == DOCK_LEFT || this == DOCK_RIGHT
+
+    companion object {
+        val DEFAULT = DOCK_LEFT
+
+        /** A stored name, or [DEFAULT] for nothing stored or a name that no longer exists. */
+        fun of(stored: String?): BarPlace = entries.firstOrNull { it.name == stored } ?: DEFAULT
+    }
+}

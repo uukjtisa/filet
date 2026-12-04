@@ -37,3 +37,20 @@ data class Opened(
     val stored: Long?,
     val by: OpenedBy,
 )
+
+/**
+ * Whether a track starts at its remembered place, by why it is playing.
+ *
+ * Bug identified here: the remembered place was applied to every track that loaded with Resume
+ * playback on, so Next, the end of a song moving on, a shuffle and Play all each started a song
+ * part way through because it had once been left there. Only a song opened on purpose (or the one
+ * already playing, opened again) is the moment to carry on; a song the queue moved to starts at
+ * 0:00, and the continue card still offers its place (see MediaResume.forTrack).
+ */
+object ResumeRule {
+    fun startsAtRemembered(by: OpenedBy, resumeOn: Boolean): Boolean = resumeOn && when (by) {
+        OpenedBy.OPEN, OpenedBy.RETURN -> true
+        // A Carry on row and a hand-over bring their own start; the queue moving on starts at 0:00.
+        OpenedBy.CARRY_ON, OpenedBy.HAND_OFF, OpenedBy.QUEUE -> false
+    }
+}

@@ -196,4 +196,75 @@ class JobLedgerTest {
         l.progress(id, 0.1f)
         assertEquals(JobState.RUNNING, job(l, id).state)
     }
+
+    // ── The keep-alive every job holds ──
+
+    /** A keep-alive that only counts: which jobs hold it now. */
+    private class Holder {
+        val held = mutableSetOf<Long>()
+        fun take(id: Long): AutoCloseable { held += id; return AutoCloseable { held -= id } }
+    }
+
+    @Test
+    fun `a job that keeps the phone awake holds it until it ends, however it ends`() {
+        val h = Holder()
+        val l = JobLedger(keepAwake = h::take)
+        val done = l.start("Extracting", kind = JobKind.EXTRACT)
+        val failed = l.start("Copying", kind = JobKind.COPY)
+        val stopped = l.start("Deleting", kind = JobKind.DELETE)
+        assertEquals(setOf(done, failed, stopped), h.held)
+        l.finish(done)
+        l.fail(failed, "No room left")
+        l.cancel(stopped)
+        assertTrue(h.held.isEmpty())
+    }
+
+    @Test
+    fun `work Filet does for itself and work the sharing service holds take nothing`() {
+        val h = Holder()
+        val l = JobLedger(keepAwake = h::take)
+        for (k in listOf(JobKind.INDEX, JobKind.MEASURE, JobKind.BEAT, JobKind.SERVED, JobKind.RECEIVED, JobKind.UPLOAD, JobKind.OPEN)) {
+            l.start("x", kind = k)
+        }
+        assertTrue(h.held.isEmpty())
+    }
+
+    @Test
+    fun `a waiting job holds too, so the queue behind it keeps going with the screen off`() {
+        val h = Holder()
+        val l = JobLedger(keepAwake = h::take)
+        val id = l.start("Copying", kind = JobKind.COPY, waiting = true)
+        assertEquals(setOf(id), h.held)
+    }
+
+    @Test
+    fun `ending a job twice lets go once, and a keep-alive that throws does not stop the job`() {
+        var closes = 0
+        val l = JobLedger(keepAwake = { AutoCloseable { closes++ } })
+        val id = l.start("Moving", kind = JobKind.MOVE)
+        l.finish(id)
+        l.finish(id)
+        assertEquals(1, closes)
+        val broken = JobLedger(keepAwake = { error("no service") })
+        val other = broken.start("Moving", kind = JobKind.MOVE)
+        assertEquals(JobState.RUNNING, job(broken, other).state)
+    }
+
+    @Test
+    fun `a held job's end is told once, with the row as it ended`() {
+        val h = Holder()
+        // Named in full: this file imports the coroutine Job.
+        val told = mutableListOf<dev.niccc2007.filet.jobs.Job>()
+        val l = JobLedger(keepAwake = h::take, onEnded = { job, _ -> told += job })
+        val id = l.start("Extracting a.zip", kind = JobKind.EXTRACT)
+        l.finish(id, "12 files")
+        l.fail(id, "too late")
+        assertEquals(1, told.size)
+        assertEquals(JobState.DONE, told[0].state)
+        assertEquals("12 files", told[0].detail)
+        // A kind that holds nothing is never told: it never had a note running either.
+        val quiet = l.start("Indexing", kind = JobKind.INDEX)
+        l.finish(quiet)
+        assertEquals(1, told.size)
+    }
 }

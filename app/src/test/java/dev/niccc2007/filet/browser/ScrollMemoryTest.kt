@@ -59,4 +59,15 @@ class ScrollMemoryTest {
         assertNull("the one used longest ago went first, as it would have", after.at("b"))
         assertEquals(m, after.at("a")?.list)
     }
+
+    @Test
+    fun `a row found under an item above the rows is put back at its own list index`() {
+        // The up row is item 0, so the row at 55 among the rows is item 56 of the list.
+        val keys = (0 until 100).map { "/sdcard/DCIM/f$it.jpg" }.toMutableList<Any>()
+        keys.add(55, "/sdcard/DCIM/a.jpg")
+        assertEquals(ScrollMemory.Outcome.Scroll(56, 12), ScrollMemory.resolve(mark, keys, settled = true, lead = 1))
+        // A gone row's index is a list index already: clamped to the last item, the lead counted.
+        val short = (0 until 30).map { "/sdcard/DCIM/f$it.jpg" }
+        assertEquals(ScrollMemory.Outcome.Scroll(30, 0), ScrollMemory.resolve(mark, short, settled = true, lead = 1))
+    }
 }

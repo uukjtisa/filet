@@ -407,6 +407,7 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
                 repeat = state.repeat,
                 onRepeat = { playback.cycleRepeat() },
                 onDrop = { i -> playback.dropFromQueue(i) },
+                cards = vm.trackCards,
                 // Clearing closes the sheet first: the alternative is a sheet that stays open
                 // over an empty player with nothing in it.
                 onClear = { showQueue = false; playback.stop() },

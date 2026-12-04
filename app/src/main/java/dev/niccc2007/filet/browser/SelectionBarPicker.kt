@@ -44,9 +44,9 @@ import dev.niccc2007.filet.ui.theme.Filet
  * every name, and moving one to the front meant pressing up once per place.
  */
 @Composable
-internal fun SelectionBarPicker(bar: List<String>, write: (List<String>) -> Unit) {
+internal fun SelectionBarPicker(bar: List<String>, buttons: Boolean, write: (List<String>) -> Unit) {
     Column {
-        PillPreview(bar)
+        PillPreview(bar, buttons)
         OnTheSelectionBar(bar, write)
         InMore(bar) { write(SelectionBarConfig.toggled(bar, it)) }
     }
@@ -75,7 +75,7 @@ private val PUT_SOMEWHERE = setOf("bookmark", "share", "shortcut")
 
 /** The pill as it will look over a selection of three: the strip, the buttons, More at the end. */
 @Composable
-private fun PillPreview(bar: List<String>) {
+private fun PillPreview(bar: List<String>, buttons: Boolean) {
     val colors = Filet.colors
     Column(
         Modifier
@@ -98,6 +98,10 @@ private fun PillPreview(bar: List<String>) {
                 .background(colors.raised)
                 .border(1.dp, colors.lineSoft, PillShape),
         ) {
+            if (!buttons) {
+                // Action buttons off: the slim pill, drawn by the same row the real one uses.
+                SlimPillRow(3, "4.2 MB", canAll = true, onAll = {}, onInvert = {}, onNewInside = null, onMore = {}, onClear = {})
+            } else {
             SelectionStrip(weight = "4.2 MB", canAll = true, onAll = {}, onInvert = {})
             Row(
                 Modifier.padding(start = 4.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
@@ -118,6 +122,7 @@ private fun PillPreview(bar: List<String>) {
                     }
                 }
                 Icon(FiletIcons.More, null, tint = colors.fg2, modifier = Modifier.padding(horizontal = 8.dp).size(18.dp))
+            }
             }
         }
     }

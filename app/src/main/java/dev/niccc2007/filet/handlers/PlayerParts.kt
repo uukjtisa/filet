@@ -1572,6 +1572,8 @@ fun BoxScope.QueueSheet(
     /** Take one row out. Null where the queue cannot be edited. */
     onDrop: ((Int) -> Unit)? = null,
     onClear: (() -> Unit)? = null,
+    /** Where each row's cover comes from; null draws the rows without one. */
+    cards: dev.niccc2007.filet.playback.TrackCards? = null,
 ) {
     val colors = Filet.colors
     // The scrim first, so a tap outside closes it. Without indication: it is a dismiss target,
@@ -1688,10 +1690,16 @@ fun BoxScope.QueueSheet(
                     )
                 }
             }
-            QueueRows(tracks, index, tint, onPick, onDrop)
+            QueueRows(tracks, index, tint, onPick, onDrop, cards)
         }
     }
 }
+
+/** The number column of Up next: four digits of the monospace number, so a long queue never wraps. */
+private val QUEUE_NUMBER_WIDTH = 28.dp
+
+/** A song's cover in Up next: a row's height less its padding, so the cover sets the row. */
+private val QUEUE_COVER = 34.dp
 
 @Composable
 private fun QueueRows(
@@ -1700,6 +1708,7 @@ private fun QueueRows(
     tint: Color,
     onPick: (Int) -> Unit,
     onDrop: ((Int) -> Unit)?,
+    cards: dev.niccc2007.filet.playback.TrackCards?,
 ) {
     val colors = Filet.colors
     val listState = rememberLazyListState()
@@ -1787,10 +1796,14 @@ private fun QueueRows(
                         },
                     )
                     .clickable { onPick(i) }
-                    .padding(horizontal = 16.dp, vertical = 7.dp),
+                    .padding(start = 12.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) {
+                // Bug identified here: the number sat in a 22 dp box with nothing to stop it
+                // wrapping, so a queue past 99 drew "149" as "14" over "9" and every such row grew
+                // a line. The box fits four digits, and the number stays on one line whatever the
+                // text size, running into the gap rather than down.
+                Box(Modifier.width(QUEUE_NUMBER_WIDTH), contentAlignment = Alignment.CenterEnd) {
                     if (here) {
                         Icon(
                             FiletIcons.PlaySolid, null,
@@ -1801,10 +1814,21 @@ private fun QueueRows(
                             "${i + 1}",
                             fontSize = 10.5.sp, fontFamily = FontFamily.Monospace,
                             color = colors.fg3,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
-                Spacer(Modifier.width(11.dp))
+                Spacer(Modifier.width(9.dp))
+                // The cover, as the playlist rows draw it, so a song is found by its art.
+                if (cards != null) {
+                    val path = remember(t.id) { runCatching { dev.niccc2007.filet.vfs.VPath.parse(t.id) }.getOrNull() }
+                    if (path != null) {
+                        val card by dev.niccc2007.filet.playback.rememberTrackCard(cards, path)
+                        dev.niccc2007.filet.playback.CoverWell(card, size = QUEUE_COVER, corner = 7.dp, glyph = 14.dp)
+                        Spacer(Modifier.width(10.dp))
+                    }
+                }
                 Column(Modifier.weight(1f)) {
                     dev.niccc2007.filet.browser.ListNameText(
                         t.title,

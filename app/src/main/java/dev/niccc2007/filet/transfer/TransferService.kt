@@ -24,8 +24,8 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
 /**
- * The foreground service that keeps Filet alive while a transfer runs, and its notification:
- * quiet, with the transfer's progress and Cancel. Started and stopped by [TransferKeepAlive]
+ * The foreground service that keeps Filet alive while an Activity job runs, and its notification:
+ * quiet, with the job's progress and Cancel. Started and stopped by [TransferKeepAlive]
  * only; nothing else talks to it.
  *
  * A data-sync service, which Android 15 stops after six hours in a day: [onTimeout] stops it at
@@ -113,7 +113,7 @@ class TransferService : Service() {
     companion object {
         private const val ACTION_CANCEL = "dev.niccc2007.filet.transfer.CANCEL"
         private const val EXTRA_JOBS = "jobs"
-        private const val CHANNEL = "filet.transfers"
+        internal const val CHANNEL = "filet.transfers"
         private val ID = Notifications.TRANSFERS
 
         fun start(context: Context) {
@@ -124,17 +124,25 @@ class TransferService : Service() {
             }
         }
 
-        /** Quiet: the shade shows it, nothing sounds or pops up. */
-        private fun ensureChannel(context: Context) {
+        /**
+         * Quiet: the shade shows it, nothing sounds or pops up.
+         *
+         * Named Activity, after the page its lines come from, since every running job is in it
+         * and not only transfers. The id stays, so a channel someone already turned off stays off;
+         * creating it again only renames it, which Android allows for name and description.
+         */
+        internal fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
-            if (nm.getNotificationChannel(CHANNEL) != null) return
+            if (nm.getNotificationChannel(CHANNEL)?.name == CHANNEL_NAME) return
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Transfers", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Copies, sends and receives while they run"
+                NotificationChannel(CHANNEL, CHANNEL_NAME, NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Copies, moves, archives and transfers while they run, and how they ended"
                     setShowBadge(false)
                 },
             )
         }
+
+        private const val CHANNEL_NAME = "Activity"
     }
 }

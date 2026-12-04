@@ -50,8 +50,10 @@ val LocalSideBarWidth = compositionLocalOf { SideWidth.DEFAULT_DP.toFloat() }
  * @param bounds the clamp for the window this is in. A live width is clamped as it is dragged, so
  *   dragging past the limit and back starts moving again at once rather than after a dead zone.
  * @param onLive the width while dragging, then null once the finger is up.
- * @param line draw the 1dp divider down the middle: the rail sits against the listing and needs
- *   one; the drawer's edge faces the gap before the pushed card and does not.
+ *
+ * Decision: no divider down the middle, on either side bar. The side bar's raised ground against
+ * the list already marks the edge, and a full-height line beside it read as a seam cut through the
+ * screen; the handle alone says the edge can be dragged (FILET-STANDARD §6).
  */
 @Composable
 fun SideEdge(
@@ -60,7 +62,6 @@ fun SideEdge(
     onLive: (Float?) -> Unit,
     onCommit: (Int) -> Unit,
     onReset: () -> Unit,
-    line: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = Filet.colors
@@ -117,7 +118,6 @@ fun SideEdge(
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (line) Box(Modifier.width(1.dp).fillMaxHeight().background(colors.seam))
         // Always faintly visible: a drag handle nobody can see is not a drag handle.
         Box(
             Modifier

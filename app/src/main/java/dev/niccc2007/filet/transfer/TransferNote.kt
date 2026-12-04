@@ -3,12 +3,13 @@ package dev.niccc2007.filet.transfer
 import dev.niccc2007.filet.jobs.Job
 
 /**
- * What the transfer notification says: one line for one transfer, a total for several. Pure, so
- * the wording and the arithmetic are tested off the device.
+ * What the running-operations notification says: one line for one job, a total for several.
+ * Pure, so the wording and the arithmetic are tested off the device.
  *
- * It is the running-operations notification for transfers: quiet, a bar where the work can
- * measure itself, and Cancel. Its content comes from the Activity rows, so it never says anything
- * the Activity page does not.
+ * Quiet, a bar where the work can measure itself, and Cancel. Its content comes from the Activity
+ * rows, so it never says anything the Activity page does not. Every Activity job that keeps the
+ * phone awake is in it, a local extract as much as a copy to another device, so a total says
+ * "running" rather than "transfers".
  */
 data class TransferNote(
     val title: String,
@@ -47,7 +48,7 @@ data class TransferNote(
             val pct = if (sized && total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else null
             val more = mine.size - 1 + untracked
             return TransferNote(
-                "${mine.size + untracked} transfers",
+                "${mine.size + untracked} running",
                 listOfNotNull(pct?.let { "$it%" }, mine.first().title + if (more > 0) " and $more more" else "").joinToString(" · "),
                 pct,
                 cancels,

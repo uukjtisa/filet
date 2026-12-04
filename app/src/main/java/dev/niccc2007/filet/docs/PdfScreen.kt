@@ -415,24 +415,29 @@ private fun PdfPages(doc: PdfDoc, node: VNode) {
             delay(SETTLE_MS)
             val w = viewport.width.toFloat()
             val h = viewport.height.toFloat()
-            val next = HashMap<Int, SliceBitmap>()
-            for ((index, offset, size) in items) {
-                val slice = PdfPaging.slice(v, w, h, sidePx, offset.toFloat(), baseW.toFloat(), size.toFloat())
-                    ?: continue
+            val wanted = items.mapNotNull { (index, offset, size) ->
+                PdfPaging.slice(v, w, h, sidePx, offset.toFloat(), baseW.toFloat(), size.toFloat())
+                    ?.let { Triple(index, it, offset + size / 2) }
+            }
+            // The page under the middle of the screen first: it is the one being read.
+            val middle = PdfPaging.middleRow(v, h)
+            for ((index, slice, _) in PdfPaging.middleFirst(wanted, middle)) {
                 val held = slices.value[index]
-                if (held != null && held.slice == slice && held.scale == v.scale) {
-                    next[index] = held
-                    continue
-                }
+                if (held != null && held.slice == slice && held.scale == v.scale) continue
                 val bitmap = withContext(Dispatchers.Default) {
                     doc.renderSlice(index, baseW * v.scale, slice)
                 } ?: continue
-                next[index] = SliceBitmap(slice, v.scale, bitmap)
+                // Shown the moment it is drawn, page by page. The set used to be published at
+                // the end, in one assignment, so any move before then threw away the pages
+                // already finished too, and on a slow phone the page being read waited for
+                // its neighbours. One at a time, it is sharp after one render. The cost is
+                // still bounded: a page's old slice is replaced by its new one, so at most the
+                // screen twice over is held.
+                slices.value = slices.value + (index to SliceBitmap(slice, v.scale, bitmap))
             }
-            // Replaced in one assignment, so the old set is unreachable the moment the new one
-            // is shown: the slices cost at most the screen twice over, briefly, whatever the
-            // zoom.
-            slices.value = next
+            // Pages that left the screen let go of theirs.
+            val shown = wanted.map { it.first }.toHashSet()
+            if (slices.value.keys.any { it !in shown }) slices.value = slices.value.filterKeys { it in shown }
         }
     }
 
@@ -521,13 +526,23 @@ private fun PdfPages(doc: PdfDoc, node: VNode) {
         LazyColumn(
             Modifier
                 .fillMaxSize()
+                // The edge fade OUTSIDE the zoom, never inside it.
+                //
+                // Bug identified here: the fade draws through an offscreen layer whenever it
+                // shows, which in a document of more than one page is nearly always, and it sat
+                // inside the zoom's layer. An offscreen layer is rasterised at its own unscaled
+                // size and the zoom then enlarges that texture, so every page, the sharp slices
+                // included, was drawn at 1x and blown up into pixel boxes. Outside, the layer is
+                // the screen's size and the zoomed pages are drawn into it at full resolution;
+                // the fade also stays at the screen's edges instead of being zoomed off them.
+                .downCue(state)
                 .graphicsLayer {
                     val v = view.value
                     transformOrigin = TransformOrigin(0.5f, 0f)
                     scaleX = v.scale
                     scaleY = v.scale
                     translationX = v.tx
-                }.downCue(state),
+                },
             state = state,
             verticalArrangement = Arrangement.spacedBy(PAGE_GAP),
             contentPadding = PaddingValues(bottom = bottomPad),

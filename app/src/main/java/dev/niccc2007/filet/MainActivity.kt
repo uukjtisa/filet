@@ -306,6 +306,18 @@ class MainActivity : ComponentActivity() {
      * producing frames anybody is looking at, and metrics from it would dilute the only
      * statistic that matters here.
      */
+    // Visible, for the finished note: a long job that ends while Filet is seen is told by the
+    // Activity ring, and only one that ends with Filet away leaves a note. See DoneNote.
+    override fun onStart() {
+        super.onStart()
+        dev.niccc2007.filet.transfer.DoneNote.onScreen = true
+    }
+
+    override fun onStop() {
+        dev.niccc2007.filet.transfer.DoneNote.onScreen = false
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         dev.niccc2007.filet.log.FrameWatch.attach(this)

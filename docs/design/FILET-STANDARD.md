@@ -393,6 +393,8 @@ No Material `Card`. [M material] Four kinds:
 | tab strip | `sunken` | by `TabSize` | none of its own |
 | top bar | `surface` | about 40 dp; 34 dp buttons | none of its own |
 | bottom bar | `raised` | 19 dp icon, 9.5 sp label | the browser's one bottom strip |
+| dock (the bottom bar in landscape, at an edge) | `surface`, like the top bar, no seam | 56 dp wide; 41 dp an entry; 19 dp icon, 9.5 sp label | from under the top bar to the bottom strip |
+| the side bar's bar (the bottom bar in landscape, in the side bar) | `raised`, a fading seam toward the cards | the bottom bar's compact form: 35 dp tall, 47 dp an entry, no labels | inside the side bar, outside its scroll |
 | selection pill | `raised`, 18 dp corners, shadow 6 dp, 1 dp `lineSoft` | up to 640 dp wide; a 26 dp strip above its seam | lists reserve its height |
 | viewer top / bottom bar | a gradient of the ground, 92% to clear | — | cutout and status / navigation |
 | now playing | — | 56 dp | the browser's one bottom strip |
@@ -407,11 +409,30 @@ No Material `Card`. [M material] Four kinds:
   part, and the tree's sideways slide fades the same way. Never a capsule, a fill or a hard cut.
   How much fits before it scrolls:
   - The bottom bar fits 6 and scrolls from 7.
-  - The pill fits 5 and scrolls from 6.
+  - The pill fits 5 and scrolls from 6. With Settings › Selection bar › Action buttons off, the
+    pill is one row with no strip: the count, the selection's size, Select all, Invert, then More
+    and Clear. More opens every action, from the same list as the buttons.
   - A viewer's bottom bar holds what fits, and the rest goes in More.
 - **Labels under icons** are 9.5 sp. Squeezed, they shrink by `LabelFit` to 7.5 sp, then wrap,
   and never cut inside a word.
 - **One icon-button size per bar**: on the top bar, 34 dp with 8 dp corners and 7 dp padding.
+- **The bottom bar in landscape.** Where the side bar shows (`RAIL_AT_DP` and wider), the bottom
+  bar is drawn in one of four places, picked in Settings › Bottom bar › In landscape: a dock at
+  the left edge (the default) or the right edge, or pinned at the top or the foot of the side bar.
+  - All four are the bottom bar's own entries from `BottomBarConfig`, drawn by the same item
+    composable as the portrait bar (`NavItem`, with Activity's ring and count). The dock lays them
+    out in a column with labels; the side bar's bar in a row without them. No placement keeps a
+    list of its own.
+  - The dock fits 6 and scrolls from 7, down, with the same fading cue. The slot a display cutout
+    sits beside stays empty, so the entries go above and below it.
+  - The side bar's bar scrolls sideways with the cue, like the bottom bar.
+- **A cutout beside the side bar** moves only the line it overlaps. The side bar runs to the
+  screen's edge, and a row or heading that the cutout's rectangle overlaps by more than 4 dp is
+  inset past it while it overlaps, then returns as it scrolls on. Never a strip down the whole
+  column.
+- **The side bar's edge** draws no line. The change from the side bar's `raised` to the list's
+  ground is the boundary, and the handle is the edge's only mark: 3 dp wide and 32 dp tall at rest,
+  4 dp while it is dragged; `fg3` at 45% at rest, `accent` while dragged. It stays visible at rest and covers nothing.
 
 ## 7. Rows, chips, empty states
 
@@ -434,6 +455,12 @@ No Material `Card`. [M material] Four kinds:
   it gets no thumbnail.
 - **A part of a split archive** (`Sounds.z01`, `x.7z.001`) is drawn as its archive's type
   (`FileKind.partArtOf`), the same call that decides its glyph and its tap.
+- **The up row** (`browser/UpRow.kt`): a folder named `...` as a folder list's first item, above
+  any note the folder has, the size of a file row at the current view step, with the folder glyph
+  in `accent` and, on a two-line step, "Up one folder" in `fg3`. A tap goes up one folder, as the
+  toolbar's Up does. It is not a file: no selection, no hold menu, no drop, no count. It shows
+  only where Up opens a folder a list can show (`UpRow.shows`): not at a drive's top, in a search,
+  in a tree, or at the Locker's top. Settings › Browsing › Up row turns it off.
 
 **Chips**
 

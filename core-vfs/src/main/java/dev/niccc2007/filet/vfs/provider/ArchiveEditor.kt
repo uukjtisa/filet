@@ -141,11 +141,25 @@ object ArchiveEditor {
                             meter.done(o)
                         }
                         is Outcome.Fresh -> {
+                            val spool = File(o.spool)
                             val plain = ZipArchiveEntry(o.name)
-                            plain.method = ZipArchiveEntry.DEFLATED
+                            // Bug identified here: every file put into a zip was deflated, a
+                            // 1 GB video as much as a text file, which is minutes of work that
+                            // saves nothing, on a phone, inside a job that also rewrites the
+                            // archive. Compress already stores what is compressed already; an
+                            // edit now asks the same rule (ArchiveWriter.alreadyCompressed).
+                            // A stored entry states its size and CRC up front, taken from the
+                            // spool, which is the bytes as they will be written.
+                            if (ArchiveWriter.alreadyCompressed(o.name)) {
+                                plain.method = ZipArchiveEntry.STORED
+                                plain.size = spool.length()
+                                plain.crc = crcOf(spool)
+                            } else {
+                                plain.method = ZipArchiveEntry.DEFLATED
+                            }
                             plain.time = System.currentTimeMillis()
                             out.putArchiveEntry(plain)
-                            File(o.spool).inputStream().use { meter.copy(it, out) }
+                            spool.inputStream().use { meter.copy(it, out) }
                             out.closeArchiveEntry()
                             meter.done(o)
                         }
@@ -157,6 +171,20 @@ object ArchiveEditor {
                 }
             }
         }
+    }
+
+    /** The CRC-32 of [file], for a stored zip entry, which must state it before its bytes. */
+    private fun crcOf(file: File): Long {
+        val crc = java.util.zip.CRC32()
+        val buf = ByteArray(64 * 1024)
+        file.inputStream().use { input ->
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                crc.update(buf, 0, n)
+            }
+        }
+        return crc.value
     }
 
     /**

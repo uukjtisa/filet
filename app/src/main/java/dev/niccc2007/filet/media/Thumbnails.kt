@@ -118,10 +118,18 @@ object Thumbnails {
     }
 
     private fun keyOf(path: VPath, size: Long, mtime: Long, px: Int, shape: Shape) =
-        "$path|" + restOf(size, mtime, px, shape)
+        "$path|" + restOf(path, size, mtime, px, shape)
 
     /** The key less the path: what tells two previews of one file apart on disk. */
-    private fun restOf(size: Long, mtime: Long, px: Int, shape: Shape) = "$size|$mtime|$px|$shape|v2"
+    /**
+     * The disk cache's key past the path. SVGs carry a version of their own: one drawn before
+     * their size was read through AndroidSVG could be a drawing in the corner of a square, and
+     * only those need drawing again, not every photo's.
+     */
+    private fun restOf(path: VPath, size: Long, mtime: Long, px: Int, shape: Shape): String {
+        val svg = dev.niccc2007.filet.handlers.SvgPicture.handles(path.name.substringAfterLast('.', ""))
+        return "$size|$mtime|$px|$shape|v2" + if (svg) "|svg2" else ""
+    }
 
     /**
      * @param px the longest edge wanted, in pixels.
@@ -260,7 +268,7 @@ object Thumbnails {
         val key = keyOf(path, size, mtime, px, shape)
         cache.get(key)?.let { return it.bitmap }
         val app = context.applicationContext
-        val rest = restOf(size, mtime, px, shape)
+        val rest = restOf(path, size, mtime, px, shape)
         val read = {
             // A miss is not remembered: "not on disk" is not "no preview", and the decode that
             // follows is what answers that.
@@ -274,7 +282,7 @@ object Thumbnails {
     fun get(context: Context, vfs: Vfs, path: VPath, size: Long, mtime: Long, px: Int, shape: Shape = Shape.SQUARE, far: android.net.Uri? = null): Bitmap? {
         val key = keyOf(path, size, mtime, px, shape)
         cache.get(key)?.let { if (it.bitmap != null || far == null) return it.bitmap }
-        val rest = restOf(size, mtime, px, shape)
+        val rest = restOf(path, size, mtime, px, shape)
         ThumbDisk.read(context, path.toString(), rest)?.let {
             cache.put(key, Answer(it.ready()))
             return it

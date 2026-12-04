@@ -144,6 +144,13 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         text = "Restore tabs Reopens the last session's tabs on start.",
     ),
     SettingsEntry(
+        key = Prefs.K_UP_ROW,
+        title = "Up row",
+        tab = SettingsGroup.BROWSING,
+        section = "Browsing",
+        text = "Up row A folder named ... at the top of a folder's list goes up one folder.",
+    ),
+    SettingsEntry(
         key = Prefs.K_TREE_VIEW,
         title = "Tree view",
         tab = SettingsGroup.BROWSING,
@@ -314,11 +321,28 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         text = "",
     ),
     SettingsEntry(
+        key = Prefs.K_BAR_PLACE,
+        title = "In landscape",
+        tab = SettingsGroup.CONTROLS,
+        section = "Bottom bar",
+        text = "In landscape A dock at either edge, or pinned to the top or foot of the side " +
+            "bar.",
+    ),
+    SettingsEntry(
         key = Prefs.K_SELECTION_BAR,
         title = "Selection bar",
         tab = SettingsGroup.CONTROLS,
         section = "Selection bar",
         text = "",
+    ),
+    SettingsEntry(
+        key = Prefs.K_PILL_BUTTONS,
+        title = "Action buttons",
+        tab = SettingsGroup.CONTROLS,
+        section = "Selection bar",
+        text = "Action buttons Copy, Move, Rename, Delete and the rest on the selection bar. " +
+            "Off leaves the count, the size, Select all, Invert, More and Clear, and " +
+            "keeps every action in More.",
     ),
     SettingsEntry(
         key = Prefs.K_RESUME,

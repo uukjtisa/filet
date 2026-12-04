@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -147,6 +148,8 @@ private fun ImageViewerContent(
     val scope = rememberCoroutineScope()
 
     var image by remember(node.path) { mutableStateOf<Bitmap?>(null) }
+    // The SVG behind [image], kept so a zoomed view is drawn again sharp. Null for a photo.
+    var vector by remember(node.path) { mutableStateOf<SvgPicture.Drawing?>(null) }
     // A GIF or animated WebP, playing; the still above stays the thing edits work on.
     var moving by remember(node.path) { mutableStateOf<android.graphics.drawable.Drawable?>(null) }
     var sourceSize by remember(node.path) { mutableStateOf("") }
@@ -251,14 +254,17 @@ private fun ImageViewerContent(
     LaunchedEffect(node.path, revision) {
         // Said in Activity when the picture takes a while to arrive. See OpenWatch.
         val opening = vm.beginOpening(node)
+        var drew: SvgPicture.Drawing? = null
         runCatching {
             withContext(Dispatchers.IO) {
                 if (SvgPicture.handles(node.extension)) {
                     // A drawing, not pixels: drawn rather than decoded. See SvgPicture.
                     val bytes = vm.openRead(node).use { SvgPicture.readCapped(it) }
                         ?: error("This drawing is too large to show here.")
-                    val bmp = SvgPicture.render(bytes, EDIT_MAX_EDGE)
-                        ?: error("This SVG could not be read. It may be damaged, or use something the drawing library does not support.")
+                    val unread = "This SVG could not be read. It may be damaged, or use something the drawing library does not support."
+                    val drawing = SvgPicture.Drawing.of(bytes) ?: error(unread)
+                    val bmp = drawing.full(EDIT_MAX_EDGE) ?: error(unread)
+                    drew = drawing
                     return@withContext Triple(bmp, bmp.width, bmp.height)
                 }
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -290,6 +296,7 @@ private fun ImageViewerContent(
             // A read after a save over the file: the turn is in it now. Swapped in the same
             // frame as the picture, so the new one is never shown turned twice.
             image = bmp
+            vector = drew
             quarters = 0
             savedQuarters = 0
             sourceSize = "$sw x $sh"
@@ -498,6 +505,8 @@ private fun ImageViewerContent(
                     // Read in the draw phase, so the turn animates without recomposing the screen.
                     turn = { if (quarters == 0) 0f else turnDegrees.value },
                     moving = moving.takeIf { AnimatedPicture.plays(dirty, quarters != 0, editing) },
+                    // Only the drawing as the file has it: an edit or a turn is pixels now.
+                    vector = vector.takeIf { !dirty && quarters == 0 },
                     onTap = { wakeChrome() },
                 ) { view = it }
             }
@@ -668,6 +677,8 @@ private fun ZoomableImage(
     view: ZoomView,
     turn: () -> Float = { 0f },
     moving: android.graphics.drawable.Drawable? = null,
+    /** The SVG [bitmap] was drawn from, to draw the part on screen again sharp once a zoom settles. */
+    vector: SvgPicture.Drawing? = null,
     onTap: () -> Unit,
     onView: (ZoomView) -> Unit,
 ) {
@@ -741,8 +752,49 @@ private fun ZoomableImage(
         } else {
             Image(bitmap = bitmap.asImageBitmap(), contentDescription = label, modifier = layer)
         }
+        if (vector != null) SharpPart(vector, bitmap, view, box)
     }
 }
+
+/**
+ * The part of a zoomed SVG on screen, drawn again at the zoom it is seen at, over the base.
+ *
+ * Bug identified here: an SVG was drawn once at 2400 px and then only magnified, so past about
+ * twice the screen's width every line was a staircase, where a browser shows a drawing sharp at
+ * any zoom. Now, once a pinch or a pan has rested for [SHARP_SETTLE_MS], the visible part is
+ * drawn again from the vector at exactly its size on screen and laid over the base, the way the
+ * document reader sharpens a zoomed page. While the view moves, the base shows: the sharp part
+ * is kept only for the exact view it was drawn for, so it never slides out of register.
+ */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.SharpPart(vector: SvgPicture.Drawing, bitmap: Bitmap, view: ZoomView, box: Size) {
+    var sharp by remember(vector) { mutableStateOf<Pair<ZoomView, Pair<SvgRegion.Part, Bitmap>>?>(null) }
+    LaunchedEffect(vector, view, box) {
+        val part = SvgRegion.visible(box.width, box.height, bitmap.width.toFloat(), bitmap.height.toFloat(), view.scale, view.offsetX, view.offsetY)
+            ?: return@LaunchedEffect
+        if (sharp?.first == view) return@LaunchedEffect
+        // A pinch changes the view every frame; only the one it rests on is drawn.
+        kotlinx.coroutines.delay(SHARP_SETTLE_MS)
+        val drawn = withContext(Dispatchers.Default) { vector.part(part) } ?: return@LaunchedEffect
+        sharp = view to (part to drawn)
+    }
+    val held = sharp ?: return
+    if (held.first != view) return
+    val (part, drawn) = held.second
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Image(
+        bitmap = drawn.asImageBitmap(),
+        contentDescription = null,
+        contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .offset { androidx.compose.ui.unit.IntOffset(part.screenX.roundToInt(), part.screenY.roundToInt()) }
+            .size(with(density) { part.pxW.toDp() }, with(density) { part.pxH.toDp() }),
+    )
+}
+
+/** How long a zoomed SVG rests before its sharp part is drawn: the document reader's settle. */
+private const val SHARP_SETTLE_MS = 140L
 
 /** Past this scale a picture counts as zoomed: its drags pan it and a run's swipe waits. */
 private const val ZOOMED = 1.01f

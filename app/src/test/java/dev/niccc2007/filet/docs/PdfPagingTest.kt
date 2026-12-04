@@ -217,4 +217,11 @@ class PdfPagingTest {
         assertNull(PdfPaging.pageIndex("", 300))
         assertNull(PdfPaging.pageIndex("abc", 300))
     }
+
+    @Test
+    fun `the page under the middle of the screen is sharpened first`() {
+        // Three pages, centres at rows 100, 600 and 1100; the middle row is 640.
+        val pages = listOf(Triple(3, "a", 100), Triple(4, "b", 600), Triple(5, "c", 1100))
+        assertEquals(listOf(4, 5, 3), PdfPaging.middleFirst(pages, 640f).map { it.first })
+    }
 }

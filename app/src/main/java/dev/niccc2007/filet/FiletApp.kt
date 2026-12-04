@@ -95,7 +95,15 @@ class FiletGraph(context: Context) {
     val folderPeek by lazy { dev.niccc2007.filet.browser.FolderPeek(vfs) }
     val recents = Recents(prefs)
     val folderVisits = dev.niccc2007.filet.data.FolderVisits(prefs) { recents.items.value }
-    val ledger = JobLedger(dev.niccc2007.filet.jobs.PrefsJobStore(app), keepDays = { prefs.jobsKeepDays.value })
+    // Every Activity job that keeps the phone awake holds the keep-alive from its start to its end,
+    // and shows in the running-operations notification. Wi-Fi is held only by work over the
+    // network, which takes a hold of its own for it (FileOperations' transferHold, Portal, Nearby).
+    val ledger = JobLedger(
+        dev.niccc2007.filet.jobs.PrefsJobStore(app),
+        keepDays = { prefs.jobsKeepDays.value },
+        keepAwake = { id -> dev.niccc2007.filet.transfer.TransferKeepAlive.of(app).hold(id, wifi = false) },
+        onEnded = { job, private -> dev.niccc2007.filet.transfer.DoneNote.post(app, job, private) },
+    )
     val registry = dev.niccc2007.filet.handlers.HandlerRegistry(prefs)
 
     /** filet.json and the two list files, both ways. See `ConfigSync`. */

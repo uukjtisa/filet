@@ -282,6 +282,7 @@ fun SettingsPage(vm: BrowserViewModel) {
     val notices by prefs.notices.collectAsState()
     var openNotices by remember { mutableStateOf(emptySet<dev.niccc2007.filet.jobs.NoticeGroup>()) }
     val restoreTabs by prefs.restoreTabs.collectAsState()
+    val upRow by prefs.upRow.collectAsState()
     val storedBar by prefs.bottomBar.collectAsState()
     val sort by prefs.sort.collectAsState()
     val indexOn by prefs.indexEnabled.collectAsState()
@@ -291,6 +292,8 @@ fun SettingsPage(vm: BrowserViewModel) {
     val verboseLogs by prefs.verboseLogs.collectAsState()
     val updatesOn by vm.updateNotificationsOn.collectAsState()
     val selectionBar by prefs.selectionBar.collectAsState()
+    val barPlace by prefs.barPlace.collectAsState()
+    val pillButtons by prefs.pillButtons.collectAsState()
     val musicUninterrupted by prefs.musicUninterrupted.collectAsState()
     val videoUninterrupted by prefs.videoUninterrupted.collectAsState()
     val videoNextPlays by prefs.videoNextPlays.collectAsState()
@@ -722,6 +725,15 @@ fun SettingsPage(vm: BrowserViewModel) {
                 prefs.setRestoreTabs(it)
             }
         }
+        anchor(Prefs.K_UP_ROW)
+        item {
+            ToggleRow(
+                "Up row",
+                "A folder named ... at the top of a folder's list goes up one folder.",
+                upRow,
+                key = Prefs.K_UP_ROW,
+            ) { prefs.setUpRow(it) }
+        }
         item { SettingsSection("Viewing options", "") }
         anchor(Prefs.K_TREE_VIEW)
         item {
@@ -1107,6 +1119,21 @@ fun SettingsPage(vm: BrowserViewModel) {
                 }
             }
         }
+        // Where the same bar goes where the side bar shows. Four places, so a segment row
+        // (FILET-STANDARD §7, a choice of two to four); no Off, because the side bar's foot
+        // already costs the list nothing and Off would only hide Activity's ring again.
+        anchor(Prefs.K_BAR_PLACE)
+        item {
+            val places = dev.niccc2007.filet.browser.BarPlace.entries
+            SegmentRow(
+                "In landscape",
+                places.map { it.label },
+                barPlace.ordinal,
+                fresh = true,
+                hint = "A dock at either edge, or pinned to the top or foot of the side bar.",
+                key = Prefs.K_BAR_PLACE,
+            ) { prefs.setBarPlace(places[it]) }
+        }
         item {
             val bar = dev.niccc2007.filet.browser.SelectionBarConfig.normalise(selectionBar)
             SettingsSection(
@@ -1124,8 +1151,20 @@ fun SettingsPage(vm: BrowserViewModel) {
             val bar = sel.normalise(selectionBar)
             // No hint text: a hint opens on a hold, and a hold on a grip lifts a row to slide it.
             HoldHint(null, key = Prefs.K_SELECTION_BAR) {
-                dev.niccc2007.filet.browser.SelectionBarPicker(bar) { ids -> prefs.setSelectionBar(sel.encode(ids)) }
+                dev.niccc2007.filet.browser.SelectionBarPicker(bar, pillButtons) { ids -> prefs.setSelectionBar(sel.encode(ids)) }
             }
+        }
+        // Off leaves the slim pill. For people whose taps select (the Windows-like preset), where
+        // the pill comes up on every tap and its buttons repeat the hold menu. More then holds
+        // every action, from the same list, so nothing becomes unreachable.
+        anchor(Prefs.K_PILL_BUTTONS)
+        item {
+            ToggleRow(
+                "Action buttons",
+                "Copy, Move, Rename, Delete and the rest on the selection bar. Off leaves the count, the size, Select all, Invert, More and Clear, and keeps every action in More.",
+                pillButtons,
+                key = Prefs.K_PILL_BUTTONS,
+            ) { prefs.setPillButtons(it) }
         }
         }
         if (group == SettingsGroup.VIEWERS) {

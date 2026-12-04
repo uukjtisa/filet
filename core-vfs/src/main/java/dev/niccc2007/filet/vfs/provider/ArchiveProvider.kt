@@ -535,6 +535,17 @@ class ArchiveProvider(
         val ops = ArrayList<EditOp>()
         private val spools = ArrayList<File>()
 
+        /**
+         * The batch's archive as a tree, built once per edit rather than once per look.
+         *
+         * Bug identified here: every stat inside a batch built the whole tree again from every
+         * member, and adding one file looks at the archive three or four times (its name, the
+         * copy's own checks, the result), so a paste of a few dozen files into an archive of
+         * tens of thousands was seconds of CPU before the rewrite began. The tree is read-only
+         * once built, so it is kept until the next edit changes what it would say.
+         */
+        private var tree: ArchiveTree? = null
+
         @Synchronized
         fun add(path: VPath, op: EditOp, spool: File?) {
             spool?.let { spools += it }
@@ -547,7 +558,11 @@ class ArchiveProvider(
                 throw planFailure(path, e)
             }
             ops += op
+            tree = null
         }
+
+        @Synchronized
+        fun tree(): ArchiveTree = tree ?: ArchiveTree(members()).also { tree = it }
 
         @Synchronized
         fun members(): List<Member> = ArchivePlan.view(baseMembers, plan.outcomes, System.currentTimeMillis())
@@ -639,7 +654,7 @@ class ArchiveProvider(
      * as read - once per version of the file, see [ArchiveListings].
      */
     private suspend fun treeOf(archive: String, path: VPath): ArchiveTree {
-        pending(archive)?.let { return ArchiveTree(it.members()) }
+        pending(archive)?.let { return it.tree() }
         val host = File(archive)
         // Kept against the set's other parts as well: deleting part 2 changes nothing about part
         // 1, and the listing kept from before came back with no word of the gap.

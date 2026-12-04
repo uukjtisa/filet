@@ -445,11 +445,31 @@ fun PaneView(
                             if (lockerPage != null && lockerPage.covers) {
                                 dev.niccc2007.filet.locker.LockerPageView(vm, pane, lockerPage)
                             } else {
+                                // The up row, then the head this folder has of its own: one item
+                                // above the rows, so the list counts one lead whatever is in it.
+                                val upOn by vm.prefs.upRow.collectAsState()
+                                val up = UpRow.shows(
+                                    on = upOn,
+                                    folder = s.kind == PaneKind.FOLDER,
+                                    cwd = s.cwd,
+                                    searching = s.search.active,
+                                    tree = view.tree,
+                                    lockerTop = lockerPage != null,
+                                    driveRoots = pane.rootsForDevice,
+                                )
+                                val head: (@Composable () -> Unit)? = if (lockerPage != null) {
+                                    { dev.niccc2007.filet.locker.LockerAllTop(vm) }
+                                } else archiveNote(vm, s)
                                 FolderBody(
                                     pane, vm, s, app, metrics, side, registry, onGhost, reach, if (diskBody) pane.disk else null,
-                                    top = if (lockerPage != null) {
-                                        { dev.niccc2007.filet.locker.LockerAllTop(vm) }
-                                    } else archiveNote(vm, s),
+                                    top = if (!up) head else {
+                                        {
+                                            Column {
+                                                UpRowView(metrics) { pane.goUp() }
+                                                head?.invoke()
+                                            }
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -1369,7 +1389,7 @@ private fun FolderBody(
         val mark = (if (grid) marks.grid else marks.list) ?: return@remember null
         val settled = !s.loading && (!tree || s.cwd == null || TreeRows.foldsRead(s.cwd, s.open, s.branches))
         val keys: List<Any> = if (grid) rows.map { it.path.toString() } else listKeys
-        (ScrollMemory.resolve(mark, keys, settled) as? ScrollMemory.Outcome.Scroll)?.let { grid to it }
+        (ScrollMemory.resolve(mark, keys, settled, lead) as? ScrollMemory.Outcome.Scroll)?.let { grid to it }
     }
     val listState = remember(pane.id) {
         val at = parked?.takeIf { !it.first }?.second
@@ -1464,7 +1484,7 @@ private fun FolderBody(
         }
         val treeRead = !tree || s.cwd == null || TreeRows.foldsRead(s.cwd, s.open, s.branches)
         val keysNow: List<Any> = if (grid) rows.map { it.path.toString() } else listKeys
-        val o = ScrollMemory.resolve(mark, keysNow, settled = !s.loading && treeRead)
+        val o = ScrollMemory.resolve(mark, keysNow, settled = !s.loading && treeRead, lead = lead)
         dev.niccc2007.filet.log.FiletLog.i("scroll") {
             "resume grid=$grid mark=$mark rows=${keysNow.size} loading=${s.loading} -> $o"
         }

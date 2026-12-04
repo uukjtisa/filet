@@ -273,7 +273,9 @@ fun VideoScreen(vm: BrowserViewModel, node: VNode) {
     // arrives.
     val opening = remember(node.path) {
         if (face == VideoStart.Face.PLAYING && !vm.playback.isCurrent(node.path.toString())) {
-            MediaResume.opening(resumeOn, saved?.positionMs, saved?.durationMs ?: 0L)
+            // Reached by moving on, the video's Next: 0:00 and the place offered (ResumeRule).
+            val resumes = dev.niccc2007.filet.playback.ResumeRule.startsAtRemembered(dev.niccc2007.filet.playback.OpenedBy.QUEUE, resumeOn)
+            MediaResume.opening(resumes, saved?.positionMs, saved?.durationMs ?: 0L)
         } else {
             null
         }

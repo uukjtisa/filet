@@ -403,7 +403,8 @@ private fun PlaylistList(
                 ).second
             }.getOrNull().orEmpty()
             if (rows.isEmpty()) return@launch
-            vm.playback.play(tracksOf(rows.map { it.node }), 0, asAudio = true, from = AllMusic.NAME)
+            // Play all and Shuffle start the list rather than open a song: no remembered place.
+            vm.playback.play(tracksOf(rows.map { it.node }), 0, asAudio = true, from = AllMusic.NAME, by = OpenedBy.QUEUE)
             if (shuffle) vm.playback.setShuffle(true)
             vm.maximisePlayer()
         }
@@ -1161,26 +1162,7 @@ private fun TrackRow(
             .padding(start = 14.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.sunken),
-            contentAlignment = Alignment.Center,
-        ) {
-            val art = card.art
-            if (art != null) {
-                Image(
-                    art.asImageBitmap(), null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    if (card.video) FiletIcons.Video else FiletIcons.Audio, null,
-                    tint = colors.fg3, modifier = Modifier.size(16.dp),
-                )
-            }
+        CoverWell(card, size = 44.dp, corner = 10.dp) {
             if (selected != null) {
                 // Over the cover rather than beside it. A column of boxes in front of the
                 // artwork would push every row across and make the list a different shape in
@@ -1591,10 +1573,11 @@ private fun AllMusicDetail(
     val covered = vm.openRequest.collectAsStateWithLifecycle().value != null
     val rows = read?.second.orEmpty()
 
-    fun playFrom(i: Int, maximise: Boolean = true) {
+    /** @param by OPEN for a tapped row, QUEUE for Play all and Shuffle, which open no song on purpose. */
+    fun playFrom(i: Int, maximise: Boolean = true, by: OpenedBy = OpenedBy.OPEN) {
         if (rows.isEmpty()) return
         // The queue IS the list on screen, in its sort, so Next walks the order being looked at.
-        vm.playback.play(tracksOf(rows.map { it.node }), i.coerceIn(0, rows.lastIndex), asAudio = true, from = AllMusic.NAME)
+        vm.playback.play(tracksOf(rows.map { it.node }), i.coerceIn(0, rows.lastIndex), asAudio = true, from = AllMusic.NAME, by = by)
         if (maximise) vm.maximisePlayer()
     }
 
@@ -1674,12 +1657,12 @@ private fun AllMusicDetail(
                     )
                     if (rows.isNotEmpty()) {
                         ShufflePill(colors.accent) {
-                            playFrom(0)
+                            playFrom(0, by = OpenedBy.QUEUE)
                             vm.playback.setShuffle(true)
                         }
                         Spacer(Modifier.width(8.dp))
                         Box(
-                            Modifier.size(38.dp).clip(CircleShape).background(colors.accent).clickable { playFrom(0) },
+                            Modifier.size(38.dp).clip(CircleShape).background(colors.accent).clickable { playFrom(0, by = OpenedBy.QUEUE) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(FiletIcons.PlaySolid, "Play All Music", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(15.dp))

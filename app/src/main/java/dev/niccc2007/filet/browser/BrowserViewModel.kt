@@ -9567,7 +9567,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // somebody chose to put it there, and throwing the video player at track four
             // of a queue of songs is the opposite of what the list is for. Watch is still
             // one tap away on the player, which is where it belongs here.
-            graph.playback.play(tracks, at, asAudio = true, from = list.name)
+            // Play and Shuffle start the list; a tapped track is that song opened on purpose,
+            // which is the one case its remembered place is used for (ResumeRule).
+            val by = if (tapped == null && tappedAt == 0) dev.niccc2007.filet.playback.OpenedBy.QUEUE else dev.niccc2007.filet.playback.OpenedBy.OPEN
+            graph.playback.play(tracks, at, asAudio = true, from = list.name, by = by)
             graph.playback.setShuffle(shuffle)
             maximisePlayer()
             // Opening a list and playing out of it are the two moments the gaps matter, so the

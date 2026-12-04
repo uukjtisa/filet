@@ -45,6 +45,25 @@ enum class JobKind {
     CHECK,
     OTHER;
 
+    /**
+     * Whether a running job of this kind keeps the phone awake and Filet in the foreground, with
+     * its line in the running-operations notification (see JobLedger's `keepAwake`).
+     *
+     * Bug identified here: only a copy to or from another device held anything. A 10 GB extract,
+     * a copy to the SD card or a big delete ran with no foreground service, so leaving Filet or
+     * turning the screen off let the power manager freeze or kill it half way, and nothing in the
+     * shade said it was running.
+     *
+     * Not the work Filet does for itself (the index has a service of its own; folder sizes and
+     * beat finding run whenever a screen wants them), nor what the sharing service already
+     * holds, nor a file being opened. An exhaustive `when`, so a new kind has to say which it is.
+     */
+    val keepsAwake: Boolean
+        get() = when (this) {
+            COPY, MOVE, DELETE, COMPRESS, EXTRACT, SAVE, SCRIPT, APK, FETCH, DOWNLOAD, PARTS, CHECK -> true
+            INDEX, MEASURE, BEAT, SERVED, RECEIVED, UPLOAD, OPEN, OTHER -> false
+        }
+
     companion object {
         /** For a job started without a kind: the old title rule, kept only as the fallback. */
         fun guess(title: String, source: String = "Filet"): JobKind = when {
@@ -157,8 +176,22 @@ class JobLedger(
     /** Days to keep finished jobs, read at each save. 0 is forever. */
     private val keepDays: () -> Int = { JobHistory.DEFAULT_KEEP_DAYS },
     private val now: () -> Long = System::currentTimeMillis,
+    /**
+     * Takes the keep-alive for a job whose kind [JobKind.keepsAwake], handed back when it ends
+     * however it ends. Here and not at each kind of work, so every job is held, a new one included,
+     * without its author having to remember. Null in tests.
+     */
+    private val keepAwake: ((id: Long) -> AutoCloseable?)? = null,
+    /**
+     * Told once when a job that was kept awake ends, however it ends, with the row as it ended
+     * and whether it touched the Locker. The finished note hangs off it. Null in tests.
+     */
+    private val onEnded: ((job: Job, private: Boolean) -> Unit)? = null,
 ) {
     private val _jobs = MutableStateFlow(loadHistory())
+
+    /** The keep-alive each running job holds, let go in [terminal]. */
+    private val awake = ConcurrentHashMap<Long, AutoCloseable>()
     val jobs: StateFlow<List<Job>> = _jobs.asStateFlow()
 
     private val ids = AtomicLong((_jobs.value.maxOfOrNull { it.id } ?: 0L) + 1)
@@ -222,6 +255,8 @@ class JobLedger(
             canRunAgain = runAgain != null,
         )
         update(save = true) { listOf(job) + it }
+        // After the row is listed: the notification is drawn from the rows.
+        if (kind.keepsAwake) keepAwake?.let { take -> runCatching { take(id) }.getOrNull()?.let { awake[id] = it } }
         return id
     }
 
@@ -434,6 +469,12 @@ class JobLedger(
         samples.remove(id)
         _paused.value = _paused.value - id
         patch(id, save = true) { if (it.running) f(it) else it }
+        val held = awake.remove(id) ?: return
+        runCatching { held.close() }
+        // Only a job that was held, so the first ending alone is told: a second finish finds
+        // nothing in `awake`.
+        val ended = _jobs.value.firstOrNull { it.id == id } ?: return
+        onEnded?.let { tell -> runCatching { tell(ended, private(ended)) } }
     }
 
     private fun patch(id: Long, save: Boolean = false, f: (Job) -> Job) =

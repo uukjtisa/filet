@@ -561,6 +561,13 @@ object PdfPaging {
     /** The list-pixel row at the middle of the screen, for saying which page is being read. */
     fun middleRow(view: View, height: Float): Float = height / (2f * view.scale)
 
+    /**
+     * The pages to sharpen, nearest the screen's middle row first, as (index, slice, the page's
+     * centre row). The order the reader draws them in, so the page being read is sharp first.
+     */
+    fun <S> middleFirst(pages: List<Triple<Int, S, Int>>, middle: Float): List<Triple<Int, S, Int>> =
+        pages.sortedBy { kotlin.math.abs(it.third - middle) }
+
     // ── the sharp layer ──
 
     /** Part of a page, as fractions of its width ([u0]..[u1]) and height ([v0]..[v1]). */

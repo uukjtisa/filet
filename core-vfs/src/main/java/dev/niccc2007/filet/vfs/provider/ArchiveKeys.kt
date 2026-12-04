@@ -150,7 +150,9 @@ internal object ZipLocks {
         val p = ZipParameters()
         p.fileNameInZip = name
         p.lastModifiedFileTime = System.currentTimeMillis()
-        p.compressionMethod = CompressionMethod.DEFLATE
+        // Stored when it is compressed already, as Compress and a plain zip's edit do: deflating
+        // a video only costs time. See ArchiveWriter.alreadyCompressed.
+        p.compressionMethod = if (ArchiveWriter.alreadyCompressed(name)) CompressionMethod.STORE else CompressionMethod.DEFLATE
         p.entrySize = body.length()
         if (method != null) ZipWriter.encrypt(p, method) else p.isEncryptFiles = false
         out.putNextEntry(p)
