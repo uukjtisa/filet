@@ -110,6 +110,7 @@ object Updater {
     private const val OWNER = "uukjtisa"
     private const val REPO = "filet"
     private const val API = "https://api.github.com/repos/$OWNER/$REPO/releases"
+    private const val FEED = "https://github.com/$OWNER/$REPO/releases.atom"
 
     /**
      * Where the last successful download landed.
@@ -142,16 +143,26 @@ object Updater {
             // down" are different answers and a null cannot tell them apart - reporting the
             // first as the second is a lie the user would act on by checking their wifi.
             runCatching {
-                val body = get(API + "?per_page=20") ?: error("GitHub did not answer")
-                val arr = JSONArray(body)
-                (0 until arr.length())
-                    .map { arr.getJSONObject(it) }
-                    .filter { !it.optBoolean("draft", false) }
-                    .filter { includePreRelease || !it.optBoolean("prerelease", false) }
-                    .map { it.toRelease() }
-                    .let { ReleaseTags.newestApp(it) }
+                // The API first, for the asset's exact name and size. It allows 60 unsigned
+                // requests an hour per network address, shared by every device behind the
+                // router, so a refusal there falls back to the website's feed (ReleaseFeed).
+                val releases = fromApi(includePreRelease)
+                    ?: get(FEED, "application/atom+xml")?.let { ReleaseFeed.parse(it, OWNER, REPO, includePreRelease).takeIf { r -> r.isNotEmpty() } }
+                    ?: error("GitHub did not answer")
+                ReleaseTags.newestApp(releases)
             }
         }
+
+    /** Every listed release from the REST API, or null when it refused or could not be read. */
+    private fun fromApi(includePreRelease: Boolean): List<Release>? = runCatching {
+        val body = get(API + "?per_page=20", "application/vnd.github+json") ?: return null
+        val arr = JSONArray(body)
+        (0 until arr.length())
+            .map { arr.getJSONObject(it) }
+            .filter { !it.optBoolean("draft", false) }
+            .filter { includePreRelease || !it.optBoolean("prerelease", false) }
+            .map { it.toRelease() }
+    }.getOrNull()
 
     /** The newest release if it is newer than this build, otherwise null. */
     suspend fun check(includePreRelease: Boolean = false): Release? {
@@ -267,8 +278,8 @@ object Updater {
         )
     }
 
-    private fun get(url: String): String? = runCatching {
-        val conn = open(url)
+    private fun get(url: String, accept: String): String? = runCatching {
+        val conn = open(url).apply { setRequestProperty("Accept", accept) }
         if (conn.responseCode !in 200..299) return null
         conn.inputStream.bufferedReader().use { it.readText() }
     }.getOrNull()
