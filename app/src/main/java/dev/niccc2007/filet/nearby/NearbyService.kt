@@ -28,8 +28,17 @@ import kotlinx.coroutines.launch
  * forbids a persistent indexing service is the same rule that permits this one - the
  * distinction is whether the user is watching.
  *
- * `dataSync` is the honest type. Android 15 caps `dataSync` at six hours in twenty-four,
- * which is far beyond a share session and is not a constraint worth designing around.
+ * `connectedDevice` is the honest type, the one [InboxService] uses for the same job: a listening
+ * socket that other devices on the network reach. Its prerequisite is CHANGE_WIFI_MULTICAST_STATE,
+ * which the manifest already holds.
+ *
+ * Bug identified here: this ran as `dataSync`, on the reasoning that Android 15's cap of six
+ * hours in twenty-four was far beyond a share session. It is not beyond PC hosting, where a
+ * mapped drive stays up all day, and the six hours are shared by every `dataSync` service the
+ * app runs (transfers and indexing count too). When they ran out Android called `onTimeout`,
+ * nothing here answered, and the process was killed with ForegroundServiceDidNotStopInTimeException
+ * while the phone sat untouched. `connectedDevice` has no daily limit; the idle stop below is
+ * still what ends a forgotten share.
  */
 class NearbyService : Service() {
 
@@ -173,7 +182,7 @@ class NearbyService : Service() {
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         } else {
             startForeground(ID, notification)
         }

@@ -1002,10 +1002,12 @@
         <!-- Transfers running: copies over the network, Portal sends and receives. -->
         <service android:name=".transfer.TransferService" android:exported="false" android:foregroundServiceType="dataSync" />
 
-        <!-- Nearby (M9). dataSync, and only while a transfer is actually running. -->
+        <!-- Nearby (M9) and PC hosting. connectedDevice, as InboxService: a listening socket for
+             other devices on the network, with no daily limit. dataSync crashed it after six
+             hours on Android 15. -->
         <service
             android:name=".nearby.NearbyService"
-            android:foregroundServiceType="dataSync"
+            android:foregroundServiceType="connectedDevice"
             android:exported="false" />
 
         <!-- Ready for incoming files with Filet closed. See InboxService. -->

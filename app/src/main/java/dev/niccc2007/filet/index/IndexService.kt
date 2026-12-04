@@ -79,6 +79,17 @@ class IndexService : Service() {
         return START_NOT_STICKY
     }
 
+    /**
+     * Android 15 gives an app's `dataSync` services six hours a day between them, then calls this
+     * and kills the process unless the service stops within seconds. NearbyService crashed that
+     * way (ForegroundServiceDidNotStopInTimeException) and this service had the same gap. Only
+     * the notification and the keep-alive go: the crawl is not cancelled, and carries on in the
+     * app for as long as Android leaves the app running.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopEverything()
+    }
+
     override fun onDestroy() {
         watch?.cancel()
         scope.coroutineContext[Job]?.cancel()
