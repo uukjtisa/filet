@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -297,6 +298,18 @@ fun bandTakesHeading(title: String, detail: String?): Boolean {
     SideEffect {
         band.title = title
         band.detail = detail
+    }
+    // Handed back when the heading leaves: a playlist's name stayed over the playlists list
+    // after Back, because nothing on that list hands a title up. Only if it is still this one's,
+    // so a page that has already taken the band keeps it.
+    val mine = rememberUpdatedState(title)
+    DisposableEffect(band) {
+        onDispose {
+            if (band.title == mine.value) {
+                band.title = null
+                band.detail = null
+            }
+        }
     }
     return true
 }

@@ -758,8 +758,15 @@ private fun PlaylistDetail(
         onFallback = MaterialTheme.colorScheme.onPrimary,
     )
     // In one-handed mode the band's header takes the list's colour, so it and the wash under it
-    // are one hue.
+    // are one hue, and its title is the playlist's own name and count: the header below then
+    // keeps the cover and the buttons and leaves the name out, so it is never printed twice.
+    // Called here, not in the header's list item, which is not composed while scrolled away.
     dev.niccc2007.filet.browser.bandInk(tint)
+    val countLine = listOfNotNull(
+        if (list.size == 0) "Empty" else plural(list.size, "track", "tracks"),
+        runningTime(total).ifEmpty { null },
+    ).joinToString("  ·  ")
+    val banded = dev.niccc2007.filet.browser.bandTakesHeading(list.name, countLine)
 
     // Which entries no longer stat. Probed when the list is opened and whenever its contents
     // change - a track removed from somewhere else leaves a stale mark otherwise - and read
@@ -958,6 +965,8 @@ private fun PlaylistDetail(
                     onBack = onBack,
                     onRename = onRename,
                     onDelete = onDelete,
+                    countLine = countLine,
+                    banded = banded,
                     // Not while a search narrows the list: a drag past hidden rows is a move
                     // nobody could see.
                     onRearrange = if (list.size > 1 && !narrowed) ({
@@ -1203,6 +1212,10 @@ private fun PlaylistHeader(
     onDelete: () -> Unit,
     /** Opens Rearrange mode; null where there is nothing to rearrange. */
     onRearrange: (() -> Unit)? = null,
+    /** The count and running time under the name. */
+    countLine: String = "",
+    /** The one-handed band shows the name and the count, so the header leaves them out. */
+    banded: Boolean = false,
 ) {
     val colors = Filet.colors
     Box(Modifier.fillMaxWidth()) {
@@ -1256,6 +1269,9 @@ private fun PlaylistHeader(
             // Left-aligned from here down, which is the shape every music app settled on:
             // the cover is the centred object and the words hang off the left margin under
             // it, so the name, the count and the buttons all start on one line of their own.
+            if (banded) {
+                Spacer(Modifier.height(6.dp))
+            } else {
             Spacer(Modifier.height(18.dp))
             dev.niccc2007.filet.browser.ListNameText(
                 text = androidx.compose.ui.text.AnnotatedString(list.name),
@@ -1269,14 +1285,12 @@ private fun PlaylistHeader(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                listOfNotNull(
-                    if (list.size == 0) "Empty" else plural(list.size, "track", "tracks"),
-                    runningTime(total).ifEmpty { null },
-                ).joinToString("  ·  "),
+                countLine,
                 fontSize = 11.5.sp,
                 color = colors.fg3,
                 modifier = Modifier.padding(horizontal = 18.dp),
             )
+            }
             if (list.size > 0) {
                 Spacer(Modifier.height(14.dp))
                 Row(

@@ -453,7 +453,10 @@ No Material `Card`. [M material] Four kinds:
     panel the band's full width (`bandPanel`): `surface` under a wash of the page's own colour,
     17% at its top to 8% at its foot, 14 dp of it above the header, and a 2 dp edge of that colour
     at 45% along its foot. The page's colour is `accent`, or the colour a page hands up through
-    `bandInk` (a playlist's, from its cover). The room above the panel keeps the page's background. A heading inside the page
+    `bandInk` (a playlist's, from its cover). The room above the panel keeps the page's background.
+    Inside a playlist the band's title is the playlist's name and its detail the count and running
+    time; the playlist's own header then keeps its cover and buttons and leaves the name out. A
+    heading hands its title back when it leaves, so the page under it shows its own again. A heading inside the page
     hands its title and detail up (`bandTakesHeading`) and keeps only its actions, so no page prints
     its title twice. A folder's adds its drive (12 sp `fg3`, a 6 dp bar with 3 dp corners, `accent`
     over `sunken`, then the free space, both 12 sp `fg2`) and a row of actions: pills 35 dp tall,
