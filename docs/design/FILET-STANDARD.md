@@ -453,7 +453,10 @@ No Material `Card`. [M material] Four kinds:
     13.5 sp `fg2`, 16 dp in from the sides and 12 dp off the band's foot. Each is one line at any
     length (`FittedLine`, the rule is `LineFit`): smaller until it fits, and squeezed sideways only
     past that, never wrapped, cut or faded. The title's line keeps its 37 sp height whatever size
-    it lands on, so a long name never moves the header. check-standard's `titles` rule holds it. The header stands on a
+    it lands on, so a long name never moves the header. The drive line above a folder's title is
+    held the same way: the drive's name and its free space each one fitted line, the name at most
+    45% of the line so the bar keeps the rest (`BandDriveLine`). check-standard's `titles` rule
+    holds both. The header stands on a
     panel the band's full width (`bandPanel`): `surface` under a wash of the page's own colour,
     17% at its top to 8% at its foot, 14 dp of it above the header, and a 2 dp edge of that colour
     at 45% along its foot. The page's colour is `accent`, or the colour a page hands up through

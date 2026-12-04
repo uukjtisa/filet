@@ -519,6 +519,11 @@ fun FittedLine(
     fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
     fontWeight: FontWeight? = null,
     letterSpacingEm: Float = 0f,
+    /**
+     * True: as wide as it is allowed, a title across its row. False: only as wide as the line,
+     * for a name with other things beside it in a row.
+     */
+    fill: Boolean = true,
 ) {
     val measurer = rememberTextMeasurer(cacheSize = 0)
     val density = LocalDensity.current
@@ -547,7 +552,11 @@ fun FittedLine(
                     holder.laid = LineFit.fit(startSp, avail.toFloat(), { measure(it) }) { it.size.width.toFloat() }.laid
                 }
                 val laid = holder.laid!!
-                val w = if (constraints.hasBoundedWidth) constraints.maxWidth else laid.size.width
+                val w = when {
+                    !constraints.hasBoundedWidth -> laid.size.width
+                    fill -> constraints.maxWidth
+                    else -> laid.size.width.coerceIn(constraints.minWidth, constraints.maxWidth)
+                }
                 val h = maxOf(ceil(lineHeightSp.sp.toPx()).toInt(), laid.size.height).coerceIn(constraints.minHeight, constraints.maxHeight)
                 val placeable = measurable.measure(Constraints.fixed(w, h))
                 layout(w, h) { placeable.place(0, 0) }

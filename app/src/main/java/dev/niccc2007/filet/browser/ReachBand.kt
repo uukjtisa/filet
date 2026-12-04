@@ -49,6 +49,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
@@ -355,20 +356,7 @@ fun FolderBand(
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
         val total = drive?.total
         val free = drive?.free
-        if (drive != null && total != null && free != null && total > 0) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(drive.label, fontSize = 12.sp, color = colors.fg2, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.width(9.dp))
-                Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(colors.sunken)) {
-                    Box(
-                        Modifier.fillMaxWidth(((total - free).toFloat() / total).coerceIn(0f, 1f)).height(6.dp)
-                            .clip(RoundedCornerShape(3.dp)).background(colors.accent),
-                    )
-                }
-                Spacer(Modifier.width(9.dp))
-                Text("${humanSize(free)} free", fontSize = 12.sp, color = colors.fg2, maxLines = 1)
-            }
-        }
+        if (drive != null && total != null && free != null && total > 0) BandDriveLine(drive.label, total, free)
         BandTitle(name, detail.ifEmpty { null }, padded = false)
         Row(Modifier.padding(top = 13.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (searchOffered(s.kind)) BandChip(FiletIcons.Search, "Search") { pane.openSearch(true) }
@@ -409,6 +397,44 @@ private fun BandTitle(title: String, detail: String?, padded: Boolean = true) {
         }
     }
 }
+
+/**
+ * The drive's line over a folder's title: its name, how full it is, and what is free. Each word is
+ * one line at any length (FittedLine), and a long drive name takes at most [DRIVE_NAME_SHARE] of
+ * the line, so the bar keeps its room. Bug identified here: the name was measured first and cut
+ * with an ellipsis, so a long network drive's name both lost its end and squeezed the bar to
+ * nothing. check-standard's `titles` rule holds this function as it holds the title.
+ */
+@Composable
+private fun BandDriveLine(label: String, total: Long, free: Long) {
+    val colors = Filet.colors
+    Row(Modifier.fillMaxWidth().padding(bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        FittedLine(
+            label, colors.fg2, startSp = 12f, lineHeightSp = 20f, fill = false,
+            modifier = Modifier.layout { measurable, constraints ->
+                val capped = if (constraints.hasBoundedWidth) {
+                    constraints.copy(maxWidth = (constraints.maxWidth * DRIVE_NAME_SHARE).toInt().coerceAtLeast(constraints.minWidth))
+                } else {
+                    constraints
+                }
+                val placeable = measurable.measure(capped)
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            },
+        )
+        Spacer(Modifier.width(9.dp))
+        Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(colors.sunken)) {
+            Box(
+                Modifier.fillMaxWidth(((total - free).toFloat() / total).coerceIn(0f, 1f)).height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)).background(colors.accent),
+            )
+        }
+        Spacer(Modifier.width(9.dp))
+        FittedLine("${humanSize(free)} free", colors.fg2, startSp = 12f, lineHeightSp = 20f, fill = false)
+    }
+}
+
+/** The most of the drive's line its name may take, so the bar between keeps the rest. */
+private const val DRIVE_NAME_SHARE = 0.45f
 
 private const val BAND_CHIP_ALPHA = 0.6f
 
