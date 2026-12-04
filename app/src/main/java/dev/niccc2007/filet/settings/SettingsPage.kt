@@ -326,6 +326,7 @@ fun SettingsPage(vm: BrowserViewModel) {
     val reachBottom by prefs.reachBottom.collectAsState()
     val reachHideBars by prefs.reachHideBars.collectAsState()
     val reachSideways by prefs.reachSideways.collectAsState()
+    val reachLockup by prefs.reachLockup.collectAsState()
     val splitFit by prefs.splitFit.collectAsState()
     val deviceTier by prefs.deviceTier.collectAsState()
     val scratchAudio by prefs.scratchAudio.collectAsState()
@@ -1036,6 +1037,19 @@ fun SettingsPage(vm: BrowserViewModel) {
                     },
                     key = Prefs.K_REACH_SPACE,
                 ) { i -> prefs.setReachSpace(spaces[i]) }
+            }
+            // Only where there is a space above the list to fill: Compact has none.
+            if (reachSpace != dev.niccc2007.filet.browser.ReachSpace.COMPACT) {
+                anchor(Prefs.K_REACH_LOCKUP)
+                item {
+                    ToggleRow(
+                        "Filet in the space",
+                        if (reachLockup) "Filet's icon and name, moving a little. Tap the icon or a letter." else "The space above a list stays empty.",
+                        reachLockup,
+                        sub = true,
+                        key = Prefs.K_REACH_LOCKUP,
+                    ) { prefs.setReachLockup(it) }
+                }
             }
             anchor(Prefs.K_REACH_BOTTOM)
             item {

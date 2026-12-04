@@ -124,4 +124,14 @@ class OneHandTest {
         assertTrue(OneHand.bandSettlesOpen(0.6f, 0f))
         assertFalse(OneHand.bandSettlesOpen(0.4f, 100f))
     }
+
+    @Test
+    fun `filet stands in the room above the header only when it fits and the space has room`() {
+        assertTrue(OneHand.lockupFits(true, ReachSpace.HEADER, 130f, 82f))
+        assertTrue(OneHand.lockupFits(true, ReachSpace.PULL, 130f, 82f))
+        assertFalse(OneHand.lockupFits(true, ReachSpace.COMPACT, 130f, 82f))
+        assertFalse(OneHand.lockupFits(false, ReachSpace.HEADER, 130f, 82f))
+        // A short phone: the room is too small to hold it with a margin.
+        assertFalse(OneHand.lockupFits(true, ReachSpace.HEADER, 90f, 82f))
+    }
 }

@@ -66,6 +66,7 @@ internal val WORDS: Map<String, String> = mapOf(
     Prefs.K_REACH_BOTTOM to "one hand tabs bar rows thick",
     Prefs.K_REACH_HIDE_BARS to "one hand hide toolbar scroll",
     Prefs.K_REACH_SIDEWAYS to "one hand landscape rotate sideways",
+    Prefs.K_REACH_LOCKUP to "one hand logo icon name animation intro empty space",
     Prefs.K_PANE_SWIPE to "gesture swipe tabs sideways",
     Prefs.K_PANE_SWIPE_AT to "gesture swipe hard soft firm",
     Prefs.K_PLAYER_FACE to "music player look style",

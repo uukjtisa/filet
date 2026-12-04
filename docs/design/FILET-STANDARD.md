@@ -462,6 +462,17 @@ No Material `Card`. [M material] Four kinds:
     into the top bar (its search a 34 dp button; Refresh leaves the bar for More and the pulls) and
     brings it back for search, Home's edit row, a split archive and two panes. Four rows keeps all
     three rows.
+  - **Filet in the space** (on by default, not offered with Compact). Where the band's room above
+    its header holds it with 16 dp to spare, the room shows Filet's mark centred: the picked app
+    icon in an 82 dp box, 3 dp, then the name traced in Fraunces at 40 sp, drawn by the opening's
+    own pieces (`IconArt`, `NamePath.draw`). It arrives on the opening's timeline once per launch,
+    then idles: the icon floats 2.4 dp over 6 s, its front breathes to 90% over 7 s, a light crosses
+    the name every 9 s from 4 s in, the letters wave 3.5 dp every 13 s from 6 s in, 90 ms apart. A
+    tap on the icon opens its front to 55% over 950 ms and three files (off-white, a `fg3` hairline)
+    hop out from between its back and its front; a drag tugs it up to 33 dp on a spring (stiffness
+    170, damping ratio 0.46); a tap on a letter jumps it 11.8 dp and traces its outline again; a
+    600 ms hold on the name replays the arrival. It runs only while the band is open and the app is
+    on screen, is still with the phone's animations off, and a screen reader skips it.
   - **Hide bars while scrolling** slides the rows above the music strip and the bottom bar away
     after 24 dp of travel down a list, and back after 24 dp up.
   - **Floating pieces.** The Top pill sits at the foot of the list, 14 dp over whatever floats

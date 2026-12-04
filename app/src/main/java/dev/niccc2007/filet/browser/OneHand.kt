@@ -157,6 +157,17 @@ object OneHand {
         else -> maxOf(ThumbReach.gapDp(viewportDp, true), if (space == ReachSpace.HEADER) headerDp else 0f)
     }
 
+    /**
+     * Whether Filet's icon and name stand in the band's room above its header: when they are on,
+     * the space is one that has room ([ReachSpace.COMPACT] is the header alone), and the room
+     * holds them with [LOCKUP_MARGIN_DP] to spare. A short phone gets the empty room rather than a
+     * mark squeezed against the header.
+     */
+    fun lockupFits(on: Boolean, space: ReachSpace, roomDp: Float, lockupDp: Float): Boolean =
+        on && space != ReachSpace.COMPACT && roomDp >= lockupDp + LOCKUP_MARGIN_DP
+
+    const val LOCKUP_MARGIN_DP = 16f
+
     /** How open the band is on arriving somewhere: whole, except in [ReachSpace.PULL]. */
     fun bandOpensAtArrival(space: ReachSpace): Boolean = space != ReachSpace.PULL
 

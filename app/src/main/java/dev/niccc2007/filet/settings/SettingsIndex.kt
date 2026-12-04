@@ -272,6 +272,14 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
             "at the bottom to refresh.",
     ),
     SettingsEntry(
+        key = Prefs.K_REACH_LOCKUP,
+        title = "Filet in the space",
+        tab = SettingsGroup.CONTROLS,
+        section = "Gestures",
+        text = "Filet in the space Filet's icon and name, moving a little. Tap the icon or a " +
+            "letter. The space above a list stays empty.",
+    ),
+    SettingsEntry(
         key = Prefs.K_REACH_BOTTOM,
         title = "Bottom",
         tab = SettingsGroup.CONTROLS,

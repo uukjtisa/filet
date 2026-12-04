@@ -61,6 +61,8 @@ class Hand(
     val space: ReachSpace,
     val bottom: ReachBottom,
     val hideBars: Boolean,
+    /** Filet's icon and name in the band's room above the header ([dev.niccc2007.filet.signet.BandLockup]). */
+    val lockup: Boolean,
     private val hidden: MutableState<Boolean>,
     private val strip: MutableState<Boolean>,
 ) {
@@ -79,7 +81,7 @@ class Hand(
     val topPullRefreshes: Boolean get() = OneHand.topPullRefreshes(on, space)
 
     companion object {
-        val OFF = Hand(false, ReachSpace.DEFAULT, ReachBottom.DEFAULT, false, mutableStateOf(false), mutableStateOf(false))
+        val OFF = Hand(false, ReachSpace.DEFAULT, ReachBottom.DEFAULT, false, false, mutableStateOf(false), mutableStateOf(false))
     }
 }
 
@@ -94,11 +96,12 @@ fun rememberHand(prefs: Prefs): Hand {
     val space by prefs.reachSpace.collectAsState()
     val bottom by prefs.reachBottom.collectAsState()
     val hide by prefs.reachHideBars.collectAsState()
+    val lockup by prefs.reachLockup.collectAsState()
     val config = LocalConfiguration.current
     val on = OneHand.on(mode, sideways = config.screenWidthDp > config.screenHeightDp, sidewaysToo = sidewaysToo)
     val hidden = remember { mutableStateOf(false) }
     val strip = remember { mutableStateOf(false) }
-    return remember(on, space, bottom, hide) { Hand(on, space, bottom, hide, hidden, strip) }
+    return remember(on, space, bottom, hide, lockup) { Hand(on, space, bottom, hide, lockup, hidden, strip) }
 }
 
 /**
@@ -211,13 +214,18 @@ fun ReachBandHost(
                     ),
                 contentAlignment = Alignment.BottomStart,
             ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .wrapContentHeight(Alignment.Bottom, unbounded = true)
-                        .onSizeChanged { headerPx = it.height },
-                ) {
-                    CompositionLocalProvider(LocalBand provides band) { header() }
+                Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Bottom, unbounded = true)) {
+                    // The room above the header holds Filet, when it is on and there is room for
+                    // it. It rides on the header, so it is the first thing a closing band covers.
+                    val roomDp = latched - headerPx / density.density
+                    if (OneHand.lockupFits(hand.lockup, hand.space, roomDp, dev.niccc2007.filet.signet.LOCKUP_DP.value)) {
+                        Box(Modifier.fillMaxWidth().height(roomDp.dp), contentAlignment = Alignment.Center) {
+                            dev.niccc2007.filet.signet.BandLockup(live = { band.open > 0f })
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().onSizeChanged { headerPx = it.height }) {
+                        CompositionLocalProvider(LocalBand provides band) { header() }
+                    }
                 }
             }
             Box(Modifier.fillMaxWidth().weight(1f)) {

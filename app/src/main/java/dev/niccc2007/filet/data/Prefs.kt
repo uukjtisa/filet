@@ -1223,6 +1223,11 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     val reachSideways: StateFlow<Boolean> = _reachSideways.asStateFlow()
     fun setReachSideways(on: Boolean) { _reachSideways.value = on; sp.edit().putBoolean(K_REACH_SIDEWAYS, on).apply() }
 
+    /** One-handed mode: Filet's icon and name in the space above a list. On by default. */
+    private val _reachLockup = stored { sp.getBoolean(K_REACH_LOCKUP, true) }
+    val reachLockup: StateFlow<Boolean> = _reachLockup.asStateFlow()
+    fun setReachLockup(on: Boolean) { _reachLockup.value = on; sp.edit().putBoolean(K_REACH_LOCKUP, on).apply() }
+
     /**
      * Folder listings open in place instead of replacing the screen. See `TreeRows`.
      *
@@ -2251,6 +2256,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_REACH_BOTTOM = "view.reachBottom"
         const val K_REACH_HIDE_BARS = "view.reachHideBars"
         const val K_REACH_SIDEWAYS = "view.reachSideways"
+        const val K_REACH_LOCKUP = "view.reachLockup"
         const val K_SPLIT_FIT = "view.splitFit"
         const val K_BLOCKED_FOLDERS = "home.blockedFolders"
         /** Superseded by [K_FEED_RULES]; read once, for a list stored before the markers. */

@@ -192,6 +192,7 @@ object ConfigKeys {
         act("view.reachBottom", ConfigType.STRING, values = listOf("TABS_IN_PATH", "ONE_BAR", "FOUR_ROWS")),
         act("view.reachHideBars", ConfigType.BOOL),
         act("view.reachSideways", ConfigType.BOOL),
+        act("view.reachLockup", ConfigType.BOOL),
         act("view.splitFit", ConfigType.STRING),
         act("panes.swipe", ConfigType.BOOL),
         act("panes.swipeAt", ConfigType.STRING),

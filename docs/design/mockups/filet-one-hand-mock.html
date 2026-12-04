@@ -210,6 +210,7 @@ svg{display:block}
 <div class="why" id="why"></div>
 
 <div class="log">
+  <div><b>Round 5c · 2026-12-04</b>: the files a tap on the icon sends out were drawn behind the folder's grey back. They now sit between the back and the front flap, so they come out in front of the back and the flap covers their feet, as from a real folder.</div>
   <div><b>Round 5b · 2026-12-04</b>: Filet has no tab list besides the strip, so the count in the path bar slides the strip itself in above the path bar (the same tabs, ×, + and dragging) and it hides once a tab is picked. Refresh and Split panes stay in the bar; in One bar, Refresh leaves the bar for Search (it is in More and on both pulls).</div>
   <div><b>Round 5 · 2026-12-04</b>: the band's blank top holds Filet: the launch intro's icon and traced name, arriving on the intro's own timeline, then idling (the icon floats, its flap breathes, a light crosses the name every 9 s, the letters wave every 13 s). Tap the icon: it opens and three files hop out. Drag it: it tugs on a spring and jellies home. Tap a letter: it jumps and is traced again. Hold the name: the arrival plays again. Still when the phone's animations are off.</div>
   <div><b>Round 4 · 2026-12-04</b>: the header fills the band (half the viewport) and the rows stay as low as today's on every page; the content-sized one becomes "Compact header", and "Title only" goes. In Pull down, the top pull reaches and refresh stays on the bottom pull.</div>
@@ -460,10 +461,12 @@ function lockupHtml(){
         <clipPath id="wordclip">${[..."Filet"].map((ch,i)=>`<text x="${66 + xs[i]}" y="40" class="ltc">${ch}</text>`).join("")}</clipPath></defs>
       <g class="ic" style="transform-origin:28px 28px">
         <g class="icin" transform="scale(${56/108})">
+          <!-- Back, then the papers, then the front: the papers come out between the two, in
+               front of the folder's back, as they would from a real one. -->
+          <path class="body" d="${ICON_BODY}"/>
           <rect class="paper p1" x="34" y="30" width="22" height="28" rx="3"/>
           <rect class="paper p2" x="50" y="28" width="22" height="28" rx="3"/>
           <rect class="paper p3" x="42" y="26" width="22" height="28" rx="3"/>
-          <path class="body" d="${ICON_BODY}"/>
           <path class="flap" d="${ICON_FLAP}"/>
         </g>
       </g>
