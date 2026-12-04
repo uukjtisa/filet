@@ -8,6 +8,28 @@ import org.junit.Test
 /** A cover with no colour keeps its own neutral, and every word on the player stays readable. */
 class CoverShadeTest {
 
+    @Test
+    fun `a light word on a bright wash goes white, never dark`() {
+        // The dark theme's title over a strip washed light green: it was turned dark grey.
+        val green = 0x5DBE7A
+        val ink = CoverShade.stripInk(0xE8E6E1, green, CoverShade.TITLE_RATIO)
+        assertEquals(0xFFFFFF, ink.rgb)
+        assertTrue("white alone cannot clear 4.5 on that green, so it is shadowed", ink.halo)
+    }
+
+    @Test
+    fun `a word that already reads is left alone`() {
+        val ink = CoverShade.stripInk(0xE8E6E1, 0x161614, CoverShade.TITLE_RATIO)
+        assertEquals(0xE8E6E1, ink.rgb)
+        assertFalse(ink.halo)
+    }
+
+    @Test
+    fun `a dark word on the light theme goes darker, never light`() {
+        val ink = CoverShade.stripInk(0x2A2925, 0x8FA0B0, CoverShade.TITLE_RATIO)
+        assertTrue(ArtPalette.luminance(ink.rgb) <= ArtPalette.luminance(0x2A2925))
+    }
+
     /** The dark side's ground (Slate) and its three word colours. */
     private val ground = 0x161614
     private val fg = 0xE8E6E1

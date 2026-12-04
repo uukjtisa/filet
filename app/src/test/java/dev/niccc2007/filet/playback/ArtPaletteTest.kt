@@ -168,6 +168,28 @@ class ArtPaletteTest {
     }
 
     @Test
+    fun `a black and white photograph with a faint cast stays colourless`() {
+        // A grey print with a warm, pinkish cast and JPEG noise: chroma about 0.01, two pixels in
+        // five hundred plainly coloured. It came out pink before the chroma test.
+        val px = IntArray(576) { i ->
+            val v = 40 + (i * 37) % 160
+            ((v + 3) shl 16) or (v shl 8) or (v + 1)
+        }
+        px[100] = 0x7A5A66
+        px[300] = 0x6A5060
+        val r = ArtPalette.of(px)
+        assertFalse(r.usable)
+        assertTrue(r.neutral)
+    }
+
+    @Test
+    fun `a grey cover with a small coloured title keeps the title's colour`() {
+        val px = IntArray(576) { 0x5A5A58 }
+        for (i in 0 until 12) px[i] = 0xD02020
+        assertTrue(ArtPalette.of(px).usable)
+    }
+
+    @Test
     fun `a grey cover has no colour to borrow and says so`() {
         // The other side of the same gate. Black and white artwork genuinely has no hue, and
         // inventing one from rounding noise would be worse than the theme accent.

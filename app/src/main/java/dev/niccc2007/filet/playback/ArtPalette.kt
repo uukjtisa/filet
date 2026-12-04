@@ -100,6 +100,13 @@ object ArtPalette {
     fun of(pixels: IntArray): Result {
         if (pixels.isEmpty()) return NONE
         val read = lightness(pixels)
+        // Bug identified here: a black-and-white photograph carries a faint cast (a warm print,
+        // a JPEG's colour noise), and the weights below summed that cast past [MIN_WEIGHT]: the
+        // sampler found a hue of almost nothing and the saturation floor made it a strong pink,
+        // lighting a grey cover's player in a colour that is nowhere in it. Whether a person
+        // would see any colour is asked first, by chroma, which near black and near white do not
+        // inflate the way they inflate saturation.
+        if (colourless(pixels)) return Result(0, 0, usable = false, tone = read.tone, bands = read.bands, mean = read.mean)
         // Two passes, and the second one is the fix for dark artwork.
         //
         // The first weights by saturation AND lightness, so in an ordinary photograph the few
@@ -216,6 +223,44 @@ object ArtPalette {
 
     /** Below this a pixel is black, whatever its hue says. */
     private const val FLOOR_LIGHT = 0.04
+
+    /**
+     * Whether [pixels] show no colour to the eye: their mean chroma (the spread between the
+     * strongest and weakest channel) under [GREY_CHROMA], and fewer than [COLOURED_SHARE] of them
+     * plainly coloured ([SEEN_CHROMA]). Near-black pixels are left out, as in the sampling.
+     *
+     * Both, because each alone misjudges a cover: a grey photograph with a small red title has a
+     * low mean and a few coloured pixels, and keeps its red; a sepia-washed one has no coloured
+     * pixel and a mean just over the line, and keeps its warmth.
+     */
+    internal fun colourless(pixels: IntArray): Boolean {
+        var seen = 0
+        var coloured = 0
+        var sum = 0.0
+        for (p in pixels) {
+            val r = p shr 16 and 0xFF
+            val g = p shr 8 and 0xFF
+            val b = p and 0xFF
+            val hi = maxOf(r, g, b)
+            val lo = minOf(r, g, b)
+            if ((hi + lo) / 510.0 < FLOOR_LIGHT) continue
+            val chroma = (hi - lo) / 255.0
+            seen++
+            sum += chroma
+            if (chroma >= SEEN_CHROMA) coloured++
+        }
+        if (seen == 0) return false
+        return sum / seen < GREY_CHROMA && coloured < seen * COLOURED_SHARE
+    }
+
+    /** A cover's mean chroma under this reads as grey. Measured: a grey photograph's was 0.013. */
+    private const val GREY_CHROMA = 0.05
+
+    /** A pixel at this chroma or more is plainly coloured. */
+    private const val SEEN_CHROMA = 0.10
+
+    /** A cover with at least this share of plainly coloured pixels has a colour, however small. */
+    private const val COLOURED_SHARE = 0.015
 
     /**
      * The same hue, as a GROUND rather than as a control.

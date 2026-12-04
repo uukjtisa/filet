@@ -226,10 +226,14 @@ fun NowPlayingStrip(vm: BrowserViewModel) {
         wash.toArgb() and 0xFFFFFF,
         GLOW_OVER_STRIP * glowScale(strength),
     )
-    val titleInk = coverColour(
-        ArtPalette.readableOn(MaterialTheme.colorScheme.onSurface.toArgb() and 0xFFFFFF, stripGround, CoverShade.TITLE_RATIO),
-    )
-    val subInk = coverColour(ArtPalette.readableOn(colors.fg3.toArgb() and 0xFFFFFF, stripGround))
+    // Kept on the theme's side of the scale: brighter on a bright wash, never darker (stripInk).
+    val titleWord = CoverShade.stripInk(MaterialTheme.colorScheme.onSurface.toArgb() and 0xFFFFFF, stripGround, CoverShade.TITLE_RATIO)
+    val subWord = CoverShade.stripInk(colors.fg3.toArgb() and 0xFFFFFF, stripGround, ArtPalette.WORD_RATIO)
+    val titleInk = coverColour(titleWord.rgb)
+    // A line that had to go all the way to white is the title's colour too; it stays the quieter
+    // line by its alpha.
+    val subInk = coverColour(subWord.rgb).let { if (subWord.halo) it.copy(alpha = SUB_ON_WASH) else it }
+    val halo = if (titleWord.halo || subWord.halo) STRIP_HALO else null
 
     Column(
         Modifier
@@ -339,6 +343,7 @@ fun NowPlayingStrip(vm: BrowserViewModel) {
                         size = 13.sp,
                         colour = if (solid) solidInk else titleInk,
                         running = moving,
+                        shadow = if (solid) null else halo,
                     )
                     val subtitle = PlaybackNotice.strip(state)
                     if (subtitle.isNotEmpty()) {
@@ -347,6 +352,7 @@ fun NowPlayingStrip(vm: BrowserViewModel) {
                             color = if (solid) solidInk.copy(alpha = 0.75f) else subInk,
                             startSp = 10.5f,
                             isDir = true,
+                            shadow = if (solid) null else halo,
                         )
                     }
                 }
@@ -706,3 +712,17 @@ private const val HIT_KNEE_ALPHA = 0.18f
  * to be most of the way to white.
  */
 private const val HAIRLINE_PUNCH = 1.1f
+
+/** The strip's second line on a bright wash, where it is white like the title: quieter by alpha. */
+private const val SUB_ON_WASH = 0.82f
+
+/**
+ * The soft shadow under the strip's words when even white cannot clear its ratio on the wash
+ * (CoverShade.stripInk): a light word standing over a bright colour, kept legible by a dark edge
+ * rather than by being drawn dark itself.
+ */
+private val STRIP_HALO = androidx.compose.ui.graphics.Shadow(
+    color = Color.Black.copy(alpha = 0.55f),
+    offset = androidx.compose.ui.geometry.Offset(0f, 1f),
+    blurRadius = 6f,
+)

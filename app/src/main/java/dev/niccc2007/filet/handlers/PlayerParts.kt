@@ -1216,6 +1216,8 @@ fun MarqueeTitle(
      * is on - including underneath the full player and with the track paused.
      */
     running: Boolean = true,
+    /** A soft shadow under the words, for a title standing over a bright ground (the strip's wash). */
+    shadow: androidx.compose.ui.graphics.Shadow? = null,
 ) {
     var overflow by remember(text) { mutableFloatStateOf(0f) }
     val travel = rememberMarquee(overflow, running)
@@ -1236,6 +1238,7 @@ fun MarqueeTitle(
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
             color = colour,
+            style = if (shadow == null) androidx.compose.material3.LocalTextStyle.current else androidx.compose.material3.LocalTextStyle.current.copy(shadow = shadow),
             // Read INSIDE the graphicsLayer block, so a moving title invalidates the draw
             // phase rather than recomposing this text on every frame. Same fault as the glow
             // had, and it has been here longer - a title that does not fit is the common
