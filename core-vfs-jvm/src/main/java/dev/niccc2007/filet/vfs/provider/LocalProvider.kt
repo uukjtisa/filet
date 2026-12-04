@@ -157,11 +157,12 @@ class LocalProvider(
 
     /**
      * [dir]'s entries: its own listing, or, when that is refused or empty, the folders known to be
-     * in it on the way down to a volume ([VolumeAncestors]). `/storage/emulated` lists as `0`
-     * although Android refuses its listing to every app. Null when it is refused and above no
-     * volume.
+     * in it: the steps down to a volume ([VolumeAncestors]) and the system folders Android's layout
+     * puts there ([SystemFolders]), each kept only when it exists on this phone. `/` lists as
+     * `system`, `vendor`, `proc`, `storage` and the rest, and `/storage/emulated` as `0`, although
+     * Android refuses both listings to every app. Null when it is refused and nothing is known.
      *
-     * The volumes are asked only when the listing failed or came back empty, so an ordinary
+     * The known names are asked only when the listing failed or came back empty, so an ordinary
      * folder's listing costs what it did.
      */
     private fun readable(dir: File): Array<File>? {
@@ -172,7 +173,7 @@ class LocalProvider(
 
     private fun stepsDown(dir: File): Array<File>? {
         val roots = (rootDirs + liveRoots()).map { it.absolutePath }
-        val names = VolumeAncestors.childrenOf(dir.absolutePath, roots)
+        val names = (VolumeAncestors.childrenOf(dir.absolutePath, roots) + SystemFolders.childrenOf(dir.absolutePath)).distinct()
         if (names.isEmpty()) return null
         return names.map { File(dir, it) }.filter { it.exists() }.toTypedArray().takeIf { it.isNotEmpty() }
     }
