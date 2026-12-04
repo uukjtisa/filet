@@ -2008,7 +2008,8 @@ private fun LightQueueRow(
                     val number = dev.niccc2007.filet.browser.LightText.line(
                         "${i + 1}",
                         style.merge(androidx.compose.ui.text.TextStyle(fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = colors.fg3)),
-                        Int.MAX_VALUE / 2, density, fonts, direction,
+                        // No limit, as the full row's number: it runs into the gap rather than cut.
+                        androidx.compose.ui.unit.Constraints.Infinity, density, fonts, direction,
                     )
                     val column = name.heightPx + (note?.size?.height ?: 0)
                     val padV = 4.dp.roundToPx()

@@ -506,10 +506,24 @@ internal object LightText {
             style,
             overflow = TextOverflow.Ellipsis,
             maxLines = 1,
-            constraints = Constraints(maxWidth = maxWidth.coerceAtLeast(0)),
+            constraints = widthOnly(maxWidth),
             density = density,
         )
     }
+
+    /**
+     * The constraints for a line [maxWidth] wide, or unbounded when it has no limit.
+     *
+     * Bug identified here: a caller that wanted no limit passed `Int.MAX_VALUE / 2`, and
+     * `Constraints` cannot hold a width that large beside an unbounded height. It threw on the
+     * first painted Up next row of a fling. A width of `Constraints.Infinity`, or anything past
+     * [BOUNDED_LIMIT], is measured as unbounded instead.
+     */
+    fun widthOnly(maxWidth: Int): Constraints =
+        if (maxWidth >= BOUNDED_LIMIT) Constraints() else Constraints(maxWidth = maxWidth.coerceAtLeast(0))
+
+    /** Far past any screen, and inside what `Constraints` holds next to an unbounded height. */
+    const val BOUNDED_LIMIT = 1 shl 16
 
     private const val CACHE = 256
 }
