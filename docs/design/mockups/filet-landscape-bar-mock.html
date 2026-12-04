@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet — landscape: the hole's strip, the side bar's edge, the bar, and a slim selection pill</title>
+<!--
+  Mock for the landscape browser on a phone, and for GitHub #66.
+
+  Today, read off a device capture (1610 x 720 px, 2 px to the dp, so 805 x 360 dp here at 1 px
+  per dp) and off the code:
+  - The side bar (Rail) steps aside from the punch-hole as a whole (clearOfHoles on the Rail's
+    Box), leaving a 37 dp strip of ground #161614 down the left edge.
+  - The side bar is raised #23241F, 185 dp wide here (SideWidth, dragged), its folds drawn as
+    sunken #121210 cards.
+  - Its edge (SideEdge) is a 10 dp gutter of ground with a 1 dp line #2E2E2A, and a 2 x 26 dp
+    handle #494843.
+  - Above 720 dp no bottom bar is drawn (navUp = !wide), so the bar's entries and the ring round
+    Activity are nowhere on screen. The side bar's Activity row is in the Filet card at the end of
+    its scroll, with a count and no ring.
+
+  NavItem: 19 dp icon, 9.5 sp label, 14 / 4 dp padding (7 dp vertical in its compact form), ring
+  radius icon / 2 + 2.5 dp, 2 dp stroke, lineSoft track, accent arc, a quarter turning once every
+  1.1 s when the work cannot say how far it has got. The pill: FILET-STANDARD §6.
+-->
+<style>
+:root{--ground:#161614;--surface:#1C1C1A;--raised:#23241F;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;
+  --lineSoft:#232320;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--onPrimary:#0F1A1E;
+  --paneGround:#1B1B19;--paneRule:#32312D;--segOn:#31434D;--segLine:#2E2F2A;--handle:#494843;
+  --seam:rgba(107,104,96,.28);}
+*{box-sizing:border-box}
+body{margin:0;background:#0B0B0A;color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px 32px 60px}
+h1{font-size:20px;margin:0 0 4px} h2{font-size:16px;margin:34px 0 6px}
+p.sub{color:var(--fg2);margin:0 0 14px;max-width:860px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:0 0 12px;color:var(--fg2);font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;margin-left:6px}
+.seg button{background:var(--surface);color:var(--fg2);border:0;padding:6px 11px;font:inherit;font-size:12.5px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--accent);color:var(--onPrimary);font-weight:600}
+.why{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 15px;max-width:823px;margin:14px 0 0;font-size:13px;color:var(--fg2)}
+.why b{color:var(--fg)} .why ul{margin:6px 0 0;padding-left:18px}
+/* the phone, 805 x 360 dp at 1 px per dp */
+.phone{width:823px;height:378px;border:9px solid #050505;border-radius:28px;background:var(--ground);position:relative;overflow:hidden}
+.scr{position:absolute;inset:0;overflow:hidden}
+.hole{position:absolute;left:7px;top:169px;width:22px;height:22px;border-radius:50%;background:#000;box-shadow:0 0 0 1px #0a0a0a;z-index:20}
+.status{position:absolute;left:0;right:0;top:0;height:37px;display:flex;justify-content:space-between;align-items:center;padding:0 16px 0 52px;font-size:12px;color:var(--fg)}
+.tabs{position:absolute;left:0;right:0;top:37px;height:38px;background:var(--sunken)}
+.tab{position:absolute;left:0;top:0;bottom:0;width:97px;background:var(--ground);display:flex;align-items:center;gap:6px;padding:0 0 0 12px;font-size:12.5px}
+.tab .art{width:17px;height:15px;border-radius:3px;background:linear-gradient(180deg,#C9DCE4 0 30%,#7FA8B8 30%);position:relative}
+.tab .art::after{content:"";position:absolute;left:5px;top:6px;border-left:6px solid #E46B5A;border-top:3.5px solid transparent;border-bottom:3.5px solid transparent}
+.tab .x{color:var(--fg3);margin-left:4px;font-size:13px}
+.plus{position:absolute;left:108px;top:9px;color:var(--fg2);font-size:18px;line-height:18px}
+.top{position:absolute;left:0;right:0;top:77px;height:33px;background:var(--surface)}
+.top .i{position:absolute;top:8px;width:17px;height:17px;color:var(--fg2)} .top .i.dim{color:#3E3D38}
+.top .i svg{width:17px;height:17px;display:block}
+.field{position:absolute;left:113px;width:601px;top:4px;height:26px;border-radius:8px;background:var(--sunken);font-size:12px;line-height:26px;padding-left:7px}
+.field .s{position:absolute;top:7px;width:11px;height:11px;color:var(--fg3)} .field .s svg{width:11px;height:11px;display:block}
+.body{position:absolute;left:0;right:0;top:111px;bottom:0}
+/* side bar */
+.side{position:absolute;top:0;bottom:0;background:var(--raised);overflow:hidden}
+.card{position:absolute;left:9px;right:10px;background:var(--sunken);border-radius:10px}
+.card .h{position:absolute;left:10px;top:9px;font-size:12px;color:var(--fg)}
+.card .h small{font-size:9.5px;color:var(--fg3);margin-left:9px} .card .h small b{color:var(--fg2);font-weight:400}
+.card .cv{position:absolute;right:10px;top:10px;width:11px;height:11px;color:var(--fg2)} .card .cv svg{width:11px;height:11px;display:block}
+.card .r{position:absolute;left:0;right:0;height:26px;display:flex;align-items:center;gap:12px;padding-left:17px;font-size:11.5px;color:var(--fg);transition:padding .12s ease-out}
+.card .r svg{width:12px;height:12px;color:var(--fg2);flex:none}
+.cue{position:absolute;width:12px;height:12px;color:var(--fg2)} .cue svg{width:12px;height:12px;display:block}
+.gutter{position:absolute;top:0;bottom:0;width:10px;background:var(--ground)}
+.gutter .ln{position:absolute;left:5px;top:0;bottom:0;width:1px;background:var(--line)}
+.gutter .hd{position:absolute;left:4px;top:113px;width:2px;height:26px;border-radius:1px;background:var(--handle)}
+/* pane */
+.pane{position:absolute;top:0;bottom:0;right:0;background:var(--paneGround);overflow:hidden}
+.ph{height:32px;background:var(--raised);display:flex;align-items:center;padding:0 12px 0 8px;gap:6px;font:10px/1 ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--fg2)}
+.ph .dot{width:4px;height:4px;border-radius:50%;background:var(--fg2)} .ph .sp{flex:1}
+.ph svg{width:13px;height:13px;color:var(--fg2)}
+.pr{height:1px;background:var(--paneRule)}
+.ttl{font-size:14px;margin:14px 0 0 13px}
+.sg{display:inline-flex;margin:8px 0 0 13px;border:1px solid var(--segLine);border-radius:8px;overflow:hidden;font-size:11px}
+.sg span{padding:5px 9px;background:var(--sunken);color:var(--fg2)} .sg span.on{background:var(--segOn);color:var(--fg)}
+.dl{display:flex;justify-content:space-between;margin:20px 12px 0 15px;font-size:10px;color:var(--fg2)} .dl i{font-style:normal;color:var(--fg3)}
+.grid{display:grid;gap:2px;margin:9px 4px 0 8px}
+.th{aspect-ratio:1;border-radius:6px;position:relative;background:linear-gradient(160deg,#3a3a37,#121210 70%)}
+.th:nth-child(2n){background:linear-gradient(200deg,#2b2b29,#0c0c0b 65%)} .th:nth-child(3n){background:radial-gradient(circle at 60% 40%,#d8d8d2 0 12%,#2a2a28 13%,#0e0e0d 70%)}
+.th::after{content:"";position:absolute;left:9px;bottom:9px;border-left:6px solid #fff;border-top:3.5px solid transparent;border-bottom:3.5px solid transparent}
+.th.sel{outline:2px solid var(--accent);outline-offset:-2px} .th.sel::before{content:"";position:absolute;inset:0;border-radius:6px;background:rgba(127,168,184,.28)}
+/* the bar, and its entries (NavItem) */
+.nav{position:absolute;display:flex;background:var(--raised)}
+.nav.foot{left:0;bottom:0;height:35px;align-items:center;overflow:hidden}
+.nav.foot::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--seam) 18%,var(--seam) 82%,transparent)}
+.nav.foot .fade{position:absolute;right:0;top:1px;bottom:0;width:30px;background:linear-gradient(90deg,transparent,var(--raised) 70%);display:grid;place-items:center end;padding-right:3px;color:var(--fg2)}
+.nav.foot .fade svg{width:11px;height:11px}
+.nav.dock{left:0;top:0;bottom:0;width:56px;flex-direction:column;align-items:center}
+.nav.dock::after{content:"";position:absolute;right:0;top:0;bottom:0;width:1px;background:var(--seam)}
+.nav.across{left:0;right:0;bottom:0;height:46px;justify-content:space-evenly;align-items:center}
+.nav.across::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:var(--seam)}
+.ni{display:flex;flex-direction:column;align-items:center;border-radius:9px;flex:none}
+.foot .ni{width:47px;padding:7px 0}
+.dock .ni{width:56px;height:46px;justify-content:center}
+.across .ni{padding:4px 14px}
+.g{position:relative;width:19px;height:19px;color:var(--fg2)}
+.g>svg.ic{width:19px;height:19px;display:block}
+.ring{position:absolute;left:-5px;top:-5px;width:29px;height:29px;overflow:visible}
+.ring.spin{animation:turn 1.1s linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ring.spin{animation:none}}
+.badge{position:absolute;right:-9px;top:-6px;min-width:11px;height:11px;padding:0 3px;border-radius:6px;background:var(--accent);color:var(--onPrimary);font-size:8px;line-height:11px;font-weight:700;text-align:center}
+.c{font-size:9.5px;color:var(--fg3);white-space:nowrap;margin-top:2px} .dock .c{font-size:9px}
+/* the selection pill */
+.pillwrap{position:absolute;left:0;right:0;bottom:8px;display:flex;justify-content:center;padding:0 12px;z-index:5}
+.pill{max-width:640px;width:100%;background:var(--raised);border:1px solid var(--lineSoft);border-radius:18px;box-shadow:0 6px 18px rgba(0,0,0,.6);overflow:hidden}
+.strip{height:26px;display:flex;align-items:center;gap:14px;padding:0 14px;font-size:10px;color:var(--fg2);position:relative}
+.strip::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,var(--seam) 18%,var(--seam) 82%,transparent)}
+.strip .w{color:var(--fg3);margin-right:auto}
+.prow{display:flex;align-items:center;padding:5px 2px 5px 4px}
+.cnt{font-size:14px;font-weight:600;color:var(--accent);padding-left:10px}
+.glyph{width:30px;height:30px;padding:6px;color:var(--fg2);flex:none} .glyph svg{width:18px;height:18px;display:block}
+.vdiv{width:1px;height:24px;background:var(--seam);margin:0 4px}
+.act{flex:1;display:flex;flex-direction:column;align-items:center;color:var(--fg2)}
+.act svg{width:19px;height:19px} .act span{font-size:9.5px;color:var(--fg3);margin-top:1px}
+.slim{display:flex;align-items:center;gap:12px;height:38px;padding:0 4px;font-size:11.5px;color:var(--fg2)}
+.slim .w{color:var(--fg3);font-size:10.5px;margin-right:auto}
+.note{position:absolute;font-size:11px;color:#F2C27A;background:rgba(40,30,10,.92);border:1px dashed #C99A4A;border-radius:8px;padding:3px 7px;z-index:30;white-space:nowrap}
+/* round 3: the dock on surface, like the top bar, so dock and top bar read as one frame with no line */
+.nav.dock{background:var(--surface)} .nav.dock::after{display:none}
+.nav.dock.r{left:auto;right:0}
+.dock .ni{height:41px}
+.dock .slot{height:41px;flex:none}
+.dock .more{position:absolute;left:0;right:0;bottom:0;height:16px;background:linear-gradient(180deg,transparent,var(--surface) 75%);display:grid;place-items:end center;color:var(--fg2)} .dock .more svg{width:11px;height:11px;display:block}
+.nav.head{left:0;top:0;height:35px;align-items:center;overflow:hidden}
+.nav.head::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,var(--seam) 18%,var(--seam) 82%,transparent)}
+.nav.head .fade{position:absolute;right:0;top:0;bottom:1px;width:30px;background:linear-gradient(90deg,transparent,var(--raised) 70%);display:grid;place-items:center end;padding-right:3px;color:var(--fg2)}
+.nav.head .fade svg{width:11px;height:11px} .head .ni{width:47px;padding:7px 0}
+/* the settings rows */
+.set{max-width:823px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px 16px}
+.sh{font-size:11px;color:var(--fg3);letter-spacing:.02em;margin-bottom:6px}
+.srow{background:var(--raised);border-radius:12px;padding:11px 12px;display:flex;flex-direction:column;gap:9px}
+.srow.one{flex-direction:row;align-items:center;justify-content:space-between}
+.st b{display:block;font-size:14px;font-weight:500;color:var(--fg)} .st span{font-size:11px;color:var(--fg2)}
+.segrow{display:flex;border:1px solid var(--lineSoft);border-radius:8px;overflow:hidden}
+.segrow button{flex:1;background:var(--sunken);color:var(--fg2);border:0;padding:8px 4px;font:inherit;font-size:12px;cursor:pointer}
+.segrow button+button{border-left:1px solid var(--line)}
+.segrow button.on{background:var(--accent);color:var(--onPrimary);font-weight:600}
+.sw{width:40px;height:22px;border-radius:11px;border:0;background:var(--high);position:relative;cursor:pointer;flex:none}
+.sw i{position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--fg3);transition:left .12s}
+.sw.on{background:var(--accent)} .sw.on i{left:21px;background:var(--onPrimary)}
+.log{margin-top:36px;max-width:860px;font-size:12.5px;color:var(--fg2);border-top:1px solid var(--line);padding-top:12px}
+.log b{color:var(--fg)} .log div+div{margin-top:6px}
+</style>
+</head>
+<body>
+<h1>Landscape on a phone</h1>
+<p class="sub">Three changes to the landscape browser, and the selection pill from GitHub #66. The punch-hole's strip goes, the side bar's edge loses its line and keeps its handle, and the bar comes back with Activity's ring, in one of four places picked in Settings.</p>
+
+<h2>1 · The screen</h2>
+<div class="ctl">
+  <div>Layout<span class="seg" data-k="layout"><button data-v="today">Today</button><button data-v="dockL">Dock, left (default)</button><button data-v="dockR">Dock, right</button><button data-v="top">Side bar, top</button><button data-v="foot">Side bar, foot</button></span></div>
+</div>
+<div class="ctl">
+  <div>Activity<span class="seg" data-k="work"><button data-v="none">Nothing running</button><button data-v="some">2 running, 62%</button><button data-v="cant">Can't say how far</button></span></div>
+  <div>Selection<span class="seg" data-k="selection"><button data-v="none">None</button><button data-v="some">3 selected</button></span></div>
+</div>
+<div class="phone"><div class="scr" id="scr"></div></div>
+<div class="why" id="why"></div>
+
+<h2>2 · The two settings</h2>
+<p class="sub">Both rows are live: they change the screen above. The placement is a segmented control, because the standard draws a choice of two to four that way (FILET-STANDARD §7). It sits with the bar's other settings, and is shown only on a screen wide enough for the side bar. The action buttons switch works with any tap preset. Off leaves a slim pill with the count, the selection's size, Select all, Invert, More and Clear. Nothing is lost, because More still opens every action. Pick <b>3 selected</b> above to see it.</p>
+<div class="set">
+  <div class="sh">Settings › Bottom bar</div>
+  <div class="srow"><div class="st"><b>In landscape</b><span>Where the bar sits when the side bar is shown</span></div>
+    <div class="segrow" data-k="layout"><button data-v="dockL">Dock, left</button><button data-v="dockR">Dock, right</button><button data-v="top">Side bar, top</button><button data-v="foot">Side bar, foot</button></div></div>
+  <div class="sh" style="margin-top:14px">Settings › Selection bar</div>
+  <div class="srow one"><div class="st"><b>Action buttons</b><span>Copy, Move, Rename and Delete on the selection bar. Off keeps them in More.</span></div>
+    <button class="sw" data-k="buttons"><i></i></button></div>
+</div>
+
+<div class="log">
+  <div><b>Round 3 · 2026-12-04</b>: the bar's place is a setting with four choices: a dock on the left (the default) or the right, or a bar at the top or the foot of the side bar. Bottom bar across is dropped. The dock sits on surface like the top bar, so no line is drawn beside it. Both settings rows are drawn under the screen and change it.</div>
+  <div><b>Round 2 · 2026-12-04</b>: rebuilt on the real landscape screen from a device capture (cards in the side bar, the full top bar, the Videos gallery). In every proposal, the 37 dp strip left for the punch-hole is gone: the side bar runs to the edge and only the row the hole sits beside steps aside. The side bar's edge has no line, and its handle stays as it is. In the dock, the slot beside the hole is left empty.</div>
+  <div><b>Round 1 · 2026-12-04</b>: first draft. Today's landscape with no bar, three ways to bring the bar back, Activity's ring in each, and the slim pill.</div>
+</div>
+
+<script>
+const ICONS = {"home":["m4 11 8-7 8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"],"files":["M3 4h18v7H3z","M3 13h18v7H3z","M7 7.5h.01M7 16.5h.01"],"activity":["M4 18V9M9.5 18V5M15 18v-6M20.5 18v-9"],"bookmarks":["m12 4 2.4 5 5.6.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.6-.8z"],"share":["M3.5 9.5a13 13 0 0 1 17 0","M6.5 13a9 9 0 0 1 11 0","M9.5 16.4a5 5 0 0 1 5 0","M12 20h.01"],"remotes":["M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 9z"],"search":["M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0","m20 20-3.5-3.5"],
+  "folder":["M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"],"close":["M6 6l12 12","M18 6 6 18"],"back":["M19 12H5","m11 6-6 6 6 6"],"fwd":["M5 12h14","m13 6 6 6-6 6"],"up":["M12 19V5","m6 11 6-6 6 6"],"refresh":["M20 11a8 8 0 1 0-2.3 5.7","M20 4v7h-7"],"caret":["m6 9 6 6 6-6"],"chev":["m9 6 6 6-6 6"],"more":["M12 5h.01M12 12h.01M12 19h.01"],"moreH":["M5 12h.01M12 12h.01M19 12h.01"],"gridv":["M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"],"split":["M3 5h18v14H3z","M12 5v14"],"copy":["M8 8h12v12H8z","M16 8V4H4v12h4"],"edit":["M4 20h4l10-10-4-4L4 16z"],"move":["M5 12h14","m13 6 6 6-6 6"],"trash":["M4 7h16","M9 7V4h6v3","M6 7l1 13h10l1-13"],"star":["m12 4 2.4 5 5.6.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.6-.8z"]};
+const svg = (id, cls = '', w = 1.8) => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${/^more/.test(id) ? 3 : w}" stroke-linecap="round" stroke-linejoin="round">${ICONS[id].map(d => `<path d="${d}"/>`).join('')}</svg>`;
+
+// BottomBarConfig.DEFAULT, labels as BarItem draws them.
+const BAR = [['home', 'Home'], ['files', 'Storage'], ['activity', 'Activity'], ['bookmarks', 'Bookmarks'], ['share', 'Share'], ['remotes', 'Remotes']];
+const HOLE = { top: 169 - 111, bottom: 191 - 111, right: 29 }; // in the body's coordinates
+const KEY = 'filet-landscape-bar-mock';
+const LAYOUTS = ['today', 'dockL', 'dockR', 'top', 'foot'];
+const state = Object.assign({ layout: 'dockL', work: 'some', selection: 'none', buttons: 'on' }, JSON.parse(localStorage.getItem(KEY) || '{}'));
+for (const kv of location.hash.slice(1).split('&')) { const [k, v] = kv.split('='); if (k in state && v) state[k] = v; }
+if (!LAYOUTS.includes(state.layout)) state.layout = 'dockL';
+if (!['none', 'some'].includes(state.selection)) state.selection = 'none';
+
+const running = () => state.work === 'none' ? 0 : 2;
+// The ring NavItem draws behind Activity's icon. Its lineSoft track equals raised in every dark
+// palette, so on the bar the track itself does not show; only the accent arc does.
+function ring() {
+  if (state.work === 'none') return '';
+  const r = 12, c = 2 * Math.PI * r, m = 14.5;
+  const track = `<circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="var(--lineSoft)" stroke-width="2"/>`;
+  const arc = (len, cls) => `<svg class="ring ${cls}" viewBox="0 0 29 29">${track}<circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-dasharray="${len} ${c}" transform="rotate(-90 ${m} ${m})"/></svg>`;
+  return state.work === 'cant' ? arc(c / 4, 'spin') : arc(c * 0.62, '');
+}
+function navItem([id, label], withLabel) {
+  const act = id === 'activity';
+  const badge = act && running() ? `<span class="badge">${running()}</span>` : '';
+  return `<div class="ni" title="${label}"><div class="g">${act ? ring() : ''}${svg(id, 'ic')}${badge}</div>${withLabel ? `<div class="c">${label}</div>` : ''}</div>`;
+}
+
+// The side bar: `left` where it starts, `width` its width, `bar` none | head | foot (where the bar
+// sits inside it), `clearRows` whether a line steps aside from the hole on its own (the proposal;
+// today the whole side bar does).
+const BAR_H = 35;
+function sideBar(left, width, bar, clearRows) {
+  const dy = bar === 'head' ? BAR_H : 0;
+  const aside = (top, h) => clearRows && left + 9 < HOLE.right && Math.min(top + h, HOLE.bottom) - Math.max(top, HOLE.top) > 4;
+  const padFor = (top, h, base) => aside(top, h) ? base + (HOLE.right + 6 - (left + 9 + base)) : base;
+  // Rows at the capture's heights (screen dp, row tops): Home 160, Download 189, All bookmarks 217.
+  const rowsAt = [[160, 'home', 'Home'], [189, 'folder', 'Download'], [217, 'star', 'All bookmarks']];
+  const cardTop = 12 + dy;
+  const quickCard = `<div class="card" style="top:${cardTop}px;height:124px"><div class="h" style="left:${padFor(cardTop + 4, 20, 10)}px">Quick access</div><span class="cv">${svg('caret')}</span>${rowsAt.map(([t, i, l]) => {
+    const top = t - 111 + dy; // body coordinates
+    return `<div class="r" style="top:${top - cardTop}px;padding-left:${padFor(top, 26, 17)}px">${svg(i)}<span>${l}</span></div>`;
+  }).join('')}</div>`;
+  const recent = `<div class="card" style="top:${147 + dy}px;height:40px"><div class="h" style="top:12px">Recent<small>Opened · <b>New files</b></small></div><span class="cv" style="top:15px">${svg('chev')}</span></div>`;
+  const drives = `<div class="card" style="top:${198 + dy}px;height:34px"><div class="h" style="top:9px">Drives<small>5 drives</small></div><span class="cv" style="top:12px">${svg('chev')}</span></div>`;
+  const cue = bar === 'foot' ? '' : `<span class="cue" style="left:${width / 2 - 6}px;top:235px">${svg('caret')}</span>`;
+  const items = BAR.map(b => navItem(b, false)).join('') + `<span class="fade">${svg('chev')}</span>`;
+  const barEl = bar === 'none' ? '' : `<div class="nav ${bar}" style="width:${width}px">${items}</div>`;
+  return `<div class="side" style="left:${left}px;width:${width}px">${quickCard}${recent}${drives}${cue}${barEl}</div>`;
+}
+
+// The dock: the same entries in a column with their labels, on surface like the top bar. Beside the
+// hole its slot stays empty. 249 dp of height holds six 41 dp slots; past that it scrolls.
+function dock(right, besideHole) {
+  const items = BAR.map(b => navItem(b, true));
+  const slots = besideHole ? [items[0], '<div class="slot"></div>', ...items.slice(1)] : items;
+  const more = slots.length > 6 ? `<span class="more">${svg('caret')}</span>` : '';
+  return `<div class="nav dock${right ? ' r' : ''}">${slots.slice(0, 6).join('')}${more}</div>`;
+}
+
+function pane(left, right) {
+  const sel = state.selection === 'some' ? [0, 2, 3] : [];
+  const pill = !sel.length ? '' : state.buttons === 'off'
+    ? `<div class="pillwrap"><div class="pill"><div class="slim"><span class="cnt">3</span><span class="w">1.3 MB</span><span>Select all</span><span>Invert</span><div class="vdiv"></div><span class="glyph">${svg('moreH')}</span><span class="glyph">${svg('close')}</span></div></div></div>`
+    : `<div class="pillwrap"><div class="pill"><div class="strip"><span class="w">1.3 MB</span><span>Select all</span><span>Invert</span></div><div class="prow"><span class="cnt">3</span><span class="glyph">${svg('close')}</span><div class="vdiv"></div>${[['copy', 'Copy'], ['move', 'Move'], ['edit', 'Rename'], ['trash', 'Delete']].map(([i, l]) => `<div class="act">${svg(i)}<span>${l}</span></div>`).join('')}<div class="act">${svg('moreH')}<span>More</span></div></div></div></div>`;
+  return `<div class="pane" style="left:${left}px;right:${right}px">` +
+    `<div class="ph"><span class="dot"></span><span>Videos</span><span class="sp"></span>${svg('search')}</div><div class="pr"></div>` +
+    `<div class="ttl">Videos</div><div class="sg"><span>List</span><span class="on">Gallery</span></div>` +
+    `<div class="dl"><span>⏷&nbsp; Sat 28 Nov</span><i>9 files · 1.3 MB</i></div>` +
+    `<div class="grid" style="grid-template-columns:repeat(6,1fr)">${Array.from({ length: 12 }, (_, k) => `<div class="th${sel.includes(k) ? ' sel' : ''}"></div>`).join('')}</div>` +
+    `${pill}</div>`;
+}
+
+function gutter(left, line) {
+  return `<div class="gutter" style="left:${left}px">${line ? '<span class="ln"></span>' : ''}<span class="hd"></span></div>`;
+}
+
+function screen() {
+  const L = state.layout;
+  const chrome = `<div class="status"><span>1:30</span><span>▮▮▮ 91</span></div>` +
+    `<div class="tabs"><div class="tab"><span class="art"></span>Videos<span class="x">✕</span></div><span class="plus">+</span></div>` +
+    `<div class="top"><span class="i" style="left:8px">${svg('back')}</span><span class="i dim" style="left:35px">${svg('fwd')}</span><span class="i dim" style="left:62px">${svg('up')}</span><span class="i" style="left:89px">${svg('refresh')}</span>` +
+    `<div class="field">Videos<span class="s" style="right:26px">${svg('copy')}</span><span class="s" style="right:9px">${svg('edit')}</span></div>` +
+    `<span class="i" style="left:721px">${svg('gridv')}</span><span class="i" style="left:750px">${svg('split')}</span><span class="i" style="left:779px">${svg('more')}</span></div>`;
+  let body;
+  if (L === 'today') body = sideBar(37, 185, 'none', false) + gutter(222, true) + pane(232, 0);
+  else if (L === 'dockL') body = dock(false, true) + sideBar(56, 185, 'none', false) + gutter(241, false) + pane(251, 0);
+  else if (L === 'dockR') body = sideBar(0, 185, 'none', true) + gutter(185, false) + pane(195, 56) + dock(true, false);
+  else body = sideBar(0, 185, L === 'top' ? 'head' : 'foot', true) + gutter(185, false) + pane(195, 0);
+  const notes = L === 'today'
+    ? `<div class="note" style="left:44px;top:322px">the strip left for the hole</div><div class="note" style="left:236px;top:226px">the edge's line</div>` +
+      (running() ? `<div class="note" style="left:560px;top:322px">2 jobs running: nothing on screen says so</div>` : '')
+    : '';
+  document.getElementById('scr').innerHTML = chrome + `<div class="body">${body}</div>` + `<div class="hole" title="the punch-hole"></div>` + notes;
+}
+
+const EVERY = `<li><b>In every placement</b> the strip for the hole goes and the side bar's edge keeps only its handle: no line, and dragging and double-tapping work as before. A line of the side bar steps aside only while the hole is beside it, and back once it scrolls past.</li><li><b>One builder:</b> the bar, the dock and both side bar bars are the same entries from the same list (BottomBarConfig), laid out in a row or a column. An entry added to the bar shows in all four, because no placement keeps a list of its own.</li>`;
+const WHY = {
+  today: `<b>Today</b>, from the device capture. The side bar steps aside from the punch-hole as a whole, so a 37 dp strip of bare background runs down the left edge even though the hole sits beside only one row. The side bar's edge draws a line beside its handle. No bar is drawn above 720 dp, so the six entries and Activity's ring are gone, and Activity's count is at the end of the side bar's scroll.`,
+  dockL: `<b>Dock, left: the default.</b><ul><li><b>The dock</b> is the bar's entries in a column with their labels: Material's navigation rail, the pattern Material 3 gives a screen this wide. It is drawn on surface like the top bar, so the two read as one frame and no line is drawn beside it.</li><li><b>Room:</b> 249 dp of height holds six 41 dp slots. Turned this way, the hole sits beside the dock and its slot stays empty, so five entries show and the sixth scrolls into view. Turned the other way, all six fit.</li><li><b>Cost:</b> 56 dp of the list's width, about a tenth. It is a new component, so FILET-STANDARD §6 gets the dock before it is built.</li>${EVERY}</ul>`,
+  dockR: `<b>Dock, right.</b><ul><li>The same dock on the far edge, under the right thumb, with the side bar staying on the left.</li><li>Turned this way, the side bar is beside the hole, so only the row the hole sits beside steps aside (Home). Turned the other way, the hole is beside the dock and its slot stays empty, as on the left.</li>${EVERY}</ul>`,
+  top: `<b>Side bar, top.</b><ul><li>The bar's entries without labels, pinned at the top of the side bar, outside its scroll, with the cards under it. It costs 35 dp of the side bar's height and none of the list's.</li><li><b>Room:</b> each entry keeps 47 dp. At this width (185 dp) four fit and the rest slide sideways with the cue. At the default width (236 dp) five fit.</li><li>Here the hole is beside the Quick access heading, so the heading steps aside.</li>${EVERY}</ul>`,
+  foot: `<b>Side bar, foot.</b><ul><li>The same bar pinned at the foot of the side bar, under the left thumb. It costs 35 dp of the side bar's height and none of the list's.</li><li><b>Room:</b> as at the top, four fit at this width and five at the default width.</li><li>Here the hole is beside Home, so that row steps aside.</li>${EVERY}</ul>`,
+};
+
+function render() {
+  for (const seg of document.querySelectorAll('.seg, .segrow')) for (const b of seg.children) b.classList.toggle('on', state[seg.dataset.k] === b.dataset.v);
+  document.querySelector('.sw').classList.toggle('on', state.buttons === 'on');
+  screen();
+  document.getElementById('why').innerHTML = WHY[state.layout];
+  localStorage.setItem(KEY, JSON.stringify(state));
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('.sw')) { state.buttons = state.buttons === 'on' ? 'off' : 'on'; render(); return; }
+  const b = e.target.closest('.seg button, .segrow button');
+  if (!b) return;
+  state[b.parentElement.dataset.k] = b.dataset.v;
+  render();
+});
+render();
+</script>
+</body>
+</html>
