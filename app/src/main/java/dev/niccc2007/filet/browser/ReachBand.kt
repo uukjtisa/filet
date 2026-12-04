@@ -37,7 +37,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -116,6 +121,9 @@ class BandState(open: Float) {
     /** The page's own title and detail line, handed up by its heading (`TabHeader`). */
     var title by mutableStateOf<String?>(null)
     var detail by mutableStateOf<String?>(null)
+
+    /** The page's own colour for the header's panel ([bandInk]); null is the accent. */
+    var ink by mutableStateOf<Color?>(null)
 
     fun close() { open = 0f }
     fun openWhole() { open = 1f }
@@ -223,7 +231,16 @@ fun ReachBandHost(
                             dev.niccc2007.filet.signet.BandLockup(live = { band.open > 0f })
                         }
                     }
-                    Box(Modifier.fillMaxWidth().onSizeChanged { headerPx = it.height }) {
+                    // The header is a panel in the page's colour, as Disk map's strip is: on the
+                    // page's own ground it read as hardly there.
+                    val ink = band.ink ?: Filet.colors.accent
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { headerPx = it.height }
+                            .bandPanel(ink)
+                            .padding(top = BAND_PANEL_TOP),
+                    ) {
                         CompositionLocalProvider(LocalBand provides band) { header() }
                     }
                 }
@@ -232,6 +249,39 @@ fun ReachBandHost(
                 CompositionLocalProvider(LocalBand provides band) { content() }
             }
         }
+    }
+}
+
+/** The space above the header's first line, inside its panel. */
+private val BAND_PANEL_TOP = 14.dp
+
+/** The band header's ground: the surface, the ink over it fading down, and an edge in the ink. */
+@Composable
+private fun Modifier.bandPanel(ink: Color): Modifier {
+    val surface = MaterialTheme.colorScheme.surface
+    return drawBehind {
+        drawRect(surface)
+        drawRect(Brush.verticalGradient(listOf(ink.copy(alpha = BAND_INK_TOP), ink.copy(alpha = BAND_INK_FOOT))))
+        val edge = BAND_EDGE.toPx()
+        drawRect(ink.copy(alpha = BAND_EDGE_ALPHA), Offset(0f, size.height - edge), Size(size.width, edge))
+    }
+}
+
+private const val BAND_INK_TOP = 0.17f
+private const val BAND_INK_FOOT = 0.08f
+private const val BAND_EDGE_ALPHA = 0.45f
+private val BAND_EDGE = 2.dp
+
+/**
+ * A page with a colour of its own (a playlist's, from its cover) gives it to the band's header
+ * while it shows. Without one the header is in the accent.
+ */
+@Composable
+fun bandInk(ink: Color) {
+    val band = LocalBand.current ?: return
+    DisposableEffect(band, ink) {
+        band.ink = ink
+        onDispose { band.ink = null }
     }
 }
 
@@ -293,16 +343,16 @@ fun FolderBand(
         val free = drive?.free
         if (drive != null && total != null && free != null && total > 0) {
             Row(Modifier.fillMaxWidth().padding(bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(drive.label, fontSize = 12.sp, color = colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(drive.label, fontSize = 12.sp, color = colors.fg2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(9.dp))
-                Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(colors.high)) {
+                Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(colors.sunken)) {
                     Box(
                         Modifier.fillMaxWidth(((total - free).toFloat() / total).coerceIn(0f, 1f)).height(6.dp)
                             .clip(RoundedCornerShape(3.dp)).background(colors.accent),
                     )
                 }
                 Spacer(Modifier.width(9.dp))
-                Text("${humanSize(free)} free", fontSize = 12.sp, color = colors.fg3, maxLines = 1)
+                Text("${humanSize(free)} free", fontSize = 12.sp, color = colors.fg2, maxLines = 1)
             }
         }
         BandTitle(name, detail.ifEmpty { null }, padded = false)
@@ -332,10 +382,12 @@ private fun BandTitle(title: String, detail: String?, padded: Boolean = true) {
             overflow = TextOverflow.Ellipsis,
         )
         if (detail != null) {
-            Text(detail, fontSize = 13.5.sp, color = colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            Text(detail, fontSize = 13.5.sp, color = colors.fg2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }
+
+private const val BAND_CHIP_ALPHA = 0.6f
 
 /** An action in the band: a pill a thumb lands on, sized as the mock's `.acts i` (35 dp tall). */
 @Composable
@@ -345,7 +397,8 @@ private fun BandChip(icon: ImageVector, label: String, onClick: () -> Unit) {
         Modifier
             .height(35.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surface)
+            // A step darker than the panel under it, in either theme.
+            .background(colors.sunken.copy(alpha = BAND_CHIP_ALPHA))
             .clickable(onClick = onClick)
             .padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically,

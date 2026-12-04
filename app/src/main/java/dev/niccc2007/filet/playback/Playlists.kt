@@ -165,6 +165,9 @@ class Playlists(private val prefs: Prefs) {
 
     fun move(id: String, from: Int, to: Int) = update(id) { it.move(from, to) }
 
+    /** The list as given: Apply from the queue, Rearrange's Done, an Undo. Locker files and repeats are left out, as everywhere. */
+    fun setTracks(id: String, tracks: List<VPath>) = update(id) { it.copy(tracks = tracks.filter(Playlist::keeps).distinct()) }
+
     fun clear(id: String) = update(id) { it.copy(tracks = emptyList()) }
 
     /**

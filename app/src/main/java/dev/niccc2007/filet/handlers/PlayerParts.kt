@@ -95,6 +95,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgBtn
 import dev.niccc2007.filet.ui.dialogs.DlgField
 import dev.niccc2007.filet.ui.dialogs.DlgFooter
 import dev.niccc2007.filet.ui.dialogs.DlgHeader
+import dev.niccc2007.filet.ui.dialogs.DlgTick
 import dev.niccc2007.filet.ui.dialogs.DlgSpacer
 import dev.niccc2007.filet.ui.dialogs.PanelHeading
 import dev.niccc2007.filet.ui.dialogs.PanelPopover
@@ -106,6 +107,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.border
+import dev.niccc2007.filet.browser.movedItem
+import dev.niccc2007.filet.browser.liftedIn
+import dev.niccc2007.filet.browser.liftOnHold
 import kotlinx.coroutines.launch
 import dev.niccc2007.filet.ui.downCue
 
@@ -1574,6 +1582,10 @@ fun BoxScope.QueueSheet(
     onClear: (() -> Unit)? = null,
     /** Where each row's cover comes from; null draws the rows without one. */
     cards: dev.niccc2007.filet.playback.TrackCards? = null,
+    /** Move a song in the queue, as a drag ends. Null where the queue cannot be rearranged. */
+    onMove: ((from: Int, to: Int) -> Unit)? = null,
+    /** The chips once the queue differs from how it started; null hides them. See [QueueChanges]. */
+    changes: QueueChanges? = null,
 ) {
     val colors = Filet.colors
     // The scrim first, so a tap outside closes it. Without indication: it is a dismiss target,
@@ -1645,6 +1657,18 @@ fun BoxScope.QueueSheet(
                         .padding(horizontal = 9.dp, vertical = 5.dp),
                 )
             }
+            // Apply changes to the playlist, or keep the queue as a new one: under the queue's
+            // name, once it differs from how it started. Nothing is ever applied by itself.
+            androidx.compose.animation.AnimatedVisibility(
+                visible = changes != null,
+                enter = androidx.compose.animation.expandVertically() + fadeIn(),
+                exit = androidx.compose.animation.shrinkVertically() + fadeOut(),
+            ) {
+                // Kept while it folds away, so the words do not go blank on the way out.
+                var last by remember { mutableStateOf(changes) }
+                if (changes != null) last = changes
+                last?.let { QueueChangeChips(it, tint) }
+            }
             // Shuffle, repeat and Clear. They are also in the transport, deliberately: the
             // transport is the row that gets pressed without looking, and taking two controls
             // out of it to make a point about which object they belong to would be a worse
@@ -1679,18 +1703,21 @@ fun BoxScope.QueueSheet(
                 }
                 Spacer(Modifier.weight(1f))
                 if (onClear != null) {
-                    Text(
-                        "Clear",
-                        fontSize = 11.5.sp,
-                        color = colors.fg3,
-                        modifier = Modifier
+                    // "Clear" alone did not say that the music stops and the player closes.
+                    Row(
+                        Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(onClick = onClear)
                             .padding(horizontal = 9.dp, vertical = 5.dp),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(FiletIcons.Close, null, tint = colors.fg3, modifier = Modifier.size(11.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Stop and clear queue", fontSize = 11.5.sp, color = colors.fg3)
+                    }
                 }
             }
-            QueueRows(tracks, index, tint, onPick, onDrop, cards)
+            QueueRows(tracks, index, tint, onPick, onDrop, cards, onMove)
         }
     }
 }
@@ -1709,20 +1736,46 @@ private fun QueueRows(
     onPick: (Int) -> Unit,
     onDrop: ((Int) -> Unit)?,
     cards: dev.niccc2007.filet.playback.TrackCards?,
+    onMove: ((from: Int, to: Int) -> Unit)?,
 ) {
     val colors = Filet.colors
     val listState = rememberLazyListState()
-    LaunchedEffect(index) {
+    val playingId = tracks.getOrNull(index)?.id
+    // ── rearranging ──────────────────────────────────────────────────────────
+    //
+    // While a song is lifted the rows move in this draft, and the queue itself is moved once,
+    // on drop (see ListDrag). The draft stays until the queue shows the move, so the rows never
+    // flash back to the old order for the frame in between.
+    var draft by remember { mutableStateOf<List<Track>?>(null) }
+    val shown = draft ?: tracks
+    val drag = dev.niccc2007.filet.browser.rememberListDrag(
+        listState,
+        lead = 0,
+        rows = shown.size,
+        onMove = { from, to -> draft = (draft ?: tracks).movedItem(from, to) },
+        onDrop = { key ->
+            val moved = draft
+            val from = tracks.indexOfFirst { it.id == key }
+            val to = moved?.indexOfFirst { it.id == key } ?: -1
+            if (from >= 0 && to >= 0 && from != to) onMove?.invoke(from, to) else draft = null
+        },
+    )
+    LaunchedEffect(tracks) { if (!drag.active) draft = null }
+    val canMove = onMove != null && shown.size > 1
+    LaunchedEffect(playingId) {
         // Keep the playing row on screen as the queue advances, without yanking the list when
-        // it has been scrolled somewhere else on purpose.
+        // it has been scrolled somewhere else on purpose. Keyed on the song, not its number: a
+        // song moved past the playing one changes its number and must not scroll the list.
+        if (drag.active) return@LaunchedEffect
         val seen = listState.layoutInfo.visibleItemsInfo
         if (seen.isNotEmpty() && index !in seen.first().index..seen.last().index) {
             runCatching { listState.animateScrollToItem(index) }
         }
     }
     LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().downCue(listState)) {
-        itemsIndexed(tracks, key = { _, t -> t.id }) { i, t ->
-            val here = i == index
+        itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
+            val here = t.id == playingId
+            val lifted = drag.key == t.id
             // ── swipe a row away to take it out of the queue ──────────────────────
             //
             // Sideways, and only sideways: this list scrolls vertically, so a drag has to be
@@ -1738,6 +1791,11 @@ private fun QueueRows(
             val away = with(LocalDensity.current) { DROP_AWAY.toPx() }
             Row(
                 Modifier
+                    // The others make room for a lifted song by sliding, not jumping.
+                    .animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = if (drag.active && !lifted) tween(160) else null)
+                    .liftedIn(drag, t.id)
+                    // Before the swipe and the tap: once a hold lifts the song, they see nothing.
+                    .liftOnHold(drag, t.id, enabled = canMove)
                     .fillMaxWidth()
                     .graphicsLayer {
                         translationX = slide
@@ -1745,7 +1803,21 @@ private fun QueueRows(
                         // rather than like it has been nudged.
                         alpha = (1f - kotlin.math.abs(slide) / (away * 1.6f)).coerceIn(0.25f, 1f)
                     }
-                    .background(if (here) tint.copy(alpha = 0.14f) else Color.Transparent)
+                    .background(
+                        when {
+                            lifted -> colors.raised
+                            here -> tint.copy(alpha = 0.14f)
+                            else -> Color.Transparent
+                        },
+                    )
+                    .semantics {
+                        if (canMove) {
+                            customActions = listOfNotNull(
+                                if (i > 0) CustomAccessibilityAction("Move up") { onMove?.invoke(i, i - 1); true } else null,
+                                if (i < shown.lastIndex) CustomAccessibilityAction("Move down") { onMove?.invoke(i, i + 1); true } else null,
+                            )
+                        }
+                    }
                     .then(
                         if (onDrop == null || tracks.size <= 1) {
                             Modifier
@@ -1796,7 +1868,7 @@ private fun QueueRows(
                         },
                     )
                     .clickable { onPick(i) }
-                    .padding(start = 12.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+                    .padding(start = 12.dp, end = if (canMove) 2.dp else 16.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Bug identified here: the number sat in a 22 dp box with nothing to stop it
@@ -1845,8 +1917,80 @@ private fun QueueRows(
                         )
                     }
                 }
+                // The grip drags at once; a hold anywhere on the row lifts it too. On the right,
+                // where the thumb is: the left holds the number and the cover a song is found by.
+                if (canMove) dev.niccc2007.filet.browser.DragGrip(drag, t.id, lifted)
             }
         }
+    }
+}
+
+/**
+ * The chips that come up in Up next once the queue differs from how it started: Apply changes to
+ * the playlist it came from, and Save as new playlist. A queue from no playlist (a folder, All
+ * Music) has only Save. The x puts them away until the queue changes again.
+ */
+class QueueChanges(
+    /** The playlist Apply goes to, by its name now; null for a queue from no playlist. */
+    val playlist: String?,
+    val onApply: () -> Unit,
+    val onSave: () -> Unit,
+    val onDismiss: () -> Unit,
+)
+
+@Composable
+private fun QueueChangeChips(changes: QueueChanges, tint: Color) {
+    val colors = Filet.colors
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        changes.playlist?.let { name ->
+            val ink = if (tint.luminance() > 0.5f) Color.Black else Color.White
+            // Takes what Save and the x leave. A name too long for one line goes onto a second;
+            // only one longer than that ends in an ellipsis, and the note after Apply names it whole.
+            // STANDARD OK: the label is two lines, and only the playlist's name (a name, any length) can be cut.
+            Text(
+                androidx.compose.ui.text.buildAnnotatedString {
+                    append("Apply changes to ")
+                    pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold))
+                    append(name)
+                    pop()
+                },
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                color = ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .clip(shape)
+                    .background(tint)
+                    .clickable(onClick = changes.onApply)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+            Spacer(Modifier.width(7.dp))
+        }
+        Row(
+            Modifier
+                .clip(shape)
+                .border(1.dp, tint.copy(alpha = 0.7f), shape)
+                .clickable(onClick = changes.onSave)
+                .padding(horizontal = 11.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(FiletIcons.Plus, null, tint = tint, modifier = Modifier.size(13.dp))
+            Spacer(Modifier.width(5.dp))
+            Text("Save as new playlist", fontSize = 11.sp, lineHeight = 14.sp, color = tint)
+        }
+        Spacer(Modifier.weight(1f))
+        Icon(
+            FiletIcons.Close,
+            "Hide until the queue changes again",
+            tint = colors.fg3,
+            modifier = Modifier.size(30.dp).clip(CircleShape).clickable(onClick = changes.onDismiss).padding(8.dp),
+        )
     }
 }
 
@@ -2216,6 +2360,60 @@ object PlayerMetrics {
     val TRANSPORT_TOP = 18.dp
     val SCRUB_TOP = 22.dp
 }
+
+/**
+ * Apply changes to the queue's playlist, asked only when songs would leave or join it: the order
+ * always goes, and each of the other two goes only when ticked. Both start unticked, so Apply on
+ * its own never takes a song out of a playlist somebody built.
+ */
+@Composable
+fun ApplyQueueDialog(
+    playlist: String,
+    /** Titles of the songs taken out of the queue since it started, still in the playlist. */
+    takenOut: List<String>,
+    /** Titles of the songs added to the queue, not in the playlist. */
+    added: List<String>,
+    onDismiss: () -> Unit,
+    onApply: (takeOut: Boolean, add: Boolean) -> Unit,
+) {
+    var takeOut by remember { mutableStateOf(false) }
+    var add by remember { mutableStateOf(false) }
+    Dlg(onDismiss = onDismiss) {
+        DlgHeader(
+            icon = FiletIcons.Rows,
+            title = "Apply changes to “${playlist}”?",
+            sub = "The playlist takes the queue’s new order.",
+            onClose = onDismiss,
+        )
+        DlgBody {
+            if (takenOut.isNotEmpty()) {
+                DlgTick(
+                    on = takeOut,
+                    label = "Also take out the ${songs(takenOut.size)} taken out of the queue",
+                    sub = names(takenOut),
+                ) { takeOut = !takeOut }
+            }
+            if (added.isNotEmpty()) {
+                DlgTick(
+                    on = add,
+                    label = "Also add the ${songs(added.size)} added to the queue",
+                    sub = names(added),
+                ) { add = !add }
+            }
+        }
+        DlgFooter {
+            DlgBtn("Cancel", onClick = onDismiss)
+            DlgSpacer()
+            DlgBtn("Apply", kind = BtnKind.PRIMARY) { onApply(takeOut, add) }
+        }
+    }
+}
+
+private fun songs(n: Int): String = if (n == 1) "song" else "$n songs"
+
+/** Up to four titles, then how many more: the box says which songs without becoming a list. */
+private fun names(titles: List<String>): String =
+    titles.take(4).joinToString(", ") + if (titles.size > 4) ", and ${titles.size - 4} more" else ""
 
 /**
  * Name the queue you are keeping.

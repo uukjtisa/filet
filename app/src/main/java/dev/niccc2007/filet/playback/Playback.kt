@@ -346,15 +346,24 @@ class Playback(
         fromStart: Boolean = false,
         /** Why it is being played, for [opened]. A play on the track already playing is [OpenedBy.RETURN] whatever this says. */
         by: OpenedBy = OpenedBy.OPEN,
+        /** The playlist this queue is, by id; null for anything else. Kept, like [from], when the queue is the same one. */
+        fromId: String? = null,
     ) {
         if (tracks.isEmpty()) return
         _asAudio.value = asAudio
         val safe = index.coerceIn(0, tracks.lastIndex)
         val now = _state.value
         val sameTrack = now.active && now.current?.id == tracks[safe].id
+        // The same songs in the same order is the queue already playing (a row picked in Up next):
+        // its source and what its edits are measured against stay. Anything else is a new queue.
+        val ids = tracks.map { it.id }
+        val sameQueue = now.active && ids == now.ids
         _state.value = now.copy(
             queue = tracks, index = safe, active = true, error = null,
             from = from ?: now.from,
+            fromId = if (sameQueue) now.fromId else fromId,
+            baseline = if (sameQueue) now.baseline else ids,
+            dismissed = if (sameQueue) now.dismissed else null,
         )
         when (PlayAction.of(sameTrack, loaded = player != null, fromStart = fromStart, startAtMs = startAtMs)) {
             PlayAction.KEEP -> {
@@ -399,6 +408,7 @@ class Playback(
     ) {
         _state.value = _state.value.copy(
             queue = listOf(track), index = 0, active = true, error = null,
+            fromId = null, baseline = listOf(track.id), dismissed = null,
         )
         load(
             restart = true,
@@ -476,7 +486,7 @@ class Playback(
     init {
         scope.launch {
             _state
-                .map { s -> if (s.active && s.queue.isNotEmpty()) LastQueue.Saved(s.queue, s.index, _asAudio.value, s.from) else null }
+                .map { s -> if (s.active && s.queue.isNotEmpty()) LastQueue.Saved(s.queue, s.index, _asAudio.value, s.from, s.fromId) else null }
                 .distinctUntilChanged()
                 .collect { saved -> if (saved != null) withContext(Dispatchers.IO) { lastQueue.save(saved) } }
         }
@@ -490,7 +500,7 @@ class Playback(
         val saved = lastQueue.load() ?: return false
         val track = saved.tracks[saved.index]
         val at = if (resumeWanted()) resume.positionOf(track.id) ?: 0L else 0L
-        play(saved.tracks, saved.index, startAtMs = at, asAudio = saved.asAudio, from = saved.from, by = OpenedBy.QUEUE)
+        play(saved.tracks, saved.index, startAtMs = at, asAudio = saved.asAudio, from = saved.from, by = OpenedBy.QUEUE, fromId = saved.fromId)
         return true
     }
 
@@ -1077,6 +1087,41 @@ class Playback(
         // Only when the thing that went was the thing playing. Any other removal is a list
         // edit and must not cost a gap in the sound.
         if (wasCurrent) play(remaining, next)
+    }
+
+    /**
+     * Move the song at [from] to [to] in the queue, as a drag in Up next ends. The music does not
+     * stop: the song playing keeps playing and only its number changes ([QueueEdit.indexAfterMove]).
+     * One write per drag, never per frame: every change of the queue is saved to disk.
+     */
+    fun moveInQueue(from: Int, to: Int) {
+        val s = _state.value
+        if (from !in s.queue.indices || to !in s.queue.indices || from == to) return
+        val moved = s.queue.toMutableList().apply { add(to, removeAt(from)) }
+        _state.value = s.copy(queue = moved, index = QueueEdit.indexAfterMove(s.index, from, to))
+    }
+
+    /**
+     * The queue now matches a playlist, [fromId] named [from]: just applied to it, or just saved as
+     * it. Its chips go, and later edits are measured from here.
+     */
+    fun adoptQueue(fromId: String?, from: String) {
+        val s = _state.value
+        if (!s.active) return
+        _state.value = s.copy(fromId = fromId, from = from, baseline = s.ids, dismissed = null)
+    }
+
+    /** Put back what [adoptQueue] replaced, for Undo. */
+    fun restoreQueueSource(fromId: String?, from: String, baseline: List<String>) {
+        val s = _state.value
+        if (!s.active) return
+        _state.value = s.copy(fromId = fromId, from = from, baseline = baseline, dismissed = null)
+    }
+
+    /** The chips' ×: put away until the queue changes again. */
+    fun dismissQueueChanges() {
+        val s = _state.value
+        _state.value = s.copy(dismissed = s.ids)
     }
 
     /** Finished with. Clears the queue, so the strip and the notification both go away. */

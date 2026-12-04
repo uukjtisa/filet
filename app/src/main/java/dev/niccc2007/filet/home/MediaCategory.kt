@@ -717,6 +717,39 @@ object CategoryQuery {
     /** What the media index writes for a tag it does not have. */
     private const val UNKNOWN_TAG = "<unknown>"
 
+    /**
+     * When the media index first saw each of [paths], in milliseconds, for a playlist sorted by
+     * date added. Only files on this phone are in the index: a song on a share or inside an
+     * archive is left out of the answer, and sorts after the rest.
+     *
+     * Asked of the whole index (audio and video both, since a playlist can hold a video) in
+     * batches, because a query's arguments have a limit and a playlist does not.
+     */
+    suspend fun addedAt(context: Context, paths: Collection<VPath>): Map<VPath, Long> = withContext(Dispatchers.IO) {
+        val local = paths.filter { it.scheme == "local" }.associateBy { it.path }
+        val out = HashMap<VPath, Long>()
+        runCatching {
+            for (chunk in local.keys.chunked(ADDED_BATCH)) {
+                context.contentResolver.query(
+                    MediaStore.Files.getContentUri("external"),
+                    arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.DATE_ADDED),
+                    MediaStore.MediaColumns.DATA + " IN (" + chunk.joinToString(",") { "?" } + ")",
+                    chunk.toTypedArray(),
+                    null,
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val path = local[c.getString(0) ?: continue] ?: continue
+                        // DATE_ADDED is seconds; see [nodeFor].
+                        out[path] = c.getLong(1) * 1000L
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    private const val ADDED_BATCH = 400
+
     internal fun audioOrder(orderColumn: String, descending: Boolean): String {
         val column = audioColumn(orderColumn)
         val dir = if (descending) "DESC" else "ASC"

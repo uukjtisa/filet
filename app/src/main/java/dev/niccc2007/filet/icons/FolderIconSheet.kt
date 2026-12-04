@@ -478,42 +478,19 @@ internal fun Colours(chosen: String, tone: BrandTone? = null, onPick: (String) -
     }
 }
 
-/** What was done, with Undo, for long enough to reach it. */
+/** What was done, with Undo, where the app's own messages sit: above the navigation bar and clear of the bottom bar. */
 @Composable
 private fun UndoToast(done: FolderIconAsk.Done) {
-    LaunchedEffect(done) {
-        delay(UNDO_MS)
-        FolderIconAsk.clearDone(done)
-    }
-    // Where the app's own messages sit: above the navigation bar and clear of the bottom bar.
     Box(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 70.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Row(
-            Modifier
-                .swipeAway(SwipeEdge.EITHER) { FolderIconAsk.clearDone(done) }
-                .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.inverseSurface)
-                .padding(start = 14.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(done.message, fontSize = 12.sp, color = MaterialTheme.colorScheme.inverseOnSurface)
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "Undo",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.inversePrimary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(role = Role.Button) {
-                        done.undo()
-                        FolderIconAsk.clearDone(done)
-                    }
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-            )
-        }
+        dev.niccc2007.filet.ui.UndoNote(
+            message = done.message,
+            onUndo = { done.undo() },
+            onGone = { FolderIconAsk.clearDone(done) },
+            key = done,
+        )
     }
 }
 
@@ -521,8 +498,6 @@ internal const val ALL = "All"
 private const val PER_ROW = 8
 private val PREVIEW: Dp = 104.dp
 
-/** Long enough to read the line and reach the button; the app's plain messages stay 1.9s. */
-private const val UNDO_MS = 5000L
 
 private val SAMPLE = Inside.Things(listOf(Thing.File("source"), Thing.File("text"), Thing.Folder(true)))
 

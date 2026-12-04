@@ -93,6 +93,22 @@ import dev.niccc2007.filet.ui.tabs.SectionRow
 import dev.niccc2007.filet.ui.highlightPulse
 import kotlinx.coroutines.launch
 import dev.niccc2007.filet.ui.downCue
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import dev.niccc2007.filet.browser.DragGrip
+import dev.niccc2007.filet.browser.liftOnHold
+import dev.niccc2007.filet.browser.liftedIn
+import dev.niccc2007.filet.browser.movedItem
+import dev.niccc2007.filet.browser.rememberListDrag
 
 /**
  * The kept queues, and what is in one.
@@ -741,6 +757,9 @@ private fun PlaylistDetail(
         fallback = colors.accent,
         onFallback = MaterialTheme.colorScheme.onPrimary,
     )
+    // In one-handed mode the band's header takes the list's colour, so it and the wash under it
+    // are one hue.
+    dev.niccc2007.filet.browser.bandInk(tint)
 
     // Which entries no longer stat. Probed when the list is opened and whenever its contents
     // change - a track removed from somewhere else leaves a stale mark otherwise - and read
@@ -771,7 +790,11 @@ private fun PlaylistDetail(
     // the list is padded by exactly the bar's measured height, so the last rows can always be
     // scrolled clear of it.
     var barPx by remember { mutableIntStateOf(0) }
-    val barPad = with(LocalDensity.current) { (if (selecting) barPx else 0).toDp() }
+    // Rearrange mode: the order being made, saved only by Done. Null when the mode is not open.
+    var arranging by remember(list.id) { mutableStateOf<Rearrangement?>(null) }
+    val arr = arranging
+    val barUp = selecting || (arr != null && arr.ticked.isNotEmpty())
+    val barPad = with(LocalDensity.current) { (if (barUp) barPx else 0).toDp() }
     val listState = dev.niccc2007.filet.browser.rememberKeptListState("playlist:" + list.id)
     // While the box has letters in it: the tracks whose title, artist, album or file name has
     // them, in list order. Reordering is off while narrowed - up and down would mean "past
@@ -782,6 +805,134 @@ private fun PlaylistDetail(
             !narrowed || dev.niccc2007.filet.ui.TextMatch.matches(query, cards[i].title, cards[i].artist, cards[i].album, p.name)
         }
     }
+
+    // ── rearranging ─────────────────────────────────────────────────────────
+    //
+    // Songs by their path's string, which a playlist holds once each. Two ways in: Rearrange
+    // mode, and holding a song that is already selected, which carries the whole selection.
+    val ids = remember(list.tracks) { list.tracks.map { it.toString() } }
+    val indexOf = remember(ids) { ids.withIndex().associate { (i, id) -> id to i } }
+    fun pathsOf(order: List<String>): List<VPath> = order.mapNotNull { id -> indexOf[id]?.let(list.tracks::get) }
+    // While a song is lifted: the rows in their order as it moves (see ListDrag), and the songs
+    // it carries, itself included.
+    var draft by remember(list.id) { mutableStateOf<List<String>?>(null) }
+    var carrying by remember(list.id) { mutableStateOf<List<String>>(emptyList()) }
+    val order: List<String> = draft ?: arr?.items ?: ids
+    val rows: List<IndexedValue<VPath>> = if (arr != null || draft != null) {
+        order.mapNotNull { id -> indexOf[id]?.let { IndexedValue(it, list.tracks[it]) } }
+    } else {
+        showing
+    }
+    val lead = if (arr != null) 1 else 1 + if (goneHere > 0 && !selecting) 1 else 0
+    val drag = rememberListDrag(
+        listState,
+        lead = lead,
+        rows = rows.size,
+        onLift = { key ->
+            val id = key as String
+            val group = when {
+                arr != null && id in arr.ticked -> arr.group
+                arr == null && id in picked -> ids.filter { it in picked }
+                else -> emptyList()
+            }
+            carrying = group.ifEmpty { listOf(id) }
+            if (carrying.size > 1) {
+                draft = Rearrangement.gathered(order, carrying, id)
+                true
+            } else {
+                false
+            }
+        },
+        onMove = { from, to -> draft = (draft ?: order).movedItem(from, to) },
+        onDrop = { key ->
+            val placed = Rearrangement.spread(draft ?: order, carrying, key as String)
+            carrying = emptyList()
+            val a = arranging
+            when {
+                a != null -> {
+                    arranging = a.arranged(placed)
+                    draft = null
+                }
+                // Outside the mode a drop is saved at once, as Move up and Move down are. The
+                // draft stays until the list shows it, so the rows never flash back.
+                placed != ids -> vm.playlists.setTracks(list.id, pathsOf(placed))
+                else -> draft = null
+            }
+        },
+    )
+    LaunchedEffect(list.tracks) { if (!drag.active) draft = null }
+
+    // Done: the new order, with any song added to the list meanwhile kept, at the end.
+    fun finishArranging() {
+        val a = arranging ?: return
+        if (a.changed) {
+            val kept = a.items.filter { it in indexOf }
+            val keptSet = kept.toSet()
+            vm.playlists.setTracks(list.id, pathsOf(kept + ids.filterNot { it in keptSet }))
+        }
+        arranging = null
+    }
+    var askLeave by remember { mutableStateOf(false) }
+    // Back while rearranging asks, when there is something to lose.
+    dev.niccc2007.filet.browser.InnerBack(vm, enabled = arranging != null) {
+        if (arranging?.changed == true) askLeave = true else arranging = null
+    }
+    if (askLeave) {
+        LeaveArrangingDialog(
+            name = list.name,
+            moved = arr?.moved ?: 0,
+            onDismiss = { askLeave = false },
+            onDiscard = {
+                askLeave = false
+                arranging = null
+            },
+            onSave = {
+                askLeave = false
+                finishArranging()
+            },
+        )
+    }
+    // Sort by: tags first, from the cards already read where they are, else read now.
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sorting by remember { mutableStateOf(false) }
+    fun sortBy(by: SongSort) {
+        val a = arranging ?: return
+        if (sorting) return
+        sorting = true
+        scope.launch {
+            try {
+                val paths = pathsOf(a.items)
+                suspend fun card(p: VPath): TrackCard = vm.trackCards.cached(p).takeUnless { it.pending } ?: vm.trackCards.of(p)
+                when (by) {
+                    SongSort.TITLE, SongSort.ARTIST, SongSort.ALBUM -> {
+                        val key = paths.associate { p ->
+                            val c = card(p)
+                            p.toString() to when (by) {
+                                SongSort.TITLE -> c.title
+                                SongSort.ARTIST -> c.artist
+                                else -> c.album
+                            }?.takeIf { it.isNotBlank() }?.lowercase()
+                        }
+                        arranging = arranging?.sortedBy { key[it] }
+                    }
+                    SongSort.LENGTH -> {
+                        val key = paths.associate { p -> p.toString() to card(p).durationMs.takeIf { it > 0 } }
+                        arranging = arranging?.sortedBy { key[it] }
+                    }
+                    SongSort.ADDED -> {
+                        val at = dev.niccc2007.filet.home.CategoryQuery.addedAt(ctx, paths)
+                        // Newest first; a song the index has no date for (on a share, inside an
+                        // archive) goes after the rest.
+                        arranging = arranging?.sortedBy { id -> indexOf[id]?.let { at[list.tracks[it]] }?.let { -it } }
+                    }
+                }
+            } finally {
+                sorting = false
+            }
+        }
+    }
+
     LaunchedEffect(target) {
         val t = target ?: return@LaunchedEffect
         val i = list.tracks.indexOf(t.path)
@@ -796,23 +947,47 @@ private fun PlaylistDetail(
     }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().downCue(listState), state = listState, contentPadding = PaddingValues(bottom = barPad)) {
-        item {
-            PlaylistHeader(
-                vm = vm,
-                list = list,
-                total = total,
-                tint = tint,
-                onTint = onTint,
-                onBack = onBack,
-                onRename = onRename,
-                onDelete = onDelete,
-            )
+        if (arr == null) {
+            item {
+                PlaylistHeader(
+                    vm = vm,
+                    list = list,
+                    total = total,
+                    tint = tint,
+                    onTint = onTint,
+                    onBack = onBack,
+                    onRename = onRename,
+                    onDelete = onDelete,
+                    // Not while a search narrows the list: a drag past hidden rows is a move
+                    // nobody could see.
+                    onRearrange = if (list.size > 1 && !narrowed) ({
+                        picked = emptySet()
+                        arranging = Rearrangement(ids)
+                    }) else null,
+                )
+            }
+        } else {
+            // Held at the top while the list scrolls, so Done is always in reach.
+            stickyHeader(key = "arrange") {
+                ArrangeTop(
+                    name = list.name,
+                    arrangement = arr,
+                    tint = tint,
+                    onTint = onTint,
+                    sorting = sorting,
+                    onCancel = { arranging = null },
+                    onDone = { finishArranging() },
+                    onSort = { sortBy(it) },
+                    onReverse = { arranging = arr.reversed() },
+                    onUndo = { arranging = arr.undo() },
+                )
+            }
         }
         // A list that still shows files somebody deleted is half the defect; the other half was
         // that the queue silently dropped them while the rows kept their positions. Both are
         // repaired by the same thing - knowing which entries are gone - so the banner and the
         // tap read the same set. See `PlaylistHealth`.
-        if (goneHere > 0 && !selecting) {
+        if (goneHere > 0 && !selecting && arr == null) {
             item(key = "gone") {
                 Row(
                     Modifier
@@ -849,9 +1024,35 @@ private fun PlaylistDetail(
             }
         }
         if (narrowed && showing.isEmpty() && list.size > 0) item { dev.niccc2007.filet.ui.NoMatch(query) }
-        items(showing, key = { it.value.toString() }) { (i, path) ->
-            val mine = state.current?.id == path.toString()
-            Box(Modifier.highlightPulse(target?.takeIf { it.path == path }?.tick)) {
+        items(rows, key = { it.value.toString() }) { (i, path) ->
+            val id = path.toString()
+            val mine = state.current?.id == id
+            val lifted = drag.key == id
+            // Rearrange mode lifts any song; outside it, a hold on a song already selected
+            // carries the selection. A hold on any other song still selects it.
+            val canLift = arr != null || (selecting && !narrowed && id in picked)
+            val at = if (arr != null) order.indexOf(id) else -1
+            Box(
+                Modifier
+                    // The others make room for a lifted song, and a sort or Reverse, by sliding.
+                    .animateItem(
+                        fadeInSpec = null,
+                        fadeOutSpec = null,
+                        placementSpec = if (!lifted && (drag.active || arr != null)) tween(200) else null,
+                    )
+                    .liftedIn(drag, id)
+                    .liftOnHold(drag, id, enabled = canLift)
+                    .then(if (lifted && carrying.size > 1) Modifier.carriedStack(carrying.size, colors.raised) else Modifier)
+                    .semantics {
+                        if (arr != null && at >= 0) {
+                            customActions = listOfNotNull(
+                                if (at > 0) CustomAccessibilityAction("Move up") { arranging = arranging?.move(at, at - 1); true } else null,
+                                if (at < order.lastIndex) CustomAccessibilityAction("Move down") { arranging = arranging?.move(at, at + 1); true } else null,
+                            )
+                        }
+                    }
+                    .highlightPulse(target?.takeIf { it.path == path }?.tick),
+            ) {
             TrackRow(
                 vm = vm,
                 path = path,
@@ -860,7 +1061,14 @@ private fun PlaylistDetail(
                 sounding = mine && state.playing && !covered,
                 tint = tint,
                 missing = path.toString() in missing,
-                selected = if (selecting) path.toString() in picked else null,
+                selected = when {
+                    arr != null -> if (id in arr.ticked) true else null
+                    selecting -> id in picked
+                    else -> null
+                },
+                lifted = lifted,
+                // In Rearrange mode the grip takes the dots' place: the mode is for moving.
+                grip = if (arr != null) ({ DragGrip(drag, id, lifted) }) else null,
                 // By PATH, never by row number: the queue leaves out what has gone, so handing
                 // over `i` played the song N places further down, N being the number of dead
                 // entries above the tap.
@@ -870,7 +1078,10 @@ private fun PlaylistDetail(
                 // things depending on a mode is one where the mode has to be visible, and the
                 // selection bar is what makes it so.
                 onPlay = {
-                    if (selecting) {
+                    if (arr != null) {
+                        // A tap ticks a song in the mode, so several move together.
+                        arranging = arr.tick(id)
+                    } else if (selecting) {
                         picked = if (path.toString() in picked) picked - path.toString()
                         else picked + path.toString()
                     } else if (narrowed) {
@@ -879,12 +1090,13 @@ private fun PlaylistDetail(
                         vm.playPlaylistTrack(list.id, path)
                     }
                 },
-                onSelect = {
+                // A hold that lifts does only that; see canLift.
+                onSelect = if (canLift) ({}) else ({
                     picked = if (path.toString() in picked) picked - path.toString()
                     else picked + path.toString()
-                },
-                onUp = if (i > 0 && !narrowed) ({ vm.playlists.move(list.id, i, i - 1) }) else null,
-                onDown = if (i < list.size - 1 && !narrowed) {
+                }),
+                onUp = if (i > 0 && !narrowed && arr == null) ({ vm.playlists.move(list.id, i, i - 1) }) else null,
+                onDown = if (i < list.size - 1 && !narrowed && arr == null) {
                     ({ vm.playlists.move(list.id, i, i + 1) })
                 } else {
                     null
@@ -893,6 +1105,21 @@ private fun PlaylistDetail(
                 onAddTo = { vm.askAddToPlaylistPath(path) },
                 onBeatMap = { vm.makeBeatMapForPath(path) },
             )
+            // How many songs the lifted one carries.
+            if (lifted && carrying.size > 1) {
+                Text(
+                    "${carrying.size} songs",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = onTint,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-12).dp, y = (-7).dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(tint)
+                        .padding(horizontal = 7.dp, vertical = 1.dp),
+                )
+            }
             }
         }
         if (list.size == 0) {
@@ -910,9 +1137,21 @@ private fun PlaylistDetail(
         }
         item { Spacer(Modifier.height(20.dp)) }
     }
-        if (selecting) {
+        // One place at the foot for either bar: they never show together.
+        val foot = Modifier.align(Alignment.BottomCenter)
+        if (arr != null && arr.ticked.isNotEmpty()) {
+            ArrangeBar(
+                modifier = foot,
+                onHeight = { barPx = it },
+                count = arr.ticked.size,
+                tint = tint,
+                onClear = { arranging = arr.untickAll() },
+                onTop = { arranging = arr.tickedToTop() },
+                onBottom = { arranging = arr.tickedToBottom() },
+            )
+        } else if (selecting) {
             SelectionBar(
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = foot,
                     onHeight = { barPx = it },
                     count = picked.size,
                     all = picked.size >= list.size && list.size > 0,
@@ -962,6 +1201,8 @@ private fun PlaylistHeader(
     onBack: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    /** Opens Rearrange mode; null where there is nothing to rearrange. */
+    onRearrange: (() -> Unit)? = null,
 ) {
     val colors = Filet.colors
     Box(Modifier.fillMaxWidth()) {
@@ -1043,6 +1284,10 @@ private fun PlaylistHeader(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ShufflePill(tint) { vm.playPlaylist(list.id, shuffle = true) }
+                    if (onRearrange != null) {
+                        Spacer(Modifier.width(8.dp))
+                        HeaderPill(FiletIcons.Sort, "Rearrange", tint, onRearrange)
+                    }
                     Spacer(Modifier.weight(1f))
                     // The one big round filled button, on the right, where a thumb is.
                     Box(
@@ -1068,7 +1313,11 @@ private fun PlaylistHeader(
 
 /** The quieter of the two: an outline pill, beside the filled circle. */
 @Composable
-private fun ShufflePill(tint: Color, onClick: () -> Unit) {
+private fun ShufflePill(tint: Color, onClick: () -> Unit) = HeaderPill(FiletIcons.Shuffle, "Shuffle", tint, onClick)
+
+/** A pill in a playlist's header: Shuffle, Rearrange. */
+@Composable
+private fun HeaderPill(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
     val colors = Filet.colors
     Row(
         Modifier
@@ -1078,9 +1327,9 @@ private fun ShufflePill(tint: Color, onClick: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(FiletIcons.Shuffle, null, tint = tint, modifier = Modifier.size(14.dp))
+        Icon(icon, null, tint = tint, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(8.dp))
-        Text("Shuffle", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = colors.fg2)
+        Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = colors.fg2)
     }
 }
 
@@ -1139,6 +1388,10 @@ private fun TrackRow(
     onAddTo: () -> Unit,
     /** Measure this one track's beat, away from any screen. Null where it makes no sense. */
     onBeatMap: (() -> Unit)? = null,
+    /** Being dragged: drawn raised, over the rows it passes. */
+    lifted: Boolean = false,
+    /** Drawn in place of the dots, in Rearrange mode. */
+    grip: (@Composable () -> Unit)? = null,
 ) {
     val colors = Filet.colors
     var menu by remember { mutableStateOf(false) }
@@ -1147,6 +1400,7 @@ private fun TrackRow(
             .fillMaxWidth()
             .background(
                 when {
+                    lifted -> colors.raised
                     selected == true -> tint.copy(alpha = 0.22f)
                     playing -> tint.copy(alpha = 0.10f)
                     else -> Color.Transparent
@@ -1248,7 +1502,9 @@ private fun TrackRow(
             Spacer(Modifier.width(8.dp))
             Text(card.clock, fontSize = 10.5.sp, color = colors.fg3)
         }
-        Box {
+        if (grip != null) {
+            grip()
+        } else Box {
             Icon(
                 FiletIcons.More, "More for ${card.title}",
                 tint = colors.fg3,
@@ -1398,24 +1654,7 @@ private fun SelectionBar(
     onHeight: (Int) -> Unit = {},
 ) {
     val colors = Filet.colors
-    // The margin counts as part of the height, so the list's padding includes the gap too.
-    DisposableEffect(Unit) { onDispose { onHeight(0) } }
-    Box(
-        modifier
-            .fillMaxWidth()
-            .onSizeChanged { onHeight(it.height) }
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .shadow(8.dp, RoundedCornerShape(16.dp))
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .background(tint.copy(alpha = 0.10f))
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    FloatBar(tint, modifier, onHeight) {
             Icon(
                 FiletIcons.Close, "Stop selecting",
                 tint = colors.fg2,
@@ -1444,7 +1683,217 @@ private fun SelectionBar(
                     more { open = false }
                 }
             }
+    }
+}
+
+/**
+ * A bar floating over the foot of a playlist: the selection's, and Rearrange mode's for ticked
+ * songs. The margin counts as part of the height, so the list's padding includes the gap too.
+ */
+@Composable
+private fun FloatBar(tint: Color, modifier: Modifier, onHeight: (Int) -> Unit, content: @Composable RowScope.() -> Unit) {
+    DisposableEffect(Unit) { onDispose { onHeight(0) } }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .onSizeChanged { onHeight(it.height) }
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .shadow(8.dp, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .background(tint.copy(alpha = 0.10f))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+    }
+}
+
+/** Rearrange mode's bar while songs are ticked: move them all to the top or the bottom at once. */
+@Composable
+private fun ArrangeBar(
+    count: Int,
+    tint: Color,
+    onClear: () -> Unit,
+    onTop: () -> Unit,
+    onBottom: () -> Unit,
+    modifier: Modifier = Modifier,
+    onHeight: (Int) -> Unit = {},
+) {
+    val colors = Filet.colors
+    FloatBar(tint, modifier, onHeight) {
+        Icon(
+            FiletIcons.Close, "Untick all",
+            tint = colors.fg2,
+            modifier = Modifier.size(30.dp).clip(CircleShape).clickable(onClick = onClear).padding(7.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "$count ticked",
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        BarAction("Move to top", colors.accent, onTop)
+        BarAction("Move to bottom", colors.accent, onBottom)
+    }
+}
+
+/**
+ * The top of Rearrange mode, in place of the playlist's header: Cancel, the name and how many
+ * songs have moved, Done; then Sort by, Reverse and Undo.
+ */
+@Composable
+private fun ArrangeTop(
+    name: String,
+    arrangement: Rearrangement,
+    tint: Color,
+    onTint: Color,
+    sorting: Boolean,
+    onCancel: () -> Unit,
+    onDone: () -> Unit,
+    onSort: (SongSort) -> Unit,
+    onReverse: () -> Unit,
+    onUndo: () -> Unit,
+) {
+    val colors = Filet.colors
+    val line = colors.lineSoft
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .heightIn(min = 54.dp)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Cancel",
+                fontSize = 12.5.sp,
+                color = colors.fg2,
+                modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onCancel).padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+            Column(Modifier.weight(1f).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                // STANDARD OK: a playlist's name, any length, on the one line of a bar.
+                Text(
+                    name,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    if (arrangement.moved == 0) "Rearranging" else "Rearranging · ${arrangement.moved} moved",
+                    fontSize = 10.sp,
+                    color = colors.fg3,
+                )
+            }
+            Text(
+                "Done",
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = onTint,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(tint)
+                    .clickable(onClick = onDone)
+                    .padding(horizontal = 15.dp, vertical = 7.dp),
+            )
         }
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(line))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box {
+                var open by remember { mutableStateOf(false) }
+                ToolChip(FiletIcons.Sort, if (sorting) "Sorting…" else "Sort by", enabled = !sorting, caret = true) { open = true }
+                PopMenu(expanded = open, onDismiss = { open = false }) {
+                    for (by in SongSort.entries) {
+                        PopRow(by.icon, by.label, detail = by.detail) {
+                            open = false
+                            onSort(by)
+                        }
+                    }
+                }
+            }
+            ToolChip(FiletIcons.FlipV, "Reverse", onClick = onReverse)
+            ToolChip(FiletIcons.Undo, "Undo", enabled = arrangement.canUndo, onClick = onUndo)
+        }
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(line))
+    }
+}
+
+@Composable
+private fun ToolChip(icon: ImageVector, label: String, enabled: Boolean = true, caret: Boolean = false, onClick: () -> Unit) {
+    val colors = Filet.colors
+    Row(
+        Modifier
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(RoundedCornerShape(50))
+            .background(colors.sunken)
+            .clickable(enabled = enabled, onClick = onClick)
+            .heightIn(min = 30.dp)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = colors.fg2, modifier = Modifier.size(13.dp))
+        Spacer(Modifier.width(5.dp))
+        Text(label, fontSize = 11.5.sp, color = colors.fg2)
+        if (caret) {
+            Spacer(Modifier.width(3.dp))
+            Icon(FiletIcons.CaretDown, null, tint = colors.fg3, modifier = Modifier.size(11.dp))
+        }
+    }
+}
+
+/** Sort by's choices, each saying which way it goes. */
+private val SongSort.icon: ImageVector
+    get() = when (this) {
+        SongSort.TITLE -> FiletIcons.Doc
+        SongSort.ARTIST -> FiletIcons.Audio
+        SongSort.ALBUM -> FiletIcons.Layers
+        SongSort.LENGTH -> FiletIcons.Timer
+        SongSort.ADDED -> FiletIcons.Clock
+    }
+
+/** Back with a new order not yet saved. */
+@Composable
+private fun LeaveArrangingDialog(name: String, moved: Int, onDismiss: () -> Unit, onDiscard: () -> Unit, onSave: () -> Unit) {
+    Dlg(onDismiss = onDismiss) {
+        DlgHeader(
+            icon = FiletIcons.Sort,
+            title = "Save the new order?",
+            sub = if (moved > 0) "${plural(moved, "song", "songs")} moved in “${name}”." else "“${name}” has a new order.",
+            onClose = onDismiss,
+        )
+        DlgFooter {
+            DlgBtn("Discard", kind = BtnKind.DANGER, onClick = onDiscard)
+            DlgSpacer()
+            DlgBtn("Save", kind = BtnKind.PRIMARY, onClick = onSave)
+        }
+    }
+}
+
+/** Under a lifted song that carries others: the edges of the songs it carries, stacked. */
+private fun Modifier.carriedStack(n: Int, color: Color): Modifier = drawBehind {
+    val r = CornerRadius(10.dp.toPx())
+    val step = 4.dp.toPx()
+    for (k in minOf(n - 1, 2) downTo 1) {
+        val d = step * k
+        drawRoundRect(
+            color.copy(alpha = 0.9f - 0.15f * k),
+            topLeft = Offset(d * 1.5f, d),
+            size = Size(size.width - d * 3f, size.height),
+            cornerRadius = r,
+        )
     }
 }
 

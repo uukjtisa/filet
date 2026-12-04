@@ -449,11 +449,15 @@ No Material `Card`. [M material] Four kinds:
     A finger moving up closes the band before the list moves; a pull at the top opens it again,
     and only a whole band lets the top pull refresh. A list away from its top keeps it closed.
   - **The band's header.** A page's title at 32 sp (line 37 sp, `onSurface`) and its detail at
-    13.5 sp `fg3`, 16 dp in from the sides and 12 dp off the band's foot. A heading inside the page
+    13.5 sp `fg2`, 16 dp in from the sides and 12 dp off the band's foot. The header stands on a
+    panel the band's full width (`bandPanel`): `surface` under a wash of the page's own colour,
+    17% at its top to 8% at its foot, 14 dp of it above the header, and a 2 dp edge of that colour
+    at 45% along its foot. The page's colour is `accent`, or the colour a page hands up through
+    `bandInk` (a playlist's, from its cover). The room above the panel keeps the page's background. A heading inside the page
     hands its title and detail up (`bandTakesHeading`) and keeps only its actions, so no page prints
     its title twice. A folder's adds its drive (12 sp `fg3`, a 6 dp bar with 3 dp corners, `accent`
-    over `high`, then the free space) and a row of actions: pills 35 dp tall, 18 dp corners,
-    `surface`, a 16 dp `fg2` icon and a 13.5 sp label, 8 dp apart, 13 dp under the detail. Every
+    over `sunken`, then the free space, both 12 sp `fg2`) and a row of actions: pills 35 dp tall,
+    18 dp corners, `sunken` at 60% so they sit darker on the panel, a 16 dp `fg2` icon and a 13.5 sp label, 8 dp apart, 13 dp under the detail. Every
     action is one the app already has (the dock's New fan, the View popover's sort, More's Select all).
   - **The bottom.** Tabs in path bar (the default): no tab strip; the menu button opens the top
     bar, and the open tabs are a count at the start of the path bar (22 dp, 6 dp corners, a 1.5 dp
@@ -507,6 +511,32 @@ No Material `Card`. [M material] Four kinds:
   chosen tick (`accent`, `Check` in white) wins over the lock of a file encrypted inside an archive
   (`fg2`, `Lock` in `high`; `VNode.encrypted`). A folder never carries the lock, and a file with
   it gets no thumbnail.
+- **A row that can be dragged** (`browser/ListDrag.kt`, pipe `reorder`): Up next's songs, a
+  playlist's in Rearrange mode. Its grip is `DragGrip`, on the right (a 40 dp target, the 16 dp
+  `Grip` icon in `fg3`, `accent` while lifted): the left of a song row holds the cover it is found
+  by. The grip drags at once; a hold anywhere on the row lifts it too. A lifted row is `raised`
+  with a 16 shadow on 10 dp corners and rides the finger; the others slide out of its way in
+  200 ms (`animateItem`), and the list scrolls by itself near its top and foot (`EdgeScroll`).
+  A row that carries others (ticked or selected songs) takes them out of the list as it rises,
+  shows their edges stacked under it and a "N songs" tag in the page's colour on its top right
+  corner, and puts them down together in their order. Every such row also says Move up and
+  Move down to TalkBack. A list never gets a second way to drag: it uses `rememberListDrag`.
+- **Up next's chips** (`QueueChangeChips`): once the queue differs from how it started, one row
+  under its name and above Shuffle and Repeat: "Apply changes to <name>" filled in the queue's
+  colour (11 sp, the name SemiBold, two lines before an ellipsis, 12 dp corners, 12 × 6 dp),
+  "Save as new playlist" outlined in it (a `Plus` icon), and an `fg3` cross that puts them away
+  until the queue changes again. A queue from no playlist has only Save. Nothing applies itself.
+- **Rearrange mode** (a playlist's, `ArrangeTop`): its bar replaces the playlist's header and
+  stays at the top while the list scrolls: Cancel (12.5 sp `fg2`), the name (13.5 sp SemiBold,
+  one line) over "Rearranging · N moved" (10 sp `fg3`), and Done (12.5 sp SemiBold, filled in the
+  playlist's colour, round ends, 15 × 7 dp), 54 dp tall on `surface`. Under it a row of tool chips
+  (`ToolChip`: 30 dp, round ends, `sunken`, a 13 dp `fg2` icon and an 11.5 sp `fg2` label, 45%
+  while they can do nothing): Sort by with its caret, Reverse, Undo. A tap ticks a row; ticked
+  rows get the floating bar of the selection (`FloatBar`), saying "N ticked" with Move to top
+  and Move to bottom. Done saves, Cancel discards, Back asks when something moved.
+- **A note with Undo** is `UndoNote` (`ui/UndoNote.kt`): a 20 dp round-ended pill in
+  `inverseSurface`, 12 sp text and an "Undo" in `inversePrimary`, 5 s, swiped away either way.
+  There is one: Carry on's Forgot, the folder icons and Up next's Apply and Save all use it.
 - **A part of a split archive** (`Sounds.z01`, `x.7z.001`) is drawn as its archive's type
   (`FileKind.partArtOf`), the same call that decides its glyph and its tap.
 - **The up row** (`browser/UpRow.kt`): a folder named `..` before a folder's rows. Its folder is

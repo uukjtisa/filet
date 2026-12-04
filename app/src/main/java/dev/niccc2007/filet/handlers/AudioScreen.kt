@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -205,6 +208,11 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
     var scrubTo by remember { mutableStateOf<Long?>(null) }
     var showQueue by remember { mutableStateOf(false) }
     var saveQueue by remember { mutableStateOf(false) }
+    // Apply's question, when songs would leave or join the playlist; an order alone applies at once.
+    var applyAsk by remember { mutableStateOf<dev.niccc2007.filet.playback.QueueEdit.Plan?>(null) }
+    // The playlist the queue came from, by its name now: renamed since, it still says the right one.
+    val queueList = remember(state.fromId, lists) { state.fromId?.let { id -> lists.firstOrNull { it.id == id } } }
+    val queueNote by vm.queueNote.collectAsStateWithLifecycle()
     // A function, read by the bar that draws it. See `PlayerScrub`.
     val shownPosition: () -> Long = remember { { scrubTo ?: position.value } }
     val queuePosition: () -> Long = remember { { position.value } }
@@ -398,10 +406,10 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
             // time it opened, which moved the Play button out from under the thumb about to press
             // it.
             if (saveQueue) {
-                // Named from the folder the queue came from, which is almost always the name
-                // somebody was going to type anyway.
+                // Named from the playlist or the folder the queue came from, which is almost
+                // always the name somebody was going to type anyway.
                 SaveQueueDialog(
-                    suggested = folderLine.substringAfterLast(" / "),
+                    suggested = queueList?.name ?: folderLine.substringAfterLast(" / "),
                     onDismiss = { saveQueue = false },
                 ) { name -> saveQueue = false; vm.saveQueueAsPlaylist(name) }
             }
@@ -425,6 +433,45 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
                 // Clearing closes the sheet first: the alternative is a sheet that stays open
                 // over an empty player with nothing in it.
                 onClear = { showQueue = false; playback.stop() },
+                onMove = { from, to -> playback.moveInQueue(from, to) },
+                changes = if (state.offersChanges) {
+                    QueueChanges(
+                        playlist = queueList?.name,
+                        onApply = {
+                            val plan = vm.queuePlan()
+                            if (plan != null && plan.asks) applyAsk = plan else vm.applyQueueToPlaylist(takeOut = false, add = false)
+                        },
+                        onSave = { saveQueue = true },
+                        onDismiss = { vm.dismissQueueChanges() },
+                    )
+                } else {
+                    null
+                },
+            )
+            applyAsk?.let { plan ->
+                // Songs by their titles where they are known, else their file names.
+                fun title(id: String): String = state.queue.firstOrNull { it.id == id }?.title
+                    ?: runCatching { vm.trackCards.cached(dev.niccc2007.filet.vfs.VPath.parse(id)).title }.getOrDefault(id.substringAfterLast('/'))
+                ApplyQueueDialog(
+                    playlist = queueList?.name.orEmpty(),
+                    takenOut = plan.takenOut.map(::title),
+                    added = plan.added.map(::title),
+                    onDismiss = { applyAsk = null },
+                ) { takeOut, add ->
+                    applyAsk = null
+                    vm.applyQueueToPlaylist(takeOut, add)
+                }
+            }
+            // After Apply or Save: what was done, with Undo, above the navigation bar.
+            dev.niccc2007.filet.ui.UndoNote(
+                message = queueNote?.message,
+                onUndo = { queueNote?.undo?.invoke() },
+                onGone = { queueNote?.let(vm::clearQueueNote) },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                key = queueNote,
             )
         }
     }

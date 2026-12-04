@@ -30,7 +30,6 @@
     "handlers/VideoScreen.kt": 1,
     "home/DriveTiles.kt": 1,
     "home/HomeEdit.kt": 1,
-    "icons/FolderIconSheet.kt": 1,
     "nearby/IncomingViews.kt": 3,
     "playback/PlaylistsScreen.kt": 3,
     "qr/ScanScreen.kt": 1,

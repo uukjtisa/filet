@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet - rearranging songs (mock)</title>
+<style>
+/* Palette: Palette.kt SLATE, as the other mocks. Sizes are dp at 0.85 px a dp. */
+:root{--bg:#161614;--surface:#1C1C1A;--raised:#232320;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;
+  --fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--sel:#243036;--tint:#8E6BE8;--tintFg:#B9A4F2;--warn:#C9A36A}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.35 "Segoe UI",Roboto,system-ui,sans-serif;background:#0b0b0a;color:#ddd;padding:20px 24px 40px}
+h1{font-size:16px;color:#fff;margin:0 0 4px}
+.sub{color:#999;font-size:12px;margin-bottom:12px;max-width:1100px}
+.ctl{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:18px;font-size:12px;color:#bbb}
+.seg{display:inline-flex;margin-left:6px;border:1px solid #333;border-radius:8px;overflow:hidden}
+.seg button{background:#151514;color:#aaa;border:0;padding:5px 10px;font:inherit;cursor:pointer}
+.seg button.on{background:#2c3a40;color:#fff}
+h2{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#8a8;margin:6px 0 10px}
+.row{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap;margin-bottom:30px}
+.col{width:333px}
+.col h3{font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:#8a8;margin:0 0 7px;font-weight:600}
+.col h3.now{color:#a88}
+.note{color:#aaa;font-size:11.5px;margin-top:8px}
+.note b{color:#ddd}
+.phone{width:333px;height:600px;background:var(--bg);border-radius:18px;position:relative;overflow:hidden}
+/* the player behind the queue sheet */
+.player{position:absolute;inset:0;background:linear-gradient(180deg,#2a2140 0%,#1a1726 55%,#161614 100%)}
+.player .art{position:absolute;left:66px;top:40px;width:200px;height:200px;border-radius:12px;background:linear-gradient(150deg,#4F2A1E,#D98A4A)}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.42)}
+.sheet{position:absolute;left:0;right:0;bottom:0;height:72%;background:var(--surface);border-radius:17px 17px 0 0;display:flex;flex-direction:column}
+.grab{width:31px;height:3.4px;border-radius:2px;background:var(--high);margin:8px auto 3px}
+.qh{display:flex;align-items:flex-end;padding:3px 7px 2px 14px}
+.qh .w{flex:1;min-width:0}
+.qh b{display:block;font-size:13.6px;color:var(--fg)}
+.qh span{display:block;font-size:9.8px;color:var(--fg3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qh .x{font-size:9.8px;color:var(--fg3);padding:4px 8px}
+.chips{display:flex;align-items:center;gap:6px;padding:5px 12px 3px}
+.chip{display:flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:12px;background:var(--sunken);color:var(--fg2);font-size:9.4px}
+.chip.lit{background:rgba(142,107,232,.16);color:var(--tintFg)}
+.chips .grow{flex:1}
+.chips .clr{font-size:9.8px;color:var(--fg3);padding:4px 8px}
+.list{flex:1;overflow:hidden;position:relative;padding-top:2px}
+.q{height:36px;display:flex;align-items:center;padding:0 0 0 10px;position:relative;background:var(--surface)}
+.q.here{background:rgba(142,107,232,.14)}
+.q .n{width:24px;text-align:right;font:9px monospace;color:var(--fg3);flex:none}
+.q.here .n{color:var(--tint)}
+.q .cv{width:29px;height:29px;border-radius:6px;margin-left:8px;flex:none}
+.q .t{flex:1;min-width:0;margin-left:9px;font-size:10.6px;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.q.here .t{color:var(--tintFg);font-weight:600}
+.q .t small{display:block;font-size:8.5px;color:var(--fg3);font-weight:400}
+.grip{width:38px;height:36px;display:grid;place-items:center;flex:none;color:var(--fg3)}
+.grip i{display:block;width:13px;height:9px;background:linear-gradient(currentColor 0 0) 0 0/100% 1.6px no-repeat,linear-gradient(currentColor 0 0) 0 50%/100% 1.6px no-repeat,linear-gradient(currentColor 0 0) 0 100%/100% 1.6px no-repeat}
+.q.lift{background:var(--raised);border-radius:9px;box-shadow:0 10px 22px rgba(0,0,0,.6);transform:scale(1.025);z-index:3;margin:0 4px}
+.q.lift .grip{color:var(--accent)}
+.q.ghost{background:transparent}
+.q.ghost>*{visibility:hidden}
+.q.ghost:after{content:"";position:absolute;left:8px;right:8px;top:4px;bottom:4px;border:1.5px dashed rgba(127,168,184,.45);border-radius:8px}
+.q.moved .t:after{content:" ·  moved";color:var(--accent);font-size:8.5px}
+.q.added .t:after{content:" ·  added";color:var(--warn);font-size:8.5px}
+.q.added .n{color:var(--warn)}
+.finger{position:absolute;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.16);border:1.5px solid rgba(255,255,255,.4);z-index:4;pointer-events:none}
+.edge{position:absolute;left:0;right:0;height:26px;z-index:2;pointer-events:none;font-size:8.5px;color:var(--accent);display:flex;align-items:center;justify-content:center}
+/* the offer: under the chips, where shuffle and repeat are */
+.offer{margin:6px 10px 4px;border-radius:12px;background:rgba(142,107,232,.10);border:1px solid rgba(142,107,232,.28);padding:7px 7px 7px 10px}
+.offer .cap{display:flex;align-items:center;font-size:9.4px;color:var(--fg2)}
+.offer .cap span{flex:1}
+.offer .cap .x{width:24px;height:20px;display:grid;place-items:center;color:var(--fg3);font-size:12px}
+.offer .btns{display:flex;gap:6px;margin-top:6px;align-items:stretch}
+.btn{flex:1;min-width:0;border-radius:9px;padding:6px 9px;display:flex;flex-direction:column;justify-content:center;min-height:37px}
+.btn.pri{background:var(--tint);color:#fff}
+.btn.sec{border:1px solid rgba(142,107,232,.7);color:var(--tintFg);flex:0 0 38%}
+.btn.sec.whole{flex:1}
+.btn small{font-size:8.5px;opacity:.85;line-height:1.25}
+.btn b{font-size:10.6px;font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.btn.sec b{font-weight:500}
+/* round 2: the compact offer, one row of chips */
+.offer2{display:flex;align-items:center;gap:6px;margin:3px 8px 3px 12px;border-radius:13px}
+.chip.ico{width:24px;padding:0;justify-content:center;flex:none;font-size:10.5px}
+.och{min-height:24px;border-radius:12px;display:flex;align-items:center;padding:3px 10px;font-size:9.4px;line-height:1.25}
+.och.pri{background:var(--tint);color:#fff;flex:0 1 auto;min-width:0}
+.och.pri>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.och.pri b{font-weight:600}
+.och.sec{border:1px solid rgba(142,107,232,.7);color:var(--tintFg);flex:none;white-space:nowrap}
+.ox{width:22px;height:24px;display:grid;place-items:center;color:var(--fg3);font-size:12px;flex:none;margin-left:auto}
+.toast{position:absolute;left:10px;right:10px;bottom:12px;background:var(--high);border-radius:10px;padding:9px 12px;display:flex;align-items:center;font-size:10.2px;color:var(--fg);box-shadow:0 6px 18px rgba(0,0,0,.5);z-index:5}
+.toast span{flex:1;min-width:0}
+.toast em{font-style:normal;color:var(--accent);font-weight:600;margin-left:10px}
+/* dialogue */
+.dlg{position:absolute;left:20px;right:20px;top:110px;background:var(--raised);border-radius:20px;padding:17px 17px 10px;z-index:6;box-shadow:0 14px 40px rgba(0,0,0,.6)}
+.dlg h4{margin:0;font-size:15px;font-weight:600;color:var(--fg);line-height:1.3}
+.dlg p{margin:7px 0 10px;font-size:10.6px;color:var(--fg2)}
+.ck{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.ck .box{width:15px;height:15px;border-radius:4px;border:1.6px solid var(--fg3);flex:none;margin-top:1px}
+.ck .box.on{background:var(--tint);border-color:var(--tint);position:relative}
+.ck .box.on:after{content:"✓";position:absolute;inset:-2px 0 0 2px;color:#fff;font-size:10px}
+.ck .w{flex:1;min-width:0;font-size:10.6px;color:var(--fg)}
+.ck .w small{display:block;color:var(--fg3);font-size:9.2px;margin-top:2px}
+.dlg .acts{display:flex;justify-content:flex-end;gap:4px;margin-top:6px}
+.dlg .acts span{padding:8px 12px;font-size:11px;color:var(--accent);font-weight:600}
+.dlg .acts span.q2{color:var(--fg2);font-weight:500}
+/* playlist page */
+.pl{position:absolute;inset:0;overflow:hidden}
+.wash{position:absolute;left:0;right:0;top:0;height:212px;background:linear-gradient(to bottom,rgba(142,107,232,.24) 0%,rgba(142,107,232,.06) 62%,rgba(142,107,232,0) 100%)}
+.ph{position:relative}
+.ph .top{display:flex;align-items:center;height:32px;padding:5px 7px 0 5px;color:var(--fg)}
+.ph .top .g{flex:1}
+.ph .top i{font-style:normal;width:27px;height:27px;display:grid;place-items:center;color:var(--fg2);font-size:12px}
+.ph .cv{width:110px;height:110px;margin:0 auto;border-radius:8.5px;background:linear-gradient(160deg,#20244F 0%,#4B2470 45%,#B23C86 80%,#F06AA5 100%);box-shadow:0 10px 24px rgba(0,0,0,.5)}
+.ph .nm{font-size:19.5px;font-weight:700;color:var(--fg);padding:12px 15px 0;line-height:1.2}
+.ph .ct{font-size:9.8px;color:var(--fg3);padding:3px 15px 0}
+.ph .btns{display:flex;align-items:center;gap:7px;padding:11px 14px 8px 15px}
+.pill{height:27px;padding:0 11px;border-radius:14px;border:1px solid rgba(142,107,232,.7);color:var(--tintFg);font-size:10.6px;display:flex;align-items:center;gap:5px}
+.pill.new{outline:1.5px dashed #c9a36a;outline-offset:3px}
+.ph .play{margin-left:auto;width:48px;height:48px;border-radius:50%;background:var(--tint);display:grid;place-items:center;color:#fff;font-size:15px}
+.trk{height:44px;display:flex;align-items:center;gap:9px;padding:0 4px 0 11px;position:relative;background:var(--bg)}
+.trk .c{width:32px;height:32px;border-radius:6px;flex:none;position:relative}
+.trk .t{flex:1;min-width:0;font-size:10.6px;color:var(--fg);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trk .t span{display:block;color:var(--fg3);font-size:8.6px}
+.trk .d{font-size:8.6px;color:var(--fg3)}
+.trk .dots{width:30px;text-align:center;color:var(--fg3);font-size:14px}
+.trk.tick{background:rgba(142,107,232,.20)}
+.trk.tick .c:after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:#fff;background:rgba(0,0,0,.35);border-radius:6px;font-size:13px}
+.trk.lift{background:var(--raised);border-radius:9px;box-shadow:0 10px 22px rgba(0,0,0,.6);z-index:3;margin:0 4px}
+.trk.lift .grip{color:var(--accent)}
+.stack{position:absolute;right:10px;top:-7px;background:var(--tint);color:#fff;font-size:8.5px;font-weight:600;border-radius:8px;padding:1px 6px}
+.trk.ghost{background:transparent}.trk.ghost>*{visibility:hidden}
+.trk.ghost:after{content:"";position:absolute;left:8px;right:8px;top:5px;bottom:5px;border:1.5px dashed rgba(127,168,184,.45);border-radius:8px}
+.modebar{position:relative;display:flex;align-items:center;height:46px;padding:0 6px;background:var(--surface);border-bottom:1px solid var(--line)}
+.modebar .c{font-size:10.6px;color:var(--fg2);padding:7px 10px}
+.modebar .m{flex:1;min-width:0;text-align:center}
+.modebar .m b{display:block;font-size:11.5px;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.modebar .m span{display:block;font-size:8.6px;color:var(--fg3)}
+.modebar .done{font-size:10.6px;font-weight:600;color:#fff;background:var(--tint);border-radius:14px;padding:6px 13px}
+.tools{display:flex;gap:6px;padding:7px 10px;border-bottom:1px solid var(--line);background:var(--bg)}
+.tools .t2{height:25px;padding:0 10px;border-radius:13px;background:var(--sunken);color:var(--fg2);font-size:9.6px;display:flex;align-items:center;gap:4px}
+.tools .t2.dim{opacity:.45}
+.xtra{outline:1.5px dashed #c9a36a;outline-offset:2px}
+.selbar{position:absolute;left:8px;right:8px;bottom:10px;border-radius:14px;background:#2c2b33;box-shadow:0 8px 20px rgba(0,0,0,.5);display:flex;align-items:center;gap:4px;padding:7px 9px;z-index:5}
+.selbar .c{flex:1;font-size:10.6px;font-weight:600;color:var(--fg)}
+.selbar .a{font-size:9.8px;color:var(--accent);padding:4px 6px}
+.selbar .x{color:var(--fg2);font-size:12px;width:24px;text-align:center}
+.key{display:inline-block;width:11px;height:11px;outline:1.5px dashed #c9a36a;vertical-align:-1px;margin-right:4px}
+.log{color:#999;font-size:11.5px;max-width:1100px;border-top:1px solid #222;padding-top:10px}
+.log div{margin-bottom:5px}
+</style>
+</head>
+<body>
+<h1>Rearranging songs: Up next and playlists</h1>
+<div class="sub">Up next: a song is dragged by its grip, or held anywhere on its row and dragged. The playlist the queue came from is never changed by itself. Once the queue differs from it, two buttons come up under Shuffle and Repeat: Apply changes to that playlist, and Save as new playlist. A playlist page gets a Rearrange mode, which saves on Done and discards on Cancel. <span class="key"></span>dashed = new.</div>
+
+<div class="ctl">
+  <div>Playlist name<span class="seg" data-k="name"><button data-v="short">Short</button><button data-v="long">Long</button></span></div>
+  <div>Queue came from<span class="seg" data-k="from"><button data-v="list">A playlist</button><button data-v="folder">A folder</button></span></div>
+  <div>What changed in the queue<span class="seg" data-k="what"><button data-v="moved">Moved only</button><button data-v="all">Moved, taken out, added</button></span></div>
+</div>
+
+<h2>Up next, in the player</h2>
+<div class="row" id="queueRow"></div>
+<h2>A playlist's page</h2>
+<div class="row" id="listRow"></div>
+
+<div class="log">
+  <div><b>Round 4 · 2026-12-04</b>: decided: Apply and Save above Shuffle and Repeat. “Clear” becomes “Stop and clear queue”, which says what it does: the music stops, the queue empties and the player closes.</div>
+  <div><b>Round 3 · 2026-12-04</b>: a row of chips under Shuffle and Repeat looked out of place. Two layouts to pick from: the new chips above Shuffle and Repeat, or one row where Shuffle and Repeat shrink to icons while the queue differs and Clear moves up beside Close.</div>
+  <div><b>Round 2 · 2026-12-04</b>: the Apply and Save box was too roomy: now one row of chips the size of Shuffle and Repeat, no caption (the rows say what moved or was added), a long name on a second line. Rearrange mode keeps all four extras: tick and move, Sort by, Reverse, Undo.</div>
+  <div><b>Round 1 · 2026-12-04</b>: first look. Up next drags by a grip or by a hold on the row; the Apply and Save buttons under Shuffle and Repeat; Apply asks about songs taken out of or added to the queue; Save as new playlist alone for a queue from a folder; a playlist's Rearrange mode, saved on Done; a hold on ticked songs drags them together.</div>
+</div>
+
+<script>
+const S = {name:"short", from:"list", what:"all"};
+const NAMES = {short:"Favourites", long:"Late night drives with the windows down (2019 to now)"};
+const G = ["#3B2A6E,#D0508F","#123B4F,#3FA0B8","#4F2A1E,#D98A4A","#1E3A2A,#5FB07A","#3A1E3A,#B05FA8","#2A2A4F,#6A7AD8","#4F3A1E,#D8B24A","#1E2A4F,#4A8AD8","#4F1E2A,#D84A6A","#2A4F4F,#4AD8C8"];
+const SONGS = [["Paradise","Chase Atlantic"],["Swim","Chase Atlantic"],["Friends","Chase Atlantic"],["Into It","Chase Atlantic"],["Slow Down","Chase Atlantic"],["Church","Chase Atlantic"],["Okay","Chase Atlantic"],["Heaven and Back","Chase Atlantic"],["Molly","Chase Atlantic"],["Uncomfortable","Chase Atlantic"],["Like a Rockstar","Chase Atlantic"],["Ohmami","Chase Atlantic"]];
+const DUR = ["4:15","3:56","3:40","3:29","4:02","3:48","3:11","4:20","3:35","3:58","3:16","3:44"];
+const grip = `<span class="grip"><i></i></span>`;
+const cv = (i) => `background:linear-gradient(150deg,${G[i % G.length]})`;
+function q(i, n, cls = "", withGrip = true){
+  return `<div class="q ${cls}"><span class="n">${cls.includes("here") ? "▶" : n}</span><span class="cv" style="${cv(i)}"></span><span class="t">${SONGS[i][0]}</span>${withGrip ? grip : ""}</div>`;
+}
+function sheetTop(changed = false, today = false){
+  const from = S.from === "list" ? NAMES[S.name] : "Download";
+  const head = `<div class="grab"></div>
+    <div class="qh"><div class="w"><b>Up next</b><span>From ${from} · 9 left · 33 min left</span></div><span class="x">Close</span></div>`;
+  // Round 4: "Clear" said nothing of what it does: it stops the music and empties the queue.
+  const clear = today ? `<span class="clr">Clear</span>` : `<span class="clr xtra" style="border-radius:8px">✕ Stop and clear queue</span>`;
+  const chips = `<div class="chips"><span class="chip">⤨ Shuffle</span><span class="chip">↻ Repeat</span><span class="grow"></span>${clear}</div>`;
+  return head + (changed ? offer() : "") + chips;
+}
+function phone(sheet){ return `<div class="phone"><div class="player"><div class="art"></div></div><div class="scrim"></div><div class="sheet">${sheet}</div></div>`; }
+
+function offer(){
+  // Round 2: one row of chips, the size of Shuffle and Repeat. What changed is on the rows.
+  const apply = S.from === "list" ? `<span class="och pri"><span>Apply changes to <b>${NAMES[S.name]}</b></span></span>` : "";
+  return `<div class="offer2 xtra" style="margin-top:6px">${apply}<span class="och sec">＋ Save as new playlist</span><span class="ox">×</span></div>`;
+}
+
+function renderQueue(){
+  const from = S.from === "list" ? NAMES[S.name] : "Download";
+  // 1. today
+  const today = phone(sheetTop(false, true) + `<div class="list">${[0,1,2,3,4,5,6,7,8,9,10].map((i) => q(i, i + 1, i === 2 ? "here" : "", false)).join("")}</div>`);
+  // 2. dragging: Molly (8) lifted on its way up to sit after the playing song
+  const order = [0,1,2,"ghost",3,4,5,6,7,9,10];
+  const drag = phone(sheetTop() + `<div class="list">${order.map((i, k) => i === "ghost" ? `<div class="q ghost">${q(8, 0)}</div>` : q(i, k + 1, i === 2 ? "here" : "")).join("")}
+      <div style="position:absolute;left:0;right:0;top:${2 + 36 * 3 + 9}px">${q(8, "", "lift")}</div>
+      <div class="finger" style="right:6px;top:${2 + 36 * 3 + 14}px"></div></div>`);
+  // 3. after: the offer
+  const all = S.what === "all";
+  let rows = [[0,""],[2,"here"],[8,"moved"],[3,""],[4,""],[5,""],[9,"moved"],[7,""],[10,"moved"]];
+  if (!all) rows = [[0,""],[1,""],[2,"here"],[8,"moved"],[3,""],[4,""],[5,""],[6,""],[9,"moved"],[7,""],[10,"moved"]];
+  if (all) rows.splice(2, 0, [11, "added"]);
+  const list = rows.map(([i, c], k) => q(i, k + 1, c)).join("");
+  const after = phone(sheetTop(true) + `<div class="list">${list}</div>`);
+  // 4. Apply, when songs were taken out or added; else a note with Undo
+  const dlg = all && S.from === "list"
+    ? `<div class="dlg"><h4>Apply changes to ${NAMES[S.name]}?</h4><p>The playlist takes the queue's new order.</p>
+        <div class="ck"><span class="box"></span><span class="w">Also take out the 2 songs taken out of the queue<small>Swim, Okay</small></span></div>
+        <div class="ck"><span class="box"></span><span class="w">Also add the 1 song added to the queue<small>Ohmami, from Download</small></span></div>
+        <div class="acts"><span class="q2">Cancel</span><span>Apply</span></div></div>`
+    : "";
+  const toast = `<div class="toast"><span>${S.from === "list" ? NAMES[S.name] + " has the queue's order now" : "Saved as “Queue, 4 Dec”"}</span><em>Undo</em></div>`;
+  const fourth = S.from === "list" && all
+    ? phone(sheetTop(true) + `<div class="list">${list}</div>`).replace('<div class="sheet">', '<div class="scrim" style="z-index:5;background:rgba(0,0,0,.5)"></div>' + dlg + '<div class="sheet">')
+    : phone(sheetTop() + `<div class="list">${list}</div>${toast}`);
+  const fourthNote = S.from === "list" && all
+    ? `Only when songs were <b>taken out or added</b>. The order always goes; each of the other two is ticked if wanted, and both start unticked, so Apply alone never takes a song out of the playlist. After it, the same note with Undo as for order only.`
+    : S.from === "list"
+      ? `Order only: Apply applies at once, with <b>Undo</b> in a note for a few seconds. The buttons go away, as the queue and the playlist agree again.`
+      : `Save as new playlist asks for a name, starting from “Queue, 4 Dec”, then saves and says so, with <b>Undo</b>.`;
+  document.getElementById("queueRow").innerHTML = `
+    <div class="col"><h3 class="now">1 · Today</h3>${today}<div class="note">A tap plays a song and a swipe sideways takes it out. Nothing moves a song. “Clear” stops the music and empties the queue, which its name does not say.</div></div>
+    <div class="col"><h3>2 · Dragging</h3>${drag}<div class="note">Every row has a <b>grip</b> on the right: it drags at once. A <b>hold</b> anywhere on the row lifts it too. The lifted row rides the finger, the others make room, and the list scrolls when the row nears its top or bottom. The new order plays at once.</div></div>
+    <div class="col"><h3>3 · The queue now differs</h3>${after}<div class="note">The new chips come in right under the queue's name, and Shuffle, Repeat and Stop and clear queue stay together just above the songs. What changed is marked on the rows (moved, added), not in a caption. ${S.from === "list" ? `<b>Apply changes to</b> takes the room left beside <b>Save as new playlist</b>; a name too long for one line goes onto a second, and only one longer than two lines ends in “…”; the dialogue and the note after it name it in full.` : `A queue from a folder has no playlist to apply to: <b>Save as new playlist</b> alone.`} The × hides them for this queue. Nothing is ever applied by itself.</div></div>
+    <div class="col"><h3>4 · ${S.from === "list" && all ? "Apply asks" : "After a tap"}</h3>${fourth}<div class="note">${fourthNote}</div></div>`;
+}
+
+function trk(i, cls = "", tail = "dots", stackN = 0){
+  const end = tail === "dots" ? `<span class="d">${DUR[i]}</span><span class="dots">⋮</span>` : `<span class="d">${DUR[i]}</span>${grip}`;
+  return `<div class="trk ${cls}">${stackN ? `<span class="stack">${stackN} songs</span>` : ""}<span class="c" style="${cv(i)}"></span><span class="t">${SONGS[i][0]}<span>${SONGS[i][1]}</span></span>${end}</div>`;
+}
+function renderList(){
+  const nm = NAMES[S.name];
+  const head = `<div class="wash"></div><div class="ph"><div class="top">‹<span class="g"></span><i>✎</i><i>🗑</i></div><div class="cv"></div>
+     <div class="nm">${nm}</div><div class="ct">12 tracks · 46 min</div>
+     <div class="btns"><span class="pill">⤨ Shuffle</span><span class="pill new">⇅ Rearrange</span><span class="play">▶</span></div></div>`;
+  const today = `<div class="phone"><div class="pl">${head}${[0,1,2,3,4,5].map((i) => trk(i)).join("")}</div></div>`;
+  // rearrange mode
+  const mode = `<div class="phone"><div class="pl">
+     <div class="modebar xtra"><span class="c">Cancel</span><span class="m"><b>${nm}</b><span>Rearranging · 2 moved</span></span><span class="done">Done</span></div>
+     <div class="tools xtra"><span class="t2">Sort by ▾</span><span class="t2">Reverse</span><span class="t2">↶ Undo</span></div>
+     ${trk(0, "", "grip")}${trk(8, "", "grip")}${trk(1, "tick", "grip")}${trk(2, "", "grip")}
+     <div style="position:relative">${trk(3, "ghost", "grip")}<div style="position:absolute;left:0;right:0;top:-14px">${trk(6, "lift", "grip")}</div><div class="finger" style="right:8px;top:-6px"></div></div>
+     ${trk(4, "", "grip")}${trk(5, "tick", "grip")}${trk(7, "", "grip")}${trk(9, "", "grip")}
+     <div class="selbar xtra"><span class="x">×</span><span class="c">2 ticked</span><span class="a">Move to top</span><span class="a">Move to bottom</span></div></div></div>`;
+  // selection: hold a ticked song, the ticked ones go together
+  const sel = `<div class="phone"><div class="pl">${head}
+     ${trk(0)}${trk(2)}
+     <div style="position:relative">${trk(3, "ghost")}
+       <div style="position:absolute;left:10px;right:2px;top:2px;height:44px;border-radius:9px;background:#26252c;box-shadow:0 6px 14px rgba(0,0,0,.5)"></div>
+       <div style="position:absolute;left:7px;right:5px;top:-2px;height:44px;border-radius:9px;background:#2a2930;box-shadow:0 6px 14px rgba(0,0,0,.5)"></div>
+       <div style="position:absolute;left:0;right:0;top:-6px">${trk(1, "tick lift", "dots", 3)}</div><div class="finger" style="left:40px;top:6px"></div></div>
+     ${trk(3)}${trk(7)}${trk(6)}
+     <div class="selbar"><span class="x">×</span><span class="c">3 selected</span><span class="a">All</span><span class="a">Share</span><span class="a">Add to…</span><span class="x">⋮</span></div></div></div>`;
+  document.getElementById("listRow").innerHTML = `
+    <div class="col"><h3 class="now">5 · Today, and the way in</h3>${today}<div class="note">Today a song moves one place at a time from its ⋮ (Move up, Move down). New: <b>Rearrange</b> beside Shuffle. Move up and Move down stay in the ⋮, as they are what a screen reader uses.</div></div>
+    <div class="col"><h3>6 · Rearrange mode</h3>${mode}<div class="note">Every row has a grip; a tap ticks a row instead of playing it. Several ticked rows drag together by any one's grip, or go to the top or bottom in one tap. <b>Sort by</b> (title, artist, album, length, date added) and <b>Reverse</b> reorder the whole list at once, and <b>Undo</b> steps back. Nothing is saved until <b>Done</b>; <b>Cancel</b> puts it all back. Back asks before throwing changes away.</div></div>
+    <div class="col"><h3>7 · Selecting, outside the mode</h3>${sel}<div class="note">Holding a song that is <b>already selected</b> lifts every selected song as one stack, and dropping them puts them there in their order. A hold on a song that is not selected still selects it, as today. They leave their places while carried. This one saves at once, like Move up does today.</div></div>`;
+}
+
+function render(){
+  document.querySelectorAll(".seg").forEach((seg) => seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", S[seg.dataset.k] === b.dataset.v)));
+  renderQueue(); renderList();
+  location.hash = Object.entries(S).map(([k, v]) => k + "=" + v).join("&");
+}
+document.querySelectorAll(".seg").forEach((seg) => seg.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return; S[seg.dataset.k] = b.dataset.v; render();
+}));
+for (const kv of location.hash.slice(1).split("&")) { const [k, v] = kv.split("="); if (k in S && v) S[k] = decodeURIComponent(v); }
+render();
+</script>
+</body>
+</html>

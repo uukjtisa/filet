@@ -9570,7 +9570,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // Play and Shuffle start the list; a tapped track is that song opened on purpose,
             // which is the one case its remembered place is used for (ResumeRule).
             val by = if (tapped == null && tappedAt == 0) dev.niccc2007.filet.playback.OpenedBy.QUEUE else dev.niccc2007.filet.playback.OpenedBy.OPEN
-            graph.playback.play(tracks, at, asAudio = true, from = list.name, by = by)
+            graph.playback.play(tracks, at, asAudio = true, from = list.name, by = by, fromId = list.id)
             graph.playback.setShuffle(shuffle)
             maximisePlayer()
             // Opening a list and playing out of it are the two moments the gaps matter, so the
@@ -9924,15 +9924,72 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     /** What is playing, kept. The player's overflow. */
     fun saveQueueAsPlaylist(name: String) {
-        val queue = graph.playback.state.value.queue
-        if (queue.isEmpty()) {
+        val s = graph.playback.state.value
+        if (s.queue.isEmpty()) {
             toast("Nothing is playing.")
             return
         }
-        val paths = queue.mapNotNull { runCatching { VPath.parse(it.id) }.getOrNull() }
+        val paths = s.queue.mapNotNull { runCatching { VPath.parse(it.id) }.getOrNull() }
         val id = graph.playlists.create(name, paths)
-        toast("${graph.playlists.get(id)?.name ?: name} saved \u2014 ${paths.size} tracks")
+        val saved = graph.playlists.get(id)?.name ?: name
+        // The queue is that playlist now: its chips go, and a later Apply goes to it.
+        graph.playback.adoptQueue(id, saved)
+        _queueNote.value = QueueNote("Saved as \u201C$saved\u201D \u00B7 ${plural(paths.size, "song", "songs")}") {
+            graph.playlists.delete(id)
+            graph.playback.restoreQueueSource(s.fromId, s.from, s.baseline)
+        }
     }
+
+    /** A note with Undo over the player, after Apply or Save from the queue. Drawn by `UndoNote`. */
+    class QueueNote(val message: String, val undo: () -> Unit)
+
+    private val _queueNote = MutableStateFlow<QueueNote?>(null)
+    val queueNote: StateFlow<QueueNote?> = _queueNote
+
+    fun clearQueueNote(note: QueueNote) {
+        if (_queueNote.value === note) _queueNote.value = null
+    }
+
+    /** The playlist the queue was started from, while it still exists. */
+    fun queuePlaylist(): dev.niccc2007.filet.playback.Playlist? =
+        graph.playback.state.value.fromId?.let { graph.playlists.get(it) }
+
+    /** What Apply would do to the queue's playlist, or null when the queue is from none. See [dev.niccc2007.filet.playback.QueueEdit]. */
+    fun queuePlan(): dev.niccc2007.filet.playback.QueueEdit.Plan? {
+        val s = graph.playback.state.value
+        val list = queuePlaylist() ?: return null
+        return dev.niccc2007.filet.playback.QueueEdit.plan(list.tracks.map { it.toString() }, s.baseline, s.ids) { id ->
+            runCatching { dev.niccc2007.filet.playback.Playlist.keeps(VPath.parse(id)) }.getOrDefault(false)
+        }
+    }
+
+    /**
+     * Apply changes to the queue's playlist: its order always, the songs taken out of the queue
+     * with [takeOut], the songs added to it with [add]. Never done by itself: the chips in Up next
+     * and Apply's dialogue are the only ways here.
+     */
+    fun applyQueueToPlaylist(takeOut: Boolean, add: Boolean) {
+        val s = graph.playback.state.value
+        val list = queuePlaylist() ?: return
+        val plan = queuePlan() ?: return
+        val before = list.tracks
+        val after = dev.niccc2007.filet.playback.QueueEdit.applied(
+            before.map { it.toString() },
+            s.ids,
+            takeOut = if (takeOut) plan.takenOut.toSet() else emptySet(),
+            add = if (add) plan.added else emptyList(),
+        ).mapNotNull { runCatching { VPath.parse(it) }.getOrNull() }
+        graph.playlists.setTracks(list.id, after)
+        graph.playback.adoptQueue(list.id, list.name)
+        val what = if ((takeOut && plan.takenOut.isNotEmpty()) || (add && plan.added.isNotEmpty())) "changes" else "order"
+        _queueNote.value = QueueNote("\u201C${list.name}\u201D has the queue\u2019s $what now") {
+            graph.playlists.setTracks(list.id, before)
+            graph.playback.restoreQueueSource(s.fromId, s.from, s.baseline)
+        }
+    }
+
+    /** The chips' x: put away until the queue changes again. */
+    fun dismissQueueChanges() = graph.playback.dismissQueueChanges()
 
     /** Everything selected is something the player can open. Empty is not playable. */
     fun selectionIsPlayable(): Boolean {

@@ -116,6 +116,34 @@ svg{display:block}
 /* ── Filet in the band ── */
 @font-face{font-family:"Fraunces";src:url("file:///D:/Android-programs/filet/app/src/main/res/font/fraunces.ttf")}
 .gap.withLockup{display:flex;flex-direction:column}
+/* the band's edge (round 6) */
+/* the band's look (round 6c): its header on a panel, as Disk map's strip is (DiskStrip: surface, full width) */
+/* round 6d: the header in the page's own colour (--ink: the accent on a folder, the playlist's colour on a playlist) */
+.gap{--ink:127,168,184}
+.gap.ink-pl{--ink:142,107,232}
+.gap.look-tint .hero{background:linear-gradient(rgba(var(--ink),.17),rgba(var(--ink),.08)),var(--surface);padding-top:12px;box-shadow:inset 0 -1.7px 0 rgba(var(--ink),.45)}
+.gap.look-card .hero{left:7px;right:7px;bottom:6px;border-radius:14px;padding:12px 13px 11px;background:linear-gradient(160deg,rgba(var(--ink),.24),rgba(var(--ink),.09)),var(--raised);box-shadow:0 0 0 1px rgba(var(--ink),.30),0 6px 16px rgba(0,0,0,.35)}
+.gap.look-tint .hero .det,.gap.look-card .hero .det,.gap.look-tint .hero .meta,.gap.look-card .hero .meta{color:var(--fg2)}
+/* on the panel the chips step up one ground, or they vanish into it */
+.gap.look-tint .hero .acts i,.gap.look-card .hero .acts i{background:rgba(0,0,0,.28)}
+.gap.look-tint .hero .bar,.gap.look-card .hero .bar{background:rgba(0,0,0,.35)}
+/* a playlist (PlaylistsScreen.PlaylistHeader): the wash from its cover's colour, 250 dp, 24% to 6% at 62% to clear */
+.plwrap{position:relative}
+.plwash{position:absolute;left:0;right:0;top:0;height:212px;pointer-events:none;background:linear-gradient(to bottom,rgba(142,107,232,.24) 0%,rgba(142,107,232,.06) 62%,rgba(142,107,232,0) 100%)}
+.plhead{position:relative}
+.plhead .bk{height:27px;display:flex;align-items:center;padding:5px 7px 0 5px;color:var(--fg)}
+.plhead .cv{width:143px;height:143px;margin:2px auto 0;border-radius:8.5px;background:linear-gradient(160deg,#20244F 0%,#4B2470 45%,#B23C86 80%,#F06AA5 100%);box-shadow:0 10px 24px rgba(0,0,0,.5);position:relative;overflow:hidden}
+.plhead .cv:after{content:"";position:absolute;left:18%;right:18%;bottom:24%;height:22%;border-radius:40% 40% 10% 10%;background:rgba(230,225,240,.55)}
+.plhead .nm{font-size:19.5px;font-weight:700;color:var(--fg);padding:15px 15px 0;line-height:1.2}
+.plhead .ct{font-size:9.8px;color:var(--fg3);padding:3px 15px 0}
+.plhead .btns{display:flex;align-items:center;padding:12px 14px 8px 15px}
+.plhead .shuf{height:28px;padding:0 12px;border-radius:14px;border:1px solid rgba(142,107,232,.7);color:#B9A4F2;font-size:11px;display:flex;align-items:center;gap:5px}
+.plhead .play{margin-left:auto;width:48px;height:48px;border-radius:50%;background:#8E6BE8;display:grid;place-items:center;color:#fff}
+.trk{height:51px;display:flex;align-items:center;gap:10px;padding:0 12px}
+.trk .c{width:37px;height:37px;border-radius:6px;flex:none}
+.trk .t{flex:1;font-size:12px;color:var(--fg);line-height:1.3;min-width:0;white-space:nowrap;overflow:hidden}
+.trk .t span{display:block;color:var(--fg3);font-size:10px}
+.trk .d{font-size:10px;color:var(--fg3)}
 .gap.withLockup .hero{position:static}
 .lockup{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;touch-action:none;user-select:none}
 .lk{overflow:visible}
@@ -191,9 +219,11 @@ svg{display:block}
 <p class="sub">Today one-handed mode moves the tab strip, the top bar and the pane header under the list, and starts a <b>folder</b> half-way down the screen, under an empty space with its name in it. Every other page (Bookmarks, New files, Carry on, Settings, Playlists, Apps, Activity...) still starts at the top, and the stack under the list is four rows deep, five with music playing. Left is today, right is the proposal; the switches drive both. On the Settings page, the proposed phone's One-handed mode switch can be tapped.</p>
 
 <div class="ctl">
-  <div>Page<span class="seg" data-k="page"><button data-v="folder">A folder</button><button data-v="bookmarks">Bookmarks</button><button data-v="settings">Settings</button></span></div>
+  <div>Page<span class="seg" data-k="page"><button data-v="folder">A folder</button><button data-v="bookmarks">Bookmarks</button><button data-v="playlist">A playlist</button><button data-v="settings">Settings</button></span></div>
   <div>Space above the list (proposed)<span class="seg" data-k="space"><button data-v="actions">Header</button><button data-v="compact">Compact header</button><button data-v="pull">Pull down to reach</button></span></div>
   <div>Bottom (proposed)<span class="seg" data-k="stack"><button data-v="four">Four rows (today)</button><button data-v="tabs">Tabs in the path bar</button><button data-v="one">One bar</button></span></div>
+  <div>Band's look (proposed)<span class="seg" data-k="look"><button data-v="none">As built</button><button data-v="tint">Tinted panel</button><button data-v="card">Tinted card</button></span></div>
+  <div>Band's title in a playlist<span class="seg" data-k="ptitle"><button data-v="tab">Playlists (as built)</button><button data-v="list">The playlist's name</button></span></div>
   <div>Band's top (proposed)<span class="seg" data-k="fill"><button data-v="intro">Filet, animated</button><button data-v="blank">Blank</button></span></div>
   <div>Phone's animations<span class="seg" data-k="motion"><button data-v="on">On</button><button data-v="off">Off (still lockup)</button></span></div>
   <div>Hide bars on scroll (proposed)<span class="seg" data-k="hide"><button data-v="off">Off</button><button data-v="on">On</button></span></div>
@@ -210,6 +240,11 @@ svg{display:block}
 <div class="why" id="why"></div>
 
 <div class="log">
+  <div><b>Round 6e · 2026-12-04</b>: decided: Tinted panel. The band's header is a full-width panel in the page's own colour with a coloured edge under it.</div>
+  <div><b>Round 6d · 2026-12-04</b>: the surface-coloured panel barely showed against the page. The header now takes the page's own colour, as Disk map's strip carries the accent: the accent on a folder, the playlist's colour on a playlist. Tinted panel runs full width with a coloured edge under it; Tinted card is the same colour on an inset, rounded card. Its chips and drive bar sit darker on it. Replaces 6c's two looks.</div>
+  <div><b>Round 6c · 2026-12-04</b>: changed: no line. The band's header becomes a panel of its own colour, as Disk map's strip at the top of a pane is (the surface colour, full width), on every page. Band's look compares the header alone on the panel with the whole band on it, Filet's space included. The playlist's colour starts under the panel. Replaces 6 and 6b's line and wash choices.</div>
+  <div><b>Round 6b · 2026-12-04</b>: the band's line is 2 dp, up from 1 dp.</div>
+  <div><b>Round 6 · 2026-12-04</b>: a playlist page, and the band's edge. Inside a playlist the band says "Playlists" over plain ground, and the playlist's colour wash starts in a hard cut under it. Five edges to compare (Band's edge): as built, a seam line under the band (every page), a seam on top, the wash running up behind the band, and the seam with the wash behind it. At the standard seam colour the line under the band alone barely shows on a playlist, where the colour's own edge is right under it. And the band's title in a playlist: "Playlists" as built, or the playlist's own name and count (its page then keeps the cover and buttons and drops its name lines).</div>
   <div><b>Round 5c · 2026-12-04</b>: the files a tap on the icon sends out were drawn behind the folder's grey back. They now sit between the back and the front flap, so they come out in front of the back and the flap covers their feet, as from a real folder.</div>
   <div><b>Round 5b · 2026-12-04</b>: Filet has no tab list besides the strip, so the count in the path bar slides the strip itself in above the path bar (the same tabs, ×, + and dragging) and it hides once a tab is picked. Refresh and Split panes stay in the bar; in One bar, Refresh leaves the bar for Search (it is in More and on both pulls).</div>
   <div><b>Round 5 · 2026-12-04</b>: the band's blank top holds Filet: the launch intro's icon and traced name, arriving on the intro's own timeline, then idling (the icon floats, its flap breathes, a light crosses the name every 9 s, the letters wave every 13 s). Tap the icon: it opens and three files hop out. Drag it: it tugs on a spring and jellies home. Tap a letter: it jumps and is traced again. Hold the name: the arrival plays again. Still when the phone's animations are off.</div>
@@ -221,7 +256,7 @@ svg{display:block}
 </div>
 
 <script>
-const S = {strip:false, page:"folder", space:"actions", fill:"intro", motion:"on", stack:"tabs", music:"off", scrolled:"top", hide:"off", zone:"off", notes:"on", oneHand:true};
+const S = {look:"tint", ptitle:"tab", strip:false, page:"folder", space:"actions", fill:"intro", motion:"on", stack:"tabs", music:"off", scrolled:"top", hide:"off", zone:"off", notes:"on", oneHand:true};
 const ic = {
   back:'<path d="M15 5l-7 7 7 7M8 12h12"/>', fwd:'<path d="M9 5l7 7-7 7M16 12H4"/>', up:'<path d="M12 20V5M5 12l7-7 7 7"/>',
   reload:'<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/>', grid:'<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
@@ -244,6 +279,19 @@ const MARKS = [["Download","fold","Internal storage"],["Camera","fold","DCIM"],[
 const H = {status:32, tabs:40, top:35, head:31, hair:1, nowp:49, nav:48, gest:14};
 const BODY = 800 - H.status;
 
+const TRACKS = [["Paradise","Chase Atlantic","4:15","#3B2A6E,#D0508F"],["Swim","Chase Atlantic","3:56","#123B4F,#3FA0B8"],["Friends","Chase Atlantic","3:40","#4F2A1E,#D98A4A"],
+  ["Into It","Chase Atlantic","3:12","#2A2A4F,#8E6BE8"],["Church","Chase Atlantic","3:28","#1E3A2A,#5FB37A"],["Slow Down","Chase Atlantic","3:50","#4A1E2E,#C04A6E"],["Like a Rockstar","Chase Atlantic","3:39","#2E2E2E,#9A968D"],["Okay","Chase Atlantic","3:20","#3A2A1E,#C8A060"]];
+const PL = {name:"Favourites", det:"24 tracks · 1 h 32 min"};
+/** A playlist's page under the band: PlaylistHeader then its tracks. [own] keeps the page's own name lines. */
+function playlistHtml(own, wash){
+  const head = `<div class="plhead">
+      <div class="bk">${svg("back",17)}</div>
+      <div class="cv"></div>
+      ${own ? `<div class="nm">${PL.name}</div><div class="ct">${PL.det}</div>` : `<div style="height:6px"></div>`}
+      <div class="btns"><span class="shuf">⤨ Shuffle</span><span class="play">${svg("play",19)}</span></div></div>`;
+  const trk = TRACKS.map(([n,a,d,g]) => `<div class="trk"><span class="c" style="background:linear-gradient(150deg,${g})"></span><span class="t">${n}<span>${a}</span></span><span class="d">${d}</span></div>`).join("");
+  return `<div class="plwrap">${wash ? `<div class="plwash"></div>` : ""}${head}${trk}</div>`;
+}
 function stackRows(mode){
   const st = mode === "today" ? "four" : S.stack;
   const rows = [];
@@ -256,9 +304,9 @@ function stackRows(mode){
 }
 function rowHtml(k, mode){
   const st = mode === "today" ? "four" : S.stack;
-  const title = S.page === "folder" ? "Download" : S.page === "bookmarks" ? "Bookmarks" : "Settings";
+  const title = S.page === "folder" ? "Download" : S.page === "bookmarks" ? "Bookmarks" : S.page === "playlist" ? "Playlists" : "Settings";
   switch (k){
-    case "tabs": return `<div class="tabs"><span class="menu">${svg("menu",17)}</span><span class="tab">${svg(S.page==="folder"?"folder":S.page==="bookmarks"?"bm":"more",13)} ${title} <span style="color:var(--fg3)">×</span></span><span class="tab off">Music</span><span class="plus">+</span></div>`;
+    case "tabs": return `<div class="tabs"><span class="menu">${svg("menu",17)}</span><span class="tab">${svg(S.page==="folder"?"folder":S.page==="bookmarks"?"bm":S.page==="playlist"?"note":"more",13)} ${title} <span style="color:var(--fg3)">×</span></span><span class="tab off">Music</span><span class="plus">+</span></div>`;
     case "top": {
       const chip = st !== "four" ? `<span class="tabchip" data-strip title="2 tabs: tap to show them" style="cursor:pointer;${S.strip ? "background:var(--sel);color:#BFE0EA;border-color:transparent" : ""}">2</span>` : "";
       const search = st === "one" ? `<span class="ib">${svg("search",16)}</span>` : "";
@@ -283,7 +331,7 @@ function spaceOf(mode, viewport){
   if (mode === "today") return S.page === "folder" ? {h: capped(viewport, 0.5), kind: "empty"} : {h: 0, kind: "none"};
   // The space is the header, nothing more: no empty band above it.
   if (S.space === "actions") return {h: capped(viewport, 0.5), kind: "hero"};
-  if (S.space === "compact") return {h: S.page === "settings" ? 168 : S.page === "bookmarks" ? 128 : 178, kind: "hero"};
+  if (S.space === "compact") return {h: S.page === "settings" ? 168 : S.page === "bookmarks" ? 128 : S.page === "playlist" ? (S.ptitle === "list" ? 70 : 54) : 178, kind: "hero"};
   return S.scrolled === "pulled" ? {h: capped(viewport, 0.5), kind: "pulled"} : {h: 0, kind: "none"};
 }
 
@@ -292,6 +340,9 @@ function heroHtml(){
       <div class="meta">Internal storage<span class="bar"><i></i></span>41 GB free</div>
       <b>Download</b><div class="det">15 items · 260 MB · changed today</div>
       <div class="acts"><i>${svg("search",14)} Search</i><i>${svg("plus",14)} New</i><i>${svg("sort",14)} Name</i><i>${svg("check",14)} Select</i></div></div>`;
+  if (S.page === "playlist") return S.ptitle === "list"
+    ? `<div class="hero"><b>${PL.name}</b><div class="det">${PL.det}</div></div>`
+    : `<div class="hero"><b>Playlists</b></div>`;
   if (S.page === "bookmarks") return `<div class="hero">
       <b>Bookmarks</b><div class="det">8 places</div>
       <div class="acts"><i class="on">${svg("list",14)} List</i><i>${svg("grid",14)} Grid</i><i>${svg("edit",14)} Edit</i></div></div>`;
@@ -326,7 +377,8 @@ function pageContent(mode, viewport){
   let top = "", rows = "";
   if (sp.kind === "hero"){
     const lock = mode === "next" && S.space === "actions" && S.fill === "intro";
-    top = `<div class="gap ${lock ? "withLockup" : ""}" style="height:${sp.h}px">${lock ? lockupHtml() : ""}${heroHtml()}</div>`;
+    const look = mode === "next" ? S.look : "none";
+    top = `<div class="gap ${lock ? "withLockup" : ""} look-${look} ${S.page === "playlist" ? "ink-pl" : ""}" style="height:${sp.h}px">${lock ? lockupHtml() : ""}${heroHtml()}</div>`;
   } else if (sp.kind === "empty"){
     top = `<div class="gap" style="height:${sp.h}px"></div>`;
   } else if (sp.kind === "title" || sp.kind === "pulled"){
@@ -336,7 +388,10 @@ function pageContent(mode, viewport){
       ? `<div class="gap" style="height:${sp.h}px"><div class="pullcue"><i></i>Held down while you reach: scroll or tap a row and it goes back up</div></div>`
       : `<div class="gap" style="height:${sp.h}px"><div class="reachTitle"><b>${name}</b><span>${det}</span></div></div>`;
   }
-  if (S.page === "folder"){
+  if (S.page === "playlist"){
+    const banded = sp.kind === "hero";
+    rows = playlistHtml(!(banded && S.ptitle === "list"), true);
+  } else if (S.page === "folder"){
     rows = listRows(FOLDER);
   } else if (S.page === "bookmarks"){
     const own = sp.kind === "hero" ? "" : `<div class="thead"><b>Bookmarks</b><span>8 places</span><div class="ctl2"><i class="on">List</i><i>Grid</i><i>Edit</i></div></div>`;
@@ -378,6 +433,12 @@ function render(id, mode){
       if (S.scrolled === "top" && kind === "hero" && S.page !== "settings") notes += `<div class="note" style="right:10px;top:4px">${S.space === "actions" ? "first row as low as today's, the band holds the header" : "no band at all: first row higher than today's"}</div>`;
       if (S.scrolled === "top" && kind === "none") notes += `<div class="note" style="left:12px;top:44px">no space: pull down at the top to bring the list within reach</div>`;
       if (S.page === "settings" && S.scrolled === "top") notes += `<div class="note" style="right:10px;top:4px">tap One-handed mode's switch: its choices show only while it is on</div>`;
+      if (S.page === "playlist" && S.scrolled === "top" && kind === "hero"){
+        const y = 32 + gap + 8;
+        const say = {none: "as built: the playlist's colour starts in a hard cut here", tint: "the header is a panel in the playlist's own colour; the wash starts under it", card: "the header is a card in the playlist's own colour; the wash starts under it"}[S.look];
+        notes += `<div class="note" style="right:8px;top:${y}px">${say}</div>`;
+        if (S.ptitle === "tab") notes += `<div class="note" style="left:12px;top:${y - 110}px">"Playlists" over Favourites, which names itself again below</div>`;
+      }
       if (kind === "pulled") notes += `<div class="note" style="left:12px;top:44px">empty only while pulled, like the phone's own reachability</div>`;
     }
   }

@@ -18,6 +18,15 @@ class LastQueueTest {
     }
 
     @Test
+    fun `the playlist a queue came from comes back, and a file from before it reads as none`() {
+        val saved = LastQueue.Saved(listOf(t(1), t(2)), 0, asAudio = false, from = "Drive", fromId = "pl-abc-3")
+        assertEquals(saved, LastQueue.decode(LastQueue.encode(saved)))
+        // The header before the id was added: four fields.
+        val old = "v1\t0\t0\tDrive\n" + LastQueue.encode(saved).substringAfter('\n')
+        assertEquals(null, LastQueue.decode(old)!!.fromId)
+    }
+
+    @Test
     fun `tabs, newlines and backslashes in names survive`() {
         val odd = t(1, "a\tb\\c\nd.mp3")
         val saved = LastQueue.Saved(listOf(odd), 0, asAudio = true, from = "x\ty")

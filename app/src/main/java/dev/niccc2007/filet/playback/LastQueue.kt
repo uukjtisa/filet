@@ -18,8 +18,8 @@ import android.content.Context
  */
 class LastQueue private constructor(private val files: dev.niccc2007.filet.data.AppFiles) {
 
-    /** What was playing. [index] is the track it was on; [from] where the queue came from. */
-    data class Saved(val tracks: List<Track>, val index: Int, val asAudio: Boolean, val from: String)
+    /** What was playing. [index] is the track it was on; [from] where the queue came from, [fromId] its playlist. */
+    data class Saved(val tracks: List<Track>, val index: Int, val asAudio: Boolean, val from: String, val fromId: String? = null)
 
     @Synchronized
     fun save(saved: Saved) {
@@ -46,8 +46,9 @@ class LastQueue private constructor(private val files: dev.niccc2007.filet.data.
             }
 
         /**
-         * One header line (version, index, audio, source), then one line per track, fields split
-         * by tabs. Tabs, newlines and backslashes inside a field are escaped. A long queue keeps
+         * One header line (version, index, audio, source, the source playlist's id), then one line
+         * per track, fields split by tabs. The id is a fifth field, so a file written before it
+         * still reads, as a queue from no playlist. Tabs, newlines and backslashes inside a field are escaped. A long queue keeps
          * [KEEP] tracks around the current one, so the index stays on the same track.
          */
         fun encode(saved: Saved): String {
@@ -56,7 +57,7 @@ class LastQueue private constructor(private val files: dev.niccc2007.filet.data.
             val kept = all.subList(start, minOf(all.size, start + KEEP))
             val sb = StringBuilder()
             sb.append("v1\t").append(saved.index - start).append('\t').append(if (saved.asAudio) 1 else 0)
-                .append('\t').append(esc(saved.from)).append('\n')
+                .append('\t').append(esc(saved.from)).append('\t').append(esc(saved.fromId ?: "")).append('\n')
             for (t in kept) {
                 sb.append(esc(t.id)).append('\t').append(esc(t.name)).append('\t').append(t.medium.name)
                     .append('\t').append(esc(t.title)).append('\t').append(esc(t.artist ?: ""))
@@ -78,7 +79,7 @@ class LastQueue private constructor(private val files: dev.niccc2007.filet.data.
             }
             if (tracks.isEmpty()) return null
             val index = (head[1].toIntOrNull() ?: 0).coerceIn(0, tracks.lastIndex)
-            return Saved(tracks, index, head[2] == "1", unesc(head[3]))
+            return Saved(tracks, index, head[2] == "1", unesc(head[3]), head.getOrNull(4)?.let(::unesc)?.ifEmpty { null })
         }
 
         private fun esc(s: String): String = buildString(s.length) {

@@ -54,8 +54,23 @@ data class NowPlaying(
      * thing somebody wants to know, which is what Next is going to take them through.
      */
     val from: String = "",
+    /** The playlist this queue was started from, by id, or null (a folder, All Music, a search). */
+    val fromId: String? = null,
+    /**
+     * The queue's songs (ids) as it started, or as it last matched its playlist. What the queue's
+     * edits are measured against: see [QueueEdit].
+     */
+    val baseline: List<String> = emptyList(),
+    /** The queue's songs when its Apply and Save chips were put away; they come back if it changes again. */
+    val dismissed: List<String>? = null,
 ) {
     val current: Track? get() = queue.getOrNull(index)
+
+    /** The queue's songs by id, in order. */
+    val ids: List<String> get() = queue.map { it.id }
+
+    /** Whether the queue's Apply and Save chips show. */
+    val offersChanges: Boolean get() = active && QueueEdit.offered(ids, baseline, dismissed)
 
     /** Human position, one-based, for "3 of 12". */
     val position: Int get() = index + 1

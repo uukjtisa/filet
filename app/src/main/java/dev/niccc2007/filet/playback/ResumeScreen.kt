@@ -136,12 +136,6 @@ fun ResumeScreen(vm: BrowserViewModel) {
     // Forget everything cleared the whole list at once with no question and no way back, from a
     // quiet word at the very end of the list that was easy to press while scrolling to it.
     var undo by remember { mutableStateOf<List<ResumeStore.Point>?>(null) }
-    LaunchedEffect(undo) {
-        if (undo != null) {
-            kotlinx.coroutines.delay(UNDO_MS)
-            undo = null
-        }
-    }
     val forget: (List<ResumeStore.Point>) -> Unit = { gone ->
         if (gone.isNotEmpty()) {
             if (gone.size == all.size) store.clear() else gone.forEach { store.forget(it.path) }
@@ -222,21 +216,20 @@ fun ResumeScreen(vm: BrowserViewModel) {
             item { Spacer(Modifier.height(16.dp)) }
         }
 
-        UndoBar(
-            gone = undo,
+        // The app's one note with Undo; it times itself out, and a swipe takes it away.
+        dev.niccc2007.filet.ui.UndoNote(
+            message = undo?.let { "Forgot ${it.size}" },
             onUndo = {
                 undo?.let { store.restore(it) }
                 vm.bumpResume()
-                undo = null
             },
-            onClose = { undo = null },
-            modifier = Modifier.align(Alignment.BottomCenter),
+            onGone = { undo = null },
+            modifier = Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+            key = undo,
         )
     }
 }
 
-/** How long Undo stays after a forget. */
-private const val UNDO_MS = 5_000L
 
 /** `.go` / `.over` and the snackbar's rise: ease-out, as CSS spells it. */
 private val EaseOut = androidx.compose.animation.core.CubicBezierEasing(0f, 0f, 0.58f, 1f)
@@ -734,53 +727,6 @@ private fun CheckCircle(on: Boolean) {
         contentAlignment = Alignment.Center,
     ) {
         if (on) Icon(FiletIcons.Check, "Chosen", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(13.dp))
-    }
-}
-
-/** `.snack`: what was forgotten, and Undo, for [UNDO_MS]. Swiped off, the forget stands. */
-@Composable
-private fun UndoBar(gone: List<ResumeStore.Point>?, onUndo: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
-    val colors = Filet.colors
-    // Kept while the bar leaves, so the words do not go blank during the fade.
-    var last by remember { mutableStateOf(gone) }
-    if (gone != null) last = gone
-    val rise = with(LocalDensity.current) { 4.dp.roundToPx() }
-    androidx.compose.animation.AnimatedVisibility(
-        visible = gone != null,
-        modifier = modifier,
-        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160, easing = EaseOut)) +
-            androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(160, easing = EaseOut)) { rise },
-        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160, easing = EaseOut)),
-    ) {
-        val shape = RoundedCornerShape(12.dp)
-        Row(
-            Modifier
-                .swipeAway(SwipeEdge.EITHER, onClose)
-                .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
-                .fillMaxWidth()
-                .shadow(8.dp, shape)
-                .clip(shape)
-                .background(colors.high)
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "Forgot ${last?.size ?: 0}",
-                fontSize = 12.5.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                "Undo",
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.accent,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(onClick = onUndo)
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
-        }
     }
 }
 
