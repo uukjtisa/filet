@@ -136,6 +136,13 @@ density, sort, the tree and Disk map &middot; and <b>Remotes</b>, which both mou
 and hosts this phone as a drive on yours
 </sub></p>
 
+<p align="center"><sub>
+The two PC drives on Home come from <b><a href="https://uukjtisa.github.io/filet/pc">Filet Desktop
+Network Tool</a></b> for Windows. Install it on the PC, share a folder or a whole drive, and scan
+that share's QR code in Filet: it lands on Home as a tile. The same tool mounts the phone in
+Explorer. The link always opens its newest release
+</sub></p>
+
 <p align="center">
   <img src="docs/screenshots/20-tools.png" width="23%" alt="The Tools page: every tool grouped under Sharing and On this phone, each with its own picture, a line on what it does, and a pin">
   <img src="docs/screenshots/21-diskmap.png" width="23%" alt="Disk map on the demo folder: its size and share of internal storage, then its folders and files largest first, each with a bar for its share">
@@ -226,8 +233,9 @@ or on a network share.
 - **Share to any browser** on your network, with nothing installed on the other machine. A PIN
   by default, a QR code to open it, every session listed and revocable, and a 4 GB video
   streamed without a copy
-- **Host this phone as a drive** on your PC. **Filet Desktop Network Tool** for Windows finds
-  the phone, mounts it as a drive letter in Explorer and shares the PC's folders back
+- **Host this phone as a drive** on your PC.
+  **[Filet Desktop Network Tool](https://uukjtisa.github.io/filet/pc)** for Windows finds the
+  phone, mounts it as a drive letter in Explorer and shares the PC's folders back
 - **Mount other machines** over WebDAV, SMB, SFTP and FTP, as a storage tile beside internal
   storage. WebDAV is proven against a real server; SMB, SFTP and FTP are written and are the
   next thing to be proven against real ones - see below
