@@ -264,16 +264,21 @@ private fun ShortcutsHeader(onNew: () -> Unit) {
             .padding(start = 15.dp, end = 11.dp, top = 14.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            "Home screen shortcuts",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.24).sp,
-            color = scheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        // In one-handed mode the band shows the title; see bandTakesHeading.
+        if (dev.niccc2007.filet.browser.bandTakesHeading("Home screen shortcuts", null)) {
+            Spacer(Modifier.weight(1f))
+        } else {
+            Text(
+                "Home screen shortcuts",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.24).sp,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
         Text(
             "+ New shortcut",
             fontSize = 12.sp,

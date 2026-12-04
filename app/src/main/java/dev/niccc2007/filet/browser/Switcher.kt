@@ -79,7 +79,8 @@ fun Switcher(
     val app by vm.state.collectAsState()
     val reduced = reduceMotion()
 
-    val reach by vm.prefs.reachMode.collectAsState()
+    // The mode as it applies now (sideways included): see OneHand.
+    val reach = LocalHand.current.on
 
     // In reach mode the drawer's contents sit on its bottom edge rather than hanging from the
     // status bar. The drawer is already ordered with the rows reached for without reading at the

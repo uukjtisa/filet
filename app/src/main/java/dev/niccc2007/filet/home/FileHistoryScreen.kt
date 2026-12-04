@@ -271,7 +271,7 @@ fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController, locker: Boolea
             // one about to be corrected.
             TabHeader(
                 if (scanning) HomeSections.ARRIVED_TAB + "  ·  looking" else HomeSections.ARRIVED_TAB,
-                controls,
+                actions = controls,
             )
         }
 

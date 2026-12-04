@@ -106,6 +106,7 @@ fun FollowBackToTop(state: LazyListState) = Follow(
     visible = { state.layoutInfo.visibleItemsInfo.size },
     total = { state.layoutInfo.totalItemsCount },
     top = { state.scrollToItem(0) },
+    away = { state.canScrollBackward },
 )
 
 /** [FollowBackToTop] for a grid. */
@@ -118,6 +119,7 @@ fun FollowBackToTop(state: LazyGridState) = Follow(
     visible = { state.layoutInfo.visibleItemsInfo.size },
     total = { state.layoutInfo.totalItemsCount },
     top = { state.scrollToItem(0) },
+    away = { state.canScrollBackward },
 )
 
 @Composable
@@ -129,7 +131,19 @@ private fun Follow(
     visible: () -> Int,
     total: () -> Int,
     top: suspend () -> Unit,
+    /** Whether the list is anywhere but its top. */
+    away: () -> Boolean,
 ) {
+    // One-handed mode's band stays closed while its list is away from the top. A finger already
+    // keeps it so (the band closes before the list moves); this covers the list put somewhere by
+    // the app - a remembered scroll, a reveal - which no finger moved. Every tab list comes through
+    // here, so every page's band follows its list without each page knowing about bands.
+    val band = LocalBand.current
+    if (band != null) {
+        LaunchedEffect(band, key) {
+            snapshotFlow { vertical() && away() }.filter { it }.collect { band.close() }
+        }
+    }
     val holder = LocalBackToTop.current ?: return
     val target = remember(holder, key) {
         BackToTop.Target(derivedStateOf { vertical() && BackToTop.shows(first(), visible(), total()) }, top, key)
@@ -154,18 +168,27 @@ fun BackToTopPill(holder: BackToTop.Holder) {
     val shown = target?.showing?.value == true
     val scope = rememberCoroutineScope()
     val colors = Filet.colors
-    Box(Modifier.fillMaxSize().padding(top = 8.dp), contentAlignment = Alignment.TopCenter) {
+    // In one-handed mode at the foot of the list instead, above whatever floats there, since the
+    // top centre is the hardest place on the screen for a thumb; and "Top" then means the band
+    // too, which opens with it.
+    val low = LocalHand.current.on
+    val band = LocalBand.current
+    val lift = LocalPickInset.current
+    Box(
+        Modifier.fillMaxSize().padding(top = 8.dp, bottom = if (low) 14.dp + lift else 0.dp),
+        contentAlignment = if (low) Alignment.BottomCenter else Alignment.TopCenter,
+    ) {
         AnimatedVisibility(
             visible = shown,
-            enter = fadeIn() + slideInVertically { -it },
-            exit = fadeOut() + slideOutVertically { -it },
+            enter = fadeIn() + slideInVertically { if (low) it else -it },
+            exit = fadeOut() + slideOutVertically { if (low) it else -it },
         ) {
             Row(
                 Modifier
                     .shadow(5.dp, CircleShape)
                     .clip(CircleShape)
                     .background(colors.high)
-                    .clickable { target?.let { t -> scope.launch { t.top() } } }
+                    .clickable { target?.let { t -> scope.launch { t.top(); band?.openWhole() } } }
                     .padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,

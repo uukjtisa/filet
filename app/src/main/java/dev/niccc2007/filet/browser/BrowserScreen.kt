@@ -79,6 +79,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -143,7 +144,9 @@ fun BrowserScreen(vm: BrowserViewModel) {
     val paths = remember(vm) {
         vm.pickChosen.map { chosen -> chosen.map { it.path }.toSet() }
     }.collectAsState(emptySet())
-    androidx.compose.runtime.CompositionLocalProvider(LocalPickChosen provides paths) {
+    // One-handed mode, decided once for every screen under here: see OneHand.
+    val hand = rememberHand(vm.prefs)
+    androidx.compose.runtime.CompositionLocalProvider(LocalPickChosen provides paths, LocalHand provides hand) {
         BrowserBody(vm)
     }
 }
@@ -267,7 +270,28 @@ private fun BrowserBody(vm: BrowserViewModel) {
             // two-handed screen, so moving the rows alone would have been half an answer.
             // See `ThumbReach` in RowViews.kt for why the rows move by a gap rather than by
             // reversing the list.
-            val reach by vm.prefs.reachMode.collectAsState()
+            val hand = LocalHand.current
+            val reach = hand.on
+            // A new place shows the bars again, and picking a tab puts the slid-in strip away.
+            LaunchedEffect(activeState?.cwd, activeState?.kind) { hand.barsHidden = false }
+            LaunchedEffect(app.activeA, app.activeB, tabs.size) { hand.stripOpen = false }
+            // Hide bars while scrolling: what the lists actually scrolled, read on its way out.
+            val hideAfterPx = with(LocalDensity.current) { OneHand.HIDE_AFTER_DP.dp.toPx() }
+            val hideBars = remember(hand, hideAfterPx) {
+                object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                    var state = OneHand.Hide()
+                    override fun onPostScroll(
+                        consumed: Offset,
+                        available: Offset,
+                        source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+                    ): Offset {
+                        if (!hand.on || !hand.hideBars) return Offset.Zero
+                        state = OneHand.hideAfter(state, consumed.y, hideAfterPx)
+                        if (hand.barsHidden != state.hidden) hand.barsHidden = state.hidden
+                        return Offset.Zero
+                    }
+                }
+            }
             // Clear of the sides: sideways, three-key navigation is a strip along one long edge,
             // and the whole column stays clear of it. The camera hole is NOT cleared here: each
             // surface below steps aside only where the hole sits beside it (`clearOfHoles`), so
@@ -344,7 +368,7 @@ private fun BrowserBody(vm: BrowserViewModel) {
                     // the same moment made it a second jump. Now the body never changes size: the
                     // lists gain the pill's height as bottom room, through the same inset the pick
                     // card uses (see `LocalSelectionInset`), and the nav bar stays where it is.
-                    Box(Modifier.weight(1f).fillMaxHeight().clearOfHoles()) {
+                    Box(Modifier.weight(1f).fillMaxHeight().clearOfHoles().nestedScroll(hideBars)) {
                         androidx.compose.runtime.CompositionLocalProvider(LocalSelectionInset provides pillInset) {
                             Body(vm, app, paneA, paneB, registry) { ghost = it }
                         }
@@ -366,8 +390,36 @@ private fun BrowserBody(vm: BrowserViewModel) {
 
                 if (reach) {
                     HorizontalDivider(color = colors.seam)
-                    Box(Modifier.clearOfHoles()) { TopBar(vm, app, active, wide) { backPress(false) } }
-                    Box(Modifier.clearOfHoles()) { TabStrip(vm, tabs, app, showMenu = !wide) }
+                    // What stands here is the chosen Bottom (OneHand.stack). The rows above the
+                    // music strip and the bottom bar slide away together while a list scrolls,
+                    // with "Hide bars while scrolling" on.
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = !hand.barsHidden,
+                        enter = androidx.compose.animation.expandVertically(expandFrom = Alignment.Top),
+                        exit = androidx.compose.animation.shrinkVertically(shrinkTowards = Alignment.Top),
+                    ) {
+                        Column {
+                            // The open tabs as a count in the path bar: the count slides the strip
+                            // itself in, above the path bar, until a tab is picked.
+                            if (!hand.stack.strip) {
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = hand.stripOpen,
+                                    enter = androidx.compose.animation.expandVertically(expandFrom = Alignment.Bottom),
+                                    exit = androidx.compose.animation.shrinkVertically(shrinkTowards = Alignment.Bottom),
+                                ) { Box(Modifier.clearOfHoles()) { TabStrip(vm, tabs, app, showMenu = false) } }
+                            }
+                            Box(Modifier.clearOfHoles()) {
+                                TopBar(
+                                    vm, app, active, wide,
+                                    stack = hand.stack,
+                                    tabCount = tabs.size,
+                                    tabsShown = hand.stripOpen,
+                                    onTabs = { hand.stripOpen = !hand.stripOpen },
+                                ) { backPress(false) }
+                            }
+                            if (hand.stack.strip) Box(Modifier.clearOfHoles()) { TabStrip(vm, tabs, app, showMenu = !wide) }
+                        }
+                    }
                 }
 
                 // Above the bottom bar and below everything else, so it is present on every
@@ -837,7 +889,18 @@ private fun tabIcon(s: PaneState) = when (s.kind) {
 // ────────────────────────────────── top bar ──────────────────────────────────
 
 @Composable
-private fun TopBar(vm: BrowserViewModel, app: AppState, active: PaneController?, wide: Boolean, onBack: () -> Unit) {
+private fun TopBar(
+    vm: BrowserViewModel,
+    app: AppState,
+    active: PaneController?,
+    wide: Boolean,
+    /** One-handed mode's Bottom: what this bar carries for the rows it replaces (OneHand.Stack). */
+    stack: OneHand.Stack = OneHand.stack(false, ReachBottom.DEFAULT),
+    tabCount: Int = 0,
+    tabsShown: Boolean = false,
+    onTabs: () -> Unit = {},
+    onBack: () -> Unit,
+) {
     val colors = Filet.colors
     var viewPopup by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
@@ -847,9 +910,22 @@ private fun TopBar(vm: BrowserViewModel, app: AppState, active: PaneController?,
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 4.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The menu button now lives on the tab row, level with the tabs.
-        NavCluster(vm, active, s, wide, onBack)
-        PathBar(vm, active, s, Modifier.weight(1f))
+        // The menu button lives on the tab row, level with the tabs; here only when one-handed
+        // mode has put the tab row away. A wide screen has the side bar and no menu button.
+        if (stack.menuInBar && !wide) {
+            NavButton(FiletIcons.Menu, "Menu", if (wide) 32.dp else 28.dp, enabled = true) { vm.openSwitcher(true) }
+        }
+        NavCluster(vm, active, s, wide, onBack, refresh = stack.refreshInBar)
+        PathBar(
+            vm, active, s, Modifier.weight(1f),
+            tabCount = if (stack.tabCount) tabCount else null,
+            tabsShown = tabsShown,
+            onTabs = onTabs,
+        )
+        // One bar: the pane header's search, which this bar now stands in for.
+        if (stack.searchInBar && s != null && searchOffered(s.kind)) {
+            BarButton(FiletIcons.Search, "Search this pane") { active?.openSearch(true) }
+        }
 
         Box {
             BarButton(FiletIcons.Grid, "View") { viewPopup = true }
@@ -896,6 +972,8 @@ private fun NavCluster(
     wide: Boolean,
     /** The same back the phone fires, without the final exit. See `backPress` in [BrowserScreen]. */
     onBack: () -> Unit,
+    /** False in one-handed mode's One bar, where Refresh leaves for Search (it is in More and on both pulls). */
+    refresh: Boolean = true,
 ) {
     val colors = Filet.colors
     val folder = s?.kind == PaneKind.FOLDER
@@ -916,7 +994,7 @@ private fun NavCluster(
     // thing that was pressed. The same turn the pull's indicator makes when it fires.
     val turn = remember { androidx.compose.animation.core.Animatable(0f) }
     val spinScope = androidx.compose.runtime.rememberCoroutineScope()
-    NavButton(FiletIcons.Refresh, "Refresh", size, enabled = active != null, turn = { turn.value }) {
+    if (refresh) NavButton(FiletIcons.Refresh, "Refresh", size, enabled = active != null, turn = { turn.value }) {
         active?.let { vm.refreshPane(it) }
         spinScope.launch {
             turn.snapTo(0f)
@@ -967,13 +1045,54 @@ private fun BarButton(
 }
 
 /**
+ * The open tabs as a count, at the start of the path bar, when one-handed mode has put the tab
+ * strip away. A tap slides the strip itself in above the path bar (the same tabs, close buttons,
+ * + and dragging) rather than opening a second list of tabs that would have to keep up with it.
+ * Lit while the strip is out.
+ */
+@Composable
+private fun TabCount(count: Int, shown: Boolean, onClick: () -> Unit) {
+    val colors = Filet.colors
+    Box(
+        Modifier
+            .height(22.dp)
+            .widthIn(min = 22.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .then(
+                if (shown) Modifier.background(colors.sel)
+                else Modifier.border(1.5.dp, colors.fg2, RoundedCornerShape(6.dp))
+            )
+            .clickable(onClickLabel = "Show tabs", onClick = onClick)
+            .padding(horizontal = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "$count",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (shown) colors.accent else colors.fg2,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
  * The path bar: a breadcrumb until you tap it, then the raw path, selected.
  *
  * Both, because both are wanted at different moments - tapping an ancestor is the common
  * case, and typing a path is the escape hatch when it is not reachable by tapping.
  */
 @Composable
-private fun PathBar(vm: BrowserViewModel, active: PaneController?, s: PaneState?, modifier: Modifier) {
+private fun PathBar(
+    vm: BrowserViewModel,
+    active: PaneController?,
+    s: PaneState?,
+    modifier: Modifier,
+    /** One-handed mode with the tab strip put away: how many tabs are open, or null. */
+    tabCount: Int? = null,
+    tabsShown: Boolean = false,
+    onTabs: () -> Unit = {},
+) {
     val colors = Filet.colors
     var draft by remember(s?.cwd) { mutableStateOf(s?.cwd?.toString() ?: "") }
 
@@ -984,6 +1103,10 @@ private fun PathBar(vm: BrowserViewModel, active: PaneController?, s: PaneState?
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (tabCount != null) {
+            TabCount(tabCount, tabsShown, onTabs)
+            Spacer(Modifier.width(6.dp))
+        }
         if (s == null) {
             Text("Filet", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             return@Row

@@ -74,6 +74,8 @@ export const EDGES = [
 /** Bottom anchors that need no inset where they are, by file under SRC. See the header. */
 export const KNOWN = {
   "about/AboutPage.kt": [{ n: 1, kind: "inner", why: "the mark drawn over the corner of the About card" }],
+  "browser/BackToTop.kt": [{ n: 1, kind: "host", why: "the Top pill at the foot of a list in one-handed mode, inside a pane: the browser's strip is under it" }],
+  "browser/ReachBand.kt": [{ n: 1, kind: "inner", why: "the page's header at the foot of the one-handed band, which stands at the top of a pane" }],
   "browser/BrowserScreen.kt": [{ n: 1, kind: "host", why: "the selection pill, floating over the foot of the body: the nav bar and the browser's strip are under it" }],
   "browser/ClipTraySheet.kt": [{ n: 1, kind: "inner", why: "the file count on a clipboard row's tile" }],
   "browser/Dock.kt": [{ n: 2, kind: "host", why: "the paste pill and its scrim, inside a pane: the browser's strip is under it" }],

@@ -78,7 +78,7 @@ fun BookmarksBody(vm: BrowserViewModel, pane: PaneController) {
     }
     val cued2 = rememberKeptListState("bookmarks")
     LazyColumn(Modifier.fillMaxSize().downCue(cued2), state = cued2) {
-        item { TabHeader("Bookmarks") }
+        item { TabHeader("Bookmarks", detail = if (all.isEmpty()) null else if (all.size == 1) "1 place" else "${all.size} places") }
         if (items.isEmpty() && all.isNotEmpty()) item { dev.niccc2007.filet.ui.NoMatch(query) }
         if (all.isEmpty()) {
             item {
@@ -165,7 +165,7 @@ fun RecentBody(vm: BrowserViewModel, pane: PaneController) {
     val cued = rememberKeptListState("recent")
     LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
         item {
-            TabHeader("Recently opened") {
+            TabHeader("Recently opened", detail = if (all.isEmpty()) null else if (all.size == 1) "1 file" else "${all.size} files") {
                 TabButton("Clear", FiletIcons.Delete, enabled = all.isNotEmpty()) {
                     vm.recents.clear(); vm.toast("Recent list cleared")
                 }

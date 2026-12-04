@@ -117,6 +117,8 @@ fun ToolsScreen(vm: BrowserViewModel) {
 private fun ToolsHeader(total: Int, pinned: Int) {
     val colors = Filet.colors
     val scheme = MaterialTheme.colorScheme
+    // In one-handed mode the band shows both lines; see bandTakesHeading.
+    if (dev.niccc2007.filet.browser.bandTakesHeading("Tools", "$total tools · $pinned in the side bar")) return
     Column(
         Modifier
             .fillMaxWidth()

@@ -86,6 +86,11 @@ fun Dock(
     modifier: Modifier = Modifier,
     /** Pushed up by this much, to clear the pick card when one is up. See `PickDock`. */
     liftBy: androidx.compose.ui.unit.Dp = 0.dp,
+    /**
+     * Whether the New fan is open, held by the pane so the band's New (one-handed mode) opens this
+     * same fan rather than a second list of the same four things.
+     */
+    fan: androidx.compose.runtime.MutableState<Boolean>? = null,
 ) {
     if (s.kind != PaneKind.FOLDER || s.cwd == null) return
 
@@ -107,7 +112,8 @@ fun Dock(
     if (s.selecting && !picking) return
 
     val colors = Filet.colors
-    var open by remember { mutableStateOf(false) }
+    val openState = fan ?: remember { mutableStateOf(false) }
+    var open by openState
     var tray by remember { mutableStateOf(false) }
     val loaded = app.clips.totalItems
 

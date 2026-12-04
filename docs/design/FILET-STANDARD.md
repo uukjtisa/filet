@@ -440,6 +440,33 @@ No Material `Card`. [M material] Four kinds:
     of the scroll moves one entry across it, so it hops past the cutout as the finger moves, and
     the scroll comes to rest on a whole step, with no entry under the cutout (`DockFlow`).
   - The side bar's bar scrolls sideways with the cue, like the bottom bar.
+- **One-handed mode** (Settings › Controls › One-handed mode; `browser/OneHand.kt`, drawn by
+  `browser/ReachBand.kt`). The bars stand under the list and every list page starts low.
+  - **The band.** Every pane kind with a list (`thumbPlan`, an exhaustive `when`; only the
+    camera's viewfinder has none) stands a band over it, and its header sits at the band's foot.
+    The band is half the viewport (`ThumbReach`), never shorter than its header; Compact is the
+    header's own height; Pull down starts closed and opens to the half on a pull at the list's top.
+    A finger moving up closes the band before the list moves; a pull at the top opens it again,
+    and only a whole band lets the top pull refresh. A list away from its top keeps it closed.
+  - **The band's header.** A page's title at 32 sp (line 37 sp, `onSurface`) and its detail at
+    13.5 sp `fg3`, 16 dp in from the sides and 12 dp off the band's foot. A heading inside the page
+    hands its title and detail up (`bandTakesHeading`) and keeps only its actions, so no page prints
+    its title twice. A folder's adds its drive (12 sp `fg3`, a 6 dp bar with 3 dp corners, `accent`
+    over `high`, then the free space) and a row of actions: pills 35 dp tall, 18 dp corners,
+    `surface`, a 16 dp `fg2` icon and a 13.5 sp label, 8 dp apart, 13 dp under the detail. Every
+    action is one the app already has (the dock's New fan, the View popover's sort, More's Select all).
+  - **The bottom.** Tabs in path bar (the default): no tab strip; the menu button opens the top
+    bar, and the open tabs are a count at the start of the path bar (22 dp, 6 dp corners, a 1.5 dp
+    `fg2` outline, 12 sp; `sel` with an `accent` figure while the strip is out), which slides the
+    strip itself in above the path bar until a tab is picked. One bar also folds the pane header
+    into the top bar (its search a 34 dp button; Refresh leaves the bar for More and the pulls) and
+    brings it back for search, Home's edit row, a split archive and two panes. Four rows keeps all
+    three rows.
+  - **Hide bars while scrolling** slides the rows above the music strip and the bottom bar away
+    after 24 dp of travel down a list, and back after 24 dp up.
+  - **Floating pieces.** The Top pill sits at the foot of the list, 14 dp over whatever floats
+    there, and opens the band with the list. The bar's menus open upward by preference.
+  - **Sideways** the mode steps aside unless Sideways too is on.
 - **A cutout beside the side bar** moves only the line it overlaps. The side bar runs to the
   screen's edge, and a row or heading that the cutout's rectangle overlaps by more than 4 dp is
   inset past it while it overlaps, then returns as it scrolls on. Never a strip down the whole

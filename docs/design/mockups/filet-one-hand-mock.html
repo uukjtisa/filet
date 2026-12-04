@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet — one-handed mode: every list page in thumb reach, and a slimmer bottom</title>
+<!--
+  One-handed mode (view.reachMode), round 1. Today it moves the tab strip, the top bar and the pane
+  header under the listing and starts a FOLDER list half-way down (ThumbReach). Every other page
+  (Bookmarks, New files, Carry on, Settings, Playlists...) still starts at the top, and with every
+  bar at the bottom the stack under the list is four or five rows deep.
+  Sizes are the app's own in dp, drawn at 0.85 px per dp so the phone is a 1080x2400 screen.
+-->
+<style>
+:root{
+  --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+  --line:#2E2E2A; --seam:#34332F; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860;
+  --accent:#7FA8B8; --onAccent:#0E1417; --sel:#243036;
+}
+*{box-sizing:border-box}
+html{background:#0D0D0C}
+body{margin:0;font:14px/1.45 Roboto,"Segoe UI",system-ui,sans-serif;color:#D9D6CF;background:#0D0D0C}
+.page{max-width:1240px;margin:0 auto;padding:26px 22px 60px}
+h1{font-size:22px;margin:0 0 4px;color:#F0EEE9}
+.sub{color:#A9A59C;max-width:960px;margin:0 0 12px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 22px;margin:10px 0 14px;font-size:12.5px;color:#A9A59C}
+.ctl>div{display:flex;align-items:center;gap:8px}
+.seg{display:inline-flex;background:#1E1E1C;border:1px solid #2E2E2A;border-radius:9px;padding:2px}
+.seg button{background:none;border:0;color:#A9A59C;font:inherit;font-size:12px;padding:5px 10px;border-radius:7px;cursor:pointer}
+.seg button.on{background:#2F3B40;color:#E8F2F5}
+.pair{display:flex;gap:34px;flex-wrap:wrap}
+.cap{font-size:12px;color:#8F8B82;margin:0 0 6px;max-width:360px} .cap b{color:#D9D6CF}
+
+/* the phone: 423 x 941 dp at 0.85 */
+.phone{width:360px;height:800px;border-radius:30px;background:var(--bg);border:1px solid #2A2A27;overflow:hidden;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.5);display:flex;flex-direction:column}
+.status{height:32px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-size:11px;color:var(--fg2)}
+.body{flex:1;position:relative;overflow:hidden}
+.scroll{position:absolute;inset:0;transition:transform .35s ease}
+.stack{flex:none;position:relative;transition:margin .3s ease}
+
+/* bars, as drawn by BrowserScreen and PaneView */
+.tabs{height:40px;display:flex;align-items:center;gap:6px;padding:0 8px;background:var(--bg)}
+.tabs .menu{width:27px;height:27px;display:grid;place-items:center;color:var(--fg2)}
+.tabs .tab{height:30px;display:flex;align-items:center;gap:6px;padding:0 10px;border-radius:9px;background:var(--surface);font-size:12px;color:var(--fg)}
+.tabs .tab.off{background:none;color:var(--fg2)}
+.tabs .plus{color:var(--fg2);font-size:18px;margin-left:4px}
+.topbar{height:35px;display:flex;align-items:center;gap:2px;padding:0 6px;background:var(--surface)}
+.ib{width:29px;height:29px;display:grid;place-items:center;color:var(--fg2);border-radius:7px;flex:none}
+.ib.dim{color:var(--fg3);opacity:.6}
+.path{flex:1;height:28px;border-radius:9px;background:var(--sunken);display:flex;align-items:center;padding:0 9px;font-size:12px;color:var(--fg);white-space:nowrap;overflow:hidden;gap:6px;min-width:0}
+.path .tabchip{flex:none;height:20px;min-width:20px;padding:0 5px;border-radius:6px;border:1.4px solid var(--fg2);font-size:10.5px;display:grid;place-items:center;color:var(--fg2)}
+.phead{height:31px;display:flex;align-items:center;padding:0 12px;background:var(--surface);font:11.5px/1 "Consolas",monospace;color:var(--fg2);gap:7px}
+.phead .dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.phead .grow{flex:1}
+.hair{height:1px;background:var(--seam)}
+.nowp{height:49px;display:flex;align-items:center;gap:9px;padding:0 10px;background:var(--raised)}
+.nowp .art{width:34px;height:34px;border-radius:7px;background:linear-gradient(135deg,#4d6a74,#26343a)}
+.nowp .t{flex:1;font-size:12px;color:var(--fg);line-height:1.25} .nowp .t span{display:block;color:var(--fg3);font-size:10.5px}
+.nowp .pl{width:30px;height:30px;border-radius:50%;background:var(--fg);display:grid;place-items:center;color:var(--bg)}
+.nav{height:48px;display:flex;align-items:stretch;background:var(--raised);padding:2px 0}
+.nav div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:8.5px;color:var(--fg3)}
+.nav div.on{color:var(--accent)}
+.gest{height:14px;flex:none;background:var(--raised);display:grid;place-items:center}
+.gest i{width:90px;height:3px;border-radius:2px;background:#55534D}
+
+/* list content */
+.row{height:44px;display:flex;align-items:center;gap:11px;padding:0 12px}
+.row .ico{width:30px;height:30px;flex:none;border-radius:7px;display:grid;place-items:center}
+.row .nm{color:var(--fg);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.row .mt{color:var(--fg3);font-size:10.5px;white-space:nowrap}
+.fold{background:#3A4A50;color:#9CC0CC}
+.file{background:#2A2A26;color:var(--fg2)}
+.gap{position:relative}
+.reachTitle{position:absolute;left:16px;right:16px;bottom:12px}
+.reachTitle b{display:block;font-size:26px;font-weight:400;color:var(--fg);line-height:1.15}
+.reachTitle span{font-size:11.5px;color:var(--fg3)}
+.thead{padding:14px 16px 10px}
+.thead b{display:block;font-size:20px;font-weight:400;color:var(--fg)}
+.thead span{font-size:11px;color:var(--fg3)}
+.thead .ctl2{display:flex;gap:6px;margin-top:9px}
+.thead .ctl2 i{font-style:normal;font-size:10.5px;color:var(--fg2);border:1px solid var(--line);border-radius:8px;padding:3px 9px}
+.thead .ctl2 i.on{background:var(--sel);color:#BFE0EA;border-color:transparent}
+.chips{display:flex;gap:6px;padding:8px 12px;overflow:hidden}
+.chips i{font-style:normal;font-size:11px;padding:6px 11px;border-radius:15px;background:var(--surface);color:var(--fg2);white-space:nowrap}
+.chips i.on{background:var(--accent);color:var(--onAccent)}
+.set{padding:10px 16px}
+.set .h{font-size:9.5px;letter-spacing:1.2px;color:var(--accent);margin:10px 0 6px}
+.set .r{display:flex;justify-content:space-between;align-items:center;padding:9px 0;font-size:12.5px;color:var(--fg)}
+.set .r span{color:var(--fg3);font-size:10.5px;display:block}
+.tog{width:30px;height:17px;border-radius:9px;background:var(--accent);position:relative;flex:none}
+.tog::after{content:"";position:absolute;right:2px;top:2px;width:13px;height:13px;border-radius:50%;background:var(--onAccent)}
+.tog.off{background:#3A3A36} .tog.off::after{left:2px;right:auto;background:#8A877F}
+
+/* floats */
+.btt{position:absolute;left:50%;transform:translateX(-50%);height:30px;padding:0 12px;border-radius:15px;background:var(--high);color:var(--fg);font-size:11.5px;display:flex;align-items:center;gap:5px;box-shadow:0 4px 12px rgba(0,0,0,.4);z-index:6;transition:top .3s,bottom .3s}
+.fab{position:absolute;right:12px;width:44px;height:44px;border-radius:14px;background:var(--accent);color:var(--onAccent);display:grid;place-items:center;font-size:22px;z-index:6;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+
+/* thumb zone overlay (Hoober's right-thumb map, approximated) */
+.zone{position:absolute;inset:0;pointer-events:none;z-index:8;display:none}
+.zone.show{display:block}
+.zone div{position:absolute;border-radius:50%}
+.zone .hard{inset:0;background:rgba(200,70,60,.16);border-radius:0}
+.zone .ok{width:560px;height:560px;right:-170px;bottom:-190px;background:rgba(220,170,60,.20)}
+.zone .easy{width:380px;height:380px;right:-110px;bottom:-130px;background:rgba(90,170,100,.26)}
+.zone .lab{position:absolute;font-size:10px;color:#fff;background:rgba(0,0,0,.55);padding:1px 5px;border-radius:4px;border-radius:4px}
+
+.ring{outline:1.5px dashed rgba(240,190,90,.8);outline-offset:-2px;border-radius:8px}
+.note{position:absolute;font-size:10.5px;color:#F0BE5A;background:rgba(20,18,12,.9);border:1px solid rgba(240,190,90,.45);border-radius:6px;padding:2px 6px;white-space:nowrap;z-index:9}
+.why{max-width:960px;margin-top:18px;font-size:13px;color:#BDB9B0;background:#141412;border:1px solid #262624;border-radius:12px;padding:12px 18px}
+.why h3{font-size:13.5px;color:#F0EEE9;margin:8px 0 4px}
+.why li{margin:3px 0}
+.log{margin-top:26px;font-size:12.5px;color:#8F8B82;border-top:1px solid #262624;padding-top:12px}
+.log div{margin:5px 0} .log b{color:#C9C5BC}
+svg{display:block}
+</style>
+<style>
+/* ── Filet in the band ── */
+@font-face{font-family:"Fraunces";src:url("file:///D:/Android-programs/filet/app/src/main/res/font/fraunces.ttf")}
+.gap.withLockup{display:flex;flex-direction:column}
+.gap.withLockup .hero{position:static}
+.lockup{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;touch-action:none;user-select:none}
+.lk{overflow:visible}
+.lk .body{fill:var(--fg2)} .lk .flap{fill:var(--accent);transform-box:fill-box;transform-origin:50% 100%}
+.lk .paper{fill:#E8E6E1;opacity:0;transform-box:fill-box;transform-origin:50% 100%}
+.lk .ic{cursor:grab} .lk .ic.held{cursor:grabbing}
+.lk .lt{font:34px "Fraunces",serif;font-variation-settings:"wght" 640;fill:var(--fg);stroke:var(--accent);stroke-width:1.1;stroke-linejoin:round;stroke-dasharray:240;stroke-dashoffset:0;fill-opacity:1;stroke-opacity:0;cursor:pointer;transform-box:fill-box;transform-origin:50% 100%}
+.lk .ltc{font:34px "Fraunces",serif;font-variation-settings:"wght" 640}
+.lk .sheen{opacity:0}
+
+/* arrival: the intro's own timeline */
+.lockup.arriving .ic{animation:lkIcon 650ms cubic-bezier(.4,0,.2,1) 100ms both}
+.lockup.arriving .lt{animation:lkTrace 620ms cubic-bezier(.2,.8,.3,1) var(--d) both, lkRise 620ms cubic-bezier(.16,.84,.28,1) var(--d) both, lkFill 300ms cubic-bezier(.4,0,.2,1) calc(var(--d) + 500ms) both}
+.lockup.arriving .sheen{animation:lkSheen 420ms cubic-bezier(.4,0,.2,1) 1700ms both}
+@keyframes lkIcon{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
+@keyframes lkTrace{from{stroke-dashoffset:240;stroke-opacity:1}to{stroke-dashoffset:0;stroke-opacity:1}}
+@keyframes lkRise{from{transform:translateY(10px)}to{transform:translateY(0)}}
+@keyframes lkFill{from{fill-opacity:0}to{fill-opacity:1}}
+@keyframes lkSheen{from{opacity:1;transform:translateX(-50px)}to{opacity:1;transform:translateX(180px)}}
+
+/* idle: slow, and off whenever the band is off screen or the phone's animations are off */
+.lockup.settled .icin{animation:lkFloat 6s ease-in-out infinite}
+.lockup.settled .flap{animation:lkBreathe 7s ease-in-out infinite}
+.lockup.settled .sheen{animation:lkSheen 420ms cubic-bezier(.4,0,.2,1) 0s, lkSheenIdle 9s cubic-bezier(.4,0,.2,1) 4s infinite;animation-fill-mode:none}
+.lockup.settled .lt{animation:lkWave 13s cubic-bezier(.2,.85,.3,1.15) calc(6s + var(--wave)) infinite}
+.lockup.settled .sheen{animation:lkSheenIdle 9s cubic-bezier(.4,0,.2,1) 4s infinite}
+@keyframes lkFloat{0%,100%{transform:scale(.5185) translateY(0)}50%{transform:scale(.5185) translateY(-4px)}}
+@keyframes lkBreathe{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.9)}}
+@keyframes lkSheenIdle{0%{opacity:1;transform:translateX(-50px)}4.7%{opacity:1;transform:translateX(180px)}4.8%,100%{opacity:0;transform:translateX(180px)}}
+@keyframes lkWave{0%,4%,100%{transform:translateY(0)}2%{transform:translateY(-3px)}}
+.lockup.still *{animation:none!important}
+
+/* touches */
+.lk .ic.open .flap{animation:lkOpen 950ms cubic-bezier(.2,.85,.3,1.15)!important}
+.lk .ic.open .p1{animation:lkHop 900ms cubic-bezier(.2,.85,.3,1.15) 60ms!important}
+.lk .ic.open .p2{animation:lkHop 900ms cubic-bezier(.2,.85,.3,1.15) 140ms!important}
+.lk .ic.open .p3{animation:lkHop 900ms cubic-bezier(.2,.85,.3,1.15) 220ms!important}
+@keyframes lkOpen{0%,100%{transform:scaleY(1)}25%,70%{transform:scaleY(.55)}}
+@keyframes lkHop{0%{opacity:1;transform:translateY(0)}35%{opacity:1;transform:translateY(-34px) rotate(-8deg)}70%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(0)}}
+.lk .lt.poke{animation:lkPoke 820ms cubic-bezier(.2,.85,.3,1.15), lkTrace 620ms cubic-bezier(.2,.8,.3,1) 120ms both!important}
+@keyframes lkPoke{0%,100%{transform:translateY(0)}30%{transform:translateY(-10px) rotate(-6deg)}60%{transform:translateY(1px)}}
+</style>
+</head>
+<body>
+<style>
+/* round 2: the space above the list, and the settings under One-handed mode */
+.hero{position:absolute;left:0;right:0;bottom:0;padding:0 14px 10px}
+.gap.tall .hero .meta{position:absolute;left:14px;right:14px;top:-1000px}
+.hero .meta{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--fg3);margin-bottom:8px}
+.hero .bar{flex:1;height:5px;border-radius:3px;background:var(--high);overflow:hidden}
+.hero .bar i{display:block;height:100%;width:68%;background:var(--accent);border-radius:3px}
+.hero b{display:block;font-size:27px;font-weight:400;color:var(--fg);line-height:1.15}
+.hero .det{font-size:11.5px;color:var(--fg3);margin-top:2px}
+.hero .acts{display:flex;gap:7px;margin-top:11px;flex-wrap:wrap}
+.hero .acts i{font-style:normal;height:30px;display:flex;align-items:center;gap:5px;padding:0 11px;border-radius:15px;background:var(--surface);color:var(--fg);font-size:11.5px}
+.hero .acts i.on{background:var(--sel);color:#BFE0EA}
+.hero .field{height:34px;border-radius:17px;background:var(--surface);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--fg3);font-size:12px;margin-top:10px}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:10px}
+.quick div{height:52px;border-radius:12px;background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10px;color:var(--fg2)}
+.quick div span{color:#9CC0CC}
+.pullcue{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:10.5px;color:var(--fg3)}
+.pullcue i{display:block;width:34px;height:4px;border-radius:2px;background:#4A4945;margin:0 auto 6px}
+.set .r.sub{padding-left:25px}
+.set .r.sub > div{position:relative}
+.set .seg2{display:inline-flex;background:var(--sunken);border-radius:8px;padding:2px;gap:2px;margin-top:6px}
+.set .seg2 i{font-style:normal;font-size:10px;padding:4px 7px;border-radius:6px;color:var(--fg2);white-space:nowrap}
+.set .seg2 i.on{background:var(--sel);color:#BFE0EA}
+.set .r.col{flex-direction:column;align-items:flex-start}
+.set .r .clickable{cursor:pointer;display:inline-flex}
+</style>
+<div class="page">
+<h1>One-handed mode</h1>
+<p class="sub">Today one-handed mode moves the tab strip, the top bar and the pane header under the list, and starts a <b>folder</b> half-way down the screen, under an empty space with its name in it. Every other page (Bookmarks, New files, Carry on, Settings, Playlists, Apps, Activity...) still starts at the top, and the stack under the list is four rows deep, five with music playing. Left is today, right is the proposal; the switches drive both. On the Settings page, the proposed phone's One-handed mode switch can be tapped.</p>
+
+<div class="ctl">
+  <div>Page<span class="seg" data-k="page"><button data-v="folder">A folder</button><button data-v="bookmarks">Bookmarks</button><button data-v="settings">Settings</button></span></div>
+  <div>Space above the list (proposed)<span class="seg" data-k="space"><button data-v="actions">Header</button><button data-v="compact">Compact header</button><button data-v="pull">Pull down to reach</button></span></div>
+  <div>Bottom (proposed)<span class="seg" data-k="stack"><button data-v="four">Four rows (today)</button><button data-v="tabs">Tabs in the path bar</button><button data-v="one">One bar</button></span></div>
+  <div>Band's top (proposed)<span class="seg" data-k="fill"><button data-v="intro">Filet, animated</button><button data-v="blank">Blank</button></span></div>
+  <div>Phone's animations<span class="seg" data-k="motion"><button data-v="on">On</button><button data-v="off">Off (still lockup)</button></span></div>
+  <div>Hide bars on scroll (proposed)<span class="seg" data-k="hide"><button data-v="off">Off</button><button data-v="on">On</button></span></div>
+  <div>List<span class="seg" data-k="scrolled"><button data-v="top">At the top</button><button data-v="pulled">Pulled down</button><button data-v="down">Scrolled down</button></span></div>
+  <div>Music playing<span class="seg" data-k="music"><button data-v="off">No</button><button data-v="on">Yes</button></span></div>
+  <div>Thumb reach<span class="seg" data-k="zone"><button data-v="off">Off</button><button data-v="on">Show</button></span></div>
+  <div>Notes<span class="seg" data-k="notes"><button data-v="on">On</button><button data-v="off">Off</button></span></div>
+</div>
+
+<div class="pair">
+  <div><p class="cap"><b>Today</b>, one-handed mode on</p><div class="phone" id="today"></div></div>
+  <div><p class="cap"><b>Proposed</b></p><div class="phone" id="next"></div></div>
+</div>
+<div class="why" id="why"></div>
+
+<div class="log">
+  <div><b>Round 5b · 2026-12-04</b>: Filet has no tab list besides the strip, so the count in the path bar slides the strip itself in above the path bar (the same tabs, ×, + and dragging) and it hides once a tab is picked. Refresh and Split panes stay in the bar; in One bar, Refresh leaves the bar for Search (it is in More and on both pulls).</div>
+  <div><b>Round 5 · 2026-12-04</b>: the band's blank top holds Filet: the launch intro's icon and traced name, arriving on the intro's own timeline, then idling (the icon floats, its flap breathes, a light crosses the name every 9 s, the letters wave every 13 s). Tap the icon: it opens and three files hop out. Drag it: it tugs on a spring and jellies home. Tap a letter: it jumps and is traced again. Hold the name: the arrival plays again. Still when the phone's animations are off.</div>
+  <div><b>Round 4 · 2026-12-04</b>: the header fills the band (half the viewport) and the rows stay as low as today's on every page; the content-sized one becomes "Compact header", and "Title only" goes. In Pull down, the top pull reaches and refresh stays on the bottom pull.</div>
+  <div><b>Round 3 · 2026-12-04</b>: decided. Defaults: Space above lists = Header with actions, Bottom = Tabs in the path bar, Hide bars while scrolling = off, Sideways too = off; all four are choices under One-handed mode, drawn only while it is on. Bookmarks' quick tiles dropped: they repeated the first four rows under them. A header holds the page's own title, details and actions, nothing new.</div>
+  <div><b>Round 2 · 2026-12-04</b>: the mock liked; the empty space above the list "sucks". Three ways to use or drop it: a header that holds the page's own title, details and actions; no space at all, with a pull down at the top that brings the list within reach; or a shorter space with the title. The proposals become choices under One-handed mode in Settings, drawn only while it is on, one step in like every sub-row (30 dp).</div>
+  <div><b>Round 1 · 2026-12-04</b>: one-handed mode as built (BrowserScreen, PaneView, ThumbReach, Switcher) against every list page starting low, the bars slimmed, and the floating pieces moved within reach. GitHub #60 (every list page) and #36 (the bottom too thick).</div>
+</div>
+</div>
+
+<script>
+const S = {strip:false, page:"folder", space:"actions", fill:"intro", motion:"on", stack:"tabs", music:"off", scrolled:"top", hide:"off", zone:"off", notes:"on", oneHand:true};
+const ic = {
+  back:'<path d="M15 5l-7 7 7 7M8 12h12"/>', fwd:'<path d="M9 5l7 7-7 7M16 12H4"/>', up:'<path d="M12 20V5M5 12l7-7 7 7"/>',
+  reload:'<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/>', grid:'<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+  split:'<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M12 5v14"/>', more:'<circle cx="12" cy="5.5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="18.5" r="1.3"/>',
+  menu:'<path d="M4 7h16M4 12h16M4 17h16"/>', search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  home:'<path d="M4 11l8-6.5 8 6.5V20H4z"/>', act:'<path d="M6 18V9M10 18V5M14 18v-6M18 18V8"/>', star:'<path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"/>',
+  wifi:'<path d="M4 9a12 12 0 0 1 16 0M7 12.5a7.5 7.5 0 0 1 10 0M10 16a3 3 0 0 1 4 0"/>', phone:'<rect x="7" y="3.5" width="10" height="17" rx="2"/>', note:'<path d="M9 17V6l10-2v11"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="15" r="2"/>',
+  folder:'<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>', file:'<path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4"/>',
+  play:'<path d="M9 6.5l9 5.5-9 5.5z" fill="currentColor"/>', upArrow:'<path d="M12 19V6M6 11l6-6 6 6"/>', bm:'<path d="M7 4h10v16l-5-4-5 4z"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>', sort:'<path d="M7 5v14M4 16l3 3 3-3M14 7h6M14 12h4M14 17h2"/>', check:'<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  edit:'<path d="M5 19l1-4 9.5-9.5 3 3L9 18z"/>', list:'<path d="M5 7h14M5 12h14M5 17h14"/>',
+};
+const svg = (k, s = 18, sw = 1.7) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${ic[k]}</svg>`;
+
+const FOLDER = [["Documents","fold","12 items"],["Music","fold","48 items"],["Pictures","fold","301 items"],["Telegram","fold","6 items"],["Received","fold","19 items"],
+  ["notes-week-12.pdf","file","1.4 MB"],["beach-trip.mp4","file","210 MB"],["receipt-0412.jpg","file","2.1 MB"],["song-draft.mp3","file","6.8 MB"],["budget.xlsx","file","48 KB"],
+  ["slides-final.pptx","file","12 MB"],["scan-003.pdf","file","880 KB"],["voice-memo.m4a","file","3.2 MB"],["setup.apk","file","24 MB"],["readme.txt","file","2 KB"]];
+const MARKS = [["Download","fold","Internal storage"],["Camera","fold","DCIM"],["School","fold","Documents"],["Music","fold","Internal storage"],["Received","fold","Filet"],["Work notes","fold","Documents"],["Wallpapers","fold","Pictures"],["Backups","fold","Internal storage"]];
+
+const H = {status:32, tabs:40, top:35, head:31, hair:1, nowp:49, nav:48, gest:14};
+const BODY = 800 - H.status;
+
+function stackRows(mode){
+  const st = mode === "today" ? "four" : S.stack;
+  const rows = [];
+  if (st === "four") rows.push("head","hair","top","tabs");
+  if (st === "tabs") rows.push("head","hair", ...(S.strip ? ["tabs"] : []), "top");
+  if (st === "one") rows.push("hair", ...(S.strip ? ["tabs"] : []), "top");
+  if (S.music === "on") rows.push("nowp");
+  rows.push("nav","gest");
+  return rows;
+}
+function rowHtml(k, mode){
+  const st = mode === "today" ? "four" : S.stack;
+  const title = S.page === "folder" ? "Download" : S.page === "bookmarks" ? "Bookmarks" : "Settings";
+  switch (k){
+    case "tabs": return `<div class="tabs"><span class="menu">${svg("menu",17)}</span><span class="tab">${svg(S.page==="folder"?"folder":S.page==="bookmarks"?"bm":"more",13)} ${title} <span style="color:var(--fg3)">×</span></span><span class="tab off">Music</span><span class="plus">+</span></div>`;
+    case "top": {
+      const chip = st !== "four" ? `<span class="tabchip" data-strip title="2 tabs: tap to show them" style="cursor:pointer;${S.strip ? "background:var(--sel);color:#BFE0EA;border-color:transparent" : ""}">2</span>` : "";
+      const search = st === "one" ? `<span class="ib">${svg("search",16)}</span>` : "";
+      return `<div class="topbar">${st==="four"?"":`<span class="ib">${svg("menu",16)}</span>`}<span class="ib">${svg("back",16)}</span><span class="ib dim">${svg("fwd",16)}</span><span class="ib">${svg("up",16)}</span>${st!=="one"?`<span class="ib">${svg("reload",15)}</span>`:""}<span class="path">${chip}<span>${S.page==="folder"?"Internal storage › <b style='font-weight:500'>Download</b>":title}</span></span>${search}<span class="ib">${svg("grid",15)}</span><span class="ib">${svg("split",15)}</span><span class="ib">${svg("more",15)}</span></div>`;
+    }
+    case "head": return `<div class="phead"><span class="dot"></span>${title}<span class="grow"></span>${svg("search",16)}</div>`;
+    case "hair": return `<div class="hair"></div>`;
+    case "nowp": return `<div class="nowp"><div class="art"></div><div class="t">Song draft<span>Unknown artist</span></div><div class="pl">${svg("play",14)}</div></div>`;
+    case "nav": return `<div class="nav"><div class="on">${svg("home",17)}Home</div><div>${svg("act",17)}Activity</div><div>${svg("star",17)}Bookmarks</div><div>${svg("wifi",17)}Share</div><div>${svg("phone",17)}Remotes</div><div>${svg("note",17)}Playlists</div></div>`;
+    case "gest": return `<div class="gest"><i></i></div>`;
+  }
+}
+const hOf = (k) => H[k] ?? 0;
+const capped = (v, share) => Math.max(0, Math.min(v * share, v - 143)); // ThumbReach keeps 168 dp (143 px) of list
+
+function listRows(items){
+  return items.map(([n,t,m]) => `<div class="row"><span class="ico ${t}">${svg(t==="fold"?"folder":"file",17)}</span><span class="nm">${n}</span><span class="mt">${m}</span></div>`).join("");
+}
+
+/** How tall the space above the list is, and what is in it. */
+function spaceOf(mode, viewport){
+  if (mode === "today") return S.page === "folder" ? {h: capped(viewport, 0.5), kind: "empty"} : {h: 0, kind: "none"};
+  // The space is the header, nothing more: no empty band above it.
+  if (S.space === "actions") return {h: capped(viewport, 0.5), kind: "hero"};
+  if (S.space === "compact") return {h: S.page === "settings" ? 168 : S.page === "bookmarks" ? 128 : 178, kind: "hero"};
+  return S.scrolled === "pulled" ? {h: capped(viewport, 0.5), kind: "pulled"} : {h: 0, kind: "none"};
+}
+
+function heroHtml(){
+  if (S.page === "folder") return `<div class="hero">
+      <div class="meta">Internal storage<span class="bar"><i></i></span>41 GB free</div>
+      <b>Download</b><div class="det">15 items · 260 MB · changed today</div>
+      <div class="acts"><i>${svg("search",14)} Search</i><i>${svg("plus",14)} New</i><i>${svg("sort",14)} Name</i><i>${svg("check",14)} Select</i></div></div>`;
+  if (S.page === "bookmarks") return `<div class="hero">
+      <b>Bookmarks</b><div class="det">8 places</div>
+      <div class="acts"><i class="on">${svg("list",14)} List</i><i>${svg("grid",14)} Grid</i><i>${svg("edit",14)} Edit</i></div></div>`;
+  return `<div class="hero">
+      <b>Settings</b><div class="det">8 sections</div>
+      <div class="field">${svg("search",15)} Search settings</div>
+      <div class="acts"><i class="on">Appearance</i><i>Browsing</i><i>Controls</i><i>Viewers</i></div></div>`;
+}
+
+function settingsRows(mode){
+  const tog = (on, cls = "") => `<i class="tog ${on ? "" : "off"} ${cls}"></i>`;
+  const seg = (opts, at) => `<span class="seg2">${opts.map((o,i)=>`<i class="${i===at?"on":""}">${o}</i>`).join("")}</span>`;
+  const rows = [];
+  rows.push(`<div class="h">BROWSING</div>`);
+  rows.push(`<div class="r"><div>Up row<span>A folder named .. at the top</span></div>${tog(true)}</div>`);
+  rows.push(`<div class="r"><div>Show hidden files<span>Names that start with a dot</span></div>${tog(false)}</div>`);
+  const on = mode === "today" ? true : S.oneHand;
+  rows.push(`<div class="r"><div>One-handed mode<span>${on ? "Lists start low, the bars are at the bottom" : "Tabs, path and toolbar stay at the top"}</span></div><span class="clickable" data-onehand>${tog(on)}</span></div>`);
+  if (mode === "next" && on){
+    rows.push(`<div class="r sub col"><div>Space above lists</div>${seg(["Header","Compact","Pull down"], ["actions","compact","pull"].indexOf(S.space))}</div>`);
+    rows.push(`<div class="r sub col"><div>Bottom</div>${seg(["Four rows","Tabs in path bar","One bar"], ["four","tabs","one"].indexOf(S.stack))}</div>`);
+    rows.push(`<div class="r sub"><div>Hide bars while scrolling<span>Back when you scroll up</span></div>${tog(S.hide==="on")}</div>`);
+    rows.push(`<div class="r sub"><div>Sideways too<span>Off: a phone held sideways keeps the usual layout</span></div>${tog(false)}</div>`);
+  }
+  rows.push(`<div class="r"><div>Remember scroll<span>Each folder where you left it</span></div>${tog(true)}</div>`);
+  rows.push(`<div class="r"><div>Tree view<span>Folders open in place</span></div>${tog(false)}</div>`);
+  return `<div class="set">${rows.join("")}</div>`;
+}
+
+function pageContent(mode, viewport){
+  const sp = spaceOf(mode, viewport);
+  let top = "", rows = "";
+  if (sp.kind === "hero"){
+    const lock = mode === "next" && S.space === "actions" && S.fill === "intro";
+    top = `<div class="gap ${lock ? "withLockup" : ""}" style="height:${sp.h}px">${lock ? lockupHtml() : ""}${heroHtml()}</div>`;
+  } else if (sp.kind === "empty"){
+    top = `<div class="gap" style="height:${sp.h}px"></div>`;
+  } else if (sp.kind === "title" || sp.kind === "pulled"){
+    const name = S.page === "folder" ? "Download" : S.page === "bookmarks" ? "Bookmarks" : "Settings";
+    const det = S.page === "folder" ? "15 items · 260 MB" : S.page === "bookmarks" ? "8 places" : "8 sections";
+    top = sp.kind === "pulled"
+      ? `<div class="gap" style="height:${sp.h}px"><div class="pullcue"><i></i>Held down while you reach: scroll or tap a row and it goes back up</div></div>`
+      : `<div class="gap" style="height:${sp.h}px"><div class="reachTitle"><b>${name}</b><span>${det}</span></div></div>`;
+  }
+  if (S.page === "folder"){
+    rows = listRows(FOLDER);
+  } else if (S.page === "bookmarks"){
+    const own = sp.kind === "hero" ? "" : `<div class="thead"><b>Bookmarks</b><span>8 places</span><div class="ctl2"><i class="on">List</i><i>Grid</i><i>Edit</i></div></div>`;
+    rows = own + listRows(MARKS);
+  } else {
+    const chips = sp.kind === "hero" ? "" : `<div class="chips"><i class="on">Appearance</i><i>Browsing</i><i>Controls</i><i>Viewers</i><i>Storage</i></div>`;
+    rows = chips + settingsRows(mode);
+  }
+  return {html: top + rows, gap: sp.h, kind: sp.kind};
+}
+
+function render(id, mode){
+  const el = document.getElementById(id);
+  const rows = stackRows(mode);
+  const hidden = mode === "next" && S.hide === "on" && S.scrolled === "down";
+  const hideable = rows.filter(k => ["head","hair","top","tabs"].includes(k));
+  const hideH = hideable.reduce((a,k)=>a+hOf(k),0);
+  const fullH = rows.reduce((a,k)=>a+hOf(k),0);
+  const stackH = fullH - (hidden ? hideH : 0);
+  const viewport = BODY - fullH;
+  const {html, gap, kind} = pageContent(mode, viewport);
+  const shift = S.scrolled === "down" ? -Math.max(gap, 0) - 150 : 0;
+  const stackHtml = rows.map(k => (hidden && hideable.includes(k)) ? "" : rowHtml(k, mode)).join("");
+
+  const near = mode === "next";
+  const btt = S.scrolled === "down" ? `<div class="btt" style="${near ? "bottom:10px" : "top:8px"}">${svg("upArrow",13)} Top</div>` : "";
+  const fab = S.page === "folder" ? `<div class="fab" style="bottom:${near && S.scrolled==="down" ? 50 : 12}px">+</div>` : "";
+
+  let notes = "";
+  if (S.notes === "on"){
+    const n = (r) => r.filter(k=>k!=="hair"&&k!=="gest").length;
+    if (mode === "today"){
+      if (S.page !== "folder") notes += `<div class="note" style="left:12px;top:44px">no space: this page starts at the top, out of reach (#60)</div>`;
+      else if (S.scrolled !== "down") notes += `<div class="note" style="left:12px;top:44px">half the screen, empty</div>`;
+      notes += `<div class="note" style="left:12px;bottom:6px">${n(rows)} rows · ${Math.round(fullH/0.85)} dp under the list (#36)</div>`;
+      if (S.scrolled === "down") notes += `<div class="note" style="right:10px;top:44px">Top pill at the top: the hard corner</div>`;
+    } else {
+      notes += `<div class="note" style="left:12px;bottom:6px">${n(rows.filter(k=>!(hidden&&hideable.includes(k))))} rows · ${Math.round(stackH/0.85)} dp under the list</div>`;
+      if (S.scrolled === "top" && kind === "hero" && S.page !== "settings") notes += `<div class="note" style="right:10px;top:4px">${S.space === "actions" ? "first row as low as today's, the band holds the header" : "no band at all: first row higher than today's"}</div>`;
+      if (S.scrolled === "top" && kind === "none") notes += `<div class="note" style="left:12px;top:44px">no space: pull down at the top to bring the list within reach</div>`;
+      if (S.page === "settings" && S.scrolled === "top") notes += `<div class="note" style="right:10px;top:4px">tap One-handed mode's switch: its choices show only while it is on</div>`;
+      if (kind === "pulled") notes += `<div class="note" style="left:12px;top:44px">empty only while pulled, like the phone's own reachability</div>`;
+    }
+  }
+
+  el.innerHTML = `
+    <div class="status"><span>5:43</span><span>84%</span></div>
+    <div class="body"><div class="scroll" style="transform:translateY(${shift}px)">${html}</div>${btt}${fab}${notes}</div>
+    <div class="stack">${stackHtml}</div>
+    <div class="zone ${S.zone==="on"?"show":""}" style="z-index:20"><div class="hard"></div><div class="ok"></div><div class="easy"></div><span class="lab" style="left:10px;top:30%">hard to reach</span></div>`;
+  const t = el.querySelector("[data-onehand]");
+  if (t && mode === "next") t.addEventListener("click", () => { S.oneHand = !S.oneHand; draw(); });
+  if (mode === "next") wireLockup(el);
+  const chipEl = mode === "next" ? el.querySelector("[data-strip]") : null;
+  if (chipEl) chipEl.addEventListener("click", () => { S.strip = !S.strip; draw(); });
+}
+
+const WHY = () => `
+<h3>The space above the list</h3>
+<ul>
+<li><b>Header</b> (the default): the band, half the viewport as today, holds the page's own header at its foot, sized for a thumb, so the first row stays as low as today's. A folder: its drive's free space, its name, its details, and Search, New, Sort and Select. Bookmarks: its title, its count and List, Grid and Edit. Settings: the search field and the sections. The rows still start low, and the header scrolls away with the list.</li>
+<li><b>Pull down to reach</b>: no space at all, the list starts at the top as it does with one-handed mode off; pulling down at the top of a list drops it half the screen, within reach, and it goes back up when you scroll or tap a row. The top pull reaches instead of refreshing; the bottom pull still refreshes.</li>
+<li><b>Compact header</b>: the same header at its own height, with no blank band; the rows start about a quarter of the way down.</li>
+</ul>
+<h3>Under One-handed mode in Settings</h3>
+<ul>
+<li>Drawn only while One-handed mode is on, one step in, as every sub-row is (30 dp): <b>Space above lists</b>, <b>Bottom</b>, <b>Hide bars while scrolling</b>, and <b>Sideways too</b> (off: sideways keeps the usual layout).</li>
+<li>Not choices, because nobody wants them off: every list page starts low (#60), the Top pill sits at the bottom, a row Filet scrolls you to lands within reach, menus from the bars open upward, and every page leaves room for the selection pill.</li>
+</ul>
+<h3>The bottom</h3>
+<ul>
+<li><b>Tabs in the path bar</b> (the default): the tab strip goes, your open tabs become a count in the path bar, and tapping it slides the strip itself in above the path bar until a tab is picked. <b>One bar</b> also folds the pane header into the top bar, its search becoming a button there; two panes side by side keep a header each.</li>
+<li><b>Hide bars while scrolling</b>: scrolling down slides the top bar away; scrolling up brings it back, as Chrome's and Firefox's bottom toolbars do. The bottom bar and the music strip stay.</li>
+</ul>
+<p style="color:#8F8B82">Thumb reach: an approximation of the one-thumb map from Steven Hoober's studies of how people hold phones: the lower middle is easy, the top and the far corner are hard.</p>`;
+
+function draw(){
+  for (const seg of document.querySelectorAll(".seg")){
+    const k = seg.dataset.k;
+    for (const b of seg.querySelectorAll("button")) b.classList.toggle("on", b.dataset.v === S[k]);
+  }
+  render("today","today");
+  render("next","next");
+  document.getElementById("why").innerHTML = WHY();
+}
+for (const seg of document.querySelectorAll(".seg")){
+  seg.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    S[seg.dataset.k] = b.dataset.v; draw();
+  });
+}
+for (const part of location.hash.slice(1).split("&")) { const [k, v] = part.split("="); if (k && v !== undefined && k in S) S[k] = v; }
+
+/* ── Filet in the band: the intro's lockup, arriving, idling, and answering a touch ── */
+// The intro's own timeline (IntroMotion.kt), in ms: icon fade 100..750, word from 650, letters 140
+// apart, each traced over 620 and filled over 300 starting 120 before its trace closes, the sheen at
+// 1700 for 420.
+const INTRO = {iconFrom:100, iconDur:650, wordFrom:650, stagger:140, trace:620, fillLead:120, fill:300, sheenFrom:1700, sheen:420};
+const ICON_BODY = "M26,24h16l6,8h30a6,6 0 0 1 6,6v8H16V30a6,6 0 0 1 6,-6z";
+const ICON_FLAP = "M24,53h64a4,4 0 0 1 3.9,4.9l-5.6,24A6,6 0 0 1 80.4,86H21a4,4 0 0 1 -3.9,-4.9l5.6,-24A6,6 0 0 1 24,53z";
+let lockArrived = false;   // the arrival plays once, then only on a hold
+let wordX = null;          // letter positions, measured once the face has loaded
+
+function measureWord(){
+  const c = document.createElement("canvas").getContext("2d");
+  c.font = "34px Fraunces";
+  const xs = []; let x = 0;
+  for (let i = 0; i < 5; i++){ xs.push(c.measureText("Filet".slice(0, i)).width); }
+  xs.push(c.measureText("Filet").width);
+  return xs;
+}
+
+function lockupHtml(){
+  const xs = wordX || [0, 16, 25, 34, 52, 64];
+  const W = 56 + 10 + xs[5] + 6;
+  const letters = [..."Filet"].map((ch, i) =>
+    `<text class="lt" data-i="${i}" x="${66 + xs[i]}" y="40" style="--d:${INTRO.wordFrom + i * INTRO.stagger}ms;--wave:${i * 90}ms">${ch}</text>`).join("");
+  const arrive = lockArrived || S.motion === "off" ? "settled" : "arriving";
+  return `<div class="lockup ${arrive} ${S.motion === "off" ? "still" : ""}">
+    <svg class="lk" viewBox="0 0 ${W} 56" width="${W}" height="56">
+      <defs><linearGradient id="shg" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+        <clipPath id="wordclip">${[..."Filet"].map((ch,i)=>`<text x="${66 + xs[i]}" y="40" class="ltc">${ch}</text>`).join("")}</clipPath></defs>
+      <g class="ic" style="transform-origin:28px 28px">
+        <g class="icin" transform="scale(${56/108})">
+          <rect class="paper p1" x="34" y="30" width="22" height="28" rx="3"/>
+          <rect class="paper p2" x="50" y="28" width="22" height="28" rx="3"/>
+          <rect class="paper p3" x="42" y="26" width="22" height="28" rx="3"/>
+          <path class="body" d="${ICON_BODY}"/>
+          <path class="flap" d="${ICON_FLAP}"/>
+        </g>
+      </g>
+      <g class="word">${letters}</g>
+      <g clip-path="url(#wordclip)"><rect class="sheen" x="40" y="0" width="40" height="56" fill="url(#shg)"/></g>
+    </svg>
+  </div>`;
+}
+
+/** Wires the touches on the proposed phone's lockup; the motion itself is CSS. */
+function wireLockup(root){
+  const lk = root.querySelector(".lockup"); if (!lk) return;
+  if (!lockArrived && S.motion !== "off") setTimeout(() => { lockArrived = true; lk.classList.replace("arriving", "settled"); }, INTRO.sheenFrom + INTRO.sheen + 80);
+  if (S.motion === "off") return;
+  const ic = lk.querySelector(".ic");
+  const replay = (el, cls, ms) => { el.classList.remove(cls); void el.getBoundingClientRect(); el.classList.add(cls); setTimeout(() => el.classList.remove(cls), ms); };
+  // A tap on a letter: it jumps and its outline is traced again.
+  lk.querySelectorAll(".lt").forEach(t => t.addEventListener("click", e => { e.stopPropagation(); replay(t, "poke", 820); }));
+  // The icon: a tap opens it and three files hop out and back; a drag tugs it on a spring.
+  let down = null, moved = false, x = 0, y = 0, raf = 0, vx = 0, vy = 0;
+  ic.addEventListener("pointerdown", e => { down = {x: e.clientX, y: e.clientY}; moved = false; cancelAnimationFrame(raf); ic.setPointerCapture(e.pointerId); ic.classList.add("held"); });
+  ic.addEventListener("pointermove", e => {
+    if (!down) return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    if (Math.hypot(dx, dy) > 4) moved = true;
+    const r = Math.hypot(dx, dy) || 1, reach = 28 * (1 - Math.exp(-r / 60));   // the further, the stiffer
+    x = dx / r * reach; y = dy / r * reach;
+    ic.style.transform = `translate(${x}px,${y}px) rotate(${x * 0.6}deg)`;
+  });
+  const let_go = () => {
+    if (!down) return; down = null; ic.classList.remove("held");
+    if (!moved){ replay(ic, "open", 950); return; }
+    // A damped spring home: stiffness 170, damping 12, the overshoot a jelly settles with.
+    const step = () => {
+      const ax = -170 * x - 12 * vx, ay = -170 * y - 12 * vy;
+      vx += ax / 60; vy += ay / 60; x += vx / 60; y += vy / 60;
+      ic.style.transform = `translate(${x}px,${y}px) rotate(${x * 0.6}deg)`;
+      if (Math.abs(x) + Math.abs(y) + Math.abs(vx) + Math.abs(vy) > 0.05) raf = requestAnimationFrame(step);
+      else { ic.style.transform = ""; x = y = vx = vy = 0; }
+    };
+    raf = requestAnimationFrame(step);
+  };
+  ic.addEventListener("pointerup", let_go); ic.addEventListener("pointercancel", let_go);
+  // A hold on the word plays the whole arrival again.
+  let hold = 0;
+  lk.querySelector(".word").addEventListener("pointerdown", () => { hold = setTimeout(() => { lockArrived = false; draw(); }, 600); });
+  ["pointerup","pointerleave"].forEach(ev => lk.querySelector(".word").addEventListener(ev, () => clearTimeout(hold)));
+}
+document.fonts.load("34px Fraunces").then(() => { wordX = measureWord(); draw(); }).catch(() => {});
+
+draw();
+</script>
+</body>
+</html>

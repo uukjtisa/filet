@@ -146,7 +146,9 @@ fun PaneView(
     val viewStep = view.step
     val treeWanted = view.tree
     val diskLayout = view.diskLayout
-    val reach by vm.prefs.reachMode.collectAsState()
+    // One-handed mode as it applies now (sideways, its choices): see OneHand.
+    val hand = LocalHand.current
+    val reach = hand.on
     val colors = Filet.colors
     val paneKey = "pane-${pane.id}"
     val inputModes = androidx.compose.ui.platform.LocalInputModeManager.current
@@ -269,6 +271,15 @@ fun PaneView(
                     CrawlNotice(index)
                 }
             }
+            val homeEditingNow by pane.homeEditing.collectAsState()
+            val headerShown = OneHand.paneHeaderShown(
+                on = reach,
+                bottom = hand.bottom,
+                split = app.split != SplitMode.OFF,
+                searching = s.search.open,
+                homeEditing = s.kind == PaneKind.HOME && homeEditingNow,
+                inArchive = s.cwd?.scheme == dev.niccc2007.filet.vfs.provider.ArchiveProvider.SCHEME,
+            )
             if (!reach) {
                 header()
                 chips()
@@ -383,10 +394,26 @@ fun PaneView(
                 // selection pill the screen draws. Never both, since a pick puts the pill away,
                 // so the one inset carries either and every list pads for it the same way.
                 val floating = pickInset + LocalSelectionInset.current
+                // One-handed mode's band, one per place this pane shows (see ReachBand). New in
+                // its header opens the dock's own fan, so the two are one control.
+                val band = rememberBand(hand, s.kind, listOf(pane.id, s.kind, s.cwd, s.category))
+                val dockFan = remember(pane) { mutableStateOf(false) }
                 androidx.compose.runtime.CompositionLocalProvider(
                     LocalPickInset provides floating,
                     LocalBackToTop provides backToTop,
                     dev.niccc2007.filet.locker.LocalLocker provides paneLocker,
+                    LocalBand provides band,
+                ) {
+                ReachBandHost(
+                    band,
+                    hand,
+                    header = {
+                        if (s.kind == PaneKind.FOLDER || SearchReach.showsResults(s.kind, s.search.active)) {
+                            FolderBand(vm, pane, s, app) { dockFan.value = true }
+                        } else {
+                            PageBand(s.title)
+                        }
+                    },
                 ) {
                 when {
                     // Set-up opens the Locker before its last step, the recovery key, which
@@ -486,6 +513,7 @@ fun PaneView(
                 }
                 }
                 BackToTopPill(backToTop)
+                }
                 // Floating, and in EVERY pane rather than only the focused one. The
                 // per-pane part is what makes split view unambiguous: "Paste" then means
                 // THIS side and there is nothing to work out.
@@ -493,7 +521,7 @@ fun PaneView(
                 // not land on top of each other. New folder stays reachable while choosing a
                 // destination, which is exactly when somebody wants it.
                 // Not over the Locker's gate: New folder and Paste there would only meet the lock.
-                if (!(inLocker && !lockerOpen)) Dock(pane, vm, s, app, liftBy = floating)
+                if (!(inLocker && !lockerOpen)) Dock(pane, vm, s, app, liftBy = floating, fan = dockFan)
                 // The pick, as a floating card in the listing it is asking about rather than a
                 // band of chrome above it. It reports its own height so the dock clears it
                 // exactly. See `PickDock`.
@@ -563,7 +591,12 @@ fun PaneView(
             }
             if (reach) {
                 chips()
-                header()
+                // Slid away with the bars while a list scrolls, unless it is holding the search.
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = headerShown && (!hand.barsHidden || s.search.open),
+                    enter = androidx.compose.animation.expandVertically(expandFrom = Alignment.Top),
+                    exit = androidx.compose.animation.shrinkVertically(shrinkTowards = Alignment.Top),
+                ) { header() }
             }
         }
     }
@@ -1126,6 +1159,8 @@ private fun FolderBody(
      */
     up: (() -> Unit)? = null,
 ) {
+    // One-handed mode's band over this list, if any (ReachBand): the reveal and the top pull read it.
+    val band = LocalBand.current
     // The real selection, as a State that is only ever READ inside a row. Read here, it would
     // put FolderBody back in the path of every tap.
     val selection = remember(pane) {
@@ -1551,6 +1586,13 @@ private fun FolderBody(
             }
             RevealScroll.Act.SCROLL_AGAIN, RevealScroll.Act.SCROLL_DONE -> Unit
         }
+        // One-handed mode: a row that needs the list moved off its top closes the band first and
+        // is centred in the viewport it will actually have. Centred under an open band, it ended a
+        // quarter of the way down once the band closed behind the scroll.
+        if (band != null && band.open > 0f && index > 0) {
+            band.close()
+            androidx.compose.runtime.withFrameNanos { }
+        }
         if (metrics.step.isGrid) {
             val info = gridState.layoutInfo
             val perRow = info.visibleItemsInfo.count { it.row == 0 }.coerceAtLeast(1)
@@ -1590,8 +1632,11 @@ private fun FolderBody(
     // them through LocalDiskLook, in its draw pass.
 
     val grid = metrics.step.isGrid
+    // In one-handed mode a pull at the top opens the band first and refreshes only once it is
+    // whole; in Pull down it never refreshes (the bottom pull does). See OneHand.topPullRefreshes.
+    val topRefreshes = LocalHand.current.topPullRefreshes
     val pull = Modifier.edgePullRefresh(
-        atTop = { if (grid) !gridState.canScrollBackward else !listState.canScrollBackward },
+        atTop = { topRefreshes && (band == null || band.whole) && if (grid) !gridState.canScrollBackward else !listState.canScrollBackward },
         atBottom = { if (grid) !gridState.canScrollForward else !listState.canScrollForward },
         onRefresh = { vm.refreshPane(pane) },
     )
@@ -1638,18 +1683,14 @@ private fun FolderBody(
     //
     // It is content padding, so it scrolls away with the rows and returns only when the reader
     // scrolls back to the top, or when a new folder starts at the top. Nothing re-applies it.
-    val density = androidx.compose.ui.platform.LocalDensity.current.density
-    var viewportDp by remember { mutableFloatStateOf(0f) }
-    val gap = remember(pane.id, s.cwd, metrics.widthDp, reach, viewportDp > 0f) {
-        ThumbReach.gapDp(viewportDp, reach)
-    }.dp
-    val measure = Modifier.onGloballyPositioned { c ->
-        if (viewportDp == 0f) viewportDp = c.size.height / density
-    }
-    // A listing shorter than the screen sits on the bottom edge rather than hanging under the
-    // gap with empty space below it - which is the one case where "the first row is low" would
-    // otherwise not be true.
-    val anchor = if (reach) Arrangement.Bottom else Arrangement.Top
+    //
+    // Decision: the gap moved out of this list into the band over the pane (ReachBand), which
+    // every kind shares and which holds the page's header. The rows start as low as they did.
+    val gap = 0.dp
+    val measure = Modifier
+    // Top in every mode: in one-handed mode the band above the list is what starts it low, and a
+    // short listing sits right under the band's header rather than apart from it on the bottom edge.
+    val anchor = Arrangement.Top
 
     if (metrics.step.isGrid) {
         // A tile asks for a picture several times the area of a row's and a grid shows three
@@ -2085,9 +2126,12 @@ private fun SpecialBody(pane: PaneController, vm: BrowserViewModel, s: PaneState
     // scroll up through this box, and only a delta the list could NOT consume reaches it, so
     // "at the end" is already decided by the list itself: both edge questions are answered by
     // the delta's direction. A screen that does not scroll never sends any, and never pulls.
+    val band = LocalBand.current
+    val topRefreshes = LocalHand.current.topPullRefreshes
     val pull = if (pullsToRefresh(s.kind)) {
         Modifier.edgePullRefresh(
-            atTop = { true },
+            // See FolderBody: the band opens before a top pull refreshes.
+            atTop = { topRefreshes && (band == null || band.whole) },
             atBottom = { true },
             onRefresh = { vm.refreshPane(pane) },
         )
@@ -2412,7 +2456,7 @@ private fun dragModifier(
         }
 }
 
-private fun countLabel(s: PaneState): String = when {
+internal fun countLabel(s: PaneState): String = when {
     s.search.active -> "${s.search.hits.size} hits"
     // A special pane has no count, and echoing its own title beside itself reads as a bug.
     s.kind != PaneKind.FOLDER -> ""

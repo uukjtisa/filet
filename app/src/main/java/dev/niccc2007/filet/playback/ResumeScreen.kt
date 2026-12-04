@@ -276,21 +276,22 @@ private fun ResumeHeader(
             )
             .padding(start = 15.dp, end = 12.dp, top = 14.dp, bottom = 11.dp),
     ) {
+        // In one-handed mode the band shows the title and count; see bandTakesHeading.
+        val counted = if (all.isEmpty()) "Nothing kept" else "$part part way · ${all.size - part} finished"
+        val banded = dev.niccc2007.filet.browser.bandTakesHeading("Carry on", counted)
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    "Carry on",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.24).sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    if (all.isEmpty()) "Nothing kept" else "$part part way · ${all.size - part} finished",
-                    fontSize = 11.sp,
-                    color = colors.fg3,
-                )
+                if (!banded) {
+                    Text(
+                        "Carry on",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.24).sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(counted, fontSize = 11.sp, color = colors.fg3)
+                }
             }
             Spacer(Modifier.width(10.dp))
             ForgetAllButton(enabled = all.isNotEmpty(), onClick = onForgetAll)

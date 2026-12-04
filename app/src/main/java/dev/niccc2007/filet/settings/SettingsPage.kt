@@ -322,6 +322,10 @@ fun SettingsPage(vm: BrowserViewModel) {
     val treeBackFolds by prefs.treeBackFolds.collectAsState()
     val listIconScale by prefs.listIconScale.collectAsState()
     val reachMode by prefs.reachMode.collectAsState()
+    val reachSpace by prefs.reachSpace.collectAsState()
+    val reachBottom by prefs.reachBottom.collectAsState()
+    val reachHideBars by prefs.reachHideBars.collectAsState()
+    val reachSideways by prefs.reachSideways.collectAsState()
     val splitFit by prefs.splitFit.collectAsState()
     val deviceTier by prefs.deviceTier.collectAsState()
     val scratchAudio by prefs.scratchAudio.collectAsState()
@@ -1005,13 +1009,71 @@ fun SettingsPage(vm: BrowserViewModel) {
             ToggleRow(
                 "One-handed mode",
                 if (reachMode) {
-                    "Moves the tabs, path and toolbar to the bottom."
+                    "Lists start low, and the bars are at the bottom."
                 } else {
                     "Tabs, path and toolbar stay at the top."
                 },
                 reachMode,
                 key = Prefs.K_REACH_MODE,
             ) { prefs.setReachMode(it) }
+        }
+        // Its choices, one step in and only while it is on: off, they would be four rows about a
+        // mode nobody is using (browser/OneHand.kt).
+        if (reachMode) {
+            anchor(Prefs.K_REACH_SPACE)
+            item {
+                val spaces = dev.niccc2007.filet.browser.ReachSpace.entries
+                SegmentRow(
+                    "Space above lists",
+                    spaces.map { it.label },
+                    spaces.indexOf(reachSpace),
+                    sub = true,
+                    fresh = true,
+                    hint = when (reachSpace) {
+                        dev.niccc2007.filet.browser.ReachSpace.HEADER -> "The page's title and actions over half the screen, the rows low under them."
+                        dev.niccc2007.filet.browser.ReachSpace.COMPACT -> "The page's title and actions at their own height, the rows higher."
+                        dev.niccc2007.filet.browser.ReachSpace.PULL -> "Pull down at the top of a list to bring it within reach. Pull at the bottom to refresh."
+                    },
+                    key = Prefs.K_REACH_SPACE,
+                ) { i -> prefs.setReachSpace(spaces[i]) }
+            }
+            anchor(Prefs.K_REACH_BOTTOM)
+            item {
+                val bottoms = dev.niccc2007.filet.browser.ReachBottom.entries
+                SegmentRow(
+                    "Bottom",
+                    bottoms.map { it.label },
+                    bottoms.indexOf(reachBottom),
+                    sub = true,
+                    fresh = true,
+                    hint = when (reachBottom) {
+                        dev.niccc2007.filet.browser.ReachBottom.TABS_IN_PATH -> "Your tabs are a count in the path bar; tap it to show them."
+                        dev.niccc2007.filet.browser.ReachBottom.ONE_BAR -> "Tabs in the path bar, and the pane's own row folded into the bar."
+                        dev.niccc2007.filet.browser.ReachBottom.FOUR_ROWS -> "Tabs, toolbar and the pane's own row, each a row of its own."
+                    },
+                    key = Prefs.K_REACH_BOTTOM,
+                ) { i -> prefs.setReachBottom(bottoms[i]) }
+            }
+            anchor(Prefs.K_REACH_HIDE_BARS)
+            item {
+                ToggleRow(
+                    "Hide bars while scrolling",
+                    "Scrolling down a list slides the toolbar away; scrolling up brings it back.",
+                    reachHideBars,
+                    sub = true,
+                    key = Prefs.K_REACH_HIDE_BARS,
+                ) { prefs.setReachHideBars(it) }
+            }
+            anchor(Prefs.K_REACH_SIDEWAYS)
+            item {
+                ToggleRow(
+                    "Sideways too",
+                    if (reachSideways) "Applies with the phone held sideways as well." else "A phone held sideways keeps the usual layout.",
+                    reachSideways,
+                    sub = true,
+                    key = Prefs.K_REACH_SIDEWAYS,
+                ) { prefs.setReachSideways(it) }
+            }
         }
         anchor(Prefs.K_SPLIT_FIT)
         item {

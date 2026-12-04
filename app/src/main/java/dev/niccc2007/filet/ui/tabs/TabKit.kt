@@ -98,8 +98,22 @@ import androidx.compose.ui.semantics.semantics
  * parameter here would invite them back one screen at a time.
  */
 @Composable
-fun TabHeader(title: String, actions: (@Composable () -> Unit)? = null) {
+fun TabHeader(
+    title: String,
+    /** A short line about what the page holds ("8 places"), shown under the title in one-handed mode's band. */
+    detail: String? = null,
+    actions: (@Composable () -> Unit)? = null,
+) {
     val colors = Filet.colors
+    // In one-handed mode the band over the page shows the title, large, with [detail] under it,
+    // so the heading hands both up and keeps only its actions, right under the band where the
+    // thumb is. With no actions it draws nothing at all.
+    if (dev.niccc2007.filet.browser.bandTakesHeading(title, detail)) {
+        if (actions == null) return
+        Column(Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 2.dp, bottom = 11.dp)) { FlowRowActions(actions) }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.seam))
+        return
+    }
     Column(
         Modifier
             .fillMaxWidth()

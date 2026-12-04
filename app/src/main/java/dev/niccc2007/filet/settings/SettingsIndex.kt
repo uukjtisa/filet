@@ -258,8 +258,43 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         title = "One-handed mode",
         tab = SettingsGroup.CONTROLS,
         section = "Gestures",
-        text = "One-handed mode Moves the tabs, path and toolbar to the bottom. Tabs, path " +
+        text = "One-handed mode Lists start low, and the bars are at the bottom. Tabs, path " +
             "and toolbar stay at the top.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_REACH_SPACE,
+        title = "Space above lists",
+        tab = SettingsGroup.CONTROLS,
+        section = "Gestures",
+        text = "Space above lists The page's title and actions over half the screen, the " +
+            "rows low under them. The page's title and actions at their own height, the " +
+            "rows higher. Pull down at the top of a list to bring it within reach. Pull " +
+            "at the bottom to refresh.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_REACH_BOTTOM,
+        title = "Bottom",
+        tab = SettingsGroup.CONTROLS,
+        section = "Gestures",
+        text = "Bottom Your tabs are a count in the path bar; tap it to show them. Tabs in " +
+            "the path bar, and the pane's own row folded into the bar. Tabs, toolbar and " +
+            "the pane's own row, each a row of its own.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_REACH_HIDE_BARS,
+        title = "Hide bars while scrolling",
+        tab = SettingsGroup.CONTROLS,
+        section = "Gestures",
+        text = "Hide bars while scrolling Scrolling down a list slides the toolbar away; " +
+            "scrolling up brings it back.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_REACH_SIDEWAYS,
+        title = "Sideways too",
+        tab = SettingsGroup.CONTROLS,
+        section = "Gestures",
+        text = "Sideways too Applies with the phone held sideways as well. A phone held " +
+            "sideways keeps the usual layout.",
     ),
     SettingsEntry(
         key = Prefs.K_SPLIT_FIT,

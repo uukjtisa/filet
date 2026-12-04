@@ -187,6 +187,11 @@ object ConfigKeys {
         // Whether a document fetches its pictures from the web: what the phone does, not how it looks.
         act("read.webPictures", ConfigType.BOOL),
         act("view.reachMode", ConfigType.BOOL),
+        // The choices under One-handed mode (browser/OneHand.kt).
+        act("view.reachSpace", ConfigType.STRING, values = listOf("HEADER", "COMPACT", "PULL")),
+        act("view.reachBottom", ConfigType.STRING, values = listOf("TABS_IN_PATH", "ONE_BAR", "FOUR_ROWS")),
+        act("view.reachHideBars", ConfigType.BOOL),
+        act("view.reachSideways", ConfigType.BOOL),
         act("view.splitFit", ConfigType.STRING),
         act("panes.swipe", ConfigType.BOOL),
         act("panes.swipeAt", ConfigType.STRING),

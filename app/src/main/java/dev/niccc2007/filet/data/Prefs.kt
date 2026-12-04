@@ -1206,6 +1206,23 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         sp.edit().putBoolean(K_REACH_MODE, on).apply()
     }
 
+    // The four choices under One-handed mode (see `OneHand`). Read only while it is on.
+    private val _reachSpace = stored { dev.niccc2007.filet.browser.ReachSpace.of(sp.getString(K_REACH_SPACE, null)) }
+    val reachSpace: StateFlow<dev.niccc2007.filet.browser.ReachSpace> = _reachSpace.asStateFlow()
+    fun setReachSpace(v: dev.niccc2007.filet.browser.ReachSpace) { _reachSpace.value = v; sp.edit().putString(K_REACH_SPACE, v.name).apply() }
+
+    private val _reachBottom = stored { dev.niccc2007.filet.browser.ReachBottom.of(sp.getString(K_REACH_BOTTOM, null)) }
+    val reachBottom: StateFlow<dev.niccc2007.filet.browser.ReachBottom> = _reachBottom.asStateFlow()
+    fun setReachBottom(v: dev.niccc2007.filet.browser.ReachBottom) { _reachBottom.value = v; sp.edit().putString(K_REACH_BOTTOM, v.name).apply() }
+
+    private val _reachHideBars = stored { sp.getBoolean(K_REACH_HIDE_BARS, false) }
+    val reachHideBars: StateFlow<Boolean> = _reachHideBars.asStateFlow()
+    fun setReachHideBars(on: Boolean) { _reachHideBars.value = on; sp.edit().putBoolean(K_REACH_HIDE_BARS, on).apply() }
+
+    private val _reachSideways = stored { sp.getBoolean(K_REACH_SIDEWAYS, false) }
+    val reachSideways: StateFlow<Boolean> = _reachSideways.asStateFlow()
+    fun setReachSideways(on: Boolean) { _reachSideways.value = on; sp.edit().putBoolean(K_REACH_SIDEWAYS, on).apply() }
+
     /**
      * Folder listings open in place instead of replacing the screen. See `TreeRows`.
      *
@@ -2230,6 +2247,10 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val LIST_ICON_MIN = 0.8f
         const val LIST_ICON_MAX = 2f
         const val K_REACH_MODE = "view.reachMode"
+        const val K_REACH_SPACE = "view.reachSpace"
+        const val K_REACH_BOTTOM = "view.reachBottom"
+        const val K_REACH_HIDE_BARS = "view.reachHideBars"
+        const val K_REACH_SIDEWAYS = "view.reachSideways"
         const val K_SPLIT_FIT = "view.splitFit"
         const val K_BLOCKED_FOLDERS = "home.blockedFolders"
         /** Superseded by [K_FEED_RULES]; read once, for a list stored before the markers. */

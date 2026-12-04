@@ -66,7 +66,8 @@ fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
     val hidden = view.showHidden
     val tree = view.tree
 
-    PopMenu(expanded = true, onDismiss = onDismiss) {
+    // Upward by preference in one-handed mode, where the bar that opens it is at the bottom.
+    PopMenu(expanded = true, onDismiss = onDismiss, above = LocalHand.current.on) {
         Column(Modifier.width(248.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { PopGroup("View") }
@@ -295,7 +296,8 @@ fun MoreMenu(
 
     val tabCount = vm.tabs.collectAsState().value.size
 
-    PopMenu(expanded = true, onDismiss = onDismiss) {
+    // Upward by preference in one-handed mode, where the bar that opens it is at the bottom.
+    PopMenu(expanded = true, onDismiss = onDismiss, above = LocalHand.current.on) {
         if (inFolder) {
             if (readOnly == null && !s.selecting) {
                 Item(FiletIcons.NewFolder, "New folder") { onDismiss(); vm.askNewFolder() }
