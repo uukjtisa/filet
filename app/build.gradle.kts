@@ -86,8 +86,8 @@ android {
         applicationId = "dev.niccc2007.filet"
         minSdk = 26
         targetSdk = 37
-        versionCode = 25
-        versionName = "0.5.1"
+        versionCode = 26
+        versionName = "0.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "REPORT_ENDPOINT", "\"" + reportEndpoint.replace("\"", "") + "\"")
