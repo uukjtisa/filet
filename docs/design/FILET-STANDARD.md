@@ -87,8 +87,8 @@ with a light and a dark side. Code reads them through `Filet.colors` (13 roles) 
 ### 1.2 Type
 
 The system face for everything. Monospace (`FontFamily.Monospace`) for paths, sizes, hashes and
-code. Fraunces only for the maker's mark: the signature card and the name the opening draws (see
-`ui/theme/FiletType.kt`).
+code. Fraunces only for the maker's mark and what stands with it: the signature card, the name the
+opening draws, and the one-handed band's page title under the mark (see `ui/theme/FiletType.kt`).
 
 | Role | Size | Weight | Colour |
 |---|---|---|---|
@@ -448,9 +448,12 @@ No Material `Card`. [M material] Four kinds:
     header's own height; Pull down starts closed and opens to the half on a pull at the list's top.
     A finger moving up closes the band before the list moves; a pull at the top opens it again,
     and only a whole band lets the top pull refresh. A list away from its top keeps it closed.
-  - **The band's header.** A page's title at 32 sp semibold (line 37 sp, letters -0.015 em,
-    `onSurface`) and its detail at
-    13.5 sp `fg2`, 16 dp in from the sides and 12 dp off the band's foot. The header stands on a
+  - **The band's header.** A page's title in Fraunces 600 at 32 sp (line 37 sp, letters
+    -0.0075 em, `onSurface`) and its detail in the system face at
+    13.5 sp `fg2`, 16 dp in from the sides and 12 dp off the band's foot. Each is one line at any
+    length (`FittedLine`, the rule is `LineFit`): smaller until it fits, and squeezed sideways only
+    past that, never wrapped, cut or faded. The title's line keeps its 37 sp height whatever size
+    it lands on, so a long name never moves the header. check-standard's `titles` rule holds it. The header stands on a
     panel the band's full width (`bandPanel`): `surface` under a wash of the page's own colour,
     17% at its top to 8% at its foot, 14 dp of it above the header, and a 2 dp edge of that colour
     at 45% along its foot. The page's colour is `accent`, or the colour a page hands up through

@@ -54,7 +54,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.data.Prefs
 import dev.niccc2007.filet.ui.theme.Filet
@@ -388,20 +387,25 @@ fun FolderBand(
 private fun BandTitle(title: String, detail: String?, padded: Boolean = true) {
     val colors = Filet.colors
     Column(if (padded) Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp) else Modifier.fillMaxWidth()) {
-        // Semibold and drawn a little tight, as large titles are in Material 3 and One UI: in the
-        // regular weight a 32 sp title on the band's panel read thin.
-        Text(
+        // In Fraunces, the face of Filet's mark just above it, so the band reads as one piece: in
+        // the system face's regular weight a 32 sp title on the band's panel read thin.
+        //
+        // Both lines stay one line at any length, smaller rather than wrapped or cut (FittedLine).
+        // Bug identified here: a long playlist name took two lines and ended in an ellipsis, so the
+        // header grew with the name and the end of the name was lost. check-standard's `titles`
+        // rule refuses a Text, a maxLines or an ellipsis in this function.
+        FittedLine(
             title,
-            fontSize = 32.sp,
-            lineHeight = 37.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.015).em,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+            MaterialTheme.colorScheme.onSurface,
+            startSp = 32f,
+            lineHeightSp = 37f,
+            modifier = Modifier.fillMaxWidth(),
+            fontFamily = dev.niccc2007.filet.ui.theme.FrauncesFamily,
+            fontWeight = FontWeight.W600,
+            letterSpacingEm = -0.0075f,
         )
         if (detail != null) {
-            Text(detail, fontSize = 13.5.sp, color = colors.fg2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            FittedLine(detail, colors.fg2, startSp = 13.5f, lineHeightSp = 20f, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
         }
     }
 }

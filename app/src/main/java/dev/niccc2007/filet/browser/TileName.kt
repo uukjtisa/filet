@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -445,4 +446,130 @@ private class NameHolder {
     var width = -1
     var fit: TileName.Fit<TextLayoutResult>? = null
     var end: TextLayoutResult? = null
+}
+
+/**
+ * The size at which one line of text fits its width whole: never wrapped, never cut, never faded.
+ * For a title of any length, where a second line would move what sits under it and a cut would
+ * hide which page this is (FILET-STANDARD §6, "The band's header"). [FittedLine] draws it.
+ *
+ * A line's width grows in proportion to its size (letter spacing is in em, so it grows with it),
+ * so one measure at the start size gives the size that fills the width. Kerning and hinting are
+ * not quite proportional, so a line still too wide steps down [STEP_SP] at a time, and what is
+ * left after [MAX_STEPS] is squeezed sideways ([squeeze]) rather than cut.
+ */
+object LineFit {
+    /** Sizes land on quarters of an sp, so one name at one width always lands on the same size. */
+    const val STEP_SP = 0.25f
+
+    /** Steps down after the proportional size before the squeeze takes the rest. */
+    const val MAX_STEPS = 8
+
+    /** The size for a line [widthAtStartPx] wide at [startSp] in [availablePx]; never above [startSp]. */
+    fun sp(startSp: Float, widthAtStartPx: Float, availablePx: Float): Float {
+        if (availablePx <= 0f || widthAtStartPx <= availablePx) return startSp
+        val exact = startSp * availablePx / widthAtStartPx
+        return (kotlin.math.floor(exact / STEP_SP) * STEP_SP).coerceIn(STEP_SP, startSp)
+    }
+
+    /** One step smaller, for a line still too wide at [sp]. */
+    fun smaller(sp: Float): Float = (sp - STEP_SP).coerceAtLeast(STEP_SP)
+
+    /** A size a line landed on, and the line measured at it. */
+    data class Fitted<T>(val sp: Float, val laid: T)
+
+    /**
+     * The whole fitting, as [FittedLine] runs it: [measure] lays the line out at a size and
+     * [widthOf] reads its width. At most two measures plus [MAX_STEPS].
+     */
+    fun <T> fit(startSp: Float, availablePx: Float, measure: (Float) -> T, widthOf: (T) -> Float): Fitted<T> {
+        val first = measure(startSp)
+        if (widthOf(first) <= availablePx) return Fitted(startSp, first)
+        var sp = sp(startSp, widthOf(first), availablePx)
+        var laid = measure(sp)
+        var steps = 0
+        while (widthOf(laid) > availablePx && steps < MAX_STEPS && sp > STEP_SP) {
+            sp = smaller(sp)
+            laid = measure(sp)
+            steps++
+        }
+        return Fitted(sp, laid)
+    }
+
+    /** How much narrower to draw a line [widthPx] wide so it fits [availablePx]; 1 when it fits. */
+    fun squeeze(widthPx: Float, availablePx: Float): Float =
+        if (widthPx <= 0f || availablePx <= 0f || widthPx <= availablePx) 1f else availablePx / widthPx
+}
+
+/**
+ * One line that always fits its width whole ([LineFit]): at [startSp] when it fits, else smaller,
+ * and only past that squeezed sideways. Never a second line, never an ellipsis, never a fade.
+ *
+ * Its height is the start size's line ([lineHeightSp]) whatever size the text lands on, so a long
+ * title does not move what sits under it; a smaller line sits at the foot of that height, beside
+ * the line below it. Measured again only when its width changes.
+ */
+@Composable
+fun FittedLine(
+    text: String,
+    color: Color,
+    startSp: Float,
+    lineHeightSp: Float,
+    modifier: Modifier = Modifier,
+    fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
+    fontWeight: FontWeight? = null,
+    letterSpacingEm: Float = 0f,
+) {
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val density = LocalDensity.current
+    val holder = remember(text, color, startSp, lineHeightSp, fontFamily, fontWeight, letterSpacingEm, density) { LineHolder() }
+    Spacer(
+        modifier
+            .semantics { this.text = AnnotatedString(text) }
+            .layout { measurable, constraints ->
+                val avail = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
+                fun measure(sp: Float) = measurer.measure(
+                    AnnotatedString(text),
+                    style = TextStyle(
+                        color = color,
+                        fontSize = sp.sp,
+                        lineHeight = (lineHeightSp * sp / startSp).sp,
+                        fontFamily = fontFamily,
+                        fontWeight = fontWeight,
+                        letterSpacing = androidx.compose.ui.unit.TextUnit(letterSpacingEm, androidx.compose.ui.unit.TextUnitType.Em),
+                    ),
+                    overflow = TextOverflow.Visible,
+                    softWrap = false,
+                    maxLines = 1,
+                )
+                if (holder.width != avail || holder.laid == null) {
+                    holder.width = avail
+                    holder.laid = LineFit.fit(startSp, avail.toFloat(), { measure(it) }) { it.size.width.toFloat() }.laid
+                }
+                val laid = holder.laid!!
+                val w = if (constraints.hasBoundedWidth) constraints.maxWidth else laid.size.width
+                val h = maxOf(ceil(lineHeightSp.sp.toPx()).toInt(), laid.size.height).coerceIn(constraints.minHeight, constraints.maxHeight)
+                val placeable = measurable.measure(Constraints.fixed(w, h))
+                layout(w, h) { placeable.place(0, 0) }
+            }
+            .drawBehind {
+                val laid = holder.laid ?: return@drawBehind
+                val squeeze = LineFit.squeeze(laid.size.width.toFloat(), size.width)
+                val top = size.height - laid.size.height
+                if (squeeze == 1f) {
+                    drawText(laid, topLeft = Offset(0f, top))
+                } else {
+                    // The guardrail behind the steps: a line they could not bring inside is drawn
+                    // narrower, whole, rather than past the edge.
+                    scale(squeeze, 1f, pivot = Offset.Zero) {
+                        drawText(laid, topLeft = Offset(0f, top))
+                    }
+                }
+            },
+    )
+}
+
+private class LineHolder {
+    var width = -1
+    var laid: TextLayoutResult? = null
 }

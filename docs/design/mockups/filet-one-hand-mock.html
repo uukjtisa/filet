@@ -195,7 +195,8 @@ svg{display:block}
 .hero .meta{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--fg3);margin-bottom:8px}
 .hero .bar{flex:1;height:5px;border-radius:3px;background:var(--high);overflow:hidden}
 .hero .bar i{display:block;height:100%;width:68%;background:var(--accent);border-radius:3px}
-.hero b{display:block;font-size:27px;font-weight:400;color:var(--fg);line-height:1.15}
+.hero b{display:block;font-size:27px;font-weight:400;color:var(--fg);line-height:1.15;white-space:nowrap;height:31px}
+.hero .det{white-space:nowrap}
 .gap.ht-semi .hero b{font-weight:600;letter-spacing:-.4px}
 .gap.ht-bold .hero b{font-size:26px;font-weight:700;letter-spacing:-.6px}
 .gap.ht-serif .hero b{font-family:"Fraunces",serif;font-size:27px;font-weight:600;letter-spacing:-.2px;font-variation-settings:"wght" 600}
@@ -244,6 +245,8 @@ svg{display:block}
 <div class="why" id="why"></div>
 
 <div class="log">
+  <div><b>Round 7d · 2026-12-04</b>: the title and its detail stay one line at any length: smaller until they fit, never wrapped or cut, the title's line keeping its height.</div>
+  <div><b>Round 7c · 2026-12-04</b>: changed: Fraunces, the face of Filet's mark, at 600 and 32 sp; the detail line stays in the system face.</div>
   <div><b>Round 7b · 2026-12-04</b>: decided: Sans, semibold, at the same 32 sp, letters drawn -0.015 em tighter.</div>
   <div><b>Round 7 · 2026-12-04</b>: the header's type. As built is 32 sp in the regular weight, which reads thin at that size. Proposed: the same size in semibold with the letters drawn slightly tighter (the large titles of Material 3 and One UI), or bold, or Fraunces, the serif of Filet's mark. Fraunces is kept for the mark alone today, so the name and a page title would share one face. The phone draws the sans in its own system font; this page draws it in the browser's.</div>
   <div><b>Round 6e · 2026-12-04</b>: decided: Tinted panel. The band's header is a full-width panel in the page's own colour with a coloured edge under it.</div>
@@ -262,7 +265,7 @@ svg{display:block}
 </div>
 
 <script>
-const S = {htype:"semi", look:"tint", ptitle:"tab", strip:false, page:"folder", space:"actions", fill:"intro", motion:"on", stack:"tabs", music:"off", scrolled:"top", hide:"off", zone:"off", notes:"on", oneHand:true};
+const S = {htype:"serif", look:"tint", ptitle:"tab", strip:false, page:"folder", space:"actions", fill:"intro", motion:"on", stack:"tabs", music:"off", scrolled:"top", hide:"off", zone:"off", notes:"on", oneHand:true};
 const ic = {
   back:'<path d="M15 5l-7 7 7 7M8 12h12"/>', fwd:'<path d="M9 5l7 7-7 7M16 12H4"/>', up:'<path d="M12 20V5M5 12l7-7 7 7"/>',
   reload:'<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/>', grid:'<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
@@ -488,6 +491,21 @@ function draw(){
   render("today","today");
   render("next","next");
   document.getElementById("why").innerHTML = WHY();
+  fitTitles();
+}
+// The band's title and detail are one line at any length: smaller until they fit (FittedLine).
+function fitTitles(){
+  for (const el of document.querySelectorAll(".hero b, .hero .det")){
+    el.style.fontSize = "";
+    el.style.lineHeight = "";
+    let px = parseFloat(getComputedStyle(el).fontSize);
+    const room = el.clientWidth;
+    if (!room || el.scrollWidth <= room) continue;
+    px = Math.floor(px * room / el.scrollWidth * 4) / 4;
+    el.style.fontSize = px + "px";
+    for (let i = 0; i < 8 && el.scrollWidth > room; i++) { px -= 0.25; el.style.fontSize = px + "px"; }
+    if (el.matches(".hero b")) el.style.lineHeight = "31px";
+  }
 }
 for (const seg of document.querySelectorAll(".seg")){
   seg.addEventListener("click", e => {

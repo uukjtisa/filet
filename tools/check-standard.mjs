@@ -25,6 +25,8 @@
  *               DlgCopyPick, or copied = on SmallBtn, SmallButton and DlgPick
  *   labels      a label is never cut to one line with an ellipsis: FitLabel shrinks it, then wraps
  *               it (a name of any length may be cut, with a STANDARD OK saying it is a name)
+ *   titles      a page title in the one-handed band is one line at any length: FittedLine, with no
+ *               Text, maxLines or ellipsis inside the title's function (TITLE_FUNS)
  *
  * Existing deviations are the debt listed in the standard, counted per file in
  * check-standard.baseline.json. The count can fall and never rise: a file that gains one fails,
@@ -166,6 +168,12 @@ const WINDOWS = /(?<![A-Za-z0-9_])(Dialog|Popup|DatePickerDialog|TimePickerDialo
 
 /** Colours belong to the theme; the generated icon art carries its own. */
 const COLOUR_HOME = (short) => short.startsWith("ui/theme/") || /^icons\/(AppIconSet|TabIconArt|TabIconColors)\.kt$/.test(short);
+
+/**
+ * The functions that draw a page's title where a name of any length must stay whole on one line:
+ * FittedLine shrinks it, never wraps or cuts it (FILET-STANDARD §6, "The band's header").
+ */
+const TITLE_FUNS = ["BandTitle"];
 
 const RULES = {
   windows: {
@@ -337,6 +345,23 @@ const RULES = {
         .map((c) => ({ at: c.at, note: "" }));
     },
   },
+  titles: {
+    says: "a title in the band that can wrap or be cut; it is one FittedLine at any length (FILET-STANDARD §6)",
+    find({ code }) {
+      const out = [];
+      for (const name of TITLE_FUNS) {
+        for (const f of calls(code, `fun\\s+${name}`)) {
+          if (!f.block) continue;
+          const [s, e] = f.block;
+          const body = code.slice(s, e);
+          for (const t of calls(body, "Text")) out.push({ at: s + t.at, note: `Text in ${name}` });
+          for (const m of body.matchAll(/TextOverflow\.Ellipsis|\bmaxLines\s*=/g)) out.push({ at: s + m.index, note: m[0] });
+          if (!calls(body, "FittedLine").length) out.push({ at: f.at, note: `${name} draws no FittedLine` });
+        }
+      }
+      return out;
+    },
+  },
 };
 
 /**
@@ -424,6 +449,9 @@ if (process.argv.includes("--selftest")) {
     ["copies that answer, and a Copy that is not a button", "x/A.kt", 'DlgCopyBtn("Copy link") { copy() }\nSmallButton("Copy", copied = c.shown) { }\nDlgPick(FiletIcons.Copy, "Copy link", copied = c.shown) { }\nText("Copy")', null],
     ["a label cut to one line", "x/A.kt", "Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)", "labels"],
     ["a label on two lines, a fitted one, and a name cut", "x/A.kt", "Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)\nFitLabel(label, color = c)\nText(name, maxLines = 1, overflow = TextOverflow.Ellipsis)", null],
+    ["a band title on two lines", "x/A.kt", "private fun BandTitle(t: String) {\n  Text(t, maxLines = 2, overflow = TextOverflow.Ellipsis)\n}", "titles"],
+    ["a band title with no fitted line", "x/A.kt", "private fun BandTitle(t: String) {\n  Column { }\n}", "titles"],
+    ["a band title fitted, and a cut Text elsewhere", "x/A.kt", "private fun BandTitle(t: String) {\n  FittedLine(t, c, startSp = 32f, lineHeightSp = 37f)\n}\nfun Other() {\n  Text(name, maxLines = 2)\n}", null],
     ["an exception that says why", "x/A.kt", "// STANDARD OK: a QR code is black on white by definition\nval c = Color(0xFF000000)", null],
     ["a URL in a string is not a comment", "x/A.kt", 'val u = "https://x.org"; val c = Color(0xFF000000)', "colours"],
   ];
