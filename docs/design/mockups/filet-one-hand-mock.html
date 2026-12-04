@@ -114,7 +114,7 @@ svg{display:block}
 </style>
 <style>
 /* ── Filet in the band ── */
-@font-face{font-family:"Fraunces";src:url("file:///D:/Android-programs/filet/app/src/main/res/font/fraunces.ttf")}
+@font-face{font-family:"Fraunces";src:url("../../../app/src/main/res/font/fraunces.ttf")}
 .gap.withLockup{display:flex;flex-direction:column}
 /* the band's edge (round 6) */
 /* the band's look (round 6c): its header on a panel, as Disk map's strip is (DiskStrip: surface, full width) */
@@ -196,6 +196,9 @@ svg{display:block}
 .hero .bar{flex:1;height:5px;border-radius:3px;background:var(--high);overflow:hidden}
 .hero .bar i{display:block;height:100%;width:68%;background:var(--accent);border-radius:3px}
 .hero b{display:block;font-size:27px;font-weight:400;color:var(--fg);line-height:1.15}
+.gap.ht-semi .hero b{font-weight:600;letter-spacing:-.4px}
+.gap.ht-bold .hero b{font-size:26px;font-weight:700;letter-spacing:-.6px}
+.gap.ht-serif .hero b{font-family:"Fraunces",serif;font-size:27px;font-weight:600;letter-spacing:-.2px;font-variation-settings:"wght" 600}
 .hero .det{font-size:11.5px;color:var(--fg3);margin-top:2px}
 .hero .acts{display:flex;gap:7px;margin-top:11px;flex-wrap:wrap}
 .hero .acts i{font-style:normal;height:30px;display:flex;align-items:center;gap:5px;padding:0 11px;border-radius:15px;background:var(--surface);color:var(--fg);font-size:11.5px}
@@ -222,6 +225,7 @@ svg{display:block}
   <div>Page<span class="seg" data-k="page"><button data-v="folder">A folder</button><button data-v="bookmarks">Bookmarks</button><button data-v="playlist">A playlist</button><button data-v="settings">Settings</button></span></div>
   <div>Space above the list (proposed)<span class="seg" data-k="space"><button data-v="actions">Header</button><button data-v="compact">Compact header</button><button data-v="pull">Pull down to reach</button></span></div>
   <div>Bottom (proposed)<span class="seg" data-k="stack"><button data-v="four">Four rows (today)</button><button data-v="tabs">Tabs in the path bar</button><button data-v="one">One bar</button></span></div>
+  <div>Header's type<span class="seg" data-k="htype"><button data-v="as">As built</button><button data-v="semi">Sans, semibold</button><button data-v="bold">Sans, bold</button><button data-v="serif">Fraunces (the mark's)</button></span></div>
   <div>Band's look (proposed)<span class="seg" data-k="look"><button data-v="none">As built</button><button data-v="tint">Tinted panel</button><button data-v="card">Tinted card</button></span></div>
   <div>Band's title in a playlist<span class="seg" data-k="ptitle"><button data-v="tab">Playlists (as built)</button><button data-v="list">The playlist's name</button></span></div>
   <div>Band's top (proposed)<span class="seg" data-k="fill"><button data-v="intro">Filet, animated</button><button data-v="blank">Blank</button></span></div>
@@ -240,6 +244,8 @@ svg{display:block}
 <div class="why" id="why"></div>
 
 <div class="log">
+  <div><b>Round 7b · 2026-12-04</b>: decided: Sans, semibold, at the same 32 sp, letters drawn -0.015 em tighter.</div>
+  <div><b>Round 7 · 2026-12-04</b>: the header's type. As built is 32 sp in the regular weight, which reads thin at that size. Proposed: the same size in semibold with the letters drawn slightly tighter (the large titles of Material 3 and One UI), or bold, or Fraunces, the serif of Filet's mark. Fraunces is kept for the mark alone today, so the name and a page title would share one face. The phone draws the sans in its own system font; this page draws it in the browser's.</div>
   <div><b>Round 6e · 2026-12-04</b>: decided: Tinted panel. The band's header is a full-width panel in the page's own colour with a coloured edge under it.</div>
   <div><b>Round 6d · 2026-12-04</b>: the surface-coloured panel barely showed against the page. The header now takes the page's own colour, as Disk map's strip carries the accent: the accent on a folder, the playlist's colour on a playlist. Tinted panel runs full width with a coloured edge under it; Tinted card is the same colour on an inset, rounded card. Its chips and drive bar sit darker on it. Replaces 6c's two looks.</div>
   <div><b>Round 6c · 2026-12-04</b>: changed: no line. The band's header becomes a panel of its own colour, as Disk map's strip at the top of a pane is (the surface colour, full width), on every page. Band's look compares the header alone on the panel with the whole band on it, Filet's space included. The playlist's colour starts under the panel. Replaces 6 and 6b's line and wash choices.</div>
@@ -256,7 +262,7 @@ svg{display:block}
 </div>
 
 <script>
-const S = {look:"tint", ptitle:"tab", strip:false, page:"folder", space:"actions", fill:"intro", motion:"on", stack:"tabs", music:"off", scrolled:"top", hide:"off", zone:"off", notes:"on", oneHand:true};
+const S = {htype:"semi", look:"tint", ptitle:"tab", strip:false, page:"folder", space:"actions", fill:"intro", motion:"on", stack:"tabs", music:"off", scrolled:"top", hide:"off", zone:"off", notes:"on", oneHand:true};
 const ic = {
   back:'<path d="M15 5l-7 7 7 7M8 12h12"/>', fwd:'<path d="M9 5l7 7-7 7M16 12H4"/>', up:'<path d="M12 20V5M5 12l7-7 7 7"/>',
   reload:'<path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/>', grid:'<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
@@ -378,7 +384,7 @@ function pageContent(mode, viewport){
   if (sp.kind === "hero"){
     const lock = mode === "next" && S.space === "actions" && S.fill === "intro";
     const look = mode === "next" ? S.look : "none";
-    top = `<div class="gap ${lock ? "withLockup" : ""} look-${look} ${S.page === "playlist" ? "ink-pl" : ""}" style="height:${sp.h}px">${lock ? lockupHtml() : ""}${heroHtml()}</div>`;
+    top = `<div class="gap ${lock ? "withLockup" : ""} look-${look} ht-${S.htype} ${S.page === "playlist" ? "ink-pl" : ""}" style="height:${sp.h}px">${lock ? lockupHtml() : ""}${heroHtml()}</div>`;
   } else if (sp.kind === "empty"){
     top = `<div class="gap" style="height:${sp.h}px"></div>`;
   } else if (sp.kind === "title" || sp.kind === "pulled"){

@@ -448,7 +448,8 @@ No Material `Card`. [M material] Four kinds:
     header's own height; Pull down starts closed and opens to the half on a pull at the list's top.
     A finger moving up closes the band before the list moves; a pull at the top opens it again,
     and only a whole band lets the top pull refresh. A list away from its top keeps it closed.
-  - **The band's header.** A page's title at 32 sp (line 37 sp, `onSurface`) and its detail at
+  - **The band's header.** A page's title at 32 sp semibold (line 37 sp, letters -0.015 em,
+    `onSurface`) and its detail at
     13.5 sp `fg2`, 16 dp in from the sides and 12 dp off the band's foot. The header stands on a
     panel the band's full width (`bandPanel`): `surface` under a wash of the page's own colour,
     17% at its top to 8% at its foot, 14 dp of it above the header, and a 2 dp edge of that colour

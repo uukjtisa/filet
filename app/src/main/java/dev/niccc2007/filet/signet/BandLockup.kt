@@ -19,6 +19,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -112,7 +113,12 @@ fun BandLockup(live: () -> Boolean, modifier: Modifier = Modifier) {
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val state by lifecycle.currentStateFlow.collectAsState()
-    val shown by remember { derivedStateOf { live() } }
+    // Through the latest [live], never the first: a pane has one band per page, and this mark
+    // stays composed when the page changes. Bug identified here: the remembered derivation kept
+    // reading the first page's band, so a page left with its band closed (scrolled away) during
+    // the arrival paused the clock for good, and the name stopped at the tip of its first stroke.
+    val liveNow = rememberUpdatedState(live)
+    val shown by remember { derivedStateOf { liveNow.value() } }
     val running = !still && shown && state.isAtLeast(Lifecycle.State.STARTED)
     LaunchedEffect(running) {
         if (!running) return@LaunchedEffect

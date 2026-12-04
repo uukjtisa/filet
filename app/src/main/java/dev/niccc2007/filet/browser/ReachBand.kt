@@ -52,7 +52,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.data.Prefs
 import dev.niccc2007.filet.ui.theme.Filet
@@ -386,10 +388,14 @@ fun FolderBand(
 private fun BandTitle(title: String, detail: String?, padded: Boolean = true) {
     val colors = Filet.colors
     Column(if (padded) Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp) else Modifier.fillMaxWidth()) {
+        // Semibold and drawn a little tight, as large titles are in Material 3 and One UI: in the
+        // regular weight a 32 sp title on the band's panel read thin.
         Text(
             title,
             fontSize = 32.sp,
             lineHeight = 37.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.015).em,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
