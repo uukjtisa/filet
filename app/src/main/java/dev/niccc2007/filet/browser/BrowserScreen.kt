@@ -1653,22 +1653,10 @@ private val DOCK_SIDE = 3.dp
  */
 @Composable
 private fun DockLabel(label: String) {
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val density = LocalDensity.current
-    val fit = remember(label, measurer, density) {
-        val room = with(density) { (DOCK_WIDTH - DOCK_SIDE * 2).toPx() }
-        LabelFit.of(label, room) { s, sp ->
-            measurer.measure(s, androidx.compose.ui.text.TextStyle(fontSize = sp.sp), softWrap = false, maxLines = 1).size.width.toFloat()
-        }
-    }
-    Text(
-        fit.lines.joinToString("\n"),
-        fontSize = fit.sp.sp,
-        lineHeight = (fit.sp + 1.5f).sp,
+    dev.niccc2007.filet.ui.FitLabel(
+        label,
         color = Filet.colors.fg3,
-        maxLines = fit.lines.size,
-        softWrap = false,
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.width(DOCK_WIDTH - DOCK_SIDE * 2),
     )
 }
 

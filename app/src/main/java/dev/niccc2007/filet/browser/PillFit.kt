@@ -53,16 +53,23 @@ internal object LabelFit {
      * @param room the width the name may take.
      * @param widthAt the width of [String] at a size in sp, in the units of [room].
      */
-    fun of(label: String, room: Float, widthAt: (String, Float) -> Float): Fit {
-        val whole = widthAt(label, BASE)
-        if (whole <= room) return Fit(listOf(label), BASE)
-        val one = step(BASE * room / whole)
-        if (one >= FLOOR) return Fit(listOf(label), one)
-        val halves = split(label, widthAt)
+    fun of(label: String, room: Float, widthAt: (String, Float) -> Float): Fit = of(label, room, BASE, FLOOR, widthAt)
+
+    /**
+     * The same rule for a label drawn at [base] sp rather than a bar's 9.5, shrinking to [floor]
+     * before it wraps. A label of any size under an icon or in a tile goes through here and is
+     * never cut with an ellipsis (`ui/FitLabel.kt` draws it).
+     */
+    fun of(label: String, room: Float, base: Float, floor: Float, widthAt: (String, Float) -> Float): Fit {
+        val whole = widthAt(label, base)
+        if (whole <= room) return Fit(listOf(label), base)
+        val one = step(base * room / whole)
+        if (one >= floor) return Fit(listOf(label), one)
+        val halves = split(label, base, widthAt)
         if (halves != null) {
-            val longer = maxOf(widthAt(halves.first, BASE), widthAt(halves.second, BASE))
-            val two = if (longer <= room) BASE else step(BASE * room / longer)
-            if (two >= FLOOR) return Fit(listOf(halves.first, halves.second), two)
+            val longer = maxOf(widthAt(halves.first, base), widthAt(halves.second, base))
+            val two = if (longer <= room) base else step(base * room / longer)
+            if (two >= floor) return Fit(listOf(halves.first, halves.second), two)
             // Two lines at the floor still too wide: shrink the pair rather than cut either.
             return Fit(listOf(halves.first, halves.second), maxOf(two, LEAST))
         }
@@ -70,12 +77,12 @@ internal object LabelFit {
     }
 
     /** The two lines at the space that keeps the longer one shortest, or null for one word. */
-    private fun split(label: String, widthAt: (String, Float) -> Float): Pair<String, String>? {
+    private fun split(label: String, base: Float, widthAt: (String, Float) -> Float): Pair<String, String>? {
         val spaces = label.indices.filter { label[it] == ' ' }
         if (spaces.isEmpty()) return null
         return spaces
             .map { label.substring(0, it).trimEnd() to label.substring(it + 1).trimStart() }
-            .minBy { (a, b) -> maxOf(widthAt(a, BASE), widthAt(b, BASE)) }
+            .minBy { (a, b) -> maxOf(widthAt(a, base), widthAt(b, base)) }
     }
 
     /** Down to the next quarter sp, so a size worked out to fit still fits once it is rounded. */

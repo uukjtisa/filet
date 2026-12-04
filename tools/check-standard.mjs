@@ -23,6 +23,8 @@
  *   qr          a QR outside the qr package is TappableQr, so every code opens its large view
  *   copy        a copy control that stays on screen answers with a check: DlgCopyBtn, DlgCopyBox,
  *               DlgCopyPick, or copied = on SmallBtn, SmallButton and DlgPick
+ *   labels      a label is never cut to one line with an ellipsis: FitLabel shrinks it, then wraps
+ *               it (a name of any length may be cut, with a STANDARD OK saying it is a name)
  *
  * Existing deviations are the debt listed in the standard, counted per file in
  * check-standard.baseline.json. The count can fall and never rise: a file that gains one fails,
@@ -324,6 +326,17 @@ const RULES = {
       return out;
     },
   },
+  labels: {
+    says: "a label cut to one line with an ellipsis; FitLabel shrinks it, then wraps it (a name of any length may be cut: say so with STANDARD OK)",
+    find({ code }) {
+      return calls(code, "Text")
+        .filter((c) => {
+          const args = code.slice(c.args[0], c.args[1]);
+          return /^\s*label\s*[,)]/.test(args) && /\bmaxLines\s*=\s*1\b/.test(args) && /TextOverflow\.Ellipsis/.test(args);
+        })
+        .map((c) => ({ at: c.at, note: "" }));
+    },
+  },
 };
 
 /**
@@ -409,6 +422,8 @@ if (process.argv.includes("--selftest")) {
     ["a copy button with no check", "x/A.kt", 'DlgBtn("Copy link") { copy() }', "copy"],
     ["a copy row with no check", "x/A.kt", 'DlgPick(FiletIcons.Copy, "Copy link") { copy() }', "copy"],
     ["copies that answer, and a Copy that is not a button", "x/A.kt", 'DlgCopyBtn("Copy link") { copy() }\nSmallButton("Copy", copied = c.shown) { }\nDlgPick(FiletIcons.Copy, "Copy link", copied = c.shown) { }\nText("Copy")', null],
+    ["a label cut to one line", "x/A.kt", "Text(label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)", "labels"],
+    ["a label on two lines, a fitted one, and a name cut", "x/A.kt", "Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)\nFitLabel(label, color = c)\nText(name, maxLines = 1, overflow = TextOverflow.Ellipsis)", null],
     ["an exception that says why", "x/A.kt", "// STANDARD OK: a QR code is black on white by definition\nval c = Color(0xFF000000)", null],
     ["a URL in a string is not a comment", "x/A.kt", 'val u = "https://x.org"; val c = Color(0xFF000000)', "colours"],
   ];

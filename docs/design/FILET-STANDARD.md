@@ -420,7 +420,12 @@ No Material `Card`. [M material] Four kinds:
     and Clear. More opens every action, from the same list as the buttons.
   - A viewer's bottom bar holds what fits, and the rest goes in More.
 - **Labels under icons** are 9.5 sp. Squeezed, they shrink by `LabelFit` to 7.5 sp, then wrap,
-  and never cut inside a word.
+  and never cut inside a word. `FitLabel` (`ui/FitLabel.kt`) draws one at any size; a tile's label
+  is 11 sp shrinking to 9.
+- **[M] A label is never cut to one line with an ellipsis** (`labels`). A label the app writes
+  (a tile, a button, a menu row, a segment) gets `FitLabel` or at least two lines. Only a name,
+  which can be any length (a file, a Locker, a picture), is cut on one line, with a
+  `STANDARD OK` saying it is a name.
 - **One icon-button size per bar**: on the top bar, 34 dp with 8 dp corners and 7 dp padding.
 - **The bottom bar in landscape.** Where the side bar shows (`RAIL_AT_DP` and wider), the bottom
   bar is drawn in one of four places, picked in Settings › Bottom bar › In landscape: a dock at

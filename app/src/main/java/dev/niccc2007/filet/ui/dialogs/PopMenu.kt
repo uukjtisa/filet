@@ -278,7 +278,9 @@ fun PopRow(
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, fontSize = 13.sp, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Two lines before an ellipsis: a menu is 200 to 280 dp wide, and a label of the app's
+            // own cut to one line in a narrow one loses the words that tell two rows apart.
+            Text(label, fontSize = 13.sp, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (detail != null) {
                 Spacer(Modifier.height(1.dp))
                 Text(detail, fontSize = 11.sp, lineHeight = 14.sp, color = colors.fg3)

@@ -62,6 +62,23 @@ class PillFitTest {
     }
 
     @Test
+    fun `a tile's label at its own size wraps whole rather than losing its end`() {
+        // The video player's screen tile on a tablet: "Sideways, other way" read "Sideways, oth…".
+        val fit = LabelFit.of("Sideways, other way", 80f, base = 11f, floor = 9f, widthAt = width)
+        assertEquals(listOf("Sideways,", "other way"), fit.lines)
+        assertEquals(11f, fit.sp)
+        for (line in fit.lines) assertTrue(width(line, fit.sp) <= 80f)
+    }
+
+    @Test
+    fun `a tile's label that only just misses shrinks on one line, not below its floor`() {
+        val fit = LabelFit.of("Upside down", 60f, base = 11f, floor = 9f, widthAt = width)
+        assertEquals(listOf("Upside down"), fit.lines)
+        assertTrue(fit.sp >= 9f && fit.sp < 11f)
+        assertTrue(width("Upside down", fit.sp) <= 60f)
+    }
+
+    @Test
     fun `one long word is never broken, only made smaller`() {
         val fit = LabelFit.of("Bookmark", 30f, width)
         assertEquals(listOf("Bookmark"), fit.lines)

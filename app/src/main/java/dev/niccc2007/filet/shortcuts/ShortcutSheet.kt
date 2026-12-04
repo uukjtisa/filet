@@ -595,7 +595,8 @@ private fun Seg2(first: String, secondLabel: String, second: Boolean, onPick: (B
                 fontSize = 11.5.sp,
                 textAlign = TextAlign.Center,
                 color = if (on) MaterialTheme.colorScheme.onSurface else colors.fg2,
-                maxLines = 1,
+                // Two lines before an ellipsis, like every label (FILET-STANDARD §6).
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)

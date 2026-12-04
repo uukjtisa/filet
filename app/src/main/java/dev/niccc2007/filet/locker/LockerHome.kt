@@ -126,6 +126,7 @@ internal fun LockerHead(
                         Icon(FiletIcons.Lock, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(12.dp))
                     }
                     Spacer(Modifier.width(7.dp))
+                    // STANDARD OK: the Locker's own name or a backup's, which can be any length
                     Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (state != null) {
                         Text("  ·  ", fontSize = 12.sp, color = colors.fg2)

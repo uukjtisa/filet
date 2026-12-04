@@ -503,7 +503,10 @@ private fun PickDockButton(
             label,
             fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
+            // Two lines before an ellipsis: a button that loses the end of what it does is worse
+            // than a taller one (FILET-STANDARD §6, labels are never cut to one line).
+            maxLines = 2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             overflow = TextOverflow.Ellipsis,
             color = when {
                 !primary -> colors.fg2

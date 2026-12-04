@@ -471,6 +471,7 @@ private fun Pill(label: String, modifier: Modifier) {
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
+        // STANDARD OK: a picture's file name, which can be any length
         Text(label, fontSize = 10.5.sp, lineHeight = 12.sp, color = colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

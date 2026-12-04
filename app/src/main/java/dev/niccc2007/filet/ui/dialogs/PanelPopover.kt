@@ -202,7 +202,15 @@ fun PanelTurner(
                 modifier = Modifier.size(26.dp).graphicsLayer { rotationZ = angle },
             )
             Spacer(Modifier.height(3.dp))
-            Text(label, fontSize = 11.sp, color = if (lit) colors.accent else colors.fg2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Shrunk, then on two lines, never cut: "Sideways, other way" lost its end to an
+            // ellipsis in the narrower tile of a tablet's panel.
+            dev.niccc2007.filet.ui.FitLabel(
+                label,
+                sp = 11f,
+                floor = 9f,
+                color = if (lit) colors.accent else colors.fg2,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            )
         }
         Spacer(Modifier.width(10.dp))
         TurnButton(dev.niccc2007.filet.browser.FiletIcons.RotateRight, rightLabel, onRight)
