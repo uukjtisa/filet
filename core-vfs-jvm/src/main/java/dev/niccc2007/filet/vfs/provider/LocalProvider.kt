@@ -99,7 +99,8 @@ class LocalProvider(
     }
 
     /**
-     * A listing in pieces, because this is the backend where the wait is long enough to see.
+     * A listing in pieces, so a listing abandoned part way stops at the next piece. The pane draws
+     * it once, whole, when it is complete; see [ListChunks].
      *
      * The directory read is not the expensive part and never was - it is one syscall and it
      * returns every name at once. The cost is the per-entry stat that turns a name into a row,

@@ -574,31 +574,15 @@ class PaneController(
         // lost. Stamping with the revision at the end would mark the pane current for a change
         // it never saw.
         val stamp = worldRevision()
-        // Drawn as it arrives only when nothing is on screen yet; a re-list of the rows already
-        // shown changes them once, at the end. See FolderFreshness.streams.
-        val streams = FolderFreshness.streams(raw.size)
+        // Drawn once, whole, when the listing is complete (FolderFreshness.rowsAfter). Until then
+        // the pane shows what it showed: the spinner for a folder being entered, its old rows for
+        // a re-list of the folder on screen.
         listJob = scope.launch {
-            // Accumulated rather than assigned per chunk: `render` sorts the whole set it is
-            // given, so each chunk has to arrive on top of the ones before it.
             val acc = ArrayList<VNode>()
-            runCatching {
-                vfs.list(path) { chunk ->
-                    acc += chunk
-                    if (streams) {
-                        raw = acc.toList()
-                        listedAt = stamp
-                        // loading stays true until the last chunk. It is what the path bar reads
-                        // to show that more is coming, and the spinner is already conditional on
-                        // there being no rows yet, so a partial list draws normally underneath it.
-                        _state.update { render(it) }
-                    }
-                }
-            }
+            runCatching { vfs.list(path) { chunk -> acc += chunk } }
                 .onSuccess {
-                    if (!streams) {
-                        raw = acc.toList()
-                        listedAt = stamp
-                    }
+                    raw = acc.toList()
+                    listedAt = stamp
                     // After the listing lands, not before: if reading the folder failed there
                     // is nothing here worth indexing, and telling the indexer otherwise would
                     // spend a crawl budget on a path that does not resolve.
@@ -612,11 +596,17 @@ class PaneController(
                     if (_state.value.search.active) runSearch(_state.value.search.query)
                 }
                 .onFailure { e ->
-                    // A failure PART WAY through keeps what arrived: those rows were really
-                    // read, and throwing them away to show an error would lose the only useful
-                    // half of the answer. A failure before the first chunk leaves the pane empty
-                    // with the error on it, which is the case this always handled.
-                    _state.update { it.copy(loading = false, error = e.readable()) }
+                    // Cancelled for the listing that replaced it: the pane is that one's now, and
+                    // an error written here would land on the folder it moved to.
+                    if (e is kotlinx.coroutines.CancellationException) return@onFailure
+                    // A failure PART WAY through keeps what arrived when nothing was on screen:
+                    // those rows were really read, and throwing them away to show an error would
+                    // lose the only useful half of the answer. A re-list keeps the rows it had.
+                    FolderFreshness.rowsAfter(raw, acc.toList(), complete = false)?.let {
+                        raw = it
+                        listedAt = stamp
+                    }
+                    _state.update { render(it.copy(loading = false, error = e.readable())) }
                 }
         }
     }
@@ -670,17 +660,22 @@ class PaneController(
             listJob?.cancel()
             val stamp = worldRevision()
             listJob = scope.launch {
+                // Whole, then drawn once, like `relist`: see FolderFreshness.rowsAfter.
                 val acc = ArrayList<VNode>()
-                runCatching {
-                    vfs.list(target.cwd) { chunk ->
-                        acc += chunk
+                runCatching { vfs.list(target.cwd) { chunk -> acc += chunk } }
+                    .onSuccess {
                         raw = acc.toList()
                         listedAt = stamp
-                        _state.update { s2 -> render(s2) }
+                        _state.update { s2 -> render(s2.copy(loading = false)) }
                     }
-                }
-                    .onSuccess { _state.update { s2 -> render(s2.copy(loading = false)) } }
-                    .onFailure { e -> _state.update { s2 -> s2.copy(loading = false, error = e.readable()) } }
+                    .onFailure { e ->
+                        if (e is kotlinx.coroutines.CancellationException) return@onFailure
+                        FolderFreshness.rowsAfter(raw, acc.toList(), complete = false)?.let {
+                            raw = it
+                            listedAt = stamp
+                        }
+                        _state.update { s2 -> render(s2.copy(loading = false, error = e.readable())) }
+                    }
             }
             // A fold the entry gained by being shaped has never been read.
             if (views.at(target.cwd).tree) {
@@ -897,64 +892,32 @@ class PaneController(
      */
     private fun readBranch(path: VPath) {
         scope.launch {
-            // Streamed, like every other listing here. A branch can be a camera folder too,
-            // and reading five thousand files before the first row appears is the stall the
-            // whole listing pipeline exists to avoid - see `relist`.
+            // Read whole, then drawn once in its final order, the same rule as the folder itself
+            // (FolderFreshness.rowsAfter). Drawn chunk by chunk, a big branch was re-sorted at
+            // every chunk and its rows changed places under the fold until the last one landed.
+            // Until then the fold shows its "Reading..." row.
             val acc = ArrayList<VNode>()
-            var lastPush = 0L
             val showHidden = views.at(path).showHidden
-            suspend fun publish() {
-                // The sort now, not the one the read began under: a sort changed while a big
-                // branch streams in would be undone by its next publish.
-                val sort = sortNow()
-                // Sorted OFF the main thread. Bug identified here: `vfs.list` hands its chunks
-                // back on the caller's dispatcher, which for a pane is the main thread, so every
-                // paced publish sorted the whole branch so far - a natural-order sort of a few
-                // thousand names - inside a frame. Opening a big folder dropped frames for as long
-                // as it streamed, and that stutter is what the chevron turning and the outline
-                // fading in were drawn through.
-                val rows = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    acc.toList().filter { showHidden || !it.name.startsWith('.') }.sortedBy(sort, dirLike)
-                }
-                sortLinksAsTargets(rows)
-                lookAtParts(path, rows)
-                // Closed while it sorted: publishing now would reopen it.
-                if (path !in _state.value.open) return
-                _state.value = _state.value.copy(branches = _state.value.branches + (path to rows))
+            val failed = runCatching { vfs.list(path) { chunk -> acc += chunk } }.exceptionOrNull()
+            if (failed is kotlinx.coroutines.CancellationException) throw failed
+            // A fold closed while it was read stays closed: publishing would reopen it.
+            if (path !in _state.value.open) return@launch
+            val shown = _state.value.branches[path].orEmpty()
+            val kept = FolderFreshness.rowsAfter(shown, acc.toList(), complete = failed == null) ?: return@launch
+            // The sort now, not the one the read began under. Sorted OFF the main thread: `vfs.list`
+            // hands back on the caller's dispatcher, which for a pane is the main thread, and a
+            // natural-order sort of a few thousand names inside a frame drops it.
+            val sort = sortNow()
+            val rows = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                kept.filter { showHidden || !it.name.startsWith('.') }.sortedBy(sort, dirLike)
             }
-            runCatching {
-                vfs.list(path) { chunk ->
-                    acc += chunk
-                    // A fold closed mid-read must not reopen itself, and must stop costing.
-                    if (path !in _state.value.open) return@list
-                    // The FIRST chunk goes up immediately and the rest are paced.
-                    //
-                    // Publishing every chunk sorts the whole accumulation each time, which
-                    // on a folder of a few thousand is most of the work and all of the wait
-                    // - the rows crawled in rather than arriving. The first chunk is what
-                    // makes the branch look open, so it is never delayed; after that a
-                    // frame's worth of pacing turns dozens of full sorts into a handful.
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    val first = _state.value.branches[path] == null
-                    if (!first && now - lastPush < PUSH_EVERY_MS) return@list
-                    lastPush = now
-                    publish()
-                }
-                // And the last word, always: the final chunk usually falls inside the
-                // pacing window, and a branch that is missing its tail until something
-                // else happens to redraw it is worse than one that was slow.
-                if (path in _state.value.open) publish()
-            }
+            sortLinksAsTargets(rows)
+            lookAtParts(path, rows)
+            // Closed while it sorted: publishing now would reopen it.
+            if (path !in _state.value.open) return@launch
+            _state.value = _state.value.copy(branches = _state.value.branches + (path to rows))
         }
     }
-
-    /**
-     * How often a branch being read publishes what it has.
-     *
-     * One frame. Fast enough that rows appear to stream in, slow enough that a folder of
-     * thousands is not re-sorted sixty times on the way.
-     */
-    private val PUSH_EVERY_MS = 16L
 
     /**
      * Put back the folds a restored tab had open, and read them.

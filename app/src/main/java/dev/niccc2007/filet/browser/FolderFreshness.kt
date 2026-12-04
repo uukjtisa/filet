@@ -67,9 +67,20 @@ object FolderFreshness {
     }
 
     /**
-     * Whether a listing is drawn chunk by chunk as it arrives, or held until the whole of it has.
+     * The rows a folder shows once its listing stops, or null to leave the rows it shows.
      *
-     * Bug identified here: a refresh of the folder already on screen - which is what follows
+     * A listing is drawn once, whole, when it is complete; never chunk by chunk. The listing
+     * arrives in the disk's own order, not the list's, so every chunk drawn is the list re-sorted
+     * with rows that land above the ones already on screen.
+     *
+     * Bug identified here, the second time: a big folder entered with nothing on screen still
+     * streamed, and its rows changed places at every chunk until the last one landed (2,328 files
+     * in a phone's recycle-bin folder: seven chunks, seven different tops). Streaming was worth it
+     * only while the alternative was seconds of nothing. Measured on the phone, a full stat of
+     * that folder takes about 160 ms, and of a 1,272-photo camera folder about 400: the spinner
+     * covers a wait that short, and a list that moves for it does not read as faster.
+     *
+     * The first time, on a re-list: a refresh of the folder already on screen - which is what follows
      * every delete - drew its first chunk in place of the full list. A listing arrives in the
      * disk's own order, not the list's, so the first chunk of a big folder is a scattering from
      * all through it; sorted, it replaced the rows on screen with a sparse few, and each chunk
@@ -77,9 +88,12 @@ object FolderFreshness {
      * at once, several times, before the last chunk put the list back as it had been less one
      * row.
      *
-     * Streaming is for a folder with nothing on screen yet, where the first rows early is the
-     * whole gain. A folder that already shows its rows keeps them until the new listing is
-     * complete, and then changes once - so a delete closes its gap and nothing else moves.
+     * A listing that FAILS part way keeps what arrived when nothing was on screen (those rows were
+     * really read, and the error says the rest is missing), and otherwise leaves the rows shown.
      */
-    fun streams(rowsShown: Int): Boolean = rowsShown == 0
+    fun <T> rowsAfter(shown: List<T>, arrived: List<T>, complete: Boolean): List<T>? = when {
+        complete -> arrived
+        shown.isEmpty() && arrived.isNotEmpty() -> arrived
+        else -> null
+    }
 }

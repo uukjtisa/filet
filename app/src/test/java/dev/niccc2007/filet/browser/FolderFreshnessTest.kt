@@ -1,5 +1,7 @@
 package dev.niccc2007.filet.browser
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -96,13 +98,24 @@ class FolderFreshnessTest {
     }
 
     @Test
-    fun `a folder already on screen is not redrawn chunk by chunk`() {
-        // The first chunk of a re-list is a scattering from all through the folder; drawn, it
-        // replaced the full list and every row jumped until the last chunk.
-        assertFalse(FolderFreshness.streams(rowsShown = 400))
-        assertFalse(FolderFreshness.streams(rowsShown = 1))
-        // Nothing on screen yet: the first rows early is the whole point of streaming.
-        assertTrue(FolderFreshness.streams(rowsShown = 0))
+    fun `a complete listing is drawn whole, whatever was on screen`() {
+        // Nothing drawn chunk by chunk: a big folder entered with nothing on screen changed its
+        // top rows at every chunk, and a re-list replaced its rows with a scattering of them.
+        val all = (1..2328).map { "f$it" }
+        assertEquals(all, FolderFreshness.rowsAfter(shown = emptyList(), arrived = all, complete = true))
+        assertEquals(all, FolderFreshness.rowsAfter(shown = listOf("old"), arrived = all, complete = true))
+        // An empty folder read to the end is empty, not unknown.
+        assertEquals(emptyList<String>(), FolderFreshness.rowsAfter(shown = listOf("gone"), arrived = emptyList(), complete = true))
+    }
+
+    @Test
+    fun `a listing that fails part way keeps what was read only when nothing was shown`() {
+        val part = listOf("a", "b")
+        assertEquals(part, FolderFreshness.rowsAfter(shown = emptyList(), arrived = part, complete = false))
+        // A re-list that fails leaves the rows on screen; the error says the rest.
+        assertNull(FolderFreshness.rowsAfter(shown = listOf("a", "b", "c"), arrived = part, complete = false))
+        // Nothing read and nothing shown: the error alone.
+        assertNull(FolderFreshness.rowsAfter(shown = emptyList(), arrived = emptyList<String>(), complete = false))
     }
 
     @Test

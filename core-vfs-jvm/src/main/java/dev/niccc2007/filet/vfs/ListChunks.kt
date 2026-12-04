@@ -1,23 +1,17 @@
 package dev.niccc2007.filet.vfs
 
 /**
- * How a large listing is broken up so the first rows can be drawn before the last are known.
+ * How a large listing is broken into pieces on its way out of the provider.
  *
- * ## Why a plan rather than a fixed chunk size
+ * The pane no longer draws the pieces as they come: it draws a listing once, whole (the app's
+ * `FolderFreshness.rowsAfter`), because a row that arrives later sorts above one already on
+ * screen, and a big folder's rows changed places at every piece until the last one landed. The
+ * pieces stay for what they still buy: each is a short hop to the IO threads, so a listing
+ * abandoned for the next folder stops at the next piece instead of statting thousands more, and
+ * a caller that only counts or accumulates can do so as they come.
  *
- * The first chunk and the rest are answering different questions. The first one only has to fill
- * a screen - about fifteen rows in the densest list view, a hundred-odd in the smallest grid -
- * and every entry past that is delay the person can see. The ones after it are no longer racing
- * anything, and small chunks there just pay the re-sort and re-compose cost more often for no
- * visible gain. So the first is deliberately small and the rest are wide.
- *
- * ## Why most folders are not chunked at all
- *
- * Streaming has a cost of its own: the list settles while it fills, because a row that arrives
- * later can sort above one already on screen. That is worth paying when the alternative is
- * seconds of nothing, and not worth paying to save forty milliseconds - so below [WHOLE] the
- * listing is handed over in one piece and behaves exactly as it always has. The threshold is
- * where the wait becomes something a person notices rather than something a profiler does.
+ * Below [WHOLE] a listing is one piece. The first piece is small and the rest wide, a shape left
+ * from when the first rows were drawn early; it costs nothing now that nothing draws them.
  */
 object ListChunks {
 
