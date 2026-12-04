@@ -647,7 +647,7 @@ internal fun treeTrailingDp(display: EntryDisplay, metrics: PaneMetrics): Float 
  * the column beside the name.
  */
 @Composable
-private fun sideWidthDp(side: DetailPart, isDir: Boolean, display: EntryDisplay, metaSp: Int, tight: Boolean = false): Int {
+internal fun sideWidthDp(side: DetailPart, isDir: Boolean, display: EntryDisplay, metaSp: Int, tight: Boolean = false): Int {
     val density = LocalDensity.current
     val fonts = LocalFontFamilyResolver.current
     return remember(side, isDir, display, metaSp, density, tight) {
@@ -718,7 +718,13 @@ private fun DetailLine(
     size: Int,
     colour: Color,
 ) {
-    if (pieces.isEmpty()) return
+    // A line wanted and still empty (a count not read yet) keeps its height. Bug identified here:
+    // it drew nothing, so a folder row grew by a line when its count arrived, every row below it
+    // moved, and the painted light row could not know which height to take.
+    if (pieces.isEmpty()) {
+        Text("", fontSize = size.sp, color = colour, maxLines = 1)
+        return
+    }
     val pulse = LocalRowPulse.current
     val hasTotal = pieces.any { it.part == DetailPart.TOTAL }
     // Only a line carrying a folder total that is missing or being replaced leaves the one-Text
@@ -894,7 +900,11 @@ private fun rememberRowTotal(shown: VNode, wantsTotal: Boolean, bytes: FolderByt
     // attempts so a device with indexing switched off is not polled for ever, and when the
     // row leaves the list, which cancels the coroutine. Every attempt after the first is a
     // map lookup, so the cost of watching is a timer rather than work.
-    val watched by produceState(RowTotal.NONE, shown.path, wantsTotal, bytes) {
+    // Starts from the last figure this folder showed. Bug identified here: a row that came back
+    // on screen started at nothing and asked again, so its total was drawn late, and the line
+    // under the name redrew, every time the row reappeared. The poll below still confirms it.
+    val start = remember(shown.path, wantsTotal) { if (wantsTotal) RowTotals.last(shown.path) ?: RowTotal.NONE else RowTotal.NONE }
+    val watched by produceState(start, shown.path, wantsTotal, bytes) {
         if (!wantsTotal || bytes == null) {
             value = RowTotal.NONE
             return@produceState
@@ -927,6 +937,7 @@ private fun rememberRowTotal(shown: VNode, wantsTotal: Boolean, bytes: FolderByt
         }
         value = value.copy(waiting = false)
     }
+    if (wantsTotal && watched.total !is FolderTotal.Unknown) RowTotals.keep(shown.path, watched)
     // The row says it is on screen once it has stayed a moment, so a fling past five hundred
     // folders asks for none of them; leaving the screen withdraws it. The list declares its
     // demand this way rather than each row starting work.
@@ -944,9 +955,23 @@ private fun rememberRowTotal(shown: VNode, wantsTotal: Boolean, bytes: FolderByt
 }
 
 /** A row's folder total, and whether an answer may still arrive. See [TotalLook]. */
-private data class RowTotal(val total: FolderTotal, val waiting: Boolean) {
+internal data class RowTotal(val total: FolderTotal, val waiting: Boolean) {
     companion object {
         val NONE = RowTotal(FolderTotal.Unknown, waiting = false)
+    }
+}
+
+/**
+ * The last total each folder's row showed, so a row brought back on screen, and the painted light
+ * row drawn during a fling, start from it rather than from nothing. Main thread only.
+ */
+internal object RowTotals {
+    private val last = android.util.LruCache<dev.niccc2007.filet.vfs.VPath, RowTotal>(4_096)
+
+    fun last(path: dev.niccc2007.filet.vfs.VPath): RowTotal? = last.get(path)
+
+    fun keep(path: dev.niccc2007.filet.vfs.VPath, total: RowTotal) {
+        if (last.get(path) != total) last.put(path, total)
     }
 }
 

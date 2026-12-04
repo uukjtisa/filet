@@ -83,6 +83,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -1704,6 +1705,11 @@ private fun FolderBody(
     // than a frame holds on a phone, and read as lag. All Music and the gallery had the same fault
     // and the same cure (D-112).
     val scrub = rememberScrollBarHold()
+    // The heights the full rows measured, so their painted forms take them exactly (LightFileRow),
+    // and the place's looks, which decide whether a row can be painted at all (LightRows.paints).
+    val rowHeights = remember(metrics, display) { RowHeights() }
+    val placeLook = dev.niccc2007.filet.icons.LocalPlaceLook.current
+    val gridPlace = dev.niccc2007.filet.icons.LocalIconStyles.current.grid
     // What the bubble says for a row: its place in the folder's own order (FolderScrollLabel).
     val labelOf: (VNode) -> String = { n ->
         FolderScrollLabel.of(sortSpec, n.name, n.isDir, n.extension, settledSizes?.sizeOf(n) ?: n.size, n.mtime)
@@ -1755,15 +1761,20 @@ private fun FolderBody(
             // grid's whole width, wider than every tile under it.
             if (up != null) item(key = UP_KEY) { UpTile(metrics, up) }
             itemsIndexed(rows, key = { _, it -> it.path.toString() }) { i, node ->
+                val tileKey = node.path.toString()
+                val isSelected = rowSelected(node.path, selection)
+                val isDrop = (app.drag?.over as? DropTarget.Folder)?.path == node.path
                 val tile: @Composable (Boolean) -> Unit = { light ->
                 FileTile(
                     node = node,
                     metrics = metrics,
-                    selected = rowSelected(node.path, selection),
-                    dropTarget = (app.drag?.over as? DropTarget.Folder)?.path == node.path,
-                    // A light tile takes no presses: no drag, no hold.
+                    selected = isSelected,
+                    dropTarget = isDrop,
+                    // A light tile takes no presses: no drag, no hold. A full tile tells the grid
+                    // its height, which its painted form then takes (RowHeights).
                     modifier = if (light) pickDim(vm, node) else dragModifier(node, pane, vm, side, registry, onGhost, onHeldStill, peekTile, unpeekTile, hold = holdDoes)
-                        .then(pickDim(vm, node)),
+                        .then(pickDim(vm, node))
+                        .onSizeChanged { rowHeights.keep(tileKey, it.width, it.height) },
                     thumbnails = metrics.icon >= 20,
                     selecting = s.selecting,
                     onIconClick = { onIconTap(node) },
@@ -1785,7 +1796,21 @@ private fun FolderBody(
                     light = light,
                 )
                 }
-                ScrubRow(scrub, i, light = { tile(true) }, full = { tile(false) })
+                // The common tile's light form is painted (LightFileTile), as the list's rows are.
+                val painted = !s.selecting && LocalSampleInside.current == null &&
+                    LightRows.paints(node, tree = false, diskMap = diskLook != null, selected = isSelected, included = false, place = gridPlace)
+                ScrubRow(
+                    scrub, i,
+                    pace = FOLDER_UPGRADE_FRAMES,
+                    light = {
+                        if (painted && !isChosenForPick(node.path)) {
+                            LightFileTile(node, metrics, isDrop, thumbnails = metrics.icon >= 20, heights = rowHeights, key = tileKey, modifier = pickDim(vm, node))
+                        } else {
+                            tile(true)
+                        }
+                    },
+                    full = { tile(false) },
+                )
             }
         }
         FastScroller(
@@ -2020,21 +2045,28 @@ private fun FolderBody(
                 } else if (s.search.active) {
                     hitRow(node)
                 } else {
+                    val rowKey = keys.getOrElse(i) { i }
+                    val isSelected = rowSelected(node.path, selection)
+                    val isIncluded = rowIncluded(node.path, selection)
+                    val isDrop = (app.drag?.over as? DropTarget.Folder)?.path == (branch ?: node.path)
                     val fileRow: @Composable (Boolean) -> Unit = { light ->
                     FileRow(
                         node = node,
                         metrics = metrics,
-                        selected = rowSelected(node.path, selection),
-                        included = rowIncluded(node.path, selection),
-                        dropTarget = (app.drag?.over as? DropTarget.Folder)?.path == (branch ?: node.path),
-                        // A light row takes no presses: no drag, no hold.
+                        selected = isSelected,
+                        included = isIncluded,
+                        dropTarget = isDrop,
+                        // A light row takes no presses: no drag, no hold. A flat full row tells
+                        // the list its height, which its painted form then takes (RowHeights).
                         modifier = if (light) moves.then(pickDim(vm, node)) else moves.then(
                             dragModifier(
                                 node, pane, vm, side, registry, onGhost, onHeldStill, peekTile, unpeekTile,
                                 into = if (row != null) treeHomes.getOrNull(i) else node.path.takeIf { node.isDir },
                                 hold = holdDoes,
                             ),
-                        ).then(pickDim(vm, node)),
+                        ).then(pickDim(vm, node)).then(
+                            if (tree) Modifier else Modifier.onSizeChanged { rowHeights.keep(rowKey, it.width, it.height) },
+                        ),
                         // Below ~20 dp the glyph is a few pixels across and a photo in it is
                         // an unreadable smear; the icon says more at that size.
                         thumbnails = metrics.icon >= 20,
@@ -2106,7 +2138,26 @@ private fun FolderBody(
                         light = light,
                     )
                     }
-                    ScrubRow(scrub, i, light = { fileRow(true) }, full = { fileRow(false) })
+                    // The common row's light form is painted (LightFileRow); what painting does not
+                    // draw keeps the light switch on the full row (LightRows.paints).
+                    val painted = LocalSampleInside.current == null &&
+                        LightRows.paints(node, tree, diskLook != null, isSelected, isIncluded, placeLook)
+                    ScrubRow(
+                        scrub, i,
+                        pace = FOLDER_UPGRADE_FRAMES,
+                        light = {
+                            if (painted && !isChosenForPick(node.path)) {
+                                LightFileRow(
+                                    node, metrics, display, startDp = steps.at(0), dropTarget = isDrop,
+                                    thumbnails = metrics.icon >= 20, heights = rowHeights, key = rowKey,
+                                    modifier = pickDim(vm, node),
+                                )
+                            } else {
+                                fileRow(true)
+                            }
+                        },
+                        full = { fileRow(false) },
+                    )
                 }
             }
         }
@@ -2866,3 +2917,10 @@ private fun archiveNote(vm: BrowserViewModel, s: PaneState): (@Composable () -> 
         }
     }
 }
+
+/**
+ * Over how many frames a screenful of folder rows turns full after a fling (ScrubRow's pace): one
+ * a frame. A full file row costs more to build than a track row, and two a frame was a frame over
+ * on the phone as the fling eased off.
+ */
+private const val FOLDER_UPGRADE_FRAMES = 24

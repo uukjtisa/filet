@@ -385,6 +385,11 @@ No Material `Card`. [M material] Four kinds:
 
 - A card in the flow of a list has no shadow. Only a card floating over content has one, and it
   is in dp (8 dp), never a raw pixel figure.
+- **A card of rows inside a lazy list** that can hold more than a few rows is a lazy item per part,
+  not one item: its heading, each row, and its last row, each in a `CardSlice` (`TOP`, `MIDDLE`,
+  `BOTTOM`, or `WHOLE` when folded), which draws its share of the one card (the 10 dp sides, the
+  ground, the hairline, the rounded corners only at its own ends). Rows come and go with the fold
+  through `animateItem`. Home's Arrived and Opened cards; one item each scrolled at 18.7 ms a frame.
 - A card's colours are the theme's, in dark and in light. A card that must look the same over any
   app (the incoming send card) uses the theme's dark side, not hex. [M colours]
 - **A strip note** says what a place is and offers its one action: a 14 dp glyph, the words in
@@ -589,13 +594,21 @@ No Material `Card`. [M material] Four kinds:
   or while the list is flung faster than 2,500 dp a second (`ScrollSpeed`), is drawn light - the full
   row's size and places, painted as one element where it can be (`LightTrackRow`), names as plain
   lines at their starting size, a picture only when already decoded, nothing to press - and turns
-  full two rows a frame once the bar is let go or the list slows below 1,200 dp a second. A drag
-  brings in a screenful of new rows a frame and a fast fling two or three; full rows there are what
-  dropped frames. A new list with a scroll bar writes its light row first. A row whose height
-  depends on how its name fits (the folder list's `FileRow` and `FileTile`) takes its light form as
-  a `light` switch on the full row instead of a second drawing: the same layout, so the same
-  height by construction, with the loading and pressing left out (`FileThumb`'s `peekOnly`, a
-  folder drawn plain, no count, total or bitrate lookups, no taps, no fades). The folder list's
+  full once the bar is let go or the list slows below 500 dp a second (`ScrollBarHold.rushing`;
+  under 1,200 dp a second new rows stop coming in light), spread over `pace` frames: two rows a
+  frame by default, one for the folder list and grid, whose full rows cost more. A drag brings in a
+  screenful of new rows a frame and a fast fling two or three; full rows there are what dropped
+  frames. A new list with a scroll bar writes its light row first; a list with light rows and no
+  bar (Up next, whose edge holds the drag grips) runs `WatchScrollSpeed` alone. The folder list's
+  and grid's light forms are painted too (`LightFileRow`, `LightFileTile`), from the full row's own
+  rules: the name is the full row's fitted layout (`NameFits`, shared, so neither fits it twice), the
+  icon the full row's drawing from what is already held (`heldFolder`, `Thumbnails.peek`), the
+  words what is already known (a held count, the total last shown, a known bitrate), and the
+  height the full row's measured one (`RowHeights`), so turning full moves no pixel. What painting
+  does not draw keeps the `light` switch on the full row (`LightRows.paints`: a tree row, a
+  selected, chosen or locked one, a link, a part or damaged file, Disk map, the Legacy looks). A
+  row that comes back into view starts from what it knew (`FolderCounts.peek`, `RowTotals`,
+  `FolderCovers`, `NameFits`), never from blank. The folder list's
   bubble names the row's place in the folder's own sort (`FolderScrollLabel`): the first letter,
   the day, the size or the type; a tree row its top-level folder's; nothing over search results.
 - **A wait over a picture** is `PictureWait` (`ui/PictureWait.kt`): a white spinner (26 to 34 dp

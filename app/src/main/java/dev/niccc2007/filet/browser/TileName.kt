@@ -67,6 +67,9 @@ object TileName {
     /** Line height as a multiple of the size. */
     const val LINE = 1.25f
 
+    /** A tile name's line height for its size: one object, so a fitted name's key can hold it. */
+    val LINE_HEIGHT: (Float) -> Float = { it * LINE }
+
     /** The smallest real size anywhere. */
     const val FLOOR_SP = 9f
 
@@ -162,6 +165,42 @@ object ListName {
     /** The smallest a list name gets before it fades. */
     const val FLOOR_SP = 11f
 
+    /** A list name's line height for its size: one object, so a fitted name's key can hold it. */
+    val LINE_HEIGHT: (Float) -> Float = { it + 4f }
+
+    /**
+     * What a list row's name is fitted by: [ListNameText] draws it, and the painted light row
+     * (`LightFileRow`) asks [NameFits] for the same spec, so the two lay the name out once between
+     * them and take the same height.
+     */
+    internal fun spec(
+        text: AnnotatedString,
+        color: Color,
+        startSp: Float,
+        lines: Int,
+        isDir: Boolean = false,
+        fontWeight: FontWeight? = null,
+        lineHeightFor: (Float) -> Float = LINE_HEIGHT,
+        fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
+        align: TextAlign = TextAlign.Start,
+        floorSp: Float = FLOOR_SP,
+        shadow: androidx.compose.ui.graphics.Shadow? = null,
+    ) = NameSpec(
+        text = text,
+        color = color,
+        ladderKey = Triple(startSp, lines, floorSp),
+        ladderFor = { ladder(startSp, lines, floorSp) },
+        realSizes = false,
+        fixedArea = false,
+        align = align,
+        lineHeightKey = lineHeightFor,
+        lineHeightFor = lineHeightFor,
+        extension = NameEnd.extensionOf(text.text, isDir),
+        fontWeight = fontWeight,
+        fontFamily = fontFamily,
+        shadow = shadow,
+    )
+
     /**
      * From [startSp] down to [floorSp] a point at a time, all at [lines]. A row whose lines start
      * below the list floor - a small address under a name - passes its own, lower one.
@@ -210,19 +249,26 @@ fun TileNameText(
     fixedArea: Boolean = true,
 ) {
     val glass = LocalContext.current.resources.displayMetrics.density
-    FittedName(
+    FittedName(TileName.spec(name, color, wide, isDir, startSp, fixedArea, glass), modifier)
+}
+
+/**
+ * A tile's name as [TileNameText] fits it, for anything that lays it out without composing it
+ * (the painted light tile): the one spec, so both find the same fit in [NameFits].
+ */
+internal fun TileName.spec(name: String, color: Color, wide: Boolean, isDir: Boolean, startSp: Float, fixedArea: Boolean, glass: Float): NameSpec =
+    NameSpec(
         text = AnnotatedString(name),
         color = color,
-        ladderKey = wide to startSp,
+        ladderKey = Triple(wide, startSp, glass),
         ladderFor = { widthPx -> TileName.ladder(widthPx / glass, wide, startSp) },
         realSizes = true,
         fixedArea = fixedArea,
         align = TextAlign.Center,
-        lineHeightFor = { it * TileName.LINE },
+        lineHeightKey = TileName.LINE_HEIGHT,
+        lineHeightFor = TileName.LINE_HEIGHT,
         extension = NameEnd.extensionOf(name, isDir),
-        modifier = modifier,
     )
-}
 
 /**
  * A grid tile's name and, right under it, its [foot] (size, a folder's count and total, Disk
@@ -282,23 +328,14 @@ fun ListNameText(
     modifier: Modifier = Modifier,
     isDir: Boolean = false,
     fontWeight: FontWeight? = null,
-    lineHeightFor: (Float) -> Float = { it + 4f },
+    lineHeightFor: (Float) -> Float = ListName.LINE_HEIGHT,
     fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
     align: TextAlign = TextAlign.Start,
     floorSp: Float = ListName.FLOOR_SP,
+    shadow: androidx.compose.ui.graphics.Shadow? = null,
 ) = FittedName(
-    text = text,
-    color = color,
-    ladderKey = Triple(startSp, lines, floorSp),
-    ladderFor = { ListName.ladder(startSp, lines, floorSp) },
-    realSizes = false,
-    fixedArea = false,
-    align = align,
-    lineHeightFor = lineHeightFor,
-    extension = NameEnd.extensionOf(text.text, isDir),
-    fontWeight = fontWeight,
-    fontFamily = fontFamily,
-    modifier = modifier,
+    ListName.spec(text, color, startSp, lines, isDir, fontWeight, lineHeightFor, fontFamily, align, floorSp, shadow),
+    modifier,
 )
 
 /** [ListNameText] for a plain name. */
@@ -313,139 +350,50 @@ fun ListNameText(
     fontWeight: FontWeight? = null,
     fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
     align: TextAlign = TextAlign.Start,
-) = ListNameText(AnnotatedString(name), color, startSp, lines, modifier, isDir, fontWeight, fontFamily = fontFamily, align = align)
+    shadow: androidx.compose.ui.graphics.Shadow? = null,
+) = ListNameText(AnnotatedString(name), color, startSp, lines, modifier, isDir, fontWeight, fontFamily = fontFamily, align = align, shadow = shadow)
 
 /**
  * A name, at the first size its ladder fits it at, faded at the end of its last line when none
  * does - never cut with dots.
  *
- * Measured in the layout pass with a [androidx.compose.ui.text.TextMeasurer] and kept for as
- * long as the text and the width stay the same, so a fling re-draws names and never re-fits
- * them, and no size is ever tried by composing it. The whole name is the semantics text, so a
- * reader hears all of it even where the glass shows a fade.
+ * Fitted in the layout pass by [NameFits], which keeps the answer by the [NameSpec] and the width:
+ * a fling re-draws names and never re-fits them, a row scrolled off and back reads its fit rather
+ * than laying the name out again, and the painted light row (`LightFileRow`) and this full one
+ * share one answer. No size is ever tried by composing it. The whole name is the semantics text,
+ * so a reader hears all of it even where the glass shows a fade.
  *
- * When it fades, the [extension] stays: the stem fades out just short of it and the extension
- * is drawn after the fade, on the last line.
- *
- * @param realSizes ladder sizes are on-glass sizes, compensated for a pane drawn at a reduced
- *   density (tiles). False takes them as given, the way the rest of a list row is (lists).
- * @param fixedArea take the height of the tallest step whatever this name needed, so a row of
- *   tiles keeps its icons level.
+ * When it fades, the extension stays: the stem fades out just short of it and the extension is
+ * drawn after the fade, on the last line ([drawFitted]).
  */
 @Composable
-private fun FittedName(
-    text: AnnotatedString,
-    color: Color,
-    ladderKey: Any,
-    ladderFor: (widthPx: Int) -> List<TileName.Step>,
-    realSizes: Boolean,
-    fixedArea: Boolean,
-    align: TextAlign,
-    lineHeightFor: (Float) -> Float,
-    extension: String?,
-    modifier: Modifier,
-    fontWeight: FontWeight? = null,
-    fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
-) {
-    val measurer = rememberTextMeasurer(cacheSize = 0)
+private fun FittedName(spec: NameSpec, modifier: Modifier) {
     val density = LocalDensity.current
     val glass = LocalContext.current.resources.displayMetrics.density
-    // Below 1 when the pane is drawn at a reduced density; 1 everywhere else.
-    val scale = if (realSizes) density.density / glass else 1f
-    val holder = remember(text, color, ladderKey, density, fontWeight, fontFamily, extension) { NameHolder() }
+    val fonts = androidx.compose.ui.platform.LocalFontFamilyResolver.current
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val holder = remember(spec, density, glass, fonts, direction) { NameHolder() }
     Spacer(
         modifier
-            .semantics { this.text = AnnotatedString(text.text) }
+            .semantics { this.text = AnnotatedString(spec.text.text) }
             .layout { measurable, constraints ->
                 val width = constraints.maxWidth
-                val ladder = ladderFor(width)
-                fun style(sp: Float) = TextStyle(
-                    color = color,
-                    fontSize = sp.sp,
-                    lineHeight = lineHeightFor(sp).sp,
-                    textAlign = align,
-                    fontWeight = fontWeight,
-                    fontFamily = fontFamily,
-                )
                 if (holder.width != width) {
                     holder.width = width
-                    val fit = TileName.fit(
-                        ladder,
-                        scale,
-                        measure = { sp, lines ->
-                            measurer.measure(
-                                text,
-                                style = style(sp),
-                                overflow = TextOverflow.Clip,
-                                maxLines = lines,
-                                constraints = Constraints.fixedWidth(width),
-                            )
-                        },
-                        overflows = { it.hasVisualOverflow },
-                    )
-                    holder.fit = fit
-                    holder.end = if (fit.fade && extension != null) {
-                        measurer.measure(
-                            AnnotatedString(extension),
-                            style = style(TileName.nominal(fit.step.sp, scale)).copy(textAlign = TextAlign.Start),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    } else {
-                        null
-                    }
+                    holder.laid = NameFits.layoutFor(spec, width, density, glass, fonts, direction)
                 }
-                val laid = holder.fit!!.layout
-                val heightPx = if (fixedArea) {
-                    val tallest = ladder.maxOf { lineHeightFor(it.sp) * it.lines }
-                    ceil(TileName.nominal(tallest, scale).sp.toPx()).toInt()
-                } else {
-                    laid.size.height
-                }
+                val heightPx = holder.laid!!.heightPx
                 val placeable = measurable.measure(Constraints.fixed(width, heightPx))
                 layout(width, heightPx) { placeable.place(0, 0) }
             }
-            .drawBehind {
-                val fit = holder.fit ?: return@drawBehind
-                val laid = fit.layout
-                if (!fit.fade || laid.lineCount == 0) {
-                    drawText(laid)
-                    return@drawBehind
-                }
-                // A layer of its own only for a name whose end fades, so the fade can take alpha
-                // away from what is already drawn. Bug identified here: every name had one (an
-                // Offscreen graphicsLayer), faded or not: thirty new offscreen buffers a frame
-                // while a list brought in a screenful of rows, for the few names that fade.
-                drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height), androidx.compose.ui.graphics.Paint())
-                drawText(laid)
-                val line = laid.lineCount - 1
-                val top = laid.getLineTop(line)
-                val bottom = laid.getLineBottom(line)
-                val tail = holder.end
-                val right = laid.getLineRight(line).coerceAtMost(size.width)
-                val cut = if (tail != null) (right - tail.size.width).coerceAtLeast(0f) else right
-                val run = TileName.FADE_DP.dp.toPx().coerceAtMost(cut)
-                drawRect(
-                    brush = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = cut - run, endX = cut),
-                    topLeft = Offset(cut - run, top),
-                    size = Size(run, bottom - top),
-                    blendMode = BlendMode.DstIn,
-                )
-                if (tail != null) {
-                    // What the stem had under the extension goes, and the extension takes its place.
-                    drawRect(Color.Black, Offset(cut, top), Size(size.width - cut, bottom - top), blendMode = BlendMode.Clear)
-                    drawText(tail, topLeft = Offset(cut, top + (bottom - top - tail.size.height) / 2f))
-                }
-                drawContext.canvas.restore()
-            },
+            .drawBehind { holder.laid?.let { drawFitted(it, size.width, size.height) } },
     )
 }
 
 /** The fitted layout for one width. Read in draw, written in layout; never state. */
 private class NameHolder {
     var width = -1
-    var fit: TileName.Fit<TextLayoutResult>? = null
-    var end: TextLayoutResult? = null
+    var laid: FittedLayout? = null
 }
 
 /**

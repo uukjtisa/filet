@@ -633,12 +633,59 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                     // three volumes read as two and one-that-fills rather than two and a gap.
                     if (!hideStorage) item(key = "storage:tiles") { storageTiles(false) }
                 }
+                // The two feed cards are a lazy item per row (CardSlice), not one item each.
                 HomeCards.ARRIVED -> if (downloads.isNotEmpty()) {
-                    item(key = "card:" + HomeFolds.ARRIVED) { arrivedCard(false) }
+                    val card = downloads.take(FeedCard.snap(arrivedCount))
+                    feedCardItems(
+                        key = "card:" + HomeFolds.ARRIVED,
+                        title = HomeSections.ARRIVED,
+                        open = HomeFolds.ARRIVED !in folds,
+                        onToggle = { vm.prefs.toggleHomeFold(HomeFolds.ARRIVED) },
+                        onLongClick = { sectionMenu = HomeCards.ARRIVED },
+                        trailing = if (scanning) ({ ScanningDots(); Spacer(Modifier.width(8.dp)) }) else null,
+                        rows = card.size,
+                        fullIcon = FiletIcons.Download,
+                        onFull = { pane.openSpecial(PaneKind.HISTORY, HomeSections.ARRIVED_TAB) },
+                    ) { i ->
+                        val d = card[i]
+                        FeedRow(
+                            node = d.node,
+                            when_ = ago(d.listedAt),
+                            sub = d.origin,
+                            metrics = arrivedRows,
+                            onClick = { vm.openHomeEntry(d.node, card.map { it.node }, pane) },
+                            onLongClick = { menuFor = d.node to false },
+                        )
+                    }
                 }
                 HomeCards.CATEGORIES -> item(key = "card:" + HomeFolds.CATEGORIES) { categoriesCard(false) }
                 HomeCards.OPENED -> if (recents.isNotEmpty()) {
-                    item(key = "card:" + HomeFolds.OPENED) { openedCard(false) }
+                    val card = recents.take(FeedCard.snap(openedCount))
+                    feedCardItems(
+                        key = "card:" + HomeFolds.OPENED,
+                        title = HomeSections.OPENED,
+                        open = HomeFolds.OPENED !in folds,
+                        onToggle = { vm.prefs.toggleHomeFold(HomeFolds.OPENED) },
+                        onLongClick = { sectionMenu = HomeCards.OPENED },
+                        trailing = null,
+                        rows = card.size,
+                        fullIcon = FiletIcons.Clock,
+                        onFull = { pane.openSpecial(PaneKind.RECENT, HomeSections.OPENED) },
+                    ) { i ->
+                        val r = card[i]
+                        val node = VNode(r.path, r.isDir, -1, r.at)
+                        FeedRow(
+                            node = node,
+                            when_ = ago(r.at),
+                            sub = r.path.parent?.path,
+                            metrics = openedRows,
+                            onClick = {
+                                if (r.isDir) pane.jumpTo(r.path)
+                                else vm.openHomeEntry(node, card.map { VNode(it.path, it.isDir, -1, it.at) }, pane)
+                            },
+                            onLongClick = { menuFor = node to true },
+                        )
+                    }
                 }
                 HomeCards.CACHE -> item(key = "card:cache") { CacheReminder(vm, editing = false) { sectionMenu = HomeCards.CACHE } }
             }
@@ -1085,6 +1132,49 @@ fun HomeRowSheet(
         }
         // No footer. The close is in the corner and the scrim dismisses, so a row holding one
         // button that says the same thing is a row of nothing.
+    }
+}
+
+/**
+ * A Home feed card (Arrived, Opened) as a lazy item per part: its heading, each row, and its
+ * way into the full list, drawn as one card by [CardSlice]. Folded, the heading is the whole card.
+ * Rows come and go with the fold through `animateItem`, where the one-item card had
+ * `AnimatedVisibility`. The edit state still draws the card whole ([SwitcherGroup]), where it is
+ * arranged rather than scrolled.
+ *
+ * Rows are keyed by place in the card: the card is a window onto a feed whose entries move as files
+ * arrive, and a key per file would let the same file sit in two rows for a frame while the feed
+ * re-reads, which a lazy list refuses.
+ */
+private fun androidx.compose.foundation.lazy.LazyListScope.feedCardItems(
+    key: String,
+    title: String,
+    open: Boolean,
+    onToggle: () -> Unit,
+    onLongClick: () -> Unit,
+    trailing: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)?,
+    rows: Int,
+    fullIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    onFull: () -> Unit,
+    row: @Composable (Int) -> Unit,
+) {
+    item(key = "$key:head") {
+        dev.niccc2007.filet.browser.CardSlice(
+            if (open) dev.niccc2007.filet.browser.CardEdge.TOP else dev.niccc2007.filet.browser.CardEdge.WHOLE,
+        ) {
+            dev.niccc2007.filet.browser.SwitcherHeading(title, "", open, onToggle, trailing = trailing, onLongClick = onLongClick)
+        }
+    }
+    if (!open) return
+    items(rows, key = { i -> "$key:row:$i" }) { i ->
+        dev.niccc2007.filet.browser.CardSlice(dev.niccc2007.filet.browser.CardEdge.MIDDLE, Modifier.animateItem()) { row(i) }
+    }
+    item(key = "$key:foot") {
+        dev.niccc2007.filet.browser.CardSlice(dev.niccc2007.filet.browser.CardEdge.BOTTOM, Modifier.animateItem()) {
+            FullListRow(fullIcon, onFull)
+            // SwitcherGroup's 6 dp under its rows.
+            Spacer(Modifier.height(6.dp))
+        }
     }
 }
 

@@ -116,6 +116,14 @@ import dev.niccc2007.filet.browser.liftedIn
 import dev.niccc2007.filet.browser.liftOnHold
 import kotlinx.coroutines.launch
 import dev.niccc2007.filet.ui.downCue
+import dev.niccc2007.filet.browser.ListName
+import dev.niccc2007.filet.browser.spec
+import dev.niccc2007.filet.browser.drawFitted
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.text.drawText
 
 /**
  * The pieces every player face is built from.
@@ -1772,10 +1780,23 @@ private fun QueueRows(
             runCatching { listState.animateScrollToItem(index) }
         }
     }
+    // Flung fast, rows come in painted (LightQueueRow) and turn full once the list nearly stops, as
+    // All Music's do (ScrubRow). Not while a song is lifted: the rows making room for it slide, and
+    // a painted row does not.
+    // Bug identified here: every Up next row is a swipe, a hold, a tap, a grip, a cover read and a
+    // fitted name, and a fling brought in two or three of them a frame.
+    val scrub = dev.niccc2007.filet.playback.rememberScrollBarHold()
+    dev.niccc2007.filet.playback.WatchScrollSpeed(listState, scrub)
+    val heights = remember { dev.niccc2007.filet.browser.RowHeights() }
+    val grip = androidx.compose.ui.graphics.vector.rememberVectorPainter(FiletIcons.Grip)
     LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().downCue(listState)) {
         itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
             val here = t.id == playingId
             val lifted = drag.key == t.id
+            dev.niccc2007.filet.playback.ScrubRow(
+                if (drag.active || here) null else scrub, i,
+                light = { LightQueueRow(t, i, cards, canMove, grip, heights) },
+            ) {
             // ── swipe a row away to take it out of the queue ──────────────────────
             //
             // Sideways, and only sideways: this list scrolls vertically, so a drag has to be
@@ -1793,6 +1814,8 @@ private fun QueueRows(
                 Modifier
                     // The others make room for a lifted song by sliding, not jumping.
                     .animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = if (drag.active && !lifted) tween(160) else null)
+                    // Its painted form takes this height (LightQueueRow).
+                    .onSizeChanged { heights.keep(t.id, it.width, it.height) }
                     .liftedIn(drag, t.id)
                     // Before the swipe and the tap: once a hold lifts the song, they see nothing.
                     .liftOnHold(drag, t.id, enabled = canMove)
@@ -1921,9 +1944,144 @@ private fun QueueRows(
                 // where the thumb is: the left holds the number and the cover a song is found by.
                 if (canMove) dev.niccc2007.filet.browser.DragGrip(drag, t.id, lifted)
             }
+            }
         }
     }
 }
+
+/**
+ * An Up next row painted as one element while the queue is flung ([QueueRows]): the full row's
+ * number, cover well (the cover only when already read, [TrackCards.cached]), fitted title, the
+ * video note and the grip, at the full row's places, with nothing to press. Its height is the full
+ * row's measured one when there is one; else the full row's own sum. The playing row is never
+ * painted.
+ */
+@Composable
+private fun LightQueueRow(
+    t: Track,
+    i: Int,
+    cards: dev.niccc2007.filet.playback.TrackCards?,
+    canMove: Boolean,
+    grip: androidx.compose.ui.graphics.painter.Painter,
+    heights: dev.niccc2007.filet.browser.RowHeights,
+) {
+    val colors = Filet.colors
+    val density = LocalDensity.current
+    val glass = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics.density
+    val fonts = androidx.compose.ui.platform.LocalFontFamilyResolver.current
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val style = androidx.compose.material3.LocalTextStyle.current
+    val path = remember(t.id) { runCatching { dev.niccc2007.filet.vfs.VPath.parse(t.id) }.getOrNull() }
+    val art = if (cards != null && path != null) cards.cached(path).art else null
+    val holder = remember(t.id, i, canMove, cards != null) { QueueHolder() }
+    Spacer(
+        Modifier
+            .fillMaxWidth()
+            .layout { measurable, constraints ->
+                val width = constraints.maxWidth
+                val plan = holder.plan?.takeIf { holder.width == width } ?: run {
+                    val start = 12.dp.roundToPx()
+                    val numberRight = start + QUEUE_NUMBER_WIDTH.roundToPx()
+                    val coverX = numberRight + 9.dp.roundToPx()
+                    val coverPx = if (cards != null && path != null) QUEUE_COVER.roundToPx() else 0
+                    val nameX = if (coverPx > 0) coverX + coverPx + 10.dp.roundToPx() else coverX
+                    val gripPx = if (canMove) 40.dp.roundToPx() else 0
+                    val end = (if (canMove) 2.dp else 16.dp).roundToPx()
+                    val nameW = (width - nameX - gripPx - end).coerceAtLeast(0)
+                    val name = dev.niccc2007.filet.browser.NameFits.layoutFor(
+                        ListName.spec(androidx.compose.ui.text.AnnotatedString(t.title), onSurface, 12.5f, 1),
+                        nameW, density, glass, fonts, direction,
+                    )
+                    val note = if (t.medium == Medium.VIDEO) {
+                        dev.niccc2007.filet.browser.LightText.line(
+                            "video, playing as audio",
+                            style.merge(androidx.compose.ui.text.TextStyle(fontSize = 10.sp, color = colors.fg3)),
+                            nameW, density, fonts, direction,
+                        )
+                    } else {
+                        null
+                    }
+                    val number = dev.niccc2007.filet.browser.LightText.line(
+                        "${i + 1}",
+                        style.merge(androidx.compose.ui.text.TextStyle(fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = colors.fg3)),
+                        Int.MAX_VALUE / 2, density, fonts, direction,
+                    )
+                    val column = name.heightPx + (note?.size?.height ?: 0)
+                    val padV = 4.dp.roundToPx()
+                    QueuePlan(
+                        height = padV * 2 + maxOf(coverPx, column, gripPx, number.size.height),
+                        numberRight = numberRight, number = number, coverX = coverX, coverPx = coverPx,
+                        nameX = nameX, nameW = nameW, name = name, note = note,
+                        gripX = width - end - gripPx, gripPx = gripPx,
+                    ).also {
+                        holder.width = width
+                        holder.plan = it
+                    }
+                }
+                val h = heights.of(t.id, width) ?: plan.height
+                val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(width, h))
+                layout(width, h) { placeable.place(0, 0) }
+            }
+            .drawBehind {
+                val plan = holder.plan ?: return@drawBehind
+                fun mid(h: Int) = (size.height - h) / 2f
+                drawText(plan.number, topLeft = androidx.compose.ui.geometry.Offset((plan.numberRight - plan.number.size.width).toFloat(), mid(plan.number.size.height)))
+                if (plan.coverPx > 0) {
+                    val c = plan.coverPx.toFloat()
+                    val top = mid(plan.coverPx)
+                    val corner = androidx.compose.ui.geometry.CornerRadius(7.dp.toPx())
+                    drawRoundRect(colors.sunken, androidx.compose.ui.geometry.Offset(plan.coverX.toFloat(), top), androidx.compose.ui.geometry.Size(c, c), corner)
+                    if (art != null) {
+                        val clip = androidx.compose.ui.graphics.Path().apply {
+                            addRoundRect(androidx.compose.ui.geometry.RoundRect(plan.coverX.toFloat(), top, plan.coverX + c, top + c, corner))
+                        }
+                        clipPath(clip) {
+                            val side = minOf(art.width, art.height)
+                            drawImage(
+                                art.asImageBitmap(),
+                                srcOffset = androidx.compose.ui.unit.IntOffset((art.width - side) / 2, (art.height - side) / 2),
+                                srcSize = androidx.compose.ui.unit.IntSize(side, side),
+                                dstOffset = androidx.compose.ui.unit.IntOffset(plan.coverX, top.toInt()),
+                                dstSize = androidx.compose.ui.unit.IntSize(plan.coverPx, plan.coverPx),
+                            )
+                        }
+                    }
+                }
+                val column = plan.name.heightPx + (plan.note?.size?.height ?: 0)
+                translate(plan.nameX.toFloat(), mid(column)) {
+                    drawFitted(plan.name, plan.nameW.toFloat(), plan.name.heightPx.toFloat())
+                    plan.note?.let { drawText(it, topLeft = androidx.compose.ui.geometry.Offset(0f, plan.name.heightPx.toFloat())) }
+                }
+                if (plan.gripPx > 0) {
+                    val icon = 16.dp.toPx()
+                    translate(plan.gripX + (plan.gripPx - icon) / 2f, (size.height - icon) / 2f) {
+                        with(grip) { draw(androidx.compose.ui.geometry.Size(icon, icon), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(colors.fg3)) }
+                    }
+                }
+            },
+    )
+}
+
+private class QueueHolder {
+    var width = -1
+    var plan: QueuePlan? = null
+}
+
+/** Where a painted Up next row draws what, worked out once per width. */
+private class QueuePlan(
+    val height: Int,
+    val numberRight: Int,
+    val number: androidx.compose.ui.text.TextLayoutResult,
+    val coverX: Int,
+    val coverPx: Int,
+    val nameX: Int,
+    val nameW: Int,
+    val name: dev.niccc2007.filet.browser.FittedLayout,
+    val note: androidx.compose.ui.text.TextLayoutResult?,
+    val gripX: Int,
+    val gripPx: Int,
+)
 
 /**
  * The chips that come up in Up next once the queue differs from how it started: Apply changes to

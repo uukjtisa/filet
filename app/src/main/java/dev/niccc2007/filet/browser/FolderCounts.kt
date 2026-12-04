@@ -50,6 +50,18 @@ object FolderCounts {
         return n
     }
 
+    /**
+     * What is already known for [path] at [mtime], without waiting: [Known.value] null when it was
+     * asked and has no answer; null itself when nobody has asked yet.
+     */
+    fun peek(path: VPath, mtime: Long): Known? {
+        val key = Key(path, mtime)
+        synchronized(cache) { return if (cache.containsKey(key)) Known(cache[key]) else null }
+    }
+
+    /** An answer already held: the count, or null for "asked, and unreadable". */
+    class Known(val value: Int?)
+
     /** Forget everything. For a refresh, where the point is to re-read. */
     fun clear() = synchronized(cache) { cache.clear() }
 }
@@ -65,10 +77,16 @@ object FolderCounts {
 fun rememberFolderCount(vfs: Vfs, path: VPath, mtime: Long, enabled: Boolean): Int? {
     if (!enabled) return null
     val inspecting = LocalInspectionMode.current
-    var count by remember(path, mtime) { mutableStateOf<Int?>(null) }
-    LaunchedEffect(path, mtime) {
-        if (inspecting) return@LaunchedEffect
-        count = FolderCounts.of(vfs, path, mtime)
+    // Bug identified here: a row that came back on screen started at null and asked again, so its
+    // count was drawn a frame late every time the row reappeared, the line under the name
+    // redrawing as it arrived. A count already held is the starting value, and nothing is asked.
+    val held = remember(path, mtime) { FolderCounts.peek(path, mtime) }
+    var count by remember(path, mtime) { mutableStateOf(held?.value) }
+    if (held == null) {
+        LaunchedEffect(path, mtime) {
+            if (inspecting) return@LaunchedEffect
+            count = FolderCounts.of(vfs, path, mtime)
+        }
     }
     return count
 }

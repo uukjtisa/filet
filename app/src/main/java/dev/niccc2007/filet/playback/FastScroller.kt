@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -112,6 +113,14 @@ class ScrollBarHold {
 
     /** Rows coming into view now are drawn light. */
     val light: Boolean get() = dragging || fast
+
+    /**
+     * The list still moves faster than light rows should turn full ([UPGRADE_DP_S]): they wait.
+     * Bug identified here: rows turned full as soon as the fling dropped under [SLOW_DP_S], while
+     * it was still bringing rows in, so the frames as a fling eased off paid for both.
+     */
+    var rushing by mutableStateOf(false)
+        internal set
 }
 
 @Composable
@@ -134,13 +143,22 @@ fun rememberScrollBarHold(): ScrollBarHold = remember { ScrollBarHold() }
  * frame either.
  */
 @Composable
-fun ScrubRow(scrub: ScrollBarHold?, index: Int, light: @Composable () -> Unit, full: @Composable () -> Unit) {
+fun ScrubRow(
+    scrub: ScrollBarHold?,
+    index: Int,
+    /** Over how many frames a screenful turns full: [UPGRADE_FRAMES], more for a costlier row. */
+    pace: Int = UPGRADE_FRAMES,
+    light: @Composable () -> Unit,
+    full: @Composable () -> Unit,
+) {
     val dragging = scrub?.light == true
     // Decided when the row is first drawn; a reused slot starts again (ReusableContent).
     var whole by remember { mutableStateOf(!dragging) }
     if (!whole && !dragging) {
         LaunchedEffect(Unit) {
-            repeat(1 + index % UPGRADE_FRAMES) { androidx.compose.runtime.withFrameNanos { } }
+            // Not while the list still runs on: the rows it is bringing in are light anyway.
+            if (scrub != null) androidx.compose.runtime.snapshotFlow { scrub.rushing }.first { !it }
+            repeat(1 + index % pace.coerceAtLeast(1)) { androidx.compose.runtime.withFrameNanos { } }
             whole = true
         }
     }
@@ -156,6 +174,9 @@ private const val FAST_DP_S = 2_500f
 /** And back to full rows below this. */
 private const val SLOW_DP_S = 1_200f
 
+/** Light rows on screen turn full only once the list is slower than this. */
+private const val UPGRADE_DP_S = 500f
+
 /** For a list. What it does, and why, is on the [ScrollTrack] overload below. */
 @Composable
 fun BoxScope.FastScroller(
@@ -166,6 +187,50 @@ fun BoxScope.FastScroller(
     modifier: Modifier = Modifier,
     scrub: ScrollBarHold? = null,
 ) = FastScroller(remember(state) { ListTrack(state) }, itemCount, labelAt, indexOffset, modifier, scrub)
+
+/**
+ * How fast [state] goes, frame by frame, while it moves, told to [scrub] ([ScrollBarHold.fast],
+ * [ScrollBarHold.rushing]), so a fast fling brings rows in light. [FastScroller] runs it; a list
+ * with light rows and no bar runs it alone (Up next, whose right edge holds the drag grips).
+ *
+ * Bug identified here: a fling of All Music brought in two or three new full rows a frame, which
+ * is more than a frame holds on this phone, and read as choppy flinging.
+ */
+@Composable
+fun WatchScrollSpeed(state: ScrollTrack, scrub: ScrollBarHold) {
+    androidx.compose.runtime.DisposableEffect(scrub) { onDispose { scrub.fast = false; scrub.rushing = false } }
+    val density = LocalDensity.current
+    val fastPx = with(density) { FAST_DP_S.dp.toPx() }
+    val slowPx = with(density) { SLOW_DP_S.dp.toPx() }
+    val upgradePx = with(density) { UPGRADE_DP_S.dp.toPx() }
+    LaunchedEffect(state, scrub) {
+        snapshotFlow { state.moving }.collectLatest { moving ->
+            if (!moving) {
+                scrub.fast = false
+                scrub.rushing = false
+                return@collectLatest
+            }
+            var speed = 0f
+            var lastFirst = state.first
+            var lastOffset = state.offset
+            var lastT = androidx.compose.runtime.withFrameNanos { it }
+            while (true) {
+                val t = androidx.compose.runtime.withFrameNanos { it }
+                val first = state.first
+                val offset = state.offset
+                val moved = kotlin.math.abs((first - lastFirst) * state.itemPx + (offset - lastOffset))
+                speed = ScrollSpeed.smooth(speed, moved, (t - lastT) / 1e9f)
+                scrub.fast = ScrollSpeed.fast(scrub.fast, speed, fastPx, slowPx)
+                scrub.rushing = speed > upgradePx
+                lastFirst = first; lastOffset = offset; lastT = t
+            }
+        }
+    }
+}
+
+/** [WatchScrollSpeed] for a list. */
+@Composable
+fun WatchScrollSpeed(state: LazyListState, scrub: ScrollBarHold) = WatchScrollSpeed(remember(state) { ListTrack(state) }, scrub)
 
 /** For a grid: the gallery, where the bubble names the day. */
 @Composable
@@ -229,36 +294,9 @@ fun BoxScope.FastScroller(
     scrub: ScrollBarHold? = null,
 ) {
     // A scroller that leaves mid-drag does not leave its rows light.
-    if (scrub != null) androidx.compose.runtime.DisposableEffect(scrub) { onDispose { scrub.dragging = false; scrub.fast = false } }
+    if (scrub != null) androidx.compose.runtime.DisposableEffect(scrub) { onDispose { scrub.dragging = false; scrub.fast = false; scrub.rushing = false } }
     // How fast the list goes, frame by frame, while it moves: a fast fling brings rows in light too.
-    // Bug identified here: a fling of All Music brought in two or three new full rows a frame,
-    // which is more than a frame holds on this phone, and read as choppy flinging.
-    if (scrub != null) {
-        val density = LocalDensity.current
-        val fastPx = with(density) { FAST_DP_S.dp.toPx() }
-        val slowPx = with(density) { SLOW_DP_S.dp.toPx() }
-        LaunchedEffect(state, scrub) {
-            snapshotFlow { state.moving }.collectLatest { moving ->
-                if (!moving) {
-                    scrub.fast = false
-                    return@collectLatest
-                }
-                var speed = 0f
-                var lastFirst = state.first
-                var lastOffset = state.offset
-                var lastT = androidx.compose.runtime.withFrameNanos { it }
-                while (true) {
-                    val t = androidx.compose.runtime.withFrameNanos { it }
-                    val first = state.first
-                    val offset = state.offset
-                    val moved = kotlin.math.abs((first - lastFirst) * state.itemPx + (offset - lastOffset))
-                    speed = ScrollSpeed.smooth(speed, moved, (t - lastT) / 1e9f)
-                    scrub.fast = ScrollSpeed.fast(scrub.fast, speed, fastPx, slowPx)
-                    lastFirst = first; lastOffset = offset; lastT = t
-                }
-            }
-        }
-    }
+    if (scrub != null) WatchScrollSpeed(state, scrub)
     // Below this a flick reaches everything and a scrubber is a control in the way.
     if (itemCount < MIN_ROWS) return
 

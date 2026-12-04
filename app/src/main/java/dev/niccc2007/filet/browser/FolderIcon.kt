@@ -88,28 +88,64 @@ fun FolderIcon(
     val pictures = rememberPictures(media, px, enabled = graph != null)
     val cover = rememberCover(node.path, shown, px, enabled = previews && graph != null && size >= PREVIEW_FROM)
 
-    val inside: Inside = when {
-        found?.empty == true -> Inside.Empty
-        cover != null -> Inside.Things(listOf(Thing.Picture(cover)), lone = false)
-        !detailed -> Inside.Pages
-        else -> Inside.Things(
-            found!!.items.map { item ->
-                when (item.kind) {
-                    PeekKind.MEDIA -> when (val p = pictures[item.node.path]) {
-                        Pic.Failed -> Thing.File(FileTypes.icon(item.node.extension))
-                        is Pic.Got -> Thing.Picture(p.image, video = FileKind.of(item.node) == FileKind.VIDEO)
-                        else -> Thing.Picture(null, video = FileKind.of(item.node) == FileKind.VIDEO)
-                    }
-                    PeekKind.FILE -> Thing.File(FileTypes.icon(item.node.extension))
-                    PeekKind.FOLDER -> Thing.Folder(item.full ?: true)
-                }
-            },
-        )
-    }
+    val inside = insideOf(found, detailed, cover) { pictures[it.path] }
 
     // The place's Folders choice paints it: Drawn, whole colour, or the folder's own paint.
     val whole = dev.niccc2007.filet.icons.folderDraw(dev.niccc2007.filet.icons.LocalPlaceLook.current.folders, shown).whole
     Canvas(modifier.size(size)) { drawFolder(inside, shown, whole = whole) }
+}
+
+/**
+ * What stands inside a folder's front, from its peek, its cover and its pictures. One function for
+ * [FolderIcon] and [heldFolder], so the painted light row's folder is the full row's folder.
+ */
+private fun insideOf(found: FolderPeek.Peek?, detailed: Boolean, cover: ImageBitmap?, picture: (VNode) -> Pic?): Inside = when {
+    found?.empty == true -> Inside.Empty
+    cover != null -> Inside.Things(listOf(Thing.Picture(cover)), lone = false)
+    !detailed -> Inside.Pages
+    else -> Inside.Things(
+        found!!.items.map { item ->
+            when (item.kind) {
+                PeekKind.MEDIA -> when (val p = picture(item.node)) {
+                    Pic.Failed -> Thing.File(FileTypes.icon(item.node.extension))
+                    is Pic.Got -> Thing.Picture(p.image, video = FileKind.of(item.node) == FileKind.VIDEO)
+                    else -> Thing.Picture(null, video = FileKind.of(item.node) == FileKind.VIDEO)
+                }
+                PeekKind.FILE -> Thing.File(FileTypes.icon(item.node.extension))
+                PeekKind.FOLDER -> Thing.Folder(item.full ?: true)
+            }
+        },
+    )
+}
+
+/** A folder as [FolderIcon] would draw it now: what stands inside, its look, and its paint. */
+internal class HeldFolder(val inside: Inside, val look: FolderLook, val whole: Boolean)
+
+/**
+ * A folder drawn from what is already held, reading nothing: its peek if one was taken, the
+ * pictures already decoded, the cover it showed last. The painted light row's folder
+ * (`LightFileRow`), which [FolderIcon] then replaces with the same drawing once the row is full.
+ *
+ * @param chosen the folders' own looks ([FolderStyles.byPath]'s value).
+ * @param folders the place's Folders choice ([dev.niccc2007.filet.icons.LocalPlaceLook]).
+ */
+internal fun heldFolder(
+    node: VNode,
+    sizeDp: Float,
+    sizePx: Float,
+    previews: Boolean,
+    peek: FolderPeek?,
+    chosen: Map<String, FolderLook>,
+    folders: dev.niccc2007.filet.icons.FolderDrawing,
+): HeldFolder {
+    val shown = lookFor(chosen, node.path)
+    val big = sizeDp >= PREVIEW_FROM.value
+    val found = peek?.cached(node.path, node.mtime)
+    val detailed = previews && big && found != null && found.items.isNotEmpty()
+    val px = folderPicturePx(sizePx)
+    val cover = if (previews && big) shown.cover?.let { FolderCovers.held(node.path, it, px) } else null
+    val inside = insideOf(found, detailed, cover) { Thumbnails.peek(it.path, it.size, it.mtime, px).toPic() }
+    return HeldFolder(inside, shown, dev.niccc2007.filet.icons.folderDraw(folders, shown).whole)
 }
 
 /**
@@ -165,13 +201,36 @@ private fun rememberPictures(media: List<VNode>, px: Int, enabled: Boolean): Map
 private fun rememberCover(folder: VPath, look: FolderLook, px: Int, enabled: Boolean): ImageBitmap? {
     val name = look.cover?.takeIf { enabled } ?: return null
     val context = LocalContext.current
-    return produceState<ImageBitmap?>(null, folder, name, px) {
+    // Starts from the cover this folder showed last. Bug identified here: it started at nothing and
+    // was read again after a pause, so a folder with a chosen picture showed its plain front for a
+    // moment every time its row came back on screen.
+    val held = remember(folder, name, px) { FolderCovers.held(folder, name, px) }
+    return produceState(held, folder, name, px) {
+        if (held != null) return@produceState
         delay(SETTLE_MS)
         val graph = runCatching { FiletApp.graphOf(context) }.getOrNull() ?: return@produceState
         val child = folder.child(name)
         val node = runCatching { graph.vfs.stat(child) }.getOrNull() ?: return@produceState
         value = runCatching { Thumbnails.load(context, graph.vfs, child, node.size, node.mtime, px) }.getOrNull()?.asImageBitmap()
+            ?.also { FolderCovers.keep(folder, name, px, it) }
     }.value
+}
+
+/**
+ * The covers folders have shown, by folder, chosen picture and size, so a row brought back, and
+ * the painted light row, draw the cover at once. The pictures themselves are the thumbnail cache's;
+ * this keeps the one decoded for each folder. Main thread and the cover's own read only.
+ */
+internal object FolderCovers {
+    private val held = android.util.LruCache<String, ImageBitmap>(256)
+
+    private fun key(folder: VPath, name: String, px: Int) = "$folder|$name|$px"
+
+    fun held(folder: VPath, name: String, px: Int): ImageBitmap? = held.get(key(folder, name, px))
+
+    fun keep(folder: VPath, name: String, px: Int, image: ImageBitmap) {
+        held.put(key(folder, name, px), image)
+    }
 }
 
 private val NO_STYLES = kotlinx.coroutines.flow.MutableStateFlow(emptyMap<String, FolderLook>())

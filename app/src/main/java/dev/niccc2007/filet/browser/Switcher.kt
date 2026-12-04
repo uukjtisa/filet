@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -192,7 +193,6 @@ internal fun SwitcherGroup(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Filet.colors
-    val turn by animateFloatAsState(if (open) 0f else -90f, label = "chevron")
     val shape = RoundedCornerShape(12.dp)
     Column(
         Modifier
@@ -202,56 +202,127 @@ internal fun SwitcherGroup(
             .background(colors.sunken)
             .border(1.dp, colors.lineSoft, shape),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .then(
-                    when {
-                        onLongClick != null -> Modifier.combinedClickable(
-                            onClick = if (foldable) onToggle else ({}),
-                            onLongClick = onLongClick,
-                        )
-                        foldable -> Modifier.clickable(onClick = onToggle)
-                        else -> Modifier
-                    },
-                )
-                // In the landscape side bar, the heading's words step past a camera hole beside
-                // them; the card itself still runs to the edge. Nothing anywhere else.
-                .clearOfHolesByLine(13.dp)
-                .padding(horizontal = 13.dp, vertical = if (foldable) 12.dp else 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                title,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                // One line at any width the bar can be dragged to: a heading that wraps pushes
-                // every fold below it down by a line, which reads as the bar jumping.
-                maxLines = 1,
-                softWrap = false,
-            )
-            Spacer(Modifier.width(9.dp))
-            Text(
-                detail,
-                fontSize = 10.5.sp,
-                color = colors.fg3,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-            trailing?.invoke(this)
-            if (foldable) {
-                Icon(
-                    FiletIcons.Down, if (open) "Collapse" else "Expand",
-                    tint = colors.fg3,
-                    modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = turn },
-                )
-            }
-        }
+        SwitcherHeading(title, detail, open, onToggle, foldable, trailing, onLongClick)
         AnimatedVisibility(visible = open || !foldable) {
             Column(Modifier.padding(bottom = 6.dp), content = content)
         }
     }
+}
+
+/**
+ * [SwitcherGroup]'s heading on its own, for a card drawn as several lazy items ([CardSlice]): the
+ * same title, detail, trailing control, chevron, tap and hold.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun SwitcherHeading(
+    title: String,
+    detail: String,
+    open: Boolean,
+    onToggle: () -> Unit,
+    foldable: Boolean = true,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val colors = Filet.colors
+    val turn by animateFloatAsState(if (open) 0f else -90f, label = "chevron")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(
+                when {
+                    onLongClick != null -> Modifier.combinedClickable(
+                        onClick = if (foldable) onToggle else ({}),
+                        onLongClick = onLongClick,
+                    )
+                    foldable -> Modifier.clickable(onClick = onToggle)
+                    else -> Modifier
+                },
+            )
+            // In the landscape side bar, the heading's words step past a camera hole beside
+            // them; the card itself still runs to the edge. Nothing anywhere else.
+            .clearOfHolesByLine(13.dp)
+            .padding(horizontal = 13.dp, vertical = if (foldable) 12.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            // One line at any width the bar can be dragged to: a heading that wraps pushes
+            // every fold below it down by a line, which reads as the bar jumping.
+            maxLines = 1,
+            softWrap = false,
+        )
+        Spacer(Modifier.width(9.dp))
+        Text(
+            detail,
+            fontSize = 10.5.sp,
+            color = colors.fg3,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        trailing?.invoke(this)
+        if (foldable) {
+            Icon(
+                FiletIcons.Down, if (open) "Collapse" else "Expand",
+                tint = colors.fg3,
+                modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = turn },
+            )
+        }
+    }
+}
+
+/** Which part of a card one lazy item draws ([CardSlice]). */
+internal enum class CardEdge { TOP, MIDDLE, BOTTOM, WHOLE }
+
+/**
+ * One slice of a [SwitcherGroup] card, so a long card can be a lazy item per row: the same 10 dp
+ * sides, sunken ground and hairline, the rounded corners and the 4 dp outside only on the slice
+ * that ends the card at that edge. Slices stacked in a lazy list read as the one card.
+ *
+ * Bug identified here: Home's Arrived and Opened cards were one lazy item each, eight rows and
+ * their pictures, so the frame a card came into view composed and measured all of it, and the
+ * whole card again whenever one row changed: Home scrolled at a median of 18.7 ms a frame on a
+ * 90 Hz phone, past its 11.1 ms. A row per item brings in one row at a time.
+ */
+@Composable
+internal fun CardSlice(edge: CardEdge, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val colors = Filet.colors
+    val top = edge == CardEdge.TOP || edge == CardEdge.WHOLE
+    val bottom = edge == CardEdge.BOTTOM || edge == CardEdge.WHOLE
+    val shape = RoundedCornerShape(
+        topStart = if (top) 12.dp else 0.dp,
+        topEnd = if (top) 12.dp else 0.dp,
+        bottomStart = if (bottom) 12.dp else 0.dp,
+        bottomEnd = if (bottom) 12.dp else 0.dp,
+    )
+    val line = colors.lineSoft
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(start = 10.dp, end = 10.dp, top = if (top) 4.dp else 0.dp, bottom = if (bottom) 4.dp else 0.dp)
+            .clip(shape)
+            .background(colors.sunken)
+            .drawWithContent {
+                drawContent()
+                // The whole card's hairline, drawn past the open edges and clipped to this slice,
+                // so a middle slice keeps only its two sides and the corners meet the next slice.
+                val w = 1.dp.toPx()
+                val r = 12.dp.toPx()
+                val from = if (top) 0f else -2 * r
+                val to = if (bottom) size.height else size.height + 2 * r
+                drawRoundRect(
+                    line,
+                    topLeft = androidx.compose.ui.geometry.Offset(w / 2, from + w / 2),
+                    size = androidx.compose.ui.geometry.Size(size.width - w, to - from - w),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(r - w / 2),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(w),
+                )
+            },
+        content = content,
+    )
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
