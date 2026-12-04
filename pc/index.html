@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://api.github.com">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>Filet Desktop Network Tool</title>
+<!--
+  The address that always leads to the newest Filet Desktop Network Tool.
+
+  GitHub's /releases/latest is one per repository and belongs to the Android app, so the PC tool's
+  releases are published without "latest" and have no stable address of their own. This page asks
+  GitHub's API for the newest release whose tag starts with TAG below and goes straight to it.
+  If the API cannot be reached (offline, or its limit of 60 calls an hour per address), the page
+  stays and offers the list of the tool's releases instead.
+
+  The source is site/pc/index.html in the Filet repository, published as pc/index.html on gh-pages.
+  The tag prefix is the desktop release workflow's; renaming the tags means changing TAG here.
+-->
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #F5F4F0; --surface: #FFFFFF; --line: #DDDAD2; --fg: #22211E; --fg2: #615D55;
+    --accent: #3E6E82;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161614; --surface: #1C1C1A; --line: #2E2E2A; --fg: #E8E6E1; --fg2: #9A968D;
+      --accent: #7FA9BA; }
+  }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg);
+    color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .card { max-width: 420px; margin: 24px; padding: 22px; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 20px; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  p { margin: 0 0 12px; color: var(--fg2); }
+  a { color: var(--accent); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Filet Desktop Network Tool</h1>
+  <p id="say">Finding the newest version for Windows…</p>
+  <p><a id="all" href="https://github.com/uukjtisa/filet/releases?q=filet-desktop-network-tool&amp;expanded=true">All versions of the tool</a></p>
+</div>
+<script>
+  const TAG = "filet-desktop-network-tool-v";
+  const say = document.getElementById("say");
+  fetch("https://api.github.com/repos/uukjtisa/filet/releases?per_page=50", {
+    headers: { Accept: "application/vnd.github+json" },
+  })
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((all) => {
+      // Newest first, as the API lists them; drafts never reach a reader, pre-releases are skipped.
+      const newest = all.find((r) => r.tag_name.startsWith(TAG) && !r.draft && !r.prerelease);
+      if (!newest) return Promise.reject("none");
+      say.textContent = "Opening " + (newest.name || newest.tag_name) + "…";
+      location.replace(newest.html_url);
+    })
+    .catch(() => {
+      say.textContent = "GitHub could not be asked just now. The list below has every version, newest first.";
+    });
+</script>
+</body>
+</html>
