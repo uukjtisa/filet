@@ -561,9 +561,13 @@ No Material `Card`. [M material] Four kinds:
   padding, name size), its name alone, above any note the folder has. In a grid it is the first
   tile, after a note that spans the grid, the size of every other tile, with "Go to parent folder"
   in `fg3` under the name on the Large grid only. A tap goes up one folder, as the toolbar's Up
-  does. It is not a file: no selection, no hold menu, no drop, no count. It shows
-  only where Up opens a folder a list can show (`UpRow.shows`): not at a drive's top, in a search,
-  in a tree, or at the Locker's top. Settings › Browsing › Up row turns it off.
+  does. It is not a file: no selection, no hold menu, no drop, no count. It shows wherever Up
+  goes somewhere (`UpTarget`, the one answer the toolbar's Up, Back's climb and the row all read):
+  on the device that is up to `/`, Internal storage's own top included, through `/storage/emulated`
+  and `/storage`, which list the steps down to the volumes when Android refuses their listing
+  (`VolumeAncestors`). Not at `/`, at a network or other drive's top (above it is the server's
+  address space), in a search, in a tree, or at the Locker's top. Settings › Browsing › Up row turns
+  it off.
 
 **Chips**
 

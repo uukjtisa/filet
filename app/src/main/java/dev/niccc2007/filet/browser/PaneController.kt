@@ -786,15 +786,17 @@ class PaneController(
             _state.value.active?.let { at -> _state.update { it.copy(revealTarget = at, revealIfHidden = true) } }
             return true
         }
-        // MountBoundary, not VPath.parent: inside an archive or an APK the `!` marks where the
-        // real filesystem stops, and a plain string walk climbs straight through it into a
-        // path in a scheme that cannot read it. See MountBoundary.
-        val parent = _state.value.cwd?.let { dev.niccc2007.filet.vfs.MountBoundary.up(it) } ?: return false
+        // UpTarget, not VPath.parent: inside an archive or an APK the `!` marks where the real
+        // filesystem stops (MountBoundary), and a network drive's top is the top. See UpTarget.
+        val parent = _state.value.cwd?.let(::upFrom) ?: return false
         // A return, too: the folder above was being read a moment ago, and coming back up to its
         // first row loses the place in it.
         navigateTo(parent, push = push, resume = true)
         return true
     }
+
+    /** Where Up goes from [path], or null: [UpTarget] over this device's drives. */
+    fun upFrom(path: VPath): VPath? = UpTarget.of(path, rootsForDevice)
 
     /**
      * The refresh a person asked for. Settles the just-arrived tail.
@@ -1194,6 +1196,8 @@ class PaneController(
      */
     private fun friendlyTitle(path: VPath): String = when {
         path.path == "/storage/emulated/0" -> "Internal"
+        // The device's own top, reached by Up from Internal storage.
+        path.path == "/" && path.scheme == dev.niccc2007.filet.vfs.provider.LocalProvider.SCHEME -> "Device"
         path.path == "/" -> path.scheme
         path.scheme == "zip" || path.scheme == "apk" ->
             path.path.substringBefore('!').substringAfterLast('/').ifEmpty { path.scheme }
@@ -2119,7 +2123,12 @@ class PaneController(
         ?: when (this) {
         is VfsException.NotFound -> "That item no longer exists."
         is VfsException.AlreadyExists -> "Something with that name is already here."
-        is VfsException.AccessDenied -> "Permission denied. Grant all-files access in Settings."
+        // The grant is named only when it is missing. Bug identified here: every refusal said to
+        // grant all-files access, also on a phone that had granted it, where the refusal was
+        // Android's own (a system folder, another app's data) and no setting would change it.
+        is VfsException.AccessDenied ->
+            if (dev.niccc2007.filet.vfs.provider.StorageAccess.hasAllFiles()) "Android keeps this folder closed to apps."
+            else "Permission denied. Grant all-files access in Settings."
         is VfsException.NotADirectory -> "That is not a folder."
         is VfsException.IsADirectory -> "That is a folder."
         is VfsException.Unsupported -> what

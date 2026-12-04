@@ -988,7 +988,8 @@ private fun NavCluster(
     }
     NavButton(
         FiletIcons.Up, "Up one folder", size,
-        enabled = folder && s?.cwd?.parent != null,
+        // Where Up goes is UpTarget's, the same answer the up row and Back read.
+        enabled = folder && s?.cwd?.let { active?.upFrom(it) } != null,
     ) { active?.goUp() }
     // One turn per press: the acknowledgement the refresh toast used to give, given by the
     // thing that was pressed. The same turn the pull's indicator makes when it fires.

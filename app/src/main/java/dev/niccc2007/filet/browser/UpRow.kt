@@ -72,10 +72,10 @@ internal object UpRow {
     /**
      * Whether a folder's list starts with the up row.
      *
-     * Only where Up goes somewhere a list can show: not at a drive's root (above it is no
-     * folder anyone opens), not in a search (its rows are not this folder's), not in a tree
-     * (whose Up moves the focus, and whose top is the drive), not at a Locker's top (it has its
-     * own head), and not where there is nothing above.
+     * Wherever Up goes somewhere ([UpTarget]), Internal storage's own top included, where Up opens
+     * the folders above the volumes. Not in a search (its rows are not this folder's), not in a
+     * tree (whose Up moves the focus, and whose top is the drive), not at a Locker's top (it has
+     * its own head), and not where Up goes nowhere: `/`, and a network drive's top.
      */
     fun shows(
         on: Boolean,
@@ -87,8 +87,36 @@ internal object UpRow {
         driveRoots: List<VPath>,
     ): Boolean {
         if (!on || !folder || cwd == null || searching || tree || lockerTop) return false
-        if (cwd in driveRoots) return false
-        return MountBoundary.up(cwd) != null
+        return UpTarget.of(cwd, driveRoots) != null
+    }
+}
+
+/**
+ * Where Up goes from a folder, or null where it goes nowhere: one answer for the toolbar's Up, the
+ * Back button's climb, and the up row ([UpRow.shows]), so the three cannot disagree.
+ *
+ * On the device's own storage, up to `/`: from Internal storage to `/storage/emulated`, then
+ * `/storage`, then `/`, the folders Android keeps closed but which the provider lists by the steps
+ * down to the volumes (`VolumeAncestors`). Elsewhere a drive's top is the top: above a network
+ * share is the server's address space, which no provider lists.
+ *
+ * Bug identified here: Up was `VPath.parent`, a string walk that knows nothing of drives, so from
+ * a share's top it went to "/a" (the remote's id), a path no provider can open. And the up row
+ * was hidden at every drive's top, Internal storage's included, while the toolbar's Up still went
+ * above it into a "Permission denied" page.
+ */
+internal object UpTarget {
+
+    fun of(cwd: VPath, driveRoots: Collection<VPath>): VPath? {
+        if (cwd.scheme != dev.niccc2007.filet.vfs.provider.LocalProvider.SCHEME && cwd in driveRoots) return null
+        val up = MountBoundary.up(cwd) ?: return null
+        // Never out of a drive into what holds it: a path from the history may sit under a
+        // drive whose top is not in the list, so the climb also stops at the scheme's roots.
+        if (up.scheme != dev.niccc2007.filet.vfs.provider.LocalProvider.SCHEME) {
+            val mine = driveRoots.filter { it.scheme == up.scheme }
+            if (mine.isNotEmpty() && mine.none { it.contains(up) }) return null
+        }
+        return up
     }
 }
 

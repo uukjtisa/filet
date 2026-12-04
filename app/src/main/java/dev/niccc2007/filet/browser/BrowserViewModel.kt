@@ -4175,6 +4175,11 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         return when (path.scheme) {
             "apk" -> "APKs open read-only — use Decompile to change one"
             "zip" -> graph.vfs.writeRefusal(path) ?: "Archives open read-only — extract it to change what is inside"
+            // A folder on the device: the grant when it is missing, else Android's own refusal
+            // (the folders above the volumes, the system's), which no setting changes.
+            dev.niccc2007.filet.vfs.provider.LocalProvider.SCHEME ->
+                if (dev.niccc2007.filet.vfs.provider.StorageAccess.hasAllFiles()) "Android does not let apps write here"
+                else "Grant all-files access to write here"
             else -> "This location is read-only"
         }
     }
@@ -9051,8 +9056,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         val path = folder.path
         // A root would hide the whole device, and the preference is read back by code that
         // cannot tell a deliberate choice from a mistake, so it is refused here rather than
-        // defended everywhere downstream.
-        if (path.isBlank() || path == "/" || path.trimEnd('/').count { it == '/' } == 0) {
+        // defended everywhere downstream. The folders above the volumes too (HomeBlock).
+        if (dev.niccc2007.filet.home.HomeBlock.refuses(path)) {
             toast("A whole volume cannot be blocked.")
             return
         }
@@ -9084,7 +9089,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             for (p in local) {
                 val path = p.path
                 // A volume root would hide the whole device. Same refusal as a held row.
-                if (path.isBlank() || path == "/" || path.trimEnd('/').count { it == '/' } == 0) continue
+                if (dev.niccc2007.filet.home.HomeBlock.refuses(path)) continue
                 if (path.trimEnd('/') == "/storage/emulated/0") continue
                 prefs.blockFolder(path)
                 added++

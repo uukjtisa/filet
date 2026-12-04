@@ -16,7 +16,7 @@ object SizeWiring {
     class Wired(val engine: SizeEngine, val kept: KeptSizeStore)
 
     fun of(context: Context, vfs: Vfs, scope: CoroutineScope, pace: () -> SizePace): Wired {
-        val policy = { p: VPath -> SizePolicy.of(sizingOf(vfs, p)) }
+        val policy = { p: VPath -> if (outsideVolumes(p)) SizePolicy.NEVER else SizePolicy.of(sizingOf(vfs, p)) }
         val kept = KeptSizeStore(SizeDb.open(context), keeps = { policy(it).persisted })
         val engine = SizeEngine(
             store = kept,
@@ -30,6 +30,16 @@ object SizeWiring {
         return Wired(engine, kept)
     }
 
+    /**
+     * A device folder outside the volumes (`/`, `/storage`, `/storage/emulated`, the system's),
+     * reached by Up from Internal storage. Never measured, not even by hand: a walk of `/` reads
+     * `/proc`, whose links lead back into it without end, and a walk of `/storage` counts every
+     * volume again. See VolumeAncestors.
+     */
+    fun outsideVolumes(p: VPath): Boolean =
+        p.scheme == dev.niccc2007.filet.vfs.provider.LocalProvider.SCHEME &&
+            dev.niccc2007.filet.vfs.provider.VolumeAncestors.outsideVolumes(p.path)
+
     /** An unknown scheme is treated as remote: never measured unasked, never kept. */
     fun sizingOf(vfs: Vfs, p: VPath): Sizing = runCatching { vfs.sizing(p) }.getOrDefault(Sizing.REMOTE)
 
@@ -37,7 +47,7 @@ object SizeWiring {
      * One folder's listing, with its own time and inode when [withTimes], so it can be checked
      * with one stat next time instead of read again.
      */
-    suspend fun lister(vfs: Vfs, path: VPath, withTimes: Boolean): SizeEngine.Listing = try {
+    suspend fun lister(vfs: Vfs, path: VPath, withTimes: Boolean): SizeEngine.Listing = if (outsideVolumes(path)) SizeEngine.Listing.Refused else try {
         val kids = vfs.list(path)
         val self = if (withTimes) runCatching { vfs.stat(path) }.getOrNull() else null
         listingOf(kids, mtime = self?.mtime ?: 0, inode = self?.inode ?: 0)

@@ -19,6 +19,9 @@ data class SizePolicy(
     companion object {
         private val ALL = SizeClass.entries.toSet()
 
+        /** Measured for nothing and kept nowhere: a device folder outside the volumes ([SizeWiring.outsideVolumes]). */
+        val NEVER = SizePolicy(emptySet(), workers = 1, checked = false, persisted = false)
+
         fun of(sizing: Sizing): SizePolicy = when (sizing) {
             Sizing.LOCAL -> SizePolicy(ALL, workers = 2, checked = true, persisted = true)
             Sizing.TREE -> SizePolicy(setOf(SizeClass.EXPLICIT, SizeClass.VISIBLE), workers = 1, checked = true, persisted = true)

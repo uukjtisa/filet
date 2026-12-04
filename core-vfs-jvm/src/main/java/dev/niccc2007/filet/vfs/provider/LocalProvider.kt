@@ -88,8 +88,9 @@ class LocalProvider(
         if (!f.exists()) throw VfsException.NotFound(path)
         if (!f.isDirectory) throw VfsException.NotADirectory(path)
         // listFiles() returns null on permission failure, which is indistinguishable from
-        // "empty" if you are careless. Treat null as denial, because that is what it means.
-        val kids = f.listFiles() ?: throw VfsException.AccessDenied(path)
+        // "empty" if you are careless. Treat null as denial, because that is what it means -
+        // unless the folder is above a volume, which is listed by what is known to be in it.
+        val kids = readable(f) ?: throw VfsException.AccessDenied(path)
         // One PermProbe per listing, not one per process: a cached answer is only sound while
         // the caller's credentials and the folder's bits are the ones it was taken under, and a
         // listing is the largest span where both are certainly unchanged. Holding it longer
@@ -115,7 +116,7 @@ class LocalProvider(
             val f = path.toFile()
             if (!f.exists()) throw VfsException.NotFound(path)
             if (!f.isDirectory) throw VfsException.NotADirectory(path)
-            f.listFiles() ?: throw VfsException.AccessDenied(path)
+            readable(f) ?: throw VfsException.AccessDenied(path)
         }
         // Empty folders still get one call, so a caller can tell "read it, it is empty" from
         // "never finished". Without this an empty folder would spin forever waiting for a chunk.
@@ -148,8 +149,32 @@ class LocalProvider(
         val f = path.toFile()
         if (!f.isDirectory) return@withContext null
         // Null, not zero: a directory that cannot be read is unknown, and an unknown count shown
-        // as "0 items" is a confident lie about a folder that may be full.
-        f.list()?.size
+        // as "0 items" is a confident lie about a folder that may be full. A folder above a volume
+        // counts the steps down to the volumes (readable).
+        val names = f.list()
+        if (!names.isNullOrEmpty()) names.size else stepsDown(f)?.size ?: names?.size
+    }
+
+    /**
+     * [dir]'s entries: its own listing, or, when that is refused or empty, the folders known to be
+     * in it on the way down to a volume ([VolumeAncestors]). `/storage/emulated` lists as `0`
+     * although Android refuses its listing to every app. Null when it is refused and above no
+     * volume.
+     *
+     * The volumes are asked only when the listing failed or came back empty, so an ordinary
+     * folder's listing costs what it did.
+     */
+    private fun readable(dir: File): Array<File>? {
+        val read = dir.listFiles()
+        if (!read.isNullOrEmpty()) return read
+        return stepsDown(dir) ?: read
+    }
+
+    private fun stepsDown(dir: File): Array<File>? {
+        val roots = (rootDirs + liveRoots()).map { it.absolutePath }
+        val names = VolumeAncestors.childrenOf(dir.absolutePath, roots)
+        if (names.isEmpty()) return null
+        return names.map { File(dir, it) }.filter { it.exists() }.toTypedArray().takeIf { it.isNotEmpty() }
     }
 
     override suspend fun stat(path: VPath): VNode? = withContext(Dispatchers.IO) {

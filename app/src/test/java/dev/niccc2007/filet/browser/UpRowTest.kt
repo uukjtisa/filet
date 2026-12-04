@@ -1,15 +1,18 @@
 package dev.niccc2007.filet.browser
 
 import dev.niccc2007.filet.vfs.VPath
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Where the ".." row heads a folder's list: only where Up goes to a folder a list can show. */
+/** Where the ".." row heads a folder's list, and where Up goes ([UpTarget]). */
 class UpRowTest {
 
     private val roots = listOf(VPath("local", "/storage/emulated/0"), VPath("local", "/storage/1234-ABCD"))
     private val inside = VPath("local", "/storage/emulated/0/DCIM/Camera")
+    private val share = VPath("smb", "/a/Media")
 
     private fun shows(
         cwd: VPath? = inside,
@@ -26,9 +29,16 @@ class UpRowTest {
     }
 
     @Test
-    fun `a drive's own top has none, there is no folder above to open`() {
-        assertFalse(shows(cwd = roots[0]))
-        assertFalse(shows(cwd = roots[1]))
+    fun `a device drive's own top has it, Up opens the folders above the volumes`() {
+        assertTrue(shows(cwd = roots[0]))
+        assertTrue(shows(cwd = roots[1]))
+        assertTrue(shows(cwd = VPath("local", "/storage")))
+    }
+
+    @Test
+    fun `the device's top and a network drive's top have none`() {
+        assertFalse(shows(cwd = VPath("local", "/")))
+        assertFalse(UpRow.shows(true, true, share, false, false, false, roots + share))
     }
 
     @Test
@@ -44,5 +54,29 @@ class UpRowTest {
         assertFalse(shows(folder = false))
         assertFalse(shows(on = false))
         assertFalse(shows(cwd = null))
+    }
+
+    @Test
+    fun `Up climbs the device to its top, one folder at a time`() {
+        var at: VPath? = roots[0]
+        val seen = ArrayList<String>()
+        while (at != null) {
+            seen += at.path
+            at = UpTarget.of(at, roots)
+        }
+        assertEquals(listOf("/storage/emulated/0", "/storage/emulated", "/storage", "/"), seen)
+    }
+
+    @Test
+    fun `Up stops at a network drive's top, never the remote's id`() {
+        assertNull(UpTarget.of(share, roots + share))
+        assertEquals(share, UpTarget.of(share.child("Films"), roots + share))
+        // A path from the history under a share whose top is not where it is listed stops too.
+        assertNull(UpTarget.of(VPath("smb", "/a"), roots + share))
+    }
+
+    @Test
+    fun `Up from an archive's top lands in its folder`() {
+        assertEquals(VPath("local", "/storage/emulated/0/Download"), UpTarget.of(VPath("zip", "/storage/emulated/0/Download/a.zip!/"), roots))
     }
 }
