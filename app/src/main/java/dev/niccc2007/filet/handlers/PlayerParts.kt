@@ -1946,6 +1946,9 @@ private fun QueueChangeChips(changes: QueueChanges, tint: Color) {
         Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Apply and Save together take every bit of the row the x leaves, and Apply is the one
+        // weighted thing inside: a long name wraps only when it has used all of it.
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         changes.playlist?.let { name ->
             val ink = if (tint.luminance() > 0.5f) Color.Black else Color.White
             // Takes what Save and the x leave. A name too long for one line goes onto a second;
@@ -1984,7 +1987,7 @@ private fun QueueChangeChips(changes: QueueChanges, tint: Color) {
             Spacer(Modifier.width(5.dp))
             Text("Save as new playlist", fontSize = 11.sp, lineHeight = 14.sp, color = tint)
         }
-        Spacer(Modifier.weight(1f))
+        }
         Icon(
             FiletIcons.Close,
             "Hide until the queue changes again",
