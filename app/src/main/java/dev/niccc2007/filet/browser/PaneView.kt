@@ -496,6 +496,7 @@ fun PaneView(
                                     pane, vm, s, app, metrics, side, registry, onGhost, reach, if (diskBody) pane.disk else null,
                                     top = head,
                                     up = if (up) ({ pane.goUp() }) else null,
+                                    upInto = if (up) s.cwd?.let { pane.upFrom(it) } else null,
                                 )
                             }
                         }
@@ -1163,8 +1164,11 @@ private fun FolderBody(
      * above [top]; a grid as the first tile, after [top], which spans the grid.
      */
     up: (() -> Unit)? = null,
+    /** Where [up] goes: files dropped on the up row are dropped into it. Null takes no drop. */
+    upInto: VPath? = null,
 ) {
     // One-handed mode's band over this list, if any (ReachBand): the reveal and the top pull read it.
+    val upKey = "up-${pane.id}"
     val band = LocalBand.current
     // The real selection, as a State that is only ever READ inside a row. Read here, it would
     // put FolderBody back in the path of every tap.
@@ -1396,9 +1400,11 @@ private fun FolderBody(
                         // One cell's width, where the grid's first tile would stand.
                         val across = metrics.widthDp - 12f
                         val cell = across / TileGrid.columns(across, (metrics.step.tile ?: 1).toFloat())
-                        Box(Modifier.padding(6.dp).width(cell.dp)) { UpTile(metrics, up) }
+                        Box(Modifier.padding(6.dp).width(cell.dp)) {
+                            UpTile(metrics, up, upLit(app, upInto), upDropZone(registry, upKey, upInto))
+                        }
                     } else {
-                        UpRowView(metrics, up)
+                        UpRowView(metrics, up, upLit(app, upInto), upDropZone(registry, upKey, upInto))
                     }
                 }
                 top?.invoke()
@@ -1759,7 +1765,7 @@ private fun FolderBody(
             }
             // The up row as the first tile, the size of the others. It was a row laid across the
             // grid's whole width, wider than every tile under it.
-            if (up != null) item(key = UP_KEY) { UpTile(metrics, up) }
+            if (up != null) item(key = UP_KEY) { UpTile(metrics, up, upLit(app, upInto), upDropZone(registry, upKey, upInto)) }
             itemsIndexed(rows, key = { _, it -> it.path.toString() }) { i, node ->
                 val tileKey = node.path.toString()
                 val isSelected = rowSelected(node.path, selection)
@@ -1978,7 +1984,7 @@ private fun FolderBody(
             if (top != null || up != null) {
                 item(key = TOP_KEY) {
                     Column {
-                        if (up != null) UpRowView(metrics, up)
+                        if (up != null) UpRowView(metrics, up, upLit(app, upInto), upDropZone(registry, upKey, upInto))
                         top?.invoke()
                     }
                 }
@@ -2653,6 +2659,34 @@ private fun dropZone(registry: DropRegistry, key: String, into: VPath): Modifier
         )
     }
 }
+
+/**
+ * The up row as a drop target: files dropped on it go to [into], where Up goes.
+ *
+ * Bug identified here: the up row took no drop, so files let go over it fell through to nothing.
+ * Registered from inside the row's own item, so a row scrolled out of the list takes its target
+ * with it. Its target follows [into] without waiting for the row to move: a new folder can put the
+ * up row where the last one stood, and a callback that fires only on a move would keep the old
+ * parent.
+ */
+@Composable
+private fun upDropZone(registry: DropRegistry, key: String, into: VPath?): Modifier {
+    if (into == null) return Modifier
+    val target = androidx.compose.runtime.rememberUpdatedState(into)
+    val at = remember { arrayOfNulls<Rect>(1) }
+    DisposableEffect(key) { onDispose { registry.remove(key) } }
+    LaunchedEffect(into) { at[0]?.let { registry.put(key = key, rect = it, target = DropTarget.Folder(into), depth = 1) } }
+    return Modifier.onGloballyPositioned { c ->
+        val rect = Rect(c.positionInRoot(), Size(c.size.width.toFloat(), c.size.height.toFloat()))
+        at[0] = rect
+        registry.put(key = key, rect = rect, target = DropTarget.Folder(target.value), depth = 1)
+    }
+}
+
+/** Whether a drag is over the up row, read where the row is drawn so only it redraws. */
+@Composable
+private fun upLit(app: AppState, into: VPath?): Boolean =
+    into != null && (app.drag?.over as? DropTarget.Folder)?.path == into
 
 /** A branch that has been opened and is still being read. */
 @Composable

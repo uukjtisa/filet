@@ -160,15 +160,19 @@ private fun UpBadge(size: Dp, modifier: Modifier = Modifier) {
 /**
  * The row in a list: a file row's own sizes at [metrics] (its icon, height, padding and name
  * size), so it lines up with the rows under it. Only its name, also on the two-line step: the
- * arrow says what it does.
+ * arrow says what it does. [dropTarget] lights it as a folder row is lit while a drag is over it:
+ * files dropped on it go where Up goes.
  */
 @Composable
-internal fun UpRowView(metrics: PaneMetrics, onUp: () -> Unit) {
+internal fun UpRowView(metrics: PaneMetrics, onUp: () -> Unit, dropTarget: Boolean = false, modifier: Modifier = Modifier) {
     val step = metrics.step
     val icon = metrics.icon
+    val colors = Filet.colors
     Row(
         Modifier
             .fillMaxWidth()
+            .then(modifier)
+            .background(if (dropTarget) colors.drop else androidx.compose.ui.graphics.Color.Transparent)
             .defaultMinSize(minHeight = metrics.rowHeight.dp)
             .clickable(onClickLabel = "Go up one folder", role = Role.Button, onClick = onUp)
             .padding(
@@ -201,7 +205,7 @@ internal fun UpRowView(metrics: PaneMetrics, onUp: () -> Unit) {
  * padding, picture slot and name), named [UpRow.NAME], with [UpRow.FOOT] under it on the Large grid.
  */
 @Composable
-internal fun UpTile(metrics: PaneMetrics, onUp: () -> Unit) {
+internal fun UpTile(metrics: PaneMetrics, onUp: () -> Unit, dropTarget: Boolean = false, modifier: Modifier = Modifier) {
     val colors = Filet.colors
     val step = metrics.step
     val picture = TileGrid.picture(metrics.widthDp - 12f, step)
@@ -209,7 +213,9 @@ internal fun UpTile(metrics: PaneMetrics, onUp: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .fillMaxWidth()
+            .then(modifier)
             .clip(RoundedCornerShape(10.dp))
+            .background(if (dropTarget) colors.drop else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(onClickLabel = "Go up one folder", role = Role.Button, onClick = onUp)
             .padding(vertical = 10.dp, horizontal = 6.dp),
     ) {
