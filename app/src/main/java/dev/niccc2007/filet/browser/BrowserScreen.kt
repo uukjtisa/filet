@@ -1737,7 +1737,6 @@ private fun SelectionBar(
                 canAll = count < total,
                 onAll = { vm.focusedPane()?.selectAll() },
                 onInvert = { vm.focusedPane()?.invertSelection() },
-                onNewInside = newInsideRow?.let { row -> { choice = row } },
                 onMore = { moreOpen = true },
                 onClear = { vm.focusedPane()?.clearSelection() },
             )

@@ -136,7 +136,6 @@ internal fun SlimPillRow(
     canAll: Boolean,
     onAll: () -> Unit,
     onInvert: () -> Unit,
-    onNewInside: (() -> Unit)?,
     onMore: () -> Unit,
     onClear: () -> Unit,
 ) {
@@ -165,7 +164,8 @@ internal fun SlimPillRow(
                 .weight(1f)
                 .semantics { contentDescription = weight?.let { "Selection weighs $it" } ?: "" },
         )
-        onNewInside?.let { StripButton(FiletIcons.NewFolder, "New inside", it) }
+        // No New inside here: it is a row in More (SelectionActions, NewInside.ROW_ID), and the
+        // slim pill is the count, the size, Select all, Invert, More and Clear, nothing else.
         if (canAll) StripButton(FiletIcons.Check, "All", onAll)
         StripButton(FiletIcons.Invert, "Invert", onInvert)
         FootDivider()

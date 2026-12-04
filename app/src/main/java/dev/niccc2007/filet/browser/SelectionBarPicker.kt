@@ -100,7 +100,7 @@ private fun PillPreview(bar: List<String>, buttons: Boolean) {
         ) {
             if (!buttons) {
                 // Action buttons off: the slim pill, drawn by the same row the real one uses.
-                SlimPillRow(3, "4.2 MB", canAll = true, onAll = {}, onInvert = {}, onNewInside = null, onMore = {}, onClear = {})
+                SlimPillRow(3, "4.2 MB", canAll = true, onAll = {}, onInvert = {}, onMore = {}, onClear = {})
             } else {
             SelectionStrip(weight = "4.2 MB", canAll = true, onAll = {}, onInvert = {})
             Row(
