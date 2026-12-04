@@ -82,28 +82,34 @@ object CutoutRule {
     }
 
     /**
-     * Which slots of a column of [slot]-px entries, laid from [bounds]' top, a hole sits beside:
-     * the dock leaves them empty so no entry is drawn under the camera. Null for none.
+     * The stretch of a column at [bounds] that a hole sits beside, as px from the column's top,
+     * widened by [margin] on both ends and cut to the column. Null when no hole is at the column's
+     * edge of the screen or none shares its height.
+     *
+     * The dock keeps this stretch free and lays its entries above and below it (`DockFlow`). It is
+     * the hole's own height plus the margin: whole entry slots left empty came to two slots (82 dp)
+     * when the hole fell between two entries, a gap far wider than the camera.
      */
-    fun slotsBeside(bounds: PxBox, holes: List<PxBox>, windowWidth: Int, slot: Int, minOverlap: Int): IntRange? {
-        if (slot <= 0) return null
-        var first = Int.MAX_VALUE
-        var last = -1
+    fun gapBeside(bounds: PxBox, holes: List<PxBox>, windowWidth: Int, margin: Int): PxSpan? {
+        var top = Int.MAX_VALUE
+        var bottom = Int.MIN_VALUE
         for (h in holes) {
             val atLeft = h.left <= 0 && h.right > bounds.left
             val atRight = h.right >= windowWidth && h.left < bounds.right
             if (!atLeft && !atRight) continue
-            val top = maxOf(h.top, bounds.top) - bounds.top
-            val bottom = minOf(h.bottom, bounds.bottom) - bounds.top
-            if (bottom - top <= 0) continue
-            // Every slot the hole shares more than [minOverlap] px of.
-            for (i in top / slot..(bottom - 1) / slot) {
-                val shared = minOf(bottom, (i + 1) * slot) - maxOf(top, i * slot)
-                if (shared > minOverlap) { first = minOf(first, i); last = maxOf(last, i) }
-            }
+            val t = maxOf(h.top - margin, bounds.top) - bounds.top
+            val b = minOf(h.bottom + margin, bounds.bottom) - bounds.top
+            if (b <= t) continue
+            top = minOf(top, t)
+            bottom = maxOf(bottom, b)
         }
-        return if (last < 0) null else first..last
+        return if (bottom == Int.MIN_VALUE) null else PxSpan(top, bottom)
     }
+}
+
+/** A stretch of a column, top inclusive and bottom exclusive, in px. */
+data class PxSpan(val top: Int, val bottom: Int) {
+    val height: Int get() = bottom - top
 }
 
 /** Kept between a hole and the content of a line that steps aside from it. */

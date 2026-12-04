@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet — the player's colour for a cover with none: its own black, grey or white, and words that stay readable</title>
+<!--
+  The player's colour (ArtPalette, rememberArtPalette, LivingGlow, AmbientVeil). Today a cover with
+  no hue worth taking (a black sleeve, a grey photograph, a white sleeve) is declared colourless
+  and the player falls back to the theme accent, so its surround is the theme's blue, a colour
+  that is nowhere in the cover. Proposed: such a cover gives its own neutral, and every word on
+  the player is chosen against the ground actually behind it.
+-->
+<style>
+:root{--page:#0D0D0C}
+*{box-sizing:border-box}
+html{background:var(--page)}
+body{margin:0;font:14px/1.45 Roboto,"Segoe UI",system-ui,sans-serif;color:#D9D6CF;background:var(--page)}
+.page{max-width:1180px;margin:0 auto;padding:26px 22px 60px}
+h1{font-size:22px;margin:0 0 4px;color:#F0EEE9} h2{font-size:16px;margin:30px 0 8px;color:#F0EEE9}
+.sub{color:#A9A59C;max-width:920px;margin:0 0 12px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 22px;margin:10px 0 14px;font-size:12.5px;color:#A9A59C}
+.ctl>div{display:flex;align-items:center;gap:8px}
+.seg{display:inline-flex;background:#1E1E1C;border:1px solid #2E2E2A;border-radius:9px;padding:2px}
+.seg button{background:none;border:0;color:#A9A59C;font:inherit;font-size:12px;padding:5px 10px;border-radius:7px;cursor:pointer}
+.seg button.on{background:#2F3B40;color:#E8F2F5}
+.pair{display:flex;gap:26px;flex-wrap:wrap}
+.cap{font-size:12px;color:#8F8B82;margin:0 0 6px} .cap b{color:#D9D6CF}
+.phone{width:300px;height:620px;border-radius:26px;border:1px solid #2A2A27;overflow:hidden;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.layer{position:absolute;inset:0}
+.wide{position:absolute;inset:-12%;filter:blur(30px) saturate(2.2);opacity:.34}
+.hot{position:absolute;inset:-4%;filter:blur(14px) saturate(2.2);opacity:.17}
+.lamps{position:absolute;inset:0;opacity:.4}
+.beat .lamps{animation:flare .545s cubic-bezier(.1,.7,.3,1) infinite}
+.beat .veil{animation:thin .545s cubic-bezier(.1,.7,.3,1) infinite}
+@keyframes flare{0%{opacity:1}45%{opacity:.4}100%{opacity:.4}}
+@keyframes thin{0%{opacity:.66}45%{opacity:1}100%{opacity:1}}
+.light{position:absolute;border-radius:50%;filter:blur(36px);animation:drift 14s ease-in-out infinite alternate}
+.light.b{animation-duration:19s;animation-direction:alternate-reverse}
+.light.c{animation-duration:23s}
+@keyframes drift{0%{transform:translate(0,0) scale(1)}50%{transform:translate(26px,-18px) scale(1.12)}100%{transform:translate(-20px,22px) scale(.94)}}
+.ui{position:absolute;inset:0;display:flex;flex-direction:column;padding:30px 22px 18px}
+.eyebrow{font-size:8.5px;letter-spacing:1.4px;font-weight:600}
+.context{font-size:12px;margin-top:1px}
+.art{width:232px;height:232px;margin:28px auto 0;border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.45);overflow:hidden;position:relative}
+.disc{width:214px;height:214px;margin:34px auto 6px;border-radius:50%;position:relative;box-shadow:0 14px 40px rgba(0,0,0,.45);animation:turn 24s linear infinite}
+.disc::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#0c0c0b;box-shadow:0 0 0 2px rgba(255,255,255,.18)}
+.ringed{position:absolute;left:50%;width:232px;height:232px;margin-left:-116px;border-radius:50%;pointer-events:none}
+@keyframes turn{to{transform:rotate(360deg)}}
+.title{font-size:19px;font-weight:600;margin-top:26px}
+.artist{font-size:13px;margin-top:2px}
+.bar{height:4px;border-radius:2px;margin-top:22px;position:relative}
+.bar i{position:absolute;left:0;top:0;bottom:0;width:38%;border-radius:2px}
+.bar b{position:absolute;left:38%;top:50%;width:12px;height:12px;border-radius:50%;transform:translate(-50%,-50%)}
+.times{display:flex;justify-content:space-between;font-size:10.5px;margin-top:6px}
+.transport{display:flex;align-items:center;justify-content:center;gap:34px;margin-top:14px}
+.transport svg{width:26px;height:26px}
+.play{width:62px;height:62px;border-radius:50%;display:grid;place-items:center}
+.play svg{width:26px;height:26px}
+.chips{display:flex;justify-content:center;gap:10px;margin-top:auto;font-size:11px}
+.chips span{padding:4px 10px;border-radius:12px;border:1px solid currentColor;opacity:.9}
+.k{font-size:9.5px;font-weight:600;padding:0 4px;border-radius:4px;margin-left:6px;vertical-align:1px;letter-spacing:0}
+.k.ok{background:rgba(110,190,120,.22);color:#9AD8A3} .k.bad{background:rgba(230,90,80,.25);color:#FF9C92}
+.strip{width:300px;height:58px;border-radius:14px;margin-top:12px;position:relative;overflow:hidden;border:1px solid #2A2A27;display:flex;align-items:center;gap:10px;padding:0 12px}
+.strip .sa{width:38px;height:38px;border-radius:7px;overflow:hidden;flex:none;position:relative}
+.strip .st{flex:1;min-width:0;font-size:12.5px;line-height:1.25} .strip .st small{display:block;font-size:11px}
+.strip .sp{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none} .strip .sp svg{width:16px;height:16px}
+.why{max-width:920px;margin-top:16px;font-size:13px;color:#BDB9B0;background:#141412;border:1px solid #262624;border-radius:12px;padding:12px 16px}
+.why li{margin:4px 0}
+.log{margin-top:26px;font-size:12.5px;color:#8F8B82;border-top:1px solid #262624;padding-top:12px}
+.log b{color:#C9C5BC}
+</style>
+</head>
+<body>
+<div class="page">
+<h1>The player's colour, for a cover with none</h1>
+<p class="sub">A black sleeve, a grey photograph or a white sleeve has no hue to borrow. Today the player then takes the theme's accent, so its lights, its play button and its scrub bar are the theme's blue, a colour that is nowhere in the cover. Proposed: such a cover gives the player its own black, grey or white, and every word on the player is chosen against what is actually behind it, so no cover can leave the words unreadable.</p>
+
+<div class="ctl">
+  <div>Cover<span class="seg" data-k="cover"><button data-v="black">Black sleeve</button><button data-v="grey">Grey photograph</button><button data-v="white">White sleeve</button><button data-v="red">Deep red (has a colour)</button></span></div>
+  <div>Face<span class="seg" data-k="face"><button data-v="ambient">Ambient</button><button data-v="halo">Halo</button></span></div>
+  <div>Theme<span class="seg" data-k="theme"><button data-v="dark">Dark</button><button data-v="light">Light</button></span></div>
+  <div>Beat<span class="seg" data-k="beat"><button data-v="on">Playing, pulse on</button><button data-v="off">Still</button></span></div>
+  <div>Contrast marks<span class="seg" data-k="marks"><button data-v="on">On</button><button data-v="off">Off</button></span></div>
+</div>
+
+<div class="pair">
+  <div><p class="cap"><b>Today</b></p><div class="phone" id="today"></div><div class="strip" id="todayStrip"></div></div>
+  <div><p class="cap"><b>Proposed</b></p><div class="phone" id="next"></div><div class="strip" id="nextStrip"></div></div>
+</div>
+<div class="why" id="why"></div>
+
+<div class="log"><b>Built · 2026-12-04</b>: round 3 as drawn, for the dark side. The full player stands on the palette's dark side in every theme, so Theme: Light here describes only the strip at the foot of the browser; on a light theme the player itself looks as Theme: Dark does.<br><b>Round 3 · 2026-12-04</b>: a white sleeve on Dark stays dark, its white shown as silver lights with the blurred cover dimmer; no paler ground for a white sleeve on Light; the Halo face (Face switch).<br><b>Round 2 · 2026-12-04</b>: the glow on a dark ground (lights brighter than the ground, the ground deeper for a black sleeve), the beat (Beat switch; the flare shows on every cover), the lights following the cover top to bottom, and every word checked at rest and at the beat's peak.<br><b>Round 1 · 2026-12-04</b>: first draft. Black, grey and white covers keep their own neutral; the words and the veil follow how light the cover is; the coloured cover is shown for comparison.</div>
+</div>
+
+<script>
+// Slate, both sides (ui/theme/Palette.kt).
+const SIDES = {
+  dark: { bg: '#161614', fg: '#E8E6E1', fg2: '#9A968D', fg3: '#6B6860', accent: '#7FA8B8', onAccent: '#0E1417' },
+  light: { bg: '#F5F4F0', fg: '#22211E', fg2: '#615D55', fg3: '#8B867C', accent: '#3E6E82', onAccent: '#FFFFFF' },
+};
+// Each cover: how it is drawn, its mean colour, how light it is overall, and the hue ArtPalette finds (null: none).
+const COVERS = {
+  black: { name: 'Nocturne', artist: 'Low Hours', art: 'radial-gradient(circle at 50% 46%,#2a2a2a 0 18%,#0c0c0c 19% 21%,#161616 22% 100%)', mean: '#141414', tone: .08, bands: [.09, .1, .07], hue: null },
+  grey: { name: 'Harbour, 1962', artist: 'The Field Notes', art: 'linear-gradient(170deg,#c9c9c9 0%,#8c8c8c 38%,#4a4a4a 62%,#2c2c2c 100%)', mean: '#6E6E6E', tone: .43, bands: [.78, .45, .17], hue: null },
+  white: { name: 'Paper Moon', artist: 'Sora Kim', art: 'radial-gradient(circle at 62% 40%,#111 0 7%,transparent 7.5%),linear-gradient(#f4f4f2,#e6e6e3)', mean: '#EDEDEA', tone: .93, bands: [.95, .9, .92], hue: null },
+  red: { name: 'Ember Season', artist: 'Calder', art: 'radial-gradient(circle at 40% 35%,#c0392b 0 22%,transparent 50%),linear-gradient(160deg,#5a1a1c,#1d0b0c)', mean: '#5A1A1C', tone: .2, hue: 2, tint: '#E27B76' },
+};
+const KEY = 'filet-player-colour-mock';
+const state = Object.assign({ cover: 'white', theme: 'dark', marks: 'on', beat: 'on', face: 'ambient' }, JSON.parse(localStorage.getItem(KEY) || '{}'));
+for (const kv of location.hash.slice(1).split('&')) { const [k, v] = kv.split('='); if (k in state && v) state[k] = v; }
+
+// ── colour arithmetic, as ArtPalette does it ──
+const rgb = h => h.match(/\w\w/g).map(x => parseInt(x, 16));
+const hex = a => '#' + a.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+const mix = (a, b, f) => hex(rgb(a).map((v, i) => v + (rgb(b)[i] - v) * f));
+const lum = h => { const c = rgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+function hsl(h) { let [r, g, b] = rgb(h).map(v => v / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2; let H = 0; if (d) { H = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; H *= 60; if (H < 0) H += 360; } return [H, d ? d / (1 - Math.abs(2 * l - 1)) : 0, l]; }
+function fromHsl(H, s, l) { const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((H / 60) % 2 - 1)), m = l - c / 2; const [r, g, b] = H < 60 ? [c, x, 0] : H < 120 ? [x, c, 0] : H < 180 ? [0, c, x] : H < 240 ? [0, x, c] : H < 300 ? [x, 0, c] : [c, 0, x]; return hex([(r + m) * 255, (g + m) * 255, (b + m) * 255]); }
+// readableOn: the same hue, moved away from the ground until it clears the ratio.
+function readableOn(c, ground, ratio) {
+  if (contrast(c, ground) >= ratio) return c;
+  const [H, s, l0] = hsl(c), step = contrast('#FFFFFF', ground) >= contrast('#000000', ground) ? .02 : -.02;
+  let l = l0, out = c;
+  while (contrast(out, ground) < ratio && l >= 0 && l <= 1) { l += step; out = fromHsl(H, s, Math.max(0, Math.min(1, l))); }
+  return out;
+}
+// haloTints: the hue, and a sixth of the wheel either side.
+function hueLights(base) { const [H, s] = hsl(base); return [[0, 1, .62, .5], [60, .9, .5, .38], [-60, .8, .44, .3]].map(([d, k, l, a]) => [fromHsl((H + d + 360) % 360, Math.min(1, s * k), l * .9), a]); }
+// Proposed for a cover with no hue: three greys at the cover's own lightness, stepped in lightness, not hue.
+// Proposed for a cover with no hue. A glow is light, so on a dark ground the three lights are
+// brighter than the ground (a silver haze, even for a black sleeve) and on a light ground darker
+// (a graphite haze). Which of the three is brightest follows the cover: the top light takes the
+// tone of the cover's top, the middle its middle, the bottom its bottom.
+function greyLights(cover, side) {
+  const halo = state.face === 'halo';
+  // Halo's lights are its whole background, at full strength, so they sit a step dimmer there.
+  return cover.bands.map((b, i) => [fromHsl(0, 0, side === 'dark' ? (halo ? .30 + .40 * b : .36 + .42 * b) : .22 + .30 * b), [.5, .38, .3][i]]);
+}
+// How much of the blurred cover shows (Ambient only; Halo has none). Today 0.45 for every cover.
+// Proposed: a cover far lighter than a dark ground is drawn dimmer, so a white sleeve on Dark is
+// moonlight on a dark player, never a bright one.
+function coverage(cover, side, proposed) {
+  if (state.face === 'halo') return 0;
+  if (proposed && cover.hue == null && side === 'dark' && cover.tone > .5) return .452 * (.45 / cover.tone);
+  return .452;
+}
+// The ground follows the cover too: a black sleeve on a dark ground takes it deeper than the
+// theme's. (Round 2 also took a white sleeve's light ground paler; that was too bright.)
+function groundFor(cover, side, proposed) {
+  const bg = SIDES[side].bg;
+  if (!proposed || cover.hue != null) return bg;
+  if (side === 'dark' && cover.tone < .22) return mix(bg, '#000000', .55);
+  return bg;
+}
+
+// What is behind a word at a height (0 top to 1 bottom): the ground, the blurred cover (45% in all), the lights, the veil.
+// The lights' places (LivingGlow.lights): top left, middle right, bottom middle.
+const LAMP_Y = [.26, .44, .72];
+// Halo's lights (HaloBackdrop): larger, at full strength, and no veil under its words.
+const HALO_Y = [.34, .66, .78];
+function groundAt(y, ground, cover, lights, peak, cov) {
+  const halo = state.face === 'halo';
+  let g = mix(ground, cover.mean, cov);
+  // The light nearest this height counts most.
+  const w = (halo ? HALO_Y : LAMP_Y).map(ly => 1 / (.08 + Math.abs(ly - y)));
+  const sum = w.reduce((a, b) => a + b, 0);
+  const k = halo ? 1 : .42;
+  for (let i = 0; i < 3; i++) g = mix(g, lights[i][0], Math.min(1, lights[i][1] * k * (peak ? 2.5 : 1)) * .55 * w[i] / sum);
+  if (halo) return g;
+  const veil = (y < .46 ? 0 : y < .76 ? (y - .46) / .3 * .38 : .38 + (y - .76) / .24 * .5) * (peak ? .66 : 1);
+  return mix(g, ground, veil);
+}
+const Y = { eyebrow: .06, context: .085, title: .615, artist: .655, times: .745, chips: .95 };
+
+// Which side's ground and words the player uses. Today: always the theme's. Proposed: a cover far
+// darker than a light theme's ground takes the dark side for that song. A white sleeve on Dark
+// stays dark (round 2 turned it light, which was too bright): its white is the lights instead.
+function sideFor(cover, theme, proposed) {
+  if (!proposed) return theme;
+  if (theme === 'light' && cover.tone < .22) return 'dark';
+  return theme;
+}
+
+function model(proposed) {
+  const cover = COVERS[state.cover];
+  const side = sideFor(cover, state.theme, proposed);
+  const S = SIDES[side];
+  const ground = groundFor(cover, side, proposed);
+  const cov = coverage(cover, side, proposed);
+  let tint, onTint, lights;
+  if (cover.hue != null) {
+    tint = cover.tint; onTint = contrast(tint, '#000') >= contrast(tint, '#fff') ? '#12110F' : '#FFFFFF';
+    lights = hueLights(tint);
+  } else if (!proposed) {
+    tint = SIDES[state.theme].accent; onTint = SIDES[state.theme].onAccent; lights = hueLights(tint);
+  } else {
+    // Monochrome controls: the far end of the scale from the ground, with the opposite glyph.
+    tint = side === 'dark' ? '#ECEBE7' : '#1F1F1D'; onTint = side === 'dark' ? '#141413' : '#FFFFFF';
+    lights = greyLights(cover, side);
+  }
+  const ink = {};
+  const beat = state.beat === 'on';
+  for (const [k, y] of Object.entries(Y)) {
+    const rest = groundAt(y, ground, cover, lights, false, cov), peak = groundAt(y, ground, cover, lights, beat, cov);
+    const want = k === 'title' ? 4.5 : 3;
+    const base = k === 'title' ? S.fg : k === 'artist' || k === 'context' ? S.fg2 : k === 'eyebrow' ? (cover.hue != null || proposed ? tint : S.fg3) : S.fg3;
+    const c = proposed ? readableOn(readableOn(base, rest, want), peak, want) : base;
+    ink[k] = { c, ratio: Math.min(contrast(c, rest), contrast(c, peak)), want };
+  }
+  return { cover, side, S, ground, tint, onTint, lights, ink, cov };
+}
+
+const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
+const PREV = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 6h2v12H7zM20 6v12l-9-6z"/></svg>';
+const NEXT = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 6h2v12h-2zM4 6v12l9-6z"/></svg>';
+const mark = (o) => state.marks === 'on' ? `<span class="k ${o.ratio >= o.want ? 'ok' : 'bad'}">${o.ratio.toFixed(1)}:1</span>` : '';
+
+function phone(id, m) {
+  const { cover, S, ground, tint, onTint, lights, ink, cov } = m;
+  const halo = state.face === 'halo';
+  const pos = halo
+    ? [['left:60px;top:90px', 'a'], ['left:-40px;top:300px', 'b'], ['left:110px;top:380px', 'c']]
+    : [['left:-30px;top:60px', 'a'], ['right:-40px;top:200px', 'b'], ['left:40px;top:360px', 'c']];
+  const size = halo ? 300 : 230, k = halo ? 1 : .42;
+  // Each light is drawn at the beat's peak strength in a container at 0.4: still, it is the resting glow; on a beat it flares to 2.5 times.
+  const glow = `<div class="lamps">` + lights.map(([c, a], i) => `<div class="light ${pos[i][1]}" style="${pos[i][0]};width:${size}px;height:${size}px;background:${c};opacity:${Math.min(1, a * k * 1.6 * 2.5).toFixed(3)}"></div>`).join('') + `</div>`;
+  const veil = halo ? 'transparent' : `linear-gradient(180deg,transparent 0%,transparent 46%,${ground}61 76%,${ground}E0 100%)`;
+  const backdrop = cov ? `<div class="wide" style="background:${cover.art};opacity:${(.34 * cov / .452).toFixed(3)}"></div><div class="hot" style="background:${cover.art};opacity:${(.17 * cov / .452).toFixed(3)}"></div>` : '';
+  const art = halo
+    ? `<div style="position:relative"><div class="ringed" style="top:25px;box-shadow:0 0 0 2px ${tint}8C"></div><div class="disc" style="background:${cover.art}"></div></div>`
+    : `<div class="art" style="background:${cover.art}"></div>`;
+  const el = document.getElementById(id);
+  el.classList.toggle('beat', state.beat === 'on');
+  el.innerHTML =
+    `<div class="layer" style="background:${ground}"></div>` +
+    backdrop + glow + `<div class="layer veil" style="background:${veil}"></div>` +
+    `<div class="ui">` +
+    `<div class="eyebrow" style="color:${ink.eyebrow.c}">PLAYING FROM${mark(ink.eyebrow)}</div>` +
+    `<div class="context" style="color:${ink.context.c}">Music${mark(ink.context)}</div>` +
+    art +
+    `<div class="title" style="color:${ink.title.c}">${cover.name}${mark(ink.title)}</div>` +
+    `<div class="artist" style="color:${ink.artist.c}">${cover.artist}${mark(ink.artist)}</div>` +
+    `<div class="bar" style="background:${ink.times.c}44"><i style="background:${tint}"></i><b style="background:${tint}"></b></div>` +
+    `<div class="times" style="color:${ink.times.c}"><span>1:24${mark(ink.times)}</span><span>3:41</span></div>` +
+    `<div class="transport" style="color:${ink.title.c}">${PREV}<div class="play" style="background:${tint};color:${onTint}">${PLAY}</div>${NEXT}</div>` +
+    `<div class="chips" style="color:${ink.chips.c}"><span>1.0×</span><span>Sleep</span><span>Up next</span>${mark(ink.chips)}</div>` +
+    `</div>`;
+  // The strip: its ground, a band of the same lights, the same words.
+  const stripGround = mix(ground, lights[0][0], .17 * 1.4);
+  const strip = document.getElementById(id === 'today' ? 'todayStrip' : 'nextStrip');
+  const sInk = id === 'today' ? S.fg : readableOn(S.fg, stripGround, 4.5);
+  const sInk2 = id === 'today' ? S.fg2 : readableOn(S.fg2, stripGround, 3);
+  strip.style.background = `linear-gradient(90deg,${mix(ground, lights[0][0], .3)},${stripGround} 60%,${mix(ground, lights[1][0], .2)})`;
+  strip.innerHTML = `<div class="sa" style="background:${cover.art}"></div><div class="st" style="color:${sInk}">${cover.name}<small style="color:${sInk2}">${cover.artist}</small></div><div class="sp" style="background:${tint};color:${onTint}">${PLAY}</div>`;
+}
+
+function render() {
+  for (const seg of document.querySelectorAll('.seg')) for (const b of seg.children) b.classList.toggle('on', state[seg.dataset.k] === b.dataset.v);
+  const a = model(false), b = model(true);
+  phone('today', a); phone('next', b);
+  const c = COVERS[state.cover];
+  const fails = Object.values(a.ink).filter(o => o.ratio < o.want).length;
+  const flipped = b.side !== state.theme;
+  const W = c.hue != null
+    ? `<b>A cover with a colour is unchanged</b> in its hue: the lights and the play button are the cover's red, as today. Its words are still measured against what is behind them, which today they are not (the marks show where today's greys fall short).`
+    : `<b>${c.name}</b> has no hue. Today the player takes the theme's accent, so the lights, the scrub bar and the play button are blue${fails ? `, and ${fails} line${fails > 1 ? 's' : ''} of words fall short of readable (red marks)` : ''}. Proposed: the lights are the cover's own ${c.tone < .22 ? 'charcoal' : c.tone > .72 ? 'silver and white' : 'greys'}, stepped in lightness, and the play button and scrub bar are ${b.side === 'dark' ? 'near-white on the dark ground' : 'near-black on the light ground'}.${flipped ? ` The cover is far ${c.tone < .5 ? 'darker' : 'lighter'} than the ${state.theme} theme's ground, so the player takes the ${b.side} side's ground and words for this song.` : ''}`;
+  document.getElementById('why').innerHTML = `<ul><li>${W}</li>` +
+    `<li><b>A glow on a dark ground is light.</b> On a dark ground the three lights are always brighter than the ground: a black sleeve on Dark gets a silver haze, not black lights nobody can see, and the sleeve's black becomes the ground itself, deeper than the theme's own. On a light ground they go the other way, a graphite haze a little darker than the ground.</li>` +
+    `<li><b>A white sleeve on Dark stays dark</b> (round 2 turned the player light, which was too bright). Its white comes through as the lights instead: bright silver over a dark ground, with the blurred cover drawn dimmer the lighter the cover is, so a dark theme is never turned bright by a song. On Light, a white sleeve keeps the theme's own ground, no paler.</li>` +
+    `<li><b>The lights follow the cover's gradient.</b> The top light takes the tone of the cover's top, the middle one its middle, the bottom one its bottom (where each light sits, LivingGlow already places them that way). Pick the grey photograph: its light sky and dark harbour come out as a bright top and a dim foot.</li>` +
+    `<li><b>The beat still shows.</b> On a beat the lights flare to two and a half times and the veil thins, as today. With grey lights the flare is a brightening on a dark ground and a deepening on a light one, so it reads on every cover, black ones included. Switch <b>Beat</b> to compare.</li>` +
+    `<li><b>Words follow the cover's lightness, with the veil.</b> A cover far darker than a light theme (a black sleeve on Light) takes the dark side's ground and words for that song, so one ink runs from top to bottom with the veil behind it. Every other cover keeps the theme's side.</li>` +
+    `<li><b>Halo</b> has no blurred cover and no veil: its three lights are the whole background, at full strength, with the cover turning as a record inside its ring. The same rules hold. A colourless cover's lights are its own greys, a step dimmer than on Ambient because they fill the screen, ordered by the cover's gradient. They bloom on the beat, and the ring is the play button's neutral. Its words sit on the lights themselves, so they are checked against the light at their height.</li>` +
+    `<li><b>Every word is checked where it sits</b>, at its own height on the veil's gradient, against the ground, the blurred cover and the nearest light, both at rest and at the beat's peak. The title clears 4.5:1 and every other word 3:1, moved lighter or darker in its own hue until it does. The marks show the worse of the two.</li>` +
+    `<li><b>Everywhere the colour goes</b>: the player's faces, the strip at the foot of the browser, and the shade's card, which gets the cover's neutral as its ground. <b>Unchanged</b>: covers with a colour keep it, and Classic keeps the theme accent on purpose.</li></ul>`;
+  localStorage.setItem(KEY, JSON.stringify(state));
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.seg button');
+  if (!b) return;
+  state[b.parentElement.dataset.k] = b.dataset.v;
+  render();
+});
+render();
+</script>
+</body>
+</html>

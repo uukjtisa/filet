@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Where the "..." row heads a folder's list: only where Up goes to a folder a list can show. */
+/** Where the ".." row heads a folder's list: only where Up goes to a folder a list can show. */
 class UpRowTest {
 
     private val roots = listOf(VPath("local", "/storage/emulated/0"), VPath("local", "/storage/1234-ABCD"))

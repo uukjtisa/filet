@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -147,11 +148,17 @@ fun NowPlayingStrip(vm: BrowserViewModel) {
 
     // The same sampler the full player uses, so the two never disagree about what colour this
     // track is. Falls back to the theme accent when the artwork has none to give.
-    val (tint, onTint) = rememberArtPalette(
+    val artTint = rememberArtPalette(
         art = art,
         fallback = colors.accent,
         onFallback = MaterialTheme.colorScheme.onPrimary,
     )
+    val (tint, onTint) = artTint
+    // What the band is washed in: the track's colour, or a colourless cover's own grey (its top
+    // light), never its monochrome control colour, which would wash the strip near white or
+    // near black. See CoverShade.
+    val wash = artTint.wash
+    val neutral = artTint.reading.neutral
 
     // No switch over it any more. The strip's coloured band IS the strip - with it gone the
     // row was a grey panel - so the question is how much, which `glowStrength` answers.
@@ -208,8 +215,21 @@ fun NowPlayingStrip(vm: BrowserViewModel) {
             }
         }
     }
-    // On a solid bar the words and buttons take the colour that reads on the track's colour.
-    val ink = if (solid) onTint else colors.fg2
+    // On a solid bar the words and buttons take the colour that reads on the track's colour; a
+    // colourless cover's solid bar is its grey, with black or white on it.
+    val solidGround = if (neutral) wash else tint
+    val solidInk = if (neutral) coverColour(CoverShade.blackOrWhite(wash.toArgb() and 0xFFFFFF)) else onTint
+    val ink = if (solid) solidInk else colors.fg2
+    // The words on the misted strip, checked against its ground with the wash on it.
+    val stripGround = CoverShade.stripGround(
+        colors.raised.toArgb() and 0xFFFFFF,
+        wash.toArgb() and 0xFFFFFF,
+        GLOW_OVER_STRIP * glowScale(strength),
+    )
+    val titleInk = coverColour(
+        ArtPalette.readableOn(MaterialTheme.colorScheme.onSurface.toArgb() and 0xFFFFFF, stripGround, CoverShade.TITLE_RATIO),
+    )
+    val subInk = coverColour(ArtPalette.readableOn(colors.fg3.toArgb() and 0xFFFFFF, stripGround))
 
     Column(
         Modifier
@@ -219,7 +239,7 @@ fun NowPlayingStrip(vm: BrowserViewModel) {
                     // Solid: the whole bar in the track's colour, nothing grey under it. A beat
                     // bounces it brighter and it eases back with the envelope.
                     Modifier.drawBehind {
-                        drawRect(tint.brighter(1f + hit().coerceIn(0f, 1f) * SOLID_BOUNCE))
+                        drawRect(solidGround.brighter(1f + hit().coerceIn(0f, 1f) * SOLID_BOUNCE))
                     }
                 } else {
                     // The inner mist: at rest a light wash; on a beat the base at the thumbnail
@@ -228,7 +248,7 @@ fun NowPlayingStrip(vm: BrowserViewModel) {
                     Modifier
                         .background(colors.raised)
                         .innerMist(
-                            tint,
+                            wash,
                             level = glowScale(strength),
                             clock = if (look == StripLook.ANIMATED) ({ clock.floatValue }) else null,
                             swing = hit,
@@ -254,7 +274,7 @@ fun NowPlayingStrip(vm: BrowserViewModel) {
             // which quantised the slider to three values - so moving it between Faint and Soft
             // changed the full player and left the strip where it was.
             .stripRadiance(
-                base = tint,
+                base = wash,
                 fraction = fraction,
                 on = glow,
                 running = moving,
@@ -285,7 +305,7 @@ fun NowPlayingStrip(vm: BrowserViewModel) {
             // this did exactly that and the line never moved.
             val lift = (1f + swing.coerceAtLeast(0f) * HAIRLINE_PUNCH).coerceAtMost(2.2f)
             drawRect(
-                if (solid) onTint else tint.brighter(lift),
+                if (solid) solidInk else tint.brighter(lift),
                 size = size.copy(width = size.width * fraction()),
             )
         }
@@ -317,14 +337,14 @@ fun NowPlayingStrip(vm: BrowserViewModel) {
                         PlaybackNotice.title(state),
                         centred = false,
                         size = 13.sp,
-                        colour = if (solid) onTint else MaterialTheme.colorScheme.onSurface,
+                        colour = if (solid) solidInk else titleInk,
                         running = moving,
                     )
                     val subtitle = PlaybackNotice.strip(state)
                     if (subtitle.isNotEmpty()) {
                         dev.niccc2007.filet.browser.ListNameText(
                             name = subtitle,
-                            color = if (solid) onTint.copy(alpha = 0.75f) else colors.fg3,
+                            color = if (solid) solidInk.copy(alpha = 0.75f) else subInk,
                             startSp = 10.5f,
                             isDir = true,
                         )
@@ -336,7 +356,7 @@ fun NowPlayingStrip(vm: BrowserViewModel) {
                 // menu rather than cycling: four states read off one unlabelled button is a
                 // guessing game, and the menu stays beside the strip so the strip itself is
                 // visible while it is being judged.
-                GlowMenu(vm, GlowLevel.nearest(strength), spill, look, pulseOn, if (solid) onTint else tint)
+                GlowMenu(vm, GlowLevel.nearest(strength), spill, look, pulseOn, if (solid) solidInk else tint)
 
                 if (roomForPrev && state.canStep) {
                     StripButton(FiletIcons.Prev, "Previous", ink = ink) { playback.previous() }
@@ -348,8 +368,8 @@ fun NowPlayingStrip(vm: BrowserViewModel) {
                     if (state.playing) FiletIcons.Pause else FiletIcons.PlaySolid,
                     PlaybackNotice.toggleLabel(state),
                     // On a solid bar the ground and the glyph swap, or the button would vanish.
-                    ground = if (solid) onTint else tint,
-                    ink = if (solid) tint else onTint,
+                    ground = if (solid) solidInk else tint,
+                    ink = if (solid) solidGround else onTint,
                     size = 36.dp,
                     glyph = 17.dp,
                 ) { playback.toggle() }

@@ -75,12 +75,14 @@ fun LivingGlow(
     /** How far the beat may swing the glow. See `Prefs.pulseDepth`. */
     pulseDepth: Float = 1f,
     modifier: Modifier = Modifier,
+    /** The three lights at full strength, or null to make them from [base]. See `ArtTint.lights`. */
+    tints: List<Color>? = null,
 ) {
     if (!on) return
     Box(
         modifier
             .fillMaxSize()
-            .livingGlow(base, on, running, strength, spread, pulse = pulse, pulseDepth = pulseDepth),
+            .livingGlow(base, on, running, strength, spread, pulse = pulse, pulseDepth = pulseDepth, tints = tints),
     )
 }
 
@@ -105,10 +107,12 @@ fun Modifier.livingGlow(
     pulse: State<Float>? = null,
     /** How far the beat may swing the glow. See `Prefs.pulseDepth`. */
     pulseDepth: Float = 1f,
+    /** The three lights at full strength, or null to make them from [base]. See `ArtTint.lights`. */
+    tints: List<Color>? = null,
 ): Modifier {
     if (!on) return this
     val clock = rememberGlowPhases(running)
-    val lamps = remember(base, strength) { GlowLamps(glowTints(base, strength)) }
+    val lamps = remember(base, strength, tints) { GlowLamps(glowTints(tints ?: haloTints(base), strength)) }
     return drawBehind {
         // READ HERE, not above.
         //
@@ -541,12 +545,14 @@ fun DrawScope.glowBlob(
  * the theme - and the glow goes on top of it, so the same alphas there would bury what is
  * underneath. [strength] scales the alpha and nothing else, so the hues stay the track's.
  */
-fun glowTints(base: Color, strength: Float): List<Color> =
-    if (strength == 1f) {
-        haloTints(base)
-    } else {
-        haloTints(base).map { it.copy(alpha = (it.alpha * strength).coerceIn(0f, 1f)) }
-    }
+fun glowTints(base: Color, strength: Float): List<Color> = glowTints(haloTints(base), strength)
+
+/**
+ * The same for a set given whole: a colourless cover's greys (`CoverShade.lights`), whose three
+ * lights are stepped in lightness rather than taken round the wheel from one hue.
+ */
+fun glowTints(set: List<Color>, strength: Float): List<Color> =
+    if (strength == 1f) set else set.map { it.copy(alpha = (it.alpha * strength).coerceIn(0f, 1f)) }
 
 /** How strong the glow is over a surface that already has a background of its own. */
 const val GLOW_OVER_ART = 0.42f

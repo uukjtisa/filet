@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.browser
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,24 +8,36 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.niccc2007.filet.vfs.MountBoundary
-import dev.niccc2007.filet.vfs.VPath
+import dev.niccc2007.filet.data.ViewStep
+import dev.niccc2007.filet.icons.Inside
 import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.vfs.MountBoundary
+import dev.niccc2007.filet.vfs.VNode
+import dev.niccc2007.filet.vfs.VPath
 
 /**
- * The up row: a folder named "..." above a folder's rows that goes up one folder when tapped
+ * The up row: a folder named ".." above a folder's rows that goes up one folder when tapped
  * (Settings > Browsing > Up row, FILET-STANDARD §7).
  *
  * The toolbar's Up is a small target at the top of the screen. A row in the list is a whole
@@ -36,8 +49,25 @@ import dev.niccc2007.filet.ui.theme.Filet
  */
 internal object UpRow {
 
-    /** The name it shows. Three dots, as it is asked for and as archive managers draw it. */
-    const val NAME = "..."
+    /**
+     * The name it shows: "..", what the file system itself calls the folder above, and what
+     * ZArchiver, Total Commander and MiXplorer show. Three dots read as an ellipsis, a name cut
+     * short.
+     */
+    const val NAME = ".."
+
+    /** Under the name on the Large grid's tile, where the other tiles show their size or count. */
+    const val FOOT = "Go to parent folder"
+
+    /** Whether a tile at [step] has the foot. Only the Large grid; the smaller ones show the name alone. */
+    fun footOn(step: ViewStep): Boolean = step == ViewStep.LARGE_GRID
+
+    /**
+     * The node the up row's folder is drawn for. On a scheme no folder look is ever stored for, so
+     * it is a plain folder in whichever look the folders are in: no emblem, no colour, and no
+     * pictures from inside, because it stands for "up" and not for the folder above's contents.
+     */
+    val NODE = VNode(VPath.of("filet-up", "/.."), isDir = true, size = 0L, mtime = 0L)
 
     /**
      * Whether a folder's list starts with the up row.
@@ -62,11 +92,52 @@ internal object UpRow {
     }
 }
 
-/** The row itself, the size of a file row at [metrics] so it lines up with the rows under it. */
+/**
+ * The up row's folder: the folders' own look (FileThumb), bare inside, with the up badge on its
+ * bottom corner, where a link's badge sits on a link (LinkBadge's disc, size and place).
+ */
+@Composable
+private fun UpFolder(size: Dp, glyph: Dp, badge: Dp, inset: Dp) {
+    val colors = Filet.colors
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        CompositionLocalProvider(LocalSampleInside provides { Inside.Bare }) {
+            FileThumb(
+                node = UpRow.NODE,
+                size = size,
+                glyphSize = glyph,
+                fallbackTint = colors.accent,
+                enabled = false,
+            )
+        }
+        UpBadge(badge, Modifier.align(Alignment.BottomEnd).offset(x = inset, y = inset))
+    }
+}
+
+/** An up arrow on the accent disc: LinkBadge with its arrow turned to point up. */
+@Composable
+private fun UpBadge(size: Dp, modifier: Modifier = Modifier) {
+    val colors = Filet.colors
+    Box(modifier.size(size).clip(CircleShape).background(colors.accent)) {
+        val ink = colors.sunken
+        Canvas(Modifier.size(size).padding(size * 0.25f)) {
+            val w = this.size.width
+            val stroke = w * 0.2f
+            drawLine(ink, Offset(w / 2f, w), Offset(w / 2f, 0f), stroke, StrokeCap.Round)
+            drawLine(ink, Offset(w * 0.14f, w * 0.36f), Offset(w / 2f, 0f), stroke, StrokeCap.Round)
+            drawLine(ink, Offset(w * 0.86f, w * 0.36f), Offset(w / 2f, 0f), stroke, StrokeCap.Round)
+        }
+    }
+}
+
+/**
+ * The row in a list: a file row's own sizes at [metrics] (its icon, height, padding and name
+ * size), so it lines up with the rows under it. Only its name, also on the two-line step: the
+ * arrow says what it does.
+ */
 @Composable
 internal fun UpRowView(metrics: PaneMetrics, onUp: () -> Unit) {
-    val colors = Filet.colors
     val step = metrics.step
+    val icon = metrics.icon
     Row(
         Modifier
             .fillMaxWidth()
@@ -80,25 +151,56 @@ internal fun UpRowView(metrics: PaneMetrics, onUp: () -> Unit) {
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // A folder's own glyph in a folder's well, so it reads as the folder above.
-        Box(Modifier.size(metrics.icon.dp), contentAlignment = Alignment.Center) {
-            Icon(
-                FiletIcons.Folder, null,
-                tint = colors.accent,
-                modifier = Modifier.size((metrics.icon * 0.62f).dp),
-            )
-        }
+        UpFolder(
+            size = icon.dp,
+            glyph = icon.dp,
+            badge = (icon * 0.42f).coerceIn(11f, 16f).dp,
+            inset = 3.dp,
+        )
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                UpRow.NAME,
-                fontSize = step.nameSize.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-            if (step.twoLine) {
-                Text("Up one folder", fontSize = step.metaSize.sp, color = colors.fg3, maxLines = 1)
-            }
+        Text(
+            UpRow.NAME,
+            fontSize = step.nameSize.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * The tile in a grid: the first cell, the size of every other tile at [metrics] (FileTile's
+ * padding, picture slot and name), named [UpRow.NAME], with [UpRow.FOOT] under it on the Large grid.
+ */
+@Composable
+internal fun UpTile(metrics: PaneMetrics, onUp: () -> Unit) {
+    val colors = Filet.colors
+    val step = metrics.step
+    val picture = TileGrid.picture(metrics.widthDp - 12f, step)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClickLabel = "Go up one folder", role = Role.Button, onClick = onUp)
+            .padding(vertical = 10.dp, horizontal = 6.dp),
+    ) {
+        UpFolder(
+            size = picture.slot.dp,
+            glyph = picture.glyph.dp,
+            badge = (picture.glyph * 0.36f).coerceIn(13f, 20f).dp,
+            inset = 0.dp,
+        )
+        Spacer(Modifier.height(7.dp))
+        TileNameWithFoot(
+            name = UpRow.NAME,
+            isDir = true,
+            startSp = TileName.startFor(step),
+            color = MaterialTheme.colorScheme.onSurface,
+            wide = step.tile != null && TileGrid.columns(metrics.widthDp - 12f, step.tile.toFloat()) >= 5,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (UpRow.footOn(step)) Text(UpRow.FOOT, fontSize = step.metaSize.sp, color = colors.fg3, maxLines = 1)
         }
     }
 }

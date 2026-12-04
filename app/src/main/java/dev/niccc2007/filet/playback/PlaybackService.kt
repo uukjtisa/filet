@@ -546,12 +546,15 @@ class PlaybackService : Service() {
         // It is a 24x24 downscale and a pass over 576 pixels, and `post` is already called
         // from a flow collector rather than from a hot path - so this is cheaper than the
         // bitmap scale the shade is about to do with the large icon anyway.
-        val tint = art?.let { sampled(it) }?.takeIf { it.usable }
+        val reading = art?.let { sampled(it) }
+        val tint = reading?.takeIf { it.usable || it.neutral }
         if (tint != null) {
             // The GROUND, not the control colour. `ArtPalette.of` lightens until it clears
             // 4.5:1 against a dark panel, which is right for a 68dp play button and is a slab
             // of neon across a whole card - reported as "too bright". See ArtPalette.ground.
-            val ground = ArtPalette.ground(tint)
+            // A cover with no hue gets its own neutral, not the theme's accent: a near-black
+            // card for a black sleeve, a dark silver one for a white sleeve (neutralGround).
+            val ground = if (tint.usable) ArtPalette.ground(tint) else ArtPalette.neutralGround(tint.tone)
             // And the living glow's share of it: the hue a little further round the wheel on
             // each re-post, from the clock rather than from a counter, so the phase is right
             // whichever post this is. See ArtPalette.drift and driftColour.

@@ -60,10 +60,33 @@ object ArtPalette {
     /**
      * @param colour the tint for filled and active controls, as 0xRRGGBB.
      * @param onColour what to draw on top of [colour]: black or white.
-     * @param usable false when the artwork had no colour worth taking, so the caller keeps
-     *   the theme accent rather than being handed a guess.
+     * @param usable false when the artwork had no colour worth taking: no hue to borrow.
+     * @param tone how light the cover is overall, 0 to 1 (its pixels' mean lightness), or -1
+     *   when there was no cover to read.
+     * @param bands its lightness by thirds, top, middle and bottom: the cover's own gradient,
+     *   which a colourless cover's lights follow (CoverShade.lights).
+     * @param mean its mean colour, 0xRRGGBB: what the blurred copy behind the player averages to.
      */
-    data class Result(val colour: Int, val onColour: Int, val usable: Boolean)
+    data class Result(
+        val colour: Int,
+        val onColour: Int,
+        val usable: Boolean,
+        val tone: Double = -1.0,
+        val bands: List<Double> = emptyList(),
+        val mean: Int = 0,
+    ) {
+        /**
+         * A cover that was read and has no hue: a black sleeve, a grey photograph, a white one.
+         *
+         * Bug identified here: such a cover came back as [NONE], the same answer as no cover at
+         * all, so the player fell back to the theme's accent and lit a black sleeve in blue, a
+         * colour that is nowhere in it. It keeps its own neutral now (CoverShade).
+         */
+        val neutral: Boolean get() = !usable && tone >= 0.0
+
+        /** Whether there was a cover to read at all. */
+        val read: Boolean get() = tone >= 0.0
+    }
 
     val NONE = Result(0, 0, usable = false)
 
@@ -76,6 +99,7 @@ object ArtPalette {
      */
     fun of(pixels: IntArray): Result {
         if (pixels.isEmpty()) return NONE
+        val read = lightness(pixels)
         // Two passes, and the second one is the fix for dark artwork.
         //
         // The first weights by saturation AND lightness, so in an ordinary photograph the few
@@ -94,7 +118,9 @@ object ArtPalette {
         var sample = measure(pixels, lightGated = true)
         if (sample.weight < MIN_WEIGHT * pixels.size) {
             sample = measure(pixels, lightGated = false)
-            if (sample.weight < DARK_WEIGHT * pixels.size) return NONE
+            if (sample.weight < DARK_WEIGHT * pixels.size) {
+                return Result(0, 0, usable = false, tone = read.tone, bands = read.bands, mean = read.mean)
+            }
         }
         val x = sample.x
         val y = sample.y
@@ -116,7 +142,43 @@ object ArtPalette {
             rgb = fromHsl(hue, sat, light)
         }
         val on = if (contrast(rgb, 0x000000) >= contrast(rgb, 0xFFFFFF)) 0x12110F else 0xFFFFFF
-        return Result(rgb, on, usable = true)
+        return Result(rgb, on, usable = true, tone = read.tone, bands = read.bands, mean = read.mean)
+    }
+
+    private class Lightness(val tone: Double, val bands: List<Double>, val mean: Int)
+
+    /**
+     * How light the cover is, overall and by thirds from the top, and its mean colour.
+     *
+     * The grid is row-major, so its first third of pixels is the top third of the picture. A
+     * grid too small to split reads the same in all three.
+     */
+    private fun lightness(pixels: IntArray): Lightness {
+        var all = 0.0
+        val band = DoubleArray(3)
+        val count = IntArray(3)
+        var r = 0L
+        var g = 0L
+        var b = 0L
+        val third = pixels.size / 3
+        for ((i, p) in pixels.withIndex()) {
+            val pr = p shr 16 and 0xFF
+            val pg = p shr 8 and 0xFF
+            val pb = p and 0xFF
+            val l = (maxOf(pr, pg, pb) + minOf(pr, pg, pb)) / 510.0
+            all += l
+            r += pr
+            g += pg
+            b += pb
+            val at = if (third == 0) 0 else min(2, i / third)
+            band[at] += l
+            count[at]++
+        }
+        val n = pixels.size
+        val tone = all / n
+        val bands = List(3) { if (count[it] == 0) tone else band[it] / count[it] }
+        val mean = ((r / n).toInt() shl 16) or ((g / n).toInt() shl 8) or (b / n).toInt()
+        return Lightness(tone, bands, mean)
     }
 
     private class Sample(val x: Double, val y: Double, val satSum: Double, val weight: Double)
@@ -183,6 +245,14 @@ object ArtPalette {
         // control's 0.82 saturation reads as an alert; big areas want less of it.
         return fromHsl(h, (s * 0.72).coerceIn(0.22, 0.60), GROUND_L)
     }
+
+    /**
+     * A colourless cover's card: its own neutral, a grey as light as the cover allows while
+     * staying under the same ceiling as [GROUND_L], so the shade picks white text over a white
+     * sleeve as surely as over a black one. A black sleeve's card is near black, a white
+     * sleeve's a dark silver. 0xRRGGBB.
+     */
+    fun neutralGround(tone: Double): Int = fromHsl(0.0, 0.0, 0.09 + 0.14 * tone.coerceIn(0.0, 1.0))
 
     /**
      * How dark a card's ground is.

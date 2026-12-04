@@ -76,6 +76,12 @@ with a light and a dark side. Code reads them through `Filet.colors` (13 roles) 
   (`DlgSection`, `DlgIconBar`, `PanelRule`, `PopSeparator`), the Settings section line and the
   selection pill all draw it. [M separators]
 - A scrim is black at 52%, and only `Dlg` draws one.
+- **The track's colour is the cover's, not a role.** The music player's faces, the strip, a
+  playlist's header and the shade's card take it from `ArtPalette` through `rememberArtPalette`.
+  A cover with no hue keeps its own neutral (`CoverShade`): controls in the side's own ink, grey
+  lights stepped by the cover's gradient, a deeper ground for a black sleeve. Never the accent.
+  Words over a face's backdrop sit inside `InkedWords`, which checks them where they are, at rest
+  and on a beat: the title at 4.5:1, every other word at 3:1. Classic keeps the accent.
 - Text on a filled button is `colorScheme.onPrimary` on accent and `onError` on bad.
 
 ### 1.2 Type
@@ -423,15 +429,20 @@ No Material `Card`. [M material] Four kinds:
     composable as the portrait bar (`NavItem`, with Activity's ring and count). The dock lays them
     out in a column with labels; the side bar's bar in a row without them. No placement keeps a
     list of its own.
-  - The dock fits 6 and scrolls from 7, down, with the same fading cue. The slot a display cutout
-    sits beside stays empty, so the entries go above and below it.
+  - The dock fits 6 and scrolls from 7, down, with the same fading cue. Beside a display cutout
+    it keeps a gap of the cutout's own height plus 4 dp either end, fixed beside the cutout on the
+    screen, never a whole empty entry. The entries sit against the gap above and below; each step
+    of the scroll moves one entry across it, so it hops past the cutout as the finger moves, and
+    the scroll comes to rest on a whole step, with no entry under the cutout (`DockFlow`).
   - The side bar's bar scrolls sideways with the cue, like the bottom bar.
 - **A cutout beside the side bar** moves only the line it overlaps. The side bar runs to the
   screen's edge, and a row or heading that the cutout's rectangle overlaps by more than 4 dp is
   inset past it while it overlaps, then returns as it scrolls on. Never a strip down the whole
   column.
-- **The side bar's edge** draws no line. The change from the side bar's `raised` to the list's
-  ground is the boundary, and the handle is the edge's only mark: 3 dp wide and 32 dp tall at rest,
+- **The side bar's edge** draws no line and takes no width: it rides on the side bar's own right
+  side (its last 12 dp are the drag area), so the side bar meets the list directly. The change
+  from the side bar's `raised` to the list's ground is the boundary, and the handle is the edge's
+  only mark: 3 dp wide and 32 dp tall at rest,
   4 dp while it is dragged; `fg3` at 45% at rest, `accent` while dragged. It stays visible at rest and covers nothing.
 
 ## 7. Rows, chips, empty states
@@ -455,10 +466,14 @@ No Material `Card`. [M material] Four kinds:
   it gets no thumbnail.
 - **A part of a split archive** (`Sounds.z01`, `x.7z.001`) is drawn as its archive's type
   (`FileKind.partArtOf`), the same call that decides its glyph and its tap.
-- **The up row** (`browser/UpRow.kt`): a folder named `...` as a folder list's first item, above
-  any note the folder has, the size of a file row at the current view step, with the folder glyph
-  in `accent` and, on a two-line step, "Up one folder" in `fg3`. A tap goes up one folder, as the
-  toolbar's Up does. It is not a file: no selection, no hold menu, no drop, no count. It shows
+- **The up row** (`browser/UpRow.kt`): a folder named `..` before a folder's rows. Its folder is
+  the folders' own look (FileThumb, so Drawn, Legacy or Legacy outline as set), bare inside and with
+  no emblem, with an up badge on its bottom corner: LinkBadge's `accent` disc, size and place, its
+  arrow in `sunken` pointing up. In a list it is a row of the step's own size (icon, height,
+  padding, name size), its name alone, above any note the folder has. In a grid it is the first
+  tile, after a note that spans the grid, the size of every other tile, with "Go to parent folder"
+  in `fg3` under the name on the Large grid only. A tap goes up one folder, as the toolbar's Up
+  does. It is not a file: no selection, no hold menu, no drop, no count. It shows
   only where Up opens a folder a list can show (`UpRow.shows`): not at a drive's top, in a search,
   in a tree, or at the Locker's top. Settings › Browsing › Up row turns it off.
 

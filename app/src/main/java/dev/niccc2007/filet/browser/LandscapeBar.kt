@@ -1,35 +1,41 @@
 package dev.niccc2007.filet.browser
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import dev.niccc2007.filet.ui.CutoutRule
 import dev.niccc2007.filet.ui.HScroll
-import dev.niccc2007.filet.ui.LINE_MIN_OVERLAP
+import dev.niccc2007.filet.ui.LINE_GAP
 import dev.niccc2007.filet.ui.PxBox
+import dev.niccc2007.filet.ui.PxSpan
 import dev.niccc2007.filet.ui.clearOfHolesByLine
 import dev.niccc2007.filet.ui.rememberHoles
 import dev.niccc2007.filet.ui.scrollDown
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -67,10 +73,18 @@ internal fun LandscapeDock(vm: BrowserViewModel, active: PaneController?) {
     val holes = rememberHoles()
     val view = LocalView.current
     val density = LocalDensity.current
-    val slotPx = with(density) { DOCK_SLOT.roundToPx() }
-    val minPx = with(density) { LINE_MIN_OVERLAP.roundToPx() }
-    var empty by remember { mutableStateOf<IntRange?>(null) }
-    Column(
+    val slot = with(density) { DOCK_SLOT.roundToPx() }
+    val margin = with(density) { LINE_GAP.roundToPx() }
+    var gap by remember { mutableStateOf<PxSpan?>(null) }
+    val scroll = rememberScrollState()
+    // At rest the dock stands on a whole step, so no entry is left part-way across the camera.
+    LaunchedEffect(scroll.isScrollInProgress, slot) {
+        if (!scroll.isScrollInProgress && slot > 0) {
+            val target = DockFlow.snap(scroll.value, slot)
+            if (target != scroll.value) scroll.animateScrollTo(target)
+        }
+    }
+    BoxWithConstraints(
         Modifier
             .width(DOCK_WIDTH)
             .fillMaxHeight()
@@ -78,29 +92,97 @@ internal fun LandscapeDock(vm: BrowserViewModel, active: PaneController?) {
             .then(
                 if (holes.isEmpty()) Modifier
                 else Modifier.onGloballyPositioned { c ->
-                    // The dock's own bounds, not its scrolled content: the slot beside the hole is
-                    // the one at that height on the screen.
+                    // The dock's own bounds on the screen, not its scrolled content: the gap stays
+                    // beside the camera while the entries move past it.
                     val p = c.positionInWindow()
                     val x = p.x.roundToInt()
                     val y = p.y.roundToInt()
                     val box = PxBox(x, y, x + c.size.width, y + c.size.height)
-                    val now = CutoutRule.slotsBeside(box, holes, view.rootView.width, slotPx, minPx)
-                    if (now != empty) empty = now
+                    val now = CutoutRule.gapBeside(box, holes, view.rootView.width, margin)
+                    if (now != gap) gap = now
                 },
-            )
-            .scrollDown(),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            ),
     ) {
-        var slot = 0
-        for (item in items) {
-            while (empty?.contains(slot) == true) {
-                Spacer(Modifier.height(DOCK_SLOT))
-                slot++
+        val height = constraints.maxHeight
+        val count = items.size
+        val steps = DockFlow.places(count, slot, height, gap, 0).steps
+        Layout(
+            content = { for (item in items) key(item) { BarEntry(item, vm, active, jobs, compact = false, dock = true) } },
+            modifier = Modifier
+                .fillMaxSize()
+                .scrollDown(scroll, enabled = steps > 0),
+        ) { measurables, constraints ->
+            val cell = Constraints.fixed(constraints.maxWidth.coerceAtMost(with(density) { DOCK_WIDTH.roundToPx() }), slot)
+            val placeables = measurables.map { it.measure(cell) }
+            // One step of scroll is one slot: the content is the dock's height and a slot per step.
+            layout(constraints.maxWidth, height + steps * slot) {
+                // Read here, in placement, so a scroll re-places the entries and recomposes nothing.
+                val tops = DockFlow.at(count, slot, height, gap, scroll.value)
+                placeables.forEachIndexed { i, pl ->
+                    // The scroll moves the content up by its value; the entries' places are on the
+                    // screen, so the value is added back.
+                    pl.place(0, tops[i] + scroll.value)
+                }
             }
-            key(item) { BarEntry(item, vm, active, jobs, compact = false, dock = true) }
-            slot++
         }
     }
+}
+
+/**
+ * Where the dock's entries stand, around the stretch beside the camera (FILET-STANDARD §6).
+ *
+ * The stretch is the hole's own height plus [LINE_GAP] either end ([CutoutRule.gapBeside]). The
+ * entries sit against it above and below, and each step of the dock's scroll moves one entry
+ * across it, so none ever stands under the camera and the gap is never wider than the camera.
+ *
+ * Bug identified here: the dock left whole 41 dp slots empty beside the hole. A hole that fell
+ * between two entries emptied both, so the gap was 82 dp beside a 28 dp camera, and the space
+ * stayed on the same two places whatever the scroll did.
+ */
+internal object DockFlow {
+
+    /**
+     * @param tops each entry's top, in px from the dock's top.
+     * @param steps how many steps the dock scrolls: the entries that do not fit, one step each.
+     */
+    class Flow(val tops: IntArray, val steps: Int)
+
+    /** The entries' places at a whole [step], 0 being the first. */
+    fun places(count: Int, slot: Int, height: Int, gap: PxSpan?, step: Int): Flow {
+        if (count <= 0 || slot <= 0) return Flow(IntArray(0), 0)
+        if (gap == null) {
+            val end = max(0, count - height / slot)
+            val k = step.coerceIn(0, end)
+            return Flow(IntArray(count) { (it - k) * slot }, end)
+        }
+        // How many fit above the gap at the start, and how many must be above it at the end for
+        // the rest to fit below.
+        val first = min(count, max(0, gap.top) / slot)
+        val last = max(first, count - max(0, height - gap.bottom) / slot)
+        val k = (first + step).coerceIn(first, last)
+        return Flow(
+            IntArray(count) { i -> if (i < k) gap.top - (k - i) * slot else gap.bottom + (i - k) * slot },
+            last - first,
+        )
+    }
+
+    /**
+     * The places at a scroll of [scrollPx]: between two steps, each entry is part-way from where
+     * it stands at one to where it stands at the next. The entry crossing the camera travels the
+     * gap as well as a slot, which is the hop past it, and it is only ever in the gap mid-scroll.
+     */
+    fun at(count: Int, slot: Int, height: Int, gap: PxSpan?, scrollPx: Int): IntArray {
+        if (count <= 0 || slot <= 0) return IntArray(0)
+        val k = max(0, scrollPx) / slot
+        val f = (max(0, scrollPx) - k * slot).toFloat() / slot
+        val from = places(count, slot, height, gap, k).tops
+        if (f == 0f) return from
+        val to = places(count, slot, height, gap, k + 1).tops
+        return IntArray(count) { i -> (from[i] + (to[i] - from[i]) * f).roundToInt() }
+    }
+
+    /** The whole step nearest [scrollPx]. */
+    fun snap(scrollPx: Int, slot: Int): Int = ((max(0, scrollPx) + slot / 2) / slot) * slot
 }
 
 /**

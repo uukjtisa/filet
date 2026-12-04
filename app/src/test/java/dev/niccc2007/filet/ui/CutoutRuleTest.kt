@@ -88,24 +88,25 @@ class CutoutRuleTest {
     }
 
     @Test
-    fun `the dock leaves empty the slot the hole is beside`() {
-        // A dock from the top bar's foot (row 300), 154 px wide, 113 px slots (41 dp).
+    fun `the dock keeps free the hole's own height and the margin, from its own top`() {
+        // A dock from the top bar's foot (row 300). The hole's rows 504-576 are 204-276 into it,
+        // and 11 px of margin either end makes 193-287: 94 px, not two 113 px slots.
         val dock = PxBox(0, 300, 154, 1000)
-        // The hole's rows 504-576 are 204-276 into the dock: slot 1 (113-226) and slot 2 (226-339).
-        assertEquals(1..2, CutoutRule.slotsBeside(dock, listOf(leftHole), wide, 113, 11))
+        assertEquals(PxSpan(193, 287), CutoutRule.gapBeside(dock, listOf(leftHole), wide, 11))
     }
 
     @Test
-    fun `a hole that only grazes a slot does not empty it`() {
-        // Hole rows 504-576 against slots from row 280: 224-296, so slot 1 shares 2 px.
-        val dock = PxBox(0, 280, 154, 1000)
-        assertEquals(2..2, CutoutRule.slotsBeside(dock, listOf(leftHole), wide, 113, 11))
+    fun `a gap is cut to the dock`() {
+        // The dock starting at row 540, beside the hole's lower half.
+        assertEquals(PxSpan(0, 47), CutoutRule.gapBeside(PxBox(0, 540, 154, 1000), listOf(leftHole), wide, 11))
     }
 
     @Test
-    fun `a dock on the far edge from the hole keeps every slot`() {
+    fun `a dock on the far edge from the hole, or with no hole, keeps no gap`() {
         val rightDock = PxBox(2246, 300, 2400, 1000)
-        assertEquals(null, CutoutRule.slotsBeside(rightDock, listOf(leftHole), wide, 113, 11))
-        assertEquals(null, CutoutRule.slotsBeside(PxBox(0, 300, 154, 1000), emptyList(), wide, 113, 11))
+        assertEquals(null, CutoutRule.gapBeside(rightDock, listOf(leftHole), wide, 11))
+        assertEquals(null, CutoutRule.gapBeside(PxBox(0, 300, 154, 1000), emptyList(), wide, 11))
+        // Beside the hole's edge but above it: nothing shared.
+        assertEquals(null, CutoutRule.gapBeside(PxBox(0, 600, 154, 1000), listOf(leftHole), wide, 11))
     }
 }

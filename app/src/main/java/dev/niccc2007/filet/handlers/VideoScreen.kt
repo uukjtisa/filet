@@ -466,10 +466,15 @@ private fun VideoPlayer(
      * here, so the sweep moves the mute, the level and the hand-off's fade alike, and a step of
      * the sweep is the last volume given with the sides moved, never a volume of its own.
      */
+    // The share of the volume a new engine's start lets through, 0 to 1. See SoundFade.
+    val startFade = remember(node.path) { floatArrayOf(1f) }
+    var fadeJob by remember(node.path) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
     fun sideVolume(v: Float) {
         lastVolume[0] = v
         val link = handle.sound
-        handle.engine?.setVolume(v * (link?.panLeft ?: 1f), v * (link?.panRight ?: 1f))
+        val f = startFade[0]
+        handle.engine?.setVolume(v * f * (link?.panLeft ?: 1f), v * f * (link?.panRight ?: 1f))
     }
 
     LaunchedEffect(muted, handedOver, soundLevel) {
@@ -1269,10 +1274,15 @@ private fun VideoPlayer(
             // one of the places Carry on carries on from.
             saveResume()
             runCatching {
-                handle.sound?.close()
-                handle.sound = null
+                // The engine goes before its effects, so its sound never plays on unprocessed
+                // (see Playback.releasePlayer).
+                fadeJob?.cancel()
+                startFade[0] = 1f
+                handle.engine?.setVolume(0f, 0f)
                 handle.engine?.release()
                 handle.engine = null
+                handle.sound?.close()
+                handle.sound = null
             }
         }
     }
@@ -1296,10 +1306,14 @@ private fun VideoPlayer(
     fun moveTo(target: VideoRung): Long {
         val at = handle.engine?.position?.coerceAtLeast(0L) ?: position
         runCatching {
-            handle.sound?.close()
-            handle.sound = null
+            // The engine before its effects, as when the screen closes.
+            fadeJob?.cancel()
+            startFade[0] = 1f
+            handle.engine?.setVolume(0f, 0f)
             handle.engine?.release()
             handle.engine = null
+            handle.sound?.close()
+            handle.sound = null
         }
         resumeAt = at
         position = at
@@ -1539,10 +1553,20 @@ private fun VideoPlayer(
                             )
                             openedAt = atRate
                             if (atRate != 1f || atPitch != 1f) engine.setSpeed(atRate, atPitch)
+                            // Started silent, so the remake below is never heard. See SoundFade.
+                            fadeJob?.cancel()
+                            startFade[0] = 0f
+                            sideVolume(lastVolume[0])
                             engine.start()
                             // And once more now that it is playing: an effect made before the
                             // session's first start is dropped by some phones. See `SoundLink`.
                             handle.sound?.reattach()
+                            fadeJob = scope.launch {
+                                dev.niccc2007.filet.playback.SoundFade.rise { share ->
+                                    startFade[0] = share
+                                    sideVolume(lastVolume[0])
+                                }
+                            }
                             playing = true
                             // A reopen for speed made while paused stays paused.
                             if (startPaused) {

@@ -73,12 +73,17 @@ fun HaloBackdrop(
      */
     strength: Float = 1f,
     modifier: Modifier = Modifier,
+    /** The three lights at full strength, or null to make them from [base]. See `ArtTint.lights`. */
+    tints: List<Color>? = null,
 ) {
     val clock = rememberGlowPhases(running)
     // Brushes per colour, not per frame. See `GlowLamps`.
-    val lamps = remember(base, strength) {
-        GlowLamps(glowTints(base, strength.coerceIn(0.3f, 1.5f)))
+    val lamps = remember(base, strength, tints) {
+        GlowLamps(glowTints(tints ?: haloTints(base), strength.coerceIn(0.3f, 1.5f)))
     }
+    // The flat wash with the glow off: the first light's colour, which is [base] for a cover
+    // with a hue and a colourless cover's top grey otherwise.
+    val flat = tints?.firstOrNull()?.copy(alpha = 1f) ?: base
 
     Box(
         modifier
@@ -102,7 +107,7 @@ fun HaloBackdrop(
                     // not whether the player is tinted by what is playing. So off leaves one
                     // flat, still wash in the track's own colour, which is a background
                     // rather than a glow.
-                    drawRect(base.copy(alpha = (FLAT * strength).coerceIn(0f, 0.5f)))
+                    drawRect(flat.copy(alpha = (FLAT * strength).coerceIn(0f, 0.5f)))
                     return@drawBehind
                 }
                 // ONLY the positive half of the swing, and this is not a clamp for tidiness.

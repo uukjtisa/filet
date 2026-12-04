@@ -2,7 +2,6 @@
   "colours": {
     "docs/DocAlerts.kt": 10,
     "docs/DocText.kt": 2,
-    "handlers/AudioScreen.kt": 1,
     "handlers/ImageScreen.kt": 6,
     "handlers/ViewerChrome.kt": 2,
     "icons/Art.kt": 1,
@@ -10,7 +9,6 @@
     "icons/FolderIconSheet.kt": 1,
     "nearby/IncomingViews.kt": 28,
     "playback/CoverMosaic.kt": 1,
-    "playback/PlayerChrome.kt": 2,
     "qr/FiletQr.kt": 3,
     "shortcuts/HoldMenuSection.kt": 9,
     "shortcuts/ShortcutArt.kt": 2,

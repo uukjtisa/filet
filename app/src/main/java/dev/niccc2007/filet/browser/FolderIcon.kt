@@ -62,7 +62,7 @@ fun FolderIcon(
     // would put a failed lookup per sample row on the settings screen.
     LocalSampleInside.current?.invoke(node)?.let { sample ->
         val inside = when {
-            sample == Inside.Empty -> Inside.Empty
+            sample == Inside.Empty || sample == Inside.Bare -> sample
             previews && size >= PREVIEW_FROM -> sample
             else -> Inside.Pages
         }

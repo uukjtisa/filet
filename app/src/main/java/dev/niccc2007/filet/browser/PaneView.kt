@@ -462,14 +462,8 @@ fun PaneView(
                                 } else archiveNote(vm, s)
                                 FolderBody(
                                     pane, vm, s, app, metrics, side, registry, onGhost, reach, if (diskBody) pane.disk else null,
-                                    top = if (!up) head else {
-                                        {
-                                            Column {
-                                                UpRowView(metrics) { pane.goUp() }
-                                                head?.invoke()
-                                            }
-                                        }
-                                    },
+                                    top = head,
+                                    up = if (up) ({ pane.goUp() }) else null,
                                 )
                             }
                         }
@@ -1126,6 +1120,11 @@ private fun FolderBody(
      * Locker's Home at its top folder. Above the empty note too, so an empty folder still has it.
      */
     top: (@Composable () -> Unit)? = null,
+    /**
+     * The up row's action, or null when there is none (UpRow.shows). A list draws it as a row
+     * above [top]; a grid as the first tile, after [top], which spans the grid.
+     */
+    up: (() -> Unit)? = null,
 ) {
     // The real selection, as a State that is only ever READ inside a row. Read here, it would
     // put FolderBody back in the path of every tap.
@@ -1348,18 +1347,31 @@ private fun FolderBody(
         // that could not be read - damaged, or a set with a part missing - said "This folder is
         // empty", which is the one answer that was certainly wrong.
         } else s.error ?: "This folder is empty"
-        if (top == null) {
+        if (top == null && up == null) {
             EmptyNote(empty, Modifier.fillMaxSize())
         } else {
             Column(Modifier.fillMaxSize().scrollDown()) {
-                top()
+                if (up != null) {
+                    if (metrics.step.isGrid) {
+                        // One cell's width, where the grid's first tile would stand.
+                        val across = metrics.widthDp - 12f
+                        val cell = across / TileGrid.columns(across, (metrics.step.tile ?: 1).toFloat())
+                        Box(Modifier.padding(6.dp).width(cell.dp)) { UpTile(metrics, up) }
+                    } else {
+                        UpRowView(metrics, up)
+                    }
+                }
+                top?.invoke()
                 EmptyNote(empty, Modifier.fillMaxWidth().padding(top = 48.dp, bottom = 48.dp))
             }
         }
         return
     }
-    // The lazy index of a row: the top, when there is one, is the list's first item.
-    val lead = if (top != null) 1 else 0
+    // The lazy index of a row: what stands before the rows. In a list the up row and the top are
+    // one item; in a grid the top spans a line and the up tile is a cell of its own.
+    val lead = if (metrics.step.isGrid) {
+        (if (top != null) 1 else 0) + (if (up != null) 1 else 0)
+    } else if (top != null || up != null) 1 else 0
 
     // One scroll position per TAB and per FOLDER, kept by the pane.
     //
@@ -1680,6 +1692,9 @@ private fun FolderBody(
                     Box(Modifier.bleed(6.dp)) { top() }
                 }
             }
+            // The up row as the first tile, the size of the others. It was a row laid across the
+            // grid's whole width, wider than every tile under it.
+            if (up != null) item(key = UP_KEY) { UpTile(metrics, up) }
             items(rows, key = { it.path.toString() }) { node ->
                 FileTile(
                     node = node,
@@ -1859,7 +1874,14 @@ private fun FolderBody(
                 top = gap, end = padEnd, bottom = padBottom + LocalPickInset.current,
             ),
         ) {
-            if (top != null) item(key = TOP_KEY) { top() }
+            if (top != null || up != null) {
+                item(key = TOP_KEY) {
+                    Column {
+                        if (up != null) UpRowView(metrics, up)
+                        top?.invoke()
+                    }
+                }
+            }
             if (preview != null) {
                 items(preview.entries.size, key = { "ghost:" + preview.entries[it].name }) { g ->
                     GhostRow(preview.entries[g])
@@ -2562,6 +2584,9 @@ private fun rowKeys(tree: Boolean, rows: List<VNode>, treeRows: List<TreeRow>): 
 
 /** The key of FolderBody's `top`, which no row's path can be. */
 private const val TOP_KEY = "folder:top"
+
+/** The grid's up tile. Not a path, so nothing that reads a key as a row's path matches it. */
+private const val UP_KEY = "folder:up"
 
 /** Wider than the space it is given by [side] each side, drawn centred over it. */
 private fun Modifier.bleed(side: androidx.compose.ui.unit.Dp): Modifier = this.then(

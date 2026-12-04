@@ -148,7 +148,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         title = "Up row",
         tab = SettingsGroup.BROWSING,
         section = "Browsing",
-        text = "Up row A folder named ... at the top of a folder's list goes up one folder.",
+        text = "Up row A folder named .. at the top of a folder's list goes up one folder.",
     ),
     SettingsEntry(
         key = Prefs.K_TREE_VIEW,

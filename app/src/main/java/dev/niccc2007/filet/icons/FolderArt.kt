@@ -26,6 +26,12 @@ sealed interface Inside {
      */
     data object Pages : Inside
 
+    /**
+     * Nothing drawn inside, and no mark saying it is empty: a folder standing for a place rather
+     * than for what it holds. The up row's folder (UpRow.kt).
+     */
+    data object Bare : Inside
+
     /** Up to three things standing in it. [lone] puts a single one down in the folder, peeking. */
     data class Things(val things: List<Thing>, val lone: Boolean = true) : Inside
 }
@@ -172,6 +178,7 @@ private fun DrawScope.folderBody(inside: Inside, look: FolderLook, ground: Boole
     when (inside) {
         Inside.Empty -> line(EMPTY_LINE, Color.Black, 3f, alpha = 0.18f, cap = StrokeCap.Butt)
         Inside.Pages -> pages(look, tinted)
+        Inside.Bare -> Unit
         is Inside.Things -> {
             if (inside.things.isEmpty()) pages(look, tinted) else things(inside)
         }

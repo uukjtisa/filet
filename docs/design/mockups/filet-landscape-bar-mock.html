@@ -124,6 +124,14 @@ p.sub{color:var(--fg2);margin:0 0 14px;max-width:860px}
 .nav.dock.r{left:auto;right:0}
 .dock .ni{height:41px}
 .dock .slot{height:41px;flex:none}
+.nav.dock{overflow:hidden;display:block}
+.dock .ni{position:absolute;left:0;transition:top .28s cubic-bezier(.2,.8,.2,1)}
+.dock .less{position:absolute;left:0;right:0;top:0;height:16px;background:linear-gradient(0deg,transparent,var(--surface) 75%);display:grid;place-items:start center;color:var(--fg2);z-index:2} .dock .less svg{width:11px;height:11px;display:block;transform:rotate(180deg)}
+.dock .more{z-index:2}
+.edgeh{position:absolute;top:113px;width:3px;height:32px;border-radius:2px;background:var(--handle);z-index:5}
+.hole.far{left:auto;right:7px}
+.gapmark{position:absolute;left:0;width:56px;border:1px dashed rgba(255,255,255,.18);border-left:0;border-right:0;pointer-events:none;z-index:1}
+.dock.r .gapmark{left:0}
 .dock .more{position:absolute;left:0;right:0;bottom:0;height:16px;background:linear-gradient(180deg,transparent,var(--surface) 75%);display:grid;place-items:end center;color:var(--fg2)} .dock .more svg{width:11px;height:11px;display:block}
 .nav.head{left:0;top:0;height:35px;align-items:center;overflow:hidden}
 .nav.head::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,var(--seam) 18%,var(--seam) 82%,transparent)}
@@ -158,6 +166,11 @@ p.sub{color:var(--fg2);margin:0 0 14px;max-width:860px}
   <div>Activity<span class="seg" data-k="work"><button data-v="none">Nothing running</button><button data-v="some">2 running, 62%</button><button data-v="cant">Can't say how far</button></span></div>
   <div>Selection<span class="seg" data-k="selection"><button data-v="none">None</button><button data-v="some">3 selected</button></span></div>
 </div>
+<div class="ctl">
+  <div>Turn the phone<span class="seg" data-k="turned"><button data-v="no">Camera on the left</button><button data-v="yes">Camera on the right</button></span></div>
+  <div>Scroll the dock<span class="seg" data-k="scroll"><button data-v="up">▲</button><button data-v="down">▼</button></span></div>
+  <div>Gap guides<span class="seg" data-k="guides"><button data-v="off">Off</button><button data-v="on">On</button></span></div>
+</div>
 <div class="phone"><div class="scr" id="scr"></div></div>
 <div class="why" id="why"></div>
 
@@ -173,6 +186,7 @@ p.sub{color:var(--fg2);margin:0 0 14px;max-width:860px}
 </div>
 
 <div class="log">
+  <div><b>Round 4 · 2026-12-04</b>: from the device. The dock no longer leaves whole entry slots empty beside the camera (two of them, about 80 dp, when the hole fell between entries). The gap is now the hole's own height plus 4 dp either side, fixed beside the camera; the entries hug it above and below, and scrolling the dock moves them across it one at a time, gliding. Turned the other way, the camera is on the far edge and the dock has no gap. The side bar's edge has no column of its own any more: its handle rides on the side bar's last 12 dp, so there is no strip between the side bar and the list.</div>
   <div><b>Round 3 · 2026-12-04</b>: the bar's place is a setting with four choices: a dock on the left (the default) or the right, or a bar at the top or the foot of the side bar. Bottom bar across is dropped. The dock sits on surface like the top bar, so no line is drawn beside it. Both settings rows are drawn under the screen and change it.</div>
   <div><b>Round 2 · 2026-12-04</b>: rebuilt on the real landscape screen from a device capture (cards in the side bar, the full top bar, the Videos gallery). In every proposal, the 37 dp strip left for the punch-hole is gone: the side bar runs to the edge and only the row the hole sits beside steps aside. The side bar's edge has no line, and its handle stays as it is. In the dock, the slot beside the hole is left empty.</div>
   <div><b>Round 1 · 2026-12-04</b>: first draft. Today's landscape with no bar, three ways to bring the bar back, Activity's ring in each, and the slim pill.</div>
@@ -188,7 +202,7 @@ const BAR = [['home', 'Home'], ['files', 'Storage'], ['activity', 'Activity'], [
 const HOLE = { top: 169 - 111, bottom: 191 - 111, right: 29 }; // in the body's coordinates
 const KEY = 'filet-landscape-bar-mock';
 const LAYOUTS = ['today', 'dockL', 'dockR', 'top', 'foot'];
-const state = Object.assign({ layout: 'dockL', work: 'some', selection: 'none', buttons: 'on' }, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const state = Object.assign({ layout: 'dockL', work: 'some', selection: 'none', buttons: 'on', turned: 'no', guides: 'off', step: 0 }, JSON.parse(localStorage.getItem(KEY) || '{}'));
 for (const kv of location.hash.slice(1).split('&')) { const [k, v] = kv.split('='); if (k in state && v) state[k] = v; }
 if (!LAYOUTS.includes(state.layout)) state.layout = 'dockL';
 if (!['none', 'some'].includes(state.selection)) state.selection = 'none';
@@ -232,14 +246,45 @@ function sideBar(left, width, bar, clearRows) {
   return `<div class="side" style="left:${left}px;width:${width}px">${quickCard}${recent}${drives}${cue}${barEl}</div>`;
 }
 
-// The dock: the same entries in a column with their labels, on surface like the top bar. Beside the
-// hole its slot stays empty. 249 dp of height holds six 41 dp slots; past that it scrolls.
-function dock(right, besideHole) {
-  const items = BAR.map(b => navItem(b, true));
-  const slots = besideHole ? [items[0], '<div class="slot"></div>', ...items.slice(1)] : items;
-  const more = slots.length > 6 ? `<span class="more">${svg('caret')}</span>` : '';
-  return `<div class="nav dock${right ? ' r' : ''}">${slots.slice(0, 6).join('')}${more}</div>`;
+// The dock (round 4): the gap beside the camera is the hole's own height plus 4 dp either side,
+// fixed where the camera is. The entries hug it from above and below, and a scroll moves them
+// across it one at a time, gliding, so none is ever under the camera and the gap never grows.
+// The same function is the app's DockFlow.places.
+const SLOT = 41, DOCK_H = 249, GAP_M = 4;
+function dockFlow(count, gap, step) {
+  if (!gap) {
+    const end = Math.max(0, count - Math.floor(DOCK_H / SLOT));
+    const k = Math.min(step, end);
+    return { ys: [...Array(count)].map((_, i) => (i - k) * SLOT), steps: end, less: k > 0, more: k < end };
+  }
+  const k0 = Math.min(count, Math.floor(gap.top / SLOT));       // what fits above the camera
+  const kEnd = Math.max(k0, count - Math.floor((DOCK_H - gap.bottom) / SLOT));
+  const k = Math.min(k0 + step, kEnd);                            // how many are above it now
+  const ys = [...Array(count)].map((_, i) => i < k ? gap.top - (k - i) * SLOT : gap.bottom + (i - k) * SLOT);
+  return { ys, steps: kEnd - k0, less: k > k0, more: k < kEnd };
 }
+let lastTops = {};
+function dock(right, besideHole) {
+  const gap = besideHole ? { top: HOLE.top - GAP_M, bottom: HOLE.bottom + GAP_M } : null;
+  const f = dockFlow(BAR.length, gap, state.step);
+  state.step = Math.min(state.step, f.steps);
+  const items = BAR.map((b, i) => {
+    const from = lastTops[b[0]] ?? f.ys[i];
+    return navItem(b, true).replace('<div class="ni"', `<div class="ni" data-id="${b[0]}" data-to="${f.ys[i]}" style="top:${from}px"`);
+  }).join('');
+  const guide = gap && state.guides === 'on' ? `<div class="gapmark" style="top:${gap.top}px;height:${gap.bottom - gap.top}px"></div>` : '';
+  return `<div class="nav dock${right ? ' r' : ''}">${guide}${f.less ? `<span class="less">${svg('caret')}</span>` : ''}${items}${f.more ? `<span class="more">${svg('caret')}</span>` : ''}</div>`;
+}
+// Each entry is drawn where it was, then moved where it goes, so a hop across the camera glides.
+function glide() {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    lastTops = {};
+    for (const el of document.querySelectorAll('.dock .ni')) { el.style.top = el.dataset.to + 'px'; lastTops[el.dataset.id] = +el.dataset.to; }
+  }));
+}
+// The side bar's edge (round 4): no column of its own. The handle rides on the side bar's last
+// 12 dp, so the side bar meets the list with nothing between them.
+function edge(sideEnd) { return `<span class="edgeh" style="left:${sideEnd - 7}px"></span>`; }
 
 function pane(left, right) {
   const sel = state.selection === 'some' ? [0, 2, 3] : [];
@@ -266,21 +311,23 @@ function screen() {
     `<div class="field">Videos<span class="s" style="right:26px">${svg('copy')}</span><span class="s" style="right:9px">${svg('edit')}</span></div>` +
     `<span class="i" style="left:721px">${svg('gridv')}</span><span class="i" style="left:750px">${svg('split')}</span><span class="i" style="left:779px">${svg('more')}</span></div>`;
   let body;
+  const far = state.turned === 'yes';
   if (L === 'today') body = sideBar(37, 185, 'none', false) + gutter(222, true) + pane(232, 0);
-  else if (L === 'dockL') body = dock(false, true) + sideBar(56, 185, 'none', false) + gutter(241, false) + pane(251, 0);
-  else if (L === 'dockR') body = sideBar(0, 185, 'none', true) + gutter(185, false) + pane(195, 56) + dock(true, false);
-  else body = sideBar(0, 185, L === 'top' ? 'head' : 'foot', true) + gutter(185, false) + pane(195, 0);
+  else if (L === 'dockL') body = dock(false, !far) + sideBar(56, 185, 'none', false) + edge(241) + pane(241, 0);
+  else if (L === 'dockR') body = sideBar(0, 185, 'none', !far) + edge(185) + pane(185, 56) + dock(true, far);
+  else body = sideBar(0, 185, L === 'top' ? 'head' : 'foot', !far) + edge(185) + pane(185, 0);
   const notes = L === 'today'
     ? `<div class="note" style="left:44px;top:322px">the strip left for the hole</div><div class="note" style="left:236px;top:226px">the edge's line</div>` +
       (running() ? `<div class="note" style="left:560px;top:322px">2 jobs running: nothing on screen says so</div>` : '')
     : '';
-  document.getElementById('scr').innerHTML = chrome + `<div class="body">${body}</div>` + `<div class="hole" title="the punch-hole"></div>` + notes;
+  document.getElementById('scr').innerHTML = chrome + `<div class="body">${body}</div>` + `<div class="hole${state.turned === 'yes' && L !== 'today' ? ' far' : ''}" title="the punch-hole"></div>` + notes;
+  glide();
 }
 
 const EVERY = `<li><b>In every placement</b> the strip for the hole goes and the side bar's edge keeps only its handle: no line, and dragging and double-tapping work as before. A line of the side bar steps aside only while the hole is beside it, and back once it scrolls past.</li><li><b>One builder:</b> the bar, the dock and both side bar bars are the same entries from the same list (BottomBarConfig), laid out in a row or a column. An entry added to the bar shows in all four, because no placement keeps a list of its own.</li>`;
 const WHY = {
   today: `<b>Today</b>, from the device capture. The side bar steps aside from the punch-hole as a whole, so a 37 dp strip of bare background runs down the left edge even though the hole sits beside only one row. The side bar's edge draws a line beside its handle. No bar is drawn above 720 dp, so the six entries and Activity's ring are gone, and Activity's count is at the end of the side bar's scroll.`,
-  dockL: `<b>Dock, left: the default.</b><ul><li><b>The dock</b> is the bar's entries in a column with their labels: Material's navigation rail, the pattern Material 3 gives a screen this wide. It is drawn on surface like the top bar, so the two read as one frame and no line is drawn beside it.</li><li><b>Room:</b> 249 dp of height holds six 41 dp slots. Turned this way, the hole sits beside the dock and its slot stays empty, so five entries show and the sixth scrolls into view. Turned the other way, all six fit.</li><li><b>Cost:</b> 56 dp of the list's width, about a tenth. It is a new component, so FILET-STANDARD §6 gets the dock before it is built.</li>${EVERY}</ul>`,
+  dockL: `<b>Dock, left: the default.</b><ul><li><b>The dock</b> is the bar's entries in a column with their labels: Material's navigation rail, the pattern Material 3 gives a screen this wide. It is drawn on surface like the top bar, so the two read as one frame and no line is drawn beside it.</li><li><b>The camera:</b> the gap beside it is the hole's own height plus 4 dp either side (about 30 dp here, 36 dp on the device), fixed where the camera is. Entries sit right against it above and below. Scroll the dock (▼, or the wheel over it) and they move across the gap one at a time, gliding; none ever sits under the camera. Turn the phone and the gap goes.</li><li><b>Room:</b> 249 dp holds six 41 dp entries, or five and the gap, so with the camera beside it the sixth scrolls into view.</li><li><b>Cost:</b> 56 dp of the list's width, about a tenth. It is a new component, so FILET-STANDARD §6 gets the dock before it is built.</li>${EVERY}</ul>`,
   dockR: `<b>Dock, right.</b><ul><li>The same dock on the far edge, under the right thumb, with the side bar staying on the left.</li><li>Turned this way, the side bar is beside the hole, so only the row the hole sits beside steps aside (Home). Turned the other way, the hole is beside the dock and its slot stays empty, as on the left.</li>${EVERY}</ul>`,
   top: `<b>Side bar, top.</b><ul><li>The bar's entries without labels, pinned at the top of the side bar, outside its scroll, with the cards under it. It costs 35 dp of the side bar's height and none of the list's.</li><li><b>Room:</b> each entry keeps 47 dp. At this width (185 dp) four fit and the rest slide sideways with the cue. At the default width (236 dp) five fit.</li><li>Here the hole is beside the Quick access heading, so the heading steps aside.</li>${EVERY}</ul>`,
   foot: `<b>Side bar, foot.</b><ul><li>The same bar pinned at the foot of the side bar, under the left thumb. It costs 35 dp of the side bar's height and none of the list's.</li><li><b>Room:</b> as at the top, four fit at this width and five at the default width.</li><li>Here the hole is beside Home, so that row steps aside.</li>${EVERY}</ul>`,
@@ -297,9 +344,17 @@ document.addEventListener('click', e => {
   if (e.target.closest('.sw')) { state.buttons = state.buttons === 'on' ? 'off' : 'on'; render(); return; }
   const b = e.target.closest('.seg button, .segrow button');
   if (!b) return;
+  if (b.parentElement.dataset.k === 'scroll') { state.step = Math.max(0, state.step + (b.dataset.v === 'down' ? 1 : -1)); render(); return; }
+  if (b.parentElement.dataset.k === 'turned' || b.parentElement.dataset.k === 'layout') state.step = 0;
   state[b.parentElement.dataset.k] = b.dataset.v;
   render();
 });
+document.addEventListener('wheel', e => {
+  if (!e.target.closest('.dock')) return;
+  e.preventDefault();
+  state.step = Math.max(0, state.step + (e.deltaY > 0 ? 1 : -1));
+  render();
+}, { passive: false });
 render();
 </script>
 </body>

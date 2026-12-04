@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +54,16 @@ import kotlinx.coroutines.withContext
  * not stronger** - so the reach is wide and the opacity is low.
  */
 @Composable
-fun AmbientBackdrop(art: Bitmap?, modifier: Modifier = Modifier) {
+fun AmbientBackdrop(
+    art: Bitmap?,
+    modifier: Modifier = Modifier,
+    /**
+     * How much of its usual strength is drawn. Under 1 for a light cover with no colour, so a
+     * white sleeve on the dark player is moonlight rather than a bright player. See
+     * `CoverShade.backdropShare`.
+     */
+    share: Float = 1f,
+) {
     if (art == null) return
     // Both remembered. Built in the body they were new objects on every recomposition, and a
     // new colour filter on an `Image` re-records its layer - which, under a blur, means the
@@ -70,7 +80,7 @@ fun AmbientBackdrop(art: Bitmap?, modifier: Modifier = Modifier) {
             contentDescription = null,
             contentScale = ContentScale.Crop,
             colorFilter = lift,
-            alpha = WIDE_ALPHA,
+            alpha = WIDE_ALPHA * share,
             modifier = Modifier
                 .fillMaxSize()
                 // Scaled past the edges BEFORE the blur, so the blur has image to work with
@@ -83,7 +93,7 @@ fun AmbientBackdrop(art: Bitmap?, modifier: Modifier = Modifier) {
             contentDescription = null,
             contentScale = ContentScale.Crop,
             colorFilter = lift,
-            alpha = HOT_ALPHA,
+            alpha = HOT_ALPHA * share,
             modifier = Modifier
                 .fillMaxSize()
                 .scale(HOT_SCALE)
@@ -179,6 +189,9 @@ private const val VEIL_FLOOR = 0.62f
  */
 @Composable
 fun rememberArtPalette(art: Bitmap?, fallback: Color, onFallback: Color): ArtTint {
+    // The side it stands on: a colourless cover's controls are the far end of the scale from it.
+    val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+    val dark = scheme.background.luminance() < 0.5f
     val result by produceState(ArtPalette.NONE, art) {
         value = if (art == null) {
             ArtPalette.NONE
@@ -199,15 +212,53 @@ fun rememberArtPalette(art: Bitmap?, fallback: Color, onFallback: Color): ArtTin
         }
     }
     val r = result
-    return if (!r.usable) ArtTint(fallback, onFallback, fromArt = false)
-    else ArtTint(Color(0xFF000000.toInt() or r.colour), Color(0xFF000000.toInt() or r.onColour), fromArt = true)
+    return when {
+        r.usable -> ArtTint(
+            coverColour(r.colour), coverColour(r.onColour),
+            fromArt = true, reading = r, dark = dark,
+        )
+        // A cover with no hue keeps its own neutral: the side's own ink for the controls, its
+        // ground for what is drawn on them. Bug identified here: it took the theme's accent, a
+        // colour that is nowhere in a black, grey or white cover. See CoverShade.
+        r.neutral -> ArtTint(scheme.onBackground, scheme.background, fromArt = true, reading = r, dark = dark)
+        else -> ArtTint(fallback, onFallback, fromArt = false, reading = r, dark = dark)
+    }
 }
+
+/**
+ * A colour worked out from a cover (0xRRGGBB), opaque: the track's hue, a colourless cover's grey,
+ * or a word's ink moved until it reads over them. Not a palette colour, so not a role; this is the
+ * one place such a number becomes a Color.
+ */
+// STANDARD OK: a colour computed from the playing cover, never typed in
+fun coverColour(rgb: Int): Color = Color(0xFF000000.toInt() or (rgb and 0xFFFFFF))
 
 /**
  * What [rememberArtPalette] found: the colour, what to draw on it, and whether it is the
  * artwork's or the fallback. Destructures as the pair it used to be.
+ *
+ * @param reading what the cover read as: its hue, or its tone and gradient when it has none.
+ * @param dark whether it was taken for a dark ground.
  */
-data class ArtTint(val colour: Color, val onColour: Color, val fromArt: Boolean)
+data class ArtTint(
+    val colour: Color,
+    val onColour: Color,
+    val fromArt: Boolean,
+    val reading: ArtPalette.Result = ArtPalette.NONE,
+    val dark: Boolean = true,
+) {
+    /**
+     * A colourless cover's three lights at full strength, or null for a cover with a hue, whose
+     * lights are made from [colour] (`haloTints`).
+     */
+    fun lights(halo: Boolean): List<Color>? =
+        if (!reading.neutral) null
+        else CoverShade.lights(reading, dark, halo).map { coverColour(it.rgb).copy(alpha = it.alpha) }
+
+    /** The one colour a band is washed in: a colourless cover's top light, or [colour]. */
+    val wash: Color
+        get() = lights(halo = false)?.first()?.copy(alpha = 1f) ?: colour
+}
 
 /**
  * How far a title has to travel, and the clock that moves it.

@@ -234,6 +234,10 @@ class Playback(
     /** Whether the first start of the current player has happened, after which its effects are remade once. */
     private var soundStarted = false
 
+    /** The share of the volume a new player's start lets through, 0 to 1. See [SoundFade]. */
+    private var fade = 1f
+    private var fadeJob: Job? = null
+
     /** Lowered for a navigation prompt or a notification. See the focus listener. */
     private var ducked = false
 
@@ -244,7 +248,7 @@ class Playback(
      * the last one to call `setVolume` winning.
      */
     private fun applyVolume() {
-        val v = (sound?.level ?: 1f) * (if (ducked) DUCKED else 1f)
+        val v = (sound?.level ?: 1f) * (if (ducked) DUCKED else 1f) * fade
         val link = sound
         runCatching { player?.setVolume(v * (link?.panLeft ?: 1f), v * (link?.panRight ?: 1f)) }
     }
@@ -684,12 +688,30 @@ class Playback(
             return
         }
         if (!requestFocus()) return
-        runCatching { p.start() }.onFailure { return }
+        // A new player starts silent, so the remake below is never heard. See SoundFade.
+        val first = !soundStarted
+        if (first) {
+            fadeJob?.cancel()
+            fade = 0f
+            applyVolume()
+        }
+        runCatching { p.start() }.onFailure {
+            fade = 1f
+            applyVolume()
+            return
+        }
         // Remade once the track is actually playing: on some phones an effect made before the
         // session's first start is dropped without a word. See `SoundLink`.
-        if (!soundStarted) {
+        if (first) {
             soundStarted = true
             sound?.reattach()
+            // On the main thread, where the player is made, swapped and let go.
+            fadeJob = scope.launch(Dispatchers.Main.immediate) {
+                SoundFade.rise { share ->
+                    fade = share
+                    applyVolume()
+                }
+            }
         }
         // BEAT1: how long the position stands still after a start, and the route's latency.
         // Logged only; see LatencyProbe for what the two numbers decide.
@@ -1232,11 +1254,18 @@ class Playback(
 
     private fun releasePlayer() {
         ticker?.cancel()
-        sound?.close()
-        sound = null
+        fadeJob?.cancel()
+        fadeJob = null
+        fade = 1f
+        // The player goes before its effects. Bug identified here: the effects were closed first,
+        // so for the moment between the two the old track played on with no equaliser, boost or
+        // limiter, which was a spike on every Next pressed while a song was playing.
+        runCatching { player?.setVolume(0f, 0f) }
         runCatching { player?.setSurface(null) }
         runCatching { player?.release() }
         player = null
+        sound?.close()
+        sound = null
     }
 
     internal companion object {

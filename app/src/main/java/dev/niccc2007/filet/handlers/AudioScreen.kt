@@ -44,6 +44,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -214,11 +217,12 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
      * Classic keeps the theme accent on purpose: a face whose whole point is that it does
      * not react to the artwork should not have reacting controls.
      */
-    val (tint, onTint, tintFromArt) = dev.niccc2007.filet.playback.rememberArtPalette(
+    val artTint = dev.niccc2007.filet.playback.rememberArtPalette(
         art = if (face.ambient) art else null,
         fallback = colors.accent,
         onFallback = MaterialTheme.colorScheme.onPrimary,
     )
+    val (tint, onTint, tintFromArt) = artTint
 
     // Recomputed once a minute, not once a frame: the chip shows whole minutes and the player
     // already recomposes five times a second off the position ticker.
@@ -299,6 +303,7 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
         tint = tint,
         onTint = onTint,
         tintFromArt = tintFromArt,
+        artTint = artTint,
         uninterrupted = uninterrupted,
         glow = glow,
         discGlow = discGlow,
@@ -340,6 +345,15 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
     // stopping under a black bar.
     ImmersiveViewer(active = face.ambient, statusOnly = true)
 
+    // The ground follows the cover: a black sleeve takes it deeper than the theme's own, so the
+    // sleeve's black is the ground itself. Everything drawn on the ground reads it from here.
+    val sideScheme = MaterialTheme.colorScheme
+    val coverGround = remember(artTint.reading, sideScheme.background) {
+        dev.niccc2007.filet.playback.coverColour(
+            dev.niccc2007.filet.playback.CoverShade.ground(sideScheme.background.toArgb() and 0xFFFFFF, artTint.reading),
+        )
+    }
+    MaterialTheme(colorScheme = sideScheme.copy(background = coverGround), typography = MaterialTheme.typography) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (face == PlayerFace.CLASSIC) {
             // No pulse here, and not by omission - see `PlayerFace.pulses`. Classic's whole
@@ -414,6 +428,7 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
             )
         }
     }
+    }
 }
 
 /**
@@ -463,6 +478,8 @@ private class PlayerCtx(
     val onTint: androidx.compose.ui.graphics.Color,
     /** Whether [tint] is the artwork's, rather than the theme accent standing in for it. */
     val tintFromArt: Boolean,
+    /** What the cover read as, for the lights and the words. See `CoverShade`. */
+    val artTint: dev.niccc2007.filet.playback.ArtTint,
     val uninterrupted: Boolean,
     val glow: Boolean,
     /** Whether the Halo disc wears a glow of its own. See `Prefs.discGlow`. */
@@ -530,11 +547,26 @@ private fun FaceTopBar(c: PlayerCtx, overDark: Boolean = false) {
         MaterialTheme.colorScheme.background.toArgb() and 0xFFFFFF
     }
     val dark = palette.contrast(0xFFFFFF, ground) >= palette.contrast(0x000000, ground)
-    val eyebrow = if (c.tintFromArt) {
-        androidx.compose.ui.graphics.Color(0xFF000000.toInt() or palette.readableOn(c.tint.toArgb() and 0xFFFFFF, ground))
+    val plain = if (c.tintFromArt) {
+        dev.niccc2007.filet.playback.coverColour(palette.readableOn(c.tint.toArgb() and 0xFFFFFF, ground))
     } else {
         colors.fg3
     }
+    // Over the face's own ground, the eyebrow is checked against what is behind it at the bar's
+    // height, the nearest light included, at rest and on a beat. Immersive's band is its own.
+    if (overDark) {
+        FaceTopBarWith(c, plain, dark)
+    } else {
+        InkedWords(c, halo = c.face == PlayerFace.HALO, guess = 0.02f..0.10f) { inks ->
+            val eyebrow = inks?.let { dev.niccc2007.filet.playback.coverColour(it.eyebrow) } ?: plain
+            FaceTopBarWith(c, eyebrow, dark)
+        }
+    }
+}
+
+@Composable
+private fun FaceTopBarWith(c: PlayerCtx, eyebrow: androidx.compose.ui.graphics.Color, dark: Boolean) {
+    val colors = Filet.colors
     PlayerTopBar(
         eyebrow = "PLAYING FROM",
         context = c.state.from.ifBlank { c.folderLine },
@@ -758,6 +790,99 @@ private fun ClassicFace(c: PlayerCtx) {
     }
 }
 
+/** Where a face's words sit before the first layout says: the foot of the screen. */
+private val FOOT_GUESS = 0.55f..0.97f
+
+/**
+ * What a face draws behind its words, for `CoverShade.inks`, or null with no cover to read, where
+ * the words keep the side's own colours.
+ */
+private fun sceneOf(c: PlayerCtx, ground: Int, halo: Boolean): dev.niccc2007.filet.playback.CoverShade.Scene? {
+    val reading = c.artTint.reading
+    if (!reading.read) return null
+    val shade = dev.niccc2007.filet.playback.CoverShade
+    // The lights at the strength the face draws them: Halo's are its whole background.
+    val strength = if (halo) c.vibrance.coerceIn(0.3f, 1.5f) else dev.niccc2007.filet.playback.GLOW_OVER_ART * c.vibrance
+    val set = c.artTint.lights(halo) ?: dev.niccc2007.filet.playback.haloTints(c.tint)
+    val lights = if (!c.glow) {
+        emptyList()
+    } else {
+        dev.niccc2007.filet.playback.glowTints(set, strength).map { dev.niccc2007.filet.playback.CoverShade.Light(it.toArgb() and 0xFFFFFF, it.alpha) }
+    }
+    return dev.niccc2007.filet.playback.CoverShade.Scene(
+        ground = ground,
+        mean = reading.mean,
+        backdrop = if (halo) 0.0 else shade.BACKDROP * shade.backdropShare(reading),
+        lights = lights,
+        halo = halo,
+        beat = c.signal != null,
+    )
+}
+
+/**
+ * Words that take the inks that read where they sit.
+ *
+ * The block measures the band of the screen it covers, and the title, the second line and the
+ * quiet words in it are given colours that clear their ratios against what is behind that band,
+ * at rest and at a beat's peak (`CoverShade.inks`), through the theme the parts already read.
+ * Bug identified here: the words kept the theme's greys over whatever the cover and the lights put
+ * behind them, so a bright light under a grey line could take it below readable. [guess] is the
+ * band before the first layout reports the real one.
+ */
+@Composable
+private fun InkedWords(
+    c: PlayerCtx,
+    halo: Boolean,
+    guess: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+    content: @Composable (dev.niccc2007.filet.playback.CoverShade.Inks?) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val colors = Filet.colors
+    val ground = scheme.background.toArgb() and 0xFFFFFF
+    var span by remember { mutableStateOf(guess) }
+    val beat = c.signal != null
+    val scene = remember(c.artTint, c.tint, ground, halo, c.vibrance, c.glow, beat) { sceneOf(c, ground, halo) }
+    val eyebrowBase = if (c.tintFromArt) c.tint else colors.fg3
+    val inks = remember(scene, span, scheme.onSurface, colors.fg2, colors.fg3, eyebrowBase) {
+        scene?.let {
+            dev.niccc2007.filet.playback.CoverShade.inks(
+                it, span.start, span.endInclusive,
+                title = scheme.onSurface.toArgb() and 0xFFFFFF,
+                sub = colors.fg2.toArgb() and 0xFFFFFF,
+                quiet = colors.fg3.toArgb() and 0xFFFFFF,
+                eyebrow = eyebrowBase.toArgb() and 0xFFFFFF,
+            )
+        }
+    }
+    Box(
+        modifier.onGloballyPositioned { at ->
+            val whole = at.findRootCoordinates().size.height.toFloat()
+            if (whole <= 0f) return@onGloballyPositioned
+            val box = at.boundsInRoot()
+            // To a fiftieth of the screen, so a block that has settled does not ask again for a
+            // pixel's move.
+            fun step(v: Float) = kotlin.math.round(v / whole * 50f) / 50f
+            val next = step(box.top)..step(box.bottom)
+            if (next != span) span = next
+        },
+    ) {
+        if (inks == null) {
+            content(null)
+        } else {
+            fun ink(rgb: Int) = dev.niccc2007.filet.playback.coverColour(rgb)
+            androidx.compose.runtime.CompositionLocalProvider(
+                dev.niccc2007.filet.ui.theme.LocalFiletColors provides colors.copy(fg2 = ink(inks.sub), fg3 = ink(inks.quiet)),
+            ) {
+                MaterialTheme(
+                    colorScheme = scheme.copy(onSurface = ink(inks.title), onBackground = ink(inks.title)),
+                    typography = MaterialTheme.typography,
+                ) { content(inks) }
+            }
+        }
+    }
+}
+
 // ── B: ambient ────────────────────────────────────────────────────────────────
 
 /**
@@ -770,7 +895,10 @@ private fun ClassicFace(c: PlayerCtx) {
  */
 @Composable
 private fun BoxScope.AmbientFace(c: PlayerCtx) {
-    dev.niccc2007.filet.playback.AmbientBackdrop(c.art)
+    dev.niccc2007.filet.playback.AmbientBackdrop(
+        c.art,
+        share = dev.niccc2007.filet.playback.CoverShade.backdropShare(c.artTint.reading),
+    )
     // Over the blurred artwork and under the veil: the lights have to be on top of the colour
     // they are moving, and under the ground that the text sits on.
     dev.niccc2007.filet.playback.LivingGlow(
@@ -780,6 +908,7 @@ private fun BoxScope.AmbientFace(c: PlayerCtx) {
         strength = dev.niccc2007.filet.playback.GLOW_OVER_ART * c.vibrance,
         pulse = c.signal?.swing,
         pulseDepth = c.pulseDepth,
+        tints = c.artTint.lights(halo = false),
     )
     dev.niccc2007.filet.playback.AmbientVeil(
         MaterialTheme.colorScheme.background,
@@ -805,6 +934,7 @@ private fun BoxScope.AmbientFace(c: PlayerCtx) {
                 }
             },
         ) {
+            InkedWords(c, halo = false, guess = FOOT_GUESS) {
             Column(Modifier.padding(horizontal = PlayerMetrics.GUTTER)) {
                 // Sideways there is no room for the gap that separates the picture from the
                 // type when they are stacked, and the two are side by side so nothing needs
@@ -830,6 +960,7 @@ private fun BoxScope.AmbientFace(c: PlayerCtx) {
                     c.speed, c.maxSpeed, c.sleepLeft, c.pitch, c.tint, c.onTint, c.playback,
                 ) { c.vm.prefs.setPitchMode(it.id) }
             }
+            }
         }
         // The pull-up handle is dropped in two columns: it needs a strip of height at the
         // bottom of the whole screen, and sideways that strip is the room the transport is
@@ -853,7 +984,10 @@ private fun BoxScope.AmbientFace(c: PlayerCtx) {
 @Composable
 private fun BoxScope.EditorialFace(c: PlayerCtx) {
     val colors = Filet.colors
-    dev.niccc2007.filet.playback.AmbientBackdrop(c.art)
+    dev.niccc2007.filet.playback.AmbientBackdrop(
+        c.art,
+        share = dev.niccc2007.filet.playback.CoverShade.backdropShare(c.artTint.reading),
+    )
     // Over the blurred artwork and under the veil: the lights have to be on top of the colour
     // they are moving, and under the ground that the text sits on.
     dev.niccc2007.filet.playback.LivingGlow(
@@ -863,6 +997,7 @@ private fun BoxScope.EditorialFace(c: PlayerCtx) {
         strength = dev.niccc2007.filet.playback.GLOW_OVER_ART * c.vibrance,
         pulse = c.signal?.swing,
         pulseDepth = c.pulseDepth,
+        tints = c.artTint.lights(halo = false),
     )
     dev.niccc2007.filet.playback.AmbientVeil(
         MaterialTheme.colorScheme.background,
@@ -929,9 +1064,11 @@ private fun BoxScope.EditorialFace(c: PlayerCtx) {
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 artBlock(Modifier.fillMaxHeight(0.82f).aspectRatio(1f))
-                Column(Modifier.weight(1f)) {
-                    titleBlock()
-                    controlsBlock()
+                InkedWords(c, halo = false, guess = 0.15f..0.95f, modifier = Modifier.weight(1f)) {
+                    Column {
+                        titleBlock()
+                        controlsBlock()
+                    }
                 }
             }
         } else {
@@ -942,9 +1079,13 @@ private fun BoxScope.EditorialFace(c: PlayerCtx) {
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 artBlock(Modifier.fillMaxWidth(0.44f).aspectRatio(1f))
-                Column(Modifier.weight(1f).padding(bottom = 4.dp)) { titleBlock() }
+                InkedWords(c, halo = false, guess = 0.35f..0.55f, modifier = Modifier.weight(1f)) {
+                    Column(Modifier.padding(bottom = 4.dp)) { titleBlock() }
+                }
             }
-            Column(Modifier.padding(horizontal = PlayerMetrics.GUTTER)) { controlsBlock() }
+            InkedWords(c, halo = false, guess = 0.55f..0.85f) {
+                Column(Modifier.padding(horizontal = PlayerMetrics.GUTTER)) { controlsBlock() }
+            }
             // Weighted on BOTH sides, so the block sits in the middle of what is left rather
             // than against the queue handle. With only the leading spacer the whole top half of
             // a tall phone was empty and the face read as having fallen down the screen.
@@ -985,6 +1126,7 @@ private fun BoxScope.HaloFace(c: PlayerCtx) {
         pulse = beating?.swing,
         pulseDepth = depth,
         strength = c.vibrance,
+        tints = c.artTint.lights(halo = true),
     )
     // The turn. A full revolution every 24 seconds - a 33rpm record is 1.8, which at this
     // size is a blur and makes the artwork unreadable. This is slow enough to look still
@@ -1316,6 +1458,7 @@ private fun BoxScope.HaloFace(c: PlayerCtx) {
                 }
             },
         ) {
+            InkedWords(c, halo = true, guess = FOOT_GUESS) {
             Column(Modifier.padding(horizontal = PlayerMetrics.GUTTER)) {
                 PlayerTitleBlock(
                     title = c.title,
@@ -1337,6 +1480,7 @@ private fun BoxScope.HaloFace(c: PlayerCtx) {
                     c.speed, c.maxSpeed, c.sleepLeft, c.pitch, c.tint, c.onTint, c.playback,
                     centred = true,
                 ) { c.vm.prefs.setPitchMode(it.id) }
+            }
             }
             // The pull-up handle is dropped in two columns: it needs a strip of height at
             // the bottom of the whole screen, and sideways that strip is the room the
@@ -1378,6 +1522,7 @@ private fun BoxScope.ImmersiveFace(c: PlayerCtx) {
         strength = dev.niccc2007.filet.playback.GLOW_OVER_ART * c.vibrance,
         pulse = c.signal?.swing,
         pulseDepth = c.pulseDepth,
+        tints = c.artTint.lights(halo = false),
     )
     ImmersiveVeil()
     Box(

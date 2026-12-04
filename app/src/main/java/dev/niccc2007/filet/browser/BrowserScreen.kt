@@ -319,14 +319,24 @@ private fun BrowserBody(vm: BrowserViewModel) {
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     if (barPlace == BarPlace.DOCK_LEFT) LandscapeDock(vm, active)
                     if (wide) {
-                        Rail(vm, app, railDp, barPlace, active)
-                        SideEdge(
-                            widthDp = railDp,
-                            bounds = { SideWidth.clamp(it, SideWidth.Surface.RAIL, windowDp) },
-                            onLive = { railLive = it },
-                            onCommit = { vm.prefs.setRailWidth(it) },
-                            onReset = { railLive = null; vm.prefs.setRailWidth(SideWidth.DEFAULT_DP) },
-                        )
+                        // The edge rides on the side bar's own right side and takes no width, so
+                        // the side bar meets the list with nothing between them.
+                        //
+                        // Bug identified here: the edge was a 12 dp column of its own in this row.
+                        // With its line gone, the column itself still showed as a strip of ground
+                        // between the side bar and the list, which is the split it was meant to
+                        // stop drawing. Overlaid, its touch area is the side bar's last 12 dp.
+                        Box(Modifier.fillMaxHeight()) {
+                            Rail(vm, app, railDp, barPlace, active)
+                            SideEdge(
+                                widthDp = railDp,
+                                bounds = { SideWidth.clamp(it, SideWidth.Surface.RAIL, windowDp) },
+                                onLive = { railLive = it },
+                                onCommit = { vm.prefs.setRailWidth(it) },
+                                onReset = { railLive = null; vm.prefs.setRailWidth(SideWidth.DEFAULT_DP) },
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                            )
+                        }
                     }
                     // The selection floats over the foot of the body as a pill. It used to be a
                     // bar in this column, under the body, so selecting the first row shrank the

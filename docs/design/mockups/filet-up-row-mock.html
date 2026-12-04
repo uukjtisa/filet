@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet — the up row: its folder in the icon look, a row's size, and a tile in grids</title>
+<!--
+  The "..." up row (UpRow.kt), round 2. Today it draws its own folder glyph whatever the folder
+  look is, and in a grid it is a full-width row that bleeds past the tiles. Proposed: it is drawn
+  by the same parts as the rows and tiles under it (FileThumb, the step's sizes), so its folder
+  follows Settings › Legacy icons › Folders and its size follows the view step.
+-->
+<style>
+:root{
+  --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+  --line:#2E2E2A; --lineSoft:#232320; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860;
+  --accent:#7FA8B8; --onAccent:#0E1417; --sel:#243036;
+}
+*{box-sizing:border-box}
+html{background:#0D0D0C}
+body{margin:0;font:14px/1.45 Roboto,"Segoe UI",system-ui,sans-serif;color:#D9D6CF;background:#0D0D0C}
+.page{max-width:1180px;margin:0 auto;padding:26px 22px 60px}
+h1{font-size:22px;margin:0 0 4px;color:#F0EEE9} h2{font-size:16px;margin:30px 0 8px;color:#F0EEE9}
+.sub{color:#A9A59C;max-width:900px;margin:0 0 12px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 22px;margin:10px 0 14px;font-size:12.5px;color:#A9A59C}
+.ctl>div{display:flex;align-items:center;gap:8px}
+.seg{display:inline-flex;background:#1E1E1C;border:1px solid #2E2E2A;border-radius:9px;padding:2px}
+.seg button{background:none;border:0;color:#A9A59C;font:inherit;font-size:12px;padding:5px 10px;border-radius:7px;cursor:pointer}
+.seg button.on{background:#2F3B40;color:#E8F2F5}
+.pair{display:flex;gap:26px;flex-wrap:wrap}
+.cap{font-size:12px;color:#8F8B82;margin:0 0 6px} .cap b{color:#D9D6CF}
+.phone{width:360px;height:560px;border-radius:26px;background:var(--bg);border:1px solid #2A2A27;overflow:hidden;position:relative;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.status{height:24px;display:flex;justify-content:space-between;padding:4px 16px 0;font-size:11px;color:var(--fg2)}
+.top{height:46px;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--surface)}
+.top .crumb{flex:1;height:32px;border-radius:9px;background:var(--raised);display:flex;align-items:center;padding:0 10px;font-size:12.5px;color:var(--fg2);white-space:nowrap;overflow:hidden}
+.top .crumb b{color:var(--fg);font-weight:500}
+.top svg{width:20px;height:20px;color:var(--fg2)}
+.list{position:absolute;left:0;right:0;top:70px;bottom:0;overflow:hidden}
+.row{display:flex;align-items:center;padding-left:10px;padding-right:10px;position:relative}
+.row .ico{flex:none;display:grid;place-items:center}
+.row .nm{color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .mt{color:var(--fg3);white-space:nowrap}
+.row .side{margin-left:auto;color:var(--fg3);padding-left:8px;white-space:nowrap}
+.grid{display:grid;padding:6px}
+.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px 6px;border-radius:10px;position:relative}
+.tile .nm{color:var(--fg);text-align:center;margin-top:7px;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .mt{color:var(--fg3);text-align:center;margin-top:2px}
+.wide{margin:0 -6px} /* today's bleed(6.dp) past the grid's padding */
+.ring{outline:1.5px dashed rgba(240,190,90,.75);outline-offset:-2px;border-radius:10px}
+.note{position:absolute;font-size:10.5px;color:#F0BE5A;background:rgba(20,18,12,.86);border:1px solid rgba(240,190,90,.45);border-radius:6px;padding:2px 6px;white-space:nowrap;z-index:5}
+.why{max-width:900px;margin-top:16px;font-size:13px;color:#BDB9B0;background:#141412;border:1px solid #262624;border-radius:12px;padding:12px 16px}
+.why li{margin:4px 0}
+.log{margin-top:26px;font-size:12.5px;color:#8F8B82;border-top:1px solid #262624;padding-top:12px}
+.log div{margin:5px 0} .log b{color:#C9C5BC}
+svg.defs{position:absolute;width:0;height:0}
+</style>
+</head>
+<body>
+<svg class="defs" aria-hidden="true"><defs id="defs"></defs></svg>
+<div class="page">
+<h1>The up row</h1>
+<p class="sub">The up row, the row that goes up one folder. Today it draws its own small folder glyph whatever look the folders are in, and in a grid it is a full-width row laid across the top, wider than the tiles under it. Proposed: it is drawn by the same parts as the rows and tiles around it, so its folder is in the look picked in Settings › Legacy icons › Folders, and its size is the view step's.</p>
+
+<div class="ctl">
+  <div>Folders look<span class="seg" data-k="look"><button data-v="drawn">Drawn (new)</button><button data-v="legacy">Legacy</button><button data-v="outline">Legacy outline</button></span></div>
+  <div>View<span class="seg" data-k="step"><button data-v="COMPACT_LIST">Compact list</button><button data-v="LIST">List</button><button data-v="COMFORTABLE">Comfortable</button><button data-v="SMALL_GRID">Small grid</button><button data-v="MEDIUM_GRID">Medium grid</button><button data-v="LARGE_GRID">Large grid</button></span></div>
+  <div>Name<span class="seg" data-k="name"><button data-v="dots2">..</button><button data-v="slash">../</button><button data-v="dots3">... (today)</button></span></div>
+  <div>Arrow<span class="seg" data-k="badge"><button data-v="disc">Badge, like a link's</button><button data-v="bare">Bare arrow</button></span></div>
+  <div>Guides<span class="seg" data-k="guides"><button data-v="on">On</button><button data-v="off">Off</button></span></div>
+</div>
+
+<div class="pair">
+  <div><p class="cap"><b>Today</b> (0.5.1 plus the round under test)</p><div class="phone" id="today"></div></div>
+  <div><p class="cap"><b>Proposed</b></p><div class="phone" id="next"></div></div>
+</div>
+<div class="why" id="why"></div>
+
+<div class="log">
+  <div><b>Round 2 · 2026-12-04</b>: from the device, with ZArchiver's ".." row as the reference: a folder with an up arrow, named "..", and no second line. The arrow is a small badge on the folder's corner, in the link badge's family, not a large green arrow on its front. The Large grid's tile keeps "Go to parent folder" under its name. The row's folder is drawn by the same part as every folder row (FileThumb), so it follows the Folders look: Drawn, Legacy or Legacy outline. It is a plain folder in that look, with no pictures and no emblem, because it stands for "up", not for one folder's contents. In a list it is a row of the step's own size. In a grid it is no longer a full-width row: it is the first tile, the size of every other tile, named "...".</div>
+  <div><b>Round 1 · 2026-12-04</b>: a row above folder lists, built with a folder glyph of its own (UpRow.kt).</div>
+</div>
+</div>
+
+<script>
+// ViewStep in data/Prefs.kt: icon, name sp, meta sp, row height, tile.
+const STEPS = {
+  COMPACT_LIST: { icon: 18, name: 12, meta: 10, row: 32 },
+  LIST: { icon: 24, name: 13, meta: 11, row: 42 },
+  COMFORTABLE: { icon: 34, name: 14, meta: 11, row: 60, two: true },
+  SMALL_GRID: { icon: 30, name: 12, meta: 10, tile: 84 },
+  MEDIUM_GRID: { icon: 42, name: 13, meta: 11, tile: 108 },
+  LARGE_GRID: { icon: 56, name: 15, meta: 12, tile: 150 },
+};
+const KEY = 'filet-up-row-mock';
+const state = Object.assign({ look: 'drawn', step: 'LARGE_GRID', guides: 'on', name: 'dots2', badge: 'disc' }, JSON.parse(localStorage.getItem(KEY) || '{}'));
+if (!STEPS[state.step]) state.step = 'MEDIUM_GRID';
+const NAMES = { dots2: '..', slash: '../', dots3: '...' };
+const upName = (isToday) => isToday ? '...' : NAMES[state.name] || '..';
+
+const lin = (id, stops) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops.map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}"${a != null ? ` stop-opacity="${a}"` : ''}/>`).join('')}</linearGradient>`;
+const mix = (hex, to, f) => { const a = hex.match(/\w\w/g).map(h => parseInt(h, 16)), b = to.match(/\w\w/g).map(h => parseInt(h, 16)); return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * f).toString(16).padStart(2, '0')).join(''); };
+const ACCENT = '#7FA8B8';
+document.getElementById('defs').innerHTML =
+  lin('gSteel', [[0, '#C6DDE6'], [.3, '#93B8C6'], [.65, '#7FA8B8'], [1, '#5E8A9B']]) +
+  lin('gSlate', [[0, '#6F97A7'], [.5, '#4E7382'], [1, '#385663']]) +
+  lin('gDeep', [[0, '#3E5F6C'], [1, '#22343C']]) +
+  lin('gPaper', [[0, '#F2F7F9'], [1, '#B9D2DC']]) +
+  lin('accGold', [[0, '#FBE28C'], [.5, '#E8C15A'], [1, '#B08A28']]) +
+    `<radialGradient id="gGround"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>` +
+  `<linearGradient id="cfb" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="88"><stop offset="0" stop-color="${mix(ACCENT, '#ffffff', .10)}"/><stop offset="1" stop-color="${ACCENT}"/></linearGradient>` +
+  `<linearGradient id="cff" gradientUnits="userSpaceOnUse" x1="0" y1="44" x2="0" y2="90"><stop offset="0" stop-color="${mix(ACCENT, '#ffffff', .28)}"/><stop offset="1" stop-color="${mix(ACCENT, '#ffffff', .02)}"/></linearGradient>`;
+
+// The three folder looks, as legacy-icons-mock draws them (FileThumb, ClassicFolderIcon, FiletIcons.Folder).
+const BACK = 'M22,24 H42 l6,8 H78 a6,6 0 0 1 6,6 V80 a6,6 0 0 1 -6,6 H22 a6,6 0 0 1 -6,-6 V30 a6,6 0 0 1 6,-6z';
+const FLAP = 'M24,53h64a4,4 0 0 1 3.9,4.9l-5.6,24A6,6 0 0 1 80.4,86H21a4,4 0 0 1 -3.9,-4.9l5.6,-24A6,6 0 0 1 24,53z';
+const CBACK = 'M5,33 Q5,20 12,20 L36,20 L50,33 L88,33 Q95,33 95,40 L95,81 Q95,88 88,88 L12,88 Q5,88 5,81 Z';
+const CFRONT = 'M9,44 L91,44 Q98,44 94.5,51 L91,83 Q91,90 84,90 L16,90 Q9,90 9,83 L5.5,51 Q2,44 9,44 Z';
+const OUTLINE = 'M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z';
+// The up arrow, as a badge on the folder's bottom corner: LinkBadge's accent disc, size and place,
+// with an up arrow in its sunken ink. Or a bare accent arrow with a ring of the ground round it.
+function upBadge(size, inset) {
+  const ink = '#121210';
+  if (state.badge === 'bare') {
+    return `<span style="position:absolute;right:${inset}px;bottom:${inset}px;width:${size}px;height:${size}px;display:grid;place-items:center">` +
+      `<svg viewBox="0 0 24 24" width="${size}" height="${size}"><path d="M12 19V6M6.5 11.5 12 6l5.5 5.5" fill="none" stroke="#161614" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<path d="M12 19V6M6.5 11.5 12 6l5.5 5.5" fill="none" stroke="${ACCENT}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+  }
+  return `<span style="position:absolute;right:${inset}px;bottom:${inset}px;width:${size}px;height:${size}px;border-radius:50%;background:${ACCENT};display:grid;place-items:center">` +
+    `<svg viewBox="0 0 24 24" width="${Math.round(size * .62)}" height="${Math.round(size * .62)}"><path d="M12 19V5.5M5.5 12 12 5.5 18.5 12" fill="none" stroke="${ink}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function upIcon(look, px, glyph, tile) {
+  const size = tile ? clamp(Math.round(glyph * .36), 13, 20) : clamp(Math.round(px * .42), 11, 16);
+  return `<div style="position:relative;width:${px}px;height:${px}px;display:grid;place-items:center">${folder(look, px, { glyph })}${upBadge(size, tile ? 0 : -3)}</div>`;
+}
+// (retired: the green arrow on the folder's front)
+function folder(look, px, { pages = false, glyph = px } = {}) {
+  if (look === 'outline') {
+    return `<svg viewBox="0 0 24 24" width="${glyph}" height="${glyph}" style="display:block"><path d="${OUTLINE}" fill="none" stroke="${ACCENT}" stroke-width="1.8" stroke-linejoin="round"/>` +
+      `</svg>`;
+  }
+  if (look === 'legacy') {
+    return `<svg viewBox="0 0 100 100" width="${px}" height="${px}" style="display:block"><path d="${CBACK}" fill="url(#cfb)"/>` +
+      (pages ? `<g transform="rotate(-5 41 40)"><rect x="18" y="22" width="44" height="34" rx="4" fill="#C9D6DB"/></g><g transform="rotate(5 59 40)"><rect x="38" y="22" width="44" height="34" rx="4" fill="#E9EEF0"/></g>` : '') +
+      `<path d="${CFRONT}" fill="url(#cff)"/><path d="M9,45.4 H91" stroke="#fff" stroke-opacity=".26" stroke-width="1.6"/></svg>`;
+  }
+  const mid = pages
+    ? `<rect x="27" y="31" width="38" height="40" rx="3" transform="rotate(-7 46 51)" fill="url(#accGold)"/><g transform="rotate(5 57 51)"><rect x="38" y="32" width="38" height="40" rx="3" fill="url(#gPaper)"/><rect x="43" y="38.5" width="22" height="3" rx="1.5" fill="#4E7382" fill-opacity=".55"/><rect x="43" y="45" width="27" height="3" rx="1.5" fill="#4E7382" fill-opacity=".55"/></g>`
+    : '';
+  return `<svg viewBox="10 12 88 88" width="${px}" height="${px}" style="display:block"><ellipse cx="54" cy="88.5" rx="31" ry="3.6" fill="url(#gGround)"/>` +
+    `<path d="${BACK}" fill="url(#gSlate)"/><path d="M22.5,25.6 H41.2 l6,8 H78" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>` +
+    `<rect x="20" y="39" width="60" height="44" rx="4" fill="url(#gDeep)"/>${mid}<path d="${FLAP}" fill="url(#gSteel)"/>` +
+    `<path d="M25.2,55.2 H87" stroke="#fff" stroke-opacity=".5" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+}
+// A song: one picture-less file, the same in both looks for this mock.
+function song(px) {
+  return `<svg viewBox="0 0 24 24" width="${Math.round(px * .78)}" height="${Math.round(px * .78)}" style="display:block" fill="none" stroke="#9A968D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>`;
+}
+
+const ROWS = [
+  { name: 'Albums', meta: '14 items', folder: true, pages: true },
+  { name: 'Live sets', meta: '6 items', folder: true, pages: true },
+  { name: 'Voice notes', meta: '22 items', folder: true, pages: true },
+  { name: 'Intro.mp3', meta: '3.1 MB', folder: false },
+  { name: 'Night drive.mp3', meta: '7.8 MB', folder: false },
+  { name: 'Outro.mp3', meta: '2.4 MB', folder: false },
+  { name: 'Rain loop.flac', meta: '31 MB', folder: false },
+  { name: 'Sketch 04.m4a', meta: '1.2 MB', folder: false },
+  { name: 'Theme (demo).mp3', meta: '5.5 MB', folder: false },
+  { name: 'Untitled.wav', meta: '44 MB', folder: false },
+  { name: 'Warm up.mp3', meta: '3.9 MB', folder: false },
+  { name: 'Wind down.mp3', meta: '4.4 MB', folder: false },
+];
+
+function chrome() {
+  return `<div class="status"><span>1:30</span><span>▮▮▮ 91</span></div>` +
+    `<div class="top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg>` +
+    `<div class="crumb">Internal storage › Download › <b>&nbsp;Music</b></div></div>`;
+}
+
+// A list row at the step's sizes: FileRow's padding (10 start, 10 end, 3 or 6 top and bottom).
+function listRow(r, s, up, look) {
+  const ico = up ? (look ? upIcon(look, s.icon, s.icon, false) : today(s.icon)) : r.folder ? folder(state.look, s.icon, { pages: true, glyph: s.icon }) : song(s.icon);
+  const name = up ? upName(!look) : r.name;
+  const meta = up ? 'Up one folder' : r.meta;
+  const two = s.two && !(up && look) ? `<div class="mt" style="font-size:${s.meta}px">${meta}</div>` : '';
+  const side = !s.two && !up ? `<span class="side" style="font-size:${s.meta}px">${r.folder ? r.meta.replace(' items', '') : r.meta}</span>` : '';
+  const pad = s.two ? 6 : 3;
+  return `<div class="row${up && state.guides === 'on' ? ' ring' : ''}" style="min-height:${s.row}px;padding-top:${pad}px;padding-bottom:${pad}px">` +
+    `<div class="ico" style="width:${s.icon}px;height:${s.icon}px">${ico}</div>` +
+    `<div style="margin-left:10px;min-width:0;flex:1"><div class="nm" style="font-size:${s.name}px">${name}</div>${two}</div>${side}</div>`;
+}
+// Today's glyph: FiletIcons.Folder in the accent at 62% of the icon box, whatever the look.
+function today(px) {
+  const g = Math.round(px * .62);
+  return `<svg viewBox="0 0 24 24" width="${g}" height="${g}" style="display:block"><path d="${OUTLINE}" fill="none" stroke="${ACCENT}" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
+}
+
+// The grid: TileGrid's columns at 360 dp less 12 dp of padding, and the picture slot inside a cell.
+function gridGeom(s) {
+  const avail = 360 - 12;
+  const cols = Math.max(2, Math.floor(avail / s.tile));
+  const cell = avail / cols;
+  const slot = Math.round(Math.max(s.icon, (cell - 12) * .58));
+  return { cols, slot };
+}
+function tile(r, s, g, up) {
+  const ico = up ? upIcon(state.look, g.slot, Math.round(g.slot * .6), true) : r.folder ? folder(state.look, g.slot, { pages: true, glyph: Math.round(g.slot * .6) }) : song(g.slot * .7);
+  const foot = up ? (state.step === 'LARGE_GRID' ? 'Go to parent folder' : '') : r.meta;
+  return `<div class="tile${up && state.guides === 'on' ? ' ring' : ''}"><div style="width:${g.slot}px;height:${g.slot}px;display:grid;place-items:center">${ico}</div>` +
+    `<div class="nm" style="font-size:${s.name}px">${up ? upName(false) : r.name}</div>${foot ? `<div class="mt" style="font-size:${s.meta}px">${foot}</div>` : ''}</div>`;
+}
+
+function render() {
+  for (const seg of document.querySelectorAll('.seg')) for (const b of seg.children) b.classList.toggle('on', state[seg.dataset.k] === b.dataset.v);
+  const s = STEPS[state.step];
+  let a, b, notes = '';
+  if (s.tile) {
+    const g = gridGeom(s);
+    const cells = ROWS.map(r => tile(r, s, g, false)).join('');
+    // Today: the list's row, laid across the grid and bled 6 dp past its padding.
+    const L = STEPS.LIST;
+    const todayRow = `<div class="wide${state.guides === 'on' ? ' ring' : ''}" style="grid-column:1 / -1">${listRow(null, { ...L, two: false }, true, null).replace(' ring', '')}</div>`;
+    a = `<div class="grid" style="grid-template-columns:repeat(${g.cols},1fr)">${todayRow}${cells}</div>`;
+    b = `<div class="grid" style="grid-template-columns:repeat(${g.cols},1fr)">${tile(null, s, g, true)}${cells}</div>`;
+    if (state.guides === 'on') notes = `<div class="note" style="left:150px;top:84px">a whole row, wider than the tiles</div>`;
+  } else {
+    const rows = ROWS.map(r => listRow(r, s, false)).join('');
+    a = `<div>${listRow(null, s, true, null)}${rows}</div>`;
+    b = `<div>${listRow(null, s, true, state.look)}${rows}</div>`;
+    if (state.guides === 'on') notes = `<div class="note" style="left:150px;top:${74 + Math.round(s.row / 2) - 9}px">its own glyph, in no look</div>`;
+  }
+  document.getElementById('today').innerHTML = chrome() + `<div class="list">${a}</div>` + notes;
+  document.getElementById('next').innerHTML = chrome() + `<div class="list">${b}</div>`;
+  const lookName = { drawn: 'Drawn', legacy: 'Legacy', outline: 'Legacy outline' }[state.look];
+  document.getElementById('why').innerHTML = `<ul>` +
+    `<li><b>Its folder follows the Folders look</b> (now <b>${lookName}</b>): the same part draws it as draws every folder row, so it changes when the look changes and can't drift from it. It is a plain folder in that look with a small up arrow on its bottom corner, as a badge: the link badge's accent disc, size and corner, with an up arrow where a link's points away. It is the same in all three looks, because a badge sits on the icon rather than in its drawing. (A link and the up row never meet: the up row is never a link.) No pictures from inside: the arrow means "up", and the folder above's contents would make it read as one more folder to open.</li>` +
+    `<li><b>In a list</b> it is a row of the step's own size: the step's icon, name size, height and padding, and only its name, centred, with no second line on Comfortable: the arrow says what it does, as ZArchiver's has none. The Icon size slider grows it as it grows the rows. TalkBack still reads "Go up one folder".</li>` +
+    `<li><b>In a grid</b> it is the first tile, the size of every other tile, with the folder at the tile's picture size and <b>${NAMES[state.name]}</b> as its name. On the Large grid it keeps a foot under the name, "Go to parent folder", where the other tiles show their size or count; the smaller grids show the name alone. It is no longer a row laid across the grid.</li>` +
+    `<li><b>The name:</b> <b>..</b> is what the file system itself calls the folder above, and what Total Commander, Midnight Commander and MiXplorer show. <b>...</b> reads as an ellipsis, as if a name were cut short. <b>../</b> adds a slash that says "folder", which the folder icon already says.</li>` +
+    `<li><b>Unchanged:</b> where it shows (not at a drive's top, in a search, in a tree or at a Locker's top), what a tap does, and that it is never selected, held, counted or dropped on. A grid tile in the first cell still counts as the list's one head item (<code>lead</code>), so scroll positions are unchanged.</li></ul>`;
+  localStorage.setItem(KEY, JSON.stringify(state));
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.seg button');
+  if (!b) return;
+  state[b.parentElement.dataset.k] = b.dataset.v;
+  render();
+});
+render();
+</script>
+</body>
+</html>

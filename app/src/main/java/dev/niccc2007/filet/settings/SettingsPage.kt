@@ -729,7 +729,7 @@ fun SettingsPage(vm: BrowserViewModel) {
         item {
             ToggleRow(
                 "Up row",
-                "A folder named ... at the top of a folder's list goes up one folder.",
+                "A folder named .. at the top of a folder's list goes up one folder.",
                 upRow,
                 key = Prefs.K_UP_ROW,
             ) { prefs.setUpRow(it) }
