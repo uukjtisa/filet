@@ -95,7 +95,10 @@ the network work in it — one remote holding several addresses, and archives an
 a share — was worth more to somebody on a second device than waiting for the redesign to finish
 was worth to anybody. The staging line moves on rather than being deleted; 0.2.0 is unchanged.
 
-**NEXT: 0.5.0** - MINOR: new screens (the Tools page, Portal's sending sheet and link page, the
+**NEXT: 0.5.1** - PATCH: a repair and nothing to relearn. Sharing and PC hosting no longer get
+Filet closed after Android 15's six hours a day for their kind of service (#77).
+
+0.5.0 was MINOR: new screens (the Tools page, Portal's sending sheet and link page, the
 Locker), new tools (Portal, Network check, the QR maker) and changes to what existing screens
 show by default (Viewers in parts, the side bar's Tools fold). Between a release and the next
 decision this line names the release just made, because a number written here before it is
