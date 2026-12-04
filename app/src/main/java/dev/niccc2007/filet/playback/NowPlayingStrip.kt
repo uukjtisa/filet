@@ -227,8 +227,10 @@ fun NowPlayingStrip(vm: BrowserViewModel) {
         GLOW_OVER_STRIP * glowScale(strength),
     )
     // Kept on the theme's side of the scale: brighter on a bright wash, never darker (stripInk).
-    val titleWord = CoverShade.stripInk(MaterialTheme.colorScheme.onSurface.toArgb() and 0xFFFFFF, stripGround, CoverShade.TITLE_RATIO)
-    val subWord = CoverShade.stripInk(colors.fg3.toArgb() and 0xFFFFFF, stripGround, ArtPalette.WORD_RATIO)
+    val themeInk = MaterialTheme.colorScheme.onSurface.toArgb() and 0xFFFFFF
+    val lighter = CoverShade.lightWords(themeInk)
+    val titleWord = CoverShade.stripInk(themeInk, stripGround, CoverShade.TITLE_RATIO, lighter)
+    val subWord = CoverShade.stripInk(colors.fg3.toArgb() and 0xFFFFFF, stripGround, ArtPalette.WORD_RATIO, lighter)
     val titleInk = coverColour(titleWord.rgb)
     // A line that had to go all the way to white is the title's colour too; it stays the quieter
     // line by its alpha.

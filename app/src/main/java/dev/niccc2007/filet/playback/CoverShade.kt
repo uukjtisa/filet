@@ -194,10 +194,15 @@ internal object CoverShade {
      * is further from, so a bright cover colour washed over the strip (a light green) turned the
      * dark theme's near-white title into a dark grey sunk into the wash. A light word on a bright
      * wash reads as bright white standing over it; the halo is what keeps it legible there.
+     *
+     * [lighter] is the theme's side ([lightWords] of its main ink), never the word's own. Bug
+     * identified here: the end was once chosen by [base]'s own luminance, and the dark theme's
+     * quiet grey (`fg3`, below the middle of the scale) was pushed to black, so the strip's second
+     * line went dark on the dark theme while the title beside it went white.
      */
-    fun stripInk(base: Int, ground: Int, ratio: Double): StripInk {
+    fun stripInk(base: Int, ground: Int, ratio: Double, lighter: Boolean): StripInk {
         if (ArtPalette.contrast(base, ground) >= ratio) return StripInk(base, halo = false)
-        val end = if (ArtPalette.luminance(base) >= MID_LUMINANCE) 0xFFFFFF else 0x000000
+        val end = if (lighter) 0xFFFFFF else 0x000000
         var f = 0.0
         var c = base
         while (f < 1.0 && ArtPalette.contrast(c, ground) < ratio) {
@@ -206,6 +211,9 @@ internal object CoverShade {
         }
         return StripInk(c, halo = ArtPalette.contrast(c, ground) < ratio)
     }
+
+    /** Whether a theme whose main ink is [themeInk] (0xRRGGBB) writes light words: the dark theme. */
+    fun lightWords(themeInk: Int): Boolean = ArtPalette.luminance(themeInk) >= MID_LUMINANCE
 
     /** A strip word's colour, 0xRRGGBB, and whether it needs a soft shadow to stand off its ground. */
     data class StripInk(val rgb: Int, val halo: Boolean)

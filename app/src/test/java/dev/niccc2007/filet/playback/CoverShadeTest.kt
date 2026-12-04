@@ -12,22 +12,37 @@ class CoverShadeTest {
     fun `a light word on a bright wash goes white, never dark`() {
         // The dark theme's title over a strip washed light green: it was turned dark grey.
         val green = 0x5DBE7A
-        val ink = CoverShade.stripInk(0xE8E6E1, green, CoverShade.TITLE_RATIO)
+        val ink = CoverShade.stripInk(0xE8E6E1, green, CoverShade.TITLE_RATIO, lighter = true)
         assertEquals(0xFFFFFF, ink.rgb)
         assertTrue("white alone cannot clear 4.5 on that green, so it is shadowed", ink.halo)
     }
 
     @Test
     fun `a word that already reads is left alone`() {
-        val ink = CoverShade.stripInk(0xE8E6E1, 0x161614, CoverShade.TITLE_RATIO)
+        val ink = CoverShade.stripInk(0xE8E6E1, 0x161614, CoverShade.TITLE_RATIO, lighter = true)
         assertEquals(0xE8E6E1, ink.rgb)
         assertFalse(ink.halo)
     }
 
     @Test
     fun `a dark word on the light theme goes darker, never light`() {
-        val ink = CoverShade.stripInk(0x2A2925, 0x8FA0B0, CoverShade.TITLE_RATIO)
+        val ink = CoverShade.stripInk(0x2A2925, 0x8FA0B0, CoverShade.TITLE_RATIO, lighter = false)
         assertTrue(ArtPalette.luminance(ink.rgb) <= ArtPalette.luminance(0x2A2925))
+    }
+
+    @Test
+    fun `the dark theme's quiet grey goes lighter on a wash, never dark`() {
+        // fg3 sits below the middle of the scale; chosen by its own luminance it went to black.
+        for (wash in listOf(0x5DBE7A, 0x3A4A5C, 0x8FA0B0, 0x2B2622)) {
+            val ink = CoverShade.stripInk(fg3, wash, ArtPalette.WORD_RATIO, lighter = true)
+            assertTrue("%06X on %06X".format(ink.rgb, wash), ArtPalette.luminance(ink.rgb) >= ArtPalette.luminance(fg3))
+        }
+    }
+
+    @Test
+    fun `the theme's side comes from its main ink`() {
+        assertTrue(CoverShade.lightWords(fg))
+        assertFalse(CoverShade.lightWords(0x1C1B18))
     }
 
     /** The dark side's ground (Slate) and its three word colours. */
