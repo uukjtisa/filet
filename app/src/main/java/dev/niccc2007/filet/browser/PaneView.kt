@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.heightIn
@@ -45,6 +46,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import dev.niccc2007.filet.playback.FastScroller
+import dev.niccc2007.filet.playback.ScrubRow
+import dev.niccc2007.filet.playback.rememberScrollBarHold
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.snapshotFlow
@@ -1692,13 +1696,26 @@ private fun FolderBody(
     // short listing sits right under the band's header rather than apart from it on the bottom edge.
     val anchor = Arrangement.Top
 
+    // The folder's scroll bar (pipe scroll-bar) and the light rows it brings: while the bar is
+    // held or the list is flung fast, rows coming into view are drawn light (ScrubRow) - the same
+    // size, nothing loaded, nothing to press - and turn full a few a frame once it slows.
+    // Bug identified here: a long folder flung by hand brought in two or three full rows a frame,
+    // each starting its picture, its folder count and total, its taps and its fades, which is more
+    // than a frame holds on a phone, and read as lag. All Music and the gallery had the same fault
+    // and the same cure (D-112).
+    val scrub = rememberScrollBarHold()
+    // What the bubble says for a row: its place in the folder's own order (FolderScrollLabel).
+    val labelOf: (VNode) -> String = { n ->
+        FolderScrollLabel.of(sortSpec, n.name, n.isDir, n.extension, settledSizes?.sizeOf(n) ?: n.size, n.mtime)
+    }
+
     if (metrics.step.isGrid) {
         // A tile asks for a picture several times the area of a row's and a grid shows three
         // times as many at once, so the pre-render matters more here than in the list.
         val warmCtx = LocalContext.current
         // The tile's own slot, which grows with the cell - see TileGrid.picture.
         val warmPx = thumbPx(TileGrid.picture(metrics.widthDp - 12f, metrics.step).slot)
-        WarmAhead(state = gridState, count = rows.size) { i ->
+        WarmAhead(state = gridState, count = rows.size, offset = lead) { i ->
             val node = rows.getOrNull(i)
             if (node != null && !node.isDir && Thumbnails.canPreview(node)) {
                 runCatching {
@@ -1709,6 +1726,7 @@ private fun FolderBody(
             }
         }
         FollowBackToTop(gridState)
+        Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = TileGrid.cells(metrics.step.tile!!.dp),
             modifier = Modifier
@@ -1736,13 +1754,15 @@ private fun FolderBody(
             // The up row as the first tile, the size of the others. It was a row laid across the
             // grid's whole width, wider than every tile under it.
             if (up != null) item(key = UP_KEY) { UpTile(metrics, up) }
-            items(rows, key = { it.path.toString() }) { node ->
+            itemsIndexed(rows, key = { _, it -> it.path.toString() }) { i, node ->
+                val tile: @Composable (Boolean) -> Unit = { light ->
                 FileTile(
                     node = node,
                     metrics = metrics,
                     selected = rowSelected(node.path, selection),
                     dropTarget = (app.drag?.over as? DropTarget.Folder)?.path == node.path,
-                    modifier = dragModifier(node, pane, vm, side, registry, onGhost, onHeldStill, peekTile, unpeekTile, hold = holdDoes)
+                    // A light tile takes no presses: no drag, no hold.
+                    modifier = if (light) pickDim(vm, node) else dragModifier(node, pane, vm, side, registry, onGhost, onHeldStill, peekTile, unpeekTile, hold = holdDoes)
                         .then(pickDim(vm, node)),
                     thumbnails = metrics.icon >= 20,
                     selecting = s.selecting,
@@ -1760,10 +1780,22 @@ private fun FolderBody(
                         vfs = vm.vfs,
                         path = node.path,
                         mtime = node.mtime,
-                        enabled = node.isDir && metrics.showSize,
+                        enabled = !light && node.isDir && metrics.showSize,
                     ),
+                    light = light,
                 )
+                }
+                ScrubRow(scrub, i, light = { tile(true) }, full = { tile(false) })
             }
+        }
+        FastScroller(
+            state = gridState,
+            itemCount = rows.size,
+            labelAt = { i -> if (s.search.active) null else rows.getOrNull(i)?.let(labelOf) },
+            indexOffset = lead,
+            modifier = Modifier.padding(top = 6.dp + gap, end = padEnd, bottom = 6.dp + padBottom + LocalPickInset.current),
+            scrub = scrub,
+        )
         }
     } else {
         // Anything that takes layout space under the pane shrinks it - the player strip coming
@@ -1862,16 +1894,19 @@ private fun FolderBody(
         // tier of the same queue the visible rows use, so a pre-render can never delay a row
         // somebody is looking at - see LoadQueue. Skipped at the two compact steps, where the
         // glyph is a few pixels wide and a decoded picture would not be visible in it.
+        // The ghost rows of a live pick: list items between the lead and the folder's rows.
+        val ghosts = if (preview == null) 0 else {
+            preview.entries.size + if (preview.extra > 0) 1 else 0
+        }
         if (metrics.icon >= 20) {
             val warmCtx = LocalContext.current
             val warmPx = thumbPx(metrics.icon.toFloat())
-            val ghosts = if (preview == null) 0 else {
-                preview.entries.size + if (preview.extra > 0) 1 else 0
-            }
             WarmAhead(
                 state = listState,
                 count = if (tree) treeRows.size else rows.size,
-                offset = ghosts,
+                // Bug identified here: the offset left out the up row and the folder's head, so
+                // the rows warmed were `lead` rows short of the ones about to scroll in.
+                offset = lead + ghosts,
             ) { i ->
                 val node = if (tree) treeRows.getOrNull(i)?.node else rows.getOrNull(i)
                 if (node != null && !node.isDir && Thumbnails.canPreview(node)) {
@@ -1985,13 +2020,15 @@ private fun FolderBody(
                 } else if (s.search.active) {
                     hitRow(node)
                 } else {
+                    val fileRow: @Composable (Boolean) -> Unit = { light ->
                     FileRow(
                         node = node,
                         metrics = metrics,
                         selected = rowSelected(node.path, selection),
                         included = rowIncluded(node.path, selection),
                         dropTarget = (app.drag?.over as? DropTarget.Folder)?.path == (branch ?: node.path),
-                        modifier = moves.then(
+                        // A light row takes no presses: no drag, no hold.
+                        modifier = if (light) moves.then(pickDim(vm, node)) else moves.then(
                             dragModifier(
                                 node, pane, vm, side, registry, onGhost, onHeldStill, peekTile, unpeekTile,
                                 into = if (row != null) treeHomes.getOrNull(i) else node.path.takeIf { node.isDir },
@@ -2016,7 +2053,7 @@ private fun FolderBody(
                             vfs = vm.vfs,
                             path = node.path,
                             mtime = node.mtime,
-                            enabled = node.isDir && RowDetails.needsCount(display),
+                            enabled = !light && node.isDir && RowDetails.needsCount(display),
                         ),
                         treeRow = tree,
                         gutter = tree && topGutter,
@@ -2066,9 +2103,35 @@ private fun FolderBody(
                         onDoubleClick = { at -> onDoubleTapRow(node, at) },
                         onTaps = { n, at -> tapRow(node, n, at) },
                         listensFor = tapSet.listensFor(node.isDir),
+                        light = light,
                     )
+                    }
+                    ScrubRow(scrub, i, light = { fileRow(true) }, full = { fileRow(false) })
                 }
             }
+        }
+        // None over search results grouped by drive: their sticky headers are list items the
+        // bar's row count does not hold. A tree row's bubble is its top-level folder's, the order
+        // the tree's first level keeps; search results are in no order a bubble can name.
+        if (groups == null) {
+            FastScroller(
+                state = listState,
+                itemCount = if (tree) treeRows.size else rows.size,
+                labelAt = { i ->
+                    when {
+                        s.search.active -> null
+                        tree -> treeRows.getOrNull(i)?.let {
+                            var j = i
+                            while (j > 0 && treeRows[j].depth > 0) j--
+                            labelOf(treeRows[j].node)
+                        }
+                        else -> rows.getOrNull(i)?.let(labelOf)
+                    }
+                },
+                indexOffset = lead + ghosts,
+                modifier = Modifier.padding(top = gap, end = padEnd, bottom = padBottom + LocalPickInset.current),
+                scrub = scrub,
+            )
         }
         // The list is inset at its end (padEnd), and the rows' pinned column sits inside that.
         if (tree) TreeSlideCues(slide, endDp = slideEnd + padEnd.value)

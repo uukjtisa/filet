@@ -58,6 +58,11 @@ fun FileThumb(
      * it a smaller glyph gives.
      */
     glyphSize: Dp? = null,
+    /**
+     * Only a picture already decoded, else the type; nothing is loaded or asked for. A light row
+     * of a list with a scroll bar draws its icon this way (`ScrubRow`).
+     */
+    peekOnly: Boolean = false,
 ) {
     // Marked here rather than at the call sites, the same argument the folder icon makes a few
     // lines down: a pick can be answered from the folder list, search results, Home, a
@@ -74,7 +79,7 @@ fun FileThumb(
         // No size on the Box, so it takes the thumbnail's own and the layout is byte-for-byte
         // what it was unmarked. A mark is held under half the slot for the same reason.
         Box(contentAlignment = Alignment.BottomEnd) {
-            Thumb(node, size, modifier, enabled, fallbackTint, glyphSize ?: size)
+            Thumb(node, size, modifier, enabled, fallbackTint, glyphSize ?: size, peekOnly)
             // One mark in the corner: the pick's tick answers the tap just made and wins it over
             // the lock (FILET-STANDARD §7, marks on a file's icon).
             if (chosen) ChosenTick((size * 0.5f).coerceIn(14.dp, 22.dp).coerceAtMost(size * 0.6f))
@@ -82,7 +87,7 @@ fun FileThumb(
         }
         return
     }
-    Thumb(node, size, modifier, enabled, fallbackTint, glyphSize ?: size)
+    Thumb(node, size, modifier, enabled, fallbackTint, glyphSize ?: size, peekOnly)
 }
 
 /**
@@ -148,6 +153,7 @@ private fun Thumb(
     enabled: Boolean,
     tint: Color,
     glyph: Dp,
+    peekOnly: Boolean = false,
 ) {
     // Legacy icons, where the place being drawn asked for them: its folders and its files are
     // chosen apart. See IconStyle. The outline draws as the Legacy folder until it has its own.
@@ -173,7 +179,7 @@ private fun Thumb(
         // Legacy, with the folder's emblem on its front and its own paint. See folderDraw.
         val look = dev.niccc2007.filet.shortcuts.rememberFolderLook(node.path)
         val draw = dev.niccc2007.filet.icons.folderDraw(place.folders, look)
-        ClassicFolderIcon(node, size, tint, modifier, previews = enabled, emblem = draw.emblem, colour = look.colour, whole = draw.whole, cover = draw.cover)
+        ClassicFolderIcon(node, size, tint, modifier, previews = enabled && !peekOnly, emblem = draw.emblem, colour = look.colour, whole = draw.whole, cover = draw.cover)
         return
     }
     if (node.isDir) {
@@ -188,13 +194,24 @@ private fun Thumb(
             // drawing, so a folder of three hundred photographs showed none of them.
             size = size,
             modifier = modifier,
-            previews = enabled,
+            // A light row's folder is drawn plain: the pictures inside it are a listing read.
+            previews = enabled && !peekOnly,
         )
         return
     }
 
     if (!previewable) {
         Fallback(node, size, modifier, plain, tint, glyph)
+        return
+    }
+
+    // A light row: the picture if it is already decoded, else the type, and nothing started.
+    if (peekOnly) {
+        val heldPx = thumbPx(size.value)
+        val held = remember(node.path, node.mtime, node.size, heldPx) {
+            Thumbnails.peek(node.path, node.size, node.mtime, heldPx)?.bitmap
+        }
+        if (held == null) Fallback(node, size, modifier, plain, tint, glyph) else ThumbPicture(held, size, modifier)
         return
     }
 
@@ -248,20 +265,26 @@ private fun Thumb(
     if (image == null) {
         Fallback(node, size, modifier, plain, tint, glyph)
     } else {
-        Box(
-            modifier
-                .size(size)
-                .clip(RoundedCornerShape(size.value.coerceAtMost(10f).dp * 0.28f))
-                .background(Filet.colors.high),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(
-                bitmap = image.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(size),
-            )
-        }
+        ThumbPicture(image, size, modifier)
+    }
+}
+
+/** A decoded picture in the slot: the full icon and a light row's draw it the same way. */
+@Composable
+private fun ThumbPicture(image: android.graphics.Bitmap, size: Dp, modifier: Modifier) {
+    Box(
+        modifier
+            .size(size)
+            .clip(RoundedCornerShape(size.value.coerceAtMost(10f).dp * 0.28f))
+            .background(Filet.colors.high),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            bitmap = image.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size),
+        )
     }
 }
 

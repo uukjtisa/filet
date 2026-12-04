@@ -588,7 +588,13 @@ No Material `Card`. [M material] Four kinds:
   lines at their starting size, a picture only when already decoded, nothing to press - and turns
   full two rows a frame once the bar is let go or the list slows below 1,200 dp a second. A drag
   brings in a screenful of new rows a frame and a fast fling two or three; full rows there are what
-  dropped frames. A new list with a scroll bar writes its light row first.
+  dropped frames. A new list with a scroll bar writes its light row first. A row whose height
+  depends on how its name fits (the folder list's `FileRow` and `FileTile`) takes its light form as
+  a `light` switch on the full row instead of a second drawing: the same layout, so the same
+  height by construction, with the loading and pressing left out (`FileThumb`'s `peekOnly`, a
+  folder drawn plain, no count, total or bitrate lookups, no taps, no fades). The folder list's
+  bubble names the row's place in the folder's own sort (`FolderScrollLabel`): the first letter,
+  the day, the size or the type; a tree row its top-level folder's; nothing over search results.
 - **A wait over a picture** is `PictureWait` (`ui/PictureWait.kt`): a white spinner (26 to 34 dp
   over a player, 24 dp on a poster) and under it, at 11 sp white on a 45% black chip, which wait it
   is ("Waiting for preview", "Buffering the stream"). Never a bare spinner over a picture or a

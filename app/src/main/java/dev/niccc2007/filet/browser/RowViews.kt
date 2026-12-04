@@ -209,6 +209,13 @@ fun FileRow(
      * tree: one level in, always; at the top, only when the top has a folder (TreeRows.topGutter).
      */
     gutter: Boolean = treeRow,
+    /**
+     * The light form, for a list with a scroll bar while the bar is held or the list is flung
+     * fast (`ScrubRow`, FILET-STANDARD §7). The same layout, so the same height: what it leaves out
+     * is loading and pressing - a picture only if already decoded, a folder drawn plain, no total,
+     * bitrate or count lookups, no taps, no fades.
+     */
+    light: Boolean = false,
 ) {
     // The rows' own long-press timing - see RowTaps. Provided here so the drag detector that
     // arrives in `modifier` reads it too, which is the press that starts every selection.
@@ -220,7 +227,7 @@ fun FileRow(
         FileRowBody(
             node, metrics, selected, dropTarget, modifier, thumbnails, display, count, depth, spines,
             lastOfSiblings, treeRow, edge, steps, openInPlace, onOpenInPlace, selecting, onIconClick,
-            onClick, onLongClick, onDoubleClick, onTaps, listensFor, included, slide, link, gutter,
+            onClick, onLongClick, onDoubleClick, onTaps, listensFor, included, slide, link, gutter, light,
         )
     }
 }
@@ -255,6 +262,7 @@ private fun FileRowBody(
     slide: TreeSlide?,
     link: dev.niccc2007.filet.links.LinkLook?,
     gutter: Boolean,
+    light: Boolean,
 ) {
     val colors = Filet.colors
     val accent = colors.accent
@@ -272,13 +280,15 @@ private fun FileRowBody(
     // only the draw phase - one rectangle - and the row's composition is left alone. With a
     // screenful of rows each running its own colour animation, that is the difference between a
     // fling that recomposes the list continuously and one that does not.
-    val bg = animateColorAsState(
-        targetValue = when {
-            dropTarget -> colors.drop
-            selected -> colors.sel
-            included -> colors.sel.copy(alpha = colors.sel.alpha * INCLUDED_ALPHA)
-            else -> Color.Transparent
-        },
+    val bgTarget = when {
+        dropTarget -> colors.drop
+        selected -> colors.sel
+        included -> colors.sel.copy(alpha = colors.sel.alpha * INCLUDED_ALPHA)
+        else -> Color.Transparent
+    }
+    // A light row holds its colour: it has no fade to run.
+    val bg: androidx.compose.runtime.State<Color> = if (light) androidx.compose.runtime.rememberUpdatedState(bgTarget) else animateColorAsState(
+        targetValue = bgTarget,
         // In at once, out with the fade. A highlight that eases in reads as the tap having been
         // slow to register, which is what selecting was reported as.
         animationSpec = if (selected || dropTarget || included) snap() else Motion.fast(),
@@ -299,7 +309,7 @@ private fun FileRowBody(
     var heldEdge by remember { mutableStateOf(edge) }
     if (edge != null) heldEdge = edge
     // Draw-phase read, for the reason given on `bg`.
-    val framed = animateFloatAsState(
+    val framed: androidx.compose.runtime.State<Float> = if (light) androidx.compose.runtime.rememberUpdatedState(if (edge != null) 1f else 0f) else animateFloatAsState(
         if (edge != null) 1f else 0f,
         animationSpec = tween(FRAME_IN_MS, easing = FastOutSlowInEasing),
         label = "workingFrame",
@@ -320,7 +330,7 @@ private fun FileRowBody(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = metrics.rowHeight.dp)
-            .rowTaps(selecting, onTap = onClick, onLongClick = onLongClick, onDoubleTap = onDoubleClick, listensFor = listensFor, onTaps = onTaps)
+            .then(if (light) Modifier else Modifier.rowTaps(selecting, onTap = onClick, onLongClick = onLongClick, onDoubleTap = onDoubleClick, listensFor = listensFor, onTaps = onTaps))
             .then(modifier)
             .drawBehind {
                 // The row's own background, drawn rather than composed - see the note on `bg`.
@@ -399,10 +409,10 @@ private fun FileRowBody(
         // rememberBitrate.
         val bitrate = rememberBitrate(
             shown,
-            (step.twoLine && DetailPart.BITRATE in display.parts) || (side == DetailPart.BITRATE && sideFits),
+            !light && ((step.twoLine && DetailPart.BITRATE in display.parts) || (side == DetailPart.BITRATE && sideFits)),
         )
         val detailLine = RowDetails.lineShown(step.twoLine, shown.isDir)
-        val wantsTotal = shown.isDir && bytes != null && (
+        val wantsTotal = !light && shown.isDir && bytes != null && (
             (detailLine && DetailPart.TOTAL in display.parts) ||
                 (side == DetailPart.TOTAL && sideFits)
             )
@@ -421,7 +431,7 @@ private fun FileRowBody(
             if (openInPlace != null && onOpenInPlace != null) {
                 // Draw-phase read, for the reason given on `bg`: a chevron turning must not
                 // recompose the row it sits in.
-                val turn = animateFloatAsState(
+                val turn: androidx.compose.runtime.State<Float> = if (light) androidx.compose.runtime.rememberUpdatedState(if (openInPlace) 0f else -90f) else animateFloatAsState(
                     if (openInPlace) 0f else -90f,
                     animationSpec = Motion.fast(),
                     label = "branch",
@@ -432,7 +442,7 @@ private fun FileRowBody(
                     modifier = Modifier
                         .size(26.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .clickable(onClick = onOpenInPlace)
+                        .then(if (light) Modifier else Modifier.clickable(onClick = onOpenInPlace))
                         .padding(7.dp)
                         .graphicsLayer { rotationZ = turn.value },
                 )
@@ -446,7 +456,7 @@ private fun FileRowBody(
             // The icon is its own target when the row can be selected: a tap on it toggles the
             // selection, and the tick on its corner says so.
             Box(
-                if (onIconClick != null) {
+                if (onIconClick != null && !light) {
                     Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onIconClick)
                 } else {
                     Modifier
@@ -458,6 +468,7 @@ private fun FileRowBody(
                     fallbackTint = iconTint(kind, colors.accent, MaterialTheme.colorScheme.onSurfaceVariant, colors.fg2),
                     modifier = if (link?.faded == true) Modifier.graphicsLayer { alpha = LINK_FADED } else Modifier,
                     enabled = thumbnails && link?.faded != true,
+                    peekOnly = light,
                 )
                 if (link != null) {
                     dev.niccc2007.filet.links.LinkBadge(
@@ -978,6 +989,8 @@ fun FileTile(
     listensFor: Int = 2,
     /** A folder's item count for the line under its name, or null while it is not known. */
     count: Int? = null,
+    /** The light form, as [FileRow]'s: the same tile, nothing loaded and nothing to press. */
+    light: Boolean = false,
 ) {
     val base = LocalViewConfiguration.current
     val quick = remember(base) { RowTaps.QuickPress(base) }
@@ -988,7 +1001,7 @@ fun FileTile(
     ) {
         val link = dev.niccc2007.filet.links.rememberLinkLook(node)
         Box {
-            FileTileBody(node, metrics, selected, dropTarget, modifier, thumbnails, selecting, onClick, onLongClick, onDoubleClick, onTaps, listensFor, link, count)
+            FileTileBody(node, metrics, selected, dropTarget, modifier, thumbnails, selecting, onClick, onLongClick, onDoubleClick, onTaps, listensFor, link, count, light)
             // Only while selecting, as in Photos and Files. On every tile at rest it read as a
             // pick already in progress.
             if (onIconClick != null && selecting) {
@@ -1015,6 +1028,7 @@ private fun FileTileBody(
     listensFor: Int,
     link: dev.niccc2007.filet.links.LinkLook?,
     count: Int?,
+    light: Boolean,
 ) {
     val colors = Filet.colors
     // A link's target, as in FileRow.
@@ -1024,12 +1038,13 @@ private fun FileTileBody(
     val look = dev.niccc2007.filet.storage.LocalDiskLook.current
     // Draw-phase read, for the reason given in FileRow: a selection fade must cost a redraw
     // rather than a recomposition of every tile on screen.
-    val bg = animateColorAsState(
-        targetValue = when {
-            dropTarget -> colors.drop
-            selected -> colors.sel
-            else -> Color.Transparent
-        },
+    val tileFill = when {
+        dropTarget -> colors.drop
+        selected -> colors.sel
+        else -> Color.Transparent
+    }
+    val bg: androidx.compose.runtime.State<Color> = if (light) androidx.compose.runtime.rememberUpdatedState(tileFill) else animateColorAsState(
+        targetValue = tileFill,
         // In at once, out with the fade - see FileRow.
         animationSpec = if (selected || dropTarget) snap() else Motion.fast(),
         label = "tileBackground",
@@ -1049,7 +1064,7 @@ private fun FileTileBody(
                 // Disk map's grid: the card lit from the bottom up to its share.
                 if (look != null) with(dev.niccc2007.filet.storage.DiskRowDraw) { drawTile(look, node, colors.accent, colors.high) }
             }
-            .rowTaps(selecting, onTap = onClick, onLongClick = onLongClick, onDoubleTap = onDoubleClick, listensFor = listensFor, onTaps = onTaps)
+            .then(if (light) Modifier else Modifier.rowTaps(selecting, onTap = onClick, onLongClick = onLongClick, onDoubleTap = onDoubleClick, listensFor = listensFor, onTaps = onTaps))
             .then(modifier)
             .padding(vertical = 10.dp, horizontal = 6.dp),
     ) {
@@ -1064,6 +1079,7 @@ private fun FileTileBody(
                 fallbackTint = iconTint(kind, colors.accent, MaterialTheme.colorScheme.onSurfaceVariant, colors.fg2),
                 modifier = if (link?.faded == true) Modifier.graphicsLayer { alpha = LINK_FADED } else Modifier,
                 enabled = thumbnails && link?.faded != true,
+                peekOnly = light,
             )
             if (link != null) {
                 dev.niccc2007.filet.links.LinkBadge(
@@ -1080,7 +1096,7 @@ private fun FileTileBody(
         val tileParts = if (look == null && shown.isDir && metrics.showSize) RowDetails.tileParts(step.tile ?: 0) else emptyList()
         val tileTotal = rememberRowTotal(
             shown,
-            DetailPart.TOTAL in tileParts && LocalFolderBytes.current != null,
+            !light && DetailPart.TOTAL in tileParts && LocalFolderBytes.current != null,
             LocalFolderBytes.current,
         )
         // Whole, at whatever size it fits - see TileName. Five or more across is a wide screen,
