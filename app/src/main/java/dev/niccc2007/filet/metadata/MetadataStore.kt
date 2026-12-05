@@ -288,10 +288,13 @@ class MetadataStore(private val vfs: Vfs) {
 
     /**
      * Whether [path] now holds exactly [expect]. Called only once the write's stream is closed:
-     * the file is never open for writing and reading at once.
+     * the file is never open for writing and reading at once. It puts itself on IO rather than
+     * trusting its caller to be there.
      */
     private suspend fun readsBack(path: VPath, expect: ByteArray): Boolean =
-        vfs.openRead(path).use { it.readBytes() }.contentEquals(expect)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            vfs.openRead(path).use { it.readBytes() }.contentEquals(expect)
+        }
 
     /** Why no container will write this file at all. */
     private fun formatRefusal(ext: String, bytes: ByteArray): Result.Refused {
