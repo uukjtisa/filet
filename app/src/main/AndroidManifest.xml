@@ -1111,21 +1111,6 @@
             android:name=".shortcuts.PinResultReceiver"
             android:exported="false" />
 
-        <!-- Widgets (M4). -->
-        <receiver
-            android:name=".shortcuts.FolderWidgetProvider"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_folder" />
-        </receiver>
-        <service
-            android:name=".shortcuts.FolderWidgetService"
-            android:permission="android.permission.BIND_REMOTEVIEWS"
-            android:exported="false" />
     </application>
 
     <permission
