@@ -1699,6 +1699,57 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     fun setPlaylistsGrid(v: Boolean) { _playlistsGrid.value = v; sp.edit().putBoolean(K_PLAYLISTS_GRID, v).apply() }
 
     /**
+     * Music's page as Edit Music sets it: the sections' order and the hidden ones, its layout
+     * (`SHELVES` or `SWITCH`), the All Music banner's cover wall, the wall's style and the songs that
+     * slide in over it, and the Albums and Artists orders. The enum choices are stored as names so
+     * this file does not depend on the music package; each is read back through its enum's `of`,
+     * which falls back to the default on a name it does not know.
+     */
+    private val _musicOrder = stored { SectionLayout.decode(sp.getString(K_MUSIC_ORDER, null)) }
+    val musicOrder: StateFlow<List<String>> = _musicOrder.asStateFlow()
+    private val _musicHidden = stored { sp.getStringSet(K_MUSIC_HIDDEN, emptySet())!!.toSet() }
+    val musicHidden: StateFlow<Set<String>> = _musicHidden.asStateFlow()
+
+    fun setMusicSections(l: SectionLayout) {
+        _musicOrder.value = l.order
+        _musicHidden.value = l.hidden
+        sp.edit().putString(K_MUSIC_ORDER, SectionLayout.encode(l.order)).putStringSet(K_MUSIC_HIDDEN, l.hidden).apply()
+    }
+
+    private val _musicLayout = stored { sp.getString(K_MUSIC_LAYOUT, null) ?: "SHELVES" }
+    val musicLayout: StateFlow<String> = _musicLayout.asStateFlow()
+    fun setMusicLayout(v: String) { _musicLayout.value = v; sp.edit().putString(K_MUSIC_LAYOUT, v).apply() }
+
+    private val _musicWall = stored { sp.getBoolean(K_MUSIC_WALL, true) }
+    val musicWall: StateFlow<Boolean> = _musicWall.asStateFlow()
+    fun setMusicWall(v: Boolean) { _musicWall.value = v; sp.edit().putBoolean(K_MUSIC_WALL, v).apply() }
+
+    private val _musicWallMoving = stored { sp.getBoolean(K_MUSIC_WALL_MOVING, true) }
+    val musicWallMoving: StateFlow<Boolean> = _musicWallMoving.asStateFlow()
+    fun setMusicWallMoving(v: Boolean) { _musicWallMoving.value = v; sp.edit().putBoolean(K_MUSIC_WALL_MOVING, v).apply() }
+
+    private val _musicWallSongs = stored { sp.getBoolean(K_MUSIC_WALL_SONGS, true) }
+    val musicWallSongs: StateFlow<Boolean> = _musicWallSongs.asStateFlow()
+    fun setMusicWallSongs(v: Boolean) { _musicWallSongs.value = v; sp.edit().putBoolean(K_MUSIC_WALL_SONGS, v).apply() }
+
+    private val _albumSort = stored { sp.getString(K_ALBUM_SORT, null) ?: "NAME" }
+    val albumSort: StateFlow<String> = _albumSort.asStateFlow()
+    fun setAlbumSort(v: String) { _albumSort.value = v; sp.edit().putString(K_ALBUM_SORT, v).apply() }
+
+    private val _artistSort = stored { sp.getString(K_ARTIST_SORT, null) ?: "NAME" }
+    val artistSort: StateFlow<String> = _artistSort.asStateFlow()
+    fun setArtistSort(v: String) { _artistSort.value = v; sp.edit().putString(K_ARTIST_SORT, v).apply() }
+
+    /**
+     * Clean up metadata may ask MusicBrainz which spelling is right when files split evenly. Off
+     * until switched on: it is the one part of the tool that sends anything (artist and album
+     * names only) off the phone.
+     */
+    private val _musicBrainz = stored { sp.getBoolean(K_MUSIC_BRAINZ, false) }
+    val musicBrainz: StateFlow<Boolean> = _musicBrainz.asStateFlow()
+    fun setMusicBrainz(v: Boolean) { _musicBrainz.value = v; sp.edit().putBoolean(K_MUSIC_BRAINZ, v).apply() }
+
+    /**
      * The side bar's width in dp, kept separately for the drawer and for the rail. Stored as
      * dragged and clamped where it is drawn - `SideWidth` has why both.
      */
@@ -2300,6 +2351,15 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_NOTICES = "jobs.notices"
         const val K_HOME_FEED_LINKED = "home.feedLinked"
         const val K_PLAYLISTS_GRID = "playlists.grid"
+        const val K_MUSIC_ORDER = "music.order"
+        const val K_MUSIC_HIDDEN = "music.hidden"
+        const val K_MUSIC_LAYOUT = "music.layout"
+        const val K_MUSIC_WALL = "music.wall"
+        const val K_MUSIC_WALL_MOVING = "music.wall.moving"
+        const val K_MUSIC_WALL_SONGS = "music.wall.songs"
+        const val K_ALBUM_SORT = "music.albums.sort"
+        const val K_ARTIST_SORT = "music.artists.sort"
+        const val K_MUSIC_BRAINZ = "music.brainz"
         const val K_DRAWER_WIDTH = "drawer.width"
         const val K_RAIL_WIDTH = "rail.width"
         const val K_VIEWER_GREY = "viewer.grey"

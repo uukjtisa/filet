@@ -9246,6 +9246,16 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     val playlists get() = graph.playlists
 
+    /**
+     * The one door for "these files changed": the media index, folder sizes and the rest learn of
+     * a write through it. Clean up metadata calls it once per batch with every file it rewrote,
+     * the same door writeMetadata uses for one file.
+     */
+    fun wrote(touched: List<dev.niccc2007.filet.vfs.VPath>) = graph.wrote(touched)
+
+    /** The tag reader and writer, for Clean up metadata's batch. */
+    val metadata get() = graph.metadata
+
     /** Every Stage, and the one open over the app. See `stage/StageHub`. */
     val stages get() = graph.stages
     val trackCards get() = graph.trackCards
