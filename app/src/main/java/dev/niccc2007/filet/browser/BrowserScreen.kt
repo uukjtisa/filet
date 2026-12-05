@@ -489,6 +489,9 @@ private fun BrowserBody(vm: BrowserViewModel) {
         // it while it is locked.
         dev.niccc2007.filet.locker.LockerAskDialog(vm)
 
+        // Tools › Disk map's drive picker.
+        DiskPickerHost(vm)
+
         // Work that has just started: one card per job, the moment it is in Activity, in the
         // corner Settings > Activity chose. A full-size box that takes no touches itself, so only
         // the cards can be tapped. At the bottom it sits above the finished message's lane, so a

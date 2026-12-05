@@ -473,10 +473,47 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
-    /** Where Disk map's Export saves unless told otherwise: the drive's Download folder, else its top. */
+    /**
+     * Where Disk map's Export saves unless told otherwise: Download › Filet exports on the drive,
+     * made at the first save; the drive's top when it has no Download folder.
+     */
     suspend fun exportPlaceFor(root: VPath): VPath = withContext(Dispatchers.IO) {
         val download = root.child("Download")
-        if (runCatching { graph.vfs.stat(download) }.getOrNull()?.isDir == true) download else root
+        if (runCatching { graph.vfs.stat(download) }.getOrNull()?.isDir == true) download.child("Filet exports") else root
+    }
+
+    /** Export's Save: [text] as [name] in [place], the folder made first if it is not there yet. */
+    fun saveExport(place: VPath, name: String, text: String) {
+        viewModelScope.launch {
+            val made = runCatching { withContext(Dispatchers.IO) { ensureFolder(place) } }
+            made.exceptionOrNull()?.let { e ->
+                toast("Could not make " + place.name + ": " + dev.niccc2007.filet.ops.FileOperations.readable(e))
+                return@launch
+            }
+            saveTextAs(place.child(name), text) { }
+        }
+    }
+
+    /** Export's Share: [text] handed to another app as the file [name] would be, a .csv, .txt or .json. */
+    fun shareExport(text: String, name: String) {
+        viewModelScope.launch {
+            val uri = withContext(Dispatchers.IO) { graph.files.madeFile(name, text.toByteArray(Charsets.UTF_8)) }
+            if (uri == null) {
+                toast("Could not share the list.")
+                return@launch
+            }
+            val type = when (name.substringAfterLast('.', "").lowercase()) {
+                "csv" -> "text/csv"
+                "json" -> "application/json"
+                else -> "text/plain"
+            }
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                .setType(type)
+                .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                .putExtra(android.content.Intent.EXTRA_SUBJECT, name)
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            onIntent?.invoke(android.content.Intent.createChooser(send, name)) ?: toast("Sharing is unavailable right now.")
+        }
     }
 
     /** Filet's folder pick for a save: [onPicked] gets the folder, or null when it was cancelled or can't be written. */
@@ -495,16 +532,6 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             if (blocked != null) toast(blocked)
             onPicked(picked?.takeIf { blocked == null })
         }
-    }
-
-    /** Hand [text] to another app as text, through Android's share sheet, titled [subject]. */
-    fun shareTextOut(text: String, subject: String) {
-        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(android.content.Intent.EXTRA_TEXT, text)
-            putExtra(android.content.Intent.EXTRA_SUBJECT, subject)
-        }
-        onIntent?.invoke(android.content.Intent.createChooser(send, subject)) ?: toast("Sharing is unavailable right now.")
     }
 
     /**
@@ -584,18 +611,47 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         setDiskMapView(true, at = root)
     }
 
+    /** The drives Tools › Disk map offers while its picker is open; null while it is closed. */
+    private val _diskPicker = MutableStateFlow<List<dev.niccc2007.filet.storage.PickDrive>?>(null)
+    val diskPicker: StateFlow<List<dev.niccc2007.filet.storage.PickDrive>?> = _diskPicker.asStateFlow()
+
     /**
-     * Disk map from Tools: the view switched on, in place when the focused pane is in a folder,
-     * otherwise at the phone's own storage. Back afterwards is ordinary Back.
+     * Disk map from Tools (A3): asks which drive to map, unless one was chosen to open straight
+     * away and is still here; [choose] (holding the tool) asks regardless. The map's own view
+     * switch in a folder's ⋮ still maps in place.
      */
-    fun openDiskMapTool() {
-        val pane = focusedPane() ?: return
-        val now = pane.state.value
-        if (now.kind == PaneKind.FOLDER && now.cwd != null) {
-            setDiskMapView(true, at = now.cwd)
-            return
+    fun openDiskMapTool(choose: Boolean = false) {
+        val volumes = _state.value.volumes
+        val straight = prefs.diskMapStraight.value
+        if (!choose && straight != null) {
+            volumes.firstOrNull { it.node.path.toString() == straight }?.let { openDiskMap(it.node.path); return }
         }
-        val root = _state.value.volumes.firstOrNull()?.node?.path ?: return
+        viewModelScope.launch {
+            _diskPicker.value = withContext(Dispatchers.IO) {
+                volumes.filter { !dev.niccc2007.filet.locker.LockerPaths.isPrivate(it.node.path) }.map { v ->
+                    val total = v.total ?: 0L
+                    dev.niccc2007.filet.storage.PickDrive(
+                        path = v.node.path,
+                        name = v.label,
+                        used = if (v.free != null && total > 0L) (total - v.free).coerceAtLeast(0L) else 0L,
+                        total = total,
+                        network = v.remote,
+                        mappedAt = diskMaps.lastMapped(v.node.path),
+                        estimateMillis = null,
+                    )
+                }.sortedBy { it.network }
+            }
+        }
+    }
+
+    fun closeDiskPicker() {
+        _diskPicker.value = null
+    }
+
+    /** The picker's Map: maps [root], and keeps it as Tools' drive when [straight] is ticked. */
+    fun mapPicked(root: VPath, straight: Boolean) {
+        _diskPicker.value = null
+        prefs.setDiskMapStraight(if (straight) root.toString() else null)
         openDiskMap(root)
     }
 

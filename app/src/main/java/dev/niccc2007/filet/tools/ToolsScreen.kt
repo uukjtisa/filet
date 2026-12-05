@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,6 +99,7 @@ fun ToolsScreen(vm: BrowserViewModel) {
                         ToolRow(
                             t, on = t.id in pins, trawl = trawl, query = query,
                             onOpen = { Tools.open(vm, t) },
+                            onHold = Tools.hold(vm, t),
                             onPin = { vm.prefs.setToolPins(Tools.toggled(saved, t.id)) },
                         )
                     }
@@ -156,13 +158,13 @@ private fun GroupHead(label: String, count: Int) {
 
 /** One tool in its group's card: picture, name, what it is for (up to two lines), and its pin. */
 @Composable
-private fun ToolRow(t: Tool, on: Boolean, trawl: String?, query: String, onOpen: () -> Unit, onPin: () -> Unit) {
+private fun ToolRow(t: Tool, on: Boolean, trawl: String?, query: String, onOpen: () -> Unit, onHold: (() -> Unit)?, onPin: () -> Unit) {
     val colors = Filet.colors
     val ink = colors.accent
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpen)
+            .combinedClickable(onLongClick = onHold, onClick = onOpen)
             .padding(start = 12.dp, end = 4.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(13.dp),

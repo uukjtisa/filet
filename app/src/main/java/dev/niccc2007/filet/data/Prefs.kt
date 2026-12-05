@@ -1972,6 +1972,18 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         writeSort(SortKeys.DISK, s)
     }
 
+    /**
+     * The drive Tools › Disk map opens straight away, as its path, or null when Tools asks which
+     * drive each time (the picker's "Open this drive straight away"). Holding the tool asks again.
+     */
+    private val _diskMapStraight = stored { sp.getString(K_DISK_STRAIGHT, null)?.takeIf { it.isNotEmpty() } }
+    val diskMapStraight: StateFlow<String?> = _diskMapStraight.asStateFlow()
+
+    fun setDiskMapStraight(path: String?) {
+        _diskMapStraight.value = path
+        sp.edit().apply { if (path == null) remove(K_DISK_STRAIGHT) else putString(K_DISK_STRAIGHT, path) }.apply()
+    }
+
     /** The order a pane uses: Disk map's own while the map is on, the list's otherwise. */
     fun sortFor(diskMap: Boolean): SortSpec = if (diskMap) _diskSort.value else _sort.value
 
@@ -2201,6 +2213,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_DISK_FOLDERS_FIRST = "disk.sort.foldersFirst"
         const val K_DISK_SORT_FOLDER = "disk.sort.folderKey"
         const val K_DISK_SORT_FOLDER_DESC = "disk.sort.folderDesc"
+        const val K_DISK_STRAIGHT = "disk.straight"
         const val K_HIDDEN = "browse.hidden"
         const val K_SPLIT_NOTE_FOLDED = "browse.splitNoteFolded"
         const val K_RESTORE_TABS = "browse.restoreTabs"

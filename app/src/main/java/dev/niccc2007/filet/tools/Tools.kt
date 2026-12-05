@@ -72,6 +72,12 @@ object Tools {
     /** The pins after a tap on [id]'s pin: on if it was off, off if it was on. */
     fun toggled(saved: List<String>?, id: String): List<String> = pins(saved).let { if (id in it) it - id else it + id }
 
+    /** What holding [tool] does, or null when a hold does nothing: Disk map asks which drive again. */
+    fun hold(vm: BrowserViewModel, tool: Tool): (() -> Unit)? = when (tool.id) {
+        DISK_MAP -> { { vm.openDiskMapTool(choose = true) } }
+        else -> null
+    }
+
     /** Opens [tool] in the focused pane, or as its own thing for the two that are not panes. */
     fun open(vm: BrowserViewModel, tool: Tool) {
         when (tool.id) {

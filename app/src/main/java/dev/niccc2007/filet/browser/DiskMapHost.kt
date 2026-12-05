@@ -296,3 +296,18 @@ internal fun basketDropZone(registry: DropRegistry, key: String, root: VPath): M
         registry.put(key = key, rect = Rect(c.positionInRoot(), Size(c.size.width.toFloat(), c.size.height.toFloat())), target = DropTarget.Basket(root), depth = 2)
     }
 }
+
+/** Tools › Disk map's drive picker (A3), over whatever is on screen while the ViewModel holds it open. */
+@Composable
+fun DiskPickerHost(vm: BrowserViewModel) {
+    val drives by vm.diskPicker.collectAsState()
+    val straight by vm.prefs.diskMapStraight.collectAsState()
+    drives?.let { list ->
+        dev.niccc2007.filet.storage.DiskPickerDialog(
+            drives = list,
+            straight = straight != null,
+            onMap = { root, keep -> vm.mapPicked(root, keep) },
+            onDismiss = { vm.closeDiskPicker() },
+        )
+    }
+}

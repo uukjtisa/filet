@@ -40,6 +40,9 @@ class DiskMaps(
         maps.getOrPut(root.toString()) { DiskMap(root, vfs, scope, { filesFor(root) }, { historyFor(root) }).also { it.walk() } }
     }
 
+    /** When [root] was last read whole, from its kept walks, or null if never; does not start a map. Not on the main thread. */
+    fun lastMapped(root: VPath): Long? = runCatching { historyFor(root).kept(root.toString()).maxOfOrNull { it.at } }.getOrNull()
+
     /** The map already made for [root], without starting one. */
     fun existing(root: VPath): DiskMap? = synchronized(maps) { maps[root.toString()] }
 

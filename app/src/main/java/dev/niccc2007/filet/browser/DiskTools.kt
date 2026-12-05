@@ -241,11 +241,11 @@ internal fun DiskToolDialogs(
                 onSave = { name, text ->
                     tools.open = null
                     tools.exportDraft = null
-                    vm.saveTextAs(place.child(name), text) { made -> vm.toast("Saved " + made.name) }
+                    vm.saveExport(place, name, text)
                 },
                 onShare = { text, name ->
                     tools.open = null
-                    vm.shareTextOut(text, name)
+                    vm.shareExport(text, name)
                 },
                 onDismiss = { tools.open = null; tools.exportDraft = null },
             )

@@ -256,13 +256,17 @@ class AppFiles(private val context: Context) {
      * A picture Filet made - a QR code - written to the cache and handed out as a grantable URI.
      * One file a name, replaced each time: a shared picture is read once by the app it goes to.
      */
-    fun madePicture(name: String, png: ByteArray): Uri? = runCatching {
+    fun madePicture(name: String, png: ByteArray): Uri? = madeFile(safeName(name).ifEmpty { "picture" } + ".png", png)
+
+    /** [bytes] written to the cache as [name], its extension included, and handed out the same way: Disk map's Export. */
+    fun madeFile(name: String, bytes: ByteArray): Uri? = runCatching {
         val dir = File(context.cacheDir, "made").apply { mkdirs() }
-        val safe = name.map { if (it in "\\/:*?\"<>|") ' ' else it }.joinToString("").trim().ifEmpty { "picture" }
-        val f = File(dir, "$safe.png")
-        f.writeBytes(png)
+        val f = File(dir, safeName(name).ifEmpty { "file" })
+        f.writeBytes(bytes)
         shareUri(f)
     }.getOrNull()
+
+    private fun safeName(name: String): String = name.map { if (it in "\\/:*?\"<>|") ' ' else it }.joinToString("").trim()
 
     /** A `file://` URI for in-process consumers such as `VideoView`, which cannot take a stream. */
     fun localUri(file: File): Uri = Uri.fromFile(file)

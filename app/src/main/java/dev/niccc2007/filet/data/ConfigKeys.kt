@@ -163,6 +163,8 @@ object ConfigKeys {
         act("disk.sort.foldersFirst", ConfigType.BOOL),
         act("disk.sort.folderKey", ConfigType.STRING, names(SortKey.entries)),
         act("disk.sort.folderDesc", ConfigType.BOOL),
+        // The drive Tools › Disk map opens without asking; a path, so it stays on this phone.
+        look("disk.straight", ConfigType.STRING, inFile = false),
         act("browse.hidden", ConfigType.BOOL),
         // The Merge note folded into the path bar's pill (Prefs.splitNoteFolded).
         look("browse.splitNoteFolded", ConfigType.BOOL),
