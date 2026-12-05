@@ -251,6 +251,11 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
         open = listId
         pane.openSearch(false)
     }
+    // A found song on the page already open (an album, an artist): the page and its way back stay.
+    val pickHere = { path: VPath ->
+        target = SearchTarget(path, System.nanoTime())
+        pane.openSearch(false)
+    }
     // Back closes the drill-down first. Without this the tab closes and the list you were
     // three rows into is gone, which is the one thing a back button must not do.
     //
@@ -290,31 +295,43 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
     } else if (open == MusicOpen.CLEAN_UP) {
         dev.niccc2007.filet.music.CleanUpPage(vm, onBack = { back() })
     } else if (open == MusicOpen.ALBUMS) {
+        // The box narrows See all by name and album artist; opening one shuts the box, so the
+        // album's own page is not narrowed by the words that found it.
+        val hits = remember(albums, query) { if (query.isBlank()) albums else albums.filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.name, it.artist) } }
         MusicGridPage(
             place = "music.albums",
             title = "Albums",
-            line = plural(albums.size, "album", "albums"),
+            line = if (query.isBlank()) plural(albums.size, "album", "albums") else "${hits.size} of ${albums.size}",
             onBack = { back() },
             end = { SortButton(ALBUM_ORDERS, albumSort) { vm.prefs.setAlbumSort(it.name) } },
         ) {
             if (albums.isEmpty()) item(key = "none") { NoneYet(library == null, ALBUMS_NONE) }
-            albumCards(vm, albums) { go(MusicOpen.album(it.key)) }
+            else if (hits.isEmpty()) item(key = "nomatch") { dev.niccc2007.filet.ui.NoMatch(query) }
+            albumCards(vm, hits) { go(MusicOpen.album(it.key)); pane.openSearch(false) }
         }
     } else if (open == MusicOpen.ARTISTS) {
+        val hits = remember(artists, query) { if (query.isBlank()) artists else artists.filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.name) } }
         MusicGridPage(
             place = "music.artists",
             title = "Artists",
-            line = plural(artists.size, "artist", "artists"),
+            line = if (query.isBlank()) plural(artists.size, "artist", "artists") else "${hits.size} of ${artists.size}",
             onBack = { back() },
             end = { SortButton(ARTIST_ORDERS, artistSort) { vm.prefs.setArtistSort(it.name) } },
         ) {
             if (artists.isEmpty()) item(key = "none") { NoneYet(library == null, ARTISTS_NONE) }
-            artistCards(vm, artists) { go(MusicOpen.artist(it.key)) }
+            else if (hits.isEmpty()) item(key = "nomatch") { dev.niccc2007.filet.ui.NoMatch(query) }
+            artistCards(vm, hits) { go(MusicOpen.artist(it.key)); pane.openSearch(false) }
         }
     } else if (album != null) {
-        AlbumPage(vm, album, onBack = { back() })
+        AlbumPage(
+            vm, album, onBack = { back() },
+            query = query, target = target, onPick = pickHere, onTargetDone = { target = null },
+        )
     } else if (artist != null) {
-        ArtistPage(vm, artist, onBack = { back() }, onAlbum = { go(MusicOpen.album(it.key)) })
+        ArtistPage(
+            vm, artist, onBack = { back() }, onAlbum = { go(MusicOpen.album(it.key)) },
+            query = query, target = target, onPick = pickHere, onTargetDone = { target = null },
+        )
     } else if (albumKey != null || artistKey != null) {
         // A page kept with the tab, before the library has been read once.
         NoneYet(reading = true, none = "")
@@ -322,8 +339,11 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
         PlaylistSearch(
             vm = vm,
             lists = lists,
+            albums = albums,
+            artists = artists,
             query = query,
             onOpenList = { id -> open = id; pane.openSearch(false) },
+            onPage = { page -> go(page); pane.openSearch(false) },
             onSong = { pick(AllMusic.ID, it) },
         )
     } else {
@@ -395,7 +415,8 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
 internal data class SearchTarget(val path: VPath, val tick: Long)
 
 /**
- * What the box finds at the top of Music: the playlists whose names match, then the songs.
+ * What the box finds at the top of Music: the playlists whose names match, the artists, the albums
+ * (by name or album artist), then the songs. A playlist, artist or album opens its page.
  *
  * Songs come from the same reading of the media index All Music makes, by name, filtered the
  * same way, and match on the index's title, artist and album as well as the file name - the tags
@@ -406,8 +427,12 @@ internal data class SearchTarget(val path: VPath, val tick: Long)
 private fun PlaylistSearch(
     vm: BrowserViewModel,
     lists: List<Playlist>,
+    albums: List<dev.niccc2007.filet.music.Album>,
+    artists: List<dev.niccc2007.filet.music.Artist>,
     query: String,
     onOpenList: (String) -> Unit,
+    /** Opens one of Music's own pages ([MusicOpen]): an album, an artist. */
+    onPage: (String) -> Unit,
     onSong: (VPath) -> Unit,
 ) {
     val colors = Filet.colors
@@ -429,6 +454,8 @@ private fun PlaylistSearch(
         else if (songs == null) songs = emptyList()
     }
     val hitLists = remember(lists, query) { lists.filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.name) } }
+    val hitArtists = remember(artists, query) { artists.filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.name) } }
+    val hitAlbums = remember(albums, query) { albums.filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.name, it.artist) } }
     val hitSongs = remember(songs, query) {
         songs.orEmpty().filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.title, it.artist, it.album, it.node.name) }
     }
@@ -439,30 +466,34 @@ private fun PlaylistSearch(
         if (hitLists.isNotEmpty()) {
             item { SectionRow("Playlists", note = "${hitLists.size}") }
             items(hitLists, key = { "l:" + it.id }) { list ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { onOpenList(list.id) }.padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PlaylistCover(vm.trackCards, list, 44.dp, radius = 10.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        dev.niccc2007.filet.browser.ListNameText(
-                            text = dev.niccc2007.filet.ui.highlighted(list.name, query, colors.accent),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            startSp = 13.5f,
-                            lines = 1,
-                            isDir = true,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(if (list.size == 0) "Empty" else plural(list.size, "track", "tracks"), fontSize = 11.sp, color = colors.fg3)
-                    }
+                FoundListRow(vm, list, round = false, line = if (list.size == 0) "Empty" else plural(list.size, "track", "tracks"), query = query) {
+                    onOpenList(list.id)
+                }
+            }
+        }
+        if (hitArtists.isNotEmpty()) {
+            item { SectionRow("Artists", note = "${hitArtists.size}") }
+            items(hitArtists, key = { "ar:" + it.key }) { a ->
+                // Their card's cover: their albums' covers in a circle.
+                val cover = remember(a.key, a.albums) { Playlist(id = "artist:" + a.key, name = a.name, tracks = dev.niccc2007.filet.music.artistHeads(a)) }
+                FoundListRow(vm, cover, round = true, line = dev.niccc2007.filet.music.artistLine(a), query = query) {
+                    onPage(MusicOpen.artist(a.key))
+                }
+            }
+        }
+        if (hitAlbums.isNotEmpty()) {
+            item { SectionRow("Albums", note = "${hitAlbums.size}") }
+            items(hitAlbums, key = { "al:" + it.key }) { a ->
+                val cover = remember(a.key, a.songs) { Playlist(id = "album:" + a.key, name = a.name, tracks = a.songs.take(3).map { it.path }) }
+                FoundListRow(vm, cover, round = false, line = dev.niccc2007.filet.music.albumLine(a, tracks = true), query = query) {
+                    onPage(MusicOpen.album(a.key))
                 }
             }
         }
         item { SectionRow("Songs", note = songs?.let { "${hitSongs.size}" }) }
         when {
             songs == null -> item { DlgCaption("Reading the media index") }
-            hitSongs.isEmpty() && hitLists.isEmpty() -> item { dev.niccc2007.filet.ui.NoMatch(query) }
+            hitSongs.isEmpty() && hitLists.isEmpty() && hitArtists.isEmpty() && hitAlbums.isEmpty() -> item { dev.niccc2007.filet.ui.NoMatch(query) }
             hitSongs.isEmpty() -> item { DlgCaption("No songs match.") }
         }
         items(hitSongs, key = { "s:" + it.node.path }) { row ->
@@ -494,6 +525,33 @@ private fun PlaylistSearch(
             }
         }
         item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+/**
+ * A found playlist, artist or album: its cover, its name with the match lit, and its line. One row
+ * for the three, so they read as one kind of result.
+ */
+@Composable
+private fun FoundListRow(vm: BrowserViewModel, cover: Playlist, round: Boolean, line: String, query: String, onOpen: () -> Unit) {
+    val colors = Filet.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 14.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlaylistCover(vm.trackCards, cover, 44.dp, radius = if (round) 22.dp else 10.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            dev.niccc2007.filet.browser.ListNameText(
+                text = dev.niccc2007.filet.ui.highlighted(cover.name, query, colors.accent),
+                color = MaterialTheme.colorScheme.onSurface,
+                startSp = 13.5f,
+                lines = 1,
+                isDir = true,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(line, fontSize = 11.sp, color = colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -1079,10 +1137,6 @@ private fun PlaylistDetail(
     // Dropped when the list changes under it, so a removal cannot leave a count that no longer
     // matches anything on screen.
     LaunchedEffect(list.tracks) { picked = picked.intersect(list.tracks.map { it.toString() }.toSet()) }
-    // The picked songs whose files are there, for Share and the ⋮: a gone one has nothing to send.
-    fun pickedFiles(): List<dev.niccc2007.filet.vfs.VNode> = list.tracks
-        .filter { it.toString() in picked && it.toString() !in missing }
-        .map { dev.niccc2007.filet.vfs.VNode(it, isDir = false, size = -1, mtime = 0) }
 
     // The bar floats over the list rather than scrolling with it - see [SelectionBar] - and
     // the list is padded by exactly the bar's measured height, so the last rows can always be
@@ -1247,15 +1301,16 @@ private fun PlaylistDetail(
     LazyColumn(Modifier.fillMaxSize().downCue(listState), state = listState, contentPadding = PaddingValues(bottom = barPad)) {
         if (arr == null) {
             item {
-                PlaylistHeader(
+                ListHeader(
                     vm = vm,
-                    list = list,
-                    total = total,
+                    name = list.name,
+                    cover = list,
+                    tracks = list.tracks,
                     tint = tint,
                     onTint = onTint,
                     onBack = onBack,
-                    onRename = onRename,
-                    onDelete = onDelete,
+                    onShuffle = { vm.playPlaylist(list.id, shuffle = true) },
+                    onPlay = { vm.playPlaylist(list.id) },
                     countLine = countLine,
                     banded = banded,
                     // Not while a search narrows the list: a drag past hidden rows is a move
@@ -1264,7 +1319,24 @@ private fun PlaylistDetail(
                         picked = emptySet()
                         arranging = Rearrangement(ids)
                     }) else null,
-                )
+                ) {
+                    // Favourites cannot be renamed or deleted, so it is not offered either - a
+                    // disabled row is a question somebody has to answer with "oh, not that one".
+                    if (!list.builtIn) {
+                        Icon(
+                            FiletIcons.Rename, "Rename this playlist",
+                            tint = colors.fg2,
+                            modifier = Modifier.size(32.dp).clip(CircleShape)
+                                .clickable(onClick = onRename).padding(8.dp),
+                        )
+                        Icon(
+                            FiletIcons.Delete, "Delete this playlist",
+                            tint = colors.fg2,
+                            modifier = Modifier.size(32.dp).clip(CircleShape)
+                                .clickable(onClick = onDelete).padding(8.dp),
+                        )
+                    }
+                }
             }
         } else {
             // Held at the top while the list scrolls, so Done is always in reach.
@@ -1450,202 +1522,21 @@ private fun PlaylistDetail(
                 onBottom = { arranging = arr.tickedToBottom() },
             )
         } else if (selecting) {
-            SelectionBar(
-                    modifier = foot,
-                    onHeight = { barPx = it },
-                    count = picked.size,
-                    all = picked.size >= list.size && list.size > 0,
-                    tint = tint,
-                    onAll = {
-                        picked = if (picked.size >= list.size) emptySet()
-                        else list.tracks.map { it.toString() }.toSet()
-                    },
-                    onShare = { vm.share(pickedFiles()) },
-                    onAddTo = {
-                        vm.askAddToPlaylistPaths(list.tracks.filter { it.toString() in picked })
-                        picked = emptySet()
-                    },
-                    onClear = { picked = emptySet() },
-                    more = { close ->
-                        TracksMoreRows(
-                            vm, pickedFiles(), close,
-                            onRemove = if (list.builtIn) null else ({
-                                for (p in list.tracks.filter { it.toString() in picked }) {
-                                    vm.playlists.remove(list.id, p)
-                                }
-                                picked = emptySet()
-                            }),
-                            onDone = { picked = emptySet() },
-                        )
-                    },
-                )
-        }
-    }
-}
-
-/**
- * The top of a playlist: its cover, its name, and the two buttons.
- *
- * The wash behind it is painted from the sampled colour rather than from a blurred copy of the
- * cover. A blurred cover behind a tile of the same cover is the same picture twice, and the
- * colour was the part doing the work - the player's own Ambient face can afford the blur
- * because there the artwork is 320dp and the backdrop is the whole screen.
- */
-@Composable
-private fun PlaylistHeader(
-    vm: BrowserViewModel,
-    list: Playlist,
-    total: Long,
-    tint: Color,
-    onTint: Color,
-    onBack: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
-    /** Opens Rearrange mode; null where there is nothing to rearrange. */
-    onRearrange: (() -> Unit)? = null,
-    /** The count and running time under the name. */
-    countLine: String = "",
-    /** The one-handed band shows the name and the count, so the header leaves them out. */
-    banded: Boolean = false,
-) {
-    val colors = Filet.colors
-    val wallOn by vm.prefs.musicWall.collectAsState()
-    val moving by vm.prefs.musicWallMoving.collectAsState()
-    val covered = vm.openRequest.collectAsStateWithLifecycle().value != null
-    Box(Modifier.fillMaxWidth()) {
-        // With the banner moving (Edit Music › All Music › Style), a playlist's own covers drift
-        // behind its header as All Music's do. Still is the header as it always was. No song
-        // slides in here: the list's own cover sits where the card would land, and its songs are
-        // the rows right below.
-        if (wallOn && moving && list.size > 0) {
-            val wall = rememberMosaicOf(vm, list.tracks)
-            if (wall.full) MosaicBanner(wall, Modifier.fillMaxWidth().height(MOSAIC_BANNER + 28.dp), moving = true, live = !covered)
-        }
-        Canvas(Modifier.fillMaxWidth().height(250.dp)) {
-            drawRect(
-                Brush.verticalGradient(
-                    0f to tint.copy(alpha = 0.24f),
-                    0.62f to tint.copy(alpha = 0.06f),
-                    1f to Color.Transparent,
-                ),
+            SongSelectionBar(
+                vm = vm,
+                nodes = remember(list.tracks) { list.tracks.map { dev.niccc2007.filet.vfs.VNode(it, isDir = false, size = -1, mtime = 0) } },
+                picked = picked,
+                onPicked = { picked = it },
+                tint = tint,
+                modifier = foot,
+                onHeight = { barPx = it },
+                // A gone song has no file to send or act on; Add to playlist still files it.
+                present = { it.path.toString() !in missing },
+                onRemove = if (list.builtIn) null else ({
+                    for (p in list.tracks.filter { it.toString() in picked }) vm.playlists.remove(list.id, p)
+                }),
             )
         }
-        Column(Modifier.fillMaxWidth()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 6.dp, end = 8.dp, top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    FiletIcons.Back, "Back to Music",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .clickable(onClick = onBack)
-                        .padding(7.dp),
-                )
-                Spacer(Modifier.weight(1f))
-                // Favourites cannot be renamed or deleted, so it is not offered either - a
-                // disabled row is a question somebody has to answer with "oh, not that one".
-                if (!list.builtIn) {
-                    Icon(
-                        FiletIcons.Rename, "Rename this playlist",
-                        tint = colors.fg2,
-                        modifier = Modifier.size(32.dp).clip(CircleShape)
-                            .clickable(onClick = onRename).padding(8.dp),
-                    )
-                    Icon(
-                        FiletIcons.Delete, "Delete this playlist",
-                        tint = colors.fg2,
-                        modifier = Modifier.size(32.dp).clip(CircleShape)
-                            .clickable(onClick = onDelete).padding(8.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(2.dp))
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(Modifier.shadow(26.dp, RoundedCornerShape(10.dp))) {
-                    PlaylistCover(vm.trackCards, list, 168.dp, radius = 10.dp)
-                }
-            }
-            // Left-aligned from here down, which is the shape every music app settled on:
-            // the cover is the centred object and the words hang off the left margin under
-            // it, so the name, the count and the buttons all start on one line of their own.
-            if (banded) {
-                Spacer(Modifier.height(6.dp))
-            } else {
-            Spacer(Modifier.height(18.dp))
-            dev.niccc2007.filet.browser.ListNameText(
-                text = androidx.compose.ui.text.AnnotatedString(list.name),
-                color = androidx.compose.material3.LocalContentColor.current,
-                startSp = 23f,
-                lines = 2,
-                isDir = true,
-                fontWeight = FontWeight.Bold,
-                lineHeightFor = { it + 5f },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                countLine,
-                fontSize = 11.5.sp,
-                color = colors.fg3,
-                modifier = Modifier.padding(horizontal = 18.dp),
-            )
-            }
-            if (list.size > 0) {
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ShufflePill(tint) { vm.playPlaylist(list.id, shuffle = true) }
-                    if (onRearrange != null) {
-                        Spacer(Modifier.width(8.dp))
-                        HeaderPill(FiletIcons.Sort, "Rearrange", tint, onRearrange)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    // The one big round filled button, on the right, where a thumb is.
-                    Box(
-                        Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(tint)
-                            .clickable { vm.playPlaylist(list.id) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            FiletIcons.PlaySolid, "Play ${list.name}",
-                            tint = onTint,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-    }
-}
-
-/** The quieter of the two: an outline pill, beside the filled circle. */
-@Composable
-internal fun ShufflePill(tint: Color, onClick: () -> Unit) = HeaderPill(FiletIcons.Shuffle, "Shuffle", tint, onClick)
-
-/** A pill in a playlist's header: Shuffle, Rearrange. */
-@Composable
-private fun HeaderPill(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
-    val colors = Filet.colors
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(colors.high)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(14.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = colors.fg2)
     }
 }
 
@@ -1708,11 +1599,6 @@ internal fun TrackRow(
     lifted: Boolean = false,
     /** Drawn in place of the dots, in Rearrange mode. */
     grip: (@Composable () -> Unit)? = null,
-    /**
-     * An album's running order: the track's number where the cover would be, as on a sleeve. The
-     * album's cover is the page's; drawn on every row it would be one picture twelve times.
-     */
-    number: Int? = null,
 ) {
     val colors = Filet.colors
     var menu by remember { mutableStateOf(false) }
@@ -1737,9 +1623,7 @@ internal fun TrackRow(
             .padding(start = 14.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (number != null) {
-            TrackNumber(number, playing, sounding, selected, tint)
-        } else CoverWell(card, size = 44.dp, corner = 10.dp) {
+        CoverWell(card, size = 44.dp, corner = 10.dp) {
             if (selected != null) {
                 // Over the cover rather than beside it. A column of boxes in front of the
                 // artwork would push every row across and make the list a different shape in
@@ -1840,28 +1724,6 @@ internal fun TrackRow(
             PopMenu(expanded = menu, onDismiss = { menu = false }) {
                 TrackMenuRows(vm, path, missing, close = { menu = false }, onAddTo, onBeatMap, onUp, onDown, onRemove)
             }
-        }
-    }
-}
-
-/** [TrackRow]'s number: the bars while it plays, the tick while a selection is open. */
-@Composable
-private fun TrackNumber(number: Int, playing: Boolean, sounding: Boolean, selected: Boolean?, tint: Color) {
-    val colors = Filet.colors
-    Box(Modifier.width(24.dp).height(36.dp), contentAlignment = Alignment.CenterEnd) {
-        when {
-            selected != null -> Icon(
-                if (selected) FiletIcons.Check else FiletIcons.Circle, null,
-                tint = if (selected) tint else colors.fg3,
-                modifier = Modifier.size(16.dp),
-            )
-            playing -> Equaliser(tint, sounding)
-            else -> Text(
-                if (number > 0) number.toString() else "-",
-                fontSize = 12.sp,
-                color = colors.fg3,
-                style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-            )
         }
     }
 }
@@ -1969,6 +1831,53 @@ private object LightText {
         val m = p.fontMetrics
         return top + (height - (m.descent - m.ascent)) / 2f - m.ascent
     }
+}
+
+/**
+ * A selection of songs' bar, wired once for every song list: a playlist, All Music, an album, an
+ * artist. Select all, Share, Add to playlist and the ⋮ act on the same picked songs everywhere,
+ * so an action added here reaches every list at once.
+ *
+ * @param nodes every song the list holds, in its order: what Select all picks from.
+ * @param present what Share and the ⋮ may act on. A playlist's gone songs have no file to send.
+ * @param onRemove takes the picked songs out of the list; null where the list is not one somebody
+ *   made (All Music, an album, an artist), where "take out" would mean deleting the file.
+ */
+@Composable
+internal fun SongSelectionBar(
+    vm: BrowserViewModel,
+    nodes: List<dev.niccc2007.filet.vfs.VNode>,
+    picked: Set<String>,
+    onPicked: (Set<String>) -> Unit,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    onHeight: (Int) -> Unit = {},
+    present: (dev.niccc2007.filet.vfs.VNode) -> Boolean = { true },
+    onRemove: (() -> Unit)? = null,
+) {
+    val chosen = remember(nodes, picked) { nodes.filter { it.path.toString() in picked } }
+    val all = picked.size >= nodes.size && nodes.isNotEmpty()
+    SelectionBar(
+        modifier = modifier,
+        onHeight = onHeight,
+        count = picked.size,
+        all = all,
+        tint = tint,
+        onAll = { onPicked(if (all) emptySet() else nodes.map { it.path.toString() }.toSet()) },
+        onShare = { vm.share(chosen.filter(present)) },
+        onAddTo = {
+            vm.askAddToPlaylistPaths(chosen.map { it.path })
+            onPicked(emptySet())
+        },
+        onClear = { onPicked(emptySet()) },
+        more = { close ->
+            TracksMoreRows(
+                vm, chosen.filter(present), close,
+                onRemove = onRemove?.let { remove -> { remove(); onPicked(emptySet()) } },
+                onDone = { onPicked(emptySet()) },
+            )
+        },
+    )
 }
 
 /**
@@ -2669,34 +2578,17 @@ private fun AllMusicDetail(
         // Over the list and the scroller, at the bottom where the thumb already is - see
         // [SelectionBar]. Drawn last so it is on top.
         if (selecting) {
-            SelectionBar(
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    onHeight = { barPx = it },
-                    count = picked.size,
-                    all = picked.size >= rows.size && rows.isNotEmpty(),
-                    tint = colors.accent,
-                    onAll = {
-                        picked = if (picked.size >= rows.size) emptySet()
-                        else rows.map { it.node.path.toString() }.toSet()
-                    },
-                    onShare = { vm.share(rows.map { it.node }.filter { it.path.toString() in picked }) },
-                    onAddTo = {
-                        vm.askAddToPlaylistPaths(
-                            rows.map { it.node.path }.filter { it.toString() in picked },
-                        )
-                        picked = emptySet()
-                    },
-                    onClear = { picked = emptySet() },
-                    more = { close ->
-                        TracksMoreRows(
-                            vm, rows.map { it.node }.filter { it.path.toString() in picked }, close,
-                            // Nothing to take out of: All Music is a query over the media index,
-                            // not a list somebody built, so "take out" would mean deleting the file.
-                            onRemove = null,
-                            onDone = { picked = emptySet() },
-                        )
-                    },
-                )
+            // No Take out: All Music is a query over the media index, not a list somebody built,
+            // so "take out" would mean deleting the file.
+            SongSelectionBar(
+                vm = vm,
+                nodes = remember(rows) { rows.map { it.node } },
+                picked = picked,
+                onPicked = { picked = it },
+                tint = colors.accent,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                onHeight = { barPx = it },
+            )
         }
     }
 
