@@ -6,8 +6,9 @@ import dev.niccc2007.filet.vfs.provider.CheckReport
 /**
  * Whether the originals of a compression may be deleted once the archive exists, and if not, why.
  *
- * Deleting them is the one step of Compress that cannot be taken back (Filet has no bin), so every
- * doubt is a reason to keep them and the answer starts at keep. The archive has to read back whole
+ * Deleting them is the one step of Compress that takes something away (they go through the one
+ * delete, so to the bin where the drive has one), so every doubt is a reason to keep them and the
+ * answer starts at keep. The archive has to read back whole
  * with every file in it before anything goes: a write that reported success is not proof, because
  * a full card, a cut connection or a cipher fault surfaces only when the bytes are read.
  */

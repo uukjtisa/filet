@@ -34,6 +34,12 @@ class PartOperations(
     private val relaunch: ((suspend () -> Unit) -> Unit)? = null,
     /** Files written or removed, for the media index and the folder sizes. */
     private val announce: (List<VPath>) -> Unit = {},
+    /**
+     * Takes away originals once what replaced them has read back: the app's one delete, so they
+     * go to the bin like any other delete and can be restored. Null in tests, where they are
+     * deleted for good by the tools themselves.
+     */
+    private val remove: (suspend (List<VPath>) -> Boolean)? = null,
 ) {
 
     /** What a merge or a split came to: the files made (OS paths), or why nothing was. */
@@ -56,12 +62,17 @@ class PartOperations(
         )
         val ctx = currentCoroutineContext()
         return try {
+            // With a remover the tool keeps the parts and they go through the bin here, after the
+            // same read-back the tool would have waited for.
+            val toolDeletes = deleteParts && remove == null
             val r = withContext(Dispatchers.IO) {
-                PartPaths.merge(set, into, deleteParts, progress = { ledger.progress(id, it) }, cancelled = { !ctx.isActive }, keys = ArchiveKeyring)
+                PartPaths.merge(set, into, toolDeletes, progress = { ledger.progress(id, it) }, cancelled = { !ctx.isActive }, keys = ArchiveKeyring)
             }
             val made = r.writtenPaths
+            val whole = r.check?.let { it.whole && it.unreadable == null } == true
+            val binned = deleteParts && remove != null && whole && remove.invoke(set.partPaths.map { local(it) })
             ledger.landed(id, dir.toString(), made.map { local(it).toString() to false })
-            ledger.finish(id, if (r.deletedOriginals) "merged, the parts deleted" else "merged")
+            ledger.finish(id, if (r.deletedOriginals || binned) "merged, the parts deleted" else "merged")
             announce(made.map { local(it) } + (if (r.deletedOriginals) set.partPaths.map { local(it) } else emptyList()))
             Outcome(made)
         } catch (e: Throwable) {
@@ -89,13 +100,24 @@ class PartOperations(
         )
         val ctx = currentCoroutineContext()
         return try {
+            // New parts with the old ones' names replace them in place (the tool's journalled
+            // swap), which no bin can stand in for. Otherwise, with a remover, the original
+            // goes through the bin once the parts have read back, which the tool checks before
+            // it returns.
+            var olds = listOf(source)
+            var toolDeletes = deleteOriginal
             val r = withContext(Dispatchers.IO) {
-                PartPaths.split(source, partBytes, intoDir, deleteOriginal, progress = { ledger.progress(id, it) }, cancelled = { !ctx.isActive }, keys = ArchiveKeyring)
+                val set = PartPaths.setOf(source)
+                olds = set?.partPaths ?: listOf(source)
+                val replacing = deleteOriginal && PartPaths.plan(source, set, partBytes, intoDir, true).replacing
+                toolDeletes = deleteOriginal && (remove == null || replacing)
+                PartPaths.split(source, partBytes, intoDir, toolDeletes, progress = { ledger.progress(id, it) }, cancelled = { !ctx.isActive }, keys = ArchiveKeyring)
             }
             val made = r.writtenPaths
+            if (deleteOriginal && !toolDeletes) remove?.invoke(olds.map { local(it) })
             ledger.landed(id, dir.toString(), made.map { local(it).toString() to false })
             ledger.finish(id, "${made.size} parts")
-            announce(made.map { local(it) } + (if (r.deletedOriginals) listOf(local(source)) else emptyList()))
+            announce(made.map { local(it) } + (if (r.deletedOriginals) olds.map { local(it) } else emptyList()))
             Outcome(made)
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) ledger.cancel(id) else ledger.fail(id, FileOperations.readable(e))

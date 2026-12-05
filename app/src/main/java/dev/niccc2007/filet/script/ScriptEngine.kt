@@ -56,6 +56,8 @@ class ScriptEngine(
     private val vfs: Vfs,
     /** Kept values, notifications and the media reader. [ScriptServices.BARE] where there is no app. */
     private val services: ScriptServices = ScriptServices.BARE,
+    /** The app's delete for `fs.delete` (the bin). Null where there is no app. */
+    private val remove: (suspend (VPath) -> Unit)? = null,
 ) {
 
     /**
@@ -75,7 +77,7 @@ class ScriptEngine(
         onOutput: ((String) -> Unit)? = null,
     ): ScriptResult {
         val out = StringBuilder()
-        val guarded = GuardedVfs(vfs, permissions)
+        val guarded = GuardedVfs(vfs, permissions, remove)
         val started = System.currentTimeMillis()
         val clock = RunClock(started + permissions.timeoutMs)
         // The coroutine this runs in, so Stop on the activity row reaches a running script. A
@@ -410,7 +412,7 @@ class ScriptEngine(
                             runBlocking { vfs.openWrite(target) }.use { o -> copyLeashed(input, o, clock, stopped) }
                         } catch (e: Throwable) {
                             // Half a file is worse than none: it reads as the whole one later.
-                            runCatching { runBlocking { vfs.delete(target) } }
+                            runCatching { runBlocking { vfs.discard(target) } }
                             saved = null
                             throw e
                         }

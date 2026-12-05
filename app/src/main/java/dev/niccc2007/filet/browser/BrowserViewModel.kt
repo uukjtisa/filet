@@ -2229,21 +2229,42 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun restoreFromBin(items: List<dev.niccc2007.filet.bin.BinItem>, clash: dev.niccc2007.filet.vfs.provider.CollisionChoice) {
         if (items.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
+            // An Activity job, as every move is: its progress, Stop, and its line in the history.
+            val id = graph.ledger.start(
+                "Restoring ${items.size} from the bin",
+                cancel = coroutineContext[kotlinx.coroutines.Job],
+                kind = dev.niccc2007.filet.jobs.JobKind.MOVE,
+                from = "Bin",
+                to = items.first().original.let { VPath.parse(it).parent?.toString().orEmpty() },
+                totalItems = items.size,
+            )
             var ok = 0
             var failed = 0
             var why: String? = null
-            for (i in items) {
-                runCatching { graph.bins.restore(i, clash) }
-                    .onSuccess { if (it != null) ok++ }
-                    .onFailure { failed++; if (why == null) why = it.message }
+            val back = ArrayList<Pair<String, Boolean>>()
+            try {
+                for ((n, i) in items.withIndex()) {
+                    graph.ledger.checkpoint(id)
+                    graph.ledger.progress(id, n / items.size.toFloat(), i.name, doneItems = n)
+                    runCatching { graph.bins.restore(i, clash) }
+                        .onSuccess { if (it != null) { ok++; back += it.toString() to i.isDir } }
+                        .onFailure { failed++; if (why == null) why = it.message }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                graph.ledger.cancel(id)
+                refreshPanes()
+                throw e
             }
-            toast(
-                when {
-                    failed == 0 -> "Restored $ok"
-                    ok == 0 -> "Couldn't restore: ${why ?: "it could not be put back"}"
-                    else -> "Restored $ok, $failed couldn't be put back"
-                },
-            )
+            back.firstOrNull()?.let { (path, _) ->
+                graph.ledger.landed(id, VPath.parse(path).parent?.toString().orEmpty(), back)
+            }
+            val words = when {
+                failed == 0 -> "Restored $ok"
+                ok == 0 -> "Couldn't restore: ${why ?: "it could not be put back"}"
+                else -> "Restored $ok, $failed couldn't be put back"
+            }
+            if (ok == 0 && failed > 0) graph.ledger.fail(id, words) else graph.ledger.finish(id, words)
+            toast(words)
             refreshPanes()
         }
     }
@@ -2252,8 +2273,27 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun emptyBin(items: List<dev.niccc2007.filet.bin.BinItem>) {
         if (items.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            for (i in items) graph.bins.purge(i)
-            toast("Deleted ${items.size} for good")
+            val id = graph.ledger.start(
+                "Emptying ${items.size} from the bin",
+                cancel = coroutineContext[kotlinx.coroutines.Job],
+                kind = dev.niccc2007.filet.jobs.JobKind.DELETE,
+                from = "Bin",
+                totalItems = items.size,
+            )
+            var done = 0
+            try {
+                for ((n, i) in items.withIndex()) {
+                    graph.ledger.checkpoint(id)
+                    graph.ledger.progress(id, n / items.size.toFloat(), i.name, doneItems = n)
+                    runCatching { graph.bins.purge(i) }.onSuccess { done++ }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                graph.ledger.cancel(id)
+                throw e
+            }
+            val words = if (done == items.size) "Deleted $done for good" else "Deleted $done for good, ${items.size - done} couldn't be"
+            graph.ledger.finish(id, words)
+            toast(words)
         }
     }
 

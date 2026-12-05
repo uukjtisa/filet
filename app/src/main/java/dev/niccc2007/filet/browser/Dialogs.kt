@@ -795,7 +795,7 @@ private fun CompressDialog(vm: BrowserViewModel, draft: CompressDraft?) {
             DlgTick(
                 on = form.deleteOriginals && keepWhy == null,
                 label = "Delete original files after compression",
-                sub = keepWhy ?: "Only once the archive reads back whole. Filet has no bin.",
+                sub = keepWhy ?: "Only once the archive reads back whole. They go to the bin.",
                 enabled = keepWhy == null,
             ) { form = form.copy(deleteOriginals = !form.deleteOriginals) }
             EstimateLine(estimate)

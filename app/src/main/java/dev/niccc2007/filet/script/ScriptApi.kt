@@ -65,7 +65,7 @@ object ScriptApi {
             "fs.write(fs.join(paths.download, \"note.txt\"), \"hello\")", "@write"),
         ApiEntry("fs", "append", "path, text", "true", "Adds the text to the end of the file.", "fs.append(log, os.date() .. \"\\n\")", "@write"),
         ApiEntry("fs", "mkdir", "path", "true", "Makes a folder.", "fs.mkdir(fs.join(paths.download, \"Sorted\"))", "@write"),
-        ApiEntry("fs", "delete", "path", "true", "Deletes a file, or a folder and everything in it.", "fs.delete(p)", "@write"),
+        ApiEntry("fs", "delete", "path", "true", "Deletes a file, or a folder and everything in it: to the bin where its drive has one, as every delete in Filet.", "fs.delete(p)", "@write"),
         ApiEntry("fs", "rename", "path, newName", "true", "A new name in the same folder: a name, not a path.", "fs.rename(p, \"old \" .. fs.name(p))", "@write"),
         ApiEntry("fs", "copy", "from, intoFolder", "true", "Copies into a folder, keeping the name.", "fs.copy(p, paths.documents)", "@read + @write"),
         ApiEntry("fs", "move", "from, intoFolder", "true", "Moves into a folder. Needs @write on both sides, since the original goes.", "fs.move(p, fs.join(root, \"jpg\"))", "@write"),

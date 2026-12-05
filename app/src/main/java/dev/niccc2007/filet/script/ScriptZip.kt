@@ -82,7 +82,7 @@ internal class ScriptZip(
                     }
                 } catch (e: Throwable) {
                     // Half an extraction reads as the whole one later: it goes.
-                    runCatching { runBlocking { vfs.delete(dest) } }
+                    runCatching { runBlocking { vfs.discard(dest) } }
                     throw e
                 }
                 return LuaValue.varargsOf(LuaValue.valueOf(dest.toString()), LuaValue.valueOf(files))
@@ -118,7 +118,7 @@ internal class ScriptZip(
                     }
                 } catch (e: Throwable) {
                     // A half-written archive looks like a file and opens as rubbish.
-                    runCatching { runBlocking { vfs.delete(archive) } }
+                    runCatching { runBlocking { vfs.discard(archive) } }
                     throw e
                 }
                 return LuaValue.varargsOf(LuaValue.valueOf(archive.toString()), LuaValue.valueOf(members.count { !it.isDir }))

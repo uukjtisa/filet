@@ -117,7 +117,15 @@ class ScriptDenied(val path: VPath, val what: String) :
  * than to `java.io.File`, which is what makes them work over SMB, inside archives, and
  * through root for free - and what makes the permission check unavoidable.
  */
-class GuardedVfs(private val real: Vfs, val permissions: ScriptPermissions) {
+class GuardedVfs(
+    private val real: Vfs,
+    val permissions: ScriptPermissions,
+    /**
+     * The app's delete for what a script asks to delete (the bin, where the drive has one). Null
+     * where there is no app: the tests, which delete for good.
+     */
+    private val remove: (suspend (VPath) -> Unit)? = null,
+) {
 
     /** Paths picked during this run, with what the header's `@pick` grants on them. Never saved. */
     private val pickedRead = java.util.concurrent.CopyOnWriteArrayList<VPath>()
@@ -173,7 +181,15 @@ class GuardedVfs(private val real: Vfs, val permissions: ScriptPermissions) {
         checkWrite(path); return real.openWrite(path, append)
     }
     suspend fun create(path: VPath, isDir: Boolean): VNode { checkWrite(path); return real.create(path, isDir) }
-    suspend fun delete(path: VPath) { checkWrite(path); real.delete(path, recursive = true) }
+    /** What the script asked to delete: through the app's delete, so to the bin. */
+    suspend fun delete(path: VPath) {
+        checkWrite(path)
+        val r = remove
+        if (r != null) r(path) else real.delete(path, recursive = true)
+    }
+
+    /** A file this run made and is taking back (half a download, half an archive): gone for good. */
+    suspend fun discard(path: VPath) { checkWrite(path); real.delete(path, recursive = true) }
     suspend fun rename(path: VPath, newName: String): VNode { checkWrite(path); return real.rename(path, newName) }
 
     suspend fun copy(from: VPath, into: VPath): VNode {

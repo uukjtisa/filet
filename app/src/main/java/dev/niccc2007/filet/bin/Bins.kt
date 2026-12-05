@@ -240,6 +240,34 @@ class Bins(
         return n
     }
 
+    /**
+     * [path] taken away as a delete with the bin takes it, for a caller with no dialogue (a
+     * script's `fs.delete`): into its drive's bin when the bin can take it, else deleted for good,
+     * which is what the delete dialogue would have said on its row. True when it went to the bin.
+     * No Activity row: a script that deletes a thousand files would otherwise leave a thousand.
+     */
+    suspend fun deleteOne(path: VPath): Boolean {
+        val node = vfs.stat(path)
+        val p = node?.let { plan(listOf(it)) { b -> b.toString() }.firstOrNull() }
+        if (node == null || p == null || !p.toBin) {
+            vfs.delete(path, recursive = true)
+            wrote(listOf(path))
+            return false
+        }
+        val item = moveIn(p) ?: throw java.io.IOException("${node.name} could not go to the bin, so it was left where it was")
+        if (path.scheme == ArchiveProvider.SCHEME) {
+            // A member was copied out; it still has to leave its archive.
+            try {
+                vfs.delete(path, recursive = true)
+            } catch (e: Exception) {
+                purge(item)
+                throw e
+            }
+        }
+        runCatching { trim(VPath.parse(item.top)) }
+        return true
+    }
+
     /** Clears [top]'s oldest until it is under its cap and the drive keeps its guard free. */
     suspend fun trim(top: VPath): Int {
         val s = settings()

@@ -315,9 +315,13 @@ class FiletGraph(context: Context) {
         wrote(touched)
     }
     // Merge, Split and Check: SplitTools and ArchiveCheck as Activity jobs.
-    val partOps = dev.niccc2007.filet.ops.PartOperations(vfs, ledger, relaunch = { block -> scope.launch { block() } }) { touched ->
-        wrote(touched)
-    }
+    val partOps = dev.niccc2007.filet.ops.PartOperations(
+        vfs, ledger,
+        relaunch = { block -> scope.launch { block() } },
+        announce = { touched -> wrote(touched) },
+        // Originals replaced by a merge or a split go through the one delete, so to the bin.
+        remove = { paths -> ops.delete(paths).ok },
+    )
 
     init {
         // What Check found, kept through restarts: the damaged files against the archive, so the
@@ -328,7 +332,11 @@ class FiletGraph(context: Context) {
     val scripts = dev.niccc2007.filet.script.ScriptStore(app, prefs)
     // Kept values, notifications and Android's media reader: what a script reaches that is
     // neither storage nor the screen. See script/ScriptServices.kt.
-    val scriptEngine = dev.niccc2007.filet.script.ScriptEngine(vfs, dev.niccc2007.filet.script.ScriptServices.of(app))
+    val scriptEngine = dev.niccc2007.filet.script.ScriptEngine(
+        vfs, dev.niccc2007.filet.script.ScriptServices.of(app),
+        // A script's fs.delete goes where the app's deletes go: the bin, where the drive has one.
+        remove = { p -> bins.deleteOne(p) },
+    )
     val signingKeys = dev.niccc2007.filet.apk.SigningKeys(app, prefs)
     /** Local copies of remote files, for the operations that cannot take a stream. */
     /** Opening rows in Activity for files that take a while to open. See OpenWatch. */

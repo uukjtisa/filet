@@ -109,7 +109,7 @@ private fun MergeSheet(vm: BrowserViewModel, s: ArchiveSheet.Merge) {
         DlgBody {
             DlgField("Merged archive", name, { name = it }, suffix = suffix, error = problem)
             DlgPlace("Saves to", place) { vm.changeArchiveToolPlace(s.copy(name = name, deleteParts = delete)) }
-            DlgTick(delete, "Delete the parts after merging", sub = "Only once the merged archive reads back whole. Filet has no bin.") { delete = !delete }
+            DlgTick(delete, "Delete the parts after merging", sub = "Only once the merged archive reads back whole. They go to the bin.") { delete = !delete }
             if (free >= 0) DlgCaption(SplitWords.spaceLine(total, free))
         }
         DlgFooter {
@@ -168,7 +168,9 @@ private fun SplitSheet(vm: BrowserViewModel, s: ArchiveSheet.Split) {
             DlgTick(
                 delete,
                 if (s.set != null) "Delete the old parts after splitting" else "Delete the original after splitting",
-                sub = "Only once the parts read back whole.",
+                // Old parts of the same names are replaced in place by the new ones, which no bin
+                // stands in for; anything else goes to the bin.
+                sub = if (plan?.replacing == true) "Only once the parts read back whole. The new parts take their place." else "Only once the parts read back whole. They go to the bin.",
             ) { delete = !delete }
             if (free >= 0) DlgCaption(SplitWords.spaceLine(s.totalBytes, free))
         }
