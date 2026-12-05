@@ -10,10 +10,12 @@ import java.net.URLEncoder
 
 /**
  * Asks MusicBrainz how an artist or an album is spelled, to settle an even split in Clean up
- * metadata when "Settle ties with MusicBrainz" is on.
+ * metadata when "Settle ties with MusicBrainz" is on, and which release a song is on, to fill the
+ * tags it lacks ([MusicFill]).
  *
- * Only the names in question are sent: an artist's name, or an album's name and its artist. No
- * file names, paths, counts or anything about the phone. MusicBrainz asks for at most one request
+ * Only the names in question are sent: an artist's name, or an album's name and its artist, or a
+ * song's title and its artist; and, for a cover, the id of a release MusicBrainz itself returned.
+ * No file names, paths, counts or anything about the phone. MusicBrainz asks for at most one request
  * a second from a client and a User-Agent that names it and a way to reach its maker
  * (musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting); [RateGate] and [USER_AGENT] are those.
  *
@@ -24,6 +26,7 @@ import java.net.URLEncoder
 class MusicBrainz(
     private val fetch: suspend (String) -> String? = ::get,
     private val gate: RateGate = RateGate(1_000),
+    private val fetchBytes: suspend (String) -> ByteArray? = ::getBytes,
 ) {
 
     /** How MusicBrainz spells the artist whose name is [name], or null. */
@@ -36,6 +39,22 @@ class MusicBrainz(
     suspend fun album(album: String, artist: String?): String? {
         val text = gate.pass { fetch(albumUrl(album, artist)) } ?: return null
         return runCatching { bestAlbum(text, MusicNames.key(album)) }.getOrNull()
+    }
+
+    /** The release MusicBrainz says [title] by [artist] is on, or null; see [MusicFill.pick]. */
+    suspend fun recording(title: String, artist: String): MusicFill.Match? {
+        val text = gate.pass { fetch(recordingUrl(title, artist)) } ?: return null
+        return runCatching { MusicFill.pick(text, title, artist) }.getOrNull()
+    }
+
+    /**
+     * The front cover of release [releaseId], or null. Goes through the same [gate] and sends the
+     * same [USER_AGENT]. An id that is not a MusicBrainz id is refused, since it is put in an address.
+     */
+    suspend fun cover(releaseId: String): ByteArray? {
+        if (!RELEASE_ID.matches(releaseId)) return null
+        val bytes = gate.pass { fetchBytes(coverUrl(releaseId)) } ?: return null
+        return bytes.takeIf { MusicFill.mimeOf(it) != null }
     }
 
     companion object {
@@ -54,6 +73,20 @@ class MusicBrainz(
             if (!artist.isNullOrBlank() && MusicNames.key(artist) !in MusicLibrary.VARIOUS_KEYS) q += " AND artist:" + phrase(artist)
             return BASE + "release-group/?query=" + enc(q) + "&fmt=json&limit=5"
         }
+
+        /**
+         * The recording search for [title] by [artist]: the artist is the lead act, since a credit
+         * of several is matched against each act by [MusicFill.pick].
+         */
+        fun recordingUrl(title: String, artist: String): String {
+            val q = "recording:" + phrase(title) + " AND artist:" + phrase(ArtistSplit.lead(artist))
+            return BASE + "recording/?query=" + enc(q) + "&fmt=json&limit=15"
+        }
+
+        /** The front cover of the release, scaled to 500 pixels, from the Cover Art Archive. */
+        fun coverUrl(releaseId: String): String = "https://coverartarchive.org/release/$releaseId/front-500"
+
+        private val RELEASE_ID = Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""")
 
         /** The name of the best-scoring artist in [json] that is [key], or null. */
         fun bestArtist(json: String, key: String): String? {
@@ -84,21 +117,41 @@ class MusicBrainz(
 
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
-        private suspend fun get(url: String): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 15_000
-                    readTimeout = 20_000
-                    setRequestProperty("User-Agent", USER_AGENT)
-                    setRequestProperty("Accept", "application/json")
-                }
-                try {
-                    if (conn.responseCode !in 200..299) null else conn.inputStream.bufferedReader().use { it.readText() }
-                } finally {
-                    conn.disconnect()
-                }
-            }.getOrNull()
+        private suspend fun get(url: String): String? = request(url, "application/json")?.toString(Charsets.UTF_8)
+
+        private suspend fun getBytes(url: String): ByteArray? = request(url, "image/*", COVER_LIMIT)
+
+        /** The body of [url], or null on any failure or a body over [limit] bytes. */
+        private suspend fun request(url: String, accept: String, limit: Int = Int.MAX_VALUE): ByteArray? =
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15_000
+                        readTimeout = 20_000
+                        setRequestProperty("User-Agent", USER_AGENT)
+                        setRequestProperty("Accept", accept)
+                    }
+                    try {
+                        if (conn.responseCode !in 200..299) null else conn.inputStream.use { readCapped(it, limit) }
+                    } finally {
+                        conn.disconnect()
+                    }
+                }.getOrNull()
+            }
+
+        private fun readCapped(input: java.io.InputStream, limit: Int): ByteArray? {
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                if (out.size() + n > limit) return null
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray()
         }
+
+        private const val COVER_LIMIT = 8 * 1024 * 1024
     }
 }
 

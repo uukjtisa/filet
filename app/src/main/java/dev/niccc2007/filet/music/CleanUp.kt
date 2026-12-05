@@ -9,6 +9,12 @@ enum class TagField(val label: String) {
     ALBUM("Album"),
     ALBUM_ARTIST("Album artist"),
     TRACK("Track"),
+
+    /** Written under "Year" where a format has that slot and "Date" elsewhere; see [MusicFill]. */
+    YEAR("Year"),
+
+    /** No audio writer has a disc slot yet; see [MusicFill]. */
+    DISC("Disc"),
 }
 
 /**
@@ -40,6 +46,12 @@ object CleanUp {
         ALBUM_SPELLING,
         TITLE_JUNK,
         ARTIST_IN_TITLE,
+
+        /** A download stamp, junk brackets or a credit in the wrong place, taken out by [TitleRepair]. */
+        TITLE_REPAIR,
+
+        /** An artist tag that is a placeholder, read out of "Artist - Title" by [TitleRepair]. */
+        ARTIST_FROM_TITLE,
     }
 
     /**
@@ -64,6 +76,8 @@ object CleanUp {
         val track: Int = 0,
         /** For a title: what changes in it, as the page says it. */
         val why: String = "",
+        /** False for a line the page should leave unticked: a guess rather than a certainty. */
+        val strong: Boolean = true,
     ) {
         /** An even split with no pick yet: nothing is written for it. */
         val needsPick: Boolean get() = tie.isNotEmpty() && to == null

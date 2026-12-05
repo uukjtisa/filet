@@ -1,0 +1,175 @@
+{
+  "created": "2026-12-06T09:12:44.318Z",
+  "count": 4,
+  "offset": 0,
+  "recordings": [
+    {
+      "id": "5e9f1f42-3a7d-4c0e-9a3b-0d6a1e2f7c11",
+      "score": 100,
+      "title": "Circles",
+      "length": 215280,
+      "video": null,
+      "artist-credit": [
+        {
+          "name": "Post Malone",
+          "artist": {
+            "id": "b1e26560-60e5-4236-bbdb-9aa5a8d5ee19",
+            "name": "Post Malone",
+            "sort-name": "Post Malone"
+          }
+        }
+      ],
+      "first-release-date": "2019-08-30",
+      "releases": [
+        {
+          "id": "0b2f6f2a-5f0e-4e6a-8f0a-6a4d2f0b9c01",
+          "status-id": "518ffc83-5cde-34df-8627-81bff5093d92",
+          "title": "Hollywood's Bleeding (bootleg rip)",
+          "status": "Bootleg",
+          "date": "2018-01-01",
+          "country": "XW",
+          "release-group": {
+            "id": "7c0a6b11-1b4f-4ac9-8e5a-2f6bd0c1e001",
+            "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "title": "Hollywood's Bleeding (bootleg rip)",
+            "primary-type": "Album"
+          },
+          "artist-credit": [
+            { "name": "Post Malone", "artist": { "id": "b1e26560-60e5-4236-bbdb-9aa5a8d5ee19", "name": "Post Malone", "sort-name": "Post Malone" } }
+          ],
+          "track-count": 17,
+          "media": [
+            { "position": 1, "format": "Digital Media", "track": [ { "id": "t-bootleg", "number": "3", "title": "Circles", "length": 215280 } ], "track-count": 17, "track-offset": 2 }
+          ]
+        },
+        {
+          "id": "6f1a0f6e-8d5c-4d57-9c34-4b7a3e3d2a02",
+          "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+          "title": "Circles",
+          "status": "Official",
+          "date": "2019-08-30",
+          "country": "XW",
+          "release-group": {
+            "id": "1d3a6a0b-6f7b-4a5c-9d0e-5d1c0f2a7002",
+            "type-id": "d6038452-8ee0-3f68-affc-2de9a1ede0b9",
+            "primary-type-id": "d6038452-8ee0-3f68-affc-2de9a1ede0b9",
+            "title": "Circles",
+            "primary-type": "Single"
+          },
+          "artist-credit": [
+            { "name": "Post Malone", "artist": { "id": "b1e26560-60e5-4236-bbdb-9aa5a8d5ee19", "name": "Post Malone", "sort-name": "Post Malone" } }
+          ],
+          "track-count": 1,
+          "media": [
+            { "position": 1, "format": "Digital Media", "track": [ { "id": "t-single", "number": "1", "title": "Circles", "length": 215280 } ], "track-count": 1, "track-offset": 0 }
+          ]
+        },
+        {
+          "id": "9a7d1c3e-2b6f-4f0d-b1a4-3c8e5d7f9b03",
+          "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+          "title": "Now That's What I Call Music! 72",
+          "status": "Official",
+          "date": "2019-11-15",
+          "country": "GB",
+          "release-group": {
+            "id": "2e4b7b1c-7a8c-4b6d-8e1f-6e2d1a3b8003",
+            "primary-type": "Album",
+            "secondary-types": ["Compilation"],
+            "title": "Now That's What I Call Music! 72"
+          },
+          "artist-credit": [
+            { "name": "Various Artists", "artist": { "id": "89ad4ac3-39f7-470e-963a-56509c546377", "name": "Various Artists", "sort-name": "Various Artists" } }
+          ],
+          "track-count": 40,
+          "media": [
+            { "position": 2, "format": "CD", "track": [ { "id": "t-comp", "number": "9", "title": "Circles", "length": 215000 } ], "track-count": 20, "track-offset": 8 }
+          ]
+        },
+        {
+          "id": "3c9e2a8b-1d4f-4e7a-a5b6-7f0d9c1e4b04",
+          "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+          "title": "Hollywood's Bleeding",
+          "status": "Official",
+          "date": "2020-01-01",
+          "country": "US",
+          "release-group": {
+            "id": "4f6d9c2e-3b8a-4d1c-9e7f-8a1b2c3d4004",
+            "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "title": "Hollywood's Bleeding",
+            "primary-type": "Album"
+          },
+          "artist-credit": [
+            { "name": "Post Malone", "artist": { "id": "b1e26560-60e5-4236-bbdb-9aa5a8d5ee19", "name": "Post Malone", "sort-name": "Post Malone" } }
+          ],
+          "track-count": 17,
+          "media": [
+            { "position": 1, "format": "CD", "track": [ { "id": "t-rerelease", "number": "3", "title": "Circles", "length": 215280 } ], "track-count": 17, "track-offset": 2 }
+          ]
+        },
+        {
+          "id": "8d2b4e6f-0a1c-4b3d-8f5e-9c7a1b2d3e05",
+          "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+          "title": "Hollywood's Bleeding",
+          "status": "Official",
+          "date": "2019-09-06",
+          "country": "XW",
+          "release-group": {
+            "id": "4f6d9c2e-3b8a-4d1c-9e7f-8a1b2c3d4004",
+            "type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+            "title": "Hollywood's Bleeding",
+            "primary-type": "Album"
+          },
+          "artist-credit": [
+            { "name": "Post Malone", "artist": { "id": "b1e26560-60e5-4236-bbdb-9aa5a8d5ee19", "name": "Post Malone", "sort-name": "Post Malone" } }
+          ],
+          "track-count": 17,
+          "media": [
+            { "position": 1, "format": "Digital Media", "track": [ { "id": "t-original", "number": "3", "title": "Circles", "length": 215280 } ], "track-count": 17, "track-offset": 2 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "0a4c6e8f-1b3d-4f5a-9c7e-2d4f6a8c0e22",
+      "score": 100,
+      "title": "Circles (live)",
+      "length": 230000,
+      "artist-credit": [
+        { "name": "Post Malone", "artist": { "id": "b1e26560-60e5-4236-bbdb-9aa5a8d5ee19", "name": "Post Malone", "sort-name": "Post Malone" } }
+      ],
+      "releases": [
+        {
+          "id": "1f3a5c7e-9b0d-4e2f-8a6c-4e6a8c0e2f33",
+          "status": "Official",
+          "title": "Live at Somewhere",
+          "date": "2018-05-05",
+          "release-group": { "id": "5a7c9e0f-2b4d-4f6a-8c0e-6a8c0e2f4a44", "primary-type": "Album", "title": "Live at Somewhere" },
+          "track-count": 12,
+          "media": [ { "position": 1, "track": [ { "number": "5", "title": "Circles (live)" } ], "track-count": 12, "track-offset": 4 } ]
+        }
+      ]
+    },
+    {
+      "id": "2b4d6f8a-0c2e-4a6c-8e0a-4c6e8a0c2e55",
+      "score": 71,
+      "title": "Circles",
+      "artist-credit": [
+        { "name": "Some Cover Band", "artist": { "id": "11111111-2222-4333-8444-555555555555", "name": "Some Cover Band", "sort-name": "Some Cover Band" } }
+      ],
+      "releases": [
+        {
+          "id": "4d6f8a0c-2e4a-4c6e-8a0c-6e8a0c2e4a66",
+          "status": "Official",
+          "title": "Tribute",
+          "date": "2017-01-01",
+          "release-group": { "id": "7c9e0a2c-4e6a-4c8e-8a0c-8a0c2e4a6c77", "primary-type": "Album", "title": "Tribute" },
+          "track-count": 10,
+          "media": [ { "position": 1, "track": [ { "number": "1", "title": "Circles" } ], "track-count": 10, "track-offset": 0 } ]
+        }
+      ]
+    }
+  ]
+}
