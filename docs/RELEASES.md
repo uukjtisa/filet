@@ -27,6 +27,11 @@ about installing it that cannot wait. Then the list. Every bullet is **the sympt
 and what happens now, one sentence each. No preamble to a section, no commentary between
 bullets, no closing remark.
 
+**A patch release (x.y.z, z above 0) takes the short form:** the opening sentence, a `### Fixed`
+list, and the support line. A patch is a repair with nothing to relearn, so it needs no
+installing section and no word count; padding it to the full shape is the mistake. It still never
+talks about the code.
+
 Specifically, and each of these has been written here before:
 
 | Do not | Instead |

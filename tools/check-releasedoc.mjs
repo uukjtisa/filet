@@ -60,6 +60,20 @@ export function openerRuleApplies(tag) {
   return true;
 }
 
+/**
+ * Whether a tag is a patch release (x.y.z with z above 0).
+ *
+ * Decision: a patch is a repair with nothing to relearn, and its notes take the short form - a
+ * Fixed list and the support line. The full shape's floors (two sections, 120 words, three
+ * bullets, a word on installing) were written for releases that add things, and a one-fix patch
+ * could only meet them with padding, which the rules forbid. What a patch still may not do is
+ * talk about the code or forget the support line.
+ */
+export function isPatch(tag) {
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(tag || "");
+  return !!m && Number(m[3]) > 0;
+}
+
 /** Rough word count, for "is there any prose at all". */
 function words(text) {
   return text.split(/\s+/).filter(Boolean).length;
@@ -144,20 +158,21 @@ export function checkBody(body, doc, tag = "") {
     problems.push("the body has no support link: every release ends with one, see docs/RELEASES.md");
   }
 
-  // Sections, so it is not one undifferentiated block.
+  // Sections, so it is not one undifferentiated block. A patch's short form has one: Fixed.
+  const patch = isPatch(tag);
   const headings = [...body.matchAll(/^#{1,6}\s+\S/gm)];
-  if (headings.length < 2) {
+  if (headings.length < (patch ? 1 : 2)) {
     problems.push(`only ${headings.length} heading(s): the body should be sectioned`);
   }
 
-  // Enough prose to have said what anything means.
-  if (words(body) < 120) {
+  // Enough prose to have said what anything means. Not asked of a patch's short form.
+  if (!patch && words(body) < 120) {
     problems.push(`only ${words(body)} words: too short to say what changed and what it means`);
   }
 
-  // Some list of specifics rather than a single sentence.
+  // Some list of specifics rather than a single sentence. A patch lists at least its one fix.
   const bullets = [...body.matchAll(/^\s*[-*+]\s+\S/gm)];
-  if (bullets.length < 3) {
+  if (bullets.length < (patch ? 1 : 3)) {
     problems.push(`only ${bullets.length} bullet(s): if it fixes six things, all six are listed`);
   }
 
@@ -169,8 +184,8 @@ export function checkBody(body, doc, tag = "") {
     }
   }
 
-  // Somebody has to be told how to install a sideloaded APK.
-  if (!/install/i.test(body)) {
+  // Somebody has to be told how to install a sideloaded APK. A patch goes to people who have it.
+  if (!patch && !/install/i.test(body)) {
     problems.push("the body never mentions installing; a sideloaded APK needs that said");
   }
 
@@ -223,7 +238,8 @@ if (process.argv.includes("--selftest")) {
   ].join("\n");
 
   // The positive control. Without it, a checker whose regexes never match "passes" everything.
-  const COVERED = "v0.1.13";
+  // A minor release past the opener floor: the full shape applies (a patch takes the short form).
+  const COVERED = "v0.2.0";
   const clean = checkBody(good, doc, COVERED);
   if (clean.length) {
     console.error("SELFTEST FAIL: the good body did not pass: " + clean.join("; "));
@@ -335,6 +351,30 @@ if (process.argv.includes("--selftest")) {
     console.error("SELFTEST FAIL: the version floor compares versions as text, not as numbers");
     process.exit(1);
   }
+
+  // A patch's short form passes, and still fails without the support line or with code talk.
+  const shortPatch = [
+    "A repair for the update check.",
+    "",
+    "### Fixed",
+    "",
+    "- **\"Update check failed\" on a busy network.** It now reads GitHub's public releases list.",
+    "",
+    "Free and open source always. https://ko-fi.com/thethirdy2007 if it is useful to you.",
+  ].join("\n");
+  const sp = checkBody(shortPatch, doc, "v0.6.1");
+  if (sp.length) {
+    console.error("SELFTEST FAIL: a patch's short form did not pass: " + sp.join("; "));
+    process.exit(1);
+  }
+  if (!checkBody(shortPatch, doc, "v0.7.0").some((p) => /words|bullet|heading|installing/.test(p))) {
+    console.error("SELFTEST FAIL: the short form passed for a minor release");
+    process.exit(1);
+  }
+  cases.push(
+    ["a patch that forgets the support line", shortPatch.replace(/\nFree and open source.*$/, ""), doc, /no support link/, "v0.6.1"],
+    ["a patch that talks about the code", shortPatch + "\n\nFixed in Updater.kt.", doc, /names a source file/, "v0.6.1"],
+  );
 
   let failures = 0;
   for (const [name, body, d, expected, tag] of cases) {
