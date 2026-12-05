@@ -217,6 +217,13 @@ class AppFiles(private val context: Context) {
     fun vpath(file: File): VPath = VPath.of("local", file.absolutePath.replace(File.separatorChar, '/'))
 
     /**
+     * Clean up metadata's own folder in app-private storage, `music-cleanup/`: the journal its Undo
+     * reads, and the originals held while a batch rewrites tags in place. Kept rather than cache,
+     * so no Clear button can take the Undo, or an original whose write was never confirmed.
+     */
+    val cleanUpDir: VPath get() = vpath(File(context.filesDir, CLEANUP).apply { mkdirs() })
+
+    /**
      * Somewhere private to build something that has to be a real, seekable file.
      *
      * A VPath rather than a File on purpose: 7z is the caller, it lives in the ops layer, and
@@ -305,6 +312,7 @@ class AppFiles(private val context: Context) {
         const val SCRIPT_RUNS = "script-runs.json"
         const val STAGES = "stages"
         const val CHECKS = "archive-checks"
+        const val CLEANUP = "music-cleanup"
         const val SCRIPT_KEPT = "script-kept"
         const val BROKEN = ".broken.json"
         val STAGE_ID = Regex("[A-Za-z0-9_-]{1,64}")
