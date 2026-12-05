@@ -176,7 +176,7 @@ class Portal(
                     val link = withTimeoutOrNull(HostTest.LIMIT_MS) {
                         upload(host, HostTest.SIZE.toLong(), name = HostTest.NAME) { it.write(HostTest.TEXT) }
                     }
-                    if (link == null) HostTest.TimedOut() else null
+                    if (link == null) HostTest.TimedOut() else HostTest.readBack(link)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
