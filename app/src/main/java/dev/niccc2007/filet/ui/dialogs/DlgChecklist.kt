@@ -104,7 +104,6 @@ fun DlgChecklist(
     var query by remember { mutableStateOf("") }
     val labels = remember(items) { items.map { it.label } }
     val shown = remember(labels, query) { CheckList.shown(labels, query) }
-    val shape = RoundedCornerShape(11.dp)
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(CheckList.count(picked.size, items.size), fontSize = 12.sp, color = colors.fg2, modifier = Modifier.weight(1f))
@@ -127,14 +126,9 @@ fun DlgChecklist(
         }
         if (finding) DlgField("", query, { query = it }, hint = findHint, tight = true)
         if (finding) Spacer(Modifier.height(8.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = maxHeight)
-                .clip(shape)
-                .background(colors.sunken)
-                .border(1.dp, colors.lineSoft, shape),
-        ) {
+        // The group card every dialogue shares (DlgGroup.kt), with the `lineSoft` edge this box
+        // has always had.
+        DlgGroupCard(Modifier.heightIn(max = maxHeight), edge = colors.lineSoft) {
             if (shown.isEmpty()) {
                 Text("No name has “${query.trim()}” in it", fontSize = 12.sp, color = colors.fg3, modifier = Modifier.padding(12.dp))
             } else {

@@ -1012,9 +1012,21 @@ fun DlgAction(
  *
  * The specific fix for "i need it to have a good separator": a rule with no label is a gap, and
  * a gap does not say what changed across it.
+ *
+ * @param dot the tone of the group under it, as an 8 dp dot before the label: Disk map's hints
+ *   group what is usually safe (`good`) apart from what to check first (`warn`).
+ * @param trailing one small control at the end, in place of the action or the spinner: the
+ *   basket's List | Map switch. Still the one thing at the end (FILET-STANDARD §2).
  */
 @Composable
-fun DlgSection(label: String, action: String? = null, busy: Boolean = false, onAction: (() -> Unit)? = null) {
+fun DlgSection(
+    label: String,
+    action: String? = null,
+    busy: Boolean = false,
+    onAction: (() -> Unit)? = null,
+    dot: Color? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+) {
     val colors = Filet.colors
     Row(
         // Its own air above. A caller adding a Spacer before one of these stacks 14dp onto the
@@ -1023,6 +1035,10 @@ fun DlgSection(label: String, action: String? = null, busy: Boolean = false, onA
         Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (dot != null) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+            Spacer(Modifier.width(6.dp))
+        }
         Text(
             label.uppercase(),
             fontSize = 9.5.sp,
@@ -1035,6 +1051,10 @@ fun DlgSection(label: String, action: String? = null, busy: Boolean = false, onA
         // One thing at the end (FILET-STANDARD §2): the action for the group under it, a quiet
         // fact about it, or the spinner while that action runs.
         when {
+            trailing != null -> {
+                Spacer(Modifier.width(8.dp))
+                trailing()
+            }
             busy -> androidx.compose.material3.CircularProgressIndicator(
                 Modifier.padding(start = 10.dp).size(14.dp), color = colors.accent, strokeWidth = 1.5.dp,
             )

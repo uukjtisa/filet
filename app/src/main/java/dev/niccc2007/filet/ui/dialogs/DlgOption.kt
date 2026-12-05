@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -90,9 +92,12 @@ enum class StatusTone { GOOD, WARN, BAD, QUIET }
  * One finding of a check, as a line: a dot in the finding's colour and what was found
  * (archive tools mock §7, `.rep`). `sunken`, 11 dp corners, the dot 8 dp. A report is a few of
  * these, one per kind of finding, so the colour carries the verdict and the words the detail.
+ *
+ * @param bar a share from 0 to 1, drawn as a 4 dp bar under the words: the live answer at the top
+ *   of a form, Disk map's Filter "N files match · X of the Y here". Null draws none.
  */
 @Composable
-fun DlgStatus(tone: StatusTone, text: String) {
+fun DlgStatus(tone: StatusTone, text: String, bar: Float? = null) {
     val colors = Filet.colors
     val dot = when (tone) {
         StatusTone.GOOD -> colors.good
@@ -107,10 +112,24 @@ fun DlgStatus(tone: StatusTone, text: String) {
             .clip(RoundedCornerShape(11.dp))
             .background(colors.sunken)
             .padding(horizontal = 11.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = if (bar == null) Alignment.CenterVertically else Alignment.Top,
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+        Box(Modifier.padding(top = if (bar == null) 0.dp else 4.dp).size(8.dp).clip(CircleShape).background(dot))
         Spacer(Modifier.width(10.dp))
-        Text(text, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(text, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+            if (bar != null) {
+                Box(
+                    Modifier
+                        .padding(top = 6.dp)
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(colors.high),
+                ) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(bar.coerceIn(0f, 1f)).background(colors.accent))
+                }
+            }
+        }
     }
 }

@@ -240,6 +240,19 @@ object FiletIcons {
     val Sort = stroke("sort", "M7 4v16M7 20l-3-3M7 20l3-3", "M17 20V4M17 4l-3 3M17 4l3 3")
     /** Disk map: four bars, longest first - what takes the space, ranked. */
     val DiskMap = stroke("diskmap", "M4 5h16", "M4 10h11", "M4 15h7", "M4 20h3")
+    /** Disk map's Filter: three lines narrowing, the mock's `filter`. */
+    val Filter = stroke("filter", "M4 6h16", "M7 12h10", "M10 18h4")
+    /** Disk map's hints: where space could come from, the mock's `bulb`. */
+    val Bulb = stroke("bulb", "M9 18h6", "M10 21h4", "M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z")
+    // Disk map's delete basket: a handled basket with a mark in its middle. The mark is a small
+    // ring, not Info's `v.01` dot: at 16 dp a round-capped dot is a speck, and the ring reads as
+    // the filled dot the Material basket has.
+    val Basket = stroke(
+        "basket",
+        "M3 10h18l-2.4 9.1a1.6 1.6 0 0 1-1.55 1.2H6.95a1.6 1.6 0 0 1-1.55-1.2z",
+        "M7.5 10 12 3.6l4.5 6.4",
+        "M13.3 15a1.3 1.3 0 1 1-2.6 0 1.3 1.3 0 0 1 2.6 0",
+    )
     val Share = stroke("share", "M12 15V4", "m8 8 4-4 4 4", "M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5")
     /** Filet's own ways to share, apart from Send's arrow out of a box. */
     val ShareNodes = stroke("sharenodes", "M20.5 5a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0", "M8.5 12a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0", "M20.5 19a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0", "M8.2 10.8l7.6-4.4", "M8.2 13.2l7.6 4.4")
