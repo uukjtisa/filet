@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Filet - Music: the Playlists page with Albums and Artists, and Clean up metadata (mock, round 3)</title>
+<title>Filet - Music: the Playlists page with Albums and Artists, and Clean up metadata (mock, round 4)</title>
 <style>
 /* Drawn from the Playlists page as built (dark theme, 360 dp wide): tab strip, path bar, the
    "• Playlists" heading, the All Music header over a cover mosaic, the PLAYLISTS row, the two-column
@@ -125,11 +125,34 @@ body { margin:0; font:13px/1.35 "Segoe UI", Inter, Roboto, system-ui, sans-serif
 .applybar span { flex:1; font-size:11px; color:var(--fg2); } .applybar b { height:38px; padding:0 18px; border-radius:19px; background:var(--accent); color:#10161a; display:grid; place-items:center; font-size:13px; }
 .menu { position:absolute; right:6px; top:98px; width:220px; background:#242424; border:1px solid #333; border-radius:14px; box-shadow:0 10px 30px rgba(0,0,0,.5); padding:6px 0; z-index:6; }
 .menu div { height:40px; display:flex; align-items:center; padding:0 14px; font-size:13px; } .menu div.hl { background:#2e2e2e; }
+/* Edit Music: Home's edit state, the standard way to customise a page (filet-home-edit-mock.html). */
+.ehead { height:40px; flex:none; display:flex; align-items:center; gap:6px; padding:0 6px 0 14px; background:var(--accentDim); color:var(--accent); }
+.ehead .t { font-size:13px; font-weight:600; flex:1; color:var(--fg); }
+.ehead .rs { font-size:12px; color:var(--fg2); padding:6px 8px; cursor:pointer; }
+.ehead .dn { font-size:12.5px; font-weight:600; background:var(--accent); color:#0E1417; border-radius:9px; padding:7px 14px; cursor:pointer; }
+.coach { margin:8px 10px 0; padding:8px 11px; border-radius:10px; background:#1f2a2f; color:var(--fg2); font-size:11.5px; } .coach b { color:var(--fg); }
+.ecard { margin:8px 8px 12px; border-radius:15px; outline:1.5px dashed var(--accentDim); outline-offset:-1.5px; background:var(--bg); padding-bottom:6px; overflow:hidden; }
+.ecard.page { outline-style:solid; background:var(--strip); }
+.estrip { display:flex; align-items:center; gap:4px; padding:4px 4px 2px 2px; }
+.estrip .hdl { width:34px; height:30px; display:grid; place-items:center; color:var(--fg3); font-size:17px; cursor:grab; }
+.estrip .nm { font-size:11px; letter-spacing:.7px; text-transform:uppercase; color:var(--fg2); font-weight:600; padding-left:4px; }
+.estrip .pin { font-size:10px; color:var(--fg3); margin-left:6px; }
+.estrip .grow { flex:1; }
+.ebtn { height:30px; border-radius:9px; padding:0 9px; display:inline-flex; align-items:center; gap:5px; color:var(--fg2); font-size:11.5px; cursor:pointer; }
+.ebtn.arrow { padding:0 6px; } .ebtn.on { background:var(--accentDim); color:var(--accent); } .ebtn.off { opacity:.3; pointer-events:none; }
+.eopts { margin:0 8px 8px; border-radius:11px; background:var(--field); padding:9px 10px 10px; display:flex; flex-direction:column; gap:9px; }
+.orow { display:flex; align-items:center; } .orow .ol { width:96px; font-size:11px; color:var(--fg3); flex:none; }
+.eseg { display:flex; flex-wrap:wrap; border:1px solid var(--line); border-radius:8px; overflow:hidden; } .eseg span { font-size:11.5px; color:var(--fg2); padding:6px 11px; cursor:pointer; } .eseg span.on { background:var(--accent); color:#0E1417; }
+.ehint { font-size:10.5px; color:var(--fg3); }
+.inert { pointer-events:none; }
+.tray { margin:14px 8px 8px; border-radius:13px; border:1px dashed var(--line); padding:6px 0; } .tray .tl { font-size:9.5px; letter-spacing:.9px; text-transform:uppercase; color:var(--fg3); padding:4px 12px; }
+.tray .tr { display:flex; gap:10px; padding:8px 12px; color:var(--fg3); font-size:12.5px; } .tray .tr .sh { margin-left:auto; color:var(--accent); font-size:12px; cursor:pointer; }
+.saved { text-align:center; font-size:10.5px; color:var(--fg3); padding:10px 20px 4px; }
 </style>
 </head>
 <body>
 <div class="panel">
-  <h1>Music, round 2</h1>
+  <h1>Music, round 4</h1>
   <div style="color:#999">Drawn from the Playlists page as it is. The page keeps its header, cards and bar; it gains Albums and Artists beside Playlists, and is called Music.</div>
   <h2>Screen</h2>
   <div class="btns" id="screens">
@@ -140,7 +163,7 @@ body { margin:0; font:13px/1.35 "Segoe UI", Inter, Roboto, system-ui, sans-serif
     <button data-s="album">4 An album</button>
     <button data-s="menu">5 ⋮ menu</button>
     <button data-s="clean">6 Clean up metadata</button>
-    <button data-s="custom">7 Customise Music</button>
+    <button data-s="custom">7 Edit Music</button>
   </div>
   <div id="howopts"><h2>Where Albums and Artists sit</h2>
   <div class="btns" id="how"><button data-h="shelves" class="on">B · Shelves (the default)</button><button data-h="switch">A · Switch (a choice in Customise)</button></div></div>
@@ -177,7 +200,7 @@ function sect(on){
   return `<div class="sect">${['playlists','albums','artists'].map(k=>`<span class="lbl ${k===on?'on':''}" onclick="go('${k}')">${k.toUpperCase()}</span>`).join('')}<span class="grow"></span>${right}</div>`;
 }
 const CAP = {
-  custom:`<p><b>Customise Music</b>, from the page's ⋮ menu, on the dialogue kit. Layout: <b>Shelves</b> (the default) or <b>Switch</b> (one section at a time, by the label). Sections: tick to show, drag ⠿ to reorder (Albums above Playlists, if you like). Top: the cover banner. Reset puts it all back.</p>`,
+  custom:`<p><b>Edit Music is Home's edit state</b>, the one way a page is customised in Filet. Hold an empty part of Music, or ⋮ › <b>Edit Music</b>: the page's header turns into the edit header (Reset, Done; Back is Done) and nothing below moves. Every section stays drawn in full and live, in a dashed frame under Home's strip: <b>⠿</b> to drag, the name, <b>Options</b>, <b>↑ ↓</b>, and <b>the eye</b> to hide it. Hidden sections wait in the tray at the foot with Show.</p><p><b>Page-wide choices sit in a PAGE panel on top</b> (Layout: Shelves or Switch), a section's own choices under its Options (Playlists: Grid or List; Albums and Artists: their order). <b>All Music stays on top and can't be hidden</b>, since it is the way into every song; its Options turn the cover wall on or off, and off leaves the compact header.</p>`,
   today:`<p>The Playlists page as built, for comparison.</p>`,
   playlists:`<p><b>Round 3, the default: shelves.</b> The page stays the page you use: the All Music banner over your songs' covers on top, then <b>every playlist as today</b>, with + New and the <b>grid/list toggle</b> (▦ ≡, try it), then an <b>Albums</b> shelf and an <b>Artists</b> shelf that scroll sideways, each with See all.</p><p>⋮ › <b>Customise Music</b> (screen 7) picks the layout (Shelves, or the Switch from round 2), which sections show and in what order, and the banner.</p>`,
   albums:`<p>See all, or the Switch layout: every album. Same card with the album's own cover; under the name artist · year · tracks. An album is <b>album artist + album name</b>, so five \"Greatest Hits\" stay five; a \"Various Artists\" compilation is one album; songs with no album tag stay out; an album with one song is hidden. ⇅ sorts by name, artist, year or recently added.</p>`,
@@ -192,7 +215,8 @@ function draw(){
   document.getElementById('howopts').style.display = ['playlists','albums','artists'].includes(s) ? '' : 'none';
   const name = s==='today' ? 'Playlists' : 'Music';
   let h = chrome(name);
-  if (s==='today' || s==='playlists' || s==='albums' || s==='artists' || s==='menu' || s==='custom'){
+  if (s==='custom'){ h += editMusic(); }
+  else if (s==='today' || s==='playlists' || s==='albums' || s==='artists' || s==='menu'){
     const on = (s==='menu' || s==='custom') ? 'playlists' : s;
     h += heading(name) + `<div class="body">${(S.banner || s==='today') ? allMusic() : ''}`;
     if (S.how==='shelves' && s!=='today'){
@@ -228,22 +252,38 @@ function draw(){
   }
   if (s !== 'clean') h += mini();
   h += bottom(name);
-  if (s==='menu') h += `<div class="menu"><div>Sort</div><div>Scan for new songs</div><div class="hl" onclick="go('clean')">Clean up metadata</div><div class="hl" onclick="go('custom')">Customise Music…</div><div>Settings</div></div>`;
-  if (s==='custom'){
-    const L = {playlists:['Playlists','yours, with + New and the grid/list toggle'],albums:['Albums','a sideways shelf, See all opens them all'],artists:['Artists','a sideways shelf of round cards']};
-    h += `<div class="scrim" onclick="go('playlists')"></div><div class="dsheet"><div class="hd"><div class="ico">♫</div><div style="flex:1"><div class="ttl">Customise Music</div><div class="sub">What the Music page shows, and in what order.</div></div><span class="xx" onclick="go('playlists')">×</span></div><div class="bd">
-      <div class="sec"><span>Layout</span><i></i></div>
-      <div class="lay">
-        <div class="lc ${S.how==='shelves'?'on':''}" onclick="S.how='shelves';syncHow();draw()"><div class="pic"><b class="a"></b><div class="r"><i></i><i></i></div><b></b><div class="r"><i></i><i></i><i></i></div><div class="r"><i class="o"></i><i class="o"></i><i class="o"></i></div></div><div class="t">Shelves<span class="tag">Default</span></div><div class="d">Everything on one page</div></div>
-        <div class="lc ${S.how==='switch'?'on':''}" onclick="S.how='switch';syncHow();draw()"><div class="pic"><div class="r" style="gap:6px"><b class="a" style="width:22%"></b><b style="width:22%"></b><b style="width:22%"></b></div><div class="r"><i style="height:24px"></i><i style="height:24px"></i></div><div class="r"><i style="height:24px"></i><i style="height:24px"></i></div></div><div class="t">Switch</div><div class="d">One at a time, by the label</div></div>
-      </div>
-      <div class="sec"><span>Sections</span><i></i><em>drag to reorder</em></div>
-      <div class="grp">${S.order.map((k,i)=>`<div class="gr"><span class="grip">⠿</span><div class="mid"><div class="l">${L[k][0]}</div><div class="l2">${L[k][1]}</div></div><span class="box ${S.shown[k]?'on':''}" onclick="S.shown.${k}=S.shown.${k}?0:1;draw()">${S.shown[k]?'✓':''}</span></div>`).join('')}</div>
-      <div class="sec"><span>Top</span><i></i></div>
-      <div class="grp"><div class="gr"><div class="mid"><div class="l">Cover banner</div><div class="l2">All Music over your songs' covers, when at least 8 songs have one.</div></div><span class="box ${S.banner?'on':''}" onclick="S.banner=S.banner?0:1;draw()">${S.banner?'✓':''}</span></div></div>
-    </div><div class="ft"><div class="btn" onclick="S.how='shelves';S.order=['playlists','albums','artists'];S.shown={playlists:1,albums:1,artists:1};S.banner=1;syncHow();draw()">Reset</div><div class="btn p" onclick="go('playlists')">Done</div></div></div>`;
-  }
+  if (s==='menu') h += `<div class="menu"><div>Sort</div><div>Scan for new songs</div><div class="hl" onclick="go('clean')">Clean up metadata</div><div class="hl" onclick="go('custom')">Edit Music</div><div>Settings</div></div>`;
   P.innerHTML = h;
+}
+// Edit Music: the page itself, every section drawn live under Home's strip (handle, NAME, Options,
+// up, down, eye), page-wide choices in a PAGE panel on top, hidden sections in a tray at the foot.
+const EYE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>';
+function eseg(opts, cur, set){ return `<div class="eseg">${opts.map(([v, l]) => `<span class="${cur===v?'on':''}" onclick="${set}='${v}';draw()">${l}</span>`).join('')}</div>`; }
+function mvSec(id, d){ const o = S.order, i = o.indexOf(id), j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; draw(); }
+function editMusic(){
+  const E = S.edit || (S.edit = { open:null }), NM = { playlists:'Playlists', albums:'Albums', artists:'Artists' };
+  const BODY = {
+    playlists: () => playlists(),
+    albums: () => `<div class="shelf">${ALB.map(acard).join('')}</div>`,
+    artists: () => `<div class="shelf">${ART.map(rcard).join('')}</div>`,
+  };
+  const OPTS = {
+    playlists: () => `<div class="orow"><span class="ol">Show as</span>${eseg([['grid','Grid'],['list','List']], S.view, 'S.view')}</div>`,
+    albums: () => `<div class="orow"><span class="ol">Order</span>${eseg([['name','Name'],['artist','Artist'],['year','Year'],['added','Recently added']], S.asort || 'name', 'S.asort')}</div><div class="ehint">Albums with one song stay out.</div>`,
+    artists: () => `<div class="orow"><span class="ol">Order</span>${eseg([['name','Name'],['songs','Most songs']], S.rsort || 'name', 'S.rsort')}</div>`,
+  };
+  const opt = (id) => `<span class="ebtn ${E.open===id?'on':''}" onclick="S.edit.open=S.edit.open==='${id}'?null:'${id}';draw()">Options</span>`;
+  const shown = S.order.filter(k => S.shown[k]), hidden = S.order.filter(k => !S.shown[k]);
+  let h = `<div class="ehead"><span>✎</span><span class="t">Editing Music</span><span class="rs" onclick="S.how='shelves';S.order=['playlists','albums','artists'];S.shown={playlists:1,albums:1,artists:1};S.banner=1;S.view='grid';draw()">Reset</span><span class="dn" onclick="go('playlists')">Done</span></div><div class="body">`;
+  h += `<div class="coach">Drag a section by <b>⠿</b> or move it with the arrows; <b>the eye</b> hides it. Everything here is the page itself, live.</div>`;
+  h += `<div class="ecard page"><div class="estrip"><span class="nm">Page</span><span class="grow"></span>${opt('page')}</div>${E.open==='page' ? `<div class="eopts"><div class="orow"><span class="ol">Layout</span>${eseg([['shelves','Shelves'],['switch','Switch']], S.how, 'S.how')}</div><div class="ehint">${S.how==='shelves' ? 'Each section below is its own shelf, in this order.' : 'The sections below become one switch, PLAYLISTS · ALBUMS · ARTISTS, in this order.'}</div></div>` : ''}</div>`;
+  h += `<div class="ecard"><div class="estrip"><span class="nm">All Music</span><span class="pin">stays on top</span><span class="grow"></span>${opt('all')}</div>${E.open==='all' ? `<div class="eopts"><div class="orow"><span class="ol">Cover wall</span>${eseg([['1','On'],['0','Off']], String(S.banner), 'S.banner')}</div><div class="ehint">Off keeps All Music as a compact header: four covers, Shuffle and Play.</div></div>` : ''}<div class="inert">${allMusic()}</div></div>`;
+  shown.forEach((k, i) => {
+    h += `<div class="ecard"><div class="estrip"><span class="hdl">⠿</span><span class="nm">${NM[k]}</span><span class="grow"></span>${opt(k)}<span class="ebtn arrow ${i===0?'off':''}" onclick="mvSec('${k}',-1)">↑</span><span class="ebtn arrow ${i===shown.length-1?'off':''}" onclick="mvSec('${k}',1)">↓</span><span class="ebtn arrow" title="Hide" onclick="S.shown.${k}=0;draw()">${EYE}</span></div>${E.open===k ? `<div class="eopts">${OPTS[k]()}</div>` : ''}<div class="inert">${BODY[k]()}</div></div>`;
+  });
+  if (hidden.length) h += `<div class="tray"><div class="tl">Hidden</div>${hidden.map(k => `<div class="tr"><span>${NM[k]}</span><span class="sh" onclick="S.shown.${k}=1;draw()">Show</span></div>`).join('')}</div>`;
+  h += `<div class="saved">Kept with your other settings; Export takes it along.</div><div style="height:110px"></div></div>`;
+  return h;
 }
 function syncHow(){ document.querySelectorAll('#how button').forEach(x=>x.classList.toggle('on',x.dataset.h===S.how)); }
 function go(s){ S.screen=s; document.querySelectorAll('#screens button').forEach(b=>b.classList.toggle('on',b.dataset.s===s)); draw(); }
