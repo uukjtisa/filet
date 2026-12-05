@@ -55,6 +55,8 @@ body { margin:0; font:13px/1.35 "Segoe UI", Inter, Roboto, system-ui, sans-serif
   background:rgba(16,16,16,.62); backdrop-filter:blur(6px); box-shadow:0 8px 22px rgba(0,0,0,.45); max-width:232px; cursor:pointer;
   transform:translateX(calc(100% + 16px)); opacity:0; transition:transform .55s cubic-bezier(.2,.8,.2,1), opacity .45s ease-out; }
 .spot.in { transform:translateX(0); opacity:1; }
+.spot:active, .spot.hit { transform:translateX(0) scale(.96); }
+.spot.hit .nw { color:var(--good); }
 .spot.out { transform:translateX(-36px); opacity:0; transition:transform .38s ease-in, opacity .32s ease-in; }
 .spot .c { width:46px; height:46px; border-radius:7px; flex:none; box-shadow:0 2px 8px rgba(0,0,0,.4); }
 .spot .w { min-width:0; } .spot b { display:block; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .spot span { font-size:10.5px; color:var(--fg2); }
@@ -218,7 +220,7 @@ function hero(title, meta, tiles, single){
     : `<div class="mosaic alive">${row(part(0), 'r1')}${row(part(1), 'r2')}${row(part(2), 'r3')}</div><div class="spot" title="Tap to play it"></div>`;
   return `<div class="hero">${wall}<div class="ht">${title}<span>›</span></div><div class="hm">${meta}</div><div class="sh">⤮ Shuffle</div><div class="pl">▶</div></div>`; }
 const allMusic = () => hero('All Music','101 tracks',[...Array(21).keys()]);
-function mini(){ return `<div class="mini"><div class="c">∿</div><div class="t"><b>My Day</b><span>All Music · 16 of 101</span></div><div class="ctl"><span>⏮</span><span class="pp">❚❚</span><span>⏭</span><span>×</span></div></div>`; }
+function mini(){ const n = S.now; return `<div class="mini"><div class="c" ${n ? `style="${art(n[2])}"` : ''}>${n ? '' : '∿'}</div><div class="t"><b>${n ? n[0] : 'My Day'}</b><span>${n ? `${n[1]} · All Music` : 'All Music · 16 of 101'}</span></div><div class="ctl"><span>⏮</span><span class="pp">❚❚</span><span>⏭</span><span>×</span></div></div>`; }
 function bottom(label){ return `<div class="bottom">${['⌂ Home','ılı Activity','☆ Bookmarks','◠ Share','▯ Remotes',`♫ ${label}`].map((x,i)=>{const [g,...r]=x.split(' ');return `<div class="${i===5?'on':''}"><b>${g}</b>${r.join(' ')}</div>`}).join('')}</div>`; }
 function pcard(p){ return `<div class="card"><div class="art">${p[2].map(i=>`<i style="${art(i)}"></i>`).join('')}<span class="pb">▶</span></div><div class="n">${p[0]}</div><div class="m">${p[1]}</div></div>`; }
 function acard(a){ return `<div class="card" onclick="go('album')"><div class="art one" style="${art(a[2])}"><span class="pb">▶</span></div><div class="n">${a[0]}</div><div class="m">${a[1]}</div></div>`; }
@@ -235,7 +237,7 @@ function sect(on){
 const CAP = {
   custom:`<p><b>Edit Music is Home's edit state</b>, the one way a page is customised in Filet. Hold an empty part of Music, or ⋮ › <b>Edit Music</b>: the page's header turns into the edit header (Reset, Done; Back is Done) and nothing below moves. Every section stays drawn in full and live, in a dashed frame under Home's strip: <b>⠿</b> to drag, the name, <b>Options</b>, <b>↑ ↓</b>, and <b>the eye</b> to hide it. Hidden sections wait in the tray at the foot with Show.</p><p><b>Page-wide choices sit in a PAGE panel on top</b> (Layout: Shelves or Switch), a section's own choices under its Options (Playlists: Grid or List; Albums and Artists: their order). <b>All Music stays on top and can't be hidden</b>, since it is the way into every song; its Options turn the cover wall on or off, and off leaves the compact header.</p>`,
   today:`<p>The Playlists page as built, for comparison.</p>`,
-  playlists:`<p><b>Round 3, the default: shelves.</b> The page stays the page you use: the All Music banner over your songs' covers on top, then <b>every playlist as today</b>, with + New and the <b>grid/list toggle</b> (▦ ≡, try it), then an <b>Albums</b> shelf and an <b>Artists</b> shelf that scroll sideways, each with See all.</p><p>⋮ › <b>Customise Music</b> (screen 7) picks the layout (Shelves, or the Switch from round 2), which sections show and in what order, and the banner.</p><p><b>Round 5: the banner is alive.</b> The cover wall's two rows drift slowly the opposite way to each other, and every five seconds one of your songs slides in over the top right for a moment (its cover, name and artist), holds about three and a half seconds, then slides off as the next one comes. Tap it and that song plays. A playlist's page does the same with its own songs, an artist's with theirs; an album, which has one cover, gets a slow drift and zoom of it instead. The cards below stay still: one moving thing per screen.</p><p><b>Same size and fade as the banner you have</b>: 184 dp tall, three rows of covers at 45%, fading into the page the same way. The motion is added on top of the built banner; nothing about it is redrawn from scratch.</p><p>It costs nothing when unseen: it pauses when the banner scrolls away or Filet is in the background, it is drawn as moving layers (no redraw of the page per frame), and with Android's Remove animations on the wall is still and nothing slides in (the Motion button here shows that).</p>`,
+  playlists:`<p><b>Round 3, the default: shelves.</b> The page stays the page you use: the All Music banner over your songs' covers on top, then <b>every playlist as today</b>, with + New and the <b>grid/list toggle</b> (▦ ≡, try it), then an <b>Albums</b> shelf and an <b>Artists</b> shelf that scroll sideways, each with See all.</p><p>⋮ › <b>Customise Music</b> (screen 7) picks the layout (Shelves, or the Switch from round 2), which sections show and in what order, and the banner.</p><p><b>Round 5: the banner is alive.</b> The cover wall's two rows drift slowly the opposite way to each other, and every five seconds one of your songs slides in over the top right for a moment (its cover, name and artist), holds about three and a half seconds, then slides off as the next one comes. <b>Tap it and that song plays</b> (try it: the mini player switches to it), from there on in All Music's order. A playlist's page does the same with its own songs, an artist's with theirs; an album, which has one cover, gets a slow drift and zoom of it instead. The cards below stay still: one moving thing per screen.</p><p><b>Same size and fade as the banner you have</b>: 184 dp tall, three rows of covers at 45%, fading into the page the same way. The motion is added on top of the built banner; nothing about it is redrawn from scratch.</p><p>It costs nothing when unseen: it pauses when the banner scrolls away or Filet is in the background, it is drawn as moving layers (no redraw of the page per frame), and with Android's Remove animations on the wall is still and nothing slides in (the Motion button here shows that).</p>`,
   albums:`<p>See all, or the Switch layout: every album. Same card with the album's own cover; under the name artist · year · tracks. An album is <b>album artist + album name</b>, so five \"Greatest Hits\" stay five; a \"Various Artists\" compilation is one album; songs with no album tag stay out; an album with one song is hidden. ⇅ sorts by name, artist, year or recently added.</p>`,
   artists:`<p><b>Artists</b>: the same card made round, the artist's album covers in the corners. <b>Smart split</b> (decided): \"feat.\"/\"ft.\" and files with several artist tags always split; \"&amp;\", \",\" and \"x\" split only when each name has songs of its own here, so Simon &amp; Garfunkel stays one act.</p>`,
   album:`<p>An album opens like a playlist does: the All Music header with the album's cover behind it, Shuffle and Play, then the songs in <b>disc, then track</b> order (a disc heading only when there are two or more).</p>`,
@@ -319,11 +321,18 @@ function editMusic(){
   return h;
 }
 let spotI = 0;
+// Tapping the song that slid in plays it, in All Music's order from that song (the mini player shows it).
+function playSpot(el){
+  if (!el.classList.contains('in') || el.classList.contains('out')) return;
+  S.now = SONGS[+el.dataset.i]; el.classList.add('hit'); el.querySelector('.nw').textContent = 'Playing';
+  const m = document.querySelector('.mini'); if (m) m.outerHTML = mini();
+}
 function spotTick(){
   if (document.body.classList.contains('still')) return;
   document.querySelectorAll('.spot').forEach(el => {
     const [t, a, c] = SONGS[spotI % SONGS.length];
-    el.classList.remove('in', 'out'); el.innerHTML = `<i class="c" style="${art(c)}"></i><div class="w"><span class="nw">From your songs</span><b>${t}</b><span>${a}</span></div>`;
+    el.classList.remove('in', 'out', 'hit'); el.dataset.i = spotI % SONGS.length; el.onclick = () => playSpot(el);
+    el.innerHTML = `<i class="c" style="${art(c)}"></i><div class="w"><span class="nw">From your songs · tap to play</span><b>${t}</b><span>${a}</span></div>`;
     void el.offsetWidth; el.classList.add('in');
     setTimeout(() => el.classList.add('out'), 3600);
   });
