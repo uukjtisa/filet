@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet - Music: the Playlists page with Albums and Artists, and Clean up metadata (mock, round 2)</title>
+<style>
+/* Drawn from the Playlists page as built (dark theme, 360 dp wide): tab strip, path bar, the
+   "• Playlists" heading, the All Music header over a cover mosaic, the PLAYLISTS row, the two-column
+   cards with a play button, the mini player and the bottom bar. Only what changes is new. */
+:root { --bg:#161616; --strip:#1C1C1C; --field:#0F0F0F; --line:#262626; --fg:#F2F2F2; --fg2:#A6A6A6; --fg3:#6F6F6F;
+  --accent:#8FB4C6; --accentDim:#2C3B42; --good:#8FB58A; --bad:#D08A8A; }
+* { box-sizing:border-box; }
+body { margin:0; font:13px/1.35 "Segoe UI", Inter, Roboto, system-ui, sans-serif; background:#0b0b0b; color:#ddd; display:flex; gap:28px; padding:24px; align-items:flex-start; }
+.panel { width:350px; flex:none; }
+.panel h1 { font-size:16px; margin:0 0 4px; color:#fff; }
+.panel h2 { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:#8a8; margin:16px 0 6px; }
+.btns { display:flex; flex-wrap:wrap; gap:6px; }
+.btns button { background:#222; color:#ddd; border:1px solid #333; border-radius:8px; padding:6px 10px; font:12px "Segoe UI"; cursor:pointer; }
+.btns button.on { background:var(--accent); color:#0E1417; border-color:var(--accent); font-weight:600; }
+.caption { margin-top:16px; border-top:1px solid #333; padding-top:12px; color:#aaa; font-size:12px; }
+.caption p { margin:0 0 8px; } .caption b { color:#eee; } .caption i { color:#c9a36a; font-style:normal; }
+
+.phone { width:376px; height:820px; flex:none; border-radius:28px; border:8px solid #000; position:relative; overflow:hidden; background:var(--bg); color:var(--fg); display:flex; flex-direction:column; }
+.sbar { height:26px; flex:none; display:flex; align-items:center; justify-content:space-between; padding:0 16px; font-size:12px; font-weight:600; }
+.tabs { height:38px; flex:none; display:flex; align-items:center; background:var(--strip); padding-left:4px; }
+.tabs .hm { width:36px; text-align:center; color:var(--fg2); font-size:16px; }
+.tab { display:flex; align-items:center; gap:6px; padding:0 10px; height:100%; color:var(--fg2); font-size:13.5px; }
+.tab.on { color:var(--fg); background:var(--bg); }
+.tab .x { color:var(--fg3); margin-left:4px; } .tabs .plus { margin-left:4px; color:var(--fg2); font-size:20px; padding:0 8px; }
+.pathbar { height:34px; flex:none; display:flex; align-items:center; gap:2px; padding:0 4px; background:var(--strip); border-bottom:1px solid var(--line); }
+.pathbar .i { width:28px; text-align:center; color:var(--fg2); font-size:14px; } .pathbar .i.dim { color:#444; }
+.pathbar .field { flex:1; height:26px; border-radius:7px; background:var(--field); display:flex; align-items:center; padding:0 8px; font-size:13px; font-weight:600; gap:8px; }
+.pathbar .field .grow { flex:1; } .pathbar .field span.s { color:var(--fg3); font-weight:400; font-size:11px; }
+.heading { height:30px; flex:none; display:flex; align-items:center; padding:0 12px; font:12px Consolas, "Cascadia Mono", monospace; color:var(--fg2); letter-spacing:.5px; border-bottom:1px solid var(--line); }
+.heading .dot { width:6px; height:6px; border-radius:3px; background:var(--accent); margin-right:8px; } .heading .grow { flex:1; } .heading .q { font-family:"Segoe UI"; font-size:15px; }
+.body { flex:1; overflow-y:auto; position:relative; } .body::-webkit-scrollbar { width:0; }
+
+/* The All Music header over the cover mosaic, as built. */
+.hero { height:150px; position:relative; overflow:hidden; }
+.mosaic { position:absolute; inset:0; display:grid; grid-template-columns:repeat(7,1fr); grid-template-rows:repeat(2,52px); }
+.mosaic i { display:block; }
+.hero::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg, rgba(22,22,22,.15) 0%, rgba(22,22,22,.55) 55%, var(--bg) 100%); }
+.hero .ht { position:absolute; left:14px; bottom:22px; z-index:1; font-size:23px; font-weight:700; } .hero .ht span { color:var(--fg2); font-weight:400; font-size:18px; margin-left:4px; }
+.hero .hm { position:absolute; left:14px; bottom:6px; z-index:1; color:var(--fg2); font-size:12px; }
+.hero .sh { position:absolute; right:50px; bottom:14px; z-index:1; height:32px; padding:0 14px; border-radius:16px; background:rgba(60,60,60,.85); display:flex; align-items:center; gap:6px; font-size:13px; }
+.hero .pl { position:absolute; right:10px; bottom:12px; z-index:1; width:34px; height:34px; border-radius:17px; background:var(--accent); color:#10161a; display:grid; place-items:center; font-size:12px; }
+
+/* The section row: PLAYLISTS today; round 2 makes the label a switch of three. */
+.sect { height:44px; display:flex; align-items:center; padding:0 6px 0 14px; gap:16px; }
+.sect .lbl { font-size:11px; letter-spacing:1.4px; color:var(--fg3); cursor:pointer; padding:6px 0; position:relative; }
+.sect .lbl.on { color:var(--fg); }
+.sect .lbl.on::after { content:""; position:absolute; left:0; right:0; bottom:0; height:2px; border-radius:1px; background:var(--accent); }
+.sect .grow { flex:1; } .sect .ic { color:var(--fg2); font-size:15px; padding:0 8px; } .sect .new { color:var(--accent); font-size:13px; padding:0 8px; }
+.grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:14px 16px; padding:2px 14px 90px; }
+.card .art { aspect-ratio:1; border-radius:12px; overflow:hidden; position:relative; display:grid; grid-template-columns:1fr 1fr; }
+.card .art.one { display:block; }
+.card .art i { display:block; }
+.card .art .pb { position:absolute; right:8px; bottom:8px; width:30px; height:30px; border-radius:15px; background:rgba(110,140,155,.85); display:grid; place-items:center; font-size:10px; color:#10161a; }
+.card .n { font-size:14px; margin-top:7px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .card .m { font-size:11.5px; color:var(--fg3); margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.card.artist .art { border-radius:50%; }
+.card.artist .n, .card.artist .m { text-align:center; }
+.shelf { display:flex; gap:12px; overflow-x:auto; padding:0 14px 6px; } .shelf::-webkit-scrollbar { height:0; }
+.shelf .card { width:124px; flex:none; }
+.see { color:var(--accent); font-size:12px; padding-right:8px; }
+
+/* Mini player and bottom bar, as built (tinted by the playing song). */
+.mini { position:absolute; left:0; right:0; bottom:48px; height:50px; background:linear-gradient(90deg,#1E3A22,#18261a); display:flex; align-items:center; gap:10px; padding:0 8px; border-top:2px solid #2f6f3a; z-index:3; }
+.mini .c { width:36px; height:36px; border-radius:6px; background:#0f1f12; display:grid; place-items:center; color:#5ee07a; font-size:14px; }
+.mini .t { flex:1; min-width:0; } .mini .t b { display:block; font-size:13.5px; } .mini .t span { font-size:11px; color:#b9c9bb; }
+.mini .ctl { display:flex; align-items:center; gap:12px; color:#dfe; font-size:14px; } .mini .pp { width:32px; height:32px; border-radius:16px; background:#5ee07a; color:#0d2412; display:grid; place-items:center; }
+.bottom { position:absolute; left:0; right:0; bottom:0; height:48px; background:var(--strip); display:flex; z-index:3; border-top:1px solid var(--line); }
+.bottom div { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:10px; color:var(--fg3); gap:2px; }
+.bottom div b { font-size:15px; font-weight:400; } .bottom div.on { color:var(--fg); }
+
+/* An album opened: the same header as All Music, its own cover behind it. */
+.trow { display:flex; align-items:center; gap:12px; height:48px; padding:0 14px; border-bottom:1px solid #1f1f1f; }
+.trow .no { width:20px; text-align:right; color:var(--fg3); font-size:12px; font-variant-numeric:tabular-nums; flex:none; }
+.trow .tt { flex:1; min-width:0; } .trow .tt b { display:block; font-weight:400; font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .trow .tt span { font-size:11px; color:var(--fg3); }
+.trow .d { color:var(--fg3); font-size:11.5px; }
+.disc { font-size:11px; letter-spacing:1.4px; color:var(--fg3); padding:12px 14px 4px; }
+
+/* Clean up metadata: a page of its own, same heading and section rows. */
+.summary { padding:12px 14px 10px; border-bottom:1px solid var(--line); }
+.summary b { font-size:18px; } .summary div { font-size:11.5px; color:var(--fg2); margin-top:2px; }
+.fix { display:flex; gap:10px; align-items:flex-start; padding:8px 14px; cursor:pointer; }
+.chk { width:18px; height:18px; border-radius:9px; border:1.5px solid var(--fg3); flex:none; display:grid; place-items:center; font-size:11px; color:#10161a; margin-top:2px; }
+.chk.on { background:var(--accent); border-color:var(--accent); }
+.fix .to { font-size:14px; } .fix .from { font-size:11.5px; color:var(--fg3); margin-top:1px; } .fix .from s { color:var(--bad); }
+.fix .why { font-size:10.5px; color:var(--good); margin-top:1px; } .fix .chg { margin-left:auto; color:var(--accent); font-size:12px; flex:none; padding-top:2px; }
+.applybar { position:absolute; left:0; right:0; bottom:48px; padding:10px 14px; background:var(--strip); border-top:1px solid var(--line); display:flex; align-items:center; gap:10px; z-index:3; }
+.applybar span { flex:1; font-size:11px; color:var(--fg2); } .applybar b { height:38px; padding:0 18px; border-radius:19px; background:var(--accent); color:#10161a; display:grid; place-items:center; font-size:13px; }
+.menu { position:absolute; right:6px; top:98px; width:220px; background:#242424; border:1px solid #333; border-radius:14px; box-shadow:0 10px 30px rgba(0,0,0,.5); padding:6px 0; z-index:6; }
+.menu div { height:40px; display:flex; align-items:center; padding:0 14px; font-size:13px; } .menu div.hl { background:#2e2e2e; }
+</style>
+</head>
+<body>
+<div class="panel">
+  <h1>Music, round 2</h1>
+  <div style="color:#999">Drawn from the Playlists page as it is. The page keeps its header, cards and bar; it gains Albums and Artists beside Playlists, and is called Music.</div>
+  <h2>Screen</h2>
+  <div class="btns" id="screens">
+    <button data-s="today">0 Today</button>
+    <button data-s="playlists">1 Music · Playlists</button>
+    <button data-s="albums" class="on">2 Albums</button>
+    <button data-s="artists">3 Artists</button>
+    <button data-s="album">4 An album</button>
+    <button data-s="menu">5 ⋮ menu</button>
+    <button data-s="clean">6 Clean up metadata</button>
+  </div>
+  <div id="howopts"><h2>Where Albums and Artists sit</h2>
+  <div class="btns" id="how"><button data-h="switch" class="on">A · The PLAYLISTS label becomes a switch</button><button data-h="shelves">B · Shelves under Playlists</button></div></div>
+  <div class="caption" id="cap"></div>
+</div>
+<div class="phone" id="phone"></div>
+<script>
+// Cover stand-ins: layered gradients, so the cards read like art without anyone's album covers.
+const PAL = [['#c43c3c','#2a0d0d'],['#9fd6b0','#1c3a2c'],['#2f4f5f','#0c1a22'],['#d9c7a0','#5a4630'],['#1b1b2e','#5b4a8a'],['#e3e0d6','#6f6a5c'],['#3a2a1a','#c98a3a'],['#0f2a3a','#5fb0c8'],['#6a1f3a','#e07a9a'],['#20201f','#8a8a84'],['#2c4a1e','#a8c46a'],['#402060','#c090e0'],['#5a3a1a','#1a1208'],['#103030','#40a0a0']];
+function art(i){ const [a,b] = PAL[i % PAL.length]; const ang = (i*47)%360, x = (i*37)%100, y = (i*61)%100;
+  return `background:radial-gradient(circle at ${x}% ${y}%, ${a} 0%, transparent 55%), linear-gradient(${ang}deg, ${b}, ${a})`; }
+const PLAY = [['Favourites','56 tracks',[0,1,2,3]],['Dreamy','13 tracks',[4,5,6,7]],['Late drive','22 tracks',[3,2,8,9]],['Rainy','9 tracks',[9,10,11,12]]];
+const ALB = [['AM','Arctic Monkeys · 2013 · 12',2],['Currents','Tame Impala · 2015 · 13',11],['Beauty in Death','Chase Atlantic · 2021 · 14',8],['Blonde','Frank Ocean · 2016 · 17',5],['Favourite Worst Nightmare','Arctic Monkeys · 2007 · 12',6],['Hits of 2016','Various Artists · 24',7]];
+const ART = [['Arctic Monkeys','4 albums · 48 tracks',[2,6,9,12]],['Chase Atlantic','3 albums · 31 tracks',[8,4,0,13]],['Frank Ocean','2 albums · 26 tracks',[5,1,10,3]],['Tame Impala','3 albums · 37 tracks',[11,7,2,4]]];
+let S = { screen:'albums', how:'switch', sel:new Set(['a1','a2','b1','t1','t2','t3','t4','x1']) };
+const sbar = `<div class="sbar"><span>2:54</span><span>▮▮▮ 66</span></div>`;
+function chrome(title){ return sbar + `<div class="tabs"><span class="hm">≡</span><div class="tab">🎧 ${title} <span class="x">×</span></div><div class="tab on">🎧 ${title} <span class="x">×</span></div><span class="plus">+</span></div>
+  <div class="pathbar"><span class="i">←</span><span class="i dim">→</span><span class="i dim">↑</span><span class="i">⟳</span><div class="field">${title}<span class="grow"></span><span class="s">⧉ ✎</span></div><span class="i">⊞</span><span class="i">◫</span><span class="i" onclick="go('menu')">⋮</span></div>`; }
+function heading(t){ return `<div class="heading"><span class="dot"></span>${t}<span class="grow"></span><span class="q">⌕</span></div>`; }
+function hero(title, meta, tiles){ return `<div class="hero"><div class="mosaic">${tiles.map(i=>`<i style="${art(i)}"></i>`).join('')}</div><div class="ht">${title}<span>›</span></div><div class="hm">${meta}</div><div class="sh">⤮ Shuffle</div><div class="pl">▶</div></div>`; }
+const allMusic = () => hero('All Music','101 tracks',[...Array(14).keys()]);
+function mini(){ return `<div class="mini"><div class="c">∿</div><div class="t"><b>My Day</b><span>All Music · 16 of 101</span></div><div class="ctl"><span>⏮</span><span class="pp">❚❚</span><span>⏭</span><span>×</span></div></div>`; }
+function bottom(label){ return `<div class="bottom">${['⌂ Home','ılı Activity','☆ Bookmarks','◠ Share','▯ Remotes',`♫ ${label}`].map((x,i)=>{const [g,...r]=x.split(' ');return `<div class="${i===5?'on':''}"><b>${g}</b>${r.join(' ')}</div>`}).join('')}</div>`; }
+function pcard(p){ return `<div class="card"><div class="art">${p[2].map(i=>`<i style="${art(i)}"></i>`).join('')}<span class="pb">▶</span></div><div class="n">${p[0]}</div><div class="m">${p[1]}</div></div>`; }
+function acard(a){ return `<div class="card" onclick="go('album')"><div class="art one" style="${art(a[2])}"><span class="pb">▶</span></div><div class="n">${a[0]}</div><div class="m">${a[1]}</div></div>`; }
+function rcard(a){ return `<div class="card artist"><div class="art">${a[2].map(i=>`<i style="${art(i)}"></i>`).join('')}</div><div class="n">${a[0]}</div><div class="m">${a[1]}</div></div>`; }
+function sect(on){
+  if (S.how==='shelves' || on==='today') return `<div class="sect"><span class="lbl">PLAYLISTS</span><span class="grow"></span><span class="ic">≡</span><span class="new">+ New</span></div>`;
+  const right = on==='playlists' ? `<span class="ic">≡</span><span class="new">+ New</span>` : `<span class="ic">⇅</span>`;
+  return `<div class="sect">${['playlists','albums','artists'].map(k=>`<span class="lbl ${k===on?'on':''}" onclick="go('${k}')">${k.toUpperCase()}</span>`).join('')}<span class="grow"></span>${right}</div>`;
+}
+const CAP = {
+  today:`<p>The Playlists page as built, for comparison.</p>`,
+  playlists:`<p>The same page, named <b>Music</b> in the tab, the path, the heading and the bottom bar. All Music stays on top.</p><p><b>A</b>: the PLAYLISTS label becomes a switch of three, PLAYLISTS · ALBUMS · ARTISTS, and the cards below change with it; + New shows only on Playlists. The switch is remembered.</p>`,
+  albums:`<p><b>Albums</b> use the same card, with the album's own cover instead of four, and the play button where it is now. Under the name: artist · year · tracks. An album is <b>album artist + album name</b>, so five "Greatest Hits" stay five; a "Various Artists" compilation is one album; songs with no album tag stay out; an album with one song is hidden. ⇅ sorts by name, artist, year or recently added.</p>`,
+  artists:`<p><b>Artists</b>: the same card made round, the artist's album covers in the four corners. Grouped by album artist where it is set, else the artist; "feat." guests do not make an artist of their own.</p><p><i>Open question:</i> a song by "A &amp; B" under A, B, both, or "A &amp; B"?</p>`,
+  album:`<p>An album opens like a playlist does: the All Music header with the album's cover behind it, Shuffle and Play, then the songs in <b>disc, then track</b> order (a disc heading only when there are two or more).</p>`,
+  menu:`<p>Clean up metadata lives in the page's ⋮ menu, with the page's other actions.</p>`,
+  clean:`<p><b>Clean up metadata</b>, a page like the others. It reads every song's tags and proposes one fix per group; <b>nothing is written until Apply</b>, and Apply keeps the old tags so Undo restores every file.</p><p>Matching ignores case, spaces, punctuation, a leading "The" and "&amp;"/"and", so ARCTIC MONKEYS, arctic monkeys and ArcticMonkeys are one artist. The spelling kept is the one most songs already use; on a tie mixed case beats ALL CAPS and all lower case. A name every file spells the same way (MGMT, AC/DC, blink-182) is never touched. Change picks another spelling or types one.</p><p><i>Open question:</i> ask MusicBrainz (online, opt-in) when the files split evenly?</p>`,
+};
+function draw(){
+  const s = S.screen, P = document.getElementById('phone');
+  document.getElementById('cap').innerHTML = CAP[s];
+  document.getElementById('howopts').style.display = ['playlists','albums','artists'].includes(s) ? '' : 'none';
+  const name = s==='today' ? 'Playlists' : 'Music';
+  let h = chrome(name);
+  if (s==='today' || s==='playlists' || s==='albums' || s==='artists' || s==='menu'){
+    const on = s==='menu' ? 'playlists' : s;
+    h += heading(name) + `<div class="body">${allMusic()}`;
+    if (S.how==='shelves' && s!=='today'){
+      h += sect('playlists') + `<div class="grid" style="padding-bottom:6px">${PLAY.slice(0,2).map(pcard).join('')}</div>`;
+      h += `<div class="sect"><span class="lbl">ALBUMS</span><span class="grow"></span><span class="see">See all 34 ›</span></div><div class="shelf">${ALB.map(acard).join('')}</div>`;
+      h += `<div class="sect"><span class="lbl">ARTISTS</span><span class="grow"></span><span class="see">See all 21 ›</span></div><div class="shelf" style="padding-bottom:110px">${ART.map(rcard).join('')}</div>`;
+    } else {
+      h += sect(s==='today'?'today':on);
+      const cards = on==='albums' ? ALB.map(acard) : on==='artists' ? ART.map(rcard) : PLAY.map(pcard);
+      h += `<div class="grid">${cards.join('')}</div>`;
+    }
+    h += `</div>`;
+  } else if (s==='album'){
+    const T = [['Do I Wanna Know?','4:32'],['R U Mine?','3:21'],['One for the Road','3:26'],['Arabella','3:27'],['I Want It All','3:05'],['No. 1 Party Anthem','4:03'],['Mad Sounds','3:35'],['Fireside','3:01'],['Snap Out of It','3:12']];
+    h += heading('Music › AM') + `<div class="body">${hero('AM','Arctic Monkeys · 2013 · 12 tracks',Array(14).fill(2))}${T.map((t,i)=>`<div class="trow"><span class="no">${i+1}</span><div class="tt"><b>${t[0]}</b><span>Arctic Monkeys</span></div><span class="d">${t[1]}</span></div>`).join('')}<div style="height:110px"></div></div>`;
+  } else if (s==='clean'){
+    const G = [
+      ['ARTISTS SPELLED MORE THAN ONE WAY', [['a1','Arctic Monkeys','<s>ARCTIC MONKEYS</s> 12 · <s>arctic monkeys</s> 2','34 of 48 tracks already say this',1],['a2','Chase Atlantic','<s>CHASE ATLANTIC</s> 8 · <s>ChaseAtlantic</s> 3','20 of 31 tracks already say this',1]]],
+      ['ALBUMS SPELLED MORE THAN ONE WAY', [['b1','Favourite Worst Nightmare','<s>favourite worst nightmare</s> 4','8 of 12 tracks already say this',1]]],
+      ['JUNK IN TITLES', [['t1','505','<s>505 (Official Video)</s>','"(Official Video)" removed'],['t2','Do I Wanna Know?','<s>01 - Do I Wanna Know?</s>','the number moves to the track tag'],['t3','Swim','<s>chase_atlantic-swim</s>','artist and underscores removed'],['t4','Into It','<s>[HD] Into It (Lyrics)</s>','"[HD]" and "(Lyrics)" removed']]],
+      ['ARTIST ONLY IN THE TITLE', [['x1','Mad Sounds · Arctic Monkeys','<s>Arctic Monkeys - Mad Sounds</s>, no artist','split at " - "; a known artist here']]],
+    ];
+    h += heading('Music › Clean up metadata') + `<div class="body"><div class="summary"><b>31 files to fix</b><div>Read 101 tracks · nothing written yet</div></div>
+      ${G.map(g=>`<div class="sect"><span class="lbl">${g[0]}</span><span class="grow"></span><span class="new" style="font-size:12px">All</span></div>${g[1].map(f=>{const on=S.sel.has(f[0]);return `<div class="fix" onclick="S.sel.has('${f[0]}')?S.sel.delete('${f[0]}'):S.sel.add('${f[0]}');draw()"><span class="chk ${on?'on':''}">${on?'✓':''}</span><div><div class="to">${f[1]}</div><div class="from">${f[2]}</div><div class="why">${f[3]}</div></div>${f[4]?'<span class="chg">Change</span>':''}</div>`}).join('')}`).join('')}<div style="height:120px"></div></div>
+      <div class="applybar"><span>Old tags are kept; Undo restores every file.</span><b>Apply to 31 files</b></div>`;
+  }
+  if (s !== 'clean') h += mini();
+  h += bottom(name);
+  if (s==='menu') h += `<div class="menu"><div>Sort</div><div>Scan for new songs</div><div class="hl" onclick="go('clean')">Clean up metadata</div><div>Settings</div></div>`;
+  P.innerHTML = h;
+}
+function go(s){ S.screen=s; document.querySelectorAll('#screens button').forEach(b=>b.classList.toggle('on',b.dataset.s===s)); draw(); }
+document.querySelectorAll('#screens button').forEach(b=>b.onclick=()=>go(b.dataset.s));
+document.querySelectorAll('#how button').forEach(b=>b.onclick=()=>{ S.how=b.dataset.h; document.querySelectorAll('#how button').forEach(x=>x.classList.toggle('on',x===b)); draw(); });
+const Q = new URLSearchParams(location.search); if (Q.get('h')) { S.how = Q.get('h'); document.querySelectorAll('#how button').forEach(x=>x.classList.toggle('on',x.dataset.h===S.how)); }
+go(Q.get('s') || 'albums');
+</script>
+</body>
+</html>

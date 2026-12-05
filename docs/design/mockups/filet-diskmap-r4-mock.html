@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet - Disk map, round 4: boxes, filters, hints, basket, compare, duplicates, export (mock)</title>
+<style>
+/* Palette: Palette.kt SLATE, as round 3 (filet-storage-mock.html). Screen 360 dp wide. */
+:root { --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+  --line:#2E2E2A; --lineSoft:#232320; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860;
+  --accent:#7FA8B8; --accentDim:#31434B; --warn:#C9A36A; --bad:#C97F7F; --good:#8FB58A; --sel:#243036; --rowH:54px; }
+* { box-sizing:border-box; }
+body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; background:#0b0b0a; color:#ddd;
+  display:flex; gap:28px; padding:24px; align-items:flex-start; }
+.panel { width:360px; flex:none; }
+.panel h1 { font-size:16px; margin:0 0 4px; color:#fff; }
+.panel h2 { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:#8a8; margin:16px 0 6px; }
+.btns { display:flex; flex-wrap:wrap; gap:6px; }
+.btns button { background:#222; color:#ddd; border:1px solid #333; border-radius:8px; padding:6px 10px; font:12px "Segoe UI"; cursor:pointer; }
+.btns button.on { background:var(--accent); color:#0E1417; border-color:var(--accent); font-weight:600; }
+.note { color:#999; font-size:11.5px; margin-top:6px; }
+.caption { margin-top:16px; border-top:1px solid #333; padding-top:12px; color:#aaa; font-size:12px; }
+.caption p { margin:0 0 8px; } .caption b { color:#eee; } .caption i { color:#c9a36a; font-style:normal; }
+
+.phone { width:376px; height:796px; flex:none; border-radius:28px; border:8px solid #000; position:relative; overflow:hidden;
+  background:var(--bg); color:var(--fg); display:flex; flex-direction:column; }
+.status { height:24px; flex:none; padding:0 14px; display:flex; align-items:center; justify-content:space-between; font-size:11px; color:var(--fg2); background:var(--sunken); }
+.path { height:44px; flex:none; display:flex; align-items:center; padding:0 6px 0 12px; gap:4px; font-size:13px; border-bottom:1px solid var(--lineSoft); }
+.path .crumb { color:var(--fg2); cursor:pointer; } .path .here { color:var(--fg); font-weight:600; }
+.path .kebab { margin-left:auto; width:36px; height:36px; display:grid; place-items:center; color:var(--fg2); cursor:pointer; border-radius:18px; font-size:18px; }
+
+/* The strip (round 3's two lines), with the new links on line 1 and the new state on line 2. */
+.strip { flex:none; padding:8px 12px 7px; background:var(--surface); border-bottom:1px solid var(--line); }
+.l1 { display:flex; align-items:baseline; gap:8px; white-space:nowrap; }
+.l1 .total { font-size:18px; font-weight:600; letter-spacing:-.3px; }
+.l1 .of { color:var(--fg2); font-size:11px; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.l1 .link { color:var(--accent); font-size:11.5px; cursor:pointer; }
+.l1 .link.on { color:var(--fg); background:var(--accentDim); border-radius:10px; padding:1px 8px; }
+.l1 .x { color:var(--fg3); font-size:16px; cursor:pointer; padding:0 2px 0 4px; }
+.drive { height:6px; border-radius:3px; background:var(--high); margin:7px 0 5px; display:flex; overflow:hidden; }
+.drive i { display:block; height:100%; }
+.drive .apps { background:repeating-linear-gradient(135deg, #4a4842 0 3px, #36352f 3px 6px); }
+.l2 { display:flex; align-items:center; gap:9px; font-size:10.5px; color:var(--fg3); white-space:nowrap; overflow:hidden; }
+.l2 .k { display:inline-flex; align-items:center; gap:4px; } .l2 .k i { width:7px; height:7px; border-radius:2px; display:inline-block; }
+.l2 b { font-weight:500; color:var(--fg2); }
+.l2 .grow { flex:1; }
+.chipline { display:flex; gap:6px; margin-top:7px; flex-wrap:nowrap; overflow:hidden; }
+.chip { font-size:10.5px; border:1px solid var(--line); border-radius:11px; padding:2px 8px; color:var(--fg2); white-space:nowrap; cursor:pointer; }
+.chip.on { background:var(--accentDim); color:var(--fg); border-color:var(--accentDim); }
+.chip.hint { color:var(--warn); border-color:#4a3f2c; }
+.chip.cmp { color:var(--good); border-color:#33452f; }
+
+.head { flex:none; height:24px; display:flex; align-items:center; padding:0 12px; font-size:9.5px; letter-spacing:.9px; color:var(--fg3);
+  border-bottom:1px solid var(--lineSoft); text-transform:uppercase; }
+.head .grow { flex:1; }
+
+.body { flex:1; overflow-y:auto; overflow-x:hidden; position:relative; }
+.body::-webkit-scrollbar { width:0; }
+
+.row { display:flex; align-items:center; gap:10px; height:var(--rowH); padding:0 12px; border-bottom:1px solid var(--lineSoft); cursor:pointer; position:relative; }
+.row.lit { background:linear-gradient(90deg, rgba(127,168,184,.16) var(--p), transparent var(--p)); }
+.row.inb { background:linear-gradient(90deg, rgba(201,127,127,.16) var(--p), transparent var(--p)); }
+.ic { width:30px; height:30px; flex:none; border-radius:6px; display:grid; place-items:center; font-size:9px; font-weight:700; }
+.ic.d { background:#4f6b77; color:#dfe9ee; } .ic.f { background:#3b3a35; color:#cfccc4; }
+.mid { flex:1; min-width:0; }
+.name { font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.meta { font-size:10.5px; color:var(--fg3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+.side { text-align:right; flex:none; width:76px; }
+.size { font-size:12.5px; font-variant-numeric:tabular-nums; }
+.pct { font-size:10.5px; color:var(--fg3); font-variant-numeric:tabular-nums; }
+.delta { font-size:10.5px; font-variant-numeric:tabular-nums; }
+.delta.up { color:var(--bad); } .delta.down { color:var(--good); } .delta.new { color:var(--warn); }
+.bk { position:absolute; right:4px; top:4px; font-size:9px; color:var(--bad); }
+
+/* Boxes: two looks. Columns = an icicle (each column one level deeper, a box as tall as its size,
+   children beside their parent). Squares = a squarified treemap of two levels. */
+.boxes { position:relative; background:var(--sunken); border-bottom:1px solid var(--line); overflow:hidden; flex:none; }
+.boxes.mode { flex:1; }
+.bx { position:absolute; border:1px solid var(--bg); border-radius:4px; overflow:hidden; cursor:pointer; padding:3px 5px;
+  font-size:10.5px; line-height:1.2; color:#0f1416; transition:filter .1s; }
+.bx:hover { filter:brightness(1.15); }
+.bx .bn { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.bx .bs { opacity:.8; white-space:nowrap; }
+.bx.file { color:#d9d6cf; }
+.bx.sel { outline:2px solid #fff; outline-offset:-2px; }
+.bx.inb { background-image:repeating-linear-gradient(135deg, rgba(201,127,127,.55) 0 4px, transparent 4px 8px) !important; }
+.grab { height:22px; display:flex; align-items:center; justify-content:center; gap:8px; background:var(--surface); border-bottom:1px solid var(--line);
+  cursor:ns-resize; font-size:10px; color:var(--fg3); flex:none; user-select:none; }
+.grab i { width:36px; height:4px; border-radius:2px; background:var(--fg3); display:block; }
+.mini { height:14px; display:flex; margin:0 12px 6px; border-radius:3px; overflow:hidden; }
+.mini i { display:block; height:100%; border-right:1px solid var(--sunken); }
+
+/* Sheets. */
+.scrim { position:absolute; inset:0; background:rgba(0,0,0,.45); z-index:4; }
+.sheet { position:absolute; left:0; right:0; bottom:0; background:var(--raised); border-radius:20px 20px 0 0; z-index:5; padding:8px 0 14px;
+  max-height:82%; display:flex; flex-direction:column; box-shadow:0 -8px 30px rgba(0,0,0,.5); }
+.sheet .hd { width:36px; height:4px; border-radius:2px; background:var(--fg3); margin:4px auto 10px; }
+.sheet .st { font-size:15px; font-weight:600; padding:0 16px 2px; }
+.sheet .ss { font-size:11px; color:var(--fg2); padding:0 16px 10px; }
+.sheet .sc { overflow-y:auto; flex:1; }
+.sr { display:flex; align-items:center; gap:10px; min-height:52px; padding:6px 16px; border-top:1px solid var(--lineSoft); cursor:pointer; }
+.sr .mid .name { font-size:13.5px; } .sr .meta { white-space:normal; }
+.sr .go { color:var(--accent); font-size:11.5px; flex:none; }
+.sr .amt { font-size:12.5px; font-variant-numeric:tabular-nums; flex:none; text-align:right; }
+.secth { font-size:9.5px; letter-spacing:1px; text-transform:uppercase; color:var(--fg3); padding:10px 16px 5px; }
+.seg { display:flex; margin:0 16px 8px; border:1px solid var(--line); border-radius:9px; overflow:hidden; }
+.seg span { flex:1; text-align:center; padding:7px 0; font-size:11.5px; color:var(--fg2); cursor:pointer; }
+.seg span.on { background:var(--accentDim); color:var(--fg); }
+.actions { display:flex; gap:8px; padding:12px 16px 0; }
+.btn { flex:1; height:40px; border-radius:20px; display:grid; place-items:center; font-size:13px; cursor:pointer; border:1px solid var(--line); color:var(--fg); }
+.btn.pri { background:var(--accent); color:#0e1417; border-color:var(--accent); font-weight:600; }
+.btn.danger { background:#5a2f2f; border-color:#6d3a3a; color:#f3dede; font-weight:600; }
+.chk { width:18px; height:18px; border-radius:9px; border:1.5px solid var(--fg3); flex:none; display:grid; place-items:center; font-size:11px; color:#0e1417; }
+.chk.on { background:var(--accent); border-color:var(--accent); }
+
+/* The basket pill: floats above the list while it holds anything. */
+.basket { position:absolute; left:12px; right:12px; bottom:14px; height:50px; border-radius:25px; background:#3a2626; border:1px solid #5a3535;
+  display:flex; align-items:center; gap:10px; padding:0 8px 0 16px; z-index:3; box-shadow:0 6px 20px rgba(0,0,0,.45); cursor:pointer; }
+.basket .bt { flex:1; font-size:12.5px; } .basket .bt b { color:#f3dede; }
+.basket .bb { background:#5a2f2f; color:#f3dede; border-radius:17px; padding:8px 14px; font-size:12px; font-weight:600; }
+.menu { position:absolute; right:10px; top:66px; width:238px; background:var(--raised); border:1px solid var(--line); border-radius:14px;
+  box-shadow:0 10px 30px rgba(0,0,0,.5); padding:6px 0; z-index:6; }
+.menu .mr { display:flex; align-items:center; height:40px; padding:0 14px; font-size:13px; cursor:pointer; }
+.menu .mr:hover { background:var(--high); }
+.menu .mr .tick { margin-left:auto; color:var(--accent); }
+.menu .mh { font-size:9.5px; letter-spacing:1px; color:var(--fg3); padding:8px 14px 5px; text-transform:uppercase; }
+.drv { display:flex; align-items:center; gap:12px; padding:10px 16px; border-top:1px solid var(--lineSoft); cursor:pointer; }
+.drv .bar { height:5px; border-radius:3px; background:var(--high); margin-top:6px; overflow:hidden; }
+.drv .bar i { display:block; height:100%; background:var(--accent); }
+.dupg { border-top:1px solid var(--lineSoft); padding:8px 16px 4px; }
+.dupg .gh { display:flex; font-size:11px; color:var(--fg2); margin-bottom:4px; } .dupg .gh b { color:var(--fg); font-weight:600; margin-right:6px; }
+.dupg .gh .grow { flex:1; }
+.dr { display:flex; align-items:center; gap:9px; height:40px; font-size:12px; cursor:pointer; }
+.dr .keep { font-size:10px; color:var(--good); border:1px solid #33452f; border-radius:8px; padding:0 6px; }
+.dr .mid .meta { margin:0; }
+</style>
+</head>
+<body>
+<div class="panel">
+  <h1>Disk map, round 4</h1>
+  <div style="color:#999">Every screen here is a proposal to look at, not a decision. Nothing in it is built.</div>
+
+  <h2>Screen</h2>
+  <div class="btns" id="screens">
+    <button data-s="pick">1 Tools › Disk map</button>
+    <button data-s="list" class="on">2 The map (round 3)</button>
+    <button data-s="boxes">3 Boxes</button>
+    <button data-s="filter">4 Filters</button>
+    <button data-s="hints">5 Cleanup hints</button>
+    <button data-s="basket">6 Delete basket</button>
+    <button data-s="compare">7 Compare</button>
+    <button data-s="dups">8 Duplicates</button>
+    <button data-s="export">9 Export</button>
+  </div>
+
+  <div id="boxopts">
+    <h2>Boxes: where they live</h2>
+    <div class="btns" id="where"><button data-w="drawer" class="on">A · Pull-down drawer over the list</button><button data-w="mode">B · A mode, like By type</button></div>
+    <h2>Boxes: look</h2>
+    <div class="btns" id="look"><button data-l="cols" class="on">Columns (icicle)</button><button data-l="squares">Squares (WinDirStat)</button></div>
+    <div class="note">Tap a box: Columns open it one level deeper; tap again to go in (the list follows). Drawer: drag the grip to size it, flick it up to fold it to a one-line bar.</div>
+  </div>
+  <div class="caption" id="cap"></div>
+</div>
+
+<div class="phone" id="phone"></div>
+
+<script>
+const GB = 1024**3, MB = 1024**2;
+const fmt = b => b >= GB ? (b/GB).toFixed(b >= 10*GB ? 1 : 2) + ' GB' : b >= MB ? Math.round(b/MB) + ' MB' : Math.max(1, Math.round(b/1024)) + ' KB';
+// The folder on screen: Internal storage. Children carry children two levels down for the boxes.
+const T = { name:'Internal storage', size:56.2*GB, kids:[
+  { name:'Android', size:18.6*GB, files:41210, kids:[ {name:'media', size:11.9*GB, kids:[{name:'com.whatsapp', size:9.4*GB},{name:'org.telegram', size:2.1*GB},{name:'other', size:.4*GB}]}, {name:'data', size:5.2*GB, kids:[{name:'com.spotify', size:3.1*GB},{name:'com.google.youtube', size:1.4*GB},{name:'other', size:.7*GB}]}, {name:'obb', size:1.5*GB, kids:[{name:'com.game.big', size:1.5*GB}]} ] },
+  { name:'DCIM', size:14.2*GB, files:6120, kids:[ {name:'Camera', size:12.8*GB, kids:[{name:'VID_2025 (412)', size:8.9*GB},{name:'IMG (5530)', size:3.9*GB}]}, {name:'Screenshots', size:1.4*GB, kids:[{name:'Screenshot (980)', size:1.4*GB}]} ] },
+  { name:'Download', size:9.8*GB, files:812, kids:[ {name:'Telegram', size:3.6*GB}, {name:'concert-2024.mkv', size:2.6*GB, file:1}, {name:'APKs (37)', size:.64*GB}, {name:'other', size:2.96*GB} ] },
+  { name:'Movies', size:6.1*GB, files:14, kids:[ {name:'Dune.Part.Two.mkv', size:3.9*GB, file:1}, {name:'trailers', size:2.2*GB} ] },
+  { name:'Music', size:4.3*GB, files:1410, kids:[ {name:'Arctic Monkeys', size:.9*GB}, {name:'Chase Atlantic', size:.6*GB}, {name:'other', size:2.8*GB} ] },
+  { name:'Pictures', size:2.0*GB, files:2240, kids:[ {name:'Instagram', size:1.1*GB}, {name:'other', size:.9*GB} ] },
+  { name:'Documents', size:.6*GB, files:301, kids:[] },
+  { name:'backup-2023.zip', size:.4*GB, file:1, kids:[] },
+  { name:'other (11)', size:.2*GB, files:52, kids:[] },
+]};
+const DRIVE = { total:128*GB, used:97.4*GB, apps:41.2*GB };
+const DELTA = { Android:+1.9*GB, DCIM:+0.7*GB, Download:-2.2*GB, Movies:+3.9*GB, Music:0, Pictures:+0.1*GB, Documents:0, 'backup-2023.zip':0, 'other (11)':0 };
+const HUES = ['#7FA8B8','#8FB58A','#C9A36A','#B48FB8','#C97F7F','#8A9FC9','#B8B07F','#7FB8AE','#9A968D'];
+let S = { screen:'list', where:'drawer', look:'cols', drawerH:250, focus:null, basket:new Set(), filt:{age:'1y', size:'100M', kind:'all'}, menu:false, sheet:null, dupsSel:new Set(['a2','b2','b3','c2','c3']) };
+
+function el(h){ const d=document.createElement('div'); d.innerHTML=h.trim(); return d.firstChild; }
+function statusBar(){ return `<div class="status"><span>9:41</span><span>5G ▮▮▮ 82%</span></div>`; }
+function pathBar(){ return `<div class="path"><span class="here">Internal storage</span><span class="kebab" onclick="S.menu=!S.menu;draw()">⋮</span></div>`; }
+function strip(extra=''){
+  const used = DRIVE.used, t = DRIVE.total;
+  const links = `<span class="link ${S.screen==='boxes'&&S.where==='mode'?'on':''}" onclick="go('boxes')">Boxes</span><span class="link">By type</span><span class="x">×</span>`;
+  return `<div class="strip">
+    <div class="l1"><span class="total">${fmt(T.size)}</span><span class="of">here · 44% of the drive</span>${links}</div>
+    <div class="drive"><i style="width:${T.size/t*100}%;background:var(--accent)"></i><i style="width:${(used-T.size-DRIVE.apps)/t*100}%;background:#4f6b77"></i><i class="apps" style="width:${DRIVE.apps/t*100}%"></i></div>
+    <div class="l2"><span class="k"><i style="background:var(--accent)"></i><b>Here</b> 56.2</span><span class="k"><i style="background:#4f6b77"></i>Rest 0</span><span class="k"><i class="apps" style="background:#4a4842"></i>Apps & system 41.2</span><span class="k">Free 30.6 GB</span></div>
+    ${extra}</div>`;
+}
+function chips(){
+  const f = S.filt; const on = S.screen==='filter';
+  const fl = on ? `<span class="chip on">Older than 1 year ×</span><span class="chip on">Over 100 MB ×</span>` : `<span class="chip" onclick="go('filter')">Filter</span>`;
+  return `<div class="chipline">${fl}<span class="chip hint" onclick="go('hints')">4 hints · 6.9 GB</span><span class="chip cmp" onclick="go('compare')">Since 28 Nov +4.4 GB</span></div>`;
+}
+function head(sort='SIZE ▾', what='% OF INTERNAL STORAGE'){ return `<div class="head"><span>NAME</span><span class="grow"></span><span>${sort}</span><span style="margin-left:14px">${what}</span></div>`; }
+function rows(list, opts={}){
+  return list.map(k => {
+    const p = k.size / T.size * 100, inb = S.basket.has(k.name);
+    const d = DELTA[k.name] ?? 0;
+    const right = opts.delta
+      ? `<div class="size">${fmt(k.size)}</div><div class="delta ${d>0?'up':d<0?'down':''}">${d===0?'same':(d>0?'+':'−')+fmt(Math.abs(d))}</div>`
+      : `<div class="size">${fmt(k.size)}</div><div class="pct">${p.toFixed(p<1?1:0)}%</div>`;
+    const meta = opts.meta ? opts.meta(k) : (k.file ? 'file · 14 Mar 2024' : `${(k.files||0).toLocaleString()} files`);
+    return `<div class="row ${inb?'inb':'lit'}" style="--p:${p}%" oncontextmenu="tog('${k.name}');return false" ondblclick="tog('${k.name}')">
+      <div class="ic ${k.file?'f':'d'}">${k.file?'FILE':''}</div><div class="mid"><div class="name">${k.name}</div><div class="meta">${meta}</div></div>
+      <div class="side">${right}</div>${inb?'<span class="bk">in basket</span>':''}</div>`;
+  }).join('');
+}
+function tog(n){ S.basket.has(n) ? S.basket.delete(n) : S.basket.add(n); draw(); }
+function basketPill(){
+  if (!S.basket.size || S.sheet) return '';
+  const sum = [...S.basket].reduce((a,n)=>a+(T.kids.find(k=>k.name===n)?.size||0),0);
+  return `<div class="basket" onclick="go('basket')"><span style="font-size:16px">🗑</span><span class="bt"><b>${S.basket.size} in the basket</b> · ${fmt(sum)}</span><span class="bb">Review</span></div>`;
+}
+
+/* ---------- Boxes ---------- */
+function colsBoxes(W, H, node){
+  // Icicle: column 0 = the folder's children, stacked by size; column 1 = the opened box's children beside it; column 2 = one deeper.
+  const out = []; const cw = [W*.42, W*.33, W*.25]; let x0 = 0;
+  const sel = S.focus ? node.kids.find(k=>k.name===S.focus) : null;
+  let y = 0;
+  node.kids.forEach((k,i) => { const h = k.size/node.size*H; out.push({x:0,y,w:cw[0],h,k,c:HUES[i%HUES.length],sel:k===sel});
+    if (k===sel || (!sel)) { // children of the opened box (or of every box when none is opened)
+      let y2 = y; (k.kids||[]).forEach(c => { const h2 = c.size/k.size*h; out.push({x:cw[0],y:y2,w:cw[1],h:h2,k:c,c:HUES[i%HUES.length],shade:.78});
+        let y3 = y2; (c.kids||[]).forEach(g => { const h3 = g.size/c.size*h2; out.push({x:cw[0]+cw[1],y:y3,w:cw[2],h:h3,k:g,c:HUES[i%HUES.length],shade:.6}); y3 += h3; });
+        y2 += h2; });
+    }
+    y += h; });
+  return out;
+}
+function squarify(items, x, y, w, h){
+  // Squarified treemap (Bruls, Huizing, van Wijk 2000), one level.
+  const total = items.reduce((a,b)=>a+b.v,0); const res = []; let rest = items.slice();
+  const area = w*h; rest.forEach(i => i.a = i.v/total*area);
+  function worst(row, side){ const s = row.reduce((a,b)=>a+b.a,0); let mx=0; for (const r of row){ const q = Math.max(side*side*r.a/(s*s), (s*s)/(side*side*r.a)); mx=Math.max(mx,q);} return mx; }
+  while (rest.length){
+    const side = Math.min(w,h); let row = [rest[0]]; let i = 1;
+    while (i < rest.length && worst(row.concat(rest[i]), side) <= worst(row, side)) { row.push(rest[i]); i++; }
+    const s = row.reduce((a,b)=>a+b.a,0);
+    if (w >= h){ const cw = s/h; let yy = y; row.forEach(r=>{ const rh = r.a/cw; res.push({x, y:yy, w:cw, h:rh, it:r}); yy += rh; }); x += cw; w -= cw; }
+    else { const rh = s/w; let xx = x; row.forEach(r=>{ const rw = r.a/rh; res.push({x:xx, y, w:rw, h:rh, it:r}); xx += rw; }); y += rh; h -= rh; }
+    rest = rest.slice(row.length);
+  }
+  return res;
+}
+function squareBoxes(W, H, node){
+  const out = [];
+  const top = squarify(node.kids.map((k,i)=>({v:k.size,k,i})), 0, 0, W, H);
+  top.forEach(t => {
+    const k = t.it.k, c = HUES[t.it.i%HUES.length];
+    if (k.kids && k.kids.length && t.w > 40 && t.h > 40){
+      out.push({x:t.x,y:t.y,w:t.w,h:t.h,k,c,frame:1});
+      squarify(k.kids.map(cc=>({v:cc.size,k:cc})), t.x+2, t.y+16, t.w-4, t.h-18).forEach(s => out.push({x:s.x,y:s.y,w:s.w,h:s.h,k:s.it.k,c,shade:.75}));
+    } else out.push({x:t.x,y:t.y,w:t.w,h:t.h,k,c});
+  });
+  return out;
+}
+function shade(hex, f){ const n=parseInt(hex.slice(1),16); const r=(n>>16)*f|0, g=((n>>8)&255)*f|0, b=(n&255)*f|0; return `rgb(${r},${g},${b})`; }
+function boxesHtml(W, H){
+  const list = S.look === 'cols' ? colsBoxes(W, H, T) : squareBoxes(W, H, T);
+  return list.map(b => {
+    const bg = shade(b.c, b.shade||1), inb = S.basket.has(b.k.name);
+    const big = b.h > 26 && b.w > 46;
+    const label = b.frame ? `<div class="bn" style="color:#0f1416">${b.k.name} · ${fmt(b.k.size)}</div>`
+      : big ? `<div class="bn">${b.k.name}</div><div class="bs">${fmt(b.k.size)}</div>` : (b.h > 13 && b.w > 40 ? `<div class="bn" style="font-size:9px">${b.k.name}</div>` : '');
+    return `<div class="bx ${b.k.file?'file':''} ${b.sel?'sel':''} ${inb?'inb':''}" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;background:${b.frame?shade(b.c,.55):bg}"
+      onclick="boxTap('${b.k.name.replace(/'/g,"\\'")}')" oncontextmenu="tog('${b.k.name.replace(/'/g,"\\'")}');return false">${label}</div>`;
+  }).join('');
+}
+function boxTap(n){ if (T.kids.find(k=>k.name===n)) { S.focus = S.focus===n ? null : n; draw(); } }
+function miniBar(){ return `<div class="mini">${T.kids.map((k,i)=>`<i style="width:${k.size/T.size*100}%;background:${HUES[i%HUES.length]}" title="${k.name}"></i>`).join('')}</div>`; }
+
+/* ---------- Screens ---------- */
+const CAP = {
+  pick: `<p><b>For #78: Disk map from Tools used to open Internal storage with nothing explained.</b> Tools › Disk map now asks which drive, with each drive's used bar, instead of dropping you in Internal storage with nothing explained. Network drives are listed with the round-3 warning that the walk reads every folder over the network.</p><p><i>Open question:</i> with only one drive, skip the sheet and open it straight away?</p>`,
+  list: `<p>Round 3 as built, with three new things on the strip: <b>Boxes</b> beside By type, and a chip line under the drive bar: Filter, the hints, and the change since the last walk. Each chip opens its screen; none of them takes a row of the list away.</p><p>Right-click or double-click a row = add it to the basket (on the phone: the selection bar's new <b>Basket</b> button).</p>`,
+  boxes: `<p><b>A · drawer</b>: the boxes sit over the top of the list. Drag the grip to size them; flick up and they fold to a one-line bar of colours that still says where the space is. The list keeps working under them. <b>B · mode</b>: Boxes replaces the list, the way By type does, and × on the strip brings the list back.</p><p><b>Columns</b> is an icicle chart: one column per level, each box as tall as its size, children beside their parent, names readable on a phone. <b>Squares</b> is WinDirStat's: denser, but names drop out fast at 360 dp.</p><p><i>Proposed:</i> A + Columns. Long-press a box = basket.</p>`,
+  filter: `<p>Filters narrow the map, the boxes, By type and the totals to what matches: <b>older than</b> (not modified for) and <b>over a size</b>, plus a kind. The strip says the filtered total ("2.9 GB of 56.2 GB match"), and each filter is a chip with its own ×.</p><p>Folders stay in the list while anything inside them matches, so the tree still reads.</p>`,
+  hints: `<p><b>Hints only point; you delete.</b> Each one opens the map filtered to exactly those files, picked, so the usual selection bar does the rest. Nothing runs by itself and nothing is deleted from this sheet.</p><p>Hints come from the walk Filet already did, so they cost nothing extra; Duplicates is the one that reads file contents, and only when you open it.</p>`,
+  basket: `<p><b>Collect first, delete once.</b> Anything from the list, the boxes, a hint or the duplicates goes in the basket as you look around; the pill shows the count and the space. Review takes things out again; Delete sends them to the bin as one operation (one undo), and the totals drop at once as they do now.</p><p>The basket lives until Filet closes, per drive.</p>`,
+  compare: `<p>Filet keeps each walk's folder totals (a few KB per drive), so the next walk can say <b>what changed since then</b>: the chip on the strip, and a +/− under every size. Sort by <b>Change</b> puts what grew most on top.</p><p>Red = grew, green = shrank, amber = new since then.</p>`,
+  dups: `<p>Same size first, then a hash of the first and last 64 KB, then a full hash, so most files are never read whole. Groups go largest waste first. Filet keeps <b>the oldest copy</b> ticked as Keep and picks the rest; you can change which. "Add picked to basket" hands them to the basket.</p><p>Scope: the folder you are in, like By type.</p>`,
+  export: `<p>⋮ › Export list: the folder you are in, as CSV (opens in Sheets/Excel) or plain text (a tree like TreeSize's), to a folder or straight to Share. Depth and the filters on screen apply.</p>`,
+};
+function draw(){
+  const P = document.getElementById('phone'); let h = statusBar() + pathBar();
+  const sc = S.screen;
+  document.getElementById('boxopts').style.display = sc==='boxes' ? '' : 'none';
+  document.getElementById('cap').innerHTML = CAP[sc];
+  if (sc === 'pick'){
+    h += strip(chips()) + head() + `<div class="body">${rows(T.kids)}</div>`;
+    h += `<div class="scrim"></div><div class="sheet"><div class="hd"></div><div class="st">Disk map</div><div class="ss">Which drive?</div><div class="sc">
+      ${[['Internal storage','97.4 GB of 128 GB',76],['SD card','41.0 GB of 64 GB',64],['USB drive (Kingston)','12.2 GB of 32 GB',38],['NAS · home (SMB)','1.8 TB of 4 TB · reads every folder over the network',45]].map(d=>`<div class="drv" onclick="go('list')"><div class="ic d"></div><div class="mid"><div class="name">${d[0]}</div><div class="meta" style="white-space:normal">${d[1]}</div><div class="bar"><i style="width:${d[2]}%"></i></div></div></div>`).join('')}
+      </div></div>`;
+  } else if (sc === 'boxes'){
+    const W = 360;
+    if (S.where === 'drawer'){
+      const H = S.drawerH;
+      h += strip(chips());
+      if (H > 30) h += `<div class="boxes" style="height:${H}px">${boxesHtml(W, H)}</div>`;
+      else h += `<div style="background:var(--sunken);padding-top:6px">${miniBar()}</div>`;
+      h += `<div class="grab" id="grab"><i></i>${H>30?'drag · flick up to fold':'pull down for boxes'}</div>`;
+      h += head() + `<div class="body">${rows(T.kids)}</div>`;
+    } else {
+      h += strip(chips()) + `<div class="boxes mode" id="bm"></div>`;
+    }
+  } else if (sc === 'filter'){
+    const matches = [ {name:'DCIM', size:1.2*GB, files:41}, {name:'Download', size:.98*GB, files:9}, {name:'Movies', size:.5*GB, files:1}, {name:'backup-2023.zip', size:.4*GB, file:1} ];
+    h += strip(`<div class="chipline"><span class="chip on">Older than 1 year ×</span><span class="chip on">Over 100 MB ×</span><span class="chip" onclick="S.sheet='filter';draw()">+ Filter</span></div>
+      <div class="l2" style="margin-top:6px;color:var(--warn)"><b style="color:var(--warn)">3.1 GB of 56.2 GB match</b> · 51 files</div>`);
+    h += head() + `<div class="body">${rows(matches, {meta:k=>k.file?'not changed since Feb 2023':`${k.files} files match`})}</div>`;
+    if (S.sheet === 'filter') h += `<div class="scrim" onclick="S.sheet=null;draw()"></div><div class="sheet"><div class="hd"></div><div class="st">Filter the map</div><div class="ss">Applies to the list, the boxes, By type and the totals.</div><div class="sc">
+      <div class="secth">Not changed for</div><div class="seg"><span>Any</span><span>30 days</span><span>6 months</span><span class="on">1 year</span><span>2 years</span></div>
+      <div class="secth">Bigger than</div><div class="seg"><span>Any</span><span>10 MB</span><span class="on">100 MB</span><span>1 GB</span></div>
+      <div class="secth">Kind</div><div class="seg"><span class="on">All</span><span>Video</span><span>Photos</span><span>Audio</span><span>Archives</span><span>APKs</span></div>
+      <div class="actions"><div class="btn" onclick="S.sheet=null;draw()">Clear</div><div class="btn pri" onclick="S.sheet=null;draw()">Show 51 files</div></div></div></div>`;
+  } else if (sc === 'hints'){
+    h += strip(chips()) + head() + `<div class="body">${rows(T.kids)}</div>`;
+    h += `<div class="scrim"></div><div class="sheet"><div class="hd"></div><div class="st">Where the space could come from</div><div class="ss">Each opens the map with those files picked. You decide; nothing is deleted from here.</div><div class="sc">
+      ${[['Big videos not opened in a year','23 videos in DCIM/Camera and Movies','3.8 GB'],['Duplicates','118 extra copies in 41 groups','1.6 GB'],['Installers already installed','37 APKs in Download','640 MB'],['Downloads untouched for 6 months','212 files','830 MB'],['Empty folders','64 folders','0 B']].map(r=>`<div class="sr" onclick="go('${r[0]==='Duplicates'?'dups':'filter'}')"><div class="mid"><div class="name">${r[0]}</div><div class="meta">${r[1]}</div></div><div class="amt">${r[2]}</div><span class="go">›</span></div>`).join('')}
+      <div class="secth">Not counted</div><div class="sr" style="cursor:default"><div class="mid"><div class="name" style="color:var(--fg2)">Apps' own caches</div><div class="meta">Android keeps them from file managers; Settings › Apps clears them.</div></div></div>
+      </div></div>`;
+  } else if (sc === 'basket'){
+    if (!S.basket.size) { S.basket.add('backup-2023.zip'); S.basket.add('Movies'); }
+    h += strip(chips()) + head() + `<div class="body">${rows(T.kids)}</div>`;
+    const items = [...S.basket].map(n=>T.kids.find(k=>k.name===n)).filter(Boolean);
+    const sum = items.reduce((a,k)=>a+k.size,0) + 2.2*GB;
+    h += `<div class="scrim"></div><div class="sheet"><div class="hd"></div><div class="st">Basket · ${items.length+3} items · ${fmt(sum)}</div><div class="ss">Collected from the map, the boxes and Duplicates. Untick to take back.</div><div class="sc">
+      ${items.map(k=>`<div class="sr"><span class="chk on">✓</span><div class="ic ${k.file?'f':'d'}"></div><div class="mid"><div class="name">${k.name}</div><div class="meta">Internal storage</div></div><div class="amt">${fmt(k.size)}</div></div>`).join('')}
+      ${[['concert-2024.mkv','Download · from Boxes','2.6 GB'],['IMG_2041 (1).jpg','DCIM/Camera · duplicate','4 MB'],['IMG_2041 (2).jpg','Pictures · duplicate','4 MB']].map(r=>`<div class="sr"><span class="chk on">✓</span><div class="ic f">FILE</div><div class="mid"><div class="name">${r[0]}</div><div class="meta">${r[1]}</div></div><div class="amt">${r[2]}</div></div>`).join('')}
+      <div class="actions"><div class="btn" onclick="S.basket.clear();go('list')">Empty basket</div><div class="btn danger">Delete ${fmt(sum)}</div></div></div></div>`;
+  } else if (sc === 'compare'){
+    h += strip(`<div class="chipline"><span class="chip cmp on">Since 28 Nov · +4.4 GB ×</span><span class="chip">Earlier walks ▾</span></div>`);
+    const sorted = T.kids.slice().sort((a,b)=>(DELTA[b.name]||0)-(DELTA[a.name]||0));
+    h += head('CHANGE ▾','SINCE 28 NOV') + `<div class="body">${rows(sorted, {delta:1, meta:k=>k.name==='Movies'?'new since then: Dune.Part.Two.mkv':k.file?'file':`${(k.files||0).toLocaleString()} files`})}</div>`;
+  } else if (sc === 'dups'){
+    h += `<div class="strip"><div class="l1"><span class="total">1.6 GB</span><span class="of">in extra copies · 41 groups · Internal storage</span><span class="x" onclick="go('list')">×</span></div>
+      <div class="l2" style="margin-top:6px"><b>Checked 7,902 files</b> · read whole: 412<span class="grow"></span><span style="color:var(--accent)">Add picked to basket</span></div></div>`;
+    const G = [ ['a','concert-2024.mkv','2 copies',2.6*GB,[['Download','14 Mar 2024',1],['Movies/concerts','2 Apr 2024',0]]],
+                ['b','IMG_2041.jpg','3 copies',4*MB,[['DCIM/Camera','8 Jan 2025',1],['Pictures/Instagram','9 Jan 2025',0],['Download','9 Jan 2025',0]]],
+                ['c','Arctic Monkeys - 505.mp3','3 copies',9*MB,[['Music/Arctic Monkeys','2017',1],['Download','2022',0],['Music/old','2019',0]]] ];
+    h += `<div class="body">${G.map(g=>`<div class="dupg"><div class="gh"><b>${g[1]}</b>${g[2]}<span class="grow"></span>${fmt(g[3]*(g[4].length-1))} extra</div>
+      ${g[4].map((c,i)=>{ const id=g[0]+(i+1); const on=S.dupsSel.has(id); return `<div class="dr" onclick="S.dupsSel.has('${id}')?S.dupsSel.delete('${id}'):S.dupsSel.add('${id}');draw()"><span class="chk ${on?'on':''}">${on?'✓':''}</span><div class="mid"><div class="name" style="font-size:12.5px">${c[0]}</div><div class="meta">${c[1]}</div></div>${c[2]?'<span class="keep">KEEP · oldest</span>':''}</div>`; }).join('')}</div>`).join('')}</div>`;
+  } else if (sc === 'export'){
+    h += strip(chips()) + head() + `<div class="body">${rows(T.kids)}</div>`;
+    h += `<div class="scrim"></div><div class="sheet"><div class="hd"></div><div class="st">Export list</div><div class="ss">Internal storage · 56.2 GB · with the filters on screen</div><div class="sc">
+      <div class="secth">Format</div><div class="seg"><span class="on">CSV</span><span>Text tree</span></div>
+      <div class="secth">Depth</div><div class="seg"><span>1 level</span><span class="on">3 levels</span><span>Everything</span></div>
+      <div class="secth">Columns</div><div class="sr" style="min-height:40px"><span class="chk on">✓</span><div class="mid">Path, size, % of parent, files, last changed</div></div>
+      <div class="actions"><div class="btn">Save to a folder</div><div class="btn pri">Share</div></div></div></div>`;
+  } else {
+    h += strip(chips()) + head() + `<div class="body">${rows(T.kids)}</div>`;
+  }
+  h += basketPill();
+  if (S.menu) h += `<div class="menu"><div class="mh">Disk map</div><div class="mr" onclick="S.menu=false;go('boxes')">Boxes<span class="tick">${sc==='boxes'?'✓':''}</span></div><div class="mr" onclick="S.menu=false;go('filter')">Filter…</div><div class="mr" onclick="S.menu=false;go('dups')">Find duplicates</div><div class="mr" onclick="S.menu=false;go('export')">Export list…</div><div class="mr">Walk again</div></div>`;
+  P.innerHTML = h;
+  if (sc === 'boxes' && S.where === 'mode'){ const bm = document.getElementById('bm'); bm.innerHTML = boxesHtml(360, bm.clientHeight); }
+  const g = document.getElementById('grab');
+  if (g){ let y0=null, h0=0; g.onpointerdown = e => { y0=e.clientY; h0=S.drawerH; g.setPointerCapture(e.pointerId); };
+    g.onpointermove = e => { if (y0===null) return; S.drawerH = Math.max(0, Math.min(520, h0 + e.clientY - y0)); const b=document.querySelector('.boxes'); if (b && S.drawerH>30){ b.style.height=S.drawerH+'px'; b.innerHTML=boxesHtml(360,S.drawerH);} };
+    g.onpointerup = e => { const moved = e.clientY - y0; y0=null; if (Math.abs(moved) < 4) S.drawerH = S.drawerH>30 ? 0 : 250; else if (S.drawerH < 60) S.drawerH = 0; draw(); }; }
+}
+function go(s){ S.screen = s; S.sheet = s==='filter' ? null : S.sheet; if (s!=='filter') S.sheet=null; document.querySelectorAll('#screens button').forEach(b=>b.classList.toggle('on', b.dataset.s===s)); draw(); }
+document.querySelectorAll('#screens button').forEach(b => b.onclick = () => go(b.dataset.s));
+document.querySelectorAll('#where button').forEach(b => b.onclick = () => { S.where=b.dataset.w; document.querySelectorAll('#where button').forEach(x=>x.classList.toggle('on',x===b)); draw(); });
+document.querySelectorAll('#look button').forEach(b => b.onclick = () => { S.look=b.dataset.l; document.querySelectorAll('#look button').forEach(x=>x.classList.toggle('on',x===b)); draw(); });
+const Q = new URLSearchParams(location.search);
+if (Q.get('w')) S.where = Q.get('w'); if (Q.get('l')) S.look = Q.get('l'); if (Q.get('f')) S.focus = Q.get('f');
+if (Q.get('sheet')) S.sheet = Q.get('sheet');
+document.querySelectorAll('#where button').forEach(x=>x.classList.toggle('on',x.dataset.w===S.where));
+document.querySelectorAll('#look button').forEach(x=>x.classList.toggle('on',x.dataset.l===S.look));
+if (Q.get('s')) { const sh = S.sheet; go(Q.get('s')); S.sheet = sh; draw(); } else draw();
+</script>
+</body>
+</html>
