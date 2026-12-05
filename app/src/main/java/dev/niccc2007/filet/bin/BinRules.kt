@@ -1,7 +1,6 @@
 package dev.niccc2007.filet.bin
 
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
@@ -50,8 +49,10 @@ object BinRules {
 
     /** Which heading an item deleted at [at] sits under, by the calendar in [zone]. */
     fun head(at: Long, now: Long, zone: ZoneId): Head {
-        val d = LocalDate.ofInstant(Instant.ofEpochMilli(at), zone)
-        val today = LocalDate.ofInstant(Instant.ofEpochMilli(now), zone)
+        // Bug identified here: LocalDate.ofInstant is Android 14's, and on anything older the bin
+        // crashed the moment it listed an item. atZone().toLocalDate() is the same day from API 26.
+        val d = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val days = ChronoUnit.DAYS.between(d, today)
         return when {
             days <= 0 -> Head.TODAY
