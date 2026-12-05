@@ -173,6 +173,12 @@ fun HomeEditHeader(
  *   opened card's options into view.
  * @param footnote where the arrangement is kept: Home's goes with the other settings, a Locker's
  *   is sealed in the Locker and rides in its backups.
+ * @param page the page-wide choices, in a PAGE panel above every card: a solid frame with Options
+ *   and nothing to move or hide. Null where the page has none (Home, the Locker).
+ * @param pinned cards that stay on top, above the arranged ones: drawn live like the rest, with
+ *   Options and "stays on top" in place of the handle, the arrows and the eye. Music's All Music
+ *   is one, since it is the way into every song.
+ * @param coachText the coach line in the page's own words; [COACH_HANDLE] draws the handle in it.
  */
 @Composable
 internal fun HomeEditCards(
@@ -185,6 +191,9 @@ internal fun HomeEditCards(
     onLayout: (SectionLayout) -> Unit,
     options: Map<String, @Composable () -> Unit>,
     footnote: String = "Saved as you go, with your other settings. Export and Import carry it.",
+    page: (@Composable () -> Unit)? = null,
+    pinned: List<SectionSpec> = emptyList(),
+    coachText: androidx.compose.ui.text.AnnotatedString? = null,
     body: @Composable (String) -> Unit,
 ) {
     val colors = Filet.colors
@@ -234,7 +243,7 @@ internal fun HomeEditCards(
     Column(Modifier.fillMaxWidth()) {
         if (coach) {
             Text(
-                buildAnnotatedString {
+                coachText ?: buildAnnotatedString {
                     val strong = SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                     append("Everything here is live. ")
                     withStyle(strong) { append("Drag") }
@@ -244,6 +253,7 @@ internal fun HomeEditCards(
                     withStyle(strong) { append("eye") }
                     append(" to hide it.")
                 },
+                inlineContent = coachInline(),
                 fontSize = 11.5.sp,
                 lineHeight = 15.5.sp,
                 color = colors.fg2,
@@ -254,6 +264,55 @@ internal fun HomeEditCards(
                     .background(colors.sel)
                     .padding(horizontal = 11.dp, vertical = 8.dp),
             )
+        }
+        if (page != null) {
+            EditFrame(lift = 0f, solid = true, modifier = Modifier) {
+                EditStrip(
+                    name = "Page",
+                    optionsOpen = open == PAGE,
+                    first = true,
+                    last = true,
+                    handle = Modifier,
+                    fixed = true,
+                    onOptions = {
+                        touched.value()
+                        open = if (open == PAGE) null else PAGE
+                    },
+                    onMove = {},
+                    onHide = {},
+                )
+                if (open == PAGE) OptPanel { page() }
+            }
+        }
+        for (spec in pinned) {
+            key(spec.id) {
+                val id = spec.id
+                val opts = options[id]
+                EditFrame(
+                    lift = 0f,
+                    modifier = Modifier.onGloballyPositioned { topOf[id] = it.boundsInWindow().top },
+                ) {
+                    EditStrip(
+                        name = spec.title,
+                        optionsOpen = open == id,
+                        first = true,
+                        last = true,
+                        handle = Modifier,
+                        fixed = true,
+                        note = "stays on top",
+                        onOptions = {
+                            touched.value()
+                            open = if (open == id) null else id
+                        },
+                        onMove = {},
+                        onHide = {},
+                    )
+                    if (open == id) {
+                        OptPanel { if (opts != null) opts() else Hint("This card has nothing to set.") }
+                    }
+                    body(id)
+                }
+            }
         }
         visible.forEachIndexed { i, id ->
             key(id) {
@@ -364,15 +423,34 @@ internal fun HomeEditCards(
     }
 }
 
+/** The open-options key of the PAGE panel; no card id is ever this. */
+private const val PAGE = "\u0000page"
+
+/** The id a coach line uses, through `appendInlineContent`, to draw the handle where it names it. */
+internal const val COACH_HANDLE = "handle"
+
+/** The handle's glyph at the coach line's size, for [COACH_HANDLE]. */
+@Composable
+private fun coachInline(): Map<String, androidx.compose.foundation.text.InlineTextContent> {
+    val ink = MaterialTheme.colorScheme.onSurface
+    return mapOf(
+        COACH_HANDLE to androidx.compose.foundation.text.InlineTextContent(
+            androidx.compose.ui.text.Placeholder(14.sp, 14.sp, androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter),
+        ) { Icon(FiletIcons.Menu, "the handle", tint = ink, modifier = Modifier.size(14.dp)) },
+    )
+}
+
 /**
  * A card's frame: a dashed accentDim outline that turns solid accent while the card is lifted,
  * when it also grows by 2% and casts a shadow.
+ *
+ * @param solid the PAGE panel's frame: a solid accentDim outline on `surface`, never lifted.
  */
 @Composable
-private fun EditFrame(lift: Float, modifier: Modifier, content: @Composable () -> Unit) {
+private fun EditFrame(lift: Float, modifier: Modifier, solid: Boolean = false, content: @Composable () -> Unit) {
     val accentDim = MaterialTheme.colorScheme.primaryContainer
     val accent = Filet.colors.accent
-    val ground = MaterialTheme.colorScheme.background
+    val ground = if (solid) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background
     val shape = RoundedCornerShape(15.dp)
     Column(
         modifier
@@ -390,22 +468,28 @@ private fun EditFrame(lift: Float, modifier: Modifier, content: @Composable () -
             .background(ground)
             .drawBehind {
                 val w = 1.5.dp.toPx()
-                val solid = lift > 0.5f
+                val lifted = lift > 0.5f
                 drawRoundRect(
-                    color = if (solid) accent else accentDim,
+                    color = if (lifted) accent else accentDim,
                     topLeft = Offset(w / 2, w / 2),
                     size = Size(size.width - w, size.height - w),
                     cornerRadius = CornerRadius(15.dp.toPx() - w / 2),
                     style = Stroke(
                         w,
-                        pathEffect = if (solid) null else PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
+                        pathEffect = if (lifted || solid) null else PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
                     ),
                 )
             },
     ) { content() }
 }
 
-/** The strip on top of a card: handle, name, Options, up, down, eye. */
+/**
+ * The strip on top of a card: handle, name, Options, up, down, eye.
+ *
+ * @param fixed a card that is not moved or hidden (the PAGE panel, a pinned card): the name and
+ *   Options only.
+ * @param note a word beside the name, "stays on top".
+ */
 @Composable
 private fun EditStrip(
     name: String,
@@ -416,6 +500,8 @@ private fun EditStrip(
     onOptions: () -> Unit,
     onMove: (Int) -> Unit,
     onHide: () -> Unit,
+    fixed: Boolean = false,
+    note: String? = null,
 ) {
     val colors = Filet.colors
     Row(
@@ -423,23 +509,35 @@ private fun EditStrip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(Modifier.size(width = 34.dp, height = 30.dp).then(handle), contentAlignment = Alignment.Center) {
-            Icon(FiletIcons.Menu, "Drag to move $name", tint = colors.fg3, modifier = Modifier.size(17.dp))
+        if (!fixed) {
+            Box(Modifier.size(width = 34.dp, height = 30.dp).then(handle), contentAlignment = Alignment.Center) {
+                Icon(FiletIcons.Menu, "Drag to move $name", tint = colors.fg3, modifier = Modifier.size(17.dp))
+            }
         }
-        Text(
-            name.uppercase(Locale.US),
-            fontSize = 11.sp,
-            letterSpacing = 0.7.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.fg2,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Row(
+            Modifier.weight(1f).padding(start = if (fixed) 4.dp else 0.dp).height(30.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                name.uppercase(Locale.US),
+                fontSize = 11.sp,
+                letterSpacing = 0.7.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.fg2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (note != null) {
+                Text(note, fontSize = 10.sp, color = colors.fg3, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+            }
+        }
         StripButton(FiletIcons.Tune, "Options", on = optionsOpen, onClick = onOptions)
-        StripButton(FiletIcons.CaretUp, null, arrow = true, enabled = !first, describe = "Move $name up") { onMove(-1) }
-        StripButton(FiletIcons.CaretDown, null, arrow = true, enabled = !last, describe = "Move $name down") { onMove(1) }
-        StripButton(FiletIcons.Eye, null, describe = "Hide $name", onClick = onHide)
+        if (!fixed) {
+            StripButton(FiletIcons.CaretUp, null, arrow = true, enabled = !first, describe = "Move $name up") { onMove(-1) }
+            StripButton(FiletIcons.CaretDown, null, arrow = true, enabled = !last, describe = "Move $name down") { onMove(1) }
+            StripButton(FiletIcons.Eye, null, describe = "Hide $name", onClick = onHide)
+        }
     }
 }
 
@@ -566,7 +664,7 @@ private fun OptPanel(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun OptRow(label: String, top: Boolean = false, content: @Composable () -> Unit) {
+internal fun OptRow(label: String, top: Boolean = false, content: @Composable () -> Unit) {
     Row(verticalAlignment = if (top) Alignment.Top else Alignment.CenterVertically) {
         Text(label, fontSize = 11.sp, color = Filet.colors.fg3, modifier = Modifier.width(96.dp).padding(top = if (top) 6.dp else 0.dp))
         Spacer(Modifier.width(10.dp))
@@ -575,7 +673,7 @@ private fun OptRow(label: String, top: Boolean = false, content: @Composable () 
 }
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     Text(text, fontSize = 10.5.sp, lineHeight = 14.sp, color = Filet.colors.fg3)
 }
 
@@ -585,7 +683,7 @@ private fun Hint(text: String) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> Seg(choices: List<Pair<T, String>>, isOn: (T) -> Boolean, onPick: (T) -> Unit) {
+internal fun <T> Seg(choices: List<Pair<T, String>>, isOn: (T) -> Boolean, onPick: (T) -> Unit) {
     val colors = Filet.colors
     val shape = RoundedCornerShape(8.dp)
     FlowRow(Modifier.clip(shape).border(1.dp, colors.lineSoft, shape)) {

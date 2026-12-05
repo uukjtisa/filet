@@ -265,7 +265,7 @@ class MetadataStore(private val vfs: Vfs) {
                 ?: return@withContext Result.Failed("Could not keep a copy of the original, so nothing was written.")
             val wrote = runCatching {
                 vfs.openWrite(path, append = false).use { it.write(built) }
-                vfs.openRead(path).use { it.readBytes() }.contentEquals(built)
+                readsBack(path, built)
             }.getOrDefault(false)
             if (wrote) {
                 keep.drop(copy)
@@ -273,7 +273,7 @@ class MetadataStore(private val vfs: Vfs) {
             }
             val restored = runCatching {
                 vfs.openWrite(path, append = false).use { it.write(original) }
-                vfs.openRead(path).use { it.readBytes() }.contentEquals(original)
+                readsBack(path, original)
             }.getOrDefault(false)
             if (restored) {
                 keep.drop(copy)
@@ -285,6 +285,13 @@ class MetadataStore(private val vfs: Vfs) {
                 )
             }
         }
+
+    /**
+     * Whether [path] now holds exactly [expect]. Called only once the write's stream is closed:
+     * the file is never open for writing and reading at once.
+     */
+    private suspend fun readsBack(path: VPath, expect: ByteArray): Boolean =
+        vfs.openRead(path).use { it.readBytes() }.contentEquals(expect)
 
     /** Why no container will write this file at all. */
     private fun formatRefusal(ext: String, bytes: ByteArray): Result.Refused {

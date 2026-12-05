@@ -109,17 +109,46 @@ import dev.niccc2007.filet.browser.liftOnHold
 import dev.niccc2007.filet.browser.liftedIn
 import dev.niccc2007.filet.browser.movedItem
 import dev.niccc2007.filet.browser.rememberListDrag
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import dev.niccc2007.filet.music.ALBUM_ORDERS
+import dev.niccc2007.filet.music.ARTIST_ORDERS
+import dev.niccc2007.filet.music.AlbumCard
+import dev.niccc2007.filet.music.AlbumPage
+import dev.niccc2007.filet.music.AlbumSort
+import dev.niccc2007.filet.music.ArtistCard
+import dev.niccc2007.filet.music.ArtistPage
+import dev.niccc2007.filet.music.ArtistSort
+import dev.niccc2007.filet.music.HeadingAction
+import dev.niccc2007.filet.music.MusicEditCards
+import dev.niccc2007.filet.music.MusicEditHeader
+import dev.niccc2007.filet.music.MusicGridPage
+import dev.niccc2007.filet.music.MusicHeading
+import dev.niccc2007.filet.music.MusicLayout
+import dev.niccc2007.filet.music.MusicOpen
+import dev.niccc2007.filet.music.MusicSections
+import dev.niccc2007.filet.music.MusicSetup
+import dev.niccc2007.filet.music.MusicSwitch
+import dev.niccc2007.filet.music.Shelf
+import dev.niccc2007.filet.music.SortButton
+import dev.niccc2007.filet.music.albumCards
+import dev.niccc2007.filet.music.artistCards
+import dev.niccc2007.filet.music.playSongs
+import dev.niccc2007.filet.home.holdOnEmpty
 
 /**
- * The kept queues, and what is in one.
+ * Music: All Music, the kept queues, and the library's albums and artists.
  *
- * ## Two screens or one
+ * ## One screen, its pages held in local state
  *
- * One, with a drill-down held in local state rather than a second `PaneKind`. A playlist is
- * not a destination - nothing else in the app links to one, the back gesture should return to
- * the list rather than to whatever was open before it, and giving it a pane kind would mean a
- * route, an icon, a search mode and a refresh plan for a screen that is reached from exactly
- * one row. The tab is the destination; the playlist is a state of it.
+ * A playlist, an album, an artist, See all and Clean up metadata are states of this tab rather
+ * than `PaneKind`s. None is a destination anything else links to, the back gesture should return
+ * to where each was opened from rather than to whatever was open before the tab, and a pane kind
+ * each would mean a route, an icon, a search mode and a refresh plan for screens reached from
+ * this one only. The tab is the destination; the rest are states of it, in one kept `open` slot,
+ * with the way back in a trail.
  *
  * ## Why this looks like a music app when the rest of Filet does not
  *
@@ -132,12 +161,21 @@ import dev.niccc2007.filet.browser.rememberListDrag
  * Tags come from [TrackCards], which reads them off the main thread, at thumbnail size, and
  * keeps them - see there for why a list does not use the player's own tag reader.
  *
- * ## What is deliberately not here
+ * ## Albums and artists
  *
- * No library, no artists, no albums. The file browser is the library - in a collection that
- * came off a phone the folder IS the album and its name IS the artist - and a second way to
- * browse the same files, with a different vocabulary and its own empty states, is the
- * redundancy this feature was asked NOT to add. See [Playlists].
+ * Read from the media index's tags - album, album artist, artist, track, year - and grouped by
+ * [dev.niccc2007.filet.music.MusicLibrary]: an album is its album artist and its name, songs with
+ * no album tag stay out, and an album of one song is not shown. The file browser stays the
+ * library of files, where a folder off a phone IS the album; this is the library of tags, which
+ * is what a collection with good tags is browsed by, and Clean up metadata is how its tags get
+ * good. Albums and Artists sit under the playlists as shelves, or behind a switch, and open the
+ * way a playlist does.
+ *
+ * ## Arranging it
+ *
+ * Edit Music is Home's edit state ([dev.niccc2007.filet.home.HomeEditCards]), entered by a hold
+ * on an empty part of the page or from ⋮ › Edit Music: the layout, the sections' order and which
+ * show, All Music's banner, and each section's own choices.
  */
 @Composable
 fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
@@ -148,6 +186,54 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
     var renaming by remember { mutableStateOf<Playlist?>(null) }
     var deleting by remember { mutableStateOf<Playlist?>(null) }
     var making by remember { mutableStateOf(false) }
+    // The way back: a page opened from another returns to it, so an album opened from See all
+    // comes back to See all, not to the top.
+    var trail by remember { mutableStateOf(emptyList<String>()) }
+    var editing by remember { mutableStateOf(false) }
+    val library = dev.niccc2007.filet.music.rememberMusicLibrary(vm)
+    val albumSort = AlbumSort.of(vm.prefs.albumSort.collectAsState().value)
+    val artistSort = ArtistSort.of(vm.prefs.artistSort.collectAsState().value)
+    val albums = remember(library, albumSort) {
+        library?.let { dev.niccc2007.filet.music.MusicLibrary.sorted(it.albums, albumSort) }.orEmpty()
+    }
+    val artists = remember(library, artistSort) {
+        library?.let { dev.niccc2007.filet.music.MusicLibrary.sorted(it.artists, artistSort) }.orEmpty()
+    }
+    fun go(to: String) {
+        open?.let { trail = trail + it }
+        open = to
+    }
+    fun back() {
+        open = trail.lastOrNull()
+        trail = trail.dropLast(1)
+    }
+    val albumKey = MusicOpen.albumKey(open)
+    val artistKey = MusicOpen.artistKey(open)
+    val album = albumKey?.let { k -> library?.albums?.firstOrNull { it.key == k } }
+    val artist = artistKey?.let { k -> library?.artists?.firstOrNull { it.key == k } }
+    // A page whose album or artist is gone - a clean-up respelled it - goes back rather than
+    // standing empty.
+    LaunchedEffect(library, albumKey, artistKey) {
+        if (library != null && (albumKey != null && album == null || artistKey != null && artist == null)) back()
+    }
+    // The page's own rows in the pane's ⋮ menu, asked of this pane's Music (MusicAsks).
+    val ask = dev.niccc2007.filet.music.MusicAsks.asks.collectAsState().value[pane.id]
+    LaunchedEffect(ask) {
+        when (ask) {
+            dev.niccc2007.filet.music.MusicAsks.Ask.EDIT -> {
+                open = null
+                trail = emptyList()
+                editing = true
+            }
+            dev.niccc2007.filet.music.MusicAsks.Ask.CLEAN_UP -> {
+                editing = false
+                trail = emptyList()
+                open = MusicOpen.CLEAN_UP
+            }
+            null -> return@LaunchedEffect
+        }
+        dev.niccc2007.filet.music.MusicAsks.done(pane.id)
+    }
 
     val shown = open?.let { id -> lists.firstOrNull { it.id == id } }
 
@@ -158,6 +244,7 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
     var target by remember { mutableStateOf<SearchTarget?>(null) }
     val pick = { listId: String, path: VPath ->
         target = SearchTarget(path, System.nanoTime())
+        trail = emptyList()
         open = listId
         pane.openSearch(false)
     }
@@ -167,14 +254,17 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
     // `InnerBack`, not `BackHandler`: a second back handler competes with the browser's own and
     // the winner is decided by composition order, which is why this one was losing and a press
     // inside an open playlist was walking the PANE's history back to Home instead.
-    dev.niccc2007.filet.browser.InnerBack(vm, enabled = shown != null || open == AllMusic.ID) {
-        open = null
+    dev.niccc2007.filet.browser.InnerBack(
+        vm,
+        enabled = shown != null || open == AllMusic.ID || MusicOpen.isPage(open) || editing,
+    ) {
+        if (editing) editing = false else back()
     }
 
     if (open == AllMusic.ID) {
         AllMusicDetail(
             vm = vm,
-            onBack = { open = null },
+            onBack = { back() },
             query = query,
             target = target,
             onPick = { pick(AllMusic.ID, it) },
@@ -184,7 +274,7 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
         PlaylistDetail(
             vm = vm,
             list = shown,
-            onBack = { open = null },
+            onBack = { back() },
             onRename = { renaming = shown },
             onDelete = { deleting = shown },
             query = query,
@@ -192,6 +282,37 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
             onPick = { pick(shown.id, it) },
             onTargetDone = { target = null },
         )
+    } else if (open == MusicOpen.CLEAN_UP) {
+        dev.niccc2007.filet.music.CleanUpPage(vm, onBack = { back() })
+    } else if (open == MusicOpen.ALBUMS) {
+        MusicGridPage(
+            place = "music.albums",
+            title = "Albums",
+            line = plural(albums.size, "album", "albums"),
+            onBack = { back() },
+            end = { SortButton(ALBUM_ORDERS, albumSort) { vm.prefs.setAlbumSort(it.name) } },
+        ) {
+            if (albums.isEmpty()) item(key = "none") { NoneYet(library == null, ALBUMS_NONE) }
+            albumCards(vm, albums) { go(MusicOpen.album(it.key)) }
+        }
+    } else if (open == MusicOpen.ARTISTS) {
+        MusicGridPage(
+            place = "music.artists",
+            title = "Artists",
+            line = plural(artists.size, "artist", "artists"),
+            onBack = { back() },
+            end = { SortButton(ARTIST_ORDERS, artistSort) { vm.prefs.setArtistSort(it.name) } },
+        ) {
+            if (artists.isEmpty()) item(key = "none") { NoneYet(library == null, ARTISTS_NONE) }
+            artistCards(vm, artists) { go(MusicOpen.artist(it.key)) }
+        }
+    } else if (album != null) {
+        AlbumPage(vm, album, onBack = { back() })
+    } else if (artist != null) {
+        ArtistPage(vm, artist, onBack = { back() }, onAlbum = { go(MusicOpen.album(it.key)) })
+    } else if (albumKey != null || artistKey != null) {
+        // A page kept with the tab, before the library has been read once.
+        NoneYet(reading = true, none = "")
     } else if (query.isNotBlank()) {
         PlaylistSearch(
             vm = vm,
@@ -211,6 +332,13 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
             onRename = { renaming = it },
             onDelete = { deleting = it },
             onNew = { making = true },
+            library = library,
+            albums = albums,
+            artists = artists,
+            editing = editing,
+            onEdit = { editing = true },
+            onEditDone = { editing = false },
+            onPage = { go(it) },
         )
     }
 
@@ -362,7 +490,7 @@ private fun PlaylistSearch(
 // ── the shelf of lists ────────────────────────────────────────────────────────
 
 /** All Music's banner: three rows of covers, about the height of a kept list's cover. */
-private val MOSAIC_BANNER = 156.dp
+internal val MOSAIC_BANNER = 156.dp
 
 @Composable
 private fun PlaylistList(
@@ -375,15 +503,21 @@ private fun PlaylistList(
     onRename: (Playlist) -> Unit,
     onDelete: (Playlist) -> Unit,
     onNew: () -> Unit,
+    library: dev.niccc2007.filet.music.Library?,
+    albums: List<dev.niccc2007.filet.music.Album>,
+    artists: List<dev.niccc2007.filet.music.Artist>,
+    /** Edit Music is open: the page drawn in its edit state. */
+    editing: Boolean,
+    onEdit: () -> Unit,
+    onEditDone: () -> Unit,
+    /** Open one of Music's own pages ([MusicOpen]). */
+    onPage: (String) -> Unit,
 ) {
     val colors = Filet.colors
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    // A handful of real tracks for All Music's cover, so the built-in list looks like the ones
-    // beside it instead of being the one grey square on the shelf.
-    //
-    // Read once per sort change and capped at six: `PlaylistCover` consults the first few
-    // tracks to build its four-up, and reading more than it will draw is work for nothing. The
-    // filter is honoured, so the cover is made of the music that is actually in the list.
+    // The newest tracks, for two things: All Music's four-up where there is no wall (it consults
+    // the first few), and the songs that slide in over a moving wall. One read of the index serves
+    // both, and the filter is honoured, so both are made of the music that is in the list.
     val dirs by vm.prefs.allMusicFolders.collectAsState()
     val minMs by vm.prefs.allMusicMinMs.collectAsState()
     val maxMs by vm.prefs.allMusicMaxMs.collectAsState()
@@ -391,7 +525,7 @@ private fun PlaylistList(
     LaunchedEffect(dirs, minMs, maxMs) {
         val read = runCatching {
             dev.niccc2007.filet.home.CategoryQuery.readAudio(
-                ctx, MusicSortKey.ADDED.name, descending = true, limit = COVER_HEADS,
+                ctx, MusicSortKey.ADDED.name, descending = true, limit = CoverMosaic.CANDIDATES,
                 folders = dirs, minMs = minMs, maxMs = maxMs,
             )
         }.getOrNull()
@@ -406,6 +540,22 @@ private fun PlaylistList(
         value = dev.niccc2007.filet.home.CategoryQuery.countAudio(ctx, dirs, minMs, maxMs)
     }
     val grid by vm.prefs.playlistsGrid.collectAsState()
+    val order by vm.prefs.musicOrder.collectAsState()
+    val hidden by vm.prefs.musicHidden.collectAsState()
+    val layout = MusicLayout.of(vm.prefs.musicLayout.collectAsState().value)
+    val wallOn by vm.prefs.musicWall.collectAsState()
+    val moving by vm.prefs.musicWallMoving.collectAsState()
+    val songsOn by vm.prefs.musicWallSongs.collectAsState()
+    val albumSort = AlbumSort.of(vm.prefs.albumSort.collectAsState().value)
+    val artistSort = ArtistSort.of(vm.prefs.artistSort.collectAsState().value)
+    val sections = MusicSections.layout(order, hidden)
+    // Which section the Switch shows, kept with the tab.
+    var switchOn by dev.niccc2007.filet.browser.rememberKept("music.switch", MusicSections.PLAYLISTS, save = { it }, load = { it })
+    // What Reset replaced, while its Undo is offered.
+    var before by remember { mutableStateOf<MusicSetup?>(null) }
+    val viewport = remember { arrayOfNulls<androidx.compose.ui.geometry.Rect>(1) }
+    val covered = vm.openRequest.collectAsStateWithLifecycle().value != null
+    val edit by rememberUpdatedState(onEdit)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // The banner's Play and Shuffle start the same queue All Music's own buttons would: the
     // whole list, in its sort, from the top.
@@ -425,89 +575,217 @@ private fun PlaylistList(
             vm.maximisePlayer()
         }
     }
-    val cued = dev.niccc2007.filet.browser.rememberKeptListState("music")
-    LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
-        // All Music is the banner rather than the first row: it is the one list that is never
-        // empty on a phone with music on it, and the door to everything else on the shelf.
-        item(key = AllMusic.ID) {
-            AllMusicBanner(
-                vm = vm,
-                mosaic = mosaic,
-                heads = allMusicHeads,
-                tracks = trackCount,
-                onOpen = { onOpen(AllMusic.ID) },
-                onPlay = { playAllMusic(shuffle = false) },
-                onShuffle = { playAllMusic(shuffle = true) },
-            )
+    // A song that slid in over the wall, tapped: All Music in its sort, from that song. The player
+    // stays down; the mini player says what started.
+    fun playAllMusicFrom(path: VPath) {
+        scope.launch {
+            val sort = AllMusic.sortOf(vm.prefs)
+            val rows = runCatching {
+                dev.niccc2007.filet.home.CategoryQuery.readAudio(
+                    ctx, sort.key.name, sort.descending,
+                    folders = dirs, minMs = minMs, maxMs = maxMs,
+                ).second
+            }.getOrNull().orEmpty()
+            val i = rows.indexOfFirst { it.node.path == path }
+            if (i < 0) return@launch
+            vm.playback.play(tracksOf(rows.map { it.node }), i, asAudio = true, from = AllMusic.NAME, by = OpenedBy.OPEN)
         }
-        item(key = "shelf-heading") {
-            ShelfHeading(grid = grid, onGrid = { vm.prefs.setPlaylistsGrid(it) }, onNew = onNew)
+    }
+
+    @Composable
+    fun Banner() {
+        AllMusicBanner(
+            vm = vm,
+            mosaic = mosaic,
+            heads = allMusicHeads,
+            tracks = trackCount,
+            onOpen = { onOpen(AllMusic.ID) },
+            onPlay = { playAllMusic(shuffle = false) },
+            onShuffle = { playAllMusic(shuffle = true) },
+            wallOn = wallOn,
+            moving = moving,
+            songs = if (moving && songsOn) allMusicHeads else emptyList(),
+            onSong = { playAllMusicFrom(it) },
+            live = !covered,
+        )
+    }
+
+    @Composable
+    fun PairRow(pair: List<Playlist>) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            for (list in pair) {
+                PlaylistCard(
+                    vm, list, Modifier.weight(1f),
+                    onOpen, onPlay, onShuffle, onBeatMaps, onRename, onDelete,
+                )
+            }
+            // A lone last card keeps its column's width rather than stretching across.
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
-        if (grid) {
-            items(lists.chunked(2), key = { pair -> pair.joinToString("|") { it.id } }) { pair ->
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    }
+
+    @Composable
+    fun ListRow(list: Playlist) {
+        // A long press on a playlist, which is where a long press goes everywhere else
+        // in this app. Without it the only way to rename or delete one was to open it
+        // first and find the buttons in its header - two steps to reach something the
+        // row itself plainly refers to.
+        var held by remember(list.id) { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+        held?.let { at ->
+            PlaylistHoldMenu(vm, list, at, { held = null }, onOpen, onPlay, onShuffle, onBeatMaps, onRename, onDelete)
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .holdable(onClick = { onOpen(list.id) }, onHold = { held = it })
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlaylistCover(vm.trackCards, list, 54.dp, radius = 13.dp)
+            Spacer(Modifier.width(13.dp))
+            Column(Modifier.weight(1f)) {
+                dev.niccc2007.filet.browser.ListNameText(
+                    name = list.name,
+                    color = androidx.compose.material3.LocalContentColor.current,
+                    startSp = 14.5f,
+                    isDir = true,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    if (list.size == 0) "Empty" else plural(list.size, "track", "tracks"),
+                    fontSize = 11.sp,
+                    color = colors.fg3,
+                )
+            }
+            if (list.size > 0) {
+                Box(
+                    Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(colors.accent)
+                        .clickable { onPlay(list.id) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    for (list in pair) {
-                        PlaylistCard(
-                            vm, list, Modifier.weight(1f),
-                            onOpen, onPlay, onShuffle, onBeatMaps, onRename, onDelete,
-                        )
-                    }
-                    // A lone last card keeps its column's width rather than stretching across.
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    Icon(
+                        FiletIcons.PlaySolid, "Play ${list.name}",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(15.dp),
+                    )
                 }
             }
         }
-        if (!grid) items(lists, key = { it.id }) { list ->
-            // A long press on a playlist, which is where a long press goes everywhere else
-            // in this app. Without it the only way to rename or delete one was to open it
-            // first and find the buttons in its header - two steps to reach something the
-            // row itself plainly refers to.
-            var held by remember(list.id) { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
-            held?.let { at ->
-                PlaylistHoldMenu(vm, list, at, { held = null }, onOpen, onPlay, onShuffle, onBeatMaps, onRename, onDelete)
+    }
+
+    // A shelf each for Albums and Artists: the heading with See all, then the cards sideways.
+    // Empty, it is drawn only in Edit Music, where it says why.
+    @Composable
+    fun AlbumShelf() {
+        Column {
+            MusicHeading("ALBUMS") {
+                if (albums.isNotEmpty()) HeadingAction("See all ${albums.size}", trail = true) { onPage(MusicOpen.ALBUMS) }
             }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .holdable(onClick = { onOpen(list.id) }, onHold = { held = it })
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PlaylistCover(vm.trackCards, list, 54.dp, radius = 13.dp)
-                Spacer(Modifier.width(13.dp))
-                Column(Modifier.weight(1f)) {
-                    dev.niccc2007.filet.browser.ListNameText(
-                        name = list.name,
-                        color = androidx.compose.material3.LocalContentColor.current,
-                        startSp = 14.5f,
-                        isDir = true,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        if (list.size == 0) "Empty" else plural(list.size, "track", "tracks"),
-                        fontSize = 11.sp,
-                        color = colors.fg3,
-                    )
+            if (albums.isEmpty()) {
+                dev.niccc2007.filet.home.EditPlaceholder(if (library == null) "Reading the media index" else ALBUMS_NONE)
+            } else {
+                Shelf(albums) { a, m ->
+                    AlbumCard(vm, a, m, onOpen = { onPage(MusicOpen.album(a.key)) }, onPlay = { playSongs(vm, a.songs, 0, a.name, OpenedBy.QUEUE) })
                 }
-                if (list.size > 0) {
-                    Box(
-                        Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(colors.accent)
-                            .clickable { onPlay(list.id) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            FiletIcons.PlaySolid, "Play ${list.name}",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(15.dp),
-                        )
+            }
+        }
+    }
+
+    @Composable
+    fun ArtistShelf() {
+        Column {
+            MusicHeading("ARTISTS") {
+                if (artists.isNotEmpty()) HeadingAction("See all ${artists.size}", trail = true) { onPage(MusicOpen.ARTISTS) }
+            }
+            if (artists.isEmpty()) {
+                dev.niccc2007.filet.home.EditPlaceholder(if (library == null) "Reading the media index" else ARTISTS_NONE)
+            } else {
+                Shelf(artists) { a, m -> ArtistCard(vm, a, m) { onPage(MusicOpen.artist(a.key)) } }
+            }
+        }
+    }
+
+    fun androidx.compose.foundation.lazy.LazyListScope.playlistItems() {
+        if (grid) {
+            items(lists.chunked(2), key = { pair -> pair.joinToString("|") { it.id } }) { pair -> PairRow(pair) }
+        } else {
+            items(lists, key = { it.id }) { list -> ListRow(list) }
+        }
+    }
+
+    val cued = dev.niccc2007.filet.browser.rememberKeptListState("music")
+    LazyColumn(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { viewport[0] = it.boundsInWindow() }
+            // A hold on an empty part of the page opens Edit Music, as on Home (holdOnEmpty).
+            .then(if (editing) Modifier else Modifier.pointerInput(Unit) { holdOnEmpty { edit() } })
+            .downCue(cued),
+        state = cued,
+    ) {
+        if (editing) {
+            item(key = "editHead") {
+                MusicEditHeader(vm, before, onBefore = { before = it }) {
+                    before = null
+                    onEditDone()
+                }
+            }
+            item(key = "edit") {
+                MusicEditCards(vm, cued, { viewport[0] }, onTouched = { before = null }) { id ->
+                    when (id) {
+                        MusicSections.ALL_MUSIC -> Banner()
+                        MusicSections.PLAYLISTS -> Column {
+                            ShelfHeading(onNew = onNew)
+                            if (grid) lists.chunked(2).forEach { PairRow(it) } else lists.forEach { ListRow(it) }
+                        }
+                        MusicSections.ALBUMS -> AlbumShelf()
+                        MusicSections.ARTISTS -> ArtistShelf()
                     }
+                }
+            }
+        } else {
+            // All Music is the banner rather than the first row: it is the one list that is never
+            // empty on a phone with music on it, and the door to everything else on the shelf.
+            item(key = AllMusic.ID) { Banner() }
+            val shownIds = sections.visible
+            if (layout == MusicLayout.SWITCH && shownIds.isNotEmpty()) {
+                val on = switchOn.takeIf { it in shownIds } ?: shownIds.first()
+                item(key = "switch") {
+                    MusicSwitch(shownIds, on, onPick = { switchOn = it }) {
+                        when (on) {
+                            MusicSections.PLAYLISTS -> HeadingAction("New", lead = FiletIcons.Plus, onClick = onNew)
+                            MusicSections.ALBUMS -> SortButton(ALBUM_ORDERS, albumSort) { vm.prefs.setAlbumSort(it.name) }
+                            MusicSections.ARTISTS -> SortButton(ARTIST_ORDERS, artistSort) { vm.prefs.setArtistSort(it.name) }
+                        }
+                    }
+                }
+                when (on) {
+                    MusicSections.PLAYLISTS -> playlistItems()
+                    MusicSections.ALBUMS -> {
+                        if (albums.isEmpty()) item(key = "none") { NoneYet(library == null, ALBUMS_NONE) }
+                        albumCards(vm, albums) { onPage(MusicOpen.album(it.key)) }
+                    }
+                    MusicSections.ARTISTS -> {
+                        if (artists.isEmpty()) item(key = "none") { NoneYet(library == null, ARTISTS_NONE) }
+                        artistCards(vm, artists) { onPage(MusicOpen.artist(it.key)) }
+                    }
+                }
+            } else {
+                // Shelves: each section its own, in the order Edit Music keeps.
+                for (id in shownIds) when (id) {
+                    MusicSections.PLAYLISTS -> {
+                        item(key = "shelf-heading") { ShelfHeading(onNew = onNew) }
+                        playlistItems()
+                    }
+                    MusicSections.ALBUMS -> if (albums.isNotEmpty()) item(key = "albums") { AlbumShelf() }
+                    MusicSections.ARTISTS -> if (artists.isNotEmpty()) item(key = "artists") { ArtistShelf() }
                 }
             }
         }
@@ -521,7 +799,9 @@ private fun PlaylistList(
  * With enough covers it is the wall of them, fading into the page, with the name, the counts
  * and the two buttons over its foot. Under [CoverMosaic.HOME_WALL_MIN] distinct covers the wall
  * would be a few pictures repeated, so it is the same words and buttons beside the four-up
- * instead - a banner that still says what it is, without the decoration it cannot fill.
+ * instead - a banner that still says what it is, without the decoration it cannot fill. Edit Music
+ * › All Music › Cover wall Off draws that same banner whatever the covers; Style Moving makes the
+ * wall drift with [songs] sliding in ([MosaicBanner]).
  */
 @Composable
 private fun AllMusicBanner(
@@ -532,16 +812,27 @@ private fun AllMusicBanner(
     onOpen: () -> Unit,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
+    wallOn: Boolean = true,
+    moving: Boolean = false,
+    songs: List<VPath> = emptyList(),
+    onSong: (VPath) -> Unit = {},
+    /** False while something covers the page: the wall holds still. */
+    live: Boolean = true,
 ) {
     val colors = Filet.colors
-    val wall = mosaic.full
+    val wall = mosaic.full && wallOn
     // The track count alone. The number of playlists sat beside it, and under the All Music
     // heading it read as All Music holding that many playlists - which it does not; it holds
     // every track, and the playlists are the shelf below. Empty while the count is still being
     // read, which keeps the line's height so the row does not jump when it arrives.
     val figures = tracks?.let { plural(it, "track", "tracks") }.orEmpty()
     Box(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
-        if (wall) MosaicBanner(mosaic, Modifier.fillMaxWidth().height(MOSAIC_BANNER + 28.dp))
+        if (wall) {
+            MosaicBanner(
+                mosaic, Modifier.fillMaxWidth().height(MOSAIC_BANNER + 28.dp),
+                moving = moving, songs = songs, cards = vm.trackCards, onSong = onSong, live = live,
+            )
+        }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -588,39 +879,25 @@ private fun AllMusicBanner(
     }
 }
 
-/** "PLAYLISTS", the list or grid switch, and the way to make another. */
+/**
+ * "PLAYLISTS" and the way to make another. Grid or list is set in Edit Music (Playlists ›
+ * Options), with the page's other choices, rather than by a switch on this row.
+ */
 @Composable
-private fun ShelfHeading(grid: Boolean, onGrid: (Boolean) -> Unit, onNew: () -> Unit) {
-    val colors = Filet.colors
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "PLAYLISTS",
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.2.sp,
-            color = colors.fg3,
-            modifier = Modifier.weight(1f),
-        )
-        // One switch showing the shape it will change TO, the convention every gallery uses.
-        Icon(
-            if (grid) FiletIcons.Rows else FiletIcons.Grid,
-            if (grid) "Show as a list" else "Show as a grid",
-            tint = colors.fg2,
-            modifier = Modifier.size(34.dp).clip(CircleShape).clickable { onGrid(!grid) }.padding(8.dp),
-        )
-        Row(
-            Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onNew).padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(FiletIcons.Plus, null, tint = colors.accent, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("New", fontSize = 12.5.sp, color = colors.accent, fontWeight = FontWeight.SemiBold)
-        }
+private fun ShelfHeading(onNew: () -> Unit) {
+    MusicHeading("PLAYLISTS") { HeadingAction("New", lead = FiletIcons.Plus, onClick = onNew) }
+}
+
+/** What a section with nothing in it says: still reading, or why there is nothing. */
+@Composable
+private fun NoneYet(reading: Boolean, none: String) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        DlgCaption(if (reading) "Reading the media index" else none)
     }
 }
+
+private const val ALBUMS_NONE = "No albums yet. An album is two or more songs with the same album tag."
+private const val ARTISTS_NONE = "No artists yet. Songs need an artist tag to be listed by who made them."
 
 /** One kept list as a card in the grid: the cover large, the play button on it, the name under. */
 @Composable
@@ -1218,7 +1495,18 @@ private fun PlaylistHeader(
     banded: Boolean = false,
 ) {
     val colors = Filet.colors
+    val wallOn by vm.prefs.musicWall.collectAsState()
+    val moving by vm.prefs.musicWallMoving.collectAsState()
+    val covered = vm.openRequest.collectAsStateWithLifecycle().value != null
     Box(Modifier.fillMaxWidth()) {
+        // With the banner moving (Edit Music › All Music › Style), a playlist's own covers drift
+        // behind its header as All Music's do. Still is the header as it always was. No song
+        // slides in here: the list's own cover sits where the card would land, and its songs are
+        // the rows right below.
+        if (wallOn && moving && list.size > 0) {
+            val wall = rememberMosaicOf(vm, list.tracks)
+            if (wall.full) MosaicBanner(wall, Modifier.fillMaxWidth().height(MOSAIC_BANNER + 28.dp), moving = true, live = !covered)
+        }
         Canvas(Modifier.fillMaxWidth().height(250.dp)) {
             drawRect(
                 Brush.verticalGradient(
@@ -1327,7 +1615,7 @@ private fun PlaylistHeader(
 
 /** The quieter of the two: an outline pill, beside the filled circle. */
 @Composable
-private fun ShufflePill(tint: Color, onClick: () -> Unit) = HeaderPill(FiletIcons.Shuffle, "Shuffle", tint, onClick)
+internal fun ShufflePill(tint: Color, onClick: () -> Unit) = HeaderPill(FiletIcons.Shuffle, "Shuffle", tint, onClick)
 
 /** A pill in a playlist's header: Shuffle, Rearrange. */
 @Composable
@@ -1369,7 +1657,7 @@ fun runningTime(totalMs: Long): String {
  * does once when they build a list and then never again.
  */
 @Composable
-private fun TrackRow(
+internal fun TrackRow(
     vm: BrowserViewModel,
     path: VPath,
     card: TrackCard,
@@ -1406,6 +1694,11 @@ private fun TrackRow(
     lifted: Boolean = false,
     /** Drawn in place of the dots, in Rearrange mode. */
     grip: (@Composable () -> Unit)? = null,
+    /**
+     * An album's running order: the track's number where the cover would be, as on a sleeve. The
+     * album's cover is the page's; drawn on every row it would be one picture twelve times.
+     */
+    number: Int? = null,
 ) {
     val colors = Filet.colors
     var menu by remember { mutableStateOf(false) }
@@ -1430,7 +1723,9 @@ private fun TrackRow(
             .padding(start = 14.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoverWell(card, size = 44.dp, corner = 10.dp) {
+        if (number != null) {
+            TrackNumber(number, playing, sounding, selected, tint)
+        } else CoverWell(card, size = 44.dp, corner = 10.dp) {
             if (selected != null) {
                 // Over the cover rather than beside it. A column of boxes in front of the
                 // artwork would push every row across and make the list a different shape in
@@ -1531,6 +1826,28 @@ private fun TrackRow(
             PopMenu(expanded = menu, onDismiss = { menu = false }) {
                 TrackMenuRows(vm, path, missing, close = { menu = false }, onAddTo, onBeatMap, onUp, onDown, onRemove)
             }
+        }
+    }
+}
+
+/** [TrackRow]'s number: the bars while it plays, the tick while a selection is open. */
+@Composable
+private fun TrackNumber(number: Int, playing: Boolean, sounding: Boolean, selected: Boolean?, tint: Color) {
+    val colors = Filet.colors
+    Box(Modifier.width(24.dp).height(36.dp), contentAlignment = Alignment.CenterEnd) {
+        when {
+            selected != null -> Icon(
+                if (selected) FiletIcons.Check else FiletIcons.Circle, null,
+                tint = if (selected) tint else colors.fg3,
+                modifier = Modifier.size(16.dp),
+            )
+            playing -> Equaliser(tint, sounding)
+            else -> Text(
+                if (number > 0) number.toString() else "-",
+                fontSize = 12.sp,
+                color = colors.fg3,
+                style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+            )
         }
     }
 }
@@ -2082,11 +2399,24 @@ private fun AllMusicDetail(
     }
     // The banner every kept list has, made of this list's own covers. See [CoverMosaic].
     val mosaic = rememberAllMusicMosaic(vm)
+    val wallOn by vm.prefs.musicWall.collectAsState()
+    val moving by vm.prefs.musicWallMoving.collectAsState()
+    val songsOn by vm.prefs.musicWallSongs.collectAsState()
+    val rowPaths = remember(rows) { rows.map { it.node.path } }
     Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().downCue(listState), state = listState, contentPadding = PaddingValues(bottom = barPad)) {
         item {
             Box(Modifier.fillMaxWidth()) {
-            MosaicBanner(mosaic, Modifier.fillMaxWidth().height(MOSAIC_BANNER))
+            if (wallOn) {
+                MosaicBanner(
+                    mosaic, Modifier.fillMaxWidth().height(MOSAIC_BANNER),
+                    moving = moving,
+                    songs = if (moving && songsOn) rowPaths else emptyList(),
+                    cards = vm.trackCards,
+                    onSong = { p -> rowPaths.indexOf(p).takeIf { it >= 0 }?.let { playFrom(it, maximise = false) } },
+                    live = !covered,
+                )
+            }
             Column(Modifier.fillMaxWidth().padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 4.dp)) {
                 Icon(
                     FiletIcons.Back, "Back to Music",
@@ -2094,7 +2424,7 @@ private fun AllMusicDetail(
                     modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onBack).padding(10.dp),
                 )
                 // Down to where the wall has faded, so the name is read against the page.
-                if (mosaic.full) Spacer(Modifier.height(MOSAIC_BANNER - 76.dp))
+                if (wallOn && mosaic.full) Spacer(Modifier.height(MOSAIC_BANNER - 76.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
@@ -2420,4 +2750,3 @@ private fun DurationRow(label: String, value: Long, onChange: (Long) -> Unit) {
 private const val STEP_MS = 15_000L
 
 /** How many tracks All Music's cover is built from. `PlaylistCover` draws at most four. */
-private const val COVER_HEADS = 6

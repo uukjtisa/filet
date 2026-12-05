@@ -17,8 +17,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.vfs.VPath
 import kotlin.math.ceil
@@ -259,6 +261,38 @@ private object MosaicMemo {
         }
 }
 
+/**
+ * A page's own wall - a playlist's, an artist's - from its tracks in the order given, built the
+ * way All Music's is. The last few are kept in memory, so going back to a page draws its wall at
+ * once; none is kept on disk, since a page is opened far less often than Music itself.
+ */
+@Composable
+fun rememberMosaicOf(vm: BrowserViewModel, paths: List<VPath>): Mosaic {
+    val heads = remember(paths) { paths.take(CoverMosaic.CANDIDATES) }
+    val key = remember(heads) { heads.joinToString("\n") }
+    val mosaic by produceState(PageMosaics.get(key) ?: Mosaic.EMPTY, key) {
+        PageMosaics.get(key)?.let { value = it; return@produceState }
+        val built = buildMosaic(vm.trackCards, heads) { partial ->
+            if (value.tiles.isEmpty() || value.growing) value = partial.copy(growing = true)
+        }
+        PageMosaics.put(key, built)
+        value = built
+    }
+    return mosaic
+}
+
+/** The last [KEEP] page walls, by their tracks. Each holds up to [CoverMosaic.MAX_TILES] small tiles. */
+private object PageMosaics {
+    private const val KEEP = 3
+    private val kept = object : LinkedHashMap<String, Mosaic>(KEEP + 1, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Mosaic>?) = size > KEEP
+    }
+
+    fun get(key: String): Mosaic? = synchronized(kept) { kept[key] }
+
+    fun put(key: String, value: Mosaic) = synchronized(kept) { kept[key] = value }
+}
+
 /** All Music's wall, rebuilt when its newest tracks change. */
 @Composable
 fun rememberAllMusicMosaic(vm: BrowserViewModel): Mosaic {
@@ -366,9 +400,25 @@ private fun tintOf(samples: List<IntArray>): Color? {
  *
  * Three rows of square tiles across whatever width it is given. Fades in when it arrives, so a
  * banner that appears after the list has drawn is not a jump.
+ *
+ * With [moving] (Edit Music › All Music › Style: Moving) the rows drift and [songs] slide in over
+ * them one at a time, a tap on one playing it ([LivingWall]); with Android's Remove animations on,
+ * the wall stays still and nothing slides in. Without it, this is the wall exactly as it was.
+ *
+ * @param live false while something covers the banner: the motion holds.
+ * @param cardTop where the sliding song sits below the banner's top.
  */
 @Composable
-fun MosaicBanner(mosaic: Mosaic, modifier: Modifier) {
+fun MosaicBanner(
+    mosaic: Mosaic,
+    modifier: Modifier,
+    moving: Boolean = false,
+    songs: List<VPath> = emptyList(),
+    cards: TrackCards? = null,
+    onSong: (VPath) -> Unit = {},
+    live: Boolean = true,
+    cardTop: Dp = 12.dp,
+) {
     val tiles = mosaic.tiles
     // A wall still being built is drawn as it fills; a finished one only with enough covers.
     if (tiles.isEmpty() || !mosaic.full && !mosaic.growing) return
@@ -379,6 +429,10 @@ fun MosaicBanner(mosaic: Mosaic, modifier: Modifier) {
     LaunchedEffect(Unit) {
         if (shown.value < 1f) shown.animateTo(1f, tween(300))
         MosaicSeen.once = true
+    }
+    if (moving && !dev.niccc2007.filet.ui.reduceMotion()) {
+        LivingWall(mosaic, modifier, { shown.value }, songs, cards, onSong, live, cardTop)
+        return
     }
     Canvas(modifier.clipToBounds()) {
         val rows = 3
@@ -396,18 +450,19 @@ fun MosaicBanner(mosaic: Mosaic, modifier: Modifier) {
                 alpha = TILE_ALPHA * shown.value,
             )
         }
-        drawRect(
-            Brush.verticalGradient(
-                0f to ground.copy(alpha = 0.25f),
-                0.55f to ground.copy(alpha = 0.72f),
-                1f to ground,
-            ),
-        )
+        drawRect(wallFade(ground))
     }
 }
 
+/** The wall's fade into the page: a quarter over the top, near solid by the middle, the page at the foot. */
+internal fun wallFade(ground: Color): Brush = Brush.verticalGradient(
+    0f to ground.copy(alpha = 0.25f),
+    0.55f to ground.copy(alpha = 0.72f),
+    1f to ground,
+)
+
 /** Faint: it is a backdrop for the header, not a second thing to look at. */
-private const val TILE_ALPHA = 0.45f
+internal const val TILE_ALPHA = 0.45f
 
 /** Whether a wall has been shown in this run: only the first fades in. */
 private object MosaicSeen {
