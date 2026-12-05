@@ -100,9 +100,10 @@ fun thumbPlan(kind: PaneKind): ThumbBand = when (kind) {
 object OneHand {
 
     /**
-     * Whether the mode applies now. Sideways a phone is held in two hands and has its own bar
-     * places (`LandscapeBar`), so the mode steps aside there unless "Sideways too" is on: with the
-     * bars at the bottom of a landscape phone the list was about 250 dp tall.
+     * Whether the mode applies now. Sideways a phone or a tablet is held in two hands and has its
+     * own bar places (`LandscapeBar`), so the mode steps aside there unless "Sideways too" is on:
+     * with the bars at the bottom of a landscape phone the list was about 250 dp tall. [sideways]
+     * is `LandscapeBar.sideways`'s question, the window wider than tall, whatever the device.
      */
     fun on(mode: Boolean, sideways: Boolean, sidewaysToo: Boolean): Boolean = mode && (!sideways || sidewaysToo)
 

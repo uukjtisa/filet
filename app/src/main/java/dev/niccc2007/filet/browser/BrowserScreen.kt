@@ -334,11 +334,12 @@ private fun BrowserBody(vm: BrowserViewModel) {
                 var pillPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
                 val pillInset = if (!selectionUp) 0.dp else with(LocalDensity.current) { pillPx.toDp() } + PILL_GAP * 2 + PaneInsets.PILL_BREATH.dp
 
-                // Where the bar goes beside the side bar on a landscape phone, null where it is not
-                // drawn there (portrait, where it is the bottom bar; a tablet, which has none).
+                // Where the bar goes beside the side bar in a window wider than tall, phone or
+                // tablet; null where it is not drawn there (a window too narrow for the side bar,
+                // where it is the bottom bar; one taller than wide, a tablet upright, which has none).
                 val chosenPlace by vm.prefs.barPlace.collectAsState()
-                val smallest = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp
-                val barPlace = LandscapeBar.placeFor(wide, smallest, chosenPlace)
+                val window = androidx.compose.ui.platform.LocalConfiguration.current
+                val barPlace = LandscapeBar.placeFor(wide, window.screenWidthDp, window.screenHeightDp, chosenPlace)
 
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     if (barPlace == BarPlace.DOCK_LEFT) LandscapeDock(vm, active)

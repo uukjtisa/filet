@@ -1093,7 +1093,7 @@ fun SettingsPage(vm: BrowserViewModel) {
             item {
                 ToggleRow(
                     "Sideways too",
-                    if (reachSideways) "Applies with the phone held sideways as well." else "A phone held sideways keeps the usual layout.",
+                    if (reachSideways) "Applies with the phone or tablet held sideways as well." else "Held sideways, a phone or tablet keeps the usual layout.",
                     reachSideways,
                     sub = true,
                     key = Prefs.K_REACH_SIDEWAYS,

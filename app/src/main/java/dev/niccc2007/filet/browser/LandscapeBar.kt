@@ -42,24 +42,42 @@ import kotlin.math.roundToInt
  * Where the bar goes in a window wide enough for the side bar.
  *
  * Bug identified here: the bar was simply not drawn once the side bar was, so on a phone turned
- * sideways there was no Activity entry, and no ring to say a copy was still running. A tablet
- * keeps no bar, as before: its side bar has the room for every place, and the setting is for the
- * landscape phone, Material's medium width with a compact height.
+ * sideways there was no Activity entry, and no ring to say a copy was still running.
+ *
+ * Bug identified here: the rule then asked whether the device was a phone (a smallest width under
+ * 600 dp), so a tablet turned sideways drew the side bar with nothing beside it, and In landscape
+ * did nothing there. What the setting is about is the window's shape, not the device: a window
+ * that shows the side bar and is wider than tall gets the chosen place, on a phone, a tablet, an
+ * unfolded foldable or a split-screen or freeform window alike. A window with the side bar that
+ * is taller than wide (a tablet upright) keeps no bar, as before, and a window too narrow for the
+ * side bar has the bottom bar.
  */
 internal object LandscapeBar {
 
-    /** Below this smallest width the device is a phone, whichever way it is turned. */
-    const val PHONE_BELOW_DP = 600
+    /**
+     * Whether the window is sideways: wider than tall, by the window's own size
+     * (`Configuration.screenWidthDp` and `screenHeightDp`, which are a split-screen or freeform
+     * window's and not the display's). One-handed mode's "Sideways too" asks the same question of
+     * the same two numbers (`rememberHand`), so the dock and the mode cannot disagree about it.
+     * A square window is not sideways.
+     */
+    fun sideways(widthDp: Int, heightDp: Int): Boolean = widthDp > heightDp
 
-    /** The placement for this window, or null where the bar is not drawn beside the side bar. */
-    fun placeFor(wide: Boolean, smallestWidthDp: Int, chosen: BarPlace): BarPlace? =
-        if (wide && smallestWidthDp < PHONE_BELOW_DP) chosen else null
+    /**
+     * The placement for this window, or null where the bar is not drawn beside the side bar.
+     *
+     * @param wide whether the side bar shows (`RAIL_AT_DP` and wider).
+     */
+    fun placeFor(wide: Boolean, widthDp: Int, heightDp: Int, chosen: BarPlace): BarPlace? =
+        if (wide && sideways(widthDp, heightDp)) chosen else null
 }
 
 /**
- * The dock: the bar's entries in a column with their names, at one edge of a landscape phone
- * (FILET-STANDARD §6). Material's navigation rail, the pattern its guidance gives a window of this
- * width.
+ * The dock: the bar's entries in a column with their names, at one edge of a window that shows
+ * the side bar and is wider than tall, phone or tablet ([LandscapeBar], FILET-STANDARD §6).
+ * Material's navigation rail, the pattern its guidance gives a window of this width. Its width is
+ * the same on a tablet: the entries stand from the top and the rest of the column is ground, as a
+ * rail's do.
  *
  * On the top bar's ground and with no line beside it, so the top bar and the dock read as one frame
  * round the content. A slot a camera hole is beside stays empty, so no entry is drawn under the

@@ -309,8 +309,8 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         title = "Sideways too",
         tab = SettingsGroup.CONTROLS,
         section = "Gestures",
-        text = "Sideways too Applies with the phone held sideways as well. A phone held " +
-            "sideways keeps the usual layout.",
+        text = "Sideways too Applies with the phone or tablet held sideways as well. Held " +
+            "sideways, a phone or tablet keeps the usual layout.",
     ),
     SettingsEntry(
         key = Prefs.K_SPLIT_FIT,
