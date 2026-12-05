@@ -137,7 +137,8 @@ object DiskTypeWords {
     const val ALL = "All files"
     const val ALL_SUB = "Largest first, anywhere under here"
 
-    fun ofHead(folderName: String): String = "% OF " + folderName.uppercase()
+    /** The list head's words ([DiskHeadWords.of]), so both heads say it one way. */
+    fun ofHead(folderName: String): String = DiskHeadWords.of(folderName)
 
     /** The three letters in a kind's tile. */
     fun glyph(kind: SizeKind): String = when (kind) {
