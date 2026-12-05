@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Filet - Music: the Playlists page with Albums and Artists, and Clean up metadata (mock, round 5)</title>
+<title>Filet - Music: the Playlists page with Albums and Artists, and Clean up metadata (mock, round 7)</title>
 <style>
 /* Drawn from the Playlists page as built (dark theme, 360 dp wide): tab strip, path bar, the
    "• Playlists" heading, the All Music header over a cover mosaic, the PLAYLISTS row, the two-column
@@ -49,6 +49,8 @@ body { margin:0; font:13px/1.35 "Segoe UI", Inter, Roboto, system-ui, sans-serif
 .mosaic.alive .r3 { top:122px; animation:driftL 110s linear infinite; }
 @keyframes driftL { from { transform:translateX(0) } to { transform:translateX(-50%) } }
 @keyframes driftR { from { transform:translateX(-50%) } to { transform:translateX(0) } }
+.hero.bare { height:96px; } .hero.bare::after { display:none; }
+.mosaic.single.still i { animation:none; }
 .mosaic.single { display:block; } .mosaic.single i { position:absolute; inset:-6%; opacity:.45; animation:kb 22s ease-in-out infinite alternate; }
 @keyframes kb { from { transform:scale(1) translate(0,0) } to { transform:scale(1.1) translate(-3%,2%) } }
 .spot { position:absolute; top:12px; right:12px; z-index:2; display:flex; align-items:center; gap:9px; padding:5px 12px 5px 5px; border-radius:12px;
@@ -60,7 +62,8 @@ body { margin:0; font:13px/1.35 "Segoe UI", Inter, Roboto, system-ui, sans-serif
 .spot.out { transform:translateX(-36px); opacity:0; transition:transform .38s ease-in, opacity .32s ease-in; }
 .spot .c { width:46px; height:46px; border-radius:7px; flex:none; box-shadow:0 2px 8px rgba(0,0,0,.4); }
 .spot .w { min-width:0; } .spot b { display:block; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .spot span { font-size:10.5px; color:var(--fg2); }
-.spot .nw { font-size:9px; letter-spacing:.8px; color:var(--accent); text-transform:uppercase; display:block; margin-bottom:1px; }
+.spot .go { width:26px; height:26px; border-radius:13px; flex:none; display:grid; place-items:center; background:var(--accent); color:#10161a; font-size:10px; margin-left:2px; }
+.spot .nw { white-space:nowrap; font-size:9px; letter-spacing:.8px; color:var(--accent); text-transform:uppercase; display:block; margin-bottom:1px; }
 body.still .mosaic .row, body.still .mosaic.single i { animation:none !important; } body.still .spot { display:none; }
 .hero::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg, rgba(22,22,22,.25) 0%, rgba(22,22,22,.72) 55%, var(--bg) 100%); }
 .hero .ht { position:absolute; left:14px; bottom:22px; z-index:1; font-size:23px; font-weight:700; } .hero .ht span { color:var(--fg2); font-weight:400; font-size:18px; margin-left:4px; }
@@ -175,7 +178,7 @@ body.still .mosaic .row, body.still .mosaic.single i { animation:none !important
 </head>
 <body>
 <div class="panel">
-  <h1>Music, round 5</h1>
+  <h1>Music, round 7</h1>
   <div style="color:#999">Drawn from the Playlists page as it is. The page keeps its header, cards and bar; it gains Albums and Artists beside Playlists, and is called Music.</div>
   <h2>Screen</h2>
   <div class="btns" id="screens">
@@ -202,7 +205,7 @@ function art(i){ const [a,b] = PAL[i % PAL.length]; const ang = (i*47)%360, x = 
 const PLAY = [['Favourites','56 tracks',[0,1,2,3]],['Dreamy','13 tracks',[4,5,6,7]],['Late drive','22 tracks',[3,2,8,9]],['Rainy','9 tracks',[9,10,11,12]]];
 const ALB = [['AM','Arctic Monkeys · 2013 · 12',2],['Currents','Tame Impala · 2015 · 13',11],['Beauty in Death','Chase Atlantic · 2021 · 14',8],['Blonde','Frank Ocean · 2016 · 17',5],['Favourite Worst Nightmare','Arctic Monkeys · 2007 · 12',6],['Hits of 2016','Various Artists · 24',7]];
 const ART = [['Arctic Monkeys','4 albums · 48 tracks',[2,6,9,12]],['Chase Atlantic','3 albums · 31 tracks',[8,4,0,13]],['Frank Ocean','2 albums · 26 tracks',[5,1,10,3]],['Tame Impala','3 albums · 37 tracks',[11,7,2,4]]];
-let S = { screen:'playlists', how:'shelves', view:'grid', order:['playlists','albums','artists'], shown:{playlists:1,albums:1,artists:1}, banner:1, mb:0, tie:'Glass Animals', sel:new Set(['a1','a2','b1','t1','t2','t3','t4','x1']) };
+let S = { screen:'playlists', how:'shelves', view:'grid', order:['playlists','albums','artists'], shown:{playlists:1,albums:1,artists:1}, banner:1, wall:'moving', spots:1, mb:0, tie:'Glass Animals', sel:new Set(['a1','a2','b1','t1','t2','t3','t4','x1']) };
 const sbar = `<div class="sbar"><span>2:54</span><span>▮▮▮ 66</span></div>`;
 function chrome(title){ return sbar + `<div class="tabs"><span class="hm">≡</span><div class="tab">🎧 ${title} <span class="x">×</span></div><div class="tab on">🎧 ${title} <span class="x">×</span></div><span class="plus">+</span></div>
   <div class="pathbar"><span class="i">←</span><span class="i dim">→</span><span class="i dim">↑</span><span class="i">⟳</span><div class="field">${title}<span class="grow"></span><span class="s">⧉ ✎</span></div><span class="i">⊞</span><span class="i">◫</span><span class="i" onclick="go('menu')">⋮</span></div>`; }
@@ -215,10 +218,14 @@ function hero(title, meta, tiles, single){
   const n = Math.ceil(tiles.length / 3), part = k => tiles.slice(k * n, (k + 1) * n);
   const row = (t, c) => `<div class="row ${c}">${[...t, ...t, ...t, ...t].map(i => `<i style="${art(i)}"></i>`).join('')}</div>`;
   // The page as built (screen 0) keeps today's still wall; every other screen shows the living one.
-  const wall = single ? `<div class="mosaic single"><i style="${art(tiles[0])}"></i></div>`
-    : S.screen === 'today' ? `<div class="mosaic">${tiles.slice(0, 18).map(i => `<i style="${art(i)}"></i>`).join('')}</div>`
-    : `<div class="mosaic alive">${row(part(0), 'r1')}${row(part(1), 'r2')}${row(part(2), 'r3')}</div><div class="spot" title="Tap to play it"></div>`;
-  return `<div class="hero">${wall}<div class="ht">${title}<span>›</span></div><div class="hm">${meta}</div><div class="sh">⤮ Shuffle</div><div class="pl">▶</div></div>`; }
+  // Edit Music › All Music › Options: Cover wall (on/off), Style (Moving or Still, Still being the wall
+  // as it was), and with Moving, Songs slide in (on/off). The page as built (screen 0) is always Still.
+  const still = S.screen === 'today' || S.wall === 'still', bare = !single && S.banner != 1 && S.screen !== 'today';
+  const wall = bare ? ''
+    : single ? `<div class="mosaic single ${still ? 'still' : ''}"><i style="${art(tiles[0])}"></i></div>`
+    : still ? `<div class="mosaic">${tiles.slice(0, 18).map(i => `<i style="${art(i)}"></i>`).join('')}</div>`
+    : `<div class="mosaic alive">${row(part(0), 'r1')}${row(part(1), 'r2')}${row(part(2), 'r3')}</div>${S.spots == 1 ? '<div class="spot" title="Tap to play it"></div>' : ''}`;
+  return `<div class="hero ${bare ? 'bare' : ''}">${wall}<div class="ht">${title}<span>›</span></div><div class="hm">${meta}</div><div class="sh">⤮ Shuffle</div><div class="pl">▶</div></div>`; }
 const allMusic = () => hero('All Music','101 tracks',[...Array(21).keys()]);
 function mini(){ const n = S.now; return `<div class="mini"><div class="c" ${n ? `style="${art(n[2])}"` : ''}>${n ? '' : '∿'}</div><div class="t"><b>${n ? n[0] : 'My Day'}</b><span>${n ? `${n[1]} · All Music` : 'All Music · 16 of 101'}</span></div><div class="ctl"><span>⏮</span><span class="pp">❚❚</span><span>⏭</span><span>×</span></div></div>`; }
 function bottom(label){ return `<div class="bottom">${['⌂ Home','ılı Activity','☆ Bookmarks','◠ Share','▯ Remotes',`♫ ${label}`].map((x,i)=>{const [g,...r]=x.split(' ');return `<div class="${i===5?'on':''}"><b>${g}</b>${r.join(' ')}</div>`}).join('')}</div>`; }
@@ -235,7 +242,7 @@ function sect(on){
   return `<div class="sect">${['playlists','albums','artists'].map(k=>`<span class="lbl ${k===on?'on':''}" onclick="go('${k}')">${k.toUpperCase()}</span>`).join('')}<span class="grow"></span>${right}</div>`;
 }
 const CAP = {
-  custom:`<p><b>Edit Music is Home's edit state</b>, the one way a page is customised in Filet. Hold an empty part of Music, or ⋮ › <b>Edit Music</b>: the page's header turns into the edit header (Reset, Done; Back is Done) and nothing below moves. Every section stays drawn in full and live, in a dashed frame under Home's strip: <b>⠿</b> to drag, the name, <b>Options</b>, <b>↑ ↓</b>, and <b>the eye</b> to hide it. Hidden sections wait in the tray at the foot with Show.</p><p><b>Page-wide choices sit in a PAGE panel on top</b> (Layout: Shelves or Switch), a section's own choices under its Options (Playlists: Grid or List; Albums and Artists: their order). <b>All Music stays on top and can't be hidden</b>, since it is the way into every song; its Options turn the cover wall on or off, and off leaves the compact header.</p>`,
+  custom:`<p><b>Edit Music is Home's edit state</b>, the one way a page is customised in Filet. Hold an empty part of Music, or ⋮ › <b>Edit Music</b>: the page's header turns into the edit header (Reset, Done; Back is Done) and nothing below moves. Every section stays drawn in full and live, in a dashed frame under Home's strip: <b>⠿</b> to drag, the name, <b>Options</b>, <b>↑ ↓</b>, and <b>the eye</b> to hide it. Hidden sections wait in the tray at the foot with Show.</p><p><b>Page-wide choices sit in a PAGE panel on top</b> (Layout: Shelves or Switch), a section's own choices under its Options (Playlists: Grid or List; Albums and Artists: their order). <b>All Music stays on top and can't be hidden</b>, since it is the way into every song; its Options turn the cover wall on or off, and off leaves the compact header.</p><p><b>Round 7: the banner's style is yours.</b> All Music's Options: <b>Cover wall</b> On or Off; with it on, <b>Style</b>: Moving (the drifting rows) or Still (the wall as it was before); with Moving, <b>Songs slide in</b>: On or Off. Each line shows only when it means something.</p>`,
   today:`<p>The Playlists page as built, for comparison.</p>`,
   playlists:`<p><b>Round 3, the default: shelves.</b> The page stays the page you use: the All Music banner over your songs' covers on top, then <b>every playlist as today</b>, with + New and the <b>grid/list toggle</b> (▦ ≡, try it), then an <b>Albums</b> shelf and an <b>Artists</b> shelf that scroll sideways, each with See all.</p><p>⋮ › <b>Customise Music</b> (screen 7) picks the layout (Shelves, or the Switch from round 2), which sections show and in what order, and the banner.</p><p><b>Round 5: the banner is alive.</b> The cover wall's two rows drift slowly the opposite way to each other, and every five seconds one of your songs slides in over the top right for a moment (its cover, name and artist), holds about three and a half seconds, then slides off as the next one comes. <b>Tap it and that song plays</b> (try it: the mini player switches to it), from there on in All Music's order. A playlist's page does the same with its own songs, an artist's with theirs; an album, which has one cover, gets a slow drift and zoom of it instead. The cards below stay still: one moving thing per screen.</p><p><b>Same size and fade as the banner you have</b>: 184 dp tall, three rows of covers at 45%, fading into the page the same way. The motion is added on top of the built banner; nothing about it is redrawn from scratch.</p><p>It costs nothing when unseen: it pauses when the banner scrolls away or Filet is in the background, it is drawn as moving layers (no redraw of the page per frame), and with Android's Remove animations on the wall is still and nothing slides in (the Motion button here shows that).</p>`,
   albums:`<p>See all, or the Switch layout: every album. Same card with the album's own cover; under the name artist · year · tracks. An album is <b>album artist + album name</b>, so five \"Greatest Hits\" stay five; a \"Various Artists\" compilation is one album; songs with no album tag stay out; an album with one song is hidden. ⇅ sorts by name, artist, year or recently added.</p>`,
@@ -253,7 +260,7 @@ function draw(){
   if (s==='custom'){ h += editMusic(); }
   else if (s==='today' || s==='playlists' || s==='albums' || s==='artists' || s==='menu'){
     const on = (s==='menu' || s==='custom') ? 'playlists' : s;
-    h += heading(name) + `<div class="body">${(S.banner || s==='today') ? allMusic() : ''}`;
+    h += heading(name) + `<div class="body">${allMusic()}`;
     if (S.how==='shelves' && s!=='today'){
       const part = {
         playlists: () => sect('playlists') + playlists(),
@@ -309,10 +316,10 @@ function editMusic(){
   };
   const opt = (id) => `<span class="ebtn ${E.open===id?'on':''}" onclick="S.edit.open=S.edit.open==='${id}'?null:'${id}';draw()">Options</span>`;
   const shown = S.order.filter(k => S.shown[k]), hidden = S.order.filter(k => !S.shown[k]);
-  let h = `<div class="ehead"><span>✎</span><span class="t">Editing Music</span><span class="rs" onclick="S.how='shelves';S.order=['playlists','albums','artists'];S.shown={playlists:1,albums:1,artists:1};S.banner=1;S.view='grid';draw()">Reset</span><span class="dn" onclick="go('playlists')">Done</span></div><div class="body">`;
+  let h = `<div class="ehead"><span>✎</span><span class="t">Editing Music</span><span class="rs" onclick="S.how='shelves';S.order=['playlists','albums','artists'];S.shown={playlists:1,albums:1,artists:1};S.banner=1;S.wall='moving';S.spots=1;S.view='grid';draw()">Reset</span><span class="dn" onclick="go('playlists')">Done</span></div><div class="body">`;
   h += `<div class="coach">Drag a section by <b>⠿</b> or move it with the arrows; <b>the eye</b> hides it. Everything here is the page itself, live.</div>`;
   h += `<div class="ecard page"><div class="estrip"><span class="nm">Page</span><span class="grow"></span>${opt('page')}</div>${E.open==='page' ? `<div class="eopts"><div class="orow"><span class="ol">Layout</span>${eseg([['shelves','Shelves'],['switch','Switch']], S.how, 'S.how')}</div><div class="ehint">${S.how==='shelves' ? 'Each section below is its own shelf, in this order.' : 'The sections below become one switch, PLAYLISTS · ALBUMS · ARTISTS, in this order.'}</div></div>` : ''}</div>`;
-  h += `<div class="ecard"><div class="estrip"><span class="nm">All Music</span><span class="pin">stays on top</span><span class="grow"></span>${opt('all')}</div>${E.open==='all' ? `<div class="eopts"><div class="orow"><span class="ol">Cover wall</span>${eseg([['1','On'],['0','Off']], String(S.banner), 'S.banner')}</div><div class="ehint">Off keeps All Music as a compact header: four covers, Shuffle and Play.</div></div>` : ''}<div class="inert">${allMusic()}</div></div>`;
+  h += `<div class="ecard"><div class="estrip"><span class="nm">All Music</span><span class="pin">stays on top</span><span class="grow"></span>${opt('all')}</div>${E.open==='all' ? `<div class="eopts"><div class="orow"><span class="ol">Cover wall</span>${eseg([['1','On'],['0','Off']], String(S.banner), 'S.banner')}</div>${S.banner==1 ? `<div class="orow"><span class="ol">Style</span>${eseg([['moving','Moving'],['still','Still']], S.wall, 'S.wall')}</div>` : ''}${S.banner==1 && S.wall==='moving' ? `<div class="orow"><span class="ol">Songs slide in</span>${eseg([['1','On'],['0','Off']], String(S.spots), 'S.spots')}</div>` : ''}<div class="ehint">${S.banner!=1 ? 'Off keeps All Music as a compact header: its name, Shuffle and Play.' : S.wall==='still' ? 'Still is the wall as it was before: the covers, no motion.' : S.spots==1 ? 'The rows drift; every few seconds one of your songs slides in, and a tap plays it.' : 'The rows drift; no songs slide in.'}</div></div>` : ''}<div class="inert">${allMusic()}</div></div>`;
   shown.forEach((k, i) => {
     h += `<div class="ecard"><div class="estrip"><span class="hdl">⠿</span><span class="nm">${NM[k]}</span><span class="grow"></span>${opt(k)}<span class="ebtn arrow ${i===0?'off':''}" onclick="mvSec('${k}',-1)">↑</span><span class="ebtn arrow ${i===shown.length-1?'off':''}" onclick="mvSec('${k}',1)">↓</span><span class="ebtn arrow" title="Hide" onclick="S.shown.${k}=0;draw()">${EYE}</span></div>${E.open===k ? `<div class="eopts">${OPTS[k]()}</div>` : ''}<div class="inert">${BODY[k]()}</div></div>`;
   });
@@ -332,7 +339,7 @@ function spotTick(){
   document.querySelectorAll('.spot').forEach(el => {
     const [t, a, c] = SONGS[spotI % SONGS.length];
     el.classList.remove('in', 'out', 'hit'); el.dataset.i = spotI % SONGS.length; el.onclick = () => playSpot(el);
-    el.innerHTML = `<i class="c" style="${art(c)}"></i><div class="w"><span class="nw">From your songs · tap to play</span><b>${t}</b><span>${a}</span></div>`;
+    el.innerHTML = `<i class="c" style="${art(c)}"></i><div class="w"><span class="nw">From your songs</span><b>${t}</b><span>${a}</span></div><span class="go">▶</span>`;
     void el.offsetWidth; el.classList.add('in');
     setTimeout(() => el.classList.add('out'), 3600);
   });
@@ -344,6 +351,7 @@ function go(s){ S.screen=s; document.querySelectorAll('#screens button').forEach
 document.querySelectorAll('#screens button[data-s]').forEach(b=>b.onclick=()=>go(b.dataset.s));
 document.querySelectorAll('#how button').forEach(b=>b.onclick=()=>{ S.how=b.dataset.h; document.querySelectorAll('#how button').forEach(x=>x.classList.toggle('on',x===b)); draw(); });
 const Q = new URLSearchParams(location.search); if (Q.get('h')) { S.how = Q.get('h'); document.querySelectorAll('#how button').forEach(x=>x.classList.toggle('on',x.dataset.h===S.how)); }
+if (Q.get('open')) S.edit = { open:Q.get('open') };
 go(Q.get('s') || 'playlists');
 </script>
 </body>
