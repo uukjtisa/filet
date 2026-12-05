@@ -56,6 +56,7 @@ internal fun paneSelectionActions(
             stage = FiletIcons.Stage,
             eye = FiletIcons.Eye, eyeOff = FiletIcons.EyeOff,
             merge = FiletIcons.Merge, split = FiletIcons.SplitFile, verify = FiletIcons.Verify,
+            basket = FiletIcons.Basket,
         ),
         on = SelectionCallbacks(
             toStage = dev.niccc2007.filet.stage.StageWays.offer(
@@ -117,6 +118,9 @@ internal fun paneSelectionActions(
                     p.clearSelection()
                 }
             },
+            // Only while the pane is in Disk map, outside the Locker (whose deletes ask its own way).
+            toBasket = pane()?.takeIf { p -> p.state.value.diskMap && p.state.value.kind == PaneKind.FOLDER && !vm.selectionInLocker() }
+                ?.let { p -> { vm.basketSelection(p) } },
         ),
         archive = vm.selectionIsArchive(),
         otherPane = vm.isSplit(),

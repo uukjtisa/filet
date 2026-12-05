@@ -52,4 +52,24 @@ object KindInks {
     /** The ink of [kind] on the side of the palette in force here. */
     @Composable
     fun current(kind: SizeKind): KindInk = of(kind, light = MaterialTheme.colorScheme.background.luminance() > 0.5f)
+
+    /**
+     * A file's ink, where files and folders share a map (Disk map's boxes and named bar): its
+     * kind's fill a step darker, with light words. Decision: a folder holds more than one kind and
+     * a file is one thing, so the two must tell apart at a glance; the darker step does it without
+     * a second colour per kind.
+     */
+    fun file(kind: SizeKind, light: Boolean): KindInk = KindInk(shade(of(kind, light).fill, FILE_SHADE), if (light) ON_LIGHT_SIDE else ON_FILE)
+
+    @Composable
+    fun currentFile(kind: SizeKind): KindInk = file(kind, light = MaterialTheme.colorScheme.background.luminance() > 0.5f)
+
+    /** [c] darkened to [f] of itself, alpha kept: a kind's colour at another depth (By type's levels). */
+    fun shade(c: Color, f: Float): Color = Color(c.red * f, c.green * f, c.blue * f, c.alpha)
+
+    /** How dark a file's fill is against its kind's. */
+    const val FILE_SHADE = 0.75f
+
+    /** A file's words on the dark side: off-white, so they hold on the darker fill. */
+    private val ON_FILE = Color(0xFFE8E5DE)
 }

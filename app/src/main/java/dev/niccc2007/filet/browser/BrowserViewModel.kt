@@ -81,6 +81,8 @@ enum class Side { A, B }
 sealed interface DropTarget {
     data class Folder(val path: VPath) : DropTarget
     data class Pane(val paneId: Int) : DropTarget
+    /** Disk map's basket for the drive whose map is walked from [root]: a drop gathers, never moves. */
+    data class Basket(val root: VPath) : DropTarget
 }
 
 data class DragState(
@@ -391,6 +393,119 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * Locker's own. Kept, like the other views. Settings › View passes null for Filet's own.
      */
     fun setDiskMapView(on: Boolean, at: VPath?) = views.change(at) { it.copy(diskMap = on) }
+
+    /**
+     * [nodes] into the basket of the map walked from [root], with the map's own figures for them
+     * (a folder's walked total, its files, its main kind). Nothing is moved or deleted here.
+     */
+    fun addToBasket(root: VPath, nodes: List<VNode>, note: (VNode) -> String? = { null }) {
+        val map = diskMaps.existing(root) ?: return
+        viewModelScope.launch {
+            val items = withContext(Dispatchers.Default) {
+                map.read { m ->
+                    nodes.map { n ->
+                        val key = n.path.toString()
+                        dev.niccc2007.filet.storage.BasketItem(
+                            path = n.path,
+                            name = n.name,
+                            bytes = if (n.isDir) m.bytes(key) ?: 0L else n.size.coerceAtLeast(0),
+                            isDir = n.isDir,
+                            kind = if (n.isDir) m.kinds(key).firstOrNull()?.first ?: dev.niccc2007.filet.storage.SizeKind.OTHER
+                            else dev.niccc2007.filet.storage.SizeKind.of(dev.niccc2007.filet.vfs.types.FileTypes.kindOf(n.extension)),
+                            files = if (n.isDir) m.files(key) else 1,
+                            note = note(n),
+                        )
+                    }
+                }
+            }
+            val n = map.basket.add(items)
+            toast(
+                when {
+                    n == 0 -> "Already in the basket"
+                    n == 1 && items.size == 1 -> "${items[0].name} is in the basket"
+                    else -> "$n added to the basket"
+                },
+            )
+        }
+    }
+
+    /**
+     * The basket of the map walked from [root], deleted the way every delete goes: to the bin, or
+     * for good with [forGood]. Emptied once the delete is under way; what failed stays on the drive.
+     */
+    fun deleteBasket(root: VPath, forGood: Boolean) {
+        val map = diskMaps.existing(root) ?: return
+        val items = map.basket.items.value
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            val nodes = withContext(Dispatchers.IO) { items.mapNotNull { i -> runCatching { graph.vfs.stat(i.path) }.getOrNull() } }
+            map.basket.clear()
+            if (nodes.isEmpty()) { toast("Those are not there any more."); return@launch }
+            deleteSelection(nodes, forGood = forGood)
+        }
+    }
+
+    /** Add to basket for [pane]'s selection: into the basket of the drive its map was walked from. */
+    fun basketSelection(pane: PaneController) {
+        val cwd = pane.state.value.cwd ?: return
+        val items = pane.selectedNodes()
+        if (items.isEmpty()) return
+        pane.clearSelection()
+        addToBasket(diskRootOf(pane, cwd), items)
+    }
+
+    /**
+     * Look [paths] up on the drive and hand back the ones still there, on the main thread. For a
+     * Disk map tool that names files by path (Hints, Duplicates) handing them to the basket.
+     */
+    fun statPaths(paths: List<VPath>, onDone: (List<VNode>) -> Unit) {
+        viewModelScope.launch {
+            val nodes = withContext(Dispatchers.IO) { paths.mapNotNull { p -> runCatching { graph.vfs.stat(p) }.getOrNull() } }
+            onDone(nodes)
+        }
+    }
+
+    /** Open the file at [path] as a tap on its row does, in [pane]. */
+    fun openPath(path: VPath, pane: PaneController?) {
+        viewModelScope.launch {
+            val node = withContext(Dispatchers.IO) { runCatching { graph.vfs.stat(path) }.getOrNull() }
+            if (node == null) toast("That file is not there any more.") else openNode(node, pane = pane ?: focusedPane())
+        }
+    }
+
+    /** Where Disk map's Export saves unless told otherwise: the drive's Download folder, else its top. */
+    suspend fun exportPlaceFor(root: VPath): VPath = withContext(Dispatchers.IO) {
+        val download = root.child("Download")
+        if (runCatching { graph.vfs.stat(download) }.getOrNull()?.isDir == true) download else root
+    }
+
+    /** Filet's folder pick for a save: [onPicked] gets the folder, or null when it was cancelled or can't be written. */
+    fun pickFolderFor(verb: String, subject: String, start: VPath?, onPicked: (VPath?) -> Unit) {
+        pick(
+            dev.niccc2007.filet.pick.PickSpec(
+                title = "Choose where it goes",
+                want = dev.niccc2007.filet.pick.PickSpec.Want.FOLDER,
+                start = start,
+                verb = verb,
+                subject = subject,
+            ),
+        ) { r ->
+            val picked = (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.first
+            val blocked = picked?.let { writeBlockReason(it) }
+            if (blocked != null) toast(blocked)
+            onPicked(picked?.takeIf { blocked == null })
+        }
+    }
+
+    /** Hand [text] to another app as text, through Android's share sheet, titled [subject]. */
+    fun shareTextOut(text: String, subject: String) {
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_TEXT, text)
+            putExtra(android.content.Intent.EXTRA_SUBJECT, subject)
+        }
+        onIntent?.invoke(android.content.Intent.createChooser(send, subject)) ?: toast("Sharing is unavailable right now.")
+    }
 
     /**
      * The top a disk map of [path] is walked from: its drive's, or for a Locker, that Locker's
@@ -2182,6 +2297,14 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     suspend fun planDelete(items: List<VNode>): List<dev.niccc2007.filet.bin.Bins.Plan> =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.bins.plan(items) { humanSize(it) } }
 
+    /** [planDelete] for paths, as Disk map's basket holds them: what is gone from the drive is left out. */
+    suspend fun planPaths(paths: List<VPath>): List<dev.niccc2007.filet.bin.Bins.Plan> {
+        val nodes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            paths.mapNotNull { p -> runCatching { graph.vfs.stat(p) }.getOrNull() }
+        }
+        return planDelete(nodes)
+    }
+
     /** Days the bin keeps an item, for the delete question's words; 0 for ever. */
     fun binKeepDays(): Int = graph.prefs.binKeepDays.value
 
@@ -2204,7 +2327,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         if (items.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
             val internal = _state.value.volumes.firstOrNull { it.label == "Internal storage" }?.node?.path
-                ?: VPath.of("local", android.os.Environment.getExternalStorageDirectory().absolutePath)
+                ?: VPath.of("local", "/storage/emulated/0")
             var ok = 0
             for (i in items) if (runCatching { graph.bins.releaseToBin(i, internal) }.getOrNull() != null) ok++
             toast(
@@ -3956,6 +4079,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // Dropping on a pane drops into the folder it is SHOWING, which with tree view
             // on is its open branch and not its volume root.
             is DropTarget.Pane -> _tabs.value.firstOrNull { it.id == target.paneId }?.state?.value?.target
+            // Not a place: the basket only gathers (endDrag hands it over).
+            is DropTarget.Basket -> null
             null -> null
         } ?: return null
         // A volume root's last segment is a number - "/storage/emulated/0" reads as "Move to
@@ -4004,6 +4129,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         // changes something bumps the revision again below and re-lists a second time, which is
         // one wasted listing in exchange for never tearing a list out from under a gesture.
         _tabs.value.forEach { it.freshenIfStale() }
+        (drag?.over as? DropTarget.Basket)?.let { b -> addToBasket(b.root, drag.items); return }
         val plan = drag?.drop ?: return
         if (plan.refusal != null) { toast(plan.refusal); return }
         val paths = drag.items.map { it.path }

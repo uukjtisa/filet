@@ -132,7 +132,11 @@ fun DiskStrip(
     sizeOrder: Boolean,
     byType: Boolean,
     onByType: () -> Unit,
-    onClose: () -> Unit,
+    /** The largest files under here, as one list: By type's All files, kept a link of its own. */
+    largest: Boolean,
+    onLargest: () -> Unit,
+    /** The chip line under the drive bar (B4): filter parts, hints, duplicates, changes. */
+    chips: (@Composable () -> Unit)? = null,
 ) {
     val colors = Filet.colors
     val walking by map.walking.collectAsState()
@@ -181,23 +185,10 @@ fun DiskStrip(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                if (byType) "By type ✓" else "By type ›",
-                fontSize = 11.5.sp,
-                color = if (byType) MaterialTheme.colorScheme.onSurface else colors.accent,
-                maxLines = 1,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .then(if (byType) Modifier.background(colors.accent.copy(alpha = 0.22f)) else Modifier)
-                    .clickable(onClick = onByType)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            )
-            Icon(
-                FiletIcons.Close,
-                "Close Disk map",
-                tint = colors.fg3,
-                modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClose).padding(7.dp),
-            )
+            // Lit, a link reads in the text colour on the accent's quiet fill (round 17, B1). The way
+            // out of Disk map is the state bar's Turn off above, not a cross here.
+            StripLink("By type", byType, onByType)
+            if (locker == null) StripLink("Largest", largest, onLargest)
         }
         if (locker != null) {
             KindBar(kindParts)
@@ -247,6 +238,70 @@ fun DiskStrip(
                 }
             }
         }
+        chips?.invoke()
+    }
+}
+
+@Composable
+private fun StripLink(text: String, lit: Boolean, onClick: () -> Unit) {
+    val colors = Filet.colors
+    Text(
+        text,
+        fontSize = 11.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = if (lit) MaterialTheme.colorScheme.onSurface else colors.accent,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .then(if (lit) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+/**
+ * The state bar under the toolbar while Disk map is on (approved mock round 17, A2): what the
+ * pane is showing and the one way out. Turn off leaves Disk map where you are.
+ */
+@Composable
+fun DiskStateBar(onTurnOff: () -> Unit) {
+    val colors = Filet.colors
+    val edge = colors.accent.copy(alpha = 0.25f)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .background(colors.accent.copy(alpha = 0.12f))
+            .drawBehind {
+                drawRect(edge, Offset.Zero, Size(size.width, 1.dp.toPx()))
+                drawRect(edge, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
+            }
+            .padding(start = 12.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Icon(FiletIcons.DiskMap, null, tint = colors.accent, modifier = Modifier.size(13.dp))
+        Text("Disk map", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = colors.accent, maxLines = 1)
+        Text(
+            "sizes of everything below here",
+            fontSize = 10.5.sp,
+            color = colors.fg3,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            "Turn off",
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.accent,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(RoundedCornerShape(7.dp))
+                .border(1.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(7.dp))
+                .clickable(onClick = onTurnOff)
+                .padding(horizontal = 9.dp, vertical = 3.dp),
+        )
     }
 }
 

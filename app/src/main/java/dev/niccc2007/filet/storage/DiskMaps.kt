@@ -88,6 +88,9 @@ class DiskMap internal constructor(
     /** This drive's kept walks, for Changes. Off the main thread, as [files]. */
     val history: MapHistory by lazy(historyOf)
 
+    /** What has been gathered on this drive's map to delete together (MapBasket). */
+    val basket = MapBasket()
+
     private val map = SizeMap(root.toString())
     private var job: Job? = null
     private var walker: StorageWalk? = null
@@ -164,6 +167,8 @@ class DiskMap internal constructor(
                 changed = true
             }
         }
+        // Whatever went is out of the basket too: it can't be deleted again.
+        if (changed) basket.gone(gone.map { it.path })
         // The file table is a database for a drive: off the caller's thread.
         if (changed) {
             val gone2 = gone.filter { it.path.toString().startsWith(root.toString()) }

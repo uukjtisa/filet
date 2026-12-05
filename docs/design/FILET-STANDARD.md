@@ -273,6 +273,8 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
      "Checked 12:41 · 1.8 s"), or the 14 dp spinner while that action runs.
      A section may carry an 8 dp `dot` before its label, the tone of the group under it (`good`,
      `warn`, `fg3`): Hints' Usually safe, Check first, Tidy only.
+     Or, in place of the action, one small control (`trailing`): a two-way switch such as the
+     basket's List | Map. Never a button that acts on the whole dialogue; that is the footer's.
    - `DlgGroup` for rows that belong together (`ui/dialogs/DlgGroup.kt`): one `sunken` card,
      11 dp corners, a 1 dp `outline` edge, rows split by the seam. `DlgChecklist`'s box is the
      same card, drawn through it. `DlgGroupRow`: a title (12.5 sp), a line under it (10.5 sp
@@ -658,7 +660,8 @@ No Material `Card`. [M material] Four kinds:
     25% above and below; the map glyph and **Disk map** in `accent` (11.5 sp, 600), what it shows
     in 10.5 sp `fg3`, and **Turn off** last, an outlined text button (`accent` at 45%, 7 dp).
   - **The strip** on `surface`: the size here (18 sp, 600) and "here · N% of the drive" (11 sp
-    `fg2`), **By type** as an accent link (lit: `fg` on an `accentDim` pill); the drive bar (6 dp,
+    `fg2`), **By type** and **Largest** as accent links (lit: `fg` on an `accentDim` pill; Largest
+    is the largest files under here as one list, kept from before the pull-down); the drive bar (6 dp,
     3 dp corners: here, the rest, apps and system hatched, free as the ground) and its legend
     (10.5 sp, 7 dp swatches); then the chip line: map chips, 11 dp corners, 1 dp `outline`,
     10.5 sp `fg2`; a lit one `fg` on `accentDim`; the hints chip in `warn`, Changes in `good`.
@@ -690,7 +693,10 @@ No Material `Card`. [M material] Four kinds:
     view it docks flat under the grip row (38 dp, full width, a top hairline) and lights in place.
     While anything is selected the selection pill takes its place.
   - Boxes and named-bar segments are file rows in another shape: the same tap, hold menu,
-    selection and drag as the rows (one gesture path, `check-longpress`).
+    selection and drag as the rows. One path: the hold's decisions are `HoldDrag`
+    (`browser/HoldDrag.kt`), which a row's detector and the boxes' one detector both call; never a
+    second copy of them. Boxes are drawn on one canvas (a folder of thousands stays one node),
+    with pictures composed over it only for the boxes big enough to show one.
   - **Duplicates** is drawn inside the pane in place of the list. Its strip, on `surface`:
     "‹ Back to the map" (12 sp, 600, `accent`, 8 dp corners), the size that could go (18 sp, 600)
     and "could go · N groups · here and below" (11 sp `fg2`), "Checked N files · read whole: M"

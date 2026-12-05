@@ -1821,7 +1821,11 @@ private fun SelectionBar(
     // With Action buttons off nothing is on the bar, so More holds every action: the same split
     // over the same list, never a second path round it (SelectionBarConfig.split's partition).
     val buttons by vm.prefs.pillButtons.collectAsState()
-    val onBar = if (buttons) SelectionBarConfig.normalise(vm.prefs.selectionBar.collectAsState().value) else emptyList()
+    val chosen = if (buttons) SelectionBarConfig.normalise(vm.prefs.selectionBar.collectAsState().value) else emptyList()
+    // In Disk map the pill carries Add to basket too (E4): a filter over the one list, its place
+    // after the buttons chosen in Settings.
+    val inDiskMap = vm.focusedPane()?.state?.value?.diskMap == true
+    val onBar = if (buttons && inDiskMap && BASKET_ID !in chosen) chosen + BASKET_ID else chosen
     var moreOpen by remember { mutableStateOf(false) }
     // A bar button with rows of its own (Share) opens them as a dialogue: a bar at the bottom of
     // the screen has no menu to sit beside.

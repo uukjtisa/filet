@@ -110,7 +110,18 @@ class DiskLook(
     val show: DiskShow,
     val sizes: State<DiskSizes?>,
     val focus: VPath?,
+    /** What is in the map's basket: its rows, and what is inside a folder in it, are filled in [basketInk] (D2). */
+    val basket: List<BasketItem> = emptyList(),
+    val basketInk: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Transparent,
+    /** Changes since a kept map, row by row, or null: the right column says the change instead (I1). */
+    val changes: Map<VPath, MapChanges.Change>? = null,
 ) {
+    /** Whether [node] is in the basket, itself or inside a folder that is. */
+    fun inBasket(node: VNode): Boolean = basket.any { it.path == node.path || (it.isDir && it.path.contains(node.path)) }
+
+    /** [node]'s change since the kept map, while Changes is lit. */
+    fun changeOf(node: VNode): MapChanges.Change? = changes?.get(node.path)
+
     /** Whether [node] keeps its share and size. */
     fun inFocus(node: VNode): Boolean = DiskFocus.inBranch(focus, node.path)
 
@@ -126,6 +137,7 @@ class DiskLook(
 
     /** What the row's end says under the size: its percent, "…" while it grows, "the whole" at the head. */
     fun percent(node: VNode): String = when {
+        changes != null -> changeOf(node)?.let { MapChanges.label(it) { b -> dev.niccc2007.filet.browser.humanSize(b) } }.orEmpty()
         isHead(node) -> "the whole"
         pending(node) && sizes.value?.walking == true -> "…"
         else -> sizes.value?.percent(node).orEmpty()

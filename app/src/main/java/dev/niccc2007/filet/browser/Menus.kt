@@ -334,6 +334,20 @@ fun MoreMenu(
             }
         }
         if (inFolder) PopSeparator()
+        // Disk map's own group while it is on (A6). The tools open in the pane's map through
+        // DiskAsks; Map again reads the drive again; Leave turns the view off where you are.
+        if (inFolder && s.diskMap && !s.search.active) {
+            MenuHeading("Disk map")
+            Item(FiletIcons.Filter, "Filter…") { onDismiss(); DiskAsks.ask(pane.id, DiskAsks.Ask.FILTER) }
+            Item(FiletIcons.Copy, "Find duplicates") { onDismiss(); DiskAsks.ask(pane.id, DiskAsks.Ask.DUPLICATES) }
+            Item(FiletIcons.Share, "Export list…") { onDismiss(); DiskAsks.ask(pane.id, DiskAsks.Ask.EXPORT) }
+            Item(FiletIcons.Refresh, "Map again") {
+                onDismiss()
+                s.cwd?.let { vm.diskMaps.of(vm.diskRootOf(pane, it)).walk() }
+            }
+            Item(FiletIcons.DiskMap, "Leave Disk map") { onDismiss(); vm.setDiskMapView(false, at = s.cwd) }
+            PopSeparator()
+        }
         // Here, in the top corner's menu, beside the split switch: both decide how many panes
         // there are. It was a side-bar row first, in a fold of tools, and then a button of its own
         // on the busiest row in the app. Only with something to close.

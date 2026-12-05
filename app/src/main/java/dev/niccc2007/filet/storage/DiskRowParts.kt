@@ -29,6 +29,8 @@ import dev.niccc2007.filet.vfs.VNode
  */
 object DiskRowDraw {
 fun DrawScope.drawDisk(look: DiskLook, node: VNode, ink: Color, from: Float, barFrom: Float, end: Float, track: Color?) {
+    // In the basket: the whole row in `bad` at 16%, whatever the look (D2).
+    if (look.inBasket(node)) drawRect(look.basketInk.copy(alpha = BASKET_ALPHA), Offset.Zero, size)
     if (look.show == DiskShow.SIZE || !look.inFocus(node) || look.isHead(node)) return
     val share = look.share(node)
     val pending = look.pending(node) && look.sizes.value?.walking == true
@@ -52,6 +54,7 @@ fun DrawScope.drawDisk(look: DiskLook, node: VNode, ink: Color, from: Float, bar
 
 /** A card in the grid, lit from the bottom up to its share, or a bar along its foot. */
 fun DrawScope.drawTile(look: DiskLook, node: VNode, ink: Color, track: Color) {
+    if (look.inBasket(node)) drawRect(look.basketInk.copy(alpha = BASKET_ALPHA), Offset.Zero, size)
     if (look.show == DiskShow.SIZE || !look.inFocus(node)) return
     val share = look.share(node)
     val pending = look.pending(node) && look.sizes.value?.walking == true
@@ -77,10 +80,19 @@ fun DrawScope.drawTile(look: DiskLook, node: VNode, ink: Color, track: Color) {
 @Composable
 fun DiskPercentText(look: DiskLook, node: VNode, widthDp: Int, metaSize: Int) {
     val text by remember(look, node) { derivedStateOf { look.percent(node) } }
+    // While Changes is lit: growth in `bad`, shrinkage in `good`, new in `warn` (I1).
+    val change = look.changeOf(node)
+    val colors = Filet.colors
     Text(
         text,
         fontSize = (metaSize - 0.5f).sp,
-        color = Filet.colors.fg3,
+        color = when {
+            change == null -> colors.fg3
+            change.isNew -> colors.warn
+            change.delta > 0L -> colors.bad
+            change.delta < 0L -> colors.good
+            else -> colors.fg3
+        },
         textAlign = TextAlign.End,
         maxLines = 1,
         style = androidx.compose.material3.LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
@@ -102,3 +114,6 @@ fun DiskTileFoot(look: DiskLook, node: VNode, metaSize: Int) {
     Text(size, fontSize = metaSize.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface, maxLines = 1)
     if (share.isNotEmpty()) Text(share, fontSize = (metaSize - 1).sp, color = Filet.colors.fg3, maxLines = 1)
 }
+
+/** A row in the basket: `bad` at this strength (D2). */
+const val BASKET_ALPHA = 0.16f

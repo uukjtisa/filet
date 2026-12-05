@@ -213,6 +213,11 @@ fun selectionActions(
         if (single && hasMetadata) {
             add(SelectionAction("metadata", "Metadata", icons.cog, run = on.metadata))
         }
+        // Add to basket: Disk map's, offered only while the pane is in it (F1). Gathers the
+        // selection for one delete later; nothing is moved or deleted by this row.
+        on.toBasket?.let { run ->
+            add(SelectionAction(BASKET_ID, "Add to basket", icons.basket ?: icons.delete, run = run))
+        }
         // Send to native index: any file on this phone's own storage. Filet announces what it
         // writes; this is for files that arrived some other way and that Android's index never
         // heard of, so no gallery, music app or file picker lists them. Every file type: a
@@ -644,6 +649,8 @@ data class SelectionIcons(
     val split: ImageVector? = null,
     /** Check an archive. */
     val verify: ImageVector? = null,
+    /** Disk map's basket. */
+    val basket: ImageVector? = null,
 )
 
 /** What each action does. Separate from the list so the list can be built in a test. */
@@ -719,4 +726,9 @@ data class SelectionCallbacks(
     val splitParts: () -> Unit = {},
     /** Check the selected archive, as an Activity job. */
     val checkArchive: () -> Unit = {},
+    /** Add to basket, while the pane is in Disk map; null elsewhere, where the row is not offered. */
+    val toBasket: (() -> Unit)? = null,
 )
+
+/** Add to basket's id: the selection pill puts it on its bar while Disk map is on (E4). */
+const val BASKET_ID = "basket"

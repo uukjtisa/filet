@@ -36,10 +36,19 @@ class DiskSizes(
     val walking: Boolean,
     private val bytes: Map<VPath, Long>,
     private val settled: Set<VPath>,
+    /**
+     * With a filter in force, the file rows' sizes as the filter counts them: a file that does not
+     * match counts 0. Null without a filter, when a file row's size is its own.
+     */
+    private val fileBytes: Map<VPath, Long>? = null,
 ) {
 
     /** A folder row's total, or a file row's own size. Null for a folder the walk has not reached. */
-    fun sizeOf(node: VNode): Long? = if (node.isDir) bytes[node.path] else node.size.takeIf { it >= 0 }
+    fun sizeOf(node: VNode): Long? = when {
+        node.isDir -> bytes[node.path]
+        fileBytes != null -> fileBytes[node.path] ?: 0L
+        else -> node.size.takeIf { it >= 0 }
+    }
 
     /** How much of [folder] the row takes, from 0 to 1. */
     fun share(node: VNode): Float = DiskOrder.share(sizeOf(node), total)
@@ -60,6 +69,36 @@ class DiskSizes(
     }
 
     companion object {
+        /**
+         * The figures of [folder]'s rows counting only the files [q] matches (G2): a folder's are
+         * what matches inside it, a file's its size when it matches and 0 when it does not, and
+         * the whole is their sum. Read from the map's file table, so it is final: nothing walks.
+         */
+        fun filtered(files: MapFiles, q: FileQuery, folder: VPath, rows: List<VNode>, filesRead: Int): DiskSizes {
+            val under = folder.toString()
+            val query = q.copy(under = under)
+            val dirs = rows.filter { it.isDir }
+            val counts = files.bytesIn(query, dirs.map { it.path.toString() })
+            val bytes = HashMap<VPath, Long>(dirs.size * 2)
+            var total = 0L
+            var n = 0
+            for (d in dirs) {
+                val c = counts[d.path.toString()] ?: FileCount(0, 0L)
+                bytes[d.path] = c.bytes
+                total += c.bytes
+                n += c.files
+            }
+            val own = HashMap<VPath, Long>()
+            for (f in rows) {
+                if (f.isDir) continue
+                val mf = MapFile(under, f.name, f.size.coerceAtLeast(0L), f.mtime, SizeKind.of(dev.niccc2007.filet.vfs.types.FileTypes.kindOf(f.extension)))
+                val match = query.matches(mf)
+                own[f.path] = if (match) mf.bytes else 0L
+                if (match) { total += mf.bytes; n++ }
+            }
+            return DiskSizes(folder, total, true, n, filesRead, false, bytes, bytes.keys, own)
+        }
+
         /**
          * The figures for [rows] of [folder] out of [map]. Only folder rows are looked up; a file
          * row's size is its own. Called with the walk's lock held, so it does nothing else.

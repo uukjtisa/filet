@@ -106,6 +106,7 @@ import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import dev.niccc2007.filet.storage.DiskLargest
 import dev.niccc2007.filet.storage.DiskMap
 import dev.niccc2007.filet.storage.DiskPage
@@ -315,6 +316,24 @@ fun PaneView(
             val diskMap = diskRoot?.let { r -> remember(r) { vm.diskMaps.of(r) } }
             // The list, By type, or By type's All files. Interim By type: see DiskTypes.
             var diskTypes by remember(pane) { mutableStateOf(DiskPage.LIST) }
+            // The pull-down (approved mock round 17): one per pane, over the list and By type. Its
+            // full view fills the room from its top to the pane's foot, read from where both sit
+            // on screen, which a pull does not move.
+            val drawer = remember(pane) { dev.niccc2007.filet.storage.DrawerState() }
+            var typePath by remember(pane) { mutableStateOf(TypePath()) }
+            var drawerTop by remember(pane) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+            var paneFoot by remember(pane) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+            var basketOpen by remember(pane) { mutableStateOf(false) }
+            // Filter, Hints, Duplicates, Export and Changes for this pane's map; the ⋮ group asks
+            // through DiskAsks.
+            val tools = remember(pane) { DiskTools() }
+            val diskAsk by DiskAsks.asks.collectAsState()
+            LaunchedEffect(diskAsk[pane.id]) {
+                diskAsk[pane.id]?.let { tools.open = it; DiskAsks.done(pane.id) }
+            }
+            val duplicatesOpen = diskMap != null && tools.open == DiskAsks.Ask.DUPLICATES
+            val instant = dev.niccc2007.filet.ui.reduceMotion()
+            val fullView = diskMap != null && drawer.fullView && !s.search.active && !duplicatesOpen
             // In a tree the shares are of its focus, the folder you are working in, which the
             // tree draws its rail round (round 3d); in a list, of the folder you are in.
             val diskTree = treeWanted && !s.search.active
@@ -345,9 +364,29 @@ fun PaneView(
                 enabled = diskMap != null && diskTypes != DiskPage.LIST && focused && !s.selecting && !s.search.open,
             ) {
                 diskTypes = DiskPage.LIST
+                typePath = TypePath()
             }
+            // By type a level in: Back comes out a level before it leaves By type.
+            InnerBack(vm, enabled = diskMap != null && diskTypes == DiskPage.TYPES && typePath.depth > 0 && focused && !s.selecting && !s.search.open) {
+                typePath = typePath.out()
+            }
+            // At the top of the drive it maps, Back leaves Disk map there rather than leaving the
+            // drive: the map is a view of this drive and nothing above it.
+            InnerBack(vm, enabled = diskMap != null && diskTypes == DiskPage.LIST && s.cwd == diskRoot && focused && !s.selecting && !s.search.open) {
+                vm.setDiskMapView(false, at = s.cwd)
+            }
+            // Full view: Back shows the list again first, as a sheet does (round 17, C10). Claimed
+            // last, so it is asked first.
+            val drawerScope = androidx.compose.runtime.rememberCoroutineScope()
+            InnerBack(vm, enabled = fullView && focused && !s.selecting && !s.search.open) {
+                drawerScope.launch { drawer.snapTo(dev.niccc2007.filet.storage.DrawerStops.half(drawer.full), instant) }
+            }
+            // Hints and the kept maps, read here once and shared by the chips and the dialogues.
+            val diskHints = if (diskMap != null && diskHere != null && diskLockerName == null) rememberHints(vm, diskMap, diskHere) else null
+            val diskKept = if (diskMap != null && diskLockerName == null) rememberKept(diskMap) else emptyList()
             if (diskMap != null && diskHere != null && !s.search.active) {
                 val sort = view.diskSort
+                dev.niccc2007.filet.storage.DiskStateBar { diskTypes = DiskPage.LIST; typePath = TypePath(); vm.setDiskMapView(false, at = s.cwd) }
                 DiskStrip(
                     map = diskMap,
                     folder = diskHere,
@@ -355,11 +394,46 @@ fun PaneView(
                     volume = diskVolume,
                     locker = diskLockerName,
                     sizeOrder = dev.niccc2007.filet.storage.DiskOrder.bySize(sort),
-                    byType = diskTypes != DiskPage.LIST,
-                    onByType = { diskTypes = if (diskTypes == DiskPage.LIST) DiskPage.TYPES else DiskPage.LIST },
-                    onClose = { diskTypes = DiskPage.LIST; vm.setDiskMapView(false, at = s.cwd) },
+                    byType = diskTypes == DiskPage.TYPES,
+                    onByType = { typePath = TypePath(); diskTypes = if (diskTypes == DiskPage.TYPES) DiskPage.LIST else DiskPage.TYPES },
+                    largest = diskTypes == DiskPage.ALL_FILES,
+                    onLargest = { diskTypes = if (diskTypes == DiskPage.ALL_FILES) DiskPage.LIST else DiskPage.ALL_FILES },
+                    chips = if (diskLockerName != null) null else {
+                        {
+                            val hereBytes = pane.disk.collectAsState().value?.total
+                            DiskChips(tools, diskMap, diskHere, hereBytes, diskHints, diskKept)
+                        }
+                    },
                 )
-                when (diskTypes) {
+                // The pull-down: over the list and over By type; Largest is a plain list of files,
+                // and Duplicates stands in the list's place with its own strip.
+                if (diskTypes != DiskPage.ALL_FILES && diskRoot != null && !duplicatesOpen) {
+                    val density = androidx.compose.ui.platform.LocalDensity.current.density
+                    val selectionRoom = LocalSelectionInset.current.value
+                    DiskPullDown(
+                        pane = pane,
+                        vm = vm,
+                        s = s,
+                        map = diskMap,
+                        here = diskHere,
+                        root = diskRoot,
+                        rootName = diskLockerName ?: diskVolume?.label ?: diskRoot.name,
+                        byType = diskTypes == DiskPage.TYPES,
+                        typePath = typePath,
+                        onTypePath = { typePath = it },
+                        drawer = drawer,
+                        region = ((paneFoot - drawerTop) / density).coerceAtLeast(0f),
+                        // Full view stops at the docked basket, or clear of the selection pill.
+                        reserve = if (s.selecting) maxOf(92f, selectionRoom) else 38f,
+                        registry = registry,
+                        onGhost = onGhost,
+                        instant = instant,
+                        filter = tools.at(diskHere),
+                        onTop = { drawerTop = it },
+                    )
+                }
+                DiskToolDialogs(vm, pane, tools, diskMap, diskHere, diskLockerName ?: diskVolume?.label ?: diskMap.root.name, diskHints)
+                if (!fullView && !duplicatesOpen) when (diskTypes) {
                     DiskPage.LIST -> dev.niccc2007.filet.storage.DiskHead(sort, diskName) { key ->
                         vm.views.change(s.cwd) { it.copy(diskSort = dev.niccc2007.filet.storage.DiskSort.tapped(sort, key)) }
                     }
@@ -376,7 +450,11 @@ fun PaneView(
                 dev.niccc2007.filet.locker.ProvideLocker(paneLocker) { dev.niccc2007.filet.locker.LockerStrip(vm) }
             }
 
-            Box(Modifier.weight(1f)) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .onGloballyPositioned { paneFoot = it.positionInRoot().y + it.size.height },
+            ) {
                 // Measured once here and read by both the listing underneath and the dock
                 // beside it, so neither has to guess how much of the pane the pick card is
                 // sitting on. See `LocalPickInset`.
@@ -398,7 +476,12 @@ fun PaneView(
                 // Everything floating over the foot of the listing: the pick card here, or the
                 // selection pill the screen draws. Never both, since a pick puts the pill away,
                 // so the one inset carries either and every list pads for it the same way.
-                val floating = pickInset + LocalSelectionInset.current
+                // Disk map's basket bar floats at the foot too, unless a selection's pill stands in
+                // its place or full view docks it.
+                // Not in a Locker's map: its files are deleted the Locker's way, with its own asks.
+                val basketShown = diskMap != null && diskLockerName == null && !s.search.active && !s.selecting
+                val floating = pickInset + LocalSelectionInset.current +
+                    (if (basketShown && !fullView) dev.niccc2007.filet.storage.BASKET_INSET else 0.dp)
                 // One-handed mode's band, one per place this pane shows (see ReachBand). New in
                 // its header opens the dock's own fan, so the two are one control.
                 val band = rememberBand(hand, s.kind, listOf(pane.id, s.kind, s.cwd, s.category))
@@ -449,14 +532,45 @@ fun PaneView(
                         if (diskBody && diskMap != null) {
                             val flatSizes = pane.disk.collectAsState()
                             val treeSizes = if (diskTree) rememberTreeSizes(diskMap, s, diskHere ?: s.cwd) else null
-                            totals = remember(pane, treeSizes) { DiskTotals(treeSizes ?: pane.disk) }
+                            // A filter in force: the rows count only what it matches (G2), read from
+                            // the map's file table. In a list; a tree keeps its walked figures.
+                            val mapRev by diskMap.revision.collectAsState()
+                            val q = s.cwd?.let { tools.at(it) }.takeIf { !diskTree }
+                            val filtered = remember(pane) { kotlinx.coroutines.flow.MutableStateFlow<dev.niccc2007.filet.storage.DiskSizes?>(null) }
+                            LaunchedEffect(q, s.visible, mapRev) {
+                                val at = s.cwd
+                                filtered.value = if (q == null || at == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    runCatching { dev.niccc2007.filet.storage.DiskSizes.filtered(diskMap.files, q, at, s.visible, pane.disk.value?.filesRead ?: 0) }.getOrNull()
+                                }
+                            }
+                            val filteredState = filtered.collectAsState()
+                            totals = remember(pane, treeSizes, q != null) { DiskTotals(if (q != null) filtered else treeSizes ?: pane.disk) }
                             val show = view.diskShow
                             val treeState = treeSizes?.collectAsState()
-                            look = remember(show, treeState, flatSizes, diskHere, diskTree) {
+                            val basket by diskMap.basket.items.collectAsState()
+                            val basketInk = Filet.colors.bad
+                            // Changes: each row against the kept map picked on the chip (I1).
+                            val from = tools.changesFrom
+                            val changes by androidx.compose.runtime.produceState<Map<VPath, dev.niccc2007.filet.storage.MapChanges.Change>?>(null, from, s.visible, mapRev) {
+                                value = if (from == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    runCatching {
+                                        val rows = s.visible
+                                        val sizes = pane.disk.value
+                                        val now = rows.associate { n -> n.path.toString() to (sizes?.sizeOf(n) ?: n.size.coerceAtLeast(0L)) }
+                                        val was = diskMap.history.totals(from.id, now.keys)
+                                        val byPath = rows.associateBy { it.path.toString() }
+                                        dev.niccc2007.filet.storage.MapChanges.of(now, was).mapNotNull { c -> byPath[c.path]?.let { it.path to c } }.toMap()
+                                    }.getOrNull()
+                                }
+                            }
+                            look = remember(show, treeState, flatSizes, filteredState, q != null, diskHere, diskTree, basket, basketInk, changes) {
                                 dev.niccc2007.filet.storage.DiskLook(
                                     show = show,
-                                    sizes = treeState ?: flatSizes,
+                                    sizes = if (q != null) filteredState else treeState ?: flatSizes,
                                     focus = if (diskTree) diskHere else null,
+                                    basket = basket,
+                                    basketInk = basketInk,
+                                    changes = changes,
                                 )
                             }
                         }
@@ -495,7 +609,8 @@ fun PaneView(
                                 FolderBody(
                                     pane, vm, s, app, metrics, side, registry, onGhost, reach, if (diskBody) pane.disk else null,
                                     top = head,
-                                    up = if (up) ({ pane.goUp() }) else null,
+                                    // In Disk map the up row stops at the mapped drive's top (D3).
+                                    up = if (up && !(diskMap != null && s.cwd == diskRoot)) ({ pane.goUp() }) else null,
                                     upInto = if (up) s.cwd?.let { pane.upFrom(it) } else null,
                                 )
                             }
@@ -514,11 +629,40 @@ fun PaneView(
                                 }
                             }
                         }
+                        // Duplicates: drawn in the list's place, over it, so the list keeps its
+                        // scroll for when "‹ Back to the map" brings it back (J1).
+                        if (diskBody && diskMap != null && diskHere != null && duplicatesOpen) {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.background)
+                                    .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+                            ) {
+                                DiskDuplicates(vm, pane, tools, diskMap, diskHere)
+                            }
+                        }
                     }
                     else -> SpecialBody(pane, vm, s, widthDp)
                 }
                 }
                 BackToTopPill(backToTop)
+                }
+                if (basketShown && diskMap != null && diskRoot != null) {
+                    val basket by diskMap.basket.items.collectAsState()
+                    val over = app.drag?.over == DropTarget.Basket(diskRoot)
+                    dev.niccc2007.filet.storage.BasketBar(
+                        items = basket,
+                        docked = fullView,
+                        dragging = app.drag != null,
+                        hot = over,
+                        instant = instant,
+                        onOpen = { if (basket.isNotEmpty()) basketOpen = true },
+                        dropZone = basketDropZone(registry, "basket-${pane.id}", diskRoot),
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+                if (basketOpen && diskMap != null) {
+                    dev.niccc2007.filet.storage.BasketReview(vm, diskMap, diskVolume) { basketOpen = false }
                 }
                 // Floating, and in EVERY pane rather than only the focused one. The
                 // per-pane part is what makes split view unambiguous: "Paste" then means
@@ -527,7 +671,7 @@ fun PaneView(
                 // not land on top of each other. New folder stays reachable while choosing a
                 // destination, which is exactly when somebody wants it.
                 // Not over the Locker's gate: New folder and Paste there would only meet the lock.
-                if (!(inLocker && !lockerOpen)) Dock(pane, vm, s, app, liftBy = floating, fan = dockFan)
+                if (!(inLocker && !lockerOpen) && !fullView) Dock(pane, vm, s, app, liftBy = floating, fan = dockFan)
                 // The pick, as a floating card in the listing it is asking about rather than a
                 // band of chrome above it. It reports its own height so the dock clears it
                 // exactly. See `PickDock`.
@@ -2386,7 +2530,7 @@ private fun emptySearchNote(reach: Reach, wider: String?, index: IndexStatus): S
     else -> "No match."
 }
 
-private fun rowClick(pane: PaneController, node: VNode) {
+internal fun rowClick(pane: PaneController, node: VNode) {
     if (pane.state.value.selecting) pane.toggleSelect(node) else pane.open(node)
 }
 
@@ -2456,32 +2600,14 @@ private fun dragModifier(
     /** What a fresh hold on this row is set to do (#34). See `onHeldStill` for the rest of it. */
     hold: (VNode) -> TapDo = { TapDo.SELECT },
 ): Modifier {
-    // Read live. A row's `pointerInput` is keyed on `node.path`, so scrolling a list recycles
-    // the composable and hands it new callbacks while the launched block keeps the old ones -
-    // the same freeze that killed pinch-to-zoom and tab dragging this round. Caught by
-    // tools/check-deadswitch.mjs rather than by anybody noticing a misplaced drag ghost.
+    // Read live: see HoldDrag. The decisions live there, shared with Disk map's boxes.
     val liveGhost = rememberUpdatedState(onGhost)
     val liveHeldStill = rememberUpdatedState(onHeldStill)
     val livePeek = rememberUpdatedState(peek)
     val liveUnpeek = rememberUpdatedState(unpeek)
     val liveHold = rememberUpdatedState(hold)
-    var peeking by remember(node.path) { mutableStateOf(false) }
+    val press = remember(node.path, pane, registry) { HoldDrag(pane, vm, registry, liveGhost, liveHeldStill, livePeek, liveUnpeek, liveHold) }
     var origin by remember(node.path) { mutableStateOf(Offset.Zero) }
-    var pointer by remember(node.path) { mutableStateOf(Offset.Zero) }
-    /**
-     * How far the finger has travelled since the long press, in pixels.
-     *
-     * Not a boolean any more. `moved` used to be set true by the FIRST onDrag callback, and
-     * `detectDragGesturesAfterLongPress` fires that for a one-pixel twitch - which a finger
-     * resting on glass always produces. So a long press that never went anywhere counted as
-     * a drag, the drop landed on the folder the file was already in, and the answer to
-     * press-and-hold was "Make a copy here?".
-     *
-     * A distance with a threshold tells the two apart the way a person means them: holding
-     * still is the menu, going somewhere is a drag.
-     */
-    var travelled by remember(node.path) { mutableFloatStateOf(0f) }
-    var pressAction by remember(node.path) { mutableStateOf(LongPressAction.MENU) }
     val rowKey = "row-${node.path}"
 
     DisposableEffect(rowKey) { onDispose { registry.remove(rowKey) } }
@@ -2503,88 +2629,13 @@ private fun dragModifier(
         }
         .pointerInput(node.path) {
             detectDragGesturesAfterLongPress(
-                onDragStart = { local ->
-                    travelled = 0f
-                    pointer = origin + local
-                    // What a long press means depends on what is already selected. Decided by
-                    // `longPressAction` rather than inline, because a press that quietly does
-                    // the other thing reads as the app ignoring you. Kept for the release,
-                    // which must judge by what the press FOUND rather than what it changed.
-                    // Against `selectionNow`, so a pick's hold extends a range as this does.
-                    pressAction = pane.holdAction(node.path)
-                    // A fresh press does what Hold is set to; with a selection running it
-                    // extends or asks about it, whatever the set says.
-                    val does = if (pressAction == LongPressAction.MENU) liveHold.value(node) else TapDo.SELECT
-                    val lift = livePeek.value
-                    if (lift != null && does == TapDo.PEEK) {
-                        // Set to peek: the peek, and no drag yet.
-                        peeking = true
-                        lift(node)
-                    } else {
-                        when (pressAction) {
-                            LongPressAction.EXTEND -> pane.extendSelectionTo(node)
-                            // Select picks it up; Menu selects it for the menu that opens when
-                            // the finger stays. Anything else leaves the selection alone.
-                            LongPressAction.MENU -> if (does == TapDo.SELECT || does == TapDo.MENU) pane.selectOnly(node)
-                            LongPressAction.MENU_FOR_SELECTION -> Unit
-                        }
-                        val items = pane.selectedNodes().ifEmpty { listOf(node) }
-                        vm.beginDrag(items, pane.id)
-                        liveGhost.value(pointer)
-                    }
-                },
+                onDragStart = { local -> press.start(node, origin + local) },
                 onDrag = { change, delta ->
                     change.consume()
-                    travelled += kotlin.math.hypot(delta.x, delta.y)
-                    pointer += delta
-                    if (peeking) {
-                        // Moving after the peek opened is a drag after all: put the peek away
-                        // and pick the tile up, the way the hold did before it peeked.
-                        if (travelled > viewConfiguration.touchSlop * 2f) {
-                            peeking = false
-                            liveUnpeek.value()
-                            pane.selectOnly(node)
-                            vm.beginDrag(listOf(node), pane.id)
-                            liveGhost.value(pointer)
-                        }
-                    } else {
-                        liveGhost.value(pointer)
-                        vm.dragOver(registry.hitTest(pointer))
-                    }
+                    press.move(delta, viewConfiguration.touchSlop)
                 },
-                onDragEnd = {
-                    // Lifted without going anywhere: the peek stays up with its menu.
-                    if (peeking) {
-                        peeking = false
-                        return@detectDragGesturesAfterLongPress
-                    }
-                    liveGhost.value(null)
-                    // Move or copy is the plan's call, not the caller's - same volume moves,
-                    // a different one copies, exactly as a desktop file manager does.
-                    // Measured against a real distance rather than against any movement at
-                    // all. Twice the touch slop: far enough that a resting finger never
-                    // reaches it, near enough that a deliberate short drag onto the folder
-                    // beside this one still counts.
-                    if (travelled > viewConfiguration.touchSlop * 2f) {
-                        vm.endDrag()
-                    } else {
-                        // Long-pressed and held STILL. That is the right-click gesture, and it
-                        // is free: the drag detector already had to tell the two apart to know
-                        // whether a drop happened. Press and move drags, press and hold opens
-                        // the menu - which is what press-and-hold means everywhere else on a
-                        // touchscreen.
-                        vm.cancelDrag()
-                        liveHeldStill.value(node, pointer, pressAction)
-                    }
-                },
-                onDragCancel = {
-                    if (peeking) {
-                        peeking = false
-                    } else {
-                        liveGhost.value(null)
-                        vm.cancelDrag()
-                    }
-                },
+                onDragEnd = { press.end(viewConfiguration.touchSlop) },
+                onDragCancel = { press.cancel() },
             )
         }
 }
@@ -2604,7 +2655,7 @@ internal fun countLabel(s: PaneState): String = when {
  * cannot be wired in one and missing from the other.
  */
 @Composable
-private fun PaneContextMenu(
+internal fun PaneContextMenu(
     pane: PaneController,
     vm: BrowserViewModel,
     node: VNode,
