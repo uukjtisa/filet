@@ -10,11 +10,13 @@ import dev.niccc2007.filet.vfs.VfsException
 import dev.niccc2007.filet.vfs.provider.ArchiveProvider
 import dev.niccc2007.filet.vfs.provider.CollisionChoice
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 
 /** The bin's settings, read when they are needed. */
 data class BinSettings(
@@ -152,7 +154,9 @@ class Bins(
         val out = ArrayList<BinItem>()
         for (r in info) {
             if (r.isDir) continue
-            val item = runCatching { vfs.openRead(r.path).use { it.readBytes().decodeToString() } }.getOrNull()?.let(BinItem::decode)
+            val item = runCatching {
+                withContext(Dispatchers.IO) { vfs.openRead(r.path).use { it.readBytes().decodeToString() } }
+            }.getOrNull()?.let(BinItem::decode)
             if (item == null || item.id != r.name) continue
             if (item.id !in present) {
                 runCatching { vfs.delete(r.path) }
@@ -314,7 +318,7 @@ class Bins(
         if (vfs.stat(marker) == null) runCatching { vfs.create(marker, isDir = false) }
     }
 
-    private suspend fun writeRecord(top: VPath, i: BinItem) {
+    private suspend fun writeRecord(top: VPath, i: BinItem) = withContext(Dispatchers.IO) {
         vfs.openWrite(infoDir(top).child(i.id)).use { it.write(BinItem.encode(i).encodeToByteArray()) }
     }
 

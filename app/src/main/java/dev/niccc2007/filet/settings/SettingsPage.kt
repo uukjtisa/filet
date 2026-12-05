@@ -3046,6 +3046,7 @@ private fun BinCard(vm: BrowserViewModel) {
         "Keep deleted files for, in days",
         keepSteps.map { if (it == 0) "Never" else it.toString() } + (if (keepCustom) "Custom · $keep" else "Custom"),
         if (keepCustom) keepSteps.size else keepSteps.indexOf(keep),
+        // PROSE OK: the one place that says what Never and Custom do, before a file is lost to the choice.
         hint = "How long a deleted file waits in the bin before it goes for good. Never keeps it until the bin is emptied or a limit clears it. Custom takes any number of days.",
         key = Prefs.K_BIN_KEEP,
     ) { i -> if (i == keepSteps.size) keepTyping = true else vm.prefs.setBinKeepDays(keepSteps[i]) }
@@ -3065,6 +3066,7 @@ private fun BinCard(vm: BrowserViewModel) {
         "Cap each drive's bin",
         capSteps.map { if (it == 0) "Off" else "$it%" } + (if (capCustom) "Custom · $cap%" else "Custom"),
         if (capCustom) capSteps.size else capSteps.indexOf(cap),
+        // PROSE OK: a file bigger than the cap is deleted for good, and that has to be read before the cap is set.
         hint = "The most a drive's bin may hold, as a share of the drive. Past it, the oldest go first. A file bigger than the cap can't go to the bin and is deleted for good, and the delete says so first.",
         key = Prefs.K_BIN_CAP,
     ) { i -> if (i == capSteps.size) capTyping = true else vm.prefs.setBinCapPercent(capSteps[i]) }
@@ -3082,6 +3084,7 @@ private fun BinCard(vm: BrowserViewModel) {
         "Free-space guard",
         guardSteps.map { if (it == 0L) "Off" else FiletStore.remindLabel(it) } + (if (guardCustom) "Custom · " + FiletStore.remindLabel(guard) else "Custom"),
         if (guardCustom) guardSteps.size else guardSteps.indexOf(guard),
+        // PROSE OK: says the guard empties the bin on its own, oldest first, which nothing else on the page shows.
         hint = "Keeps at least this much of a drive free. When a drive runs shorter, its bin gives back space, oldest first. Custom takes any size.",
         key = Prefs.K_BIN_GUARD,
     ) { i -> if (i == guardSteps.size) guardTyping = true else vm.prefs.setBinGuard(guardSteps[i]) }

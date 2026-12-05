@@ -59,6 +59,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgFooter
 import dev.niccc2007.filet.ui.dialogs.DlgHeader
 import dev.niccc2007.filet.ui.dialogs.DlgTone
 import dev.niccc2007.filet.ui.dialogs.DlgWarn
+import dev.niccc2007.filet.ui.downCue
 import dev.niccc2007.filet.ui.tabs.EmptyTab
 import dev.niccc2007.filet.ui.tabs.SectionRow
 import dev.niccc2007.filet.ui.theme.Filet
@@ -142,7 +143,7 @@ fun BinScreen(
                 at += 1 + rows.size
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+        LazyColumn(Modifier.fillMaxSize().downCue(listState), state = listState) {
             item(key = "head") { BinHeading(all.size, if (lockerName != null) "$lockerName · Bin" else "Bin") }
             if (shelves == null) return@LazyColumn
             if (all.isEmpty() && shelves!!.none { it.items == null }) {
@@ -201,34 +202,15 @@ fun BinScreen(
             asking = null
             vm.emptyBin(all)
         }
-        is BinAsk.ForGood -> Dlg(onDismiss = { asking = null }) {
-            DlgHeader(FiletIcons.Delete, if (a.items.size == 1) "Delete ${a.items[0].name} for good?" else "Delete ${a.items.size} items for good?", sub = humanSize(a.items.sumOf { it.bytes }), tone = DlgTone.BAD)
-            DlgBody { DlgWarn("Deleted for good. This can't be undone.", bad = true) }
-            DlgFooter {
-                DlgBtn("Cancel") { asking = null }
-                DlgBtn("Delete for good", kind = BtnKind.DANGER) {
-                    asking = null
-                    selected = emptySet()
-                    vm.emptyBin(a.items)
-                }
-            }
+        is BinAsk.ForGood -> BinForGoodDialog(a.items, onDismiss = { asking = null }) {
+            asking = null
+            selected = emptySet()
+            vm.emptyBin(a.items)
         }
-        is BinAsk.Release -> Dlg(onDismiss = { asking = null }) {
-            DlgHeader(
-                FiletIcons.Delete,
-                if (a.items.size == 1) "Move ${a.items[0].name} to the bin?" else "Move ${a.items.size} items to the bin?",
-                sub = "Out of “${lockerName ?: "Locker"}”, into Internal storage's bin.",
-                onClose = { asking = null },
-            )
-            DlgBody { DlgWarn("They leave the Locker decrypted: anyone with the phone can open them there.") }
-            DlgFooter {
-                DlgBtn("Cancel") { asking = null }
-                DlgBtn("Move to bin", kind = BtnKind.PRIMARY) {
-                    asking = null
-                    selected = emptySet()
-                    vm.releaseLockerBin(a.items)
-                }
-            }
+        is BinAsk.Release -> BinReleaseDialog(a.items, lockerName ?: "Locker", onDismiss = { asking = null }) {
+            asking = null
+            selected = emptySet()
+            vm.releaseLockerBin(a.items)
         }
         is BinAsk.Clash -> Dlg(onDismiss = { asking = null }) {
             DlgHeader(
@@ -462,6 +444,7 @@ private fun BinUnloaded(name: String, onLoad: () -> Unit) {
 @Composable
 private fun BinEmpty(keepDays: Int, onSettings: () -> Unit) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // PROSE OK: the empty Bin is the one place that says how long it keeps a file before it goes for good.
         EmptyTab(
             FiletIcons.Delete,
             "Nothing in the bin",
@@ -503,6 +486,40 @@ private fun BinPill(
         if (onRelease != null) FootButton(FiletIcons.Lock, "To the bin", onClick = onRelease)
         else FootButton(FiletIcons.FolderOpen, "Where it was", onClick = onWhere)
         FootButton(FiletIcons.Delete, "Delete for good", tint = colors.bad, onClick = onForGood)
+    }
+}
+
+/**
+ * Delete for good, from the pill: the red question with no cross. Its own composable so each
+ * of the Bin's questions carries its one warning (check-prose counts banners per function).
+ */
+@Composable
+private fun BinForGoodDialog(items: List<BinItem>, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    Dlg(onDismiss = onDismiss) {
+        DlgHeader(FiletIcons.Delete, if (items.size == 1) "Delete ${items[0].name} for good?" else "Delete ${items.size} items for good?", sub = humanSize(items.sumOf { it.bytes }), tone = DlgTone.BAD)
+        DlgBody { DlgWarn("Deleted for good. This can't be undone.", bad = true) }
+        DlgFooter {
+            DlgBtn("Cancel", onClick = onDismiss)
+            DlgBtn("Delete for good", kind = BtnKind.DANGER, onClick = onDelete)
+        }
+    }
+}
+
+/** A Locker's Bin, To the bin: its items go out of the Locker, decrypted, into Internal storage's bin. */
+@Composable
+private fun BinReleaseDialog(items: List<BinItem>, lockerName: String, onDismiss: () -> Unit, onMove: () -> Unit) {
+    Dlg(onDismiss = onDismiss) {
+        DlgHeader(
+            FiletIcons.Delete,
+            if (items.size == 1) "Move ${items[0].name} to the bin?" else "Move ${items.size} items to the bin?",
+            sub = "Out of “$lockerName”, into Internal storage's bin.",
+            onClose = onDismiss,
+        )
+        DlgBody { DlgWarn("They leave the Locker decrypted: anyone with the phone can open them there.") }
+        DlgFooter {
+            DlgBtn("Cancel", onClick = onDismiss)
+            DlgBtn("Move to bin", kind = BtnKind.PRIMARY, onClick = onMove)
+        }
     }
 }
 
