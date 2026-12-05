@@ -7,7 +7,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -297,25 +296,13 @@ private object PageMosaics {
 @Composable
 fun rememberAllMusicMosaic(vm: BrowserViewModel): Mosaic {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val dirs by vm.prefs.allMusicFolders.collectAsState()
-    val minMs by vm.prefs.allMusicMinMs.collectAsState()
-    val maxMs by vm.prefs.allMusicMaxMs.collectAsState()
-    // The songs changed (see KeepMusicCurrent): a new song can be one of the newest, so the wall
-    // is built again from them. Heads that come back the same keep the wall as it is.
-    val generation by dev.niccc2007.filet.music.LibraryCache.generation.collectAsState()
-    val heads by produceState<List<VPath>?>(null, dirs, minMs, maxMs, generation) {
-        // A query that failed stays null rather than reading as an empty library. An empty list
-        // builds an empty wall, and that would blank the kept one over a read that went wrong.
-        // readAudio reports a failure as Failed with no rows rather than throwing, so that is
-        // turned back into null here as well.
-        value = runCatching {
-            dev.niccc2007.filet.home.CategoryQuery.readAudio(
-                ctx, MusicSortKey.ADDED.name, descending = true, limit = CoverMosaic.CANDIDATES,
-                folders = dirs, minMs = minMs, maxMs = maxMs,
-            )
-        }.getOrNull()?.takeIf { it.first !is dev.niccc2007.filet.home.CategoryResult.Failed }?.second?.map { it.node.path }
-    }
-    val key = heads?.joinToString("\n")
+    // The newest tracks, read once for the wall and the banner over it (AllMusicHeads), and again
+    // when the songs change (see KeepMusicCurrent): a new song can be one of the newest, so the
+    // wall is built again from them. Heads that come back the same keep the wall as it is. A read
+    // that failed stays null rather than reading as an empty library: an empty list builds an
+    // empty wall, and that would blank the kept one over a read that went wrong.
+    val heads = dev.niccc2007.filet.music.rememberAllMusicHeads(vm)
+    val key = remember(heads) { heads?.joinToString("\n") }
     val mosaic by produceState(MosaicMemo.value, key) {
         // The kept wall first, before the newest tracks are known: a cold start draws what was
         // there last time instead of an empty banner. Whichever run of this is current does it,

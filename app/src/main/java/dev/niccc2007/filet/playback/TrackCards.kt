@@ -6,14 +6,16 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.util.LruCache
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import dev.niccc2007.filet.media.LoadQueue
+import dev.niccc2007.filet.media.ThumbDisk
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -130,19 +132,47 @@ class TrackCards(private val context: Context, private val vfs: Vfs) {
 
     private suspend fun fill(path: VPath, urgent: Boolean): TrackCard {
         val key = path.toString()
-        tags[key]?.let { held ->
-            // Read already, and either its picture is still here or it never had one.
-            if (!held.hasArt || art.get(key) != null) return held.copy(art = art.get(key))
+        if (ready(key)) return cached(path)
+        val body: () -> Unit = {
+            // Read already, and only its picture dropped from memory: the cover written down brings
+            // it back without parsing the file again for tags that are still here.
+            val back = if (tags[key]?.hasArt == true) keptCover(path) else null
+            if (back != null) art.put(key, back) else store(key, read(path))
+            Unit
         }
-        val body = { store(key, read(path)) }
         // A card on screen whose read was dropped from a full queue asks again - the same fault
-        // LoadQueue describes for pictures, which left a row without its tags until scrolled.
+        // LoadQueue describes for pictures, which left a row without its tags until scrolled. A
+        // card whose picture alone was dropped asks again too; it gave up once its tags were here.
         if (urgent) {
-            while (!queue.join(key, body) && tags[key] == null) Unit
+            while (!queue.join(key, body) && !ready(key)) Unit
         } else {
             queue.ahead(key, body)
         }
         return cached(path)
+    }
+
+    /** Read, and its picture either still here or never one to have: nothing left to read. */
+    private fun ready(key: String): Boolean {
+        val held = tags[key] ?: return false
+        return TrackCardRules.complete(pending = false, artHere = art.get(key) != null, hasArt = held.hasArt)
+    }
+
+    /** The cover written down for [path] as the file is now, or null. */
+    private fun keptCover(path: VPath): Bitmap? {
+        if (vfs.osPath(path) == null) return null
+        val rest = coverRestOf(path) ?: return null
+        return ThumbDisk.read(context, path.toString(), rest)
+    }
+
+    /**
+     * [path]'s cover's name on disk as the file is now, or null when its provider cannot say its
+     * size and time, since a name without them would let an edited file find its old cover. Asked
+     * on the queue's own thread, and only of a file with a local path, which answers at once.
+     */
+    private fun coverRestOf(path: VPath): String? {
+        val node = runCatching { runBlocking { vfs.stat(path) } }.getOrNull() ?: return null
+        if (node.size < 0L || node.mtime <= 0L) return null
+        return TrackCardRules.coverRest(node.size, node.mtime, THUMB)
     }
 
     /** Tags into the map that keeps them, the picture into the one that evicts. */
@@ -165,6 +195,13 @@ class TrackCards(private val context: Context, private val vfs: Vfs) {
             // a network drive to put names on a screen is a far worse outcome than the names
             // staying as the filenames, so a path with no local file keeps the fallback.
             val os = vfs.osPath(path) ?: return TrackCard(fallback, null, null, 0, null)
+            // The cover written down by an earlier read spares decoding the file's own picture,
+            // or grabbing a video's frame: the slower half of a row's read, and on a cold start
+            // every cover on the Music page pays it. Named from the file's size and time, so an
+            // edited file never finds its old cover. ThumbDisk keeps nothing of the Locker's or of
+            // an open encrypted archive's.
+            val rest = coverRestOf(path)
+            val kept = rest?.let { ThumbDisk.read(context, path.toString(), it) }
             r.setDataSource(os)
             // Asked once and passed down: the same answer decides whether a frame is worth
             // grabbing and whether the row says "video", and it is a metadata lookup either
@@ -180,7 +217,7 @@ class TrackCards(private val context: Context, private val vfs: Vfs) {
                     ?.takeIf { it.isNotBlank() },
                 durationMs = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                     ?.toLongOrNull() ?: 0L,
-                art = thumb(r, isVideo),
+                art = kept ?: thumb(r, isVideo)?.also { made -> rest?.let { ThumbDisk.write(context, path.toString(), it, made) } },
                 video = isVideo,
             )
         } catch (_: Throwable) {
@@ -256,27 +293,50 @@ class TrackCards(private val context: Context, private val vfs: Vfs) {
  */
 @Composable
 fun rememberTrackCard(cards: TrackCards, path: VPath): State<TrackCard> {
-    val start = cards.cached(path)
+    val card = remember(path) { mutableStateOf(cards.cached(path)) }
 
-    // Already read: no producer at all.
+    // Complete: no reader at all.
     //
     // A list recomposes constantly while it is scrolled, and `produceState` launched a coroutine
     // for every row on every key change in order to ask a question whose answer was already in
     // the map. Scrolling back up a playlist should cost a lookup.
-    if (!start.pending) return remember(path) { mutableStateOf(start) }
-
-    return produceState(start, path) {
-        // Let a fling or a scrubber drag pass before queueing a header parse.
-        //
-        // The gate inside `of` runs three reads at a time, and cancelling this producer does
-        // drop a read still waiting its turn - so the backlog was self-limiting and this is not
-        // the disaster the thumbnail path had. It is still three `MediaMetadataRetriever`
-        // parses that nobody will see for every screenful swept past, and on the device that was
-        // reported as hot it is three parses competing with audio decoding. A row that is still
-        // here after this delay is a row somebody has stopped on.
-        delay(SETTLE_MS)
-        value = cards.of(path)
+    //
+    // Bug identified here: "already read" was taken as "complete". A card whose tags were kept but
+    // whose picture had been dropped from memory counted as read, so a row or a cover composed
+    // after the drop took no reader and drew without its picture for as long as it stayed. A
+    // cover on the Music page that had been dropped once never came back. The picture's absence
+    // is now asked about as well; a row that already holds its picture keeps it.
+    val now = card.value
+    if (!TrackCardRules.complete(now.pending, now.art != null, now.hasArt)) {
+        LaunchedEffect(path) {
+            // Let a fling or a scrubber drag pass before queueing a header parse.
+            //
+            // The gate inside `of` runs two reads at a time, and cancelling this reader does drop
+            // a read still waiting its turn - so the backlog was self-limiting and this is not the
+            // disaster the thumbnail path had. It is still `MediaMetadataRetriever` parses that
+            // nobody will see for every screenful swept past, competing with audio decoding. A row
+            // that is still here after this delay is a row somebody has stopped on.
+            delay(SETTLE_MS)
+            card.value = cards.of(path)
+        }
     }
+    return card
+}
+
+/** The track cards' decisions, apart from the files, for the tests. */
+internal object TrackCardRules {
+    /**
+     * Whether a card is all a row needs: read, and its picture either here or never one to have.
+     * A card read whose picture was dropped from memory is not complete.
+     */
+    fun complete(pending: Boolean, artHere: Boolean, hasArt: Boolean): Boolean = !pending && (artHere || !hasArt)
+
+    /**
+     * A track's cover on disk, its name past the path: the file's [size] and [mtime], so an edited
+     * file never finds its old cover, and the decode size [px]. The `card` mark keeps it apart from
+     * the file list's own previews of the same file, which [ThumbDisk] holds in the same folder.
+     */
+    fun coverRest(size: Long, mtime: Long, px: Int): String = "card|$size|$mtime|$px"
 }
 
 /** How long a row must stay on screen before its tags are worth a header parse. */

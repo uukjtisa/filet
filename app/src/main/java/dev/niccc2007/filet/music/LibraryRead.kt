@@ -13,10 +13,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.home.CategoryQuery
 import dev.niccc2007.filet.home.CategoryResult
+import dev.niccc2007.filet.vfs.VPath
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -91,14 +94,95 @@ object LibraryCache {
     }
 }
 
-/** Every song under All Music's filter, as [Song]s: up to [CategoryQuery.LIBRARY_LIMIT]. */
+/**
+ * Every song under All Music's filter, as [Song]s: up to [CategoryQuery.LIBRARY_LIMIT].
+ *
+ * The rows are made into songs off the main thread: a library is thousands of them, and the
+ * caller resumes on the main thread after the index's read.
+ */
 suspend fun readSongs(context: android.content.Context, key: LibraryCache.Key): List<Song>? =
     runCatching {
-        CategoryQuery.readAudio(
+        val rows = CategoryQuery.readAudio(
             context, "ADDED", descending = true, limit = CategoryQuery.LIBRARY_LIMIT,
             folders = key.folders, minMs = key.minMs, maxMs = key.maxMs,
-        ).second.map(::songOf)
+        ).second
+        withContext(Dispatchers.Default) { rows.map(::songOf) }
     }.getOrNull()
+
+/**
+ * One read shared by everything that asks for the same thing while it runs: a second asker waits
+ * for the first one's answer rather than reading again. Only a running read is shared; one asked
+ * for after it ended reads again, so nothing here goes stale. The read runs in [scope], so an asker
+ * that goes away does not cancel it for the others. A read that throws answers null.
+ */
+class SharedRead<K, V : Any>(private val scope: CoroutineScope) {
+    private var running: Pair<K, Deferred<V?>>? = null
+
+    suspend fun get(key: K, fetch: suspend () -> V?): V? {
+        val read = synchronized(this) {
+            running?.takeIf { it.first == key }?.second
+                ?: scope.async { runCatching { fetch() }.getOrNull() }.also { started ->
+                    running = key to started
+                    started.invokeOnCompletion {
+                        synchronized(this@SharedRead) { if (running?.second === started) running = null }
+                    }
+                }
+        }
+        return read.await()
+    }
+}
+
+/**
+ * The newest songs under All Music's filter, for the Music page's banner: its four-up, the songs
+ * that slide in over a moving wall, and the wall itself.
+ *
+ * Bug identified here: the banner and the wall each read the same newest [LIMIT] songs from the
+ * index, the same query twice on every opening of Music and every change of the songs. One read
+ * now serves both, and the answer is kept for the process, so coming back to Music draws the
+ * banner from it at once while the index is read again behind it.
+ */
+object AllMusicHeads {
+    /** As many as the wall looks through for distinct covers. */
+    const val LIMIT = dev.niccc2007.filet.playback.CoverMosaic.CANDIDATES
+
+    private val shared = SharedRead<Pair<LibraryCache.Key, Int>, List<VPath>>(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+
+    @Volatile
+    private var last: Pair<LibraryCache.Key, List<VPath>>? = null
+
+    /** The newest songs last read for [key], or null. */
+    fun kept(key: LibraryCache.Key): List<VPath>? = last?.takeIf { it.first == key }?.second
+
+    /** The newest songs for [key] as of the songs' [generation], or null when the index would not answer. */
+    suspend fun read(context: android.content.Context, key: LibraryCache.Key, generation: Int): List<VPath>? =
+        shared.get(key to generation) {
+            val (result, rows) = CategoryQuery.readAudio(
+                context, "ADDED", descending = true, limit = LIMIT,
+                folders = key.folders, minMs = key.minMs, maxMs = key.maxMs,
+            )
+            // Kept here rather than by the asker, which may have gone by the time the read lands.
+            if (result is CategoryResult.Failed) null else rows.map { it.node.path }.also { last = key to it }
+        }
+}
+
+/**
+ * All Music's newest songs ([AllMusicHeads]), read again when the songs change. The ones last read
+ * first, when this process has read them; otherwise null until the first read lands. A read that
+ * fails keeps what was there.
+ */
+@Composable
+fun rememberAllMusicHeads(vm: BrowserViewModel): List<VPath>? {
+    val ctx = LocalContext.current.applicationContext
+    val dirs by vm.prefs.allMusicFolders.collectAsState()
+    val minMs by vm.prefs.allMusicMinMs.collectAsState()
+    val maxMs by vm.prefs.allMusicMaxMs.collectAsState()
+    val generation by LibraryCache.generation.collectAsState()
+    val key = LibraryCache.Key(dirs, minMs, maxMs)
+    val heads by produceState(AllMusicHeads.kept(key), key, generation) {
+        AllMusicHeads.read(ctx, key, generation)?.let { value = it }
+    }
+    return heads
+}
 
 /**
  * Albums and Artists under All Music's filter. The kept library first when there is one, then the

@@ -2,6 +2,7 @@ package dev.niccc2007.filet.music
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,10 +26,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,8 +42,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.BrowserViewModel
@@ -88,6 +97,55 @@ internal val SHELF_CARD = 124.dp
 
 /** The most a shelf shows before See all. */
 internal const val SHELF_MAX = 20
+
+/** The space between a shelf's cards, and before the first and after the last. */
+private val SHELF_GAP = 4.dp
+private val SHELF_PAD = 10.dp
+
+/**
+ * How far along a shelf its cards draw their covers, decided off the device.
+ *
+ * Bug identified here: a shelf is a row of up to [SHELF_MAX] cards built all at once, and every
+ * card asked for its cover the moment the Music page opened: three songs an album and up to six an
+ * artist, so the two shelves put up to a hundred and eighty files to be read in the queue while
+ * five or six cards showed. The queue serves the newest request first and drops the oldest when it
+ * is full, so the cards on screen, asked for first, were served last or dropped and asked for
+ * again. A card now asks only once the shelf has come within [AHEAD] cards of it, and keeps its
+ * cover after that.
+ */
+internal object ShelfReach {
+    /** Cards past the last one showing that read their covers already, so a slow drag meets them drawn. */
+    const val AHEAD = 2
+
+    /**
+     * How many cards from the start draw their covers: every card that starts inside the shown
+     * width, then [ahead] more, at most [count].
+     *
+     * @param scrollPx how far the shelf is scrolled. @param viewPx the width it shows.
+     * @param cardPx a card's width. @param gapPx the space between two. @param padPx the space before the first.
+     */
+    fun cards(scrollPx: Int, viewPx: Int, cardPx: Float, gapPx: Float, padPx: Float, count: Int, ahead: Int = AHEAD): Int {
+        if (count <= 0) return 0
+        val step = cardPx + gapPx
+        if (step <= 0f) return count
+        // The shown width's far edge, measured from the first card's start.
+        val edge = scrollPx + viewPx - padPx
+        val starting = if (edge <= 0f) 0 else kotlin.math.ceil(edge / step).toInt()
+        return (starting + ahead).coerceIn(0, count)
+    }
+}
+
+/**
+ * Whether the card drawn under it is near enough the screen to read its cover. True outside a
+ * shelf: the grids of every album and every artist are lazy, and build only the cards near the screen.
+ */
+private val LocalShelfNear = compositionLocalOf { true }
+
+/** A cover's place while it waits for its turn: the colour an empty cover is drawn on. */
+@Composable
+private fun CoverWaits(side: Dp, radius: Dp) {
+    Box(Modifier.size(side).clip(RoundedCornerShape(radius)).background(Filet.colors.sunken))
+}
 
 /**
  * Play [songs] from [index], in that order: the queue is the page being looked at.
@@ -243,7 +301,7 @@ internal fun AlbumCard(vm: BrowserViewModel, album: Album, modifier: Modifier, o
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val side = maxWidth
             val small = side < 140.dp
-            PlaylistCover(vm.trackCards, cover, side, radius = 14.dp)
+            if (LocalShelfNear.current) PlaylistCover(vm.trackCards, cover, side, radius = 14.dp) else CoverWaits(side, 14.dp)
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
@@ -276,7 +334,7 @@ internal fun ArtistCard(vm: BrowserViewModel, artist: Artist, modifier: Modifier
     }
     Column(modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onOpen).padding(4.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            PlaylistCover(vm.trackCards, cover, maxWidth, radius = maxWidth / 2)
+            if (LocalShelfNear.current) PlaylistCover(vm.trackCards, cover, maxWidth, radius = maxWidth / 2) else CoverWaits(maxWidth, maxWidth / 2)
         }
         Spacer(Modifier.height(7.dp))
         Text(artist.name, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -284,11 +342,34 @@ internal fun ArtistCard(vm: BrowserViewModel, artist: Artist, modifier: Modifier
     }
 }
 
-/** A shelf: the first [SHELF_MAX] cards, sideways, with a fade at the edge that has more. */
+/**
+ * A shelf: the first [SHELF_MAX] cards, sideways, with a fade at the edge that has more. Only the
+ * cards near what shows read their covers ([ShelfReach]); the reach only grows, so a cover once
+ * drawn stays when the shelf is scrolled back.
+ */
 @Composable
 internal fun <T> Shelf(items: List<T>, card: @Composable (T, Modifier) -> Unit) {
-    HScroll(contentPadding = 10.dp, spacing = 4.dp, verticalAlignment = Alignment.Top) {
-        for (x in items.take(SHELF_MAX)) card(x, Modifier.width(SHELF_CARD))
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    val cardPx = with(density) { SHELF_CARD.toPx() }
+    val gapPx = with(density) { SHELF_GAP.toPx() }
+    val padPx = with(density) { SHELF_PAD.toPx() }
+    // The screen's width stands in for the shelf's until it has been measured, so the first frame
+    // already asks for the covers that show.
+    val screenPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
+    var reach by remember { mutableIntStateOf(ShelfReach.cards(scroll.value, screenPx, cardPx, gapPx, padPx, SHELF_MAX)) }
+    LaunchedEffect(scroll, cardPx, gapPx, padPx, screenPx) {
+        // Read here rather than in composition, so a scroll recomposes the shelf only when another
+        // card comes near, not on every pixel.
+        snapshotFlow {
+            val view = scroll.viewportSize.takeIf { it > 0 } ?: screenPx
+            ShelfReach.cards(scroll.value, view, cardPx, gapPx, padPx, SHELF_MAX)
+        }.collect { if (it > reach) reach = it }
+    }
+    HScroll(state = scroll, contentPadding = SHELF_PAD, spacing = SHELF_GAP, verticalAlignment = Alignment.Top) {
+        items.take(SHELF_MAX).forEachIndexed { i, x ->
+            CompositionLocalProvider(LocalShelfNear provides (i < reach)) { card(x, Modifier.width(SHELF_CARD)) }
+        }
     }
 }
 

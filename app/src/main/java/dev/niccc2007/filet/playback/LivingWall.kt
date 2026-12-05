@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,8 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -40,7 +37,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -52,7 +48,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.FiletIcons
-import dev.niccc2007.filet.ui.reduceMotion
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VPath
 import kotlin.math.ceil
@@ -98,7 +93,6 @@ private const val TICK_MS = 24L
 
 private val EaseOutBack = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 private val EaseIn = CubicBezierEasing(0.42f, 0f, 1f, 1f)
-private val EaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
 
 /**
  * Milliseconds of motion, advancing only while [live]: held when the banner is covered, and
@@ -282,45 +276,4 @@ private fun BoxScope.SongSlide(songs: List<VPath>, cards: TrackCards, live: Bool
             Icon(FiletIcons.PlaySolid, "Play ${card.title}", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(10.dp))
         }
     }
-}
-
-/**
- * A page with one cover - an album - as its banner: the cover at the wall's faintness, under the
- * wall's fade, drifting and slowly zooming in and back (scale 1 to 1.1, a 3% and 2% drift, 22
- * seconds each way). Still when [moving] is off or Android's Remove animations is on.
- */
-@Composable
-fun CoverDrift(art: ImageBitmap?, modifier: Modifier, moving: Boolean, live: Boolean = true) {
-    val ground = MaterialTheme.colorScheme.background
-    val still = !moving || reduceMotion()
-    val clock = rememberWallClock(live && !still)
-    Box(modifier.clipToBounds().drawWithContent { drawContent(); drawRect(wallFade(ground)) }) {
-        if (art != null) {
-            Image(
-                art, null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                    val t = if (still) 0f else EaseInOut.transform(pingPong(clock.longValue, DRIFT_MS))
-                    // 1.12 first: the mock's cover overhangs the banner by 6% each side, so the
-                    // drift never shows an edge.
-                    val s = 1.12f * (1f + 0.1f * t)
-                    scaleX = s
-                    scaleY = s
-                    translationX = -0.03f * size.width * t
-                    translationY = 0.02f * size.height * t
-                    alpha = TILE_ALPHA
-                },
-            )
-        } else {
-            Spacer(Modifier.fillMaxSize())
-        }
-    }
-}
-
-private const val DRIFT_MS = 22_000L
-
-/** 0 to 1 over [half], then back over the next. */
-private fun pingPong(ms: Long, half: Long): Float {
-    val t = (ms % (2 * half)).toFloat() / half
-    return if (t <= 1f) t else 2f - t
 }
