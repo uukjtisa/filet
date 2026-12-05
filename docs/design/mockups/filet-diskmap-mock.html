@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Filet - Disk map, round 4: boxes, filters, hints, basket, compare, duplicates, export (mock)</title>
+<title>Filet - Disk map, round 5: one-level boxes in a pull-down, smart duplicates (mock)</title>
 <style>
 /* Palette: Palette.kt SLATE, as round 3 (filet-storage-mock.html). Screen 360 dp wide. */
 :root { --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
@@ -136,7 +136,7 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
 </head>
 <body>
 <div class="panel">
-  <h1>Disk map, round 4</h1>
+  <h1>Disk map, round 5</h1>
   <div style="color:#999">Every screen here is a proposal to look at, not a decision. Nothing in it is built.</div>
 
   <h2>Screen</h2>
@@ -149,16 +149,11 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
     <button data-s="basket">6 Delete basket</button>
     <button data-s="compare">7 Compare</button>
     <button data-s="dups">8 Duplicates</button>
+    <button data-s="tools">10 Tools</button>
     <button data-s="export">9 Export</button>
   </div>
 
-  <div id="boxopts">
-    <h2>Boxes: where they live</h2>
-    <div class="btns" id="where"><button data-w="drawer" class="on">A · Pull-down drawer over the list</button><button data-w="mode">B · A mode, like By type</button></div>
-    <h2>Boxes: look</h2>
-    <div class="btns" id="look"><button data-l="cols" class="on">Columns (icicle)</button><button data-l="squares">Squares (WinDirStat)</button></div>
-    <div class="note">Tap a box: Columns open it one level deeper; tap again to go in (the list follows). Drawer: drag the grip to size it, flick it up to fold it to a one-line bar.</div>
-  </div>
+  <div id="boxopts"><h2>Boxes</h2><div class="note">Tap a folder box: the boxes and the list go into it (breadcrumb at the top to come back). Tap a file box: it is picked in the list. Right-click (hold, on the phone): basket. Drag the grip to size the pull-down; flick it up to fold it to a one-line bar.</div></div>
   <div class="caption" id="cap"></div>
 </div>
 
@@ -168,9 +163,9 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
 const GB = 1024**3, MB = 1024**2;
 const fmt = b => b >= GB ? (b/GB).toFixed(b >= 10*GB ? 1 : 2) + ' GB' : b >= MB ? Math.round(b/MB) + ' MB' : Math.max(1, Math.round(b/1024)) + ' KB';
 // The folder on screen: Internal storage. Children carry children two levels down for the boxes.
-const T = { name:'Internal storage', size:56.2*GB, kids:[
+let T = { name:'Internal storage', size:56.2*GB, kids:[
   { name:'Android', size:18.6*GB, files:41210, kids:[ {name:'media', size:11.9*GB, kids:[{name:'com.whatsapp', size:9.4*GB},{name:'org.telegram', size:2.1*GB},{name:'other', size:.4*GB}]}, {name:'data', size:5.2*GB, kids:[{name:'com.spotify', size:3.1*GB},{name:'com.google.youtube', size:1.4*GB},{name:'other', size:.7*GB}]}, {name:'obb', size:1.5*GB, kids:[{name:'com.game.big', size:1.5*GB}]} ] },
-  { name:'DCIM', size:14.2*GB, files:6120, kids:[ {name:'Camera', size:12.8*GB, kids:[{name:'VID_2025 (412)', size:8.9*GB},{name:'IMG (5530)', size:3.9*GB}]}, {name:'Screenshots', size:1.4*GB, kids:[{name:'Screenshot (980)', size:1.4*GB}]} ] },
+  { name:'DCIM', size:14.2*GB, files:6120, kids:[ {name:'Camera', size:12.8*GB, kids:[{name:'VID_2025 (412)', size:8.9*GB},{name:'IMG (5530)', size:3.9*GB}]}, {name:'Screenshots', size:1.25*GB, kids:[{name:'Screenshot (980)', size:1.25*GB}]}, {name:'.thumbnails', size:.15*GB} ] },
   { name:'Download', size:9.8*GB, files:812, kids:[ {name:'Telegram', size:3.6*GB}, {name:'concert-2024.mkv', size:2.6*GB, file:1}, {name:'APKs (37)', size:.64*GB}, {name:'other', size:2.96*GB} ] },
   { name:'Movies', size:6.1*GB, files:14, kids:[ {name:'Dune.Part.Two.mkv', size:3.9*GB, file:1}, {name:'trailers', size:2.2*GB} ] },
   { name:'Music', size:4.3*GB, files:1410, kids:[ {name:'Arctic Monkeys', size:.9*GB}, {name:'Chase Atlantic', size:.6*GB}, {name:'other', size:2.8*GB} ] },
@@ -180,18 +175,28 @@ const T = { name:'Internal storage', size:56.2*GB, kids:[
   { name:'other (11)', size:.2*GB, files:52, kids:[] },
 ]};
 const DRIVE = { total:128*GB, used:97.4*GB, apps:41.2*GB };
+const KIND = { video:['Video','#B48FB8'], photo:['Photos','#8FB58A'], audio:['Audio','#C9A36A'], app:['Apps','#8A9FC9'], arch:['Archives','#C97F7F'], doc:['Documents','#7FB8AE'], other:['Other','#7d7a72'] };
+// Each item: its kind for a file, its mix of kinds for a folder (the box's colour is its biggest kind; a strip at its foot shows the mix).
+const MIX = { Android:{app:.55,video:.25,photo:.12,other:.08}, DCIM:{video:.66,photo:.34}, Download:{video:.4,arch:.25,app:.1,doc:.08,other:.17}, Movies:{video:1}, Music:{audio:.97,photo:.03},
+  Pictures:{photo:1}, Documents:{doc:.9,photo:.1}, 'other (11)':{other:1}, Camera:{video:.7,photo:.3}, Screenshots:{photo:1}, '.thumbnails':{other:1}, Telegram:{video:.6,photo:.3,doc:.1}, trailers:{video:1},
+  media:{video:.5,photo:.4,audio:.1}, data:{app:.8,other:.2}, obb:{app:1}, Instagram:{photo:1}, 'Arctic Monkeys':{audio:1}, 'Chase Atlantic':{audio:1}, other:{other:1} };
+const FK = { 'concert-2024.mkv':'video', 'Dune.Part.Two.mkv':'video', 'backup-2023.zip':'arch', 'APKs (37)':'app', 'Download other':'other' };
+function kindOf(n){ if (n.file) return FK[n.name] || 'other'; const m = MIX[n.name] || {other:1}; return Object.entries(m).sort((a,b)=>b[1]-a[1])[0][0]; }
+const ROOT = T; let STACK = [];
 const DELTA = { Android:+1.9*GB, DCIM:+0.7*GB, Download:-2.2*GB, Movies:+3.9*GB, Music:0, Pictures:+0.1*GB, Documents:0, 'backup-2023.zip':0, 'other (11)':0 };
 const HUES = ['#7FA8B8','#8FB58A','#C9A36A','#B48FB8','#C97F7F','#8A9FC9','#B8B07F','#7FB8AE','#9A968D'];
 let S = { screen:'list', where:'drawer', look:'cols', drawerH:250, focus:null, basket:new Set(), filt:{age:'1y', size:'100M', kind:'all'}, menu:false, sheet:null, dupsSel:new Set(['a2','b2','b3','c2','c3']) };
 
 function el(h){ const d=document.createElement('div'); d.innerHTML=h.trim(); return d.firstChild; }
 function statusBar(){ return `<div class="status"><span>9:41</span><span>5G ▮▮▮ 82%</span></div>`; }
-function pathBar(){ return `<div class="path"><span class="here">Internal storage</span><span class="kebab" onclick="S.menu=!S.menu;draw()">⋮</span></div>`; }
+function pathBar(){ const crumbs = [ROOT, ...STACK]; return `<div class="path">${crumbs.map((n,i)=> i===crumbs.length-1 ? `<span class="here">${n.name}</span>` : `<span class="crumb" onclick="up(${i})">${n.name}</span><span class="crumb">›</span>`).join('')}<span class="kebab" onclick="S.menu=!S.menu;draw()">⋮</span></div>`; }
+function enter(name){ const n = T.kids.find(k=>k.name===name); if (!n || n.file || !(n.kids||[]).length) return; n.kids.forEach(k=>{ if (k.files===undefined && !k.file) k.files = Math.round(k.size/GB*400)+3; }); STACK.push(n); T = n; S.picked=null; draw(); }
+function up(i){ STACK = STACK.slice(0,i); T = i===0 ? ROOT : STACK[i-1]; S.picked=null; draw(); }
 function strip(extra=''){
   const used = DRIVE.used, t = DRIVE.total;
   const links = `<span class="link ${S.screen==='boxes'&&S.where==='mode'?'on':''}" onclick="go('boxes')">Boxes</span><span class="link">By type</span><span class="x">×</span>`;
   return `<div class="strip">
-    <div class="l1"><span class="total">${fmt(T.size)}</span><span class="of">here · 44% of the drive</span>${links}</div>
+    <div class="l1"><span class="total">${fmt(T.size)}</span><span class="of">here · ${Math.round(T.size/DRIVE.total*100)}% of the drive</span>${links}</div>
     <div class="drive"><i style="width:${T.size/t*100}%;background:var(--accent)"></i><i style="width:${(used-T.size-DRIVE.apps)/t*100}%;background:#4f6b77"></i><i class="apps" style="width:${DRIVE.apps/t*100}%"></i></div>
     <div class="l2"><span class="k"><i style="background:var(--accent)"></i><b>Here</b> 56.2</span><span class="k"><i style="background:#4f6b77"></i>Rest 0</span><span class="k"><i class="apps" style="background:#4a4842"></i>Apps & system 41.2</span><span class="k">Free 30.6 GB</span></div>
     ${extra}</div>`;
@@ -201,7 +206,7 @@ function chips(){
   const fl = on ? `<span class="chip on">Older than 1 year ×</span><span class="chip on">Over 100 MB ×</span>` : `<span class="chip" onclick="go('filter')">Filter</span>`;
   return `<div class="chipline">${fl}<span class="chip hint" onclick="go('hints')">4 hints · 6.9 GB</span><span class="chip cmp" onclick="go('compare')">Since 28 Nov +4.4 GB</span></div>`;
 }
-function head(sort='SIZE ▾', what='% OF INTERNAL STORAGE'){ return `<div class="head"><span>NAME</span><span class="grow"></span><span>${sort}</span><span style="margin-left:14px">${what}</span></div>`; }
+function head(sort='SIZE ▾', what='% OF '+T.name.toUpperCase()){ return `<div class="head"><span>NAME</span><span class="grow"></span><span>${sort}</span><span style="margin-left:14px">${what}</span></div>`; }
 function rows(list, opts={}){
   return list.map(k => {
     const p = k.size / T.size * 100, inb = S.basket.has(k.name);
@@ -210,8 +215,8 @@ function rows(list, opts={}){
       ? `<div class="size">${fmt(k.size)}</div><div class="delta ${d>0?'up':d<0?'down':''}">${d===0?'same':(d>0?'+':'−')+fmt(Math.abs(d))}</div>`
       : `<div class="size">${fmt(k.size)}</div><div class="pct">${p.toFixed(p<1?1:0)}%</div>`;
     const meta = opts.meta ? opts.meta(k) : (k.file ? 'file · 14 Mar 2024' : `${(k.files||0).toLocaleString()} files`);
-    return `<div class="row ${inb?'inb':'lit'}" style="--p:${p}%" oncontextmenu="tog('${k.name}');return false" ondblclick="tog('${k.name}')">
-      <div class="ic ${k.file?'f':'d'}">${k.file?'FILE':''}</div><div class="mid"><div class="name">${k.name}</div><div class="meta">${meta}</div></div>
+    return `<div class="row ${inb?'inb':'lit'}" style="--p:${p}%;${S.picked===k.name?'outline:2px solid var(--accent);outline-offset:-2px;':''}" oncontextmenu="tog('${k.name}');return false" ondblclick="tog('${k.name}')">
+      <div class="ic ${k.file?'f':'d'}" style="${k.file?'':'background:'+KIND[kindOf(k)][1]+'55'}">${k.file?'FILE':''}</div><div class="mid"><div class="name">${k.name}</div><div class="meta">${meta}</div></div>
       <div class="side">${right}</div>${inb?'<span class="bk">in basket</span>':''}</div>`;
   }).join('');
 }
@@ -266,6 +271,21 @@ function squareBoxes(W, H, node){
 }
 function shade(hex, f){ const n=parseInt(hex.slice(1),16); const r=(n>>16)*f|0, g=((n>>8)&255)*f|0, b=(n&255)*f|0; return `rgb(${r},${g},${b})`; }
 function boxesHtml(W, H){
+  // Round 5: one level, the folder on screen. Items under 2% merge into one box.
+  const big = T.kids.filter(k=>k.size/T.size >= .02), small = T.kids.filter(k=>k.size/T.size < .02);
+  const items = big.map(k=>({v:k.size,k}));
+  if (small.length) items.push({v:small.reduce((a,b)=>a+b.size,0), k:{name:small.length+' small items', size:small.reduce((a,b)=>a+b.size,0), small:1}});
+  return squarify(items, 0, 0, W, H).map(b => {
+    const k = b.it.k, kind = k.small ? 'other' : kindOf(k), col = KIND[kind][1], inb = S.basket.has(k.name), pk = S.picked===k.name;
+    const mix = (!k.file && !k.small) ? Object.entries(MIX[k.name]||{other:1}) : null;
+    const lab = b.h > 34 && b.w > 54 ? `<div class="bn">${k.file?'':'▸ '}${k.name}</div><div class="bs">${fmt(k.size)} · ${Math.round(k.size/T.size*100)}%</div>` : (b.h > 15 && b.w > 34 ? `<div class="bn" style="font-size:9px">${k.name}</div>` : '');
+    const foot = mix && b.h > 30 ? `<div style="position:absolute;left:0;right:0;bottom:0;height:4px;display:flex">${mix.map(([kk,f])=>`<i style="display:block;width:${f*100}%;background:${shade(KIND[kk][1],.6)}"></i>`).join('')}</div>` : '';
+    return `<div class="bx ${k.file?'file':''} ${pk?'sel':''} ${inb?'inb':''}" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;background:${shade(col, k.file?.75:1)}"
+      onclick="boxTap('${k.name.replace(/'/g,"\\'")}')" oncontextmenu="tog('${k.name.replace(/'/g,"\\'")}');return false">${lab}${foot}</div>`;
+  }).join('');
+}
+function legend(){ const used = new Set(T.kids.flatMap(k => k.file ? [kindOf(k)] : Object.keys(MIX[k.name]||{other:1}))); return `<div style="display:flex;gap:10px;flex-wrap:wrap;padding:5px 12px 6px;background:var(--sunken);font-size:10px;color:var(--fg2)">${Object.entries(KIND).filter(([k])=>used.has(k)).map(([k,v])=>`<span style="display:inline-flex;align-items:center;gap:4px"><i style="width:8px;height:8px;border-radius:2px;background:${v[1]};display:inline-block"></i>${v[0]}</span>`).join('')}</div>`; }
+function oldBoxesHtml(W, H){
   const list = S.look === 'cols' ? colsBoxes(W, H, T) : squareBoxes(W, H, T);
   return list.map(b => {
     const bg = shade(b.c, b.shade||1), inb = S.basket.has(b.k.name);
@@ -276,19 +296,21 @@ function boxesHtml(W, H){
       onclick="boxTap('${b.k.name.replace(/'/g,"\\'")}')" oncontextmenu="tog('${b.k.name.replace(/'/g,"\\'")}');return false">${label}</div>`;
   }).join('');
 }
-function boxTap(n){ if (T.kids.find(k=>k.name===n)) { S.focus = S.focus===n ? null : n; draw(); } }
-function miniBar(){ return `<div class="mini">${T.kids.map((k,i)=>`<i style="width:${k.size/T.size*100}%;background:${HUES[i%HUES.length]}" title="${k.name}"></i>`).join('')}</div>`; }
+function boxTap(n){ const k = T.kids.find(x=>x.name===n); if (!k) return; if (!k.file && (k.kids||[]).length) enter(n); else { S.picked = S.picked===n ? null : n; draw(); } }
+function miniBar(){ return `<div class="mini">${T.kids.map(k=>`<i style="width:${k.size/T.size*100}%;background:${KIND[kindOf(k)][1]}" title="${k.name}"></i>`).join('')}</div>`; }
 
 /* ---------- Screens ---------- */
 const CAP = {
+  tools: `<p><b>Duplicates is a tool of its own</b> in Tools, for a whole drive; Disk map's ⋮ opens it for the folder on screen.</p>`,
+  dups: `<p><b>Four kinds of match</b>, and each group says which:</p><p><b>Same content</b>: same size, then a fingerprint of the first and last 64 KB, then of the whole file. Only these are picked for you. Copy names (<b>IMG_2041 (1)</b>, <b>- Copy</b>, <b>_copy</b>, <b>copy 2</b>) are read as the same name.</p><p><b>Same name, other size</b>: same name and extension, different bytes, usually the same song or document in another quality or version. Never picked for you; the kept one is the better quality (media) or the newest (documents).</p><p><b>Folders</b>: same-named folders compared by what is inside: identical, or one holding everything in the other.</p><p><b>Which copy is kept</b>: the one not in Download or a chat app's folder, then the one without a copy name, then the oldest; it says why on each group.</p>`,
   pick: `<p><b>For #78: Disk map from Tools used to open Internal storage with nothing explained.</b> Tools › Disk map now asks which drive, with each drive's used bar, instead of dropping you in Internal storage with nothing explained. Network drives are listed with the round-3 warning that the walk reads every folder over the network.</p><p><i>Open question:</i> with only one drive, skip the sheet and open it straight away?</p>`,
   list: `<p>Round 3 as built, with three new things on the strip: <b>Boxes</b> beside By type, and a chip line under the drive bar: Filter, the hints, and the change since the last walk. Each chip opens its screen; none of them takes a row of the list away.</p><p>Right-click or double-click a row = add it to the basket (on the phone: the selection bar's new <b>Basket</b> button).</p>`,
-  boxes: `<p><b>A · drawer</b>: the boxes sit over the top of the list. Drag the grip to size them; flick up and they fold to a one-line bar of colours that still says where the space is. The list keeps working under them. <b>B · mode</b>: Boxes replaces the list, the way By type does, and × on the strip brings the list back.</p><p><b>Columns</b> is an icicle chart: one column per level, each box as tall as its size, children beside their parent, names readable on a phone. <b>Squares</b> is WinDirStat's: denser, but names drop out fast at 360 dp.</p><p><i>Proposed:</i> A + Columns. Long-press a box = basket.</p>`,
+  boxes: `<p><b>The pull-down shows only the folder you are in</b>, the same one the list shows, one level: each box is one item, as big as its space. <b>The colour is its kind</b> (a folder takes its biggest kind, with its mix in a strip at its foot), so the map also says what kind of thing takes the room. Items under 2% merge into one box.</p><p><b>Tap a folder box: the boxes and the list both go in.</b> Tap a file: it is picked in the list. Hold: basket. The breadcrumb comes back out. Flick the grip up and it folds to a one-line bar in the same colours.</p><p>By type stays its own view on the strip: it answers a different question, what kinds take space anywhere below here.</p>`,
   filter: `<p>Filters narrow the map, the boxes, By type and the totals to what matches: <b>older than</b> (not modified for) and <b>over a size</b>, plus a kind. The strip says the filtered total ("2.9 GB of 56.2 GB match"), and each filter is a chip with its own ×.</p><p>Folders stay in the list while anything inside them matches, so the tree still reads.</p>`,
   hints: `<p><b>Hints only point; you delete.</b> Each one opens the map filtered to exactly those files, picked, so the usual selection bar does the rest. Nothing runs by itself and nothing is deleted from this sheet.</p><p>Hints come from the walk Filet already did, so they cost nothing extra; Duplicates is the one that reads file contents, and only when you open it.</p>`,
   basket: `<p><b>Collect first, delete once.</b> Anything from the list, the boxes, a hint or the duplicates goes in the basket as you look around; the pill shows the count and the space. Review takes things out again; Delete sends them to the bin as one operation (one undo), and the totals drop at once as they do now.</p><p>The basket lives until Filet closes, per drive.</p>`,
   compare: `<p>Filet keeps each walk's folder totals (a few KB per drive), so the next walk can say <b>what changed since then</b>: the chip on the strip, and a +/− under every size. Sort by <b>Change</b> puts what grew most on top.</p><p>Red = grew, green = shrank, amber = new since then.</p>`,
-  dups: `<p>Same size first, then a hash of the first and last 64 KB, then a full hash, so most files are never read whole. Groups go largest waste first. Filet keeps <b>the oldest copy</b> ticked as Keep and picks the rest; you can change which. "Add picked to basket" hands them to the basket.</p><p>Scope: the folder you are in, like By type.</p>`,
+  dupsOld: `<p>Same size first, then a hash of the first and last 64 KB, then a full hash, so most files are never read whole. Groups go largest waste first. Filet keeps <b>the oldest copy</b> ticked as Keep and picks the rest; you can change which. "Add picked to basket" hands them to the basket.</p><p>Scope: the folder you are in, like By type.</p>`,
   export: `<p>⋮ › Export list: the folder you are in, as CSV (opens in Sheets/Excel) or plain text (a tree like TreeSize's), to a folder or straight to Share. Depth and the filters on screen apply.</p>`,
 };
 function draw(){
@@ -303,10 +325,10 @@ function draw(){
       </div></div>`;
   } else if (sc === 'boxes'){
     const W = 360;
-    if (S.where === 'drawer'){
+    if (true){
       const H = S.drawerH;
       h += strip(chips());
-      if (H > 30) h += `<div class="boxes" style="height:${H}px">${boxesHtml(W, H)}</div>`;
+      if (H > 30) h += `<div class="boxes" style="height:${H}px">${boxesHtml(W, H)}</div>` + legend();
       else h += `<div style="background:var(--sunken);padding-top:6px">${miniBar()}</div>`;
       h += `<div class="grab" id="grab"><i></i>${H>30?'drag · flick up to fold':'pull down for boxes'}</div>`;
       h += head() + `<div class="body">${rows(T.kids)}</div>`;
@@ -343,13 +365,24 @@ function draw(){
     const sorted = T.kids.slice().sort((a,b)=>(DELTA[b.name]||0)-(DELTA[a.name]||0));
     h += head('CHANGE ▾','SINCE 28 NOV') + `<div class="body">${rows(sorted, {delta:1, meta:k=>k.name==='Movies'?'new since then: Dune.Part.Two.mkv':k.file?'file':`${(k.files||0).toLocaleString()} files`})}</div>`;
   } else if (sc === 'dups'){
-    h += `<div class="strip"><div class="l1"><span class="total">1.6 GB</span><span class="of">in extra copies · 41 groups · Internal storage</span><span class="x" onclick="go('list')">×</span></div>
-      <div class="l2" style="margin-top:6px"><b>Checked 7,902 files</b> · read whole: 412<span class="grow"></span><span style="color:var(--accent)">Add picked to basket</span></div></div>`;
-    const G = [ ['a','concert-2024.mkv','2 copies',2.6*GB,[['Download','14 Mar 2024',1],['Movies/concerts','2 Apr 2024',0]]],
-                ['b','IMG_2041.jpg','3 copies',4*MB,[['DCIM/Camera','8 Jan 2025',1],['Pictures/Instagram','9 Jan 2025',0],['Download','9 Jan 2025',0]]],
-                ['c','Arctic Monkeys - 505.mp3','3 copies',9*MB,[['Music/Arctic Monkeys','2017',1],['Download','2022',0],['Music/old','2019',0]]] ];
-    h += `<div class="body">${G.map(g=>`<div class="dupg"><div class="gh"><b>${g[1]}</b>${g[2]}<span class="grow"></span>${fmt(g[3]*(g[4].length-1))} extra</div>
-      ${g[4].map((c,i)=>{ const id=g[0]+(i+1); const on=S.dupsSel.has(id); return `<div class="dr" onclick="S.dupsSel.has('${id}')?S.dupsSel.delete('${id}'):S.dupsSel.add('${id}');draw()"><span class="chk ${on?'on':''}">${on?'✓':''}</span><div class="mid"><div class="name" style="font-size:12.5px">${c[0]}</div><div class="meta">${c[1]}</div></div>${c[2]?'<span class="keep">KEEP · oldest</span>':''}</div>`; }).join('')}</div>`).join('')}</div>`;
+    // Smart duplicates: four kinds of match, each group says why, and which copy is kept and why.
+    const F = S.dupF || 'all';
+    h += `<div class="strip"><div class="l1"><span class="total">2.9 GB</span><span class="of">could go · 46 groups · Internal storage ▾</span><span class="x" onclick="go('list')">×</span></div>
+      <div class="l2" style="margin-top:6px"><b>Checked 7,902 files</b> · read whole: 412<span class="grow"></span><span style="color:var(--accent)">Add picked to basket</span></div>
+      <div class="chipline">${[['all','All 46'],['same','Same content 38'],['name','Same name, other size 5'],['fold','Folders 3']].map(c=>`<span class="chip ${F===c[0]?'on':''}" onclick="S.dupF='${c[0]}';draw()">${c[1]}</span>`).join('')}</div></div>`;
+    const G = [
+      ['same','a','concert-2024.mkv','Same content · 2 copies','2.6 GB could go',[['Movies/concerts','2 Apr 2024','KEEP · not in Download'],['Download','14 Mar 2024','']]],
+      ['same','b','IMG_2041.jpg','Same content · 3 copies, 2 of them copy names','8 MB could go',[['DCIM/Camera/IMG_2041.jpg','8 Jan 2025','KEEP · the original name'],['Pictures/IMG_2041 (1).jpg','9 Jan 2025',''],['Download/IMG_2041 - Copy.jpg','9 Jan 2025','']]],
+      ['name','c','Arctic Monkeys - 505.mp3','Same name, other size · not the same file','not picked',[['Music/Arctic Monkeys · 9.4 MB · 320 kbps','2017','KEEP · better quality'],['Download · 4.1 MB · 128 kbps','2022','']]],
+      ['name','d','thesis.docx','Same name, other size · not the same file','not picked',[['Documents · 2.1 MB','12 May 2025','KEEP · newest'],['Download · 1.9 MB','3 May 2025','']]],
+      ['fold','e','WhatsApp Images','Folders · one holds everything in the other','310 MB could go',[['Android/media/com.whatsapp/…/WhatsApp Images · 340 files','','KEEP · holds all 312 of the other\'s files, plus 28'],['Download/WhatsApp Images · 312 files','','every file is also in the other']]],
+      ['fold','f','old music','Folders · the same 40 files','180 MB could go',[['Music/old','2019','KEEP · oldest'],['Music/backup','2021','']]],
+    ];
+    const sel = S.dupsSel2 || (S.dupsSel2 = new Set(['a2','b2','b3','e2','f2']));
+    h += `<div class="body">${G.filter(g=>F==='all'||g[0]===F).map(g=>`<div class="dupg"><div class="gh"><b>${g[2]}</b><span class="grow"></span>${g[4]}</div><div style="font-size:10.5px;color:${g[0]==='name'?'var(--warn)':'var(--fg3)'};margin:-2px 0 4px">${g[3]}</div>
+      ${g[5].map((c,i)=>{ const id=g[1]+(i+1); const on=sel.has(id); return `<div class="dr" onclick="S.dupsSel2.has('${id}')?S.dupsSel2.delete('${id}'):S.dupsSel2.add('${id}');draw()"><span class="chk ${on?'on':''}">${on?'✓':''}</span><div class="mid"><div class="name" style="font-size:12.5px;white-space:normal">${c[0]}</div><div class="meta">${c[1]}${c[2]&&!c[2].startsWith('KEEP')?' · '+c[2]:''}</div></div>${c[2].startsWith('KEEP')?`<span class="keep" style="max-width:120px;white-space:normal;text-align:right">${c[2]}</span>`:''}</div>`; }).join('')}</div>`).join('')}<div style="height:40px"></div></div>`;
+  } else if (sc === 'tools'){
+    h = statusBar() + `<div class="path"><span class="here">Tools</span></div><div class="body">${[['Disk map','Where the space goes, as boxes and a list'],['Duplicates','Copies across a drive: same content, same names, same folders'],['Network check','Can other devices reach this phone'],['Archive tools','Zip, unzip, inspect'],['Hex viewer','Look at a file\'s bytes']].map((t,i)=>`<div class="row" onclick="go('${i===0?'pick':i===1?'dups':'tools'}')"><div class="ic d" style="background:${i<2?'#31434B':'#2a2a26'}"></div><div class="mid"><div class="name">${t[0]}</div><div class="meta">${t[1]}</div></div>${i===1?'<span style="font-size:10px;color:var(--warn)">new</span>':''}</div>`).join('')}</div>`;
   } else if (sc === 'export'){
     h += strip(chips()) + head() + `<div class="body">${rows(T.kids)}</div>`;
     h += `<div class="scrim"></div><div class="sheet"><div class="hd"></div><div class="st">Export list</div><div class="ss">Internal storage · 56.2 GB · with the filters on screen</div><div class="sc">
