@@ -3,6 +3,7 @@ package dev.niccc2007.filet.browser
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -42,9 +43,15 @@ import dev.niccc2007.filet.vfs.VNode
 internal fun DeleteDialog(vm: BrowserViewModel, items: List<VNode>, onDismiss: () -> Unit, then: (() -> Unit)?) {
     val plans by produceState<List<Bins.Plan>?>(null, items) { value = vm.planDelete(items) }
     var picked by remember(items) { mutableStateOf(items.indices.toSet()) }
-    var forGood by remember(items) { mutableStateOf(false) }
     val locker = remember(items) { items.isNotEmpty() && items.all { LockerPaths.isPrivate(it.path) } }
-    var remember by remember(items) { mutableStateOf(false) }
+    // A Locker's own When deleting and Ask for the password before deleting, from its sealed
+    // record: a remembered choice comes ticked, and the password comes before the question.
+    val vault = remember(items) { if (locker) vm.lockerVaultOf(items.first().path) else null }
+    val lockerMeta = vault?.record?.meta?.collectAsState()?.value
+    val remembered = lockerMeta?.whenDeleting?.takeIf { it != dev.niccc2007.filet.locker.LockerMeta.WhenDeleting.ASK }
+    var forGood by remember(items) { mutableStateOf(remembered == dev.niccc2007.filet.locker.LockerMeta.WhenDeleting.FOR_GOOD) }
+    var remember by remember(items) { mutableStateOf(remembered != null) }
+    var proven by remember(items) { mutableStateOf(false) }
     val keepDays = vm.binKeepDays()
 
     val plan = plans
@@ -65,6 +72,11 @@ internal fun DeleteDialog(vm: BrowserViewModel, items: List<VNode>, onDismiss: (
                 why = byPath[n.path]?.refusal?.words,
             )
         }
+    }
+
+    if (vault != null && lockerMeta?.passwordToDelete == true && !proven) {
+        val what = if (items.size == 1) items[0].name else "${items.size} Locker files"
+        return dev.niccc2007.filet.locker.LockerPasswordStep(vm, vault, "Delete $what?", onDismiss) { proven = true }
     }
 
     Dlg(onDismiss = onDismiss) {

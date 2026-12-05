@@ -610,6 +610,7 @@ internal fun LockerMenuButton(
     onEditHome: (() -> Unit)? = null,
 ) {
     val colors = Filet.colors
+    val currentVault = currentLocker(vm)
     var menu by remember { mutableStateOf(false) }
     var keep by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
@@ -633,6 +634,11 @@ internal fun LockerMenuButton(
                     PopRow(FiletIcons.Timer, "Keep unlocked…", detail = "Stay open for a set time") { menu = false; keep = true }
                 LockerPlace.Row.HISTORY ->
                     PopRow(FiletIcons.Clock, "History", detail = "Added and released, newest first") { menu = false; history = true }
+                LockerPlace.Row.BIN ->
+                    PopRow(FiletIcons.Delete, "Bin", detail = "Deleted here, still encrypted") {
+                        menu = false
+                        vm.openLockerBin(currentVault.id)
+                    }
                 LockerPlace.Row.SETTINGS ->
                     PopRow(FiletIcons.Shield, "Locker settings", detail = "Locking, fingerprint, recovery, backup") { menu = false; settings = true }
                 LockerPlace.Row.IMPORT_ALL ->

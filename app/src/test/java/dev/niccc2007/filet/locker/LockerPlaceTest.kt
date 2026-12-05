@@ -11,20 +11,20 @@ class LockerPlaceTest {
     fun `a backup's menu has none of the Locker's own rows`() {
         val look = LockerPlace.menu(look = true)
         assertEquals(listOf(Row.IMPORT_ALL, Row.CLOSE), look)
-        for (own in listOf(Row.KEEP_UNLOCKED, Row.HISTORY, Row.SETTINGS)) assertFalse(own.name, own in look)
+        for (own in listOf(Row.KEEP_UNLOCKED, Row.HISTORY, Row.BIN, Row.SETTINGS)) assertFalse(own.name, own in look)
     }
 
     @Test
     fun `the Locker's menu keeps its own rows and none of a backup's`() {
         val locker = LockerPlace.menu(look = false)
-        assertEquals(listOf(Row.KEEP_UNLOCKED, Row.HISTORY, Row.SETTINGS), locker)
+        assertEquals(listOf(Row.KEEP_UNLOCKED, Row.HISTORY, Row.BIN, Row.SETTINGS), locker)
         assertFalse(Row.IMPORT_ALL in locker)
         assertFalse(Row.CLOSE in locker)
     }
 
     @Test
     fun `Edit Home is offered only on the Locker's own Home`() {
-        assertEquals(listOf(Row.KEEP_UNLOCKED, Row.HISTORY, Row.EDIT_HOME, Row.SETTINGS), LockerPlace.menu(look = false, home = true))
+        assertEquals(listOf(Row.KEEP_UNLOCKED, Row.HISTORY, Row.BIN, Row.EDIT_HOME, Row.SETTINGS), LockerPlace.menu(look = false, home = true))
         assertFalse(Row.EDIT_HOME in LockerPlace.menu(look = false, home = false))
         assertFalse("a backup's Home is read only", Row.EDIT_HOME in LockerPlace.menu(look = true, home = true))
     }

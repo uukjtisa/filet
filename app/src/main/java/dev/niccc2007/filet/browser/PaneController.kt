@@ -522,6 +522,8 @@ class PaneController(
             PaneKind.CATEGORY -> page.category?.let(::openCategory) ?: openHome()
             // Arriving from outside the pane: a tree opens the trunk rather than re-rooting.
             PaneKind.FOLDER -> page.folder?.let { jumpTo(it) } ?: openHome()
+            // A Locker's Bin: the Bin page scoped to that Locker's top, which it reads alone.
+            PaneKind.BIN -> goto(PaneState(id = id, kind = PaneKind.BIN, title = page.title, cwd = page.folder))
             else -> openSpecial(page.kind, page.title)
         }
     }

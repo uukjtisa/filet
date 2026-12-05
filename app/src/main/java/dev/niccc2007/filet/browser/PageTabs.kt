@@ -11,7 +11,8 @@ data class PageId(val kind: PaneKind, val category: String? = null, val folder: 
         fun of(s: PaneState): PageId = PageId(
             kind = s.kind,
             category = s.category?.id.takeIf { s.kind == PaneKind.CATEGORY },
-            folder = s.cwd?.toString().takeIf { s.kind == PaneKind.FOLDER },
+            // A Locker's Bin is its own page, beside the drives' one (BinScreen, scoped by cwd).
+            folder = s.cwd?.toString().takeIf { s.kind == PaneKind.FOLDER || s.kind == PaneKind.BIN },
         )
     }
 }

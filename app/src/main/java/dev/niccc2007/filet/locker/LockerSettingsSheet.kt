@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FiletIcons
+import dev.niccc2007.filet.settings.SegmentRow
 import dev.niccc2007.filet.settings.ToggleRow
 import dev.niccc2007.filet.ui.dialogs.BtnKind
 import dev.niccc2007.filet.ui.dialogs.Dlg
@@ -195,8 +196,32 @@ internal fun PrivacyRows(vm: BrowserViewModel) {
             rememberEraseAsks(vm, vault),
             status = "Erase asks for it before the typed word. Forgotten, the recovery key sets a new one first.",
         ) { on -> vm.lockers.setEraseAsks(vault.id, on) }
+        // A delete here never goes to the drive's bin, where it would sit decrypted: it goes to
+        // the Locker's own bin, still sealed, or for good. Kept in the sealed record, as above.
+        val ways = listOf(LockerMeta.WhenDeleting.ASK, LockerMeta.WhenDeleting.TO_BIN, LockerMeta.WhenDeleting.FOR_GOOD)
+        SegmentRow(
+            WHEN_DELETING,
+            listOf("Ask", "Move to the Locker's bin", "Delete permanently"),
+            ways.indexOf(meta.whenDeleting).coerceAtLeast(0),
+            status = when (meta.whenDeleting) {
+                LockerMeta.WhenDeleting.ASK -> "Each delete asks which, with Remember my choice."
+                LockerMeta.WhenDeleting.TO_BIN -> "Kept encrypted in this Locker's bin, then deleted for good."
+                LockerMeta.WhenDeleting.FOR_GOOD -> "Deleted at once. Can't be undone."
+            },
+            key = null,
+        ) { i -> vault.record.change { it.withWhenDeleting(ways[i]) } }
+        ToggleRow(
+            "Ask for the password before deleting",
+            null,
+            meta.passwordToDelete,
+            status = "Before anything in this Locker is deleted or moved to its bin.",
+            key = null,
+        ) { on -> vault.record.change { it.withPasswordToDelete(on) } }
     }
 }
+
+/** The When deleting row's name, which the delete dialogue's Remember my choice points at. */
+internal const val WHEN_DELETING = "When deleting"
 
 /** The switch's name, which the hand-off dialogue's settings link and Settings search point at. */
 internal const val ASK_TO_LEAVE = "Ask before a file leaves the Locker"

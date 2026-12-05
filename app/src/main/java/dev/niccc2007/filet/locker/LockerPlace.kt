@@ -7,17 +7,18 @@ package dev.niccc2007.filet.locker
  * out, as its Home's pills are. Pure.
  */
 object LockerPlace {
-    enum class Row { KEEP_UNLOCKED, HISTORY, EDIT_HOME, SETTINGS, IMPORT_ALL, CLOSE }
+    enum class Row { KEEP_UNLOCKED, HISTORY, BIN, EDIT_HOME, SETTINGS, IMPORT_ALL, CLOSE }
 
     /**
      * The header's ⋮ rows, in order. Edit Home only on the Locker's own Home ([home]): it edits the
-     * page it is opened from, and a backup's Home is read only.
+     * page it is opened from, and a backup's Home is read only. Its Bin: what was deleted in it,
+     * still sealed (a backup has none of its own).
      */
     fun menu(look: Boolean, home: Boolean = false): List<Row> =
         if (look) {
             listOf(Row.IMPORT_ALL, Row.CLOSE)
         } else {
-            listOfNotNull(Row.KEEP_UNLOCKED, Row.HISTORY, Row.EDIT_HOME.takeIf { home }, Row.SETTINGS)
+            listOfNotNull(Row.KEEP_UNLOCKED, Row.HISTORY, Row.BIN, Row.EDIT_HOME.takeIf { home }, Row.SETTINGS)
         }
 
     /** The line over a header's title: the Locker's own name, or the backup's, said as one. */

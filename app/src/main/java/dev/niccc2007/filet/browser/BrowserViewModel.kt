@@ -636,7 +636,15 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     /** The Lockers a visible pane is showing, by id. */
     private fun lockersShown(): Set<String> =
-        graph.watchedFolders.value.mapNotNull { if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(it)) dev.niccc2007.filet.locker.LockerPaths.idOf(it) else null }.toSet()
+        lockerPlacesShown.value.mapNotNull { if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(it)) dev.niccc2007.filet.locker.LockerPaths.idOf(it) else null }.toSet()
+
+    /**
+     * The places the visible panes show for the Locker's leave rule: their folders, and a Locker's
+     * own Bin page, which is inside that Locker as much as its folders are. Opening it in a tab
+     * beside the Locker is not leaving it. The watcher's set ([FiletGraph.watchedFolders]) stays
+     * folders only.
+     */
+    private val lockerPlacesShown = MutableStateFlow<Set<VPath>>(emptySet())
 
     /**
      * [items], out of a backup being looked inside, copied into the top of the Locker and sealed
@@ -797,7 +805,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     private fun lockOnLeave() {
         viewModelScope.launch {
-            graph.watchedFolders
+            lockerPlacesShown
                 .map { set -> set.mapNotNull { if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(it)) dev.niccc2007.filet.locker.LockerPaths.idOf(it) else null }.toSet() }
                 .distinctUntilChanged()
                 .collect { now ->
@@ -2180,6 +2188,34 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** A Locker's name for [path] inside it, for its delete question. */
     fun lockerNameOf(path: VPath): String? =
         dev.niccc2007.filet.locker.LockerPaths.idOf(path)?.let { graph.lockers.nameOf(it) }
+
+    /** The Locker [id]'s own Bin: the Bin page scoped to its top, in a tab of its own (PageTabs). */
+    fun openLockerBin(id: String) {
+        val name = graph.lockers.nameOf(id) ?: "Locker"
+        openPage(Page(PaneKind.BIN, "$name · Bin", folder = dev.niccc2007.filet.locker.LockerPaths.rootOf(id)), focusedPane())
+    }
+
+    /**
+     * To the bin, from a Locker's Bin: each item leaves the Locker decrypted, into Internal
+     * storage's bin, where it keeps the drives' days. Asked first on the page (it leaves the
+     * encryption).
+     */
+    fun releaseLockerBin(items: List<dev.niccc2007.filet.bin.BinItem>) {
+        if (items.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val internal = _state.value.volumes.firstOrNull { it.label == "Internal storage" }?.node?.path
+                ?: VPath.of("local", android.os.Environment.getExternalStorageDirectory().absolutePath)
+            var ok = 0
+            for (i in items) if (runCatching { graph.bins.releaseToBin(i, internal) }.getOrNull() != null) ok++
+            toast(
+                if (ok == items.size) "Moved $ok to Internal storage's bin"
+                else "Moved $ok to Internal storage's bin, ${items.size - ok} couldn't be",
+            )
+        }
+    }
+
+    /** The Locker [path] is in, for the delete question's own settings. */
+    fun lockerVaultOf(path: VPath): dev.niccc2007.filet.locker.LockerVault? = graph.lockers.of(path)
 
     /** The delete question's Remember my choice, kept in the Locker's own record. */
     fun rememberLockerDelete(path: VPath, forGood: Boolean) {
@@ -7319,15 +7355,23 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             }
                 .flatMapLatest { panes ->
                     if (panes.isEmpty()) {
-                        kotlinx.coroutines.flow.flowOf(emptySet())
+                        kotlinx.coroutines.flow.flowOf(emptySet<VPath>() to emptySet<VPath>())
                     } else {
                         kotlinx.coroutines.flow.combine(panes.map { it.state }) { states ->
-                            states.mapNotNull { if (it.kind == PaneKind.FOLDER) it.cwd else null }.toSet()
+                            // Folders for the watcher; folders and a Locker's own Bin for its leave rule.
+                            val folders = states.mapNotNull { if (it.kind == PaneKind.FOLDER) it.cwd else null }.toSet()
+                            val lockerBins = states.mapNotNull {
+                                if (it.kind == PaneKind.BIN) it.cwd?.takeIf(dev.niccc2007.filet.locker.LockerPaths::isPrivate) else null
+                            }
+                            folders to (folders + lockerBins)
                         }
                     }
                 }
                 .distinctUntilChanged()
-                .collect { graph.watchedFolders.value = it }
+                .collect { (folders, shown) ->
+                    lockerPlacesShown.value = shown
+                    graph.watchedFolders.value = folders
+                }
         }
         graph.onFolderChanged = { dir ->
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main) {

@@ -268,7 +268,7 @@ internal fun EraseDialog(vm: BrowserViewModel, sealed: Int, onDismiss: () -> Uni
     var typed by remember { mutableStateOf("") }
     val asks = rememberEraseAsks(vm, vault) && remember { vault.health() == LockerVault.Health.OK }
     var proven by remember { mutableStateOf(false) }
-    if (asks && !proven) return ErasePasswordDialog(vm, onDismiss) { proven = true }
+    if (asks && !proven) return LockerPasswordStep(vm, vault, "Erase the Locker?", onDismiss) { proven = true }
     Dlg(onDismiss = onDismiss, dismissOnScrim = false) {
         DlgHeader(FiletIcons.Delete, "Erase the Locker?", tone = DlgTone.BAD)
         DlgBody {
@@ -293,10 +293,13 @@ internal fun EraseDialog(vm: BrowserViewModel, sealed: Int, onDismiss: () -> Uni
     }
 }
 
-/** Erase's first step when it asks: the Locker's password, checked without opening it. */
+/**
+ * The Locker's password, checked without opening it: the first step of what asks for it (Erase,
+ * and a delete with "Ask for the password before deleting" on). [title] is the question it comes
+ * before, so the step reads as part of it.
+ */
 @Composable
-private fun ErasePasswordDialog(vm: BrowserViewModel, onDismiss: () -> Unit, onRight: () -> Unit) {
-    val vault = currentLocker(vm)
+internal fun LockerPasswordStep(vm: BrowserViewModel, vault: LockerVault, title: String, onDismiss: () -> Unit, onRight: () -> Unit) {
     val colors = Filet.colors
     var pw by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -316,7 +319,7 @@ private fun ErasePasswordDialog(vm: BrowserViewModel, onDismiss: () -> Unit, onR
         else -> "That is not the password."
     }
     Dlg(onDismiss = onDismiss, dismissOnScrim = false) {
-        DlgHeader(FiletIcons.Delete, "Erase the Locker?", tone = DlgTone.BAD)
+        DlgHeader(FiletIcons.Delete, title, tone = DlgTone.BAD)
         DlgBody {
             Text(
                 "Enter the Locker's password first.",

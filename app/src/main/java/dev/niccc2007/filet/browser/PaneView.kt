@@ -2292,7 +2292,19 @@ private fun SpecialBodyContent(pane: PaneController, vm: BrowserViewModel, s: Pa
         PaneKind.MUSIC -> dev.niccc2007.filet.playback.MusicScreen(vm, pane)
         PaneKind.STAGES -> dev.niccc2007.filet.stage.StagesScreen(vm, pane)
         PaneKind.RESUME -> dev.niccc2007.filet.playback.ResumeScreen(vm)
-        PaneKind.BIN -> dev.niccc2007.filet.bin.BinScreen(vm, pane)
+        PaneKind.BIN -> {
+            // A Locker's own Bin (its top as the page's folder) sits behind that Locker's lock, as
+            // its folders do: locked, the gate is drawn and nothing of the bin.
+            val lockerBin = s.cwd?.takeIf(dev.niccc2007.filet.locker.LockerPaths::isPrivate)?.let { vm.lockers.of(it) }
+            if (lockerBin == null) {
+                dev.niccc2007.filet.bin.BinScreen(vm, pane)
+            } else {
+                val open by lockerBin.open.collectAsState()
+                dev.niccc2007.filet.locker.ProvideLocker(lockerBin) {
+                    if (open) dev.niccc2007.filet.bin.BinScreen(vm, pane, locker = lockerBin) else dev.niccc2007.filet.locker.LockerGate(vm)
+                }
+            }
+        }
         PaneKind.CATEGORY -> {
             val category = s.category
             if (category == null) {

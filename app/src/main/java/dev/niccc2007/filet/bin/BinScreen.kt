@@ -81,14 +81,21 @@ import java.time.ZoneId
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun BinScreen(vm: BrowserViewModel, pane: PaneController) {
+fun BinScreen(
+    vm: BrowserViewModel,
+    pane: PaneController,
+    /** A Locker's own Bin: only its bin is read, its items stay sealed, and To the bin releases. */
+    locker: dev.niccc2007.filet.locker.LockerVault? = null,
+) {
     val bins = vm.bins
     val revision by bins.revision.collectAsState()
     val app by vm.state.collectAsState()
     val keepDays = vm.binKeepDays()
     var forced by remember { mutableStateOf(emptySet<VPath>()) }
+    val tops = remember(locker) { if (locker != null) listOf(dev.niccc2007.filet.locker.LockerPaths.rootOf(locker.id)) else null }
+    val lockerName = locker?.let { vm.lockerNameOf(dev.niccc2007.filet.locker.LockerPaths.rootOf(it.id)) ?: "Locker" }
     val shelves by produceState<List<Bins.Shelf>?>(null, revision, forced) {
-        value = bins.read(vm.binTops(), waitMs = 4_000).map { sh ->
+        value = bins.read(tops ?: vm.binTops(), waitMs = 4_000).map { sh ->
             if (sh.items == null && sh.top in forced) bins.read(listOf(sh.top), waitMs = 60_000).first() else sh
         }
     }
@@ -136,14 +143,14 @@ fun BinScreen(vm: BrowserViewModel, pane: PaneController) {
             }
         }
         LazyColumn(Modifier.fillMaxSize(), state = listState) {
-            item(key = "head") { BinHeading(all.size) }
+            item(key = "head") { BinHeading(all.size, if (lockerName != null) "$lockerName · Bin" else "Bin") }
             if (shelves == null) return@LazyColumn
             if (all.isEmpty() && shelves!!.none { it.items == null }) {
                 item(key = "empty") { BinEmpty(keepDays) { vm.openBinSettings(pane) } }
                 return@LazyColumn
             }
             item(key = "sum") {
-                BinSummary(loaded, all, keepDays, nameOf, onRestoreAll = { restore(all) }, onEmpty = { asking = BinAsk.Empty })
+                BinSummary(loaded, all, keepDays, nameOf, sealed = locker != null, onRestoreAll = { restore(all) }, onEmpty = { asking = BinAsk.Empty })
             }
             item(key = "chips") {
                 BinChips(loaded, all.size, drive, nameOf) { drive = it }
@@ -183,6 +190,7 @@ fun BinScreen(vm: BrowserViewModel, pane: PaneController) {
                 onRestore = { restore(chosen) },
                 onWhere = { vm.revealBinOrigin(chosen.first(), pane); selected = emptySet() },
                 onForGood = { asking = BinAsk.ForGood(chosen) },
+                onRelease = if (locker != null) ({ asking = BinAsk.Release(chosen) }) else null,
             )
         }
     }
@@ -202,6 +210,23 @@ fun BinScreen(vm: BrowserViewModel, pane: PaneController) {
                     asking = null
                     selected = emptySet()
                     vm.emptyBin(a.items)
+                }
+            }
+        }
+        is BinAsk.Release -> Dlg(onDismiss = { asking = null }) {
+            DlgHeader(
+                FiletIcons.Delete,
+                if (a.items.size == 1) "Move ${a.items[0].name} to the bin?" else "Move ${a.items.size} items to the bin?",
+                sub = "Out of “${lockerName ?: "Locker"}”, into Internal storage's bin.",
+                onClose = { asking = null },
+            )
+            DlgBody { DlgWarn("They leave the Locker decrypted: anyone with the phone can open them there.") }
+            DlgFooter {
+                DlgBtn("Cancel") { asking = null }
+                DlgBtn("Move to bin", kind = BtnKind.PRIMARY) {
+                    asking = null
+                    selected = emptySet()
+                    vm.releaseLockerBin(a.items)
                 }
             }
         }
@@ -229,15 +254,16 @@ private sealed interface BinAsk {
     data object Empty : BinAsk
     data class ForGood(val items: List<BinItem>) : BinAsk
     data class Clash(val items: List<BinItem>, val taken: Int) : BinAsk
+    data class Release(val items: List<BinItem>) : BinAsk
 }
 
 /** The page's title, or nothing when the one-handed band shows it. */
 @Composable
-private fun BinHeading(count: Int) {
+private fun BinHeading(count: Int, title: String) {
     val counted = if (count == 0) "Empty" else "$count ${if (count == 1) "item" else "items"}"
-    if (dev.niccc2007.filet.browser.bandTakesHeading("Bin", counted)) return
+    if (dev.niccc2007.filet.browser.bandTakesHeading(title, counted)) return
     Column(Modifier.fillMaxWidth().padding(start = 15.dp, end = 12.dp, top = 14.dp, bottom = 8.dp)) {
-        Text("Bin", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.24).sp, color = MaterialTheme.colorScheme.onSurface)
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.24).sp, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(2.dp))
         Text(counted, fontSize = 11.sp, color = Filet.colors.fg3)
     }
@@ -253,6 +279,8 @@ private fun BinSummary(
     all: List<BinItem>,
     keepDays: Int,
     nameOf: (String) -> String,
+    /** A Locker's Bin: one place, still encrypted, so no drive bar and the line says so. */
+    sealed: Boolean = false,
     onRestoreAll: () -> Unit,
     onEmpty: () -> Unit,
 ) {
@@ -272,7 +300,8 @@ private fun BinSummary(
             Column(Modifier.weight(1f)) {
                 Text(humanSize(all.sumOf { it.bytes }), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                 Text(
-                    "${all.size} ${if (all.size == 1) "item" else "items"} · " + if (keepDays <= 0) "kept until emptied" else "each kept $keepDays days",
+                    "${all.size} ${if (all.size == 1) "item" else "items"} · " + (if (sealed) "encrypted · " else "") +
+                        if (keepDays <= 0) "kept until emptied" else if (sealed) "kept $keepDays days" else "each kept $keepDays days",
                     fontSize = 11.sp, color = colors.fg3,
                 )
             }
@@ -280,8 +309,10 @@ private fun BinSummary(
             Spacer(Modifier.width(6.dp))
             dev.niccc2007.filet.settings.SmallButton("Empty bin", bad = true, onClick = onEmpty)
         }
-        Spacer(Modifier.height(11.dp))
-        BinDriveBar(shelves, nameOf)
+        if (!sealed) {
+            Spacer(Modifier.height(11.dp))
+            BinDriveBar(shelves, nameOf)
+        }
     }
 }
 
@@ -443,7 +474,15 @@ private fun BinEmpty(keepDays: Int, onSettings: () -> Unit) {
 
 /** The pill while items are chosen: how many and how much, Restore, Where it was, Delete for good. */
 @Composable
-private fun BinPill(chosen: List<BinItem>, modifier: Modifier, onRestore: () -> Unit, onWhere: () -> Unit, onForGood: () -> Unit) {
+private fun BinPill(
+    chosen: List<BinItem>,
+    modifier: Modifier,
+    onRestore: () -> Unit,
+    onWhere: () -> Unit,
+    onForGood: () -> Unit,
+    /** A Locker's Bin: To the bin (the release) in Where it was's place. */
+    onRelease: (() -> Unit)? = null,
+) {
     val colors = Filet.colors
     Row(
         modifier
@@ -461,7 +500,8 @@ private fun BinPill(chosen: List<BinItem>, modifier: Modifier, onRestore: () -> 
         )
         Spacer(Modifier.width(10.dp))
         FootButton(FiletIcons.Undo, "Restore", tint = colors.accent, onClick = onRestore)
-        FootButton(FiletIcons.FolderOpen, "Where it was", onClick = onWhere)
+        if (onRelease != null) FootButton(FiletIcons.Lock, "To the bin", onClick = onRelease)
+        else FootButton(FiletIcons.FolderOpen, "Where it was", onClick = onWhere)
         FootButton(FiletIcons.Delete, "Delete for good", tint = colors.bad, onClick = onForGood)
     }
 }
