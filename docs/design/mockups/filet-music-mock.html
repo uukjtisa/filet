@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Filet - Music: the Playlists page with Albums and Artists, and Clean up metadata (mock, round 7)</title>
+<title>Filet - Music: the Playlists page with Albums and Artists, and Clean up metadata (mock, round 8)</title>
 <style>
 /* Drawn from the Playlists page as built (dark theme, 360 dp wide): tab strip, path bar, the
    "• Playlists" heading, the All Music header over a cover mosaic, the PLAYLISTS row, the two-column
@@ -42,11 +42,12 @@ body { margin:0; font:13px/1.35 "Segoe UI", Inter, Roboto, system-ui, sans-serif
 /* Round 5: the banner is alive. The wall's two rows drift slowly in opposite directions, and every
    few seconds one song's cover slides in over it for a moment, then makes way for the next. */
 .mosaic.alive { display:block; }
-.mosaic.alive .row { position:absolute; left:0; height:61px; display:flex; width:max-content; will-change:transform; }
-.mosaic.alive .row i { width:61px; height:61px; flex:none; }
+.mosaic.alive .row { position:absolute; left:0; height:52px; display:flex; width:max-content; will-change:transform; }
+.mosaic.alive .row i { width:52px; height:52px; flex:none; }
 .mosaic.alive .r1 { top:0; animation:driftL 80s linear infinite; }
-.mosaic.alive .r2 { top:61px; animation:driftR 95s linear infinite; }
-.mosaic.alive .r3 { top:122px; animation:driftL 110s linear infinite; }
+.mosaic.alive .r2 { top:52px; animation:driftR 95s linear infinite; }
+.mosaic.alive .r3 { top:104px; animation:driftL 110s linear infinite; }
+.mosaic.alive .r4 { top:156px; animation:driftR 125s linear infinite; }
 @keyframes driftL { from { transform:translateX(0) } to { transform:translateX(-50%) } }
 @keyframes driftR { from { transform:translateX(-50%) } to { transform:translateX(0) } }
 .hero.bare { height:96px; } .hero.bare::after { display:none; }
@@ -178,7 +179,7 @@ body.still .mosaic .row, body.still .mosaic.single i { animation:none !important
 </head>
 <body>
 <div class="panel">
-  <h1>Music, round 7</h1>
+  <h1>Music, round 8</h1>
   <div style="color:#999">Drawn from the Playlists page as it is. The page keeps its header, cards and bar; it gains Albums and Artists beside Playlists, and is called Music.</div>
   <h2>Screen</h2>
   <div class="btns" id="screens">
@@ -215,7 +216,7 @@ const SONGS = [['Do I Wanna Know?','Arctic Monkeys',2],['Swim','Chase Atlantic',
 // page's covers drifting, with one song at a time sliding in; a page with one cover (an album) gets a
 // slow drift and zoom of that cover instead.
 function hero(title, meta, tiles, single){
-  const n = Math.ceil(tiles.length / 3), part = k => tiles.slice(k * n, (k + 1) * n);
+  const n = Math.ceil(tiles.length / 4), part = k => tiles.slice(k * n, (k + 1) * n);
   const row = (t, c) => `<div class="row ${c}">${[...t, ...t, ...t, ...t].map(i => `<i style="${art(i)}"></i>`).join('')}</div>`;
   // The page as built (screen 0) keeps today's still wall; every other screen shows the living one.
   // Edit Music › All Music › Options: Cover wall (on/off), Style (Moving or Still, Still being the wall
@@ -224,9 +225,9 @@ function hero(title, meta, tiles, single){
   const wall = bare ? ''
     : single ? `<div class="mosaic single ${still ? 'still' : ''}"><i style="${art(tiles[0])}"></i></div>`
     : still ? `<div class="mosaic">${tiles.slice(0, 18).map(i => `<i style="${art(i)}"></i>`).join('')}</div>`
-    : `<div class="mosaic alive">${row(part(0), 'r1')}${row(part(1), 'r2')}${row(part(2), 'r3')}</div>${S.spots == 1 ? '<div class="spot" title="Tap to play it"></div>' : ''}`;
+    : `<div class="mosaic alive">${row(part(0), 'r1')}${row(part(1), 'r2')}${row(part(2), 'r3')}${row(part(3), 'r4')}</div>${S.spots == 1 ? '<div class="spot" title="Tap to play it"></div>' : ''}`;
   return `<div class="hero ${bare ? 'bare' : ''}">${wall}<div class="ht">${title}<span>›</span></div><div class="hm">${meta}</div><div class="sh">⤮ Shuffle</div><div class="pl">▶</div></div>`; }
-const allMusic = () => hero('All Music','101 tracks',[...Array(21).keys()]);
+const allMusic = () => hero('All Music','101 tracks',[...Array(28).keys()]);
 function mini(){ const n = S.now; return `<div class="mini"><div class="c" ${n ? `style="${art(n[2])}"` : ''}>${n ? '' : '∿'}</div><div class="t"><b>${n ? n[0] : 'My Day'}</b><span>${n ? `${n[1]} · All Music` : 'All Music · 16 of 101'}</span></div><div class="ctl"><span>⏮</span><span class="pp">❚❚</span><span>⏭</span><span>×</span></div></div>`; }
 function bottom(label){ return `<div class="bottom">${['⌂ Home','ılı Activity','☆ Bookmarks','◠ Share','▯ Remotes',`♫ ${label}`].map((x,i)=>{const [g,...r]=x.split(' ');return `<div class="${i===5?'on':''}"><b>${g}</b>${r.join(' ')}</div>`}).join('')}</div>`; }
 function pcard(p){ return `<div class="card"><div class="art">${p[2].map(i=>`<i style="${art(i)}"></i>`).join('')}<span class="pb">▶</span></div><div class="n">${p[0]}</div><div class="m">${p[1]}</div></div>`; }
@@ -237,12 +238,12 @@ function prow(p){ return `<div class="prow"><div class="art">${p[2].map(i=>`<i s
 function playlists(){ return S.view==='grid' ? `<div class="grid" style="padding-bottom:8px">${PLAY.map(pcard).join('')}</div>` : `<div class="plist">${PLAY.map(prow).join('')}</div>`; }
 function sect(on){
   if (on==='today') return `<div class="sect"><span class="lbl">PLAYLISTS</span><span class="grow"></span><span class="ic">≡</span><span class="new">+ New</span></div>`;
-  if (S.how==='shelves') return `<div class="sect"><span class="lbl">PLAYLISTS</span><span class="grow"></span>${vt()}<span class="new">+ New</span></div>`;
-  const right = on==='playlists' ? `${vt()}<span class="new">+ New</span>` : `<span class="ic">⇅</span>`;
+  if (S.how==='shelves') return `<div class="sect"><span class="lbl">PLAYLISTS</span><span class="grow"></span><span class="new">+ New</span></div>`;
+  const right = on==='playlists' ? `<span class="new">+ New</span>` : `<span class="ic">⇅</span>`;
   return `<div class="sect">${['playlists','albums','artists'].map(k=>`<span class="lbl ${k===on?'on':''}" onclick="go('${k}')">${k.toUpperCase()}</span>`).join('')}<span class="grow"></span>${right}</div>`;
 }
 const CAP = {
-  custom:`<p><b>Edit Music is Home's edit state</b>, the one way a page is customised in Filet. Hold an empty part of Music, or ⋮ › <b>Edit Music</b>: the page's header turns into the edit header (Reset, Done; Back is Done) and nothing below moves. Every section stays drawn in full and live, in a dashed frame under Home's strip: <b>⠿</b> to drag, the name, <b>Options</b>, <b>↑ ↓</b>, and <b>the eye</b> to hide it. Hidden sections wait in the tray at the foot with Show.</p><p><b>Page-wide choices sit in a PAGE panel on top</b> (Layout: Shelves or Switch), a section's own choices under its Options (Playlists: Grid or List; Albums and Artists: their order). <b>All Music stays on top and can't be hidden</b>, since it is the way into every song; its Options turn the cover wall on or off, and off leaves the compact header.</p><p><b>Round 7: the banner's style is yours.</b> All Music's Options: <b>Cover wall</b> On or Off; with it on, <b>Style</b>: Moving (the drifting rows) or Still (the wall as it was before); with Moving, <b>Songs slide in</b>: On or Off. Each line shows only when it means something.</p>`,
+  custom:`<p><b>Edit Music is Home's edit state</b>, the one way a page is customised in Filet. Hold an empty part of Music, or ⋮ › <b>Edit Music</b>: the page's header turns into the edit header (Reset, Done; Back is Done) and nothing below moves. Every section stays drawn in full and live, in a dashed frame under Home's strip: <b>⠿</b> to drag, the name, <b>Options</b>, <b>↑ ↓</b>, and <b>the eye</b> to hide it. Hidden sections wait in the tray at the foot with Show.</p><p><b>Page-wide choices sit in a PAGE panel on top</b> (Layout: Shelves or Switch), a section's own choices under its Options (Playlists: Grid or List; Albums and Artists: their order). <b>All Music stays on top and can't be hidden</b>, since it is the way into every song; its Options turn the cover wall on or off, and off leaves the compact header.</p><p><b>Round 7: the banner's style is yours.</b> All Music's Options: <b>Cover wall</b> On or Off; with it on, <b>Style</b>: Moving (the drifting rows) or Still (the wall as it was before); with Moving, <b>Songs slide in</b>: On or Off. Each line shows only when it means something.</p><p><b>Round 8.</b> The grid/list toggle left the PLAYLISTS row: it lives here, under Playlists' Options (the row keeps + New). The moving wall has <b>four rows of covers, seven across</b> (was three rows, six across); Still keeps the wall as it was.</p>`,
   today:`<p>The Playlists page as built, for comparison.</p>`,
   playlists:`<p><b>Round 3, the default: shelves.</b> The page stays the page you use: the All Music banner over your songs' covers on top, then <b>every playlist as today</b>, with + New and the <b>grid/list toggle</b> (▦ ≡, try it), then an <b>Albums</b> shelf and an <b>Artists</b> shelf that scroll sideways, each with See all.</p><p>⋮ › <b>Customise Music</b> (screen 7) picks the layout (Shelves, or the Switch from round 2), which sections show and in what order, and the banner.</p><p><b>Round 5: the banner is alive.</b> The cover wall's two rows drift slowly the opposite way to each other, and every five seconds one of your songs slides in over the top right for a moment (its cover, name and artist), holds about three and a half seconds, then slides off as the next one comes. <b>Tap it and that song plays</b> (try it: the mini player switches to it), from there on in All Music's order. A playlist's page does the same with its own songs, an artist's with theirs; an album, which has one cover, gets a slow drift and zoom of it instead. The cards below stay still: one moving thing per screen.</p><p><b>Same size and fade as the banner you have</b>: 184 dp tall, three rows of covers at 45%, fading into the page the same way. The motion is added on top of the built banner; nothing about it is redrawn from scratch.</p><p>It costs nothing when unseen: it pauses when the banner scrolls away or Filet is in the background, it is drawn as moving layers (no redraw of the page per frame), and with Android's Remove animations on the wall is still and nothing slides in (the Motion button here shows that).</p>`,
   albums:`<p>See all, or the Switch layout: every album. Same card with the album's own cover; under the name artist · year · tracks. An album is <b>album artist + album name</b>, so five \"Greatest Hits\" stay five; a \"Various Artists\" compilation is one album; songs with no album tag stay out; an album with one song is hidden. ⇅ sorts by name, artist, year or recently added.</p>`,
