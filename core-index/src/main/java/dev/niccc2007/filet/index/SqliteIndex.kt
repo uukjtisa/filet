@@ -1941,7 +1941,9 @@ class SqliteIndex(
             currentCoroutineContext().ensureActive()
             val volId = VolumeOwner.of(volumes, dir.toString()) ?: continue
             val root = volumeRoot(volId) ?: continue
-            val children = runCatching { vfs.list(dir) }.getOrNull() ?: continue
+            // A folder of the bin, or the bin seen from its drive's top, is never indexed (CrawlScope).
+            if (dir.segments.any { it in CrawlScope.NEVER_INDEXED }) continue
+            val children = runCatching { vfs.list(dir) }.getOrNull()?.let(CrawlScope::indexable) ?: continue
             runCatching {
                 val gen = writeGen()
                 val found = memory?.baselined(root.toString()) != true

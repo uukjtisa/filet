@@ -182,7 +182,8 @@ class WalkSearchSource(
                 ensureActive()
                 val dir = queue.removeFirst()
                 if (!seen.add(dir.toString())) continue
-                val children = runCatching { vfs.list(dir) }.getOrNull() ?: continue
+                // The bin is never searched, nor handed to the index from here (CrawlScope).
+                val children = runCatching { vfs.list(dir) }.getOrNull()?.let(CrawlScope::indexable) ?: continue
                 folders++
                 req.onWalked?.invoke(root, folders)
                 runCatching { onListed(dir, children) }

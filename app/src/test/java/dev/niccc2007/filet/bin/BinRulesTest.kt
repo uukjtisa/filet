@@ -85,4 +85,19 @@ class BinRulesTest {
         assertEquals("1-v", BinItem.heldId(1, 31, "Photos.2024", isDir = true))
         assertEquals("1-v", BinItem.heldId(1, 31, ".nomedia", isDir = false))
     }
+
+    @Test fun `a drive's cap is its share of the drive, and an item bigger than it can't go`() {
+        val gb = 1_000_000_000L
+        assertEquals(12L * gb, BinRules.capBytes(120L * gb, 10))
+        assertEquals("no cap when it is off", null, BinRules.capBytes(120L * gb, 0))
+        assertEquals("no cap when the drive's size is unknown", null, BinRules.capBytes(null, 10))
+        assertEquals(true, BinRules.fits(12L * gb, 12L * gb))
+        assertEquals(false, BinRules.fits(12L * gb + 1, 12L * gb))
+        assertEquals("anything fits a drive with no cap", true, BinRules.fits(500L * gb, null))
+    }
+
+    @Test fun `the undo message counts what moved`() {
+        assertEquals("1 moved to the bin", BinRules.movedWords(1))
+        assertEquals("4 moved to the bin", BinRules.movedWords(4))
+    }
 }
