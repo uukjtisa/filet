@@ -141,7 +141,10 @@ class PortalHostTest {
     @Test
     fun `hosts are tried longest-keeping first, and only a few hours' host is a last resort`() {
         assertEquals(
-            listOf(PortalHost.POMF, PortalHost.X0AT, PortalHost.ZERO_X0, PortalHost.TMPFILELINK, PortalHost.LITTERBOX, PortalHost.UGUU),
+            listOf(
+                PortalHost.POMF, PortalHost.CATBOX, PortalHost.X0AT, PortalHost.ZERO_X0, PortalHost.CURLBY, PortalHost.TMPFILELINK,
+                PortalHost.FILEBIN, PortalHost.LITTERBOX, PortalHost.TEMPSH, PortalHost.EASYSEND, PortalHost.UGUU,
+            ),
             PortalHost.byKeep(PortalHost.offered),
         )
         assertEquals(listOf(PortalHost.UGUU), PortalHost.offered.filter { it.lastResort })
@@ -187,23 +190,32 @@ class PortalHostTest {
     }
 
     @Test
-    fun `the hosts on are every host sent to but those switched off, and pomf only when switched on`() {
+    fun `the hosts on are every host sent to but those switched off, and pomf and catbox only when switched on`() {
         val offered = PortalHost.offered.toSet()
-        val byDefault = offered - PortalHost.POMF
+        val byDefault = offered - PortalHost.POMF - PortalHost.CATBOX
         assertEquals(byDefault, PortalHost.on(null, null))
         assertEquals(byDefault, PortalHost.on("", null))
         assertEquals(byDefault - PortalHost.UGUU - PortalHost.X0AT, PortalHost.on("uguu,x0at", "litterbox"))
         // 0x0.st and x0.at send again: on for everyone who never switched them off.
         assertTrue(PortalHost.ZERO_X0 in byDefault && PortalHost.X0AT in byDefault)
         assertEquals(byDefault, PortalHost.on("nothing-known", null))
-        assertEquals(offered, PortalHost.on("", null, "pomf"))
+        assertEquals(offered - PortalHost.CATBOX, PortalHost.on("", null, "pomf"))
+        assertEquals(offered, PortalHost.on("", null, "pomf,catbox"))
         // An off-list naming pomf does not turn it on, and an opted-in list cannot turn on another host.
         assertEquals(byDefault, PortalHost.on("", null, "uguu"))
+        assertEquals(byDefault, PortalHost.on("catbox", null))
+        // The hosts added on 2026-12-05 are on for everyone who saved switches before them.
+        assertTrue(PortalHost.on("uguu", null).containsAll(listOf(PortalHost.CURLBY, PortalHost.FILEBIN, PortalHost.TEMPSH, PortalHost.EASYSEND)))
     }
 
     @Test
     fun `the switches are saved so that they read back the same`() {
-        for (hosts in listOf(emptySet(), PortalHost.offered.toSet(), setOf(PortalHost.POMF), setOf(PortalHost.LITTERBOX, PortalHost.TMPFILELINK))) {
+        for (
+            hosts in listOf(
+                emptySet(), PortalHost.offered.toSet(), setOf(PortalHost.POMF), setOf(PortalHost.CATBOX),
+                setOf(PortalHost.LITTERBOX, PortalHost.TMPFILELINK), setOf(PortalHost.POMF, PortalHost.CATBOX, PortalHost.TEMPSH),
+            )
+        ) {
             val (off, optedIn) = PortalHost.saved(hosts)
             assertEquals(hosts, PortalHost.on(off, null, optedIn))
         }
@@ -211,10 +223,101 @@ class PortalHostTest {
 
     @Test
     fun `an older list of the hosts on turns on the hosts added since`() {
-        assertEquals(setOf(PortalHost.LITTERBOX, PortalHost.X0AT, PortalHost.TMPFILELINK), PortalHost.on(null, "litterbox"))
-        assertEquals(setOf(PortalHost.X0AT, PortalHost.TMPFILELINK), PortalHost.on(null, "-"))
+        val since = setOf(PortalHost.X0AT, PortalHost.TMPFILELINK, PortalHost.CURLBY, PortalHost.FILEBIN, PortalHost.TEMPSH, PortalHost.EASYSEND)
+        assertEquals(since + PortalHost.LITTERBOX, PortalHost.on(null, "litterbox"))
+        assertEquals(since, PortalHost.on(null, "-"))
+        // Catbox is opt-in: an older list never turns it on.
+        assertFalse(PortalHost.CATBOX in PortalHost.on(null, "litterbox,catbox"))
         // 0x0.st was there when the older list was written, so the list decides it.
         assertTrue(PortalHost.ZERO_X0 in PortalHost.on(null, "litterbox,0x0"))
+    }
+
+    @Test
+    fun `curl dot by, temp dot sh and catbox answer with a link on their own domains`() {
+        assertEquals("https://curl.by/h-I-z/rt.bin", PortalHost.CURLBY.answer("wget https://curl.by/h-I-z/rt.bin\n"))
+        assertEquals("https://temp.sh/AbCdE/rt.bin", PortalHost.TEMPSH.answer("https://temp.sh/AbCdE/rt.bin\n"))
+        assertEquals("https://files.catbox.moe/ko3nyw.bin", PortalHost.CATBOX.answer("https://files.catbox.moe/ko3nyw.bin"))
+        // Catbox's host for good and Litterbox's host for days are told apart by their domains.
+        assertNull(PortalHost.CATBOX.answer("https://litter.catbox.moe/ko3nyw.bin"))
+        assertNull(PortalHost.LITTERBOX.answer("https://files.catbox.moe/ko3nyw.bin"))
+        assertNull(PortalHost.CURLBY.answer("wget https://curl.by.evil.example/x.bin"))
+        assertNull(PortalHost.TEMPSH.answer("http://temp.sh/AbCdE/rt.bin"))
+    }
+
+    @Test
+    fun `easysend's link is its file's download address, never its share page`() {
+        assertEquals("https://easysend.co/api/v1/download/48988", PortalHost.EASYSEND.answer(EASYSEND_ANSWER))
+        // An answer with no file address has no link, though it carries the share page's.
+        assertNull(PortalHost.EASYSEND.answer("""{"success":true,"share_link":"https://easysend.co/mEvj0"}"""))
+        assertNull(PortalHost.EASYSEND.answer(EASYSEND_ANSWER.replace("/api/v1/download/48988", "https://evil.example/x")))
+    }
+
+    @Test
+    fun `filebin's link is made from the bin and file name it answers, and only from safe ones`() {
+        assertEquals("https://filebin.net/filettest91cfab028b6b/rt.bin", PortalHost.FILEBIN.answer(FILEBIN_ANSWER))
+        assertNull(PortalHost.FILEBIN.answer(FILEBIN_ANSWER.replace("\"rt.bin\"", "\"../rt.bin\"")))
+        assertNull(PortalHost.FILEBIN.answer(FILEBIN_ANSWER.replace("\"rt.bin\"", "\"..\"")))
+        assertNull(PortalHost.FILEBIN.answer(FILEBIN_ANSWER.replace("\"filettest91cfab028b6b\"", "\"a/b\"")))
+        assertNull(PortalHost.FILEBIN.answer("""{"file":{"filename":"rt.bin"}}"""))
+    }
+
+    @Test
+    fun `each host added on 2026-12-05 is asked, kept and read in its own shape`() {
+        assertEquals(listOf("reqtype" to "fileupload"), PortalHost.CATBOX.request().fields)
+        assertEquals("fileToUpload", PortalHost.CATBOX.request().fileField)
+        assertEquals("files[]", PortalHost.EASYSEND.request().fileField)
+        assertEquals(PortalHost.Body.RAW, PortalHost.FILEBIN.request().body)
+        assertEquals("https://filebin.net/{bin}/{name}", PortalHost.FILEBIN.request().url)
+        for (h in PortalHost.offered - PortalHost.FILEBIN) assertEquals(h.name, PortalHost.Body.FORM, h.request().body)
+
+        assertEquals(NO_END, PortalHost.CATBOX.keeps)
+        assertEquals(30 * DAY, PortalHost.CURLBY.keeps)
+        assertEquals(7 * DAY, PortalHost.FILEBIN.keeps)
+        assertEquals(3 * DAY, PortalHost.TEMPSH.keeps)
+        assertEquals(3 * DAY, PortalHost.EASYSEND.keeps)
+
+        // temp.sh gives a file to a POST only, filebin after its notice; every other host to a GET.
+        assertEquals(PortalHost.Read.POST, PortalHost.TEMPSH.reads)
+        assertEquals(PortalHost.Read.GET_AFTER_NOTICE, PortalHost.FILEBIN.reads)
+        assertEquals(setOf(PortalHost.TEMPSH, PortalHost.FILEBIN), PortalHost.entries.filter { it.reads != PortalHost.Read.GET }.toSet())
+
+        // A browser reads a real file directly only from the two catbox hosts; the rest go through the relay.
+        assertEquals(setOf(PortalHost.LITTERBOX, PortalHost.CATBOX), PortalHost.offered.filter { it.browserReads }.toSet())
+        assertEquals(setOf(PortalHost.POMF, PortalHost.CATBOX), PortalHost.OPT_IN)
+    }
+
+    private companion object {
+        /** easysend.co's answer to an anonymous upload, 2026-12-05. */
+        const val EASYSEND_ANSWER = """{
+ "success": true,
+ "short_code": "mEvj0",
+ "share_url": "/mEvj0",
+ "share_link": "https://easysend.co/mEvj0",
+ "expires_at": "2026-12-08T07:49:42+00:00",
+ "files": [
+  {
+   "id": 48988,
+   "name": "rt.bin",
+   "size": 4096,
+   "mime_type": "application/octet-stream",
+   "download_url": "/api/v1/download/48988"
+  }
+ ]
+}"""
+
+        /** filebin.net's answer to a raw upload into a new bin, 2026-12-05. */
+        const val FILEBIN_ANSWER = """{
+    "bin": {
+        "id": "filettest91cfab028b6b",
+        "readonly": false,
+        "expired_at": "2026-12-12T07:47:20.125684Z"
+    },
+    "file": {
+        "filename": "rt.bin",
+        "content-type": "application/octet-stream",
+        "bytes": 4096
+    }
+}"""
     }
 }
 

@@ -137,6 +137,7 @@ object PortalCheck {
     const val SHOWN = 200
 
     const val NO_ANSWER = "did not answer in 10 s"
+    const val NOT_FOUND_HERE = "can't be found from this network"
     const val OTHER = "holds something else now"
     const val LIST_NOT_KEPT = "This send's list of files was not kept on this phone, so a new one can't be written."
 
@@ -169,9 +170,15 @@ object PortalCheck {
         }
     }
 
-    /** A request that failed before any answer. */
-    fun failed(e: Throwable): PieceCheck =
-        PieceCheck(Found.NOT_SURE, if (e is SocketTimeoutException) NO_ANSWER else "could not be reached")
+    /** A request that failed before any answer. A host this network cannot find is still Not sure: another network may. */
+    fun failed(e: Throwable): PieceCheck = PieceCheck(
+        Found.NOT_SURE,
+        when {
+            e is SocketTimeoutException -> NO_ANSWER
+            PortalUpload.notFound(e) -> NOT_FOUND_HERE
+            else -> "could not be reached"
+        },
+    )
 
     /** The total in a Content-Range such as `bytes 0-15/1234`, or null when it is `*` or missing. */
     fun total(contentRange: String?): Long? = contentRange?.substringAfterLast('/', "")?.trim()?.toLongOrNull()

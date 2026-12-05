@@ -28,6 +28,8 @@ class PortalUploadTest {
         items: List<PortalItem> = listOf(item),
         clock: () -> Long = { System.nanoTime() / 1_000_000 },
         budget: Long = 1L shl 30,
+        // No name lookups in a test: the other hosts are found only where a test says so.
+        othersResolve: (PortalHost) -> Boolean = { false },
         upload: suspend (PortalHost, Long, () -> Unit, (java.io.OutputStream) -> Unit) -> String,
     ) = PortalUpload(
         key = PortalCrypto.newKey(),
@@ -45,6 +47,7 @@ class PortalUploadTest {
         showEvery = 1,
         lastResort = setOf(PortalHost.UGUU),
         budget = budget,
+        othersResolve = othersResolve,
     )
 
     private fun drain(body: (java.io.OutputStream) -> Unit): Int = ByteArrayOutputStream().also(body).size()
@@ -250,6 +253,47 @@ class PortalUploadTest {
         assertTrue(said.toString(), said.any { "Litterbox refused (403)" in it })
         // Handed back, so the next send tries it last (HostTest.afterSend).
         assertEquals(mapOf(PortalHost.LITTERBOX to "Refused a send (403)"), r.benched)
+    }
+
+    @Test
+    fun `a host this network cannot find is left at once while the others are found, and said so`() = runBlocking {
+        val asked = ArrayList<PortalHost>()
+        val said = ArrayList<String>()
+        val r = send(onState = { said += it }, othersResolve = { it == PortalHost.LITTERBOX }) { host, _, _, body ->
+            asked += host
+            drain(body)
+            if (host == PortalHost.LITTERBOX) throw java.net.UnknownHostException("litter.catbox.moe")
+            "https://${host.name}/x"
+        }.run()
+        // No second try there: the name will not be found a few seconds later either.
+        assertEquals(listOf(PortalHost.LITTERBOX, PortalHost.X0AT), asked)
+        assertTrue(r.failed.isEmpty())
+        assertEquals(setOf(PortalHost.X0AT), r.used[0])
+        assertTrue(said.toString(), said.any { PortalUpload.unfoundLine("Litterbox") in it })
+        // Handed back, so the next send tries it last and the Hosts card says why.
+        assertEquals(mapOf(PortalHost.LITTERBOX to PortalUpload.UNFOUND), r.benched)
+    }
+
+    @Test
+    fun `a name not found while no host is found is the phone's lost network, tried again as a drop`() = runBlocking {
+        val asked = ArrayList<PortalHost>()
+        val r = send { host, _, _, body ->
+            asked += host
+            drain(body)
+            if (asked.size == 1) throw java.io.IOException("upload failed", java.net.UnknownHostException("litter.catbox.moe"))
+            "https://${host.name}/x"
+        }.run()
+        assertEquals(listOf(PortalHost.LITTERBOX, PortalHost.LITTERBOX), asked)
+        assertEquals(setOf(PortalHost.LITTERBOX), r.used[0])
+        assertTrue(r.benched.isEmpty())
+    }
+
+    @Test
+    fun `a name not found is seen under whatever wraps it`() {
+        assertTrue(PortalUpload.notFound(java.net.UnknownHostException("temp.sh")))
+        assertTrue(PortalUpload.notFound(java.io.IOException("a", java.io.IOException("b", java.net.UnknownHostException("temp.sh")))))
+        assertEquals(false, PortalUpload.notFound(java.net.SocketException("Connection reset")))
+        assertEquals(false, PortalUpload.notFound(java.net.ConnectException("refused")))
     }
 
     @Test

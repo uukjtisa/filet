@@ -121,6 +121,11 @@ internal class PortalUpload(
     private val lastResort: Set<PortalHost> = emptySet(),
     /** Bytes the send may throw away on failed tries before a failed piece stops being tried. */
     private val budget: Long = budgetFor(items.sumOf { it.size }),
+    /**
+     * Whether this network finds the other hosts by name, asked when [except]'s name is not found
+     * ([notFound]): a real lookup for a send ([othersFound]), a fake in a test.
+     */
+    private val othersResolve: (except: PortalHost) -> Boolean = ::othersFound,
 ) {
     class Result(
         val parts: Map<Int, List<ManifestPart>>,
@@ -302,9 +307,18 @@ internal class PortalUpload(
 
     /**
      * A failed try on [host], weighed under the lock: the bytes it threw away against the budget,
-     * and whether the host refused or cut pieces together. Returns why the host is left, if it is.
+     * and whether the host refused, cut pieces together, or cannot be found from this network
+     * ([unfound]). Returns why the host is left, if it is.
+     *
+     * Bug identified here: a host this network's DNS cannot find (temp.sh on the network it was
+     * checked on, 2026-12-05) failed as a dropped connection. Each piece tried it three times a
+     * few seconds apart before the next host, and two such pieces left it saying it had dropped
+     * the uploads. When the other hosts are found by name, a name not found is the host's and
+     * this network's, and no retry will change it in this send, so the host is left at once,
+     * with that said, and tried last by the sends that follow ([benched]). When no other host is
+     * found either, the phone has lost its network, and the failure is weighed as a drop.
      */
-    private fun weigh(host: PortalHost, part: PlanPart, e: Throwable?, thrown: Long, at: Long): String? {
+    private fun weigh(host: PortalHost, part: PlanPart, e: Throwable?, thrown: Long, at: Long, unfound: Boolean = false): String? {
         wasted += thrown
         if (!spent && wasted > budget) {
             spent = true
@@ -313,6 +327,7 @@ internal class PortalUpload(
         down[host]?.let { return it }
         val refusal = e is HttpStatusException && e.code in DROP_CODES
         val why = when {
+            unfound -> unfoundLine(host.label)
             refusal -> PortalProgress.leftRefused(host.label, (e as HttpStatusException).code)
             e == null || e is HttpStatusException && e.code < 500 && e.code != 408 -> null
             RetryRule.transient(e) -> {
@@ -325,7 +340,11 @@ internal class PortalUpload(
             else -> null
         } ?: return null
         down[host] = why
-        benched[host] = if (refusal) "Refused a send (${(e as HttpStatusException).code})" else "Cut a send's uploads"
+        benched[host] = when {
+            unfound -> UNFOUND
+            refusal -> "Refused a send (${(e as HttpStatusException).code})"
+            else -> "Cut a send's uploads"
+        }
         log(true, "${host.label} left for the rest of this send: $why")
         return why
     }
@@ -415,11 +434,13 @@ internal class PortalUpload(
                 // What this try sent is taken back: the next try starts the piece over.
                 val back = moved.get()
                 val live = currentCoroutineContext().isActive
+                // Asked outside the lock: a name lookup can take a moment.
+                val unfound = live && got.exceptionOrNull()?.let(::notFound) == true && othersResolve(host)
                 synchronized(lock) {
                     done -= back
                     fileDone[part.file] -= back
                     if (live) {
-                        leftFor = weigh(host, part, got.exceptionOrNull(), back, clock())
+                        leftFor = weigh(host, part, got.exceptionOrNull(), back, clock(), unfound)
                         stop = spent
                         tell(true)
                     }
@@ -479,6 +500,25 @@ internal class PortalUpload(
     companion object {
         /** Tries of one piece on one host before the next host is asked. */
         const val HOST_TRIES = 3
+
+        /** The Hosts card's line for a host left because this network cannot find it; HostTest says the same after a test. */
+        const val UNFOUND = "Can't be found from this network"
+
+        /** The sending sheet's line for the same, beside PortalProgress's other reasons a host is left. */
+        fun unfoundLine(host: String): String = "$host can't be found from this network"
+
+        /** Whether [e], or what caused it, is a host name the network's DNS did not find. */
+        fun notFound(e: Throwable): Boolean =
+            generateSequence(e) { it.cause.takeIf { c -> c !== it } }.take(8).any { it is java.net.UnknownHostException }
+
+        /**
+         * Whether this network finds another host than [except] by name: the first that resolves
+         * ends the look. The system's own lookup, so its cache answers the hosts a send has
+         * already reached.
+         */
+        fun othersFound(except: PortalHost): Boolean =
+            PortalHost.offered.asSequence().filter { it != except }
+                .any { h -> runCatching { java.net.InetAddress.getByName(h.domains.first()) }.isSuccess }
 
         /**
          * Pieces of one send going up at once. Every piece of a send of this many or fewer goes

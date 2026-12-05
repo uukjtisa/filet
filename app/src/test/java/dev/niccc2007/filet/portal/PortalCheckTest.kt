@@ -61,6 +61,9 @@ class PortalCheckTest {
         assertEquals(PieceCheck(Found.NOT_SURE, "answered 503"), PortalCheck.verdict(PortalHost.UGUU, Peek(503, null, -1, ByteArray(0)), size))
         assertEquals(PieceCheck(Found.NOT_SURE, PortalCheck.NO_ANSWER), PortalCheck.failed(SocketTimeoutException()))
         assertEquals(PieceCheck(Found.NOT_SURE, "could not be reached"), PortalCheck.failed(IOException("reset")))
+        // A host this network cannot find says so, and is never called gone for it.
+        assertEquals(PieceCheck(Found.NOT_SURE, PortalCheck.NOT_FOUND_HERE), PortalCheck.failed(java.net.UnknownHostException("temp.sh")))
+        assertEquals(PieceCheck(Found.NOT_SURE, PortalCheck.NOT_FOUND_HERE), PortalCheck.failed(IOException("x", java.net.UnknownHostException("temp.sh"))))
     }
 
     @Test

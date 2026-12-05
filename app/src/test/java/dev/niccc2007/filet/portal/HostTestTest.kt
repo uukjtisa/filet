@@ -37,6 +37,11 @@ class HostTestTest {
         assertEquals("Answered 500", said(HttpStatusException(500, "server error")))
         assertEquals("Can't be found from this network", said(java.net.UnknownHostException("x0.at")))
         assertEquals("Took it, but gave no link back", said(IOException("x0.at ${HostTest.GAVE_NO_LINK}")))
+        // A name not found under another failure is still said as one.
+        assertEquals("Can't be found from this network", said(IOException("upload failed", java.net.UnknownHostException("temp.sh"))))
+        // The read back after the upload: a host that took the file must give it back, the same.
+        assertEquals("Took it, but had lost it a moment later", said(HostTest.GaveBack(HostTest.GONE_AT_ONCE)))
+        assertEquals("Took it, but gave back something else", said(HostTest.GaveBack(HostTest.OTHER_BACK)))
         assertTrue(said(IllegalStateException("odd")).startsWith("Failed: odd"))
     }
 

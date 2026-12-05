@@ -20,6 +20,9 @@ import dev.niccc2007.filet.vfs.transfer.HttpStatusException
  */
 data class HostTest(val at: Long, val ok: Boolean, val ms: Long, val said: String) {
 
+    /** A host that took the test file and did not give the same bytes back ([readBack]). */
+    class GaveBack(why: String) : java.io.IOException(why)
+
     companion object {
         /** The name the host is given, and the file's size: small, and still a real upload. */
         const val NAME = "test.txt"
@@ -109,7 +112,8 @@ data class HostTest(val at: Long, val ok: Boolean, val ms: Long, val said: Strin
         private fun why(e: Throwable): String = when {
             e is TimedOut -> "No answer in ${LIMIT_MS / 1000} s"
             e is HttpStatusException -> "Answered ${e.code}"
-            e is java.net.UnknownHostException -> "Can't be found from this network"
+            PortalUpload.notFound(e) -> PortalUpload.UNFOUND
+            e is GaveBack -> e.message.orEmpty()
             e is java.net.SocketTimeoutException -> "Stopped answering"
             e is java.net.ConnectException -> "Refused the connection"
             e is javax.net.ssl.SSLException -> "Its secure connection failed"
@@ -119,6 +123,30 @@ data class HostTest(val at: Long, val ok: Boolean, val ms: Long, val said: Strin
 
         /** The end of the error [Portal]'s upload throws when a host's answer holds no link. */
         const val GAVE_NO_LINK = "gave no link"
+
+        /**
+         * The test's second half: [link], the address the host gave, read back the way a piece is
+         * read ([PortalHttp]) and compared with what went up. Null when it came back whole; else
+         * why not, for [of].
+         *
+         * Bug identified here: a test passed on the link alone, so a host that keeps the upload and
+         * then answers its address with a page passed too. temp.sh does that to a GET and
+         * filebin.net to a first read, and tmpfiles did it to every saved link (2026-12-02); a
+         * send put there would have been lost. A test now passes only on the same bytes back.
+         */
+        fun readBack(link: String): Exception? = try {
+            val got = PortalHttp.fetchBytes(link, SIZE.toLong() + 1)
+            when {
+                got == null -> GaveBack(GONE_AT_ONCE)
+                !got.contentEquals(TEXT) -> GaveBack(OTHER_BACK)
+                else -> null
+            }
+        } catch (e: Exception) {
+            e
+        }
+
+        const val GONE_AT_ONCE = "Took it, but had lost it a moment later"
+        const val OTHER_BACK = "Took it, but gave back something else"
 
         private fun seconds(ms: Long): String =
             if (ms < 10_000) "%.1f s".format(java.util.Locale.US, ms / 1000.0) else "${ms / 1000} s"

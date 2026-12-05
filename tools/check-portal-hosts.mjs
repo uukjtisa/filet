@@ -109,7 +109,7 @@ export function check({ kt, html, relayJs }) {
 
 /** The relay's own rule, run as the Worker runs it. */
 async function relayRule() {
-  const { allowed, sealed, MAGIC } = await import(new URL(RELAY_HOSTS, ROOT).href);
+  const { allowed, sealed, MAGIC, mayMove, methodFor, noticeFirst } = await import(new URL(RELAY_HOSTS, ROOT).href);
   const problems = [];
   const app = read(CRYPTO_KT).match(/val MAGIC = byteArrayOf\(([^)]*)\)/);
   const appMagic = app ? app[1].split(",").map((s) => Number(s.trim())) : null;
@@ -123,13 +123,34 @@ async function relayRule() {
     if (sealed(Uint8Array.from(head))) problems.push(`the relay would carry ${name}, which is not a sealed piece`);
   }
   const yes = ["https://x0.at/a.bin", "https://n.uguu.se/x.bin", "https://litter.catbox.moe/x.bin", "https://tmpfiles.org/dl/1/x.bin",
-    "https://pomf2.lain.la/f/ab12cd34.bin", "https://d3.tfdl.net/public/2026-12-02/abc/x.enc", "https://d.tmpfile.link/public/x.enc"];
+    "https://pomf2.lain.la/f/ab12cd34.bin", "https://d3.tfdl.net/public/2026-12-02/abc/x.enc", "https://d.tmpfile.link/public/x.enc",
+    "https://curl.by/h-I-z/x.bin", "https://filebin.net/abc123/x.bin", "https://temp.sh/AbCdE/x.bin", "https://files.catbox.moe/ko3nyw.bin",
+    "https://easysend.co/api/v1/download/48988"];
   const no = [
     "http://x0.at/a.bin", "https://x0.at.evil.example/a", "https://user@x0.at/a", "https://x0.at:8443/a",
     "https://example.com/", "https://evilx0.at/a", "", "javascript:alert(1)", "https://lain.la/f/x.bin", "https://tfdl.net.evil.example/x",
+    // A host's file store is reached only by following that host's redirect, never asked for directly.
+    "https://abc.r2.cloudflarestorage.com/x", "https://catbox.moe/user/api.php",
   ];
   for (const u of yes) if (!allowed(u)) problems.push(`the relay refuses ${u}, a Portal address`);
   for (const u of no) if (allowed(u)) problems.push(`the relay would fetch ${JSON.stringify(u)}, which is not a Portal address`);
+  // Where a redirect may take the relay: a host's own store, from that host alone, over https.
+  const store = "https://abc.r2.cloudflarestorage.com/bucket/x?X-Amz-Signature=1";
+  const moves = [
+    ["https://easysend.co/api/v1/download/1", store, true],
+    ["https://curl.by/a/x.bin", store, false],
+    ["https://easysend.co/api/v1/download/1", "http://abc.r2.cloudflarestorage.com/x", false],
+    ["https://easysend.co/api/v1/download/1", "https://abc.r2.cloudflarestorage.com.evil.example/x", false],
+    ["https://easysend.co/api/v1/download/1", "https://example.com/x", false],
+    ["https://x0.at/a.bin", "https://x0.at/b.bin", true],
+  ];
+  for (const [from, to, ok] of moves) {
+    if (mayMove(from, to) !== ok) problems.push(`the relay ${ok ? "refuses" : "would follow"} a redirect from ${from} to ${to}`);
+  }
+  if (methodFor("https://temp.sh/AbCdE/x.bin") !== "POST") problems.push("the relay reads temp.sh by GET, which answers its web page, not the file");
+  if (methodFor("https://curl.by/a/x.bin") !== "GET") problems.push("the relay reads curl.by by POST; only temp.sh is read that way");
+  if (!noticeFirst("https://filebin.net/abc/x.bin")) problems.push("the relay does not pass filebin.net's notice page, so it would carry the notice");
+  if (noticeFirst("https://x0.at/a.bin")) problems.push("the relay treats x0.at as a host with a notice page");
   return problems;
 }
 
@@ -147,7 +168,7 @@ async function selftest() {
   const base = { kt: read(HOST_KT), html: read(PAGE), relayJs: read(RELAY_HOSTS) };
   const mustFail = {
     "a host missing from the page": { ...base, html: base.html.replace(', "x0.at"', "") },
-    "the page reading a host directly that refuses it": { ...base, html: base.html.replace('var READS = ["litter.catbox.moe"]', 'var READS = ["litter.catbox.moe", "uguu.se"]') },
+    "the page reading a host directly that refuses it": { ...base, html: base.html.replace(/var READS = \[/, 'var READS = ["uguu.se", ') },
     "a host missing from connect-src": { ...base, html: withConnect(base.html, (srcs) => srcs.filter((s) => s !== "https://x0.at")) },
     "a stranger in connect-src": { ...base, html: base.html.replace("connect-src ", "connect-src https://example.com ") },
     "a relay not allowed by connect-src": { ...base, html: withRelay(base.html, "https://relay.example.workers.dev") },

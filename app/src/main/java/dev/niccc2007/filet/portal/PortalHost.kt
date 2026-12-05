@@ -56,6 +56,8 @@ enum class PortalHost(
     val keeps: Long?,
     /** What a piece's name ends in. Some hosts refuse names they take for programs. */
     val pieceExt: String = ".bin",
+    /** How a file on it is read back ([Read]): a plain GET for most. */
+    val reads: Read = Read.GET,
 ) {
     LITTERBOX(
         "litterbox", "Litterbox", 1_000_000_000L,
@@ -135,6 +137,77 @@ enum class PortalHost(
         browserReads = false,
         keeps = 7 * DAY,
         pieceExt = ".enc",
+    ),
+
+    /**
+     * Keeps a file 30 days, up to 64 MB, so it takes Scatter's pieces and small files and not a
+     * large send's pieces. Answers in plain text with a `wget` line holding the link.
+     */
+    CURLBY(
+        "curlby", "curl.by", 64_000_000L,
+        listOf("curl.by"),
+        "https://curl.by/", "file",
+        browserReads = false,
+        keeps = 30 * DAY,
+    ),
+
+    /**
+     * Takes the file as the whole request body, posted to `/{bin}/{name}`; a bin is a folder that
+     * the first file put in it makes. Each upload gets a bin of its own ([Body.RAW]): no state
+     * across a send's pieces, a retry starts clean, and one piece's address shows nothing of the
+     * rest of the send. No stated size limit; a refusal hands the piece on like any other. It
+     * keeps a bin 7 days from its upload (the `expired_at` in its answer, 2026-12-05), and its
+     * files are read back after a notice ([Read.GET_AFTER_NOTICE]).
+     */
+    FILEBIN(
+        "filebin", "filebin.net", 1024L * 1024 * 1024,
+        listOf("filebin.net"),
+        "https://filebin.net/{bin}/{name}", "",
+        browserReads = false,
+        keeps = 7 * DAY,
+        reads = Read.GET_AFTER_NOTICE,
+    ),
+
+    /**
+     * Keeps a file 3 days, up to 4 GB, and gives the file only to a POST ([Read.POST]): a GET of
+     * the same address is its web page. The DNS of the network it was checked on (2026-12-05)
+     * does not find it while Google's does, which is the case [PortalUpload] skips a host for.
+     */
+    TEMPSH(
+        "tempsh", "temp.sh", 4_000_000_000L,
+        listOf("temp.sh"),
+        "https://temp.sh/upload", "file",
+        browserReads = false,
+        keeps = 3 * DAY,
+        reads = Read.POST,
+    ),
+
+    /**
+     * Litterbox's permanent sibling: up to 200 MB, kept with no end date. Off until it is switched
+     * on ([OPT_IN]), for the reason pomf is. Its files are on files.catbox.moe and answer a page's
+     * read (checked on a real file 2026-12-05); the bare catbox.moe would also own Litterbox's
+     * litter.catbox.moe.
+     */
+    CATBOX(
+        "catbox", "catbox.moe", 200_000_000L,
+        listOf("files.catbox.moe"),
+        "https://catbox.moe/user/api.php", "fileToUpload",
+        browserReads = true,
+        keeps = NO_END,
+    ),
+
+    /**
+     * Its developer API takes an upload with no key: up to 1 GB, kept 3 days, 60 requests an hour
+     * from one address, past which it answers 429 and a send moves on. Its answer is JSON; the
+     * file's address is the relative `download_url`, which redirects to its storage. The
+     * `share_link` beside it is a page, not the file.
+     */
+    EASYSEND(
+        "easysend", "EasySend", 1_000_000_000L,
+        listOf("easysend.co"),
+        "https://easysend.co/api/v1/upload", "files[]",
+        browserReads = false,
+        keeps = 3 * DAY,
     );
 
     /** Whether Filet still sends to it. */
@@ -157,19 +230,34 @@ enum class PortalHost(
         LITTERBOX -> Upload(endpoint, listOf("reqtype" to "fileupload", "time" to "${(keeps ?: HOUR) / HOUR}h"), fileField)
         // A secret link is long and unlisted. No expires: its own time by size is longer than any it takes.
         ZERO_X0 -> Upload(endpoint, listOf("secret" to "1"), fileField)
-        UGUU, TMPFILES, POMF, TMPFILELINK -> Upload(endpoint, emptyList(), fileField)
+        UGUU, TMPFILES, POMF, TMPFILELINK, CURLBY, TEMPSH, EASYSEND -> Upload(endpoint, emptyList(), fileField)
         // The longest name it gives, 24 characters, so a link cannot be guessed from a short one.
         X0AT -> Upload(endpoint, listOf("id_length" to "24"), fileField)
+        CATBOX -> Upload(endpoint, listOf("reqtype" to "fileupload"), fileField)
+        FILEBIN -> Upload(endpoint, emptyList(), fileField, Body.RAW)
     }
 
     /**
      * The download link in a host's answer, or null when it gave none or one on a domain it does
      * not own. Read loosely, because hosts answer in plain text or JSON and escape slashes in it.
-     * tmpfile.link's answer carries more than one address, so its own field is read first.
+     * Where an answer carries more than one address, or none, the host's own field is read:
+     * tmpfile.link's `downloadLink`, EasySend's relative `download_url` (its first address is the
+     * share page), and filebin's bin and file name, from which its address is made.
      */
     fun answer(body: String): String? {
         val text = body.replace("\\/", "/")
-        val named = if (this == TMPFILELINK) DOWNLOAD_LINK.find(text)?.groupValues?.get(1) else null
+        val named = when (this) {
+            TMPFILELINK -> DOWNLOAD_LINK.find(text)?.groupValues?.get(1)
+            // No file address is no link: the answer's other address is the share page, not the file.
+            EASYSEND -> EASYSEND_FILE.find(text)?.groupValues?.get(1)?.let { "https://easysend.co$it" } ?: return null
+            FILEBIN -> {
+                val bin = FILEBIN_BIN.find(text)?.groupValues?.get(1)
+                val name = FILEBIN_NAME.find(text)?.groupValues?.get(1)
+                if (bin == null || name == null || !SAFE_PART.matches(bin) || !SAFE_PART.matches(name)) return null
+                "https://filebin.net/$bin/$name"
+            }
+            else -> null
+        }
         val url = (named ?: URL_IN.find(text)?.value)?.trimEnd('.', ',', ';') ?: return null
         val direct = when (this) {
             // tmpfiles answers with its page; the file itself is under /dl/.
@@ -187,7 +275,39 @@ enum class PortalHost(
         return domains.any { host == it || host.endsWith(".$it") }
     }
 
-    data class Upload(val url: String, val fields: List<Pair<String, String>>, val fileField: String)
+    /**
+     * One upload. [Body.FORM]: a multipart form posted to [url], [fields] first and then the file
+     * as [fileField]. [Body.RAW]: the file is the whole body, posted to [url] with `{name}` made
+     * the piece's name and `{bin}` a new random folder ([PortalHttp.upload]).
+     */
+    data class Upload(
+        val url: String,
+        val fields: List<Pair<String, String>>,
+        val fileField: String,
+        val body: Body = Body.FORM,
+    )
+
+    /** How an upload carries the file. */
+    enum class Body { FORM, RAW }
+
+    /**
+     * How a file on a host is read back. One place decides it for Filet's reads ([PortalHttp]);
+     * the relay (site/relay/worker.js) keeps the same two exceptions by domain.
+     */
+    enum class Read {
+        /** A plain GET. */
+        GET,
+
+        /** A POST with no body: temp.sh answers a GET with its web page and gives the file to a POST. */
+        POST,
+
+        /**
+         * A GET that a first time is answered with a notice page and a cookie, and with the file
+         * when asked again with the cookie: filebin.net's own flow, in its API's description of a
+         * download. A browser that has not seen the notice is shown it before any file.
+         */
+        GET_AFTER_NOTICE,
+    }
 
     companion object {
         fun of(id: String): PortalHost? = entries.firstOrNull { it.id == id }
@@ -203,10 +323,10 @@ enum class PortalHost(
          * Hosts that came after the switches were first saved, which a saved list cannot name.
          * Only the ones on by default: an [OPT_IN] host is off whatever a list says.
          */
-        val ADDED_LATER: Set<PortalHost> = setOf(X0AT, TMPFILELINK)
+        val ADDED_LATER: Set<PortalHost> = setOf(X0AT, TMPFILELINK, CURLBY, FILEBIN, TEMPSH, EASYSEND)
 
         /** Hosts off until switched on, kept as the ones switched on ([on]'s `optedIn`). */
-        val OPT_IN: Set<PortalHost> = setOf(POMF)
+        val OPT_IN: Set<PortalHost> = setOf(POMF, CATBOX)
 
         /**
          * The hosts that are on, from what was saved: [off], the hosts switched off, or failing
@@ -240,6 +360,12 @@ enum class PortalHost(
 
         private val URL_IN = Regex("""https://[^\s"'<>\\]+""")
         private val DOWNLOAD_LINK = Regex(""""downloadLink"\s*:\s*"(https://[^"\s]+)"""")
+        private val EASYSEND_FILE = Regex(""""download_url"\s*:\s*"(/api/v1/download/[A-Za-z0-9_-]+)"""")
+        private val FILEBIN_BIN = Regex(""""bin"\s*:\s*\{[^{}]*?"id"\s*:\s*"([^"]+)"""")
+        private val FILEBIN_NAME = Regex(""""file"\s*:\s*\{[^{}]*?"filename"\s*:\s*"([^"]+)"""")
+
+        /** A bin or a file name that goes into an address as it is: never a dot path such as "..". */
+        private val SAFE_PART = Regex("""[A-Za-z0-9][A-Za-z0-9._-]{0,127}""")
     }
 }
 
