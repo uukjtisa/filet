@@ -49,6 +49,15 @@ class Id3Test {
     }
 
     @Test
+    fun `the album artist is its own frame, apart from the artist`() {
+        val out = Id3.put(Id3.put(audio, "Artist", "Drake feat. Rihanna")!!, "Album artist", "Drake")!!
+        val read = Id3.read(out).toMap()
+        assertEquals("Drake feat. Rihanna", read["Artist"])
+        assertEquals("Drake", read["Album artist"])
+        assertEquals("TPE2", Id3.frameFor("album artist"))
+    }
+
+    @Test
     fun `an empty value clears the field`() {
         val set = Id3.put(audio, "Title", "gone soon")!!
         val cleared = Id3.put(set, "Title", "")!!

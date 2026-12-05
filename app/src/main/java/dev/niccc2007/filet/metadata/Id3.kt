@@ -31,6 +31,8 @@ object Id3 {
     val FIELDS: List<Pair<String, String>> = listOf(
         "TIT2" to "Title",
         "TPE1" to "Artist",
+        // The album artist: what files a compilation under one album, and what Music's Albums key on.
+        "TPE2" to "Album artist",
         "TALB" to "Album",
         "TDRC" to "Date",
         "TYER" to "Year",

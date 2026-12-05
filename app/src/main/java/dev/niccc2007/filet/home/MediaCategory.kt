@@ -127,7 +127,9 @@ object CategoryQuery {
     /**
      * One track off the media index. [title], [artist] and [album] are the index's own reading of
      * the tags - what a search across a whole library can match without opening two thousand
-     * files - and null where the index has none.
+     * files - and null where the index has none. [albumArtist], [track] and [year] are what Music's
+     * Albums and Artists are built from; [track] is the index's own encoding, the disc times 1000
+     * plus the track number, and 0 when untagged, as is [year].
      */
     data class AudioRow(
         val node: VNode,
@@ -136,6 +138,9 @@ object CategoryQuery {
         val title: String? = null,
         val artist: String? = null,
         val album: String? = null,
+        val albumArtist: String? = null,
+        val track: Int = 0,
+        val year: Int = 0,
     )
 
 
@@ -148,6 +153,15 @@ object CategoryQuery {
      * cursor walk. Newest first, so the cut is always at the uninteresting end.
      */
     const val LIMIT = 2000
+
+    /**
+     * How many tracks Music's Albums and Artists are built from: the whole library, within reason.
+     *
+     * Not [LIMIT]. A list cut at the newest two thousand is fine for a list, but an album built from
+     * it is missing its older songs and an artist their early records, and nothing on the page
+     * would say so. Twenty thousand rows of a few short strings is a few megabytes, read once.
+     */
+    const val LIBRARY_LIMIT = 20_000
 
     /** The rows alone, for callers that only want something to draw. */
     suspend fun read(context: Context, category: MediaCategory, limit: Int = LIMIT): List<VNode> =
@@ -781,6 +795,11 @@ object CategoryQuery {
             add(MediaStore.Audio.AudioColumns.TITLE)
             add(MediaStore.Audio.AudioColumns.ARTIST)
             add(MediaStore.Audio.AudioColumns.ALBUM)
+            add(MediaStore.Audio.AudioColumns.TRACK)
+            add(MediaStore.Audio.AudioColumns.YEAR)
+            // A public column from 11. Asked for only there: a column the provider does not have
+            // throws, and before 11 the album artist is left to the artist and the folder.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) add(MediaStore.Audio.AudioColumns.ALBUM_ARTIST)
             if (modern) {
                 add(MediaStore.MediaColumns.RELATIVE_PATH)
                 add(MediaStore.MediaColumns.VOLUME_NAME)
@@ -802,6 +821,9 @@ object CategoryQuery {
             val titleAt = c.getColumnIndex(MediaStore.Audio.AudioColumns.TITLE)
             val artistAt = c.getColumnIndex(MediaStore.Audio.AudioColumns.ARTIST)
             val albumAt = c.getColumnIndex(MediaStore.Audio.AudioColumns.ALBUM)
+            val trackAt = c.getColumnIndex(MediaStore.Audio.AudioColumns.TRACK)
+            val yearAt = c.getColumnIndex(MediaStore.Audio.AudioColumns.YEAR)
+            val albumArtistAt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) c.getColumnIndex(MediaStore.Audio.AudioColumns.ALBUM_ARTIST) else -1
             val relAt = c.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
             val volAt = c.getColumnIndex(MediaStore.MediaColumns.VOLUME_NAME)
             while (out.size + unplaced < limit && c.moveToNext()) {
@@ -828,6 +850,10 @@ object CategoryQuery {
                     // "<unknown>" is the index's way of saying it has none, not an artist.
                     artist = if (artistAt >= 0) c.getString(artistAt)?.takeIf { it.isNotBlank() && it != UNKNOWN_TAG } else null,
                     album = if (albumAt >= 0) c.getString(albumAt)?.takeIf { it.isNotBlank() && it != UNKNOWN_TAG } else null,
+                    albumArtist = if (albumArtistAt >= 0) c.getString(albumArtistAt)?.takeIf { it.isNotBlank() && it != UNKNOWN_TAG } else null,
+                    // getInt of a NULL is 0, which is what untagged means here.
+                    track = if (trackAt >= 0) c.getInt(trackAt) else 0,
+                    year = if (yearAt >= 0) c.getInt(yearAt) else 0,
                 )
             }
         }

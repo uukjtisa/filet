@@ -144,6 +144,17 @@ object AudioCache {
         return java.lang.Long.toHexString(h)
     }
 
+    /**
+     * What was measured for a track before its tags were rewritten goes to it after: its beat map
+     * and its samples. The key is read from the file's length and its first and last bytes, which
+     * a tag rewrite changes, so to the cache the rewritten file is a new recording; the sound is
+     * the same one. [before] and [after] are [keyFor] either side of the write. Clean up metadata
+     * calls this for every file it rewrites.
+     */
+    fun carryOver(context: Context, before: String?, after: String?) {
+        if (before != null && after != null) moveOver(context, before, after)
+    }
+
     /** A map and samples kept under [old] go under [now], unless [now] has its own already. */
     private fun moveOver(context: Context, old: String, now: String) {
         if (old == now) return

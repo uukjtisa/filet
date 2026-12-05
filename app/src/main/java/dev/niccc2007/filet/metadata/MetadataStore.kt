@@ -117,6 +117,25 @@ class MetadataStore(private val vfs: Vfs) {
     /** Remove one field. */
     suspend fun remove(path: VPath, key: String): Result = put(path, key, "")
 
+    /**
+     * Set several fields in one rewrite: one read and one write per file however many of its tags
+     * change, and every change verified together. An empty value clears its field. Refused whole
+     * when the format has no slot for any one of them, so a file is never left half changed.
+     *
+     * With [keep], the write is a safe one, for a batch over files the person did not open one by
+     * one: the original is held in [keep] first, the file is read back after the write and
+     * compared byte for byte, and on any difference the original is written back at once. See
+     * [SafeCopies] for why it is held on disk rather than only in memory.
+     */
+    suspend fun putAll(path: VPath, fields: Map<String, String>, keep: SafeCopies? = null): Result {
+        if (fields.isEmpty()) return Result.Unchanged
+        return rewrite(path, keep) { format, bytes ->
+            var built: ByteArray? = bytes
+            for ((key, value) in fields) built = built?.let { format.engine.put(it, key, value) }
+            built to { out: ByteArray -> fields.all { (key, value) -> format.engine.verify(out, key, value) } }
+        }.first
+    }
+
     // ── cover art ─────────────────────────────────────────────────────────────────────────
 
     /** The attached picture, if this file has one. */
@@ -181,6 +200,12 @@ class MetadataStore(private val vfs: Vfs) {
     private suspend fun rewrite(
         path: VPath,
         build: (MetadataSupport.Format, ByteArray) -> Pair<ByteArray?, (ByteArray) -> Boolean>,
+    ): Pair<Result, MetadataSupport.Format?> = rewrite(path, null, build)
+
+    private suspend fun rewrite(
+        path: VPath,
+        keep: SafeCopies?,
+        build: (MetadataSupport.Format, ByteArray) -> Pair<ByteArray?, (ByteArray) -> Boolean>,
     ): Pair<Result, MetadataSupport.Format?> {
         val ext = path.name.substringAfterLast('.', "")
 
@@ -218,6 +243,8 @@ class MetadataStore(private val vfs: Vfs) {
             ) to format
         }
 
+        if (keep != null) return safeWrite(path, bytes, built, keep) to format
+
         return runCatching {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 vfs.openWrite(path, append = false).use { it.write(built) }
@@ -227,6 +254,37 @@ class MetadataStore(private val vfs: Vfs) {
             Result.Failed("Could not write the file: ${it.message ?: "unknown error"}")
         } to format
     }
+
+    /**
+     * Write [built] over [path] with [original] held in [keep], read it back, and put the
+     * original back at once if what is on disk is not exactly [built].
+     */
+    private suspend fun safeWrite(path: VPath, original: ByteArray, built: ByteArray, keep: SafeCopies): Result =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val copy = runCatching { keep.hold(path, original) }.getOrNull()
+                ?: return@withContext Result.Failed("Could not keep a copy of the original, so nothing was written.")
+            val wrote = runCatching {
+                vfs.openWrite(path, append = false).use { it.write(built) }
+                vfs.openRead(path).use { it.readBytes() }.contentEquals(built)
+            }.getOrDefault(false)
+            if (wrote) {
+                keep.drop(copy)
+                return@withContext Result.Ok
+            }
+            val restored = runCatching {
+                vfs.openWrite(path, append = false).use { it.write(original) }
+                vfs.openRead(path).use { it.readBytes() }.contentEquals(original)
+            }.getOrDefault(false)
+            if (restored) {
+                keep.drop(copy)
+                Result.Failed("The file did not read back as written, so the original was put back.")
+            } else {
+                Result.Failed(
+                    "The file did not read back as written, and putting the original back failed " +
+                        "too. Filet kept a copy and puts it back the next time it can.",
+                )
+            }
+        }
 
     /** Why no container will write this file at all. */
     private fun formatRefusal(ext: String, bytes: ByteArray): Result.Refused {
