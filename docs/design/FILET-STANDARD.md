@@ -86,6 +86,12 @@ with a light and a dark side. Code reads them through `Filet.colors` (13 roles) 
   Words over a face's backdrop sit inside `InkedWords`, which checks them where they are, at rest
   and on a beat: the title at 4.5:1, every other word at 3:1. Classic keeps the accent.
 - Text on a filled button is `colorScheme.onPrimary` on accent and `onError` on bad.
+- **A file's kind has an ink of its own** (`KindInks`, `ui/theme/Palette.kt`), one per `SizeKind`
+  under its existing name (Videos, Pictures, Audio, Archives, Packages, Documents, Everything
+  else), for Disk map's boxes, bar, legend and By type, and
+  anything else that colours space by kind. Categorical, so the same seven in every palette (an
+  accent must never make two kinds alike), with a dark side and a light side, and an ink for words
+  on each. Never the accent or good/warn/bad standing in for a kind.
 
 ### 1.2 Type
 
@@ -604,6 +610,43 @@ No Material `Card`. [M material] Four kinds:
   Android refuses their listing (`VolumeAncestors`, `SystemFolders`). Not at `/`, at a network or other drive's top (above it is the server's
   address space), in a search, in a tree, or at the Locker's top. Settings › Browsing › Up row turns
   it off.
+- **Disk map** (a view of the file browser, like Tree; mock `filet-diskmap-mock.html`). Its parts,
+  top to bottom, all outside the lazy list (they are not `lead`):
+  - **The state bar**, 28 dp under the toolbar: `accent` at 12% with a hairline of `accent` at
+    25% above and below; the map glyph and **Disk map** in `accent` (11.5 sp, 600), what it shows
+    in 10.5 sp `fg3`, and **Turn off** last, an outlined text button (`accent` at 45%, 7 dp).
+  - **The strip** on `surface`: the size here (18 sp, 600) and "here · N% of the drive" (11 sp
+    `fg2`), **By type** as an accent link (lit: `fg` on an `accentDim` pill); the drive bar (6 dp,
+    3 dp corners: here, the rest, apps and system hatched, free as the ground) and its legend
+    (10.5 sp, 7 dp swatches); then the chip line: map chips, 11 dp corners, 1 dp `outline`,
+    10.5 sp `fg2`; a lit one `fg` on `accentDim`; the hints chip in `warn`, Changes in `good`.
+    An applied filter is a chip per part with a × that drops that part; × here only ever
+    removes a filter part.
+  - **The pull-down**: folded, the **named bar** (26 dp, 5 dp corners, a segment per item as wide
+    as its bytes, 1 dp `sunken` seams, "**name** size" in the kind's word ink when it fits, else the
+    name cut by `NameElide`, else nothing and named on a hold). Open, the **boxes**: every item its
+    own box (never an "others"), squarified, laid out at full view's height and scaled to the
+    drawer's (`MapBoxes.stretched`), 4 dp corners, 1 dp ground seams; a folder's name after "▸ ",
+    a file's on its kind ink at 75%; the size and share under the name when the box is 30 dp
+    tall; a folder's kind mix as a 4 dp strip at its foot. A picture or video box of 46 × 40 dp or
+    more shows its thumbnail cropped to fill, a 3 dp kind-ink edge on its start side, a 30 dp
+    shade under white words; a video of 60 × 50 dp or more a 22 dp ▶ disc. Selected: a 2 dp
+    `accent` ring inside and the 17 dp accent tick in the top corner. In the basket: hatched `bad`.
+  - **The grip row**, 30 dp on `surface`: the 36 × 4 dp handle centred and worded buttons (11 sp,
+    600, `accent`, 7 dp corners): "Pull down for boxes ▾" folded; "▴ Fold" and "Full view ▾" at
+    half; "▴ Show the list" in full view; the way out ("↰ Up to …" in full view, "‹ All kinds" or
+    "‹ <kind>" in By type) on the other side. A drawer never has a bare ×.
+  - **The drawer's motion** is `DrawerStops`: three stops, a drag that follows the finger and
+    catches on full view past 85% (and lets go under 78%), snaps that ease out over
+    `snapMillis`. With `reduceMotion()` every move is instant.
+  - **The basket bar**, always at the map's foot, floating 12 dp in from the sides and above the
+    bottom bar: 32 dp, 11 dp corners, `raised`, a 1 dp `outline` edge and the floating card's
+    shadow; "Basket · drag files or folders here", or "Basket · **N** · size" and **Review**. While
+    a row or box is dragged it grows to 44 dp, `bad` dashed, "Drop to add to the basket"; in full
+    view it docks flat under the grip row (38 dp, full width, a top hairline) and lights in place.
+    While anything is selected the selection pill takes its place.
+  - Boxes and named-bar segments are file rows in another shape: the same tap, hold menu,
+    selection and drag as the rows (one gesture path, `check-longpress`).
 
 **Chips**
 
