@@ -257,7 +257,7 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
 </head>
 <body>
 <div class="panel">
-  <h1>Disk map, round 8</h1>
+  <h1>Disk map, round 9</h1>
   <div style="color:#999">Every screen here is a proposal to look at, not a decision. Nothing in it is built.</div>
 
   <h2>Screen</h2>
@@ -295,18 +295,21 @@ let T = { name:'Internal storage', size:56.2*GB, kids:[
   { name:'Pictures', size:2.0*GB, files:2240, kids:[ {name:'Instagram', size:1.1*GB}, {name:'other', size:.9*GB} ] },
   { name:'Documents', size:.6*GB, files:301, kids:[] },
   { name:'backup-2023.zip', size:.4*GB, file:1, kids:[] },
-  { name:'other (11)', size:.2*GB, files:52, kids:[] },
+  { name:'Recordings', size:62*MB, files:14 }, { name:'Podcasts', size:48*MB, files:6 }, { name:'Ringtones', size:21*MB, files:9 },
+  { name:'Notifications', size:18*MB, files:11 }, { name:'Audiobooks', size:16*MB, files:2 }, { name:'Alarms', size:9*MB, files:4 },
+  { name:'.thumbnails', size:12*MB, files:3 }, { name:'notes.txt', size:6*MB, file:1 }, { name:'Telegram', size:8*MB, files:1 },
+  { name:'Fonts', size:4*MB, files:1 }, { name:'.nomedia', size:1*MB, file:1 },
 ]};
 const DRIVE = { total:128*GB, used:97.4*GB, apps:41.2*GB };
 const KIND = { video:['Video','#B48FB8'], photo:['Photos','#8FB58A'], audio:['Audio','#C9A36A'], app:['Apps','#8A9FC9'], arch:['Archives','#C97F7F'], doc:['Documents','#7FB8AE'], other:['Other','#7d7a72'] };
 // Each item: its kind for a file, its mix of kinds for a folder (the box's colour is its biggest kind; a strip at its foot shows the mix).
 const MIX = { Android:{app:.55,video:.25,photo:.12,other:.08}, DCIM:{video:.66,photo:.34}, Download:{video:.4,arch:.25,app:.1,doc:.08,other:.17}, Movies:{video:1}, Music:{audio:.97,photo:.03},
-  Pictures:{photo:1}, Documents:{doc:.9,photo:.1}, 'other (11)':{other:1}, Camera:{video:.7,photo:.3}, Screenshots:{photo:1}, '.thumbnails':{other:1}, Telegram:{video:.6,photo:.3,doc:.1}, trailers:{video:1},
+  Pictures:{photo:1}, Documents:{doc:.9,photo:.1}, Recordings:{audio:1}, Podcasts:{audio:1}, Ringtones:{audio:1}, Notifications:{audio:1}, Audiobooks:{audio:1}, Alarms:{audio:1}, Fonts:{other:1}, Camera:{video:.7,photo:.3}, Screenshots:{photo:1}, '.thumbnails':{other:1}, Telegram:{video:.6,photo:.3,doc:.1}, trailers:{video:1},
   media:{video:.5,photo:.4,audio:.1}, data:{app:.8,other:.2}, obb:{app:1}, Instagram:{photo:1}, 'Arctic Monkeys':{audio:1}, 'Chase Atlantic':{audio:1}, other:{other:1} };
 const FK = { 'concert-2024.mkv':'video', 'Dune.Part.Two.mkv':'video', 'backup-2023.zip':'arch', 'APKs (37)':'app', 'Download other':'other' };
 function kindOf(n){ if (n.file) return FK[n.name] || 'other'; const m = MIX[n.name] || {other:1}; return Object.entries(m).sort((a,b)=>b[1]-a[1])[0][0]; }
 const ROOT = T; let STACK = [];
-const DELTA = { Android:+1.9*GB, DCIM:+0.7*GB, Download:-2.2*GB, Movies:+3.9*GB, Music:0, Pictures:+0.1*GB, Documents:0, 'backup-2023.zip':0, 'other (11)':0 };
+const DELTA = { Android:+1.9*GB, DCIM:+0.7*GB, Download:-2.2*GB, Movies:+3.9*GB, Music:0, Pictures:+0.1*GB, Documents:0, 'backup-2023.zip':0 };
 const HUES = ['#7FA8B8','#8FB58A','#C9A36A','#B48FB8','#C97F7F','#8A9FC9','#B8B07F','#7FB8AE','#9A968D'];
 let S = { screen:'list', where:'drawer', look:'cols', drawerH:250, focus:null, basket:new Set(), filt:{age:'1y', size:'100M', kind:'all'}, menu:false, sheet:null, dupsSel:new Set(['a2','b2','b3','c2','c3']) };
 
@@ -494,16 +497,15 @@ function squareBoxes(W, H, node){
 }
 function shade(hex, f){ const n=parseInt(hex.slice(1),16); const r=(n>>16)*f|0, g=((n>>8)&255)*f|0, b=(n&255)*f|0; return `rgb(${r},${g},${b})`; }
 function boxesHtml(W, H){
-  // Round 5: one level, the folder on screen. Items under 2% merge into one box.
-  const big = T.kids.filter(k=>k.size/T.size >= .02), small = T.kids.filter(k=>k.size/T.size < .02);
-  const items = big.map(k=>({v:k.size,k}));
-  if (small.length) items.push({v:small.reduce((a,b)=>a+b.size,0), k:{name:small.length+' small items', size:small.reduce((a,b)=>a+b.size,0), small:1}});
+  // One level, the folder on screen, and every item its own box: nothing is ever lumped into "others".
+  // The smallest are thin slivers; one too small for a label names itself on hover (a hold on the phone).
+  const items = T.kids.map(k=>({v:k.size,k}));
   return squarify(items, 0, 0, W, H).map(b => {
     const k = b.it.k, kind = k.small ? 'other' : kindOf(k), col = KIND[kind][1], inb = S.basket.has(k.name), pk = S.picked===k.name;
     const mix = (!k.file && !k.small) ? Object.entries(MIX[k.name]||{other:1}) : null;
     const lab = b.h > 34 && b.w > 54 ? `<div class="bn">${k.file?'':'▸ '}${k.name}</div><div class="bs">${fmt(k.size)} · ${Math.round(k.size/T.size*100)}%</div>` : (b.h > 15 && b.w > 34 ? `<div class="bn" style="font-size:9px">${k.name}</div>` : '');
     const foot = mix && b.h > 30 ? `<div style="position:absolute;left:0;right:0;bottom:0;height:4px;display:flex">${mix.map(([kk,f])=>`<i style="display:block;width:${f*100}%;background:${shade(KIND[kk][1],.6)}"></i>`).join('')}</div>` : '';
-    return `<div class="bx ${k.file?'file':''} ${pk?'sel':''} ${inb?'inb':''}" draggable="${k.small?'false':'true'}" ondragstart="dragStart(event,'${k.name.replace(/'/g,"\\'")}')" ondragend="dragEnd()" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;background:${shade(col, k.file?.75:1)}"
+    return `<div class="bx ${k.file?'file':''} ${pk?'sel':''} ${inb?'inb':''}" title="${k.name} · ${fmt(k.size)}" draggable="true" ondragstart="dragStart(event,'${k.name.replace(/'/g,"\\'")}')" ondragend="dragEnd()" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;background:${shade(col, k.file?.75:1)}"
       onclick="boxTap('${k.name.replace(/'/g,"\\'")}')" oncontextmenu="tog('${k.name.replace(/'/g,"\\'")}');return false">${lab}${foot}</div>`;
   }).join('');
 }
@@ -531,8 +533,8 @@ const CAP = {
   tools: `<p>Tools keeps one way into Disk map (it asks which drive, then opens the browser with it on). Duplicates moved into Disk map.</p>`,
   dups: `<p><b>Duplicates live in Disk map</b>: the chip on the strip (⧉ Duplicates · 2.9 GB) opens them for the folder you are in and below; <b>‹ Back to the map</b> at the top returns. Tools no longer has a Duplicates tile.</p><p>Groups say why they match: <b>Same content</b> (the only kind Filet picks for you; copy names like (1) and - Copy count as the same name), <b>Same name, other size</b> (never picked; the better-quality or newest copy is marked to keep), and <b>Folders</b> compared by what is inside. Every group says which copy stays and why.</p>`,
   pick: `<p><b>From Tools</b>, Disk map asks which drive, then opens the <b>file browser</b> at that drive's top with Disk map on: the state bar under the toolbar, the same tabs and bottom bar. It is a state, like picking files for another app: <b>Back goes up a folder</b> as always and, at the top, leaves Disk map; it never returns to Tools.</p>`,
-  list: `<p>Tap a folder row to go in; the path at the top and the <b>up row</b> (\"..\" with the up badge, the browser's own) bring you back out. The up row says where it goes, takes a drop as a folder does, and stops at the drive the map was made of. The strip has <b>Boxes</b> and <b>By type</b>, and a chip line: Filter, the hints, and the change since the last walk.</p><p>Drag a row onto the <b>basket bar</b> at the foot (on the phone: hold, then drag), or right-click it here.</p>`,
-  boxes: `<p><b>The pull-down shows only the folder you are in</b>, the same one the list shows, one level: each box is one item, as big as its space. <b>The colour is its kind</b> (a folder takes its biggest kind, with its mix in a strip at its foot), so the map also says what kind of thing takes the room. Items under 2% merge into one box.</p><p><b>Tap a folder box: the boxes and the list both go in.</b> Tap a file: it is picked in the list. Hold: basket. The breadcrumb comes back out. Flick the grip up and it folds to a one-line bar in the same colours.</p><p>By type stays its own view on the strip: it answers a different question, what kinds take space anywhere below here.</p>`,
+  list: `<p><b>Every item is its own row</b>, down to the smallest: the map never lumps things into \"others\". Tap a folder row to go in; the path at the top and the <b>up row</b> (\"..\" with the up badge, the browser's own) bring you back out. The up row says where it goes, takes a drop as a folder does, and stops at the drive the map was made of. The strip has <b>Boxes</b> and <b>By type</b>, and a chip line: Filter, the hints, and the change since the last walk.</p><p>Drag a row onto the <b>basket bar</b> at the foot (on the phone: hold, then drag), or right-click it here.</p>`,
+  boxes: `<p><b>The pull-down shows only the folder you are in</b>, the same one the list shows, one level: each box is one item, as big as its space. <b>The colour is its kind</b> (a folder takes its biggest kind, with its mix in a strip at its foot), so the map also says what kind of thing takes the room. <b>Every item is its own box</b>, the smallest as thin slivers that name themselves on a hold; nothing is lumped into \"others\".</p><p><b>Tap a folder box: the boxes and the list both go in.</b> Tap a file: it is picked in the list. Hold: basket. The breadcrumb comes back out. Flick the grip up and it folds to a one-line bar in the same colours.</p><p>By type stays its own view on the strip: it answers a different question, what kinds take space anywhere below here.</p>`,
   filter: `<p><b>What it is for:</b> hunting the big, stale stuff. Say \"not changed for a year, bigger than 100 MB, videos\", and the map counts only those files: the list, the boxes and By type show where they sit, and the totals say how much they come to. It never deletes anything.</p><p><b>How it behaves, always the same way:</b> the Filter chip opens the dialogue; nothing changes until <b>Show N files</b>. Then the strip shows each part as a chip: tap one to edit the filter, × on it to drop that part (× only ever removes a filter part here; going back is always a worded button). With none left, the chip is Filter again. A hint's Show these opens the same dialogue, filled in, so there is one way to filter, not two.</p>`,
   hints: `<p>Hints come in three groups, each under its own titled rule: <b>Usually safe</b>, <b>Check first</b>, and <b>Tidy only</b> (frees nothing), with each group's total at the end of its rule. Each row says what it is and why, with its size and count; <b>Show these</b> opens the filter filled in (the same dialogue as the strip's Filter), and <b>Add to basket</b> collects them. Nothing is deleted from this sheet. What a file manager cannot reach (apps' caches) is said, not hidden.</p>`,
   basket: `<p><b>The basket bar is always at the foot of the map</b>, thin: \"Basket · drag files or folders here\", or once it holds something, \"Basket · 4 · 9.10 GB\" with Review. While a row or a box is dragged it grows a little, turns red-dashed and says \"Drop to add to the basket\". Tap it to review.</p><p><b>Review is one compact list</b>, biggest first: a colour edge for the kind, the name, where it is, the size, and <b>Keep</b> to take it out (the file stays). Only a copy says more (which copy stays). <b>Map</b> shows the same items as boxes. Move to the bin is the default; <b>Skip the bin</b> turns the button red and frees the space now.</p><p>Try it on screen 2: drag a row onto the bar.</p>`,
