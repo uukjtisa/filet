@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="en-US">
+  <id>tag:github.com,2008:https://github.com/uukjtisa/filet/releases</id>
+  <link type="text/html" rel="alternate" href="https://github.com/uukjtisa/filet/releases"/>
+  <link type="application/atom+xml" rel="self" href="https://github.com/uukjtisa/filet/releases.atom"/>
+  <title>Release notes from filet</title>
+  <updated>2026-12-04T16:30:08Z</updated>
+    <entry>
+    <id>tag:github.com,2008:Repository/1368784221/v0.6.1</id>
+    <updated>2026-12-04T16:38:01Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/uukjtisa/filet/releases/tag/v0.6.1"/>
+    <title>Filet 0.6.1</title>
+    <content type="html">&lt;p&gt;A repair for the update check.&lt;/p&gt;
+&lt;h3&gt;Fixed&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;&quot;Update check failed&quot; on a busy network.&lt;/strong&gt; GitHub allows each network only so many update checks an hour, shared by every phone and computer on it. Once they were spent, Filet said it could not reach GitHub. It now reads GitHub&#39;s public releases list instead, so the check and the download work whatever the network has used.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Phones on 0.6.0 or older still use the old check: if it fails, try again after an hour, or download this release from this page.&lt;/p&gt;</content>
+    <author>
+      <name>uukjtisa</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/94959895?s=60&amp;v=4"/>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1368784221/v0.6.0</id>
+    <updated>2026-12-04T16:06:10Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/uukjtisa/filet/releases/tag/v0.6.0"/>
+    <title>Filet 0.6.0</title>
+    <content type="html">&lt;p&gt;One-handed mode now reaches every list: each page starts low, under a band that holds its header, so the top of the list is under your thumb.&lt;/p&gt;
+&lt;h3&gt;What is new&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;One-handed mode on every list.&lt;/strong&gt; Every list page starts low under a band holding the page&#39;s header, with tabs shown as a count in the path bar. The band names the open playlist, and Filet&#39;s mark sits above it. Settings › Gestures › One-handed mode.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Rearrange Up next and playlists.&lt;/strong&gt; Drag songs into a new order, then apply it to the playlist or save the queue as a new one. One undo note covers the change.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Landscape on phones.&lt;/strong&gt; The bar becomes a dock on the left or right, or sits at the top or foot of the side bar (Settings › Bottom bar › In landscape). Nothing is cut away for the camera hole; only the line beside it steps aside.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;An up row above every folder.&lt;/strong&gt; A &quot;..&quot; row goes up one folder, Internal storage&#39;s own top included, and files dropped on it move to the parent folder. Settings › Browsing › Up row turns it off.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;A scroll bar on folder lists and grids.&lt;/strong&gt; Its bubble shows where you are in the current sort.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;A slim selection bar.&lt;/strong&gt; Settings › Selection bar › Action buttons off leaves a slim pill.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Long operations in the notification shade.&lt;/strong&gt; Copies, moves and archive jobs keep the phone awake, show their progress with Cancel, and leave a quiet note when one ends while Filet is in the background.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Fixed&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;Long folders, Home and Up next stuttered when flung.&lt;/strong&gt; They scroll smoothly now, and folders that come back into view keep their icons, counts and pictures instead of drawing them again.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Zoomed PDF pages were blurry.&lt;/strong&gt; They stay sharp at every zoom.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;SVG images opened at the wrong size and went soft when zoomed.&lt;/strong&gt; They open at their own size and stay sharp.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Moving files into an archive was slow.&lt;/strong&gt; Photos, videos and other files that are already compressed are stored as they are instead of being compressed again.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Songs from the queue started where they were last left.&lt;/strong&gt; Only a song you open yourself resumes; the queue, shuffle and Play all start each song from the beginning.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Up next&#39;s covers and numbers.&lt;/strong&gt; Covers show beside each song, and long track numbers fit.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;A black-and-white cover tinted the player pink.&lt;/strong&gt; A grey cover now keeps a grey player.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;The mini player&#39;s title went dark over a light cover colour.&lt;/strong&gt; It stays bright white, with a soft shadow when the colour needs one.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Labels were cut off in tiles, menus and buttons.&lt;/strong&gt; They fit now, on two lines where needed.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;A big folder scrambled while it loaded.&lt;/strong&gt; It appears once, whole and in order.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Going up from Internal storage stopped at &quot;Permission denied&quot;.&lt;/strong&gt; Up now climbs to the phone&#39;s top, which lists the phone&#39;s own folders, and a folder Android keeps closed says so instead of asking for access you already gave.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Installing&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;Install it over 0.5.1 from the update prompt or the APK below. Everything in Filet stays as it is.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Known limits&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;On some phones the player screen draws at about 56 frames a second even when nothing moves, so Up next is not yet as smooth as All Music.&lt;/li&gt;
+&lt;li&gt;A short click can still be heard at a change of song with the equaliser or effects on.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Filet is free and made by one student. If it helped you, supporting me on &lt;a href=&quot;https://ko-fi.com/thethirdy2007&quot; rel=&quot;nofollow&quot;&gt;Ko-fi&lt;/a&gt; helps me keep going and keep sharing what I build. It means a lot.&lt;/p&gt;</content>
+    <author>
+      <name>uukjtisa</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/94959895?s=60&amp;v=4"/>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1368784221/v0.5.1</id>
+    <updated>2026-12-04T03:45:17Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/uukjtisa/filet/releases/tag/v0.5.1"/>
+    <title>Filet 0.5.1</title>
+    <content type="html">&lt;p&gt;Filet no longer closes by itself after a few hours of sharing on Android 15 and later.&lt;/p&gt;
+&lt;h3&gt;Fixed&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;Filet closed by itself after hours of sharing or hosting.&lt;/strong&gt; On Android 15 and later, Nearby sharing, sharing to a browser and hosting this phone as a drive for Filet Desktop Network Tool used up a daily allowance Android gives this kind of background work. When it ran out, Android closed the app, often overnight with the phone untouched. They now stay up for as long as you use them, and still turn themselves off when left idle.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;A long index could do the same.&lt;/strong&gt; Index now ends its notification when that allowance runs out instead of closing the app.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Installing&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;Install it over 0.5.0 from the update prompt or the APK below. Everything in Filet stays as it is.&lt;/li&gt;
+&lt;li&gt;Phones on Android 14 and earlier never had this limit, so nothing changes there.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Filet is free and made by one student. If it helped you, supporting me on &lt;a href=&quot;https://ko-fi.com/thethirdy2007&quot; rel=&quot;nofollow&quot;&gt;Ko-fi&lt;/a&gt; helps me keep going and keep sharing what I build. It means a lot.&lt;/p&gt;</content>
+    <author>
+      <name>uukjtisa</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/94959895?s=60&amp;v=4"/>
+  </entry>
+</feed>
