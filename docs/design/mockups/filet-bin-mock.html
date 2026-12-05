@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Filet: the bin, round 1</title>
+<title>Filet: the bin, round 2</title>
 <style>
 /* Palette: Palette.kt SLATE, as round 3 (filet-storage-mock.html). Screen 360 dp wide. */
 :root { --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
@@ -361,18 +361,70 @@ figcaption b { color:#eee; } figcaption i { color:#c9a36a; font-style:normal; }
 .dsheet .ctop { display:flex; align-items:center; gap:6px; margin-bottom:6px; color:var(--fg2); font-size:11.5px; } .dsheet .ctop span { flex:1; } .dsheet .ctop em { font-style:normal; color:var(--fg2); font-size:11px; padding:2px 6px; }
 .dsheet .card.dim { opacity:.75; cursor:default; }
 .pw { margin:14px 0 0; border:1px solid var(--accent); border-radius:10px; padding:10px 12px; color:var(--fg3); font-size:12.5px; letter-spacing:3px; }
+/* Round 2: Filet's real parts. */
+.th { width:40px; height:40px; border-radius:9px; flex:none; display:grid; place-items:center; position:relative; overflow:hidden; }
+.th.g { background:var(--high); color:var(--fg2); } .th.g.v { color:#C98F6A; } .th.g.p { color:#8FB58A; } .th.g.a { color:#B49AD0; } .th.g.d { color:#7FA8B8; } .th.g.f { color:#C9A36A; }
+.th .pl { width:18px; height:18px; border-radius:50%; background:rgba(0,0,0,.45); color:#fff; font-size:8px; display:grid; place-items:center; }
+.th.selt { background:var(--accent); color:#0e1417; }
+.th.sm { width:30px; height:30px; border-radius:9px; }
+.brow { display:flex; align-items:center; gap:11px; min-height:60px; padding:8px 14px; }
+.brow + .brow { box-shadow:inset 65px 1px 0 -64px transparent; border-top:1px solid var(--lineSoft); }
+.brow .mid { flex:1; min-width:0; } .brow .nm { font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.brow .ln { display:flex; align-items:center; gap:6px; margin-top:3px; min-width:0; }
+.brow .dv { font-size:9.5px; color:var(--fg2); background:var(--high); border-radius:5px; padding:1px 6px; flex:none; }
+.brow .pth { font-size:10.5px; color:var(--fg3); font-family:Consolas,monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.brow .end { flex:none; display:flex; flex-direction:column; align-items:flex-end; gap:4px; }
+.brow .sz { font-size:12px; color:var(--fg2); font-variant-numeric:tabular-nums; }
+.days { font-size:10px; color:var(--fg3); background:var(--sunken); border:1px solid var(--lineSoft); border-radius:8px; padding:1px 7px; }
+.days.soon { color:var(--warn); border-color:rgba(201,163,106,.35); background:rgba(201,163,106,.1); }
+.brow.sel { background:var(--sel); }
+.brow.load .nm { color:var(--fg2); }
+.dhead { display:flex; align-items:center; gap:8px; padding:14px 14px 4px; font-size:9.5px; letter-spacing:1.1px; text-transform:uppercase; color:var(--fg3); font-weight:600; }
+.dhead em { font-style:normal; font-weight:400; letter-spacing:0; }
+.bsum { margin:10px 12px 4px; background:var(--raised); border:1px solid var(--lineSoft); border-radius:12px; padding:12px 14px 12px; }
+.bsum .r1 { display:flex; align-items:center; gap:8px; } .bsum .r1 > div { flex:1; }
+.bsum .big { font-size:20px; font-weight:600; letter-spacing:-.3px; } .bsum .of { font-size:11px; color:var(--fg2); margin-top:1px; }
+.sb { flex:none; font-size:11.5px; font-weight:600; color:var(--accent); background:var(--sel); border-radius:7px; padding:5px 10px; }
+.sb.bad { color:var(--bad); background:rgba(201,127,127,.12); }
+.dbar { height:6px; border-radius:3px; background:var(--high); display:flex; gap:2px; overflow:hidden; margin-top:12px; } .dbar i { display:block; height:100%; }
+.dleg { display:flex; gap:12px; margin-top:6px; font-size:10.5px; color:var(--fg2); white-space:nowrap; } .dleg i { display:inline-block; width:7px; height:7px; border-radius:2px; margin-right:5px; }
+.bchips { display:flex; gap:6px; padding:8px 12px 2px; }
+.bchips span { font-size:11px; padding:5px 10px; border-radius:11px; border:1px solid var(--line); color:var(--fg2); white-space:nowrap; }
+.bchips span.on { background:var(--accentDim); border-color:var(--accentDim); color:var(--fg); }
+.empty { margin:110px 30px 0; text-align:center; display:flex; flex-direction:column; align-items:center; }
+.empty .eic { width:64px; height:64px; border-radius:20px; background:var(--raised); border:1px solid var(--lineSoft); display:grid; place-items:center; color:var(--fg3); }
+.empty .et { font-size:15px; font-weight:600; margin-top:16px; } .empty .es { font-size:12px; color:var(--fg3); margin:6px 0 16px; line-height:1.45; }
+.hcard { margin:10px 10px 0; background:var(--raised); border:1px solid var(--lineSoft); border-radius:12px; overflow:hidden; }
+.hh { display:flex; align-items:center; gap:8px; padding:12px 13px; font-size:12.5px; } .hh span { flex:1; } .hh em { font-style:normal; color:var(--fg3); font-size:11px; } .hh em.sz { color:var(--fg2); }
+.hbar { padding:0 13px 6px; margin-top:-6px; } .hbar .dbar { margin-top:0; height:5px; } .hbar .dleg { font-size:10px; color:var(--fg3); }
+.frow2 { display:flex; align-items:center; gap:11px; padding:7px 12px; }
+.frow2 .mid { flex:1; min-width:0; } .frow2 .nm { font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.frow2 .ln { font-size:10px; color:var(--fg3); } .frow2 .ln.mono { font-family:Consolas,monospace; } .frow2 .w { font-size:10px; color:var(--fg3); } .frow2 .w .soon { color:var(--warn); font-weight:500; }
+.hfoot { display:flex; align-items:center; gap:10px; padding:10px 13px 12px; font-size:12px; color:var(--fg2); border-top:1px solid var(--lineSoft); }
+.cache { margin:10px 14px 0; display:flex; align-items:center; gap:12px; background:var(--sunken); border-radius:12px; padding:12px 14px; }
+.cache .ci { color:var(--accent); } .cache .mid { flex:1; } .cache .t { font-size:13px; } .cache .s { font-size:10.5px; color:var(--fg3); line-height:14px; } .cache .cx { color:var(--fg3); }
+.tabs2 { display:flex; gap:16px; padding:0 14px; height:36px; align-items:center; border-bottom:1px solid var(--lineSoft); font-size:12px; color:var(--fg3); white-space:nowrap; overflow:hidden; }
+.tabs2 .on { color:var(--accent); box-shadow:inset 0 -2px 0 var(--accent); padding:9px 0; }
+.ssec { font-size:13.5px; font-weight:600; color:var(--fg2); padding:20px 14px 9px; border-bottom:1px solid rgba(107,104,96,.28); margin-bottom:4px; } .ssec.first { padding-top:8px; }
+.sub2 { font-size:10px; font-weight:600; letter-spacing:1px; text-transform:uppercase; color:var(--accent); padding:16px 14px 4px; } .sub2 .subh { text-transform:none; letter-spacing:0; font-weight:400; color:var(--fg3); font-size:10.5px; margin-top:4px; }
+.seg2 { padding:6px 14px; } .seg2 .sl { font-size:12px; color:var(--fg2); display:flex; align-items:center; gap:5px; }
+.seg2 .hi { width:12px; height:12px; border-radius:50%; border:1px solid var(--fg3); color:var(--fg3); font-size:8px; display:grid; place-items:center; font-style:italic; }
+.seg2 .ss { display:inline-flex; flex-wrap:wrap; margin-top:5px; border:1px solid var(--lineSoft); border-radius:8px; overflow:hidden; }
+.seg2 .ss span { font-size:11.5px; color:var(--fg2); padding:6px 11px; } .seg2 .ss span.on { background:var(--accent); color:#0e1417; } .seg2.t .ss span { padding:6px 8.5px; }
+.srow2 { display:flex; align-items:center; gap:12px; padding:8px 16px; } .srow2 .mid { flex:1; } .srow2 .l { font-size:13px; } .srow2 .c { font-size:10.5px; color:var(--fg3); margin-top:1px; }
+.srow2.open { margin:6px 12px 0; padding:10px 12px; background:var(--raised); border:1px solid var(--lineSoft); border-radius:12px; } .srow2 .oi { color:var(--fg2); }
 </style>
 </head>
 <body>
 <div class="intro">
-  <h1>The bin, round 1</h1>
+  <h1>The bin, round 2</h1>
   <div class="cols">
     <div>
       <h2>Settled (12-03)</h2>
       <ul>
         <li>A hidden <b>.filet-bin</b> at the top of each drive: internal storage, SD cards, USB drives, and network shares on the server itself. A move into it is a rename on the same drive, so even 10 GB is instant. Inside, files are kept under other names, with a small record of where each came from. A <b>.nomedia</b> keeps gallery apps out. The index and New files never see it.</li>
         <li><b>Delete = one dialogue</b>, today's list with a <b>Delete permanently</b> tick (off every time), then <b>Undo</b> on the message. There's no second question.</li>
-        <li><b>One Bin page</b> for every drive, one list, newest first: Restore, Delete permanently, Restore all, Empty bin. It opens from the tab switcher, Home (a quiet row under the cache reminder) and Settings › Storage › Bin.</li>
+        <li><b>One Bin page</b> for every drive, one list, newest first: Restore, Delete permanently, Restore all, Empty bin. It opens from the tab switcher, Home (a card at its very bottom, under the cache reminder, only while something is in it) and Settings › Storage › Bin.</li>
         <li>Also binned: files deleted from inside an archive (copied out first; Restore puts them back in the archive), network drives (on the server), and Locker files (in the Locker's own bin, still encrypted).</li>
         <li><b>Locker:</b> Move to the Locker's bin or Delete permanently, with Remember my choice. Locker settings get <i>When deleting</i> and <i>Ask for the password before deleting</i>. The Locker's bin can <b>release</b> items to the normal bin.</li>
         <li>Kept <b>30 days</b> by default (1, 3, 7, 14, 30, 60, 90 days, Never, Custom). Limits, all on: a cap of <b>10%</b> per drive and a free-space guard at <b>1 GB</b>, both trimming the oldest first, plus <b>Say what it holds</b> on the Undo message. All live in Settings › Storage › Bin.</li>
@@ -384,14 +436,14 @@ figcaption b { color:#eee; } figcaption i { color:#c9a36a; font-style:normal; }
       <ul>
         <li>Old files are cleared when Filet opens and once a day after that.</li>
         <li>Restore puts a file back where it was, making the folder again if it's gone. If the name is taken there now, the usual copy question asks (Keep both, Replace, Skip).</li>
-        <li>In the Bin, a tap opens a file to look at (read-only) and a hold selects, the same as every list.</li>
+        <li>In the Bin, a tap opens a file to look at (read-only) and a hold selects, the same as every list. The drive chips and date headings only arrange the one list; nothing is grouped away.</li>
         <li>Disk Map's basket uses this same choice: its Review reads <b>Move N to the bin</b>, with <b>Skip the bin</b> as its Delete permanently tick.</li>
         <li>One file uses the same dialogue with one row: <i>Move "notes.txt" to the bin?</i></li>
       </ul>
-      <h2>Open</h2>
+      <h2>Settled in round 1</h2>
       <ul>
-        <li><b>Screen 4:</b> a file bigger than its drive's bin cap, or in a place the bin can't reach. What happens to it? (Screen 4 shows the proposal.)</li>
-        <li><b>Screens 8 and 9:</b> the bin has no size reminder: Home shows the quiet row only, and Settings has no Remind me past for the bin.</li>
+        <li><b>Screen 4:</b> a file the bin can't take is named on its row before the delete, and deleted for good with the rest moved to the bin. (Settled in round 1.)</li>
+        <li><b>Screens 8 and 9:</b> the bin has no size reminder. Home shows the Bin card at its very bottom while the bin isn't empty, and nothing while it is.</li>
       </ul>
       <p style="color:#888;margin-top:10px">Dashed yellow outline = new in this round. Everything else on these screens is Filet as it is today.</p>
     </div>
@@ -440,7 +492,7 @@ function body(rows){ return `<div class="body">${rows}</div>`; }
 function sheet(icon, title, sub, inner, foot, bad, nox){
   return `<div class="scrim"></div><div class="dsheet new"><div class="hd"><div class="ico ${bad?'bad':''}">${ic(icon)}</div><div style="flex:1;min-width:0"><div class="ttl">${title}</div>${sub?`<div class="sub">${sub}</div>`:''}</div>${nox?'':`<span class="xx">${ic('close',16)}</span>`}</div><div class="bd">${inner}</div><div class="ft">${foot}</div></div>`;
 }
-function fig(n, title, tag, inner, cap){ return `<figure><h3>${n}. ${title}<small>${tag||''}</small></h3>${phone(inner)}<figcaption>${cap}</figcaption></figure>`; }
+function fig(n, title, tag, inner, cap){ return `<figure><h3>${n}. ${title}<small>${tag||''}</small></h3>${n===9?phone(inner).replace('class="phone"','class="phone" style="height:900px"'):phone(inner)}<figcaption>${cap}</figcaption></figure>`; }
 const CAMERA = frow('p','IMG_2041.jpg','Today 09:12','4.1 MB','sel') + frow('v','VID_20241130_1802.mp4','30 Nov','2.0 GB','sel') + frow('p','IMG_2039.jpg','30 Nov','3.8 MB','sel') + frow('p','IMG_2031.jpg','29 Nov','4.4 MB') + frow('p','IMG_2027.jpg','28 Nov','3.2 MB') + frow('v','VID_20241127_2210.mp4','27 Nov','640 MB') + frow('p','IMG_2019.jpg','26 Nov','2.9 MB');
 const LIST = `<div class="clist"><div class="crow"><span class="box on">${TICK}</span><span class="nm">IMG_2041.jpg</span><span class="dt">4.1 MB</span></div><div class="crow"><span class="box on">${TICK}</span><span class="nm">VID_20241130_1802.mp4</span><span class="dt">2.0 GB</span></div><div class="crow"><span class="box on">${TICK}</span><span class="nm">IMG_2039.jpg</span><span class="dt">3.8 MB</span></div></div>`;
 const CTOP = `<div class="ctop"><span>All 3 ticked</span><em>None</em></div>`;
@@ -473,54 +525,85 @@ S.push(fig(4,'Some can’t go to the bin','open question', topbar('SD card',true
     `<div class="btn">Cancel</div><div class="btn danger">Move 1 · delete 1</div>`),
   `<i>Open.</i> The bin can't take a file bigger than its drive's cap (it would be the first thing the cap trims), or a file in a place it can't reach (a share with no write at its top, Android's own folders). Proposed: say so on the row <b>before</b> you press anything, and the button says exactly what happens. Windows' "too big to recycle" question does the same, but one file at a time.`));
 
+// ---- Round 2 parts: Filet's real Home card of rows, Settings rows, and a richer Bin list. ----
+const TH = { p1:'linear-gradient(135deg,#6f8fa0,#2e4350)', p2:'linear-gradient(160deg,#a4886a,#4a3a2c)', p3:'linear-gradient(135deg,#7d9a72,#33452f)', v1:'linear-gradient(135deg,#4d5f86,#1f2740)' };
+function thumb(k, t){ return t ? `<div class="th" style="background:${TH[t]}">${k==='v'?'<span class="pl">▶</span>':''}</div>` : `<div class="th g ${k}">${ic(KI[k],18)}</div>`; }
+function brow(k, t, nm, drive, where, sz, left, cls=''){
+  const soon = /tomorrow|^[1-3] d/.test(left);
+  return `<div class="brow ${cls}">${cls.includes('sel')?`<div class="th selt">${ic('tick',18)}</div>`:thumb(k,t)}<div class="mid"><div class="nm">${nm}</div><div class="ln"><span class="dv">${drive}</span><span class="pth">${where}</span></div></div><div class="end"><div class="sz">${sz}</div><span class="days ${soon?'soon':''}">${left}</span></div></div>`;
+}
+function dhead(t, n){ return `<div class="dhead"><span>${t}</span><em>${n}</em></div>`; }
+const DRIVEBAR = `<div class="dbar"><i style="flex:2.0;background:var(--accent)"></i><i style="flex:1.1;background:var(--good)"></i><i style="flex:.06;min-width:3px;background:var(--warn)"></i></div><div class="dleg"><span><i style="background:var(--accent)"></i>Internal 2.0 GB</span><span><i style="background:var(--good)"></i>SD card 1.1 GB</span><span><i style="background:var(--warn)"></i>NAS 5 MB</span></div>`;
+function summary(extra=''){ return `<div class="bsum new"><div class="r1"><div><div class="big">3.1 GB</div><div class="of">37 items · each kept 30 days</div></div><span class="sb">Restore all</span><span class="sb bad">Empty bin</span></div>${DRIVEBAR}${extra}</div>`; }
+const CHIPS = `<div class="bchips new"><span class="on">All 37</span><span>Internal 30</span><span>SD card 6</span><span>NAS 1</span></div>`;
+function binList(sel){ const s = n => sel && sel.includes(n) ? 'sel' : '';
+  return dhead('Today','3') + brow('p','p1','IMG_2041.jpg','Internal','DCIM/Camera','4.1 MB','30 d',s(1)) + brow('v','v1','VID_20241130_1802.mp4','Internal','DCIM/Camera','2.0 GB','30 d',s(2)) + brow('p','p2','IMG_2039.jpg','Internal','DCIM/Camera','3.8 MB','30 d',s(3)) +
+    dhead('Last week','2') + brow('f',null,'Trip photos','SD card','Pictures','1.1 GB','12 d') + brow('a',null,'song.mp3','NAS','Music','5.2 MB','9 d') +
+    dhead('Earlier','32') + brow('d',null,'old-notes.txt','Internal','Download/Old.zip','4 KB','6 d') + brow('d',null,'report-v1.pdf','Internal','Documents','1.8 MB','tomorrow') +
+    dhead('Not loaded','') + `<div class="brow load"><div class="th g">${ic('wifi',18)}</div><div class="mid"><div class="nm">Office PC</div><div class="ln"><span class="pth">Not connected, so its bin isn't read</span></div></div><span class="sb">Load</span></div>`;
+}
+const BINTOP = `<div class="top"><span class="back">${ic('back',18)}</span><span class="t">Bin</span><span class="k">${ic('filter',18)}</span><span class="k">${ic('more',18)}</span></div>`;
+
 // 5. The Bin page
-const BINROWS = frow('p','IMG_2041.jpg','Internal › DCIM › Camera · <span class="left">30 days left</span>','4.1 MB')+frow('v','VID_20241130_1802.mp4','Internal › DCIM › Camera · <span class="left">30 days left</span>','2.0 GB')+
-  frow('f','Trip photos','SD card › Pictures · <span class="left">12 days left</span>','1.1 GB')+frow('a','song.mp3','NAS › Music · <span class="left">9 days left</span>','5.2 MB')+
-  frow('d','old-notes.txt','Internal › Download › Old.zip · <span class="left">6 days left</span>','4 KB')+frow('d','report-v1.pdf','Internal › Documents · <span class="soon">tomorrow</span>','1.8 MB')+
-  `<div class="frow load"><div class="fi">${ic('wifi',18)}</div><div class="mid"><div class="nm">Office PC</div><div class="ln">Not connected · its bin isn't read yet</div></div><span class="go">Load ›</span></div>`;
-S.push(fig(5,'The Bin','one page, every drive', topbar('Bin',true)+`<div class="binhead new"><div class="big">3.1 GB</div><div class="of">37 items on 3 drives · kept 30 days</div><div class="row2"><div class="b">Restore all</div><div class="b bad">Empty bin</div></div></div>`+body(BINROWS)+bottom('Tabs'),
-  `<b>New page</b>, built from Filet's own list rows. Newest first. Each row says where it came from and how long it has left (<i>tomorrow</i> in yellow when it's about to go). <b>old-notes.txt</b> came from inside Old.zip: Restore puts it back in the archive. A share that isn't connected shows one row to load its bin. Opens from the tab switcher, Home and Settings.`));
+S.push(fig(5,'The Bin','one page, every drive', BINTOP + `<div class="body">` + summary() + CHIPS + binList() + `</div>` + bottom('Tabs'),
+  `<b>Round 2.</b> A summary card on top: what the bin holds, a bar per drive, and its two page-wide actions. <b>Drive chips</b> narrow the list to one drive. Below, still one list with the newest first, now under date headings (Today, Last week, Earlier), the way Windows groups its Recycle Bin by date deleted. Rows are Filet's file rows: a picture's or video's own thumbnail, the drive as a small tag beside the folder it came from, and on the right the size and a <b>days left</b> pill (yellow from 3 days). <b>old-notes.txt</b> came from inside Old.zip, and Restore puts it back in the archive.`));
 
 // 6. Selected
-S.push(fig(6,'The Bin','two selected', topbar('Bin',true)+`<div class="binhead"><div class="big">3.1 GB</div><div class="of">37 items on 3 drives · kept 30 days</div><div class="row2"><div class="b">Restore all</div><div class="b bad">Empty bin</div></div></div>`+
-  body(frow('p','IMG_2041.jpg','Internal › DCIM › Camera · <span class="left">30 days left</span>','4.1 MB','sel')+frow('v','VID_20241130_1802.mp4','Internal › DCIM › Camera · <span class="left">30 days left</span>','2.0 GB','sel')+frow('f','Trip photos','SD card › Pictures · <span class="left">12 days left</span>','1.1 GB')+frow('a','song.mp3','NAS › Music · <span class="left">9 days left</span>','5.2 MB')+frow('d','old-notes.txt','Internal › Download › Old.zip · <span class="left">6 days left</span>','4 KB'))+
-  `<div class="pillbar new"><span class="n">2 · 2.0 GB</span><span class="a pri">${ic('undo',18)}Restore</span><span class="a">${ic('open',18)}Where it was</span><span class="a bad">${ic('trash',18)}Delete for good</span></div>`+bottom('Tabs'),
-  `Hold to select, as everywhere. The selection pill carries <b>Restore</b>, <b>Where it was</b> (opens the folder it came from) and <b>Delete for good</b>, which asks first in red (screen 7's style). Restore remakes a folder that's gone, and asks Keep both / Replace / Skip if the name is taken.`));
+S.push(fig(6,'The Bin','two selected', BINTOP + `<div class="body">` + summary() + CHIPS + binList([1,2]) + `</div>` +
+  `<div class="pillbar new"><span class="n">2 · 2.0 GB</span><span class="a pri">${ic('undo',18)}Restore</span><span class="a">${ic('open',18)}Where it was</span><span class="a bad">${ic('trash',18)}Delete for good</span></div>` + bottom('Tabs'),
+  `Hold to select, as in every list. The selection pill holds <b>Restore</b>, <b>Where it was</b> (opens the folder it came from) and <b>Delete for good</b>, which asks first in red. Restore remakes a folder that's gone, and asks Keep both / Replace / Skip when the name is taken.`));
 
 // 7. Empty the bin
-S.push(fig(7,'Empty bin','asks once, in red', topbar('Bin',true)+`<div class="binhead"><div class="big">3.1 GB</div><div class="of">37 items on 3 drives · kept 30 days</div><div class="row2"><div class="b">Restore all</div><div class="b bad">Empty bin</div></div></div>`+body(BINROWS)+bottom('Tabs')+
-  sheet('trash','Empty the bin?','37 items, 3.1 GB, on Internal storage, SD card and NAS.',
+S.push(fig(7,'Empty bin','asks once, in red', BINTOP + `<div class="body">` + summary() + CHIPS + binList() + `</div>` + bottom('Tabs') +
+  sheet('trash','Empty the bin?','37 items, 3.1 GB.',
+    `<div class="grp">`+[['Internal storage','30 items','2.0 GB'],['SD card','6 items','1.1 GB'],['NAS','1 item','5.2 MB']].map(([d,n,z])=>`<div class="gr"><div class="mid"><div class="lab">${d}</div><div class="l2">${n}</div></div><div class="end">${z}</div></div>`).join('')+`</div>`+
     `<div class="warn" style="color:var(--bad);background:rgba(201,127,127,.08);border-color:rgba(201,127,127,.35)">${ic('warn',15)}<span>Deleted for good. This can't be undone.</span></div><div class="cap">Office PC's bin isn't loaded, so it's left as it is.</div>`,
     `<div class="btn">Cancel</div><div class="btn danger">Empty bin</div>`, true, true),
-  `Filet's red confirm (ConfirmDialog): red tile, a verb on the button, and no × because it must be answered. A drive whose bin isn't loaded is never emptied blind.`));
+  `Filet's red confirm (ConfirmDialog): red tile, the drives it empties and how much from each, the button names what it does, and no × because it must be answered. A drive whose bin isn't loaded is never emptied blind.`));
+
+// 12. Empty
+S.push(fig(12,'The Bin','when it\u2019s empty', `<div class="top"><span class="back">${ic('back',18)}</span><span class="t">Bin</span><span class="k">${ic('more',18)}</span></div>` +
+  `<div class="body"><div class="empty new"><div class="eic">${ic('trash',30)}</div><div class="et">Nothing in the bin</div><div class="es">Deleted files wait here for 30 days, then go for good. Restore one any time before that.</div><span class="sb">Bin settings</span></div></div>` + bottom('Tabs'),
+  `Filet's empty state (§7): a glyph, one line, what the place is for, and the one way on. Home shows nothing at all while the bin is empty.`));
 
 // 8. Home
-S.push(fig(8,'Home','the quiet row', topbar('Home')+`<div class="body"><div class="card2"><div class="h">Drives</div><div class="dv"><span class="nm">Internal storage</span><span class="s">88 of 128 GB</span></div><div class="bar"><i style="width:69%"></i></div><div class="dv" style="margin-top:6px"><span class="nm">SD card</span><span class="s">61 of 128 GB</span></div><div class="bar"><i style="width:48%"></i></div></div>`+
-  `<div class="remind"><div class="t">Filet's cache is holding 1.3 GB</div><div class="s">Thumbnails and previews. Safe to clear.</div><div class="acts"><span>Dismiss</span><span>Clear</span></div></div>`+
-  `<div class="quiet new">${ic('trash',18)}<div class="nm">Bin <span>· 37 items · 3.1 GB</span></div><span class="go">›</span></div>`+
-  `<div class="card2"><div class="h">Arrived</div><div class="dv"><span class="nm">IMG_2044.jpg</span><span class="s">2 min</span></div><div class="dv"><span class="nm">invoice-dec.pdf</span><span class="s">1 h</span></div></div></div>`+bottom('Home'),
-  `Right under the cache reminder, only while the bin isn't empty. A tap opens the Bin. It stays this quiet row and never turns into a reminder.`));
+const FEED = (nm, k, t, sub, w) => `<div class="frow2">${thumb(k,t).replace('class="th','class="th sm')}<div class="mid"><div class="nm">${nm}</div><div class="ln mono">${sub}</div></div><span class="w">${w}</span></div>`;
+S.push(fig(8,'Home','the Bin card, at the very bottom', `<div class="top"><span class="t">Home</span><span class="k">${ic('more',18)}</span></div><div class="body">` +
+  `<div class="hcard"><div class="hh"><span>Opened</span><em>⌃</em></div>` + FEED('invoice-dec.pdf','d',null,'Download','1 h') + FEED('IMG_2044.jpg','p','p3','DCIM/Camera','3 h') + `<div class="hfoot">${ic('open',15)}See the full list</div></div>` +
+  `<div class="cache"><span class="ci">${ic('drive',18)}</span><div class="mid"><div class="t">Filet is keeping 1.3 GB</div><div class="s">Decoded music and other things it worked out. Safe to delete - tap to see it.</div></div><span class="cx">${ic('close',12)}</span></div>` +
+  `<div class="hcard new"><div class="hh"><span>Bin</span><em class="sz">37 · 3.1 GB</em><em>⌃</em></div><div class="hbar">${DRIVEBAR}</div>` +
+  FEED('IMG_2041.jpg','p','p1','Internal · DCIM/Camera','30 d') + FEED('VID_20241130_1802.mp4','v','v1','Internal · DCIM/Camera','30 d') + FEED('report-v1.pdf','d',null,'Internal · Documents','<b class="soon">tomorrow</b>') +
+  `<div class="hfoot">${ic('trash',15)}Open the bin</div></div><div style="height:16px"></div></div>` + bottom('Home'),
+  `<b>Round 2.</b> The Bin is a Home card like Arrived and Opened: the same heading that folds, the same rows and the same last row. It is Home's last card, under the Filet cache reminder, and only there while the bin isn't empty. The heading says how much it holds, a slim bar shows which drives hold it, and the newest three items show, one leaving <b>tomorrow</b>. A tap on a row opens the Bin at it. Edit Home moves or hides it, and sets how many rows it shows, as for the feed cards.`));
 
 // 9. Settings › Storage › Bin
-S.push(fig(9,'Settings › Storage','the Bin section', topbar('Storage',true)+`<div class="body"><div class="shead">Filet storage<i></i></div><div class="srow"><div class="l">App data location</div><div class="c">Internal storage › Android › data</div></div><div class="srow"><div class="l">Remind me past</div><div class="chips"><span>500 MB</span><span class="on">1 GB</span><span>2 GB</span><span>5 GB</span><span>Never</span><span>Custom</span></div></div>`+
-  `<div class="new"><div class="shead">Bin<i></i></div><div class="srow"><div class="l">Keep deleted files for</div><div class="chips"><span>1</span><span>3</span><span>7</span><span>14</span><span class="on">30 days</span><span>60</span><span>90</span><span>Never</span><span>Custom</span></div></div>`+
-  `<div class="srow"><div class="l">Cap each drive's bin</div><div class="c">Past this, the oldest go first.</div><div class="chips"><span>Off</span><span>5%</span><span class="on">10%</span><span>20%</span><span>Custom</span></div></div>`+
-  `<div class="srow"><div class="l">Free-space guard</div><div class="c">When a drive drops under this, its bin empties oldest-first.</div><div class="chips"><span>Off</span><span>500 MB</span><span class="on">1 GB</span><span>5 GB</span><span>Custom</span></div></div>`+
-  `<div class="srow sw"><div><div class="l">Say what it holds</div><div class="c">The Undo message says how much is still in the bin.</div></div><span class="tog"></span></div><div class="srow sw"><div><div class="l">Open the bin</div><div class="c">37 items · 3.1 GB</div></div><span style="color:var(--fg3)">›</span></div></div></div>`+bottom('Tabs'),
-  `As approved on 12-03, with no <b>Remind me past</b> for the bin. Custom opens a small box to type the value (the cache's Custom, already built). These rows go in Settings search too.`));
+const SEG = (label, opts, on, hint) => `<div class="seg2 ${opts.length>7?'t':''}"><div class="sl">${label}<span class="hi">i</span></div><div class="ss">${opts.map((o,i)=>`<span class="${i===on?'on':''}">${o}</span>`).join('')}</div>${hint?`<div class="sh">${hint}</div>`:''}</div>`;
+S.push(fig(9,'Settings › Storage','the Bin section', `<div class="top"><span class="back">${ic('back',18)}</span><span class="t">Settings</span><span class="k">${ic('more',18)}</span></div>` +
+  `<div class="tabs2"><span>Browsing</span><span>Controls</span><span>Viewers</span><span class="on">Storage</span><span>Network</span></div><div class="body">` +
+  `<div class="ssec first">Filet storage</div>` + SEG('App data location',['Filet folder','App storage'],0) + SEG('Remind me past',['500 MB','1 GB','2 GB','5 GB','Never','Custom'],1) + `<div class="srow2"><div class="mid"><div class="l">Settings file</div><div class="c">filet.json in the Filet folder. Save it to apply.</div></div><span class="sb">Edit</span></div>` +
+  `<div class="new"><div class="ssec">Bin</div>` +
+  `<div class="srow2 open"><span class="oi">${ic('trash',18)}</span><div class="mid"><div class="l">37 items · 3.1 GB</div><div class="c">On Internal storage, SD card and NAS</div></div><span class="sb">Open the bin</span></div>` +
+  `<div class="sub2">Keep</div>` + SEG('Keep deleted files for, in days',['1','3','7','14','30','60','90','Never','Custom'],4) +
+  `<div class="sub2">Limits<div class="subh">Each clears the oldest first, a drive at a time.</div></div>` + SEG('Cap each drive\u2019s bin',['Off','5%','10%','20%','Custom'],2) + SEG('Free-space guard',['Off','500 MB','1 GB','5 GB','Custom'],2) +
+  `<div class="sub2">After a delete</div><div class="srow2"><div class="mid"><div class="l">Say what it holds</div><div class="c">The Undo message says how much is still in the bin.</div></div><span class="tog"></span></div></div>` +
+  `<div class="ssec">Storage access</div><div style="height:30px"></div></div>` + bottom('Tabs'),
+  `<b>Round 2</b>, in Filet's own Settings parts: the section title and its seam, accent subheadings, segment rows (tap a choice; hold the row for what it does), and a switch row. Order: what the bin holds and the way in first, then <b>Keep</b>, then <b>Limits</b> (both clear the oldest first), then <b>After a delete</b>. The Bin section sits between Filet storage and Storage access. Custom opens Filet's Custom box (type a value).`));
 
 // 10. Locker delete
 S.push(fig(10,'Locker: delete','after the password', topbar('Diary',true)+body(frow('d','2024-11.txt','30 Nov','12 KB','sel')+frow('p','scan-01.jpg','28 Nov','2.2 MB','sel')+frow('d','2024-10.txt','31 Oct','9 KB'))+bottom('Browse')+
-  sheet('lock','Delete 2 Locker files?','From “Diary”.',
+  sheet('lock','Delete 2 Locker files?','From \u201cDiary\u201d.',
     `<div class="grp"><div class="gr on"><span class="dot on"></span><div class="mid"><div class="lab">Move to the Locker's bin</div><div class="l2">Still encrypted, inside this Locker.</div></div></div><div class="gr"><span class="dot"></span><div class="mid"><div class="lab">Delete permanently</div><div class="l2">Can't be undone.</div></div></div></div><div style="height:10px"></div><div class="card"><span class="box"></span><div><div class="lab">Remember my choice</div><div class="l2">Change it in Locker settings › When deleting.</div></div></div>`,
     `<div class="btn">Cancel</div><div class="btn p">Move to bin</div>`),
   `As settled on 12-03. When <i>Ask for the password before deleting</i> is on (Locker settings), the Locker's password comes first, then this. Remember skips this dialogue next time. Picking Delete permanently turns the button red: <b>Delete for good</b>.`));
 
 // 11. Locker's bin
-S.push(fig(11,'Locker: its bin','release to the normal bin', topbar('Diary · Bin',true)+`<div class="binhead new"><div class="big">2.2 MB</div><div class="of">2 items · encrypted · kept 30 days</div><div class="row2"><div class="b">Restore all</div><div class="b bad">Empty bin</div></div></div>`+
-  body(frow('d','2024-11.txt','Diary › Notes · <span class="left">30 days left</span>','12 KB','sel')+frow('p','scan-01.jpg','Diary › Scans · <span class="left">30 days left</span>','2.2 MB'))+
-  `<div class="pillbar new"><span class="n">1 · 12 KB</span><span class="a pri">${ic('undo',18)}Restore</span><span class="a">${ic('out',18)}To the bin</span><span class="a bad">${ic('trash',18)}Delete for good</span></div>`+bottom('Browse'),
-  `The Locker's own Bin page, in the same shape, inside the Locker. <b>To the bin</b> is the release: it takes the file out of the Locker, decrypted, into Internal storage's bin, as Release does for any Locker file. It asks first, because the file leaves the encryption.`));
+S.push(fig(11,'Locker: its bin','release to the normal bin', `<div class="top"><span class="back">${ic('back',18)}</span><span class="t">Diary · Bin</span><span class="k">${ic('more',18)}</span></div><div class="body">` +
+  `<div class="bsum new"><div class="r1"><div><div class="big">2.2 MB</div><div class="of">2 items · encrypted · kept 30 days</div></div><span class="sb">Restore all</span><span class="sb bad">Empty bin</span></div></div>` +
+  dhead('Today','2') + brow('d',null,'2024-11.txt','Diary','Notes','12 KB','30 d','sel') + brow('p','p3','scan-01.jpg','Diary','Scans','2.2 MB','30 d') + `</div>` +
+  `<div class="pillbar new"><span class="n">1 · 12 KB</span><span class="a pri">${ic('undo',18)}Restore</span><span class="a">${ic('out',18)}To the bin</span><span class="a bad">${ic('trash',18)}Delete for good</span></div>` + bottom('Browse'),
+  `The Locker's own Bin page, in the same shape as screen 5, inside the Locker. <b>To the bin</b> is the release: it takes the file out of the Locker, decrypted, into Internal storage's bin, as Release does for any Locker file. It asks first, because the file leaves the encryption.`));
+
+S.sort((a,b)=> parseInt(a.match(/<h3>(\d+)\./)[1]) - parseInt(b.match(/<h3>(\d+)\./)[1]));
 
 document.querySelector('.intro').insertAdjacentHTML('afterend', S.join(''));
 </script>
