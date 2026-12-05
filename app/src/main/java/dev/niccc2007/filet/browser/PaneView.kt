@@ -328,9 +328,19 @@ fun PaneView(
             // through DiskAsks.
             val tools = remember(pane) { DiskTools() }
             val diskAsk by DiskAsks.asks.collectAsState()
+            val askReduce = dev.niccc2007.filet.ui.reduceMotion()
             LaunchedEffect(diskAsk[pane.id]) {
-                diskAsk[pane.id]?.let { tools.open = it; DiskAsks.done(pane.id) }
+                val ask = diskAsk[pane.id] ?: return@LaunchedEffect
+                DiskAsks.done(pane.id)
+                // Boxes opens the pull-down to half, or folds it when it is open.
+                if (ask == DiskAsks.Ask.BOXES) {
+                    drawer.snapTo(if (drawer.folded) dev.niccc2007.filet.storage.DrawerStops.half(drawer.full) else 0f, askReduce)
+                } else {
+                    tools.open = ask
+                }
             }
+            val boxesShown = diskMap != null && !drawer.folded
+            LaunchedEffect(pane.id, boxesShown) { DiskAsks.boxesOpen(pane.id, boxesShown) }
             val duplicatesOpen = diskMap != null && tools.open == DiskAsks.Ask.DUPLICATES
             val instant = dev.niccc2007.filet.ui.reduceMotion()
             val fullView = diskMap != null && drawer.fullView && !s.search.active && !duplicatesOpen
@@ -387,7 +397,7 @@ fun PaneView(
             if (diskMap != null && diskHere != null && !s.search.active) {
                 val sort = view.diskSort
                 dev.niccc2007.filet.storage.DiskStateBar { diskTypes = DiskPage.LIST; typePath = TypePath(); vm.setDiskMapView(false, at = s.cwd) }
-                DiskStrip(
+                if (!duplicatesOpen) DiskStrip(
                     map = diskMap,
                     folder = diskHere,
                     folderName = diskName,
@@ -540,14 +550,16 @@ fun PaneView(
                             val flatSizes = pane.disk.collectAsState()
                             val treeSizes = if (diskTree) rememberTreeSizes(diskMap, s, diskHere ?: s.cwd) else null
                             // A filter in force: the rows count only what it matches (G2), read from
-                            // the map's file table. In a list; a tree keeps its walked figures.
+                            // the map's file table. A tree counts every row it shows, against its focus.
                             val mapRev by diskMap.revision.collectAsState()
-                            val q = s.cwd?.let { tools.at(it) }.takeIf { !diskTree }
+                            val filterAt = if (diskTree) diskHere ?: s.cwd else s.cwd
+                            val q = filterAt?.let { tools.at(it) }
                             val filtered = remember(pane) { kotlinx.coroutines.flow.MutableStateFlow<dev.niccc2007.filet.storage.DiskSizes?>(null) }
-                            LaunchedEffect(q, s.visible, mapRev) {
-                                val at = s.cwd
+                            LaunchedEffect(q, s.visible, if (diskTree) s.branches else null, mapRev) {
+                                val at = filterAt
+                                val shown = if (diskTree) s.visible + s.branches.values.flatten() else s.visible
                                 filtered.value = if (q == null || at == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    runCatching { dev.niccc2007.filet.storage.DiskSizes.filtered(diskMap.files, q, at, s.visible, pane.disk.value?.filesRead ?: 0) }.getOrNull()
+                                    runCatching { dev.niccc2007.filet.storage.DiskSizes.filtered(diskMap.files, q, at, shown, pane.disk.value?.filesRead ?: 0) }.getOrNull()
                                 }
                             }
                             val filteredState = filtered.collectAsState()

@@ -85,8 +85,11 @@ fun DlgOption(
     }
 }
 
-/** What a [DlgStatus] line reports, which decides its dot. */
-enum class StatusTone { GOOD, WARN, BAD, QUIET }
+/**
+ * What a [DlgStatus] line reports, which decides its dot. ACCENT is a live count that is neither
+ * good nor bad news, as Filter's "N files match".
+ */
+enum class StatusTone { GOOD, WARN, BAD, QUIET, ACCENT }
 
 /**
  * One finding of a check, as a line: a dot in the finding's colour and what was found
@@ -104,6 +107,7 @@ fun DlgStatus(tone: StatusTone, text: String, bar: Float? = null) {
         StatusTone.WARN -> colors.warn
         StatusTone.BAD -> colors.bad
         StatusTone.QUIET -> colors.fg3
+        StatusTone.ACCENT -> colors.accent
     }
     Row(
         Modifier

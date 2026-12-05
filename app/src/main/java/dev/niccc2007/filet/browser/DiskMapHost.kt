@@ -103,7 +103,9 @@ internal fun DiskPullDown(
                 }
                 pane.state.value.selecting -> pane.toggleSelect(node)
                 node.isDir -> pane.open(node)
-                else -> rowClick(pane, node)
+                // A file box picks the file in the list (C11): the boxes are for finding, the row
+                // is for opening.
+                else -> pane.toggleSelect(node)
             }
         },
         onMenu = { node, at, selectedIt ->

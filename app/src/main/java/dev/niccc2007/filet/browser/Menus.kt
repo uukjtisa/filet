@@ -338,6 +338,9 @@ fun MoreMenu(
         // DiskAsks; Map again reads the drive again; Leave turns the view off where you are.
         if (inFolder && s.diskMap && !s.search.active) {
             MenuHeading("Disk map")
+            // Boxes: the pull-down open to half, ticked while it is open (A6).
+            val boxes by DiskAsks.boxes.collectAsState()
+            PopRow(FiletIcons.Grid, "Boxes", checked = pane.id in boxes) { onDismiss(); DiskAsks.ask(pane.id, DiskAsks.Ask.BOXES) }
             Item(FiletIcons.Filter, "Filter…") { onDismiss(); DiskAsks.ask(pane.id, DiskAsks.Ask.FILTER) }
             Item(FiletIcons.Copy, "Find duplicates") { onDismiss(); DiskAsks.ask(pane.id, DiskAsks.Ask.DUPLICATES) }
             Item(FiletIcons.Share, "Export list…") { onDismiss(); DiskAsks.ask(pane.id, DiskAsks.Ask.EXPORT) }

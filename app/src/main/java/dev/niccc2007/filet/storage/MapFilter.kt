@@ -192,7 +192,7 @@ fun MapFilterDialog(
         )
         DlgBody {
             DlgStatus(
-                if (on) StatusTone.GOOD else StatusTone.QUIET,
+                if (on) StatusTone.ACCENT else StatusTone.QUIET,
                 MapFilter.status(counted, here, on),
                 bar = MapFilter.share(counted, here, on),
             )

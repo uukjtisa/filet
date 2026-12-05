@@ -170,9 +170,12 @@ object DiskNotes {
         else -> "$n matching files inside"
     }
 
-    /** [rows] with Changes lit: the most changed first, a tie in the order they were in. Unchanged without [changes]. */
+    /**
+     * [rows] with Changes lit: what grew most first, through the unchanged, to what shrank most
+     * last; a row with no figure at the end, a tie in the order they were in. Unchanged without [changes].
+     */
     fun byChange(rows: List<VNode>, changes: Map<VPath, MapChanges.Change>?): List<VNode> =
-        if (changes == null) rows else rows.sortedByDescending { n -> changes[n.path]?.let { kotlin.math.abs(it.delta) } ?: -1L }
+        if (changes == null) rows else rows.sortedByDescending { n -> changes[n.path]?.delta ?: Long.MIN_VALUE }
 }
 
 /** Which rows of a tree keep their figures. Pure. */

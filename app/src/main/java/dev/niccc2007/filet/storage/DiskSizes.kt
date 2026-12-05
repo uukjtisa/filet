@@ -92,17 +92,18 @@ class DiskSizes(
                 val c = counts[d.path.toString()] ?: FileCount(0, 0L)
                 bytes[d.path] = c.bytes
                 matched[d.path] = c.files
-                total += c.bytes
-                n += c.files
+                // The total is of [folder]'s own rows; a tree's rows further in are already in them.
+                if (d.path.parent == folder) { total += c.bytes; n += c.files }
             }
             val own = HashMap<VPath, Long>()
             for (f in rows) {
                 if (f.isDir) continue
-                val mf = MapFile(under, f.name, f.size.coerceAtLeast(0L), f.mtime, SizeKind.of(dev.niccc2007.filet.vfs.types.FileTypes.kindOf(f.extension)))
+                // Its own folder: in a tree the rows come from every folder open in place.
+                val mf = MapFile(f.path.parent?.toString() ?: under, f.name, f.size.coerceAtLeast(0L), f.mtime, SizeKind.of(dev.niccc2007.filet.vfs.types.FileTypes.kindOf(f.extension)))
                 val match = query.matches(mf)
                 own[f.path] = if (match) mf.bytes else 0L
                 matched[f.path] = if (match) 1 else 0
-                if (match) { total += mf.bytes; n++ }
+                if (match && f.path.parent == folder) { total += mf.bytes; n++ }
             }
             return DiskSizes(folder, total, true, n, filesRead, false, bytes, bytes.keys, own, matched)
         }

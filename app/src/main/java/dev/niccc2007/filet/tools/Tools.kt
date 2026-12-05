@@ -56,7 +56,7 @@ object Tools {
             Tool(idOf(d.kind), d.label, d.icon, d.section, d.desc, d.kind, TabTarget.entries.firstOrNull { it.kind == d.kind }?.art)
         }
         val extra = listOfNotNull(
-            Tool(DISK_MAP, "Disk map", FiletIcons.DiskMap, "On this phone", "What fills the storage, as boxes by size", null, DISK_MAP),
+            Tool(DISK_MAP, "Disk map", FiletIcons.DiskMap, "On this phone", "Opens the browser with Disk map on, after asking which drive", null, DISK_MAP),
             if (trawl) Tool(TRAWL, "Trawl", FiletIcons.Trawl, "On this phone", "Saves videos from the web, in its own app", null, null) else null,
         )
         val list = panes + extra

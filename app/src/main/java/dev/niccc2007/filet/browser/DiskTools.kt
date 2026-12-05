@@ -51,10 +51,19 @@ import java.util.Locale
  * takes it; the same holder Music's menu uses ([dev.niccc2007.filet.music.MusicAsks]).
  */
 object DiskAsks {
-    enum class Ask { FILTER, HINTS, DUPLICATES, EXPORT }
+    enum class Ask { FILTER, HINTS, DUPLICATES, EXPORT, BOXES }
 
     private val _asks = MutableStateFlow<Map<Int, Ask>>(emptyMap())
     val asks: StateFlow<Map<Int, Ask>> = _asks.asStateFlow()
+
+    private val _boxes = MutableStateFlow<Set<Int>>(emptySet())
+
+    /** The panes whose pull-down of boxes is open, for the ⋮ group's Boxes tick. */
+    val boxes: StateFlow<Set<Int>> = _boxes.asStateFlow()
+
+    fun boxesOpen(paneId: Int, open: Boolean) {
+        _boxes.value = if (open) _boxes.value + paneId else _boxes.value - paneId
+    }
 
     fun ask(paneId: Int, ask: Ask) {
         _asks.value = _asks.value + (paneId to ask)
@@ -242,7 +251,7 @@ internal fun DiskToolDialogs(
                 onDismiss = { tools.open = null; tools.exportDraft = null },
             )
         }
-        DiskAsks.Ask.DUPLICATES, null -> Unit
+        DiskAsks.Ask.DUPLICATES, DiskAsks.Ask.BOXES, null -> Unit
     }
 }
 
