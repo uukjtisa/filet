@@ -435,7 +435,7 @@ function rows(list, opts={}){
     const right = opts.delta
       ? `<div class="size">${fmt(k.size)}</div><div class="delta ${d>0?'up':d<0?'down':''}">${d===0?'same':(d>0?'+':'−')+fmt(Math.abs(d))}</div>`
       : `<div class="size">${fmt(k.size)}</div><div class="pct">${p.toFixed(p<1?1:0)}%</div>`;
-    const meta = opts.meta ? opts.meta(k) : (k.file ? 'file · 14 Mar 2024' : `${(k.files||0).toLocaleString()} files`);
+    const meta = opts.meta ? opts.meta(k) : (k.file ? 'file · 14 Mar 2024' : `${filesOf(k).toLocaleString()} files`);
     return `<div class="row ${inb?'inb':'lit'}" onclick="openRow('${k.name.replace(/'/g,"\\'")}')" draggable="true" ondragstart="dragStart(event,'${k.name.replace(/'/g,"\\'")}')" ondragend="dragEnd()" style="--p:${p}%;${S.picked===k.name?'outline:2px solid var(--accent);outline-offset:-2px;':''}" oncontextmenu="tog('${k.name}');return false" ondblclick="tog('${k.name}')">
       <div class="ic ${k.file?'f':'d'}" style="${k.file?'':'background:'+KIND[kindOf(k)][1]+'55'}">${k.file?'FILE':''}</div><div class="mid"><div class="name">${k.name}</div><div class="meta">${meta}</div></div>
       <div class="side">${right}</div>${inb?'<span class="bk">in basket</span>':''}</div>`;
@@ -451,7 +451,7 @@ function treeRows(list, opts, depth){
   return [...list].sort((a, b) => b.size - a.size).map(k => {
     const p = k.size / T.size * 100, inb = S.basket.has(k.name), can = !k.file, on = open.has(k.name), nm = escH(k.name).replace(/'/g, "\\'");
     const guides = Array.from({length:depth}, (_, g) => `<i class="gl" style="left:${21 + g * 18}px"></i>`).join('');
-    const meta = k.file ? 'file · 14 Mar 2024' : `${(k.files || (k.kids||[]).length || 0).toLocaleString()} files`;
+    const meta = k.file ? 'file · 14 Mar 2024' : `${filesOf(k).toLocaleString()} files`;
     let r = `<div class="row tree ${inb?'inb':'lit'}" style="--p:${p}%;padding-left:${8 + depth * 18}px;${S.picked===k.name?'outline:2px solid var(--accent);outline-offset:-2px;':''}" onclick="treeTap('${nm}')" draggable="true" ondragstart="dragStart(event,'${nm}')" ondragend="dragEnd()" oncontextmenu="tog('${nm}');return false">
       ${guides}<span class="chev">${can ? (on ? '▾' : '▸') : ''}</span><div class="ic ${k.file?'f':'d'}" style="${k.file?'':'background:'+KIND[kindOf(k)][1]+'55'}">${k.file?'FILE':''}</div>
       <div class="mid"><div class="name">${escH(k.name)}</div><div class="meta">${meta}</div></div><div class="side">${sideOf(k, opts)}</div>${inb?'<span class="bk">in basket</span>':''}</div>`;
@@ -459,6 +459,7 @@ function treeRows(list, opts, depth){
     return r;
   }).join('');
 }
+function filesOf(k){ return k.files || (k.kids && k.kids.length ? k.kids.reduce((a, c) => a + (c.file ? 1 : filesOf(c)), 0) : Math.round(k.size / GB * 400) + 3); }
 function findNode(name, n = T){ for (const k of (n.kids || [])){ if (k.name === name) return k; const f = !k.file && k.kids ? findNode(name, k) : null; if (f) return f; } return null; }
 function treeTap(name){ const k = findNode(name); if (!k) return; if (k.file){ S.picked = S.picked === name ? null : name; return draw(); }
   const o = S.treeOpen; o.has(name) ? o.delete(name) : o.add(name); draw(); }
@@ -880,7 +881,7 @@ function draw(){
       const sorted = T.kids.slice().sort((a,b)=>(DELTA[b.name]||0)-(DELTA[a.name]||0));
       h += strip(chips()) + drawer() + `<div class="head"><span>NAME</span><span class="grow"></span><span>CHANGE ▾</span><span style="margin-left:14px;color:var(--good);cursor:pointer" onclick="S.sincePop=!S.sincePop;draw()">SINCE ${(S.since||'28 Nov').toUpperCase()} ▾</span></div>`;
       if (S.sincePop) h += `<div class="vpop" style="top:262px;right:10px;width:210px"><div class="vh">Compare with the map of</div>${['28 Nov','14 Nov','2 Nov','19 Oct','1 Oct'].map(d=>`<div class="vr" onclick="S.since='${d}';S.sincePop=0;draw()">${d}<span class="grow"></span>${(S.since||'28 Nov')===d?'✓':''}</div>`).join('')}<div class="vh" style="text-transform:none;letter-spacing:0">Filet keeps the last 5 maps of each drive.</div></div>`;
-      h += `<div class="body">${rows(sorted, {delta:1, meta:k=>k.name==='Movies'?'new since then: Dune.Part.Two.mkv':k.file?'file':`${(k.files||0).toLocaleString()} files`})}</div>`;
+      h += `<div class="body">${rows(sorted, {delta:1, meta:k=>k.name==='Movies'?'new since then: Dune.Part.Two.mkv':k.file?'file':`${filesOf(k).toLocaleString()} files`})}</div>`;
     } else h += strip(chips()) + drawer() + head() + `<div class="body">${rows(T.kids)}</div>`;
     if (S.sheet === 'filter') {
       const d = S.draft, m = matchF(d), tot = m.reduce((a,x)=>a+x[2],0);
