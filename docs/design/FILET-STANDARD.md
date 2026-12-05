@@ -432,9 +432,14 @@ No Material `Card`. [M material] Four kinds:
   which can be any length (a file, a Locker, a picture), is cut on one line, with a
   `STANDARD OK` saying it is a name.
 - **One icon-button size per bar**: on the top bar, 34 dp with 8 dp corners and 7 dp padding.
-- **The bottom bar in landscape.** Where the side bar shows (`RAIL_AT_DP` and wider), the bottom
-  bar is drawn in one of four places, picked in Settings › Bottom bar › In landscape: a dock at
-  the left edge (the default) or the right edge, or pinned at the top or the foot of the side bar.
+- **The bottom bar in landscape.** Where the side bar shows (`RAIL_AT_DP` and wider) and the
+  window is wider than tall, on a phone or a tablet alike (`LandscapeBar.sideways`, by the
+  window's own size), the bottom bar is drawn in one of four places, picked in Settings › Bottom
+  bar › In landscape: a dock at the left edge (the default) or the right edge, or pinned at the top
+  or the foot of the side bar.
+  - A window with the side bar that is taller than wide (a tablet upright) has no bar. On a tablet
+    the dock keeps its 56 dp; its entries stand from the top and the rest of the column is ground,
+    as a navigation rail's do.
   - All four are the bottom bar's own entries from `BottomBarConfig`, drawn by the same item
     composable as the portrait bar (`NavItem`, with Activity's ring and count). The dock lays them
     out in a column with labels; the side bar's bar in a row without them. No placement keeps a

@@ -106,7 +106,8 @@ fun rememberHand(prefs: Prefs): Hand {
     val hide by prefs.reachHideBars.collectAsState()
     val lockup by prefs.reachLockup.collectAsState()
     val config = LocalConfiguration.current
-    val on = OneHand.on(mode, sideways = config.screenWidthDp > config.screenHeightDp, sidewaysToo = sidewaysToo)
+    // The same question the landscape bar asks, from the one definition (LandscapeBar.sideways).
+    val on = OneHand.on(mode, sideways = LandscapeBar.sideways(config.screenWidthDp, config.screenHeightDp), sidewaysToo = sidewaysToo)
     val hidden = remember { mutableStateOf(false) }
     val strip = remember { mutableStateOf(false) }
     return remember(on, space, bottom, hide, lockup) { Hand(on, space, bottom, hide, lockup, hidden, strip) }
