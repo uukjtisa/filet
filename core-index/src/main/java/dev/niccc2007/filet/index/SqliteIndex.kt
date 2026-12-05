@@ -1031,7 +1031,7 @@ class SqliteIndex(
                             // under it - an unreadable folder was treated as an empty one. On a
                             // share that meant a dropped connection mid-pass wiped every folder
                             // not yet reached.
-                            val children = runCatching { vfs.list(dir) }.getOrNull()
+                            val children = runCatching { vfs.list(dir) }.getOrNull()?.let(CrawlScope::indexable)
                             if (children == null) {
                                 failures++
                                 when (CrawlScope.onUnreadable(remote, isRoot = parentId == rootId, consecutiveFailures = failures)) {
@@ -1864,7 +1864,7 @@ class SqliteIndex(
      */
     private fun reconcile(volId: Long, dirId: Long, children: List<VNode>, gen: Long, memoryFound: Boolean?) {
         val listed = HashSet<String>(children.size * 2)
-        for (child in children) {
+        for (child in CrawlScope.indexable(children)) {
             listed += child.name
             upsertNode(
                 volId, dirId, child.name, child.isDir, child.size, child.mtime, gen,

@@ -47,6 +47,9 @@ object HomeFolds {
     const val ARRIVED = "arrived"
     const val OPENED = "opened"
 
+    /** Home's Bin card. */
+    const val BIN = "bin"
+
     /** The whole-phone categories. Issue #4, and see `MediaCategory`. */
     const val CATEGORIES = "categories"
 

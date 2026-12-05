@@ -82,7 +82,7 @@ object MediaAnnounce {
      * thumbnail directories are on shared storage and would otherwise put every generated
      * thumbnail into the gallery.
      */
-    private val PRIVATE_MARKERS = listOf("/Android/data/", "/Android/obb/", "/.thumbnails/")
+    private val PRIVATE_MARKERS = listOf("/Android/data/", "/Android/obb/", "/.thumbnails/", "/.filet-bin/")
 
     /** Whether [path] names something the media index should be told about. */
     fun worthAnnouncing(path: VPath): Boolean {

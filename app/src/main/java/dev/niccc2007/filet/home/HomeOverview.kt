@@ -131,6 +131,17 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
     val editing by pane.homeEditing.collectAsState()
     val arrivedRows = FeedCard.metrics(arrivedDensity)
     val openedRows = FeedCard.metrics(openedDensity)
+    // The bin, for its card: read again whenever something goes in or comes out. A network
+    // drive that does not answer at once is left out of the card rather than holding Home up.
+    val binCount by vm.prefs.homeBinCount.collectAsState()
+    val binRevision by vm.bins.revision.collectAsState()
+    val binShelves by androidx.compose.runtime.produceState(emptyList<dev.niccc2007.filet.bin.Bins.Shelf>(), binRevision) {
+        value = vm.bins.read(vm.binTops(), waitMs = 1_500)
+    }
+    val binItems = remember(binShelves) {
+        binShelves.flatMap { it.items.orEmpty() }.sortedByDescending { it.deletedAt }
+    }
+    val binKeep = vm.binKeepDays()
     // The New files card kept current while Home is on screen, as the New files tab is. Not when
     // the card is hidden: nothing on Home would show what the re-read found.
     if (HomeCards.ARRIVED !in hiddenCards) KeepNewFilesCurrent(vm)
@@ -447,6 +458,24 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
         }
     }
 
+    val binCard: @Composable (Boolean) -> Unit = { edit ->
+        if (binItems.isEmpty()) {
+            if (edit) EditPlaceholder("Deleted files show here while they're in the bin.")
+        } else {
+            SwitcherGroup(
+                title = BIN_TITLE,
+                detail = binDetail(binItems),
+                open = edit || HomeFolds.BIN !in folds,
+                onToggle = { if (!edit) vm.prefs.toggleHomeFold(HomeFolds.BIN) },
+                onLongClick = if (edit) null else ({ sectionMenu = HomeCards.BIN }),
+            ) {
+                BinCardBar(vm, binShelves)
+                for (i in binItems.take(FeedCard.snap(binCount))) BinFeedRow(vm, i, binKeep, now = System.currentTimeMillis(), metrics = openedRows) { vm.openBinAt(i, pane) }
+                FullListRow(FiletIcons.Delete, BIN_FULL) { vm.openPage(dev.niccc2007.filet.browser.Page(PaneKind.BIN, BIN_TITLE), pane) }
+            }
+        }
+    }
+
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val enterEdit by androidx.compose.runtime.rememberUpdatedState {
         haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -521,6 +550,9 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                             },
                         )
                     },
+                    HomeCards.BIN to {
+                        CountOptions(FeedCard.snap(binCount), FeedCard.COUNTS) { touch(); vm.prefs.setHomeBinCount(it) }
+                    },
                     HomeCards.CATEGORIES to {
                         CategoryOptions(
                             hidden = categoriesHidden,
@@ -554,6 +586,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                         HomeCards.CATEGORIES -> Inert { categoriesCard(true) }
                         HomeCards.OPENED -> Inert { openedCard(true) }
                         HomeCards.CACHE -> Inert { CacheReminder(vm, editing = true) {} }
+                        HomeCards.BIN -> Inert { binCard(true) }
                     }
                 }
             }
@@ -688,6 +721,28 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                     }
                 }
                 HomeCards.CACHE -> item(key = "card:cache") { CacheReminder(vm, editing = false) { sectionMenu = HomeCards.CACHE } }
+                // Only while something is in the bin: an empty bin has nothing to say on Home.
+                HomeCards.BIN -> if (binItems.isNotEmpty()) {
+                    val card = binItems.take(FeedCard.snap(binCount))
+                    val now = System.currentTimeMillis()
+                    feedCardItems(
+                        key = "card:" + HomeFolds.BIN,
+                        title = BIN_TITLE,
+                        detail = binDetail(binItems),
+                        open = HomeFolds.BIN !in folds,
+                        onToggle = { vm.prefs.toggleHomeFold(HomeFolds.BIN) },
+                        onLongClick = { sectionMenu = HomeCards.BIN },
+                        trailing = null,
+                        under = { BinCardBar(vm, binShelves) },
+                        rows = card.size,
+                        fullIcon = FiletIcons.Delete,
+                        fullLabel = BIN_FULL,
+                        onFull = { vm.openPage(dev.niccc2007.filet.browser.Page(PaneKind.BIN, BIN_TITLE), pane) },
+                    ) { n ->
+                        val i = card[n]
+                        BinFeedRow(vm, i, binKeep, now, openedRows) { vm.openBinAt(i, pane) }
+                    }
+                }
             }
         }
 
@@ -1156,13 +1211,21 @@ private fun androidx.compose.foundation.lazy.LazyListScope.feedCardItems(
     rows: Int,
     fullIcon: androidx.compose.ui.graphics.vector.ImageVector,
     onFull: () -> Unit,
+    /** Beside the title, as the side bar's folds say a count: the Bin's "37 · 3.1 GB". */
+    detail: String = "",
+    /** Drawn under the heading while the card is open: the Bin's drive bar. */
+    under: (@Composable () -> Unit)? = null,
+    fullLabel: String = FULL_LIST_LABEL,
     row: @Composable (Int) -> Unit,
 ) {
     item(key = "$key:head") {
         dev.niccc2007.filet.browser.CardSlice(
             if (open) dev.niccc2007.filet.browser.CardEdge.TOP else dev.niccc2007.filet.browser.CardEdge.WHOLE,
         ) {
-            dev.niccc2007.filet.browser.SwitcherHeading(title, "", open, onToggle, trailing = trailing, onLongClick = onLongClick)
+            Column {
+                dev.niccc2007.filet.browser.SwitcherHeading(title, detail, open, onToggle, trailing = trailing, onLongClick = onLongClick)
+                if (open && under != null) under()
+            }
         }
     }
     if (!open) return
@@ -1171,7 +1234,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.feedCardItems(
     }
     item(key = "$key:foot") {
         dev.niccc2007.filet.browser.CardSlice(dev.niccc2007.filet.browser.CardEdge.BOTTOM, Modifier.animateItem()) {
-            FullListRow(fullIcon, onFull)
+            FullListRow(fullIcon, fullLabel, onFull)
             // SwitcherGroup's 6 dp under its rows.
             Spacer(Modifier.height(6.dp))
         }
@@ -1192,6 +1255,10 @@ internal fun FeedRow(
     metrics: FeedCard.Metrics,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
+    /** The name shown, where it is not the node's own: a bin item is held under an id. */
+    name: String = node.name,
+    /** [when_] in the warn ink: a bin item leaving tomorrow. */
+    whenWarn: Boolean = false,
 ) {
     val colors = Filet.colors
     val m = metrics
@@ -1230,25 +1297,69 @@ internal fun FeedRow(
         if (m.folded) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 dev.niccc2007.filet.browser.ListNameText(
-                    node.name,
+                    name,
                     MaterialTheme.colorScheme.onSurface,
                     m.nameSp,
                     modifier = Modifier.weight(1f, fill = false),
                     isDir = node.isDir,
                 )
-                Text(" · " + when_, fontSize = 10.sp, maxLines = 1, softWrap = false, color = colors.fg3)
+                Text(" · " + when_, fontSize = 10.sp, maxLines = 1, softWrap = false, color = if (whenWarn) colors.warn else colors.fg3)
             }
         } else {
             Column(Modifier.weight(1f)) {
-                dev.niccc2007.filet.browser.ListNameText(node.name, MaterialTheme.colorScheme.onSurface, m.nameSp, isDir = node.isDir)
+                dev.niccc2007.filet.browser.ListNameText(name, MaterialTheme.colorScheme.onSurface, m.nameSp, isDir = node.isDir)
                 if (!sub.isNullOrEmpty()) {
                     Text(sub, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.fg3, fontFamily = FontFamily.Monospace)
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Text(when_, fontSize = 10.sp, color = colors.fg3)
+            Text(when_, fontSize = 10.sp, color = if (whenWarn) colors.warn else colors.fg3, fontWeight = if (whenWarn) FontWeight.SemiBold else null)
         }
     }
+}
+
+/** Home's Bin card: its heading's words and its last row's. */
+private const val BIN_TITLE = "Bin"
+private const val BIN_FULL = "Open the bin"
+
+/** "37 · 3.1 GB": what the bin holds, beside the card's title. */
+private fun binDetail(items: List<dev.niccc2007.filet.bin.BinItem>): String =
+    "${items.size} · ${dev.niccc2007.filet.browser.humanSize(items.sumOf { it.bytes })}"
+
+/** The Bin card's slim bar of which drives hold it: the Bin page's own [dev.niccc2007.filet.bin.BinDriveBar]. */
+@Composable
+private fun BinCardBar(vm: BrowserViewModel, shelves: List<dev.niccc2007.filet.bin.Bins.Shelf>) {
+    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 6.dp)) {
+        Column { dev.niccc2007.filet.bin.BinDriveBar(shelves) { vm.binDriveName(it) } }
+    }
+}
+
+/**
+ * One of the bin's newest items on Home: its thumbnail, its name, "Internal · DCIM/Camera", and
+ * the days it has left ("tomorrow" in warn).
+ */
+@Composable
+private fun BinFeedRow(
+    vm: BrowserViewModel,
+    i: dev.niccc2007.filet.bin.BinItem,
+    keepDays: Int,
+    now: Long,
+    metrics: FeedCard.Metrics,
+    onClick: () -> Unit,
+) {
+    val held = remember(i) {
+        VNode(dev.niccc2007.filet.bin.Bins.filesDir(dev.niccc2007.filet.vfs.VPath.parse(i.top)).child(i.id), i.isDir, if (i.isDir) -1 else i.bytes, i.deletedAt)
+    }
+    val left = dev.niccc2007.filet.bin.BinRules.daysLeft(i, keepDays, now)
+    FeedRow(
+        node = held,
+        name = i.name,
+        when_ = left?.let { dev.niccc2007.filet.bin.BinRules.leftWords(it) } ?: "",
+        whenWarn = left != null && dev.niccc2007.filet.bin.BinRules.soon(left),
+        sub = vm.binDriveName(i.top) + " · " + dev.niccc2007.filet.bin.BinRules.folderWords(i),
+        metrics = metrics,
+        onClick = onClick,
+    )
 }
 
 /**
@@ -1256,8 +1367,12 @@ internal fun FeedRow(
  * so it reads as a way out rather than one more item. The wording is [FULL_LIST_LABEL].
  */
 @Composable
-private fun FullListRow(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    SwitcherRow(icon, FULL_LIST_LABEL, index = 0, reduced = true, quiet = true, onClick = onClick)
+private fun FullListRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String = FULL_LIST_LABEL,
+    onClick: () -> Unit,
+) {
+    SwitcherRow(icon, label, index = 0, reduced = true, quiet = true, onClick = onClick)
 }
 
 /**
@@ -1317,6 +1432,7 @@ internal object HomeCards {
     const val CATEGORIES = "categories"
     const val OPENED = "opened"
     const val CACHE = "cache"
+    const val BIN = "bin"
 
     // Decision: storage, then the categories, then the two feeds. What is on the phone and the
     // ways into it come before what changed on it, which is the order that reads as an overview
@@ -1327,6 +1443,8 @@ internal object HomeCards {
         SectionSpec(ARRIVED, HomeSections.ARRIVED),
         SectionSpec(OPENED, HomeSections.OPENED),
         SectionSpec(CACHE, "Filet cache reminder"),
+        // Last, under the cache reminder, and only while the bin isn't empty.
+        SectionSpec(BIN, "Bin"),
     )
 }
 

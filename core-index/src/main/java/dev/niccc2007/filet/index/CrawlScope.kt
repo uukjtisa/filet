@@ -131,4 +131,16 @@ object CrawlScope {
         }
         return if (parts.isEmpty()) null else parts.joinToString(" OR ", "(", ")")
     }
+
+    /**
+     * Folders the index never holds, whatever the hidden-files setting: Filet's bin on each drive
+     * (`.filet-bin`). What is in the bin was deleted, and a search that finds it would offer to
+     * open, share or move a file that is waiting to go; the Bin page is where it is found.
+     */
+    val NEVER_INDEXED: Set<String> = setOf(".filet-bin")
+
+    /** [children] without the folders in [NEVER_INDEXED]. */
+    fun indexable(children: List<dev.niccc2007.filet.vfs.VNode>): List<dev.niccc2007.filet.vfs.VNode> =
+        if (children.none { it.isDir && it.name in NEVER_INDEXED }) children
+        else children.filterNot { it.isDir && it.name in NEVER_INDEXED }
 }

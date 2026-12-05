@@ -45,6 +45,19 @@ class LockerMeta private constructor(private val o: JSONObject) {
 
     fun withAskToLeave(on: Boolean): LockerMeta = copy { put(ASK, on) }
 
+    /** What a delete in this Locker does: ask each time, or its remembered choice. */
+    enum class WhenDeleting { ASK, TO_BIN, FOR_GOOD }
+
+    /** "When deleting": [WhenDeleting.ASK] until a choice is remembered. */
+    val whenDeleting: WhenDeleting get() = WhenDeleting.entries.firstOrNull { it.name == o.optString(DELETING) } ?: WhenDeleting.ASK
+
+    fun withWhenDeleting(w: WhenDeleting): LockerMeta = copy { if (w == WhenDeleting.ASK) remove(DELETING) else put(DELETING, w.name) }
+
+    /** "Ask for the password before deleting". Off unless turned on. */
+    val passwordToDelete: Boolean get() = o.optBoolean(DELETE_PASSWORD, false)
+
+    fun withPasswordToDelete(on: Boolean): LockerMeta = copy { put(DELETE_PASSWORD, on) }
+
     /**
      * Its lock rules and Keep unlocked: this Locker's alone ("everything its own"), read when it
      * opens. A Locker whose record has none yet has the defaults, which were Filet's.
@@ -129,6 +142,8 @@ class LockerMeta private constructor(private val o: JSONObject) {
 
     companion object {
         private const val ASK = "askToLeave"
+        private const val DELETING = "whenDeleting"
+        private const val DELETE_PASSWORD = "passwordToDelete"
         private const val SHARED = "shared"
         private const val FAST = "fast"
         private const val RULES = "rules"

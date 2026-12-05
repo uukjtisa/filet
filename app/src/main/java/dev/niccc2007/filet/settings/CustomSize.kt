@@ -38,6 +38,12 @@ object CustomSize {
         return bytes.toLong().coerceAtLeast(1L)
     }
 
+    /**
+     * A whole count typed in for a Custom chip that is not a size (the bin's days, its percent):
+     * null for an empty field, zero, a fraction, or anything past [max].
+     */
+    fun parseWhole(text: String, max: Int): Int? = text.trim().toIntOrNull()?.takeIf { it in 1..max }
+
     /** [bytes] as it is typed back into the field, in GB when [gb]: "1.5", "500". */
     fun number(bytes: Long, gb: Boolean): String {
         val n = bytes.toDouble() / (if (gb) GB else MB)
@@ -70,6 +76,33 @@ fun CustomSizeDialog(title: String, start: Long, onDismiss: () -> Unit, onSet: (
         DlgFooter {
             DlgBtn("Cancel", onClick = onDismiss)
             DlgBtn("Set", kind = BtnKind.PRIMARY, enabled = bytes != null) { bytes?.let(onSet) }
+        }
+    }
+}
+
+/**
+ * The same Custom box for a count or a time rather than a size: one field in one [unit] ("days",
+ * "%"), so there is no unit row. [start] fills it; 0 or less starts it empty.
+ */
+@Composable
+fun CustomWholeDialog(title: String, label: String, unit: String, start: Int, max: Int, onDismiss: () -> Unit, onSet: (Int) -> Unit) {
+    var text by remember { mutableStateOf(if (start <= 0) "" else start.toString()) }
+    val n = CustomSize.parseWhole(text, max)
+    Dlg(onDismiss = onDismiss) {
+        DlgHeader(FiletIcons.Tune, title, onClose = onDismiss)
+        DlgBody {
+            DlgField(
+                label = label,
+                value = text,
+                onValue = { text = it },
+                numeric = true,
+                suffix = unit,
+                error = if (text.isNotBlank() && n == null) "Type a whole number from 1 to $max." else null,
+            )
+        }
+        DlgFooter {
+            DlgBtn("Cancel", onClick = onDismiss)
+            DlgBtn("Set", kind = BtnKind.PRIMARY, enabled = n != null) { n?.let(onSet) }
         }
     }
 }

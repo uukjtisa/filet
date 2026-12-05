@@ -42,7 +42,17 @@ import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.ui.downCue
 
 /** One row of a [DlgChecklist]: what it is, and a quiet detail beside it (a size, "Folder"). */
-data class DlgCheckItem(val label: String, val detail: String? = null, val icon: ImageVector? = null)
+data class DlgCheckItem(
+    val label: String,
+    val detail: String? = null,
+    val icon: ImageVector? = null,
+    /**
+     * A line under the name, in warn ink, for a row that will not go the way the rest do: the
+     * delete question's "Bigger than this drive's bin: deleted for good". Said before anything
+     * is pressed.
+     */
+    val why: String? = null,
+)
 
 /**
  * The decisions behind [DlgChecklist], pure so they are tested off the device.
@@ -166,14 +176,19 @@ private fun CheckLine(item: DlgCheckItem, on: Boolean, onToggle: () -> Unit) {
             Icon(it, null, tint = colors.fg3, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(
-            item.label,
-            fontSize = 13.sp,
-            color = if (on) MaterialTheme.colorScheme.onSurface else colors.fg3,
-            maxLines = 1,
-            overflow = TextOverflow.MiddleEllipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                item.label,
+                fontSize = 13.sp,
+                color = if (on) MaterialTheme.colorScheme.onSurface else colors.fg3,
+                maxLines = 1,
+                overflow = TextOverflow.MiddleEllipsis,
+            )
+            item.why?.let {
+                Spacer(Modifier.height(1.dp))
+                Text(it, fontSize = 10.5.sp, color = colors.warn, lineHeight = 14.sp)
+            }
+        }
         item.detail?.let {
             Spacer(Modifier.width(8.dp))
             Text(it, fontSize = 11.sp, color = colors.fg3, maxLines = 1)

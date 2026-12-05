@@ -227,6 +227,21 @@ class Vfs(providers: List<FileSystemProvider>) {
         return copied
     }
 
+    /**
+     * Moves [from] to [dest] in place, on the same backend, WITHOUT telling the relocation
+     * listeners: the bin's move. To the rest of Filet (playlists, shortcuts, folder styles, the
+     * size engine) an item going to the bin is deleted, and one coming back is created - a
+     * playlist that followed a song into the bin would play it from there.
+     *
+     * Null when the backend cannot move it in place (another scheme, another connection, another
+     * mount, a refusal). Never a copy: the bin does not copy gigabytes to "delete" them.
+     */
+    suspend fun moveAside(from: VPath, dest: VPath): VNode? {
+        if (from.scheme != dest.scheme) return null
+        guardNotIntoItself(from, dest)
+        return p(from).moveWithin(from, dest)
+    }
+
     private fun guardNotIntoItself(from: VPath, dest: VPath) {
         if (from == dest) throw VfsException.AlreadyExists(dest)
         if (from.contains(dest)) {

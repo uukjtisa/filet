@@ -271,6 +271,27 @@ class FiletGraph(context: Context) {
     /** SD cards and USB drives: plugged in now, remembered, and watched. See [dev.niccc2007.filet.storage.Drives]. */
     val drives = dev.niccc2007.filet.storage.Drives(app, prefs, scope)
 
+    /**
+     * The bin: a `.filet-bin` at each drive's top that every user delete goes to first. A folder's
+     * size for the cap comes from the size engine when it knows it, else from a walk.
+     */
+    val bins: dev.niccc2007.filet.bin.Bins by lazy {
+        dev.niccc2007.filet.bin.Bins(
+            vfs,
+            settings = {
+                dev.niccc2007.filet.bin.BinSettings(
+                    keepDays = prefs.binKeepDays.value,
+                    capPercent = prefs.binCapPercent.value,
+                    guardBytes = prefs.binGuard.value,
+                    sayHolds = prefs.binSayHolds.value,
+                )
+            },
+            measure = { n -> dev.niccc2007.filet.bin.BinMeasure.of(vfs, n) { p -> if (sizesMade) sizes.engine.known(p) else null } },
+            noteTop = { t -> prefs.noteBinTop(t); runCatching { dev.niccc2007.filet.bin.BinClock.schedule(app) } },
+            wrote = { wrote(it) },
+        )
+    }
+
     val ops = FileOperations(
         vfs, ledger,
         relaunch = { block -> scope.launch { block() } },
@@ -280,6 +301,7 @@ class FiletGraph(context: Context) {
         moved = { at -> playlists.follow(at) },
         // A copy to or from another device keeps the phone and Wi-Fi awake, its row in the notice.
         transferHold = { id -> dev.niccc2007.filet.transfer.TransferKeepAlive.of(app).hold(id) },
+        bin = bins,
     ) { touched ->
         // Everything Filet writes or removes goes through the one door: without the media index
         // a file is on the disk and invisible to every gallery on the phone, and without the
@@ -871,6 +893,12 @@ class FiletGraph(context: Context) {
             home.firstSeenLookup = { paths -> index.firstSeenOf(paths) }
             dev.niccc2007.filet.log.FiletLog.span("launch", "scripts.seedExamples") { scripts.seedExamples() }
             dev.niccc2007.filet.log.FiletLog.span("launch", "home.refresh") { home.refresh() }
+            // The bin's clock: what has outstayed its days goes now, then once a day.
+            val binTops = prefs.binTops().mapNotNull { runCatching { dev.niccc2007.filet.vfs.VPath.parse(it) }.getOrNull() }
+            if (binTops.isNotEmpty()) {
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { dev.niccc2007.filet.bin.BinClock.run(bins, binTops) } }
+                runCatching { dev.niccc2007.filet.bin.BinClock.schedule(app) }
+            }
             index.status.value.let {
                 if (it.enabled) dev.niccc2007.filet.log.FiletLog.span("launch", "index.onStart") { indexCoordinator.onStart(roots) }
             }

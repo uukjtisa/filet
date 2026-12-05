@@ -52,6 +52,8 @@ data class OpResult(
     val landed: Map<VPath, VPath> = emptyMap(),
     /** What happened beyond the items, in words for the message that ends the job: "originals deleted". */
     val note: String? = null,
+    /** What a delete moved to the bin instead of deleting, for its Undo. */
+    val binned: List<dev.niccc2007.filet.bin.BinItem> = emptyList(),
 ) {
     val ok: Boolean get() = failed.isEmpty()
 
@@ -93,6 +95,12 @@ class FileOperations(
      * supplies the transfer keep-alive; a test supplies nothing.
      */
     private val transferHold: (jobId: Long) -> AutoCloseable? = { null },
+    /**
+     * Where a delete goes first: every user delete asks it what it can take, moves that there,
+     * and deletes for good only what it cannot. Null in tests and for a delete that must not
+     * keep anything, which then deletes for good as before.
+     */
+    private val bin: dev.niccc2007.filet.bin.Bins? = null,
     /**
      * Told about every path this class writes or removes.
      *
@@ -290,8 +298,15 @@ class FileOperations(
         }
     }
 
-    suspend fun delete(items: List<VPath>): OpResult {
+    /**
+     * Deletes [items]: to the bin what it can take, and for good what it cannot or when [forGood]
+     * (the delete question's "Delete permanently"). The same permission check either way - a bin
+     * move is still a delete to the place the item leaves.
+     */
+    suspend fun delete(items: List<VPath>, forGood: Boolean = false): OpResult {
         items.firstNotNullOfOrNull { permit(FileAction.DELETE, it) }?.let { return refused(items, it) }
+        val b = bin
+        if (b != null && !forGood) return deleteViaBin(b, items)
         val id = ledger.start(
             "Deleting ${items.size} item(s)",
             cancel = currentCoroutineContext()[kotlinx.coroutines.Job],
@@ -323,6 +338,69 @@ class FileOperations(
         // unannounced delete is a thumbnail in the gallery for a file that no longer exists.
         announce(removed)
         return OpResult(done, failed, denials)
+    }
+
+    /**
+     * The bin's half of [delete]: each item the bin can take is moved there; the rest, and only
+     * those the delete question named as such, go for good. An item whose move fails at the last
+     * moment (another mount under the same drive) is left where it was and reported, never
+     * deleted - the question said it would be kept.
+     */
+    private suspend fun deleteViaBin(b: dev.niccc2007.filet.bin.Bins, items: List<VPath>): OpResult {
+        val nodes = items.mapNotNull { p -> runCatching { withContext(Dispatchers.IO) { vfs.stat(p) } }.getOrNull() }
+        val plans = b.plan(nodes) { dev.niccc2007.filet.browser.humanSize(it) }.associateBy { it.node.path }
+        val id = ledger.start(
+            "Deleting ${items.size} item(s)",
+            cancel = currentCoroutineContext()[kotlinx.coroutines.Job],
+            kind = JobKind.DELETE,
+            from = items.firstOrNull()?.parent?.toString().orEmpty(),
+            totalItems = items.size,
+            pausable = true,
+        )
+        val binned = ArrayList<dev.niccc2007.filet.bin.BinItem>()
+        val failed = ArrayList<Pair<VPath, String>>()
+        val removed = ArrayList<VPath>()
+        val denials = ArrayList<Denial>()
+        var done = 0
+        // One archive's members: copied out to the bin, then gone from the archive in one rewrite
+        // (deleteInArchive ends the job itself). A member the archive kept is not deleted, so its
+        // copy in the bin goes again.
+        val zip = dev.niccc2007.filet.vfs.provider.ArchiveProvider.SCHEME
+        if (items.isNotEmpty() && items.all { it.scheme == zip && sameArchive(it, items.first()) }) {
+            for (p in items) plans[p]?.takeIf { it.toBin }?.let { pl -> withContext(Dispatchers.IO) { b.moveIn(pl) }?.let { binned += it } }
+            val r = deleteInArchive(id, items)
+            val kept = r.failed.map { it.first.toString() }.toSet()
+            binned.filter { it.original in kept }.forEach { b.purge(it) }
+            return r.copy(binned = binned.filter { it.original !in kept })
+        }
+        for (p in items) {
+            ledger.checkpoint(id)
+            ledger.progress(id, done / items.size.toFloat(), p.name, doneItems = done + failed.size)
+            val plan = plans[p]
+            if (plan != null && plan.toBin) {
+                val item = withContext(Dispatchers.IO) { b.moveIn(plan) }
+                if (item == null) { failed += p to "it could not go to the bin, so it was left where it was"; continue }
+                // A member of an archive was copied out; it still has to leave the archive.
+                if (p.scheme == zip) {
+                    val gone = runCatching { withContext(Dispatchers.IO) { vfs.delete(p, recursive = true) } }
+                    if (gone.isFailure) { b.purge(item); failed += p to readable(gone.exceptionOrNull()!!); continue }
+                }
+                done++; binned += item
+                continue
+            }
+            runCatching { withContext(Dispatchers.IO) { vfs.delete(p, recursive = true) } }
+                .onSuccess { done++; removed += p }
+                .onFailure {
+                    failed += p to readable(it)
+                    ActionGate.fromFailure(FileAction.DELETE, p, it, vfs.isRemote(p))?.let { d -> denials += d }
+                }
+        }
+        report(id, done, failed)
+        if (failed.isNotEmpty()) offerAgain(id) { delete(failed.map { it.first }) }
+        announce(removed)
+        // The limits hold after every move in: the oldest go first, a drive at a time.
+        for (top in binned.map { it.top }.distinct()) runCatching { withContext(Dispatchers.IO) { b.trim(VPath.parse(top)) } }
+        return OpResult(done, failed, denials, binned = binned)
     }
 
     /**

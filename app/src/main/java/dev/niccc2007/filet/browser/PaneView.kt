@@ -2292,6 +2292,7 @@ private fun SpecialBodyContent(pane: PaneController, vm: BrowserViewModel, s: Pa
         PaneKind.MUSIC -> dev.niccc2007.filet.playback.MusicScreen(vm, pane)
         PaneKind.STAGES -> dev.niccc2007.filet.stage.StagesScreen(vm, pane)
         PaneKind.RESUME -> dev.niccc2007.filet.playback.ResumeScreen(vm)
+        PaneKind.BIN -> dev.niccc2007.filet.bin.BinScreen(vm, pane)
         PaneKind.CATEGORY -> {
             val category = s.category
             if (category == null) {

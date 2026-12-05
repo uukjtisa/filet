@@ -57,6 +57,9 @@ enum class RefreshTarget {
     /** The Stages, read from their files again: one copied in or set aside since shows. */
     STAGES,
 
+    /** Every drive's bin, read again. */
+    BIN,
+
     /** The recently-opened list. */
     RECENTS,
 
@@ -141,6 +144,7 @@ fun refreshPlan(kind: PaneKind): RefreshPlan = when (kind) {
     PaneKind.BOOKMARKS -> RefreshPlan(setOf(RefreshTarget.BOOKMARKS), "Bookmarks")
     PaneKind.MUSIC -> RefreshPlan(setOf(RefreshTarget.PLAYLISTS), "Music")
     PaneKind.STAGES -> RefreshPlan(setOf(RefreshTarget.STAGES), "Stages")
+    PaneKind.BIN -> RefreshPlan(setOf(RefreshTarget.BIN), "Bin")
     PaneKind.RESUME -> RefreshPlan(setOf(RefreshTarget.RESUME_POINTS), "Carry on")
     PaneKind.CATEGORY -> RefreshPlan(setOf(RefreshTarget.CATEGORY), "Category")
     PaneKind.SCAN -> RefreshPlan(setOf(RefreshTarget.CAMERA), "Scanner")

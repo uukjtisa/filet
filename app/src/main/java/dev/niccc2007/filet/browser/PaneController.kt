@@ -69,6 +69,12 @@ enum class PaneKind {
     RESUME,
 
     /**
+     * What every drive's bin holds: one list, newest first, with Restore and Empty. Opened from
+     * the tab switcher, Home's Bin card and Settings › Storage › Bin. See `bin/`.
+     */
+    BIN,
+
+    /**
      * Everything of one kind on the phone - photos, music, packages. Issue #4.
      *
      * WHICH kind is on the pane's state rather than in the enum, because six kinds would be

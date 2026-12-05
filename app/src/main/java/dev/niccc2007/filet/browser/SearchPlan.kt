@@ -40,6 +40,7 @@ fun searchPlan(kind: PaneKind): SearchMode = when (kind) {
     PaneKind.BOOKMARKS -> SearchMode.FILTER
     PaneKind.MUSIC -> SearchMode.FILTER
     PaneKind.STAGES -> SearchMode.FILTER
+    PaneKind.BIN -> SearchMode.FILTER
     PaneKind.RECENT -> SearchMode.FILTER
     PaneKind.HISTORY -> SearchMode.FILTER
     PaneKind.SHORTCUTS -> SearchMode.FILTER

@@ -515,6 +515,20 @@ private fun BrowserBody(vm: BrowserViewModel) {
         app.toast?.let { msg ->
             Toast(msg) { vm.consumeToast() }
         }
+
+        // The bin's Undo, after a delete: the app's one note with Undo, where the toast stands.
+        Box(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 70.dp),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            dev.niccc2007.filet.ui.UndoNote(
+                message = app.binUndo?.message,
+                detail = app.binUndo?.detail,
+                onUndo = vm::undoBin,
+                onGone = vm::dropBinUndo,
+                key = app.binUndo,
+            )
+        }
     }
 }
 
@@ -869,6 +883,7 @@ private fun tabIcon(s: PaneState) = when (s.kind) {
     PaneKind.BOOKMARKS -> FiletIcons.Star
     PaneKind.MUSIC -> FiletIcons.Audio
     PaneKind.STAGES -> FiletIcons.Stage
+    PaneKind.BIN -> FiletIcons.Delete
     PaneKind.RESUME -> FiletIcons.Clock
     PaneKind.CATEGORY -> FiletIcons.Image
     PaneKind.RECENT -> FiletIcons.Clock

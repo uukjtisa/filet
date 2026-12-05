@@ -36,6 +36,9 @@ enum class BarItem(val id: String, val label: String, val tab: TabTarget? = null
 
     /** What was part way through, with its position. See `ResumeStore`. */
     RESUME(TabTarget.CARRY_ON),
+
+    /** Every drive's bin. See `bin/`. */
+    BIN(TabTarget.BIN),
     PHOTOS(TabTarget.PHOTOS),
     VIDEOS(TabTarget.VIDEOS),
     AUDIO(TabTarget.AUDIO),

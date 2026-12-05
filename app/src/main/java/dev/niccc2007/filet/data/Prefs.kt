@@ -899,6 +899,50 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         sp.edit().putLong(K_CACHE_REMIND, bytes).apply()
     }
 
+    /** Days the bin keeps an item; 0 keeps it for ever. See BinRules. */
+    private val _binKeepDays = stored { sp.getInt(K_BIN_KEEP, 30) }
+    val binKeepDays: StateFlow<Int> = _binKeepDays.asStateFlow()
+
+    fun setBinKeepDays(days: Int) {
+        _binKeepDays.value = days
+        sp.edit().putInt(K_BIN_KEEP, days).apply()
+    }
+
+    /** Each drive's bin at most this percent of the drive; 0 for no cap. */
+    private val _binCapPercent = stored { sp.getInt(K_BIN_CAP, 10) }
+    val binCapPercent: StateFlow<Int> = _binCapPercent.asStateFlow()
+
+    fun setBinCapPercent(percent: Int) {
+        _binCapPercent.value = percent
+        sp.edit().putInt(K_BIN_CAP, percent).apply()
+    }
+
+    /** Keep at least this many bytes free on a drive, clearing its bin's oldest; 0 for none. */
+    private val _binGuard = stored { sp.getLong(K_BIN_GUARD, 1L shl 30) }
+    val binGuard: StateFlow<Long> = _binGuard.asStateFlow()
+
+    fun setBinGuard(bytes: Long) {
+        _binGuard.value = bytes
+        sp.edit().putLong(K_BIN_GUARD, bytes).apply()
+    }
+
+    /** The Undo message after a big delete says how much is still in the bin. */
+    private val _binSayHolds = stored { sp.getBoolean(K_BIN_SAY, true) }
+    val binSayHolds: StateFlow<Boolean> = _binSayHolds.asStateFlow()
+
+    fun setBinSayHolds(on: Boolean) {
+        _binSayHolds.value = on
+        sp.edit().putBoolean(K_BIN_SAY, on).apply()
+    }
+
+    /** The drive tops that have held something in a bin, so the Bin page knows where to read. */
+    fun binTops(): Set<String> = sp.getStringSet(K_BIN_TOPS, emptySet())!!.toSet()
+
+    fun noteBinTop(top: String) {
+        val now = binTops()
+        if (top !in now) sp.edit().putStringSet(K_BIN_TOPS, now + top).apply()
+    }
+
     /** The cache's size when its reminder was last dismissed, or 0. */
     private val _cacheRemindDismissed = stored { sp.getLong(K_CACHE_DISMISSED, 0L) }
     val cacheRemindDismissed: StateFlow<Long> = _cacheRemindDismissed.asStateFlow()
@@ -1547,6 +1591,11 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     fun setHomeArrivedCount(v: Int) { _homeArrivedCount.value = v; sp.edit().putInt(K_HOME_ARRIVED_COUNT, v).apply() }
     fun setHomeOpenedCount(v: Int) { _homeOpenedCount.value = v; sp.edit().putInt(K_HOME_OPENED_COUNT, v).apply() }
 
+    /** How many of the bin's newest items Home's Bin card lists. */
+    private val _homeBinCount = stored { sp.getInt(K_HOME_BIN_COUNT, 3) }
+    val homeBinCount: StateFlow<Int> = _homeBinCount.asStateFlow()
+    fun setHomeBinCount(v: Int) { _homeBinCount.value = v; sp.edit().putInt(K_HOME_BIN_COUNT, v).apply() }
+
     fun setHomeArrivedDensity(v: Float) {
         val c = v.coerceIn(0f, 1f)
         _homeArrivedDensity.value = c
@@ -1648,6 +1697,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         val arrivedCount: Int = 8,
         val arrivedDensity: Float = HOME_FEED_DENSITY,
         val openedCount: Int = 8,
+        val binCount: Int = 3,
         val openedDensity: Float = HOME_FEED_DENSITY,
         val feedLinked: Boolean = true,
         val categoriesHidden: Set<String> = emptySet(),
@@ -1667,6 +1717,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         arrivedCount = _homeArrivedCount.value,
         arrivedDensity = _homeArrivedDensity.value,
         openedCount = _homeOpenedCount.value,
+        binCount = _homeBinCount.value,
         openedDensity = _homeOpenedDensity.value,
         feedLinked = _homeFeedLinked.value,
         categoriesHidden = _homeCategoriesHidden.value,
@@ -1685,6 +1736,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         setHomeArrivedCount(s.arrivedCount)
         setHomeArrivedDensity(s.arrivedDensity)
         setHomeOpenedCount(s.openedCount)
+        setHomeBinCount(s.binCount)
         setHomeOpenedDensity(s.openedDensity)
         setHomeFeedLinked(s.feedLinked)
         setHomeCategoriesHidden(s.categoriesHidden)
@@ -2283,6 +2335,11 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_DRIVE_NAMES = "drives.names"
         const val K_CACHE_REMIND = "cache.remindPast"
         const val K_CACHE_DISMISSED = "cache.remindDismissedAt"
+        const val K_BIN_KEEP = "bin.keepDays"
+        const val K_BIN_CAP = "bin.capPercent"
+        const val K_BIN_GUARD = "bin.guard"
+        const val K_BIN_SAY = "bin.sayHolds"
+        const val K_BIN_TOPS = "bin.tops"
         const val K_HOME_ORDER = "home.order"
         const val K_HOME_HIDDEN = "home.hiddenSections"
         const val K_HOME_DRIVE_LAYOUT = "home.storage.layout"
@@ -2346,6 +2403,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_HOME_ARRIVED_COUNT = "home.arrived.count"
         const val K_HOME_ARRIVED_DENSITY = "home.arrived.density"
         const val K_HOME_OPENED_COUNT = "home.opened.count"
+        const val K_HOME_BIN_COUNT = "home.bin.count"
         const val K_HOME_OPENED_DENSITY = "home.opened.density"
         const val K_JOBS_KEEP_DAYS = "jobs.keepDays"
         const val K_NOTICES = "jobs.notices"

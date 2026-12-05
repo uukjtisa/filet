@@ -192,6 +192,22 @@ class FtpProvider(private val connections: NetConnections) : FileSystemProvider 
         }
     }
 
+    /**
+     * A move to another folder of the same server: FTP's RNFR/RNTO takes a full path. Null across
+     * connections or on a refusal; see SmbProvider.moveWithin.
+     */
+    override suspend fun moveWithin(from: VPath, to: VPath): VNode? = withContext(Dispatchers.IO) {
+        val (idA, remoteA) = splitNetPath(from)
+        val (idB, remoteB) = splitNetPath(to)
+        if (idA != idB) return@withContext null
+        runCatching {
+            withClient(idA, from) { client ->
+                if (!client.rename(remoteA, remoteB)) throw VfsException.AccessDenied(from)
+                VNode(to, false, -1L, System.currentTimeMillis())
+            }
+        }.getOrNull()
+    }
+
     private inline fun <T> withClient(id: String, path: VPath, block: (FTPClient) -> T): T {
         val client = connect(id, path)
         return try {

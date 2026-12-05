@@ -737,6 +737,42 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
             "this. Custom takes any size.",
     ),
     SettingsEntry(
+        key = Prefs.K_BIN_KEEP,
+        title = "Keep deleted files for, in days",
+        tab = SettingsGroup.STORAGE,
+        section = "Bin",
+        text = "Keep deleted files for, in days Never Custom · Custom How long a deleted " +
+            "file waits in the bin before it goes for good. Never keeps it until the bin " +
+            "is emptied or a limit clears it. Custom takes any number of days.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_BIN_CAP,
+        title = "Cap each drive's bin",
+        tab = SettingsGroup.STORAGE,
+        section = "Bin",
+        text = "Cap each drive's bin Off Custom · % Custom The most a drive's bin may hold, " +
+            "as a share of the drive. Past it, the oldest go first. A file bigger than " +
+            "the cap can't go to the bin and is deleted for good, and the delete says so " +
+            "first.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_BIN_GUARD,
+        title = "Free-space guard",
+        tab = SettingsGroup.STORAGE,
+        section = "Bin",
+        text = "Free-space guard Off Custom · Custom Keeps at least this much of a drive " +
+            "free. When a drive runs shorter, its bin gives back space, oldest first. " +
+            "Custom takes any size.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_BIN_SAY,
+        title = "Say what it holds",
+        tab = SettingsGroup.STORAGE,
+        section = "Bin",
+        text = "Say what it holds The Undo message says how much is still in the bin, so a " +
+            "delete that freed nothing yet is plain.",
+    ),
+    SettingsEntry(
         key = Prefs.K_ROOT_VOLUMES,
         title = "Root storage on Home",
         tab = SettingsGroup.STORAGE,

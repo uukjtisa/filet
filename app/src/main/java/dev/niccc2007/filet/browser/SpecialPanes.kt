@@ -71,6 +71,7 @@ object SpecialPanes {
         Destination(PaneKind.MUSIC, "Music", FiletIcons.Audio, Fold.COLLECTIONS),
         Destination(PaneKind.STAGES, "Stages", FiletIcons.Stage, Fold.COLLECTIONS),
         Destination(PaneKind.RESUME, "Carry on", FiletIcons.Clock, Fold.COLLECTIONS),
+        Destination(PaneKind.BIN, "Bin", FiletIcons.Delete, Fold.COLLECTIONS),
         // Rows of their own in Tools, not a "see all" at the foot of Drives. Drives lists the
         // shares already saved; these two are where a share is found, added or hosted, and as
         // the last row of a fold of mounts they read as one more mount and were not found.

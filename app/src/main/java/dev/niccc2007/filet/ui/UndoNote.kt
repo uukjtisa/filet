@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
@@ -52,6 +53,8 @@ fun UndoNote(
     onGone: () -> Unit,
     modifier: Modifier = Modifier,
     key: Any? = message,
+    /** A second, quieter line: the bin's "2.0 GB is still on the phone, in the bin". */
+    detail: String? = null,
 ) {
     val gone = rememberUpdatedState(onGone)
     LaunchedEffect(key, message != null) {
@@ -60,7 +63,8 @@ fun UndoNote(
         gone.value()
     }
     var last by remember { mutableStateOf(message) }
-    if (message != null) last = message
+    var lastDetail by remember { mutableStateOf(detail) }
+    if (message != null) { last = message; lastDetail = detail }
     val rise = with(LocalDensity.current) { 4.dp.roundToPx() }
     AnimatedVisibility(
         visible = message != null,
@@ -76,12 +80,12 @@ fun UndoNote(
                 .padding(start = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                last ?: "",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.inverseOnSurface,
-                modifier = Modifier.weight(1f, fill = false).padding(vertical = 7.dp),
-            )
+            Column(Modifier.weight(1f, fill = false).padding(vertical = 7.dp)) {
+                Text(last ?: "", fontSize = 12.sp, color = MaterialTheme.colorScheme.inverseOnSurface)
+                lastDetail?.let {
+                    Text(it, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.72f))
+                }
+            }
             Spacer(Modifier.width(6.dp))
             Text(
                 "Undo",

@@ -66,9 +66,13 @@ class BlockedFoldersTest {
         // An AND after "a OR b" binds to b alone.
         val (sql, args) = CategoryQuery.excluding("mime_type LIKE ? OR mime_type LIKE ?", arrayOf("a/%", "b/%"), setOf("/F/Logs"))
         assertTrue(sql, sql.startsWith("(mime_type LIKE ? OR mime_type LIKE ?) AND ("))
-        assertEquals(listOf("a/%", "b/%", "/F/Logs/%", "/F/Logs"), args.toList())
-        // Nothing to leave out leaves the selection exactly as it was.
-        assertEquals("x = ?", CategoryQuery.excluding("x = ?", arrayOf("1"), emptySet()).first)
+        assertEquals(listOf("a/%", "b/%", "%/.filet-bin/%", "/F/Logs/%", "/F/Logs"), args.toList())
+    }
+
+    @Test fun `the bin is left out of every category, with nothing else blocked`() {
+        val (sql, args) = CategoryQuery.excluding("x = ?", arrayOf("1"), emptySet())
+        assertEquals("(x = ?) AND (_data IS NULL OR _data NOT LIKE ?)", sql)
+        assertEquals(listOf("1", "%/.filet-bin/%"), args.toList())
     }
 
     @Test fun `blocking composes with the date jump`() {

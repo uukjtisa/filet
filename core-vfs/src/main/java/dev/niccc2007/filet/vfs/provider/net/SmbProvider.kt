@@ -223,6 +223,31 @@ class SmbProvider(private val connections: NetConnections) : FileSystemProvider 
         }.getOrElse { throw translate(it, path) }
     }
 
+    /**
+     * A move to another folder of the same share: SMB2's rename takes a full path, and the server
+     * moves it in place. Null across connections, or when the server refuses, so the caller
+     * decides what a refused move means (a copy for Move, "can't go to the bin" for a delete).
+     */
+    override suspend fun moveWithin(from: VPath, to: VPath): VNode? = withContext(Dispatchers.IO) {
+        val (idA, remoteA) = splitNetPath(from)
+        val (idB, remoteB) = splitNetPath(to)
+        if (idA != idB) return@withContext null
+        runCatching {
+            val share = shareFor(idA, from)
+            val p = smbPath(remoteA)
+            val target = smbPath(remoteB)
+            val dir = share.folderExists(p)
+            if (dir) {
+                share.openDirectory(p, EnumSet.of(AccessMask.DELETE, AccessMask.GENERIC_WRITE), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null)
+                    .use { it.rename(target) }
+            } else {
+                share.openFile(p, EnumSet.of(AccessMask.DELETE, AccessMask.GENERIC_WRITE), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null)
+                    .use { it.rename(target) }
+            }
+            VNode(to, dir, -1L, System.currentTimeMillis())
+        }.getOrNull()
+    }
+
     @Synchronized
     private fun shareFor(id: String, path: VPath): DiskShare {
         shares[id]?.let { if (it.isConnected) return it else shares.remove(id) }

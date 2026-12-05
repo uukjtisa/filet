@@ -475,10 +475,13 @@ object CategoryQuery {
      */
     internal fun excluding(selection: String, args: Array<String>, paths: Set<String>): Pair<String, Array<String>> {
         val entries = blockedEntries(paths)
-        if (entries.isEmpty()) return selection to args
         val data = MediaStore.MediaColumns.DATA
-        var sql = "(" + selection + ")"
+        // The bin on every drive, always. MediaStore follows a file renamed into a hidden folder
+        // on some versions rather than forgetting it, and a deleted photo must not stay in Photos.
+        var sql = "(" + selection + ") AND (" + data + " IS NULL OR " + data + " NOT LIKE ?)"
         val out = args.toMutableList()
+        out += "%/.filet-bin/%"
+        if (entries.isEmpty()) return sql to out.toTypedArray()
         for ((under, exact) in entries) {
             sql += " AND (" + data + " IS NULL OR (" + data + " NOT LIKE ? ESCAPE '\\' AND " + data + " != ?))"
             out += under

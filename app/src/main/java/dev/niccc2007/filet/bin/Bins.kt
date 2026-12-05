@@ -1,0 +1,352 @@
+package dev.niccc2007.filet.bin
+
+import dev.niccc2007.filet.links.LinkPaths
+import dev.niccc2007.filet.locker.LockerPaths
+import dev.niccc2007.filet.ops.uniqueChild
+import dev.niccc2007.filet.vfs.VNode
+import dev.niccc2007.filet.vfs.VPath
+import dev.niccc2007.filet.vfs.Vfs
+import dev.niccc2007.filet.vfs.VfsException
+import dev.niccc2007.filet.vfs.provider.ArchiveProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+
+/** The bin's settings, read when they are needed. */
+data class BinSettings(
+    /** Days an item is kept; [BinRules.KEEP_FOREVER] for ever. */
+    val keepDays: Int = 30,
+    /** Each drive's bin at most this share of the drive; 0 for no cap. */
+    val capPercent: Int = 10,
+    /** Keep at least this much free on a drive, clearing the bin's oldest first; 0 for none. */
+    val guardBytes: Long = 1L shl 30,
+    /** The Undo message says how much is still in the bin after a big delete. */
+    val sayHolds: Boolean = true,
+)
+
+/**
+ * The bin: one `.filet-bin` at the top of each drive, and the one place that moves things into it
+ * and back out. Every user delete asks [plan] what the bin can take and goes through [moveIn];
+ * the Bin page, Home's card, expiry and the limits read and clear it through the rest.
+ *
+ * An item goes in by a move in place on its own drive ([Vfs.moveAside]): instant, no copy, and
+ * invisible to the relocation listeners, so the playlists and shortcuts see a delete. A drive that
+ * cannot move in place has no bin, and [plan] says so before anything is pressed. An archive's
+ * member is the one exception: it is copied out to the archive's own drive first, because a
+ * member cannot be moved out of an archive without rewriting it, and the delete rewrites it anyway.
+ *
+ * A Locker's bin is the same layout inside the Locker, so what it holds stays encrypted; its
+ * moves are index edits.
+ */
+class Bins(
+    private val vfs: Vfs,
+    private val settings: () -> BinSettings,
+    /** Bytes and files inside a folder, for the cap. The app asks the size engine first. */
+    private val measure: suspend (VNode) -> Pair<Long, Int>,
+    /** A drive top received its first item: remembered, so the Bin page reads it next time. */
+    private val noteTop: (String) -> Unit = {},
+    /** Told about every path the bin writes or removes, the app's one door (media, sizes). */
+    private val wrote: (List<VPath>) -> Unit = {},
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private var salt = (System.nanoTime() and 0xFFFFF).toInt()
+
+    private val _revision = MutableStateFlow(0)
+
+    /** Moves whenever any bin changes, for the Bin page and Home's card. */
+    val revision: StateFlow<Int> = _revision
+
+    private fun changed() = _revision.update { it + 1 }
+
+    /** Read again: a pull on the Bin page, a drive that came back. */
+    fun poke() = changed()
+
+    /** What a delete of one item will do. */
+    data class Plan(
+        val node: VNode,
+        /** The drive top whose bin takes it, or null when it is deleted for good. */
+        val top: VPath?,
+        val bytes: Long,
+        val files: Int,
+        val refusal: BinRules.Refusal?,
+    ) {
+        val toBin: Boolean get() = top != null && refusal == null
+    }
+
+    /**
+     * What the bin can take of [items], asked before the delete question is drawn so each row
+     * can say why it cannot. A cap is the drive's [BinSettings.capPercent] of its size; an item
+     * bigger than that whole cap is refused, since the cap would clear it at once.
+     */
+    suspend fun plan(items: List<VNode>, size: (Long) -> String): List<Plan> {
+        val s = settings()
+        val caps = HashMap<VPath, Long?>()
+        return items.map { n ->
+            val top = topOf(n.path)
+            val (bytes, files) = if (n.isDir) runCatching { measure(n) }.getOrDefault(-1L to 0) else n.size.coerceAtLeast(0) to 1
+            if (top == null) return@map Plan(n, null, bytes, files, BinRules.Refusal.NoBin(noBinWhy(n.path)))
+            val cap = caps.getOrPut(top) { BinRules.capBytes(runCatching { vfs.totalSpace(top) }.getOrNull(), s.capPercent) }
+            if (bytes >= 0 && !BinRules.fits(bytes, cap)) {
+                return@map Plan(n, top, bytes, files, BinRules.Refusal.TooBig(cap!!, s.capPercent, driveWords(top), size))
+            }
+            Plan(n, top, bytes, files, null)
+        }
+    }
+
+    /**
+     * Moves [p]'s item into its drive's bin. Null when it could not go at the last moment (another
+     * mount under the same drive, a refusal): the item is left where it was, never deleted.
+     *
+     * The record is written first and the item moved after it, as freedesktop.org's Trash does:
+     * a move without a record would leave a file in the bin nobody can name, while a record
+     * without its file is dropped the next time the bin is read.
+     */
+    suspend fun moveIn(p: Plan): BinItem? {
+        val top = p.top ?: return null
+        val at = now()
+        val id = BinItem.heldId(at, salt++, p.node.name, p.node.isDir)
+        val inArchive = p.node.path.scheme == ArchiveProvider.SCHEME
+        val item = BinItem(
+            id = id,
+            top = top.toString(),
+            original = p.node.path.toString(),
+            deletedAt = at,
+            bytes = p.bytes.coerceAtLeast(0),
+            isDir = p.node.isDir,
+            files = p.files,
+            archive = if (inArchive) archiveOf(p.node.path).toString() else null,
+        )
+        return try {
+            ensure(top)
+            writeRecord(top, item)
+            val dest = filesDir(top).child(id)
+            if (inArchive) {
+                vfs.copy(p.node.path, filesDir(top), rename = id)
+            } else if (vfs.moveAside(p.node.path, dest) == null) {
+                runCatching { vfs.delete(infoDir(top).child(id)) }
+                return null
+            }
+            noteTop(top.toString())
+            if (!inArchive) wrote(listOf(p.node.path))
+            changed()
+            item
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            runCatching { vfs.delete(infoDir(top).child(id)) }
+            null
+        }
+    }
+
+    /**
+     * What [top]'s bin holds, newest first. A record whose item is gone is dropped; an item with
+     * no record is left alone (a bin from another tool, or a write cut short) and not shown.
+     */
+    suspend fun list(top: VPath): List<BinItem> {
+        val info = runCatching { vfs.list(infoDir(top)) }.getOrNull() ?: return emptyList()
+        val present = runCatching { vfs.list(filesDir(top)).map { it.name }.toHashSet() }.getOrDefault(hashSetOf())
+        val out = ArrayList<BinItem>()
+        for (r in info) {
+            if (r.isDir) continue
+            val item = runCatching { vfs.openRead(r.path).use { it.readBytes().decodeToString() } }.getOrNull()?.let(BinItem::decode)
+            if (item == null || item.id != r.name) continue
+            if (item.id !in present) {
+                runCatching { vfs.delete(r.path) }
+                continue
+            }
+            out += item.copy(top = top.toString())
+        }
+        return out.sortedByDescending { it.deletedAt }
+    }
+
+    /** One drive's bin as the Bin page shows it: [items] null when it could not be read now. */
+    data class Shelf(val top: VPath, val items: List<BinItem>?)
+
+    /**
+     * Every bin in [tops], read side by side. A network drive that does not answer within
+     * [waitMs] is left unread ("Not loaded", with Load) rather than holding up the rest; a local
+     * one is always read.
+     */
+    suspend fun read(tops: List<VPath>, waitMs: Long = 4_000): List<Shelf> = kotlinx.coroutines.coroutineScope {
+        tops.distinct().map { t ->
+            async(kotlinx.coroutines.Dispatchers.IO) {
+                val items = if (vfs.isRemote(t)) kotlinx.coroutines.withTimeoutOrNull(waitMs) { runCatching { list(t) }.getOrNull() } else list(t)
+                Shelf(t, items)
+            }
+        }.awaitAll()
+    }
+
+    /** What to do when a restored item's name is taken. */
+    enum class Clash { KEEP_BOTH, REPLACE, SKIP }
+
+    /** Whether restoring [i] would meet a name already there. */
+    suspend fun clashes(i: BinItem): Boolean =
+        i.archive == null && runCatching { vfs.stat(VPath.parse(i.original)) }.getOrNull() != null
+
+    /**
+     * Puts [i] back where it was: a folder that is gone is made again, a taken name follows
+     * [clash] (Replace sends what is there now to the bin, so a restore never loses anything).
+     * An archive member is written back into its archive. Returns where it landed, or null when
+     * skipped.
+     */
+    suspend fun restore(i: BinItem, clash: Clash = Clash.KEEP_BOTH): VPath? {
+        val top = VPath.parse(i.top)
+        val held = filesDir(top).child(i.id)
+        val target = VPath.parse(i.original)
+        val parent = target.parent ?: throw VfsException.NotFound(target)
+        val landed: VPath
+        if (i.archive != null) {
+            vfs.copy(held, parent, rename = target.name)
+            vfs.delete(held, recursive = true)
+            landed = target
+        } else {
+            makeFolders(parent)
+            var dest = target
+            if (vfs.stat(target) != null) {
+                when (clash) {
+                    Clash.SKIP -> return null
+                    Clash.KEEP_BOTH -> dest = vfs.uniqueChild(parent, target.name)
+                    Clash.REPLACE -> {
+                        val there = vfs.stat(target)!!
+                        val plan = plan(listOf(there)) { "" }.first()
+                        if (!plan.toBin || moveIn(plan) == null) vfs.delete(target, recursive = true)
+                    }
+                }
+            }
+            landed = vfs.moveAside(held, dest)?.path ?: vfs.move(held, parent, rename = dest.name).path
+        }
+        runCatching { vfs.delete(infoDir(top).child(i.id)) }
+        wrote(listOf(landed))
+        changed()
+        return landed
+    }
+
+    /** Deletes [i] for good. */
+    suspend fun purge(i: BinItem) {
+        val top = VPath.parse(i.top)
+        runCatching { vfs.delete(filesDir(top).child(i.id), recursive = true) }
+        runCatching { vfs.delete(infoDir(top).child(i.id)) }
+        changed()
+    }
+
+    /** Clears what is past its time in [tops]. Returns how many went. */
+    suspend fun expire(tops: List<VPath>): Int {
+        val keep = settings().keepDays
+        var n = 0
+        for (t in tops) for (i in BinRules.expired(list(t), keep, now())) { purge(i); n++ }
+        return n
+    }
+
+    /** Clears [top]'s oldest until it is under its cap and the drive keeps its guard free. */
+    suspend fun trim(top: VPath): Int {
+        val s = settings()
+        val items = list(top)
+        if (items.isEmpty()) return 0
+        val cap = BinRules.capBytes(runCatching { vfs.totalSpace(top) }.getOrNull(), s.capPercent)
+        val free = runCatching { vfs.freeSpace(top) }.getOrNull()
+        val gone = BinRules.trim(items, cap, free, s.guardBytes)
+        for (i in gone) purge(i)
+        return gone.size
+    }
+
+    /**
+     * The Locker [lockerRoot]'s item [i] taken out of it, decrypted, into Internal storage's bin:
+     * the release the Locker's bin offers. The Locker's copy goes once the bin has it.
+     */
+    suspend fun releaseToBin(i: BinItem, internalTop: VPath): BinItem? {
+        val lockerTop = VPath.parse(i.top)
+        val held = filesDir(lockerTop).child(i.id)
+        val at = now()
+        val id = BinItem.heldId(at, salt++, i.name, i.isDir)
+        val out = i.copy(id = id, top = internalTop.toString(), original = internalTop.child("Download").child(i.name).toString(), deletedAt = at)
+        ensure(internalTop)
+        writeRecord(internalTop, out)
+        return try {
+            vfs.copy(held, filesDir(internalTop), rename = id)
+            purge(i)
+            noteTop(internalTop.toString())
+            changed()
+            out
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            runCatching { vfs.delete(infoDir(internalTop).child(id)) }
+            null
+        }
+    }
+
+    private suspend fun ensure(top: VPath) {
+        for (d in listOf(binDir(top), filesDir(top), infoDir(top))) {
+            if (vfs.stat(d) == null) runCatching { vfs.create(d, isDir = true) }
+        }
+        val marker = binDir(top).child(NOMEDIA)
+        if (vfs.stat(marker) == null) runCatching { vfs.create(marker, isDir = false) }
+    }
+
+    private suspend fun writeRecord(top: VPath, i: BinItem) {
+        vfs.openWrite(infoDir(top).child(i.id)).use { it.write(BinItem.encode(i).encodeToByteArray()) }
+    }
+
+    private suspend fun makeFolders(dir: VPath) {
+        val missing = ArrayList<VPath>()
+        var d: VPath? = dir
+        while (d != null && vfs.stat(d) == null) { missing += d; d = d.parent }
+        for (m in missing.asReversed()) runCatching { vfs.create(m, isDir = true) }
+    }
+
+    companion object {
+        const val DIR = ".filet-bin"
+        private const val FILES = "files"
+        private const val INFO = "info"
+
+        /** Android's own marker, so a gallery never shows what the bin holds. See NoMedia. */
+        private const val NOMEDIA = ".nomedia"
+
+        fun binDir(top: VPath) = top.child(DIR)
+        fun filesDir(top: VPath) = binDir(top).child(FILES)
+        fun infoDir(top: VPath) = binDir(top).child(INFO)
+
+        private val NET = setOf("smb", "dav", "ftp", "sftp")
+
+        /**
+         * The drive top whose bin takes [p], or null where there is no bin. Local drives by
+         * [LinkPaths.driveOf] (the one "which drive is this on" for the bin), a network
+         * connection's own top, a Locker's top; an archive member goes to its archive's drive.
+         * The top itself has nothing above it to delete, and a path already in a bin is deleted
+         * for good from there.
+         */
+        fun topOf(p: VPath): VPath? {
+            if (p.segments.any { it == DIR }) return null
+            return when {
+                p.scheme == ArchiveProvider.SCHEME -> topOf(archiveOf(p))
+                p.scheme == "local" -> LinkPaths.driveOf(p).takeIf { it.segments.isNotEmpty() && it != p }
+                p.scheme in NET -> if (p.segments.size >= 2) VPath.of(p.scheme, "/" + p.segments[0]) else null
+                p.scheme == LockerPaths.SCHEME -> LockerPaths.idOf(p)?.let { LockerPaths.rootOf(it) }?.takeIf { it != p }
+                else -> null
+            }
+        }
+
+        /** The archive file a member [p] is inside, as a local path. */
+        fun archiveOf(p: VPath): VPath = VPath.of("local", ArchiveProvider.split(p).first.replace('\\', '/'))
+
+        /** Why a path with no bin has none, in words for its row. */
+        fun noBinWhy(p: VPath): String = when {
+            p.segments.any { it == DIR } -> "Already in the bin"
+            p.scheme == "local" || p.scheme == "root" -> "Android's own folders have no bin"
+            p.scheme == "saf" -> "A folder reached through Android's picker has no bin"
+            p.scheme == "peer" -> "Another phone's files have no bin here"
+            else -> "This place has no bin"
+        }
+
+        /** The drive's name on a refusal: "SD card", "Internal storage", a connection's id. */
+        fun driveWords(top: VPath): String = when {
+            top.scheme == "local" && top.segments.getOrNull(1) == "emulated" -> "Internal storage"
+            top.scheme == "local" -> "SD card"
+            top.scheme == LockerPaths.SCHEME -> "Locker"
+            else -> "network drive"
+        }
+    }
+}

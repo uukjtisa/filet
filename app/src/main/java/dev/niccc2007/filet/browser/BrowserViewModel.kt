@@ -279,6 +279,8 @@ data class AppState(
     val volumes: List<VolumeInfo> = emptyList(),
     val switcherOpen: Boolean = false,
     val toast: String? = null,
+    /** What the last delete moved to the bin, with Undo. See [BrowserViewModel.undoBin]. */
+    val binUndo: BinUndo? = null,
     /** Bumped whenever a job finishes, so the current panes re-list without a manual pull. */
     val revision: Int = 0,
 
@@ -320,7 +322,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     val ledger get() = graph.ledger
 
     /** The drives walked for Disk map, one walk per drive. See `storage/DiskMaps.kt`. */
-    val diskMaps = dev.niccc2007.filet.storage.DiskMaps(graph.vfs, viewModelScope)
+    val diskMaps = dev.niccc2007.filet.storage.DiskMaps(graph.vfs, viewModelScope) { mapDb }
+
+    /** Disk map's files and kept walks, opened on the first walk, off the main thread. */
+    private val mapDb: dev.niccc2007.filet.storage.MapDb? by lazy {
+        runCatching { dev.niccc2007.filet.storage.MapDb.open(graph.app) }.getOrNull()
+    }
 
     /** Each pane's link to the walk of the drive it is on, while its Disk map is on. */
     private val diskLinks = HashMap<Int, kotlinx.coroutines.Job>()
@@ -1524,6 +1531,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             }
             RefreshTarget.RECENTS -> graph.recents.reload()
             RefreshTarget.STAGES -> graph.stages.reload()
+            RefreshTarget.BIN -> graph.bins.poke()
 
             // Nothing cached to drop either: the list is a snapshot of the store taken when
             // the pane composed, so re-reading it is all a refresh here can mean. The flow is
@@ -2154,22 +2162,169 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * outside any selection (see [confirmDeleteOf]). One delete either way, through the same
      * operation, so it is a job in Activity like every other.
      */
-    fun deleteSelection(explicit: List<VNode>? = null) {
+    fun deleteSelection(explicit: List<VNode>? = null, forGood: Boolean = false) {
         if (explicit != null) {
-            if (explicit.isNotEmpty()) deleteItems(explicit)
+            if (explicit.isNotEmpty()) deleteItems(explicit, forGood)
             return
         }
-        withSelection { deleteItems(it) }
+        withSelection { deleteItems(it, forGood) }
     }
 
-    private fun deleteItems(items: List<VNode>) {
+    /** What the bin will do with [items], for the delete question. Off the main thread. */
+    suspend fun planDelete(items: List<VNode>): List<dev.niccc2007.filet.bin.Bins.Plan> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.bins.plan(items) { humanSize(it) } }
+
+    /** Days the bin keeps an item, for the delete question's words; 0 for ever. */
+    fun binKeepDays(): Int = graph.prefs.binKeepDays.value
+
+    /** A Locker's name for [path] inside it, for its delete question. */
+    fun lockerNameOf(path: VPath): String? =
+        dev.niccc2007.filet.locker.LockerPaths.idOf(path)?.let { graph.lockers.nameOf(it) }
+
+    /** The delete question's Remember my choice, kept in the Locker's own record. */
+    fun rememberLockerDelete(path: VPath, forGood: Boolean) {
+        val v = graph.lockers.of(path) ?: return
+        val w = if (forGood) dev.niccc2007.filet.locker.LockerMeta.WhenDeleting.FOR_GOOD else dev.niccc2007.filet.locker.LockerMeta.WhenDeleting.TO_BIN
+        v.record.change { it.withWhenDeleting(w) }
+    }
+
+    /** Puts back what the last delete moved to the bin: the Undo on its message. */
+    fun undoBin() {
+        val u = _state.value.binUndo ?: return
+        _state.update { it.copy(binUndo = null) }
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            for (i in u.items) runCatching { graph.bins.restore(i, dev.niccc2007.filet.bin.Bins.Clash.KEEP_BOTH) }
+            refreshPanes()
+        }
+    }
+
+    fun dropBinUndo() = _state.update { it.copy(binUndo = null) }
+
+    /** The bin, for its page and Home's card. */
+    val bins: dev.niccc2007.filet.bin.Bins get() = graph.bins
+
+    /**
+     * The drives whose bins the Bin page reads: every drive top that has held something, Lockers
+     * left out (each Locker's bin is its own page).
+     */
+    fun binTops(): List<VPath> = graph.prefs.binTops()
+        .mapNotNull { runCatching { VPath.parse(it) }.getOrNull() }
+        .filterNot { dev.niccc2007.filet.locker.LockerPaths.isPrivate(it) }
+
+    /** A drive's name on a bin row's tag and the drive bar: the name it has everywhere else. */
+    fun binDriveName(top: String): String {
+        val t = runCatching { VPath.parse(top) }.getOrNull() ?: return top
+        val known = _state.value.volumes.firstOrNull { it.node.path == t }?.label
+        return when {
+            known == "Internal storage" -> "Internal"
+            known != null -> known
+            else -> dev.niccc2007.filet.bin.Bins.driveWords(t).let { if (it == "Internal storage") "Internal" else it }
+        }
+    }
+
+    /** The folder a bin row came from, under its drive. */
+    fun binFolderWords(i: dev.niccc2007.filet.bin.BinItem): String = dev.niccc2007.filet.bin.BinRules.folderWords(i)
+
+    /** Puts [items] back where they were, taking [clash] where a name is taken. */
+    fun restoreFromBin(items: List<dev.niccc2007.filet.bin.BinItem>, clash: dev.niccc2007.filet.bin.Bins.Clash) {
+        if (items.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            var ok = 0
+            var failed = 0
+            var why: String? = null
+            for (i in items) {
+                runCatching { graph.bins.restore(i, clash) }
+                    .onSuccess { if (it != null) ok++ }
+                    .onFailure { failed++; if (why == null) why = it.message }
+            }
+            toast(
+                when {
+                    failed == 0 -> "Restored $ok"
+                    ok == 0 -> "Couldn't restore: ${why ?: "it could not be put back"}"
+                    else -> "Restored $ok, $failed couldn't be put back"
+                },
+            )
+            refreshPanes()
+        }
+    }
+
+    /** Deletes [items] from the bin for good: Empty bin, and the pill's Delete for good. */
+    fun emptyBin(items: List<dev.niccc2007.filet.bin.BinItem>) {
+        if (items.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            for (i in items) graph.bins.purge(i)
+            toast("Deleted ${items.size} for good")
+        }
+    }
+
+    /**
+     * A tap on a bin row: a file opens to look at, from the bin, without going into Opened or the
+     * index's use counts. A folder is restored to be opened.
+     */
+    fun openFromBin(i: dev.niccc2007.filet.bin.BinItem, pane: PaneController) {
+        if (i.isDir) {
+            toast("Restore the folder to open it.")
+            return
+        }
+        viewModelScope.launch {
+            val held = dev.niccc2007.filet.bin.Bins.filesDir(VPath.parse(i.top)).child(i.id)
+            val node = withContext(Dispatchers.IO) { runCatching { graph.vfs.stat(held) }.getOrNull() }
+            if (node == null) { toast("That item is no longer in the bin."); return@launch }
+            openWithRegistered(node, pane = pane)
+        }
+    }
+
+    /** Where it was: the folder an item came from, or the nearest one above it that is still there. */
+    fun revealBinOrigin(i: dev.niccc2007.filet.bin.BinItem, pane: PaneController) {
+        viewModelScope.launch {
+            val from = VPath.parse(i.archive ?: i.original).parent ?: return@launch
+            val there = withContext(Dispatchers.IO) {
+                generateSequence(from) { it.parent }.firstOrNull { p -> runCatching { graph.vfs.stat(p) }.getOrNull()?.isDir == true }
+            } ?: return@launch
+            if (there != from) toast("Its folder is gone. Restore makes it again.")
+            pane.jumpTo(there)
+        }
+    }
+
+    /** The item Home's Bin card was tapped on: the Bin page scrolls to it once, then forgets it. */
+    private var binAt: String? = null
+
+    /** A row on Home's Bin card: the Bin page, at that item. */
+    fun openBinAt(i: dev.niccc2007.filet.bin.BinItem, pane: PaneController) {
+        binAt = i.id
+        openPage(Page(PaneKind.BIN, "Bin"), pane)
+    }
+
+    /** The item the Bin page should open at, once. */
+    fun takeBinAt(): String? = binAt.also { binAt = null }
+
+    /** The bin's own settings, from its page's empty state. */
+    fun openBinSettings(pane: PaneController) {
+        dev.niccc2007.filet.settings.SettingsJump.request(dev.niccc2007.filet.data.Prefs.K_BIN_KEEP)
+        openPage(Page(PaneKind.SETTINGS, SpecialPanes.Pinned.SETTINGS.label), pane)
+    }
+
+    private fun deleteItems(items: List<VNode>, forGood: Boolean = false) {
         creditUse(items.firstOrNull()?.path?.parent)
         viewModelScope.launch {
-            val r = graph.ops.delete(items.map { it.path })
+            val r = graph.ops.delete(items.map { it.path }, forGood)
+            if (r.binned.isNotEmpty()) {
+                val bytes = r.binned.sumOf { it.bytes }
+                val say = graph.prefs.binSayHolds.value && bytes >= dev.niccc2007.filet.bin.BinRules.SAY_FROM
+                _state.update {
+                    it.copy(binUndo = BinUndo(r.binned, dev.niccc2007.filet.bin.BinRules.movedWords(r.binned.size), if (say) DeleteWords.holds(humanSize(bytes)) else null))
+                }
+            }
             // Off every disk map at once, so the bars move with the delete. See DiskMap.removed.
             val failed = r.failed.map { it.first }.toSet()
             diskMaps.removed(items.filter { it.path !in failed })
-            reportAndRefresh(r.succeeded, r.failed, "deleted", r.denial, dev.niccc2007.filet.jobs.JobKind.DELETE)
+            // A delete that all went to the bin is said by its Undo message, not a second toast.
+            if (r.binned.size == r.succeeded && r.ok && r.denial == null) {
+                _tabs.value.forEach { it.clearSelection() }
+                refreshPanes()
+            } else {
+                reportAndRefresh(r.succeeded, r.failed, "deleted", r.denial, dev.niccc2007.filet.jobs.JobKind.DELETE)
+            }
         }
     }
 
@@ -4570,6 +4725,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 androidx.work.WorkManager.getInstance(graph.app)
                     .cancelUniqueWork(dev.niccc2007.filet.index.IndexCoordinator.WORK_NAME)
             }
+            runCatching { dev.niccc2007.filet.bin.BinClock.cancel(graph.app) }
             onStopFilet?.invoke()
             // Long enough for the stop intents to reach the services and their notifications to
             // leave the shade; a kill that races them leaves a notification for a dead process.
@@ -9059,7 +9215,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             TabTarget.ACTIVITY -> openPage(Page(PaneKind.ACTIVITY, SpecialPanes.Pinned.ACTIVITY.label), pane)
             TabTarget.PHOTOS, TabTarget.VIDEOS, TabTarget.AUDIO, TabTarget.PACKAGES,
             TabTarget.DOCUMENTS, TabTarget.ARCHIVES -> target.category?.let { openPage(Page.category(it), pane) }
-            TabTarget.BOOKMARKS, TabTarget.OPENED, TabTarget.MUSIC, TabTarget.STAGES, TabTarget.CARRY_ON,
+            TabTarget.BOOKMARKS, TabTarget.OPENED, TabTarget.MUSIC, TabTarget.STAGES, TabTarget.CARRY_ON, TabTarget.BIN,
             TabTarget.REMOTES, TabTarget.SHARE, TabTarget.PORTAL, TabTarget.APPS, TabTarget.SHORTCUTS,
             TabTarget.SCRIPTS, TabTarget.SCAN, TabTarget.QR_MAKER, TabTarget.NETCHECK, TabTarget.TOOLS, TabTarget.SETTINGS -> openPage(Page(target.kind, target.label), pane)
         }

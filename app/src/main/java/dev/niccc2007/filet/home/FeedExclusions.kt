@@ -156,6 +156,8 @@ object FeedExclusions {
     fun allows(path: String, folders: Set<String>, lines: Set<String>): Boolean {
         val clean = path.replace('\\', '/').trimEnd('/')
         if (clean.isEmpty()) return true
+        // The bin on every drive: what is in it was deleted, so it never arrives anywhere.
+        if ("/.filet-bin/" in "$clean/") return false
         for (folder in folders) {
             if (under(clean, folder.replace('\\', '/').trimEnd('/'))) return false
         }

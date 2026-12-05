@@ -2125,6 +2125,11 @@ fun SettingsPage(vm: BrowserViewModel) {
                 }
             }
         }
+        // Between Filet's own storage and the access Filet has: what the bin holds and the way in,
+        // then how long it keeps things, then its limits, then what a delete says.
+        item { SettingsSection("Bin", "") }
+        anchor(Prefs.K_BIN_KEEP, Prefs.K_BIN_CAP, Prefs.K_BIN_GUARD, Prefs.K_BIN_SAY)
+        item { BinCard(vm) }
         item { SettingsSection("Storage access", "") }
         item { StorageAccessCard(vm) }
         // Only on a phone that has actually granted root. Offering it anywhere else would be
@@ -2989,6 +2994,114 @@ private fun FeedRuleLegend() {
     }
 }
 
+/**
+ * Settings › Storage › Bin (FILET-STANDARD §7 "The Bin's settings"): what the bin holds, with the
+ * way into it, then Keep, then Limits (both clear the oldest first), then After a delete.
+ */
+@Composable
+private fun BinCard(vm: BrowserViewModel) {
+    val colors = Filet.colors
+    val revision by vm.bins.revision.collectAsState()
+    val shelves by produceState(emptyList<dev.niccc2007.filet.bin.Bins.Shelf>(), revision) {
+        value = vm.bins.read(vm.binTops(), waitMs = 1_500)
+    }
+    val items = shelves.flatMap { it.items.orEmpty() }
+    val drives = shelves.filter { !it.items.isNullOrEmpty() }.map { vm.binDriveName(it.top.toString()) }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(colors.high),
+            contentAlignment = Alignment.Center,
+        ) { Icon(FiletIcons.Delete, null, tint = colors.fg2, modifier = Modifier.size(18.dp)) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (items.isEmpty()) "Empty" else "${items.size} ${if (items.size == 1) "item" else "items"} · ${humanSize(items.sumOf { it.bytes })}",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                when (drives.size) {
+                    0 -> "Deleted files wait here before they go for good."
+                    1 -> "On ${drives[0]}"
+                    else -> "On " + drives.dropLast(1).joinToString(", ") + " and " + drives.last()
+                },
+                fontSize = 10.5.sp,
+                color = colors.fg3,
+            )
+        }
+        SmallButton("Open the bin") {
+            vm.openPage(dev.niccc2007.filet.browser.Page(dev.niccc2007.filet.browser.PaneKind.BIN, "Bin"))
+        }
+    }
+
+    SettingsSubHead("Keep")
+    val keep by vm.prefs.binKeepDays.collectAsState()
+    val keepSteps = listOf(1, 3, 7, 14, 30, 60, 90, 0)
+    val keepCustom = keep !in keepSteps
+    var keepTyping by remember { mutableStateOf(false) }
+    SegmentRow(
+        "Keep deleted files for, in days",
+        keepSteps.map { if (it == 0) "Never" else it.toString() } + (if (keepCustom) "Custom · $keep" else "Custom"),
+        if (keepCustom) keepSteps.size else keepSteps.indexOf(keep),
+        hint = "How long a deleted file waits in the bin before it goes for good. Never keeps it until the bin is emptied or a limit clears it. Custom takes any number of days.",
+        key = Prefs.K_BIN_KEEP,
+    ) { i -> if (i == keepSteps.size) keepTyping = true else vm.prefs.setBinKeepDays(keepSteps[i]) }
+    if (keepTyping) {
+        CustomWholeDialog("Keep deleted files for", "Days", "days", if (keepCustom) keep else 0, max = 3650, onDismiss = { keepTyping = false }) {
+            vm.prefs.setBinKeepDays(it)
+            keepTyping = false
+        }
+    }
+
+    SettingsSubHead("Limits", "Each clears the oldest first, a drive at a time.")
+    val cap by vm.prefs.binCapPercent.collectAsState()
+    val capSteps = listOf(0, 5, 10, 20)
+    val capCustom = cap !in capSteps
+    var capTyping by remember { mutableStateOf(false) }
+    SegmentRow(
+        "Cap each drive's bin",
+        capSteps.map { if (it == 0) "Off" else "$it%" } + (if (capCustom) "Custom · $cap%" else "Custom"),
+        if (capCustom) capSteps.size else capSteps.indexOf(cap),
+        hint = "The most a drive's bin may hold, as a share of the drive. Past it, the oldest go first. A file bigger than the cap can't go to the bin and is deleted for good, and the delete says so first.",
+        key = Prefs.K_BIN_CAP,
+    ) { i -> if (i == capSteps.size) capTyping = true else vm.prefs.setBinCapPercent(capSteps[i]) }
+    if (capTyping) {
+        CustomWholeDialog("Cap each drive's bin", "Share of the drive", "%", if (capCustom) cap else 0, max = 90, onDismiss = { capTyping = false }) {
+            vm.prefs.setBinCapPercent(it)
+            capTyping = false
+        }
+    }
+    val guard by vm.prefs.binGuard.collectAsState()
+    val guardSteps = listOf(0L, 500 * CustomSize.MB, CustomSize.GB, 5 * CustomSize.GB)
+    val guardCustom = guard !in guardSteps
+    var guardTyping by remember { mutableStateOf(false) }
+    SegmentRow(
+        "Free-space guard",
+        guardSteps.map { if (it == 0L) "Off" else FiletStore.remindLabel(it) } + (if (guardCustom) "Custom · " + FiletStore.remindLabel(guard) else "Custom"),
+        if (guardCustom) guardSteps.size else guardSteps.indexOf(guard),
+        hint = "Keeps at least this much of a drive free. When a drive runs shorter, its bin gives back space, oldest first. Custom takes any size.",
+        key = Prefs.K_BIN_GUARD,
+    ) { i -> if (i == guardSteps.size) guardTyping = true else vm.prefs.setBinGuard(guardSteps[i]) }
+    if (guardTyping) {
+        CustomSizeDialog("Free-space guard", start = if (guardCustom) guard else 0L, onDismiss = { guardTyping = false }) {
+            vm.prefs.setBinGuard(it)
+            guardTyping = false
+        }
+    }
+
+    SettingsSubHead("After a delete")
+    val say by vm.prefs.binSayHolds.collectAsState()
+    ToggleRow(
+        "Say what it holds",
+        "The Undo message says how much is still in the bin, so a delete that freed nothing yet is plain.",
+        say,
+        key = Prefs.K_BIN_SAY,
+    ) { vm.prefs.setBinSayHolds(it) }
+}
+
 @Composable
 private fun CacheCard(vm: BrowserViewModel) {
     val colors = Filet.colors
@@ -3173,19 +3286,22 @@ private fun StorageAccessCard(vm: BrowserViewModel) {
     }
 }
 
-/** [copied]: null for a button that copies nothing; for one that does, whether its check shows. */
+/**
+ * [copied]: null for a button that copies nothing; for one that does, whether its check shows.
+ * [bad]: a button that destroys something (the Bin's Empty bin), in the danger ink.
+ */
 @Composable
-fun SmallButton(text: String, copied: Boolean? = null, onClick: () -> Unit) {
+fun SmallButton(text: String, copied: Boolean? = null, bad: Boolean = false, onClick: () -> Unit) {
     val colors = Filet.colors
     Box {
         Text(
             text,
             fontSize = 11.5.sp,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = if (bad) colors.bad else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .clip(RoundedCornerShape(7.dp))
-                .border(1.dp, colors.lineSoft, RoundedCornerShape(7.dp))
-                .background(colors.high)
+                .border(1.dp, if (bad) colors.bad.copy(alpha = 0.45f) else colors.lineSoft, RoundedCornerShape(7.dp))
+                .background(if (bad) colors.bad.copy(alpha = 0.08f) else colors.high)
                 .clickable(onClick = onClick)
                 .padding(horizontal = 11.dp, vertical = 6.dp),
         )

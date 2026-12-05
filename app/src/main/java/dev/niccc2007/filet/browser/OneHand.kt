@@ -85,6 +85,7 @@ fun thumbPlan(kind: PaneKind): ThumbBand = when (kind) {
     PaneKind.PORTAL,
     PaneKind.MUSIC,
     PaneKind.STAGES,
+    PaneKind.BIN,
     PaneKind.APPS,
     PaneKind.RESUME,
     PaneKind.CATEGORY,

@@ -422,6 +422,28 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
         }
     }
 
+    /**
+     * A move to another folder of the same server: WebDAV's MOVE takes any destination on it, and
+     * the server moves it in place (RFC 4918 9.9). Null across connections or on a refusal; see
+     * SmbProvider.moveWithin.
+     */
+    override suspend fun moveWithin(from: VPath, to: VPath): VNode? = withContext(Dispatchers.IO) {
+        val (idA, remoteA) = splitNetPath(from)
+        val (idB, remoteB) = splitNetPath(to)
+        if (idA != idB) return@withContext null
+        runCatching {
+            onAddress(idA, from) { c ->
+                val http = open(c, remoteA, "MOVE", from)
+                http.setRequestProperty("Destination", urlFor(c, remoteB))
+                http.setRequestProperty("Overwrite", "F")
+                val code = http.responseCode
+                http.disconnect()
+                if (code !in 200..299) throw status(code, from, "MOVE")
+                VNode(to, false, -1L, System.currentTimeMillis())
+            }
+        }.getOrNull()
+    }
+
     // ────────────────────────── http ──────────────────────────
 
     /**

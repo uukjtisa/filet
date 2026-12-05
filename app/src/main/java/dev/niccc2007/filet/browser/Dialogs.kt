@@ -246,21 +246,19 @@ fun FiletDialogs(vm: BrowserViewModel) {
         is Dialog.Compress -> CompressDialog(vm, d.draft)
         is Dialog.ArchiveTool -> ArchiveToolSheet(vm, d.sheet)
         is Dialog.ConfirmDelete -> {
-            val many = d.items?.takeIf { it.size > 1 }
-            if (many != null) {
-                DeleteManyDialog(many, vm::dismissDialog) { chosen ->
-                    vm.deleteSelection(chosen)
-                    d.then?.invoke()
-                }
+            val items = d.items
+            if (items != null) {
+                DeleteDialog(vm, items, vm::dismissDialog, d.then)
             } else {
+                // No nodes to ask about: one named item, deleted for good as it always was.
                 ConfirmDialog(
-                    title = if (d.count == 1) "Delete ${d.sample}?" else "Delete ${d.count} items?",
-                    body = DeleteWords.body(d.items?.map { it.name } ?: listOf(d.sample), d.count),
-                    confirm = "Delete",
+                    title = "Delete ${d.sample} for good?",
+                    body = DeleteWords.TICK_SUB,
+                    confirm = "Delete for good",
                     destructive = true,
                     onDismiss = vm::dismissDialog,
                 ) {
-                    vm.deleteSelection(d.items)
+                    vm.deleteSelection(null, forGood = true)
                     d.then?.invoke()
                 }
             }
@@ -481,40 +479,6 @@ fun ConfirmDialog(
                 confirm,
                 kind = if (destructive) BtnKind.DANGER else BtnKind.PRIMARY,
             ) { onConfirm(); onDismiss() }
-        }
-    }
-}
-
-/**
- * The delete question for several files: every one of them in a list to tick, all ticked, so the
- * selection can be checked and pared down before it goes. Searchable once the list is long (see
- * DlgChecklist); the button says how many will go, and is off when none are ticked.
- *
- * Decision: unticking here leaves the file where it is and selected. The question is about this
- * delete, not about the selection, and a file taken out of a delete has not been unselected.
- */
-@Composable
-private fun DeleteManyDialog(items: List<VNode>, onDismiss: () -> Unit, onDelete: (List<VNode>) -> Unit) {
-    var picked by remember(items) { mutableStateOf(items.indices.toSet()) }
-    val rows = remember(items) {
-        items.map { n ->
-            DlgCheckItem(n.name, if (n.isDir) "Folder" else humanSize(n.size), if (n.isDir) FiletIcons.Folder else null)
-        }
-    }
-    Dlg(onDismiss = onDismiss) {
-        // Destructive: the red tile and button, and no close cross. See ConfirmDialog.
-        DlgHeader(FiletIcons.Delete, DeleteWords.title(picked.size, items.size), tone = DlgTone.BAD)
-        DlgBody {
-            DlgChecklist(rows, picked, { picked = it })
-            Spacer(Modifier.height(12.dp))
-            DlgWarn(DeleteWords.WARNING, bad = true)
-        }
-        DlgFooter {
-            DlgBtn("Cancel", onClick = onDismiss)
-            DlgBtn(DeleteWords.confirm(picked.size, items.size), kind = BtnKind.DANGER, enabled = picked.isNotEmpty()) {
-                onDelete(items.filterIndexed { i, _ -> i in picked })
-                onDismiss()
-            }
         }
     }
 }

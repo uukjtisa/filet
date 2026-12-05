@@ -724,6 +724,11 @@ fun DlgTick(
     label: String,
     sub: String? = null,
     enabled: Boolean = true,
+    /**
+     * A tick whose "on" is the destructive choice (the delete question's Delete permanently):
+     * lit in `bad` rather than the accent, as the red button it turns the dialogue to.
+     */
+    bad: Boolean = false,
     onToggle: () -> Unit,
 ) {
     val colors = Filet.colors
@@ -731,13 +736,14 @@ fun DlgTick(
     // Not enabled is greyed whatever the state, and still shows the state it keeps:
     // `.ci-tick.grey` in the Legacy icons mock. Lit means enabled and on.
     val lit = on && enabled
+    val ink = if (bad) colors.bad else colors.accent
     val line = MaterialTheme.colorScheme.outline
     Row(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (lit) colors.accent.copy(alpha = 0.09f) else colors.sunken)
-            .border(1.dp, if (lit) colors.accent else line, shape)
+            .background(if (lit) ink.copy(alpha = 0.09f) else colors.sunken)
+            .border(1.dp, if (lit) ink.copy(alpha = if (bad) 0.55f else 1f) else line, shape)
             .clickable(enabled = enabled, onClick = onToggle)
             .padding(horizontal = 11.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
@@ -750,11 +756,11 @@ fun DlgTick(
                 .background(
                     when {
                         !enabled -> colors.high
-                        on -> colors.accent
+                        on -> ink
                         else -> Color.Transparent
                     },
                 )
-                .border(1.5.dp, if (lit) colors.accent else line, RoundedCornerShape(5.dp)),
+                .border(1.5.dp, if (lit) ink else line, RoundedCornerShape(5.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (on) {
