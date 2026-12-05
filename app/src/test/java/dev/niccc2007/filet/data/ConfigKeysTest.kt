@@ -142,6 +142,8 @@ class ConfigKeysTest {
                 "bookmarks", "dav.shares", "nearby.shares",
                 // The app icon: Android holds it, so a file could only drift from it.
                 "look.appIcon",
+                // The drive Tools › Disk map opens: a path on this phone, which names nothing on another.
+                "disk.straight",
                 // The Locker's own switches: a settings file is not a way round its password.
                 "locker.lockOnLeave", "locker.lockInBackground", "locker.blockScreens",
                 "locker.showCountLocked", "locker.holdMode", "locker.holdMs",
