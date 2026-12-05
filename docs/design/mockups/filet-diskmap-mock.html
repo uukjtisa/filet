@@ -258,10 +258,42 @@ function strip(extra=''){
     <div class="l2"><span class="k"><i style="background:var(--accent)"></i><b>Here</b> 56.2</span><span class="k"><i style="background:#4f6b77"></i>Rest 0</span><span class="k"><i class="apps" style="background:#4a4842"></i>Apps & system 41.2</span><span class="k">Free 30.6 GB</span></div>
     ${extra}</div>`;
 }
+// The filter: nothing applies until "Show" in its dialogue. One pipeline: the hints open the same dialogue with their filter filled in.
+const FILES = [
+  ['DCIM','VID_20230612.mp4',1.9*GB,540,'video'],['DCIM','VID_20221231.mp4',1.2*GB,705,'video'],['DCIM','VID_20240720.mp4',.8*GB,138,'video'],['DCIM','IMG_2041.jpg',4*MB,331,'photo'],['DCIM','PANO_2021.jpg',120*MB,1210,'photo'],
+  ['Download','concert-2024.mkv',2.6*GB,266,'video'],['Download','ubuntu-22.04.iso',3.4*GB,960,'other'],['Download','old-backup.zip',.9*GB,610,'arch'],['Download','WhatsApp.apk',110*MB,420,'app'],['Download','report.pdf',2*MB,40,'doc'],
+  ['Movies','Dune.Part.Two.mkv',3.9*GB,60,'video'],['Movies','trailer-cut.mkv',610*MB,800,'video'],['Music','album-rip.flac',480*MB,1500,'audio'],['Music','505.mp3',9*MB,2000,'audio'],
+  ['Android','obb main.obb',1.5*GB,200,'app'],['Android','whatsapp video.mp4',220*MB,90,'video'],['Pictures','Instagram dump',1.1*GB,30,'photo'],['backup-2023.zip','backup-2023.zip',.4*GB,700,'arch'],
+];
+const AGE = [['any','Any time',0],['1m','1 month',30],['6m','6 months',182],['1y','1 year',365],['2y','2 years',730]];
+const SIZE = [['any','Any size',0],['10M','10 MB',10*MB],['100M','100 MB',100*MB],['1G','1 GB',GB]];
+const KINDS = ['video','photo','audio','doc','arch','app','other'];
+function blankF(){ return {age:'any', size:'any', kinds:[]}; }
+if (!S.applied) S.applied = blankF();
+function isOn(f){ return f.age!=='any' || f.size!=='any' || f.kinds.length; }
+function matchF(f){ const ad = AGE.find(x=>x[0]===f.age)[2], sz = SIZE.find(x=>x[0]===f.size)[2];
+  return FILES.filter(x => x[3] >= ad && x[2] >= sz && (!f.kinds.length || f.kinds.includes(x[4]))); }
+function openFilter(preset){ S.draft = preset ? JSON.parse(JSON.stringify(preset)) : JSON.parse(JSON.stringify(S.applied)); S.sheet='filter'; S.screen='list'; mark('list'); draw(); }
+function applyF(){ S.applied = JSON.parse(JSON.stringify(S.draft)); S.sheet=null; draw(); }
+function dropF(part){ const f = S.applied; if (part==='age') f.age='any'; else if (part==='size') f.size='any'; else f.kinds=[]; draw(); }
 function chips(){
-  const f = S.filt; const on = S.screen==='filter';
-  const fl = on ? `<span class="chip on">Older than 1 year ×</span><span class="chip on">Over 100 MB ×</span>` : `<span class="chip" onclick="go('filter')">Filter</span>`;
+  const f = S.applied; let fl;
+  if (!isOn(f)) fl = `<span class="chip" onclick="openFilter()">⚲ Filter</span>`;
+  else {
+    const parts = [];
+    if (f.age!=='any') parts.push(['age','Not changed for '+AGE.find(x=>x[0]===f.age)[1]]);
+    if (f.size!=='any') parts.push(['size','Over '+SIZE.find(x=>x[0]===f.size)[1]]);
+    if (f.kinds.length) parts.push(['kinds',f.kinds.map(k=>KIND[k][0]).join(', ')]);
+    fl = parts.map(p=>`<span class="chip on" onclick="openFilter()">${p[1]} <b onclick="event.stopPropagation();dropF('${p[0]}')" style="font-weight:400;margin-left:3px">×</b></span>`).join('');
+  }
   return `<div class="chipline">${fl}<span class="chip hint" onclick="go('hints')">4 hints · 6.9 GB</span><span class="chip cmp" onclick="go('compare')">Since 28 Nov +4.4 GB</span></div>`;
+}
+function filteredRows(){
+  const m = matchF(S.applied); const by = {};
+  m.forEach(x => { (by[x[0]] = by[x[0]] || {name:x[0], size:0, files:0, file: x[0]===x[1]}).size += x[2]; by[x[0]].files++; });
+  const list = Object.values(by).sort((a,b)=>b.size-a.size);
+  const tot = m.reduce((a,x)=>a+x[2],0);
+  return { list, tot, n:m.length };
 }
 function head(sort='SIZE ▾', what='% OF '+T.name.toUpperCase()){ return `<div class="head"><span>NAME</span><span class="grow"></span><span>${sort}</span><span style="margin-left:14px">${what}</span></div>`; }
 function rows(list, opts={}){
@@ -279,7 +311,7 @@ function rows(list, opts={}){
 }
 function dlg(icon, title, sub, body, foot, bad){
   // Filet's Dlg on a phone: header tile + title + sub (+ close cross unless destructive), a scrolling body, the footer with the filled button last.
-  return `<div class="scrim"></div><div class="dsheet"><div class="hd"><div class="ico ${bad?'bad':''}">${icon}</div><div style="flex:1;min-width:0"><div class="ttl">${title}</div><div class="sub">${sub}</div></div>${bad?'':'<span class="xx" onclick="go(\'list\')">×</span>'}</div><div class="bd">${body}</div><div class="ft">${foot}</div></div>`;
+  return `<div class="scrim"></div><div class="dsheet"><div class="hd"><div class="ico ${bad?'bad':''}">${icon}</div><div style="flex:1;min-width:0"><div class="ttl">${title}</div><div class="sub">${sub}</div></div>${bad?'':'<span class="xx" onclick="S.sheet=null;go(\'list\')">×</span>'}</div><div class="bd">${body}</div><div class="ft">${foot}</div></div>`;
 }
 function tog(n){ S.basket.has(n) ? S.basket.delete(n) : S.basket.add(n); draw(); }
 function basketPill(){
@@ -368,7 +400,7 @@ const CAP = {
   pick: `<p><b>For #78.</b> Tools › Disk map asks which drive, in the app's dialogue: each drive with its use, when it was last walked and about how long a walk takes. A network drive warns that it is read over Wi-Fi. The choice can be remembered, and holding Disk map in Tools asks again.</p>`,
   list: `<p>Round 3 as built, with three new things on the strip: <b>Boxes</b> beside By type, and a chip line under the drive bar: Filter, the hints, and the change since the last walk. Each chip opens its screen; none of them takes a row of the list away.</p><p>Right-click or double-click a row = add it to the basket (on the phone: the selection bar's new <b>Basket</b> button).</p>`,
   boxes: `<p><b>The pull-down shows only the folder you are in</b>, the same one the list shows, one level: each box is one item, as big as its space. <b>The colour is its kind</b> (a folder takes its biggest kind, with its mix in a strip at its foot), so the map also says what kind of thing takes the room. Items under 2% merge into one box.</p><p><b>Tap a folder box: the boxes and the list both go in.</b> Tap a file: it is picked in the list. Hold: basket. The breadcrumb comes back out. Flick the grip up and it folds to a one-line bar in the same colours.</p><p>By type stays its own view on the strip: it answers a different question, what kinds take space anywhere below here.</p>`,
-  filter: `<p>The filter dialogue says what it does in its subtitle (shows, never deletes), what "not changed for" really measures (Android keeps no last-opened date), that no kind ticked means every kind, and how much matches before you press anything. After it, the strip keeps each filter as a chip with its own ×, and says the matching total.</p>`,
+  filter: `<p><b>What it is for:</b> hunting the big, stale stuff. Say \"not changed for a year, bigger than 100 MB, videos\", and the map counts only those files: the list, the boxes and By type show where they sit, and the totals say how much they come to. It never deletes anything.</p><p><b>How it behaves, always the same way:</b> the Filter chip opens the dialogue; nothing changes until <b>Show N files</b>. Then the strip shows each part as a chip: tap one to edit the filter, × to drop that part. With none left, the chip is Filter again. A hint's Show these opens the same dialogue, filled in, so there is one way to filter, not two.</p>`,
   hints: `<p>Each hint is a card: <b>what</b> it is, <b>why</b> it is there, and <b>how safe</b> it usually is (green: usually safe; amber: check first), with its size and count. Two ways on: <b>Show these</b> opens the map filtered to exactly those files, picked; <b>Add all to basket</b> collects them for one review. Nothing is deleted from this sheet. What a file manager cannot reach (apps' caches) is said, not hidden.</p>`,
   basket: `<p><b>The basket is a review, not a button.</b> The pill collects as you look around (hold a row or a box, or Add all on a hint). Review shows what goes, grouped by where it came from, and for each one <b>why</b> it is there: a duplicate names the copy that stays; anything with no other copy says so in amber, and a warning sums them up. The bar shows the drive before and after.</p><p>Two ways to delete, as Filet's dialogues offer choices: <b>Move to Filet's bin</b> (recommended, restorable) or <b>Delete for good</b>, which turns the button red. Empty basket is apart on the left; Keep collecting closes it.</p>`,
   compare: `<p>Filet keeps each walk's folder totals (a few KB per drive), so the next walk can say <b>what changed since then</b>: the chip on the strip, and a +/− under every size. Sort by <b>Change</b> puts what grew most on top.</p><p>Red = grew, green = shrank, amber = new since then.</p>`,
@@ -379,7 +411,7 @@ function draw(){
   const P = document.getElementById('phone'); let h = statusBar() + pathBar();
   const sc = S.screen;
   document.getElementById('boxopts').style.display = sc==='boxes' ? '' : 'none';
-  document.getElementById('cap').innerHTML = CAP[sc];
+  document.getElementById('cap').innerHTML = CAP[(S.sheet==='filter' || sc==='filter' || (sc==='list' && isOn(S.applied))) ? 'filter' : sc];
   if (sc === 'pick'){
     h += strip(chips()) + head() + `<div class="body">${rows(T.kids)}</div>`;
     h += dlg('◫','Disk map','Pick a drive to map. The walk reads every folder once, then everything answers at once.', `
@@ -403,35 +435,22 @@ function draw(){
       h += strip(chips()) + `<div class="boxes mode" id="bm"></div>`;
     }
   } else if (sc === 'filter'){
-    const matches = [ {name:'DCIM', size:1.2*GB, files:41}, {name:'Download', size:.98*GB, files:9}, {name:'Movies', size:.5*GB, files:1}, {name:'backup-2023.zip', size:.4*GB, file:1} ];
-    h += strip(`<div class="chipline"><span class="chip on">Not changed for 1 year ×</span><span class="chip on">Over 100 MB ×</span><span class="chip" onclick="S.sheet='filter';draw()">Edit filter</span></div>
-      <div class="l2" style="margin-top:6px;color:var(--warn)"><b style="color:var(--warn)">3.1 GB of 56.2 GB match</b> · 51 files · folders show only what matches inside them</div>`);
-    h += head() + `<div class="body">${rows(matches, {meta:k=>k.file?'not changed since Feb 2023':`${k.files} files match`})}</div>`;
-    if (S.sheet === 'filter') h += dlg('⚲','Filter the map','Shows only the files that match, in the list, the boxes, By type and the totals. Nothing is changed or deleted.', `
-      <div class="sec">Not changed for</div>
-      <div class="seg"><span>Any time</span><span>1 month</span><span>6 months</span><span class="on">1 year</span><span>2 years</span></div>
-      <div class="cap">By the date the file was last changed. Android does not record when a file was last opened, so a song played daily but never edited still counts as old.</div>
-      <div class="sec">Bigger than</div>
-      <div class="seg"><span>Any size</span><span>10 MB</span><span class="on">100 MB</span><span>1 GB</span></div>
-      <div class="sec">Kinds</div>
-      <div class="chips">${['Video','Photos','Audio','Documents','Archives','Apps','Other'].map((k,i)=>`<span class="chip ${i<2?'on':''}">${k}</span>`).join('')}</div>
-      <div class="cap">None ticked = every kind.</div>
-      <div class="status"><i class="sd" style="background:var(--accent)"></i><div style="flex:1"><b>51 files match</b> · 3.1 GB of the 56.2 GB here<div class="bar" style="margin-top:5px"><i style="width:6%"></i></div></div></div>`,
-      `<div class="btn" onclick="S.sheet=null;draw()">Clear filters</div><div class="btn p" onclick="S.sheet=null;draw()">Show 51 files</div>`);
+    // The screen button only opens the dialogue over the list, as the Filter chip does.
+    S.screen='list'; if (S.sheet!=='filter') { S.draft = JSON.parse(JSON.stringify(S.applied)); S.sheet='filter'; } mark('list'); return draw();
   } else if (sc === 'hints'){
     h += strip(chips()) + head() + `<div class="body">${rows(T.kids)}</div>`;
     const H = [
       ['good','Installers for apps you already have','37 APK files in Download whose app is installed at the same or a newer version.','Usually safe: the app does not need them.','640 MB · 37 files'],
       ['good','Copies with the same content','Files whose bytes match another file here. One copy of each is kept.','Usually safe: Duplicates shows which copy stays.','1.6 GB · 118 files'],
       ['good','Thumbnail caches','DCIM/.thumbnails and the like.','Safe: Android makes them again when it needs them.','150 MB · 2,310 files'],
-      ['warn','Big videos not changed for a year','Videos over 500 MB in DCIM and Movies.','Check first: they may be the only copy.','3.8 GB · 23 files'],
-      ['warn','Downloads untouched for 6 months','Everything in Download not changed since June.','Check first: some may be documents you keep.','830 MB · 212 files'],
+      ['warn','Big videos not changed for a year','Videos over 100 MB in DCIM and Movies.','Check first: they may be the only copy.','3.8 GB · 23 files',{age:'1y',size:'100M',kinds:['video']}],
+      ['warn','Downloads untouched for 6 months','Everything in Download not changed since June.','Check first: some may be documents you keep.','830 MB · 212 files',{age:'6m',size:'any',kinds:[]}],
       ['neutral','Empty folders','Folders with nothing in them, here and below.','Frees no space; tidies the list.','64 folders'],
     ];
     h += dlg('✦','Where space could come from','Suggestions from the walk Filet already did. Nothing is deleted from here: each one shows you the files first.', `
       ${H.map(x=>`<div class="hint"><div class="hl"><i class="sd" style="background:var(--${x[0]==='good'?'good':x[0]==='warn'?'warn':'fg3'})"></i><b>${x[1]}</b><span class="amt">${x[4]}</span></div>
         <div class="cap" style="margin:3px 0 0 16px">${x[2]}</div><div class="cap" style="margin:2px 0 0 16px;color:var(--${x[0]==='good'?'good':x[0]==='warn'?'warn':'fg3'})">${x[3]}</div>
-        <div class="hb"><span onclick="go('${x[1].startsWith('Copies')?'dups':'filter'}')">Show these</span><span onclick="go('basket')">Add all to basket</span></div></div>`).join('')}
+        <div class="hb"><span onclick="${x[1].startsWith('Copies')?"go('dups')":`openFilter(${JSON.stringify(x[5]||{age:'any',size:'any',kinds:[]}).replace(/"/g,"'")})`}">Show these</span><span onclick="go('basket')">Add all to basket</span></div></div>`).join('')}
       <div class="sec">Not counted</div>
       <div class="status"><i class="sd" style="background:var(--fg3)"></i><div>Apps' own caches and data are closed to file managers on Android 11 and later. Settings › Apps › Storage clears them, one app at a time.</div></div>`,
       `<div class="btn p" onclick="go('list')">Close</div>`);
@@ -508,7 +527,24 @@ function draw(){
     });
     h += `</div>`;
   } else {
-    h += strip(chips()) + head() + `<div class="body">${rows(T.kids)}</div>`;
+    if (isOn(S.applied)) {
+      const r = filteredRows();
+      h += strip(chips() + `<div class="l2" style="margin-top:6px;color:var(--warn)"><b style="color:var(--warn)">${fmt(r.tot)} of ${fmt(T.size)} match</b>&nbsp;· ${r.n} files</div>`);
+      h += head() + `<div class="body">${rows(r.list, {meta:k=>k.file?'matches':`${k.files} matching file${k.files>1?'s':''} inside`})}</div>`;
+    } else h += strip(chips()) + head() + `<div class="body">${rows(T.kids)}</div>`;
+    if (S.sheet === 'filter') {
+      const d = S.draft, m = matchF(d), tot = m.reduce((a,x)=>a+x[2],0);
+      const seg = (list, key) => `<div class="seg">${list.map(x=>`<span class="${d[key]===x[0]?'on':''}" style="cursor:pointer" onclick="S.draft.${key}='${x[0]}';draw()">${x[1]}</span>`).join('')}</div>`;
+      h += dlg('⚲','Filter the map','Shows only the files that match. Nothing is moved or deleted; × on the strip brings everything back.', `
+        <div class="sec">Not changed for at least</div>${seg(AGE,'age')}
+        <div class="cap">By the date the file was last changed. Android keeps no "last opened" date, so a song you play every day but never edit still counts as old.</div>
+        <div class="sec">Bigger than</div>${seg(SIZE,'size')}
+        <div class="sec">Only these kinds</div>
+        <div class="chips">${KINDS.map(k=>`<span class="chip ${d.kinds.includes(k)?'on':''}" style="cursor:pointer" onclick="S.draft.kinds.includes('${k}')?S.draft.kinds.splice(S.draft.kinds.indexOf('${k}'),1):S.draft.kinds.push('${k}');draw()">${KIND[k][0]}</span>`).join('')}</div>
+        <div class="cap">${d.kinds.length?'Only the ticked kinds.':'None ticked: every kind.'}</div>
+        <div class="status"><i class="sd" style="background:${isOn(d)?'var(--accent)':'var(--fg3)'}"></i><div style="flex:1">${isOn(d)?`<b>${m.length} files match</b> · ${fmt(tot)} of the ${fmt(T.size)} here`:'No filter: everything shows.'}<div class="bar" style="margin-top:5px"><i style="width:${isOn(d)?Math.max(1,tot/T.size*100):100}%"></i></div></div></div>`,
+        `<div class="btn" onclick="S.draft=blankF();draw()">Clear</div><div class="btn p" onclick="applyF()">${isOn(d)?'Show '+m.length+' files':'Show everything'}</div>`);
+    }
   }
   h += basketPill();
   if (S.menu) h += `<div class="menu"><div class="mh">Disk map</div><div class="mr" onclick="S.menu=false;go('boxes')">Boxes<span class="tick">${sc==='boxes'?'✓':''}</span></div><div class="mr" onclick="S.menu=false;go('filter')">Filter…</div><div class="mr" onclick="S.menu=false;go('dups')">Find duplicates</div><div class="mr" onclick="S.menu=false;go('export')">Export list…</div><div class="mr">Walk again</div></div>`;
@@ -519,13 +555,14 @@ function draw(){
     g.onpointermove = e => { if (y0===null) return; S.drawerH = Math.max(0, Math.min(520, h0 + e.clientY - y0)); const b=document.querySelector('.boxes'); if (b && S.drawerH>30){ b.style.height=S.drawerH+'px'; b.innerHTML=boxesHtml(360,S.drawerH);} };
     g.onpointerup = e => { const moved = e.clientY - y0; y0=null; if (Math.abs(moved) < 4) S.drawerH = S.drawerH>30 ? 0 : 250; else if (S.drawerH < 60) S.drawerH = 0; draw(); }; }
 }
+function mark(s){ document.querySelectorAll('#screens button').forEach(b=>b.classList.toggle('on', b.dataset.s===s)); }
 function go(s){ S.screen = s; S.sheet = s==='filter' ? null : S.sheet; if (s!=='filter') S.sheet=null; document.querySelectorAll('#screens button').forEach(b=>b.classList.toggle('on', b.dataset.s===s)); draw(); }
 document.querySelectorAll('#screens button').forEach(b => b.onclick = () => go(b.dataset.s));
 document.querySelectorAll('#where button').forEach(b => b.onclick = () => { S.where=b.dataset.w; document.querySelectorAll('#where button').forEach(x=>x.classList.toggle('on',x===b)); draw(); });
 document.querySelectorAll('#look button').forEach(b => b.onclick = () => { S.look=b.dataset.l; document.querySelectorAll('#look button').forEach(x=>x.classList.toggle('on',x===b)); draw(); });
 const Q = new URLSearchParams(location.search);
 if (Q.get('w')) S.where = Q.get('w'); if (Q.get('l')) S.look = Q.get('l'); if (Q.get('f')) S.focus = Q.get('f');
-if (Q.get('sheet')) S.sheet = Q.get('sheet');
+if (Q.get('sheet')) S.sheet = Q.get('sheet'); if (Q.get('ap')) S.applied = {age:'1y', size:'100M', kinds:[]};
 document.querySelectorAll('#where button').forEach(x=>x.classList.toggle('on',x.dataset.w===S.where));
 document.querySelectorAll('#look button').forEach(x=>x.classList.toggle('on',x.dataset.l===S.look));
 if (Q.get('s')) { const sh = S.sheet; go(Q.get('s')); S.sheet = sh; draw(); } else draw();
