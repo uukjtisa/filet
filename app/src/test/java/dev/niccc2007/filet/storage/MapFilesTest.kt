@@ -47,6 +47,23 @@ class MapFilesTest {
         assertFalse(FileQuery(root, atLeast = 1).everything)
     }
 
+    @Test fun `a named set narrows to exactly its files, inside the folder, with the other parts`() {
+        val k = keeper()
+        val named = setOf("$root/Download/app.apk", "$root/DCIM/Camera/IMG_2.jpg", "$root/Music/gone.mp3")
+        val q = FileQuery(root, only = named, label = "Installers you already have")
+        assertEquals(listOf("app.apk", "IMG_2.jpg"), k.files(q, 10).map { it.name })
+        assertEquals(FileCount(2, 84_000_000), k.count(q))
+        assertFalse(q.everything)
+        // Outside the folder asked about, a named file still does not count.
+        assertEquals(1, k.count(q.copy(under = "$root/Download")).files)
+        // The other parts narrow it further; the label narrows nothing.
+        assertEquals(1, k.count(q.copy(kinds = setOf(SizeKind.PICTURES))).files)
+        assertEquals(k.count(q), k.count(q.copy(label = null)))
+        assertEquals(0, k.count(FileQuery(root, only = emptySet())).files)
+        // The same name in another folder is another file.
+        assertEquals(1, k.count(FileQuery(root, only = setOf("$root/Download/IMG_1.jpg"))).files)
+    }
+
     @Test fun `files come largest first, and equal sizes keep one order`() {
         val names = keeper().files(FileQuery(root), 10).map { it.path }
         assertEquals("$root/DCIM/Camera/VID_1.mp4", names[0])

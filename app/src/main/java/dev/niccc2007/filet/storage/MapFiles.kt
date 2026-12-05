@@ -69,6 +69,11 @@ data class MapFile(val folder: String, val name: String, val bytes: Long, val mt
  * Which files a question is about: those under [under] (the folder itself and everything below),
  * and of them only those changed before [changedBefore] (epoch millis), at least [atLeast] bytes,
  * of one of [kinds] and with extension [ext]. An empty or null part asks nothing.
+ *
+ * [only] names the files outright, by [MapFile.path], for a question the other parts cannot ask:
+ * a hint's installers for apps already installed, or its thumbnail caches. Approximating those
+ * with a kind ("every APK") would put files the hint did not mean under its name. [label] is what
+ * the strip calls such a set; it narrows nothing itself.
  */
 data class FileQuery(
     val under: String,
@@ -76,6 +81,8 @@ data class FileQuery(
     val atLeast: Long = 0,
     val kinds: Set<SizeKind> = emptySet(),
     val ext: String? = null,
+    val only: Set<String>? = null,
+    val label: String? = null,
 ) {
     /** Whether [f] is one of the files this asks about. The one rule both keepers apply. */
     fun matches(f: MapFile): Boolean {
@@ -84,11 +91,12 @@ data class FileQuery(
         if (f.bytes < atLeast) return false
         if (kinds.isNotEmpty() && f.kind !in kinds) return false
         if (ext != null && f.ext != ext) return false
+        if (only != null && f.path !in only) return false
         return true
     }
 
     /** True when the query narrows nothing beyond the folder. */
-    val everything: Boolean get() = changedBefore == null && atLeast <= 0 && kinds.isEmpty() && ext == null
+    val everything: Boolean get() = changedBefore == null && atLeast <= 0 && kinds.isEmpty() && ext == null && only == null
 
     companion object {
         /** Whether [folder] is [under] or below it. */

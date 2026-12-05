@@ -61,8 +61,40 @@ class MapDb(private val path: File) : MapHistory {
         } catch (e: android.database.sqlite.SQLiteException) {
             setAside()
             db = create()
+            onlyHeld = null
             fallback
         }
+    }
+
+    /** The set [FileQuery.only] last put in `only_paths`, by identity. */
+    private var onlyHeld: Set<String>? = null
+
+    /**
+     * Puts [q]'s named files in the temporary table its WHERE clause reads, when it names any.
+     * Called inside [guarded], so the table and the query that reads it share one lock.
+     *
+     * Decision: a table, not `IN (?, ?, …)`. A hint can name thousands of files (a phone's
+     * thumbnail caches), and Android's SQLite refuses a statement with more than 999 arguments;
+     * a table has no such ceiling. It is filled again only when the set is another one, so the
+     * map's many reads of one applied hint cost one fill.
+     */
+    private fun holdOnly(d: SQLiteDatabase, q: FileQuery) {
+        val only = q.only ?: return
+        if (onlyHeld === only) return
+        d.execSQL("CREATE TEMP TABLE IF NOT EXISTS only_paths (p TEXT PRIMARY KEY) WITHOUT ROWID")
+        d.beginTransaction()
+        try {
+            d.execSQL("DELETE FROM only_paths")
+            val row = d.compileStatement("INSERT OR IGNORE INTO only_paths (p) VALUES (?)")
+            for (p in only) {
+                row.bindString(1, p)
+                row.executeInsert()
+            }
+            d.setTransactionSuccessful()
+        } finally {
+            d.endTransaction()
+        }
+        onlyHeld = only
     }
 
     /** The files of the drive at [root]. */
@@ -151,6 +183,14 @@ class MapDb(private val path: File) : MapHistory {
             if (q.atLeast > 0) { sql.append(" AND f.bytes >= ?"); args += q.atLeast.toString() }
             if (q.kinds.isNotEmpty()) sql.append(" AND f.kind IN (" + q.kinds.joinToString(",") { it.ordinal.toString() } + ")")
             if (q.ext != null) { sql.append(" AND f.ext = ?"); args += q.ext }
+            // A named set (FileQuery.only) is read from the table holdOnly fills. The path is
+            // joined as MapFile.path joins it, so a name matches exactly what the list showed.
+            if (q.only != null) {
+                sql.append(
+                    " AND (CASE WHEN substr(d.path, -1) = '/' THEN d.path || f.name ELSE d.path || '/' || f.name END)" +
+                        " IN (SELECT p FROM only_paths)",
+                )
+            }
             return sql.toString() to args.toTypedArray()
         }
 
@@ -158,6 +198,7 @@ class MapDb(private val path: File) : MapHistory {
             flush()
             val (w, a) = where(q)
             return guarded(emptyList()) { d ->
+                holdOnly(d, q)
                 d.rawQuery(
                     "SELECT d.path, f.name, f.bytes, f.mtime, f.kind FROM files f JOIN dirs d ON f.dir = d.id " +
                         "WHERE $w ORDER BY f.bytes DESC, d.path, f.name LIMIT $limit OFFSET $offset",
@@ -174,6 +215,7 @@ class MapDb(private val path: File) : MapHistory {
             flush()
             val (w, a) = where(q)
             return guarded(FileCount.NONE) { d ->
+                holdOnly(d, q)
                 d.rawQuery("SELECT COUNT(*), COALESCE(SUM(f.bytes), 0) FROM files f JOIN dirs d ON f.dir = d.id WHERE $w", a).use { c ->
                     if (c.moveToFirst()) FileCount(c.getInt(0), c.getLong(1)) else FileCount.NONE
                 }
@@ -184,6 +226,7 @@ class MapDb(private val path: File) : MapHistory {
             flush()
             val (w, a) = where(q)
             return guarded(emptyList()) { d ->
+                holdOnly(d, q)
                 // Per extension and kind, then folded to one row per extension in the shared rule,
                 // so an extension's kind is chosen exactly as the reference chooses it.
                 d.rawQuery(
@@ -204,6 +247,7 @@ class MapDb(private val path: File) : MapHistory {
             flush()
             val (w, a) = where(q)
             return guarded(emptyMap()) { d ->
+                holdOnly(d, q)
                 d.rawQuery("SELECT d.path, SUM(f.bytes), COUNT(*) FROM files f JOIN dirs d ON f.dir = d.id WHERE $w GROUP BY d.path", a).use { c ->
                     val out = HashMap<String, FileCount>()
                     val wanted = children.map { SizeMap.norm(it) }.toHashSet()
@@ -221,6 +265,7 @@ class MapDb(private val path: File) : MapHistory {
             flush()
             val (w, a) = where(q.copy(atLeast = maxOf(q.atLeast, min)))
             return guarded(emptyList()) { d ->
+                holdOnly(d, q)
                 d.rawQuery(
                     "SELECT d.path, f.name, f.bytes, f.mtime, f.kind FROM files f JOIN dirs d ON f.dir = d.id " +
                         "WHERE $w AND f.bytes IN (SELECT f.bytes FROM files f JOIN dirs d ON f.dir = d.id WHERE $w GROUP BY f.bytes HAVING COUNT(*) > 1) " +
