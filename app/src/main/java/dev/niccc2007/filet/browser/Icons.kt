@@ -209,6 +209,8 @@ object FiletIcons {
     val Home = stroke("home", "m4 11 8-7 8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z")
     val Grid = stroke("grid", "M4 4h6.5v6.5H4z", "M13.5 4H20v6.5h-6.5z", "M4 13.5h6.5V20H4z", "M13.5 13.5H20V20h-6.5z", width = 1.8f)
     val Rows = stroke("rows", "M4 7h16M4 12h16M4 17h16", width = 1.9f)
+    /** Clean up: a broom, its handle on a slant and the bristles fanned at its foot. */
+    val Broom = stroke("broom", "M19.5 3.5 12.6 10.4", "M10.6 9.4l4 4", "M10.6 9.4c-2.6.4-5 2.3-6.1 5.6l-.9 4.5 4.5-.9c3.3-1.1 5.2-3.5 5.6-6.1", "M7 17.5l2.6-2.6M9.8 18.6l1.4-1.4", width = 1.7f)
     val Info = stroke("info", "M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0", "M12 11v5.5M12 7.8v.01")
     /** A triangle with a bang in it. The one glyph a warning block needs and the set lacked. */
     val Warn = stroke("warn", "M12 4.5 21 19.5H3z", "M12 10v4.4M12 17v.01")

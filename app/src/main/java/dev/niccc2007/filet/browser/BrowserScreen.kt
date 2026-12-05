@@ -373,7 +373,8 @@ private fun BrowserBody(vm: BrowserViewModel) {
                         androidx.compose.runtime.CompositionLocalProvider(LocalSelectionInset provides pillInset) {
                             Body(vm, app, paneA, paneB, registry) { ghost = it }
                         }
-                        if (selectionUp && activeState != null && active != null) {
+                        // Not while something is dragged: Disk map's basket takes the foot then, as the drop.
+                        if (selectionUp && !(app.drag != null && activeState?.diskMap == true) && activeState != null && active != null) {
                             // Off a folder - a category, New files - the rows are the ones its
                             // screen drew, and the writes are asked of the folders the files are in.
                             val shown by active.shown.collectAsState()

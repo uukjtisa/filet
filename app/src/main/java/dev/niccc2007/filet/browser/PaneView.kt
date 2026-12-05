@@ -497,6 +497,9 @@ fun PaneView(
                 // its place or full view docks it.
                 // Not in a Locker's map: its files are deleted the Locker's way, with its own asks.
                 val basketShown = diskMap != null && diskLockerName == null && !s.search.active && !s.selecting
+                // While something is dragged the basket is the drop, selection or not: the selection
+                // bar steps aside for it (BrowserScreen), so a held row can always be dropped in.
+                val basketUp = diskMap != null && diskLockerName == null && !s.search.active && (!s.selecting || app.drag != null)
                 val floating = pickInset + LocalSelectionInset.current +
                     (if (basketShown && !fullView) dev.niccc2007.filet.storage.BASKET_INSET else 0.dp)
                 // One-handed mode's band, one per place this pane shows (see ReachBand). New in
@@ -674,7 +677,7 @@ fun PaneView(
                 }
                 BackToTopPill(backToTop)
                 }
-                if (basketShown && diskMap != null && diskRoot != null) {
+                if (basketUp && diskMap != null && diskRoot != null) {
                     val basket by diskMap.basket.items.collectAsState()
                     val over = app.drag?.over == DropTarget.Basket(diskRoot)
                     dev.niccc2007.filet.storage.BasketBar(
