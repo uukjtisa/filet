@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Filet - Disk map, round 5: one-level boxes in a pull-down, smart duplicates (mock)</title>
+<title>Filet - Disk map, round 6: dialogues on the kit, the basket as a review, By type (mock)</title>
 <style>
 /* Palette: Palette.kt SLATE, as round 3 (filet-storage-mock.html). Screen 360 dp wide. */
 :root { --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
@@ -132,11 +132,67 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
 .dr { display:flex; align-items:center; gap:9px; height:40px; font-size:12px; cursor:pointer; }
 .dr .keep { font-size:10px; color:var(--good); border:1px solid #33452f; border-radius:8px; padding:0 6px; }
 .dr .mid .meta { margin:0; }
+
+/* Filet's Dlg (DlgKit.kt), as filet-archive-tools-mock.html draws it. */
+.dsheet { position:absolute; left:0; right:0; bottom:0; max-height:88%; display:flex; flex-direction:column; background:var(--raised); border:1px solid var(--line); border-bottom:0; border-radius:20px 20px 0 0; z-index:5; padding-bottom:12px; }
+.dsheet .hd { display:flex; align-items:flex-start; gap:10px; padding:14px 16px 10px; width:auto; height:auto; background:none; margin:0; border-radius:0; }
+.dsheet .ico { width:32px; height:32px; border-radius:9px; background:var(--high); display:grid; place-items:center; color:var(--accent); font-size:15px; flex:none; }
+.dsheet .ico.bad { color:var(--bad); }
+.dsheet .ttl { font-size:14.5px; font-weight:500; } .dsheet .sub { font-size:11px; color:var(--fg3); margin-top:1px; }
+.dsheet .xx { color:var(--fg3); font-size:18px; cursor:pointer; padding:0 2px; }
+.dsheet .bd { padding:0 16px; display:flex; flex-direction:column; gap:8px; overflow-y:auto; flex:1; }
+.dsheet .bd::-webkit-scrollbar { width:0; }
+.dsheet .sec { font-size:9.5px; font-weight:600; letter-spacing:1.15px; color:var(--fg3); text-transform:uppercase; margin-top:6px; }
+.dsheet .cap { font-size:10.5px; color:var(--fg3); line-height:1.4; } .dsheet .lab { font-size:12.5px; }
+.dsheet .seg { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; margin:0; }
+.dsheet .seg span { flex:1; text-align:center; font-size:11px; padding:7px 0; color:var(--fg2); }
+.dsheet .seg span+span { border-left:1px solid var(--line); } .dsheet .seg .on { background:var(--sel); color:var(--accent); }
+.dsheet .chips { display:flex; flex-wrap:wrap; gap:6px; }
+.dsheet .chip { font-size:11px; padding:5px 10px; border-radius:7px; color:var(--fg2); border:1px solid var(--line); }
+.dsheet .chip.on { background:var(--sel); color:var(--accent); border-color:var(--accent); }
+.dsheet .pick { display:flex; gap:10px; align-items:flex-start; border:1px solid var(--line); border-radius:11px; padding:9px 11px; background:var(--sunken); cursor:pointer; }
+.dsheet .pick.on { background:rgba(127,168,184,.09); border-color:var(--accent); }
+.dsheet .dot { width:14px; height:14px; border-radius:50%; border:1.5px solid var(--fg3); flex:none; margin-top:2px; } .dsheet .pick.on .dot { border:4px solid var(--accent); }
+.dsheet .rec { font-size:9px; font-weight:700; color:#0e1417; background:var(--accent); border-radius:6px; padding:1px 5px; margin-left:6px; }
+.dsheet .bar { height:4px; border-radius:2px; background:var(--sunken); overflow:hidden; } .dsheet .bar i { display:block; height:100%; background:var(--accent); opacity:.7; }
+.dsheet .tickrow { display:flex; gap:10px; align-items:flex-start; border:1px solid var(--line); border-radius:11px; padding:9px 11px; }
+.dsheet .box { width:16px; height:16px; border-radius:4px; border:1.5px solid var(--fg3); flex:none; margin-top:1px; display:grid; place-items:center; font-size:10px; color:#0e1417; }
+.dsheet .box.on { background:var(--accent); border-color:var(--accent); }
+.dsheet .warnline { font-size:11px; line-height:1.45; color:var(--warn); background:rgba(201,163,106,.12); border:1px solid rgba(201,163,106,.35); border-radius:11px; padding:8px 10px; }
+.dsheet .status { display:flex; gap:9px; align-items:flex-start; background:var(--sunken); border-radius:11px; padding:9px 11px; font-size:11.5px; color:var(--fg2); }
+.sd { width:8px; height:8px; border-radius:4px; flex:none; margin-top:4px; display:inline-block; }
+.dsheet .hint { background:var(--sunken); border-radius:11px; padding:9px 11px; }
+.dsheet .hint .hl { display:flex; align-items:center; gap:8px; font-size:12.5px; } .dsheet .hint b { font-weight:500; flex:1; }
+.dsheet .amt { font-size:11px; color:var(--fg2); font-variant-numeric:tabular-nums; flex:none; }
+.dsheet .hb { display:flex; gap:14px; margin:6px 0 0 16px; font-size:11.5px; color:var(--accent); } .dsheet .hb span { cursor:pointer; }
+.dsheet .brow { display:flex; align-items:flex-start; gap:10px; padding:6px 2px; border-bottom:1px solid var(--lineSoft); }
+.dsheet .free { background:var(--sunken); border-radius:11px; padding:9px 11px; }
+.dsheet .bar2 { height:6px; border-radius:3px; background:var(--high); display:flex; overflow:hidden; margin:6px 0 4px; }
+.dsheet .bar2 i { display:block; height:100%; background:var(--accent); } .dsheet .bar2 i.gone { background:repeating-linear-gradient(135deg, var(--good) 0 3px, transparent 3px 6px); }
+.dsheet .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.dsheet .fmt { border:1px solid var(--line); border-radius:11px; padding:7px 8px; display:flex; flex-direction:column; gap:1px; }
+.dsheet .fmt b { font-size:12.5px; font-weight:500; } .dsheet .fmt .e, .dsheet .fmt .w { font-size:10px; color:var(--fg3); }
+.dsheet .fmt.on { background:var(--sel); border-color:var(--accent); } .dsheet .fmt.on b, .dsheet .fmt.on .e { color:var(--accent); }
+.dsheet .kv { display:flex; align-items:center; gap:8px; background:var(--sunken); border-radius:9px; padding:8px 11px; font-size:12px; }
+.dsheet .kv .path { flex:1; } .dsheet .tb { font-size:11.5px; color:var(--accent); }
+.dsheet .mono { font-family:ui-monospace,Consolas,monospace; }
+.dsheet .ft { display:flex; gap:8px; padding:12px 16px 0; }
+.dsheet .btn { flex:1; height:auto; text-align:center; padding:9px 0; border-radius:10px; font-size:12.5px; font-weight:500; border:1px solid var(--line); color:var(--fg); display:block; cursor:pointer; }
+.dsheet .btn.p { background:var(--accent); color:#0e1417; border-color:var(--accent); }
+.dsheet .btn.danger { background:var(--bad); color:#1a0e0e; border-color:var(--bad); }
+/* By type (round 3). */
+.ty { display:flex; align-items:center; gap:9px; padding:0 12px; height:52px; border-bottom:1px solid var(--lineSoft); cursor:pointer; }
+.ty.lit { background:linear-gradient(90deg, rgba(127,168,184,.14) var(--p), transparent var(--p)); }
+.ty .caret { width:12px; color:var(--fg3); font-size:10px; flex:none; } .ty.ext { height:44px; padding-left:40px; } .ty.ext .name { font-size:13px; }
+.glyph { width:30px; height:30px; border-radius:8px; display:grid; place-items:center; font-size:9.5px; font-weight:700; flex:none; }
+.selall { display:flex; align-items:center; gap:8px; height:36px; padding-left:62px; font-size:11.5px; color:var(--accent); border-bottom:1px solid var(--lineSoft); cursor:pointer; }
+.fr { display:flex; align-items:center; gap:9px; height:46px; padding:0 12px 0 62px; border-bottom:1px solid var(--lineSoft); }
+.more { height:32px; display:flex; align-items:center; padding-left:89px; font-size:10.5px; color:var(--fg3); border-bottom:1px solid var(--lineSoft); }
 </style>
 </head>
 <body>
 <div class="panel">
-  <h1>Disk map, round 5</h1>
+  <h1>Disk map, round 6</h1>
   <div style="color:#999">Every screen here is a proposal to look at, not a decision. Nothing in it is built.</div>
 
   <h2>Screen</h2>
@@ -151,6 +207,7 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
     <button data-s="dups">8 Duplicates</button>
     <button data-s="tools">10 Tools</button>
     <button data-s="export">9 Export</button>
+    <button data-s="bytype">11 By type</button>
   </div>
 
   <div id="boxopts"><h2>Boxes</h2><div class="note">Tap a folder box: the boxes and the list go into it (breadcrumb at the top to come back). Tap a file box: it is picked in the list. Right-click (hold, on the phone): basket. Drag the grip to size the pull-down; flick it up to fold it to a one-line bar.</div></div>
@@ -194,7 +251,7 @@ function enter(name){ const n = T.kids.find(k=>k.name===name); if (!n || n.file 
 function up(i){ STACK = STACK.slice(0,i); T = i===0 ? ROOT : STACK[i-1]; S.picked=null; draw(); }
 function strip(extra=''){
   const used = DRIVE.used, t = DRIVE.total;
-  const links = `<span class="link ${S.screen==='boxes'&&S.where==='mode'?'on':''}" onclick="go('boxes')">Boxes</span><span class="link">By type</span><span class="x">×</span>`;
+  const links = `<span class="link ${S.screen==='boxes'&&S.where==='mode'?'on':''}" onclick="go('boxes')">Boxes</span><span class="link" onclick="go('bytype')">By type</span><span class="x">×</span>`;
   return `<div class="strip">
     <div class="l1"><span class="total">${fmt(T.size)}</span><span class="of">here · ${Math.round(T.size/DRIVE.total*100)}% of the drive</span>${links}</div>
     <div class="drive"><i style="width:${T.size/t*100}%;background:var(--accent)"></i><i style="width:${(used-T.size-DRIVE.apps)/t*100}%;background:#4f6b77"></i><i class="apps" style="width:${DRIVE.apps/t*100}%"></i></div>
@@ -219,6 +276,10 @@ function rows(list, opts={}){
       <div class="ic ${k.file?'f':'d'}" style="${k.file?'':'background:'+KIND[kindOf(k)][1]+'55'}">${k.file?'FILE':''}</div><div class="mid"><div class="name">${k.name}</div><div class="meta">${meta}</div></div>
       <div class="side">${right}</div>${inb?'<span class="bk">in basket</span>':''}</div>`;
   }).join('');
+}
+function dlg(icon, title, sub, body, foot, bad){
+  // Filet's Dlg on a phone: header tile + title + sub (+ close cross unless destructive), a scrolling body, the footer with the filled button last.
+  return `<div class="scrim"></div><div class="dsheet"><div class="hd"><div class="ico ${bad?'bad':''}">${icon}</div><div style="flex:1;min-width:0"><div class="ttl">${title}</div><div class="sub">${sub}</div></div>${bad?'':'<span class="xx" onclick="go(\'list\')">×</span>'}</div><div class="bd">${body}</div><div class="ft">${foot}</div></div>`;
 }
 function tog(n){ S.basket.has(n) ? S.basket.delete(n) : S.basket.add(n); draw(); }
 function basketPill(){
@@ -301,17 +362,18 @@ function miniBar(){ return `<div class="mini">${T.kids.map(k=>`<i style="width:$
 
 /* ---------- Screens ---------- */
 const CAP = {
+  bytype: `<p><b>By type</b> answers: what kinds of file take the space here, in this folder and below (only here: open DCIM and it lists only DCIM). A kind opens to its extensions, an extension to its files, largest first. <b>Pick all</b> picks every file of that extension for the usual selection bar; <b>Add all to basket</b> collects them. It is the second link on the strip, beside Boxes, and × goes back to the list.</p>`,
   tools: `<p><b>Duplicates is a tool of its own</b> in Tools, for a whole drive; Disk map's ⋮ opens it for the folder on screen.</p>`,
   dups: `<p><b>Four kinds of match</b>, and each group says which:</p><p><b>Same content</b>: same size, then a fingerprint of the first and last 64 KB, then of the whole file. Only these are picked for you. Copy names (<b>IMG_2041 (1)</b>, <b>- Copy</b>, <b>_copy</b>, <b>copy 2</b>) are read as the same name.</p><p><b>Same name, other size</b>: same name and extension, different bytes, usually the same song or document in another quality or version. Never picked for you; the kept one is the better quality (media) or the newest (documents).</p><p><b>Folders</b>: same-named folders compared by what is inside: identical, or one holding everything in the other.</p><p><b>Which copy is kept</b>: the one not in Download or a chat app's folder, then the one without a copy name, then the oldest; it says why on each group.</p>`,
-  pick: `<p><b>For #78: Disk map from Tools used to open Internal storage with nothing explained.</b> Tools › Disk map now asks which drive, with each drive's used bar, instead of dropping you in Internal storage with nothing explained. Network drives are listed with the round-3 warning that the walk reads every folder over the network.</p><p><i>Open question:</i> with only one drive, skip the sheet and open it straight away?</p>`,
+  pick: `<p><b>For #78.</b> Tools › Disk map asks which drive, in the app's dialogue: each drive with its use, when it was last walked and about how long a walk takes. A network drive warns that it is read over Wi-Fi. The choice can be remembered, and holding Disk map in Tools asks again.</p>`,
   list: `<p>Round 3 as built, with three new things on the strip: <b>Boxes</b> beside By type, and a chip line under the drive bar: Filter, the hints, and the change since the last walk. Each chip opens its screen; none of them takes a row of the list away.</p><p>Right-click or double-click a row = add it to the basket (on the phone: the selection bar's new <b>Basket</b> button).</p>`,
   boxes: `<p><b>The pull-down shows only the folder you are in</b>, the same one the list shows, one level: each box is one item, as big as its space. <b>The colour is its kind</b> (a folder takes its biggest kind, with its mix in a strip at its foot), so the map also says what kind of thing takes the room. Items under 2% merge into one box.</p><p><b>Tap a folder box: the boxes and the list both go in.</b> Tap a file: it is picked in the list. Hold: basket. The breadcrumb comes back out. Flick the grip up and it folds to a one-line bar in the same colours.</p><p>By type stays its own view on the strip: it answers a different question, what kinds take space anywhere below here.</p>`,
-  filter: `<p>Filters narrow the map, the boxes, By type and the totals to what matches: <b>older than</b> (not modified for) and <b>over a size</b>, plus a kind. The strip says the filtered total ("2.9 GB of 56.2 GB match"), and each filter is a chip with its own ×.</p><p>Folders stay in the list while anything inside them matches, so the tree still reads.</p>`,
-  hints: `<p><b>Hints only point; you delete.</b> Each one opens the map filtered to exactly those files, picked, so the usual selection bar does the rest. Nothing runs by itself and nothing is deleted from this sheet.</p><p>Hints come from the walk Filet already did, so they cost nothing extra; Duplicates is the one that reads file contents, and only when you open it.</p>`,
-  basket: `<p><b>Collect first, delete once.</b> Anything from the list, the boxes, a hint or the duplicates goes in the basket as you look around; the pill shows the count and the space. Review takes things out again; Delete sends them to the bin as one operation (one undo), and the totals drop at once as they do now.</p><p>The basket lives until Filet closes, per drive.</p>`,
+  filter: `<p>The filter dialogue says what it does in its subtitle (shows, never deletes), what "not changed for" really measures (Android keeps no last-opened date), that no kind ticked means every kind, and how much matches before you press anything. After it, the strip keeps each filter as a chip with its own ×, and says the matching total.</p>`,
+  hints: `<p>Each hint is a card: <b>what</b> it is, <b>why</b> it is there, and <b>how safe</b> it usually is (green: usually safe; amber: check first), with its size and count. Two ways on: <b>Show these</b> opens the map filtered to exactly those files, picked; <b>Add all to basket</b> collects them for one review. Nothing is deleted from this sheet. What a file manager cannot reach (apps' caches) is said, not hidden.</p>`,
+  basket: `<p><b>The basket is a review, not a button.</b> The pill collects as you look around (hold a row or a box, or Add all on a hint). Review shows what goes, grouped by where it came from, and for each one <b>why</b> it is there: a duplicate names the copy that stays; anything with no other copy says so in amber, and a warning sums them up. The bar shows the drive before and after.</p><p>Two ways to delete, as Filet's dialogues offer choices: <b>Move to Filet's bin</b> (recommended, restorable) or <b>Delete for good</b>, which turns the button red. Empty basket is apart on the left; Keep collecting closes it.</p>`,
   compare: `<p>Filet keeps each walk's folder totals (a few KB per drive), so the next walk can say <b>what changed since then</b>: the chip on the strip, and a +/− under every size. Sort by <b>Change</b> puts what grew most on top.</p><p>Red = grew, green = shrank, amber = new since then.</p>`,
   dupsOld: `<p>Same size first, then a hash of the first and last 64 KB, then a full hash, so most files are never read whole. Groups go largest waste first. Filet keeps <b>the oldest copy</b> ticked as Keep and picks the rest; you can change which. "Add picked to basket" hands them to the basket.</p><p>Scope: the folder you are in, like By type.</p>`,
-  export: `<p>⋮ › Export list: the folder you are in, as CSV (opens in Sheets/Excel) or plain text (a tree like TreeSize's), to a folder or straight to Share. Depth and the filters on screen apply.</p>`,
+  export: `<p>Export follows Compress: formats as cards (CSV, a text tree, JSON), depth as a segmented choice, the columns ticked, <b>where it is saved</b> with Change, and the size it will be. Share instead hands it to another app.</p>`,
 };
 function draw(){
   const P = document.getElementById('phone'); let h = statusBar() + pathBar();
@@ -320,9 +382,14 @@ function draw(){
   document.getElementById('cap').innerHTML = CAP[sc];
   if (sc === 'pick'){
     h += strip(chips()) + head() + `<div class="body">${rows(T.kids)}</div>`;
-    h += `<div class="scrim"></div><div class="sheet"><div class="hd"></div><div class="st">Disk map</div><div class="ss">Which drive?</div><div class="sc">
-      ${[['Internal storage','97.4 GB of 128 GB',76],['SD card','41.0 GB of 64 GB',64],['USB drive (Kingston)','12.2 GB of 32 GB',38],['NAS · home (SMB)','1.8 TB of 4 TB · reads every folder over the network',45]].map(d=>`<div class="drv" onclick="go('list')"><div class="ic d"></div><div class="mid"><div class="name">${d[0]}</div><div class="meta" style="white-space:normal">${d[1]}</div><div class="bar"><i style="width:${d[2]}%"></i></div></div></div>`).join('')}
-      </div></div>`;
+    h += dlg('◫','Disk map','Pick a drive to map. The walk reads every folder once, then everything answers at once.', `
+      <div class="sec">On this phone</div>
+      ${[['Internal storage','97.4 of 128 GB used','Last walked 28 Nov · about 40 s',76,1],['SD card','41.0 of 64 GB used','Not walked yet · about 30 s',64,0],['USB drive · Kingston','12.2 of 32 GB used','Not walked yet',38,0]].map(d=>`<div class="pick ${d[4]?'on':''}"><span class="dot"></span><div style="flex:1"><div class="lab">${d[0]}</div><div class="cap">${d[1]} · ${d[2]}</div><div class="bar" style="margin-top:6px"><i style="width:${d[3]}%"></i></div></div></div>`).join('')}
+      <div class="sec">Network</div>
+      <div class="pick"><span class="dot"></span><div style="flex:1"><div class="lab">NAS · home (SMB)</div><div class="cap">1.8 of 4 TB used · reads every folder over the network</div></div></div>
+      <div class="warnline">A network drive is walked over Wi-Fi: a big share can take many minutes. Stop is always on the strip, and what was read so far stays.</div>
+      <div class="tickrow"><span class="box on">✓</span><div><div class="lab">Open the last drive straight away next time</div><div class="cap">Hold Disk map in Tools to choose again.</div></div></div>`,
+      `<div class="btn">Cancel</div><div class="btn p" onclick="go('list')">Map Internal storage</div>`);
   } else if (sc === 'boxes'){
     const W = 360;
     if (true){
@@ -337,29 +404,56 @@ function draw(){
     }
   } else if (sc === 'filter'){
     const matches = [ {name:'DCIM', size:1.2*GB, files:41}, {name:'Download', size:.98*GB, files:9}, {name:'Movies', size:.5*GB, files:1}, {name:'backup-2023.zip', size:.4*GB, file:1} ];
-    h += strip(`<div class="chipline"><span class="chip on">Older than 1 year ×</span><span class="chip on">Over 100 MB ×</span><span class="chip" onclick="S.sheet='filter';draw()">+ Filter</span></div>
-      <div class="l2" style="margin-top:6px;color:var(--warn)"><b style="color:var(--warn)">3.1 GB of 56.2 GB match</b> · 51 files</div>`);
+    h += strip(`<div class="chipline"><span class="chip on">Not changed for 1 year ×</span><span class="chip on">Over 100 MB ×</span><span class="chip" onclick="S.sheet='filter';draw()">Edit filter</span></div>
+      <div class="l2" style="margin-top:6px;color:var(--warn)"><b style="color:var(--warn)">3.1 GB of 56.2 GB match</b> · 51 files · folders show only what matches inside them</div>`);
     h += head() + `<div class="body">${rows(matches, {meta:k=>k.file?'not changed since Feb 2023':`${k.files} files match`})}</div>`;
-    if (S.sheet === 'filter') h += `<div class="scrim" onclick="S.sheet=null;draw()"></div><div class="sheet"><div class="hd"></div><div class="st">Filter the map</div><div class="ss">Applies to the list, the boxes, By type and the totals.</div><div class="sc">
-      <div class="secth">Not changed for</div><div class="seg"><span>Any</span><span>30 days</span><span>6 months</span><span class="on">1 year</span><span>2 years</span></div>
-      <div class="secth">Bigger than</div><div class="seg"><span>Any</span><span>10 MB</span><span class="on">100 MB</span><span>1 GB</span></div>
-      <div class="secth">Kind</div><div class="seg"><span class="on">All</span><span>Video</span><span>Photos</span><span>Audio</span><span>Archives</span><span>APKs</span></div>
-      <div class="actions"><div class="btn" onclick="S.sheet=null;draw()">Clear</div><div class="btn pri" onclick="S.sheet=null;draw()">Show 51 files</div></div></div></div>`;
+    if (S.sheet === 'filter') h += dlg('⚲','Filter the map','Shows only the files that match, in the list, the boxes, By type and the totals. Nothing is changed or deleted.', `
+      <div class="sec">Not changed for</div>
+      <div class="seg"><span>Any time</span><span>1 month</span><span>6 months</span><span class="on">1 year</span><span>2 years</span></div>
+      <div class="cap">By the date the file was last changed. Android does not record when a file was last opened, so a song played daily but never edited still counts as old.</div>
+      <div class="sec">Bigger than</div>
+      <div class="seg"><span>Any size</span><span>10 MB</span><span class="on">100 MB</span><span>1 GB</span></div>
+      <div class="sec">Kinds</div>
+      <div class="chips">${['Video','Photos','Audio','Documents','Archives','Apps','Other'].map((k,i)=>`<span class="chip ${i<2?'on':''}">${k}</span>`).join('')}</div>
+      <div class="cap">None ticked = every kind.</div>
+      <div class="status"><i class="sd" style="background:var(--accent)"></i><div style="flex:1"><b>51 files match</b> · 3.1 GB of the 56.2 GB here<div class="bar" style="margin-top:5px"><i style="width:6%"></i></div></div></div>`,
+      `<div class="btn" onclick="S.sheet=null;draw()">Clear filters</div><div class="btn p" onclick="S.sheet=null;draw()">Show 51 files</div>`);
   } else if (sc === 'hints'){
     h += strip(chips()) + head() + `<div class="body">${rows(T.kids)}</div>`;
-    h += `<div class="scrim"></div><div class="sheet"><div class="hd"></div><div class="st">Where the space could come from</div><div class="ss">Each opens the map with those files picked. You decide; nothing is deleted from here.</div><div class="sc">
-      ${[['Big videos not opened in a year','23 videos in DCIM/Camera and Movies','3.8 GB'],['Duplicates','118 extra copies in 41 groups','1.6 GB'],['Installers already installed','37 APKs in Download','640 MB'],['Downloads untouched for 6 months','212 files','830 MB'],['Empty folders','64 folders','0 B']].map(r=>`<div class="sr" onclick="go('${r[0]==='Duplicates'?'dups':'filter'}')"><div class="mid"><div class="name">${r[0]}</div><div class="meta">${r[1]}</div></div><div class="amt">${r[2]}</div><span class="go">›</span></div>`).join('')}
-      <div class="secth">Not counted</div><div class="sr" style="cursor:default"><div class="mid"><div class="name" style="color:var(--fg2)">Apps' own caches</div><div class="meta">Android keeps them from file managers; Settings › Apps clears them.</div></div></div>
-      </div></div>`;
+    const H = [
+      ['good','Installers for apps you already have','37 APK files in Download whose app is installed at the same or a newer version.','Usually safe: the app does not need them.','640 MB · 37 files'],
+      ['good','Copies with the same content','Files whose bytes match another file here. One copy of each is kept.','Usually safe: Duplicates shows which copy stays.','1.6 GB · 118 files'],
+      ['good','Thumbnail caches','DCIM/.thumbnails and the like.','Safe: Android makes them again when it needs them.','150 MB · 2,310 files'],
+      ['warn','Big videos not changed for a year','Videos over 500 MB in DCIM and Movies.','Check first: they may be the only copy.','3.8 GB · 23 files'],
+      ['warn','Downloads untouched for 6 months','Everything in Download not changed since June.','Check first: some may be documents you keep.','830 MB · 212 files'],
+      ['neutral','Empty folders','Folders with nothing in them, here and below.','Frees no space; tidies the list.','64 folders'],
+    ];
+    h += dlg('✦','Where space could come from','Suggestions from the walk Filet already did. Nothing is deleted from here: each one shows you the files first.', `
+      ${H.map(x=>`<div class="hint"><div class="hl"><i class="sd" style="background:var(--${x[0]==='good'?'good':x[0]==='warn'?'warn':'fg3'})"></i><b>${x[1]}</b><span class="amt">${x[4]}</span></div>
+        <div class="cap" style="margin:3px 0 0 16px">${x[2]}</div><div class="cap" style="margin:2px 0 0 16px;color:var(--${x[0]==='good'?'good':x[0]==='warn'?'warn':'fg3'})">${x[3]}</div>
+        <div class="hb"><span onclick="go('${x[1].startsWith('Copies')?'dups':'filter'}')">Show these</span><span onclick="go('basket')">Add all to basket</span></div></div>`).join('')}
+      <div class="sec">Not counted</div>
+      <div class="status"><i class="sd" style="background:var(--fg3)"></i><div>Apps' own caches and data are closed to file managers on Android 11 and later. Settings › Apps › Storage clears them, one app at a time.</div></div>`,
+      `<div class="btn p" onclick="go('list')">Close</div>`);
   } else if (sc === 'basket'){
-    if (!S.basket.size) { S.basket.add('backup-2023.zip'); S.basket.add('Movies'); }
     h += strip(chips()) + head() + `<div class="body">${rows(T.kids)}</div>`;
-    const items = [...S.basket].map(n=>T.kids.find(k=>k.name===n)).filter(Boolean);
-    const sum = items.reduce((a,k)=>a+k.size,0) + 2.2*GB;
-    h += `<div class="scrim"></div><div class="sheet"><div class="hd"></div><div class="st">Basket · ${items.length+3} items · ${fmt(sum)}</div><div class="ss">Collected from the map, the boxes and Duplicates. Untick to take back.</div><div class="sc">
-      ${items.map(k=>`<div class="sr"><span class="chk on">✓</span><div class="ic ${k.file?'f':'d'}"></div><div class="mid"><div class="name">${k.name}</div><div class="meta">Internal storage</div></div><div class="amt">${fmt(k.size)}</div></div>`).join('')}
-      ${[['concert-2024.mkv','Download · from Boxes','2.6 GB'],['IMG_2041 (1).jpg','DCIM/Camera · duplicate','4 MB'],['IMG_2041 (2).jpg','Pictures · duplicate','4 MB']].map(r=>`<div class="sr"><span class="chk on">✓</span><div class="ic f">FILE</div><div class="mid"><div class="name">${r[0]}</div><div class="meta">${r[1]}</div></div><div class="amt">${r[2]}</div></div>`).join('')}
-      <div class="actions"><div class="btn" onclick="S.basket.clear();go('list')">Empty basket</div><div class="btn danger">Delete ${fmt(sum)}</div></div></div></div>`;
+    const B = [
+      ['From Duplicates','dup',[['concert-2024.mkv','Download','2.6 GB','same content as Movies/concerts/concert-2024.mkv, which stays'],['IMG_2041 (1).jpg','Pictures','4 MB','same content as DCIM/Camera/IMG_2041.jpg, which stays'],['IMG_2041 - Copy.jpg','Download','4 MB','same content as DCIM/Camera/IMG_2041.jpg, which stays']]],
+      ['From the map','map',[['backup-2023.zip','Internal storage','410 MB','no other copy'],['trailers','Movies','2.2 GB','folder · 6 files · no other copy']]],
+      ['From a hint','hint',[['37 installers','Download/APKs','640 MB','apps already installed']]],
+    ];
+    const bin = S.binMode !== 'forever';
+    h += dlg('🗑','Delete basket','6 items, 5.9 GB, collected while you looked around. Untick anything to keep it.', `
+      <div class="free"><div style="display:flex;justify-content:space-between;font-size:11.5px"><span>Internal storage used</span><span><b>97.4 GB</b> → <b style="color:var(--good)">91.5 GB</b></span></div>
+        <div class="bar2"><i style="width:${91.5/128*100}%"></i><i class="gone" style="width:${5.9/128*100}%"></i></div><div class="cap">Frees 5.9 GB${bin?' once the bin is emptied':''}.</div></div>
+      ${B.map(g=>`<div class="sec" style="display:flex">${g[0]}<span style="margin-left:auto;color:var(--accent);text-transform:none;letter-spacing:0;font-weight:400;font-size:11px">Untick all</span></div>
+        ${g[2].map(r=>`<div class="brow"><span class="box on">✓</span><div style="flex:1;min-width:0"><div class="lab" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r[0]}</div><div class="cap">${r[1]} · <span style="color:${r[3].includes('no other copy')?'var(--warn)':'var(--fg3)'}">${r[3]}</span></div></div><span class="amt">${r[2]}</span></div>`).join('')}`).join('')}
+      <div class="warnline">2 items have no other copy on this phone: backup-2023.zip and the trailers folder (6 files). Once they leave the bin, they are gone.</div>
+      <div class="sec">How</div>
+      <div class="pick ${bin?'on':''}" onclick="S.binMode='bin';draw()"><span class="dot"></span><div><div class="lab">Move to Filet's bin<span class="rec">Recommended</span></div><div class="cap">Restorable from the bin until it is emptied. The space comes back then.</div></div></div>
+      <div class="pick ${bin?'':'on'}" onclick="S.binMode='forever';draw()"><span class="dot"></span><div><div class="lab">Delete for good</div><div class="cap">The space comes back now. There is no undo.</div></div></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 2px 0"><span class="cap">The basket keeps its items until Filet closes.</span><span style="color:var(--accent);font-size:11.5px;cursor:pointer" onclick="S.basket.clear();go('list')">Empty basket</span></div>`,
+      `<div class="btn" onclick="go('list')">Keep collecting</div><div class="btn ${bin?'p':'danger'}">${bin?'Move 6 to the bin':'Delete 5.9 GB'}</div>`, !bin);
   } else if (sc === 'compare'){
     h += strip(`<div class="chipline"><span class="chip cmp on">Since 28 Nov · +4.4 GB ×</span><span class="chip">Earlier walks ▾</span></div>`);
     const sorted = T.kids.slice().sort((a,b)=>(DELTA[b.name]||0)-(DELTA[a.name]||0));
@@ -385,11 +479,34 @@ function draw(){
     h = statusBar() + `<div class="path"><span class="here">Tools</span></div><div class="body">${[['Disk map','Where the space goes, as boxes and a list'],['Duplicates','Copies across a drive: same content, same names, same folders'],['Network check','Can other devices reach this phone'],['Archive tools','Zip, unzip, inspect'],['Hex viewer','Look at a file\'s bytes']].map((t,i)=>`<div class="row" onclick="go('${i===0?'pick':i===1?'dups':'tools'}')"><div class="ic d" style="background:${i<2?'#31434B':'#2a2a26'}"></div><div class="mid"><div class="name">${t[0]}</div><div class="meta">${t[1]}</div></div>${i===1?'<span style="font-size:10px;color:var(--warn)">new</span>':''}</div>`).join('')}</div>`;
   } else if (sc === 'export'){
     h += strip(chips()) + head() + `<div class="body">${rows(T.kids)}</div>`;
-    h += `<div class="scrim"></div><div class="sheet"><div class="hd"></div><div class="st">Export list</div><div class="ss">Internal storage · 56.2 GB · with the filters on screen</div><div class="sc">
-      <div class="secth">Format</div><div class="seg"><span class="on">CSV</span><span>Text tree</span></div>
-      <div class="secth">Depth</div><div class="seg"><span>1 level</span><span class="on">3 levels</span><span>Everything</span></div>
-      <div class="secth">Columns</div><div class="sr" style="min-height:40px"><span class="chk on">✓</span><div class="mid">Path, size, % of parent, files, last changed</div></div>
-      <div class="actions"><div class="btn">Save to a folder</div><div class="btn pri">Share</div></div></div></div>`;
+    h += dlg('⇪','Export the map','Internal storage · 56.2 GB · as it is on screen, filters included.', `
+      <div class="sec">Format</div>
+      <div class="grid3">${[['CSV','.csv','spreadsheets',1],['Text tree','.txt','easy reading',0],['JSON','.json','for scripts',0]].map(f=>`<div class="fmt ${f[3]?'on':''}"><b>${f[0]}</b><span class="e mono">${f[1]}</span><span class="w">${f[2]}</span></div>`).join('')}</div>
+      <div class="sec">How deep</div>
+      <div class="seg"><span>This folder</span><span class="on">3 levels</span><span>Every folder</span></div>
+      <div class="sec">Columns</div>
+      ${['Path','Size','% of its folder','Files inside','Last changed'].map(c=>`<div class="tickrow" style="padding:5px 11px"><span class="box on">✓</span><div class="lab">${c}</div></div>`).join('')}
+      <div class="sec">Save in</div>
+      <div class="kv"><span>▱</span><span class="path">Download › Filet exports</span><span class="tb">Change</span></div>
+      <div class="cap">About 40–60 KB · named disk-map-internal-2026-12-05.csv</div>`,
+      `<div class="btn">Share instead</div><div class="btn p">Save</div>`);
+  } else if (sc === 'bytype'){
+    // By type (round 3, approved): what kinds take the space here, opened down to extensions and files.
+    const open = S.tyOpen || (S.tyOpen = new Set(['video','.mkv']));
+    const TY = [['video','Video','VID',21.4,[['.mp4',12.6,411],['.mkv',8.1,14],['.webm',.7,22]]],['photo','Photos','IMG',9.8,[['.jpg',8.9,7410],['.png',.8,1980],['.heic',.1,40]]],['app','Apps','APK',6.1,[['.apk',.64,37],['.obb',1.5,2]]],['audio','Audio','AUD',4.6,[['.mp3',3.9,1210],['.m4a',.7,200]]],['arch','Archives','ZIP',1.9,[['.zip',1.6,22],['.7z',.3,3]]],['doc','Documents','DOC',.7,[['.pdf',.5,120],['.docx',.2,61]]],['other','Other','···',11.7,[]]];
+    const MKV = [['Dune.Part.Two.mkv','Movies','3.9 GB'],['concert-2024.mkv','Download','2.6 GB'],['trailer-cut.mkv','Movies/trailers','610 MB']];
+    h += strip(chips()).replace(`<span class="link" onclick="go('bytype')">By type</span>`,`<span class="link on" onclick="go('list')">By type</span>`);
+    h += `<div class="head"><span>KIND · HERE AND BELOW</span><span class="grow"></span><span>SIZE ▾</span><span style="margin-left:14px">% OF ${T.name.toUpperCase()}</span></div><div class="body">`;
+    TY.forEach(t=>{ const p = t[3]/56.2*100, op = open.has(t[0]);
+      h += `<div class="ty lit" style="--p:${p}%" onclick="S.tyOpen.has('${t[0]}')?S.tyOpen.delete('${t[0]}'):S.tyOpen.add('${t[0]}');draw()"><span class="caret">${op?'▾':'▸'}</span><span class="glyph" style="background:${KIND[t[0]][1]}33;color:${KIND[t[0]][1]}">${t[2]}</span><div class="mid"><div class="name">${t[1]}</div><div class="meta">${t[4].reduce((a,e)=>a+e[2],0).toLocaleString()} files</div></div><div class="side"><div class="size">${t[3]} GB</div><div class="pct">${p.toFixed(0)}%</div></div></div>`;
+      if (op) t[4].forEach(e=>{ const eo = open.has(e[0]);
+        h += `<div class="ty ext" onclick="S.tyOpen.has('${e[0]}')?S.tyOpen.delete('${e[0]}'):S.tyOpen.add('${e[0]}');draw()"><span class="caret">${eo?'▾':'▸'}</span><div class="mid"><div class="name">${e[0]}</div><div class="meta">${e[2].toLocaleString()} files</div></div><div class="side"><div class="size">${e[1]} GB</div></div></div>`;
+        if (eo){ h += `<div class="selall deep"><span class="chk"></span>Pick all ${e[2]} ${e[0]} files · ${e[1]} GB<span style="margin-left:auto;padding-right:12px">Add all to basket</span></div>`;
+          MKV.forEach(f=> h += `<div class="fr"><span class="chk"></span><div class="mid"><div class="name" style="font-size:12.5px">${f[0]}</div><div class="meta">${f[1]}</div></div><div class="size">${f[2]}</div></div>`);
+          h += `<div class="more">11 more, largest first</div>`; }
+      });
+    });
+    h += `</div>`;
   } else {
     h += strip(chips()) + head() + `<div class="body">${rows(T.kids)}</div>`;
   }
