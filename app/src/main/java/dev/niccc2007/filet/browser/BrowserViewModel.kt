@@ -5963,6 +5963,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                             dev.niccc2007.filet.metadata.MetadataStore.Result.Unchanged -> Unit
                         }
                     }
+                    // Bug identified here: a saved tag never reached the media index, so the
+                    // library kept the old artist and album until something rescanned the file.
+                    // graph.wrote is the one door that tells the index and the folder sizes.
+                    if (written > 0) graph.wrote(listOf(node.path))
                     Triple(written, refusal, failure)
                 }
             }
