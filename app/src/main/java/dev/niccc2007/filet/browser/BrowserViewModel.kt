@@ -1707,6 +1707,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 graph.playlists.reload()
                 // A file that was re-tagged outside Filet should show its new name.
                 graph.trackCards.clear()
+                // All Music, its banner and Albums read the songs again: a pull or Refresh on Music
+                // brings in what arrived since it opened.
+                dev.niccc2007.filet.music.LibraryCache.changed()
             }
             RefreshTarget.RECENTS -> graph.recents.reload()
             RefreshTarget.STAGES -> graph.stages.reload()

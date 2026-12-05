@@ -434,10 +434,17 @@ fun PaneView(
                 }
                 DiskToolDialogs(vm, pane, tools, diskMap, diskHere, diskLockerName ?: diskVolume?.label ?: diskMap.root.name, diskHints)
                 if (!fullView && !duplicatesOpen) when (diskTypes) {
-                    DiskPage.LIST -> dev.niccc2007.filet.storage.DiskHead(sort, diskName) { key ->
-                        vm.views.change(s.cwd) { it.copy(diskSort = dev.niccc2007.filet.storage.DiskSort.tapped(sort, key)) }
+                    // Changes lit: the change head, whose SINCE picks the kept map (I1); the newest
+                    // kept map is this walk, so it is not offered. Otherwise the sort head.
+                    DiskPage.LIST -> if (tools.changesFrom != null) {
+                        dev.niccc2007.filet.storage.DiskListHead(diskName, diskKept.drop(1), tools.changesFrom) { tools.changesFrom = it }
+                    } else {
+                        dev.niccc2007.filet.storage.DiskHead(sort, diskName) { key ->
+                            vm.views.change(s.cwd) { it.copy(diskSort = dev.niccc2007.filet.storage.DiskSort.tapped(sort, key)) }
+                        }
                     }
-                    DiskPage.TYPES -> dev.niccc2007.filet.storage.DiskTypesHead(diskName, "The list") { diskTypes = DiskPage.LIST }
+                    // By type draws its own head (L2); the strip's By type takes it back to the list.
+                    DiskPage.TYPES -> Unit
                     DiskPage.ALL_FILES -> dev.niccc2007.filet.storage.DiskTypesHead(diskName, "By type") { diskTypes = DiskPage.TYPES }
                 }
             }
@@ -625,7 +632,15 @@ fun PaneView(
                             ) {
                                 when (diskTypes) {
                                     DiskPage.ALL_FILES -> DiskLargest(diskMap, diskHere) { vm.diskGoTo(pane, it); diskTypes = DiskPage.LIST }
-                                    else -> dev.niccc2007.filet.storage.DiskTypes(diskMap, diskHere) { diskTypes = DiskPage.ALL_FILES }
+                                    else -> dev.niccc2007.filet.storage.DiskTypeList(
+                                        map = diskMap,
+                                        folder = diskHere,
+                                        folderName = diskName,
+                                        filter = tools.at(diskHere),
+                                        onAllFiles = { diskTypes = DiskPage.ALL_FILES },
+                                        onAddToBasket = { paths -> addPaths(vm, diskMap, paths) { null } },
+                                        onOpen = { path -> vm.openPath(VPath.parse(path), pane) },
+                                    )
                                 }
                             }
                         }

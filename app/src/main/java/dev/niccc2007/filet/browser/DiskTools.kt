@@ -1,11 +1,7 @@
 package dev.niccc2007.filet.browser
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -136,11 +132,7 @@ internal fun DiskChips(
     val colors = Filet.colors
     val now = remember { System.currentTimeMillis() }
     val q = tools.at(here)
-    Row(
-        Modifier.fillMaxWidth().padding(top = 7.dp).horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    dev.niccc2007.filet.ui.HScroll(Modifier.fillMaxWidth().padding(top = 7.dp), spacing = 6.dp) {
         val parts = q?.let { MapFilter.parts(it, now) }.orEmpty()
         if (parts.isEmpty()) {
             MapChip("⚲ Filter") { tools.open = DiskAsks.Ask.FILTER }
@@ -270,7 +262,7 @@ internal fun DiskDuplicates(vm: BrowserViewModel, pane: PaneController, tools: D
 }
 
 /** Hands a tool's paths to the basket: each is looked at first, so what has gone is left out. */
-private fun addPaths(vm: BrowserViewModel, map: DiskMap, paths: List<String>, note: (String) -> String?) {
+internal fun addPaths(vm: BrowserViewModel, map: DiskMap, paths: List<String>, note: (String) -> String?) {
     vm.statPaths(paths.map { VPath.parse(it) }) { nodes: List<VNode> ->
         vm.addToBasket(map.root, nodes) { n -> note(n.path.toString()) }
     }
