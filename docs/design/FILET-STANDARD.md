@@ -266,9 +266,18 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
    - `DlgStatus` for one finding of a check: an 8 dp dot in the finding's colour (`good`,
      `warn`, `bad`, or `fg3` for a neutral one) and the words, on `sunken` with 11 dp corners.
      A report is a few of these, one per kind of finding.
+     `DlgStatus(…, bar)` with a share: the 4 dp bar under the words (2 dp corners, `accent` on
+     `high`), for a live answer at the top of a form, Filter's "N files match · X of the Y here".
    - `DlgSection` for headings. It may carry one thing at its end: an action that applies to
      the group under it (accent text, "Check again"), or a quiet fact about it (`fg3`,
      "Checked 12:41 · 1.8 s"), or the 14 dp spinner while that action runs.
+     A section may carry an 8 dp `dot` before its label, the tone of the group under it (`good`,
+     `warn`, `fg3`): Hints' Usually safe, Check first, Tidy only.
+   - `DlgGroup` for rows that belong together (`ui/dialogs/DlgGroup.kt`): one `sunken` card,
+     11 dp corners, a 1 dp `outline` edge, rows split by the seam. `DlgChecklist`'s box is the
+     same card, drawn through it. `DlgGroupRow`: a title (12.5 sp), a line under it (10.5 sp
+     `fg3`), worded actions under that (11.5 sp 600 `accent`, 16 dp apart), and an end column
+     (11.5 sp `fg2` tabular, a 10 sp `fg3` line under it). Hints' rules, the empty folders list.
    - `DlgCaption` for a quiet line
    - at most **one** `DlgWarn`
    - long text behind a shut `DlgNote`
@@ -654,7 +663,9 @@ No Material `Card`. [M material] Four kinds:
     (10.5 sp, 7 dp swatches); then the chip line: map chips, 11 dp corners, 1 dp `outline`,
     10.5 sp `fg2`; a lit one `fg` on `accentDim`; the hints chip in `warn`, Changes in `good`.
     An applied filter is a chip per part with a × that drops that part; × here only ever
-    removes a filter part.
+    removes a filter part. `MapChip(label, lit, tone, onRemove, onClick)` (`storage/MapChip.kt`)
+    is the map chip: the strip's chip line and Duplicates' kinds. With `onRemove` it ends in a ×
+    that drops that filter part. A hint applied whole is one chip named by the hint.
   - **The pull-down**: folded, the **named bar** (26 dp, 5 dp corners, a segment per item as wide
     as its bytes, 1 dp `sunken` seams, "**name** size" in the kind's word ink when it fits, else the
     name cut by `NameElide`, else nothing and named on a hold). Open, the **boxes**: every item its
@@ -680,6 +691,14 @@ No Material `Card`. [M material] Four kinds:
     While anything is selected the selection pill takes its place.
   - Boxes and named-bar segments are file rows in another shape: the same tap, hold menu,
     selection and drag as the rows (one gesture path, `check-longpress`).
+  - **Duplicates** is drawn inside the pane in place of the list. Its strip, on `surface`:
+    "‹ Back to the map" (12 sp, 600, `accent`, 8 dp corners), the size that could go (18 sp, 600)
+    and "could go · N groups · here and below" (11 sp `fg2`), "Checked N files · read whole: M"
+    (10.5 sp `fg3`) with "Add picked to basket" in `accent` at its end, then the chip line.
+    Groups, largest waste first, each after a seam: the name (`fg`, 600) and what could go ("not
+    picked" for same name, other size), the reason line (10.5 sp, `warn` for same name, else
+    `fg3`), then a 40 dp row per copy: an 18 dp round tick, its place and date, and the KEEP tag
+    (10 sp `good`, 8 dp corners, `good` edge) with why.
 
 **Chips**
 
