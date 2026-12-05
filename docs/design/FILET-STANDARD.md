@@ -39,6 +39,9 @@ And anything that scrolls says so: a column is `Modifier.scrollDown()`, a lazy l
 A QR is a **`TappableQr`** that opens its large view [M qr], and a copy that stays on screen
 answers with a **check** where it was tapped [M copy] (§7, QR codes and Copy).
 
+A page that can be customised is customised in its **edit state**, Home's (§5, Customising a
+page), never in a dialogue or a list of names.
+
 ---
 
 ## 1. Foundations
@@ -392,6 +395,33 @@ No Material `Card`. [M material] Four kinds:
   through `animateItem`. Home's Arrived and Opened cards; one item each scrolled at 18.7 ms a frame.
 - A card's colours are the theme's, in dark and in light. A card that must look the same over any
   app (the incoming send card) uses the theme's dark side, not hex. [M colours]
+**Customising a page: the edit state** (`home/HomeEdit.kt`, pipe `page-edit`)
+
+- **Every page with things to arrange or set is customised in its edit state**, the one Home
+  built: never a Customise dialogue, never a list of names standing in for the page. Home, the
+  Locker's home and Music use it, and so does every page that gains options later, through the
+  same components (`HomeEditHeader`, `HomeEditCards`).
+- **The ways in:** a hold on an empty part of the page, and "Edit <page>" in the page's ⋮ menu or
+  first on a held heading's menu. The page's header carries no edit control.
+- **The header** swaps in place for the edit header, 40 dp on `accentDim`: a pencil, "Editing
+  <page>" (13 sp, 600), Reset (which turns into Undo right after), and Done filled in `accent`.
+  Back is Done. Nothing below the header moves.
+- **Every section stays drawn in full and live**, inside a 1.5 dp dashed `accentDim` frame with
+  15 dp corners, under the strip: the handle, the NAME (11 sp caps), Options, up, down, and the
+  eye. Up is inert on the first section, down on the last. A held section lifts (scale 1.02, the
+  solid `accent` frame) and the others slide out of its way in 180 ms; held near an edge, the page
+  scrolls under it.
+- **A section that is the way into the page's content stays**: no handle, no arrows, no eye, and
+  "stays on top" beside its name (Music's All Music).
+- **Choices.** A section's own choices open under its Options as an options panel (`sunken`, 11 dp
+  corners): rows with a 96 dp label and `Seg` choices, and a `Hint` line in 10.5 sp `fg3`.
+  Page-wide choices (Music's Layout) sit in a **PAGE panel** above the first section, a solid frame
+  on `surface` with its own Options and no handle, arrows or eye.
+- **Hidden sections** wait in the tray at the foot (a dashed 13 dp frame, "Hidden", a row each
+  with Show), then the saved line: where the arrangement is kept.
+- **Kept** as a `SectionLayout` with the other settings, so Export and Import carry it; a Locker's
+  is sealed in the Locker.
+
 - **A strip note** says what a place is and offers its one action: a 14 dp glyph, the words in
   11.5 sp `fg2`, the action as accent text on `sel` with 7 dp corners, and a fold (`CaretUp`,
   `fg3`) last. Folded, it is a search pill at the end of the path bar ("4 parts") until the pill
