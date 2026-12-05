@@ -19,6 +19,7 @@ import dev.niccc2007.filet.storage.BoxPress
 import dev.niccc2007.filet.storage.DiskDrawer
 import dev.niccc2007.filet.storage.DiskMap
 import dev.niccc2007.filet.storage.DrawerItem
+import dev.niccc2007.filet.storage.DrawerMarks
 import dev.niccc2007.filet.storage.DrawerState
 import dev.niccc2007.filet.storage.DrawerWay
 import dev.niccc2007.filet.storage.FileQuery
@@ -74,21 +75,18 @@ internal fun DiskPullDown(
     val basket by map.basket.items.collectAsState()
     val rows: List<VNode> = if (here == s.cwd) s.visible else s.branches[here].orEmpty()
 
-    val base by produceState(emptyList<DrawerItem>(), map, rev, rows, here, byType, typePath, filter) {
-        value = runCatching { if (byType) typeItems(map, here, typePath, filter) else listItems(map, rows, here, filter) }
-            .getOrElse { emptyList() }
-            // An item with nothing in it has no box; the list still shows it.
-            .filter { it.bytes > 0L }
-    }
-    val items = remember(base, s.selected, basket) {
-        base.map { i ->
-            val p = i.node?.path
-            i.copy(
-                selected = p != null && p in s.selected,
-                inBasket = p != null && basket.any { b -> b.path == p || (b.isDir && b.path.contains(p)) },
-            )
+    val items by produceState(emptyList<DrawerItem>(), map, rev, rows, here, byType, typePath, filter) {
+        value = withContext(Dispatchers.Default) {
+            runCatching { if (byType) typeItems(map, here, typePath, filter) else listItems(map, rows, here, filter) }
+                .getOrElse { emptyList() }
+                // An item with nothing in it has no box; the list still shows it.
+                .filter { it.bytes > 0L }
         }
     }
+    // The selection and the basket are marks over the boxes, never their layout: a pick draws the
+    // rings again and lays nothing out (DrawerMarks).
+    val inBasket = remember(items, basket) { DrawerMarks.basketed(items, basket) }
+    val marks = remember(s.selected, inBasket) { DrawerMarks(s.selected, inBasket) }
 
     var menuAt by remember { mutableStateOf<Pair<VNode, Offset>?>(null) }
     var menuSelectedIt by remember { mutableStateOf(false) }
@@ -145,6 +143,7 @@ internal fun DiskPullDown(
 
     DiskDrawer(
         items = items,
+        marks = marks,
         state = drawer,
         region = region,
         reserve = reserve,

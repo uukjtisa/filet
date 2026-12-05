@@ -16,28 +16,30 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -46,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -54,15 +57,20 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -73,8 +81,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.FileThumb
@@ -82,16 +91,22 @@ import dev.niccc2007.filet.browser.NameElide
 import dev.niccc2007.filet.browser.humanSize
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.KindInks
+import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.vfs.VNode
+import dev.niccc2007.filet.vfs.VPath
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import dev.niccc2007.filet.ui.theme.seam
 
 /**
  * One item of Disk map's pull-down: a row of the folder on screen, or one of By type's kinds,
  * extensions or files. Every item is its own segment and its own box; nothing is lumped together.
+ *
+ * Only what the boxes are laid out from. Whether an item is selected or in the basket is a mark over
+ * it ([DrawerMarks]), never part of it: a pick must not lay the boxes out again.
  */
 @Immutable
 data class DrawerItem(
@@ -107,11 +122,41 @@ data class DrawerItem(
     val mix: List<Pair<SizeKind, Float>>? = null,
     /** By type's levels draw a kind at another depth; null is the kind's own (or a file's) ink. */
     val shade: Float? = null,
-    val inBasket: Boolean = false,
-    val selected: Boolean = false,
 ) {
     /** A picture or a video, which shows its own picture in a box big enough for one. */
     val pictured: Boolean get() = file && node != null && (kind == SizeKind.PICTURES || kind == SizeKind.VIDEOS)
+}
+
+/**
+ * The marks over the boxes and the named bar: the selection's ring and the basket's hatch.
+ *
+ * Bug identified here: the selection and the basket were copied into every [DrawerItem], so each
+ * pick made a new list of items, and the boxes squarified and measured every label again from it.
+ * In a folder of thousands that was the lag of a pick, and the ring arrived late or seemed not to
+ * arrive. The marks are read when the boxes are drawn; a pick only draws them again.
+ */
+@Immutable
+class DrawerMarks(private val selected: Set<VPath>, private val basket: Set<String>) {
+    fun picked(item: DrawerItem): Boolean = item.node?.path?.let { it in selected } == true
+
+    fun inBasket(item: DrawerItem): Boolean = item.key in basket
+
+    val none: Boolean get() = selected.isEmpty() && basket.isEmpty()
+
+    companion object {
+        val NONE = DrawerMarks(emptySet(), emptySet())
+
+        /** The keys of [items] in the basket: put there themselves, or inside a folder that was. */
+        fun basketed(items: List<DrawerItem>, basket: List<BasketItem>): Set<String> {
+            if (basket.isEmpty()) return emptySet()
+            val exact = basket.mapTo(HashSet()) { it.path }
+            val folders = basket.filter { it.isDir }.map { it.path }
+            return items.mapNotNullTo(HashSet()) { i ->
+                val p = i.node?.path ?: return@mapNotNullTo null
+                i.key.takeIf { p in exact || folders.any { it.contains(p) } }
+            }
+        }
+    }
 }
 
 /** What the boxes and the named bar hand back: the same taps and holds a file row has. */
@@ -144,10 +189,20 @@ class DrawerState {
     var full by mutableFloatStateOf(0f)
         internal set
 
-    val folded: Boolean get() = !caught && height.value <= DrawerStops.FOLDED_DP
+    // Bug identified here: these read the height straight, so everything that asked them in
+    // composition (the pane's list and head, the grip) composed again on every frame of a pull. A
+    // folder of thousands made the pull itself lag. Derived, a reader composes again only when the
+    // answer changes.
+    private val foldedNow = derivedStateOf { !caught && height.value <= DrawerStops.FOLDED_DP }
+    private val fullNow = derivedStateOf { caught || (full > 0f && height.value >= full - 0.5f) }
+
+    val folded: Boolean get() = foldedNow.value
 
     /** Showing full view: settled on it, or held there by a drag. The list and its head step aside. */
-    val fullView: Boolean get() = caught || (full > 0f && height.value >= full - 0.5f)
+    val fullView: Boolean get() = fullNow.value
+
+    /** Where the drawer is going: a running snap's end, else where it is. */
+    internal val heading: Float get() = if (height.isRunning) height.targetValue else height.value
 
     suspend fun snapTo(target: Float, instant: Boolean) {
         caught = false
@@ -161,29 +216,108 @@ class DrawerState {
     companion object {
         /** The mock's snap: 1 - (1 - t)^3. */
         val OUT_CUBIC = CubicBezierEasing(0.33f, 1f, 0.68f, 1f)
+
+        /**
+         * Where the drawer goes when full view's room changes from [was] to [now] dp, the drawer at
+         * (or snapping to) [at]: onto the new full view when it was on the old one, else null and
+         * it stays.
+         *
+         * Bug identified here: full view is a height, and the room changes under it (the selection
+         * pill takes its room as a pick starts and gives it back as the selection ends; the Dock
+         * hides). A drawer left at the old height dropped out of full view when the room grew, so
+         * ending a selection showed the list again.
+         */
+        fun followFull(at: Float, was: Float, now: Float): Float? =
+            if (was > 0f && now > 0f && now != was && at >= was - 0.5f) now else null
+    }
+}
+
+/**
+ * A box's room, in dp, at full view's size or at the size it is drawn. Pure, so the boxes that may
+ * ever show words or a picture are known before anything is measured.
+ */
+internal object BoxRoom {
+    const val NAME_H = 15f
+    const val SIZE_H = 30f
+    const val THUMB_W = 46f
+    const val THUMB_H = 40f
+    const val PLAY_W = 60f
+    const val PLAY_H = 50f
+    const val BOX_ROOM = 12f
+    const val THUMB_ROOM = 16f
+
+    /** The width a box [w] wide gives its words: less its padding, and less the edge of a picture. */
+    fun room(w: Float, pictured: Boolean): Float = w - if (pictured && w >= THUMB_W) THUMB_ROOM else BOX_ROOM
+
+    /**
+     * Whether a box [w] by [h] at full view can ever show a name. A pull only makes a box shorter
+     * than at full view, so a box that fails here is never measured.
+     *
+     * Bug identified here: every box's name was fitted and measured, thousands in DCIM/Camera, on
+     * the main thread, for boxes a few dp across that could never show a letter.
+     */
+    fun named(w: Float, h: Float, pictured: Boolean): Boolean = h >= NAME_H && room(w, pictured) >= NameElide.MIN_PX
+
+    /** Whether a picture or video's box [w] by [h] shows its picture rather than its kind's colour. */
+    fun picture(pictured: Boolean, w: Float, h: Float): Boolean = pictured && w >= THUMB_W && h >= THUMB_H
+}
+
+/**
+ * The boxes of one list of items, laid out once at full view's size ([width] by [reference] dp) off
+ * the main thread, and scaled to the drawer's size where they are drawn, so a pull stretches them
+ * and never reshuffles them ([MapBoxes.stretched]). Every part comes from one [items] list, so the
+ * boxes on screen always match the items they are drawn from while the next layout is worked out.
+ */
+internal class BoxPlan(
+    val items: List<DrawerItem>,
+    val boxes: List<MapBox>,
+    val width: Float,
+    val reference: Float,
+    val total: Long,
+    /** Positions in [boxes] that may show a picture, and that may show a name. */
+    val pictures: IntArray,
+    val named: IntArray,
+) {
+    /** The item under a point [x], [y] of an area [areaW] by [areaH] the plan is drawn in, or null. */
+    fun at(x: Float, y: Float, areaW: Float, areaH: Float): DrawerItem? {
+        if (areaW <= 0f || areaH <= 0f) return null
+        val bx = x / areaW * width
+        val by = y / areaH * reference
+        val b = boxes.lastOrNull { bx >= it.x && bx <= it.x + it.w && by >= it.y && by <= it.y + it.h } ?: return null
+        return items.getOrNull(b.index)
+    }
+
+    companion object {
+        fun of(items: List<DrawerItem>, width: Float, reference: Float): BoxPlan {
+            val sizes = items.map { it.bytes.coerceAtLeast(0) }
+            val boxes = MapBoxes.squarify(sizes, width, reference)
+            val pictures = boxes.indices.filter { n -> boxes[n].let { BoxRoom.picture(items[it.index].pictured, it.w, it.h) } }
+            val named = boxes.indices.filter { n -> boxes[n].let { BoxRoom.named(it.w, it.h, items[it.index].pictured) } }
+            return BoxPlan(items, boxes, width, reference, sizes.sum().coerceAtLeast(1), pictures.toIntArray(), named.toIntArray())
+        }
     }
 }
 
 private const val GRIP_DP = 30f
 private const val BAR_DP = 26f
 private const val SEG_ROOM = 11f
-private const val BOX_ROOM = 12f
-private const val THUMB_ROOM = 16f
-private const val THUMB_W = 46f
-private const val THUMB_H = 40f
-private const val PLAY_W = 60f
-private const val PLAY_H = 50f
-private const val NAME_H = 15f
-private const val SIZE_H = 30f
+
+/** The ▶ disc sits a little above the middle, clear of the name under it. */
+private const val PLAY_BIAS = -0.16f
 
 private val NAME_STYLE = TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 12.6.sp)
 private val SIZE_STYLE = TextStyle(fontSize = 10.sp, lineHeight = 12.sp)
+private val PLAY_STYLE = TextStyle(fontSize = 9.sp)
 
 /**
  * Disk map's pull-down, the same one over the folder list and over By type (approved mock, round
  * 17): folded, a named bar of the items; pulled, the items as boxes, every one its own; held near
  * the bottom, full view. Then the grip row with its worded buttons.
  *
+ * A pull is read in layout and draw only: the drawer's composition never reads its height, so a
+ * drag lays out and draws the boxes again and composes nothing.
+ *
+ * @param marks the selection and the basket, drawn over the boxes and the named bar.
  * @param region the room from the drawer's top to the pane's foot, in dp, which full view fills
  *   down to [reserve] (the docked basket, or the selection pill's room).
  * @param legend the kinds present, under the boxes: the list has it, By type names its kinds itself.
@@ -194,6 +328,7 @@ private val SIZE_STYLE = TextStyle(fontSize = 10.sp, lineHeight = 12.sp)
 @Composable
 fun DiskDrawer(
     items: List<DrawerItem>,
+    marks: DrawerMarks,
     state: DrawerState,
     region: Float,
     reserve: Float,
@@ -204,18 +339,33 @@ fun DiskDrawer(
     instant: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Filet.colors
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current.density
     var legendDp by remember { mutableFloatStateOf(22f) }
+    var widthDp by remember { mutableFloatStateOf(0f) }
     val shownLegend = if (legend) legendDp else 0f
     val full = max(DrawerStops.HALF_MAX_DP, region - GRIP_DP - shownLegend - reserve)
-    SideEffect { state.full = full }
-    val h = state.height.value
+    SideEffect {
+        val was = state.full
+        if (was != full) {
+            state.full = full
+            DrawerState.followFull(state.heading, was, full)?.let { to -> scope.launch { state.height.snapTo(to) } }
+        }
+    }
+    // Laid out off the main thread, even while folded, so the boxes are ready when pulled. Until a
+    // new plan lands the last one is drawn, scaled to the new room.
+    val plan by produceState<BoxPlan?>(null, items, widthDp, full) {
+        if (widthDp <= 0f) return@produceState
+        value = withContext(Dispatchers.Default) { BoxPlan.of(items, widthDp, full) }
+    }
+    val liveMarks = rememberUpdatedState(marks)
+    // The key of the box or segment under a finger that is down, drawn lit until it lifts.
+    val pressed = remember { mutableStateOf<String?>(null) }
+    val open by remember(state) { derivedStateOf { state.height.value > DrawerStops.FOLDED_DP || state.caught } }
 
-    Column(modifier.fillMaxWidth()) {
-        if (h > DrawerStops.FOLDED_DP || state.caught) {
-            DiskBoxes(items, height = min(h, full), full = full, press = press)
+    Column(modifier.fillMaxWidth().onSizeChanged { widthDp = it.width / density }) {
+        if (open) {
+            DiskBoxes(plan, { min(state.height.value, full) }, liveMarks, pressed, press)
             if (legend) {
                 KindLegend(items, Modifier.onSizeChanged { legendDp = it.height / density })
             }
@@ -223,10 +373,10 @@ fun DiskDrawer(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .background(colors.sunken)
+                    .background(Filet.colors.sunken)
                     .padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = 6.dp),
             ) {
-                NamedBar(items, press)
+                NamedBar(items, liveMarks, pressed, press)
             }
         }
         GripRow(state, full, way, wayAlways, instant) { target -> scope.launch { state.snapTo(target, instant) } }
@@ -269,24 +419,55 @@ private fun inkOf(item: DrawerItem, light: Boolean): Pair<Color, Color> {
     return fill to word
 }
 
+/** A box's fill, words, and a folder's kind mix as foot-strip colours and shares. */
+private class BoxInk(val fill: Color, val word: Color, val mix: List<Pair<Color, Float>>?)
+
+private fun inksOf(items: List<DrawerItem>, light: Boolean): List<BoxInk> = items.map { i ->
+    val (fill, word) = inkOf(i, light)
+    BoxInk(fill, word, i.mix?.map { (k, share) -> KindInks.shade(KindInks.of(k, light).fill, 0.6f) to share })
+}
+
 private fun measureDp(measurer: TextMeasurer, style: TextStyle, density: Float): (String) -> Float =
     { s -> measurer.measure(s, style, softWrap = false, maxLines = 1).size.width / density }
+
+/**
+ * A string's width in dp in one style, as the sum of its characters' widths, each measured once.
+ *
+ * Decision: fitting a name tries it at every length until one fits, and a paragraph measure per try
+ * cost thousands of measures for a folder of camera files. Summed widths cost a measure per new
+ * character. Kerning is left out; the box clips its words and keeps 12 dp of room, which absorbs it.
+ * The words drawn are still measured whole.
+ */
+private class CharWidths(private val measurer: TextMeasurer, private val style: TextStyle, private val density: Float) : (String) -> Float {
+    private val seen = HashMap<Char, Float>()
+
+    // A line's width leaves out trailing spaces, so each character is measured before a bar.
+    private val bar = line("|")
+
+    private fun line(s: String): Float = measurer.measure(s, style, softWrap = false, maxLines = 1).multiParagraph.getLineWidth(0)
+
+    override fun invoke(s: String): Float {
+        var w = 0f
+        for (c in s) w += seen.getOrPut(c) { ((line("$c|") - bar) / density).coerceAtLeast(0f) }
+        return w
+    }
+}
 
 /**
  * Folded: one line, a segment per item as wide as its bytes, named when there is room ("Android
  * 18.6 GB", else the fitted name, else nothing and it names itself on a hold).
  */
 @Composable
-private fun NamedBar(items: List<DrawerItem>, press: BoxPress) {
+private fun NamedBar(items: List<DrawerItem>, marks: State<DrawerMarks>, pressed: MutableState<String?>, press: BoxPress) {
     val colors = Filet.colors
     val density = LocalDensity.current.density
     val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val measurer = rememberTextMeasurer(cacheSize = 128)
-    val inks = items.map { inkOf(it, light) }
+    val inks = remember(items, light) { items.map { inkOf(it, light) } }
     BoxWithConstraints(Modifier.fillMaxWidth().height(BAR_DP.dp).clip(RoundedCornerShape(5.dp))) {
         val w = maxWidth.value
-        val total = items.sumOf { it.bytes.coerceAtLeast(0) }.coerceAtLeast(1)
         val segs = remember(items, w) {
+            val total = items.sumOf { it.bytes.coerceAtLeast(0) }.coerceAtLeast(1)
             var x = 0f
             items.map { i ->
                 val sw = i.bytes.coerceAtLeast(0) / total.toFloat() * w
@@ -300,7 +481,7 @@ private fun NamedBar(items: List<DrawerItem>, press: BoxPress) {
                 val room = segs[n].width - SEG_ROOM
                 val size = humanSize(i.bytes)
                 when {
-                    room <= 0f -> null
+                    room < NameElide.MIN_PX -> null
                     nameW(i.name) + 5f + sizeW(size) <= room -> measurer.measure(i.name, NAME_STYLE, maxLines = 1) to measurer.measure(size, SIZE_STYLE, maxLines = 1)
                     else -> NameElide.fit(i.name, room, i.file, nameW).takeIf { it.isNotEmpty() }?.let { measurer.measure(it, NAME_STYLE, maxLines = 1) to null }
                 }
@@ -311,8 +492,10 @@ private fun NamedBar(items: List<DrawerItem>, press: BoxPress) {
         Canvas(
             Modifier
                 .fillMaxSize()
-                .then(boxPresses(press) { p -> segs.indexOfFirst { p.x / density in it.left..it.right }.takeIf { it >= 0 }?.let(items::getOrNull) }),
+                .then(boxPresses(press, pressed) { p, _ -> segs.indexOfFirst { p.x / density in it.left..it.right }.takeIf { it >= 0 }?.let(items::getOrNull) }),
         ) {
+            val m = marks.value
+            val down = pressed.value
             segs.forEachIndexed { n, r ->
                 val (fill, word) = inks[n]
                 val left = r.left * density
@@ -328,164 +511,253 @@ private fun NamedBar(items: List<DrawerItem>, press: BoxPress) {
                         }
                     }
                 }
-                if (items[n].selected) drawRect(accent, Offset(left + 1.dp.toPx(), 1.dp.toPx()), Size(width - 2.dp.toPx(), size.height - 2.dp.toPx()), style = Stroke(2.dp.toPx()))
+                val lit = down != null && items[n].key == down
+                if (lit) drawRect(Color.White.copy(alpha = PRESS_WASH), Offset(left, 0f), Size(width, size.height))
+                if (lit || m.picked(items[n])) drawRect(accent, Offset(left + 1.dp.toPx(), 1.dp.toPx()), Size(width - 2.dp.toPx(), size.height - 2.dp.toPx()), style = Stroke(2.dp.toPx()))
             }
         }
     }
 }
 
-/** A box's two label lines, fitted to its width once, so a resize only moves them. */
+/** A box's two label lines, fitted to its width once, so a pull only moves them. */
+@Immutable
 private class BoxLabel(val name: TextLayoutResult?, val size: TextLayoutResult?)
 
 /**
- * Open: the items as a squarified treemap, every one its own box, laid out once at full view's
- * height and scaled to the drawer's ([MapBoxes]), so a pull stretches the boxes and never
- * reshuffles them. Drawn on one canvas, the pictures over it, then the marks over both.
+ * The boxes' labels, for the boxes that can show one ([BoxPlan.named]) and no others. Main thread:
+ * the measurer is the composition's.
+ */
+private fun labelsOf(plan: BoxPlan, measurer: TextMeasurer, nameW: (String) -> Float, sizeW: (String) -> Float): Array<BoxLabel?> {
+    val out = arrayOfNulls<BoxLabel>(plan.items.size)
+    for (n in plan.named) {
+        val b = plan.boxes[n]
+        val i = plan.items[b.index]
+        val room = BoxRoom.room(b.w, i.pictured)
+        val pre = if (!i.file) "▸ " else ""
+        val name = NameElide.fit(i.name, room - (if (pre.isEmpty()) 0f else nameW(pre)), i.file, nameW)
+        // A box with no name shows no size either, and one under the size line's height never does.
+        if (name.isEmpty()) continue
+        val nameL = measurer.measure(pre + name, NAME_STYLE, maxLines = 1)
+        val sz = if (b.h < BoxRoom.SIZE_H) null else {
+            val whole = "${humanSize(i.bytes)} · ${max(1, (i.bytes * 100.0 / plan.total).roundToInt())}%"
+            val short = humanSize(i.bytes)
+            when {
+                sizeW(whole) <= room -> whole
+                sizeW(short) <= room -> short
+                else -> null
+            }
+        }
+        out[b.index] = BoxLabel(nameL, sz?.let { measurer.measure(it, SIZE_STYLE, maxLines = 1) })
+    }
+    return out
+}
+
+/**
+ * Open: the items as a squarified treemap, every one its own box ([BoxPlan]). Drawn on one canvas,
+ * the pictures over it, then the marks over both. [height] is read in layout, so a pull lays the
+ * boxes out and draws them again without composing them.
  */
 @Composable
-private fun DiskBoxes(items: List<DrawerItem>, height: Float, full: Float, press: BoxPress) {
-    val colors = Filet.colors
-    val density = LocalDensity.current.density
-    val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val measurer = rememberTextMeasurer(cacheSize = 256)
+private fun DiskBoxes(plan: BoxPlan?, height: () -> Float, marks: State<DrawerMarks>, pressed: MutableState<String?>, press: BoxPress) {
     val ground = MaterialTheme.colorScheme.background
-    val inks = items.map { inkOf(it, light) }
-    BoxWithConstraints(Modifier.fillMaxWidth().height(height.dp).background(ground)) {
-        val w = maxWidth.value
-        val sizes = remember(items) { items.map { it.bytes.coerceAtLeast(0) } }
-        val base = remember(sizes, w, full) { MapBoxes.squarify(sizes, w, max(full, 1f)) }
-        val k = if (full > 0f) height / full else 1f
-        val total = sizes.sum().coerceAtLeast(1)
-        val labels = remember(base, items, measurer) {
-            val nameW = measureDp(measurer, NAME_STYLE, density)
-            val sizeW = measureDp(measurer, SIZE_STYLE, density)
-            base.associate { b ->
-                val i = items[b.index]
-                val thumbable = i.pictured && b.w >= THUMB_W
-                val room = b.w - if (thumbable) THUMB_ROOM else BOX_ROOM
-                val pre = if (!i.file) "▸ " else ""
-                val name = NameElide.fit(i.name, room - (if (pre.isEmpty()) 0f else nameW(pre)), i.file, nameW)
-                val nameL = if (name.isEmpty()) null else measurer.measure(pre + name, NAME_STYLE, maxLines = 1)
-                val whole = "${humanSize(i.bytes)} · ${max(1, (i.bytes * 100.0 / total).roundToInt())}%"
-                val short = humanSize(i.bytes)
-                val sz = when {
-                    sizeW(whole) <= room -> whole
-                    sizeW(short) <= room -> short
-                    else -> null
-                }
-                b.index to BoxLabel(nameL, sz?.let { measurer.measure(it, SIZE_STYLE, maxLines = 1) })
-            }
-        }
-        val boxes = base.map { it.copy(y = it.y * k, h = it.h * k) }
-        val hit = rememberUpdatedState(boxes)
-
-        Box(Modifier.fillMaxSize().then(boxPresses(press) { p -> hit.value.lastOrNull { b -> p.x / density in b.x..(b.x + b.w) && p.y / density in b.y..(b.y + b.h) }?.let { items.getOrNull(it.index) } })) {
-            Canvas(Modifier.fillMaxSize()) {
-                for (b in boxes) {
-                    val i = items[b.index]
-                    if (i.pictured && b.w >= THUMB_W && b.h >= THUMB_H) continue
-                    val (fill, word) = inks[b.index]
-                    val r = boxRect(b, density)
-                    if (r.width <= 0f || r.height <= 0f) continue
-                    val rr = RoundRect(r, CornerRadius(min(4.dp.toPx(), r.minDimension / 2f)))
-                    clipPath(Path().apply { addRoundRect(rr) }) {
-                        drawRect(fill, r.topLeft, r.size)
-                        val mix = i.mix
-                        if (mix != null && b.h > SIZE_H) {
-                            var x = r.left
-                            val y = r.bottom - 4.dp.toPx()
-                            for ((kind, f) in mix) {
-                                val sw = r.width * f
-                                drawRect(KindInks.shade(KindInks.of(kind, light).fill, 0.6f), Offset(x, y), Size(sw, 4.dp.toPx()))
-                                x += sw
-                            }
-                        }
-                        val l = labels[b.index]
-                        if (l?.name != null && b.h >= NAME_H) {
-                            drawText(l.name, color = word, topLeft = Offset(r.left + 5.dp.toPx(), r.top + 3.dp.toPx()))
-                            if (l.size != null && b.h >= SIZE_H) {
-                                drawText(l.size, color = word.copy(alpha = 0.8f), topLeft = Offset(r.left + 5.dp.toPx(), r.top + 3.dp.toPx() + l.name.size.height))
-                            }
-                        }
-                    }
-                }
-            }
-            // The pictures: only boxes big enough to show one, so a folder of a thousand photos
-            // draws a picture for its largest few and colour for the rest.
-            for (b in boxes) {
-                val i = items[b.index]
-                if (!(i.pictured && b.w >= THUMB_W && b.h >= THUMB_H)) continue
-                PictureBox(i, b, labels[b.index], light)
-            }
-            val accent = colors.accent
-            val high = colors.high
-            val bad = colors.bad
-            Canvas(Modifier.fillMaxSize()) {
-                for (b in boxes) {
-                    val i = items[b.index]
-                    if (!i.selected && !i.inBasket) continue
-                    val r = boxRect(b, density)
-                    if (r.width <= 0f || r.height <= 0f) continue
-                    if (i.inBasket) hatch(r, bad.copy(alpha = 0.55f))
-                    if (i.selected) marked(r, accent, high)
-                }
-            }
-        }
-    }
-}
-
-/** A box's rectangle in pixels, half a dp in from each side: neighbours sit a 1 dp seam apart. */
-private fun boxRect(b: MapBox, density: Float): Rect {
-    val inset = 0.5f * density
-    val l = b.x * density + inset
-    val t = b.y * density + inset
-    return Rect(l, t, max(l, (b.x + b.w) * density - inset), max(t, (b.y + b.h) * density - inset))
-}
-
-/** A photo or a video's box: its picture cropped to fill, its kind's edge, a scrim under its name. */
-@Composable
-private fun PictureBox(item: DrawerItem, b: MapBox, label: BoxLabel?, light: Boolean) {
-    val node = item.node ?: return
-    val side = max(b.w, b.h)
-    val edge = KindInks.of(item.kind, light).fill
+    val light = ground.luminance() > 0.5f
     Box(
         Modifier
-            .offset { IntOffset(((b.x + 0.5f) * density).roundToInt(), ((b.y + 0.5f) * density).roundToInt()) }
-            .size((b.w - 1f).coerceAtLeast(0f).dp, (b.h - 1f).coerceAtLeast(0f).dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(edge),
+            .fillMaxWidth()
+            .layout { m, c ->
+                val h = c.constrainHeight(height().coerceAtLeast(0f).dp.roundToPx())
+                val p = m.measure(c.copy(minHeight = h, maxHeight = h))
+                layout(p.width, h) { p.place(0, 0) }
+            }
+            .background(ground),
     ) {
-        FileThumb(node, side.dp, Color.White, Modifier.requiredSize(side.dp).align(Alignment.Center))
-        Box(Modifier.width(3.dp).fillMaxHeight().background(edge))
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .height(30.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)))),
-        )
-        if (item.kind == SizeKind.VIDEOS && b.w >= PLAY_W && b.h >= PLAY_H) {
-            Box(
-                Modifier.align(BiasCentre).size(22.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("▶", fontSize = 9.sp, color = Color.White)
+        if (plan != null) PlannedBoxes(plan, marks, pressed, press, light)
+    }
+}
+
+@Composable
+private fun PlannedBoxes(plan: BoxPlan, marks: State<DrawerMarks>, pressed: MutableState<String?>, press: BoxPress, light: Boolean) {
+    val colors = Filet.colors
+    val dens = LocalDensity.current
+    val measurer = rememberTextMeasurer(cacheSize = 256)
+    val widths = remember(measurer, dens) { CharWidths(measurer, NAME_STYLE, dens.density) to CharWidths(measurer, SIZE_STYLE, dens.density) }
+    val inks = remember(plan, light) { inksOf(plan.items, light) }
+    val labels = remember(plan, widths) { labelsOf(plan, measurer, widths.first, widths.second) }
+    val play = remember(measurer) { measurer.measure("▶", PLAY_STYLE) }
+    val accent = colors.accent
+    val high = colors.high
+    val bad = colors.bad
+    Box(Modifier.fillMaxSize().then(boxPresses(press, pressed) { p, area -> plan.at(p.x, p.y, area.width.toFloat(), area.height.toFloat()) })) {
+        Canvas(Modifier.fillMaxSize()) { drawBoxes(plan, inks, labels) }
+        // The pictures: only boxes big enough to show one, so a folder of a thousand photos
+        // draws a picture for its largest few and colour for the rest.
+        if (plan.pictures.isNotEmpty()) PictureLayer(plan, labels, play, light)
+        Canvas(Modifier.fillMaxSize()) { drawMarks(plan, marks.value, pressed.value, accent, high, bad) }
+    }
+}
+
+/** A box's rectangle in pixels at [sx] by [sy] px per dp of its plan, [inset] in from each side. */
+private fun boxRect(b: MapBox, sx: Float, sy: Float, inset: Float): Rect {
+    val l = b.x * sx + inset
+    val t = b.y * sy + inset
+    return Rect(l, t, max(l, (b.x + b.w) * sx - inset), max(t, (b.y + b.h) * sy - inset))
+}
+
+/** The boxes in their kind's colour, at the canvas's size: neighbours sit a 1 dp seam apart. */
+private fun DrawScope.drawBoxes(plan: BoxPlan, inks: List<BoxInk>, labels: Array<BoxLabel?>) {
+    val sx = size.width / plan.width
+    val sy = size.height / plan.reference
+    val kx = sx / density
+    val ky = sy / density
+    val inset = 0.5f * density
+    val corner = 4.dp.toPx()
+    val strip = 4.dp.toPx()
+    val padX = 5.dp.toPx()
+    val padY = 3.dp.toPx()
+    for (b in plan.boxes) {
+        val i = plan.items[b.index]
+        val bh = b.h * ky
+        if (BoxRoom.picture(i.pictured, b.w * kx, bh)) continue
+        val r = boxRect(b, sx, sy, inset)
+        if (r.width <= 0f || r.height <= 0f) continue
+        val ink = inks[b.index]
+        val cr = CornerRadius(min(corner, r.minDimension / 2f))
+        drawRoundRect(ink.fill, r.topLeft, r.size, cr)
+        val mix = ink.mix
+        if (mix != null && bh > BoxRoom.SIZE_H) {
+            clipPath(Path().apply { addRoundRect(RoundRect(r, cr)) }) {
+                var x = r.left
+                val y = r.bottom - strip
+                for ((fill, share) in mix) {
+                    val sw = r.width * share
+                    drawRect(fill, Offset(x, y), Size(sw, strip))
+                    x += sw
+                }
             }
         }
-        if (label?.name != null) {
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 7.dp, end = 5.dp, bottom = 4.dp)) {
-                val shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 1f), 2f)
-                Text(label.name.layoutInput.text.text, style = NAME_STYLE.copy(color = Color.White, shadow = shadow), maxLines = 1, overflow = TextOverflow.Clip)
-                if (label.size != null && b.h >= SIZE_H) {
-                    Text(label.size.layoutInput.text.text, style = SIZE_STYLE.copy(color = Color.White.copy(alpha = 0.85f), shadow = shadow), maxLines = 1, overflow = TextOverflow.Clip)
-                }
+        val l = labels[b.index] ?: continue
+        val name = l.name ?: continue
+        if (bh < BoxRoom.NAME_H) continue
+        clipRect(r.left, r.top, r.right, r.bottom) {
+            drawText(name, color = ink.word, topLeft = Offset(r.left + padX, r.top + padY))
+            val sz = l.size
+            if (sz != null && bh >= BoxRoom.SIZE_H) {
+                drawText(sz, color = ink.word.copy(alpha = 0.8f), topLeft = Offset(r.left + padX, r.top + padY + name.size.height))
             }
         }
     }
 }
 
-/** The ▶ sits a little above the middle, clear of the name under it. */
-private val BiasCentre = androidx.compose.ui.BiasAlignment(0f, -0.16f)
+/** The basket's hatch, the selection's ring and tick, and the lit box under a finger. */
+private fun DrawScope.drawMarks(plan: BoxPlan, marks: DrawerMarks, down: String?, accent: Color, high: Color, bad: Color) {
+    if (marks.none && down == null) return
+    val sx = size.width / plan.width
+    val sy = size.height / plan.reference
+    val inset = 0.5f * density
+    for (b in plan.boxes) {
+        val i = plan.items[b.index]
+        val inBasket = marks.inBasket(i)
+        val picked = marks.picked(i)
+        val lit = down != null && i.key == down
+        if (!inBasket && !picked && !lit) continue
+        val r = boxRect(b, sx, sy, inset)
+        if (r.width <= 0f || r.height <= 0f) continue
+        if (inBasket) hatch(r, bad.copy(alpha = 0.55f))
+        if (picked) marked(r, accent, high)
+        if (lit) pressedLook(r, accent)
+    }
+}
+
+/**
+ * The pictures, each placed over its box in layout at the drawer's size: a pull moves and sizes them
+ * and composes none of them. A box a pull has made too small for its picture shows its colour.
+ */
+@Composable
+private fun PictureLayer(plan: BoxPlan, labels: Array<BoxLabel?>, play: TextLayoutResult, light: Boolean) {
+    Layout(
+        content = {
+            for (n in plan.pictures) {
+                val b = plan.boxes[n]
+                val item = plan.items[b.index]
+                key(item.key) { PictureBox(item, max(b.w, b.h), labels[b.index], play, light) }
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) { measurables, c ->
+        val sx = c.maxWidth / plan.width
+        val sy = c.maxHeight / plan.reference
+        val inset = 0.5f * density
+        val placed = ArrayList<Pair<Placeable, Rect>>(measurables.size)
+        measurables.forEachIndexed { j, m ->
+            val b = plan.boxes[plan.pictures[j]]
+            if (!BoxRoom.picture(true, b.w * sx / density, b.h * sy / density)) return@forEachIndexed
+            val r = boxRect(b, sx, sy, inset)
+            val w = r.width.roundToInt()
+            val h = r.height.roundToInt()
+            if (w <= 0 || h <= 0) return@forEachIndexed
+            placed += m.measure(Constraints.fixed(w, h)) to r
+        }
+        layout(c.maxWidth, c.maxHeight) {
+            for ((p, r) in placed) p.place(r.left.roundToInt(), r.top.roundToInt())
+        }
+    }
+}
+
+/**
+ * A photo or a video's box: its picture cropped to fill, its kind's edge, a shade under its name.
+ * The picture is asked for at full view's size ([side]), so a pull never asks for it again.
+ */
+@Composable
+private fun PictureBox(item: DrawerItem, side: Float, label: BoxLabel?, play: TextLayoutResult, light: Boolean) {
+    val edge = KindInks.of(item.kind, light).fill
+    val video = item.kind == SizeKind.VIDEOS
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(edge)
+            .drawWithContent {
+                drawContent()
+                pictureMarks(edge, video, label, play)
+            },
+    ) {
+        item.node?.let { FileThumb(it, side.dp, Color.White, Modifier.requiredSize(side.dp).align(Alignment.Center)) }
+    }
+}
+
+/** Over a picture, from the size it is drawn at: the kind's edge, the shade, a video's ▶ disc, its words. */
+private fun ContentDrawScope.pictureMarks(edge: Color, video: Boolean, label: BoxLabel?, play: TextLayoutResult) {
+    val w = size.width
+    val h = size.height
+    // The box's own size in dp: the picture sits half a dp in from each side of it.
+    val bw = w / density + 1f
+    val bh = h / density + 1f
+    drawRect(edge, Offset.Zero, Size(3.dp.toPx(), h))
+    val shade = 30.dp.toPx()
+    drawRect(
+        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)), startY = h - shade, endY = h),
+        Offset(0f, h - shade),
+        Size(w, shade),
+    )
+    if (video && bw >= BoxRoom.PLAY_W && bh >= BoxRoom.PLAY_H) {
+        val rad = 11.dp.toPx()
+        val c = Offset(w / 2f, (h - 2f * rad) / 2f * (1f + PLAY_BIAS) + rad)
+        drawCircle(Color.Black.copy(alpha = 0.45f), rad, c)
+        drawText(play, color = Color.White, topLeft = Offset(c.x - play.size.width / 2f, c.y - play.size.height / 2f))
+    }
+    val name = label?.name ?: return
+    val shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 1f), 2f)
+    val left = 7.dp.toPx()
+    val sizeL = label.size?.takeIf { bh >= BoxRoom.SIZE_H }
+    var y = h - 4.dp.toPx()
+    clipRect(0f, 0f, w - 5.dp.toPx(), h) {
+        if (sizeL != null) {
+            y -= sizeL.size.height
+            drawText(sizeL, color = Color.White.copy(alpha = 0.85f), topLeft = Offset(left, y), shadow = shadow)
+        }
+        y -= name.size.height
+        drawText(name, color = Color.White, topLeft = Offset(left, y), shadow = shadow)
+    }
+}
 
 /** An item in the basket: the red hatch over its box. */
 private fun DrawScope.hatch(r: Rect, ink: Color) {
@@ -501,9 +773,8 @@ private fun DrawScope.hatch(r: Rect, ink: Color) {
     }
 }
 
-/** A selected box: the accent ring inside its edge, a touch brighter, and the tick at its corner. */
-private fun DrawScope.marked(r: Rect, accent: Color, high: Color) {
-    drawRect(Color.White.copy(alpha = 0.06f), r.topLeft, r.size)
+/** The accent ring inside a box's edge. */
+private fun DrawScope.ring(r: Rect, accent: Color) {
     val sw = 2.dp.toPx()
     drawRoundRect(
         accent,
@@ -512,6 +783,12 @@ private fun DrawScope.marked(r: Rect, accent: Color, high: Color) {
         CornerRadius(min(4.dp.toPx(), r.minDimension / 2f)),
         style = Stroke(sw),
     )
+}
+
+/** A selected box: the accent ring inside its edge, a touch brighter, and the tick at its corner. */
+private fun DrawScope.marked(r: Rect, accent: Color, high: Color) {
+    drawRect(Color.White.copy(alpha = 0.06f), r.topLeft, r.size)
+    ring(r, accent)
     if (r.width < 25.dp.toPx() || r.height < 25.dp.toPx()) return
     val rad = 8.5.dp.toPx()
     val c = Offset(r.right - 4.dp.toPx() - rad, r.top + 4.dp.toPx() + rad)
@@ -526,13 +803,27 @@ private fun DrawScope.marked(r: Rect, accent: Color, high: Color) {
     drawPath(tick, Color.White, style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
 }
 
+/** How much brighter a box or segment is while a finger is down on it. */
+private const val PRESS_WASH = 0.08f
+
+/**
+ * The box under a finger that is down: brighter, with the accent ring, and no tick, which is the
+ * selection's. Bug identified here: nothing showed until the pick landed, and in full view, where the
+ * boxes are small and many, which box a finger was on could not be told.
+ */
+private fun DrawScope.pressedLook(r: Rect, accent: Color) {
+    drawRect(Color.White.copy(alpha = PRESS_WASH), r.topLeft, r.size)
+    ring(r, accent)
+}
+
 /**
  * The boxes' and the named bar's one detector: a tap is a tap; a hold is the row's hold, then its
- * drag or its menu (HoldDrag, through [press]). [find] names the item under a point in the
- * area's own pixels. A finger that moves before the hold fires was not meant for the map.
+ * drag or its menu (HoldDrag, through [press]). [find] names the item under a point in the area's
+ * own pixels, given the area's size. A finger that moves before the hold fires was not meant for
+ * the map. While a finger is down, [pressed] holds the key of the item under it.
  */
 @Composable
-private fun boxPresses(press: BoxPress, find: (Offset) -> DrawerItem?): Modifier {
+private fun boxPresses(press: BoxPress, pressed: MutableState<String?>, find: (Offset, IntSize) -> DrawerItem?): Modifier {
     val livePress = rememberUpdatedState(press)
     val liveFind = rememberUpdatedState(find)
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -541,37 +832,42 @@ private fun boxPresses(press: BoxPress, find: (Offset) -> DrawerItem?): Modifier
         .pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                val item = liveFind.value(down.position) ?: return@awaitEachGesture
-                val slop = viewConfiguration.touchSlop
-                var at = down.position
-                // 0: the hold fired; 1: lifted first, a tap; 2: moved or taken, not ours.
-                var outcome = 0
-                withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                    while (outcome == 0) {
-                        val ev = awaitPointerEvent()
-                        val c = ev.changes.firstOrNull { it.id == down.id }
-                        when {
-                            c == null || c.isConsumed -> outcome = 2
-                            !c.pressed -> { c.consume(); outcome = 1 }
-                            (c.position - down.position).getDistance() > slop -> outcome = 2
-                            else -> at = c.position
+                val item = liveFind.value(down.position, size) ?: return@awaitEachGesture
+                pressed.value = item.key
+                try {
+                    val slop = viewConfiguration.touchSlop
+                    var at = down.position
+                    // 0: the hold fired; 1: lifted first, a tap; 2: moved or taken, not ours.
+                    var outcome = 0
+                    withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        while (outcome == 0) {
+                            val ev = awaitPointerEvent()
+                            val c = ev.changes.firstOrNull { it.id == down.id }
+                            when {
+                                c == null || c.isConsumed -> outcome = 2
+                                !c.pressed -> { c.consume(); outcome = 1 }
+                                (c.position - down.position).getDistance() > slop -> outcome = 2
+                                else -> at = c.position
+                            }
                         }
                     }
-                }
-                when (outcome) {
-                    1 -> { livePress.value.tap(item); return@awaitEachGesture }
-                    2 -> return@awaitEachGesture
-                }
-                val p = livePress.value
-                p.holdStart(item, origin + at)
-                while (true) {
-                    val ev = awaitPointerEvent()
-                    val c = ev.changes.firstOrNull { it.id == down.id }
-                    if (c == null) { p.holdCancel(); break }
-                    if (!c.pressed) { c.consume(); p.holdEnd(slop); break }
-                    val d = c.position - c.previousPosition
-                    c.consume()
-                    if (d != Offset.Zero) p.holdMove(d, slop)
+                    when (outcome) {
+                        1 -> { livePress.value.tap(item); return@awaitEachGesture }
+                        2 -> return@awaitEachGesture
+                    }
+                    val p = livePress.value
+                    p.holdStart(item, origin + at)
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val c = ev.changes.firstOrNull { it.id == down.id }
+                        if (c == null) { p.holdCancel(); break }
+                        if (!c.pressed) { c.consume(); p.holdEnd(slop); break }
+                        val d = c.position - c.previousPosition
+                        c.consume()
+                        if (d != Offset.Zero) p.holdMove(d, slop)
+                    }
+                } finally {
+                    if (pressed.value == item.key) pressed.value = null
                 }
             }
         }
