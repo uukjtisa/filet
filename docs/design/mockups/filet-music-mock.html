@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Filet - Music: the Playlists page with Albums and Artists, and Clean up metadata (mock, round 2)</title>
+<title>Filet - Music: the Playlists page with Albums and Artists, and Clean up metadata (mock, round 3)</title>
 <style>
 /* Drawn from the Playlists page as built (dark theme, 360 dp wide): tab strip, path bar, the
    "• Playlists" heading, the All Music header over a cover mosaic, the PLAYLISTS row, the two-column
@@ -58,6 +58,40 @@ body { margin:0; font:13px/1.35 "Segoe UI", Inter, Roboto, system-ui, sans-serif
 .card .art .pb { position:absolute; right:8px; bottom:8px; width:30px; height:30px; border-radius:15px; background:rgba(110,140,155,.85); display:grid; place-items:center; font-size:10px; color:#10161a; }
 .card .n { font-size:14px; margin-top:7px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .card .m { font-size:11.5px; color:var(--fg3); margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .card.artist .art { border-radius:50%; }
+/* Round 3. The playlists' grid/list toggle, kept: two icons, the one in use lit. */
+.vt { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; margin-right:2px; }
+.vt span { width:28px; height:24px; display:grid; place-items:center; color:var(--fg3); cursor:pointer; font-size:13px; }
+.vt span.on { background:var(--accentDim); color:var(--fg); }
+.plist { padding:0 14px 6px; } .prow { display:flex; align-items:center; gap:12px; height:58px; border-bottom:1px solid var(--line); }
+.prow .art { width:44px; height:44px; border-radius:8px; overflow:hidden; display:grid; grid-template-columns:1fr 1fr; flex:none; } .prow .art i { display:block; }
+.prow .n { font-size:14px; } .prow .m { font-size:11.5px; color:var(--fg3); } .prow .pb { margin-left:auto; color:var(--fg2); font-size:12px; }
+/* The Customise sheet, drawn as Filet's Dlg (ui/dialogs/DlgKit.kt). */
+.scrim { position:absolute; inset:0; background:rgba(0,0,0,.55); z-index:4; }
+.dsheet { position:absolute; left:0; right:0; bottom:0; max-height:88%; display:flex; flex-direction:column; background:#1E1E1E; border:1px solid var(--line); border-bottom:0; border-radius:20px 20px 0 0; z-index:5; }
+.dsheet .hd { display:flex; align-items:flex-start; gap:11px; padding:15px 16px 12px; }
+.dsheet .ico { width:32px; height:32px; border-radius:9px; background:rgba(143,180,198,.18); color:var(--accent); display:grid; place-items:center; flex:none; font-size:16px; }
+.dsheet .ttl { font-size:14.5px; font-weight:500; } .dsheet .sub { font-size:11px; color:var(--fg3); margin-top:2px; line-height:15px; }
+.dsheet .xx { color:var(--fg3); font-size:18px; width:26px; text-align:center; }
+.dsheet .bd { padding:2px 16px 14px; overflow-y:auto; }
+.dsheet .sec { display:flex; align-items:center; gap:10px; padding:14px 0 8px; } .dsheet .sec:first-child { padding-top:4px; }
+.dsheet .sec > span { font-size:9.5px; font-weight:600; letter-spacing:1.2px; color:var(--fg3); text-transform:uppercase; white-space:nowrap; } .dsheet .sec > i { flex:1; height:1px; background:var(--line); } .dsheet .sec > em { font-style:normal; font-size:10px; color:var(--fg3); }
+.dsheet .lay { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.dsheet .lc { border:1px solid var(--line); border-radius:11px; padding:8px; background:var(--field); cursor:pointer; }
+.dsheet .lc.on { border-color:var(--accent); background:rgba(143,180,198,.08); }
+.dsheet .lc .pic { height:74px; border-radius:7px; background:#141414; padding:6px; display:flex; flex-direction:column; gap:4px; }
+.dsheet .lc .pic b { display:block; height:5px; border-radius:2px; background:#333; } .dsheet .lc .pic b.a { background:var(--accent); width:40%; }
+.dsheet .lc .pic .r { display:flex; gap:4px; } .dsheet .lc .pic .r i { flex:1; height:16px; border-radius:4px; background:#2b2b2b; } .dsheet .lc .pic .r i.o { border-radius:50%; flex:none; width:16px; }
+.dsheet .lc .t { font-size:12.5px; margin-top:7px; } .dsheet .lc.on .t { color:var(--accent); } .dsheet .lc .d { font-size:10.5px; color:var(--fg3); margin-top:1px; }
+.dsheet .tag { font-size:9px; font-weight:700; color:#10161a; background:var(--accent); border-radius:6px; padding:1px 5px; margin-left:5px; vertical-align:1px; }
+.dsheet .grp { background:var(--field); border:1px solid var(--line); border-radius:11px; overflow:hidden; }
+.dsheet .gr { display:flex; align-items:center; gap:10px; padding:10px 11px; } .dsheet .gr + .gr { border-top:1px solid #1d1d1d; }
+.dsheet .gr .grip { color:var(--fg3); font-size:14px; cursor:grab; } .dsheet .gr .mid { flex:1; } .dsheet .gr .l { font-size:12.5px; } .dsheet .gr .l2 { font-size:10.5px; color:var(--fg3); margin-top:1px; }
+.dsheet .box { width:16px; height:16px; border-radius:5px; border:1.5px solid var(--fg3); display:grid; place-items:center; font-size:10px; color:#10161a; flex:none; cursor:pointer; } .dsheet .box.on { background:var(--accent); border-color:var(--accent); }
+.dsheet .ft { display:flex; gap:8px; padding:10px 16px 14px; } .dsheet .btn { flex:1; text-align:center; padding:10px 0; border-radius:10px; font-size:12.5px; border:1px solid var(--line); cursor:pointer; } .dsheet .btn.p { background:var(--accent); color:#10161a; border-color:var(--accent); font-weight:500; }
+.sw { width:32px; height:18px; border-radius:9px; background:#333; position:relative; flex:none; cursor:pointer; } .sw::after { content:""; position:absolute; left:2px; top:2px; width:14px; height:14px; border-radius:7px; background:#999; } .sw.on { background:var(--accent); } .sw.on::after { left:16px; background:#10161a; }
+.mbrow { display:flex; align-items:center; gap:12px; margin:0 14px 4px; padding:10px 12px; border:1px solid var(--line); border-radius:11px; background:var(--field); }
+.mbrow .t { flex:1; font-size:13px; } .mbrow .t span { display:block; font-size:11px; color:var(--fg3); margin-top:1px; }
+.tie { display:flex; gap:6px; margin-top:6px; } .tie span { font-size:12px; padding:5px 10px; border-radius:8px; border:1px solid var(--line); color:var(--fg2); cursor:pointer; } .tie span.on { border-color:var(--accent); color:var(--accent); background:rgba(143,180,198,.08); }
 .card.artist .n, .card.artist .m { text-align:center; }
 .shelf { display:flex; gap:12px; overflow-x:auto; padding:0 14px 6px; } .shelf::-webkit-scrollbar { height:0; }
 .shelf .card { width:124px; flex:none; }
@@ -106,9 +140,10 @@ body { margin:0; font:13px/1.35 "Segoe UI", Inter, Roboto, system-ui, sans-serif
     <button data-s="album">4 An album</button>
     <button data-s="menu">5 ⋮ menu</button>
     <button data-s="clean">6 Clean up metadata</button>
+    <button data-s="custom">7 Customise Music</button>
   </div>
   <div id="howopts"><h2>Where Albums and Artists sit</h2>
-  <div class="btns" id="how"><button data-h="switch" class="on">A · The PLAYLISTS label becomes a switch</button><button data-h="shelves">B · Shelves under Playlists</button></div></div>
+  <div class="btns" id="how"><button data-h="shelves" class="on">B · Shelves (the default)</button><button data-h="switch">A · Switch (a choice in Customise)</button></div></div>
   <div class="caption" id="cap"></div>
 </div>
 <div class="phone" id="phone"></div>
@@ -120,7 +155,7 @@ function art(i){ const [a,b] = PAL[i % PAL.length]; const ang = (i*47)%360, x = 
 const PLAY = [['Favourites','56 tracks',[0,1,2,3]],['Dreamy','13 tracks',[4,5,6,7]],['Late drive','22 tracks',[3,2,8,9]],['Rainy','9 tracks',[9,10,11,12]]];
 const ALB = [['AM','Arctic Monkeys · 2013 · 12',2],['Currents','Tame Impala · 2015 · 13',11],['Beauty in Death','Chase Atlantic · 2021 · 14',8],['Blonde','Frank Ocean · 2016 · 17',5],['Favourite Worst Nightmare','Arctic Monkeys · 2007 · 12',6],['Hits of 2016','Various Artists · 24',7]];
 const ART = [['Arctic Monkeys','4 albums · 48 tracks',[2,6,9,12]],['Chase Atlantic','3 albums · 31 tracks',[8,4,0,13]],['Frank Ocean','2 albums · 26 tracks',[5,1,10,3]],['Tame Impala','3 albums · 37 tracks',[11,7,2,4]]];
-let S = { screen:'albums', how:'switch', sel:new Set(['a1','a2','b1','t1','t2','t3','t4','x1']) };
+let S = { screen:'playlists', how:'shelves', view:'grid', order:['playlists','albums','artists'], shown:{playlists:1,albums:1,artists:1}, banner:1, mb:0, tie:'Glass Animals', sel:new Set(['a1','a2','b1','t1','t2','t3','t4','x1']) };
 const sbar = `<div class="sbar"><span>2:54</span><span>▮▮▮ 66</span></div>`;
 function chrome(title){ return sbar + `<div class="tabs"><span class="hm">≡</span><div class="tab">🎧 ${title} <span class="x">×</span></div><div class="tab on">🎧 ${title} <span class="x">×</span></div><span class="plus">+</span></div>
   <div class="pathbar"><span class="i">←</span><span class="i dim">→</span><span class="i dim">↑</span><span class="i">⟳</span><div class="field">${title}<span class="grow"></span><span class="s">⧉ ✎</span></div><span class="i">⊞</span><span class="i">◫</span><span class="i" onclick="go('menu')">⋮</span></div>`; }
@@ -132,19 +167,24 @@ function bottom(label){ return `<div class="bottom">${['⌂ Home','ılı Activit
 function pcard(p){ return `<div class="card"><div class="art">${p[2].map(i=>`<i style="${art(i)}"></i>`).join('')}<span class="pb">▶</span></div><div class="n">${p[0]}</div><div class="m">${p[1]}</div></div>`; }
 function acard(a){ return `<div class="card" onclick="go('album')"><div class="art one" style="${art(a[2])}"><span class="pb">▶</span></div><div class="n">${a[0]}</div><div class="m">${a[1]}</div></div>`; }
 function rcard(a){ return `<div class="card artist"><div class="art">${a[2].map(i=>`<i style="${art(i)}"></i>`).join('')}</div><div class="n">${a[0]}</div><div class="m">${a[1]}</div></div>`; }
+function vt(){ return `<span class="vt" title="Grid or list"><span class="${S.view==='grid'?'on':''}" onclick="S.view='grid';draw()">▦</span><span class="${S.view==='list'?'on':''}" onclick="S.view='list';draw()">≡</span></span>`; }
+function prow(p){ return `<div class="prow"><div class="art">${p[2].map(i=>`<i style="${art(i)}"></i>`).join('')}</div><div><div class="n">${p[0]}</div><div class="m">${p[1]}</div></div><span class="pb">▶</span></div>`; }
+function playlists(){ return S.view==='grid' ? `<div class="grid" style="padding-bottom:8px">${PLAY.map(pcard).join('')}</div>` : `<div class="plist">${PLAY.map(prow).join('')}</div>`; }
 function sect(on){
-  if (S.how==='shelves' || on==='today') return `<div class="sect"><span class="lbl">PLAYLISTS</span><span class="grow"></span><span class="ic">≡</span><span class="new">+ New</span></div>`;
-  const right = on==='playlists' ? `<span class="ic">≡</span><span class="new">+ New</span>` : `<span class="ic">⇅</span>`;
+  if (on==='today') return `<div class="sect"><span class="lbl">PLAYLISTS</span><span class="grow"></span><span class="ic">≡</span><span class="new">+ New</span></div>`;
+  if (S.how==='shelves') return `<div class="sect"><span class="lbl">PLAYLISTS</span><span class="grow"></span>${vt()}<span class="new">+ New</span></div>`;
+  const right = on==='playlists' ? `${vt()}<span class="new">+ New</span>` : `<span class="ic">⇅</span>`;
   return `<div class="sect">${['playlists','albums','artists'].map(k=>`<span class="lbl ${k===on?'on':''}" onclick="go('${k}')">${k.toUpperCase()}</span>`).join('')}<span class="grow"></span>${right}</div>`;
 }
 const CAP = {
+  custom:`<p><b>Customise Music</b>, from the page's ⋮ menu, on the dialogue kit. Layout: <b>Shelves</b> (the default) or <b>Switch</b> (one section at a time, by the label). Sections: tick to show, drag ⠿ to reorder (Albums above Playlists, if you like). Top: the cover banner. Reset puts it all back.</p>`,
   today:`<p>The Playlists page as built, for comparison.</p>`,
-  playlists:`<p>The same page, named <b>Music</b> in the tab, the path, the heading and the bottom bar. All Music stays on top.</p><p><b>A</b>: the PLAYLISTS label becomes a switch of three, PLAYLISTS · ALBUMS · ARTISTS, and the cards below change with it; + New shows only on Playlists. The switch is remembered.</p>`,
-  albums:`<p><b>Albums</b> use the same card, with the album's own cover instead of four, and the play button where it is now. Under the name: artist · year · tracks. An album is <b>album artist + album name</b>, so five "Greatest Hits" stay five; a "Various Artists" compilation is one album; songs with no album tag stay out; an album with one song is hidden. ⇅ sorts by name, artist, year or recently added.</p>`,
-  artists:`<p><b>Artists</b>: the same card made round, the artist's album covers in the four corners. Grouped by album artist where it is set, else the artist; "feat." guests do not make an artist of their own.</p><p><i>Open question:</i> a song by "A &amp; B" under A, B, both, or "A &amp; B"?</p>`,
+  playlists:`<p><b>Round 3, the default: shelves.</b> The page stays the page you use: the All Music banner over your songs' covers on top, then <b>every playlist as today</b>, with + New and the <b>grid/list toggle</b> (▦ ≡, try it), then an <b>Albums</b> shelf and an <b>Artists</b> shelf that scroll sideways, each with See all.</p><p>⋮ › <b>Customise Music</b> (screen 7) picks the layout (Shelves, or the Switch from round 2), which sections show and in what order, and the banner.</p>`,
+  albums:`<p>See all, or the Switch layout: every album. Same card with the album's own cover; under the name artist · year · tracks. An album is <b>album artist + album name</b>, so five \"Greatest Hits\" stay five; a \"Various Artists\" compilation is one album; songs with no album tag stay out; an album with one song is hidden. ⇅ sorts by name, artist, year or recently added.</p>`,
+  artists:`<p><b>Artists</b>: the same card made round, the artist's album covers in the corners. <b>Smart split</b> (decided): \"feat.\"/\"ft.\" and files with several artist tags always split; \"&amp;\", \",\" and \"x\" split only when each name has songs of its own here, so Simon &amp; Garfunkel stays one act.</p>`,
   album:`<p>An album opens like a playlist does: the All Music header with the album's cover behind it, Shuffle and Play, then the songs in <b>disc, then track</b> order (a disc heading only when there are two or more).</p>`,
   menu:`<p>Clean up metadata lives in the page's ⋮ menu, with the page's other actions.</p>`,
-  clean:`<p><b>Clean up metadata</b>, a page like the others. It reads every song's tags and proposes one fix per group; <b>nothing is written until Apply</b>, and Apply keeps the old tags so Undo restores every file.</p><p>Matching ignores case, spaces, punctuation, a leading "The" and "&amp;"/"and", so ARCTIC MONKEYS, arctic monkeys and ArcticMonkeys are one artist. The spelling kept is the one most songs already use; on a tie mixed case beats ALL CAPS and all lower case. A name every file spells the same way (MGMT, AC/DC, blink-182) is never touched. Change picks another spelling or types one.</p><p><i>Open question:</i> ask MusicBrainz (online, opt-in) when the files split evenly?</p>`,
+  clean:`<p><b>Clean up metadata</b>: nothing is written until Apply, and Undo restores every file. Matching ignores case, spaces, punctuation, a leading \"The\" and \"&amp;\"/\"and\". The spelling kept is the one most songs use. <b>An even split is yours to pick</b> (Glass Animals 5 · GLASS ANIMALS 5), offline. The switch at the top lets <b>MusicBrainz</b> settle ties with the official spelling instead; it sends only artist and album names.</p>`,
 };
 function draw(){
   const s = S.screen, P = document.getElementById('phone');
@@ -152,17 +192,20 @@ function draw(){
   document.getElementById('howopts').style.display = ['playlists','albums','artists'].includes(s) ? '' : 'none';
   const name = s==='today' ? 'Playlists' : 'Music';
   let h = chrome(name);
-  if (s==='today' || s==='playlists' || s==='albums' || s==='artists' || s==='menu'){
-    const on = s==='menu' ? 'playlists' : s;
-    h += heading(name) + `<div class="body">${allMusic()}`;
+  if (s==='today' || s==='playlists' || s==='albums' || s==='artists' || s==='menu' || s==='custom'){
+    const on = (s==='menu' || s==='custom') ? 'playlists' : s;
+    h += heading(name) + `<div class="body">${(S.banner || s==='today') ? allMusic() : ''}`;
     if (S.how==='shelves' && s!=='today'){
-      h += sect('playlists') + `<div class="grid" style="padding-bottom:6px">${PLAY.slice(0,2).map(pcard).join('')}</div>`;
-      h += `<div class="sect"><span class="lbl">ALBUMS</span><span class="grow"></span><span class="see">See all 34 ›</span></div><div class="shelf">${ALB.map(acard).join('')}</div>`;
-      h += `<div class="sect"><span class="lbl">ARTISTS</span><span class="grow"></span><span class="see">See all 21 ›</span></div><div class="shelf" style="padding-bottom:110px">${ART.map(rcard).join('')}</div>`;
+      const part = {
+        playlists: () => sect('playlists') + playlists(),
+        albums: () => `<div class="sect"><span class="lbl">ALBUMS</span><span class="grow"></span><span class="see" onclick="go('albums');S.how='switch';draw()">See all 34 ›</span></div><div class="shelf">${ALB.map(acard).join('')}</div>`,
+        artists: () => `<div class="sect"><span class="lbl">ARTISTS</span><span class="grow"></span><span class="see">See all 21 ›</span></div><div class="shelf">${ART.map(rcard).join('')}</div>`,
+      };
+      h += S.order.filter(k=>S.shown[k]).map(k=>part[k]()).join('') + `<div style="height:110px"></div>`;
     } else {
       h += sect(s==='today'?'today':on);
-      const cards = on==='albums' ? ALB.map(acard) : on==='artists' ? ART.map(rcard) : PLAY.map(pcard);
-      h += `<div class="grid">${cards.join('')}</div>`;
+      if (on==='playlists' && s!=='today') h += playlists() + `<div style="height:90px"></div>`;
+      else { const cards = on==='albums' ? ALB.map(acard) : on==='artists' ? ART.map(rcard) : PLAY.map(pcard); h += `<div class="grid">${cards.join('')}</div>`; }
     }
     h += `</div>`;
   } else if (s==='album'){
@@ -175,20 +218,39 @@ function draw(){
       ['JUNK IN TITLES', [['t1','505','<s>505 (Official Video)</s>','"(Official Video)" removed'],['t2','Do I Wanna Know?','<s>01 - Do I Wanna Know?</s>','the number moves to the track tag'],['t3','Swim','<s>chase_atlantic-swim</s>','artist and underscores removed'],['t4','Into It','<s>[HD] Into It (Lyrics)</s>','"[HD]" and "(Lyrics)" removed']]],
       ['ARTIST ONLY IN THE TITLE', [['x1','Mad Sounds · Arctic Monkeys','<s>Arctic Monkeys - Mad Sounds</s>, no artist','split at " - "; a known artist here']]],
     ];
-    h += heading('Music › Clean up metadata') + `<div class="body"><div class="summary"><b>31 files to fix</b><div>Read 101 tracks · nothing written yet</div></div>
+    const ties = [['Glass Animals',5],['GLASS ANIMALS',5]];
+    h += heading('Music › Clean up metadata') + `<div class="body"><div class="summary"><b>31 files to fix · 1 for you to pick</b><div>Read 101 tracks · nothing written yet</div></div>
+      <div class="mbrow"><div class="t">Settle ties with MusicBrainz<span>Online. Sends only artist and album names. Off: you pick.</span></div><span class="sw ${S.mb?'on':''}" onclick="S.mb=S.mb?0:1;draw()"></span></div>
+      <div class="sect"><span class="lbl">EVEN SPLIT · YOUR PICK</span><span class="grow"></span></div>
+      <div class="fix"><span class="chk ${S.mb||S.tie?'on':''}">${S.mb||S.tie?'✓':''}</span><div><div class="to">${S.mb?'Glass Animals <span style="color:var(--fg3);font-size:11px">· MusicBrainz</span>':S.tie}</div><div class="from">${ties.map(t=>`${t[0]} ${t[1]}`).join(' · ')}</div>${S.mb?'<div class="why">the official spelling, from MusicBrainz</div>':`<div class="tie">${ties.map(t=>`<span class="${S.tie===t[0]?'on':''}" onclick="event.stopPropagation();S.tie='${t[0]}';draw()">${t[0]}</span>`).join('')}<span>Type one…</span></div>`}</div></div>
       ${G.map(g=>`<div class="sect"><span class="lbl">${g[0]}</span><span class="grow"></span><span class="new" style="font-size:12px">All</span></div>${g[1].map(f=>{const on=S.sel.has(f[0]);return `<div class="fix" onclick="S.sel.has('${f[0]}')?S.sel.delete('${f[0]}'):S.sel.add('${f[0]}');draw()"><span class="chk ${on?'on':''}">${on?'✓':''}</span><div><div class="to">${f[1]}</div><div class="from">${f[2]}</div><div class="why">${f[3]}</div></div>${f[4]?'<span class="chg">Change</span>':''}</div>`}).join('')}`).join('')}<div style="height:120px"></div></div>
       <div class="applybar"><span>Old tags are kept; Undo restores every file.</span><b>Apply to 31 files</b></div>`;
   }
   if (s !== 'clean') h += mini();
   h += bottom(name);
-  if (s==='menu') h += `<div class="menu"><div>Sort</div><div>Scan for new songs</div><div class="hl" onclick="go('clean')">Clean up metadata</div><div>Settings</div></div>`;
+  if (s==='menu') h += `<div class="menu"><div>Sort</div><div>Scan for new songs</div><div class="hl" onclick="go('clean')">Clean up metadata</div><div class="hl" onclick="go('custom')">Customise Music…</div><div>Settings</div></div>`;
+  if (s==='custom'){
+    const L = {playlists:['Playlists','yours, with + New and the grid/list toggle'],albums:['Albums','a sideways shelf, See all opens them all'],artists:['Artists','a sideways shelf of round cards']};
+    h += `<div class="scrim" onclick="go('playlists')"></div><div class="dsheet"><div class="hd"><div class="ico">♫</div><div style="flex:1"><div class="ttl">Customise Music</div><div class="sub">What the Music page shows, and in what order.</div></div><span class="xx" onclick="go('playlists')">×</span></div><div class="bd">
+      <div class="sec"><span>Layout</span><i></i></div>
+      <div class="lay">
+        <div class="lc ${S.how==='shelves'?'on':''}" onclick="S.how='shelves';syncHow();draw()"><div class="pic"><b class="a"></b><div class="r"><i></i><i></i></div><b></b><div class="r"><i></i><i></i><i></i></div><div class="r"><i class="o"></i><i class="o"></i><i class="o"></i></div></div><div class="t">Shelves<span class="tag">Default</span></div><div class="d">Everything on one page</div></div>
+        <div class="lc ${S.how==='switch'?'on':''}" onclick="S.how='switch';syncHow();draw()"><div class="pic"><div class="r" style="gap:6px"><b class="a" style="width:22%"></b><b style="width:22%"></b><b style="width:22%"></b></div><div class="r"><i style="height:24px"></i><i style="height:24px"></i></div><div class="r"><i style="height:24px"></i><i style="height:24px"></i></div></div><div class="t">Switch</div><div class="d">One at a time, by the label</div></div>
+      </div>
+      <div class="sec"><span>Sections</span><i></i><em>drag to reorder</em></div>
+      <div class="grp">${S.order.map((k,i)=>`<div class="gr"><span class="grip">⠿</span><div class="mid"><div class="l">${L[k][0]}</div><div class="l2">${L[k][1]}</div></div><span class="box ${S.shown[k]?'on':''}" onclick="S.shown.${k}=S.shown.${k}?0:1;draw()">${S.shown[k]?'✓':''}</span></div>`).join('')}</div>
+      <div class="sec"><span>Top</span><i></i></div>
+      <div class="grp"><div class="gr"><div class="mid"><div class="l">Cover banner</div><div class="l2">All Music over your songs' covers, when at least 8 songs have one.</div></div><span class="box ${S.banner?'on':''}" onclick="S.banner=S.banner?0:1;draw()">${S.banner?'✓':''}</span></div></div>
+    </div><div class="ft"><div class="btn" onclick="S.how='shelves';S.order=['playlists','albums','artists'];S.shown={playlists:1,albums:1,artists:1};S.banner=1;syncHow();draw()">Reset</div><div class="btn p" onclick="go('playlists')">Done</div></div></div>`;
+  }
   P.innerHTML = h;
 }
+function syncHow(){ document.querySelectorAll('#how button').forEach(x=>x.classList.toggle('on',x.dataset.h===S.how)); }
 function go(s){ S.screen=s; document.querySelectorAll('#screens button').forEach(b=>b.classList.toggle('on',b.dataset.s===s)); draw(); }
 document.querySelectorAll('#screens button').forEach(b=>b.onclick=()=>go(b.dataset.s));
 document.querySelectorAll('#how button').forEach(b=>b.onclick=()=>{ S.how=b.dataset.h; document.querySelectorAll('#how button').forEach(x=>x.classList.toggle('on',x===b)); draw(); });
 const Q = new URLSearchParams(location.search); if (Q.get('h')) { S.how = Q.get('h'); document.querySelectorAll('#how button').forEach(x=>x.classList.toggle('on',x.dataset.h===S.how)); }
-go(Q.get('s') || 'albums');
+go(Q.get('s') || 'playlists');
 </script>
 </body>
 </html>
