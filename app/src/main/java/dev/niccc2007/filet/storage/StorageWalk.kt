@@ -41,8 +41,17 @@ class StorageWalk(
      * Walks [root] into [map]. [lock] is held around each folder's changes to the map, so a reader
      * holding it sees whole folders only; [onTick] is called at most every [tickMs] while the walk
      * runs and once at the end. Cancellable between folders.
+     *
+     * [onFiles], when given, receives each folder's files as it is read, outside the lock: every
+     * file, where the map keeps totals and the largest only (see [MapFiles]).
      */
-    suspend fun run(root: VPath, map: SizeMap, lock: Any = map, onTick: () -> Unit = {}) {
+    suspend fun run(
+        root: VPath,
+        map: SizeMap,
+        lock: Any = map,
+        onFiles: ((folder: String, files: List<MapFile>) -> Unit)? = null,
+        onTick: () -> Unit = {},
+    ) {
         val guard = LoopGuard()
         val open = HashMap<String, Int>()
         val parentOf = HashMap<String, String>()
@@ -80,6 +89,7 @@ class StorageWalk(
             // is done before the lock, and the folder goes in as one batch under it. Readers wait
             // on this lock; see SizeMap.addFiles.
             val files = ArrayList<SizeMap.Big>()
+            val every = if (onFiles != null) ArrayList<MapFile>() else null
             val subs = ArrayList<VPath>()
             val subKeys = ArrayList<String>()
             for (c in children.orEmpty()) {
@@ -88,7 +98,9 @@ class StorageWalk(
                     subs += c.path
                     subKeys += c.path.toString()
                 } else {
-                    files += SizeMap.Big(c.path.toString(), c.size, SizeKind.of(FileTypes.kindOf(c.extension)))
+                    val kind = SizeKind.of(FileTypes.kindOf(c.extension))
+                    files += SizeMap.Big(c.path.toString(), c.size, kind)
+                    every?.add(MapFile(key, c.name, c.size.coerceAtLeast(0), c.mtime, kind))
                 }
             }
             synchronized(lock) {
@@ -101,6 +113,7 @@ class StorageWalk(
                 map.addFiles(files)
                 if (subs.isEmpty()) finish(key) else open[key] = subs.size
             }
+            if (every != null && every.isNotEmpty()) onFiles?.invoke(key, every)
             for (i in subs.indices) {
                 parentOf[subKeys[i]] = key
                 stack.addLast(subs[i] to depth + 1)

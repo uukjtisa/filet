@@ -47,6 +47,10 @@ const ALLOWED = [
   // handle and nothing else. The file is getDatabasePath's, a fixed name in the app's own
   // database folder; a broken one is renamed aside here. No user path reaches it.
   "app/src/main/java/dev/niccc2007/filet/sizes/SizeDb.kt",
+  // Disk map's files and kept walks, for the same reason as the size records: SQLite opens by
+  // file handle and nothing else. getDatabasePath's fixed name in the app's own database folder;
+  // a broken one is renamed aside here. No user path reaches it.
+  "app/src/main/java/dev/niccc2007/filet/storage/MapDb.kt",
   // inotify is a kernel facility that takes a real path. The path comes from the PROVIDER
   // via Vfs.osPath - the watcher never builds one.
   "core-index/src/main/java/dev/niccc2007/filet/index/Watchers.kt",

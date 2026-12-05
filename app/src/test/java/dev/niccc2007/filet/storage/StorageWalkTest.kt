@@ -31,6 +31,15 @@ class StorageWalkTest {
         tree[rel] ?: emptyList()
     }
 
+    @Test fun `every file is handed to the file table once, by the folder it sits in`() = runBlocking {
+        val seen = MemoryMapFiles()
+        StorageWalk(lister()).run(VPath.parse(root), SizeMap(VPath.parse(root).toString()), onFiles = seen::add)
+        val all = seen.files(FileQuery(VPath.parse(root).toString()), 100)
+        assertEquals(listOf("m.mp4", "x.zip", "a.jpg"), all.map { it.name })
+        assertEquals(VPath.parse("$root/Download").toString(), all[1].folder)
+        assertEquals(SizeKind.VIDEOS, all[0].kind)
+    }
+
     @Test fun `every file is counted once and every folder settles`() = runBlocking {
         val map = SizeMap(VPath.parse(root).toString())
         val walk = StorageWalk(lister())

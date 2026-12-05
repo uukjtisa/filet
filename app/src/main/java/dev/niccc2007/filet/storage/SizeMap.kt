@@ -41,6 +41,12 @@ class SizeMap(val root: String, private val keepLargest: Int = LARGEST) {
     /** The largest files read so far, largest first, at most [keepLargest]. */
     private val largest = ArrayList<Big>()
 
+    /**
+     * Every folder's total, by path: what one walk is kept as for Changes ([MapHistory]). Read
+     * under the walk's lock, at the end of a walk.
+     */
+    fun folderTotals(): Map<String, Long> = tallies.mapValues { it.value.bytes }
+
     /** Files read so far, for the strip's "12,340 files read". */
     var filesRead = 0
         private set

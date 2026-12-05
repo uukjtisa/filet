@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.storage
 
+import dev.niccc2007.filet.locker.LockerPaths
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
@@ -16,13 +17,27 @@ import kotlinx.coroutines.launch
  * The disk maps that exist right now, one per drive. Two panes on one drive share a walk, and a
  * drive walked once is not walked again when Disk map is turned off and on.
  */
-class DiskMaps(private val vfs: Vfs, private val scope: CoroutineScope) {
+class DiskMaps(
+    private val vfs: Vfs,
+    private val scope: CoroutineScope,
+    /** Where each drive's files and kept walks live. Memory alone when null: the tests. */
+    private val db: (() -> MapDb?)? = null,
+) {
+
+    /** A Locker's kept walks: in memory, and dropped at its lock with the map. */
+    private val memoryHistory = MemoryMapHistory()
+
+    private fun filesFor(root: VPath): MapFiles =
+        if (LockerPaths.isPrivate(root)) MemoryMapFiles() else db?.invoke()?.files(root.toString()) ?: MemoryMapFiles()
+
+    private fun historyFor(root: VPath): MapHistory =
+        if (LockerPaths.isPrivate(root)) memoryHistory else db?.invoke() ?: memoryHistory
 
     private val maps = HashMap<String, DiskMap>()
 
     /** The map for the drive at [root], walking it if it has never been walked. */
     fun of(root: VPath): DiskMap = synchronized(maps) {
-        maps.getOrPut(root.toString()) { DiskMap(root, vfs, scope).also { it.walk() } }
+        maps.getOrPut(root.toString()) { DiskMap(root, vfs, scope, { filesFor(root) }, { historyFor(root) }).also { it.walk() } }
     }
 
     /** The map already made for [root], without starting one. */
@@ -36,6 +51,9 @@ class DiskMaps(private val vfs: Vfs, private val scope: CoroutineScope) {
         val gone = synchronized(maps) { maps.remove(root.toString()) } ?: return
         gone.stop()
         gone.read { it.clear() }
+        // A Locker's keepers are memory, so this is quick on any thread.
+        gone.files.begin()
+        gone.history.forget(root.toString())
     }
 
     /**
@@ -53,7 +71,22 @@ class DiskMaps(private val vfs: Vfs, private val scope: CoroutineScope) {
  * through [read], which holds the same lock the walk holds around each folder, and redraw on
  * [revision].
  */
-class DiskMap internal constructor(val root: VPath, private val vfs: Vfs, private val scope: CoroutineScope) {
+class DiskMap internal constructor(
+    val root: VPath,
+    private val vfs: Vfs,
+    private val scope: CoroutineScope,
+    filesOf: () -> MapFiles = { MemoryMapFiles() },
+    historyOf: () -> MapHistory = { MemoryMapHistory() },
+) {
+    /**
+     * Every file the walk saw, for the questions totals cannot answer (see [MapFiles]). Opened on
+     * first use, which is the walk's own thread: a drive's keeper is a database. Read it off the
+     * main thread.
+     */
+    val files: MapFiles by lazy(filesOf)
+
+    /** This drive's kept walks, for Changes. Off the main thread, as [files]. */
+    val history: MapHistory by lazy(historyOf)
 
     private val map = SizeMap(root.toString())
     private var job: Job? = null
@@ -84,7 +117,14 @@ class DiskMap internal constructor(val root: VPath, private val vfs: Vfs, privat
         _walking.value = true
         job = scope.launch(Dispatchers.IO) {
             try {
-                w.run(root, map) { _revision.update { it + 1 } }
+                val keep = files
+                keep.begin()
+                w.run(root, map, onFiles = keep::add) { _revision.update { it + 1 } }
+                // Only a walk that finished is kept for Changes: a stopped one's totals are floors.
+                if (!stopped) {
+                    val totals = read { it.folderTotals() }
+                    history.save(root.toString(), System.currentTimeMillis(), totals)
+                }
             } finally {
                 _walking.value = false
                 _revision.update { it + 1 }
@@ -123,6 +163,11 @@ class DiskMap internal constructor(val root: VPath, private val vfs: Vfs, privat
                 if (n.isDir) m.remove(p) else m.removeFile(p, n.size.coerceAtLeast(0), SizeKind.of(FileTypes.kindOf(n.extension)))
                 changed = true
             }
+        }
+        // The file table is a database for a drive: off the caller's thread.
+        if (changed) {
+            val gone2 = gone.filter { it.path.toString().startsWith(root.toString()) }
+            scope.launch(Dispatchers.IO) { for (n in gone2) files.remove(n.path.toString(), n.isDir) }
         }
         if (changed) _revision.update { it + 1 }
     }
