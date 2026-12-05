@@ -100,7 +100,7 @@ fun DiskPercentText(look: DiskLook, node: VNode, widthDp: Int, metaSize: Int) {
     )
 }
 
-/** A grid card's size and percent in Disk map, under its name, folders included. */
+/** A grid card's "size · %" in Disk map, under its name, folders included. */
 @Composable
 fun DiskTileFoot(look: DiskLook, node: VNode, metaSize: Int) {
     if (!look.inFocus(node)) return
@@ -111,8 +111,21 @@ fun DiskTileFoot(look: DiskLook, node: VNode, metaSize: Int) {
         }
     }
     val share by remember(look, node) { derivedStateOf { look.percent(node) } }
-    Text(size, fontSize = metaSize.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface, maxLines = 1)
-    if (share.isNotEmpty()) Text(share, fontSize = (metaSize - 1).sp, color = Filet.colors.fg3, maxLines = 1)
+    // One line, "size · %" (D4): the size in the text colour, its share after it in fg3.
+    Text(
+        androidx.compose.ui.text.buildAnnotatedString {
+            append(size)
+            if (share.isNotEmpty()) {
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = Filet.colors.fg3))
+                append(" · ")
+                append(share)
+                pop()
+            }
+        },
+        fontSize = metaSize.sp,
+        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+    )
 }
 
 /** A row in the basket: `bad` at this strength (D2). */

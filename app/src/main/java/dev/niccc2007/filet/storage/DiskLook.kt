@@ -135,6 +135,17 @@ class DiskLook(
     fun pending(node: VNode): Boolean =
         node.isDir && sizes.value?.totalOf(node.path).let { it == null || it !is FolderTotal.Settled }
 
+    /**
+     * The line Disk map puts under a row's name in place of the row's own, or null to keep it:
+     * with Changes lit, "new since then" on what the kept map did not have (I1); with a filter,
+     * how many matching files the row holds (G2).
+     */
+    fun note(node: VNode): DiskNote? {
+        if (changes != null) return changeOf(node)?.takeIf { it.isNew }?.let { DiskNote(DiskNotes.NEW, warn = true) }
+        val n = sizes.value?.matchesOf(node) ?: return null
+        return DiskNote(DiskNotes.matching(node.isDir, n), warn = false)
+    }
+
     /** What the row's end says under the size: its percent, "…" while it grows, "the whole" at the head. */
     fun percent(node: VNode): String = when {
         changes != null -> changeOf(node)?.let { MapChanges.label(it) { b -> dev.niccc2007.filet.browser.humanSize(b) } }.orEmpty()
@@ -142,6 +153,26 @@ class DiskLook(
         pending(node) && sizes.value?.walking == true -> "…"
         else -> sizes.value?.percent(node).orEmpty()
     }
+}
+
+/** A row's Disk map line under its name; [warn] colours it as news. */
+data class DiskNote(val text: String, val warn: Boolean)
+
+/** The words of [DiskNote] and the order Changes puts rows in. Pure. */
+object DiskNotes {
+    const val NEW = "new since then"
+
+    /** "3 matching files inside" on a folder; "matches" or "doesn't match" on a file. */
+    fun matching(isDir: Boolean, n: Int): String = when {
+        !isDir -> if (n > 0) "matches" else "doesn't match"
+        n == 0 -> "no matching files inside"
+        n == 1 -> "1 matching file inside"
+        else -> "$n matching files inside"
+    }
+
+    /** [rows] with Changes lit: the most changed first, a tie in the order they were in. Unchanged without [changes]. */
+    fun byChange(rows: List<VNode>, changes: Map<VPath, MapChanges.Change>?): List<VNode> =
+        if (changes == null) rows else rows.sortedByDescending { n -> changes[n.path]?.let { kotlin.math.abs(it.delta) } ?: -1L }
 }
 
 /** Which rows of a tree keep their figures. Pure. */

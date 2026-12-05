@@ -41,7 +41,12 @@ class DiskSizes(
      * match counts 0. Null without a filter, when a file row's size is its own.
      */
     private val fileBytes: Map<VPath, Long>? = null,
+    /** With a filter in force, how many matching files each row holds (a file row: 1 or 0); null without one. */
+    private val matches: Map<VPath, Int>? = null,
 ) {
+
+    /** How many files in [node] the filter in force matches, or null with no filter (G2). */
+    fun matchesOf(node: VNode): Int? = matches?.get(node.path)
 
     /** A folder row's total, or a file row's own size. Null for a folder the walk has not reached. */
     fun sizeOf(node: VNode): Long? = when {
@@ -80,11 +85,13 @@ class DiskSizes(
             val dirs = rows.filter { it.isDir }
             val counts = files.bytesIn(query, dirs.map { it.path.toString() })
             val bytes = HashMap<VPath, Long>(dirs.size * 2)
+            val matched = HashMap<VPath, Int>(rows.size * 2)
             var total = 0L
             var n = 0
             for (d in dirs) {
                 val c = counts[d.path.toString()] ?: FileCount(0, 0L)
                 bytes[d.path] = c.bytes
+                matched[d.path] = c.files
                 total += c.bytes
                 n += c.files
             }
@@ -94,9 +101,10 @@ class DiskSizes(
                 val mf = MapFile(under, f.name, f.size.coerceAtLeast(0L), f.mtime, SizeKind.of(dev.niccc2007.filet.vfs.types.FileTypes.kindOf(f.extension)))
                 val match = query.matches(mf)
                 own[f.path] = if (match) mf.bytes else 0L
+                matched[f.path] = if (match) 1 else 0
                 if (match) { total += mf.bytes; n++ }
             }
-            return DiskSizes(folder, total, true, n, filesRead, false, bytes, bytes.keys, own)
+            return DiskSizes(folder, total, true, n, filesRead, false, bytes, bytes.keys, own, matched)
         }
 
         /**

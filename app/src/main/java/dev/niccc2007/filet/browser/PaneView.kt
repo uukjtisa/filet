@@ -1446,7 +1446,9 @@ private fun FolderBody(
     val peekTile: (VNode) -> Unit = { peekFor = it }
     val unpeekTile: () -> Unit = { peekFor = null }
 
-    val rows = s.visible
+    // Changes lit (I1): the most changed rows first, until it is turned off.
+    val changedBy = dev.niccc2007.filet.storage.LocalDiskLook.current?.changes
+    val rows = remember(s.visible, changedBy) { dev.niccc2007.filet.storage.DiskNotes.byChange(s.visible, changedBy) }
     // The tree is the same list with the opened folders spliced into it, and only when the
     // view is on and nothing is being searched - a search result's row already says where it
     // is, and indenting hits under folders they are not in would be a lie. See `TreeRows`.

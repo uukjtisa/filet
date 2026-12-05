@@ -504,6 +504,7 @@ private fun FileRowBody(
                 val tag = link?.tag
                 val part = if (link == null) PartLooks.of(node) else null
                 val flag: (@Composable () -> Unit)? = when {
+                    look != null && look.inBasket(node) -> { { dev.niccc2007.filet.ui.tabs.FiletTag(IN_BASKET, dev.niccc2007.filet.ui.tabs.TagTone.BAD) } }
                     tag != null -> { { dev.niccc2007.filet.links.LinkTagChip(tag) } }
                     part?.incomplete == true -> { { dev.niccc2007.filet.ui.tabs.FiletTag(PART_MISSING, dev.niccc2007.filet.ui.tabs.TagTone.WARN) } }
                     link == null && PartLooks.isDamaged(node) -> { { dev.niccc2007.filet.ui.tabs.FiletTag(DAMAGED, dev.niccc2007.filet.ui.tabs.TagTone.BAD) } }
@@ -519,8 +520,14 @@ private fun FileRowBody(
                     name(Modifier)
                 }
                 val linkLine = link?.line
+                // Disk map's own line, when it has one for this row: a filter's count, or "new since
+                // then". Derived, so a tick of the walk recomposes only a row whose line changed.
+                val diskNote by remember(look, node) { androidx.compose.runtime.derivedStateOf { look?.note(node) } }
+                val note = diskNote
                 if (step.twoLine && linkLine != null) {
                     Text(linkLine, fontSize = step.metaSize.sp, color = colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else if (detailLine && note != null) {
+                    Text(note.text, fontSize = step.metaSize.sp, color = if (note.warn) colors.warn else colors.fg3, maxLines = 1)
                 } else if (detailLine && display.parts.isNotEmpty()) {
                     // Remembered, not recomputed. Formatting a date is cheap once and expensive four
                     // hundred times a second: this is a list row, so the body below runs for every
@@ -1180,6 +1187,7 @@ private const val PART_MISSING = "Part missing"
 
 /** The tag on a file inside an archive that Check, or its listing, found broken. */
 private const val DAMAGED = "Damaged"
+private const val IN_BASKET = "In basket"
 
 /** A hit inside a search result list: name plus where it was found. */
 @Composable
