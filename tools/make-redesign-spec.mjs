@@ -76,7 +76,7 @@ const SURFACES = [
    "Keeps the icon button row across the top. The app already splits these - see splitForContextMenu - and the first redesign dropped the row, then put back the wrong five. Delete lives in the row, so it is NOT repeated as a list entry."],
   ["Context menu quick row", "fun splitForContextMenu", ".ctxbar", "N67",
    "Which actions get an icon button and which go in the list. Already a pure function - QUICK_IDS is copy, move, rename, send, delete. RELABEL ONLY: move is shown as Cut with scissors. The id stays move; do not add a second action."],
-  ["Actions popup", "private fun PaneContextMenu", "actionsHTML", "N54",
+  ["Actions popup", "fun PaneContextMenu", "actionsHTML", "N54",
    "Same icon row, then grouped entries, destructive last and separated."],
   // Was two composables - a sheet reached from a file and a picker reached from Settings -
   // with the same list and different layouts. One now, and the name tracks that.

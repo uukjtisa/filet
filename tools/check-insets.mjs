@@ -82,6 +82,8 @@ export const KNOWN = {
   "browser/Dock.kt": [{ n: 2, kind: "host", why: "the paste pill and its scrim, inside a pane: the browser's strip is under it" }],
   "browser/ExtractSheet.kt": [{ n: 1, kind: "host", why: "a card inside a pane like PickDock (it has no caller today)" }],
   "browser/PickDock.kt": [{ n: 1, kind: "host", why: "the pick card, inside a pane: the browser's strip is under it" }],
+  "browser/PaneView.kt": [{ n: 1, kind: "host", why: "Disk map's basket bar, floating at the foot of the map inside a pane: the browser's strip is under it" }],
+  "storage/DiskDrawer.kt": [{ n: 2, kind: "inner", why: "a thumbnail box's shade and its name, along the bottom of a box in the pull-down, never at the screen's edge" }],
   "browser/RowViews.kt": [
     { n: 1, kind: "inner", why: "the select mark on a row's icon" },
     { n: 2, kind: "inner", why: "a link file's arrow, on the corner of a row's icon and a tile's" },
