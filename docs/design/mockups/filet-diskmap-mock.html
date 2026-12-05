@@ -89,7 +89,9 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
 .grab .gs { display:flex; gap:2px; }
 .gb { font-size:11px; font-weight:600; color:var(--accent); padding:4px 8px; border-radius:7px; cursor:pointer; white-space:nowrap; }
 .gb:hover { background:var(--sel); }
-.dspace { flex:1 1 62px; min-height:0; }
+.dspace { flex:1 1 0px; min-height:0; }
+.phone.full .bin { position:static; flex:none; height:38px; margin:0; border-radius:0; border:0; border-top:1px solid var(--line); box-shadow:none; background:var(--surface); }
+.phone.full.dragging .bin { height:38px; border:0; border-top:1.5px dashed var(--bad); background:#2a1d1d; }
 .row.tree .chev { width:12px; flex:none; color:var(--fg3); font-size:11px; text-align:center; margin-right:-4px; }
 .row.tree .gl { position:absolute; top:0; bottom:0; width:1px; background:var(--line); }
 .gridv { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; padding:10px 12px 64px; }
@@ -279,7 +281,7 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
 </head>
 <body>
 <div class="panel">
-  <h1>Disk map, round 12</h1>
+  <h1>Disk map, round 13</h1>
   <div style="color:#999">Every screen here is a proposal to look at, not a decision. Nothing in it is built.</div>
 
   <h2>Screen</h2>
@@ -690,7 +692,7 @@ function measureFull(){
   if (!m || !bb) return;
   if (lg) S.lgH = lg.offsetHeight;
   const lgH = S.screen === 'bytype' ? 0 : (S.lgH || 36);
-  S.fullH = Math.round(bb.getBoundingClientRect().top - 62 - 30 - lgH - m.getBoundingClientRect().top);  // 62: the basket bar at its tallest (while a drag is held) plus a gap, so it never covers the grip row
+  S.fullH = Math.round(bb.getBoundingClientRect().top - 38 - 30 - lgH - m.getBoundingClientRect().top);  // 38: the basket bar, docked under the grip row in full view
 }
 function setH(h){
   S.drawerH = h; const b = document.getElementById('bxs');
@@ -702,8 +704,8 @@ function setH(h){
 function snapTo(target){
   cancelAnimationFrame(S.anim);
   if (S.drawerFull && target < S.fullH - 1){ S.drawerFull = false; draw(); }
-  const from = S.drawerH, dist = target - from, t0 = performance.now(), dur = Math.min(360, 170 + Math.abs(dist) * .5);
-  const step = now => { const q = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - q, 4);
+  const from = S.drawerH, dist = target - from, t0 = performance.now(), dur = Math.min(420, 200 + Math.abs(dist) * .4);
+  const step = now => { const q = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - q, 3);
     setH(from + dist * e);
     if (q < 1) S.anim = requestAnimationFrame(step);
     else { S.drawerH = target; S.drawerFull = target > 30 && target >= S.fullH - 1; draw(); } };
@@ -723,11 +725,13 @@ function hookGrip(){
       trail.push({y:ev.clientY, t:performance.now()}); if (trail.length > 5) trail.shift(); setH(h); };
     const upf = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', upf);
       if (!moved){ snapTo(S.drawerH <= 30 ? HALF() : S.drawerH); return; }
-      const a = trail[0], z = trail[trail.length - 1], v = (z.y - a.y) / Math.max(1, z.t - a.t), cur = S.drawerH, stops = [0, HALF(), S.fullH];
-      const target = Math.abs(v) > .4
-        ? (v > 0 ? (stops.find(x => x > cur + 8) ?? S.fullH) : ([...stops].reverse().find(x => x < cur - 8) ?? 0))
-        : stops.reduce((x, y) => Math.abs(y - cur) < Math.abs(x - cur) ? y : x);
-      snapTo(target); };
+      const a = trail[0], z = trail[trail.length - 1], v = (z.y - a.y) / Math.max(1, z.t - a.t), cur = S.drawerH, F = S.fullH, stops = [0, HALF(), F];
+      let target;
+      if (Math.abs(v) > 1.1) target = v > 0 ? (stops.find(x => x > cur + 8) ?? F) : ([...stops].reverse().find(x => x < cur - 8) ?? 0);  // a real flick
+      else if (cur < 60) target = 0;                                     // too short to be useful: fold
+      else if (cur > F) target = F;                                      // pulled past full view: back to it
+      else { const near = stops.find(x => Math.abs(x - cur) <= 24); target = near ?? cur; }   // otherwise it stays where it is let go
+      if (target === cur){ S.drawerH = cur; S.drawerFull = false; draw(); } else snapTo(target); };
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', upf);
   };
 }
@@ -744,7 +748,7 @@ const CAP = {
   dups: `<p><b>Duplicates live in Disk map</b>: the chip on the strip (⧉ Duplicates · 2.9 GB) opens them for the folder you are in and below; <b>‹ Back to the map</b> at the top returns. Tools no longer has a Duplicates tile.</p><p>Groups say why they match: <b>Same content</b> (the only kind Filet picks for you; copy names like (1) and - Copy count as the same name), <b>Same name, other size</b> (never picked; the better-quality or newest copy is marked to keep), and <b>Folders</b> compared by what is inside. Every group says which copy stays and why.</p>`,
   pick: `<p><b>From Tools</b>, Disk map asks which drive, then opens the <b>file browser</b> at that drive's top with Disk map on: the state bar under the toolbar, the same tabs and bottom bar. It is a state, like picking files for another app: <b>Back goes up a folder</b> as always and, at the top, leaves Disk map; it never returns to Tools.</p>`,
   list: `<p><b>Every item is its own row</b>, down to the smallest: the map never lumps things into \"others\". Tap a folder row to go in; the path at the top and the <b>up row</b> (\"..\" with the up badge, the browser's own) bring you back out. The up row says where it goes, takes a drop as a folder does, and stops at the drive the map was made of. Under the strip, the <b>named bar</b> pulls down into boxes (3, 3b). The strip has <b>By type</b> and a chip line: Filter, the hints, and the change since the last walk.</p><p>Drag a row onto the <b>basket bar</b> at the foot (on the phone: hold, then drag), or right-click it here.</p><p><b>Every layout works in Disk map</b> (2b, 2c). View's List, Grid and Tree all stay, with the pull-down above each. A Grid tile carries its size and share, and a fill line along the icon's foot. Tree opens folders in place with Filet's chevrons and guide lines, each row sized and biggest first, so you can open DCIM › Camera without leaving the top.</p>`,
-  boxes: `<p><b>One pull-down, in both views.</b> Under the strip, the folder list and By type share the same bar. Folded, it is one line: every item a segment as wide as its space, <b>named when there is room</b> (\"Android 18.6 GB\"). A long name gives up its middle and keeps its extension (\"Screen_Rec…_Filet.mp4\"), a folder's gives up its end; a name is never cut through a letter, and a segment too narrow for even that names itself on a hold. Tapping a segment is tapping its box: a folder goes in, a file is picked.</p><p><b>Pull the grip</b> and the bar opens into boxes. It has three stops: <b>folded</b>, <b>half</b> (the list below) and <b>full view</b> (boxes only, down to the basket bar). It follows the finger; let go with a flick and it goes on to the next stop that way, let go slowly and it settles on the nearest, easing in rather than jumping. Every stop also has a worded button on the grip row: <b>Pull down for boxes ▾</b>, <b>▴ Fold</b>, <b>Full view ▾</b>, and in full view <b>▴ Show the list</b>. The phone's Back in full view shows the list again first, as Android's sheets do (Esc here).</p><p><b>The way out stays in sight.</b> With the list showing, it is the list's up row; in full view the list is hidden, so <b>↰ Up to …</b> moves onto the grip row. Try 3b, tap DCIM, then Up.</p><p><b>The basket never covers the grip row.</b> In full view the boxes stop above the basket bar with room for it at its tallest (while a drag is held), so <b>▴ Show the list</b> and <b>↰ Up</b> are always in reach.</p>`,
+  boxes: `<p><b>One pull-down, in both views.</b> Under the strip, the folder list and By type share the same bar. Folded, it is one line: every item a segment as wide as its space, <b>named when there is room</b> (\"Android 18.6 GB\"). A long name gives up its middle and keeps its extension (\"Screen_Rec…_Filet.mp4\"), a folder's gives up its end; a name is never cut through a letter, and a segment too narrow for even that names itself on a hold. Tapping a segment is tapping its box: a folder goes in, a file is picked.</p><p><b>Pull the grip</b> and the bar opens into boxes. It has three stops: <b>folded</b>, <b>half</b> (the list below) and <b>full view</b> (boxes only, down to the basket bar). It follows the finger and <b>stays wherever you let go</b>, so it can be any size: only a release within a finger's width of a stop settles onto it, a pull under 60 folds it, and only a real flick travels on to the next stop, easing in rather than jumping. Every stop also has a worded button on the grip row: <b>Pull down for boxes ▾</b>, <b>▴ Fold</b>, <b>Full view ▾</b>, and in full view <b>▴ Show the list</b>. The phone's Back in full view shows the list again first, as Android's sheets do (Esc here).</p><p><b>The way out stays in sight.</b> With the list showing, it is the list's up row; in full view the list is hidden, so <b>↰ Up to …</b> moves onto the grip row. Try 3b, tap DCIM, then Up.</p><p><b>In full view the basket bar docks</b> under the grip row, flat and full width, right above the bottom bar: nothing floats over the boxes and no gap is left. While a drag is held it turns red-dashed in place. In the other stops it floats over the list as before.</p>`,
   filter: `<p><b>What it is for:</b> hunting the big, stale stuff. Say \"not changed for a year, bigger than 100 MB, videos\", and the map counts only those files: the list, the boxes and By type show where they sit, and the totals say how much they come to. It never deletes anything.</p><p><b>How it behaves, always the same way:</b> the Filter chip opens the dialogue; nothing changes until <b>Show N files</b>. Then the strip shows each part as a chip: tap one to edit the filter, × on it to drop that part (× only ever removes a filter part here; going back is always a worded button). With none left, the chip is Filter again. A hint's Show these opens the same dialogue, filled in, so there is one way to filter, not two.</p>`,
   hints: `<p>Hints come in three groups, each under its own titled rule: <b>Usually safe</b>, <b>Check first</b>, and <b>Tidy only</b> (frees nothing), with each group's total at the end of its rule. Each row says what it is and why, with its size and count; <b>Show these</b> opens the filter filled in (the same dialogue as the strip's Filter), and <b>Add to basket</b> collects them. Nothing is deleted from this sheet. What a file manager cannot reach (apps' caches) is said, not hidden.</p>`,
   basket: `<p><b>The basket bar is always at the foot of the map</b>, thin: \"Basket · drag files or folders here\", or once it holds something, \"Basket · 4 · 9.10 GB\" with Review. While a row or a box is dragged it grows a little, turns red-dashed and says \"Drop to add to the basket\". Tap it to review.</p><p><b>Review is one compact list</b>, biggest first: a colour edge for the kind, the name, where it is, the size, and <b>Keep</b> to take it out (the file stays). Only a copy says more (which copy stays). <b>Map</b> shows the same items as boxes. Move to the bin is the default; <b>Skip the bin</b> turns the button red and frees the space now.</p><p>Try it on screen 2: drag a row onto the bar.</p>`,
