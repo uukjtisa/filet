@@ -69,6 +69,7 @@ internal fun DeleteDialog(vm: BrowserViewModel, items: List<VNode>, onDismiss: (
 
     Dlg(onDismiss = onDismiss) {
         // Red: the tile and button turn bad, and there is no close cross (see ConfirmDialog).
+        // STANDARD OK: a move to the bin is undone from its message, so the cross shows; it goes when the dialogue turns red (for good).
         DlgHeader(
             if (locker) FiletIcons.Lock else FiletIcons.Delete,
             if (locker) "Delete ${if (items.size == 1) items[0].name else "${chosen.size} Locker files"}?"

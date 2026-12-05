@@ -230,6 +230,13 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
    - `DlgChecklist` for many things to tick (`ui/dialogs/DlgChecklist.kt`): a count with
      All or None, a search from 8 rows, and one-line rows in a box of their own that scrolls,
      so a hundred files are a list and not a page. `DlgTick` stays the one-choice row.
+   - **A delete** is one dialogue (`browser/DeleteDialog.kt`, pipe `delete`): the checklist,
+     then a `DlgTick` card "Delete permanently" / "Skips the bin. Can't be undone." Unticked, the
+     tile and button are `accent` ("Move to bin", the close cross shown, because the move is
+     undone from its message). Ticked, it turns red with no cross ("Delete for good"). A row the
+     bin can't take says why on the row itself, in `bad` 10.5 sp under its name, before
+     anything is pressed (`DlgChecklist`'s `why`), and the button counts both parts ("Move 1 ·
+     delete 1").
    - the form parts in `ui/dialogs/DlgForm.kt`, for a dialogue that makes something (Compress
      is the model):
      - `DlgPlace`: where the result goes. A folder glyph, the place in words ("Download ›
@@ -389,9 +396,16 @@ No Material `Card`. [M material] Four kinds:
 | **Floating card** | the pick dock (`PickDock`) | `high` | 14 dp | 8 dp |
 | **Note** | `WarnNote`, `DlgWarn` | the tone at 12%, its border at about 35% | 11 dp | none |
 | **Strip note** | `SplitNote` (above a split archive's listing) | `sunken`, no edge | 11 dp | none |
+| **Shelf card** | Music's album and artist cards (`music/MusicShelves.kt`) | its cover (an artist's round, the four-up clipped to a circle) | 14 dp (round: full) | none |
 
 **Rules**
 
+- **A shelf row** is a `MusicHeading` (10.5 sp caps in `fg3`, its action in `accent`: "See all N ›"),
+  then up to 20 cards 124 dp wide in an `HScroll`, 10 dp in from the sides. See all opens every
+  card two across, with its own Sort.
+- **A round artist card** is a circle (radius half its width). Its art is the artist's album
+  covers, four-up, clipped to the circle, with the name and album count under it. It is the one
+  round card in the app; nothing else takes the full radius for a card.
 - A card in the flow of a list has no shadow. Only a card floating over content has one, and it
   is in dp (8 dp), never a raw pixel figure.
 - **A card of rows inside a lazy list** that can hold more than a few rows is a lazy item per part,
@@ -399,6 +413,16 @@ No Material `Card`. [M material] Four kinds:
   `BOTTOM`, or `WHOLE` when folded), which draws its share of the one card (the 10 dp sides, the
   ground, the hairline, the rounded corners only at its own ends). Rows come and go with the fold
   through `animateItem`. Home's Arrived and Opened cards; one item each scrolled at 18.7 ms a frame.
+- **A summary card** heads a page that is one big list of what something holds (the Bin page,
+  `bin/BinScreen.kt`): a card in a list (12 dp in from the sides) with the total in 20 sp 600,
+  one line under it in 11 sp `fg3`, its page-wide actions as `SmallButton`s on the right (a
+  destructive one in `bad`), then a **drive bar**: 6 dp, 3 dp corners, `sunken` ground, a part per
+  drive in `accent`, `good`, `warn`, `fg2` in that order, and its legend (7 dp swatches, 2 dp
+  corners, "<drive> <size>" in 10.5 sp `fg2`). The same bar sits under the Home Bin card's head.
+- **Home's Bin card** is the last Home card, shown only while the bin holds something; it has no
+  reminder setting. It is a feed card (`feedCardItems`): its head with "N · size", the drive bar,
+  the newest three as feed rows (thumbnail, name, "<drive> · <folder>", the days pill) and
+  "Open the bin" as its full-list row.
 - A card's colours are the theme's, in dark and in light. A card that must look the same over any
   app (the incoming send card) uses the theme's dark side, not hex. [M colours]
 **Customising a page: the edit state** (`home/HomeEdit.kt`, pipe `page-edit`)
@@ -554,7 +578,16 @@ No Material `Card`. [M material] Four kinds:
 
 - **File rows** are `FileRow`, sized by `ViewStep` alone (`data/Prefs.kt`).
 - **Tab lists** use `TRow` (avatar, name, detail) and `NRow` (dot, thumbnail or glyph).
-- **Headings** are `SectionRow`.
+- **Headings** are `SectionRow`. A list kept by date (the Bin) heads its groups Today,
+  Yesterday, Last week, Earlier (`BinRules.head`), each `SectionRow` with its count.
+- **A days pill** says how long something has left (`BinDaysPill`): 9.5 sp on `high`, 6 dp
+  corners, 6 x 1 dp padding, "30 d" / "tomorrow" / "today"; three days or fewer in `warn` on
+  `warn` at 14%. It sits under the size on the row's end.
+- **A bin row** is a file row in the bin's shape: the 40 dp thumbnail of the held file (its own
+  picture, ▶ on a video) or its kind tile, the name with its middle given up, then the drive as
+  a tag and the folder it came from in mono with its start given up, the size and the days pill
+  on the end. A place that isn't loaded (a network drive) is a row "Not connected, so its bin
+  isn't read" with **Load**.
 - **Settings rows** are `ToggleRow`, `SliderRow` and `SegmentRow`, each inside `HoldHint` and each
   naming its `key`, so Settings search finds it (`check-settingsindex`).
 - One on/off control per kind of surface:

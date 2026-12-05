@@ -293,7 +293,8 @@ private fun Warn(text: String) {
     Text(text, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.error)
 }
 
-private fun collisionLabel(c: CollisionChoice) = when (c) {
+/** The words for a name that is taken, used by Extract and by the bin's Restore. */
+internal fun collisionLabel(c: CollisionChoice) = when (c) {
     CollisionChoice.SKIP -> "Skip"
     CollisionChoice.OVERWRITE -> "Overwrite"
     CollisionChoice.KEEP_BOTH -> "Keep both"

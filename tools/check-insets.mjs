@@ -74,6 +74,7 @@ export const EDGES = [
 /** Bottom anchors that need no inset where they are, by file under SRC. See the header. */
 export const KNOWN = {
   "about/AboutPage.kt": [{ n: 1, kind: "inner", why: "the mark drawn over the corner of the About card" }],
+  "bin/BinScreen.kt": [{ n: 1, kind: "host", why: "the selection pill, inside the Bin pane: the browser's strip is under it" }],
   "browser/BackToTop.kt": [{ n: 1, kind: "host", why: "the Top pill at the foot of a list in one-handed mode, inside a pane: the browser's strip is under it" }],
   "browser/ReachBand.kt": [{ n: 1, kind: "inner", why: "the page's header at the foot of the one-handed band, which stands at the top of a pane" }],
   "browser/BrowserScreen.kt": [{ n: 1, kind: "host", why: "the selection pill, floating over the foot of the body: the nav bar and the browser's strip are under it" }],
@@ -103,6 +104,8 @@ export const KNOWN = {
   ],
   "home/CategoryGallery.kt": [{ n: 1, kind: "inner", why: "the video badge on a gallery tile" }],
   "locker/LockerHome.kt": [{ n: 1, kind: "inner", why: "a video's length on the corner of its picture" }],
+  "music/CleanUpPage.kt": [{ n: 2, kind: "host", why: "the Apply bar and the Undo note, inside the Music pane: the browser's strip is under them" }],
+  "music/MusicShelves.kt": [{ n: 1, kind: "inner", why: "the play button on an album's cover" }],
   "playback/MusicScreen.kt": [
     { n: 1, kind: "inner", why: "the play button on a playlist's cover" },
     { n: 2, kind: "host", why: "the selection bars, inside the Music pane: the browser's strip is under them" },

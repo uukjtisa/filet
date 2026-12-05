@@ -8,6 +8,7 @@ import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
 import dev.niccc2007.filet.vfs.VfsException
 import dev.niccc2007.filet.vfs.provider.ArchiveProvider
+import dev.niccc2007.filet.vfs.provider.CollisionChoice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -180,7 +181,6 @@ class Bins(
     }
 
     /** What to do when a restored item's name is taken. */
-    enum class Clash { KEEP_BOTH, REPLACE, SKIP }
 
     /** Whether restoring [i] would meet a name already there. */
     suspend fun clashes(i: BinItem): Boolean =
@@ -192,7 +192,7 @@ class Bins(
      * An archive member is written back into its archive. Returns where it landed, or null when
      * skipped.
      */
-    suspend fun restore(i: BinItem, clash: Clash = Clash.KEEP_BOTH): VPath? {
+    suspend fun restore(i: BinItem, clash: CollisionChoice = CollisionChoice.KEEP_BOTH): VPath? {
         val top = VPath.parse(i.top)
         val held = filesDir(top).child(i.id)
         val target = VPath.parse(i.original)
@@ -207,9 +207,9 @@ class Bins(
             var dest = target
             if (vfs.stat(target) != null) {
                 when (clash) {
-                    Clash.SKIP -> return null
-                    Clash.KEEP_BOTH -> dest = vfs.uniqueChild(parent, target.name)
-                    Clash.REPLACE -> {
+                    CollisionChoice.SKIP -> return null
+                    CollisionChoice.KEEP_BOTH -> dest = vfs.uniqueChild(parent, target.name)
+                    CollisionChoice.OVERWRITE -> {
                         val there = vfs.stat(target)!!
                         val plan = plan(listOf(there)) { "" }.first()
                         if (!plan.toBin || moveIn(plan) == null) vfs.delete(target, recursive = true)

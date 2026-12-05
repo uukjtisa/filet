@@ -340,6 +340,19 @@ fun MoreMenu(
         if (tabCount > 1) {
             Item(FiletIcons.CloseAll, "Close all tabs") { onDismiss(); vm.closeAllTabs() }
         }
+        // Music's own rows. The page owns what they open; they reach it through MusicAsks,
+        // under this pane's id.
+        if (s.kind == PaneKind.MUSIC) {
+            Item(FiletIcons.Tools, "Clean up metadata") {
+                onDismiss()
+                dev.niccc2007.filet.music.MusicAsks.ask(pane.id, dev.niccc2007.filet.music.MusicAsks.Ask.CLEAN_UP)
+            }
+            Item(FiletIcons.Rename, "Edit Music") {
+                onDismiss()
+                dev.niccc2007.filet.music.MusicAsks.ask(pane.id, dev.niccc2007.filet.music.MusicAsks.Ask.EDIT)
+            }
+            PopSeparator()
+        }
         Item(FiletIcons.Cog, "Settings") { onDismiss(); vm.openPage(Page(PaneKind.SETTINGS, "Settings"), pane) }
         Item(FiletIcons.Info, "About") { onDismiss(); vm.openPage(Page(PaneKind.ABOUT, "About"), pane) }
     }

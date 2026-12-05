@@ -49,6 +49,7 @@ import dev.niccc2007.filet.browser.PaneController
 import dev.niccc2007.filet.browser.PillShape
 import dev.niccc2007.filet.browser.humanSize
 import dev.niccc2007.filet.ui.dialogs.BtnKind
+import dev.niccc2007.filet.vfs.provider.CollisionChoice
 import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.dialogs.DlgBody
 import dev.niccc2007.filet.ui.dialogs.DlgBtn
@@ -114,7 +115,7 @@ fun BinScreen(vm: BrowserViewModel, pane: PaneController) {
     fun restore(items: List<BinItem>) {
         scope.launch {
             val clash = items.filter { bins.clashes(it) }
-            if (clash.isNotEmpty()) asking = BinAsk.Clash(items, clash.size) else vm.restoreFromBin(items, Bins.Clash.KEEP_BOTH)
+            if (clash.isNotEmpty()) asking = BinAsk.Clash(items, clash.size) else vm.restoreFromBin(items, CollisionChoice.KEEP_BOTH)
             selected = emptySet()
         }
     }
@@ -213,9 +214,12 @@ fun BinScreen(vm: BrowserViewModel, pane: PaneController) {
             )
             DlgBody { DlgCaption("Replace sends what is there now to the bin, so nothing is lost.") }
             DlgFooter {
-                DlgBtn("Skip") { asking = null; vm.restoreFromBin(a.items, Bins.Clash.SKIP) }
-                DlgBtn("Replace") { asking = null; vm.restoreFromBin(a.items, Bins.Clash.REPLACE) }
-                DlgBtn("Keep both", kind = BtnKind.PRIMARY) { asking = null; vm.restoreFromBin(a.items, Bins.Clash.KEEP_BOTH) }
+                // The same three answers, in the same words, as Extract's (one owner: CollisionChoice).
+                for (c in listOf(CollisionChoice.SKIP, CollisionChoice.OVERWRITE, CollisionChoice.KEEP_BOTH)) {
+                    DlgBtn(dev.niccc2007.filet.browser.collisionLabel(c), kind = if (c == CollisionChoice.KEEP_BOTH) BtnKind.PRIMARY else BtnKind.PLAIN) {
+                        asking = null; vm.restoreFromBin(a.items, c)
+                    }
+                }
             }
         }
     }
@@ -253,7 +257,8 @@ private fun BinSummary(
     onEmpty: () -> Unit,
 ) {
     val colors = Filet.colors
-    val shape = RoundedCornerShape(14.dp)
+    // A card in a list: 12 dp corners (FILET-STANDARD §5).
+    val shape = RoundedCornerShape(12.dp)
     Column(
         Modifier
             .padding(horizontal = 12.dp, vertical = 4.dp)

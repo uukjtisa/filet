@@ -2193,7 +2193,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         val u = _state.value.binUndo ?: return
         _state.update { it.copy(binUndo = null) }
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            for (i in u.items) runCatching { graph.bins.restore(i, dev.niccc2007.filet.bin.Bins.Clash.KEEP_BOTH) }
+            for (i in u.items) runCatching { graph.bins.restore(i, dev.niccc2007.filet.vfs.provider.CollisionChoice.KEEP_BOTH) }
             refreshPanes()
         }
     }
@@ -2226,7 +2226,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun binFolderWords(i: dev.niccc2007.filet.bin.BinItem): String = dev.niccc2007.filet.bin.BinRules.folderWords(i)
 
     /** Puts [items] back where they were, taking [clash] where a name is taken. */
-    fun restoreFromBin(items: List<dev.niccc2007.filet.bin.BinItem>, clash: dev.niccc2007.filet.bin.Bins.Clash) {
+    fun restoreFromBin(items: List<dev.niccc2007.filet.bin.BinItem>, clash: dev.niccc2007.filet.vfs.provider.CollisionChoice) {
         if (items.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
             var ok = 0
