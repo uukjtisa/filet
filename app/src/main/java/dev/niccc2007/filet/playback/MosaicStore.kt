@@ -21,7 +21,7 @@ import kotlinx.coroutines.withContext
  * tint, and each tile's encoded picture.
  *
  * Bug identified here: the wall lived in memory only, so after a cold start All Music's banner
- * and the Playlists home sat blank while every cover was read and judged again - for a wall
+ * and Music's home sat blank while every cover was read and judged again - for a wall
  * that, nine times in ten, was the one drawn last time. Kept, it draws at once, and the key says
  * whether it is still the right one.
  */

@@ -3,7 +3,7 @@
  * Every screen a tab can show keeps its scroll with the tab.
  *
  * Bug identified here: only the folder listing put its position back. Home, the categories,
- * New files, Settings, the playlists and the rest each held a bare `rememberLazyListState()`,
+ * New files, Settings, Music and the rest each held a bare `rememberLazyListState()`,
  * which lives as long as the composition - so a tab switch, and any restart, put them all back
  * at the top. The folder had been fixed on its own, and nothing told the next screen it had the
  * same problem. `PaneMemory` is the one place a screen's position goes now; this makes the next

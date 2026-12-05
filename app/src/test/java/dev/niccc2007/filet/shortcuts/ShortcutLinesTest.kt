@@ -73,10 +73,17 @@ class ShortcutLinesTest {
 
     @Test
     fun `a tab already on the home screen says so in the catalogue`() {
-        val out = lines(records = listOf(tab(TabTarget.PLAYLISTS)))
+        val out = lines(records = listOf(tab(TabTarget.MUSIC)))
         val rows = out.filterIsInstance<Line.Tab>()
-        assertTrue(rows.single { it.target == TabTarget.PLAYLISTS }.placed)
+        assertTrue(rows.single { it.target == TabTarget.MUSIC }.placed)
         assertFalse(rows.single { it.target == TabTarget.HOME }.placed)
+    }
+
+    @Test
+    fun `an icon pinned before its tab was renamed counts as the renamed tab's`() {
+        val old = ShortcutRecord("tab:playlists", ShortcutKind.TAB, "Filet Playlists", "playlists", createdAt = 0L)
+        val rows = lines(records = listOf(old)).filterIsInstance<Line.Tab>()
+        assertTrue(rows.single { it.target == TabTarget.MUSIC }.placed)
     }
 
     @Test

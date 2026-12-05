@@ -139,11 +139,16 @@ class BottomBarConfigTest {
     }
 
     @Test
-    fun `playlists is offered, because every destination has to be`() {
+    fun `music is offered, because every destination has to be`() {
         // A tab that cannot be put on the bar is one a phone can only reach through the
         // switcher, which is the reachability trap SpecialPanes exists for.
-        assertTrue(BarItem.entries.any { it.id == "playlists" })
-        assertEquals(BarItem.PLAYLISTS, BarItem.byId("playlists"))
+        assertTrue(BarItem.entries.any { it.id == "music" })
+        assertEquals(BarItem.MUSIC, BarItem.byId("music"))
+    }
+
+    @Test
+    fun `a bar saved before music was renamed keeps it in its slot`() {
+        assertEquals(BarItem.MUSIC, BarItem.byId("playlists"))
     }
 
     @Test

@@ -40,7 +40,8 @@ object HoldMenu {
 
     /** The chosen ids, known ones only, each once, at most [LauncherShortcuts.MAX]. None gives [DEFAULT]. */
     fun normalise(stored: String?): List<String> {
-        val ids = stored.orEmpty().split(',').map { it.trim() }.filter { it in CHOICES }.distinct()
+        // A tab renamed since it was chosen keeps its place, under its new id.
+        val ids = stored.orEmpty().split(',').map { dev.niccc2007.filet.browser.Renames.tabRoute(it.trim()) }.filter { it in CHOICES }.distinct()
             .take(LauncherShortcuts.MAX)
         return ids.ifEmpty { DEFAULT }
     }

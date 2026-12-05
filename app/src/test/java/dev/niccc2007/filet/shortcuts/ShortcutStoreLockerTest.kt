@@ -17,6 +17,6 @@ class ShortcutStoreLockerTest {
     @Test fun every_other_kind_is_kept() {
         assertTrue(ShortcutStore.keeps(record(ShortcutKind.FILE, "local:///storage/emulated/0/Download/a.pdf")))
         assertTrue(ShortcutStore.keeps(record(ShortcutKind.ACTION, "SEARCH")))
-        assertTrue(ShortcutStore.keeps(record(ShortcutKind.TAB, "playlists")))
+        assertTrue(ShortcutStore.keeps(record(ShortcutKind.TAB, "music")))
     }
 }

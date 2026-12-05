@@ -20,7 +20,7 @@
   "confirm": {
     "browser/StopDialog.kt": 1,
     "docs/PdfPassword.kt": 1,
-    "playback/PlaylistsScreen.kt": 1,
+    "playback/MusicScreen.kt": 1,
     "remotes/RemotesScreen.kt": 1,
     "stage/StageScreen.kt": 1,
     "stage/StagesScreen.kt": 1
@@ -31,7 +31,7 @@
     "home/DriveTiles.kt": 1,
     "home/HomeEdit.kt": 1,
     "nearby/IncomingViews.kt": 3,
-    "playback/PlaylistsScreen.kt": 3,
+    "playback/MusicScreen.kt": 3,
     "qr/ScanScreen.kt": 1,
     "shortcuts/HoldMenuSection.kt": 3,
     "stage/StagesScreen.kt": 1,
@@ -55,7 +55,7 @@
     "home/HomeOverview.kt": 1,
     "nearby/NearbyScreen.kt": 1,
     "playback/PlayerChrome.kt": 1,
-    "playback/PlaylistsScreen.kt": 1
+    "playback/MusicScreen.kt": 1
   },
   "verbs": {
     "browser/Dialogs.kt": 1

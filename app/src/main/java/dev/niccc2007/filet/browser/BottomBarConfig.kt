@@ -31,7 +31,7 @@ enum class BarItem(val id: String, val label: String, val tab: TabTarget? = null
      * only from a heading on the Home overview - which is the same trip again.
      */
     NEW_FILES(TabTarget.NEW_FILES),
-    PLAYLISTS(TabTarget.PLAYLISTS),
+    MUSIC(TabTarget.MUSIC),
     STAGES(TabTarget.STAGES),
 
     /** What was part way through, with its position. See `ResumeStore`. */
@@ -69,7 +69,8 @@ enum class BarItem(val id: String, val label: String, val tab: TabTarget? = null
     val group: TabGroup? get() = tab?.group
 
     companion object {
-        fun byId(id: String): BarItem? = entries.firstOrNull { it.id == id }
+        /** A stored id as this build names it: a bar saved before a tab was renamed keeps its slot ([Renames]). */
+        fun byId(id: String): BarItem? = Renames.tabId(id).let { want -> entries.firstOrNull { it.id == want } }
 
         /** The bar entry that opens [tab]. Every tab has one; `TabTargetsTest` holds that. */
         fun of(tab: TabTarget): BarItem = entries.first { it.tab == tab }
@@ -152,7 +153,7 @@ object BottomBarConfig {
      * Move one entry, for the up and down buttons in Settings.
      *
      * The bar's order used to be the order things were ticked in, which is an order nobody
-     * chose - adding Playlists put it at the end whatever it was for, and the only way to
+     * chose - adding Music put it at the end whatever it was for, and the only way to
      * move it was to untick everything after it and tick them again.
      *
      * Out-of-range is a no-op rather than a clamp. A clamp would make the button at the top

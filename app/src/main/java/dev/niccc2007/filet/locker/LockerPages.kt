@@ -32,11 +32,11 @@ import dev.niccc2007.filet.vfs.types.TypeKind
  * The pages of the open Locker's top folder: its Home, All Content, and one page per category.
  *
  * Decision: a page kept with the tab and drawn in place, the way a playlist opens inside
- * Playlists, rather than a pane of its own. A pane of its own would be a new pane kind, route,
+ * Music, rather than a pane of its own. A pane of its own would be a new pane kind, route,
  * search plan and refresh plan for three screens that live only inside one folder; in place, the
  * Locker's lock, its gate and its strip stay the one set they are. Back steps out of a page to the
- * Locker's Home before it leaves the Locker ([InnerBack], as Playlists does), and the path bar says
- * "Locker" on all of them, as it says "Playlists" inside an open playlist.
+ * Locker's Home before it leaves the Locker ([InnerBack], as Music does), and the path bar says
+ * "Locker" on all of them, as it says "Music" inside an open playlist.
  *
  * All Content is the folder's own list, not a copy of it (see [LockerAllTop]); the Home and the
  * category pages are drawn in its place, so no sealed picture is decrypted under an opaque page.

@@ -60,10 +60,11 @@ class TabTargetsTest {
 
     @Test
     fun `ids already stored in bars and pinned icons never change`() {
-        // A saved bar and every pinned tab icon hold these. Renaming one strands both.
+        // A saved bar and every pinned tab icon hold these. Renaming one strands both, unless
+        // the old id is read through Renames (see RenamesTest).
         val stored = mapOf(
             TabTarget.HOME to "home", TabTarget.FILES to "files", TabTarget.BOOKMARKS to "bookmarks",
-            TabTarget.OPENED to "recent", TabTarget.NEW_FILES to "newfiles", TabTarget.PLAYLISTS to "playlists",
+            TabTarget.OPENED to "recent", TabTarget.NEW_FILES to "newfiles", TabTarget.MUSIC to "music",
             TabTarget.CARRY_ON to "resume", TabTarget.REMOTES to "remotes", TabTarget.SHARE to "sharing",
             TabTarget.SCRIPTS to "scripts", TabTarget.SHORTCUTS to "shortcuts", TabTarget.ACTIVITY to "activity",
             TabTarget.SETTINGS to "settings",
@@ -114,7 +115,7 @@ class TabTargetsTest {
 
     @Test
     fun `a pane finds its tab for the chip, and a folder has none`() {
-        assertEquals(TabTarget.PLAYLISTS, dev.niccc2007.filet.shortcuts.tabOfPane(PaneKind.PLAYLISTS, null))
+        assertEquals(TabTarget.MUSIC, dev.niccc2007.filet.shortcuts.tabOfPane(PaneKind.MUSIC, null))
         assertEquals(TabTarget.VIDEOS, dev.niccc2007.filet.shortcuts.tabOfPane(PaneKind.CATEGORY, MediaCategory.VIDEOS))
         assertEquals(null, dev.niccc2007.filet.shortcuts.tabOfPane(PaneKind.FOLDER, null))
         assertEquals(null, dev.niccc2007.filet.shortcuts.tabOfPane(PaneKind.ABOUT, null))

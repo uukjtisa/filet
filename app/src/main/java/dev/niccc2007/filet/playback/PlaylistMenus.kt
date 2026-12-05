@@ -41,7 +41,7 @@ import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 
 /**
- * The Playlists tab's menus, all three drawn from menus the app already has
+ * The Music tab's menus, all three drawn from menus the app already has
  * (`docs/design/mockups/filet-playlist-menus-mock.html`):
  *
  * - **A playlist, held**: the app's hold menu at the finger ([ContextMenu]), not a pop-up under

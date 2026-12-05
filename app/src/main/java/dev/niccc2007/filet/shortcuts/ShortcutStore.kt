@@ -121,6 +121,13 @@ class ShortcutStore(private val context: Context, private val prefs: Prefs) {
     init {
         // Written again without it, so the old copy does not stay readable in settings.
         if (dropped) save()
+        // A tab's icon still wearing the name it was offered with before the tab was renamed takes
+        // the new one, on the home screen too. A name typed by hand is kept.
+        for (r in _all.value) {
+            if (r.kind != ShortcutKind.TAB) continue
+            val now = dev.niccc2007.filet.browser.Renames.pinName(r.target, r.label)
+            if (now != r.label) rename(r.id, now)
+        }
     }
 
     fun remember(record: ShortcutRecord) {

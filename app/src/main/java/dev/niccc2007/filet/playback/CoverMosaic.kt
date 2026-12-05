@@ -43,7 +43,7 @@ import kotlinx.coroutines.withContext
  * ## The colour
  *
  * [ArtPalette] over every chosen cover at once, rather than over the first. One cover's hue is
- * that album's; the hue of the whole wall is the library's, and that is what the Playlists home
+ * that album's; the hue of the whole wall is the library's, and that is what Music's home
  * is washed in.
  */
 object CoverMosaic {
@@ -234,7 +234,7 @@ data class Mosaic(
  * The last wall built, by the newest-track list it was built from.
  *
  * So leaving the tab and coming back draws the wall at once instead of rebuilding it from the
- * covers, and the Playlists home and All Music - which both ask for it - build it once.
+ * covers, and Music's home and All Music - which both ask for it - build it once.
  */
 private object MosaicMemo {
     @Volatile var key: String? = null
@@ -415,7 +415,7 @@ private object MosaicSeen {
 }
 
 /**
- * Reads the wall kept from the last run into memory, so the first visit to Playlists draws it at
+ * Reads the wall kept from the last run into memory, so the first visit to Music draws it at
  * once. Started with the app ([dev.niccc2007.filet.FiletGraph]); the screens that draw the wall
  * read the same memo, and whichever asks first waits for this read rather than doing a second.
  */

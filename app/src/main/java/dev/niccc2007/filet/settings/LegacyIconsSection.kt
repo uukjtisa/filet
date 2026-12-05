@@ -192,9 +192,9 @@ private fun LegacySample() {
     ) {
         Sample("Tab") {
             if (styles.tabs == IconStyle.LEGACY) {
-                Icon(tabGlyph(TabTarget.PLAYLISTS), null, tint = colors.accent, modifier = Modifier.size(13.dp))
+                Icon(tabGlyph(TabTarget.MUSIC), null, tint = colors.accent, modifier = Modifier.size(13.dp))
             } else {
-                dev.niccc2007.filet.shortcuts.TabArt(TabTarget.PLAYLISTS.art, 19.dp)
+                dev.niccc2007.filet.shortcuts.TabArt(TabTarget.MUSIC.art, 19.dp)
             }
         }
         Sample("Folder") { Thing(SAMPLE_FOLDER, styles.files, 30.dp) }
@@ -202,9 +202,9 @@ private fun LegacySample() {
         Sample("Grid") { Thing(SAMPLE_FOLDER, styles.grid, 34.dp) }
         Sample("Shortcut") {
             if (styles.shortcuts == IconStyle.LEGACY) {
-                dev.niccc2007.filet.shortcuts.GlyphTile(tabGlyph(TabTarget.PLAYLISTS))
+                dev.niccc2007.filet.shortcuts.GlyphTile(tabGlyph(TabTarget.MUSIC))
             } else {
-                dev.niccc2007.filet.shortcuts.ArtTile(TabTarget.PLAYLISTS.art)
+                dev.niccc2007.filet.shortcuts.ArtTile(TabTarget.MUSIC.art)
             }
         }
     }

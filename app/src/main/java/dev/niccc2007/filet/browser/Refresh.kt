@@ -139,7 +139,7 @@ fun refreshPlan(kind: PaneKind): RefreshPlan = when (kind) {
     // to re-enter that read rather than to invalidate anything.
     PaneKind.APPS -> RefreshPlan(setOf(RefreshTarget.INSTALLED_APPS), "Apps")
     PaneKind.BOOKMARKS -> RefreshPlan(setOf(RefreshTarget.BOOKMARKS), "Bookmarks")
-    PaneKind.PLAYLISTS -> RefreshPlan(setOf(RefreshTarget.PLAYLISTS), "Playlists")
+    PaneKind.MUSIC -> RefreshPlan(setOf(RefreshTarget.PLAYLISTS), "Music")
     PaneKind.STAGES -> RefreshPlan(setOf(RefreshTarget.STAGES), "Stages")
     PaneKind.RESUME -> RefreshPlan(setOf(RefreshTarget.RESUME_POINTS), "Carry on")
     PaneKind.CATEGORY -> RefreshPlan(setOf(RefreshTarget.CATEGORY), "Category")

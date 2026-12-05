@@ -2289,7 +2289,7 @@ private fun SpecialBodyContent(pane: PaneController, vm: BrowserViewModel, s: Pa
         PaneKind.ABOUT -> AboutPage(vm)
         PaneKind.SETTINGS -> SettingsPage(vm)
         PaneKind.BOOKMARKS -> BookmarksBody(vm, pane)
-        PaneKind.PLAYLISTS -> dev.niccc2007.filet.playback.PlaylistsScreen(vm, pane)
+        PaneKind.MUSIC -> dev.niccc2007.filet.playback.MusicScreen(vm, pane)
         PaneKind.STAGES -> dev.niccc2007.filet.stage.StagesScreen(vm, pane)
         PaneKind.RESUME -> dev.niccc2007.filet.playback.ResumeScreen(vm)
         PaneKind.CATEGORY -> {

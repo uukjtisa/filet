@@ -197,7 +197,7 @@ private fun BrowserBody(vm: BrowserViewModel) {
             app.switcherOpen -> vm.openSwitcher(false)
             // A screen INSIDE the pane that has a level to close gets the press before the
             // pane's own history does. See `BrowserViewModel.claimInnerBack` - without this,
-            // backing out of an open playlist left the Playlists tab altogether.
+            // backing out of an open playlist left the Music tab altogether.
             vm.consumeInnerBack() -> Unit
             activeState?.search?.open == true -> active.openSearch(false)
             activeState?.selecting == true -> active.clearSelection()
@@ -866,7 +866,7 @@ private fun tabIcon(s: PaneState) = when (s.kind) {
     PaneKind.ABOUT -> FiletIcons.Info
     PaneKind.SETTINGS -> FiletIcons.Cog
     PaneKind.BOOKMARKS -> FiletIcons.Star
-    PaneKind.PLAYLISTS -> FiletIcons.Audio
+    PaneKind.MUSIC -> FiletIcons.Audio
     PaneKind.STAGES -> FiletIcons.Stage
     PaneKind.RESUME -> FiletIcons.Clock
     PaneKind.CATEGORY -> FiletIcons.Image

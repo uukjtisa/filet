@@ -68,7 +68,7 @@ object SpecialPanes {
     val DESTINATIONS: List<Destination> = listOf(
         Destination(PaneKind.BOOKMARKS, "Bookmarks", FiletIcons.Star, Fold.QUICK, seeAll = "All bookmarks"),
         Destination(PaneKind.RECENT, "Opened", FiletIcons.Clock, Fold.RECENT, seeAll = "Everything opened"),
-        Destination(PaneKind.PLAYLISTS, "Playlists", FiletIcons.Audio, Fold.COLLECTIONS),
+        Destination(PaneKind.MUSIC, "Music", FiletIcons.Audio, Fold.COLLECTIONS),
         Destination(PaneKind.STAGES, "Stages", FiletIcons.Stage, Fold.COLLECTIONS),
         Destination(PaneKind.RESUME, "Carry on", FiletIcons.Clock, Fold.COLLECTIONS),
         // Rows of their own in Tools, not a "see all" at the foot of Drives. Drives lists the

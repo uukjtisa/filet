@@ -225,6 +225,8 @@ internal fun shortcutLines(
         }
     }
     if (tabs.isNotEmpty()) {
+        // An icon pinned before its tab was renamed still counts as that tab's.
+        val placedTabs = placedIds.mapTo(HashSet(), dev.niccc2007.filet.browser.Renames::tabRoute)
         val shut = ShortcutStore.FOLD_TABS in folded
         add(Line.Head(ShortcutStore.FOLD_TABS, "Tabs", tabs.size, shut))
         if (!shut) {
@@ -232,7 +234,7 @@ internal fun shortcutLines(
                 val inGroup = tabs.filter { it.group == group }
                 if (inGroup.isEmpty()) continue
                 add(Line.Group(group))
-                inGroup.forEach { add(Line.Tab(it, TAB_PREFIX + it.id in placedIds)) }
+                inGroup.forEach { add(Line.Tab(it, TAB_PREFIX + it.id in placedTabs)) }
             }
         }
     }

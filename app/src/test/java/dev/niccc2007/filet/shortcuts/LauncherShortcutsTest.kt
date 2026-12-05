@@ -12,7 +12,7 @@ class LauncherShortcutsTest {
     /** Menus somebody could have chosen: the default, short ones, one with no share, and everything at once. */
     private val chosenSets = listOf(
         HoldMenu.DEFAULT,
-        listOf("tab:playlists", HoldMenu.SHARE),
+        listOf("tab:music", HoldMenu.SHARE),
         listOf(HoldMenu.SEARCH),
         listOf("tab:files", "tab:resume", HoldMenu.INDEX, HoldMenu.SHARE),
         HoldMenu.CHOICES,

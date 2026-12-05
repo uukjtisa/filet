@@ -11,7 +11,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
  *
  * The file list has always laid itself out against its own width rather than the screen's -
  * see `PaneMetrics` - but everything that is NOT the file list did not. Settings, Home,
- * Playlists and the rest were written as full-screen pages, so in a split they were drawn at
+ * Music and the rest were written as full-screen pages, so in a split they were drawn at
  * half the width with full-screen measurements: *"when in dual pane and i open the settings
  * its so cramped and bad looking same for the home and other tabs."*
  *

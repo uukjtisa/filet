@@ -684,7 +684,7 @@ object CategoryQuery {
     /**
      * How many tracks All Music holds under its filter, or null when the index will not say.
      *
-     * The same selection as [readAudio], so the count on the Playlists banner and the list it
+     * The same selection as [readAudio], so the count on the Music banner and the list it
      * opens cannot disagree. One column and no order: the provider answers a count without
      * building rows, which is why this is not `readAudio(...).size` with a huge limit.
      */

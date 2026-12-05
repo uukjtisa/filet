@@ -305,7 +305,7 @@ fun bandTakesHeading(title: String, detail: String?): Boolean {
         band.title = title
         band.detail = detail
     }
-    // Handed back when the heading leaves: a playlist's name stayed over the playlists list
+    // Handed back when the heading leaves: a playlist's name stayed over Music's list
     // after Back, because nothing on that list hands a title up. Only if it is still this one's,
     // so a page that has already taken the band keeps it.
     val mine = rememberUpdatedState(title)

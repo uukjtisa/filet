@@ -88,7 +88,13 @@ class HoldMenuTest {
 
     @Test
     fun `round trip`() {
-        val ids = listOf("tab:playlists", "search")
+        val ids = listOf("tab:music", "search")
         assertEquals(ids, HoldMenu.normalise(HoldMenu.encode(ids)))
+    }
+
+    @Test
+    fun `a tab chosen before it was renamed keeps its place under the new id`() {
+        assertEquals(listOf("search", "tab:music", "index"), HoldMenu.normalise("search,tab:playlists,index"))
+        assertEquals(listOf("tab:music"), HoldMenu.normalise("tab:playlists,tab:music"))
     }
 }

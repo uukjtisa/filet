@@ -102,12 +102,12 @@ class ShortcutIconTest {
 
     @Test fun `a tab, an action and a script start on their drawing`() {
         val want = listOf(IconSource.DRAWING, IconSource.EMBLEM, IconSource.FILET)
-        assertEquals(want, sourcesFor(PinSubject.Tab(TabTarget.PLAYLISTS), simple = false))
+        assertEquals(want, sourcesFor(PinSubject.Tab(TabTarget.MUSIC), simple = false))
         assertEquals(want, sourcesFor(PinSubject.Action(AppAction.SEARCH), simple = false))
     }
 
     @Test fun `Simple is offered to every kind, last, and never first`() {
-        for (s in listOf(folder("Camera"), file("Notes.pdf"), file("IMG_2040.jpg", picture = true), PinSubject.Tab(TabTarget.PLAYLISTS), PinSubject.Action(AppAction.SEARCH))) {
+        for (s in listOf(folder("Camera"), file("Notes.pdf"), file("IMG_2040.jpg", picture = true), PinSubject.Tab(TabTarget.MUSIC), PinSubject.Action(AppAction.SEARCH))) {
             val sources = sourcesFor(s)
             assertEquals(s.toString(), IconSource.SIMPLE, sources.last())
             assertTrue(s.toString(), sources.first() != IconSource.SIMPLE)
@@ -116,16 +116,16 @@ class ShortcutIconTest {
     }
 
     @Test fun `a new sheet never starts on Simple, an edited one wearing it opens on it`() {
-        assertTrue(IconDraft.start(PinSubject.Tab(TabTarget.PLAYLISTS)).source != IconSource.SIMPLE)
-        assertEquals(ShortcutIcon.Simple, IconDraft.start(PinSubject.Tab(TabTarget.PLAYLISTS), current = ShortcutIcon.Simple).icon())
+        assertTrue(IconDraft.start(PinSubject.Tab(TabTarget.MUSIC)).source != IconSource.SIMPLE)
+        assertEquals(ShortcutIcon.Simple, IconDraft.start(PinSubject.Tab(TabTarget.MUSIC), current = ShortcutIcon.Simple).icon())
     }
 
     // ── What a sheet opens with ──
 
     @Test fun `a new sheet starts on the first source, with the subject's own drawing`() {
-        val tab = IconDraft.start(PinSubject.Tab(TabTarget.PLAYLISTS))
+        val tab = IconDraft.start(PinSubject.Tab(TabTarget.MUSIC))
         assertEquals(IconSource.DRAWING, tab.source)
-        assertEquals(ShortcutIcon.Drawing(TabTarget.PLAYLISTS.art), tab.icon())
+        assertEquals(ShortcutIcon.Drawing(TabTarget.MUSIC.art), tab.icon())
         assertEquals(ShortcutIcon.Type, IconDraft.start(file("Notes.pdf")).icon())
         assertEquals(ShortcutIcon.Folder(null), IconDraft.start(folder("Camera")).icon())
     }
@@ -146,11 +146,11 @@ class ShortcutIconTest {
 
     @Test fun `editing opens on the icon the shortcut wears`() {
         val worn = ShortcutIcon.Emblem(emblem, colour)
-        val d = IconDraft.start(PinSubject.Tab(TabTarget.PLAYLISTS), current = worn)
+        val d = IconDraft.start(PinSubject.Tab(TabTarget.MUSIC), current = worn)
         assertEquals(IconSource.EMBLEM, d.source)
         assertEquals(worn, d.icon())
         // The other sources keep what suits the subject, for switching back.
-        assertEquals(TabTarget.PLAYLISTS.art, d.art)
+        assertEquals(TabTarget.MUSIC.art, d.art)
     }
 
     @Test fun `a worn icon the subject is not offered is ignored`() {
@@ -178,14 +178,14 @@ class ShortcutIconTest {
 
     @Test fun `the title line says where a file is, or what the thing is`() {
         assertEquals("DCIM/IMG_2040.jpg", sheetSub(file("IMG_2040.jpg"), editing = false, where = "DCIM"))
-        assertEquals("Tab · ${TabTarget.PLAYLISTS.home}", sheetSub(PinSubject.Tab(TabTarget.PLAYLISTS), editing = false, where = null))
-        assertEquals("On your home screen", sheetSub(PinSubject.Tab(TabTarget.PLAYLISTS), editing = true, where = null))
+        assertEquals("Tab · ${TabTarget.MUSIC.home}", sheetSub(PinSubject.Tab(TabTarget.MUSIC), editing = false, where = null))
+        assertEquals("On your home screen", sheetSub(PinSubject.Tab(TabTarget.MUSIC), editing = true, where = null))
     }
 
     @Test fun `the share actions each say what a tap does, since a placed icon cannot flip`() {
         assertEquals("Starts sharing and shows the code.", opensLine(PinSubject.Action(AppAction.SHARE_NEARBY)))
         assertEquals("Stops sharing without opening the tab.", opensLine(PinSubject.Action(AppAction.STOP_SHARING)))
-        assertEquals("Opens Filet on ${TabTarget.PLAYLISTS.label}.", opensLine(PinSubject.Tab(TabTarget.PLAYLISTS)))
+        assertEquals("Opens Filet on ${TabTarget.MUSIC.label}.", opensLine(PinSubject.Tab(TabTarget.MUSIC)))
     }
 
     @Test fun `a folder has no opener to choose, a file starts on Default`() {

@@ -4355,7 +4355,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     // declared a `BackHandler` of its own. Two unrelated mechanisms were then deciding one
     // gesture: the browser's single handler, which walks the pane's history, and whichever
     // inner handler happened to be composed. Which of them ran depended on composition order,
-    // and when the browser's won, backing out of an open playlist left the Playlists tab
+    // and when the browser's won, backing out of an open playlist left the Music tab
     // entirely and landed on Home - a level the reader never asked to leave.
     //
     // One mechanism instead. An inner screen REGISTERS what back should undo while it is on
@@ -9055,7 +9055,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             TabTarget.ACTIVITY -> openPage(Page(PaneKind.ACTIVITY, SpecialPanes.Pinned.ACTIVITY.label), pane)
             TabTarget.PHOTOS, TabTarget.VIDEOS, TabTarget.AUDIO, TabTarget.PACKAGES,
             TabTarget.DOCUMENTS, TabTarget.ARCHIVES -> target.category?.let { openPage(Page.category(it), pane) }
-            TabTarget.BOOKMARKS, TabTarget.OPENED, TabTarget.PLAYLISTS, TabTarget.STAGES, TabTarget.CARRY_ON,
+            TabTarget.BOOKMARKS, TabTarget.OPENED, TabTarget.MUSIC, TabTarget.STAGES, TabTarget.CARRY_ON,
             TabTarget.REMOTES, TabTarget.SHARE, TabTarget.PORTAL, TabTarget.APPS, TabTarget.SHORTCUTS,
             TabTarget.SCRIPTS, TabTarget.SCAN, TabTarget.QR_MAKER, TabTarget.NETCHECK, TabTarget.TOOLS, TabTarget.SETTINGS -> openPage(Page(target.kind, target.label), pane)
         }

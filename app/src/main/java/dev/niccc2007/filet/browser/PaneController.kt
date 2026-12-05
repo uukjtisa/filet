@@ -44,8 +44,12 @@ enum class PaneKind {
     /** Filet Portal: sending files over the internet, and every send's link. */
     PORTAL,
 
-    /** Kept queues, and the Favourites the heart writes into. */
-    PLAYLISTS,
+    /**
+     * Music: All Music, and the playlists (kept queues, and the Favourites the heart writes into),
+     * with albums and artists to come as sections of it. Stored by name in saved tabs; it was
+     * PLAYLISTS until 2026-12, which [Renames.paneKind] reads as this.
+     */
+    MUSIC,
 
     /**
      * Every Stage: boards of videos, pictures and songs playing at once. The page that lists

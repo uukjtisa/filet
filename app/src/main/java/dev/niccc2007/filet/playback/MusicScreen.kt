@@ -140,11 +140,11 @@ import dev.niccc2007.filet.browser.rememberListDrag
  * redundancy this feature was asked NOT to add. See [Playlists].
  */
 @Composable
-fun PlaylistsScreen(vm: BrowserViewModel, pane: PaneController) {
+fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
     val lists by vm.playlists.items.collectAsStateWithLifecycle()
-    // Which list is open, kept with the tab: coming back to the playlists is coming back into
+    // Which list is open, kept with the tab: coming back to Music is coming back into
     // the one that was being listened through, not to the shelf.
-    var open by dev.niccc2007.filet.browser.rememberKept<String?>("playlists.open", null, save = { it }, load = { it })
+    var open by dev.niccc2007.filet.browser.rememberKept<String?>("music.open", null, save = { it }, load = { it })
     var renaming by remember { mutableStateOf<Playlist?>(null) }
     var deleting by remember { mutableStateOf<Playlist?>(null) }
     var making by remember { mutableStateOf(false) }
@@ -262,7 +262,7 @@ fun PlaylistsScreen(vm: BrowserViewModel, pane: PaneController) {
 internal data class SearchTarget(val path: VPath, val tick: Long)
 
 /**
- * What the box finds at the top of Playlists: the playlists whose names match, then the songs.
+ * What the box finds at the top of Music: the playlists whose names match, then the songs.
  *
  * Songs come from the same reading of the media index All Music makes, by name, filtered the
  * same way, and match on the index's title, artist and album as well as the file name - the tags
@@ -425,7 +425,7 @@ private fun PlaylistList(
             vm.maximisePlayer()
         }
     }
-    val cued = dev.niccc2007.filet.browser.rememberKeptListState("playlists")
+    val cued = dev.niccc2007.filet.browser.rememberKeptListState("music")
     LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
         // All Music is the banner rather than the first row: it is the one list that is never
         // empty on a phone with music on it, and the door to everything else on the shelf.
@@ -516,7 +516,7 @@ private fun PlaylistList(
 }
 
 /**
- * All Music, as the top of the Playlists tab.
+ * All Music, as the top of the Music tab.
  *
  * With enough covers it is the wall of them, fading into the page, with the name, the counts
  * and the two buttons over its foot. Under [CoverMosaic.HOME_WALL_MIN] distinct covers the wall
@@ -1234,7 +1234,7 @@ private fun PlaylistHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    FiletIcons.Back, "Back to the playlists",
+                    FiletIcons.Back, "Back to Music",
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .size(32.dp)
@@ -2089,7 +2089,7 @@ private fun AllMusicDetail(
             MosaicBanner(mosaic, Modifier.fillMaxWidth().height(MOSAIC_BANNER))
             Column(Modifier.fillMaxWidth().padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 4.dp)) {
                 Icon(
-                    FiletIcons.Back, "Back to the playlists",
+                    FiletIcons.Back, "Back to Music",
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onBack).padding(10.dp),
                 )

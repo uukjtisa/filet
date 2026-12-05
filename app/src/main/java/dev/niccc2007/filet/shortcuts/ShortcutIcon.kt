@@ -128,7 +128,8 @@ sealed interface ShortcutIcon {
                     val colour = p.getOrNull(2)?.takeIf { it in COLOUR_IDS } ?: return null
                     Emblem(emblem.value, colour).takeIf { p.size == 3 }
                 }
-                "art" -> p.getOrNull(1)?.takeIf { it in TabIconRes.LAUNCHER && p.size == 2 }?.let(::Drawing)
+                // A tab renamed since: the drawing under its new id ([dev.niccc2007.filet.browser.Renames]).
+                "art" -> p.getOrNull(1)?.let(dev.niccc2007.filet.browser.Renames::tabId)?.takeIf { it in TabIconRes.LAUNCHER && p.size == 2 }?.let(::Drawing)
                 "filet" -> Filet.takeIf { p.size == 1 }
                 "simple" -> Simple.takeIf { p.size == 1 }
                 else -> null

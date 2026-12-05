@@ -25,7 +25,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * ## Why one of these and not a fix per screen
  *
  * Bug identified here: only a FOLDER put its scroll back. Every other screen a tab can show -
- * Home, a category, New files, Settings, the playlists, Apps, a dozen more - held its list
+ * Home, a category, New files, Settings, Music, Apps, a dozen more - held its list
  * position in a `rememberLazyListState` and its sub-page in a `remember`, and both live only as
  * long as the composition. Switching to another tab disposes it; so does the app closing. Every
  * one of them came back at its top, and Settings came back on Appearance whatever page it was

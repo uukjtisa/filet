@@ -77,7 +77,7 @@ class TabRecordTest {
                 "settings:CONTROLS" to ScrollMemory.Marks(list = ScrollMemory.Mark(9, 0)),
                 "category:images" to ScrollMemory.Marks(grid = ScrollMemory.Mark(120, 4)),
             ),
-            kept = mapOf("settings.group" to "CONTROLS", "playlists.open" to "all-music"),
+            kept = mapOf("settings.group" to "CONTROLS", "music.open" to "all-music"),
             back = listOf(
                 TabRecord(kind = PaneKind.HOME),
                 TabRecord(kind = PaneKind.FOLDER, path = p("Download"), folds = listOf(p("Download/a")), focus = p("Download/a")),

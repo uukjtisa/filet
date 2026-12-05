@@ -98,7 +98,7 @@ class ShortcutRouteTest {
     }
 
     @Test fun a_tab_shortcut_carries_its_tab_id() {
-        assertEquals("playlists", tabIdOrNull("tab:playlists"))
+        assertEquals("music", tabIdOrNull("tab:music"))
         assertEquals("cat.images", tabIdOrNull("tab:cat.images"))
     }
 

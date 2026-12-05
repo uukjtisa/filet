@@ -206,7 +206,7 @@ class FiletGraph(context: Context) {
     val vfs = Vfs(providers.toList())
 
     init {
-        // The Playlists wall kept from the last run, read now so its first visit draws it at once.
+        // Music's wall kept from the last run, read now so its first visit draws it at once.
         scope.launch(Dispatchers.IO) { dev.niccc2007.filet.playback.prewarmMosaic(app, vfs) }
     }
 

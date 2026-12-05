@@ -26,9 +26,10 @@ enum class TabGroup(val label: String) {
  * it, the shortcut catalogue lists it, and `TabTargetsTest` fails when a pane can be opened from
  * the side bar but is missing from this list.
  *
- * @param id stored in the bar setting and inside pinned shortcuts, so it never changes. The older
- *   ones match the bar ids they replaced, which is what keeps a saved bar and an old shortcut
- *   working.
+ * @param id stored in the bar setting and inside pinned shortcuts, so it is read for as long as a
+ *   shortcut can outlive a release. The older ones match the bar ids they replaced, which is what
+ *   keeps a saved bar and an old shortcut working; a renamed one is read through [Renames.tabId]
+ *   (Music was `playlists`).
  * @param kind the pane it opens. [FILES] is a folder rather than a pane of its own.
  * @param home the name a home-screen shortcut is offered with. Where the plain name is also
  *   another app's or a system screen's - Settings, Share, Photos - it starts with Filet, or two
@@ -56,7 +57,7 @@ enum class TabTarget(
     OPENED("recent", "Opened", TabGroup.PLACES, PaneKind.RECENT),
     NEW_FILES("newfiles", "New files", TabGroup.PLACES, PaneKind.HISTORY),
 
-    PLAYLISTS("playlists", "Playlists", TabGroup.COLLECTIONS, PaneKind.PLAYLISTS, home = "Filet Playlists"),
+    MUSIC("music", "Music", TabGroup.COLLECTIONS, PaneKind.MUSIC, home = "Filet Music"),
     STAGES("stages", "Stages", TabGroup.COLLECTIONS, PaneKind.STAGES, home = "Filet Stages"),
     CARRY_ON("resume", "Carry on", TabGroup.COLLECTIONS, PaneKind.RESUME),
 
@@ -92,7 +93,7 @@ enum class TabTarget(
             BOOKMARKS -> "bookmarks"
             OPENED -> "opened"
             NEW_FILES -> "newfiles"
-            PLAYLISTS -> "playlists"
+            MUSIC -> "music"
             STAGES -> "stages"
             CARRY_ON -> "carryon"
             PHOTOS -> "photos"
@@ -117,7 +118,7 @@ enum class TabTarget(
 
     companion object {
         /** Null for an id this build does not have: a pinned shortcut outlives the version that made it. */
-        fun byId(id: String?): TabTarget? = entries.firstOrNull { it.id == id }
+        fun byId(id: String?): TabTarget? = id?.let(Renames::tabId)?.let { want -> entries.firstOrNull { it.id == want } }
 
         fun inGroup(group: TabGroup): List<TabTarget> = entries.filter { it.group == group }
     }
@@ -130,7 +131,7 @@ fun tabGlyph(target: TabTarget): androidx.compose.ui.graphics.vector.ImageVector
     TabTarget.BOOKMARKS -> FiletIcons.Star
     TabTarget.OPENED -> FiletIcons.Clock
     TabTarget.NEW_FILES -> FiletIcons.Download
-    TabTarget.PLAYLISTS -> FiletIcons.Audio
+    TabTarget.MUSIC -> FiletIcons.Audio
     TabTarget.STAGES -> FiletIcons.Stage
     TabTarget.CARRY_ON -> FiletIcons.Clock
     TabTarget.PHOTOS, TabTarget.VIDEOS, TabTarget.AUDIO, TabTarget.PACKAGES,

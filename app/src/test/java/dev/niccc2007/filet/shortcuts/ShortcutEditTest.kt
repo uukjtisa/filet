@@ -128,7 +128,8 @@ class ShortcutEditTest {
             val draft = IconDraft.start(subject, current = ShortcutIcon.parse(record.icon))
             assertEquals(record.id, defaultIcon(subject), draft.icon())
         }
-        assertEquals(PinSubject.Tab(TabTarget.PLAYLISTS), editSubject(oldTab, null) { null })
+        // Kept under the tab's old id: an icon pinned before Playlists became Music.
+        assertEquals(PinSubject.Tab(TabTarget.MUSIC), editSubject(oldTab, null) { null })
         assertEquals(PinSubject.Action(AppAction.BOOKMARKS), editSubject(oldAction, null) { null })
     }
 

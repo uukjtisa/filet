@@ -112,7 +112,7 @@
     <div class="row">
       <div class="wall dark js-wall" id="today"></div>
       <div class="card" style="max-width:520px">
-        <p>Every shortcut that isn't a file uses the Filet icon today. On a home screen, Playlists, Carry on and Search look identical.</p>
+        <p>Every shortcut that isn't a file uses the Filet icon today. On a home screen, Music, Carry on and Search look identical.</p>
         <p>The icons below give each tab its own picture in the same family.</p>
       </div>
     </div>
@@ -167,7 +167,7 @@
     <h2>Your notes</h2>
     <div class="card">
       <div id="summary">Nothing marked yet.</div>
-      <textarea id="notes" placeholder="Anything else, e.g. 'Playlists: more pink', 'Settings: too plain'"></textarea>
+      <textarea id="notes" placeholder="Anything else, e.g. 'Music: more pink', 'Settings: too plain'"></textarea>
       <div style="margin-top:8px; display:flex; gap:10px; align-items:center"><button class="btn" id="copy">Copy my notes</button><span id="copied" class="log"></span></div>
     </div>
     <div class="r4cards" id="r4detail"></div>
@@ -561,7 +561,7 @@ const ICONS = [
       `<path d="M30.5,70 q0.5,2.6 2.8,3.1 q-2.3,0.5 -2.8,3.1 q-0.5,-2.6 -2.8,-3.1 q2.3,-0.5 2.8,-3.1z" fill="{a1}" fill-opacity=".8"/>` },
 
   // Collections
-  { id: 'playlists', label: 'Playlists', group: 'Collections', acc: 'rose', mono: ['M4 6h11M4 10.5h11M4 15h7', 'M18 17.5V7l3-1', 'M18 17.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0'],
+  { id: 'music', label: 'Music', group: 'Collections', acc: 'rose', mono: ['M4 6h11M4 10.5h11M4 15h7', 'M18 17.5V7l3-1', 'M18 17.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0'],
     art: ground(54, 80, 22, 3.2) +
       `<circle cx="54" cy="55" r="18" fill="url(#gVinyl)"/>` +
       `<circle cx="54" cy="55" r="14.5" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width=".9"/>` +
@@ -817,13 +817,13 @@ const ICONS = [
 
 // The name on the home screen. Names that clash with another app or a system screen start with Filet.
 const HOME_NAME = {
-  home: 'Filet Home', bookmarks: 'Filet Bookmarks', playlists: 'Filet Playlists', stages: 'Filet Stages',
+  home: 'Filet Home', bookmarks: 'Filet Bookmarks', music: 'Filet Music', stages: 'Filet Stages',
   photos: 'Filet Photos', videos: 'Filet Videos', audio: 'Filet Audio', documents: 'Filet Documents',
   share: 'Filet Share', portal: 'Filet Portal', apps: 'Filet Apps', shortcuts: 'Filet Shortcuts', qr: 'Filet QR', qrmake: 'Filet QR maker', netcheck: 'Filet Network check', tools: 'Filet Tools', diskmap: 'Filet Disk map', activity: 'Filet Activity',
   settings: 'Filet Settings', search: 'Filet Search',
 };
 const homeName = (icon) => HOME_NAME[icon.id] || icon.label;
-const CHANGED = ['newfiles', 'playlists', 'audio', 'scripts'];
+const CHANGED = ['newfiles', 'music', 'audio', 'scripts'];
 
 const GROUPS = [
   ['Places', ''], ['Collections', ''], ['Categories', ''], ['Tools', ''], ['Filet', ''],
@@ -906,7 +906,7 @@ function render() {
   document.querySelectorAll('.js-wall').forEach(w => { w.classList.remove('dark', 'light', 'color'); w.classList.add(state.wall); });
   FILET = FILETS[state.filet] || FILETS.tabs;
   const asFilet = (label) => ({ ...FILETS.current, label });
-  document.getElementById('today').innerHTML = `<div class="grid">${['Playlists', 'Carry on', 'Search'].map(l => cell(asFilet(l), { bare: true })).join('')}</div>`;
+  document.getElementById('today').innerHTML = `<div class="grid">${['Music', 'Carry on', 'Search'].map(l => cell(asFilet(l), { bare: true })).join('')}</div>`;
   document.getElementById('groups').innerHTML = GROUPS.map(([g, note]) => {
     const items = ICONS.filter(i => i.group === g);
     return `<section><h2>${g} <span style="color:var(--fg3);letter-spacing:0">· ${items.length}</span>${note ? `<span class="opt">${note}</span>` : ''}</h2>` +
@@ -916,8 +916,8 @@ function render() {
   document.getElementById('filetNew').innerHTML = `<div class="grid">${start}${[...CANDIDATES, ['current', 'Current']].map(([k, l]) => cell({ ...FILETS[k], label: l }, { filet: true })).join('')}</div>`;
   renderR4();
   const byId = Object.fromEntries(ICONS.map(i => [i.id, i]));
-  document.getElementById('close').innerHTML = `<div class="grid">${['playlists', 'carryon', 'home'].map(id => cell(byId[id], { bare: true })).join('')}${cell(FILET, { bare: true })}</div>`;
-  document.getElementById('phoneGrid').innerHTML = [FILET, ...['playlists', 'carryon', 'photos', 'videos', 'bookmarks', 'scripts', 'qr', 'share', 'files', 'apps', 'settings'].map(id => byId[id])].map(i => cell(i, { bare: true })).join('');
+  document.getElementById('close').innerHTML = `<div class="grid">${['music', 'carryon', 'home'].map(id => cell(byId[id], { bare: true })).join('')}${cell(FILET, { bare: true })}</div>`;
+  document.getElementById('phoneGrid').innerHTML = [FILET, ...['music', 'carryon', 'photos', 'videos', 'bookmarks', 'scripts', 'qr', 'share', 'files', 'apps', 'settings'].map(id => byId[id])].map(i => cell(i, { bare: true })).join('');
   document.getElementById('swatches').innerHTML = ICONS.filter(i => i.group !== 'Actions').map(i => `<span class="sw"><i style="background:linear-gradient(90deg,${ACC[i.acc].join(',')})"></i>${i.label}</span>`).join('');
   for (const [id, v] of [['mask', state.mask], ['wall', state.wall], ['bg', state.bg], ['mono', state.mono], ['safe', state.safe], ['filet', state.filet]])
     document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('on', b.dataset.v === v));

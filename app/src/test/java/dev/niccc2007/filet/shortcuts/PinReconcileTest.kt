@@ -29,24 +29,24 @@ class PinReconcileTest {
 
     @Test
     fun `cancel leaves nothing`() {
-        val out = decide(pending = listOf(ask("tab:playlists", at = 0)), now = 2_500)
+        val out = decide(pending = listOf(ask("tab:music", at = 0)), now = 2_500)
         assertTrue(out.records.isEmpty())
         assertTrue(out.pending.isEmpty())
     }
 
     @Test
     fun `add is listed as soon as the launcher shows it pinned`() {
-        val out = decide(pending = listOf(ask("tab:playlists", at = 0)), pinned = setOf("tab:playlists"), now = 100)
-        assertEquals(listOf("tab:playlists"), out.records.map { it.id })
+        val out = decide(pending = listOf(ask("tab:music", at = 0)), pinned = setOf("tab:music"), now = 100)
+        assertEquals(listOf("tab:music"), out.records.map { it.id })
         assertFalse(out.records.single().unconfirmed)
         assertTrue(out.pending.isEmpty())
     }
 
     @Test
     fun `inside the grace time a request waits, neither listed nor dropped`() {
-        val out = decide(pending = listOf(ask("tab:playlists", at = 0)), now = 1_000)
+        val out = decide(pending = listOf(ask("tab:music", at = 0)), now = 1_000)
         assertTrue(out.records.isEmpty())
-        assertEquals(listOf("tab:playlists"), out.pending.map { it.record.id })
+        assertEquals(listOf("tab:music"), out.pending.map { it.record.id })
     }
 
     @Test

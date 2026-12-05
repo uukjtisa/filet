@@ -40,7 +40,7 @@ import dev.niccc2007.filet.ui.theme.Filet
  *  - **Quick access** - Home, then bookmarked folders. See [QuickAccess].
  *  - **Recent** - Opened or New files, switched in the heading, six rows of either.
  *  - **Drives** - the phone's storage, then each saved share by name.
- *  - **Collections** - New files, Playlists, Carry on.
+ *  - **Collections** - New files, Music, Carry on.
  *  - **Tools** - the tools pinned on the Tools page (Portal, Nearby, Remotes, Apps until changed),
  *    then All tools. See dev.niccc2007.filet.tools.Tools.
  *  - **Filet** - [SpecialPanes.PINNED]: Activity, Settings, About, Shutdown Filet. Always open, so

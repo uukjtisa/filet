@@ -16,8 +16,8 @@ import org.json.JSONObject
  *
  * Then a second round of the same fault, one layer out: the tab came back where it was, but
  * only the folder it was IN. Its Back and Forward started empty, every folder behind it had
- * forgotten its scroll, and every screen that is not a folder - Home, a category, Settings, the
- * playlists - opened at its top, on its first sub-page. So [back] and [forward] carry the
+ * forgotten its scroll, and every screen that is not a folder - Home, a category, Settings,
+ * Music - opened at its top, on its first sub-page. So [back] and [forward] carry the
  * history, [places] every position the tab had filed, and [kept] each screen's own choice of
  * view (Settings' page, the playlist that was open).
  *
@@ -132,7 +132,8 @@ object TabCodec {
 
     /** Null when the kind is one this build does not have; the caller opens Home there. */
     fun decode(o: JSONObject): TabRecord? {
-        val kind = runCatching { PaneKind.valueOf(o.optString("kind")) }.getOrNull() ?: return null
+        // Through Renames: a tab saved under a kind's old name comes back as the kind it became.
+        val kind = runCatching { PaneKind.valueOf(Renames.paneKind(o.optString("kind"))) }.getOrNull() ?: return null
         val folds = ArrayList<VPath>()
         o.optJSONArray("folds")?.let { arr ->
             for (j in 0 until arr.length()) path(arr.optString(j))?.let { folds += it }
@@ -146,11 +147,11 @@ object TabCodec {
                 val place = p.optString("p", "").ifEmpty { null } ?: continue
                 val l = p.optJSONObject("list")?.let(::mark)
                 val g = p.optJSONObject("grid")?.let(::mark)
-                if (l != null || g != null) places += place to ScrollMemory.Marks(l, g)
+                if (l != null || g != null) places += Renames.key(place) to ScrollMemory.Marks(l, g)
             }
         }
         val kept = LinkedHashMap<String, String>()
-        o.optJSONObject("kept")?.let { k -> for (key in k.keys()) kept[key] = k.optString(key) }
+        o.optJSONObject("kept")?.let { k -> for (key in k.keys()) kept[Renames.key(key)] = k.optString(key) }
         // A history entry that this build cannot read is skipped, not the whole history.
         fun history(name: String): List<TabRecord> {
             val arr = o.optJSONArray(name) ?: return emptyList()
@@ -159,7 +160,7 @@ object TabCodec {
         return TabRecord(
             kind = kind,
             path = path(o.optString("path", "")),
-            title = o.optString("title", "").ifEmpty { null },
+            title = Renames.title(kind, o.optString("title", "").ifEmpty { null }),
             category = o.optString("category", "").ifEmpty { null },
             folds = folds,
             focus = path(o.optString("focus", "")),

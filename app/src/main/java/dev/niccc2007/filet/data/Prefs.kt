@@ -1692,7 +1692,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         sp.edit().putString(K_CATEGORY_LAYOUT, dev.niccc2007.filet.home.CategoryLayout.encode(s.categoryLayouts)).apply()
     }
 
-    /** The Playlists home shows its lists as a grid of covers rather than as rows. */
+    /** Music's home shows its playlists as a grid of covers rather than as rows. */
     private val _playlistsGrid = stored { sp.getBoolean(K_PLAYLISTS_GRID, false) }
     val playlistsGrid: StateFlow<Boolean> = _playlistsGrid.asStateFlow()
 
