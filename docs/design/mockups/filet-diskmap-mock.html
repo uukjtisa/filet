@@ -210,14 +210,21 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
 .fr { display:flex; align-items:center; gap:9px; height:46px; padding:0 12px 0 62px; border-bottom:1px solid var(--lineSoft); }
 .more { height:32px; display:flex; align-items:center; padding-left:89px; font-size:10.5px; color:var(--fg3); border-bottom:1px solid var(--lineSoft); }
 
-/* The bin: docked at the foot of the map; while a row or box is dragged it grows into a drop target. */
-.bin { position:absolute; right:12px; bottom:14px; height:46px; border-radius:23px; background:#3a2626; border:1px solid #5a3535; display:flex; align-items:center; gap:8px; padding:0 14px 0 12px; z-index:3; box-shadow:0 6px 20px rgba(0,0,0,.45); cursor:pointer; transition:all .15s; }
-.bin .bic { font-size:17px; } .bin .bt { font-size:12px; color:#e8d6d6; } .bin .bt b { color:#fff; } .bin .bgo { font-size:11.5px; color:#f3b9b9; margin-left:4px; }
-.bin.empty { opacity:0; pointer-events:none; }
-.dragging .bin { opacity:1; pointer-events:auto; left:12px; height:64px; justify-content:center; border:2px dashed #c97f7f; background:#2a1c1c; }
-.dragging .bin .bgo { display:none; }
-.bin.hot { background:#5a2f2f !important; border-style:solid !important; transform:scale(1.03); }
-.bin.pop { animation:pop .5s ease-out; } @keyframes pop { 30% { transform:scale(1.12); } }
+/* The basket: always at the foot of the map, thin at rest; while a row or box is dragged it grows a little and lights. */
+.body { padding-bottom:50px; }
+.bin { position:absolute; left:12px; right:12px; bottom:10px; height:32px; border-radius:11px; background:var(--raised); border:1px solid var(--line); display:flex; align-items:center; gap:8px; padding:0 12px; z-index:3; box-shadow:0 4px 14px rgba(0,0,0,.4); cursor:pointer; transition:height .14s ease, background .14s, border-color .14s; }
+.bin .bic { color:var(--fg3); display:grid; } .bin.has .bic { color:var(--bad); }
+.bin .bt { font-size:11.5px; color:var(--fg2); flex:1; } .bin .bt b { color:var(--fg); font-weight:600; }
+.bin .bgo { font-size:11.5px; font-weight:600; color:var(--accent); }
+.bin .bdrop { display:none; font-size:12px; color:#f0c4c4; flex:1; }
+.dragging .bin { height:44px; border:1.5px dashed var(--bad); background:#2a1d1d; }
+.dragging .bin .bt, .dragging .bin .bgo { display:none; } .dragging .bin .bdrop { display:block; } .dragging .bin .bic { color:var(--bad); }
+.bin.hot { background:#3d2424 !important; border-style:solid !important; }
+.bin.pop { animation:pop .45s ease-out; } @keyframes pop { 35% { transform:scale(1.04); } }
+/* The up row: the folders' own look with the accent up badge. */
+.row.uprow { cursor:pointer; } .row.uprow .name { font-size:14px; letter-spacing:1px; }
+.ic.upic { background:var(--high); position:relative; } .ic .ub { position:absolute; right:-3px; bottom:-3px; width:15px; height:15px; border-radius:50%; background:var(--accent); display:grid; place-items:center; }
+.row.drop { background:rgba(127,168,184,.16); box-shadow:inset 0 0 0 1.5px var(--accent); }
 .dsheet .blist { display:flex; flex-direction:column; border:1px solid var(--line); border-radius:11px; overflow:hidden; }
 .dsheet .bli { display:flex; align-items:center; gap:9px; padding:7px 4px 7px 10px; border-top:1px solid var(--lineSoft); } .dsheet .bli:first-child { border-top:0; }
 .dsheet .kd { width:4px; align-self:stretch; border-radius:2px; flex:none; }
@@ -283,7 +290,7 @@ let S = { screen:'list', where:'drawer', look:'cols', drawerH:250, focus:null, b
 function el(h){ const d=document.createElement('div'); d.innerHTML=h.trim(); return d.firstChild; }
 function statusBar(){ return `<div class="status"><span>9:41</span><span>5G ▮▮▮ 82%</span></div>`; }
 function pathBar(){ const crumbs = [ROOT, ...STACK]; return `<div class="path">${crumbs.map((n,i)=> i===crumbs.length-1 ? `<span class="here">${n.name}</span>` : `<span class="crumb" onclick="up(${i})">${n.name}</span><span class="crumb">›</span>`).join('')}<span class="kebab" onclick="S.menu=!S.menu;draw()">⋮</span></div>`; }
-function enter(name){ const n = T.kids.find(k=>k.name===name); if (!n || n.file || !(n.kids||[]).length) return; n.kids.forEach(k=>{ if (k.files===undefined && !k.file) k.files = Math.round(k.size/GB*400)+3; }); STACK.push(n); T = n; S.picked=null; draw(); }
+function enter(name){ const n = T.kids.find(k=>k.name===name); if (!n || n.file || !(n.kids||[]).length) return; n.kids.forEach(k=>{ if (!k.files && !k.file) k.files = Math.round(k.size/GB*400)+3; }); STACK.push(n); T = n; S.picked=null; draw(); }
 function up(i){ STACK = STACK.slice(0,i); T = i===0 ? ROOT : STACK[i-1]; S.picked=null; draw(); }
 function strip(extra=''){
   const used = DRIVE.used, t = DRIVE.total;
@@ -332,15 +339,27 @@ function filteredRows(){
   return { list, tot, n:m.length };
 }
 function head(sort='SIZE ▾', what='% OF '+T.name.toUpperCase()){ return `<div class="head"><span>NAME</span><span class="grow"></span><span>${sort}</span><span style="margin-left:14px">${what}</span></div>`; }
+// Folders the walk did not keep children for get a stand-in level, so every folder row opens.
+function fill(n){ if (n.file || (n.kids||[]).length) return; const parts=[['Camera',.46],['Screenshots',.21],['WhatsApp',.14],['.thumbnails',.08]]; n.kids = parts.map(([nm,f])=>({name:nm, size:n.size*f, files:Math.max(1,Math.round((n.files||40)*f))})).concat([{name:n.name.toLowerCase()+'-notes.txt', size:n.size*.11, file:1}]); }
+function openRow(name){ const k = T.kids.find(x=>x.name===name); if (!k || k.file) { S.picked = S.picked===name?null:name; return draw(); } fill(k); enter(name); }
+// The up row (FILET-STANDARD §7, browser/UpRow.kt): ".." before the rows, wherever Up goes. In the map, Up stops at the
+// drive the map was made of, as it does at a network drive's top.
+function upRow(){
+  if (!STACK.length) return '';
+  const parent = STACK.length>1 ? STACK[STACK.length-2].name : ROOT.name;
+  return `<div class="row uprow" onclick="up(${STACK.length-1})" ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="event.preventDefault();this.classList.remove('drop');dragEnd()">
+    <div class="ic d upic"><span class="ub"><svg viewBox="0 0 24 24" width="10" height="10" fill="var(--sunken)"><path d="M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z"/></svg></span></div>
+    <div class="mid"><div class="name">..</div></div><div class="side"><div class="pct">${parent}</div></div></div>`;
+}
 function rows(list, opts={}){
-  return list.map(k => {
+  return upRow() + list.map(k => {
     const p = k.size / T.size * 100, inb = S.basket.has(k.name);
     const d = DELTA[k.name] ?? 0;
     const right = opts.delta
       ? `<div class="size">${fmt(k.size)}</div><div class="delta ${d>0?'up':d<0?'down':''}">${d===0?'same':(d>0?'+':'−')+fmt(Math.abs(d))}</div>`
       : `<div class="size">${fmt(k.size)}</div><div class="pct">${p.toFixed(p<1?1:0)}%</div>`;
     const meta = opts.meta ? opts.meta(k) : (k.file ? 'file · 14 Mar 2024' : `${(k.files||0).toLocaleString()} files`);
-    return `<div class="row ${inb?'inb':'lit'}" draggable="true" ondragstart="dragStart(event,'${k.name.replace(/'/g,"\\'")}')" ondragend="dragEnd()" style="--p:${p}%;${S.picked===k.name?'outline:2px solid var(--accent);outline-offset:-2px;':''}" oncontextmenu="tog('${k.name}');return false" ondblclick="tog('${k.name}')">
+    return `<div class="row ${inb?'inb':'lit'}" onclick="openRow('${k.name.replace(/'/g,"\\'")}')" draggable="true" ondragstart="dragStart(event,'${k.name.replace(/'/g,"\\'")}')" ondragend="dragEnd()" style="--p:${p}%;${S.picked===k.name?'outline:2px solid var(--accent);outline-offset:-2px;':''}" oncontextmenu="tog('${k.name}');return false" ondblclick="tog('${k.name}')">
       <div class="ic ${k.file?'f':'d'}" style="${k.file?'':'background:'+KIND[kindOf(k)][1]+'55'}">${k.file?'FILE':''}</div><div class="mid"><div class="name">${k.name}</div><div class="meta">${meta}</div></div>
       <div class="side">${right}</div>${inb?'<span class="bk">in basket</span>':''}</div>`;
   }).join('');
@@ -352,6 +371,7 @@ const IC = {
   bulb:'<path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/>',
   trash:'<path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>',
   out:'<path d="M16 5l-1.42 1.42-1.59-1.59V16h-1.98V4.83L9.42 6.42 8 5l4-4 4 4zm4 5v11c0 1.1-.9 2-2 2H6c-1.11 0-2-.9-2-2V10c0-1.11.89-2 2-2h3v2H6v11h12V10h-3V8h3c1.1 0 2 .89 2 2z"/>',
+  basket:'<path d="M17.21 9l-4.38-6.56c-.19-.28-.51-.42-.83-.42-.32 0-.64.14-.83.43L6.79 9H2c-.55 0-1 .45-1 1 0 .09.01.18.04.27l2.54 9.27c.23.84 1 1.46 1.92 1.46h13c.92 0 1.69-.62 1.93-1.46l2.54-9.27L23 10c0-.55-.45-1-1-1h-4.79zM9 9l3-4.4L15 9H9zm3 8c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/>',
   close:'<path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>',
   folder:'<path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>',
   wifi:'<path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4l2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/>',
@@ -381,10 +401,12 @@ function dragStart(e, n){ e.dataTransfer.setData('text/plain', n); document.getE
 function dragEnd(){ document.getElementById('phone').classList.remove('dragging'); }
 function dropBin(e){ e.preventDefault(); const n = e.dataTransfer.getData('text/plain'); dragEnd(); if (n){ addB(n); S.basket = new Set(S.bitems.keys()); S.justAdded = n; draw(); setTimeout(()=>{ S.justAdded=null; draw(); }, 900); } }
 function basketPill(){
-  if (S.sheet || S.screen==='basket') return '';
+  if (S.sheet || ['basket','tools','pick'].includes(S.screen)) return '';
   const n = S.bitems.size;
-  return `<div class="bin ${n?'':'empty'} ${S.justAdded?'pop':''}" ondragover="event.preventDefault();this.classList.add('hot')" ondragleave="this.classList.remove('hot')" ondrop="dropBin(event)" onclick="${n?"go('basket')":''}">
-    <span class="bic">${ic('trash',18)}</span><span class="bt">${n?`<b>${n}</b> to delete · ${fmt(bsum())}`:'Drop here to delete later'}</span>${n?'<span class="bgo">Review ›</span>':''}</div>`;
+  return `<div class="bin ${n?'has':''} ${S.justAdded?'pop':''}" ondragover="event.preventDefault();this.classList.add('hot')" ondragleave="this.classList.remove('hot')" ondrop="dropBin(event)" onclick="go('basket')">
+    <span class="bic">${ic('basket',16)}</span>
+    <span class="bt">${n?`Basket · <b>${n}</b> · ${fmt(bsum())}`:'Basket · drag files or folders here'}</span>${n?'<span class="bgo">Review</span>':''}
+    <span class="bdrop">Drop to add to the basket</span></div>`;
 }
 
 /* ---------- Boxes ---------- */
@@ -456,7 +478,7 @@ function oldBoxesHtml(W, H){
       onclick="boxTap('${b.k.name.replace(/'/g,"\\'")}')" oncontextmenu="tog('${b.k.name.replace(/'/g,"\\'")}');return false">${label}</div>`;
   }).join('');
 }
-function boxTap(n){ const k = T.kids.find(x=>x.name===n); if (!k) return; if (!k.file && (k.kids||[]).length) enter(n); else { S.picked = S.picked===n ? null : n; draw(); } }
+function boxTap(n){ const k = T.kids.find(x=>x.name===n); if (!k) return; if (!k.file) { fill(k); enter(n); } else { S.picked = S.picked===n ? null : n; draw(); } }
 function miniBar(){ return `<div class="mini">${T.kids.map(k=>`<i style="width:${k.size/T.size*100}%;background:${KIND[kindOf(k)][1]}" title="${k.name}"></i>`).join('')}</div>`; }
 
 /* ---------- Screens ---------- */
@@ -465,11 +487,11 @@ const CAP = {
   tools: `<p><b>Duplicates is a tool of its own</b> in Tools, for a whole drive; Disk map's ⋮ opens it for the folder on screen.</p>`,
   dups: `<p><b>Four kinds of match</b>, and each group says which:</p><p><b>Same content</b>: same size, then a fingerprint of the first and last 64 KB, then of the whole file. Only these are picked for you. Copy names (<b>IMG_2041 (1)</b>, <b>- Copy</b>, <b>_copy</b>, <b>copy 2</b>) are read as the same name.</p><p><b>Same name, other size</b>: same name and extension, different bytes, usually the same song or document in another quality or version. Never picked for you; the kept one is the better quality (media) or the newest (documents).</p><p><b>Folders</b>: same-named folders compared by what is inside: identical, or one holding everything in the other.</p><p><b>Which copy is kept</b>: the one not in Download or a chat app's folder, then the one without a copy name, then the oldest; it says why on each group.</p>`,
   pick: `<p><b>For #78.</b> Tools › Disk map asks which drive, in the app's dialogue: each drive with its use, when it was last walked and about how long a walk takes. A network drive warns that it is read over Wi-Fi. The choice can be remembered, and holding Disk map in Tools asks again.</p>`,
-  list: `<p>Round 3 as built, with three new things on the strip: <b>Boxes</b> beside By type, and a chip line under the drive bar: Filter, the hints, and the change since the last walk. Each chip opens its screen; none of them takes a row of the list away.</p><p>Right-click or double-click a row = add it to the basket (on the phone: the selection bar's new <b>Basket</b> button).</p>`,
+  list: `<p>Tap a folder row to go in; the path at the top and the <b>up row</b> (\"..\" with the up badge, the browser's own) bring you back out. The up row says where it goes, takes a drop as a folder does, and stops at the drive the map was made of. The strip has <b>Boxes</b> and <b>By type</b>, and a chip line: Filter, the hints, and the change since the last walk.</p><p>Drag a row onto the <b>basket bar</b> at the foot (on the phone: hold, then drag), or right-click it here.</p>`,
   boxes: `<p><b>The pull-down shows only the folder you are in</b>, the same one the list shows, one level: each box is one item, as big as its space. <b>The colour is its kind</b> (a folder takes its biggest kind, with its mix in a strip at its foot), so the map also says what kind of thing takes the room. Items under 2% merge into one box.</p><p><b>Tap a folder box: the boxes and the list both go in.</b> Tap a file: it is picked in the list. Hold: basket. The breadcrumb comes back out. Flick the grip up and it folds to a one-line bar in the same colours.</p><p>By type stays its own view on the strip: it answers a different question, what kinds take space anywhere below here.</p>`,
   filter: `<p><b>What it is for:</b> hunting the big, stale stuff. Say \"not changed for a year, bigger than 100 MB, videos\", and the map counts only those files: the list, the boxes and By type show where they sit, and the totals say how much they come to. It never deletes anything.</p><p><b>How it behaves, always the same way:</b> the Filter chip opens the dialogue; nothing changes until <b>Show N files</b>. Then the strip shows each part as a chip: tap one to edit the filter, × to drop that part. With none left, the chip is Filter again. A hint's Show these opens the same dialogue, filled in, so there is one way to filter, not two.</p>`,
   hints: `<p>Hints come in three groups, each under its own titled rule: <b>Usually safe</b>, <b>Check first</b>, and <b>Tidy only</b> (frees nothing), with each group's total at the end of its rule. Each row says what it is and why, with its size and count; <b>Show these</b> opens the filter filled in (the same dialogue as the strip's Filter), and <b>Add to basket</b> collects them. Nothing is deleted from this sheet. What a file manager cannot reach (apps' caches) is said, not hidden.</p>`,
-  basket: `<p><b>A bin you drop things on.</b> Drag any row or box (on the phone: hold, then drag) onto the bin at the foot of the map; while you drag, it grows into a drop target. Holding a row and choosing Delete later does the same. The bin shows the count and the size.</p><p><b>Review is one compact list</b>, biggest first: a colour edge for the kind, the name, where it is, the size, × to take it out. Only a copy says more (which copy stays). <b>Map</b> shows the same items as boxes, biggest first.</p><p>Move to the bin is the default; <b>Skip the bin</b> turns the button red and frees the space now.</p><p>Try it on screen 2: drag a row onto the dashed bin.</p>`,
+  basket: `<p><b>The basket bar is always at the foot of the map</b>, thin: \"Basket · drag files or folders here\", or once it holds something, \"Basket · 4 · 9.10 GB\" with Review. While a row or a box is dragged it grows a little, turns red-dashed and says \"Drop to add to the basket\". Tap it to review.</p><p><b>Review is one compact list</b>, biggest first: a colour edge for the kind, the name, where it is, the size, × to take it out. Only a copy says more (which copy stays). <b>Map</b> shows the same items as boxes. Move to the bin is the default; <b>Skip the bin</b> turns the button red and frees the space now.</p><p>Try it on screen 2: drag a row onto the bar.</p>`,
   compare: `<p>Filet keeps each walk's folder totals (a few KB per drive), so the next walk can say <b>what changed since then</b>: the chip on the strip, and a +/− under every size. Sort by <b>Change</b> puts what grew most on top.</p><p>Red = grew, green = shrank, amber = new since then.</p>`,
   dupsOld: `<p>Same size first, then a hash of the first and last 64 KB, then a full hash, so most files are never read whole. Groups go largest waste first. Filet keeps <b>the oldest copy</b> ticked as Keep and picks the rest; you can change which. "Add picked to basket" hands them to the basket.</p><p>Scope: the folder you are in, like By type.</p>`,
   export: `<p>Export follows Compress: formats as cards (CSV, a text tree, JSON), depth as a segmented choice, the columns ticked, <b>where it is saved</b> with Change, and the size it will be. Share instead hands it to another app.</p>`,
@@ -536,7 +558,7 @@ function draw(){
     const used = 97.4*GB, cap = 128*GB;
     const list = `<div class="grp">${items.map(it=>`<div class="gr" style="align-items:center"><span class="kd" style="background:${KIND[it.kind][1]}"></span><div class="mid"><div class="nm">${it.dir?ic('folder',12).replace('display:block','display:inline-block;vertical-align:-1px;margin-right:5px;color:var(--fg3)'):''}${it.name}</div><div class="l2" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${it.path}${it.dir?` · ${(it.files||0).toLocaleString()} files`:''}${it.note?` · <span style="color:var(--good)">${it.note}</span>`:''}</div></div><div class="end" style="color:var(--fg)">${fmt(it.size)}</div><span class="rm" title="Take out" onclick="S.bitems.delete('${it.name.replace(/'/g,"\\'")}');draw()">${ic('close',14)}</span></div>`).join('')}</div>`;
     const map = `<div class="bmap">${squarify(items.map(it=>({v:it.size,it})),0,0,326,180).map(b=>`<div class="bx" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;background:${KIND[b.it.it.kind][1]}">${b.h>30&&b.w>50?`<div class="bn">${b.it.it.name}</div><div class="bs">${fmt(b.it.it.size)}</div>`:''}</div>`).join('')}</div><div class="cap">The same items as boxes, biggest first. Switch to List to take one out.</div>`;
-    h += dlg('trash','Delete basket', `${items.length} items · ${fmt(sum)}`, `
+    h += dlg('basket','Delete basket', `${items.length} items · ${fmt(sum)}`, `
       <div class="status" style="display:block"><div style="display:flex;justify-content:space-between;font-size:11.5px"><span style="color:var(--fg2)">Internal storage used</span><span><b>${fmt(used)}</b> <span style="color:var(--fg3)">→</span> <b style="color:var(--good)">${fmt(used-sum)}</b></span></div>
         <div class="bar2"><i style="width:${(used-sum)/cap*100}%"></i><i class="gone" style="width:${sum/cap*100}%"></i></div>
         <div class="l2" style="margin-top:6px">${forever?'Frees '+fmt(sum)+' now.':'Frees '+fmt(sum)+' when the bin is emptied.'}</div></div>
@@ -639,6 +661,7 @@ if (Q.get('w')) S.where = Q.get('w'); if (Q.get('l')) S.look = Q.get('l'); if (Q
 if (Q.get('sheet')) S.sheet = Q.get('sheet'); if (Q.get('ap')) S.applied = {age:'1y', size:'100M', kinds:[]}; if (Q.get('bv')) S.bview = Q.get('bv'); if (Q.get('drag')) setTimeout(()=>document.getElementById('phone').classList.add('dragging'),0);
 document.querySelectorAll('#where button').forEach(x=>x.classList.toggle('on',x.dataset.w===S.where));
 document.querySelectorAll('#look button').forEach(x=>x.classList.toggle('on',x.dataset.l===S.look));
+if (Q.get('in')) { const n = ROOT.kids.find(k=>k.name===Q.get('in')); fill(n); STACK=[n]; T=n; }
 if (Q.get('s')) { const sh = S.sheet; go(Q.get('s')); S.sheet = sh; draw(); } else draw();
 </script>
 </body>
