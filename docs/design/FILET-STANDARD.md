@@ -264,7 +264,8 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
    - `DlgCopyBox` for one string worth copying whole (a link): mono 10 sp `fg2` on `sunken`
      with an `outline` edge and 11 dp corners, the copy glyph after it, a tap copies (§7, Copy).
    - `DlgStatus` for one finding of a check: an 8 dp dot in the finding's colour (`good`,
-     `warn`, `bad`, or `fg3` for a neutral one) and the words, on `sunken` with 11 dp corners.
+     `warn`, `bad`, `fg3` for a neutral one, or `accent` for a live count that is neither good
+     nor bad news, as Filter's match count) and the words, on `sunken` with 11 dp corners.
      A report is a few of these, one per kind of finding.
      `DlgStatus(…, bar)` with a share: the 4 dp bar under the words (2 dp corners, `accent` on
      `high`), for a live answer at the top of a form, Filter's "N files match · X of the Y here".
