@@ -190,6 +190,9 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
     // comes back to See all, not to the top.
     var trail by remember { mutableStateOf(emptyList<String>()) }
     var editing by remember { mutableStateOf(false) }
+    // Once for the whole of Music: All Music, its banner, Albums and Artists read the index again
+    // when songs arrive or go, with no pull and no close and reopen.
+    dev.niccc2007.filet.music.KeepMusicCurrent(vm)
     val library = dev.niccc2007.filet.music.rememberMusicLibrary(vm)
     val albumSort = AlbumSort.of(vm.prefs.albumSort.collectAsState().value)
     val artistSort = ArtistSort.of(vm.prefs.artistSort.collectAsState().value)
@@ -411,12 +414,17 @@ private fun PlaylistSearch(
     val minMs by vm.prefs.allMusicMinMs.collectAsState()
     val maxMs by vm.prefs.allMusicMaxMs.collectAsState()
     var songs by remember { mutableStateOf<List<dev.niccc2007.filet.home.CategoryQuery.AudioRow>?>(null) }
-    LaunchedEffect(dirs, minMs, maxMs) {
-        songs = runCatching {
+    // A song that arrives while the box is open is found too (see KeepMusicCurrent).
+    val generation by dev.niccc2007.filet.music.LibraryCache.generation.collectAsState()
+    LaunchedEffect(dirs, minMs, maxMs, generation) {
+        val got = runCatching {
             dev.niccc2007.filet.home.CategoryQuery.readAudio(
                 ctx, MusicSortKey.NAME.name, descending = false, folders = dirs, minMs = minMs, maxMs = maxMs,
-            ).second
-        }.getOrNull().orEmpty()
+            )
+        }.getOrNull()
+        // A read again that failed keeps the songs already found.
+        if (got != null && dev.niccc2007.filet.music.AllMusicRead.takes(songs != null, got.first)) songs = got.second
+        else if (songs == null) songs = emptyList()
     }
     val hitLists = remember(lists, query) { lists.filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.name) } }
     val hitSongs = remember(songs, query) {
@@ -522,22 +530,26 @@ private fun PlaylistList(
     val minMs by vm.prefs.allMusicMinMs.collectAsState()
     val maxMs by vm.prefs.allMusicMaxMs.collectAsState()
     var allMusicHeads by remember { mutableStateOf<List<dev.niccc2007.filet.vfs.VPath>>(emptyList()) }
-    LaunchedEffect(dirs, minMs, maxMs) {
+    // The songs changed (see KeepMusicCurrent): the newest ones and the count are read again.
+    val generation by dev.niccc2007.filet.music.LibraryCache.generation.collectAsState()
+    LaunchedEffect(dirs, minMs, maxMs, generation) {
         val read = runCatching {
             dev.niccc2007.filet.home.CategoryQuery.readAudio(
                 ctx, MusicSortKey.ADDED.name, descending = true, limit = CoverMosaic.CANDIDATES,
                 folders = dirs, minMs = minMs, maxMs = maxMs,
             )
         }.getOrNull()
-        allMusicHeads = read?.second?.map { it.node.path }.orEmpty()
+        // A failed read keeps the heads there were, rather than blanking the four-up.
+        if (read != null && read.first !is dev.niccc2007.filet.home.CategoryResult.Failed) allMusicHeads = read.second.map { it.node.path }
     }
     // No wash behind the shelf. A tint over the whole page was colour standing in for design;
     // the page is now shaped instead - All Music as its banner, the kept lists under a heading.
     val mosaic = rememberAllMusicMosaic(vm)
     // Counted by the index under All Music's own filter, so the number on the banner is the
     // number of rows behind it.
-    val trackCount by androidx.compose.runtime.produceState<Int?>(null, dirs, minMs, maxMs) {
-        value = dev.niccc2007.filet.home.CategoryQuery.countAudio(ctx, dirs, minMs, maxMs)
+    val trackCount by androidx.compose.runtime.produceState<Int?>(null, dirs, minMs, maxMs, generation) {
+        // A count that failed keeps the last one rather than dropping "N tracks" from the banner.
+        dev.niccc2007.filet.home.CategoryQuery.countAudio(ctx, dirs, minMs, maxMs)?.let { value = it }
     }
     val grid by vm.prefs.playlistsGrid.collectAsState()
     val order by vm.prefs.musicOrder.collectAsState()
@@ -2342,12 +2354,21 @@ private fun AllMusicDetail(
     val minMs by vm.prefs.allMusicMinMs.collectAsState()
     val maxMs by vm.prefs.allMusicMaxMs.collectAsState()
     var filtering by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(sort, dirs, minMs, maxMs) {
-        read = null
-        read = dev.niccc2007.filet.home.CategoryQuery.readAudio(
+    // The songs changed under the list (one arrived, went, or was re-tagged): read again.
+    val generation by dev.niccc2007.filet.music.LibraryCache.generation.collectAsState()
+    // What the rows on screen are a read of, to tell a new list from the same list read again.
+    val lastRead = remember { arrayOfNulls<dev.niccc2007.filet.music.AllMusicRead.Key>(1) }
+    androidx.compose.runtime.LaunchedEffect(sort, dirs, minMs, maxMs, generation) {
+        val key = dev.niccc2007.filet.music.AllMusicRead.Key(sort.key.name, sort.descending, dirs, minMs, maxMs)
+        // A new sort or filter starts from "Reading"; the same list read again swaps its rows in
+        // place, so the kept scroll stays on its row and nothing flashes.
+        if (dev.niccc2007.filet.music.AllMusicRead.clears(lastRead[0], key)) read = null
+        lastRead[0] = key
+        val got = dev.niccc2007.filet.home.CategoryQuery.readAudio(
             ctx, sort.key.name, sort.descending,
             folders = dirs, minMs = minMs, maxMs = maxMs,
         )
+        if (dev.niccc2007.filet.music.AllMusicRead.takes(read != null, got.first)) read = got
     }
     val state by rememberStatus(vm.playback)
     val covered = vm.openRequest.collectAsStateWithLifecycle().value != null
@@ -2376,6 +2397,11 @@ private fun AllMusicDetail(
     var picked by remember { mutableStateOf(setOf<String>()) }
     val selecting = picked.isNotEmpty()
     fun flip(id: String) { picked = if (id in picked) picked - id else picked + id }
+    // Dropped when a read again takes a picked song away, so the count matches what is on screen.
+    // Not while a new sort or filter is reading, when the list is empty for a moment.
+    LaunchedEffect(rows) {
+        if (read != null) picked = picked.intersect(rows.map { it.node.path.toString() }.toSet())
+    }
 
     // Wrapped so the fast scroller can sit over the list. All Music runs to two thousand
     // rows, where a flick is about a screen and reaching a letter is luck.
@@ -2386,9 +2412,17 @@ private fun AllMusicDetail(
     val barPad = with(LocalDensity.current) { (if (selecting) barPx else 0).toDp() }
     // A search result's track: brought into view in the full list, marked, and played from -
     // with the player left down, so the mark is what is looked at.
-    LaunchedEffect(target, rows) {
+    //
+    // Keyed on the target and on the list having been read, never on the rows: a read again that
+    // swapped the rows would run it a second time, scroll back and restart the song.
+    val loaded = read != null
+    val jumped = remember { arrayOfNulls<SearchTarget>(1) }
+    LaunchedEffect(target, loaded) {
         val t = target ?: return@LaunchedEffect
-        if (read == null) return@LaunchedEffect
+        if (!loaded) return@LaunchedEffect
+        // Already played from (a new sort cut its mark short): only the mark is left to end.
+        if (jumped[0] == t) { onTargetDone(); return@LaunchedEffect }
+        jumped[0] = t
         val i = rows.indexOfFirst { it.node.path == t.path }
         if (i < 0) { onTargetDone(); return@LaunchedEffect }
         // Straight there: animated, it drew every row between, hundreds in a long list.

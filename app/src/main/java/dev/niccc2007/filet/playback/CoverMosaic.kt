@@ -300,15 +300,20 @@ fun rememberAllMusicMosaic(vm: BrowserViewModel): Mosaic {
     val dirs by vm.prefs.allMusicFolders.collectAsState()
     val minMs by vm.prefs.allMusicMinMs.collectAsState()
     val maxMs by vm.prefs.allMusicMaxMs.collectAsState()
-    val heads by produceState<List<VPath>?>(null, dirs, minMs, maxMs) {
+    // The songs changed (see KeepMusicCurrent): a new song can be one of the newest, so the wall
+    // is built again from them. Heads that come back the same keep the wall as it is.
+    val generation by dev.niccc2007.filet.music.LibraryCache.generation.collectAsState()
+    val heads by produceState<List<VPath>?>(null, dirs, minMs, maxMs, generation) {
         // A query that failed stays null rather than reading as an empty library. An empty list
         // builds an empty wall, and that would blank the kept one over a read that went wrong.
+        // readAudio reports a failure as Failed with no rows rather than throwing, so that is
+        // turned back into null here as well.
         value = runCatching {
             dev.niccc2007.filet.home.CategoryQuery.readAudio(
                 ctx, MusicSortKey.ADDED.name, descending = true, limit = CoverMosaic.CANDIDATES,
                 folders = dirs, minMs = minMs, maxMs = maxMs,
             )
-        }.getOrNull()?.second?.map { it.node.path }
+        }.getOrNull()?.takeIf { it.first !is dev.niccc2007.filet.home.CategoryResult.Failed }?.second?.map { it.node.path }
     }
     val key = heads?.joinToString("\n")
     val mosaic by produceState(MosaicMemo.value, key) {

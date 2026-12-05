@@ -323,16 +323,24 @@ object CategoryQuery {
      * caller owns the handle's lifetime and must close it when nobody is looking - see
      * `HomeFeed.watchIndex`.
      */
-    fun observe(context: Context, onChange: () -> Unit): AutoCloseable {
+    fun observe(
+        context: Context,
+        /** Which part of the index: every file by default, or one kind's table. */
+        uri: android.net.Uri = MediaStore.Files.getContentUri("external"),
+        onChange: () -> Unit,
+    ): AutoCloseable {
         val observer = object : android.database.ContentObserver(
             android.os.Handler(android.os.Looper.getMainLooper()),
         ) {
             override fun onChange(selfChange: Boolean) = onChange()
         }
-        val uri = MediaStore.Files.getContentUri("external")
         runCatching { context.contentResolver.registerContentObserver(uri, true, observer) }
         return AutoCloseable { runCatching { context.contentResolver.unregisterContentObserver(observer) } }
     }
+
+    /** [observe] on the songs' table only, for Music: a photo taken never makes it read again. */
+    fun observeAudio(context: Context, onChange: () -> Unit): AutoCloseable =
+        observe(context, MediaStore.Audio.Media.getContentUri("external"), onChange)
 
     /** One file and when the media index first recorded it. */
     data class NewRow(val node: VNode, val addedAtMs: Long)
