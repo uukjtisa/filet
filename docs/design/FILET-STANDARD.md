@@ -86,7 +86,7 @@ with a light and a dark side. Code reads them through `Filet.colors` (13 roles) 
   Words over a face's backdrop sit inside `InkedWords`, which checks them where they are, at rest
   and on a beat: the title at 4.5:1, every other word at 3:1. Classic keeps the accent.
 - Text on a filled button is `colorScheme.onPrimary` on accent and `onError` on bad.
-- **A file's kind has an ink of its own** (`KindInks`, `ui/theme/Palette.kt`), one per `SizeKind`
+- **A file's kind has an ink of its own** (`KindInks`, `ui/theme/KindInks.kt`), one per `SizeKind`
   under its existing name (Videos, Pictures, Audio, Archives, Packages, Documents, Everything
   else), for Disk map's boxes, bar, legend and By type, and
   anything else that colours space by kind. Categorical, so the same seven in every palette (an
