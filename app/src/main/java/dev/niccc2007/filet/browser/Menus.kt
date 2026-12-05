@@ -58,7 +58,8 @@ fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
     val step = view.step
     // Disk map keeps an order of its own (Prefs.diskSort), so with the map on in the pane being
     // looked at, this sort is the map's and the list's own order is left as it is.
-    val mapOn = focused?.diskMap == true
+    // In a folder only: the pane keeps the map on over Home and the pages, which it does not order.
+    val mapOn = focused?.diskMap == true && focused?.kind == PaneKind.FOLDER
     val sort = view.sortFor(mapOn)
     val setSort: (dev.niccc2007.filet.data.SortSpec) -> Unit = { spec ->
         vm.views.change(at) { if (mapOn) it.copy(diskSort = spec) else it.copy(sort = spec) }
@@ -213,8 +214,10 @@ fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
             // Disk map: the same kind of control as the tree - a way of looking at this folder,
             // on for a while and then off. Only in a folder, where there is a drive to walk.
             if (pane != null && paneState?.kind == PaneKind.FOLDER) {
-                PopRow(FiletIcons.DiskMap, "Disk map", active = paneState.diskMap) {
-                    vm.setDiskMapView(!paneState.diskMap, at = paneState.cwd)
+                // The setting where the pane is, read and flipped: the pane follows it (DiskLink),
+                // so a tap always moves it, whatever the pane's own flag says at that moment.
+                PopRow(FiletIcons.DiskMap, "Disk map", active = view.diskMap) {
+                    vm.setDiskMapView(!view.diskMap, at = paneState.cwd)
                 }
                 // How it draws a row's share, and List or Grid: here and in Settings › View, not
                 // on the strip (approved storage mock, round 3). Only while it is on, since they

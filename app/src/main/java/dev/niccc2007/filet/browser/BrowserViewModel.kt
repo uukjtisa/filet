@@ -380,11 +380,18 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             .filterNotNull()
             .onStart { emit(pane.state.value.cwd ?: dev.niccc2007.filet.vfs.VPath.of("local", "/")) }
             .distinctUntilChanged()
-        combine(place, views.changes) { at, _ -> views.at(at).diskMap }
+        // With the pane's own flag, so a pane that lost it is put right at once rather than only
+        // when the setting next moves (DiskLink).
+        val paneOn = pane.state.map { it.diskMap }.distinctUntilChanged()
+        combine(place, views.changes, paneOn) { at, _, mine -> views.at(at).diskMap to mine }
             .distinctUntilChanged()
-            .collect { on ->
-                if (on && pane.id !in diskLinks) linkDiskMap(pane, true)
-                if (!on && (pane.id in diskLinks || pane.state.value.diskMap)) linkDiskMap(pane, false)
+            .collect { (on, mine) ->
+                when (DiskLink.step(on, linked = pane.id in diskLinks, paneOn = mine)) {
+                    DiskLink.Step.LINK -> linkDiskMap(pane, true)
+                    DiskLink.Step.UNLINK -> linkDiskMap(pane, false)
+                    DiskLink.Step.MARK -> pane.setDiskMap(true)
+                    DiskLink.Step.NONE -> Unit
+                }
             }
     }
 

@@ -374,7 +374,7 @@ private fun BrowserBody(vm: BrowserViewModel) {
                             Body(vm, app, paneA, paneB, registry) { ghost = it }
                         }
                         // Not while something is dragged: Disk map's basket takes the foot then, as the drop.
-                        if (selectionUp && !(app.drag != null && activeState?.diskMap == true) && activeState != null && active != null) {
+                        if (selectionUp && !(app.drag != null && activeState?.diskMap == true && activeState?.kind == PaneKind.FOLDER) && activeState != null && active != null) {
                             // Off a folder - a category, New files - the rows are the ones its
                             // screen drew, and the writes are asked of the folders the files are in.
                             val shown by active.shown.collectAsState()
@@ -1828,7 +1828,8 @@ private fun SelectionBar(
     val chosen = if (buttons) SelectionBarConfig.normalise(vm.prefs.selectionBar.collectAsState().value) else emptyList()
     // In Disk map the pill carries Add to basket too (E4): a filter over the one list, its place
     // after the buttons chosen in Settings.
-    val inDiskMap = vm.focusedPane()?.state?.value?.diskMap == true
+    // A pane keeps the map on over Home and the pages, where there is no basket to add to.
+    val inDiskMap = vm.focusedPane()?.state?.value?.let { it.diskMap && it.kind == PaneKind.FOLDER } == true
     val onBar = if (buttons && inDiskMap && BASKET_ID !in chosen) chosen + BASKET_ID else chosen
     var moreOpen by remember { mutableStateOf(false) }
     // A bar button with rows of its own (Share) opens them as a dialogue: a bar at the bottom of

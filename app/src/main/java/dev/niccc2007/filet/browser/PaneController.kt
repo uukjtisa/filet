@@ -660,7 +660,11 @@ class PaneController(
         back.addLast(_state.value.copy(entries = emptyList()))
         forward.clear()
         raw = emptyList()
-        _state.value = next.copy(canGoBack = back.isNotEmpty(), canGoForward = false)
+        // Disk map is a view the pane keeps on every page, as restore() keeps it. Bug identified
+        // here: a page built fresh (Home, a tool's page, a Bin) fell back to the map off while the
+        // setting stayed on, so the next folder came back without the map and the View panel's
+        // switch wrote "on" over "on" and did nothing.
+        _state.value = next.copy(canGoBack = back.isNotEmpty(), canGoForward = false, diskMap = _state.value.diskMap)
     }
 
     fun goBack(): Boolean {
