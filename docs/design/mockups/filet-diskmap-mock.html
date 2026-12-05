@@ -86,6 +86,7 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
 .grab { height:22px; display:flex; align-items:center; justify-content:center; gap:8px; background:var(--surface); border-bottom:1px solid var(--line);
   cursor:ns-resize; font-size:10px; color:var(--fg3); flex:none; user-select:none; }
 .grab i { width:36px; height:4px; border-radius:2px; background:var(--fg3); display:block; }
+.fold { background:var(--sunken); padding:7px 0 1px; cursor:pointer; }
 .mini { height:14px; display:flex; margin:0 12px 6px; border-radius:3px; overflow:hidden; }
 .mini i { display:block; height:100%; border-right:1px solid var(--sunken); }
 
@@ -257,7 +258,7 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
 </head>
 <body>
 <div class="panel">
-  <h1>Disk map, round 9</h1>
+  <h1>Disk map, round 10</h1>
   <div style="color:#999">Every screen here is a proposal to look at, not a decision. Nothing in it is built.</div>
 
   <h2>Screen</h2>
@@ -265,7 +266,7 @@ body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; backg
     <button data-s="plain">0 Turn it on (View)</button>
     <button data-s="pick">1 From Tools</button>
     <button data-s="list" class="on">2 The map (round 3)</button>
-    <button data-s="boxes">3 Boxes</button>
+    <button data-s="boxes">3 Boxes (pulled down)</button>
     <button data-s="filter">4 Filters</button>
     <button data-s="hints">5 Cleanup hints</button>
     <button data-s="basket">6 Delete basket</button>
@@ -311,7 +312,7 @@ function kindOf(n){ if (n.file) return FK[n.name] || 'other'; const m = MIX[n.na
 const ROOT = T; let STACK = [];
 const DELTA = { Android:+1.9*GB, DCIM:+0.7*GB, Download:-2.2*GB, Movies:+3.9*GB, Music:0, Pictures:+0.1*GB, Documents:0, 'backup-2023.zip':0 };
 const HUES = ['#7FA8B8','#8FB58A','#C9A36A','#B48FB8','#C97F7F','#8A9FC9','#B8B07F','#7FB8AE','#9A968D'];
-let S = { screen:'list', where:'drawer', look:'cols', drawerH:250, focus:null, basket:new Set(), filt:{age:'1y', size:'100M', kind:'all'}, menu:false, sheet:null, dupsSel:new Set(['a2','b2','b3','c2','c3']) };
+let S = { screen:'list', where:'drawer', look:'cols', drawerH:0, focus:null, basket:new Set(), filt:{age:'1y', size:'100M', kind:'all'}, menu:false, sheet:null, dupsSel:new Set(['a2','b2','b3','c2','c3']) };
 
 function el(h){ const d=document.createElement('div'); d.innerHTML=h.trim(); return d.firstChild; }
 function statusBar(){ return `<div class="status"><span>9:41</span><span>5G ▮▮▮ 82%</span></div>`; }
@@ -333,7 +334,7 @@ function enter(name){ const n = T.kids.find(k=>k.name===name); if (!n || n.file 
 function up(i){ STACK = STACK.slice(0,i); T = i===0 ? ROOT : STACK[i-1]; S.picked=null; draw(); }
 function strip(extra=''){
   const used = DRIVE.used, t = DRIVE.total;
-  const links = `<span class="link ${S.screen==='boxes'&&S.where==='mode'?'on':''}" onclick="go('boxes')">Boxes</span><span class="link" onclick="go('bytype')">By type</span>`;
+  const links = `<span class="link" onclick="go('bytype')">By type</span>`;
   return `<div class="strip">
     <div class="l1"><span class="total">${fmt(T.size)}</span><span class="of">here · ${Math.round(T.size/DRIVE.total*100)}% of the drive</span>${links}</div>
     <div class="drive"><i style="width:${T.size/t*100}%;background:var(--accent)"></i><i style="width:${(used-T.size-DRIVE.apps)/t*100}%;background:#4f6b77"></i><i class="apps" style="width:${DRIVE.apps/t*100}%"></i></div>
@@ -522,6 +523,13 @@ function oldBoxesHtml(W, H){
   }).join('');
 }
 function boxTap(n){ const k = T.kids.find(x=>x.name===n); if (!k) return; if (!k.file) { fill(k); enter(n); } else { S.picked = S.picked===n ? null : n; draw(); } }
+// The pull-down: folded, a one-line bar of the folder's items in their kinds' colours; pulled (or tapped), the boxes.
+function drawer(){
+  const H = S.drawerH;
+  let d = H > 30 ? `<div class="boxes" style="height:${H}px">${boxesHtml(360, H)}</div>` + legend()
+                 : `<div class="fold" onclick="S.drawerH=250;draw()" title="Pull down for boxes">${miniBar()}</div>`;
+  return d + `<div class="grab" id="grab"><i></i>${H>30?'drag to size · push up to fold':'pull down for boxes'}</div>`;
+}
 function miniBar(){ return `<div class="mini">${T.kids.map(k=>`<i style="width:${k.size/T.size*100}%;background:${KIND[kindOf(k)][1]}" title="${k.name}"></i>`).join('')}</div>`; }
 
 /* ---------- Screens ---------- */
@@ -533,8 +541,8 @@ const CAP = {
   tools: `<p>Tools keeps one way into Disk map (it asks which drive, then opens the browser with it on). Duplicates moved into Disk map.</p>`,
   dups: `<p><b>Duplicates live in Disk map</b>: the chip on the strip (⧉ Duplicates · 2.9 GB) opens them for the folder you are in and below; <b>‹ Back to the map</b> at the top returns. Tools no longer has a Duplicates tile.</p><p>Groups say why they match: <b>Same content</b> (the only kind Filet picks for you; copy names like (1) and - Copy count as the same name), <b>Same name, other size</b> (never picked; the better-quality or newest copy is marked to keep), and <b>Folders</b> compared by what is inside. Every group says which copy stays and why.</p>`,
   pick: `<p><b>From Tools</b>, Disk map asks which drive, then opens the <b>file browser</b> at that drive's top with Disk map on: the state bar under the toolbar, the same tabs and bottom bar. It is a state, like picking files for another app: <b>Back goes up a folder</b> as always and, at the top, leaves Disk map; it never returns to Tools.</p>`,
-  list: `<p><b>Every item is its own row</b>, down to the smallest: the map never lumps things into \"others\". Tap a folder row to go in; the path at the top and the <b>up row</b> (\"..\" with the up badge, the browser's own) bring you back out. The up row says where it goes, takes a drop as a folder does, and stops at the drive the map was made of. The strip has <b>Boxes</b> and <b>By type</b>, and a chip line: Filter, the hints, and the change since the last walk.</p><p>Drag a row onto the <b>basket bar</b> at the foot (on the phone: hold, then drag), or right-click it here.</p>`,
-  boxes: `<p><b>The pull-down shows only the folder you are in</b>, the same one the list shows, one level: each box is one item, as big as its space. <b>The colour is its kind</b> (a folder takes its biggest kind, with its mix in a strip at its foot), so the map also says what kind of thing takes the room. <b>Every item is its own box</b>, the smallest as thin slivers that name themselves on a hold; nothing is lumped into \"others\".</p><p><b>Tap a folder box: the boxes and the list both go in.</b> Tap a file: it is picked in the list. Hold: basket. The breadcrumb comes back out. Flick the grip up and it folds to a one-line bar in the same colours.</p><p>By type stays its own view on the strip: it answers a different question, what kinds take space anywhere below here.</p>`,
+  list: `<p><b>Every item is its own row</b>, down to the smallest: the map never lumps things into \"others\". Tap a folder row to go in; the path at the top and the <b>up row</b> (\"..\" with the up badge, the browser's own) bring you back out. The up row says where it goes, takes a drop as a folder does, and stops at the drive the map was made of. Under the strip, the <b>one-line bar</b> pulls down into boxes. The strip has <b>By type</b> and a chip line: Filter, the hints, and the change since the last walk.</p><p>Drag a row onto the <b>basket bar</b> at the foot (on the phone: hold, then drag), or right-click it here.</p>`,
+  boxes: `<p><b>Boxes are not a switch.</b> Under the strip there is always a one-line bar: the folder's items in their kinds' colours, as wide as their space. <b>Pull it down</b> (or tap it) and it opens into the boxes of the folder you are in, one level, every item its own box; drag the grip to size it, push it up and it folds back to the bar. Tap a folder box to go in (the list follows), tap a file to pick it, hold for its name or to drag it to the basket.</p><p>By type stays a link on the strip: it answers a different question, which kinds take the space below here.</p>`,
   filter: `<p><b>What it is for:</b> hunting the big, stale stuff. Say \"not changed for a year, bigger than 100 MB, videos\", and the map counts only those files: the list, the boxes and By type show where they sit, and the totals say how much they come to. It never deletes anything.</p><p><b>How it behaves, always the same way:</b> the Filter chip opens the dialogue; nothing changes until <b>Show N files</b>. Then the strip shows each part as a chip: tap one to edit the filter, × on it to drop that part (× only ever removes a filter part here; going back is always a worded button). With none left, the chip is Filter again. A hint's Show these opens the same dialogue, filled in, so there is one way to filter, not two.</p>`,
   hints: `<p>Hints come in three groups, each under its own titled rule: <b>Usually safe</b>, <b>Check first</b>, and <b>Tidy only</b> (frees nothing), with each group's total at the end of its rule. Each row says what it is and why, with its size and count; <b>Show these</b> opens the filter filled in (the same dialogue as the strip's Filter), and <b>Add to basket</b> collects them. Nothing is deleted from this sheet. What a file manager cannot reach (apps' caches) is said, not hidden.</p>`,
   basket: `<p><b>The basket bar is always at the foot of the map</b>, thin: \"Basket · drag files or folders here\", or once it holds something, \"Basket · 4 · 9.10 GB\" with Review. While a row or a box is dragged it grows a little, turns red-dashed and says \"Drop to add to the basket\". Tap it to review.</p><p><b>Review is one compact list</b>, biggest first: a colour edge for the kind, the name, where it is, the size, and <b>Keep</b> to take it out (the file stays). Only a copy says more (which copy stays). <b>Map</b> shows the same items as boxes. Move to the bin is the default; <b>Skip the bin</b> turns the button red and frees the space now.</p><p>Try it on screen 2: drag a row onto the bar.</p>`,
@@ -562,17 +570,7 @@ function draw(){
       <div class="card ${S.remD?'on':''}" onclick="S.remD=!S.remD;draw()"><span class="box ${S.remD?'on':''}">${S.remD?TICK:''}</span><div><div class="lab">Open this drive straight away</div><div class="l2">Hold Disk map in Tools to choose again.</div></div></div>`,
       `<div class="btn" onclick="go('list')">Cancel</div><div class="btn p" onclick="go('list')">Map ${['Internal storage','SD card','USB drive','NAS'][pk]}</div>`);
   } else if (sc === 'boxes'){
-    const W = 360;
-    if (true){
-      const H = S.drawerH;
-      h += strip(chips());
-      if (H > 30) h += `<div class="boxes" style="height:${H}px">${boxesHtml(W, H)}</div>` + legend();
-      else h += `<div style="background:var(--sunken);padding-top:6px">${miniBar()}</div>`;
-      h += `<div class="grab" id="grab"><i></i>${H>30?'drag · flick up to fold':'pull down for boxes'}</div>`;
-      h += head() + `<div class="body">${rows(T.kids)}</div>`;
-    } else {
-      h += strip(chips()) + `<div class="boxes mode" id="bm"></div>`;
-    }
+    S.drawerH = Math.max(S.drawerH, 250); S.screen = 'list'; mark('boxes'); return draw();
   } else if (sc === 'filter'){
     // The screen button only opens the dialogue over the list, as the Filter chip does.
     S.screen='list'; if (S.sheet!=='filter') { S.draft = JSON.parse(JSON.stringify(S.applied)); S.sheet='filter'; } mark('list'); return draw();
@@ -675,14 +673,14 @@ function draw(){
   } else {
     if (isOn(S.applied)) {
       const r = filteredRows();
-      h += strip(chips() + `<div class="l2" style="margin-top:6px;color:var(--warn)"><b style="color:var(--warn)">${fmt(r.tot)} of ${fmt(T.size)} match</b>&nbsp;· ${r.n} files</div>`);
+      h += strip(chips() + `<div class="l2" style="margin-top:6px;color:var(--warn)"><b style="color:var(--warn)">${fmt(r.tot)} of ${fmt(T.size)} match</b>&nbsp;· ${r.n} files</div>`) + drawer();
       h += head() + `<div class="body">${rows(r.list, {meta:k=>k.file?'matches':`${k.files} matching file${k.files>1?'s':''} inside`})}</div>`;
     } else if (S.changes) {
       const sorted = T.kids.slice().sort((a,b)=>(DELTA[b.name]||0)-(DELTA[a.name]||0));
-      h += strip(chips()) + `<div class="head"><span>NAME</span><span class="grow"></span><span>CHANGE ▾</span><span style="margin-left:14px;color:var(--good);cursor:pointer" onclick="S.sincePop=!S.sincePop;draw()">SINCE ${(S.since||'28 Nov').toUpperCase()} ▾</span></div>`;
+      h += strip(chips()) + drawer() + `<div class="head"><span>NAME</span><span class="grow"></span><span>CHANGE ▾</span><span style="margin-left:14px;color:var(--good);cursor:pointer" onclick="S.sincePop=!S.sincePop;draw()">SINCE ${(S.since||'28 Nov').toUpperCase()} ▾</span></div>`;
       if (S.sincePop) h += `<div class="vpop" style="top:262px;right:10px;width:210px"><div class="vh">Compare with the map of</div>${['28 Nov','14 Nov','2 Nov','19 Oct','1 Oct'].map(d=>`<div class="vr" onclick="S.since='${d}';S.sincePop=0;draw()">${d}<span class="grow"></span>${(S.since||'28 Nov')===d?'✓':''}</div>`).join('')}<div class="vh" style="text-transform:none;letter-spacing:0">Filet keeps the last 5 maps of each drive.</div></div>`;
       h += `<div class="body">${rows(sorted, {delta:1, meta:k=>k.name==='Movies'?'new since then: Dune.Part.Two.mkv':k.file?'file':`${(k.files||0).toLocaleString()} files`})}</div>`;
-    } else h += strip(chips()) + head() + `<div class="body">${rows(T.kids)}</div>`;
+    } else h += strip(chips()) + drawer() + head() + `<div class="body">${rows(T.kids)}</div>`;
     if (S.sheet === 'filter') {
       const d = S.draft, m = matchF(d), tot = m.reduce((a,x)=>a+x[2],0);
       const seg = (list, key) => `<div class="seg">${list.map(x=>`<span class="${d[key]===x[0]?'on':''}" onclick="S.draft.${key}='${x[0]}';draw()">${x[1]}</span>`).join('')}</div>`;
