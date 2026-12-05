@@ -107,12 +107,22 @@ fun TabHeader(
     val colors = Filet.colors
     // In one-handed mode the band over the page shows the title, large, with [detail] under it,
     // so the heading hands both up and keeps only its actions, right under the band where the
-    // thumb is. With no actions it draws nothing at all.
-    if (dev.niccc2007.filet.browser.bandTakesHeading(title, detail)) {
-        if (actions == null) return
-        Column(Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 2.dp, bottom = 11.dp)) { FlowRowActions(actions) }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.seam))
-        return
+    // thumb is. With no actions it keeps a sliver of room, never nothing (OneHand.headingShows:
+    // an empty first item read as scrolled past and the band shut at every pull).
+    val banded = dev.niccc2007.filet.browser.bandTakesHeading(title, detail)
+    when (dev.niccc2007.filet.browser.OneHand.headingShows(banded, rest = actions != null)) {
+        dev.niccc2007.filet.browser.OneHand.HeadingShows.WHOLE -> Unit
+        dev.niccc2007.filet.browser.OneHand.HeadingShows.ROOM -> {
+            dev.niccc2007.filet.browser.HeadingHandedUp()
+            return
+        }
+        dev.niccc2007.filet.browser.OneHand.HeadingShows.REST -> {
+            Column(Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 2.dp, bottom = 11.dp)) {
+                if (actions != null) FlowRowActions(actions)
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.seam))
+            return
+        }
     }
     Column(
         Modifier

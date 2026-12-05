@@ -293,6 +293,10 @@ fun bandInk(ink: Color) {
  * detail line, so the heading hands both up here and leaves them out of itself (true). Every
  * heading goes through this one call (`TabHeader` and the pages that draw their own), so no page
  * prints its title twice.
+ *
+ * What the heading then draws is [OneHand.headingShows]'s answer, never nothing: with nothing
+ * left of it, [HeadingHandedUp]. A list whose first item has no height reads as scrolled away
+ * from its top, and the band shut at every pull (#79).
  */
 @Composable
 fun bandTakesHeading(title: String, detail: String?): Boolean {
@@ -314,6 +318,16 @@ fun bandTakesHeading(title: String, detail: String?): Boolean {
         }
     }
     return true
+}
+
+/**
+ * A heading's item in [OneHand.HeadingShows.ROOM]: [OneHand.HANDED_UP_HEADING_DP] of empty room,
+ * so the list's first item is never one of no height. A bare `return` after [bandTakesHeading]
+ * is the defect this replaces.
+ */
+@Composable
+fun HeadingHandedUp() {
+    Spacer(Modifier.fillMaxWidth().height(OneHand.HANDED_UP_HEADING_DP.dp))
 }
 
 /**

@@ -168,6 +168,44 @@ object OneHand {
 
     const val LOCKUP_MARGIN_DP = 16f
 
+    /**
+     * What a page's heading draws in its list item. There is no "nothing": see [headingShows].
+     */
+    enum class HeadingShows {
+        /** The mode is off or the page has no band: the title, its controls and the seam. */
+        WHOLE,
+
+        /** The band has the title; the heading keeps its controls, under the band. */
+        REST,
+
+        /** The band has the title and there is nothing else: [HANDED_UP_HEADING_DP] of room. */
+        ROOM,
+    }
+
+    /**
+     * What a heading draws, from whether the band took its title ([banded], `bandTakesHeading`)
+     * and whether it has anything besides the title ([rest]: actions, a button).
+     *
+     * Bug identified here (#79): a heading the band had taken with nothing else to draw returned
+     * nothing, and its list item was 0 px tall. A lazy list counts a first item of no height as
+     * already scrolled past, so at its top it reported index 1 and `canScrollBackward`; the up
+     * chevron showed, and BackToTop's `Follow` read the list as away from its top and closed the
+     * band, on arrival and again during a pull. The page came down a few pixels and sprang back.
+     * Tools, Bookmarks and Network and root all led their lists with such a heading.
+     */
+    fun headingShows(banded: Boolean, rest: Boolean): HeadingShows = when {
+        !banded -> HeadingShows.WHOLE
+        rest -> HeadingShows.REST
+        else -> HeadingShows.ROOM
+    }
+
+    /**
+     * The room a heading keeps in its list in [HeadingShows.ROOM], in dp. Never 0 (see
+     * [headingShows]). One dp of nothing is invisible and keeps a list's top a top; it is still a
+     * whole pixel at the lowest density Android draws at.
+     */
+    const val HANDED_UP_HEADING_DP = 1f
+
     /** How open the band is on arriving somewhere: whole, except in [ReachSpace.PULL]. */
     fun bandOpensAtArrival(space: ReachSpace): Boolean = space != ReachSpace.PULL
 
