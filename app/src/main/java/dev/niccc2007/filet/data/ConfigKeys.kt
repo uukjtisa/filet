@@ -79,6 +79,7 @@ object ConfigKeys {
         look("browse.pillButtons", ConfigType.BOOL),
         look("browse.split", ConfigType.FLOAT),
         look("browse.restoreTabs", ConfigType.BOOL),
+        look("browse.pagesInNewTab", ConfigType.BOOL),
         look("browse.upRow", ConfigType.BOOL),
         look("entry.parts", ConfigType.STRING),
         look("entry.sideFile", ConfigType.STRING),

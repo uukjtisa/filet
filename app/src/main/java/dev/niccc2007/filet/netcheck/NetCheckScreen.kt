@@ -115,7 +115,7 @@ fun NetCheckScreen(vm: BrowserViewModel) {
             Fix.USE_ADDRESS -> f.arg?.let(check::useAddress)
             Fix.OPEN_CLOSED_SETTING -> {
                 dev.niccc2007.filet.settings.SettingsJump.request(dev.niccc2007.filet.nearby.IncomingStore.KEY_READY)
-                vm.focusedPane()?.openSpecial(PaneKind.SETTINGS, "Settings")
+                vm.openPage(dev.niccc2007.filet.browser.Page(PaneKind.SETTINGS, "Settings"))
             }
             Fix.OPEN_BATTERY -> dev.niccc2007.filet.nearby.openBatterySettings(context)
             Fix.OPEN_AUTOSTART -> autoStart()

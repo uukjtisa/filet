@@ -60,7 +60,7 @@ internal fun IncomingRow(vm: dev.niccc2007.filet.browser.BrowserViewModel) {
         lead = NLead.Glyph(FiletIcons.Tune),
         onClick = {
             dev.niccc2007.filet.settings.SettingsJump.request(PushInbox.KEY_POPUPS)
-            vm.focusedPane()?.openSpecial(dev.niccc2007.filet.browser.PaneKind.SETTINGS, "Settings")
+            vm.openPage(dev.niccc2007.filet.browser.Page(dev.niccc2007.filet.browser.PaneKind.SETTINGS, "Settings"))
         },
     )
 }

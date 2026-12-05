@@ -77,7 +77,7 @@ object Tools {
         when (tool.id) {
             DISK_MAP -> vm.openDiskMapTool()
             TRAWL -> vm.openTrawl()
-            else -> tool.kind?.let { vm.focusedPane()?.openSpecial(it, tool.label) }
+            else -> tool.kind?.let { vm.openPage(dev.niccc2007.filet.browser.Page(it, tool.label)) }
         }
     }
 }

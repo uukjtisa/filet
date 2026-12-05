@@ -503,6 +503,37 @@ class PaneController(
     fun openSpecial(kind: PaneKind, title: String) = goto(PaneState(id = id, kind = kind, title = title))
 
     /**
+     * Show [page] here. Only `BrowserViewModel.openPage` calls this for a page asked for from
+     * outside the pane: it decides first whether the page belongs in this tab at all (PageTabs).
+     */
+    fun show(page: Page) {
+        when (page.kind) {
+            PaneKind.HOME -> openHome()
+            PaneKind.CATEGORY -> page.category?.let(::openCategory) ?: openHome()
+            // Arriving from outside the pane: a tree opens the trunk rather than re-rooting.
+            PaneKind.FOLDER -> page.folder?.let { jumpTo(it) } ?: openHome()
+            else -> openSpecial(page.kind, page.title)
+        }
+    }
+
+    /** [page] as this pane's first screen, with nothing behind it: a tab opened for the page. */
+    fun startAt(page: Page) {
+        show(page)
+        back.clear()
+        forward.clear()
+        _state.update { it.copy(canGoBack = false, canGoForward = false) }
+    }
+
+    /**
+     * The pane whose tab this one was opened beside (PageTabs), by id, or null. Back with nothing
+     * left here goes to it through [leave].
+     */
+    var opener: Int? = null
+
+    /** Back with nothing left in this pane's history: true when it was taken (PageTabs.backTo). */
+    var leave: (() -> Boolean)? = null
+
+    /**
      * Rows held at the bottom because they just arrived. View state, never persisted.
      *
      * Restoring one from disk would put a just-arrived row under a file from last week.
@@ -621,7 +652,8 @@ class PaneController(
     }
 
     fun goBack(): Boolean {
-        val prev = back.removeLastOrNull() ?: return false
+        // Nothing left here: a tab opened beside another for a page goes back to that one.
+        val prev = back.removeLastOrNull() ?: return leave?.invoke() == true
         forward.addLast(_state.value.copy(entries = emptyList()))
         restore(prev)
         return true

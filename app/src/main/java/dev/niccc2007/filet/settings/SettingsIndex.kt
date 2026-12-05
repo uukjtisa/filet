@@ -144,6 +144,14 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         text = "Restore tabs Reopens the last session's tabs on start.",
     ),
     SettingsEntry(
+        key = Prefs.K_PAGES_IN_NEW_TAB,
+        title = "Pages in a new tab",
+        tab = SettingsGroup.BROWSING,
+        section = "Browsing",
+        text = "Pages in a new tab Settings, Tools and the other pages open beside the " +
+            "current tab instead of in it.",
+    ),
+    SettingsEntry(
         key = Prefs.K_UP_ROW,
         title = "Up row",
         tab = SettingsGroup.BROWSING,

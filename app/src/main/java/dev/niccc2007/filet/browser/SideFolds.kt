@@ -135,11 +135,11 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
                 val open by prefs.drawerQuick.collectAsState()
                 SwitcherGroup("Quick access", detail = "", open = open, onToggle = { prefs.setDrawerQuick(!open) }, onLongClick = hold(id)) {
                     SwitcherRow(FiletIcons.Home, "Home", i++, reduced, onLongClick = pinTab(vm, TabTarget.HOME, onGo)) {
-                        vm.focusedPane()?.openHome(); onGo()
+                        vm.openPage(Page.HOME); onGo()
                     }
                     for (q in quick) {
                         SwitcherRow(FiletIcons.Folder, q.label, i++, reduced) {
-                            vm.focusedPane()?.jumpTo(q.path); onGo()
+                            vm.openPage(Page.folder(q.path)); onGo()
                         }
                     }
                     SeeAll(seeAll, vm, i++, reduced, onGo)
@@ -211,7 +211,7 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
                         SwitcherRow(FiletIcons.Storage, v.label, i++, reduced) {
                             // Arriving from outside the pane, so a tree opens the trunk rather
                             // than re-rooting at the volume.
-                            vm.focusedPane()?.jumpTo(v.node.path); onGo()
+                            vm.openPage(Page.folder(v.node.path)); onGo()
                         }
                     }
                     for (c in unlisted.take(MAX_SHARES)) {
@@ -334,7 +334,7 @@ private fun Rows(
             d.icon, d.label, from + k, reduced,
             count = if (d.kind == PaneKind.BOOKMARKS) bookmarkCount.takeIf { it > 0 }?.toString() else null,
             onLongClick = pinTab(vm, dev.niccc2007.filet.shortcuts.tabOfPane(d.kind, null), onGo),
-        ) { vm.focusedPane()?.openSpecial(d.kind, d.label); onGo() }
+        ) { vm.openPage(Page(d.kind, d.label)); onGo() }
     }
 }
 
@@ -352,7 +352,7 @@ private fun SeeAll(
             d.icon, d.seeAll ?: d.label, index, reduced, quiet = true,
             onLongClick = pinTab(vm, dev.niccc2007.filet.shortcuts.tabOfPane(d.kind, null), onGo),
         ) {
-            vm.focusedPane()?.openSpecial(d.kind, d.label); onGo()
+            vm.openPage(Page(d.kind, d.label)); onGo()
         }
     }
 }
@@ -382,7 +382,7 @@ private fun Hint(text: String) {
 }
 
 private fun openNewFiles(vm: BrowserViewModel) {
-    vm.focusedPane()?.openSpecial(PaneKind.HISTORY, dev.niccc2007.filet.home.HomeSections.ARRIVED_TAB)
+    vm.openPage(Page(PaneKind.HISTORY, dev.niccc2007.filet.home.HomeSections.ARRIVED_TAB))
 }
 
 /** `now`, `5m`, `3h`, `2d`, then a date: short enough to sit at the end of a row in the narrowest side bar. */

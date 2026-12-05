@@ -222,6 +222,14 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     private val _restoreTabs = stored { sp.getBoolean(K_RESTORE_TABS, true) }
     val restoreTabs: StateFlow<Boolean> = _restoreTabs.asStateFlow()
 
+    /**
+     * Pages (Settings, Tools, a category and the rest) open in a new tab beside the current one
+     * instead of in it (#81). A page already open in a tab is switched to either way (PageTabs).
+     * Defaults to ON: the tab a page was opened from is never lost.
+     */
+    private val _pagesInNewTab = stored { sp.getBoolean(K_PAGES_IN_NEW_TAB, true) }
+    val pagesInNewTab: StateFlow<Boolean> = _pagesInNewTab.asStateFlow()
+
     /** The bottom bar, as stored ids. Always read through `BottomBarConfig.normalise`. */
     private val _bottomBar = stored { sp.getString(K_BOTTOM_BAR, null) }
     val bottomBar: StateFlow<String?> = _bottomBar.asStateFlow()
@@ -1893,6 +1901,8 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
 
     fun setRestoreTabs(v: Boolean) { _restoreTabs.value = v; sp.edit().putBoolean(K_RESTORE_TABS, v).apply() }
 
+    fun setPagesInNewTab(v: Boolean) { _pagesInNewTab.value = v; sp.edit().putBoolean(K_PAGES_IN_NEW_TAB, v).apply() }
+
     fun setBottomBar(v: String) { _bottomBar.value = v; sp.edit().putString(K_BOTTOM_BAR, v).apply() }
     fun setBarPlace(v: dev.niccc2007.filet.browser.BarPlace) { _barPlace.value = v; sp.edit().putString(K_BAR_PLACE, v.name).apply() }
     fun setPillButtons(v: Boolean) { _pillButtons.value = v; sp.edit().putBoolean(K_PILL_BUTTONS, v).apply() }
@@ -2091,6 +2101,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_HIDDEN = "browse.hidden"
         const val K_SPLIT_NOTE_FOLDED = "browse.splitNoteFolded"
         const val K_RESTORE_TABS = "browse.restoreTabs"
+        const val K_PAGES_IN_NEW_TAB = "browse.pagesInNewTab"
         const val K_BOTTOM_BAR = "browse.bottomBar"
         const val K_BAR_PLACE = "browse.barPlace"
         const val K_PILL_BUTTONS = "browse.pillButtons"

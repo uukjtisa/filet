@@ -282,6 +282,7 @@ fun SettingsPage(vm: BrowserViewModel) {
     val notices by prefs.notices.collectAsState()
     var openNotices by remember { mutableStateOf(emptySet<dev.niccc2007.filet.jobs.NoticeGroup>()) }
     val restoreTabs by prefs.restoreTabs.collectAsState()
+    val pagesInNewTab by prefs.pagesInNewTab.collectAsState()
     val upRow by prefs.upRow.collectAsState()
     val storedBar by prefs.bottomBar.collectAsState()
     val sort by prefs.sort.collectAsState()
@@ -729,6 +730,16 @@ fun SettingsPage(vm: BrowserViewModel) {
             ) {
                 prefs.setRestoreTabs(it)
             }
+        }
+        // A page already open in a tab is switched to whatever this says (PageTabs, #81).
+        anchor(Prefs.K_PAGES_IN_NEW_TAB)
+        item {
+            ToggleRow(
+                "Pages in a new tab",
+                "Settings, Tools and the other pages open beside the current tab instead of in it.",
+                pagesInNewTab,
+                key = Prefs.K_PAGES_IN_NEW_TAB,
+            ) { prefs.setPagesInNewTab(it) }
         }
         anchor(Prefs.K_UP_ROW)
         item {

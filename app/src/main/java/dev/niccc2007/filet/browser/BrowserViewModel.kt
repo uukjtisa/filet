@@ -1297,6 +1297,70 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         return idx
     }
 
+    /**
+     * Open one of Filet's own pages (#81): switched to where it is already open, else in a new tab
+     * beside [from]'s when Settings says so (on by default), else in [from] as it always was. The
+     * decision is [PageTabs.where].
+     *
+     * Every way a page is opened comes through here, so none can open one differently: the bar
+     * and home-screen shortcuts ([openTab]), the side bar, the menus, notices and a page's own
+     * links. Restoring a saved tab does not: that puts a tab back as it was, not a page asked for.
+     */
+    fun openPage(page: Page, from: PaneController? = focusedPane()) {
+        val pane = from ?: return
+        val list = _tabs.value
+        val where = PageTabs.where(
+            shown = list.map { PageId.of(it.state.value) },
+            current = list.indexOf(pane),
+            wanted = page.id,
+            newTab = graph.prefs.pagesInNewTab.value,
+        )
+        when (where) {
+            is PageTabs.Where.Switch -> showTab(where.index)
+            is PageTabs.Where.Beside -> openBeside(page, pane, where.index)
+            PageTabs.Where.Here -> pane.show(page)
+        }
+    }
+
+    /**
+     * Bring tab [index] forward. In a split, a tab the other side already shows is reached by
+     * moving to that side: putting it on this side too would show one tab twice.
+     */
+    private fun showTab(index: Int) {
+        val s = _state.value
+        if (s.split != SplitMode.OFF) {
+            val other = if (s.focused == Side.A) Side.B else Side.A
+            if ((if (other == Side.A) s.activeA else s.activeB) == index) {
+                focusSide(other)
+                return
+            }
+        }
+        focusTab(index)
+    }
+
+    /** [page] in a new tab put in at [at], just after [from]'s, which Back with nothing left returns to. */
+    private fun openBeside(page: Page, from: PaneController, at: Int) {
+        val pane = newPane()
+        pane.startAt(page)
+        pane.opener = from.id
+        pane.leave = { backToOpener(pane) }
+        val list = _tabs.value
+        val index = at.coerceIn(0, list.size)
+        _tabs.value = list.take(index) + pane + list.drop(index)
+        // The sides point at tabs by index, so every tab from [index] on has moved one along.
+        _state.update { it.copy(activeA = PageTabs.shifted(it.activeA, index), activeB = PageTabs.shifted(it.activeB, index)) }
+        focusTab(index)
+    }
+
+    /** Back with nothing left in [pane]: its tab closes and the tab it was opened beside comes back. */
+    private fun backToOpener(pane: PaneController): Boolean {
+        val list = _tabs.value
+        val to = PageTabs.backTo(me = list.indexOf(pane), opener = list.indexOfFirst { it.id == pane.opener }) ?: return false
+        closeTab(list.indexOf(pane))
+        showTab(to)
+        return true
+    }
+
     fun closeTab(index: Int) {
         val list = _tabs.value
         if (index !in list.indices) return
@@ -1370,15 +1434,16 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * acted when the pane was NOT showing a folder, so pressing it while looking at files -
      * which is almost always - did nothing at all.
      */
-    fun goToFiles() {
-        val pane = focusedPane() ?: return
+    fun goToFiles(from: PaneController? = focusedPane()) {
+        val pane = from ?: return
         val root = _state.value.volumes.firstOrNull()?.node?.path
         val here = pane.state.value.cwd
         when {
             root == null -> pane.openHome()
             here == root -> pane.openHome()
-            // walking: the volume root IS the trunk, so there is nothing to expand down to.
-            else -> pane.navigateTo(root)
+            // walking: the volume root IS the trunk, so there is nothing to expand down to. A
+            // folder place: PageTabs.where keeps it in the current tab.
+            else -> openPage(Page.folder(root), pane)
         }
     }
 
@@ -3796,7 +3861,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * `ActivityBody`.
      */
     fun openActivity() {
-        focusedPane()?.openSpecial(PaneKind.ACTIVITY, SpecialPanes.Pinned.ACTIVITY.label)
+        openPage(Page(PaneKind.ACTIVITY, SpecialPanes.Pinned.ACTIVITY.label))
     }
 
     private val _activityFocus = MutableStateFlow<Long?>(null)
@@ -4442,8 +4507,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun onPinned(p: SpecialPanes.Pinned) {
         when (p) {
             SpecialPanes.Pinned.ACTIVITY -> openActivity()
-            SpecialPanes.Pinned.SETTINGS -> focusedPane()?.openSpecial(PaneKind.SETTINGS, p.label)
-            SpecialPanes.Pinned.ABOUT -> focusedPane()?.openSpecial(PaneKind.ABOUT, p.label)
+            SpecialPanes.Pinned.SETTINGS -> openPage(Page(PaneKind.SETTINGS, p.label))
+            SpecialPanes.Pinned.ABOUT -> openPage(Page(PaneKind.ABOUT, p.label))
             SpecialPanes.Pinned.STOP -> askStop()
         }
     }
@@ -8466,7 +8531,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     /** Network check, in the focused pane: the door every "did not answer" line links to. */
     fun openNetworkCheck() {
-        focusedPane()?.openSpecial(PaneKind.NETCHECK, "Network check")
+        openPage(Page(PaneKind.NETCHECK, "Network check"))
     }
 
     /** Announce again and listen again everywhere; see FiletGraph.restartDiscovery. */
@@ -8984,15 +9049,15 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     fun openTab(target: TabTarget, pane: PaneController? = focusedPane()) {
         when (target) {
-            TabTarget.HOME -> pane?.openHome()
-            TabTarget.FILES -> goToFiles()
-            TabTarget.NEW_FILES -> pane?.openSpecial(PaneKind.HISTORY, dev.niccc2007.filet.home.HomeSections.ARRIVED_TAB)
-            TabTarget.ACTIVITY -> openActivity()
+            TabTarget.HOME -> openPage(Page.HOME, pane)
+            TabTarget.FILES -> goToFiles(pane)
+            TabTarget.NEW_FILES -> openPage(Page(PaneKind.HISTORY, dev.niccc2007.filet.home.HomeSections.ARRIVED_TAB), pane)
+            TabTarget.ACTIVITY -> openPage(Page(PaneKind.ACTIVITY, SpecialPanes.Pinned.ACTIVITY.label), pane)
             TabTarget.PHOTOS, TabTarget.VIDEOS, TabTarget.AUDIO, TabTarget.PACKAGES,
-            TabTarget.DOCUMENTS, TabTarget.ARCHIVES -> target.category?.let { pane?.openCategory(it) }
+            TabTarget.DOCUMENTS, TabTarget.ARCHIVES -> target.category?.let { openPage(Page.category(it), pane) }
             TabTarget.BOOKMARKS, TabTarget.OPENED, TabTarget.PLAYLISTS, TabTarget.STAGES, TabTarget.CARRY_ON,
             TabTarget.REMOTES, TabTarget.SHARE, TabTarget.PORTAL, TabTarget.APPS, TabTarget.SHORTCUTS,
-            TabTarget.SCRIPTS, TabTarget.SCAN, TabTarget.QR_MAKER, TabTarget.NETCHECK, TabTarget.TOOLS, TabTarget.SETTINGS -> pane?.openSpecial(target.kind, target.label)
+            TabTarget.SCRIPTS, TabTarget.SCAN, TabTarget.QR_MAKER, TabTarget.NETCHECK, TabTarget.TOOLS, TabTarget.SETTINGS -> openPage(Page(target.kind, target.label), pane)
         }
     }
 
@@ -10075,7 +10140,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             if (script == null) toast("That script no longer exists.")
             else if (graph.scripts.isApproved(script)) runScript(script)
             else {
-                pane.openSpecial(PaneKind.SCRIPTS, "Scripts")
+                openPage(Page(PaneKind.SCRIPTS, "Scripts"), pane)
                 toast("Approve it once, then it can run from the home screen.")
             }
             return
@@ -10090,14 +10155,14 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         when (dev.niccc2007.filet.shortcuts.AppAction.parse(raw)) {
             dev.niccc2007.filet.shortcuts.AppAction.INDEX_NOW -> reindexNow()
             dev.niccc2007.filet.shortcuts.AppAction.SHARE_NEARBY -> {
-                pane.openSpecial(PaneKind.NEARBY, "Nearby")
+                openPage(Page(PaneKind.NEARBY, "Nearby"), pane)
                 graph.nearby.start()
             }
             dev.niccc2007.filet.shortcuts.AppAction.STOP_SHARING -> {
                 // Opens the tab as well as stopping. Something was running and is now not, and
                 // a shortcut that silently changes state and shows nothing is indistinguishable
                 // from one that did nothing.
-                pane.openSpecial(PaneKind.NEARBY, "Nearby")
+                openPage(Page(PaneKind.NEARBY, "Nearby"), pane)
                 graph.nearby.stop()
             }
             dev.niccc2007.filet.shortcuts.AppAction.SEARCH -> pane.openSearch(true)

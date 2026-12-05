@@ -394,7 +394,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                         onLongClick = { menuFor = d.node to false },
                     )
                 }
-                FullListRow(FiletIcons.Download) { pane.openSpecial(PaneKind.HISTORY, HomeSections.ARRIVED_TAB) }
+                FullListRow(FiletIcons.Download) { vm.openPage(dev.niccc2007.filet.browser.Page(PaneKind.HISTORY, HomeSections.ARRIVED_TAB), pane) }
             }
         }
     }
@@ -412,7 +412,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
             onToggle = { if (!edit) vm.prefs.toggleHomeFold(HomeFolds.CATEGORIES) },
             onLongClick = if (edit) null else ({ sectionMenu = HomeCards.CATEGORIES }),
         ) {
-            CategoryTiles(MediaCategory.entries.filter { it.id !in categoriesHidden }) { c -> pane.openCategory(c) }
+            CategoryTiles(MediaCategory.entries.filter { it.id !in categoriesHidden }) { c -> vm.openPage(dev.niccc2007.filet.browser.Page.category(c), pane) }
         }
     }
 
@@ -442,7 +442,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                         onLongClick = { menuFor = node to true },
                     )
                 }
-                FullListRow(FiletIcons.Clock) { pane.openSpecial(PaneKind.RECENT, HomeSections.OPENED) }
+                FullListRow(FiletIcons.Clock) { vm.openPage(dev.niccc2007.filet.browser.Page(PaneKind.RECENT, HomeSections.OPENED), pane) }
             }
         }
     }
@@ -645,7 +645,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                         trailing = if (scanning) ({ ScanningDots(); Spacer(Modifier.width(8.dp)) }) else null,
                         rows = card.size,
                         fullIcon = FiletIcons.Download,
-                        onFull = { pane.openSpecial(PaneKind.HISTORY, HomeSections.ARRIVED_TAB) },
+                        onFull = { vm.openPage(dev.niccc2007.filet.browser.Page(PaneKind.HISTORY, HomeSections.ARRIVED_TAB), pane) },
                     ) { i ->
                         val d = card[i]
                         FeedRow(
@@ -670,7 +670,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                         trailing = null,
                         rows = card.size,
                         fullIcon = FiletIcons.Clock,
-                        onFull = { pane.openSpecial(PaneKind.RECENT, HomeSections.OPENED) },
+                        onFull = { vm.openPage(dev.niccc2007.filet.browser.Page(PaneKind.RECENT, HomeSections.OPENED), pane) },
                     ) { i ->
                         val r = card[i]
                         val node = VNode(r.path, r.isDir, -1, r.at)

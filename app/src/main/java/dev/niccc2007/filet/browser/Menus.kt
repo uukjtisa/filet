@@ -340,8 +340,8 @@ fun MoreMenu(
         if (tabCount > 1) {
             Item(FiletIcons.CloseAll, "Close all tabs") { onDismiss(); vm.closeAllTabs() }
         }
-        Item(FiletIcons.Cog, "Settings") { onDismiss(); pane.openSpecial(PaneKind.SETTINGS, "Settings") }
-        Item(FiletIcons.Info, "About") { onDismiss(); pane.openSpecial(PaneKind.ABOUT, "About") }
+        Item(FiletIcons.Cog, "Settings") { onDismiss(); vm.openPage(Page(PaneKind.SETTINGS, "Settings"), pane) }
+        Item(FiletIcons.Info, "About") { onDismiss(); vm.openPage(Page(PaneKind.ABOUT, "About"), pane) }
     }
 }
 

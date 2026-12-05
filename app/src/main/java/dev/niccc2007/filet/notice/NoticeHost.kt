@@ -42,7 +42,7 @@ fun NoticeHost(vm: BrowserViewModel) {
                 onAbout = {
                     FirstRun.markShown(ctx)
                     Notices.done(NoticeKind.WELCOME)
-                    vm.focusedPane()?.openSpecial(PaneKind.ABOUT, "About")
+                    vm.openPage(dev.niccc2007.filet.browser.Page(PaneKind.ABOUT, "About"))
                 },
                 onDismiss = {
                     FirstRun.markShown(ctx)
