@@ -40,9 +40,11 @@ with no income of my own. Consider supporting me :)
 
 <a href="https://ko-fi.com/thethirdy2007"><img src="https://img.shields.io/badge/Support%20Filet%20on%20Ko--fi-C25E3A?style=for-the-badge&logo=kofi&logoColor=white" height="44" alt="Support Filet on Ko-fi"></a>
 
-**Want your name in Filet's credits?** Leave a message with your donation saying it's for Filet,
-with your GitHub username or the name you'd like shown, and I'll add you to the
-[Contributors](#contributors).
+**Want your card on the Wall of Fame?** Leave a message with your donation saying the name you'd
+like shown: your GitHub username, a nickname, or your real name if you're fine with that. One
+donation puts you on the [Wall of Fame](#contributors-wall-of-fame) of every project I make, as a
+numbered card with your picture and your link if you send them. It's in every project's README
+now, and inside the apps from the next release.
 
 <sub>Can't donate right now? That's completely okay. Filet stays exactly the same, and it never
 asks: the only mention of this inside the app is one row on the About screen.</sub>
@@ -360,13 +362,15 @@ it, or [build the APK yourself](#building-it-yourself) and install that instead.
 
 <div align="center">
 
-### Contributors
+### Contributors: Wall of Fame
 
-The people who keep Filet going by supporting it on [Ko-fi](https://ko-fi.com/thethirdy2007), by the
-name or GitHub username they left with their donation. Thank you.
+The people who back my work on [Ko-fi](https://ko-fi.com/thethirdy2007), here and in every project
+I make, in the order they joined. Every card is theirs for good. Thank you.
 
-<!-- In the order they first donated, ten to a row. A GitHub username gets its avatar, as in
-     docs/REPORTERS.md; a name alone is the name in <b>, no picture. -->
+<!-- One list for every project, in the order they joined: a numbered card each, with the picture
+     they sent or their GitHub avatar, and their link. -->
+
+**Card #001 is still free.** [Back my work on Ko-fi](https://ko-fi.com/thethirdy2007) and it's yours.
 
 <sub>The people who test Filet and report what is wrong are listed in <a href="docs/REPORTERS.md">docs/REPORTERS.md</a>.</sub>
 
