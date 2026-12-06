@@ -40,8 +40,9 @@ with no income of my own. Consider supporting me :)
 
 <a href="https://ko-fi.com/thethirdy2007"><img src="https://img.shields.io/badge/Support%20Filet%20on%20Ko--fi-C25E3A?style=for-the-badge&logo=kofi&logoColor=white" height="44" alt="Support Filet on Ko-fi"></a>
 
-**Want your name in Filet's credits?** Leave a message with your donation saying the name you'd
-like shown, or your GitHub username, and I'll add you to the [Contributors](#contributors).
+**Want your name in Filet's credits?** Leave a message with your donation saying it's for Filet,
+with your GitHub username or the name you'd like shown, and I'll add you to the
+[Contributors](#contributors).
 
 <sub>Can't donate right now? That's completely okay. Filet stays exactly the same, and it never
 asks: the only mention of this inside the app is one row on the About screen.</sub>
