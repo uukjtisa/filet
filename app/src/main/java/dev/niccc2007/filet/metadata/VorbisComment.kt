@@ -39,6 +39,7 @@ object VorbisComment {
         "Album artist" to "ALBUMARTIST",
         "Date" to "DATE",
         "Track" to "TRACKNUMBER",
+        "Disc" to "DISCNUMBER",
         "Genre" to "GENRE",
         "Comment" to "DESCRIPTION",
     )

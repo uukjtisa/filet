@@ -52,6 +52,9 @@ object CleanUp {
 
         /** An artist tag that is a placeholder, read out of "Artist - Title" by [TitleRepair]. */
         ARTIST_FROM_TITLE,
+
+        /** A song with no album, its album, year, numbers and cover found on MusicBrainz ([MusicFill]). */
+        MISSING_DETAILS,
     }
 
     /**
@@ -96,7 +99,13 @@ object CleanUp {
      * [read] songs looked at, every line the page lists (as though every line were on, so the list
      * does not jump as lines are switched), and the files that change under the [Choices] given.
      */
-    data class Plan(val read: Int, val items: List<Item>, val edits: List<Edit>) {
+    data class Plan(
+        val read: Int,
+        val items: List<Item>,
+        val edits: List<Edit>,
+        /** Covers to fetch and write, by file: the MusicBrainz release each comes from ([MusicFill]). */
+        val covers: Map<VPath, String> = emptyMap(),
+    ) {
         val toPick: Int get() = items.count { it.needsPick }
     }
 
@@ -182,6 +191,14 @@ object CleanUp {
         return left to right
     }
 
+    /** Whether the two older title kinds (junk in titles, artist only in the title) have a line for [song]. */
+    internal fun olderTitleLine(song: Song, known: (String) -> Boolean): Boolean {
+        val title = song.title ?: return false
+        val artist = song.artist?.takeUnless(MusicNames::missing)
+        if (cleanTitle(title, song.track, artist) != null) return true
+        return artist == null && artistInTitle(title, known) != null
+    }
+
     // ── the work ─────────────────────────────────────────────────────────────────────────────
 
     /** One file as it will be: starts as the index reads it. */
@@ -203,8 +220,31 @@ object CleanUp {
         val isKnown = { name: String -> MusicNames.key(name) in knownKeys }
         fun on(id: String) = id !in choices.off
 
+        // Title repair first: a download stamp, junk brackets, a credit out of place, and an artist
+        // read out of "Artist - Title" when the artist tag is a placeholder ([TitleRepair]). A file
+        // it has a line for is left out of the two older title kinds below, which would otherwise
+        // offer a second line for the same words, and a hidden one when its own line is off.
+        //
+        // It takes a file only when the file holds what only it reads (TitleRepair.needs) or when
+        // the older kinds have nothing for it. Bug identified here: handing it every file lost
+        // what the older kinds do and it does not, a leading track number moved to the track tag
+        // ("05 - Arctic Monkeys - R U Mine?" came out with the number still in the title and no
+        // artist), so a file the older kinds read whole stays theirs.
+        val repair = TitleRepair.plan(songs, choices.off, take = { TitleRepair.needs(it) || !olderTitleLine(it, isKnown) })
+        items += repair.items
+        val repairs = repair.edits.associateBy { it.path }
+        for (w in files) {
+            val e = repairs[w.song.path] ?: continue
+            e.fields[TagField.TITLE]?.let { w.title = it.new }
+            e.fields[TagField.ARTIST]?.let {
+                w.artist = it.new
+                w.artistFromTitle = true
+            }
+        }
+
         // Junk in titles.
         for (w in files) {
+            if (w.song.path in repair.paths) continue
             val title = w.song.title ?: continue
             val clean = cleanTitle(title, w.song.track, w.artist) ?: continue
             val id = "title:" + w.song.path
@@ -217,7 +257,7 @@ object CleanUp {
 
         // Artist only in the title: on the title as it now stands.
         for (w in files) {
-            if (w.artist != null) continue
+            if (w.artist != null || w.song.path in repair.paths) continue
             val title = w.title ?: continue
             val (artist, rest) = artistInTitle(title, isKnown) ?: continue
             val id = "split:" + w.song.path

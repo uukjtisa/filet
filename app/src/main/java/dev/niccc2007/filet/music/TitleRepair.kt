@@ -25,15 +25,17 @@ import dev.niccc2007.filet.vfs.VPath
  * dash under a placeholder artist are certain. A dash with no spaces under an act the library does
  * not know is a guess, offered unticked: "Spider-Man" would otherwise become an artist "Spider".
  *
- * [plan] is not part of [CleanUp.plan]. The page lists [CleanUp.plan]'s lines as it did, and
- * [TitleRepair]'s are put beside them; running both on one file would offer two edits of one title.
+ * [CleanUp.plan] runs [plan] first and hands it a file only when the file needs it ([needs]) or
+ * the older title kinds have nothing for it; a file it takes is left out of those kinds, since
+ * running both on one file would offer two edits of one title.
  *
  * Pure: songs in, items and edits out.
  */
 object TitleRepair {
 
     /** The lines the page lists, and the edits the lines that are on make. */
-    data class Result(val items: List<CleanUp.Item>, val edits: List<CleanUp.Edit>)
+    /** [paths]: every file with a line, on or off. */
+    data class Result(val items: List<CleanUp.Item>, val edits: List<CleanUp.Edit>, val paths: Set<VPath> = emptySet())
 
     /** A song's title and artist once every repair has been made (a guess included). */
     data class Repaired(val title: String, val artist: String?)
@@ -161,6 +163,19 @@ object TitleRepair {
         return Repaired(title, artist ?: song.artist)
     }
 
+    /**
+     * Whether [song] holds what only title repair reads: a download stamp at the end of its title,
+     * or a placeholder artist the media index does not already blank ("Music", "Unknown artist").
+     * Junk brackets, a leading track number and an artist in the title under no artist at all are
+     * the older title kinds' too ([CleanUp.olderTitleLine]).
+     */
+    fun needs(song: Song): Boolean {
+        val title = song.title?.takeIf { it.isNotBlank() } ?: return false
+        if (stripStamp(title) != title.trimEnd()) return true
+        val artist = song.artist
+        return !artist.isNullOrBlank() && placeholder(artist) && !MusicNames.missing(artist)
+    }
+
     /** The test every artist name is held to: an act with songs of its own among [songs]. */
     fun knownBy(songs: List<Song>): (String) -> Boolean {
         val keys = ArtistSplit.knownKeys(
@@ -173,16 +188,21 @@ object TitleRepair {
      * Every line for [songs], as though every line were on, and the edits the lines not in [off]
      * make. A line is [off] by its id ([repairId], [artistId]); [defaultOff] is the page's start.
      */
-    fun plan(songs: List<Song>, off: Set<String> = emptySet()): Result {
+    fun plan(songs: List<Song>, off: Set<String> = emptySet(), take: (Song) -> Boolean = { true }): Result {
         val known = knownBy(songs)
         val items = ArrayList<CleanUp.Item>()
         val edits = ArrayList<CleanUp.Edit>()
+        val paths = HashSet<VPath>()
         for (song in songs.distinctBy { it.path }) {
+            if (!take(song)) continue
             val a = analyse(song, known) ?: continue
-            items += a.items()
+            val lines = a.items()
+            if (lines.isEmpty()) continue
+            items += lines
+            paths += song.path
             a.edit(off)?.let { edits += it }
         }
-        return Result(items.sortedBy { MusicNames.sortKey(it.to ?: it.from.first()) }.sortedBy { it.kind.ordinal }, edits)
+        return Result(items.sortedBy { MusicNames.sortKey(it.to ?: it.from.first()) }.sortedBy { it.kind.ordinal }, edits, paths)
     }
 
     // ── one file ─────────────────────────────────────────────────────────────────────────────

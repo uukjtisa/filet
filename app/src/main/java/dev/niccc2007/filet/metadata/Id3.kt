@@ -37,6 +37,8 @@ object Id3 {
         "TDRC" to "Date",
         "TYER" to "Year",
         "TRCK" to "Track",
+        // Which disc of a set: "1" or "1/2". Clean up's Missing details fills it from MusicBrainz.
+        "TPOS" to "Disc",
         "TCON" to "Genre",
         "COMM" to "Comment",
     )

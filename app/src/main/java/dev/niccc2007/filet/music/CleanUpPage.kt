@@ -104,13 +104,29 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
     LaunchedEffect(Unit) { CleanUpRun.refresh(vm) }
     LaunchedEffect(run) { (run as? CleanUpRun.State.Done)?.let { failed = it.failed } }
 
-    val plan by produceState<CleanUp.Plan?>(null, songs, choices, official, brainz) {
+    val missing by MissingDetails.state.collectAsState()
+    val plan by produceState<CleanUp.Plan?>(null, songs, choices, official, brainz, missing.found) {
         val s = songs ?: return@produceState
         // MusicBrainz's answer settles a tie over an earlier pick; a Change elsewhere stays.
         val merged = if (brainz) choices.copy(picks = choices.picks + official) else choices
-        value = withContext(Dispatchers.Default) { CleanUp.plan(s, merged) }
+        value = withContext(Dispatchers.Default) { MusicFill.into(CleanUp.plan(s, merged), s, missing.found, choices.off) }
     }
     val items = plan?.items.orEmpty()
+    // A guess starts unticked: a weak line is switched off the first time it is listed, and after
+    // that it is the person's to switch.
+    var weakSeen by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(items) {
+        val fresh = items.filter { !it.strong && it.id !in weakSeen }.map { it.id }
+        if (fresh.isNotEmpty()) {
+            weakSeen = weakSeen + fresh
+            choices = choices.copy(off = choices.off + fresh)
+        }
+    }
+    // The songs Missing details would ask about: no album, and a title and artist to ask with.
+    val askable by produceState(0, songs, missing.asked) {
+        val s = songs ?: return@produceState
+        value = withContext(Dispatchers.Default) { MusicFill.candidates(s, missing.asked).size }
+    }
     val ties = items.filter { it.tie.isNotEmpty() }
     val tieIds = ties.map { it.id }
     LaunchedEffect(brainz, tieIds) {
@@ -136,7 +152,7 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
     }
 
     val running = run as? CleanUpRun.State.Running
-    val toFix = plan?.edits?.size ?: 0
+    val toFix = plan?.let { p -> (p.edits.map { it.path } + p.covers.keys).toSet().size } ?: 0
     val toPick = plan?.toPick ?: 0
     fun isOn(id: String) = id !in choices.off
     fun flip(id: String) {
@@ -300,6 +316,56 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
                     }
                 }
             }
+
+            // Missing details: songs with no album, looked up online only when asked.
+            val fills = items.filter { it.kind == CleanUp.Kind.MISSING_DETAILS }
+            item(key = "h:missing") {
+                MusicHeading("MISSING DETAILS") {
+                    if (running == null && fills.isNotEmpty()) HeadingAction("All") { flipAll(fills.map { it.id }) }
+                }
+            }
+            item(key = "missing") {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 4.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(colors.sunken)
+                        .border(1.dp, colors.lineSoft, RoundedCornerShape(11.dp))
+                        .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            when {
+                                missing.running && missing.total > 0 -> "Looking up ${missing.done} of ${missing.total}"
+                                missing.running -> "Getting ready"
+                                askable > 0 -> "Find the album, year, numbers and cover"
+                                missing.asked.isNotEmpty() -> "Looked up " + plural(missing.asked.size, "song", "songs") + ", found " + missing.found.size
+                                else -> "Every song has an album"
+                            },
+                            fontSize = 13.sp,
+                        )
+                        Text(
+                            if (askable > 0 || missing.running) {
+                                plural(askable, "song has", "songs have") + " no album. Online: sends only each song's title and artist to MusicBrainz, one a second."
+                            } else {
+                                "Only empty tags are filled. A song with an album is left as it is."
+                            },
+                            fontSize = 11.sp,
+                            color = colors.fg3,
+                        )
+                    }
+                    when {
+                        missing.running -> HeadingAction("Stop") { MissingDetails.stop() }
+                        askable > 0 && running == null -> HeadingAction("Look up") { songs?.let { MissingDetails.start(vm, it) } }
+                    }
+                }
+            }
+            items(fills, key = { it.id }) { item ->
+                FixLine(item, on = isOn(item.id), enabled = running == null, picked = false, onToggle = { flip(item.id) }) {}
+            }
         }
 
         // Over the list's foot, the one action and what it promises. No mini player here: the
@@ -323,7 +389,7 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
                     .height(38.dp)
                     .clip(RoundedCornerShape(50))
                     .background(if (can) colors.accent else colors.high)
-                    .clickable(enabled = can) { plan?.edits?.let { CleanUpRun.apply(vm, it) } }
+                    .clickable(enabled = can) { plan?.let { CleanUpRun.apply(vm, it.edits, it.covers) } }
                     .padding(horizontal = 18.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -365,6 +431,8 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
 private val GROUPS = listOf(
     CleanUp.Kind.ARTIST_SPELLING to "ARTISTS SPELLED MORE THAN ONE WAY",
     CleanUp.Kind.ALBUM_SPELLING to "ALBUMS SPELLED MORE THAN ONE WAY",
+    CleanUp.Kind.TITLE_REPAIR to "DOWNLOAD STAMPS AND JUNK IN TITLES",
+    CleanUp.Kind.ARTIST_FROM_TITLE to "ARTIST IN THE TITLE, NOT IN ITS TAG",
     CleanUp.Kind.TITLE_JUNK to "JUNK IN TITLES",
     CleanUp.Kind.ARTIST_IN_TITLE to "ARTIST ONLY IN THE TITLE",
 )
@@ -386,7 +454,7 @@ private fun FixLine(
     val to = buildAnnotatedString {
         append(item.to.orEmpty())
         when {
-            item.kind == CleanUp.Kind.ARTIST_IN_TITLE && item.artist != null -> append(" · " + item.artist)
+            (item.kind == CleanUp.Kind.ARTIST_IN_TITLE || item.kind == CleanUp.Kind.ARTIST_FROM_TITLE) && item.artist != null -> append(" · " + item.artist)
             item.kind == CleanUp.Kind.ALBUM_SPELLING && item.by != null -> withStyle(quiet) { append(" · " + item.by) }
             item.kind == CleanUp.Kind.TITLE_JUNK && item.track > 0 -> withStyle(quiet) { append(" · track ${item.track}") }
         }
@@ -398,6 +466,9 @@ private fun FixLine(
                 withStyle(struck) { append(text) }
                 item.all.firstOrNull { it.text == text }?.let { append(" ${it.files}") }
             }
+        } else if (item.kind == CleanUp.Kind.MISSING_DETAILS) {
+            // The song the details are for; its title stays as it is.
+            append(item.from.firstOrNull().orEmpty())
         } else {
             withStyle(struck) { append(item.from.firstOrNull().orEmpty()) }
             if (item.kind == CleanUp.Kind.ARTIST_IN_TITLE) append(", no artist")
@@ -421,7 +492,8 @@ private fun FixLine(
         to = to,
         from = from,
         why = why.ifEmpty { null },
-        whyInk = colors.good,
+        // A guess says so in the warning colour; it starts unticked as well.
+        whyInk = if (item.strong) colors.good else colors.warn,
         change = if (spelling && enabled) onChange else null,
     )
 }

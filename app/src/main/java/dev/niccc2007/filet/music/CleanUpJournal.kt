@@ -55,7 +55,16 @@ data class CleanUpJournal(val atMs: Long, val files: List<Entry>) {
          * clean-up wrote, back to what it was, where the file still says what was written.
          */
         fun undo(entry: Entry, now: Map<String, String>): Map<String, String> =
-            entry.new.filter { (label, wrote) -> same(now[label], wrote) }.mapValues { (label, _) -> entry.old[label].orEmpty() }
+            entry.new.filter { (label, wrote) -> label != COVER && same(now[label], wrote) }.mapValues { (label, _) -> entry.old[label].orEmpty() }
+
+        /**
+         * The journal's mark for a cover Missing details wrote into a file that had none: under this
+         * label, the release it came from. Never a tag's label, so it is never written as one.
+         */
+        const val COVER = "cleanup.cover"
+
+        /** Whether [entry] added a cover, which Undo takes out again. */
+        fun addedCover(entry: Entry): Boolean = entry.new.containsKey(COVER)
 
         private fun same(a: String?, b: String): Boolean = a.orEmpty().trim() == b.trim()
     }

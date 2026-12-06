@@ -169,6 +169,83 @@ object MusicFill {
         else -> null
     }
 
+    // ── Clean up's Missing details ───────────────────────────────────────────────────────────
+
+    /** What a lookup found for one file: the match, and whether the file already has a cover. */
+    data class Found(val match: Match, val hasCover: Boolean)
+
+    /** A Missing details line's id. */
+    fun fillId(path: VPath) = "fill:$path"
+
+    /**
+     * The songs worth asking about: no album, and a title and artist to ask with (after
+     * [TitleRepair]). Asked once each per run; [asked] are the ones already asked.
+     */
+    fun candidates(songs: List<Song>, asked: Set<VPath> = emptySet()): List<Pair<Song, Lookup>> {
+        val known = TitleRepair.knownBy(songs)
+        return songs.distinctBy { it.path }
+            .filter { it.path !in asked && MusicNames.missing(it.album) }
+            .mapNotNull { s -> lookupFor(s, known)?.let { s to it } }
+    }
+
+    /**
+     * [plan] with Missing details in it: a line for every file in [found] whose [FillPlan] is not
+     * empty (as though every line were on, so the list does not move as lines are switched), and,
+     * for the lines not in [off], the fields merged into the file's one edit and the cover listed.
+     *
+     * Decision: a field the clean-up already changes keeps the clean-up's value. Its own fixes come
+     * from the file's words; a lookup is a guess about them, and one file is written once.
+     */
+    fun into(plan: CleanUp.Plan, songs: List<Song>, found: Map<VPath, Found>, off: Set<String>): CleanUp.Plan {
+        if (found.isEmpty()) return plan
+        val byPath = songs.associateBy { it.path }
+        val lines = ArrayList<CleanUp.Item>()
+        val edits = LinkedHashMap<VPath, CleanUp.Edit>()
+        for (e in plan.edits) edits[e.path] = e
+        val covers = LinkedHashMap(plan.covers)
+        for ((path, f) in found) {
+            val song = byPath[path] ?: continue
+            val fill = FillPlan.of(FillTags.of(song, f.hasCover), f.match)
+            if (fill.isEmpty) continue
+            val id = fillId(path)
+            val strong = f.match.confidence == Confidence.STRONG
+            lines += CleanUp.Item(
+                id, CleanUp.Kind.MISSING_DETAILS, listOf(song.title ?: path.name), describe(fill), 1,
+                why = if (strong) "from MusicBrainz" else "from MusicBrainz, a near match: a single, an EP or not an official album",
+                strong = strong,
+            )
+            if (id in off) continue
+            fill.toEdit(path)?.let { add ->
+                val have = edits[path]
+                edits[path] = if (have == null) {
+                    add
+                } else {
+                    have.copy(fields = LinkedHashMap(have.fields).apply { for ((k, v) in add.fields) putIfAbsent(k, v) })
+                }
+            }
+            if (fill.coverUrl != null) covers[path] = f.match.releaseId
+        }
+        return plan.copy(
+            items = plan.items + lines.sortedBy { MusicNames.sortKey(it.from.first()) },
+            edits = edits.values.toList(),
+            covers = covers,
+        )
+    }
+
+    /** A Missing details line's words: "Hollywood's Bleeding · 2019 · track 5 · album artist Post Malone · cover". */
+    fun describe(fill: FillPlan): String = listOfNotNull(
+        fill.album,
+        fill.year?.toString(),
+        when {
+            fill.track != null && fill.disc != null -> "track ${fill.track} of disc ${fill.disc}"
+            fill.track != null -> "track ${fill.track}"
+            fill.disc != null -> "disc ${fill.disc}"
+            else -> null
+        },
+        fill.albumArtist?.let { "album artist $it" },
+        fill.coverUrl?.let { "cover" },
+    ).joinToString(" · ")
+
     private const val MIN_SCORE = 90
 }
 

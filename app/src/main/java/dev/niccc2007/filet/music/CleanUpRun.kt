@@ -63,40 +63,67 @@ object CleanUpRun {
         _undoable.value = readJournal(vm.vfs, dir)?.files?.isNotEmpty() == true
     }
 
-    fun apply(vm: BrowserViewModel, edits: List<CleanUp.Edit>) {
-        if (edits.isEmpty() || _state.value is State.Running) return
-        _state.value = State.Running(false, 0, edits.size)
+    /**
+     * Writes [edits], and the [covers] (file to MusicBrainz release) Missing details found: a cover
+     * is fetched from the Cover Art Archive as its file is reached, and written after the tags.
+     */
+    fun apply(vm: BrowserViewModel, edits: List<CleanUp.Edit>, covers: Map<VPath, String> = emptyMap()) {
+        val byPath = edits.associateBy { it.path }
+        val paths = (edits.map { it.path } + covers.keys).distinct()
+        if (paths.isEmpty() || _state.value is State.Running) return
+        _state.value = State.Running(false, 0, paths.size)
         vm.viewModelScope.launch {
             val dir = dirOf(vm)
             val safe = SafeCopies(vm.vfs, dir.child(HELD))
             safe.recover().takeIf { it.isNotEmpty() }?.let(vm::wrote)
             val ctx = vm.appContext
             val id = vm.ledger.start(
-                "Saving tags", plural(edits.size, "file", "files"),
-                kind = JobKind.SAVE, cancel = coroutineContext[kotlinx.coroutines.Job], totalItems = edits.size,
+                "Saving tags", plural(paths.size, "file", "files"),
+                kind = JobKind.SAVE, cancel = coroutineContext[kotlinx.coroutines.Job], totalItems = paths.size,
             )
+            val brainz = if (covers.isEmpty()) null else MusicBrainz()
             val entries = ArrayList<CleanUpJournal.Entry>()
             val failed = ArrayList<Pair<VPath, String>>()
             writeJournal(vm.vfs, dir, CleanUpJournal(System.currentTimeMillis(), emptyList()))
             try {
-                for ((i, edit) in edits.withIndex()) {
+                for ((i, path) in paths.withIndex()) {
                     coroutineContext.ensureActive()
-                    val fields = edit.fields.entries.associate { (field, change) -> field.label to change.new }
-                    val now = vm.metadata.read(edit.path).toMap()
-                    val before = beatKey(ctx, edit.path)
-                    when (val r = vm.metadata.putAll(edit.path, fields, safe)) {
-                        MetadataStore.Result.Ok -> {
-                            val entry = CleanUpJournal.Entry(edit.path, fields.keys.associateWith { now[it].orEmpty() }, fields)
-                            entries += entry
-                            appendJournal(vm.vfs, dir, entry)
-                            AudioCache.carryOver(ctx, before, beatKey(ctx, edit.path))
+                    val fields = byPath[path]?.fields.orEmpty().entries.associate { (field, change) -> labelOf(field, path) to change.new }
+                    val now = vm.metadata.read(path).toMap()
+                    val before = beatKey(ctx, path)
+                    var wrote = emptyMap<String, String>()
+                    var why: String? = null
+                    if (fields.isNotEmpty()) {
+                        when (val r = vm.metadata.putAll(path, fields, safe)) {
+                            MetadataStore.Result.Ok -> wrote = fields
+                            MetadataStore.Result.Unchanged -> Unit
+                            is MetadataStore.Result.Refused -> why = r.why
+                            is MetadataStore.Result.Failed -> why = r.why
                         }
-                        MetadataStore.Result.Unchanged -> Unit
-                        is MetadataStore.Result.Refused -> failed += edit.path to r.why
-                        is MetadataStore.Result.Failed -> failed += edit.path to r.why
                     }
-                    vm.ledger.progress(id, (i + 1f) / edits.size, doneItems = i + 1)
-                    _state.value = State.Running(false, i + 1, edits.size)
+                    // The cover after the tags, and only into a file whose tags could be written.
+                    val release = covers[path]
+                    if (release != null && brainz != null && why == null) {
+                        val bytes = brainz.cover(release)
+                        val mime = bytes?.let(MusicFill::mimeOf)
+                        if (bytes != null && mime != null) {
+                            when (val r = vm.metadata.putCover(path, dev.niccc2007.filet.metadata.Cover(mime, bytes = bytes))) {
+                                MetadataStore.Result.Ok -> wrote = wrote + (CleanUpJournal.COVER to release)
+                                MetadataStore.Result.Unchanged -> Unit
+                                is MetadataStore.Result.Refused -> why = r.why
+                                is MetadataStore.Result.Failed -> why = r.why
+                            }
+                        }
+                    }
+                    if (wrote.isNotEmpty()) {
+                        val entry = CleanUpJournal.Entry(path, wrote.keys.associateWith { now[it].orEmpty() }, wrote)
+                        entries += entry
+                        appendJournal(vm.vfs, dir, entry)
+                        AudioCache.carryOver(ctx, before, beatKey(ctx, path))
+                    }
+                    if (why != null) failed += path to why
+                    vm.ledger.progress(id, (i + 1f) / paths.size, doneItems = i + 1)
+                    _state.value = State.Running(false, i + 1, paths.size)
                 }
                 if (failed.isEmpty()) vm.ledger.finish(id, plural(entries.size, "file", "files") + " changed")
                 else vm.ledger.fail(id, plural(failed.size, "file was", "files were") + " not changed")
@@ -131,17 +158,28 @@ object CleanUpRun {
                 for ((i, entry) in journal.files.withIndex()) {
                     coroutineContext.ensureActive()
                     val fields = CleanUpJournal.undo(entry, vm.metadata.read(entry.path).toMap())
+                    val before = beatKey(ctx, entry.path)
+                    var put = false
                     if (fields.isNotEmpty()) {
-                        val before = beatKey(ctx, entry.path)
                         when (val r = vm.metadata.putAll(entry.path, fields, safe)) {
-                            MetadataStore.Result.Ok -> {
-                                back += entry.path
-                                AudioCache.carryOver(ctx, before, beatKey(ctx, entry.path))
-                            }
+                            MetadataStore.Result.Ok -> put = true
                             MetadataStore.Result.Unchanged -> Unit
                             is MetadataStore.Result.Refused -> failed += entry.path to r.why
                             is MetadataStore.Result.Failed -> failed += entry.path to r.why
                         }
+                    }
+                    // A cover Missing details added: the file had none before, so it goes again.
+                    if (CleanUpJournal.addedCover(entry)) {
+                        when (val r = vm.metadata.removeCover(entry.path)) {
+                            MetadataStore.Result.Ok -> put = true
+                            MetadataStore.Result.Unchanged -> Unit
+                            is MetadataStore.Result.Refused -> failed += entry.path to r.why
+                            is MetadataStore.Result.Failed -> failed += entry.path to r.why
+                        }
+                    }
+                    if (put) {
+                        back += entry.path
+                        AudioCache.carryOver(ctx, before, beatKey(ctx, entry.path))
                     }
                     vm.ledger.progress(id, (i + 1f) / total, doneItems = i + 1)
                     _state.value = State.Running(true, i + 1, total)
@@ -160,6 +198,13 @@ object CleanUpRun {
             }
         }
     }
+
+    /**
+     * The label [field] is written under in [path]'s tag. A year is "Year" in an MP3, whose tag is
+     * written as ID3v2.3 (TYER); MP4 and Vorbis tags have only a date ("Date"), which a year is.
+     */
+    internal fun labelOf(field: TagField, path: VPath): String =
+        if (field == TagField.YEAR && !path.name.endsWith(".mp3", ignoreCase = true)) "Date" else field.label
 
     /** The one notice for written files, the cached tags and the library: once per batch. */
     private fun ended(vm: BrowserViewModel, touched: List<VPath>) {

@@ -45,6 +45,8 @@ object Mp4Tags {
         "Composer" to "©wrt",
         "Comment" to "©cmt",
         "Track" to "trkn",
+        // Read as the track number is, and written the same way: number and set size.
+        "Disc" to "disk",
     )
 
     private val BY_LABEL = FIELDS.associate { (label, name) -> label.lowercase() to name }
