@@ -211,9 +211,8 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
     fun flip(id: String) {
         choices = choices.copy(off = if (id in choices.off) choices.off - id else choices.off + id)
     }
-    fun flipAll(ids: List<String>) {
-        val allOn = ids.all { it !in choices.off }
-        choices = choices.copy(off = if (allOn) choices.off + ids else choices.off - ids.toSet())
+    fun setAll(ids: List<String>, on: Boolean) {
+        choices = choices.copy(off = if (on) choices.off - ids.toSet() else choices.off + ids)
     }
     fun pick(id: String, text: String) {
         choices = choices.copy(picks = choices.picks + (id to text), off = choices.off - id)
@@ -320,7 +319,13 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
                 }
             }
             if (ties.isNotEmpty()) {
-                item(key = "h:tie") { MusicHeading("EVEN SPLIT · YOUR PICK") }
+                item(key = "h:tie") {
+                    MusicHeading("EVEN SPLIT · YOUR PICK") {
+                        // Only a split with a pick can be ticked; one still to pick has nothing to write.
+                        val ids = ties.filter { it.to != null }.map { it.id }
+                        if (running == null) SelectAll(ids.count(::isOn), ids.size, { setAll(ids, true) }, { setAll(ids, false) })
+                    }
+                }
                 items(ties, key = { "tie:" + it.id }) { t ->
                     val mb = brainz && official[t.id] != null && official[t.id] == t.to
                     FixRow(
@@ -364,7 +369,8 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
                 if (group.isEmpty()) continue
                 item(key = "h:" + kind.name) {
                     MusicHeading(title) {
-                        if (running == null) HeadingAction("All") { flipAll(group.map { it.id }) }
+                        val ids = group.map { it.id }
+                        if (running == null) SelectAll(ids.count(::isOn), ids.size, { setAll(ids, true) }, { setAll(ids, false) })
                     }
                 }
                 items(group, key = { it.id }) { item ->
@@ -379,7 +385,8 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
             val fills = items.filter { it.kind == CleanUp.Kind.MISSING_DETAILS }
             item(key = "h:missing") {
                 MusicHeading(if (relabel) "RELABEL · EVERY SONG" else "MISSING DETAILS") {
-                    if (running == null && fills.isNotEmpty()) HeadingAction("All") { flipAll(fills.map { it.id }) }
+                    val ids = fills.map { it.id }
+                    if (running == null) SelectAll(ids.count(::isOn), ids.size, { setAll(ids, true) }, { setAll(ids, false) })
                 }
             }
             item(key = "missing") {
@@ -437,7 +444,7 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
                     MusicHeading("COPIES AN EFFECT GIVES BACK") {
                         if (running == null) {
                             val all = copies.map { it.path }
-                            HeadingAction("All") { ticked = if (ticked.containsAll(all)) emptySet() else all.toSet() }
+                            SelectAll(all.count { it in ticked }, all.size, { ticked = ticked + all }, { ticked = ticked - all.toSet() })
                             if (ticked.isNotEmpty()) {
                                 HeadingAction("Move to Bin") {
                                     val paths = ticked.toList()
@@ -545,6 +552,17 @@ private val GROUPS = listOf(
 
 /** Where a lookup asks, in the order it asks ([OnlineTags]). */
 private const val SOURCES = "MusicBrainz, Deezer and iTunes"
+
+/**
+ * A list's Select all and Unselect all, at the end of its heading: each shows while it would
+ * change something, so a list with some lines ticked shows both. [on] of [total] are ticked.
+ */
+@Composable
+private fun SelectAll(on: Int, total: Int, select: () -> Unit, unselect: () -> Unit) {
+    if (total == 0) return
+    if (on < total) HeadingAction("Select all", onClick = select)
+    if (on > 0) HeadingAction("Unselect all", onClick = unselect)
+}
 
 /** One line of the page's panel: what it does, a line on what it means, and its switch. */
 @Composable
