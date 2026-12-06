@@ -100,7 +100,13 @@ the network work in it — one remote holding several addresses, and archives an
 a share — was worth more to somebody on a second device than waiting for the redesign to finish
 was worth to anybody. The staging line moves on rather than being deleted; 0.2.0 is unchanged.
 
-**NEXT: 0.6.1** - PATCH: a repair and nothing to relearn. The update check reads GitHub's releases
+**NEXT: 0.7.0** - MINOR: new screens (Albums and Artists pages, Clean up metadata, the Bin page),
+new tool features (Disk map's filter, duplicates, export and changes since a walk, Portal's new
+hosts) and changes to what existing screens show by default (Playlists becomes Music everywhere,
+pages open in a tab beside the current one). Elevated access, once planned as 0.7.0, takes a later
+number.
+
+0.6.1 was PATCH: a repair and nothing to relearn. The update check reads GitHub's releases
 feed when the API refuses, so a network that spent GitHub's hourly allowance no longer reads as no
 connection.
 
