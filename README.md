@@ -46,6 +46,8 @@ donation puts you on the [Wall of Fame](#contributors-wall-of-fame) of every pro
 numbered card with your picture and your link if you send them. It's in every project's README
 now, and inside the apps from the next release.
 
+<sub>Can't donate right now? That's completely okay 💛 Filet stays exactly the same 🤗</sub>
+
 </div>
 
 ---
