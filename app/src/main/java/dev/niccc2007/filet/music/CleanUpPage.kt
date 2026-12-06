@@ -89,7 +89,26 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
     val maxMs by vm.prefs.allMusicMaxMs.collectAsState()
     val generation by LibraryCache.generation.collectAsState()
     val key = LibraryCache.Key(dirs, minMs, maxMs)
-    val songs by produceState<List<Song>?>(null, key, generation) { value = readSongs(ctx, key).orEmpty() }
+    // A refused read after a good one under the same filter keeps the songs that were read; a
+    // refused first read says why in place of "Reading your music" (LibraryTake), rather than an
+    // empty library reading as "Nothing to fix".
+    var refused by remember { mutableStateOf<String?>(null) }
+    var readFor by remember { mutableStateOf<LibraryCache.Key?>(null) }
+    val songs by produceState<List<Song>?>(null, key, generation) {
+        val (result, read) = readSongsAnswer(ctx, key)
+        when (LibraryTake.step(held = value != null && readFor == key, got = result)) {
+            LibraryTake.Step.REPLACE -> {
+                refused = null
+                readFor = key
+                value = read
+            }
+            LibraryTake.Step.KEEP -> Unit
+            LibraryTake.Step.FAILED_FIRST -> {
+                value = null
+                refused = LibraryTake.refused((result as dev.niccc2007.filet.home.CategoryResult.Failed).reason)
+            }
+        }
+    }
 
     var choices by remember { mutableStateOf(CleanUp.Choices()) }
     val brainz by vm.prefs.musicBrainz.collectAsState()
@@ -194,7 +213,7 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
                 ) {
                     Text(
                         when {
-                            songs == null || plan == null -> "Reading your music"
+                            songs == null || plan == null -> refused ?: "Reading your music"
                             running != null && running.undoing -> "Putting back ${running.done} of ${running.total}"
                             running != null -> "Writing ${running.done} of ${running.total}"
                             toFix == 0 && toPick == 0 -> "Nothing to fix"
@@ -349,7 +368,7 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
                         )
                         Text(
                             if (askable > 0 || missing.running) {
-                                plural(askable, "song has", "songs have") + " no album. Online: sends only each song's title and artist to MusicBrainz, one a second."
+                                plural(askable, "song has", "songs have") + " no album. Sends only titles and artists to MusicBrainz, one a second."
                             } else {
                                 "Only empty tags are filled. A song with an album is left as it is."
                             },

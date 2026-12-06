@@ -193,7 +193,10 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
     // Once for the whole of Music: All Music, its banner, Albums and Artists read the index again
     // when songs arrive or go, with no pull and no close and reopen.
     dev.niccc2007.filet.music.KeepMusicCurrent(vm)
-    val library = dev.niccc2007.filet.music.rememberMusicLibrary(vm)
+    val libraryState = dev.niccc2007.filet.music.rememberMusicLibraryState(vm)
+    val library = libraryState.library
+    // Why the index refused the first read, for the empty Albums and Artists (LibraryTake).
+    val libraryFailed = libraryState.failed
     val albumSort = AlbumSort.of(vm.prefs.albumSort.collectAsState().value)
     val artistSort = ArtistSort.of(vm.prefs.artistSort.collectAsState().value)
     val albums = remember(library, albumSort) {
@@ -305,7 +308,7 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
             onBack = { back() },
             end = { SortButton(ALBUM_ORDERS, albumSort) { vm.prefs.setAlbumSort(it.name) } },
         ) {
-            if (albums.isEmpty()) item(key = "none") { NoneYet(library == null, ALBUMS_NONE) }
+            if (albums.isEmpty()) item(key = "none") { NoneYet(library == null, ALBUMS_NONE, libraryFailed) }
             else if (hits.isEmpty()) item(key = "nomatch") { dev.niccc2007.filet.ui.NoMatch(query) }
             albumCards(vm, hits) { go(MusicOpen.album(it.key)); pane.openSearch(false) }
         }
@@ -318,7 +321,7 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
             onBack = { back() },
             end = { SortButton(ARTIST_ORDERS, artistSort) { vm.prefs.setArtistSort(it.name) } },
         ) {
-            if (artists.isEmpty()) item(key = "none") { NoneYet(library == null, ARTISTS_NONE) }
+            if (artists.isEmpty()) item(key = "none") { NoneYet(library == null, ARTISTS_NONE, libraryFailed) }
             else if (hits.isEmpty()) item(key = "nomatch") { dev.niccc2007.filet.ui.NoMatch(query) }
             artistCards(vm, hits) { go(MusicOpen.artist(it.key)); pane.openSearch(false) }
         }
@@ -334,7 +337,7 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
         )
     } else if (albumKey != null || artistKey != null) {
         // A page kept with the tab, before the library has been read once.
-        NoneYet(reading = true, none = "")
+        NoneYet(reading = true, none = "", failed = libraryFailed)
     } else if (query.isNotBlank()) {
         PlaylistSearch(
             vm = vm,
@@ -358,6 +361,7 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
             onDelete = { deleting = it },
             onNew = { making = true },
             library = library,
+            libraryFailed = libraryFailed,
             albums = albums,
             artists = artists,
             editing = editing,
@@ -572,6 +576,8 @@ private fun PlaylistList(
     onDelete: (Playlist) -> Unit,
     onNew: () -> Unit,
     library: dev.niccc2007.filet.music.Library?,
+    /** Why the index refused the first read of Albums and Artists, or null. */
+    libraryFailed: String?,
     albums: List<dev.niccc2007.filet.music.Album>,
     artists: List<dev.niccc2007.filet.music.Artist>,
     /** Edit Music is open: the page drawn in its edit state. */
@@ -752,7 +758,7 @@ private fun PlaylistList(
                 if (albums.isNotEmpty()) HeadingAction("See all ${albums.size}", trail = true) { onPage(MusicOpen.ALBUMS) }
             }
             if (albums.isEmpty()) {
-                dev.niccc2007.filet.home.EditPlaceholder(if (library == null) "Reading the media index" else ALBUMS_NONE)
+                dev.niccc2007.filet.home.EditPlaceholder(dev.niccc2007.filet.music.LibraryTake.caption(library == null, libraryFailed, ALBUMS_NONE))
             } else {
                 Shelf(albums) { a, m ->
                     AlbumCard(vm, a, m, onOpen = { onPage(MusicOpen.album(a.key)) }, onPlay = { playSongs(vm, a.songs, 0, a.name, OpenedBy.QUEUE) })
@@ -768,7 +774,7 @@ private fun PlaylistList(
                 if (artists.isNotEmpty()) HeadingAction("See all ${artists.size}", trail = true) { onPage(MusicOpen.ARTISTS) }
             }
             if (artists.isEmpty()) {
-                dev.niccc2007.filet.home.EditPlaceholder(if (library == null) "Reading the media index" else ARTISTS_NONE)
+                dev.niccc2007.filet.home.EditPlaceholder(dev.niccc2007.filet.music.LibraryTake.caption(library == null, libraryFailed, ARTISTS_NONE))
             } else {
                 Shelf(artists) { a, m -> ArtistCard(vm, a, m) { onPage(MusicOpen.artist(a.key)) } }
             }
@@ -832,11 +838,11 @@ private fun PlaylistList(
                 when (on) {
                     MusicSections.PLAYLISTS -> playlistItems()
                     MusicSections.ALBUMS -> {
-                        if (albums.isEmpty()) item(key = "none") { NoneYet(library == null, ALBUMS_NONE) }
+                        if (albums.isEmpty()) item(key = "none") { NoneYet(library == null, ALBUMS_NONE, libraryFailed) }
                         albumCards(vm, albums) { onPage(MusicOpen.album(it.key)) }
                     }
                     MusicSections.ARTISTS -> {
-                        if (artists.isEmpty()) item(key = "none") { NoneYet(library == null, ARTISTS_NONE) }
+                        if (artists.isEmpty()) item(key = "none") { NoneYet(library == null, ARTISTS_NONE, libraryFailed) }
                         artistCards(vm, artists) { onPage(MusicOpen.artist(it.key)) }
                     }
                 }
@@ -951,11 +957,14 @@ private fun ShelfHeading(onNew: () -> Unit) {
     MusicHeading("PLAYLISTS") { HeadingAction("New", lead = FiletIcons.Plus, onClick = onNew) }
 }
 
-/** What a section with nothing in it says: still reading, or why there is nothing. */
+/**
+ * What a section with nothing in it says: why the index refused the first read ([failed]), still
+ * reading, or why there is nothing.
+ */
 @Composable
-private fun NoneYet(reading: Boolean, none: String) {
+private fun NoneYet(reading: Boolean, none: String, failed: String?) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        DlgCaption(if (reading) "Reading the media index" else none)
+        DlgCaption(dev.niccc2007.filet.music.LibraryTake.caption(reading, failed, none))
     }
 }
 

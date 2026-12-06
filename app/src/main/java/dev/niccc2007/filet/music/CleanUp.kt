@@ -13,7 +13,7 @@ enum class TagField(val label: String) {
     /** Written under "Year" where a format has that slot and "Date" elsewhere; see [MusicFill]. */
     YEAR("Year"),
 
-    /** No audio writer has a disc slot yet; see [MusicFill]. */
+    /** The disc number: ID3 TPOS, MP4 disk, Vorbis DISCNUMBER; filled only by [MusicFill]. */
     DISC("Disc"),
 }
 

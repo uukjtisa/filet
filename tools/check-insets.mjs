@@ -83,7 +83,6 @@ export const KNOWN = {
   "browser/ExtractSheet.kt": [{ n: 1, kind: "host", why: "a card inside a pane like PickDock (it has no caller today)" }],
   "browser/PickDock.kt": [{ n: 1, kind: "host", why: "the pick card, inside a pane: the browser's strip is under it" }],
   "browser/PaneView.kt": [{ n: 1, kind: "host", why: "Disk map's basket bar, floating at the foot of the map inside a pane: the browser's strip is under it" }],
-  "storage/DiskDrawer.kt": [{ n: 2, kind: "inner", why: "a thumbnail box's shade and its name, along the bottom of a box in the pull-down, never at the screen's edge" }],
   "browser/RowViews.kt": [
     { n: 1, kind: "inner", why: "the select mark on a row's icon" },
     { n: 2, kind: "inner", why: "a link file's arrow, on the corner of a row's icon and a tile's" },
@@ -107,6 +106,7 @@ export const KNOWN = {
   "home/CategoryGallery.kt": [{ n: 1, kind: "inner", why: "the video badge on a gallery tile" }],
   "locker/LockerHome.kt": [{ n: 1, kind: "inner", why: "a video's length on the corner of its picture" }],
   "music/CleanUpPage.kt": [{ n: 2, kind: "host", why: "the Apply bar and the Undo note, inside the Music pane: the browser's strip is under them" }],
+  "music/MusicSongPages.kt": [{ n: 1, kind: "host", why: "the selection bar on an album's or an artist's page, inside the Music pane: the browser's strip is under it" }],
   "music/MusicShelves.kt": [{ n: 1, kind: "inner", why: "the play button on an album's cover" }],
   "playback/MusicScreen.kt": [
     { n: 1, kind: "inner", why: "the play button on a playlist's cover" },
