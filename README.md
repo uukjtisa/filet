@@ -40,6 +40,9 @@ with no income of my own. Consider supporting me :)
 
 <a href="https://ko-fi.com/thethirdy2007"><img src="https://img.shields.io/badge/Support%20Filet%20on%20Ko--fi-C25E3A?style=for-the-badge&logo=kofi&logoColor=white" height="44" alt="Support Filet on Ko-fi"></a>
 
+**Want your name in Filet's credits?** Leave a message with your donation saying the name you'd
+like shown, or your GitHub username, and I'll add you to the [Contributors](#contributors).
+
 <sub>Can't donate right now? That's completely okay. Filet stays exactly the same, and it never
 asks: the only mention of this inside the app is one row on the About screen.</sub>
 
@@ -349,25 +352,24 @@ it, or [build the APK yourself](#building-it-yourself) and install that instead.
 
 ## Credits
 
-<table>
-<tr>
-<td align="center"><sub>Creator &amp; maintainer</sub><br><a href="https://github.com/uukjtisa"><img src="https://github.com/uukjtisa.png?size=160" width="80" alt=""><br><b>Niccc2007</b></a></td>
-</tr>
-</table>
+<div align="center">
+<sub>Creator &amp; maintainer</sub><br>
+<a href="https://github.com/uukjtisa"><img src="https://github.com/uukjtisa.png?size=200" width="100" alt=""><br><b>Niccc2007</b></a>
+</div>
+
+<div align="center">
 
 ### Contributors
 
-Filet is shaped by the people who use it, test it, and take the time to say what is wrong and
-what could be better. Thank you.
+The people who keep Filet going by supporting it on [Ko-fi](https://ko-fi.com/thethirdy2007), by the
+name or GitHub username they left with their donation. Thank you.
 
-<!-- Ten to a row, in the order people first contributed; the eleventh starts a new row. -->
-<table>
-<tr>
-<td align="center"><a href="https://github.com/KamrulShahed"><img src="https://github.com/KamrulShahed.png?size=112" width="56" alt=""><br><sub>Kamrul Shahed</sub></a></td>
-<td align="center"><a href="https://github.com/versiogh"><img src="https://github.com/versiogh.png?size=112" width="56" alt=""><br><sub>versiogh</sub></a></td>
-<td align="center"><a href="https://github.com/firetrojan"><img src="https://github.com/firetrojan.png?size=112" width="56" alt=""><br><sub>firetrojan</sub></a></td>
-</tr>
-</table>
+<!-- In the order they first donated, ten to a row. A GitHub username gets its avatar, as in
+     docs/REPORTERS.md; a name alone is the name in <b>, no picture. -->
+
+<sub>The people who test Filet and report what is wrong are listed in <a href="docs/REPORTERS.md">docs/REPORTERS.md</a>.</sub>
+
+</div>
 
 ### Built on
 
