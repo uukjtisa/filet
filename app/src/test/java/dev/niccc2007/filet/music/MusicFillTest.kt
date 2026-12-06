@@ -262,7 +262,7 @@ class MusicFillTest {
     @Test
     fun `tags are read from a song the way the index holds them`() {
         val s = Song(VPath("local", "/a.mp3"), "T", "A", "Al", "AA", track = 2003, year = 2019)
-        assertEquals(FillTags("Al", 2019, 3, 2, "AA", true), FillTags.of(s, hasCover = true))
+        assertEquals(FillTags("Al", 2019, 3, 2, "AA", true, title = "T", artist = "A"), FillTags.of(s, hasCover = true))
         val bare = FillTags.of(Song(VPath("local", "/b.mp3")), hasCover = false)
         assertEquals(FillTags(null, 0, 0, 0, null, false), bare)
     }

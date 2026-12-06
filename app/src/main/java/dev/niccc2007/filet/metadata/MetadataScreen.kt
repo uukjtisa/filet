@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +47,12 @@ import dev.niccc2007.filet.ui.dialogs.DlgTick
 import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.dialogs.DlgBody
 import dev.niccc2007.filet.ui.dialogs.DlgHeader
+import dev.niccc2007.filet.ui.dialogs.DlgOption
 import dev.niccc2007.filet.ui.dialogs.DlgPick
+import dev.niccc2007.filet.music.MusicFill
+import dev.niccc2007.filet.music.OnlineTags
+import dev.niccc2007.filet.music.Relabel
+import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VNode
@@ -73,6 +79,14 @@ import dev.niccc2007.filet.ui.downCue
  * The engine now carries pictures in five containers, so the block is here. Extract and Remove
  * appear only when there is something to extract or remove, which is the same R1 rule that kept
  * the whole block out before.
+ *
+ * ## Look up online
+ *
+ * A song's tags can be filled from MusicBrainz, Deezer or iTunes ([OnlineTags]), by the same match
+ * code Clean up music library uses ([MusicFill.forWriter]). What a lookup finds is put in the
+ * fields as unsaved edits, each one it changed marked, and nothing is written until Save. "Not this
+ * one" lists the other releases found. A missing or thumbnail cover is replaced with the release's;
+ * a full-size one is kept unless "Use its cover" is tapped. Only the title and artist are sent.
  */
 @Composable
 fun MetadataScreen(vm: BrowserViewModel, node: VNode) {
@@ -110,6 +124,17 @@ fun MetadataScreen(vm: BrowserViewModel, node: VNode) {
         cover = runCatching { vm.readCover(node) }.getOrNull()
     }
 
+    // Look up online: what was found, which release is in the fields, and which fields it filled.
+    val scope = rememberCoroutineScope()
+    val online = remember { OnlineTags() }
+    var looked by remember(node.path) { mutableStateOf<Looked?>(null) }
+    var asking by remember(node.path) { mutableStateOf(false) }
+    var lookNote by remember(node.path) { mutableStateOf<String?>(null) }
+    var filled by remember(node.path) { mutableStateOf(emptySet<String>()) }
+    var coverFound by remember(node.path) { mutableStateOf(false) }
+    var coverOffer by remember(node.path) { mutableStateOf<Cover?>(null) }
+    var othersOpen by remember(node.path) { mutableStateOf(false) }
+
     LaunchedEffect(node.path) {
         val found = runCatching { vm.metadataKind(node) }.getOrNull()
         kind = found
@@ -142,6 +167,68 @@ fun MetadataScreen(vm: BrowserViewModel, node: VNode) {
                 coverPass++
             }
             then()
+        }
+    }
+
+    fun setField(key: String, value: String) {
+        val i = fields.indexOfFirst { it.first.equals(key, ignoreCase = true) }
+        if (i >= 0) fields[i] = fields[i].first to value else fields.add(key to value)
+    }
+
+    // A release into the fields: what an earlier pick filled goes back to what the file said first,
+    // so a field the new release leaves alone does not keep the old release's value.
+    fun use(l: Looked, at: Int) {
+        val keys = format?.fields ?: return
+        for (k in filled) setField(k, asOpened.firstOrNull { it.first.equals(k, ignoreCase = true) }?.second.orEmpty())
+        if (coverFound) coverEdit = null
+        coverFound = false
+        coverOffer = null
+        val m = l.matches[at]
+        val values = MusicFill.forWriter(fields.toList(), keys, m, l.version, l.fromTitle)
+        for ((k, v) in values) setField(k, v)
+        filled = values.keys
+        looked = l.copy(at = at)
+        dirty = coverEdit != null || fields.any { (k, v) -> asOpened.firstOrNull { it.first.equals(k, ignoreCase = true) }?.second.orEmpty() != v }
+        val ref = m.coverRef.takeIf { it.isNotBlank() && format?.binary == true } ?: return
+        scope.launch {
+            val bytes = runCatching { online.cover(ref) }.getOrNull() ?: return@launch
+            if (looked?.at != at || looked?.matches !== l.matches) return@launch
+            val got = Cover.of(bytes)
+            val own = cover
+            val thumb = own?.bytes?.let(Relabel::imageSize)?.let { (w, h) -> Relabel.thumbnail(w, h) } ?: false
+            if (own == null || thumb) {
+                coverEdit = CoverEdit(got)
+                coverFound = true
+                dirty = true
+            } else {
+                coverOffer = got
+            }
+        }
+    }
+
+    fun lookUp() {
+        val title = fields.firstOrNull { it.first.equals("Title", ignoreCase = true) }?.second?.takeIf { it.isNotBlank() }
+            ?: node.name.substringBeforeLast('.')
+        val artist = fields.firstOrNull { it.first.equals("Artist", ignoreCase = true) }?.second?.takeIf { it.isNotBlank() }
+        val ask = MusicFill.ask(dev.niccc2007.filet.music.Song(node.path, title = title, artist = artist)) { false }
+        if (ask == null) {
+            lookNote = "An artist is needed to ask with: fill in Artist, or name the file \"Artist - Title\"."
+            return
+        }
+        asking = true
+        lookNote = null
+        scope.launch {
+            try {
+                for ((lookup, fromTitle) in ask.lookups) {
+                    val all = runCatching { online.all(lookup) }.getOrDefault(emptyList())
+                    if (all.isEmpty()) continue
+                    use(Looked(all, 0, ask.version, fromTitle), 0)
+                    return@launch
+                }
+                lookNote = "No source knows this song by that title and artist."
+            } finally {
+                asking = false
+            }
         }
     }
 
@@ -204,13 +291,36 @@ fun MetadataScreen(vm: BrowserViewModel, node: VNode) {
                 }
             }
 
+            if (format != null && MusicFill.songTags(format.fields)) {
+                item {
+                    LookupStrip(
+                        looked = looked,
+                        asking = asking,
+                        note = lookNote,
+                        enabled = !busy,
+                        coverOffer = coverOffer != null,
+                        onLookUp = ::lookUp,
+                        onOthers = { othersOpen = true },
+                        onUseCover = {
+                            coverOffer?.let {
+                                coverEdit = CoverEdit(it)
+                                coverFound = true
+                                dirty = true
+                            }
+                            coverOffer = null
+                        },
+                    )
+                }
+            }
+
             if (format != null) {
                 item { FieldGroup("Standard fields") }
                 items(fields.size) { i ->
                     val (key, value) = fields[i]
                     val standard = format.fields.any { it.equals(key, ignoreCase = true) }
                     if (standard) {
-                        MetaRow(key, value, onRemove = null) { fields[i] = key to it; dirty = true }
+                        val found = key in filled && asOpened.firstOrNull { it.first.equals(key, ignoreCase = true) }?.second.orEmpty() != value
+                        MetaRow(key, value, onRemove = null, found = found) { fields[i] = key to it; dirty = true }
                     }
                 }
 
@@ -284,6 +394,81 @@ fun MetadataScreen(vm: BrowserViewModel, node: VNode) {
                 )
             }
             item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+
+    val l = looked
+    if (othersOpen && l != null) {
+        Dlg(onDismiss = { othersOpen = false }) {
+            DlgHeader(FiletIcons.Search, "Other releases", sub = "The one this file is from fills the fields.", onClose = { othersOpen = false })
+            DlgBody {
+                l.matches.forEachIndexed { i, m ->
+                    DlgOption(on = i == l.at, label = m.album.ifBlank { m.title.orEmpty() }, sub = releaseLine(m)) {
+                        use(l, i)
+                        othersOpen = false
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** What a lookup found: every release, the one in the fields ([at]), and how the song was asked. */
+private data class Looked(val matches: List<MusicFill.Match>, val at: Int, val version: Boolean, val fromTitle: Boolean)
+
+/** A release's second line: "2019 · track 5 · Post Malone · from MusicBrainz". */
+private fun releaseLine(m: MusicFill.Match): String = listOfNotNull(
+    m.year?.toString(),
+    m.track?.let { "track $it" },
+    m.albumArtist ?: m.artist?.takeIf { it.isNotBlank() },
+    "from " + m.source.label,
+).joinToString(" · ")
+
+/**
+ * Look up online, under the cover: the button and what it sends before a lookup; what it found,
+ * "Not this one" and, when the file's own cover is kept, "Use its cover" after.
+ */
+@Composable
+private fun LookupStrip(
+    looked: Looked?,
+    asking: Boolean,
+    note: String?,
+    enabled: Boolean,
+    coverOffer: Boolean,
+    onLookUp: () -> Unit,
+    onOthers: () -> Unit,
+    onUseCover: () -> Unit,
+) {
+    val colors = Filet.colors
+    val m = looked?.let { it.matches[it.at] }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Text(
+            when {
+                asking -> "Asking…"
+                m != null -> "Found: " + m.album.ifBlank { m.title.orEmpty() } + " · " + releaseLine(m)
+                else -> "Look up this song online"
+            },
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            when {
+                note != null -> note
+                m != null && m.confidence != MusicFill.Confidence.STRONG -> "A near match: a single, an EP or not an album. Nothing is written until Save."
+                m != null -> "The fields it changed are marked. Nothing is written until Save."
+                else -> "Sends only the title and artist to MusicBrainz, Deezer and iTunes."
+            },
+            fontSize = 10.5.sp,
+            color = if (note != null) colors.warn else colors.fg3,
+            lineHeight = 14.5.sp,
+        )
+        Spacer(Modifier.height(7.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Chip(if (m == null) "Look up online" else "Look up again", enabled && !asking, onLookUp)
+            if (looked != null && looked.matches.size > 1) Chip("Not this one", enabled && !asking, onOthers)
+            if (coverOffer) Chip("Use its cover", enabled && !asking, onUseCover)
         }
     }
 }
@@ -491,6 +676,7 @@ private fun MetaRow(
     key: String,
     value: String,
     onRemove: (() -> Unit)?,
+    found: Boolean = false,
     onChange: (String) -> Unit,
 ) {
     val colors = Filet.colors
@@ -499,7 +685,13 @@ private fun MetaRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(key, fontSize = 9.5.sp, color = colors.fg3, fontFamily = FontFamily.Monospace)
+            // A field Look up online changed says so in the accent until it is saved.
+            Text(
+                if (found) "$key · found" else key,
+                fontSize = 9.5.sp,
+                color = if (found) colors.accent else colors.fg3,
+                fontFamily = FontFamily.Monospace,
+            )
             Spacer(Modifier.height(3.dp))
             androidx.compose.foundation.text.BasicTextField(
                 value = value,

@@ -64,10 +64,14 @@ object CleanUpRun {
     }
 
     /**
-     * Writes [edits], and the [covers] (file to MusicBrainz release) Missing details found: a cover
-     * is fetched from the Cover Art Archive as its file is reached, and written after the tags.
+     * Writes [edits], and the [covers] (file to the cover's source: a MusicBrainz release, or a
+     * Deezer or iTunes address) the lookups found: a cover is fetched as its file is reached, and
+     * written after the tags. A cover written over one the file had keeps the old one in the app's
+     * storage, so Undo puts it back. With [rename], a local file whose tags this writes is then
+     * named "Artist - Title" ([Relabel.fileName]); a name another file already has is left, and
+     * said.
      */
-    fun apply(vm: BrowserViewModel, edits: List<CleanUp.Edit>, covers: Map<VPath, String> = emptyMap()) {
+    fun apply(vm: BrowserViewModel, edits: List<CleanUp.Edit>, covers: Map<VPath, String> = emptyMap(), rename: Boolean = false) {
         val byPath = edits.associateBy { it.path }
         val paths = (edits.map { it.path } + covers.keys).distinct()
         if (paths.isEmpty() || _state.value is State.Running) return
@@ -81,37 +85,74 @@ object CleanUpRun {
                 "Saving tags", plural(paths.size, "file", "files"),
                 kind = JobKind.SAVE, cancel = coroutineContext[kotlinx.coroutines.Job], totalItems = paths.size,
             )
-            val brainz = if (covers.isEmpty()) null else MusicBrainz()
+            val online = if (covers.isEmpty()) null else OnlineTags()
+            val renamed = LinkedHashMap<VPath, VPath>()
             val entries = ArrayList<CleanUpJournal.Entry>()
             val failed = ArrayList<Pair<VPath, String>>()
             writeJournal(vm.vfs, dir, CleanUpJournal(System.currentTimeMillis(), emptyList()))
+            // A new clean-up is the one Undo knows: the covers the last one kept go with it.
+            dropCovers(vm, dir)
             try {
                 for ((i, path) in paths.withIndex()) {
                     coroutineContext.ensureActive()
-                    val fields = byPath[path]?.fields.orEmpty().entries.associate { (field, change) -> labelOf(field, path) to change.new }
+                    val edit = byPath[path]
+                    val fields = edit?.fields.orEmpty().entries.associate { (field, change) -> labelOf(field, path) to change.new }
                     val now = vm.metadata.read(path).toMap()
                     val before = beatKey(ctx, path)
                     var wrote = emptyMap<String, String>()
                     var why: String? = null
                     if (fields.isNotEmpty()) {
-                        when (val r = vm.metadata.putAll(path, fields, safe)) {
-                            MetadataStore.Result.Ok -> wrote = fields
+                        // The ids ride with the tags. A format with no place for them refuses the
+                        // whole write, so it is tried again without them.
+                        val ids = edit?.ids.orEmpty()
+                        var r = vm.metadata.putAll(path, fields + ids, safe)
+                        var put = fields + ids
+                        if (ids.isNotEmpty() && r is MetadataStore.Result.Refused) {
+                            r = vm.metadata.putAll(path, fields, safe)
+                            put = fields
+                        }
+                        when (r) {
+                            MetadataStore.Result.Ok -> wrote = put
                             MetadataStore.Result.Unchanged -> Unit
                             is MetadataStore.Result.Refused -> why = r.why
                             is MetadataStore.Result.Failed -> why = r.why
                         }
                     }
                     // The cover after the tags, and only into a file whose tags could be written.
-                    val release = covers[path]
-                    if (release != null && brainz != null && why == null) {
-                        val bytes = brainz.cover(release)
-                        val mime = bytes?.let(MusicFill::mimeOf)
+                    val ref = covers[path]
+                    if (ref != null && online != null && why == null) {
+                        val bytes = online.cover(ref)
+                        val mime = bytes?.let { dev.niccc2007.filet.metadata.Cover.sniff(it) }
                         if (bytes != null && mime != null) {
+                            val old = runCatching { vm.metadata.cover(path) }.getOrNull()
                             when (val r = vm.metadata.putCover(path, dev.niccc2007.filet.metadata.Cover(mime, bytes = bytes))) {
-                                MetadataStore.Result.Ok -> wrote = wrote + (CleanUpJournal.COVER to release)
+                                MetadataStore.Result.Ok -> {
+                                    wrote = wrote + (CleanUpJournal.COVER to ref)
+                                    if (old != null) keepCover(vm, dir, old.bytes)?.let { wrote = wrote + (CleanUpJournal.OLD_COVER to it) }
+                                }
                                 MetadataStore.Result.Unchanged -> Unit
                                 is MetadataStore.Result.Refused -> why = r.why
                                 is MetadataStore.Result.Failed -> why = r.why
+                            }
+                        }
+                    }
+                    // The name last, once the tags are written and the original is no longer held.
+                    if (rename && why == null && path.scheme == "local" && (wrote.isNotEmpty() || edit != null)) {
+                        val title = fields[TagField.TITLE.label] ?: now["Title"]
+                        val artist = fields[TagField.ARTIST.label] ?: now["Artist"]
+                        val name = Relabel.fileName(artist, title, path.name.substringAfterLast('.', ""))
+                        if (name != null && name != path.name) {
+                            val to = path.parent?.child(name)
+                            val there = to != null && name.lowercase() != path.name.lowercase() &&
+                                withContext(Dispatchers.IO) { runCatching { vm.vfs.stat(to) != null }.getOrDefault(true) }
+                            if (to == null || there) {
+                                failed += path to "renamed: a file named “$name” is already there"
+                            } else {
+                                val moved = withContext(Dispatchers.IO) { runCatching { vm.vfs.rename(path, name).path } }
+                                moved.onSuccess { n ->
+                                    renamed[path] = n
+                                    wrote = wrote + (CleanUpJournal.RENAME to name)
+                                }.onFailure { failed += path to "not renamed: ${it.message ?: "the name was refused"}" }
                             }
                         }
                     }
@@ -129,7 +170,8 @@ object CleanUpRun {
                 else vm.ledger.fail(id, plural(failed.size, "file was", "files were") + " not changed")
             } finally {
                 withContext(NonCancellable) {
-                    ended(vm, entries.map { it.path })
+                    if (renamed.isNotEmpty()) vm.playlists.follow(renamed)
+                    ended(vm, entries.map { it.path } + renamed.values)
                     _undoable.value = entries.isNotEmpty() || _undoable.value
                     _state.value = State.Done(false, entries.size, failed)
                 }
@@ -154,9 +196,24 @@ object CleanUpRun {
             )
             val back = ArrayList<VPath>()
             val failed = ArrayList<Pair<VPath, String>>()
+            val unnamed = LinkedHashMap<VPath, VPath>()
             try {
                 for ((i, entry) in journal.files.withIndex()) {
                     coroutineContext.ensureActive()
+                    // A renamed file gets its name back first; its tags are then put back where
+                    // the journal knows it.
+                    val name = entry.new[CleanUpJournal.RENAME]
+                    val now = name?.let { entry.path.parent?.child(it) }
+                    if (now != null && now != entry.path) {
+                        val r = withContext(Dispatchers.IO) { runCatching { vm.vfs.rename(now, entry.path.name) } }
+                        if (r.isFailure) {
+                            failed += entry.path to "not renamed back: ${r.exceptionOrNull()?.message ?: "the name was refused"}"
+                            vm.ledger.progress(id, (i + 1f) / total, doneItems = i + 1)
+                            continue
+                        }
+                        unnamed[now] = entry.path
+                        back += now
+                    }
                     val fields = CleanUpJournal.undo(entry, vm.metadata.read(entry.path).toMap())
                     val before = beatKey(ctx, entry.path)
                     var put = false
@@ -168,8 +225,17 @@ object CleanUpRun {
                             is MetadataStore.Result.Failed -> failed += entry.path to r.why
                         }
                     }
-                    // A cover Missing details added: the file had none before, so it goes again.
-                    if (CleanUpJournal.addedCover(entry)) {
+                    // A cover the clean-up wrote: the one it replaced goes back, or, where the file
+                    // had none, it goes again.
+                    val oldCover = entry.new[CleanUpJournal.OLD_COVER]?.let { keptCover(vm, dir, it) }
+                    if (oldCover != null) {
+                        when (val r = vm.metadata.putCover(entry.path, oldCover)) {
+                            MetadataStore.Result.Ok -> put = true
+                            MetadataStore.Result.Unchanged -> Unit
+                            is MetadataStore.Result.Refused -> failed += entry.path to r.why
+                            is MetadataStore.Result.Failed -> failed += entry.path to r.why
+                        }
+                    } else if (CleanUpJournal.addedCover(entry)) {
                         when (val r = vm.metadata.removeCover(entry.path)) {
                             MetadataStore.Result.Ok -> put = true
                             MetadataStore.Result.Unchanged -> Unit
@@ -186,13 +252,19 @@ object CleanUpRun {
                 }
                 // Undone whole: there is nothing left to undo. A file that failed keeps its line.
                 val left = journal.files.filter { e -> failed.any { it.first == e.path } }
-                if (left.isEmpty()) deleteJournal(vm.vfs, dir) else writeJournal(vm.vfs, dir, journal.copy(files = left))
+                if (left.isEmpty()) {
+                    deleteJournal(vm.vfs, dir)
+                    dropCovers(vm, dir)
+                } else {
+                    writeJournal(vm.vfs, dir, journal.copy(files = left))
+                }
                 _undoable.value = left.isNotEmpty()
                 if (failed.isEmpty()) vm.ledger.finish(id, plural(back.size, "file", "files") + " put back")
                 else vm.ledger.fail(id, plural(failed.size, "file was", "files were") + " not put back")
             } finally {
                 withContext(NonCancellable) {
-                    ended(vm, back)
+                    if (unnamed.isNotEmpty()) vm.playlists.follow(unnamed)
+                    ended(vm, (back + unnamed.values).distinct())
                     _state.value = State.Done(true, back.size, failed)
                 }
             }
@@ -251,6 +323,34 @@ object CleanUpRun {
         Unit
     }
 
+    /**
+     * Keeps a cover the clean-up is about to write over, under a name of its own in the clean-up's
+     * folder, and returns that name; null when it could not be kept (Undo then leaves the new cover).
+     */
+    private suspend fun keepCover(vm: BrowserViewModel, dir: VPath, bytes: ByteArray): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val folder = dir.child(COVERS)
+            if (vm.vfs.stat(folder) == null) vm.vfs.create(folder, isDir = true)
+            val name = "${System.currentTimeMillis()}-${bytes.contentHashCode().toUInt()}.bin"
+            vm.vfs.openWrite(folder.child(name)).use { it.write(bytes) }
+            name
+        }.getOrNull()
+    }
+
+    /** A cover [keepCover] kept. */
+    private suspend fun keptCover(vm: BrowserViewModel, dir: VPath, name: String): dev.niccc2007.filet.metadata.Cover? = withContext(Dispatchers.IO) {
+        if ('/' in name || '\\' in name) return@withContext null
+        runCatching { vm.vfs.openRead(dir.child(COVERS).child(name)).use { it.readBytes() } }.getOrNull()
+            ?.let { dev.niccc2007.filet.metadata.Cover.of(it) }
+    }
+
+    /** The covers the last clean-up kept: gone with a new clean-up, or with an Undo done whole. */
+    private suspend fun dropCovers(vm: BrowserViewModel, dir: VPath) = withContext(Dispatchers.IO) {
+        runCatching { vm.vfs.delete(dir.child(COVERS), recursive = true) }
+        Unit
+    }
+
+    private const val COVERS = "covers"
     private const val JOURNAL = "last-cleanup.json"
     private const val HELD = "held"
 }

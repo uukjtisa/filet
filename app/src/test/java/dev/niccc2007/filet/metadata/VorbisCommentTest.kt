@@ -340,4 +340,13 @@ class VorbisCommentTest {
         assertNull(VorbisComment.putOgg(ByteArray(64), "Title", "t"))
         assertTrue(VorbisComment.readOgg(ByteArray(64)).isEmpty())
     }
+
+    @Test
+    fun `MusicBrainz ids are the names Picard writes and read back by label`() {
+        assertEquals("MUSICBRAINZ_TRACKID", VorbisComment.nameFor(BrainzIds.TRACK))
+        assertEquals("MUSICBRAINZ_ALBUMID", VorbisComment.nameFor(BrainzIds.ALBUM))
+        assertEquals(BrainzIds.ARTIST, VorbisComment.labelFor("MUSICBRAINZ_ARTISTID"))
+        val out = VorbisComment.putFlac(flac(), BrainzIds.TRACK, "ae7e31fb-bfff-4ce5-a7f6-8b9c6383fb84")!!
+        assertEquals("ae7e31fb-bfff-4ce5-a7f6-8b9c6383fb84", VorbisComment.readFlac(out).toMap()[BrainzIds.TRACK])
+    }
 }

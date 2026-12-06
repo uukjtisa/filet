@@ -138,4 +138,22 @@ class Id3Test {
             Id3.frames(out.copyOfRange(0, cut.coerceAtMost(out.size)))
         }
     }
+
+    @Test
+    fun `MusicBrainz ids go where Picard puts them and read back by their names`() {
+        var out = Id3.put(audio, "Title", "Consume")!!
+        out = Id3.put(out, BrainzIds.TRACK, "ae7e31fb-bfff-4ce5-a7f6-8b9c6383fb84")!!
+        out = Id3.put(out, BrainzIds.ALBUM, "0b3c2f8e-1a7d-4c55-9a51-2f1e3c4d5e6f")!!
+        val frames = Id3.frames(out).map { it.first }
+        assertTrue(frames.contains("UFID"))
+        assertTrue(frames.contains("TXXX"))
+        val read = Id3.read(out).toMap()
+        assertEquals("Consume", read["Title"])
+        assertEquals("ae7e31fb-bfff-4ce5-a7f6-8b9c6383fb84", read[BrainzIds.TRACK])
+        assertEquals("0b3c2f8e-1a7d-4c55-9a51-2f1e3c4d5e6f", read[BrainzIds.ALBUM])
+        // Written again, an id replaces its frame rather than adding a second.
+        out = Id3.put(out, BrainzIds.TRACK, "f26369eb-b152-4fbc-8768-5ed5e0468ca5")!!
+        assertEquals(1, Id3.frames(out).count { it.first == "UFID" })
+        assertEquals("f26369eb-b152-4fbc-8768-5ed5e0468ca5", Id3.read(out).toMap()[BrainzIds.TRACK])
+    }
 }

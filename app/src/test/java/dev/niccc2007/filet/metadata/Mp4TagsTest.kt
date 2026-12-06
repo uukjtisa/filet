@@ -312,4 +312,18 @@ class Mp4TagsTest {
         assertNull(Mp4Tags.put(ByteArray(64), "Title", "t"))
         assertTrue(Mp4Tags.read(ByteArray(64)).isEmpty())
     }
+
+    @Test
+    fun `MusicBrainz ids are freeform items and read back by their names`() {
+        var out = Mp4Tags.put(moovFirst(), "Title", "Consume")!!
+        out = Mp4Tags.put(out, BrainzIds.TRACK, "ae7e31fb-bfff-4ce5-a7f6-8b9c6383fb84")!!
+        out = Mp4Tags.put(out, BrainzIds.GROUP, "11111111-2222-3333-4444-555555555555")!!
+        val read = Mp4Tags.read(out).toMap()
+        assertEquals("Consume", read["Title"])
+        assertEquals("ae7e31fb-bfff-4ce5-a7f6-8b9c6383fb84", read[BrainzIds.TRACK])
+        assertEquals("11111111-2222-3333-4444-555555555555", read[BrainzIds.GROUP])
+        out = Mp4Tags.put(out, BrainzIds.TRACK, "f26369eb-b152-4fbc-8768-5ed5e0468ca5")!!
+        assertEquals(1, Mp4Tags.read(out).count { it.first == BrainzIds.TRACK })
+        assertEquals("f26369eb-b152-4fbc-8768-5ed5e0468ca5", Mp4Tags.read(out).toMap()[BrainzIds.TRACK])
+    }
 }

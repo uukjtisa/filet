@@ -42,9 +42,26 @@ class MusicBrainz(
     }
 
     /** The release MusicBrainz says [title] by [artist] is on, or null; see [MusicFill.pick]. */
-    suspend fun recording(title: String, artist: String): MusicFill.Match? {
-        val text = gate.pass { fetch(recordingUrl(title, artist)) } ?: return null
-        return runCatching { MusicFill.pick(text, title, artist) }.getOrNull()
+    suspend fun recording(title: String, artist: String): MusicFill.Match? = recordings(title, artist).firstOrNull()
+
+    /** Every release [title] by [artist] is on, best first ([MusicFill.ranked]). */
+    suspend fun recordings(title: String, artist: String): List<MusicFill.Match> {
+        val text = gate.pass { fetch(recordingUrl(title, artist)) } ?: return emptyList()
+        return runCatching { MusicFill.ranked(text, title, artist) }.getOrDefault(emptyList())
+    }
+
+    /** The recording whose id a file carries ([dev.niccc2007.filet.metadata.BrainzIds.TRACK]), on its best release. */
+    suspend fun recordingById(id: String): MusicFill.Match? {
+        if (!RELEASE_ID.matches(id)) return null
+        val text = gate.pass { fetch(BASE + "recording/" + id + "?inc=releases+release-groups+artist-credits+media&fmt=json") } ?: return null
+        return MusicFill.fromRecording(text)
+    }
+
+    /** The release group's most-voted genre, in title case, or null. */
+    suspend fun genre(releaseGroupId: String): String? {
+        if (!RELEASE_ID.matches(releaseGroupId)) return null
+        val text = gate.pass { fetch(BASE + "release-group/" + releaseGroupId + "?inc=genres&fmt=json") } ?: return null
+        return runCatching { topGenre(text) }.getOrNull()
     }
 
     /**
@@ -86,6 +103,24 @@ class MusicBrainz(
         /** The front cover of the release, scaled to 500 pixels, from the Cover Art Archive. */
         fun coverUrl(releaseId: String): String = "https://coverartarchive.org/release/$releaseId/front-500"
 
+        /** The most-voted of the "genres" in [json], in title case ("indie rock" as "Indie Rock"), or null. */
+        fun topGenre(json: String): String? {
+            val list = JSONObject(json).optJSONArray("genres") ?: return null
+            var best: Pair<Int, String>? = null
+            for (i in 0 until list.length()) {
+                val g = list.optJSONObject(i) ?: continue
+                val name = g.optString("name").takeIf { it.isNotBlank() } ?: continue
+                val count = g.optInt("count", 0)
+                if (best == null || count > best.first) best = count to name
+            }
+            return best?.second?.let(::titleCase)
+        }
+
+        /** "indie rock" as "Indie Rock", "hip-hop" as "Hip-Hop"; a word with a capital already is kept. */
+        fun titleCase(s: String): String = s.split(' ').joinToString(" ") { w ->
+            if (w.any { it.isUpperCase() }) w else w.split('-').joinToString("-") { p -> p.replaceFirstChar { it.uppercaseChar() } }
+        }
+
         private val RELEASE_ID = Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""")
 
         /** The name of the best-scoring artist in [json] that is [key], or null. */
@@ -117,9 +152,11 @@ class MusicBrainz(
 
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
-        private suspend fun get(url: String): String? = request(url, "application/json")?.toString(Charsets.UTF_8)
+        /** [url]'s body as text, or null; with Filet's [USER_AGENT]. The one HTTP door for every tag source. */
+        internal suspend fun get(url: String): String? = request(url, "application/json")?.toString(Charsets.UTF_8)
 
-        private suspend fun getBytes(url: String): ByteArray? = request(url, "image/*", COVER_LIMIT)
+        /** [url]'s body as a picture's bytes (at most 8 MB), or null. */
+        internal suspend fun getBytes(url: String): ByteArray? = request(url, "image/*", COVER_LIMIT)
 
         /** The body of [url], or null on any failure or a body over [limit] bytes. */
         private suspend fun request(url: String, accept: String, limit: Int = Int.MAX_VALUE): ByteArray? =

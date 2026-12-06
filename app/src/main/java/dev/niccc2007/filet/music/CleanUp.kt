@@ -2,7 +2,7 @@ package dev.niccc2007.filet.music
 
 import dev.niccc2007.filet.vfs.VPath
 
-/** A tag Clean up metadata changes, by the label every audio tag format here gives it. */
+/** A tag Clean up music library changes, by the label every audio tag format here gives it. */
 enum class TagField(val label: String) {
     TITLE("Title"),
     ARTIST("Artist"),
@@ -15,11 +15,14 @@ enum class TagField(val label: String) {
 
     /** The disc number: ID3 TPOS, MP4 disk, Vorbis DISCNUMBER; filled only by [MusicFill]. */
     DISC("Disc"),
+
+    /** ID3 TCON, MP4 ©gen, Vorbis GENRE; filled only by Relabel ([MusicFill]). */
+    GENRE("Genre"),
 }
 
 /**
- * What Clean up metadata would change, worked out from the songs' tags as the media index reads
- * them, before anything is written.
+ * What Clean up music library would change, worked out from the songs' tags as the media index
+ * reads them, before anything is written.
  *
  * Four kinds of fix, each listed on the page under its own heading and each one switchable:
  *
@@ -55,6 +58,9 @@ object CleanUp {
 
         /** A song with no album, its album, year, numbers and cover found on MusicBrainz ([MusicFill]). */
         MISSING_DETAILS,
+
+        /** Tags in styled Unicode letters, written as the plain letters they stand for ([Relabel.plain]). */
+        FANCY_LETTERS,
     }
 
     /**
@@ -92,8 +98,8 @@ object CleanUp {
     /** One field of one file: what it says now and what it will say. */
     data class Change(val old: String?, val new: String)
 
-    /** One file's changes. */
-    data class Edit(val path: VPath, val fields: Map<TagField, Change>)
+    /** One file's changes, and the MusicBrainz ids written with them ([dev.niccc2007.filet.metadata.BrainzIds]). */
+    data class Edit(val path: VPath, val fields: Map<TagField, Change>, val ids: Map<String, String> = emptyMap())
 
     /**
      * [read] songs looked at, every line the page lists (as though every line were on, so the list
@@ -278,7 +284,9 @@ object CleanUp {
                 for (part in ArtistSplit.parts(credit, isKnown)) {
                     val key = MusicNames.key(part.text)
                     if (key.isEmpty() || key in MusicLibrary.VARIOUS_KEYS) continue
-                    votes.getOrPut(key) { LinkedHashMap() }.getOrPut(part.text) { HashSet() } += w.song.path
+                    // Spelled in plain letters: a styled spelling is the same spelling drawn another
+                    // way, and the one kept must be one the page can show and a search can find.
+                    votes.getOrPut(key) { LinkedHashMap() }.getOrPut(Relabel.plain(part.text)) { HashSet() } += w.song.path
                 }
             }
         }
@@ -316,7 +324,7 @@ object CleanUp {
         val byPath = files.associateBy { it.song.path }
         for (album in MusicLibrary.albums(songs)) {
             val spellings = LinkedHashMap<String, MutableSet<VPath>>()
-            for (s in album.songs) spellings.getOrPut(s.album!!.trim()) { HashSet() } += s.path
+            for (s in album.songs) spellings.getOrPut(Relabel.plain(s.album!!.trim())) { HashSet() } += s.path
             if (spellings.size < 2) continue
             val id = "album:" + album.key
             val counts = spellings.mapValues { it.value.size }
@@ -335,6 +343,21 @@ object CleanUp {
                 by = album.artist,
             )
             if (on(id)) for (s in album.songs) byPath[s.path]?.album = target
+        }
+
+        // Styled letters, last, on each field as it now stands: whatever the lines above leave in a
+        // styled spelling is written in the plain letters it stands for. Needs no lookup.
+        for (w in files) {
+            val fancy = listOfNotNull(w.title, w.artist, w.album, w.albumArtist).filter(Relabel::fancy)
+            if (fancy.isEmpty()) continue
+            val id = plainId(w.song.path)
+            items += Item(id, Kind.FANCY_LETTERS, listOf(w.title ?: fancy.first()), Relabel.plain(w.title ?: fancy.first()), 1, why = PLAIN_WHY)
+            if (on(id)) {
+                w.title = w.title?.let(Relabel::plain)
+                w.artist = w.artist?.let(Relabel::plain)
+                w.album = w.album?.let(Relabel::plain)
+                w.albumArtist = w.albumArtist?.let(Relabel::plain)
+            }
         }
 
         val edits = files.mapNotNull { w ->
@@ -389,6 +412,11 @@ object CleanUp {
     }
 
     private const val SPLIT_WHY = "split at “ - ”; a known artist here"
+
+    private const val PLAIN_WHY = "styled letters written plain"
+
+    /** A Fancy letters line's id. */
+    fun plainId(path: VPath) = "plain:$path"
 
     /** "a", "a and b", "a, b and c". */
     private fun and(parts: List<String>): String =

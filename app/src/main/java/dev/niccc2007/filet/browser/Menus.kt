@@ -363,7 +363,7 @@ fun MoreMenu(
         // Music's own rows. The page owns what they open; they reach it through MusicAsks,
         // under this pane's id.
         if (s.kind == PaneKind.MUSIC) {
-            Item(FiletIcons.Tools, "Clean up metadata") {
+            Item(FiletIcons.Tools, "Clean up music library") {
                 onDismiss()
                 dev.niccc2007.filet.music.MusicAsks.ask(pane.id, dev.niccc2007.filet.music.MusicAsks.Ask.CLEAN_UP)
             }

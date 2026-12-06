@@ -276,7 +276,7 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
         AllMusicDetail(
             vm = vm,
             onBack = { back() },
-            // The broom: Clean up metadata, with Back returning here.
+            // The broom: Clean up music library, with Back returning here.
             onCleanUp = { go(MusicOpen.CLEAN_UP) },
             query = query,
             target = target,
@@ -2380,9 +2380,9 @@ private fun AllMusicDetail(
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(AllMusic.NAME, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
-                            // Clean up metadata, beside the name: the tags this list is read by.
+                            // Clean up music library, beside the name: the tags this list is read by.
                             Icon(
-                                FiletIcons.Broom, "Clean up metadata",
+                                FiletIcons.Broom, "Clean up music library",
                                 tint = colors.accent,
                                 modifier = Modifier.padding(start = 4.dp).size(32.dp).clip(CircleShape).clickable(onClick = onCleanUp).padding(7.dp),
                             )

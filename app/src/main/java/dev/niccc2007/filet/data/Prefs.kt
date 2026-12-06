@@ -1802,6 +1802,23 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     fun setMusicBrainz(v: Boolean) { _musicBrainz.value = v; sp.edit().putBoolean(K_MUSIC_BRAINZ, v).apply() }
 
     /**
+     * Relabel, on Clean up music library's page: look up every song in All Music (MusicBrainz,
+     * then Deezer, then iTunes), not only the ones with no album; with [relabelOverwrite], let a
+     * match replace what a file already says; with [relabelRename], name a written file
+     * "Artist - Title". Each off until switched on, like [musicBrainz]: only titles, artists and
+     * MusicBrainz ids are sent.
+     */
+    private val _relabel = stored { sp.getBoolean(K_RELABEL, false) }
+    val relabel: StateFlow<Boolean> = _relabel.asStateFlow()
+    fun setRelabel(v: Boolean) { _relabel.value = v; sp.edit().putBoolean(K_RELABEL, v).apply() }
+    private val _relabelOverwrite = stored { sp.getBoolean(K_RELABEL_OVERWRITE, false) }
+    val relabelOverwrite: StateFlow<Boolean> = _relabelOverwrite.asStateFlow()
+    fun setRelabelOverwrite(v: Boolean) { _relabelOverwrite.value = v; sp.edit().putBoolean(K_RELABEL_OVERWRITE, v).apply() }
+    private val _relabelRename = stored { sp.getBoolean(K_RELABEL_RENAME, false) }
+    val relabelRename: StateFlow<Boolean> = _relabelRename.asStateFlow()
+    fun setRelabelRename(v: Boolean) { _relabelRename.value = v; sp.edit().putBoolean(K_RELABEL_RENAME, v).apply() }
+
+    /**
      * The side bar's width in dp, kept separately for the drawer and for the rail. Stored as
      * dragged and clamped where it is drawn - `SideWidth` has why both.
      */
@@ -2431,6 +2448,9 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_ALBUM_SORT = "music.albums.sort"
         const val K_ARTIST_SORT = "music.artists.sort"
         const val K_MUSIC_BRAINZ = "music.brainz"
+        const val K_RELABEL = "music.relabel"
+        const val K_RELABEL_OVERWRITE = "music.relabel.overwrite"
+        const val K_RELABEL_RENAME = "music.relabel.rename"
         const val K_DRAWER_WIDTH = "drawer.width"
         const val K_RAIL_WIDTH = "rail.width"
         const val K_VIEWER_GREY = "viewer.grey"

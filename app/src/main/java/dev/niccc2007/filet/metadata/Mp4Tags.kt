@@ -241,9 +241,35 @@ object Mp4Tags {
         }
     }
 
+    /**
+     * A freeform item's name ("----" holding mean, name and data) when its mean is iTunes', or
+     * null. Mean and name each carry a version-and-flags word before their text.
+     */
+    private fun freeformName(b: ByteArray, item: Atom): String? {
+        if (item.type != FREEFORM) return null
+        val kids = atoms(b, item.contentAt, item.end)
+        val mean = kids.firstOrNull { it.type == "mean" }?.takeIf { it.contentLen >= 4 } ?: return null
+        val name = kids.firstOrNull { it.type == "name" }?.takeIf { it.contentLen >= 4 } ?: return null
+        if (String(b, mean.contentAt + 4, mean.contentLen - 4, Charsets.UTF_8) != BrainzIds.MP4_MEAN) return null
+        return String(b, name.contentAt + 4, name.contentLen - 4, Charsets.UTF_8)
+    }
+
+    /** A freeform text item under iTunes' mean, named [name]. */
+    private fun freeformItem(name: String, value: String): ByteArray {
+        val mean = atom("mean", byteArrayOf(0, 0, 0, 0) + BrainzIds.MP4_MEAN.toByteArray(Charsets.UTF_8))
+        val named = atom("name", byteArrayOf(0, 0, 0, 0) + name.toByteArray(Charsets.UTF_8))
+        return atom(FREEFORM, mean + named + dataAtom(TYPE_TEXT, value.toByteArray(Charsets.UTF_8)))
+    }
+
+    private const val FREEFORM = "----"
+
     fun read(b: ByteArray): List<Pair<String, String>> {
         val list = ilst(b) ?: return emptyList()
         return atoms(b, list.contentAt, list.end).mapNotNull { item ->
+            // The MusicBrainz ids ([BrainzIds]), in freeform items.
+            freeformName(b, item)?.let(BrainzIds::labelOf)?.let { id ->
+                return@mapNotNull valueOf(b, item)?.takeIf { it.isNotBlank() }?.let { id to it }
+            }
             val label = labelFor(item.type) ?: return@mapNotNull null
             val value = valueOf(b, item) ?: return@mapNotNull null
             if (value.isBlank()) null else label to value
@@ -420,6 +446,16 @@ object Mp4Tags {
     }
 
     fun put(original: ByteArray, label: String, value: String): ByteArray? {
+        BrainzIds.labelOf(label)?.let { id ->
+            val list = ilst(original)
+            val kept = if (list == null) {
+                emptyList()
+            } else {
+                atoms(original, list.contentAt, list.end).filterNot { freeformName(original, it)?.let(BrainzIds::labelOf) == id }
+                    .map { original.copyOfRange(it.at, it.end) }
+            }
+            return withIlst(original, if (value.isBlank()) kept else kept + freeformItem(id, value.trim()))
+        }
         val name = nameFor(label) ?: return null
         val kept = existingItems(original, name)
         val next = if (value.isBlank()) kept else kept + (itemFor(name, value) ?: return null)

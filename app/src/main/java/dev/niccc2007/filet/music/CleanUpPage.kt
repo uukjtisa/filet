@@ -71,8 +71,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Clean up metadata: every fix [CleanUp] finds in the library's tags, listed and switchable,
- * written only on Apply, and undone whole by Undo.
+ * Clean up music library: every fix [CleanUp] finds in the library's tags, the details a lookup
+ * found ([MissingDetails]), and the copies an effect gives back ([Relabel.copies]), listed and
+ * switchable. Tags are written only on Apply and undone whole by Undo; a copy goes only through
+ * Move to Bin, and only when ticked, and no copy starts ticked.
+ *
+ * With Relabel on, every song is looked up, not only the ones with no album: a match gives the
+ * source's spelling of the same title and artist and fills what is empty ([FillPlan.Mode.RESPELL]),
+ * or, with Overwrite on, replaces what is there ([FillPlan.Mode.OVERWRITE]). Rename files
+ * names each file Apply writes "Artist - Title".
  *
  * The list is worked out again on every switch, as though every line were on, so lines never move
  * under a finger; the count on Apply is the files the lines that are on would change. An even
@@ -124,11 +131,19 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
     LaunchedEffect(run) { (run as? CleanUpRun.State.Done)?.let { failed = it.failed } }
 
     val missing by MissingDetails.state.collectAsState()
-    val plan by produceState<CleanUp.Plan?>(null, songs, choices, official, brainz, missing.found) {
+    val relabel by vm.prefs.relabel.collectAsState()
+    val overwrite by vm.prefs.relabelOverwrite.collectAsState()
+    val rename by vm.prefs.relabelRename.collectAsState()
+    val mode = when {
+        !relabel -> FillPlan.Mode.FILL
+        overwrite -> FillPlan.Mode.OVERWRITE
+        else -> FillPlan.Mode.RESPELL
+    }
+    val plan by produceState<CleanUp.Plan?>(null, songs, choices, official, brainz, missing.found, mode) {
         val s = songs ?: return@produceState
         // MusicBrainz's answer settles a tie over an earlier pick; a Change elsewhere stays.
         val merged = if (brainz) choices.copy(picks = choices.picks + official) else choices
-        value = withContext(Dispatchers.Default) { MusicFill.into(CleanUp.plan(s, merged), s, missing.found, choices.off) }
+        value = withContext(Dispatchers.Default) { MusicFill.into(CleanUp.plan(s, merged), s, missing.found, choices.off, mode) }
     }
     val items = plan?.items.orEmpty()
     // A guess starts unticked: a weak line is switched off the first time it is listed, and after
@@ -141,11 +156,31 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
             choices = choices.copy(off = choices.off + fresh)
         }
     }
-    // The songs Missing details would ask about: no album, and a title and artist to ask with.
-    val askable by produceState(0, songs, missing.asked) {
+    // The songs a lookup would ask about: with Relabel every song with a title, else the ones with
+    // no album. A run of the other kind asked about other songs, so its list does not count here.
+    val askable by produceState(0, songs, missing.asked, missing.every, relabel) {
         val s = songs ?: return@produceState
-        value = withContext(Dispatchers.Default) { MusicFill.candidates(s, missing.asked).size }
+        val asked = if (missing.every == relabel) missing.asked else emptySet()
+        value = withContext(Dispatchers.Default) {
+            if (relabel) MusicFill.relabelLookups(s, asked).size else MusicFill.candidates(s, asked).size
+        }
     }
+
+    // Copies an effect gives back: never ticked until ticked, and only ever moved to the Bin.
+    var binned by remember { mutableStateOf(emptySet<VPath>()) }
+    var ticked by remember { mutableStateOf(emptySet<VPath>()) }
+    val copies by produceState(emptyList<Relabel.Copy>(), songs, missing.found, binned) {
+        val s = songs ?: return@produceState
+        val lengths = missing.found.mapValues { it.value.match.lengthMs }
+        value = withContext(Dispatchers.IO) {
+            Relabel.copies(
+                s.filter { it.path !in binned },
+                lengthOf = { lengths[it] },
+                bytesOf = { p -> runCatching { vm.vfs.stat(p)?.size }.getOrNull() ?: 0L },
+            )
+        }
+    }
+    val titles = remember(songs) { songs.orEmpty().associate { it.path to (it.title ?: it.path.name) } }
     val ties = items.filter { it.tie.isNotEmpty() }
     val tieIds = ties.map { it.id }
     LaunchedEffect(brainz, tieIds) {
@@ -200,7 +235,7 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onBack).padding(10.dp),
                     )
-                    Text("Clean up metadata", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text("Clean up music library", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
             item(key = "summary") {
@@ -261,24 +296,28 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
                 }
             }
             item(key = "brainz") {
-                // A panel on the page, so the panel's switch (FILET-STANDARD §7, one on/off per surface).
-                Row(
+                // A panel on the page, so each line ends in the panel's switch (FILET-STANDARD §7).
+                Column(
                     Modifier
                         .fillMaxWidth()
                         .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 4.dp)
                         .clip(RoundedCornerShape(11.dp))
                         .background(colors.sunken)
-                        .border(1.dp, colors.lineSoft, RoundedCornerShape(11.dp))
-                        .clickable(enabled = running == null) { vm.prefs.setMusicBrainz(!brainz) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        .border(1.dp, colors.lineSoft, RoundedCornerShape(11.dp)),
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Settle ties with MusicBrainz", fontSize = 13.sp)
-                        Text("Online. Sends only artist and album names. Off: you pick.", fontSize = 11.sp, color = colors.fg3)
+                    val free = running == null
+                    SwitchLine("Settle ties with MusicBrainz", "Online. Sends only artist and album names. Off: you pick.", brainz, free) {
+                        vm.prefs.setMusicBrainz(!brainz)
                     }
-                    PanelSwitch(brainz, colors.accent)
+                    SwitchLine("Relabel every song", "Looks up every song, not only the ones with no album, and writes its proper spelling.", relabel, free && !missing.running) {
+                        vm.prefs.setRelabel(!relabel)
+                    }
+                    SwitchLine("Overwrite what's there", "A match replaces the title, artist, album, year, track and every cover.", relabel && overwrite, free && relabel) {
+                        vm.prefs.setRelabelOverwrite(!overwrite)
+                    }
+                    SwitchLine("Rename files to match", "Each file Apply writes is named \"Artist - Title\". Undo names it back.", rename, free) {
+                        vm.prefs.setRelabelRename(!rename)
+                    }
                 }
             }
             if (ties.isNotEmpty()) {
@@ -336,10 +375,11 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
                 }
             }
 
-            // Missing details: songs with no album, looked up online only when asked.
+            // Missing details: songs with no album, or with Relabel every song, looked up online only
+            // when asked.
             val fills = items.filter { it.kind == CleanUp.Kind.MISSING_DETAILS }
             item(key = "h:missing") {
-                MusicHeading("MISSING DETAILS") {
+                MusicHeading(if (relabel) "RELABEL · EVERY SONG" else "MISSING DETAILS") {
                     if (running == null && fills.isNotEmpty()) HeadingAction("All") { flipAll(fills.map { it.id }) }
                 }
             }
@@ -360,17 +400,22 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
                             when {
                                 missing.running && missing.total > 0 -> "Looking up ${missing.done} of ${missing.total}"
                                 missing.running -> "Getting ready"
+                                askable > 0 && relabel -> "Look up every song"
                                 askable > 0 -> "Find the album, year, numbers and cover"
                                 missing.asked.isNotEmpty() -> "Looked up " + plural(missing.asked.size, "song", "songs") + ", found " + missing.found.size
+                                relabel -> "Every song is looked up"
                                 else -> "Every song has an album"
                             },
                             fontSize = 13.sp,
                         )
                         Text(
-                            if (askable > 0 || missing.running) {
-                                plural(askable, "song has", "songs have") + " no album. Sends only titles and artists to MusicBrainz, one a second."
-                            } else {
-                                "Only empty tags are filled. A song with an album is left as it is."
+                            when {
+                                (askable > 0 || missing.running) && relabel ->
+                                    plural(askable, "song", "songs") + " to ask about. Sends only titles, artists and ids to " + SOURCES + "."
+                                askable > 0 || missing.running ->
+                                    plural(askable, "song has", "songs have") + " no album. Sends only titles and artists to " + SOURCES + "."
+                                relabel -> "A song no source knows is left as it is."
+                                else -> "Only empty tags are filled. A song with an album is left as it is."
                             },
                             fontSize = 11.sp,
                             color = colors.fg3,
@@ -378,12 +423,49 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
                     }
                     when {
                         missing.running -> HeadingAction("Stop") { MissingDetails.stop() }
-                        askable > 0 && running == null -> HeadingAction("Look up") { songs?.let { MissingDetails.start(vm, it) } }
+                        askable > 0 && running == null -> HeadingAction("Look up") { songs?.let { MissingDetails.start(vm, it, every = relabel) } }
                     }
                 }
             }
             items(fills, key = { it.id }) { item ->
                 FixLine(item, on = isOn(item.id), enabled = running == null, picked = false, onToggle = { flip(item.id) }) {}
+            }
+
+            // Copies an effect gives back: only those whose original is in All Music, none ticked
+            // until the person ticks it, and moved only through the Bin's own question.
+            if (copies.isNotEmpty()) {
+                item(key = "h:copies") {
+                    MusicHeading("COPIES AN EFFECT GIVES BACK") {
+                        if (running == null) {
+                            val all = copies.map { it.path }
+                            HeadingAction("All") { ticked = if (ticked.containsAll(all)) emptySet() else all.toSet() }
+                            if (ticked.isNotEmpty()) {
+                                HeadingAction("Move to Bin") {
+                                    val paths = ticked.toList()
+                                    vm.statPaths(paths) { nodes ->
+                                        vm.confirmDeleteOf(nodes) {
+                                            binned = binned + paths
+                                            ticked = emptySet()
+                                            LibraryCache.changed()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                items(copies, key = { Relabel.copyId(it.path) }) { c ->
+                    FixRow(
+                        on = c.path in ticked,
+                        enabled = running == null,
+                        onToggle = { ticked = if (c.path in ticked) ticked - c.path else ticked + c.path },
+                        to = AnnotatedString(titles[c.path] ?: c.path.name),
+                        from = AnnotatedString("a copy of " + (titles[c.original] ?: c.original.name) + " · " + c.path.name),
+                        why = Relabel.describe(c),
+                        whyInk = colors.fg3,
+                        change = null,
+                    )
+                }
             }
         }
 
@@ -401,14 +483,14 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Old tags are kept; Undo restores every file.", fontSize = 11.sp, color = colors.fg2, modifier = Modifier.weight(1f))
+            Text(if (rename) "Old tags and names are kept; Undo restores every file." else "Old tags are kept; Undo restores every file.", fontSize = 11.sp, color = colors.fg2, modifier = Modifier.weight(1f))
             val can = toFix > 0 && running == null
             Box(
                 Modifier
                     .height(38.dp)
                     .clip(RoundedCornerShape(50))
                     .background(if (can) colors.accent else colors.high)
-                    .clickable(enabled = can) { plan?.let { CleanUpRun.apply(vm, it.edits, it.covers) } }
+                    .clickable(enabled = can) { plan?.let { CleanUpRun.apply(vm, it.edits, it.covers, rename = rename) } }
                     .padding(horizontal = 18.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -454,7 +536,31 @@ private val GROUPS = listOf(
     CleanUp.Kind.ARTIST_FROM_TITLE to "ARTIST IN THE TITLE, NOT IN ITS TAG",
     CleanUp.Kind.TITLE_JUNK to "JUNK IN TITLES",
     CleanUp.Kind.ARTIST_IN_TITLE to "ARTIST ONLY IN THE TITLE",
+    CleanUp.Kind.FANCY_LETTERS to "STYLED LETTERS WRITTEN PLAIN",
 )
+
+/** Where a lookup asks, in the order it asks ([OnlineTags]). */
+private const val SOURCES = "MusicBrainz, Deezer and iTunes"
+
+/** One line of the page's panel: what it does, a line on what it means, and its switch. */
+@Composable
+private fun SwitchLine(title: String, sub: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = Filet.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 13.sp, color = if (enabled) Color.Unspecified else colors.fg3)
+            Text(sub, fontSize = 11.sp, color = colors.fg3)
+        }
+        PanelSwitch(on, if (enabled) colors.accent else colors.fg3)
+    }
+}
 
 /** One fix that is not an even split: what it becomes, what it was (struck through), and why. */
 @Composable

@@ -50,7 +50,8 @@ object VorbisComment {
     /** The field that carries an attached picture, base64'd. */
     const val PICTURE_FIELD = "METADATA_BLOCK_PICTURE"
 
-    fun nameFor(label: String): String? = BY_LABEL[label.trim().lowercase()]
+    /** The comment name for [label]: one of [FIELDS], or a MusicBrainz id ([BrainzIds]). */
+    fun nameFor(label: String): String? = BY_LABEL[label.trim().lowercase()] ?: BrainzIds.vorbisName(label)
 
     /**
      * The label for a field name, or the name itself.
@@ -59,7 +60,7 @@ object VorbisComment {
      * arbitrary by specification, and a reader that only shows the eight it has heard of is
      * hiding most of what a ripper writes.
      */
-    fun labelFor(name: String): String = BY_NAME[name.uppercase()] ?: name
+    fun labelFor(name: String): String = BY_NAME[name.uppercase()] ?: BrainzIds.vorbisLabel(name) ?: name
 
     // ── the tag itself ────────────────────────────────────────────────────────────────────
 

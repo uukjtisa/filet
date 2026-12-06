@@ -142,9 +142,10 @@ object Id3 {
     fun textFrame(value: String): ByteArray =
         byteArrayOf(3) + value.toByteArray(Charsets.UTF_8)
 
-    /** Every named field the tag carries, by label. */
+    /** Every named field the tag carries, by label, the MusicBrainz ids ([BrainzIds]) included. */
     fun read(b: ByteArray): List<Pair<String, String>> =
         frames(b).mapNotNull { (id, payload) ->
+            brainzId(id, payload)?.let { return@mapNotNull it }
             val label = labelFor(id) ?: return@mapNotNull null
             // COMM carries a language and a short description before the text; everything else
             // is the text straight after the encoding byte.
@@ -257,8 +258,67 @@ object Id3 {
         return out.toByteArray()
     }
 
+    // ── MusicBrainz ids ───────────────────────────────────────────────────────────────────
+
+    /**
+     * A MusicBrainz id held in [id]'s frame, as its label and value, or null. The recording is a
+     * UFID owned by MusicBrainz (owner, NUL, the id's bytes); the others are TXXX frames (encoding,
+     * description, terminator, value) whose description is one of [BrainzIds.LABELS].
+     */
+    private fun brainzId(id: String, payload: ByteArray): Pair<String, String>? = when (id) {
+        "UFID" -> {
+            val end = indexOfZero(payload, 0)
+            if (end != null && String(payload, 0, end, Charsets.ISO_8859_1) == BrainzIds.UFID_OWNER) {
+                String(payload, end + 1, payload.size - end - 1, Charsets.ISO_8859_1).trim().takeIf { it.isNotEmpty() }?.let { BrainzIds.TRACK to it }
+            } else {
+                null
+            }
+        }
+        "TXXX" -> txxx(payload)?.let { (desc, value) -> BrainzIds.labelOf(desc)?.takeIf { it != BrainzIds.TRACK }?.let { it to value } }
+        else -> null
+    }
+
+    /** A TXXX frame's description and value, or null when it cannot be read. */
+    private fun txxx(payload: ByteArray): Pair<String, String>? {
+        if (payload.size < 2) return null
+        val encoding = payload[0].toInt()
+        val wide = encoding == 1 || encoding == 2
+        val end = (if (wide) indexOfDoubleZero(payload, 1) else indexOfZero(payload, 1)) ?: return null
+        val charset = when (encoding) {
+            0 -> Charsets.ISO_8859_1
+            1 -> Charsets.UTF_16
+            2 -> Charsets.UTF_16BE
+            else -> Charsets.UTF_8
+        }
+        val desc = String(payload, 1, end - 1, charset)
+        val start = end + if (wide) 2 else 1
+        val value = if (start >= payload.size) "" else String(payload, start, payload.size - start, charset).trimEnd('\u0000')
+        return desc to value
+    }
+
+    /** Whether [frame] holds the MusicBrainz id [label]. */
+    private fun holds(frame: Pair<String, ByteArray>, label: String): Boolean = when (frame.first) {
+        "UFID" -> label == BrainzIds.TRACK &&
+            indexOfZero(frame.second, 0)?.let { String(frame.second, 0, it, Charsets.ISO_8859_1) } == BrainzIds.UFID_OWNER
+        "TXXX" -> txxx(frame.second)?.first?.let(BrainzIds::labelOf) == label
+        else -> false
+    }
+
+    /** Set or clear the MusicBrainz id [label], leaving every other frame alone. */
+    private fun putId(original: ByteArray, label: String, value: String): ByteArray {
+        val kept = frames(original).filterNot { holds(it, label) }
+        if (value.isBlank()) return rebuild(original, kept)
+        val frame = if (label == BrainzIds.TRACK) {
+            "UFID" to (BrainzIds.UFID_OWNER.toByteArray(Charsets.ISO_8859_1) + byteArrayOf(0) + value.trim().toByteArray(Charsets.ISO_8859_1))
+        } else {
+            "TXXX" to (byteArrayOf(3) + label.toByteArray(Charsets.UTF_8) + byteArrayOf(0) + value.trim().toByteArray(Charsets.UTF_8))
+        }
+        return rebuild(original, kept + frame)
+    }
+
     /** Set or clear one named field, leaving every other frame and the audio alone. */
     fun put(original: ByteArray, label: String, value: String): ByteArray? {
+        BrainzIds.labelOf(label)?.let { return putId(original, it, value) }
         val frame = frameFor(label) ?: return null
         val kept = frames(original).filterNot { it.first == frame }
         val next = if (value.isBlank()) kept else kept + (frame to textFrame(value))
