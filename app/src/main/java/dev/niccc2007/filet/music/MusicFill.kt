@@ -372,13 +372,16 @@ object MusicFill {
             }
             val fill = FillPlan.of(now, f.match, mode, version = f.version, fromTitle = f.fromTitle)
             if (fill.isEmpty) continue
+            // Nothing that reads differently after (a year the index lacked but the file has): no line.
+            val changes = shown(fill, FillTags.of(song, f.hasCover, f.tags), f.tags.read, path)
+            if (changes.isEmpty()) continue
             val id = fillId(path)
             val strong = f.match.confidence == Confidence.STRONG
             val source = f.match.source.label
             lines += CleanUp.Item(
                 id, CleanUp.Kind.MISSING_DETAILS, listOf(song.title ?: path.name), describe(fill), 1,
                 artist = song.artist,
-                changes = shown(fill, FillTags.of(song, f.hasCover, f.tags), f.tags.read, path),
+                changes = changes,
                 why = when {
                     f.version -> "from $source: the original's artist, album and cover"
                     strong -> "from $source"
@@ -413,6 +416,8 @@ object MusicFill {
      * the name the writer gives it in this file's format ([CleanUpRun.labelOf]), with the file's
      * value before (null for none) and the value it gets. The value before is the file's own tag
      * where the lookup read the file ([FileTags.read], with Relabel on), else the library's index.
+     * A key whose value stays the same is left out: it is not a change, and the plan's write of it
+     * (the index had no year where the file's Date has one) changes nothing in the file.
      */
     fun shown(fill: FillPlan, was: FillTags, read: List<Pair<String, String>>, path: VPath): List<CleanUp.Shown> {
         val out = ArrayList<CleanUp.Shown>()
@@ -420,7 +425,8 @@ object MusicFill {
             if (new == null) return
             val key = CleanUpRun.labelOf(field, path)
             val inFile = read.firstOrNull { it.first.equals(key, ignoreCase = true) }?.second?.trim()?.takeIf { it.isNotEmpty() }
-            out += CleanUp.Shown(key, inFile ?: index?.takeIf { it.isNotBlank() && !MusicNames.missing(it) }, new)
+            val old = inFile ?: index?.takeIf { it.isNotBlank() && !MusicNames.missing(it) }
+            if (old?.trim() != new.trim()) out += CleanUp.Shown(key, old, new)
         }
         fun number(n: Int) = n.takeIf { it > 0 }?.toString()
         add(TagField.TITLE, fill.title, was.title)
@@ -440,8 +446,10 @@ object MusicFill {
             out += CleanUp.Shown("Cover", before, "the release's cover")
         }
         if (fill.ids.isNotEmpty()) {
-            fun names(ids: Collection<String>) = ids.joinToString(", ") { it.removePrefix("MusicBrainz ").removeSuffix(" Id") + " id" }
-            out += CleanUp.Shown("MusicBrainz", was.ids.keys.takeIf { it.isNotEmpty() }?.let(::names), names(fill.ids.keys))
+            fun names(ids: Collection<String>) = ids.joinToString(", ") { it.removePrefix("MusicBrainz ").removeSuffix(" Id").lowercase() }
+            val same = was.ids.filter { (k, v) -> fill.ids[k] == v }.keys
+            val new = fill.ids.keys - same
+            if (new.isNotEmpty()) out += CleanUp.Shown("MusicBrainz ids", was.ids.keys.takeIf { it.isNotEmpty() }?.let(::names), names(new))
         }
         return out
     }

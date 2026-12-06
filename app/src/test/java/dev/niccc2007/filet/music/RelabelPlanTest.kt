@@ -220,6 +220,13 @@ class RelabelPlanTest {
         val mp3 = Song(VPath("local", "/Music/a.mp3"), "Consume", "Chase Atlantic", album = "Singles", track = 3, year = 2016)
         val rows = MusicFill.shown(FillPlan(album = "Chase Atlantic", year = 2017, track = 5), FillTags.of(mp3, hasCover = false), emptyList(), mp3.path)
         assertEquals(listOf(CleanUp.Shown("Album", "Singles", "Chase Atlantic"), CleanUp.Shown("Year", "2016", "2017"), CleanUp.Shown("Track", "3", "5")), rows)
+        // A key that keeps its value is not a change: the index had no year, the file's Date has it.
+        val ids = mapOf(BrainzIds.TRACK to "t", BrainzIds.ALBUM to "a")
+        val same = MusicFill.shown(
+            FillPlan(year = 2025, ids = ids), FillTags.of(s, hasCover = false, MusicFill.FileTags(ids = mapOf(BrainzIds.TRACK to "t"))),
+            listOf("Date" to "2025"), s.path,
+        )
+        assertEquals(listOf(CleanUp.Shown("MusicBrainz ids", "track", "album")), same)
     }
 
     @Test
