@@ -137,6 +137,27 @@ object MissingDetails {
         job?.cancel()
     }
 
+    /**
+     * Forget what was found for [paths] and count them as not asked, so the next lookup reads them
+     * again against the tags they have now. Called by Clean up's writer when an Apply or an Undo
+     * ends, for the files it changed.
+     *
+     * Bug identified here: a match keeps the file's tags as the lookup read them, so after an Apply
+     * every written line still showed its change against the old tags, and with every song already
+     * asked the page offered no Look up. The list stayed as it was before Apply. A file that failed
+     * is not in [paths] and stays listed.
+     */
+    fun forget(paths: Collection<VPath>) {
+        if (paths.isEmpty()) return
+        _state.update { without(it, paths) }
+    }
+
+    /** [state] with [paths] neither found nor asked; the rest as it was. */
+    internal fun without(state: State, paths: Collection<VPath>): State {
+        val gone = paths.toSet()
+        return state.copy(found = state.found - gone, asked = state.asked - gone)
+    }
+
     /** What a lookup needs from the file itself: its cover, and with Relabel its genre and ids. */
     private data class Read(val hasCover: Boolean, val tags: MusicFill.FileTags)
 

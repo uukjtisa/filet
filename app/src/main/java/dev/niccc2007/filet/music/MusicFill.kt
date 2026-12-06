@@ -636,10 +636,23 @@ data class FillPlan(
             val have = current.album?.takeUnless(MusicNames::missing)
             val sameAlbum = have == null || MusicNames.key(have) == MusicNames.key(match.album)
             val coverAt = match.coverUrl ?: match.releaseId.takeIf { it.isNotEmpty() }?.let(MusicBrainz::coverUrl)
+            // Overwrite replaces a cover once, not on every lookup after it. Bug identified here:
+            // OVERWRITE offered the match's cover whenever the file had one, so after an Apply every
+            // song the lookup knew came back as a "Cover" line, and the list never emptied. A file
+            // already carrying this release (its MusicBrainz album id; for a Deezer or iTunes match,
+            // which writes no id, its album, artist and year as the match reads them) keeps the
+            // full-size cover it has. A thumbnail is still replaced.
+            val alreadyThis = if (match.releaseId.isNotEmpty()) {
+                current.ids[dev.niccc2007.filet.metadata.BrainzIds.ALBUM] == match.releaseId
+            } else {
+                current.album?.trim() == match.album.trim() &&
+                    !match.artist.isNullOrBlank() && current.artist?.trim() == match.artist.trim() &&
+                    (match.year == null || match.year == 0 || current.year == match.year)
+            }
             val cover = when {
                 coverAt == null -> null
                 !current.hasCover -> coverAt.takeIf { sameAlbum || version || mode == Mode.OVERWRITE }
-                mode == Mode.OVERWRITE -> coverAt
+                mode == Mode.OVERWRITE -> coverAt.takeUnless { alreadyThis && !current.coverThumb }
                 mode == Mode.RESPELL && current.coverThumb && (sameAlbum || version) -> coverAt
                 else -> null
             }

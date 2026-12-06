@@ -172,6 +172,8 @@ object CleanUpRun {
                 withContext(NonCancellable) {
                     if (renamed.isNotEmpty()) vm.playlists.follow(renamed)
                     ended(vm, entries.map { it.path } + renamed.values)
+                    // The written files leave the lookup's list; the next Look up reads their new tags.
+                    MissingDetails.forget(entries.map { it.path } + renamed.values)
                     _undoable.value = entries.isNotEmpty() || _undoable.value
                     _state.value = State.Done(false, entries.size, failed)
                 }
@@ -265,6 +267,8 @@ object CleanUpRun {
                 withContext(NonCancellable) {
                     if (unnamed.isNotEmpty()) vm.playlists.follow(unnamed)
                     ended(vm, (back + unnamed.values).distinct())
+                    // Put back to their old tags: what a lookup found against the written ones is stale.
+                    MissingDetails.forget(back + unnamed.keys + unnamed.values)
                     _state.value = State.Done(true, back.size, failed)
                 }
             }

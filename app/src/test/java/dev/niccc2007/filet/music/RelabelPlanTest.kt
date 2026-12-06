@@ -43,6 +43,38 @@ class RelabelPlanTest {
     ) = FillTags(album, year, track, 0, null, hasCover, title, artist, coverThumb = thumb, genre = genre)
 
     @Test
+    fun `overwrite replaces a cover once, not again on the next lookup`() {
+        val ids = mapOf(dev.niccc2007.filet.metadata.BrainzIds.ALBUM to release)
+        // After an Apply the file carries the release's id: its cover is not offered again.
+        val written = tags(album = "Chase Atlantic", year = 2017, hasCover = true).copy(ids = ids)
+        assertNull(FillPlan.of(written, match(), FillPlan.Mode.OVERWRITE).coverUrl)
+        // Another release's id, or none: replaced as before.
+        val other = written.copy(ids = mapOf(dev.niccc2007.filet.metadata.BrainzIds.ALBUM to "another"))
+        assertTrue(FillPlan.of(other, match(), FillPlan.Mode.OVERWRITE).coverReplaces)
+        // A thumbnail is replaced even from the same release.
+        val thumb = written.copy(coverThumb = true)
+        assertTrue(FillPlan.of(thumb, match(), FillPlan.Mode.OVERWRITE).coverReplaces)
+        // A Deezer match writes no id: a file that already reads as that album, artist and year keeps its cover.
+        val deezer = match(source = Source.DEEZER)
+        assertNull(FillPlan.of(tags(album = "Chase Atlantic", year = 2017, hasCover = true), deezer, FillPlan.Mode.OVERWRITE).coverUrl)
+        assertTrue(FillPlan.of(tags(album = "Something Else", year = 2017, hasCover = true), deezer, FillPlan.Mode.OVERWRITE).coverReplaces)
+    }
+
+    @Test
+    fun `an applied file leaves the lookup's list and can be looked up again`() {
+        val a = dev.niccc2007.filet.vfs.VPath("local", "/Music/a.mp3")
+        val failed = dev.niccc2007.filet.vfs.VPath("local", "/Music/failed.mp3")
+        val found = MusicFill.Found(match(), hasCover = false)
+        // Two songs looked up and found; Apply wrote a and failed on the other.
+        val before = MissingDetails.State(found = mapOf(a to found, failed to found), asked = setOf(a, failed), every = true)
+        val after = MissingDetails.without(before, listOf(a))
+        assertTrue(a !in after.asked && a !in after.found)
+        assertTrue(failed in after.asked && failed in after.found)
+        assertTrue(after.every)
+        assertEquals(before, MissingDetails.without(before, emptyList()))
+    }
+
+    @Test
     fun `fill touches only what is empty and never a name`() {
         val p = FillPlan.of(tags(title = "CONSUME", artist = "CHASE ATLANTIC"), match())
         assertNull(p.title)
