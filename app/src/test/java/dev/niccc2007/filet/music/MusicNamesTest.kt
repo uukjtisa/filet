@@ -38,6 +38,25 @@ class MusicNamesTest {
     }
 
     @Test
+    fun `styled and full-width letters are the plain letters they are drawn from`() {
+        // Mathematical sans-serif italic "Chase": two UTF-16 units a letter.
+        val styled = "𝘊𝘩𝘢𝘴𝘦"
+        assertEquals("chase", MusicNames.key(styled))
+        assertEquals(MusicNames.key("Chase - (Slowed)"), MusicNames.key("$styled - (Slowed)"))
+        // Full-width "Chase".
+        assertEquals("chase", MusicNames.key("Ｃｈａｓｅ"))
+        // Two different styled names stay two: before, both folded to "".
+        assertNotEquals(MusicNames.key(styled), MusicNames.key("𝘈𝘣𝘤"))
+    }
+
+    @Test
+    fun `a name of symbols only is its own name, never the empty key`() {
+        assertEquals("🔥", MusicNames.key(" 🔥 "))
+        assertNotEquals(MusicNames.key("🔥"), MusicNames.key("💀"))
+        assertEquals("!!!", MusicNames.key("!!!"))
+    }
+
+    @Test
     fun `blank and the index's stand-in are no name`() {
         assertTrue(MusicNames.missing(null))
         assertTrue(MusicNames.missing(""))

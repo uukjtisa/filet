@@ -20,6 +20,28 @@ class MusicLibraryTest {
     ) = Song(VPath("local", file), title ?: file.substringAfterLast('/').substringBeforeLast('.'), artist, album, albumArtist, track, year, added)
 
     @Test
+    fun `two albums tagged in styled letters stay two, and are never one compilation`() {
+        // Two downloads in one folder, different artists, album tags in mathematical italic
+        // ("Chase - " and "Abc"): before, both names folded to "" and made one compilation.
+        val albums = MusicLibrary.albums(
+            listOf(
+                song("/m/Music/a.mp3", "xorosee", "𝘊𝘩𝘢𝘴𝘦 - "),
+                song("/m/Music/b.mp3", "Brokie", "𝘈𝘣𝘤"),
+            ),
+        )
+        assertTrue(albums.isEmpty())
+        // And a styled spelling is the same album as the plain one.
+        val one = MusicLibrary.albums(
+            listOf(
+                song("/m/x/1.mp3", "Chase Atlantic", "𝘊𝘩𝘢𝘴𝘦"),
+                song("/m/x/2.mp3", "Chase Atlantic", "Chase"),
+            ),
+        )
+        assertEquals(1, one.size)
+        assertEquals(2, one[0].size)
+    }
+
+    @Test
     fun `an album is its artist and its name, so two of one name stay two`() {
         val albums = MusicLibrary.albums(
             listOf(

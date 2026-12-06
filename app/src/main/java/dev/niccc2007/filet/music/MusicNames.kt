@@ -9,22 +9,44 @@ package dev.niccc2007.filet.music
  * text, and both the Music page's grouping and Clean up metadata compare by it, so the page and
  * the tool can never disagree about which names are one.
  *
- * Decision: case, spaces, punctuation, a leading "The" and "&" against "and", and nothing more.
+ * Decision: case, spaces, punctuation, a leading "The", "&" against "and", and compatibility forms
+ * (styled and full-width letters, which are one letter drawn another way), and nothing more.
  * Folding accents ("Beyoncé", "Beyonce") or spelling ("Colour", "Color") would merge names that
  * are only nearly the same, and a merge rewrites tags in files; a miss only leaves two cards.
  */
 object MusicNames {
 
-    /** [name] reduced to what decides sameness: "The Arctic-Monkeys!" and "arctic monkeys" share one. */
+    /**
+     * [name] reduced to what decides sameness: "The Arctic-Monkeys!" and "arctic monkeys" share one.
+     *
+     * Read as code points after NFKC, so the styled letters uploaders type for effect ("𝘊𝘩𝘢𝘴𝘦",
+     * "𝙑𝙞𝙙𝙧𝙖𝙙𝙤", full-width "Ｃｈａｓｅ") are the plain letters they are drawn from.
+     *
+     * Bug identified here: the fold read UTF-16 units one at a time. A styled letter sits outside
+     * the Basic Multilingual Plane as two surrogate units, neither of which is a letter, so every
+     * one was dropped. Two different albums tagged in styled letters both folded to "", and two
+     * songs of different artists in one folder became one untagged compilation, which Clean up then
+     * offered as one album spelled two ways. A name with no letter or digit at all ("🔥", "!!!")
+     * keeps its own symbols as its key, so it can't fold to the empty key either.
+     */
     fun key(name: String): String {
-        var s = name.trim().lowercase()
+        var s = plain(name).trim().lowercase()
         // A leading article only, and only when something follows it: "The The" keeps one "the".
         s = s.replace(LEADING_THE, "")
         s = s.replace("&", " and ")
         val out = StringBuilder(s.length)
-        for (c in s) if (Character.isLetterOrDigit(c)) out.append(c)
+        var i = 0
+        while (i < s.length) {
+            val cp = s.codePointAt(i)
+            if (Character.isLetterOrDigit(cp)) out.appendCodePoint(cp)
+            i += Character.charCount(cp)
+        }
+        if (out.isEmpty()) return s.filterNot { it.isWhitespace() }
         return out.toString()
     }
+
+    /** [name] with compatibility forms (styled, full-width, ligatures) as the letters they stand for. */
+    private fun plain(name: String): String = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKC)
 
     /** Whether [name] is no name: blank, or the media index's stand-in for a missing tag. */
     fun missing(name: String?): Boolean = name.isNullOrBlank() || name.trim() == UNKNOWN
@@ -77,7 +99,7 @@ object MusicNames {
     fun mixedCase(s: String): Boolean = s.any { it.isUpperCase() } && s.any { it.isLowerCase() }
 
     /** For sorting by name: lower case, and a leading "The" not counted, as a record shop files it. */
-    fun sortKey(name: String): String = name.trim().lowercase().replace(LEADING_THE, "")
+    fun sortKey(name: String): String = plain(name).trim().lowercase().replace(LEADING_THE, "")
 
     private val LEADING_THE = Regex("""^the\s+(?=\S)""")
 }
