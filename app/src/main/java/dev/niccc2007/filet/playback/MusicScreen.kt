@@ -583,25 +583,16 @@ private fun PlaylistList(
 ) {
     val colors = Filet.colors
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    // The newest tracks, for two things: All Music's four-up where there is no wall (it consults
-    // the first few), and the songs that slide in over a moving wall. One read of the index serves
-    // both, and the filter is honoured, so both are made of the music that is in the list.
+    // The newest tracks, for three things: All Music's four-up where there is no wall (it consults
+    // the first few), the songs that slide in over a moving wall, and the wall itself. One read of
+    // the index serves all three (rememberAllMusicHeads), and the filter is honoured, so all are made
+    // of the music that is in the list. A failed read keeps the heads there were.
     val dirs by vm.prefs.allMusicFolders.collectAsState()
     val minMs by vm.prefs.allMusicMinMs.collectAsState()
     val maxMs by vm.prefs.allMusicMaxMs.collectAsState()
-    var allMusicHeads by remember { mutableStateOf<List<dev.niccc2007.filet.vfs.VPath>>(emptyList()) }
-    // The songs changed (see KeepMusicCurrent): the newest ones and the count are read again.
+    val allMusicHeads = dev.niccc2007.filet.music.rememberAllMusicHeads(vm).orEmpty()
+    // The songs changed (see KeepMusicCurrent): the count is read again.
     val generation by dev.niccc2007.filet.music.LibraryCache.generation.collectAsState()
-    LaunchedEffect(dirs, minMs, maxMs, generation) {
-        val read = runCatching {
-            dev.niccc2007.filet.home.CategoryQuery.readAudio(
-                ctx, MusicSortKey.ADDED.name, descending = true, limit = CoverMosaic.CANDIDATES,
-                folders = dirs, minMs = minMs, maxMs = maxMs,
-            )
-        }.getOrNull()
-        // A failed read keeps the heads there were, rather than blanking the four-up.
-        if (read != null && read.first !is dev.niccc2007.filet.home.CategoryResult.Failed) allMusicHeads = read.second.map { it.node.path }
-    }
     // No wash behind the shelf. A tint over the whole page was colour standing in for design;
     // the page is now shaped instead - All Music as its banner, the kept lists under a heading.
     val mosaic = rememberAllMusicMosaic(vm)
@@ -1034,9 +1025,13 @@ private fun PlaylistCard(
 fun PlaylistCover(cards: TrackCards, list: Playlist, side: Dp, radius: Dp) {
     val colors = Filet.colors
     // Only the first handful are consulted. A two-hundred-track list must not read two
-    // hundred files to draw a 54dp square.
+    // hundred files to draw a 54dp square. The fifth and sixth only once one of the first four
+    // is known to have no picture: most lists make their four-up from the first four, and two
+    // more files a cover is a third more reads for every cover on the Music page.
     val heads = remember(list.tracks) { list.tracks.take(6) }
-    val arts = heads.mapNotNull { rememberTrackCard(cards, it).value.art }
+    val first = heads.take(4).map { rememberTrackCard(cards, it).value }
+    val spare = if (first.any { !it.pending && !it.hasArt }) heads.drop(4).map { rememberTrackCard(cards, it).value } else emptyList()
+    val arts = (first + spare).mapNotNull { it.art }
 
     Box(
         Modifier
