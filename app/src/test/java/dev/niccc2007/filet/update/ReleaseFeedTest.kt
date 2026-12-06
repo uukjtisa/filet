@@ -161,4 +161,16 @@ class ReleaseFeedTest {
             |  </entry>
             |""".trimMargin()
     }
+
+    @Test
+    fun `a conditional read gets no change from a 304, and the newest release and ETag from a whole feed`() {
+        assertEquals(FeedPoll.Unchanged, ReleaseFeed.poll(304, null, null, OWNER, REPO, false))
+        val read = ReleaseFeed.poll(200, "W/\"abc\"", saved, OWNER, REPO, false) as FeedPoll.Read
+        assertEquals("W/\"abc\"", read.etag)
+        assertEquals(ReleaseTags.newestApp(parse()), read.newest)
+        assertEquals(FeedPoll.Failed, ReleaseFeed.poll(500, null, null, OWNER, REPO, false))
+        assertEquals(FeedPoll.Failed, ReleaseFeed.poll(200, null, null, OWNER, REPO, false))
+        // A feed with no entries is read, and names no release.
+        assertEquals(FeedPoll.Read(null, null), ReleaseFeed.poll(200, " ", "<feed></feed>", OWNER, REPO, false))
+    }
 }

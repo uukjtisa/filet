@@ -203,6 +203,10 @@ class MainActivity : ComponentActivity() {
                                 // it can be reasoned about, rather than in how often this
                                 // happens to be called.
                                 browserRef?.checkForUpdatesQuietly()
+                                // And watch for a release while Filet stays in front (UpdateWatch).
+                                browserRef?.startUpdateWatch()
+                            } else if (e == Lifecycle.Event.ON_STOP) {
+                                browserRef?.stopUpdateWatch()
                             }
                         }
                         owner.lifecycle.addObserver(obs)
@@ -270,6 +274,7 @@ class MainActivity : ComponentActivity() {
                         // The first resume has already happened by the time the observer
                         // above has a ViewModel to call, so the first visit asks here.
                         browser.checkForUpdatesQuietly()
+                        browser.startUpdateWatch()
                         // And whether this launch is a genuinely new install. Here rather than
                         // in `FiletApp`, because it queues a dialogue and a dialogue needs a
                         // screen to be drawn on - see `FirstRun.check`.

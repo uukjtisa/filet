@@ -7346,10 +7346,73 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             dev.niccc2007.filet.update.UpdateGate.log(verdict)
             val release =
                 (verdict as? dev.niccc2007.filet.update.UpdateVerdict.Ask)?.release ?: return@launch
-            pendingRelease = release
-            UpdateNotifier.notify(graph.app, release)
-            // Through the one queue, so it cannot land on top of the first-run welcome.
-            dev.niccc2007.filet.notice.Notices.offer(dev.niccc2007.filet.notice.NoticeKind.UPDATE)
+            offerUpdate(release)
+        }
+    }
+
+    /**
+     * Put [release] up: the notification and the update sheet, through the one notice queue, so
+     * it waits for a dialogue or sheet already open rather than landing on top of it. The same
+     * release under the same answer is offered once a run ([UpdateWatch.offerAgain]).
+     */
+    private fun offerUpdate(release: Release) {
+        val state = reminderState()
+        if (!dev.niccc2007.filet.update.UpdateWatch.offerAgain(release.tag, state, offeredTag, offeredState)) return
+        offeredTag = release.tag
+        offeredState = state
+        pendingRelease = release
+        UpdateNotifier.notify(graph.app, release)
+        // Through the one queue, so it cannot land on top of the first-run welcome.
+        dev.niccc2007.filet.notice.Notices.offer(dev.niccc2007.filet.notice.NoticeKind.UPDATE)
+    }
+
+    private var offeredTag: String? = null
+    private var offeredState: ReminderState? = null
+
+    // The live watcher (UpdateWatch): the feed's last read, its ETag, and the newest release it named.
+    private var updateWatch: kotlinx.coroutines.Job? = null
+    private var feedReadAt = 0L
+    private var feedEtag: String? = null
+    private var feedNewest: Release? = null
+
+    /**
+     * Watch for a new release while Filet is in front: a read of the feed now (at most once a
+     * minute) and every five minutes after, until [stopUpdateWatch]. A release found, or one whose
+     * "Later" ran out, is offered as the launch check offers it.
+     */
+    fun startUpdateWatch() {
+        if (!dev.niccc2007.filet.BuildConfig.UPDATER_ENABLED || updateWatch?.isActive == true) return
+        updateWatch = viewModelScope.launch {
+            if (dev.niccc2007.filet.update.UpdateWatch.readAtResume(System.currentTimeMillis(), feedReadAt)) readFeed()
+            while (true) {
+                kotlinx.coroutines.delay(dev.niccc2007.filet.update.UpdateWatch.waitFor(System.currentTimeMillis(), feedReadAt))
+                readFeed()
+            }
+        }
+    }
+
+    /** Filet left the front: no more reads until it comes back. */
+    fun stopUpdateWatch() {
+        updateWatch?.cancel()
+        updateWatch = null
+    }
+
+    private suspend fun readFeed() {
+        feedReadAt = System.currentTimeMillis()
+        when (val answer = Updater.pollFeed(feedEtag)) {
+            is dev.niccc2007.filet.update.FeedPoll.Read -> {
+                feedEtag = answer.etag
+                feedNewest = answer.newest
+            }
+            dev.niccc2007.filet.update.FeedPoll.Unchanged, dev.niccc2007.filet.update.FeedPoll.Failed -> Unit
+        }
+        val release = feedNewest ?: return
+        val verdict = dev.niccc2007.filet.update.UpdateGate.afterNetwork(
+            Result.success(release), Updater.installed, reminderState(), System.currentTimeMillis(), LAUNCH_ID,
+        )
+        if (verdict is dev.niccc2007.filet.update.UpdateVerdict.Ask) {
+            dev.niccc2007.filet.update.UpdateGate.log(verdict)
+            offerUpdate(release)
         }
     }
 
@@ -7413,7 +7476,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 RemindChoice.NEVER ->
                     "No more update notifications. Check for updates still works, and About can turn them back on."
                 RemindChoice.SKIP_VERSION -> "Skipping ${release.version}. A newer one will still say."
-                RemindChoice.LATER -> "Back next time you open Filet."
+                RemindChoice.LATER -> "Back in 3 hours, or next time you open Filet."
                 else -> "Asking again ${choice.label().lowercase()}."
             }
         )

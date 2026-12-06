@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.update
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,24 +55,19 @@ class UpdatePromptTest {
 
     // ── later ──
 
-    @Test fun later_stays_quiet_for_the_rest_of_this_run_and_speaks_up_on_the_next_one() {
+    @Test fun later_is_back_after_three_hours_or_on_the_next_launch_whichever_is_first() {
         val state = after(RemindChoice.LATER)
-        assertFalse(
-            "same run, even hours later",
-            shouldPrompt(v0_2_0, v0_1_0, state, T0 + 6 * 60 * 60 * 1000L, LAUNCH),
-        )
-        assertTrue(
-            "the app was opened again",
-            shouldPrompt(v0_2_0, v0_1_0, state, T0 + 1, NEXT_LAUNCH),
-        )
+        assertFalse("same run, two hours on", shouldPrompt(v0_2_0, v0_1_0, state, T0 + 2 * 60 * 60 * 1000L, LAUNCH))
+        assertTrue("same run, three hours on", shouldPrompt(v0_2_0, v0_1_0, state, T0 + LATER_MS, LAUNCH))
+        assertTrue("the app was opened again a moment later", shouldPrompt(v0_2_0, v0_1_0, state, T0 + 1, NEXT_LAUNCH))
     }
 
-    @Test fun later_is_a_launch_not_a_duration() {
-        // The distinction that makes "remind me after opening" mean anything. A clock-based
-        // Later either re-fires a millisecond after it is tapped, or needs a made-up duration.
+    @Test fun later_stores_its_run_and_three_hours() {
+        // A process that lives for days behind its services rarely starts again, so a Later that
+        // waited only for the next launch meant days of silence.
         val state = after(RemindChoice.LATER)
-        assertTrue("nothing is pending on the clock", state.silencedUntil == 0L)
-        assertTrue("the run it was said in is what was stored", state.silencedLaunch == LAUNCH)
+        assertEquals(T0 + LATER_MS, state.silencedUntil)
+        assertEquals(LAUNCH, state.silencedLaunch)
     }
 
     @Test fun later_about_one_release_says_nothing_about_the_next_one_in_the_same_run() {

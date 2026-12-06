@@ -153,6 +153,24 @@ object Updater {
             }
         }
 
+    /**
+     * The live watcher's read ([UpdateWatch]): `releases.atom` sent with If-None-Match [etag], so an
+     * unchanged feed costs a 304 and no body. Never the REST API.
+     */
+    suspend fun pollFeed(etag: String?, includePreRelease: Boolean = false): FeedPoll =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val conn = open(FEED).apply {
+                    setRequestProperty("Accept", "application/atom+xml")
+                    useCaches = false
+                    if (!etag.isNullOrBlank()) setRequestProperty("If-None-Match", etag)
+                }
+                val code = conn.responseCode
+                val body = if (code in 200..299) conn.inputStream.bufferedReader().use { it.readText() } else null
+                ReleaseFeed.poll(code, conn.getHeaderField("ETag"), body, OWNER, REPO, includePreRelease)
+            }.getOrDefault(FeedPoll.Failed)
+        }
+
     /** Every listed release from the REST API, or null when it refused or could not be read. */
     private fun fromApi(includePreRelease: Boolean): List<Release>? = runCatching {
         val body = get(API + "?per_page=20", "application/vnd.github+json") ?: return null

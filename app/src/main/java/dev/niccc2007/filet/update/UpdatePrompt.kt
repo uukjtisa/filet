@@ -18,12 +18,13 @@ package dev.niccc2007.filet.update
 /** What the user chose when the update prompt asked. */
 enum class RemindChoice {
     /**
-     * Close it. It comes back the next time the app starts.
+     * Close it. It comes back after [LATER_MS], or the next time the app starts, whichever is
+     * first, while that release is still the newest.
      *
-     * Deliberately NOT "wait zero milliseconds". What The design calls for was to close it and be
-     * asked again after opening the app, and that is a LAUNCH, not a clock reading. Expressed as a
-     * clock it either fires again a millisecond later in the same session, or needs an
-     * invented duration nobody asked for. So it stores the launch it was said in.
+     * Bug identified here: Later stored only the launch it was said in, and Filet's process
+     * lives for days behind its foreground services, so "the next time the app starts" rarely
+     * came and Later meant "not for days". It keeps the launch and adds a three-hour limit, which
+     * the live watcher ([UpdateWatch]) acts on while the app stays open.
      */
     LATER,
     IN_A_DAY,
@@ -40,7 +41,7 @@ enum class RemindChoice {
 /** How long each postponement lasts. Public so the UI can label the buttons from one source. */
 val RemindChoice.delayMs: Long
     get() = when (this) {
-        RemindChoice.LATER -> 0L
+        RemindChoice.LATER -> LATER_MS
         RemindChoice.IN_A_DAY -> DAY_MS
         RemindChoice.IN_THREE_DAYS -> 3 * DAY_MS
         RemindChoice.IN_A_WEEK -> 7 * DAY_MS
@@ -48,6 +49,9 @@ val RemindChoice.delayMs: Long
     }
 
 const val DAY_MS = 24L * 60L * 60L * 1000L
+
+/** The longest "Later" keeps a release quiet within one run of the app. */
+const val LATER_MS = 3L * 60L * 60L * 1000L
 
 /** How long to wait between asking GitHub. */
 const val CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
@@ -121,9 +125,12 @@ fun promptGate(
     // says nothing about 0.3.0 - see the file comment.
     if (state.skippedVersion == version) return Gate.SKIPPED
     if (state.silencedVersion != version) return null
+    if (state.silencedLaunch != 0L) {
+        // "Later": quiet for the rest of the run it was said in, and at most LATER_MS of it.
+        val sameRun = launchId != 0L && state.silencedLaunch == launchId
+        return if (sameRun && now < state.silencedUntil) Gate.LATER_THIS_RUN else null
+    }
     if (now < state.silencedUntil) return Gate.POSTPONED
-    // "Later", said during this same run of the app.
-    if (launchId != 0L && state.silencedLaunch == launchId) return Gate.LATER_THIS_RUN
     return null
 }
 
@@ -189,7 +196,7 @@ fun applyChoice(
     RemindChoice.LATER -> state.copy(
         silencedLaunch = launchId,
         silencedVersion = version,
-        silencedUntil = 0L,
+        silencedUntil = now + LATER_MS,
     )
 
     else -> state.copy(

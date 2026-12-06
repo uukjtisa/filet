@@ -32,7 +32,7 @@ enum class Gate {
     SKIPPED,
     /** "In a day / 3 days / a week" for this version, and the time has not passed. */
     POSTPONED,
-    /** "Later" for this version, said during this run. */
+    /** "Later" for this version, said during this run, less than three hours ago. */
     LATER_THIS_RUN,
 }
 

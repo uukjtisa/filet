@@ -18,7 +18,28 @@ import java.net.URLDecoder
  *
  * Pure over the feed's text, so a parse that goes wrong is a JVM test, not a device session.
  */
+/** What one conditional read of the release feed answered ([ReleaseFeed.poll]). */
+sealed interface FeedPoll {
+    /** 304: the feed is as it was when [Read.etag] was given. */
+    data object Unchanged : FeedPoll
+
+    /** The feed, read whole: its newest app release (null for none) and the ETag to send next time. */
+    data class Read(val newest: Release?, val etag: String?) : FeedPoll
+
+    /** No answer, or one that could not be read. What was known before still stands. */
+    data object Failed : FeedPoll
+}
+
 object ReleaseFeed {
+
+    /** One conditional read's answer: [code] with the [etag] header and [body] the server sent. */
+    fun poll(code: Int, etag: String?, body: String?, owner: String, repo: String, includePreRelease: Boolean): FeedPoll = when {
+        code == 304 -> FeedPoll.Unchanged
+        code in 200..299 && body != null ->
+            runCatching { FeedPoll.Read(ReleaseTags.newestApp(parse(body, owner, repo, includePreRelease)), etag?.takeIf { it.isNotBlank() }) }
+                .getOrDefault(FeedPoll.Failed)
+        else -> FeedPoll.Failed
+    }
 
     fun parse(feed: String, owner: String, repo: String, includePreRelease: Boolean): List<Release> =
         ENTRY.findAll(feed).mapNotNull { m ->
