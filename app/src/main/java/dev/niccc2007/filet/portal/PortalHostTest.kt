@@ -75,6 +75,32 @@ data class HostTest(val at: Long, val ok: Boolean, val ms: Long, val said: Strin
             tests.filterValues { !it.ok && it.fresh(now) }.keys
 
         /**
+         * What a test says when the host took the file and did not keep it: an empty file, other
+         * bytes, or nothing a moment later. A piece sent there is lost, not just slow.
+         */
+        val LOSES: Set<String> by lazy { setOf(GONE_AT_ONCE, OTHER_BACK, EMPTY_BACK) }
+
+        /** The hosts whose test within [FRESH_MS] of [now] proved they lose what they take ([LOSES]). */
+        fun losingNow(tests: Map<PortalHost, HostTest>, now: Long): Set<PortalHost> =
+            tests.filterValues { !it.ok && it.fresh(now) && it.said in LOSES }.keys
+
+        /**
+         * The hosts a new send may use: [on] without the ones [losingNow]. Empty when every host
+         * that is on lost its test file; the send then stops and says so ([NONE_KEEPS]).
+         *
+         * Bug identified here: a host that kept no bytes was only tried last, so a send that
+         * filled the other hosts put pieces on it and they were lost. catbox.moe stored every
+         * upload as an empty file on 2026-12-06 and answered each with a link; its test said so,
+         * and a send would still have used it.
+         */
+        fun keepers(on: List<PortalHost>, tests: Map<PortalHost, HostTest>, now: Long): List<PortalHost> {
+            val losing = losingNow(tests, now)
+            return on.filterNot { it in losing }
+        }
+
+        const val NONE_KEEPS = "Every host that is on lost its test file in the last half hour. Test again, or turn another host on."
+
+        /**
          * The line under a host on the Hosts card: the test going ([testingSince], wall clock), or
          * the last [test]'s result and how long ago, or, for a host that is [on] and failed, until
          * when sends try it last ([timeOf] writes a time as the phone does). Null with no test.
@@ -82,6 +108,7 @@ data class HostTest(val at: Long, val ok: Boolean, val ms: Long, val said: Strin
         fun line(test: HostTest?, testingSince: Long?, on: Boolean, now: Long, timeOf: (Long) -> String): String? = when {
             testingSince != null -> "Uploading $NAME… ${((now - testingSince).coerceAtLeast(0)) / 1000} s"
             test == null -> null
+            !test.ok && on && test.fresh(now) && test.said in LOSES -> "${test.said} · not used until ${timeOf(test.at + FRESH_MS)}"
             !test.ok && on && test.fresh(now) -> "${test.said} · tried last until ${timeOf(test.at + FRESH_MS)}"
             else -> "${test.said} · ${ago(now - test.at, test.at, timeOf)}"
         }
@@ -135,17 +162,21 @@ data class HostTest(val at: Long, val ok: Boolean, val ms: Long, val said: Strin
          * send put there would have been lost. A test now passes only on the same bytes back.
          */
         fun readBack(link: String): Exception? = try {
-            val got = PortalHttp.fetchBytes(link, SIZE.toLong() + 1)
-            when {
-                got == null -> GaveBack(GONE_AT_ONCE)
-                !got.contentEquals(TEXT) -> GaveBack(OTHER_BACK)
-                else -> null
-            }
+            backWas(PortalHttp.fetchBytes(link, SIZE.toLong() + 1))
         } catch (e: Exception) {
             e
         }
 
+        /** What [got], the bytes read back (null: the host said it has no such file), says about the test. */
+        fun backWas(got: ByteArray?): Exception? = when {
+            got == null -> GaveBack(GONE_AT_ONCE)
+            got.isEmpty() -> GaveBack(EMPTY_BACK)
+            !got.contentEquals(TEXT) -> GaveBack(OTHER_BACK)
+            else -> null
+        }
+
         const val GONE_AT_ONCE = "Took it, but had lost it a moment later"
+        const val EMPTY_BACK = "Took it, but gave back an empty file"
         const val OTHER_BACK = "Took it, but gave back something else"
 
         private fun seconds(ms: Long): String =

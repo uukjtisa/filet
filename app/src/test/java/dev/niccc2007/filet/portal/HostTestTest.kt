@@ -143,4 +143,33 @@ class HostTestTest {
         // A test past its time leaves the dot to the last send again.
         assertEquals(HostMark.OFF, PortalRules.mark(PortalHost.TMPFILES, on = false, last = true, test = failed, now = 1_000 + HostTest.FRESH_MS))
     }
+
+    @Test
+    fun `an empty file back says so, other bytes say so, the same bytes pass`() {
+        assertEquals(HostTest.EMPTY_BACK, HostTest.backWas(ByteArray(0))?.message)
+        assertEquals(HostTest.OTHER_BACK, HostTest.backWas("<html>".toByteArray())?.message)
+        assertEquals(HostTest.GONE_AT_ONCE, HostTest.backWas(null)?.message)
+        assertEquals(null, HostTest.backWas(HostTest.TEXT.copyOf()))
+    }
+
+    @Test
+    fun `a host whose test lost the file is not used by a send, a slow one is only tried last`() {
+        val empty = HostTest(1_000, false, 300, HostTest.EMPTY_BACK)
+        val slow = HostTest(1_000, false, 40_000, "Took test.txt, but only after 40 s")
+        val tests = mapOf(PortalHost.CATBOX to empty, PortalHost.TEMPSH to slow)
+        val on = listOf(PortalHost.CATBOX, PortalHost.TEMPSH, PortalHost.FILEBIN)
+        assertEquals(setOf(PortalHost.CATBOX), HostTest.losingNow(tests, 2_000))
+        assertEquals(listOf(PortalHost.TEMPSH, PortalHost.FILEBIN), HostTest.keepers(on, tests, 2_000))
+        // Past its time the test no longer keeps the host out.
+        assertEquals(on, HostTest.keepers(on, tests, 1_000 + HostTest.FRESH_MS))
+        // Every host on lost its file: nothing is left to send to.
+        assertEquals(emptyList<PortalHost>(), HostTest.keepers(listOf(PortalHost.CATBOX), tests, 2_000))
+    }
+
+    @Test
+    fun `the Hosts card says a losing host is not used, not tried last`() {
+        val empty = HostTest(0, false, 300, HostTest.EMPTY_BACK)
+        val line = HostTest.line(empty, null, on = true, now = 60_000) { "15:04" }
+        assertEquals("${HostTest.EMPTY_BACK} · not used until 15:04", line)
+    }
 }

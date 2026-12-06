@@ -454,9 +454,12 @@ class Portal(
         run(id, nodes, hosts, pack)
     }
 
-    private fun run(id: Long, nodes: List<VNode>, hosts: List<PortalHost>, pack: Boolean) {
-        // Hosts that failed a test just now start the send at the back.
-        val tired = HostTest.tiredNow(_tests.value, System.currentTimeMillis())
+    private fun run(id: Long, nodes: List<VNode>, on: List<PortalHost>, pack: Boolean) {
+        // Hosts that failed a test just now start the send at the back; a host whose test proved
+        // it loses what it takes is not used at all until a test passes again.
+        val tested = System.currentTimeMillis()
+        val tired = HostTest.tiredNow(_tests.value, tested)
+        val hosts = HostTest.keepers(on, _tests.value, tested)
         lateinit var job: Job
         job = scope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val temps = ArrayList<VPath>()
@@ -466,7 +469,8 @@ class Portal(
             val hold = if (fromLocker) lockerHold?.invoke(nodes.map { it.path }) else null
             try {
                 if (fromLocker && hold == null) error("The Locker is locked. Open it and send again.")
-                if (hosts.isEmpty()) error("No host is on. Turn one on under Hosts, on the Portal page.")
+                if (on.isEmpty()) error("No host is on. Turn one on under Hosts, on the Portal page.")
+                if (hosts.isEmpty()) error(HostTest.NONE_KEEPS)
                 val s0 = _sends.value.first { it.id == id }
                 // A folder goes as a zip made first, because a host is told the size before the upload.
                 val items: List<PortalItem>
