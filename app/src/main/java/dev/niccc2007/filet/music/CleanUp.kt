@@ -87,10 +87,15 @@ object CleanUp {
         val why: String = "",
         /** False for a line the page should leave unticked: a guess rather than a certainty. */
         val strong: Boolean = true,
+        /** A lookup line's keys, each with the file's value before and the value it gets ([MusicFill.shown]). */
+        val changes: List<Shown> = emptyList(),
     ) {
         /** An even split with no pick yet: nothing is written for it. */
         val needsPick: Boolean get() = tie.isNotEmpty() && to == null
     }
+
+    /** One key a line writes, as the metadata writer names it: the file's value before ([old], null for none) and after. */
+    data class Shown(val key: String, val old: String?, val new: String)
 
     /** What the person changed on the page: lines switched off, and picks for even splits. */
     data class Choices(val off: Set<String> = emptySet(), val picks: Map<String, String> = emptyMap())

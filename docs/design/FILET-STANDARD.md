@@ -600,6 +600,12 @@ No Material `Card`. [M material] Four kinds:
   a tag and the folder it came from in mono with its start given up, the size and the days pill
   on the end. A place that isn't loaded (a network drive) is a row "Not connected, so its bin
   isn't read" with **Load**.
+- **A tag's key and value** is `MetaRow` (`metadata/MetadataScreen.kt`), wherever one is shown:
+  the key in mono 9.5 sp `fg3`, the value in a `sunken` field with 9 dp corners, "not set" in
+  `fg3` when empty. A value a lookup filled says "· found" after its key in the accent, and
+  under the field "was" and the value it replaces, struck through in `bad`, or "was not set".
+  Old and new are never left to be guessed. Read-only (a clean-up lookup line lists the keys it
+  writes this way), the value wraps rather than being cut.
 - **Settings rows** are `ToggleRow`, `SliderRow` and `SegmentRow`, each inside `HoldHint` and each
   naming its `key`, so Settings search finds it (`check-settingsindex`).
 - One on/off control per kind of surface:

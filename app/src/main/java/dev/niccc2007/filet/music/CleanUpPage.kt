@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.plural
+import dev.niccc2007.filet.metadata.MetaRow
 import dev.niccc2007.filet.ui.UndoNote
 import dev.niccc2007.filet.ui.dialogs.BtnKind
 import dev.niccc2007.filet.ui.dialogs.Dlg
@@ -579,7 +580,14 @@ private fun FixLine(
     val struck = SpanStyle(color = colors.bad, textDecoration = TextDecoration.LineThrough)
     val quiet = SpanStyle(color = colors.fg3, fontSize = 11.sp)
     val spelling = item.kind == CleanUp.Kind.ARTIST_SPELLING || item.kind == CleanUp.Kind.ALBUM_SPELLING
-    val to = buildAnnotatedString {
+    // A lookup line names the song as it is now, then each key it writes with its old and new value.
+    val keys = item.kind == CleanUp.Kind.MISSING_DETAILS && item.changes.isNotEmpty()
+    val to = if (keys) {
+        buildAnnotatedString {
+            append(item.from.firstOrNull().orEmpty())
+            item.artist?.takeIf { it.isNotBlank() }?.let { a -> withStyle(quiet) { append(" · $a") } }
+        }
+    } else buildAnnotatedString {
         append(item.to.orEmpty())
         when {
             (item.kind == CleanUp.Kind.ARTIST_IN_TITLE || item.kind == CleanUp.Kind.ARTIST_FROM_TITLE) && item.artist != null -> append(" · " + item.artist)
@@ -587,7 +595,7 @@ private fun FixLine(
             item.kind == CleanUp.Kind.TITLE_JUNK && item.track > 0 -> withStyle(quiet) { append(" · track ${item.track}") }
         }
     }
-    val from = buildAnnotatedString {
+    val from = if (keys) null else buildAnnotatedString {
         if (spelling) {
             item.from.forEachIndexed { i, text ->
                 if (i > 0) append(" · ")
@@ -623,7 +631,15 @@ private fun FixLine(
         // A guess says so in the warning colour; it starts unticked as well.
         whyInk = if (item.strong) colors.good else colors.warn,
         change = if (spelling && enabled) onChange else null,
-    )
+    ) {
+        if (keys) {
+            Column(Modifier.padding(top = 4.dp, bottom = 2.dp)) {
+                for (c in item.changes) {
+                    MetaRow(c.key, c.new, onRemove = null, found = true, was = c.old.orEmpty(), inset = 0.dp, onChange = null)
+                }
+            }
+        }
+    }
 }
 
 /**

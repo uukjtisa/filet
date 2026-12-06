@@ -280,7 +280,13 @@ object MusicFill {
     )
 
     /** What a file says that the media index does not: its cover's kind, genre and ids. */
-    data class FileTags(val coverThumb: Boolean = false, val genre: String? = null, val ids: Map<String, String> = emptyMap())
+    data class FileTags(
+        val coverThumb: Boolean = false,
+        val genre: String? = null,
+        val ids: Map<String, String> = emptyMap(),
+        /** Every key and value as the metadata writer read them (with Relabel on); empty when not read. */
+        val read: List<Pair<String, String>> = emptyList(),
+    )
 
     /** A Missing details line's id. */
     fun fillId(path: VPath) = "fill:$path"
@@ -371,6 +377,8 @@ object MusicFill {
             val source = f.match.source.label
             lines += CleanUp.Item(
                 id, CleanUp.Kind.MISSING_DETAILS, listOf(song.title ?: path.name), describe(fill), 1,
+                artist = song.artist,
+                changes = shown(fill, FillTags.of(song, f.hasCover, f.tags), f.tags.read, path),
                 why = when {
                     f.version -> "from $source: the original's artist, album and cover"
                     strong -> "from $source"
@@ -398,6 +406,44 @@ object MusicFill {
             edits = edits.values.toList(),
             covers = covers,
         )
+    }
+
+    /**
+     * A lookup line's changes as the metadata writer shows them: each key the line writes, under
+     * the name the writer gives it in this file's format ([CleanUpRun.labelOf]), with the file's
+     * value before (null for none) and the value it gets. The value before is the file's own tag
+     * where the lookup read the file ([FileTags.read], with Relabel on), else the library's index.
+     */
+    fun shown(fill: FillPlan, was: FillTags, read: List<Pair<String, String>>, path: VPath): List<CleanUp.Shown> {
+        val out = ArrayList<CleanUp.Shown>()
+        fun add(field: TagField, new: String?, index: String?) {
+            if (new == null) return
+            val key = CleanUpRun.labelOf(field, path)
+            val inFile = read.firstOrNull { it.first.equals(key, ignoreCase = true) }?.second?.trim()?.takeIf { it.isNotEmpty() }
+            out += CleanUp.Shown(key, inFile ?: index?.takeIf { it.isNotBlank() && !MusicNames.missing(it) }, new)
+        }
+        fun number(n: Int) = n.takeIf { it > 0 }?.toString()
+        add(TagField.TITLE, fill.title, was.title)
+        add(TagField.ARTIST, fill.artist, was.artist)
+        add(TagField.ALBUM, fill.album, was.album)
+        add(TagField.ALBUM_ARTIST, fill.albumArtist, was.albumArtist)
+        add(TagField.YEAR, fill.year?.toString(), number(was.year))
+        add(TagField.TRACK, fill.track?.toString(), number(was.track))
+        add(TagField.DISC, fill.disc?.toString(), number(was.disc))
+        add(TagField.GENRE, fill.genre, was.genre)
+        if (fill.coverUrl != null) {
+            val before = when {
+                !was.hasCover -> null
+                was.coverThumb -> "a video thumbnail"
+                else -> "the file's own picture"
+            }
+            out += CleanUp.Shown("Cover", before, "the release's cover")
+        }
+        if (fill.ids.isNotEmpty()) {
+            fun names(ids: Collection<String>) = ids.joinToString(", ") { it.removePrefix("MusicBrainz ").removeSuffix(" Id") + " id" }
+            out += CleanUp.Shown("MusicBrainz", was.ids.keys.takeIf { it.isNotEmpty() }?.let(::names), names(fill.ids.keys))
+        }
+        return out
     }
 
     /** A Missing details line's words: "Hollywood's Bleeding · 2019 · track 5 · album artist Post Malone · cover". */

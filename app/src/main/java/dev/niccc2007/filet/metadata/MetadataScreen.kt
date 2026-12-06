@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -319,8 +320,9 @@ fun MetadataScreen(vm: BrowserViewModel, node: VNode) {
                     val (key, value) = fields[i]
                     val standard = format.fields.any { it.equals(key, ignoreCase = true) }
                     if (standard) {
-                        val found = key in filled && asOpened.firstOrNull { it.first.equals(key, ignoreCase = true) }?.second.orEmpty() != value
-                        MetaRow(key, value, onRemove = null, found = found) { fields[i] = key to it; dirty = true }
+                        val before = asOpened.firstOrNull { it.first.equals(key, ignoreCase = true) }?.second.orEmpty()
+                        val found = key in filled && before != value
+                        MetaRow(key, value, onRemove = null, found = found, was = before.takeIf { found }) { fields[i] = key to it; dirty = true }
                     }
                 }
 
@@ -670,18 +672,26 @@ private fun FieldGroup(label: String, hint: String? = null) {
     }
 }
 
-/** One key and its value. The key is fixed; only the value is typed into. */
+/**
+ * One key and its value: the one way a tag's key:value is drawn, here and on Clean up music
+ * library's lookup lines. The key is fixed; only the value is typed into. A value a lookup [found]
+ * says so in the accent, and [was] (the file's value before, "" for none) shows under it, struck
+ * through, so the old and the new are never guessed at. With no [onChange] the value is read-only
+ * and wraps rather than being cut.
+ */
 @Composable
-private fun MetaRow(
+internal fun MetaRow(
     key: String,
     value: String,
     onRemove: (() -> Unit)?,
     found: Boolean = false,
-    onChange: (String) -> Unit,
+    was: String? = null,
+    inset: androidx.compose.ui.unit.Dp = 12.dp,
+    onChange: ((String) -> Unit)?,
 ) {
     val colors = Filet.colors
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
+        Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -693,7 +703,18 @@ private fun MetaRow(
                 fontFamily = FontFamily.Monospace,
             )
             Spacer(Modifier.height(3.dp))
-            androidx.compose.foundation.text.BasicTextField(
+            if (onChange == null) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(colors.sunken)
+                        .border(1.dp, colors.lineSoft, RoundedCornerShape(9.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    if (value.isEmpty()) Text("not set", fontSize = 12.sp, color = colors.fg3) else Text(value, fontSize = 12.5.sp)
+                }
+            } else androidx.compose.foundation.text.BasicTextField(
                 value = value,
                 onValueChange = onChange,
                 singleLine = true,
@@ -718,6 +739,21 @@ private fun MetaRow(
                     }
                 },
             )
+            if (was != null) {
+                Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        append("was ")
+                        if (was.isEmpty()) {
+                            append("not set")
+                        } else {
+                            this.withStyle(androidx.compose.ui.text.SpanStyle(color = colors.bad, textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)) { append(was) }
+                        }
+                    },
+                    fontSize = 10.5.sp,
+                    color = colors.fg3,
+                    modifier = Modifier.padding(start = 10.dp, top = 2.dp),
+                )
+            }
         }
         if (onRemove != null) {
             Spacer(Modifier.width(6.dp))

@@ -201,6 +201,28 @@ class RelabelPlanTest {
     }
 
     @Test
+    fun `a lookup line lists each key it writes, under the writer's name, with the file's value before`() {
+        val s = Song(VPath("local", "/Music/love.flac"), "Some Of Your Love", "PARTYNEXTDOOR")
+        val was = FillTags.of(s, hasCover = true, MusicFill.FileTags(coverThumb = true))
+        val fill = FillPlan(title = "Some of Your Love", album = "PARTYNEXTDOOR 3 (P3)", year = 2016, track = 17, coverUrl = "https://x", coverReplaces = true)
+        val read = listOf("Title" to "Some Of Your Love", "Artist" to "PARTYNEXTDOOR", "Album" to "", "Date" to "")
+        assertEquals(
+            listOf(
+                CleanUp.Shown("Title", "Some Of Your Love", "Some of Your Love"),
+                CleanUp.Shown("Album", null, "PARTYNEXTDOOR 3 (P3)"),
+                CleanUp.Shown("Date", null, "2016"),
+                CleanUp.Shown("Track", null, "17"),
+                CleanUp.Shown("Cover", "a video thumbnail", "the release's cover"),
+            ),
+            MusicFill.shown(fill, was, read, s.path),
+        )
+        // An MP3 keeps its year under Year; a file not read falls back to the index's values.
+        val mp3 = Song(VPath("local", "/Music/a.mp3"), "Consume", "Chase Atlantic", album = "Singles", track = 3, year = 2016)
+        val rows = MusicFill.shown(FillPlan(album = "Chase Atlantic", year = 2017, track = 5), FillTags.of(mp3, hasCover = false), emptyList(), mp3.path)
+        assertEquals(listOf(CleanUp.Shown("Album", "Singles", "Chase Atlantic"), CleanUp.Shown("Year", "2016", "2017"), CleanUp.Shown("Track", "3", "5")), rows)
+    }
+
+    @Test
     fun `an artist that already is the act keeps it, in the source's spelling`() {
         val credit = match(artist = "Chase Atlantic feat. Goon des Garcons")
         assertNull(FillPlan.of(tags(artist = "Chase Atlantic"), credit, FillPlan.Mode.RESPELL, fromTitle = true).artist)

@@ -150,7 +150,7 @@ object MissingDetails {
         val tags = runCatching { vm.metadata.read(path) }.getOrDefault(emptyList())
         val genre = tags.firstOrNull { it.first.equals("Genre", ignoreCase = true) }?.second?.takeIf { it.isNotBlank() }
         val ids = tags.mapNotNull { (k, v) -> BrainzIds.labelOf(k)?.let { it to v.trim() } }.filter { it.second.isNotEmpty() }.toMap()
-        return Read(hasCover, MusicFill.FileTags(coverThumb = thumb, genre = genre, ids = ids))
+        return Read(hasCover, MusicFill.FileTags(coverThumb = thumb, genre = genre, ids = ids, read = tags))
     }
 }
 
