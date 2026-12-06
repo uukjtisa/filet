@@ -658,8 +658,7 @@ fun PaneView(
                                 Modifier
                                     .fillMaxSize()
                                     .background(MaterialTheme.colorScheme.background)
-                                    // Nothing under the page takes a touch meant for it.
-                                    .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+                                    .coversBelow(),
                             ) {
                                 when (diskTypes) {
                                     DiskPage.ALL_FILES -> DiskLargest(diskMap, diskHere) { vm.diskGoTo(pane, it); diskTypes = DiskPage.LIST }
@@ -682,7 +681,7 @@ fun PaneView(
                                 Modifier
                                     .fillMaxSize()
                                     .background(MaterialTheme.colorScheme.background)
-                                    .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+                                    .coversBelow(),
                             ) {
                                 DiskDuplicates(vm, pane, tools, diskMap, diskHere)
                             }
@@ -3051,6 +3050,22 @@ private fun rowSelected(path: dev.niccc2007.filet.vfs.VPath, selection: State<Se
  * Read live: the rows and the folder move under a list that keeps its gesture handler, the same
  * freeze tools/check-deadswitch.mjs guards against.
  */
+/**
+ * A page laid over the listing (By type, Largest, Duplicates) keeps every touch from the listing
+ * under it by being the hit target, and never by consuming. Compose gives a touch to the topmost
+ * sibling with a pointer input, so the listing drawn under it is never hit; ancestors still see the
+ * touch, and only through nested scroll, which the page's own list drives.
+ *
+ * Bug identified here: the cover consumed every event on the Main pass, after the page's list had
+ * seen it. Compose's drag detection re-checks each move still inside the touch slop on the Final
+ * pass and gives the drag up if anyone consumed it, so a scroll that started slowly was cancelled
+ * and the list moved only on a fast flick or a second touch. Consuming on the Final pass fails the
+ * same way: that pass runs parent first, so the list's check would still see it consumed.
+ */
+private fun Modifier.coversBelow(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent() }
+}
+
 @Composable
 private fun Modifier.upOnEmptyDoubleTap(on: Boolean, rows: () -> List<LongRange>, up: () -> Unit): Modifier {
     val liveRows = rememberUpdatedState(rows)
