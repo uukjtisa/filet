@@ -14,6 +14,7 @@ import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.home.CategoryQuery
 import dev.niccc2007.filet.home.CategoryResult
 import dev.niccc2007.filet.vfs.VPath
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -95,19 +96,86 @@ object LibraryCache {
 }
 
 /**
- * Every song under All Music's filter, as [Song]s: up to [CategoryQuery.LIBRARY_LIMIT].
+ * Every song under All Music's filter, as [Song]s: up to [CategoryQuery.LIBRARY_LIMIT]. Null when
+ * the index would not answer, which is not the same as no songs.
+ */
+suspend fun readSongs(context: android.content.Context, key: LibraryCache.Key): List<Song>? =
+    readSongsAnswer(context, key).takeIf { it.first !is CategoryResult.Failed }?.second
+
+/**
+ * Every song under All Music's filter, and what the index said: a failure comes back as
+ * [CategoryResult.Failed] with no songs, never as an empty library.
  *
  * The rows are made into songs off the main thread: a library is thousands of them, and the
  * caller resumes on the main thread after the index's read.
  */
-suspend fun readSongs(context: android.content.Context, key: LibraryCache.Key): List<Song>? =
-    runCatching {
-        val rows = CategoryQuery.readAudio(
+internal suspend fun readSongsAnswer(context: android.content.Context, key: LibraryCache.Key): Pair<CategoryResult, List<Song>> {
+    val (result, rows) = try {
+        CategoryQuery.readAudio(
             context, "ADDED", descending = true, limit = CategoryQuery.LIBRARY_LIMIT,
             folders = key.folders, minMs = key.minMs, maxMs = key.maxMs,
-        ).second
-        withContext(Dispatchers.Default) { rows.map(::songOf) }
-    }.getOrNull()
+        )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        CategoryResult.Failed(e.message ?: e::class.java.simpleName) to emptyList()
+    }
+    if (result is CategoryResult.Failed) return result to emptyList()
+    return result to withContext(Dispatchers.Default) { rows.map(::songOf) }
+}
+
+/**
+ * What a read of the songs does to Albums and Artists, decided apart from the screen.
+ *
+ * Bug identified here: the index reports a failed query as Failed with no rows rather than
+ * throwing, and the read kept only the rows. A failed read was therefore an empty library: it took
+ * the place of the one showing and was kept over the good one, so Albums and Artists went blank on
+ * a pull, a Refresh or a song arriving whenever the index did not answer. A failed first read
+ * said there were no albums when the index had never answered at all.
+ */
+object LibraryTake {
+    enum class Step {
+        /** The index answered: its library takes the place of what is there. */
+        REPLACE,
+
+        /** The read failed and a library read under the same filter is showing: it stays. */
+        KEEP,
+
+        /** The read failed and there is nothing under this filter to keep: the sections say why. */
+        FAILED_FIRST,
+    }
+
+    /** @param held a library read under the filter asked for is showing. */
+    fun step(held: Boolean, got: CategoryResult): Step = when {
+        got !is CategoryResult.Failed -> Step.REPLACE
+        held -> Step.KEEP
+        else -> Step.FAILED_FIRST
+    }
+
+    /**
+     * What an empty Albums or Artists section says: why the index refused, in All Music's own
+     * words for it; that it is still reading; or [none], why there is nothing.
+     */
+    fun caption(reading: Boolean, failed: String?, none: String): String = when {
+        failed != null -> refused(failed)
+        reading -> "Reading the media index"
+        else -> none
+    }
+
+    /** All Music's words for a query the index refused. */
+    fun refused(reason: String): String = "The media index refused the query: $reason"
+}
+
+/**
+ * Albums and Artists as far as they have been read under All Music's filter: the [library] read
+ * for [key], or why the index would not give a first one ([failed]). Both null while the first
+ * read runs.
+ */
+data class LibraryState(val key: LibraryCache.Key?, val library: Library?, val failed: String?) {
+    companion object {
+        val READING = LibraryState(null, null, null)
+    }
+}
 
 /**
  * One read shared by everything that asks for the same thing while it runs: a second asker waits
@@ -185,25 +253,41 @@ fun rememberAllMusicHeads(vm: BrowserViewModel): List<VPath>? {
 }
 
 /**
- * Albums and Artists under All Music's filter. The kept library first when there is one, then the
- * index read again; null until the first read lands. A read that fails keeps what was there.
+ * Albums and Artists under All Music's filter, null until the first read lands. See
+ * [rememberMusicLibraryState] for why a first read failed.
  */
 @Composable
-fun rememberMusicLibrary(vm: BrowserViewModel): Library? {
+fun rememberMusicLibrary(vm: BrowserViewModel): Library? = rememberMusicLibraryState(vm).library
+
+/**
+ * Albums and Artists under All Music's filter. The kept library first when there is one, then the
+ * index read again, as [LibraryTake] decides: a read that fails keeps the library showing under
+ * the same filter, and a first read that fails says why, until the next change of the songs (a
+ * pull, Refresh, a song arriving) reads again.
+ */
+@Composable
+fun rememberMusicLibraryState(vm: BrowserViewModel): LibraryState {
     val ctx = LocalContext.current
     val dirs by vm.prefs.allMusicFolders.collectAsState()
     val minMs by vm.prefs.allMusicMinMs.collectAsState()
     val maxMs by vm.prefs.allMusicMaxMs.collectAsState()
     val generation by LibraryCache.generation.collectAsState()
     val key = LibraryCache.Key(dirs, minMs, maxMs)
-    val library by produceState(LibraryCache.cached(key), key, generation) {
-        LibraryCache.cached(key)?.let { value = it }
-        val songs = readSongs(ctx, key) ?: return@produceState
-        val built = withContext(Dispatchers.Default) { MusicLibrary.of(songs) }
-        LibraryCache.keep(key, built)
-        value = built
+    val start = LibraryCache.cached(key)?.let { LibraryState(key, it, null) } ?: LibraryState.READING
+    val state by produceState(start, key, generation) {
+        LibraryCache.cached(key)?.let { value = LibraryState(key, it, null) }
+        val (got, songs) = readSongsAnswer(ctx, key)
+        when (LibraryTake.step(held = value.library != null && value.key == key, got = got)) {
+            LibraryTake.Step.KEEP -> Unit
+            LibraryTake.Step.FAILED_FIRST -> value = LibraryState(key, null, (got as? CategoryResult.Failed)?.reason.orEmpty())
+            LibraryTake.Step.REPLACE -> {
+                val built = withContext(Dispatchers.Default) { MusicLibrary.of(songs) }
+                LibraryCache.keep(key, built)
+                value = LibraryState(key, built, null)
+            }
+        }
     }
-    return library
+    return state
 }
 
 /**

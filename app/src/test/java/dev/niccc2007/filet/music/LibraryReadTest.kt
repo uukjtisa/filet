@@ -140,4 +140,30 @@ class LibraryReadTest {
         assertEquals(7, stays.await())
         assertEquals(1, reads)
     }
+
+    @Test
+    fun `a failed re-read keeps the library, a failed first read says why`() {
+        val busy = CategoryResult.Failed("database is locked")
+        assertEquals(LibraryTake.Step.KEEP, LibraryTake.step(held = true, got = busy))
+        assertEquals(LibraryTake.Step.FAILED_FIRST, LibraryTake.step(held = false, got = busy))
+    }
+
+    @Test
+    fun `an answer from the index replaces the library, an empty or refused one included`() {
+        for (held in listOf(true, false)) {
+            assertEquals(LibraryTake.Step.REPLACE, LibraryTake.step(held, CategoryResult.Found(emptyList())))
+            // Every song gone, or the permission taken away, is news the sections must show.
+            assertEquals(LibraryTake.Step.REPLACE, LibraryTake.step(held, CategoryResult.Empty))
+            assertEquals(LibraryTake.Step.REPLACE, LibraryTake.step(held, CategoryResult.Refused))
+        }
+    }
+
+    @Test
+    fun `an empty section says why the index refused before it says it is reading`() {
+        val none = "No albums yet."
+        assertEquals("The media index refused the query: database is locked", LibraryTake.caption(true, "database is locked", none))
+        assertEquals("The media index refused the query: database is locked", LibraryTake.caption(false, "database is locked", none))
+        assertEquals("Reading the media index", LibraryTake.caption(true, null, none))
+        assertEquals(none, LibraryTake.caption(false, null, none))
+    }
 }
