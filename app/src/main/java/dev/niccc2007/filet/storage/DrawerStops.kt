@@ -41,6 +41,19 @@ object DrawerStops {
      */
     fun moved(downRootPx: Float, nowRootPx: Float, density: Float): Float = (nowRootPx - downRootPx) / density
 
+    /**
+     * How far full view's boxes stop short of their room while the selection bar stands at the foot,
+     * in dp. The bar ([barFoot]: its height from the pane's foot with its gaps) covers what lies under
+     * the boxes first: the docked basket ([reserve]), the grip row ([grip]) and the legend ([legend]).
+     * Only what it needs beyond those is taken from the boxes, so none is under it.
+     *
+     * Bug identified here: only the basket was counted as coverable, and the bar's room was the lists'
+     * inset, which adds 36 dp of breathing room under a last row. Picking took about 87 dp off full
+     * view on a phone where the bar fits over the legend, the grip and the basket with room to spare.
+     */
+    fun squeeze(barFoot: Float, reserve: Float, grip: Float, legend: Float): Float =
+        (barFoot - reserve - grip - legend).coerceAtLeast(0f)
+
     /** The height under the finger: where the drag started plus how far it moved, within 0 and [full]. */
     fun follow(start: Float, moved: Float, full: Float): Float = (start + moved).coerceIn(0f, full)
 

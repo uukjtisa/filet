@@ -695,8 +695,8 @@ No Material `Card`. [M material] Four kinds:
     a row or box is dragged it grows to 44 dp, `bad` dashed, "Drop to add to the basket"; in full
     view it docks flat under the grip row (38 dp, full width, a top hairline) and lights in place.
     While anything is selected the selection pill takes its place; in full view the pill covers the
-    docked basket and the boxes stop above the pill (a `sunken` strip under the grip row), so no box
-    is under it. While a file is dragged out of the map, the pill steps aside and the basket shows.
+    docked basket, the grip row and the legend, and the boxes stop above it only by what it needs
+    beyond those (a `sunken` strip under the grip row), so no box is under it. While a file is dragged out of the map, the pill steps aside and the basket shows.
   - Boxes and named-bar segments are file rows in another shape: the same tap, hold menu,
     selection and drag as the rows, read from the list's own tap set; a folder's box takes a drop
     into that folder. One path: the hold's decisions are `HoldDrag`

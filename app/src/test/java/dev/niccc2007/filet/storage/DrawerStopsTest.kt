@@ -44,6 +44,14 @@ class DrawerStopsTest {
         assertEquals(start + 75f, old, 0.01f)
     }
 
+    @Test fun `the selection bar covers the basket, the grip and the legend before it takes a box`() {
+        // The phone's bar: 73 dp and two 8 dp gaps, over a 38 dp basket, a 30 dp grip, a two-line legend.
+        assertEquals(0f, DrawerStops.squeeze(89f, 38f, 30f, 39f))
+        // By type has no legend: only what the bar needs beyond the basket and the grip.
+        assertEquals(21f, DrawerStops.squeeze(89f, 38f, 30f, 0f))
+        assertEquals(0f, DrawerStops.squeeze(0f, 38f, 30f, 22f))
+    }
+
     @Test fun `it catches past 85 percent and lets go only under 78`() {
         assertFalse(DrawerStops.caught(false, 330f, full))
         assertTrue(DrawerStops.caught(false, 340f, full))

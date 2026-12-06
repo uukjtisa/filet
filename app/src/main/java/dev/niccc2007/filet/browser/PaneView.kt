@@ -421,9 +421,12 @@ fun PaneView(
                     val density = androidx.compose.ui.platform.LocalDensity.current.density
                     // The selection bar's room, last measured while it showed: during a drag it is
                     // down, and the boxes keep the room they gave it so nothing moves mid-drag.
+                    // The pill's height from the pane's foot with its two gaps: the lists' inset
+                    // less the breathing room they keep under a last row, which the boxes don't
+                    // need. Kept while the pill steps aside for a drag, so the boxes hold still.
                     val pillRoom = LocalSelectionInset.current.value
-                    val lastPill = remember(pane) { floatArrayOf(92f) }
-                    if (pillRoom > 0f) lastPill[0] = pillRoom
+                    val lastPill = remember(pane) { floatArrayOf(89f) }
+                    if (pillRoom > 0f) lastPill[0] = pillRoom - PaneInsets.PILL_BREATH
                     DiskPullDown(
                         pane = pane,
                         vm = vm,
@@ -443,9 +446,9 @@ fun PaneView(
                         // off full view and the list showed again under the boxes. In full view the
                         // pill stays down and the basket keeps the foot (BrowserScreen, D-192).
                         reserve = DOCKED_BASKET_DP,
-                        // While picks run, the bar covers the docked basket in full view; the boxes
-                        // give it the rest of its height (D-192).
-                        squeeze = if (s.selecting) (lastPill[0] - DOCKED_BASKET_DP).coerceAtLeast(0f) else 0f,
+                        // While picks run, the bar covers the docked basket, the grip row and the
+                        // legend in full view; a box gives way only if it needs more (D-192).
+                        barFoot = if (s.selecting) lastPill[0] else 0f,
                         registry = registry,
                         onGhost = onGhost,
                         instant = instant,

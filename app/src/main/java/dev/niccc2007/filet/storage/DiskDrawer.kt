@@ -361,19 +361,20 @@ fun DiskDrawer(
     press: BoxPress,
     instant: Boolean,
     /**
-     * How much of full view's foot the selection bar needs beyond the docked basket while picks
-     * run (dp). The boxes stop that much short of full view and a plain band takes the rest, so the
-     * bar covers the basket and never a box, and the boxes are not laid out again for it (D-192).
+     * The selection bar's height from the pane's foot, its gaps included, while picks run (dp); 0
+     * otherwise. The bar covers the docked basket, the grip row and the legend; only what it needs
+     * beyond those comes off the boxes ([DrawerStops.squeeze]), and a plain band takes that, so no
+     * box is under the bar and the boxes are not laid out again for it (D-192).
      */
-    squeeze: Float = 0f,
+    barFoot: Float = 0f,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current.density
-    val liveSqueeze = rememberUpdatedState(squeeze)
     var legendDp by remember { mutableFloatStateOf(22f) }
     var widthDp by remember { mutableFloatStateOf(0f) }
     val shownLegend = if (legend) legendDp else 0f
+    val liveSqueeze = rememberUpdatedState(DrawerStops.squeeze(barFoot, reserve, GRIP_DP, shownLegend))
     val full = max(DrawerStops.HALF_MAX_DP, region - GRIP_DP - shownLegend - reserve)
     SideEffect {
         val was = state.full

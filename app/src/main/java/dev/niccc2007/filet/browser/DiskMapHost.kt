@@ -30,6 +30,8 @@ import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.types.FileTypes
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
@@ -66,8 +68,8 @@ internal fun DiskPullDown(
     drawer: DrawerState,
     region: Float,
     reserve: Float,
-    /** The selection bar's room beyond the docked basket while picks run (DiskDrawer's squeeze). */
-    squeeze: Float,
+    /** The selection bar's height from the pane's foot while picks run, 0 otherwise (DiskDrawer's barFoot). */
+    barFoot: Float,
     registry: DropRegistry,
     onGhost: (Offset?) -> Unit,
     instant: Boolean,
@@ -89,8 +91,14 @@ internal fun DiskPullDown(
     }
     // The selection and the basket are marks over the boxes, never their layout: a pick draws the
     // rings again and lays nothing out (DrawerMarks).
+    //
+    // Bug identified here: the marks were built from the pane's copy of its state, whose selection
+    // is a stand-in that matches no path while anything is selected (SelectionReads), so no box
+    // ever showed its ring or tick. The real selection is read from the pane itself.
+    val selected by remember(pane) { pane.state.map { it.selected }.distinctUntilChanged() }
+        .collectAsState(pane.state.value.selected)
     val inBasket = remember(items, basket) { DrawerMarks.basketed(items, basket) }
-    val marks = remember(s.selected, inBasket) { DrawerMarks(s.selected, inBasket) }
+    val marks = remember(selected, inBasket) { DrawerMarks(selected, inBasket) }
 
     var menuAt by remember { mutableStateOf<Pair<VNode, Offset>?>(null) }
     var menuSelectedIt by remember { mutableStateOf(false) }
@@ -180,7 +188,7 @@ internal fun DiskPullDown(
         state = drawer,
         region = region,
         reserve = reserve,
-        squeeze = squeeze,
+        barFoot = barFoot,
         legend = !byType,
         way = way,
         wayAlways = byType,
