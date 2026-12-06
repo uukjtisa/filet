@@ -79,14 +79,18 @@ object MusicOpen {
     private const val P = "music:"
     const val ALBUMS = P + "albums"
     const val ARTISTS = P + "artists"
+    const val GENRES = P + "genres"
     const val CLEAN_UP = P + "cleanup"
     private const val ALBUM = P + "album:"
     private const val ARTIST = P + "artist:"
+    private const val GENRE = P + "genre:"
 
     fun album(key: String) = ALBUM + key
     fun artist(key: String) = ARTIST + key
     fun albumKey(open: String?): String? = open?.takeIf { it.startsWith(ALBUM) }?.removePrefix(ALBUM)
     fun artistKey(open: String?): String? = open?.takeIf { it.startsWith(ARTIST) }?.removePrefix(ARTIST)
+    fun genre(key: String) = GENRE + key
+    fun genreKey(open: String?): String? = open?.takeIf { it.startsWith(GENRE) }?.removePrefix(GENRE)
 
     /** One of Music's own pages, rather than a playlist or All Music. */
     fun isPage(open: String?): Boolean = open?.startsWith(P) == true

@@ -215,12 +215,15 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
     }
     val albumKey = MusicOpen.albumKey(open)
     val artistKey = MusicOpen.artistKey(open)
+    val genreKey = MusicOpen.genreKey(open)
     val album = albumKey?.let { k -> library?.albums?.firstOrNull { it.key == k } }
     val artist = artistKey?.let { k -> library?.artists?.firstOrNull { it.key == k } }
+    val genres = library?.genres.orEmpty()
+    val genre = genreKey?.let { k -> genres.firstOrNull { it.key == k } }
     // A page whose album or artist is gone - a clean-up respelled it - goes back rather than
     // standing empty.
-    LaunchedEffect(library, albumKey, artistKey) {
-        if (library != null && (albumKey != null && album == null || artistKey != null && artist == null)) back()
+    LaunchedEffect(library, albumKey, artistKey, genreKey) {
+        if (library != null && (albumKey != null && album == null || artistKey != null && artist == null || genreKey != null && genre == null)) back()
     }
     // The page's own rows in the pane's ⋮ menu, asked of this pane's Music (MusicAsks).
     val ask = dev.niccc2007.filet.music.MusicAsks.asks.collectAsState().value[pane.id]
@@ -325,6 +328,20 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
             else if (hits.isEmpty()) item(key = "nomatch") { dev.niccc2007.filet.ui.NoMatch(query) }
             artistCards(vm, hits) { go(MusicOpen.artist(it.key)); pane.openSearch(false) }
         }
+    } else if (open == MusicOpen.GENRES) {
+        // A genre is drawn as an artist is: the same card, line and page (MusicLibrary.genres).
+        val hits = remember(genres, query) { if (query.isBlank()) genres else genres.filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.name) } }
+        MusicGridPage(
+            place = "music.genres",
+            title = "Genres",
+            line = if (query.isBlank()) plural(genres.size, "genre", "genres") else "${hits.size} of ${genres.size}",
+            onBack = { back() },
+            end = {},
+        ) {
+            if (genres.isEmpty()) item(key = "none") { NoneYet(library == null, GENRES_NONE, libraryFailed) }
+            else if (hits.isEmpty()) item(key = "nomatch") { dev.niccc2007.filet.ui.NoMatch(query) }
+            artistCards(vm, hits) { go(MusicOpen.genre(it.key)); pane.openSearch(false) }
+        }
     } else if (album != null) {
         AlbumPage(
             vm, album, onBack = { back() },
@@ -335,7 +352,12 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
             vm, artist, onBack = { back() }, onAlbum = { go(MusicOpen.album(it.key)) },
             query = query, target = target, onPick = pickHere, onTargetDone = { target = null },
         )
-    } else if (albumKey != null || artistKey != null) {
+    } else if (genre != null) {
+        ArtistPage(
+            vm, genre, onBack = { back() }, onAlbum = { go(MusicOpen.album(it.key)) },
+            query = query, target = target, onPick = pickHere, onTargetDone = { target = null },
+        )
+    } else if (albumKey != null || artistKey != null || genreKey != null) {
         // A page kept with the tab, before the library has been read once.
         NoneYet(reading = true, none = "", failed = libraryFailed)
     } else if (query.isNotBlank()) {
@@ -344,6 +366,7 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
             lists = lists,
             albums = albums,
             artists = artists,
+            genres = genres,
             query = query,
             onOpenList = { id -> open = id; pane.openSearch(false) },
             onPage = { page -> go(page); pane.openSearch(false) },
@@ -364,6 +387,7 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
             libraryFailed = libraryFailed,
             albums = albums,
             artists = artists,
+            genres = genres,
             editing = editing,
             onEdit = { editing = true },
             onEditDone = { editing = false },
@@ -433,6 +457,7 @@ private fun PlaylistSearch(
     lists: List<Playlist>,
     albums: List<dev.niccc2007.filet.music.Album>,
     artists: List<dev.niccc2007.filet.music.Artist>,
+    genres: List<dev.niccc2007.filet.music.Artist>,
     query: String,
     onOpenList: (String) -> Unit,
     /** Opens one of Music's own pages ([MusicOpen]): an album, an artist. */
@@ -459,6 +484,7 @@ private fun PlaylistSearch(
     }
     val hitLists = remember(lists, query) { lists.filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.name) } }
     val hitArtists = remember(artists, query) { artists.filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.name) } }
+    val hitGenres = remember(genres, query) { genres.filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.name) } }
     val hitAlbums = remember(albums, query) { albums.filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.name, it.artist) } }
     val hitSongs = remember(songs, query) {
         songs.orEmpty().filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.title, it.artist, it.album, it.node.name) }
@@ -485,6 +511,15 @@ private fun PlaylistSearch(
                 }
             }
         }
+        if (hitGenres.isNotEmpty()) {
+            item { SectionRow("Genres", note = "${hitGenres.size}") }
+            items(hitGenres, key = { "ge:" + it.key }) { g ->
+                val cover = remember(g.key, g.albums) { Playlist(id = "artist:" + g.key, name = g.name, tracks = dev.niccc2007.filet.music.artistHeads(g)) }
+                FoundListRow(vm, cover, round = true, line = dev.niccc2007.filet.music.artistLine(g), query = query) {
+                    onPage(MusicOpen.genre(g.key))
+                }
+            }
+        }
         if (hitAlbums.isNotEmpty()) {
             item { SectionRow("Albums", note = "${hitAlbums.size}") }
             items(hitAlbums, key = { "al:" + it.key }) { a ->
@@ -497,7 +532,7 @@ private fun PlaylistSearch(
         item { SectionRow("Songs", note = songs?.let { "${hitSongs.size}" }) }
         when {
             songs == null -> item { DlgCaption("Reading the media index") }
-            hitSongs.isEmpty() && hitLists.isEmpty() && hitArtists.isEmpty() && hitAlbums.isEmpty() -> item { dev.niccc2007.filet.ui.NoMatch(query) }
+            hitSongs.isEmpty() && hitLists.isEmpty() && hitArtists.isEmpty() && hitGenres.isEmpty() && hitAlbums.isEmpty() -> item { dev.niccc2007.filet.ui.NoMatch(query) }
             hitSongs.isEmpty() -> item { DlgCaption("No songs match.") }
         }
         items(hitSongs, key = { "s:" + it.node.path }) { row ->
@@ -580,6 +615,7 @@ private fun PlaylistList(
     libraryFailed: String?,
     albums: List<dev.niccc2007.filet.music.Album>,
     artists: List<dev.niccc2007.filet.music.Artist>,
+    genres: List<dev.niccc2007.filet.music.Artist>,
     /** Edit Music is open: the page drawn in its edit state. */
     editing: Boolean,
     onEdit: () -> Unit,
@@ -781,6 +817,20 @@ private fun PlaylistList(
         }
     }
 
+    @Composable
+    fun GenreShelf() {
+        Column {
+            MusicHeading("GENRES") {
+                if (genres.isNotEmpty()) HeadingAction("See all ${genres.size}", trail = true) { onPage(MusicOpen.GENRES) }
+            }
+            if (genres.isEmpty()) {
+                dev.niccc2007.filet.home.EditPlaceholder(dev.niccc2007.filet.music.LibraryTake.caption(library == null, libraryFailed, GENRES_NONE))
+            } else {
+                Shelf(genres) { g, m -> ArtistCard(vm, g, m) { onPage(MusicOpen.genre(g.key)) } }
+            }
+        }
+    }
+
     fun androidx.compose.foundation.lazy.LazyListScope.playlistItems() {
         if (grid) {
             items(lists.chunked(2), key = { pair -> pair.joinToString("|") { it.id } }) { pair -> PairRow(pair) }
@@ -816,6 +866,7 @@ private fun PlaylistList(
                         }
                         MusicSections.ALBUMS -> AlbumShelf()
                         MusicSections.ARTISTS -> ArtistShelf()
+                        MusicSections.GENRES -> GenreShelf()
                     }
                 }
             }
@@ -845,6 +896,10 @@ private fun PlaylistList(
                         if (artists.isEmpty()) item(key = "none") { NoneYet(library == null, ARTISTS_NONE, libraryFailed) }
                         artistCards(vm, artists) { onPage(MusicOpen.artist(it.key)) }
                     }
+                    MusicSections.GENRES -> {
+                        if (genres.isEmpty()) item(key = "none") { NoneYet(library == null, GENRES_NONE, libraryFailed) }
+                        artistCards(vm, genres) { onPage(MusicOpen.genre(it.key)) }
+                    }
                 }
             } else {
                 // Shelves: each section its own, in the order Edit Music keeps.
@@ -855,6 +910,7 @@ private fun PlaylistList(
                     }
                     MusicSections.ALBUMS -> if (albums.isNotEmpty()) item(key = "albums") { AlbumShelf() }
                     MusicSections.ARTISTS -> if (artists.isNotEmpty()) item(key = "artists") { ArtistShelf() }
+                    MusicSections.GENRES -> if (genres.isNotEmpty()) item(key = "genres") { GenreShelf() }
                 }
             }
         }
@@ -969,6 +1025,7 @@ private fun NoneYet(reading: Boolean, none: String, failed: String?) {
 }
 
 private const val ALBUMS_NONE = "No albums yet. An album is two or more songs with the same album tag."
+private const val GENRES_NONE = "No genres yet. Songs need a genre tag, which Clean up music library can fill."
 private const val ARTISTS_NONE = "No artists yet. Songs need an artist tag to be listed by who made them."
 
 /** One kept list as a card in the grid: the cover large, the play button on it, the name under. */

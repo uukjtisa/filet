@@ -41,6 +41,7 @@ fun songOf(row: CategoryQuery.AudioRow): Song = Song(
     year = row.year,
     addedAtMs = row.addedAtMs,
     durationMs = row.durationMs,
+    genre = row.genre,
 )
 
 /**

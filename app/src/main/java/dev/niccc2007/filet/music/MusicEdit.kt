@@ -115,6 +115,9 @@ internal fun MusicEditCards(
             MusicSections.ARTISTS to {
                 OptRow("Order") { Seg(ARTIST_ORDERS, { it == artistSort }) { v -> touch { prefs.setArtistSort(v.name) } } }
             },
+            MusicSections.GENRES to {
+                Hint("Songs with no genre tag stay out. Clean up music library can fill them.")
+            },
         ),
         footnote = "Kept with your other settings; Export takes it along.",
         page = {

@@ -18,6 +18,8 @@ data class Song(
     val year: Int = 0,
     val addedAtMs: Long = 0,
     val durationMs: Long = 0,
+    /** The genre tag, which may name several ([MusicLibrary.genreNames]); null when none. */
+    val genre: String? = null,
 ) {
     /** Which disc, from 1. A song with no disc number is on the first. */
     val disc: Int get() = (track / 1000).coerceAtLeast(1)
@@ -59,8 +61,8 @@ data class Artist(
     val addedAtMs: Long,
 )
 
-/** Albums and Artists, worked out once from the whole library. */
-data class Library(val albums: List<Album>, val artists: List<Artist>) {
+/** Albums, Artists and Genres, worked out once from the whole library. */
+data class Library(val albums: List<Album>, val artists: List<Artist>, val genres: List<Artist> = emptyList()) {
     companion object {
         val EMPTY = Library(emptyList(), emptyList())
     }
@@ -122,8 +124,60 @@ object MusicLibrary {
 
     fun of(songs: List<Song>): Library {
         val albums = albums(songs)
-        return Library(albums, artists(songs, albums))
+        return Library(albums, artists(songs, albums), genres(songs, albums))
     }
+
+    /**
+     * The genres of [songs], each shaped as an [Artist], so Artists' card, line and page serve a
+     * genre unchanged (one head and one row, pipe music-pages): its songs, and the albums it has
+     * songs on. A tag that names several ("Rock; Pop", "Rock/Pop") puts the song in each; a song
+     * with no genre is in none. A key is [GENRE_KEY] and the name's [MusicNames.key], so a genre
+     * never shares a key, or a cached cover, with an act of the same name. The name shown is the
+     * most-used spelling ([MusicNames.shown]).
+     */
+    fun genres(songs: List<Song>, albums: List<Album>): List<Artist> {
+        val songsOf = LinkedHashMap<String, MutableList<Song>>()
+        val spellings = HashMap<String, MutableList<String>>()
+        for (s in songs) {
+            for (name in genreNames(s.genre)) {
+                val key = GENRE_KEY + MusicNames.key(name)
+                val list = songsOf.getOrPut(key) { ArrayList() }
+                if (list.none { it.path == s.path }) list += s
+                spellings.getOrPut(key) { ArrayList() } += name
+            }
+        }
+        return songsOf.map { (key, list) ->
+            val paths = list.mapTo(HashSet()) { it.path }
+            Artist(
+                key = key,
+                name = MusicNames.shown(spellings[key].orEmpty()),
+                songs = list,
+                albums = albums.filter { a -> a.songs.any { it.path in paths } }.sortedWith(NEWEST_FIRST),
+                addedAtMs = list.maxOf { it.addedAtMs },
+            )
+        }.sortedBy { MusicNames.sortKey(it.name) }
+    }
+
+    /**
+     * The genres one tag names: split at ";", "/", "|", "," and ID3 v2.4's null, an ID3 v1 number
+     * ("(17)", "17") dropped, and a placeholder ("<unknown>") is none.
+     *
+     * Decision: "/" splits, so Apple's "Hip-Hop/Rap" lists under Hip-Hop and under Rap. Taggers
+     * write "Rock/Pop" for two genres far more often than a genre has a slash in its name, and a
+     * song under two genres is still found under both.
+     */
+    fun genreNames(tag: String?): List<String> {
+        if (tag.isNullOrBlank()) return emptyList()
+        return tag.split(';', '/', '|', ',', '\u0000')
+            .map { it.trim().replace(ID3V1_NUMBER, "").trim() }
+            .filter { it.isNotEmpty() && !it.all(Char::isDigit) && !MusicNames.missing(it) && MusicNames.key(it).isNotEmpty() }
+            .distinctBy { MusicNames.key(it) }
+    }
+
+    /** What a genre's key starts with. */
+    const val GENRE_KEY = "genre:"
+
+    private val ID3V1_NUMBER = Regex("""^\(\d+\)\s*""")
 
     /** The albums of [songs] with two songs or more, by name. */
     fun albums(songs: List<Song>): List<Album> {

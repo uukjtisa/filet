@@ -141,6 +141,8 @@ object CategoryQuery {
         val albumArtist: String? = null,
         val track: Int = 0,
         val year: Int = 0,
+        /** The genre tag as the index reads it (Android 11 and later); null before, or when none. */
+        val genre: String? = null,
     )
 
 
@@ -808,6 +810,8 @@ object CategoryQuery {
             // A public column from 11. Asked for only there: a column the provider does not have
             // throws, and before 11 the album artist is left to the artist and the folder.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) add(MediaStore.Audio.AudioColumns.ALBUM_ARTIST)
+            // The genre column is public from 11 as well; before it, genres are a separate table.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) add(MediaStore.Audio.AudioColumns.GENRE)
             if (modern) {
                 add(MediaStore.MediaColumns.RELATIVE_PATH)
                 add(MediaStore.MediaColumns.VOLUME_NAME)
@@ -832,6 +836,7 @@ object CategoryQuery {
             val trackAt = c.getColumnIndex(MediaStore.Audio.AudioColumns.TRACK)
             val yearAt = c.getColumnIndex(MediaStore.Audio.AudioColumns.YEAR)
             val albumArtistAt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) c.getColumnIndex(MediaStore.Audio.AudioColumns.ALBUM_ARTIST) else -1
+            val genreAt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) c.getColumnIndex(MediaStore.Audio.AudioColumns.GENRE) else -1
             val relAt = c.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
             val volAt = c.getColumnIndex(MediaStore.MediaColumns.VOLUME_NAME)
             while (out.size + unplaced < limit && c.moveToNext()) {
@@ -862,6 +867,7 @@ object CategoryQuery {
                     // getInt of a NULL is 0, which is what untagged means here.
                     track = if (trackAt >= 0) c.getInt(trackAt) else 0,
                     year = if (yearAt >= 0) c.getInt(yearAt) else 0,
+                    genre = if (genreAt >= 0) c.getString(genreAt)?.takeIf { it.isNotBlank() && it != UNKNOWN_TAG } else null,
                 )
             }
         }

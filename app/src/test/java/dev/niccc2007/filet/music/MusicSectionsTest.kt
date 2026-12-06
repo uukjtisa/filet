@@ -11,14 +11,15 @@ class MusicSectionsTest {
     @Test
     fun `nothing kept is the default order, all shown`() {
         val l = MusicSections.layout(emptyList(), emptySet())
-        assertEquals(listOf("playlists", "albums", "artists"), l.visible)
+        assertEquals(listOf("playlists", "albums", "artists", "genres"), l.visible)
         assertTrue(l.hiddenOnes.isEmpty())
     }
 
     @Test
     fun `a kept order wins, and a section it does not name yet still shows`() {
         val l = MusicSections.layout(listOf("artists", "playlists"), setOf("playlists"))
-        assertEquals(listOf("artists", "albums"), l.visible)
+        // A section added later (Genres) goes in after the one it follows by default.
+        assertEquals(listOf("artists", "genres", "albums"), l.visible)
         assertEquals(listOf("playlists"), l.hiddenOnes)
     }
 

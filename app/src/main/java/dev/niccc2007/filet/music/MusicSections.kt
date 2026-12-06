@@ -12,6 +12,7 @@ object MusicSections {
     const val PLAYLISTS = "playlists"
     const val ALBUMS = "albums"
     const val ARTISTS = "artists"
+    const val GENRES = "genres"
 
     /** All Music's id in the edit state: a card that stays on top. */
     const val ALL_MUSIC = "allmusic"
@@ -20,6 +21,7 @@ object MusicSections {
         SectionSpec(PLAYLISTS, "Playlists"),
         SectionSpec(ALBUMS, "Albums"),
         SectionSpec(ARTISTS, "Artists"),
+        SectionSpec(GENRES, "Genres"),
     )
 
     val DEFAULT_ORDER = SPECS.map { it.id }
