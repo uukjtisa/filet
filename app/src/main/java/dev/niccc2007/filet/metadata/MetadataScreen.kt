@@ -291,7 +291,7 @@ fun MetadataScreen(vm: BrowserViewModel, node: VNode) {
                 }
             }
 
-            if (format != null && MusicFill.songTags(format.fields)) {
+            if (format != null && MusicFill.writerLooksUp(node.extension, format.fields)) {
                 item {
                     LookupStrip(
                         looked = looked,

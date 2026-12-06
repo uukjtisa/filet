@@ -160,8 +160,52 @@ class RelabelPlanTest {
         val m4aOut = MusicFill.forWriter(m4a, m4a.map { it.first }, match(), version = false, fromTitle = false)
         assertEquals("2017", m4aOut["Date"])
         assertNull("a track already 5 is not changed", m4aOut["Track"])
-        assertTrue(MusicFill.songTags(m4a.map { it.first }))
-        assertFalse(MusicFill.songTags(listOf("Title", "Author", "Description")))
+    }
+
+    @Test
+    fun `every audio file the writer can tag gets Look up online, and no other file`() {
+        val audio = listOf("mp3", "flac", "ogg", "opus", "oga", "spx", "m4a", "m4b")
+        for (ext in audio) {
+            val writer = dev.niccc2007.filet.metadata.MetadataSupport.writerFor(ext)
+            assertTrue("a writer for .$ext", writer != null)
+            assertTrue("Look up online on .$ext", MusicFill.writerLooksUp(ext, writer!!.fields))
+        }
+        // The same MP4 container as a video, pictures, documents, and WAV, which has no writer.
+        for (ext in listOf("mp4", "m4v", "mov", "png", "jpg", "pdf", "docx", "zip", "wav")) {
+            assertFalse("no Look up online on .$ext", MusicFill.writerLooksUp(ext, dev.niccc2007.filet.metadata.MetadataSupport.writerFor(ext)?.fields))
+        }
+        // A format with no Album field still gets it, and fills what it holds.
+        val noAlbum = listOf("Title" to "CONSUME", "Artist" to "", "Date" to "")
+        assertTrue(MusicFill.writerLooksUp("ogg", noAlbum.map { it.first }))
+        val out = MusicFill.forWriter(noAlbum, noAlbum.map { it.first }, match(), version = false, fromTitle = false)
+        assertEquals(mapOf("Title" to "Consume", "Artist" to "Chase Atlantic", "Date" to "2017"), out)
+    }
+
+    @Test
+    fun `a title that names the act gives the act and the song, whatever the artist tag says`() {
+        val credit = match(artist = "Chase Atlantic feat. Goon des Garcons")
+        for (tag in listOf(null, "", "Music", "<unknown>", "Uploader 44")) {
+            val s = Song(VPath("local", "/Music/rip.mp3"), "Chase Atlantic - Consume", tag)
+            val ask = MusicFill.relabelLookups(listOf(s)).single()
+            val (lookup, fromTitle) = ask.lookups.first()
+            assertEquals(MusicFill.Lookup("Consume", "Chase Atlantic"), lookup)
+            assertTrue("asked from the title under artist '$tag'", fromTitle)
+            // The offline title-repair lines switched off, so the lookup alone has to do it.
+            val offline = CleanUp.plan(listOf(s))
+            val plan = CleanUp.plan(listOf(s), CleanUp.Choices(off = offline.items.map { it.id }.toSet()))
+            val found = mapOf(s.path to MusicFill.Found(credit, hasCover = true, fromTitle = fromTitle))
+            val e = MusicFill.into(plan, listOf(s), found, emptySet(), FillPlan.Mode.RESPELL).edits.single { it.path == s.path }
+            assertEquals("artist under '$tag'", "Chase Atlantic", e.fields[TagField.ARTIST]?.new)
+            assertEquals("title under '$tag'", "Consume", e.fields[TagField.TITLE]?.new)
+        }
+    }
+
+    @Test
+    fun `an artist that already is the act keeps it, in the source's spelling`() {
+        val credit = match(artist = "Chase Atlantic feat. Goon des Garcons")
+        assertNull(FillPlan.of(tags(artist = "Chase Atlantic"), credit, FillPlan.Mode.RESPELL, fromTitle = true).artist)
+        assertEquals("Chase Atlantic", FillPlan.of(tags(artist = "CHASE ATLANTIC"), credit, FillPlan.Mode.RESPELL).artist)
+        assertEquals("Chase Atlantic", FillPlan.of(tags(artist = "Uploader 43"), credit, FillPlan.Mode.OVERWRITE, version = true).artist)
     }
 
     @Test

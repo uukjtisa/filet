@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +69,7 @@ import dev.niccc2007.filet.ui.dialogs.PanelSwitch
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VPath
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -169,17 +171,13 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
     // Copies an effect gives back: never ticked until ticked, and only ever moved to the Bin.
     var binned by remember { mutableStateOf(emptySet<VPath>()) }
     var ticked by remember { mutableStateOf(emptySet<VPath>()) }
-    val copies by produceState(emptyList<Relabel.Copy>(), songs, missing.found, binned) {
+    val copies by produceState(emptyList<Relabel.Copy>(), songs, binned) {
         val s = songs ?: return@produceState
-        val lengths = missing.found.mapValues { it.value.match.lengthMs }
         value = withContext(Dispatchers.IO) {
-            Relabel.copies(
-                s.filter { it.path !in binned },
-                lengthOf = { lengths[it] },
-                bytesOf = { p -> runCatching { vm.vfs.stat(p)?.size }.getOrNull() ?: 0L },
-            )
+            Relabel.copies(s.filter { it.path !in binned }, bytesOf = { p -> runCatching { vm.vfs.stat(p)?.size }.getOrNull() ?: 0L })
         }
     }
+    val scope = rememberCoroutineScope()
     val titles = remember(songs) { songs.orEmpty().associate { it.path to (it.title ?: it.path.name) } }
     val ties = items.filter { it.tie.isNotEmpty() }
     val tieIds = ties.map { it.id }
@@ -444,9 +442,14 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
                                     val paths = ticked.toList()
                                     vm.statPaths(paths) { nodes ->
                                         vm.confirmDeleteOf(nodes) {
-                                            binned = binned + paths
-                                            ticked = emptySet()
-                                            LibraryCache.changed()
+                                            // Only what really left: a row unticked in the question,
+                                            // or a file the Bin refused, stays listed and ticked.
+                                            scope.launch {
+                                                val gone = Relabel.whatLeft(paths, exists = { p -> runCatching { vm.vfs.stat(p) != null }.getOrDefault(true) })
+                                                binned = binned + gone
+                                                ticked = ticked - gone
+                                                LibraryCache.changed()
+                                            }
                                         }
                                     }
                                 }

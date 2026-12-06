@@ -126,19 +126,21 @@ object Relabel {
     fun copyId(path: VPath) = "copy:$path"
 
     /**
-     * The copies among [songs]. [lengthOf] is MusicBrainz's length of a song's recording, where a
-     * lookup found one; [bytesOf] a file's size, for which of two saves of one song is the better.
+     * The copies among [songs]. [bytesOf] is a file's size, for which of two saves of one song is
+     * the better.
      *
-     * A version is a copy when a song by the same artist with its base title and no version of its
-     * own is here. A song with no version words is a slowed or sped-up copy when MusicBrainz's
-     * length for it says so (1.1 to 1.4 times the recording: slowed; 0.7 to 0.9: sped up) and a
-     * file of the recording at its own length is here. Two files of one song within three seconds
-     * (or 2%) of each other are the same song twice: the one with fewer bytes a second is the copy,
-     * and of two alike, the smaller.
+     * A version is a copy when its title says the effect ([version]) and a song by the same artist
+     * with its base title and no version of its own is here. Two files of one song within three
+     * seconds (or 2%) of each other are the same song twice: the one with fewer bytes a second is
+     * the copy, and of two alike, the smaller.
+     *
+     * Decision: a song is never called slowed or sped up from its length alone. A radio edit, a live
+     * cut or an extended mix is a different length from the album recording too, and "All" with
+     * Move to Bin would send a real song to the Bin. A copy says what it is in its title, or it is
+     * the same song twice.
      */
     suspend fun copies(
         songs: List<Song>,
-        lengthOf: (VPath) -> Long? = { null },
         bytesOf: suspend (VPath) -> Long = { 0L },
     ): List<Copy> {
         val all = songs.distinctBy { it.path }
@@ -159,26 +161,10 @@ object Relabel {
             out[r.song.path] = Copy(r.song.path, original.song.path, v.effects, twice = false)
         }
 
-        // The rest: one song's files, by length.
+        // The rest: one song's files, the same song twice when within three seconds of each other.
         for ((_, group) in originals) {
             if (group.size < 2) continue
-            val left = group.filter { it.song.path !in out }.toMutableList()
-            // A file whose length is not the recording's, beside one that is.
-            for (r in left.toList()) {
-                val len = lengthOf(r.song.path) ?: continue
-                val d = r.song.durationMs
-                if (len <= 0 || d <= 0) continue
-                val ratio = d.toDouble() / len
-                val effect = when {
-                    ratio in 1.1..1.4 -> Effect.SLOWED
-                    ratio in 0.7..0.9 -> Effect.SPED_UP
-                    else -> null
-                } ?: continue
-                val original = left.firstOrNull { o -> o !== r && o.song.durationMs > 0 && near(o.song.durationMs, len) } ?: continue
-                out[r.song.path] = Copy(r.song.path, original.song.path, setOf(effect), twice = false)
-                left.remove(r)
-            }
-            // The same song twice: files within three seconds of each other.
+            val left = group.filter { it.song.path !in out }
             val clusters = ArrayList<MutableList<Read>>()
             for (r in left.sortedBy { it.song.durationMs }) {
                 val c = clusters.lastOrNull()
@@ -194,6 +180,28 @@ object Relabel {
             }
         }
         return out.values.toList()
+    }
+
+    /**
+     * Which of [paths] have left their place after a delete was confirmed: [exists] is asked until
+     * every one has gone or [tries] run out, [pause] milliseconds apart. The delete goes on after
+     * its question closes, and the question lets a row be unticked and the Bin refuse a file, so
+     * only what has really gone may leave the page's list.
+     */
+    suspend fun whatLeft(
+        paths: List<VPath>,
+        exists: suspend (VPath) -> Boolean,
+        tries: Int = 12,
+        pause: Long = 500,
+        wait: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
+    ): Set<VPath> {
+        var gone: Set<VPath> = emptySet()
+        for (i in 0 until tries) {
+            if (i > 0) wait(pause)
+            gone = paths.filterTo(LinkedHashSet()) { !exists(it) }
+            if (gone.size == paths.size) break
+        }
+        return gone
     }
 
     /** A song's artist and title as Relabel reads them: the title's own artist when it names one. */

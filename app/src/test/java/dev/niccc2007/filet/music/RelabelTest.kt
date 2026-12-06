@@ -73,12 +73,35 @@ class RelabelTest {
     }
 
     @Test
-    fun `a slowed copy with no words is found by its length against the recording's`() = runTest {
-        val original = song("a.mp3", "Consume", "Chase Atlantic", 268_000)
-        val slowed = song("b.mp3", "Consume", "Chase Atlantic", 330_000)
-        val copies = Relabel.copies(listOf(original, slowed), lengthOf = { if (it == slowed.path) 267_920L else null })
-        assertEquals(listOf(slowed.path), copies.map { it.path })
-        assertEquals(setOf(Effect.SLOWED), copies.single().effects)
+    fun `a different length alone never makes a copy`() = runTest {
+        // A radio edit, a live cut and an extended mix are other lengths of a real song.
+        val album = song("a.mp3", "Consume", "Chase Atlantic", 268_000)
+        val edit = song("b.mp3", "Consume", "Chase Atlantic", 210_000)
+        val extended = song("c.mp3", "Consume", "Chase Atlantic", 330_000)
+        assertTrue(Relabel.copies(listOf(album, edit, extended)).isEmpty())
+    }
+
+    @Test
+    fun `only the files that really left leave the copies list`() = runTest {
+        val a = VPath("local", "/Music/a.mp3")
+        val b = VPath("local", "/Music/b.mp3")
+        val kept = VPath("local", "/Music/kept.mp3")
+        var asked = 0
+        val waits = ArrayList<Long>()
+        // a goes at once, b after a moment, and kept (unticked in the question) never.
+        val gone = Relabel.whatLeft(
+            listOf(a, b, kept),
+            exists = { p -> asked++; p == kept || (p == b && asked < 5) },
+            tries = 4, pause = 500, wait = { waits += it },
+        )
+        assertEquals(setOf(a, b), gone)
+        assertEquals(listOf(500L, 500L, 500L), waits)
+        // Everything gone: no waiting past the first look.
+        waits.clear()
+        assertEquals(setOf(a, b), Relabel.whatLeft(listOf(a, b), exists = { false }, wait = { waits += it }))
+        assertTrue(waits.isEmpty())
+        // The Bin refused everything: nothing leaves.
+        assertTrue(Relabel.whatLeft(listOf(a), exists = { true }, tries = 3, wait = {}).isEmpty())
     }
 
     @Test

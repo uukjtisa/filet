@@ -325,7 +325,9 @@ object MusicFill {
             val l = Lookup(base, a.trim())
             if (base.isNotEmpty() && l.artist.isNotEmpty() && out.none { it.first == l }) out += l to fromTitle
         }
-        Relabel.titleSplit(cleaned, artist)?.let { (act, rest) -> add(rest, act, fromTitle = !TitleRepair.placeholder(artist)) }
+        // Read out of the title: the act is the title's whatever the tag says (an uploader, a
+        // placeholder or nothing), so a match from this question may replace the artist.
+        Relabel.titleSplit(cleaned, artist)?.let { (act, rest) -> add(rest, act, fromTitle = true) }
         lookupFor(song.copy(title = cleaned, artist = artist), known)?.let { add(it.title, it.artist, fromTitle = false) }
         return if (out.isEmpty()) null else Ask(song, out, version)
     }
@@ -462,9 +464,19 @@ object MusicFill {
         return out
     }
 
-    /** Whether a format with [keys] holds a song's tags: the writer offers Look up only then. */
-    fun songTags(keys: List<String>): Boolean =
-        keys.any { it.equals("Title", ignoreCase = true) } && keys.any { it.equals("Album", ignoreCase = true) }
+    /**
+     * Whether the metadata writer offers Look up online for a file named [extension] whose writer
+     * holds [keys] (null when nothing writes it): an audio file, in a format that holds a song's
+     * title and artist. MP3, FLAC, Ogg and Opus, and M4A and M4B, whatever else their format holds;
+     * not an MP4 or MOV video in the same container, and not a WAV, which has no writer to save to.
+     */
+    fun writerLooksUp(extension: String, keys: List<String>?): Boolean {
+        if (keys == null) return false
+        val kind = dev.niccc2007.filet.vfs.types.FileTypes.kindOf(extension.lowercase().removePrefix("."))
+        // Speex (.spx) has no kind of its own; it is still an Ogg audio file with a writer.
+        if (kind != null && kind != dev.niccc2007.filet.vfs.types.TypeKind.AUDIO) return false
+        return keys.any { it.equals("Title", ignoreCase = true) } && keys.any { it.equals("Artist", ignoreCase = true) }
+    }
 
     private const val MIN_SCORE = 90
 }
@@ -556,6 +568,10 @@ data class FillPlan(
     }
 
     companion object {
+        /** A title's key without its credit: "Consume (feat. Goon Des Garcons)" is "consume". */
+        private fun bareKey(title: String?): String =
+            MusicNames.key(title?.let { TitleRepair.pullCredit(it)?.rest?.takeIf(String::isNotBlank) ?: it }.orEmpty())
+
         fun of(
             current: FillTags,
             match: MusicFill.Match,
@@ -579,12 +595,22 @@ data class FillPlan(
             fun differs(now: String?, to: String?): Boolean = !to.isNullOrBlank() && to != now
             fun respelt(now: String?, to: String?): Boolean =
                 now != null && differs(now, to) && MusicNames.key(now) == MusicNames.key(to!!)
+            // The credit's lead act ("Chase Atlantic" of "Chase Atlantic feat. Goon des Garcons"):
+            // what an artist that is not the act becomes, the way title repair writes an artist.
+            val credit = match.artist?.takeIf { it.isNotBlank() }
+            val lead = credit?.let { ArtistSplit.lead(it).ifBlank { it } }
+            fun isAct(now: String?): Boolean =
+                now != null && (MusicNames.key(now) == MusicNames.key(credit.orEmpty()) || MusicNames.key(now) == MusicNames.key(lead.orEmpty()))
+            /** [now] in the source's spelling of the same name: the whole credit's, or its lead's. */
+            fun spelling(now: String?): String? = credit.takeIf { respelt(now, it) } ?: lead.takeIf { respelt(now, it) }
+            /** The act for an artist read out of the title, or kept for a version: the lead, unless [now] already is the act. */
+            fun act(now: String?): String? = if (isAct(now)) spelling(now) else lead
             val genre = match.genre?.takeIf { it.isNotBlank() && current.genre.isNullOrBlank() && (sameAlbum || mode == Mode.OVERWRITE) }
             val newIds = match.ids.takeIf { it.isNotEmpty() && !version && current.ids[dev.niccc2007.filet.metadata.BrainzIds.TRACK] != match.recordingId }.orEmpty()
 
             if (version) {
                 return FillPlan(
-                    artist = match.artist.takeIf { differs(artistNow, it) },
+                    artist = act(artistNow),
                     album = match.album.takeIf { differs(have, it) },
                     albumArtist = (match.albumArtist ?: match.artist).takeIf { differs(albumArtistNow, it) },
                     coverUrl = cover,
@@ -607,10 +633,13 @@ data class FillPlan(
                 )
             }
             val respell = mode == Mode.RESPELL
-            val title = match.title.takeIf { respell && respelt(current.title, it) }
-            val artist = match.artist.takeIf {
-                respell && (if (fromTitle) differs(current.artist, it) else respelt(artistNow, it))
+            // An artist read out of the title also takes the title's own song: "Chase Atlantic -
+            // Consume" asked as Consume by Chase Atlantic becomes Consume.
+            val song = current.title?.takeIf { fromTitle }?.let { t -> Relabel.titleSplit(TitleRepair.clean(t).text.ifBlank { t }, null)?.second }
+            val title = match.title.takeIf {
+                respell && (respelt(current.title, it) || (song != null && differs(current.title, it) && bareKey(song) == bareKey(it)))
             }
+            val artist = if (!respell) null else if (fromTitle) act(artistNow) else spelling(artistNow)
             if (!sameAlbum) {
                 if (!respell) return FillPlan()
                 return FillPlan(title = title, artist = artist, ids = newIds.takeIf { title != null || artist != null }.orEmpty())
