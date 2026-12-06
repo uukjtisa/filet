@@ -680,8 +680,8 @@ No Material `Card`. [M material] Four kinds:
     more shows its thumbnail cropped to fill, a 3 dp kind-ink edge on its start side, a 30 dp
     shade under white words; a video of 60 × 50 dp or more a 22 dp ▶ disc. Selected: a 2 dp
     `accent` ring inside and the 17 dp accent tick in the top corner. Pressed (a finger down on a box
-    or a named-bar segment, until it lifts or moves off): the 2 dp `accent` ring and an 8% white
-    wash, no tick. In the basket: hatched `bad`.
+    or a named-bar segment, until it lifts or moves off, or a dragged file over a folder's box): the
+    2 dp `accent` ring and an 8% white wash, no tick. In the basket: hatched `bad`.
   - **The grip row**, 30 dp on `surface`: the 36 × 4 dp handle centred and worded buttons (11 sp,
     600, `accent`, 7 dp corners): "Pull down for boxes ▾" folded; "▴ Fold" and "Full view ▾" at
     half; "▴ Show the list" in full view; the way out ("↰ Up to …" in full view, "‹ All kinds" or
@@ -694,9 +694,12 @@ No Material `Card`. [M material] Four kinds:
     shadow; "Basket · drag files or folders here", or "Basket · **N** · size" and **Review**. While
     a row or box is dragged it grows to 44 dp, `bad` dashed, "Drop to add to the basket"; in full
     view it docks flat under the grip row (38 dp, full width, a top hairline) and lights in place.
-    While anything is selected the selection pill takes its place.
+    While anything is selected the selection pill takes its place; in full view the pill covers the
+    docked basket and the boxes stop above the pill (a `sunken` strip under the grip row), so no box
+    is under it. While a file is dragged out of the map, the pill steps aside and the basket shows.
   - Boxes and named-bar segments are file rows in another shape: the same tap, hold menu,
-    selection and drag as the rows. One path: the hold's decisions are `HoldDrag`
+    selection and drag as the rows, read from the list's own tap set; a folder's box takes a drop
+    into that folder. One path: the hold's decisions are `HoldDrag`
     (`browser/HoldDrag.kt`), which a row's detector and the boxes' one detector both call; never a
     second copy of them. Boxes are drawn on one canvas (a folder of thousands stays one node),
     with pictures composed over it only for the boxes big enough to show one.

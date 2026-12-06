@@ -18,7 +18,8 @@ import androidx.compose.ui.geometry.Rect
 @Stable
 class DropRegistry {
 
-    private data class Entry(val rect: Rect, val target: DropTarget, val depth: Int)
+    /** [resolve], when set, names the target under a point inside [rect]; [target] otherwise. */
+    private data class Entry(val rect: Rect, val target: DropTarget?, val depth: Int, val resolve: ((Offset) -> DropTarget?)? = null)
 
     private val entries = LinkedHashMap<String, Entry>()
 
@@ -30,6 +31,15 @@ class DropRegistry {
         entries[key] = Entry(rect, target, depth)
     }
 
+    /**
+     * One rectangle whose target depends on where in it the finger is: Disk map's boxes, where a
+     * folder's box takes a drop into that folder. Cheaper than an entry per box, and it follows a
+     * new layout of the boxes without a single entry being written again.
+     */
+    fun putArea(key: String, rect: Rect, depth: Int, resolve: (Offset) -> DropTarget?) {
+        entries[key] = Entry(rect, null, depth, resolve)
+    }
+
     fun remove(key: String) {
         entries.remove(key)
     }
@@ -38,7 +48,7 @@ class DropRegistry {
         entries.values
             .filter { it.rect.contains(point) }
             .maxByOrNull { it.depth }
-            ?.target
+            ?.let { it.resolve?.invoke(point) ?: it.target }
 
     fun clear() = entries.clear()
 }

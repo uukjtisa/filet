@@ -329,10 +329,15 @@ private fun BrowserBody(vm: BrowserViewModel) {
                 // both claiming the same gesture, and the one on top was the one for the
                 // operation nobody was doing.
                 val selectionUp = activeState?.selecting == true && livePick == null && !vm.picking && active != null
+                // Disk map keeps the foot for its basket while something is dragged: the basket is
+                // the drop (D-192). Bug identified here: the pill stepped aside then but its room
+                // stayed counted, so a drag in full view still shrank the boxes.
+                val diskFoot = activeState?.diskMap == true && activeState.kind == PaneKind.FOLDER && app.drag != null
+                val pillShown = selectionUp && !diskFoot
                 // The pill's height as last measured, for the room the lists leave under their
-                // last row. Only while it is up: a stale height after it goes is harmless.
+                // last row. Only while it is shown: a stale height after it goes is harmless.
                 var pillPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-                val pillInset = if (!selectionUp) 0.dp else with(LocalDensity.current) { pillPx.toDp() } + PILL_GAP * 2 + PaneInsets.PILL_BREATH.dp
+                val pillInset = if (!pillShown) 0.dp else with(LocalDensity.current) { pillPx.toDp() } + PILL_GAP * 2 + PaneInsets.PILL_BREATH.dp
 
                 // Where the bar goes beside the side bar in a window wider than tall, phone or
                 // tablet; null where it is not drawn there (a window too narrow for the side bar,
@@ -373,8 +378,8 @@ private fun BrowserBody(vm: BrowserViewModel) {
                         androidx.compose.runtime.CompositionLocalProvider(LocalSelectionInset provides pillInset) {
                             Body(vm, app, paneA, paneB, registry) { ghost = it }
                         }
-                        // Not while something is dragged: Disk map's basket takes the foot then, as the drop.
-                        if (selectionUp && !(app.drag != null && activeState?.diskMap == true && activeState?.kind == PaneKind.FOLDER) && activeState != null && active != null) {
+                        // Not while Disk map's basket holds the foot (diskFoot above).
+                        if (pillShown && activeState != null && active != null) {
                             // Off a folder - a category, New files - the rows are the ones its
                             // screen drew, and the writes are asked of the folders the files are in.
                             val shown by active.shown.collectAsState()

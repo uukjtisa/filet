@@ -419,7 +419,11 @@ fun PaneView(
                 // and Duplicates stands in the list's place with its own strip.
                 if (diskTypes != DiskPage.ALL_FILES && diskRoot != null && !duplicatesOpen) {
                     val density = androidx.compose.ui.platform.LocalDensity.current.density
-                    val selectionRoom = LocalSelectionInset.current.value
+                    // The selection bar's room, last measured while it showed: during a drag it is
+                    // down, and the boxes keep the room they gave it so nothing moves mid-drag.
+                    val pillRoom = LocalSelectionInset.current.value
+                    val lastPill = remember(pane) { floatArrayOf(92f) }
+                    if (pillRoom > 0f) lastPill[0] = pillRoom
                     DiskPullDown(
                         pane = pane,
                         vm = vm,
@@ -433,8 +437,15 @@ fun PaneView(
                         onTypePath = { typePath = it },
                         drawer = drawer,
                         region = ((paneFoot - drawerTop) / density).coerceAtLeast(0f),
-                        // Full view stops at the docked basket, or clear of the selection pill.
-                        reserve = if (s.selecting) maxOf(92f, selectionRoom) else 38f,
+                        // Full view stops at the docked basket, selection or not. Bug identified
+                        // here: it stopped clear of the selection pill while a selection ran, so a
+                        // pick or a hold (which selects as it starts a drag) took the pill's room
+                        // off full view and the list showed again under the boxes. In full view the
+                        // pill stays down and the basket keeps the foot (BrowserScreen, D-192).
+                        reserve = DOCKED_BASKET_DP,
+                        // While picks run, the bar covers the docked basket in full view; the boxes
+                        // give it the rest of its height (D-192).
+                        squeeze = if (s.selecting) (lastPill[0] - DOCKED_BASKET_DP).coerceAtLeast(0f) else 0f,
                         registry = registry,
                         onGhost = onGhost,
                         instant = instant,
@@ -499,7 +510,9 @@ fun PaneView(
                 val basketShown = diskMap != null && diskLockerName == null && !s.search.active && !s.selecting
                 // While something is dragged the basket is the drop, selection or not: the selection
                 // bar steps aside for it (BrowserScreen), so a held row can always be dropped in.
-                val basketUp = diskMap != null && diskLockerName == null && !s.search.active && (!s.selecting || app.drag != null)
+                // In full view it stays docked through a selection too, under the selection bar,
+                // which covers it (D-192): the bar's Add to basket does the basket's job then.
+                val basketUp = diskMap != null && diskLockerName == null && !s.search.active && (!s.selecting || app.drag != null || fullView)
                 val floating = pickInset + LocalSelectionInset.current +
                     (if (basketShown && !fullView) dev.niccc2007.filet.storage.BASKET_INSET else 0.dp)
                 // One-handed mode's band, one per place this pane shows (see ReachBand). New in
@@ -1360,13 +1373,7 @@ private fun FolderBody(
     // What taps do here (#34): the tree's set in a tree, the lists' set otherwise - one table,
     // `TapPlan`, read live by the handlers below so a change in Settings reaches every row.
     val folderView = rememberView(vm, s.cwd)
-    val tapTreeOn = folderView.tree
-    val listsStored by vm.prefs.tapStored(TapView.LISTS).collectAsState()
-    val treeStored by vm.prefs.tapStored(TapView.TREE).collectAsState()
-    val inTree = tapTreeOn && !s.search.active
-    val tapSet = remember(inTree, listsStored, treeStored) {
-        if (inTree) TapPlan.decode(TapView.TREE, treeStored) else TapPlan.decode(TapView.LISTS, listsStored)
-    }
+    val (tapSet, inTree) = rememberTaps(vm, s)
     val liveTaps = rememberUpdatedState(tapSet)
     val liveInTree = rememberUpdatedState(inTree)
     var peekFor by remember { mutableStateOf<VNode?>(null) }
@@ -1391,18 +1398,7 @@ private fun FolderBody(
     // One row's action from the tap table (#34). Each is something a row already offered
     // somewhere - the menu, the peek, Details - so a tap set moves an action, never invents one.
     val runTap: (VNode, TapDo, Offset) -> Unit = { node, act, at ->
-        when (act) {
-            TapDo.OPEN -> if (liveInTree.value) pane.treeOpen(node) else pane.open(node)
-            TapDo.FOCUS -> treeRowClick(pane, node)
-            TapDo.SELECT -> pane.toggleSelect(node)
-            TapDo.EXPAND -> TreeBranch.keyOf(node)?.let { pane.flipBranch(it) } ?: pane.open(node)
-            TapDo.MENU -> onDoubleTapRow(node, at)
-            TapDo.PEEK -> if (node.isDir) pane.open(node) else peekFor = node
-            TapDo.OPEN_LOCATION -> vm.revealInFolder(node)
-            TapDo.OPEN_WITH -> if (node.isDir) pane.open(node) else vm.openChooser(node)
-            TapDo.DETAILS -> vm.showProperties(node)
-            TapDo.NOTHING -> Unit
-        }
+        runRowTap(pane, vm, node, act, at, liveInTree.value, onMenu = onDoubleTapRow, onPeek = { peekFor = it })
     }
     val tapRow: (VNode, Int, Offset) -> Unit = { node, n, at ->
         val tap = when (n) {
@@ -2560,6 +2556,56 @@ private fun emptySearchNote(reach: Reach, wider: String?, index: IndexStatus): S
         "No match.\nThe index hasn't finished a full pass yet.\nSettings ▸ Browsing ▸ Build index."
     wider != null -> "No match.\nTry $wider."
     else -> "No match."
+}
+
+/** Disk map's basket docked under full view: the room full view stops short of, in dp. */
+private const val DOCKED_BASKET_DP = 38f
+
+/**
+ * What taps do in this pane (#34): the tree's set in a tree, the lists' set otherwise - one table,
+ * `TapPlan`, read live so a change in Settings reaches every row and every Disk map box. The second
+ * value is whether the tree's set is the one in force.
+ */
+@Composable
+internal fun rememberTaps(vm: BrowserViewModel, s: PaneState): Pair<TapSet, Boolean> {
+    val folderView = rememberView(vm, s.cwd)
+    val listsStored by vm.prefs.tapStored(TapView.LISTS).collectAsState()
+    val treeStored by vm.prefs.tapStored(TapView.TREE).collectAsState()
+    val inTree = folderView.tree && !s.search.active
+    val set = remember(inTree, listsStored, treeStored) {
+        if (inTree) TapPlan.decode(TapView.TREE, treeStored) else TapPlan.decode(TapView.LISTS, listsStored)
+    }
+    return set to inTree
+}
+
+/**
+ * One item's action from the tap table, for a row, a tile or a Disk map box: one dispatcher, so a
+ * box does what a row does (D-193). Each is something a row already offered somewhere - the menu,
+ * the peek, Details - so a tap set moves an action, never invents one. [onMenu] opens the caller's
+ * menu on the item (selecting it first, as a double tap does); [onPeek] its peek of a file.
+ */
+internal fun runRowTap(
+    pane: PaneController,
+    vm: BrowserViewModel,
+    node: VNode,
+    act: TapDo,
+    at: Offset,
+    inTree: Boolean,
+    onMenu: (VNode, Offset) -> Unit,
+    onPeek: (VNode) -> Unit,
+) {
+    when (act) {
+        TapDo.OPEN -> if (inTree) pane.treeOpen(node) else pane.open(node)
+        TapDo.FOCUS -> treeRowClick(pane, node)
+        TapDo.SELECT -> pane.toggleSelect(node)
+        TapDo.EXPAND -> TreeBranch.keyOf(node)?.let { pane.flipBranch(it) } ?: pane.open(node)
+        TapDo.MENU -> onMenu(node, at)
+        TapDo.PEEK -> if (node.isDir) pane.open(node) else onPeek(node)
+        TapDo.OPEN_LOCATION -> vm.revealInFolder(node)
+        TapDo.OPEN_WITH -> if (node.isDir) pane.open(node) else vm.openChooser(node)
+        TapDo.DETAILS -> vm.showProperties(node)
+        TapDo.NOTHING -> Unit
+    }
 }
 
 internal fun rowClick(pane: PaneController, node: VNode) {

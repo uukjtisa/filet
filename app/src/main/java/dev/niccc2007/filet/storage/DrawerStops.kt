@@ -30,6 +30,17 @@ object DrawerStops {
 
     fun half(full: Float): Float = min(HALF_MAX_DP, full * 0.5f)
 
+    /**
+     * How far a finger on the grip has moved, in dp, from where it went down, both read on the
+     * screen ([downRootPx], [nowRootPx]: root pixels).
+     *
+     * Bug identified here: the pull was measured in the grip's own coordinates, and the grip sits
+     * under the boxes, so it moved with the height the pull set. Each frame the drawer's own growth
+     * was taken off the finger's travel: the height chased about half the finger and shook between
+     * frames, so a pull was jittery and barely moved. On the screen, the grip's movement drops out.
+     */
+    fun moved(downRootPx: Float, nowRootPx: Float, density: Float): Float = (nowRootPx - downRootPx) / density
+
     /** The height under the finger: where the drag started plus how far it moved, within 0 and [full]. */
     fun follow(start: Float, moved: Float, full: Float): Float = (start + moved).coerceIn(0f, full)
 

@@ -19,6 +19,31 @@ class DrawerStopsTest {
         assertEquals(180f, DrawerStops.follow(100f, 80f, full))
     }
 
+    @Test fun `a pull is measured on the screen, so the grip riding the drawer takes nothing off it`() {
+        val density = 2.75f
+        val start = 120f
+        // The grip sits under the boxes: its top on the screen moves with the drawer's height.
+        fun gripTop(height: Float) = 300f + height * density
+        val downRoot = gripTop(start) + 20f
+        // The finger moves 1.5 dp a frame for 100 frames, and the grip follows the height each frame.
+        var height = start
+        for (frame in 1..100) {
+            val nowRoot = downRoot + frame * 1.5f * density
+            height = DrawerStops.follow(start, DrawerStops.moved(downRoot, nowRoot, density), full)
+        }
+        assertEquals(start + 150f, height, 0.01f)
+
+        // The same pull measured in the grip's own coordinates, as it was: each frame took the
+        // drawer's last growth off the finger, so the height went in steps and reached half as far.
+        var old = start
+        val localDown = downRoot - gripTop(start)
+        for (frame in 1..100) {
+            val nowRoot = downRoot + frame * 1.5f * density
+            old = DrawerStops.follow(start, (nowRoot - gripTop(old) - localDown) / density, full)
+        }
+        assertEquals(start + 75f, old, 0.01f)
+    }
+
     @Test fun `it catches past 85 percent and lets go only under 78`() {
         assertFalse(DrawerStops.caught(false, 330f, full))
         assertTrue(DrawerStops.caught(false, 340f, full))

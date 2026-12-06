@@ -43,6 +43,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +70,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -96,6 +98,7 @@ import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
@@ -161,7 +164,17 @@ class DrawerMarks(private val selected: Set<VPath>, private val basket: Set<Stri
 
 /** What the boxes and the named bar hand back: the same taps and holds a file row has. */
 interface BoxPress {
-    fun tap(item: DrawerItem)
+    /** A tap on [item], the finger at [at] in root coordinates. */
+    fun tap(item: DrawerItem, at: Offset)
+
+    /** The path of the folder box a drag is over, drawn lit; null when none. */
+    val hot: String? get() = null
+
+    /**
+     * Where the boxes are on screen ([rect], root pixels) and the item under a root point, so the
+     * area can take drops; both null when the boxes are gone.
+     */
+    fun area(rect: Rect?, find: ((Offset) -> DrawerItem?)?) {}
 
     /** A long press fired on [item], the finger at [at] in root coordinates. */
     fun holdStart(item: DrawerItem, at: Offset)
@@ -183,6 +196,13 @@ class DrawerState {
 
     /** A drag has caught on full view and holds it until pulled back under [DrawerStops.LET_GO]. */
     var caught by mutableStateOf(false)
+        internal set
+
+    /**
+     * A finger is moving the grip. While it is, nothing else moves the drawer and the boxes keep
+     * the layout they had when it went down: the finger is the only thing the drawer follows.
+     */
+    var dragging by mutableStateOf(false)
         internal set
 
     /** Full view's height for the room the pane has now; set by the drawer as it is laid out. */
@@ -299,6 +319,9 @@ internal class BoxPlan(
 }
 
 private const val GRIP_DP = 30f
+
+/** While the map reads, the boxes are laid out again at most this often. */
+private const val PLAN_EVERY_MS = 400L
 private const val BAR_DP = 26f
 private const val SEG_ROOM = 11f
 
@@ -337,10 +360,17 @@ fun DiskDrawer(
     wayAlways: Boolean,
     press: BoxPress,
     instant: Boolean,
+    /**
+     * How much of full view's foot the selection bar needs beyond the docked basket while picks
+     * run (dp). The boxes stop that much short of full view and a plain band takes the rest, so the
+     * bar covers the basket and never a box, and the boxes are not laid out again for it (D-192).
+     */
+    squeeze: Float = 0f,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current.density
+    val liveSqueeze = rememberUpdatedState(squeeze)
     var legendDp by remember { mutableFloatStateOf(22f) }
     var widthDp by remember { mutableFloatStateOf(0f) }
     val shownLegend = if (legend) legendDp else 0f
@@ -349,14 +379,29 @@ fun DiskDrawer(
         val was = state.full
         if (was != full) {
             state.full = full
-            DrawerState.followFull(state.heading, was, full)?.let { to -> scope.launch { state.height.snapTo(to) } }
+            // Not under a finger. Bug identified here: while the map was still reading, the strip,
+            // the walk line and the legend changed height as they filled, full view's room moved
+            // with them, and this snapped the drawer to the new room between the drag's own frames,
+            // so the drawer shook while held. The drag reads the room live; the release settles it.
+            if (!state.dragging) DrawerState.followFull(state.heading, was, full)?.let { to -> scope.launch { state.height.snapTo(to) } }
         }
     }
     // Laid out off the main thread, even while folded, so the boxes are ready when pulled. Until a
     // new plan lands the last one is drawn, scaled to the new room.
+    //
+    // Bug identified here: while the map was still reading, every new reading laid the boxes out
+    // again, so they reshuffled under a moving finger. Under a finger the layout holds until it
+    // lifts; otherwise a new one is made at most every PLAN_EVERY_MS, the latest readings each time.
+    val planAt = remember { longArrayOf(0L) }
     val plan by produceState<BoxPlan?>(null, items, widthDp, full) {
         if (widthDp <= 0f) return@produceState
+        if (value != null) {
+            snapshotFlow { state.dragging }.first { !it }
+            val wait = PLAN_EVERY_MS - (android.os.SystemClock.uptimeMillis() - planAt[0])
+            if (wait > 0) kotlinx.coroutines.delay(wait)
+        }
         value = withContext(Dispatchers.Default) { BoxPlan.of(items, widthDp, full) }
+        planAt[0] = android.os.SystemClock.uptimeMillis()
     }
     val liveMarks = rememberUpdatedState(marks)
     // The key of the box or segment under a finger that is down, drawn lit until it lifts.
@@ -365,7 +410,7 @@ fun DiskDrawer(
 
     Column(modifier.fillMaxWidth().onSizeChanged { widthDp = it.width / density }) {
         if (open) {
-            DiskBoxes(plan, { min(state.height.value, full) }, liveMarks, pressed, press)
+            DiskBoxes(plan, { min(min(state.height.value, full), full - liveSqueeze.value) }, liveMarks, pressed, press)
             if (legend) {
                 KindLegend(items, Modifier.onSizeChanged { legendDp = it.height / density })
             }
@@ -380,6 +425,19 @@ fun DiskDrawer(
             }
         }
         GripRow(state, full, way, wayAlways, instant) { target -> scope.launch { state.snapTo(target, instant) } }
+        // The band the boxes gave up for the selection bar: it grows only over the last [squeeze]
+        // dp of a pull, so the drawer's whole height still follows the finger. Read in layout.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .layout { m, c ->
+                    val h = min(state.height.value, full)
+                    val band = (h - min(h, full - liveSqueeze.value)).coerceAtLeast(0f).dp.roundToPx()
+                    val p = m.measure(c.copy(minHeight = band, maxHeight = band))
+                    layout(p.width, band) { p.place(0, 0) }
+                }
+                .background(Filet.colors.sunken),
+        )
     }
 }
 
@@ -587,12 +645,27 @@ private fun PlannedBoxes(plan: BoxPlan, marks: State<DrawerMarks>, pressed: Muta
     val accent = colors.accent
     val high = colors.high
     val bad = colors.bad
-    Box(Modifier.fillMaxSize().then(boxPresses(press, pressed) { p, area -> plan.at(p.x, p.y, area.width.toFloat(), area.height.toFloat()) })) {
+    // The area as a drop target: the item under a root point, on the plan as it is now.
+    val livePlan = rememberUpdatedState(plan)
+    DisposableEffect(press) { onDispose { press.area(null, null) } }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { c ->
+                val r = Rect(c.positionInRoot(), Size(c.size.width.toFloat(), c.size.height.toFloat()))
+                press.area(r) { p -> livePlan.value.at(p.x - r.left, p.y - r.top, r.width, r.height) }
+            }
+            .then(boxPresses(press, pressed) { p, area -> plan.at(p.x, p.y, area.width.toFloat(), area.height.toFloat()) }),
+    ) {
         Canvas(Modifier.fillMaxSize()) { drawBoxes(plan, inks, labels) }
         // The pictures: only boxes big enough to show one, so a folder of a thousand photos
         // draws a picture for its largest few and colour for the rest.
         if (plan.pictures.isNotEmpty()) PictureLayer(plan, labels, play, light)
-        Canvas(Modifier.fillMaxSize()) { drawMarks(plan, marks.value, pressed.value, accent, high, bad) }
+        Canvas(Modifier.fillMaxSize()) {
+            // A finger down on a box lights it; so does a drag held over a folder's box.
+            val lit = pressed.value ?: press.hot?.let { h -> plan.items.firstOrNull { it.node?.path?.toString() == h }?.key }
+            drawMarks(plan, marks.value, lit, accent, high, bad)
+        }
     }
 }
 
@@ -852,7 +925,7 @@ private fun boxPresses(press: BoxPress, pressed: MutableState<String?>, find: (O
                         }
                     }
                     when (outcome) {
-                        1 -> { livePress.value.tap(item); return@awaitEachGesture }
+                        1 -> { livePress.value.tap(item, origin + at); return@awaitEachGesture }
                         2 -> return@awaitEachGesture
                     }
                     val p = livePress.value
@@ -873,6 +946,11 @@ private fun boxPresses(press: BoxPress, pressed: MutableState<String?>, find: (O
         }
 }
 
+/** A holder for the grip's layout: read inside its gesture, never a reason to compose again. */
+private class GripCoords {
+    var at: LayoutCoordinates? = null
+}
+
 /**
  * The grip: a handle to drag and worded buttons (approved mock round 17, C7). Folded: "Pull down
  * for boxes ▾" and the way out; half: "▴ Fold" and the way, "Full view ▾"; full: "▴ Show the
@@ -886,10 +964,12 @@ private fun GripRow(state: DrawerState, full: Float, way: DrawerWay?, wayAlways:
     val folded = state.folded
     val isFull = state.fullView
     val half = DrawerStops.half(full)
-    var dragging by remember { mutableStateOf(false) }
+    val dragging = state.dragging
     // Where the worded buttons are, in root pixels: a press on one is the button's, not a drag.
     val buttons = remember { mutableStateMapOf<String, Rect>() }
     var gripAt by remember { mutableStateOf(Offset.Zero) }
+    // The grip's live layout, read at each pointer event to put the finger on the screen.
+    val gripCoords = remember { GripCoords() }
     val liveFull = rememberUpdatedState(full)
     val liveInstant = rememberUpdatedState(instant)
 
@@ -899,29 +979,40 @@ private fun GripRow(state: DrawerState, full: Float, way: DrawerWay?, wayAlways:
             .height(GRIP_DP.dp)
             .background(MaterialTheme.colorScheme.surface)
             .drawBehind { drawRect(colors.seam, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
-            .onGloballyPositioned { gripAt = it.positionInRoot() }
+            .onGloballyPositioned {
+                gripAt = it.positionInRoot()
+                gripCoords.at = it
+            }
             .pointerInput(state) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (buttons.values.any { it.contains(gripAt + down.position) }) return@awaitEachGesture
-                    val f = liveFull.value
+                    // A gesture that ends any way at all lets the drawer and the boxes move again.
+                    try {
+                    // The finger on the screen, never in the grip's own coordinates: the grip moves
+                    // with the height this drag sets (DrawerStops.moved).
+                    fun rootY(p: Offset): Float = gripCoords.at?.takeIf { it.isAttached }?.localToRoot(p)?.y ?: (gripAt.y + p.y)
+                    val downY = rootY(down.position)
                     val startH = if (state.folded) 0f else state.height.value
                     var caught = state.fullView
                     var moved = false
                     val tracker = VelocityTracker()
-                    tracker.addPosition(down.uptimeMillis, down.position)
+                    tracker.addPosition(down.uptimeMillis, Offset(0f, downY))
                     scope.launch { state.height.stop() }
                     while (true) {
                         val ev = awaitPointerEvent()
                         val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                         if (!c.pressed) break
                         c.consume()
-                        tracker.addPosition(c.uptimeMillis, c.position)
-                        val dy = (c.position.y - down.position.y) / density
-                        if (!moved && kotlin.math.abs(dy) > 3f) { moved = true; dragging = true }
+                        val nowY = rootY(c.position)
+                        tracker.addPosition(c.uptimeMillis, Offset(0f, nowY))
+                        val dy = DrawerStops.moved(downY, nowY, density)
+                        if (!moved && kotlin.math.abs(dy) > 3f) { moved = true; state.dragging = true }
                         if (!moved) continue
-                        val want = DrawerStops.follow(startH, dy, f)
-                        val now = DrawerStops.caught(caught, want, f)
+                        // The room as it is now: it can change under a held drag while the map reads.
+                        val room = liveFull.value
+                        val want = DrawerStops.follow(startH, dy, room)
+                        val now = DrawerStops.caught(caught, want, room)
                         if (now && !caught) {
                             caught = true
                             state.caught = true
@@ -935,13 +1026,17 @@ private fun GripRow(state: DrawerState, full: Float, way: DrawerWay?, wayAlways:
                         if (caught) continue
                         scope.launch { state.height.snapTo(want) }
                     }
-                    dragging = false
+                    state.dragging = false
                     val v = tracker.calculateVelocity().y / density / 1000f
+                    val f = liveFull.value
                     val target = when {
                         !moved -> if (state.folded) DrawerStops.half(f) else DrawerStops.release(state.height.value, 0f, f, state.fullView)
                         else -> DrawerStops.release(state.height.value, v, f, caught)
                     }
                     scope.launch { state.snapTo(target, liveInstant.value) }
+                    } finally {
+                        state.dragging = false
+                    }
                 }
             },
     ) {
