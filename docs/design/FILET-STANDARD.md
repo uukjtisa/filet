@@ -679,7 +679,9 @@ No Material `Card`. [M material] Four kinds:
     tall; a folder's kind mix as a 4 dp strip at its foot. A picture or video box of 46 × 40 dp or
     more shows its thumbnail cropped to fill, a 3 dp kind-ink edge on its start side, a 30 dp
     shade under white words; a video of 60 × 50 dp or more a 22 dp ▶ disc. Selected: a 2 dp
-    `accent` ring inside and the 17 dp accent tick in the top corner. In the basket: hatched `bad`.
+    `accent` ring inside and the 17 dp accent tick in the top corner. Pressed (a finger down on a box
+    or a named-bar segment, until it lifts or moves off): the 2 dp `accent` ring and an 8% white
+    wash, no tick. In the basket: hatched `bad`.
   - **The grip row**, 30 dp on `surface`: the 36 × 4 dp handle centred and worded buttons (11 sp,
     600, `accent`, 7 dp corners): "Pull down for boxes ▾" folded; "▴ Fold" and "Full view ▾" at
     half; "▴ Show the list" in full view; the way out ("↰ Up to …" in full view, "‹ All kinds" or
