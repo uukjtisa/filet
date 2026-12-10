@@ -31,7 +31,12 @@ class MosaicRecord(val key: String, val tint: Int?, val tiles: List<ByteArray>)
 object MosaicCodec {
 
     private const val MAGIC = 0x46574C4C // "FWLL"
-    private const val VERSION = 1
+
+    /**
+     * 2: a small library's wall is padded with drawn tiles. A version 1 record of a few covers
+     * would otherwise match the newest tracks, be trusted, and keep the banner hidden.
+     */
+    private const val VERSION = 2
 
     /**
      * Ceilings a length read from a damaged file cannot talk past. A tile is a 128px JPEG of a

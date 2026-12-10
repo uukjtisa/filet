@@ -377,29 +377,15 @@ internal fun <T> Shelf(items: List<T>, card: @Composable (T, Modifier) -> Unit) 
     }
 }
 
-/** Cards two across, as the playlists' grid lays them out. */
-internal fun <T> LazyListScope.cardRows(items: List<T>, key: (T) -> String, card: @Composable (T, Modifier) -> Unit) {
-    items(items.chunked(2), key = { pair -> pair.joinToString("|") { key(it) } }) { pair ->
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            for (x in pair) card(x, Modifier.weight(1f))
-            // A lone last card keeps its column's width rather than stretching across.
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
-        }
-    }
-}
-
-/** Albums, every one, two across: See all, or the Switch's Albums. */
-internal fun LazyListScope.albumCards(vm: BrowserViewModel, albums: List<Album>, onOpen: (Album) -> Unit) =
-    cardRows(albums, { "al:" + it.key }) { album, m ->
+/** Albums, every one, [columns] across ([CardGrid]): See all, search, or the Switch's Albums. */
+internal fun LazyListScope.albumCards(vm: BrowserViewModel, albums: List<Album>, columns: Int, onOpen: (Album) -> Unit) =
+    cardRows(albums, columns, { "al:" + it.key }) { album, m ->
         AlbumCard(vm, album, m, onOpen = { onOpen(album) }, onPlay = { playSongs(vm, album.songs, 0, album.name, OpenedBy.QUEUE) })
     }
 
-/** Artists, every one, two across. */
-internal fun LazyListScope.artistCards(vm: BrowserViewModel, artists: List<Artist>, onOpen: (Artist) -> Unit) =
-    cardRows(artists, { "ar:" + it.key }) { artist, m -> ArtistCard(vm, artist, m) { onOpen(artist) } }
+/** Artists (and genres, drawn as artists), every one, [columns] across ([CardGrid]). */
+internal fun LazyListScope.artistCards(vm: BrowserViewModel, artists: List<Artist>, columns: Int, onOpen: (Artist) -> Unit) =
+    cardRows(artists, columns, { "ar:" + it.key }) { artist, m -> ArtistCard(vm, artist, m) { onOpen(artist) } }
 
 /** The orders an album list offers, as the sort menu and Edit Music's Options name them. */
 internal val ALBUM_ORDERS get() = AlbumSort.entries.map { it to it.label }
@@ -408,7 +394,8 @@ internal val ALBUM_ORDERS get() = AlbumSort.entries.map { it to it.label }
 internal val ARTIST_ORDERS get() = ArtistSort.entries.map { it to it.label }
 
 /**
- * See all: every album or artist, two across, under a header with Back, the count and the order.
+ * See all: every album or artist, as many across as the width fits ([CardGrid]), under a header
+ * with Back, the count and the order.
  */
 @Composable
 internal fun MusicGridPage(
@@ -417,10 +404,12 @@ internal fun MusicGridPage(
     line: String,
     onBack: () -> Unit,
     end: @Composable RowScope.() -> Unit,
-    content: LazyListScope.() -> Unit,
+    /** The page's cards, given how many go across ([rememberCardColumns]). */
+    content: LazyListScope.(columns: Int) -> Unit,
 ) {
     val colors = Filet.colors
     val state = rememberKeptListState(place)
+    val across = rememberCardColumns()
     LazyColumn(Modifier.fillMaxSize().downCue(state), state = state) {
         item(key = "head") {
             Row(
@@ -439,7 +428,7 @@ internal fun MusicGridPage(
                 end()
             }
         }
-        content()
+        content(across)
         item(key = "end") { Spacer(Modifier.height(20.dp)) }
     }
 }

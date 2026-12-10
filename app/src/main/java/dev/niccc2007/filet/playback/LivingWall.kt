@@ -67,8 +67,11 @@ import kotlinx.coroutines.launch
  * banner that sits on screen for minutes should not wake the display at its full rate for it.
  */
 
-/** The moving wall's rows and their height: four rows of 52 dp, seven covers across a phone. */
-private const val ROWS = 4
+/**
+ * The moving wall's rows and their height: four rows of 52 dp, seven covers across a phone. The
+ * count is the wall's own ([CoverMosaic.DRIFT_ROWS]), which a padded wall spreads its covers over.
+ */
+private const val ROWS = CoverMosaic.DRIFT_ROWS
 private val TILE = 52.dp
 
 /**

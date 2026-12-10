@@ -36,6 +36,8 @@ import kotlinx.coroutines.withContext
  * are left out, because each makes the wall look broken rather than full: a track with no
  * picture, a picture that is one flat colour with a title on it (a wall of grey squares is a
  * wall of placeholders), and the second track of an album, whose cover is a tile already there.
+ * A library with fewer covers than a wall holds has the gaps filled with drawn tiles, an album's
+ * initial on a colour taken from the real covers, each real cover still shown once ([pad]).
  * Rebuilt whenever the newest tracks change. The last wall built is also kept on disk (see
  * [MosaicDisk]), but only as a picture to draw while the newest tracks are asked for: the media
  * index stays the record of what is in All Music, and a kept wall whose tracks no longer match is
@@ -53,12 +55,31 @@ object CoverMosaic {
     const val SIDE = 16
 
     /**
-     * The fewest distinct covers a wall is drawn with: three rows of seven, which is the wall
-     * across a phone held upright. Below it the wall is a few pictures repeated, and a
-     * repeating wall reads as the feature failing rather than as a library, so the banner
-     * shows its words and buttons without one.
+     * The fewest tiles a finished wall has: three rows of seven, which is the wall across a
+     * phone held upright.
+     *
+     * A library with fewer distinct covers than this is padded up to it with drawn tiles
+     * ([pad]) rather than repeating its few pictures: a repeating wall reads as the feature
+     * failing, and a library of a dozen albums is still a library.
+     *
+     * Bug identified here: below this many covers the finished wall was not drawn at all. A
+     * small library showed its wall while it was being built, then lost it the moment the build
+     * finished, so the banner appeared and vanished.
      */
     const val HOME_WALL_MIN = 21
+
+    /** Across a phone held upright: the still wall's columns at [HOME_WALL_MIN]. */
+    const val WALL_COLS = 7
+
+    /** The moving wall's rows ([LivingWall]): each holds every fourth tile. */
+    const val DRIFT_ROWS = 4
+
+    /**
+     * The fewest real covers a page's own wall (a playlist's, an artist's) is padded from.
+     * All Music pads from one; a page needs more, so a two-song list does not become a wall of
+     * letters.
+     */
+    const val PAGE_WALL_MIN = 4
 
     /** Twice the floor, so a wider screen fills further before a cover repeats. */
     const val MAX_TILES = 42
@@ -197,6 +218,178 @@ object CoverMosaic {
         return out
     }
 
+    /** One tile of a padded wall: a real cover, by its place in the covers chosen, or a drawn one. */
+    sealed interface Slot {
+        data class Cover(val index: Int) : Slot
+
+        /**
+         * A drawn tile: [letter] in [ink] on [colour], both 0xRRGGBB.
+         *
+         * @param letter an album's initial, or a note when the library names none.
+         */
+        data class Drawn(val letter: String, val colour: Int, val ink: Int) : Slot
+    }
+
+    /** The mark on a drawn tile when no name gives a letter. */
+    const val NOTE = "♪"
+
+    /** The steps a drawn tile's colour is taken down by, so neighbours of one colour differ. */
+    private val SHADES = floatArrayOf(1f, 0.72f, 0.52f)
+
+    /** How far a drawn tile's letter is taken towards its ink: a mark on the tile, not a label. */
+    private const val INK_SHARE = 0.7f
+
+    /**
+     * A wall of [target] tiles from [real] covers: each cover once, spread over the wall, and the
+     * gaps filled with drawn tiles.
+     *
+     * Covers keep the order they were chosen in (the newest first), so a cover's place along
+     * the wall follows its turn. Nothing is padded when there are no covers (no wall at all), when
+     * there are fewer than [minReal] (the caller's floor), or when there are enough to fill the
+     * wall already: those return the covers alone.
+     *
+     * @param names what the drawn tiles take their letters from, in order, used round and round:
+     *   the albums with no cover of their own first.
+     * @param colours 0xRRGGBB, one per cover ([fillerColours]): a drawn tile is the library's colour,
+     *   never one invented for it.
+     */
+    fun pad(
+        real: Int,
+        names: List<String>,
+        colours: List<Int>,
+        minReal: Int = 1,
+        target: Int = HOME_WALL_MIN,
+    ): List<Slot> {
+        if (real <= 0 || real < minReal || real >= target || colours.isEmpty()) return List(real.coerceAtLeast(0)) { Slot.Cover(it) }
+        val at = spread(real, target)
+        val out = arrayOfNulls<Slot>(target)
+        at.forEachIndexed { k, i -> out[i] = Slot.Cover(k) }
+        var drawn = 0
+        for (i in 0 until target) {
+            if (out[i] != null) continue
+            out[i] = drawnTile(drawn++, names, colours)
+        }
+        return out.map { it!! }
+    }
+
+    /**
+     * Where [real] covers sit on a wall of [target] tiles, as ascending indices.
+     *
+     * The wall is drawn two ways from the same list: still, row by row [cols] across
+     * ([MosaicBanner]), and moving, every [lanes]th tile in one drifting row ([LivingWall]). So each
+     * cover goes where it evens out the still rows first, then the moving rows, then the columns,
+     * and among equals as far from the covers already placed as it can. Evenly spaced indices do
+     * not do this: five covers in twenty-one land four apart, which puts every one of them in the
+     * same moving row.
+     */
+    fun spread(real: Int, target: Int, cols: Int = WALL_COLS, lanes: Int = DRIFT_ROWS): IntArray {
+        if (real <= 0 || target <= 0 || cols <= 0 || lanes <= 0) return IntArray(0)
+        if (real >= target) return IntArray(target) { it }
+        val rows = (target + cols - 1) / cols
+        val rowUse = IntArray(rows)
+        val laneUse = IntArray(lanes)
+        val colUse = IntArray(cols)
+        val taken = BooleanArray(target)
+        val chosen = ArrayList<Int>(real)
+        repeat(real) {
+            var best = -1
+            var bestKey = IntArray(0)
+            for (i in 0 until target) {
+                if (taken[i]) continue
+                val r = i / cols
+                val c = i % cols
+                var near = Int.MAX_VALUE
+                for (j in chosen) near = minOf(near, maxOf(kotlin.math.abs(j / cols - r), kotlin.math.abs(j % cols - c)))
+                val key = intArrayOf(rowUse[r], laneUse[i % lanes], colUse[c], -near)
+                if (best == -1 || before(key, bestKey)) {
+                    best = i
+                    bestKey = key
+                }
+            }
+            taken[best] = true
+            chosen += best
+            rowUse[best / cols]++
+            laneUse[best % lanes]++
+            colUse[best % cols]++
+        }
+        return chosen.sorted().toIntArray()
+    }
+
+    private fun before(a: IntArray, b: IntArray): Boolean {
+        for (k in a.indices) if (a[k] != b[k]) return a[k] < b[k]
+        return false
+    }
+
+    /**
+     * Each cover's colour for the drawn tiles, as 0xRRGGBB: its hue when it has one
+     * ([ArtPalette]), and a grey of its own lightness when it has none. A grey library gets grey
+     * tiles, never a colour that is in none of its covers.
+     *
+     * @param samples each cover's [SIDE] by [SIDE] sample, 0xRRGGBB.
+     */
+    fun fillerColours(samples: List<IntArray>): List<Int> = samples.map { px ->
+        val r = ArtPalette.of(px)
+        if (r.usable) r.colour and 0xFFFFFF else greyOf(if (r.read) r.mean else meanOf(px))
+    }
+
+    /** The letter a name gives a drawn tile: its first letter or digit, as a capital. */
+    fun initial(name: String?): String? {
+        if (name == null) return null
+        var i = 0
+        while (i < name.length) {
+            val cp = name.codePointAt(i)
+            if (Character.isLetterOrDigit(cp)) return String(Character.toChars(cp)).uppercase(java.util.Locale.ROOT)
+            i += Character.charCount(cp)
+        }
+        return null
+    }
+
+    private fun drawnTile(n: Int, names: List<String>, colours: List<Int>): Slot.Drawn {
+        val letter = names.takeIf { it.isNotEmpty() }?.let { initial(it[n % it.size]) } ?: NOTE
+        val base = colours[n % colours.size]
+        val shade = SHADES[(n / colours.size) % SHADES.size]
+        val colour = scale(base, shade)
+        val ink = if (luma(colour) > 150) 0x000000 else 0xFFFFFF
+        return Slot.Drawn(letter, colour, mix(colour, ink, INK_SHARE))
+    }
+
+    private fun scale(rgb: Int, f: Float): Int {
+        val r = ((rgb shr 16 and 0xFF) * f).toInt().coerceIn(0, 255)
+        val g = ((rgb shr 8 and 0xFF) * f).toInt().coerceIn(0, 255)
+        val b = ((rgb and 0xFF) * f).toInt().coerceIn(0, 255)
+        return (r shl 16) or (g shl 8) or b
+    }
+
+    private fun mix(a: Int, b: Int, t: Float): Int {
+        fun ch(shift: Int): Int {
+            val x = a shr shift and 0xFF
+            val y = b shr shift and 0xFF
+            return (x + (y - x) * t).toInt().coerceIn(0, 255)
+        }
+        return (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+
+    private fun luma(rgb: Int): Double = lightness(rgb)
+
+    private fun greyOf(rgb: Int): Int {
+        val l = lightness(rgb).toInt().coerceIn(0, 255)
+        return (l shl 16) or (l shl 8) or l
+    }
+
+    private fun meanOf(px: IntArray): Int {
+        if (px.isEmpty()) return 0
+        var r = 0L
+        var g = 0L
+        var b = 0L
+        for (p in px) {
+            r += p shr 16 and 0xFF
+            g += p shr 8 and 0xFF
+            b += p and 0xFF
+        }
+        val n = px.size
+        return ((r / n).toInt() shl 16) or ((g / n).toInt() shl 8) or (b / n).toInt()
+    }
+
     private inline fun median(pixels: IntArray, channel: (Int) -> Int): Int {
         val counts = IntArray(256)
         for (p in pixels) counts[channel(p)]++
@@ -223,8 +416,17 @@ data class Mosaic(
      */
     val growing: Boolean = false,
 ) {
-    /** Enough distinct covers to draw the wall at all. See [CoverMosaic.HOME_WALL_MIN]. */
+    /**
+     * A finished wall: enough tiles, real covers and drawn ones, to fill it. See
+     * [CoverMosaic.HOME_WALL_MIN].
+     */
     val full: Boolean get() = tiles.size >= CoverMosaic.HOME_WALL_MIN
+
+    /**
+     * Whether a wall is drawn at all: a finished one, or one still filling. The banner and the
+     * space its words leave for it both read this, so the words never sit where no wall is.
+     */
+    val drawn: Boolean get() = tiles.isNotEmpty() && (full || growing)
 
     companion object {
         val EMPTY = Mosaic(emptyList(), null)
@@ -271,7 +473,7 @@ fun rememberMosaicOf(vm: BrowserViewModel, paths: List<VPath>): Mosaic {
     val key = remember(heads) { heads.joinToString("\n") }
     val mosaic by produceState(PageMosaics.get(key) ?: Mosaic.EMPTY, key) {
         PageMosaics.get(key)?.let { value = it; return@produceState }
-        val built = buildMosaic(vm.trackCards, heads) { partial ->
+        val built = buildMosaic(vm.trackCards, heads, minReal = CoverMosaic.PAGE_WALL_MIN) { partial ->
             if (value.tiles.isEmpty() || value.growing) value = partial.copy(growing = true)
         }
         PageMosaics.put(key, built)
@@ -313,7 +515,7 @@ fun rememberAllMusicMosaic(vm: BrowserViewModel): Mosaic {
             value = MosaicMemo.value
             return@produceState
         }
-        val built = buildMosaic(vm.trackCards, list) { partial ->
+        val built = buildMosaic(vm.trackCards, list, minReal = 1) { partial ->
             // Shown as it fills only when there was nothing before; replacing a full wall with
             // a third of one and growing it back reads as the banner breaking.
             if (value.tiles.isEmpty() || value.growing) value = partial.copy(growing = true)
@@ -326,21 +528,40 @@ fun rememberAllMusicMosaic(vm: BrowserViewModel): Mosaic {
     return mosaic
 }
 
-private suspend fun buildMosaic(cards: TrackCards, heads: List<VPath>, publish: (Mosaic) -> Unit): Mosaic {
+/**
+ * The wall from [heads]: one tile per distinct cover, then, when there are fewer covers than a
+ * wall holds and at least [minReal] of them, drawn tiles in the gaps ([CoverMosaic.pad]).
+ */
+private suspend fun buildMosaic(cards: TrackCards, heads: List<VPath>, minReal: Int, publish: (Mosaic) -> Unit): Mosaic {
     val tiles = ArrayList<ImageBitmap>()
     val prints = ArrayList<Long>()
     val samples = ArrayList<IntArray>()
     // One tile an album: the tracks of one album share its cover, and a cover embedded per track
     // can differ by more than the fingerprint forgives (a different crop, a scan of the same sleeve).
     val albums = HashSet<String>()
+    // The names drawn tiles take their letters from. The albums with no cover worth a tile come
+    // first, since the wall has no other way to show them. Read before any `continue`: a track
+    // with no picture is exactly the one whose album needs a letter.
+    val bare = LinkedHashSet<String>()
+    val shown = LinkedHashSet<String>()
     fun current() = Mosaic(tiles.toList(), tintOf(samples))
     for (path in heads) {
         if (tiles.size >= CoverMosaic.MAX_TILES) break
         val card = runCatching { cards.warm(path) }.getOrNull() ?: continue
-        val art = card.art ?: continue
         val album = CoverMosaic.albumKey(card.album, card.artist)
+        val name = (if (album != null) card.album else card.title)?.trim().orEmpty()
+        val art = card.art
+        if (art == null) {
+            if (name.isNotEmpty()) bare += name
+            continue
+        }
         if (album != null && album in albums) continue
-        val made = withContext(Dispatchers.Default) { prepare(art) } ?: continue
+        val made = withContext(Dispatchers.Default) { prepare(art) }
+        if (made == null) {
+            if (name.isNotEmpty()) bare += name
+            continue
+        }
+        if (name.isNotEmpty()) shown += name
         val fp = CoverMosaic.fingerprint(made.first)
         if (prints.any { CoverMosaic.sameCover(it, fp) }) continue
         prints += fp
@@ -350,8 +571,46 @@ private suspend fun buildMosaic(cards: TrackCards, heads: List<VPath>, publish: 
         // Every few covers, so a wall built from nothing visibly fills.
         if (tiles.size % 3 == 0) publish(current())
     }
-    return current()
+    val names = bare.filter { it !in shown } + shown
+    return withContext(Dispatchers.Default) { padded(tiles, samples, names, minReal) }
 }
+
+/** [tiles] laid out by [CoverMosaic.pad]: unchanged when nothing is padded. Never on main. */
+private fun padded(tiles: List<ImageBitmap>, samples: List<IntArray>, names: List<String>, minReal: Int): Mosaic {
+    val tint = tintOf(samples)
+    val slots = CoverMosaic.pad(tiles.size, names, CoverMosaic.fillerColours(samples), minReal)
+    if (slots.size == tiles.size) return Mosaic(tiles.toList(), tint)
+    val wall = slots.map { s ->
+        when (s) {
+            is CoverMosaic.Slot.Cover -> tiles[s.index]
+            is CoverMosaic.Slot.Drawn -> drawnTile(s).asImageBitmap()
+        }
+    }
+    return Mosaic(wall, tint)
+}
+
+/**
+ * A drawn tile: the letter, in the system face (FILET-STANDARD §1.2), centred on the colour.
+ * Art rather than a role, like the cover it stands beside (§1.1), so it is the same in either
+ * theme.
+ */
+private fun drawnTile(s: CoverMosaic.Slot.Drawn): Bitmap {
+    val side = CoverMosaic.TILE_PX
+    val tile = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(tile)
+    canvas.drawColor(OPAQUE or s.colour)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = OPAQUE or s.ink
+        textSize = side * 0.46f
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        textAlign = android.graphics.Paint.Align.CENTER
+    }
+    canvas.drawText(s.letter, side / 2f, side / 2f - (paint.descent() + paint.ascent()) / 2f, paint)
+    return tile
+}
+
+/** Full alpha over a 0xRRGGBB. */
+private const val OPAQUE = -0x1000000
 
 /** A cover's judging sample and its tile, or null when it is a placeholder. Never on main. */
 private fun prepare(art: Bitmap): Pair<IntArray, Bitmap>? = runCatching {
@@ -412,8 +671,8 @@ fun MosaicBanner(
     cardTop: Dp = 12.dp,
 ) {
     val tiles = mosaic.tiles
-    // A wall still being built is drawn as it fills; a finished one only with enough covers.
-    if (tiles.isEmpty() || !mosaic.full && !mosaic.growing) return
+    // A wall still being built is drawn as it fills; a finished one is full, its gaps drawn in.
+    if (!mosaic.drawn) return
     val ground = MaterialTheme.colorScheme.background
     // Faded in the first time in a run only. Bug identified here: every visit faded the wall in
     // over half a second, the wall already in memory, which read as it being slow to appear.

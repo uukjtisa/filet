@@ -135,6 +135,7 @@ import dev.niccc2007.filet.music.Shelf
 import dev.niccc2007.filet.music.SortButton
 import dev.niccc2007.filet.music.albumCards
 import dev.niccc2007.filet.music.artistCards
+import dev.niccc2007.filet.music.cardRows
 import dev.niccc2007.filet.music.playSongs
 import dev.niccc2007.filet.home.holdOnEmpty
 
@@ -310,10 +311,10 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
             line = if (query.isBlank()) plural(albums.size, "album", "albums") else "${hits.size} of ${albums.size}",
             onBack = { back() },
             end = { SortButton(ALBUM_ORDERS, albumSort) { vm.prefs.setAlbumSort(it.name) } },
-        ) {
+        ) { columns ->
             if (albums.isEmpty()) item(key = "none") { NoneYet(library == null, ALBUMS_NONE, libraryFailed) }
             else if (hits.isEmpty()) item(key = "nomatch") { dev.niccc2007.filet.ui.NoMatch(query) }
-            albumCards(vm, hits) { go(MusicOpen.album(it.key)); pane.openSearch(false) }
+            albumCards(vm, hits, columns) { go(MusicOpen.album(it.key)); pane.openSearch(false) }
         }
     } else if (open == MusicOpen.ARTISTS) {
         val hits = remember(artists, query) { if (query.isBlank()) artists else artists.filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.name) } }
@@ -323,10 +324,10 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
             line = if (query.isBlank()) plural(artists.size, "artist", "artists") else "${hits.size} of ${artists.size}",
             onBack = { back() },
             end = { SortButton(ARTIST_ORDERS, artistSort) { vm.prefs.setArtistSort(it.name) } },
-        ) {
+        ) { columns ->
             if (artists.isEmpty()) item(key = "none") { NoneYet(library == null, ARTISTS_NONE, libraryFailed) }
             else if (hits.isEmpty()) item(key = "nomatch") { dev.niccc2007.filet.ui.NoMatch(query) }
-            artistCards(vm, hits) { go(MusicOpen.artist(it.key)); pane.openSearch(false) }
+            artistCards(vm, hits, columns) { go(MusicOpen.artist(it.key)); pane.openSearch(false) }
         }
     } else if (open == MusicOpen.GENRES) {
         // A genre is drawn as an artist is: the same card, line and page (MusicLibrary.genres).
@@ -337,10 +338,10 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
             line = if (query.isBlank()) plural(genres.size, "genre", "genres") else "${hits.size} of ${genres.size}",
             onBack = { back() },
             end = {},
-        ) {
+        ) { columns ->
             if (genres.isEmpty()) item(key = "none") { NoneYet(library == null, GENRES_NONE, libraryFailed) }
             else if (hits.isEmpty()) item(key = "nomatch") { dev.niccc2007.filet.ui.NoMatch(query) }
-            artistCards(vm, hits) { go(MusicOpen.genre(it.key)); pane.openSearch(false) }
+            artistCards(vm, hits, columns) { go(MusicOpen.genre(it.key)); pane.openSearch(false) }
         }
     } else if (album != null) {
         AlbumPage(
@@ -654,6 +655,8 @@ private fun PlaylistList(
     val albumSort = AlbumSort.of(vm.prefs.albumSort.collectAsState().value)
     val artistSort = ArtistSort.of(vm.prefs.artistSort.collectAsState().value)
     val sections = MusicSections.layout(order, hidden)
+    // Cards across every grid on the page: the playlists' and the Switch's (CardGrid).
+    val across = dev.niccc2007.filet.music.rememberCardColumns()
     // Which section the Switch shows, kept with the tab.
     var switchOn by dev.niccc2007.filet.browser.rememberKept("music.switch", MusicSections.PLAYLISTS, save = { it }, load = { it })
     // What Reset replaced, while its Undo is offered.
@@ -716,20 +719,11 @@ private fun PlaylistList(
     }
 
     @Composable
-    fun PairRow(pair: List<Playlist>) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            for (list in pair) {
-                PlaylistCard(
-                    vm, list, Modifier.weight(1f),
-                    onOpen, onPlay, onShuffle, onBeatMaps, onRename, onDelete,
-                )
-            }
-            // A lone last card keeps its column's width rather than stretching across.
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
-        }
+    fun PlaylistCardFor(list: Playlist, modifier: Modifier) {
+        PlaylistCard(
+            vm, list, modifier,
+            onOpen, onPlay, onShuffle, onBeatMaps, onRename, onDelete,
+        )
     }
 
     @Composable
@@ -833,7 +827,7 @@ private fun PlaylistList(
 
     fun androidx.compose.foundation.lazy.LazyListScope.playlistItems() {
         if (grid) {
-            items(lists.chunked(2), key = { pair -> pair.joinToString("|") { it.id } }) { pair -> PairRow(pair) }
+            cardRows(lists, across, { it.id }) { list, m -> PlaylistCardFor(list, m) }
         } else {
             items(lists, key = { it.id }) { list -> ListRow(list) }
         }
@@ -862,7 +856,20 @@ private fun PlaylistList(
                         MusicSections.ALL_MUSIC -> Banner()
                         MusicSections.PLAYLISTS -> Column {
                             ShelfHeading(onNew = onNew)
-                            if (grid) lists.chunked(2).forEach { PairRow(it) } else lists.forEach { ListRow(it) }
+                            if (grid) {
+                                // Counted from the section's own frame, which Edit Music draws
+                                // narrower than the page.
+                                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                    val inFrame = dev.niccc2007.filet.music.CardGrid.columns(maxWidth.value)
+                                    Column {
+                                        lists.chunked(inFrame).forEach { row ->
+                                            dev.niccc2007.filet.music.CardRow(row, inFrame) { list, m -> PlaylistCardFor(list, m) }
+                                        }
+                                    }
+                                }
+                            } else {
+                                lists.forEach { ListRow(it) }
+                            }
                         }
                         MusicSections.ALBUMS -> AlbumShelf()
                         MusicSections.ARTISTS -> ArtistShelf()
@@ -890,15 +897,15 @@ private fun PlaylistList(
                     MusicSections.PLAYLISTS -> playlistItems()
                     MusicSections.ALBUMS -> {
                         if (albums.isEmpty()) item(key = "none") { NoneYet(library == null, ALBUMS_NONE, libraryFailed) }
-                        albumCards(vm, albums) { onPage(MusicOpen.album(it.key)) }
+                        albumCards(vm, albums, across) { onPage(MusicOpen.album(it.key)) }
                     }
                     MusicSections.ARTISTS -> {
                         if (artists.isEmpty()) item(key = "none") { NoneYet(library == null, ARTISTS_NONE, libraryFailed) }
-                        artistCards(vm, artists) { onPage(MusicOpen.artist(it.key)) }
+                        artistCards(vm, artists, across) { onPage(MusicOpen.artist(it.key)) }
                     }
                     MusicSections.GENRES -> {
                         if (genres.isEmpty()) item(key = "none") { NoneYet(library == null, GENRES_NONE, libraryFailed) }
-                        artistCards(vm, genres) { onPage(MusicOpen.genre(it.key)) }
+                        artistCards(vm, genres, across) { onPage(MusicOpen.genre(it.key)) }
                     }
                 }
             } else {
@@ -921,12 +928,12 @@ private fun PlaylistList(
 /**
  * All Music, as the top of the Music tab.
  *
- * With enough covers it is the wall of them, fading into the page, with the name, the counts
- * and the two buttons over its foot. Under [CoverMosaic.HOME_WALL_MIN] distinct covers the wall
- * would be a few pictures repeated, so it is the same words and buttons beside the four-up
- * instead - a banner that still says what it is, without the decoration it cannot fill. Edit Music
- * › All Music › Cover wall Off draws that same banner whatever the covers; Style Moving makes the
- * wall drift with [songs] sliding in ([MosaicBanner]).
+ * With a cover anywhere in the library it is the wall of them, fading into the page, with the
+ * name, the counts and the two buttons over its foot. A library with fewer covers than the wall
+ * holds has the gaps drawn in ([CoverMosaic.pad]), so a small one keeps its wall rather than
+ * losing it when the build finishes. With no cover at all it is the same words and buttons beside
+ * the four-up instead. Edit Music › All Music › Cover wall Off draws that same banner whatever the
+ * covers; Style Moving makes the wall drift with [songs] sliding in ([MosaicBanner]).
  */
 @Composable
 private fun AllMusicBanner(
@@ -945,7 +952,7 @@ private fun AllMusicBanner(
     live: Boolean = true,
 ) {
     val colors = Filet.colors
-    val wall = mosaic.full && wallOn
+    val wall = mosaic.drawn && wallOn
     // The track count alone. The number of playlists sat beside it, and under the All Music
     // heading it read as All Music holding that many playlists - which it does not; it holds
     // every track, and the playlists are the shelf below. Empty while the count is still being
@@ -2430,8 +2437,11 @@ private fun AllMusicDetail(
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onBack).padding(10.dp),
                 )
-                // Down to where the wall has faded, so the name is read against the page.
-                if (wallOn && mosaic.full) Spacer(Modifier.height(MOSAIC_BANNER - 76.dp))
+                // Down to where the wall has faded, so the name is read against the page. The
+                // same test the wall itself draws by (Mosaic.drawn). Bug identified here: this read
+                // `full` while the wall drew while growing too, so a wall still filling had the
+                // name laid over it, then jumped down once the wall was finished.
+                if (wallOn && mosaic.drawn) Spacer(Modifier.height(MOSAIC_BANNER - 76.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {

@@ -90,7 +90,8 @@ internal fun ListHeader(
         // With the banner moving (Edit Music › All Music › Style), the list's own covers drift
         // behind its header as All Music's do. Still is the header as it always was. No song
         // slides in here: the list's own cover sits where the card would land, and its songs are
-        // the rows right below. An album's songs share one cover, so it never has a wall.
+        // the rows right below. An album's songs share one cover, so it never has a wall. A list
+        // with a few covers (CoverMosaic.PAGE_WALL_MIN) has its gaps drawn in; fewer, no wall.
         if (wallOn && moving && tracks.isNotEmpty()) {
             val wall = rememberMosaicOf(vm, tracks)
             if (wall.full) MosaicBanner(wall, Modifier.fillMaxWidth().height(MOSAIC_BANNER + 28.dp), moving = true, live = !covered)
