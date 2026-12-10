@@ -157,7 +157,7 @@ object FeedExclusions {
         val clean = path.replace('\\', '/').trimEnd('/')
         if (clean.isEmpty()) return true
         // The bin on every drive: what is in it was deleted, so it never arrives anywhere.
-        if ("/.filet-bin/" in "$clean/") return false
+        if (dev.niccc2007.filet.vfs.BinPaths.inBin(clean)) return false
         for (folder in folders) {
             if (under(clean, folder.replace('\\', '/').trimEnd('/'))) return false
         }

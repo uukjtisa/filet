@@ -504,7 +504,7 @@ object CategoryQuery {
         // on some versions rather than forgetting it, and a deleted photo must not stay in Photos.
         var sql = "(" + selection + ") AND (" + data + " IS NULL OR " + data + " NOT LIKE ?)"
         val out = args.toMutableList()
-        out += "%/.filet-bin/%"
+        out += dev.niccc2007.filet.vfs.BinPaths.LIKE
         if (entries.isEmpty()) return sql to out.toTypedArray()
         for ((under, exact) in entries) {
             sql += " AND (" + data + " IS NULL OR (" + data + " NOT LIKE ? ESCAPE '\\' AND " + data + " != ?))"

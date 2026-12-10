@@ -137,7 +137,7 @@ object CrawlScope {
      * (`.filet-bin`). What is in the bin was deleted, and a search that finds it would offer to
      * open, share or move a file that is waiting to go; the Bin page is where it is found.
      */
-    val NEVER_INDEXED: Set<String> = setOf(".filet-bin")
+    val NEVER_INDEXED: Set<String> = setOf(dev.niccc2007.filet.vfs.BinPaths.DIR)
 
     /** [children] without the folders in [NEVER_INDEXED]. */
     fun indexable(children: List<dev.niccc2007.filet.vfs.VNode>): List<dev.niccc2007.filet.vfs.VNode> =

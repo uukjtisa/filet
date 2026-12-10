@@ -91,16 +91,21 @@ internal class DiskTools {
     fun at(here: VPath): FileQuery? = filter?.takeIf { !it.everything }?.copy(under = here.toString())
 }
 
-/** The hints for [here], read once the walk has finished; null while they are being found. */
+/**
+ * The hints for [here], read once the walk has finished; null while they are being found.
+ *
+ * @param binOnly a Locker's own map: its bin's hint alone ([MapHints.findBin]).
+ */
 @Composable
-internal fun rememberHints(vm: BrowserViewModel, map: DiskMap, here: VPath): List<MapHint>? {
+internal fun rememberHints(vm: BrowserViewModel, map: DiskMap, here: VPath, binOnly: Boolean = false): List<MapHint>? {
     val context = LocalContext.current
     val walking by map.walking.collectAsState()
     val rev by map.revision.collectAsState()
-    val hints by produceState<List<MapHint>?>(null, map, here, walking, if (walking) 0 else rev) {
+    val hints by produceState<List<MapHint>?>(null, map, here, walking, if (walking) 0 else rev, binOnly) {
         value = null
         if (walking) return@produceState
         value = runCatching {
+            if (binOnly) return@runCatching MapHints.findBin(map.files, here.toString(), System.currentTimeMillis(), MapProbe.of(context, vm.vfs))
             val installed = MapHints.installed(context)
             val folderFiles = withContext(Dispatchers.Default) { MapHints.folderFiles(map) }
             MapHints.find(map.files, here.toString(), installed, System.currentTimeMillis(), folderFiles, MapProbe.of(context, vm.vfs))
@@ -123,6 +128,19 @@ internal fun rememberKept(map: DiskMap): List<MapHistory.Kept> {
 private val SINCE = SimpleDateFormat("d MMM", Locale.getDefault())
 
 internal fun sinceLabel(k: MapHistory.Kept): String = SINCE.format(Date(k.at))
+
+/**
+ * A Locker's own map's chip line: the bin's hint alone, while its bin holds something. The other
+ * chips (Filter, Duplicates, Changes) are a drive's; a Locker's map keeps no history and reads no
+ * copies.
+ */
+@Composable
+internal fun LockerDiskChips(tools: DiskTools, hints: List<MapHint>?) {
+    if (hints.isNullOrEmpty()) return
+    dev.niccc2007.filet.ui.HScroll(Modifier.fillMaxWidth().padding(top = 7.dp), spacing = 6.dp) {
+        MapChip(MapHints.chip(hints), tone = MapChipTone.WARN) { tools.open = DiskAsks.Ask.HINTS }
+    }
+}
 
 /**
  * The strip's chip line (B4) and, with a filter, the line under it (B5): the filter as one chip per
@@ -215,6 +233,7 @@ internal fun DiskToolDialogs(
             under = under,
             onShow = { q -> tools.filter = q; tools.open = null },
             onDuplicates = { tools.open = DiskAsks.Ask.DUPLICATES },
+            onBin = { tops -> tools.open = null; openBinOf(vm, tops) },
             onAddToBasket = { paths -> addPaths(vm, map, paths) { null } },
             onDismiss = { tools.open = null },
         )
@@ -275,4 +294,15 @@ internal fun addPaths(vm: BrowserViewModel, map: DiskMap, paths: List<String>, n
     vm.statPaths(paths.map { VPath.parse(it) }) { nodes: List<VNode> ->
         vm.addToBasket(map.root, nodes) { n -> note(n.path.toString()) }
     }
+}
+
+/**
+ * The bin hint's Show these: a Locker's own Bin page for a Locker's bin, and the drives' Bin page
+ * otherwise, which lists every drive's bin, this one among them.
+ */
+private fun openBinOf(vm: BrowserViewModel, tops: List<String>) {
+    val locker = tops.firstNotNullOfOrNull { t ->
+        runCatching { VPath.parse(t) }.getOrNull()?.let(dev.niccc2007.filet.locker.LockerPaths::idOf)
+    }
+    if (locker != null) vm.openLockerBin(locker) else vm.openPage(Page(PaneKind.BIN, "Bin"))
 }

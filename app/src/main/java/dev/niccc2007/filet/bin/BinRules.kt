@@ -29,6 +29,13 @@ object BinRules {
         return ((left - 1) / DAY).toInt()
     }
 
+    /**
+     * Whether [i] is old: past half its keep time, so the word follows the bin's own setting rather
+     * than a number of its own. Nothing is old when the bin keeps things for ever.
+     */
+    fun old(i: BinItem, keepDays: Int, now: Long): Boolean =
+        keepDays != KEEP_FOREVER && now - i.deletedAt >= keepDays * DAY / 2
+
     /** The pill: "30 d", "2 d", "tomorrow", "today"; empty when kept for ever. */
     fun leftWords(left: Int?): String = when (left) {
         null -> ""

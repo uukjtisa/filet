@@ -46,7 +46,7 @@ object LockerFeed {
      * section only when that list had something, so a week with nothing added hid it whole.
      */
     fun newest(files: List<LockerIndex.Entry>): List<LockerIndex.Entry> =
-        files.filter { !it.dir }.sortedByDescending { putIn(it) }
+        files.filter { it.listed }.sortedByDescending { putIn(it) }
 
     /** When [e] was put in, or its own time when that was never kept. */
     fun putIn(e: LockerIndex.Entry): Long = if (e.added > 0) e.added else e.mtime

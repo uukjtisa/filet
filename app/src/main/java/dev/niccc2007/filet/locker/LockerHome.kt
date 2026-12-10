@@ -309,8 +309,9 @@ internal fun LockerHomePage(vm: BrowserViewModel, open: (LockerPage) -> Unit) {
     // Its Home's arrangement, sealed in its own record (LockerHomeLayout): read as it changes.
     val record by vault.record.meta.collectAsState()
     val home = remember(record) { LockerHomeLayout.of(record) }
-    val files = remember(rev) { runCatching { vault.read { it.files() } }.getOrDefault(emptyList()) }
-    val folders = remember(rev) { runCatching { vault.read { it.folders() } }.getOrDefault(0) }
+    // Outside the Locker's bin: what it lists, and so what its card and counts say (LockerIndex.shown).
+    val files = remember(rev) { runCatching { vault.read { it.shown() } }.getOrDefault(emptyList()) }
+    val folders = remember(rev) { runCatching { vault.read { it.shownTotals().folders } }.getOrDefault(0) }
     val fresh = remember(files, home.shown) { LockerFeed.newest(files).take(home.shown) }
     val bytes = remember(files) { files.sumOf { it.size } }
     val lock = rememberLockState(vm)
@@ -552,7 +553,7 @@ fun LockerStrip(vm: BrowserViewModel) {
     val colors = Filet.colors
     val rev by vault.revision.collectAsState()
     val (count, bytes) = remember(rev) {
-        runCatching { vault.read { i -> i.count() to i.bytes() } }.getOrDefault(0 to 0L)
+        runCatching { vault.read { i -> i.shownTotals().let { it.files to it.bytes } } }.getOrDefault(0 to 0L)
     }
     val hold by vault.hold.collectAsState()
     val now = rememberHoldClock(hold)

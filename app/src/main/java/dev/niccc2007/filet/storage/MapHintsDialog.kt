@@ -29,13 +29,14 @@ import dev.niccc2007.filet.ui.theme.Filet
  * Decision: Show these does the showing. It applies the hint's filter to the map at once and
  * closes this; it never opens the Filter dialogue first with the hint's choices in it, which
  * would ask for a second "Show" to get what the first one said. A hint the filter cannot say
- * goes where it can be shown: copies to Duplicates, and empty folders, which hold no files and so
- * cannot appear on a map of files, to their own list in here.
+ * goes where it can be shown: copies to Duplicates, empty folders, which hold no files and so
+ * cannot appear on a map of files, to their own list in here, and the bin to its own page.
  *
  * @param hints null while [MapHints.find] is still reading.
  * @param under the map's folder, for the empty folders' places.
  * @param onShow Show these for a hint with a filter: the host applies it to the map and closes this.
  * @param onDuplicates Show these for the copies: the host opens Duplicates in the pane.
+ * @param onBin Show these for the bin, with its drive or Locker tops: the host opens that Bin page.
  * @param onAddToBasket the paths, files or folders, to put in the basket.
  */
 @Composable
@@ -44,6 +45,7 @@ fun MapHintsDialog(
     under: String,
     onShow: (FileQuery) -> Unit,
     onDuplicates: () -> Unit,
+    onBin: (List<String>) -> Unit,
     onAddToBasket: (List<String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -83,7 +85,7 @@ fun MapHintsDialog(
                 hints == null -> DlgStatus(StatusTone.QUIET, "Reading the map for hints…")
                 hints.isEmpty() -> DlgStatus(
                     StatusTone.QUIET,
-                    "Nothing here matches a hint: no spare installers, copies, thumbnail caches, old videos, old downloads or empty folders.",
+                    "Nothing here matches a hint: no spare installers, copies, thumbnail caches, old videos, old downloads, empty folders or files in the bin.",
                 )
             }
             for (group in HintGroup.entries) {
@@ -104,12 +106,13 @@ fun MapHintsDialog(
                             DlgRowAction("Show these") {
                                 when {
                                     h.kind == HintKind.COPIES -> onDuplicates()
+                                    h.kind == HintKind.BIN -> onBin(h.binTops)
                                     h.kind == HintKind.EMPTY_FOLDERS -> folders = h
                                     h.query != null -> onShow(h.query)
                                 }
                             },
                         )
-                        if (h.frees) add(DlgRowAction("Add to basket") { onAddToBasket(h.paths) })
+                        if (h.basket) add(DlgRowAction("Add to basket") { onAddToBasket(h.paths) })
                     }
                     DlgGroupRow(
                         title = h.title,

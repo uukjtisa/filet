@@ -1,6 +1,10 @@
 package dev.niccc2007.filet.storage
 
 import android.content.Context
+import dev.niccc2007.filet.bin.BinItem
+import dev.niccc2007.filet.bin.BinRules
+import dev.niccc2007.filet.bin.Bins
+import dev.niccc2007.filet.vfs.BinPaths
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
 import java.time.Instant
@@ -23,7 +27,7 @@ enum class HintGroup(val label: String) {
     TIDY("Tidy only"),
 }
 
-enum class HintKind { INSTALLERS, COPIES, THUMBNAILS, OLD_VIDEOS, OLD_DOWNLOADS, EMPTY_FOLDERS }
+enum class HintKind { INSTALLERS, COPIES, THUMBNAILS, OLD_VIDEOS, OLD_DOWNLOADS, EMPTY_FOLDERS, BIN }
 
 /**
  * One place space could come from: what it is, why it is likely spare, and its files.
@@ -32,7 +36,8 @@ enum class HintKind { INSTALLERS, COPIES, THUMBNAILS, OLD_VIDEOS, OLD_DOWNLOADS,
  * @param sizes what Add to basket adds, each with its bytes: the files, the copies that could go,
  *   or the folders.
  * @param query what Show these applies to the map. Null for the copies, which open Duplicates,
- *   and for empty folders, which the map cannot show (they hold no files) and the dialogue lists.
+ *   for empty folders, which the map cannot show (they hold no files) and the dialogue lists, and
+ *   for the bin, which opens the Bin page.
  */
 data class MapHint(
     val kind: HintKind,
@@ -49,6 +54,16 @@ data class MapHint(
 
     /** Whether taking it frees space; empty folders only tidy. */
     val frees: Boolean get() = kind != HintKind.EMPTY_FOLDERS
+
+    /**
+     * Whether Add to basket is offered: never for the bin. Its files are the bin's own, named by
+     * their ids, and its page restores or empties them with their records; a basket would take
+     * the files and leave the records behind.
+     */
+    val basket: Boolean get() = frees && kind != HintKind.BIN
+
+    /** The bins' drive or Locker tops, for the bin's Show these: the Bin page for that place. */
+    val binTops: List<String> get() = if (kind == HintKind.BIN) paths.mapNotNull(Bins::binTopOf).distinct() else emptyList()
 
     /** "37 files", "64 folders". */
     val countWords: String
@@ -73,6 +88,15 @@ interface MapProbe {
     /** The bytes, for the copies rule. */
     val read: MapRead
 
+    /**
+     * What the bin at [top] holds, by its records ([Bins.list]): when each thing was deleted,
+     * which the walk cannot know (a file's own time is not its delete time).
+     */
+    suspend fun binned(top: String): List<BinItem> = emptyList()
+
+    /** Days the bin keeps a thing, [BinRules.KEEP_FOREVER] for ever. */
+    val binKeepDays: Int get() = BinRules.KEEP_FOREVER
+
     companion object {
         /** Android's package reader and the Vfs. */
         fun of(context: Context, vfs: Vfs): MapProbe = object : MapProbe {
@@ -89,13 +113,30 @@ interface MapProbe {
             }
 
             override val read: MapRead = MapRead.of(vfs)
+
+            override suspend fun binned(top: String): List<BinItem> = withContext(Dispatchers.IO) {
+                try {
+                    dev.niccc2007.filet.FiletApp.graphOf(context).bins.list(VPath.parse(top))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+
+            override val binKeepDays: Int
+                get() = dev.niccc2007.filet.FiletApp.graphOf(context).prefs.binKeepDays.value
         }
     }
 }
 
 /**
- * Where space could come from (H2): six rules over the map already read. Each is a pure function
+ * Where space could come from (H2): seven rules over the map already read. Each is a pure function
  * of what the walk saw, tested on its own; [find] runs them and does the reading they need.
+ *
+ * The bin's files are a rule of their own ([bin]) and every other rule leaves them out: what is
+ * in the bin was deleted already, so it is not an old video, a copy or an empty folder to take
+ * again. The Disk map is the one place outside the Bin page that counts them ([BinPaths]).
  *
  * Decision: a hint only points. It names files and why they are likely spare, and Show these puts
  * exactly those on the map; nothing here deletes, and nothing is put in the basket without a tap.
@@ -126,7 +167,7 @@ object MapHints {
         folderFiles: Map<String, Int>,
         probe: MapProbe,
     ): List<MapHint> = withContext(Dispatchers.IO) {
-        val all = everything(files, under)
+        val (binned, all) = everything(files, under).partition { BinPaths.inBin(it.path) }
         val apks = ArrayList<Pair<MapFile, ApkId?>>()
         for (f in all) {
             if (f.ext != "apk") continue
@@ -135,11 +176,12 @@ object MapHints {
         }
         val copies = Duplicates.scan(files, under, probe.read, whole = false, known = all)
         val empty = ArrayList<String>()
-        for (p in emptyCandidates(folderFiles, under)) {
+        for (p in emptyCandidates(folderFiles.filterKeys { !BinPaths.inBin(it) }, under)) {
             currentCoroutineContext().ensureActive()
             if (probe.isEmptyFolder(p)) empty += p
         }
         listOfNotNull(
+            bin(binned, binRecords(binned, probe), probe.binKeepDays, now),
             installers(apks, installed, under),
             copies(copies),
             thumbnails(all, under),
@@ -147,6 +189,26 @@ object MapHints {
             oldDownloads(all, under, now),
             emptyFolders(empty, under),
         )
+    }
+
+    /**
+     * The bin's hint alone, for a Locker's Disk map: the other rules read a drive (installers
+     * against the phone's apps, copies by their bytes, Android's folders) and a Locker's own map
+     * shows none of them.
+     */
+    suspend fun findBin(files: MapFiles, under: String, now: Long, probe: MapProbe): List<MapHint> = withContext(Dispatchers.IO) {
+        val binned = everything(files, under).filter { BinPaths.inBin(it.path) }
+        listOfNotNull(bin(binned, binRecords(binned, probe), probe.binKeepDays, now))
+    }
+
+    /** Each bin's records, by its top, for the bins [binned] is in. */
+    private suspend fun binRecords(binned: List<MapFile>, probe: MapProbe): Map<String, List<BinItem>> {
+        val out = LinkedHashMap<String, List<BinItem>>()
+        for (top in binned.mapNotNull { Bins.binTopOf(it.path) }.distinct()) {
+            currentCoroutineContext().ensureActive()
+            out[top] = probe.binned(top)
+        }
+        return out
     }
 
     private fun everything(files: MapFiles, under: String): List<MapFile> {
@@ -159,6 +221,26 @@ object MapHints {
             offset += PAGE
         }
         return out
+    }
+
+    /**
+     * The bin: what was deleted with Filet and is kept so it can be restored, all of it space that
+     * comes back when the bin is emptied. "Old" is past half its keep time ([BinRules.old]), so it
+     * follows the bin's own setting; with Keep for ever nothing is called old.
+     *
+     * @param binned the walk's files inside a bin, records included: what the bin takes up.
+     * @param records each bin's things by its top ([Bins.binTopOf]), for when each was deleted.
+     */
+    fun bin(binned: List<MapFile>, records: Map<String, List<BinItem>>, keepDays: Int, now: Long): MapHint? {
+        // The things themselves, not their records: a bin holding only records is empty.
+        val held = binned.filter { Bins.itemIdOf(it.path) != null }
+        if (held.isEmpty()) return null
+        val old = HashSet<String>()
+        for ((top, items) in records) for (i in items) if (BinRules.old(i, keepDays, now)) old += "$top\u0000${i.id}"
+        val oldBytes = held.filter { f -> "${Bins.binTopOf(f.path)}\u0000${Bins.itemIdOf(f.path)}" in old }.sumOf { it.bytes }
+        val why = "Deleted with Filet and kept so it can be restored." +
+            if (oldBytes > 0) " ${dev.niccc2007.filet.browser.humanSize(oldBytes)} of it was deleted over ${keepDays / 2} days ago." else ""
+        return MapHint(HintKind.BIN, HintGroup.SAFE, "Files in the bin", why, held.size, sizesOf(binned), null)
     }
 
     /** Installers for apps already installed, at the same version or older than the installed one. */

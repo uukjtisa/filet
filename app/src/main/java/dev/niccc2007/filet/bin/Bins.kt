@@ -3,6 +3,7 @@ package dev.niccc2007.filet.bin
 import dev.niccc2007.filet.links.LinkPaths
 import dev.niccc2007.filet.locker.LockerPaths
 import dev.niccc2007.filet.ops.uniqueChild
+import dev.niccc2007.filet.vfs.BinPaths
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
@@ -330,12 +331,32 @@ class Bins(
     }
 
     companion object {
-        const val DIR = ".filet-bin"
+        const val DIR = BinPaths.DIR
         private const val FILES = "files"
         private const val INFO = "info"
 
         /** Android's own marker, so a gallery never shows what the bin holds. See NoMedia. */
         private const val NOMEDIA = ".nomedia"
+
+        /**
+         * The top whose bin [path] is in, as text, or null when it is in no bin: the path up to
+         * the bin's folder. For paths held as text, as the Disk map holds them.
+         */
+        fun binTopOf(path: String): String? {
+            val at = path.indexOf(BinPaths.SEGMENT)
+            return if (at < 0) null else path.substring(0, at)
+        }
+
+        /**
+         * The id of the thing in a bin's `files/` that [path] is, or is inside; null for the
+         * bin's records (`info/`), its own folders, and anything outside a bin.
+         */
+        fun itemIdOf(path: String): String? {
+            val mark = BinPaths.SEGMENT + FILES + "/"
+            val at = path.indexOf(mark)
+            if (at < 0) return null
+            return path.substring(at + mark.length).substringBefore('/').takeIf { it.isNotEmpty() }
+        }
 
         fun binDir(top: VPath) = top.child(DIR)
         fun filesDir(top: VPath) = binDir(top).child(FILES)
@@ -351,7 +372,7 @@ class Bins(
          * for good from there.
          */
         fun topOf(p: VPath): VPath? {
-            if (p.segments.any { it == DIR }) return null
+            if (BinPaths.inBin(p)) return null
             return when {
                 p.scheme == ArchiveProvider.SCHEME -> topOf(archiveOf(p))
                 p.scheme == "local" -> LinkPaths.driveOf(p).takeIf { it.segments.isNotEmpty() && it != p }
@@ -366,7 +387,7 @@ class Bins(
 
         /** Why a path with no bin has none, in words for its row. */
         fun noBinWhy(p: VPath): String = when {
-            p.segments.any { it == DIR } -> "Already in the bin"
+            BinPaths.inBin(p) -> "Already in the bin"
             p.scheme == "local" || p.scheme == "root" -> "Android's own folders have no bin"
             p.scheme == "saf" -> "A folder reached through Android's picker has no bin"
             p.scheme == "peer" -> "Another phone's files have no bin here"

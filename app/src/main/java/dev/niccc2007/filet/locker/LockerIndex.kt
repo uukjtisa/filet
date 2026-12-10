@@ -51,7 +51,23 @@ class LockerIndex {
         val origin: String? = null,
     ) {
         val name: String get() = path.substringAfterLast('/')
+
+        /**
+         * Whether this is the Locker's bin or inside it (its deleted files and their `info/`
+         * records alike). See [dev.niccc2007.filet.vfs.BinPaths].
+         */
+        val binned: Boolean get() = dev.niccc2007.filet.vfs.BinPaths.inBin(path)
+
+        /**
+         * Whether the Locker's own lists show it: a file, outside the bin. The New card, the New
+         * page, the category pages and the counts all go by this, so none says more than another
+         * lists.
+         */
+        val listed: Boolean get() = !dir && !binned
     }
+
+    /** What the Locker's pages count: its files outside the bin, their bytes, and its folders. */
+    data class Shown(val files: Int, val bytes: Long, val folders: Int)
 
     /** One line of the history: what, where to or from, when. */
     data class Event(val name: String, val place: String, val at: Long, val released: Boolean)
@@ -145,8 +161,35 @@ class LockerIndex {
         }
     }
 
-    /** Every file, wherever it is. */
+    /**
+     * Every file, wherever it is, the bin's included: what the sealed files on disk are checked
+     * against. A list to show is [shown].
+     */
     fun files(): List<Entry> = entries.values.filter { !it.dir }
+
+    /**
+     * Every file the Locker's lists show: outside its bin ([Entry.listed]).
+     *
+     * Bug identified here: the Locker's New card and pages read [files], and the bin is a folder
+     * inside the Locker, so a file deleted in the Locker went on showing as new.
+     */
+    fun shown(): List<Entry> = entries.values.filter { it.listed }
+
+    /**
+     * [Shown] for the Locker's headers. Counted outside the bin, unlike [count] and [bytes], so a
+     * header never says more files than its page lists; the bin's space is on the Bin page and in
+     * the Disk map.
+     */
+    fun shownTotals(): Shown {
+        var files = 0
+        var bytes = 0L
+        var folders = 0
+        for (e in entries.values) {
+            if (e.binned) continue
+            if (e.dir) { if (e.path != ROOT) folders++ } else { files++; bytes += e.size }
+        }
+        return Shown(files, bytes, folders)
+    }
 
     /** How many folders, wherever they are; the Locker's own top is not one of them. */
     fun folders(): Int = entries.values.count { it.dir && it.path != ROOT }

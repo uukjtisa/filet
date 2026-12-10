@@ -116,7 +116,8 @@ fun LockerAllTop(vm: BrowserViewModel) {
     val vault = currentLocker(vm)
     val rev by vault.revision.collectAsState()
     val (count, bytes, folders) = remember(rev) {
-        runCatching { vault.read { i -> Triple(i.count(), i.bytes(), i.folders()) } }.getOrDefault(Triple(0, 0L, 0))
+        // Outside the bin, as the folder's own listing and the New page count (LockerIndex.shownTotals).
+        runCatching { vault.read { i -> i.shownTotals().let { Triple(it.files, it.bytes, it.folders) } } }.getOrDefault(Triple(0, 0L, 0))
     }
     val lock = rememberLockState(vm)
     Column(Modifier.fillMaxWidth()) {
@@ -201,7 +202,7 @@ internal object LockerCategory {
      */
     fun entries(id: String, files: List<LockerIndex.Entry>, category: MediaCategory): List<HistoryEntry> =
         files.asSequence()
-            .filter { !it.dir && of(it.name) == category }
+            .filter { it.listed && of(it.name) == category }
             .map { e ->
                 HistoryEntry(
                     path = LockerFeed.node(id, e).path.toString(),
@@ -217,7 +218,7 @@ internal object LockerCategory {
 
     /** [category]'s rows, or none while the Locker cannot be read. */
     fun read(vault: LockerVault, category: MediaCategory): List<HistoryEntry> =
-        runCatching { vault.read { it.files() } }.getOrDefault(emptyList()).let { entries(vault.id, it, category) }
+        runCatching { vault.read { it.shown() } }.getOrDefault(emptyList()).let { entries(vault.id, it, category) }
 
     /** What [n] files of [category] are called: "1 photo", "12 audio files". */
     fun noun(category: MediaCategory, n: Int): String {
@@ -247,7 +248,7 @@ internal object LockerCategory {
 internal object LockerNew {
     fun items(id: String, files: List<LockerIndex.Entry>): List<FeedItem> =
         files.asSequence()
-            .filter { !it.dir }
+            .filter { it.listed }
             .map { e ->
                 FeedItem(
                     node = LockerFeed.node(id, e),
@@ -260,5 +261,5 @@ internal object LockerNew {
 
     /** The open Locker's rows, or none while it cannot be read. */
     fun read(vault: LockerVault): List<FeedItem> =
-        runCatching { vault.read { it.files() } }.getOrDefault(emptyList()).let { items(vault.id, it) }
+        runCatching { vault.read { it.shown() } }.getOrDefault(emptyList()).let { items(vault.id, it) }
 }
