@@ -205,40 +205,59 @@ internal fun BigEditorScreen(vm: BrowserViewModel, node: VNode) {
     /**
      * Shows the part of the file around [at]. [top] is put at the top of the screen, [select] is
      * selected, or the caret goes to [caret]. Checks the file first: a changed file is not read.
+     *
+     * Bug identified here: the window was built from just before the point shown, so the point sat
+     * near the window's top edge; scrolling to it put the screen within reach of that edge, which
+     * loaded a window further up, which put the point near the bottom edge, and so on: after a drag
+     * of the rail the text never settled. The window is now centred on the point ([Slide.startFor]),
+     * a newer load cancels an older one, the scroll to the point is instant, and nothing moves the
+     * window again until the load has settled ([Held.settling]).
      */
     fun show(at: Long, top: Long? = null, caret: Long? = null, select: LongRange? = null) {
         val t = cur() ?: return
         val ed = editor ?: return
-        scope.launch {
-            val changed = withContext(Dispatchers.IO) { t.changedOnDisk() }
-            if (changed) {
-                stale = true
-                ed.isEditable = false
-                return@launch
-            }
-            val w = withContext(Dispatchers.IO) { t.window(at.coerceIn(0, t.doc.length)) }
-            held.applying = true
+        held.job?.cancel()
+        held.settling = true
+        held.job = scope.launch {
+            val me = coroutineContext[Job]
             try {
-                held.window = w
-                relabel()
-                ed.setText(w.text())
+                val changed = withContext(Dispatchers.IO) { t.changedOnDisk() }
+                if (changed) {
+                    stale = true
+                    ed.isEditable = false
+                    return@launch
+                }
+                val target = (top ?: select?.first ?: caret ?: at).coerceIn(0, t.doc.length)
+                val w = withContext(Dispatchers.IO) {
+                    val centred = t.window(Slide.startFor(target))
+                    if (Slide.holds(centred.start, centred.end, target, t.doc.length)) centred else t.window(target)
+                }
+                held.applying = true
+                try {
+                    held.window = w
+                    relabel()
+                    ed.setText(w.text())
+                } finally {
+                    held.applying = false
+                }
+                if (query.isNotEmpty() && findOpen) {
+                    ed.searcher.search(query, EditorSearcher.SearchOptions(EditorSearcher.SearchOptions.TYPE_NORMAL, true))
+                }
+                val pos = { b: Long -> w.indexOf(b.coerceIn(w.start, w.end))?.let { ed.text.indexer.getCharPosition(it) } }
+                if (select != null) {
+                    val a = pos(select.first)
+                    val b = pos(select.last + 1)
+                    if (a != null && b != null) ed.setSelectionRegion(a.line, a.column, b.line, b.column)
+                } else if (caret != null) {
+                    pos(caret)?.let { ed.setSelection(it.line, it.column) }
+                }
+                pos(target)?.let { p -> ed.post { scrollToLine(ed, p.line) } }
+                topByte = target
+                // The scroll lands a frame later, and wrapping lays the new text out after it.
+                delay(Slide.SETTLE_MS)
             } finally {
-                held.applying = false
+                if (held.job === me) held.settling = false
             }
-            if (query.isNotEmpty() && findOpen) {
-                ed.searcher.search(query, EditorSearcher.SearchOptions(EditorSearcher.SearchOptions.TYPE_NORMAL, true))
-            }
-            val pos = { b: Long -> w.indexOf(b.coerceIn(w.start, w.end))?.let { ed.text.indexer.getCharPosition(it) } }
-            if (select != null) {
-                val a = pos(select.first)
-                val b = pos(select.last + 1)
-                if (a != null && b != null) ed.setSelectionRegion(a.line, a.column, b.line, b.column)
-            } else if (caret != null) {
-                pos(caret)?.let { ed.setSelection(it.line, it.column) }
-            }
-            val shownTop = top ?: select?.first ?: caret ?: at
-            pos(shownTop)?.let { p -> ed.post { scrollToLine(ed, p.line) } }
-            topByte = shownTop
         }
     }
 
@@ -255,32 +274,20 @@ internal fun BigEditorScreen(vm: BrowserViewModel, node: VNode) {
         val ed = editor ?: return
         val w = held.window ?: return
         val t = cur() ?: return
-        if (held.applying || held.sliding || stale) return
+        if (held.applying || held.settling || stale) return
         val first = ed.firstVisibleLine
         val last = ed.lastVisibleLine
         val topIndex = runCatching { ed.text.getCharIndex(first, 0) }.getOrDefault(0)
         val top = w.offsetOf(topIndex)
         topByte = top
-        val near = 40
-        val down = last >= ed.lineCount - near && w.end < t.doc.length
-        val up = first < near && w.start > 0
-        if (!down && !up) return
-        held.sliding = true
+        if (!Slide.needed(first, last, ed.lineCount, moreAbove = w.start > 0, moreBelow = w.end < t.doc.length)) return
         val c = ed.cursor
         val caret = w.offsetOf(c.left)
         val selected = if (c.isSelected) w.offsetOf(c.left) until w.offsetOf(c.right) else null
-        val at = if (down) top else maxOf(0L, top - 192 * 1024)
-        scope.launch {
-            delay(16)
-            show(at, top = top, caret = caret.takeIf { selected == null }, select = selected?.takeIf { s ->
-                // A selection that will not fit what is shown next is carried as a big one.
-                val fits = s.last - s.first < 200 * 1024
-                if (!fits) bigSel = s
-                fits
-            })
-            delay(120)
-            held.sliding = false
-        }
+        // A selection that will not fit what is shown next is carried as a big one.
+        val fits = selected == null || selected.last - selected.first < Slide.SIZE / 4
+        if (!fits) bigSel = selected
+        show(top, top = top, caret = caret.takeIf { selected == null }, select = selected?.takeIf { fits })
     }
 
     fun step(back: Boolean) {
@@ -732,6 +739,32 @@ internal fun BigEditorScreen(vm: BrowserViewModel, node: VNode) {
     }
 }
 
+/**
+ * Where the editor's window of the file goes, and when it moves. Pure, so the rule that once made
+ * the text bounce after a drag of the rail is tested off the device.
+ */
+internal object Slide {
+    /** About how much of the file the editor holds at once. */
+    const val SIZE = 256 * 1024
+
+    /** Within this many of the editor's lines of either end, the window moves. */
+    const val NEAR = 40
+
+    /** How long a new window has to settle on screen before scrolling may move it again. */
+    const val SETTLE_MS = 250L
+
+    /** Where a window for [target] starts: with [target] in its middle, far from both ends. */
+    fun startFor(target: Long): Long = maxOf(0L, target - SIZE / 2)
+
+    /** Whether a window from [start] to [end] holds [target] (the end of the file counts). */
+    fun holds(start: Long, end: Long, target: Long, length: Long): Boolean =
+        target >= start && (target < end || end >= length)
+
+    /** Whether the screen, lines [first] to [last] of [lines], is near an end with more beyond it. */
+    fun needed(first: Int, last: Int, lines: Int, moreAbove: Boolean, moreBelow: Boolean): Boolean =
+        (moreBelow && last >= lines - NEAR) || (moreAbove && first < NEAR)
+}
+
 /** The steps the rail divides the file into: fine enough that a pixel of drag is a step. */
 private const val STEPS = 10_000
 
@@ -762,10 +795,13 @@ private class PiecesOf(private val clip: BigClip.Held) : dev.niccc2007.filet.tex
 /** What the screen holds, kept outside Compose's state: read from the editor's own callbacks. */
 private class Held {
     @Volatile var window: Window? = null
+    /** The window load in flight; a newer one cancels it. */
+    @Volatile var job: Job? = null
+    /** From a window load until it has settled on screen: scrolling meanwhile does not move it. */
+    @Volatile var settling = false
     @Volatile var base: Long? = null
     @Volatile var rows: IntArray = IntArray(0)
     @Volatile var applying = false
-    @Volatile var sliding = false
 
     /** The gutter's text for the editor's [line]. */
     fun label(line: Int, fmt: NumberFormat): String? {
@@ -998,6 +1034,7 @@ private fun scrollToLine(ed: FiletCodeEditor, line: Int) {
     val l = line.coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
     val y = (ed.layout.getCharLayoutOffset(l, 0)[0] - ed.rowHeight).toInt().coerceIn(0, ed.scrollMaxY.coerceAtLeast(0))
     ed.scroller.forceFinished(true)
-    ed.scroller.startScroll(ed.offsetX, ed.offsetY, 0, y - ed.offsetY)
+    // At once: an animated scroll passes the window's top on the way and reads as a scroll there.
+    ed.scroller.startScroll(ed.offsetX, ed.offsetY, 0, y - ed.offsetY, 0)
     ed.invalidate()
 }
