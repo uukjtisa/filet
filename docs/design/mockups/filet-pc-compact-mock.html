@@ -1,0 +1,156 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Filet Desktop Network Tool - compact</title><style>
+:root{--bg:#0E1315;--panel:#151C1F;--strip:#0A0E10;--line:#1E282C;--edge:#2A383D;--text:#E4EBEE;--soft:#D6E0E3;--muted:#7E9096;--dim:#9FB0B6;--url:#CFE3EA;--primary:#4E7382;--accent:#7FA8B8;--ok:#6FCF97;--warn:#E7B074;--btn:#1A2327;--tile:#1E2A2F}
+*{box-sizing:border-box} body{margin:0;background:#050708;color:var(--text);font:13px/1.35 "Segoe UI",system-ui,sans-serif}
+header{padding:16px 24px 4px} header h1{font-size:17px;margin:0 0 4px} header p{color:var(--dim);margin:0;max-width:1100px}
+.legend{color:var(--muted);font-size:11.5px;padding:4px 24px 10px}.legend span{outline:1.5px dashed var(--warn);outline-offset:2px;border-radius:4px;padding:0 4px}
+.frames{display:flex;gap:26px;flex-wrap:wrap;padding:6px 24px 30px;align-items:flex-start}
+.cap{color:var(--dim);font-size:12px;margin:0 0 6px;max-width:900px}
+.win{width:900px;height:640px;background:var(--bg);border:1px solid var(--edge);border-radius:10px;overflow:hidden;position:relative}
+.hb{height:40px;background:#06090A;border-bottom:1px solid #121A1D;display:flex;align-items:center;padding:0 4px 0 12px;gap:2px}
+.hb .t{color:var(--soft);font-weight:600;font-size:12.5px;margin-left:8px}.hb .sp{flex:1}
+.g{width:38px;height:30px;display:grid;place-items:center;color:#9AA0A6;border-radius:6px;font-size:13px}
+.g.on{background:#ffffff14;color:#E8EAED}
+.strip{display:flex;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line);align-items:center}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:12px;color:var(--dim)}
+.chip b{color:var(--text);font-weight:600}.chip b.ok{color:var(--ok)}
+.cols{display:flex;height:calc(100% - 40px - 43px)}
+.col{padding:10px 14px;overflow:hidden}.col.l{width:380px;border-right:1px solid var(--line)}.col.r{flex:1}
+.sh{display:flex;align-items:center;gap:6px;margin:2px 0 8px}.sh .h{color:var(--muted);font-size:11px;letter-spacing:.07em;text-transform:uppercase;flex:1}
+.b{background:var(--btn);border:1px solid var(--edge);border-radius:7px;padding:3px 9px;color:var(--soft);font-size:12px;white-space:nowrap}
+.b.p{background:var(--primary);border-color:var(--accent);color:#fff;font-weight:600}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;position:relative}
+.row{display:flex;align-items:center;gap:6px}
+.nm{font-weight:600;font-size:14px}.tag{border:1px solid var(--edge);color:var(--dim);border-radius:5px;font-size:10.5px;padding:0 5px}
+.more{margin-left:auto;width:28px;height:24px;display:grid;place-items:center;border-radius:6px;color:var(--dim);font-size:15px;letter-spacing:1px}
+.more.on{background:var(--tile);color:var(--text)}
+.url{display:flex;align-items:center;gap:6px;background:var(--bg);border-radius:7px;padding:3px 4px 3px 9px;margin-top:6px;font-family:Consolas,monospace;font-size:12px;color:var(--url)}
+.url .b{margin-left:auto;font-family:"Segoe UI";padding:2px 8px}
+.menu{position:absolute;z-index:5;width:210px;background:#11181B;border:1px solid var(--edge);border-radius:9px;padding:5px;box-shadow:0 10px 30px #000a}
+.menu .i{padding:6px 10px;border-radius:6px;color:var(--soft);font-size:12.5px;display:flex}.menu .i span{margin-left:auto;color:var(--muted);font-family:Consolas,monospace;font-size:11.5px}
+.menu .i.hot{background:var(--tile)}.menu .i.danger{color:#E58C80}.menu .sep{height:1px;background:var(--line);margin:4px 6px}
+.menu .lab{color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;padding:5px 10px 2px}
+.dev{display:flex;gap:10px}.ico{width:34px;height:34px;border-radius:9px;background:var(--tile);display:grid;place-items:center;color:var(--accent)}
+.pill{margin-left:auto;font-size:11px;border-radius:10px;padding:1px 8px}.pill.ok{background:#163527;color:var(--ok)}.pill.w{background:#3A2A14;color:var(--warn)}.pill.i{background:var(--tile);color:var(--dim)}
+.sub{color:var(--muted);font-size:11.5px}
+.meter{height:5px;background:#22302F;border-radius:3px;margin:5px 0 3px}.meter i{display:block;height:5px;width:26%;border-radius:3px;background:linear-gradient(90deg,var(--primary),var(--accent))}
+.scrim{position:absolute;inset:40px 0 0 0;background:#04080Acc;display:flex;align-items:center;justify-content:center}
+.sheet{width:440px;background:var(--panel);border:1px solid var(--edge);border-radius:14px;padding:16px 18px}
+.sheet .tt{font-size:16px;font-weight:600;margin-bottom:10px}
+.sec{color:var(--muted);font-size:11px;letter-spacing:.07em;text-transform:uppercase;margin:12px 0 6px}
+.tg{display:flex;align-items:center;gap:10px;padding:5px 0}.sw{width:32px;height:18px;border-radius:9px;background:var(--primary);position:relative}.sw:after{content:"";position:absolute;right:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+.kv{display:flex;align-items:center;gap:10px;padding:4px 0}.kv .k{color:var(--muted);width:64px}.kv .v{font-family:Consolas,monospace}
+.new{outline:1.5px dashed var(--warn);outline-offset:2px}
+</style></head><body>
+<header><h1>Filet Desktop Network Tool, compact</h1><p>Every card keeps what you look at; what you do to it is one ⋯ menu (right-click opens the same menu). Put in tray and Settings are glyphs in the header bar. Start-up, Connection and updates live in Settings.</p></header>
+<div class="legend"><span>dashed</span> = changed in this round</div>
+<div class="frames">
+ <div><p class="cap">1 · A share's ⋯ open (or right-click the card). The phone rows keep their main action as a button; the rest is in their ⋯.</p><div class="win">
+ <div class="hb"><span style="color:var(--accent)">&#9632;</span><span class="t">Filet Desktop Network Tool</span><span class="sp"></span>
+  <span class="g new" title="Settings">&#9881;</span><span class="g new" title="Put in tray">&#8615;</span><span class="g">&#8211;</span><span class="g">&#9633;</span><span class="g">&#10005;</span></div>
+ <div class="strip new"><span class="chip">Sharing <b class="ok">On · 2 folders</b></span><span class="chip">This PC <b>192.168.5.13:8322</b></span><span class="chip">On this network <b>2 online · 2 drives</b></span></div>
+ <div class="cols">
+  <div class="col l"><div class="sh"><span class="h">Sharing from this PC</span><span class="b">Stop</span><span class="b p">+ Add a folder</span></div>
+   
+<div class="card">
+ <div class="row"><span class="nm">C:</span><span class="tag">read+write</span><span class="more new on">&#8943;</span></div>
+ <div class="url">http://192.168.5.13:8322/a/trspc77<span class="b">Copy</span></div>
+</div>
+<div class="card">
+ <div class="row"><span class="nm">D:</span><span class="tag">read+write</span><span class="more new">&#8943;</span></div>
+ <div class="url">http://192.168.5.13:8322/a/trspc77d<span class="b">Copy</span></div>
+</div></div>
+  <div class="col r"><div class="sh"><span class="h">On this network</span><span class="b">Refresh</span></div>
+   <div class="card"><div class="dev"><div class="ico" style="color:var(--warn);background:#2A2116">&#9888;</div><div style="flex:1"><div class="row"><span class="nm">NCO-LX1-Whole Phone</span><span class="pill w">Not answering</span></div>
+    <div class="sub">Filet drive at 192.168.5.28:11111</div></div></div>
+    <div class="row" style="margin-top:6px"><span class="b" style="opacity:.45">Open in Explorer</span><span class="more new">&#8943;</span></div></div>
+   <div class="card"><div class="dev"><div class="ico">&#9638;</div><div style="flex:1"><div class="row"><span class="nm">LGN-LX2-Whole Phone Honor X7D</span><span class="pill ok">Mounted on Z:</span></div>
+    <div class="meter"><i></i></div><div class="sub">61.8 GB used · 176 GB free · Whole phone, read+write</div></div></div>
+    <div class="row" style="margin-top:6px"><span class="b p">Open in Explorer</span><span class="more new">&#8943;</span></div></div>
+   <div class="card"><div class="dev"><div class="ico">&#9638;</div><div style="flex:1"><div class="row"><span class="nm">LGN-LX2-Termux Home Honor</span><span class="pill i">Not mounted</span></div>
+    <div class="sub">192.168.5.24:22222 · home, read+write</div></div></div>
+    <div class="row" style="margin-top:6px"><span class="b p">Mount</span></div></div>
+  </div>
+ </div>
+ <div class="menu" style="left:300px;top:150px">
+ <div class="lab">Copy</div>
+ <div class="i">Address<span>192.168.5.13</span></div><div class="i">Port<span>8322</span></div><div class="i">Access code<span>trspc77</span></div>
+ <div class="i">Link</div><div class="i">Show QR</div>
+ <div class="sep"></div>
+ <div class="i hot">Rename</div><div class="i">Change folder</div><div class="i">Change code</div><div class="i">Sign-in</div><div class="i">Make read only</div>
+ <div class="sep"></div><div class="i danger">Remove</div>
+</div>
+ 
+</div></div>
+ <div><p class="cap">2 · A phone's ⋯ open.</p><div class="win">
+ <div class="hb"><span style="color:var(--accent)">&#9632;</span><span class="t">Filet Desktop Network Tool</span><span class="sp"></span>
+  <span class="g new" title="Settings">&#9881;</span><span class="g new" title="Put in tray">&#8615;</span><span class="g">&#8211;</span><span class="g">&#9633;</span><span class="g">&#10005;</span></div>
+ <div class="strip new"><span class="chip">Sharing <b class="ok">On · 2 folders</b></span><span class="chip">This PC <b>192.168.5.13:8322</b></span><span class="chip">On this network <b>2 online · 2 drives</b></span></div>
+ <div class="cols">
+  <div class="col l"><div class="sh"><span class="h">Sharing from this PC</span><span class="b">Stop</span><span class="b p">+ Add a folder</span></div>
+   
+<div class="card">
+ <div class="row"><span class="nm">C:</span><span class="tag">read+write</span><span class="more new">&#8943;</span></div>
+ <div class="url">http://192.168.5.13:8322/a/trspc77<span class="b">Copy</span></div>
+</div>
+<div class="card">
+ <div class="row"><span class="nm">D:</span><span class="tag">read+write</span><span class="more new">&#8943;</span></div>
+ <div class="url">http://192.168.5.13:8322/a/trspc77d<span class="b">Copy</span></div>
+</div></div>
+  <div class="col r"><div class="sh"><span class="h">On this network</span><span class="b">Refresh</span></div>
+   <div class="card"><div class="dev"><div class="ico" style="color:var(--warn);background:#2A2116">&#9888;</div><div style="flex:1"><div class="row"><span class="nm">NCO-LX1-Whole Phone</span><span class="pill w">Not answering</span></div>
+    <div class="sub">Filet drive at 192.168.5.28:11111</div></div></div>
+    <div class="row" style="margin-top:6px"><span class="b" style="opacity:.45">Open in Explorer</span><span class="more new">&#8943;</span></div></div>
+   <div class="card"><div class="dev"><div class="ico">&#9638;</div><div style="flex:1"><div class="row"><span class="nm">LGN-LX2-Whole Phone Honor X7D</span><span class="pill ok">Mounted on Z:</span></div>
+    <div class="meter"><i></i></div><div class="sub">61.8 GB used · 176 GB free · Whole phone, read+write</div></div></div>
+    <div class="row" style="margin-top:6px"><span class="b p">Open in Explorer</span><span class="more new on">&#8943;</span></div></div>
+   <div class="card"><div class="dev"><div class="ico">&#9638;</div><div style="flex:1"><div class="row"><span class="nm">LGN-LX2-Termux Home Honor</span><span class="pill i">Not mounted</span></div>
+    <div class="sub">192.168.5.24:22222 · home, read+write</div></div></div>
+    <div class="row" style="margin-top:6px"><span class="b p">Mount</span></div></div>
+  </div>
+ </div>
+ <div class="menu" style="left:690px;top:300px;width:180px">
+ <div class="i">Unmount</div><div class="i">Rename</div><div class="i">Change letter</div>
+</div>
+ 
+</div></div>
+ <div><p class="cap">3 · The gear opens Settings.</p><div class="win">
+ <div class="hb"><span style="color:var(--accent)">&#9632;</span><span class="t">Filet Desktop Network Tool</span><span class="sp"></span>
+  <span class="g new on" title="Settings">&#9881;</span><span class="g new" title="Put in tray">&#8615;</span><span class="g">&#8211;</span><span class="g">&#9633;</span><span class="g">&#10005;</span></div>
+ <div class="strip new"><span class="chip">Sharing <b class="ok">On · 2 folders</b></span><span class="chip">This PC <b>192.168.5.13:8322</b></span><span class="chip">On this network <b>2 online · 2 drives</b></span></div>
+ <div class="cols">
+  <div class="col l"><div class="sh"><span class="h">Sharing from this PC</span><span class="b">Stop</span><span class="b p">+ Add a folder</span></div>
+   
+<div class="card">
+ <div class="row"><span class="nm">C:</span><span class="tag">read+write</span><span class="more new">&#8943;</span></div>
+ <div class="url">http://192.168.5.13:8322/a/trspc77<span class="b">Copy</span></div>
+</div>
+<div class="card">
+ <div class="row"><span class="nm">D:</span><span class="tag">read+write</span><span class="more new">&#8943;</span></div>
+ <div class="url">http://192.168.5.13:8322/a/trspc77d<span class="b">Copy</span></div>
+</div></div>
+  <div class="col r"><div class="sh"><span class="h">On this network</span><span class="b">Refresh</span></div>
+   <div class="card"><div class="dev"><div class="ico" style="color:var(--warn);background:#2A2116">&#9888;</div><div style="flex:1"><div class="row"><span class="nm">NCO-LX1-Whole Phone</span><span class="pill w">Not answering</span></div>
+    <div class="sub">Filet drive at 192.168.5.28:11111</div></div></div>
+    <div class="row" style="margin-top:6px"><span class="b" style="opacity:.45">Open in Explorer</span><span class="more new">&#8943;</span></div></div>
+   <div class="card"><div class="dev"><div class="ico">&#9638;</div><div style="flex:1"><div class="row"><span class="nm">LGN-LX2-Whole Phone Honor X7D</span><span class="pill ok">Mounted on Z:</span></div>
+    <div class="meter"><i></i></div><div class="sub">61.8 GB used · 176 GB free · Whole phone, read+write</div></div></div>
+    <div class="row" style="margin-top:6px"><span class="b p">Open in Explorer</span><span class="more new">&#8943;</span></div></div>
+   <div class="card"><div class="dev"><div class="ico">&#9638;</div><div style="flex:1"><div class="row"><span class="nm">LGN-LX2-Termux Home Honor</span><span class="pill i">Not mounted</span></div>
+    <div class="sub">192.168.5.24:22222 · home, read+write</div></div></div>
+    <div class="row" style="margin-top:6px"><span class="b p">Mount</span></div></div>
+  </div>
+ </div>
+ 
+ <div class="scrim"><div class="sheet new"><div class="tt">Settings</div>
+  <div class="sec">Starting</div>
+  <div class="tg"><span class="sw"></span>Start with this computer</div>
+  <div class="tg"><span class="sw"></span>Start in the tray</div>
+  <div class="sec">Connection</div>
+  <div class="kv"><span class="k">Address</span><span class="v">192.168.5.13</span><span class="sub">Realtek PCIe GbE</span></div>
+  <div class="kv"><span class="k">Port</span><span class="v">8322</span><span class="b" style="margin-left:auto">Change</span></div>
+  <div class="sec">About</div>
+  <div class="kv"><span class="k">Version</span><span class="v">0.2.0</span><span class="b" style="margin-left:auto">Check for updates</span></div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><span class="b">Done</span></div>
+ </div></div>
+</div></div>
+</div></body></html>

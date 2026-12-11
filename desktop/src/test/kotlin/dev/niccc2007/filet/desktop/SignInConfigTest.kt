@@ -49,4 +49,34 @@ class SignInConfigTest {
         assertEquals(Rectangle(100, 100, 900, 700), WindowEdges.resized(start, 100, 100, 0, 0, 1, 1, min))
         assertEquals(Rectangle(100, 220, 800, 480), WindowEdges.resized(start, 0, 300, 0, 1, 0, -1, min))
     }
+
+    @Test
+    fun `an edit that points the share elsewhere remounts, a new name alone does not`() {
+        val p = KnownPhone("p1", "LGN", "LGN", "192.168.5.24", 22222, "tres33", user = "sam")
+        assertFalse(MountModel.moves(p, "192.168.5.24", 22222, "tres33", "sam", ""))
+        assertFalse(MountModel.moves(p, "192.168.5.24 ", 22222, "tres33", " sam", ""))
+        assertTrue(MountModel.moves(p, "192.168.5.30", 22222, "tres33", "sam", ""))
+        assertTrue(MountModel.moves(p, "192.168.5.24", 22223, "tres33", "sam", ""))
+        assertTrue(MountModel.moves(p, "192.168.5.24", 22222, "new1", "sam", ""))
+        assertTrue(MountModel.moves(p, "192.168.5.24", 22222, "tres33", "", ""))
+        // A password typed again is a new sign-in, which the drive must be mounted with.
+        assertTrue(MountModel.moves(p, "192.168.5.24", 22222, "tres33", "sam", "pw12"))
+    }
+
+    @Test
+    fun `Edit says what is missing, and asks for the password only when the drive must sign in again`() {
+        assertNull(MountModel.editBlocker("LGN", "192.168.5.24", "22222", "tres33", true, "sam", "", moves = false))
+        assertEquals("Type the password.", MountModel.editBlocker("LGN", "192.168.5.30", "22222", "tres33", true, "sam", "", moves = true))
+        assertEquals("Type a port from 1 to 65535.", MountModel.editBlocker("LGN", "192.168.5.24", "70000", "tres33", false, "", "", moves = true))
+        assertEquals("Type the address.", MountModel.editBlocker("LGN", "", "22222", "tres33", false, "", "", moves = true))
+        assertEquals("Type a name.", MountModel.editBlocker(" ", "192.168.5.24", "22222", "tres33", false, "", "", moves = false))
+    }
+
+    @Test
+    fun `a share that asks its prober to sign in is answering, not refused`() {
+        val asked = dev.niccc2007.filet.desktop.mount.ProbeResult.Refused("This share needs a user name and password.", 401)
+        assertEquals(true, MountModel.nextHealth(null, asked).answering)
+        val wrongCode = dev.niccc2007.filet.desktop.mount.ProbeResult.Refused("Wrong access code.", 403)
+        assertEquals(false, MountModel.nextHealth(null, wrongCode).answering)
+    }
 }

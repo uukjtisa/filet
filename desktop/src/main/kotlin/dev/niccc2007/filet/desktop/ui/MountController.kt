@@ -131,7 +131,8 @@ class MountController(
         val fresh = attached.filter { !spaces.containsKey(it.target) }
         if (probe || fresh.isNotEmpty()) withContext(Dispatchers.IO) {
             for (a in if (probe) attached else fresh) {
-                val r = Probe.check(a.target)
+                // Signed in with what this session mounted it with, so the space can be read.
+                val r = Probe.check(signIns[signInKey(a.target)]?.let { (u, p) -> a.target.copy(user = u, password = p) } ?: a.target)
                 val before = spaces[a.target]
                 spaces[a.target] = ((r as? ProbeResult.Ok)?.space ?: before?.first) to MountModel.nextHealth(before?.second, r)
             }
@@ -208,6 +209,65 @@ class MountController(
      * address is mounted there, and from the saved entry otherwise. [onDone] runs on the event
      * thread with null on success.
      */
+    /** The sign-ins this session mounted with, by endpoint. Memory only: never written anywhere. */
+    private val signIns = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+
+    private fun signInKey(t: DavTarget) = "${t.host.lowercase()}:${t.port}/${t.code}"
+
+    private fun remember(t: DavTarget) {
+        if (t.user.isNotEmpty()) signIns[signInKey(t)] = t.user to t.password else signIns.remove(signInKey(t))
+    }
+
+    /**
+     * Change a saved share: its name, address, port, access code or sign-in. A change of where it
+     * points is tried first; a mounted drive is then mounted again on the same letter. A name alone
+     * is [rename].
+     */
+    fun edit(
+        row: MountModel.PhoneRow,
+        label: String,
+        host: String,
+        port: Int,
+        code: String,
+        user: String,
+        password: String,
+        onDone: (String?) -> Unit,
+    ) {
+        val phone = row.phone ?: return onDone("Mount it first.")
+        val clean = DavTarget.cleanCode(code) ?: return onDone("Type the access code shown on the device.")
+        val name = label.trim().ifEmpty { phone.name }
+        if (!MountModel.moves(phone, host, port, clean, user, password)) return rename(row, name, onDone)
+        val target = DavTarget(host.trim(), port, phone.secure, phone.base, clean, user.trim(), password)
+        val drive = row.drive
+        val id = row.id
+        if (id in _busy.value) return
+        _busy.update { it + id }
+        _errors.update { it - id }
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                when (val pr = Probe.check(target)) {
+                    is ProbeResult.Refused -> MountResult.Failed(pr.message, pr.status)
+                    ProbeResult.Unreachable -> MountResult.Failed(ProbeErrors.UNREACHABLE)
+                    is ProbeResult.Ok -> {
+                        spaces[target.bare()] = pr.space to MountModel.Health(true)
+                        if (drive == null) MountResult.Ok("")
+                        else (mounter.unmount(drive, force = false) as? MountResult.Failed)
+                            ?: mounter.mount(target, name, DriveLetters.letterOf(drive.where))
+                    }
+                }
+            }
+            if (r is MountResult.Ok) {
+                remember(target)
+                save(MountModel.upsert(_known.value, phone.copy(
+                    label = name, host = target.host, port = target.port, code = target.code, user = target.user,
+                    letter = if (drive != null) DriveLetters.letterOf(r.where) ?: phone.letter else phone.letter,
+                )))
+            }
+            finish(id, r)
+            onDone((r as? MountResult.Failed)?.message)
+        }
+    }
+
     fun mount(
         row: MountModel.PhoneRow,
         label: String,
@@ -234,12 +294,13 @@ class MountController(
                     is ProbeResult.Refused -> MountResult.Failed(pr.message, pr.status)
                     ProbeResult.Unreachable -> MountResult.Failed(ProbeErrors.UNREACHABLE)
                     is ProbeResult.Ok -> {
-                        spaces[target] = pr.space to MountModel.Health(true)
+                        spaces[target.bare()] = pr.space to MountModel.Health(true)
                         free(letter) ?: mounter.mount(target, name, letter?.letter)
                     }
                 }
             }
             if (result is MountResult.Ok) {
+                remember(target)
                 val peer = row.peer
                 save(MountModel.upsert(_known.value, KnownPhone(
                     id = id,

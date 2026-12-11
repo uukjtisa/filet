@@ -77,6 +77,9 @@ fun FiletWindow(
     askClose: Boolean = false,
     /** Its answer: true turns the tool off, false sends it to the tray, null keeps it as it is. */
     onCloseAnswer: (Boolean?) -> Unit = {},
+    /** Settings is open (the header bar's gear). */
+    settings: Boolean = false,
+    onSettingsDone: () -> Unit = {},
 ) {
     val live by peers.collectAsState()
     val known by mounts.known.collectAsState()
@@ -90,10 +93,13 @@ fun FiletWindow(
     // the row itself is re-read on every change rather than captured when the dialog opened.
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var picking by remember { mutableStateOf<PickRequest?>(null) }
+    // The shared folder whose Edit sheet is open, by path.
+    var editingShare by remember { mutableStateOf<String?>(null) }
+    val shares by host.shares.collectAsState()
 
     Box(Modifier.fillMaxSize().background(Ink.bg)) {
         Column(Modifier.fillMaxSize()) {
-            StatusStrip(host, rows, views.size, updater, toTray)
+            StatusStrip(host, rows, views.size)
             Box(Modifier.fillMaxWidth().height(1.dp).background(Ink.line))
             UpdateBar(updater, install)
             // Two columns while they fit; one scrolling column in a narrow window.
@@ -101,13 +107,13 @@ fun FiletWindow(
                 val wide = maxWidth
                 if (wide >= 820.dp) {
                     Row(Modifier.fillMaxSize()) {
-                        ScrollPane(Modifier.width((wide * 0.42f).coerceIn(380.dp, 480.dp)).fillMaxHeight()) { SharingColumn(host) { picking = it } }
+                        ScrollPane(Modifier.width((wide * 0.42f).coerceIn(380.dp, 480.dp)).fillMaxHeight()) { SharingColumn(host, { picking = it }) { editingShare = it } }
                         Box(Modifier.width(1.dp).fillMaxHeight().background(Ink.line))
                         ScrollPane(Modifier.weight(1f).fillMaxHeight()) { NetworkColumn(rows, mounts, rescan) { sheet = it } }
                     }
                 } else {
                     ScrollPane(Modifier.fillMaxSize()) {
-                        SharingColumn(host) { picking = it }
+                        SharingColumn(host, { picking = it }) { editingShare = it }
                         Box(Modifier.fillMaxWidth().height(1.dp).background(Ink.line))
                         NetworkColumn(rows, mounts, rescan) { sheet = it }
                     }
@@ -128,10 +134,17 @@ fun FiletWindow(
                     when (s) {
                         is Sheet.Mount -> MountSheet(row, rows, mounts) { sheet = null }
                         is Sheet.Letter -> LetterSheet(row, rows, mounts) { sheet = null }
+                        is Sheet.Edit -> DeviceEditSheet(row, mounts) { sheet = null }
                     }
                 }
             }
         }
+        editingShare?.let { path ->
+            val s = shares.firstOrNull { dev.niccc2007.filet.desktop.Shares.samePath(it.path, path) }
+            if (s == null) editingShare = null
+            else Scrim { ShareEditSheet(host, s) { editingShare = null } }
+        }
+        if (settings) Scrim { SettingsSheet(host, updater, onSettingsDone) }
         if (askClose) {
             Box(
                 Modifier.fillMaxSize().background(Color(0x9E04080A))
@@ -165,28 +178,38 @@ private sealed interface Sheet {
     val id: String
     data class Mount(override val id: String) : Sheet
     data class Letter(override val id: String) : Sheet
+    data class Edit(override val id: String) : Sheet
+}
+
+/** Dims the window and holds a sheet in its middle; nothing behind it can be pressed. */
+@Composable
+private fun Scrim(content: @Composable () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().background(Color(0x9E04080A))
+            .clickable(remember { MutableInteractionSource() }, indication = null) {},
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 // ── the strip ───────────────────────────────────────────────────────────────────────────────
 
-/** "Is it working", at a glance: sharing, this PC's address, what is on the network, autostart. */
+/** "Is it working", at a glance: sharing, this PC's address, what is on the network. */
 @Composable
-private fun StatusStrip(host: HostService, rows: List<MountModel.PhoneRow>, drives: Int, updater: Updater, toTray: (() -> Unit)?) {
+private fun StatusStrip(host: HostService, rows: List<MountModel.PhoneRow>, drives: Int) {
     val shares by host.shares.collectAsState()
     val running by host.running.collectAsState()
     val chosen by host.chosenAddress.collectAsState()
     val addresses by host.addresses.collectAsState()
     val port by host.port.collectAsState()
     val folders = plural(shares.size, "folder")
-    // Wraps in a narrow window rather than pushing the switch off the edge.
     FlowRow(
-        Modifier.fillMaxWidth().background(Ink.strip).padding(horizontal = 18.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().background(Ink.strip).padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Stat("SHARING", if (running) "On · $folders" else "Off · $folders", if (running) Ink.ok else Ink.muted)
+        Stat("Sharing", if (running) "On · $folders" else "Off · $folders", if (running) Ink.ok else Ink.muted)
         Stat(
-            "THIS PC",
+            "This PC",
             when {
                 !running -> "Not sharing"
                 chosen != null -> "${chosen!!.ip}:$port"
@@ -195,12 +218,7 @@ private fun StatusStrip(host: HostService, rows: List<MountModel.PhoneRow>, driv
             },
             mono = running && (chosen != null || addresses.size == 1),
         )
-        Stat("ON THIS NETWORK", "${rows.count { it.online }} online · ${plural(drives, "drive")}")
-        Spacer(Modifier.weight(1f))
-        val why = remember { Autostart.unavailable() }
-        Box(Modifier.align(Alignment.CenterVertically)) { StartToggle(host, why) }
-        toTray?.let { hide -> Box(Modifier.align(Alignment.CenterVertically)) { Btn("Put in tray") { hide() } } }
-        Box(Modifier.align(Alignment.CenterVertically).padding(start = 8.dp)) { VersionChip(updater) }
+        Stat("On this network", "${rows.count { it.online }} online · ${plural(drives, "drive")}")
     }
 }
 
@@ -227,12 +245,14 @@ private fun StartToggle(host: HostService, why: String?) {
 
 @Composable
 private fun Stat(label: String, value: String, color: Color = Ink.text, mono: Boolean = false) {
-    Column(
-        Modifier.background(Ink.panel, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 8.dp).widthIn(min = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+    Row(
+        Modifier.background(Ink.panel, RoundedCornerShape(8.dp)).border(1.dp, Ink.line, RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Txt(label, 11, Ink.muted, spaced = true)
-        Txt(value, 15, color, bold = true, mono = mono, oneLine = true)
+        Txt(label, 12, Ink.dim)
+        Txt(value, 12.5, color, bold = true, mono = mono, oneLine = true)
     }
 }
 
@@ -241,13 +261,11 @@ private fun plural(n: Int, what: String) = "$n $what" + if (n == 1) "" else "s"
 // ── left: what this PC offers ───────────────────────────────────────────────────────────────
 
 @Composable
-private fun SharingColumn(host: HostService, pick: (PickRequest) -> Unit) {
+private fun SharingColumn(host: HostService, pick: (PickRequest) -> Unit, onEdit: (String) -> Unit) {
     val shares by host.shares.collectAsState()
     val running by host.running.collectAsState()
     val endpoints by host.endpoints.collectAsState()
     val missing by host.missing.collectAsState()
-    val chosen by host.chosenAddress.collectAsState()
-    val port by host.port.collectAsState()
     var note by remember { mutableStateOf<String?>(null) }
     // Re-read every twenty seconds, so changing the setting clears the warning without a restart.
     var netWarn by remember { mutableStateOf<String?>(null) }
@@ -258,9 +276,6 @@ private fun SharingColumn(host: HostService, pick: (PickRequest) -> Unit) {
             kotlinx.coroutines.delay(20_000)
         }
     }
-    // One inline editor at a time, keyed by what it edits: "name:<path>", "code:<path>" or "port".
-    var editing by remember { mutableStateOf<String?>(null) }
-    var draft by remember { mutableStateOf("") }
     // The share whose QR is showing. One at a time: each holds an access code.
     var qr by remember { mutableStateOf<String?>(null) }
 
@@ -283,7 +298,7 @@ private fun SharingColumn(host: HostService, pick: (PickRequest) -> Unit) {
     if (running && endpoints.any { !it.confident && it.urls.size > 1 }) {
         Txt(
             "This PC has more than one network address and Filet cannot tell which one other devices can reach. " +
-                "Pick the one on the same network as the phone or PC that will connect, under Connection below.",
+                "Pick the one on the same network as the phone or PC that will connect, in Settings.",
             12.5, Ink.warn,
         )
     }
@@ -295,35 +310,14 @@ private fun SharingColumn(host: HostService, pick: (PickRequest) -> Unit) {
             s = s,
             e = if (running) endpoints.firstOrNull { it.path == s.path } else null,
             gone = missing.any { it.path == s.path },
-            editing = editing,
-            draft = draft,
             qrOpen = qr == s.path,
-            onDraft = { draft = it },
-            onEdit = { key, start -> editing = key; draft = start; note = null },
-            onDone = { editing = null },
             onQr = { qr = if (qr == s.path) null else s.path },
             onNote = { note = it },
+            onEdit = { note = null; onEdit(s.path) },
             pick = pick,
         )
     }
 
-    // This PC's connection, in one place: the address the shares are reached at and the port,
-    // each saying where its value came from and offering only what changes it (hub
-    // 8fc254819cb83b6e). The old "Choose automatically" showed whenever an address was in use,
-    // including the ones Filet had chosen itself, where pressing it changed nothing; the port's
-    // row sat loose under the shares, away from the address it completes.
-    SectionHead("CONNECTION")
-    ConnectionPanel(
-        host = host,
-        running = running,
-        port = port,
-        editingPort = editing == "port",
-        draft = draft,
-        onDraft = { draft = it },
-        onEditPort = { on -> editing = if (on) "port" else null; if (on) draft = host.preferredPort.toString(); note = null },
-        onNote = { note = it },
-    )
-    Autostart.unavailable()?.let { Txt("Start with this computer: $it", 12, Ink.muted) }
     note?.let { Txt(it, 13, Ink.warn) }
 }
 
@@ -404,116 +398,125 @@ private fun ConnectionPanel(
     }
 }
 
-/** One shared folder: its name and permission, its address, its QR, and what can be done to it. */
+/**
+ * One shared folder, compact: its name and tags, and its link with Copy. Everything done to it is
+ * one menu, from the ⋯ button or a right-click anywhere on the card.
+ */
 @Composable
 private fun SharePanel(
     host: HostService,
     s: Share,
     e: Endpoint?,
     gone: Boolean,
-    editing: String?,
-    draft: String,
     qrOpen: Boolean,
-    onDraft: (String) -> Unit,
-    onEdit: (String, String) -> Unit,
-    onDone: () -> Unit,
     onQr: () -> Unit,
     onNote: (String?) -> Unit,
+    onEdit: () -> Unit,
     pick: (PickRequest) -> Unit,
 ) {
-    Panel {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Txt(s.name, 15, bold = true, oneLine = true, modifier = Modifier.weight(1f))
-            Tag(if (s.writable) "read+write" else "read only")
-            if (s.signIn) Tag("sign-in")
-        }
-        Txt(if (gone) "${s.path}  (folder not found)" else s.path, 12.5, if (gone) Ink.warn else Ink.muted, mono = true, oneLine = true)
+    val menu = rememberMenu()
+    val link = e?.let { ShareQr.link(host.name, host.deviceId, it) }
+    val entries = buildList {
         if (e != null) {
-            if (e.confident || e.urls.size <= 1) {
-                UrlRow(e.url)
-            } else {
-                // Not confident: e.url is only the first candidate, so it is never shown alone.
-                // Each listed so the right one can be copied. Choosing among them is under Connection:
-                // the address is this PC's, not one folder's.
-                for (u in e.urls) {
-                    Txt(u.adapter, 12, Ink.muted)
-                    UrlRow(u.url)
-                }
-            }
-            // Each part on its own, to copy into another device's boxes: the address apart from
-            // the port, as Add a place on a phone takes them.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                e.hosts.firstOrNull()?.let { h -> Btn("Address $h") { copy(h) } }
-                if (e.port > 0) Btn("Port ${e.port}") { copy(e.port.toString()) }
-                if (e.code.isNotEmpty()) Btn("Code ${e.code}") { copy(e.code) }
-                if (s.signIn) Btn("User ${s.user}") { copy(s.user) }
-            }
-        }
-        when (editing) {
-            "name:${s.path}" -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field(draft, onDraft, "share name", Modifier.weight(1f))
-                Btn("Rename", enabled = draft.isNotBlank(), primary = true) { host.rename(s.path, draft.trim()); onDone() }
-                Btn("Cancel", kind = BtnKind.GHOST) { onDone() }
-            }
-            "code:${s.path}" -> {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Field(draft, onDraft, "letters and digits", Modifier.weight(1f))
-                    Btn("Set", enabled = draft.isNotBlank(), primary = true) {
-                        val why = host.setCode(s.path, draft.trim())
-                        onNote(why)
-                        if (why == null) onDone()
-                    }
-                    Btn("New random") {
-                        val why = host.setCode(s.path, null)
-                        onNote(why)
-                        if (why == null) onDone()
-                    }
-                    Btn("Cancel", kind = BtnKind.GHOST) { onDone() }
-                }
-                Txt("The code stays the same every launch until it is changed here. A drive mapped to the old address stops working until it is mapped again.", 12, Ink.muted)
-            }
-            "signin:${s.path}" -> {
-                // The editor's draft holds the user; the password is never stored, so its box
-                // starts empty, and empty keeps the one already set (SignInRule.saved).
-                var password by remember(s.path) { mutableStateOf("") }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Txt("User", 12.5, Ink.muted, modifier = Modifier.width(72.dp))
-                    Field(draft, { onDraft(it.trim()) }, "user name", Modifier.weight(1f))
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Txt("Password", 12.5, Ink.muted, modifier = Modifier.width(72.dp))
-                    Field(password, { password = it }, if (s.signIn) "type a new one to change it" else "password", Modifier.weight(1f), secret = true)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Btn("Save", enabled = draft.isNotBlank(), primary = true) {
-                        val why = host.setSignIn(s.path, draft, password)
-                        onNote(why)
-                        if (why == null) onDone()
-                    }
-                    if (s.signIn) Btn("Remove sign-in") {
-                        onNote(host.setSignIn(s.path, "", ""))
-                        onDone()
-                    }
-                    Btn("Cancel", kind = BtnKind.GHOST) { onDone() }
-                }
-            }
-        }
-        val link = e?.let { ShareQr.link(host.name, host.deviceId, it) }
-        if (qrOpen && link != null) QrBlock(link)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Btn("Rename") { onEdit("name:${s.path}", s.name) }
-            // Same name, code and address; only the folder behind it changes.
-            Btn("Change folder") {
-                pick(PickRequest("Move ${s.name} to another folder", "Use this folder", s.path) { onNote(host.moveShare(s.path, it.path)) })
-            }
-            if (e != null) Btn("Change code") { onEdit("code:${s.path}", "") }
-            Btn("Sign-in") { onEdit("signin:${s.path}", s.user) }
-            Btn(if (s.writable) "Make read only" else "Make writable") { host.setWritable(s.path, !s.writable) }
+            add(MenuEntry.Label("COPY"))
+            e.hosts.firstOrNull()?.let { h -> add(MenuEntry.Item("Address", h) { copy(h) }) }
+            if (e.port > 0) add(MenuEntry.Item("Port", e.port.toString()) { copy(e.port.toString()) })
+            if (e.code.isNotEmpty()) add(MenuEntry.Item("Access code", e.code) { copy(e.code) })
+            if (s.signIn) add(MenuEntry.Item("User", s.user) { copy(s.user) })
             if (link != null) {
-                Btn(if (qrOpen) "Hide QR" else "QR", primary = qrOpen) { onQr() }
-                Btn("Copy link") { copy(link) }
+                add(MenuEntry.Item("Link") { copy(link) })
+                add(MenuEntry.Item(if (qrOpen) "Hide QR" else "Show QR") { onQr() })
             }
-            Btn("Remove", kind = BtnKind.GHOST) { host.removeShare(s.path) }
+            add(MenuEntry.Sep)
+        }
+        add(MenuEntry.Item("Edit") { onEdit() })
+        // Same name, code and address; only the folder behind it changes.
+        add(MenuEntry.Item("Change folder") {
+            pick(PickRequest("Move ${s.name} to another folder", "Use this folder", s.path) { onNote(host.moveShare(s.path, it.path)) })
+        })
+        add(MenuEntry.Item(if (s.writable) "Make read only" else "Make writable") { host.setWritable(s.path, !s.writable) })
+        add(MenuEntry.Sep)
+        add(MenuEntry.Item("Remove", danger = true) { host.removeShare(s.path) })
+    }
+    Box(Modifier.fillMaxWidth().rightClickMenu(menu)) {
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Txt(s.name, 15, bold = true, oneLine = true, modifier = Modifier.weight(1f, fill = false))
+                    Tag(if (s.writable) "read+write" else "read only")
+                    if (s.signIn) Tag("sign-in")
+                }
+                MoreButton(menu, entries)
+            }
+            // The folder, only where the name does not already say it, and always when it is gone.
+            val folderName = s.path.replace('\\', '/').trimEnd('/').substringAfterLast('/').ifEmpty { s.path }
+            if (gone || !folderName.equals(s.name, ignoreCase = true)) {
+                Txt(if (gone) "${s.path}  (folder not found)" else s.path, 12.5, if (gone) Ink.warn else Ink.muted, mono = true, oneLine = true)
+            }
+            if (e != null) {
+                if (e.confident || e.urls.size <= 1) {
+                    UrlRow(e.url)
+                } else {
+                    // Not confident: e.url is only the first candidate, so it is never shown alone.
+                    // Each listed so the right one can be copied; choosing is in Settings.
+                    for (u in e.urls) {
+                        Txt(u.adapter, 12, Ink.muted)
+                        UrlRow(u.url)
+                    }
+                }
+            }
+            if (qrOpen && link != null) QrBlock(link)
+        }
+        PointerMenu(menu, entries)
+    }
+}
+
+/**
+ * A shared folder's settings in one sheet: its name, access code, writing and sign-in. Each change
+ * goes through the same HostService call the old separate editors used; the folder itself is
+ * Change folder, in the menu.
+ */
+@Composable
+private fun ShareEditSheet(host: HostService, s: Share, close: () -> Unit) {
+    var name by remember(s.path) { mutableStateOf(s.name) }
+    val shownCode = host.endpoints.collectAsState().value.firstOrNull { it.path == s.path }?.code.orEmpty()
+    var code by remember(s.path) { mutableStateOf(s.code.ifEmpty { shownCode }) }
+    var newCode by remember(s.path) { mutableStateOf(false) }
+    var writable by remember(s.path) { mutableStateOf(s.writable) }
+    var signIn by remember(s.path) { mutableStateOf(s.signIn) }
+    var user by remember(s.path) { mutableStateOf(s.user) }
+    var password by remember(s.path) { mutableStateOf("") }
+    var note by remember(s.path) { mutableStateOf<String?>(null) }
+    SheetFrame {
+        Txt("Edit ${s.name}", 16, bold = true)
+        SheetLabel("Name")
+        Field(name, { name = it }, "share name", Modifier.fillMaxWidth())
+        SheetLabel("Access code")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Field(if (newCode) "" else code, { code = AccessCode.typing(it); newCode = false }, if (newCode) "a new random one" else "letters and digits", Modifier.weight(1f))
+            Btn("New random", primary = newCode) { newCode = true }
+        }
+        Toggle(writable, "Allow changes") { writable = it }
+        Toggle(signIn, "Ask for a user and password") { signIn = it }
+        if (signIn) {
+            SheetLabel("User")
+            Field(user, { user = it.trim() }, "user name", Modifier.fillMaxWidth())
+            SheetLabel("Password")
+            Field(password, { password = it }, if (s.signIn) "type a new one to change it" else "password", Modifier.fillMaxWidth(), secret = true)
+        }
+        note?.let { Txt(it, 12.5, Ink.warn) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.weight(1f))
+            Btn("Cancel", kind = BtnKind.GHOST) { close() }
+            Btn("Save", enabled = name.isNotBlank(), primary = true) {
+                val signWhy = host.setSignIn(s.path, if (signIn) user else "", password)
+                if (signWhy != null) { note = signWhy; return@Btn }
+                if (newCode) host.setCode(s.path, null)?.let { note = it; return@Btn }
+                else if (code.trim() != shownCode) host.setCode(s.path, code.trim())?.let { note = it; return@Btn }
+                if (writable != s.writable) host.setWritable(s.path, writable)
+                if (name.trim() != s.name) host.rename(s.path, name)
+                close()
+            }
         }
     }
 }
@@ -558,8 +561,6 @@ private fun NetworkColumn(rows: List<MountModel.PhoneRow>, ctl: MountController,
     val errors by ctl.errors.collectAsState()
     val limit by ctl.limit.collectAsState()
     val notices by ctl.notices.collectAsState()
-    var renaming by remember { mutableStateOf<String?>(null) }
-    var draft by remember { mutableStateOf("") }
 
     SectionHead("ON THIS NETWORK") {
         // Discovery only hears what is announced; this asks again instead of waiting.
@@ -596,11 +597,6 @@ private fun NetworkColumn(rows: List<MountModel.PhoneRow>, ctl: MountController,
             problem = problem,
             working = r.id in busy,
             error = errors[r.id],
-            renaming = renaming == r.id,
-            draft = draft,
-            onDraft = { draft = it },
-            onRename = { renaming = r.id; draft = r.label },
-            onRenamed = { renaming = null },
             open = open,
         )
     }
@@ -615,11 +611,6 @@ private fun DeviceTile(
     problem: String?,
     working: Boolean,
     error: MountResult.Failed?,
-    renaming: Boolean,
-    draft: String,
-    onDraft: (String) -> Unit,
-    onRename: () -> Unit,
-    onRenamed: () -> Unit,
     open: (Sheet) -> Unit,
 ) {
     val mounted = r.state == MountModel.State.MOUNTED
@@ -629,6 +620,18 @@ private fun DeviceTile(
     val moved = MountModel.movedTo(r)
     val what = r.peer?.let { p -> p.scope.ifBlank { "Shared folder" } + ", " + if (p.writable) "read+write" else "read only" }
 
+    // What is done to it, besides its one main action, is one menu: the ⋯ button or a right-click.
+    val menu = rememberMenu()
+    val entries = buildList {
+        if (mounted && !dead) add(MenuEntry.Item(if (working) "Working..." else "Unmount", enabled = !working) { ctl.unmount(r, view) })
+        if (r.phone != null) add(MenuEntry.Item("Edit", enabled = !working) { open(Sheet.Edit(r.id)) })
+        if (mounted && ctl.usesLetters) add(MenuEntry.Item("Change letter", enabled = !working && !dead) { open(Sheet.Letter(r.id)) })
+        if (r.phone != null && !mounted) {
+            add(MenuEntry.Sep)
+            add(MenuEntry.Item("Forget", danger = true, enabled = !working) { ctl.forget(r) })
+        }
+    }
+    Box(Modifier.fillMaxWidth().rightClickMenu(menu)) {
     Panel(Modifier.alpha(if (r.state == MountModel.State.OFFLINE) 0.62f else 1f)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             DeviceIcon(when { dead -> IconLook.WARN; r.online || mounted -> IconLook.LIVE; else -> IconLook.DIM })
@@ -659,34 +662,19 @@ private fun DeviceTile(
                 moved != null -> Txt("${r.label} is now at ${moved.host}:${moved.port}.", 12.5, Ink.warn)
                 mounted && dead -> Txt(view?.note ?: "Not answering - the device may have left the network or stopped sharing.", 12.5, Ink.warn)
             }
-            if (renaming) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Field(draft, onDraft, r.peer?.name ?: r.phone?.name ?: "name", Modifier.width(220.dp))
-                    Btn("Save", enabled = draft.isNotBlank() && !working, primary = true) {
-                        ctl.rename(r, draft) { err -> if (err == null) onRenamed() }
-                    }
-                    Btn("Cancel", kind = BtnKind.GHOST) { onRenamed() }
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 when (r.state) {
                     MountModel.State.MOUNTED -> {
                         moved?.let { p -> Btn("Remount at ${p.host}:${p.port}", enabled = !working, primary = true) { ctl.remount(r, view) { } } }
-                        Btn(if (ctl.usesLetters) "Open in Explorer" else "Open", enabled = !dead, primary = moved == null) { openFolder(r.drive!!.where) }
-                        Btn(if (working) "Working..." else "Unmount", enabled = !working, kind = if (dead) BtnKind.WARN else BtnKind.NORMAL) { ctl.unmount(r, view) }
-                        if (r.phone != null) Btn("Rename", enabled = !working) { onRename() }
-                        if (ctl.usesLetters) Btn("Change letter", enabled = !working && !dead) { open(Sheet.Letter(r.id)) }
+                        // A drive that stopped answering is mostly there to be unmounted.
+                        if (dead) Btn(if (working) "Working..." else "Unmount", enabled = !working, kind = BtnKind.WARN) { ctl.unmount(r, view) }
+                        else Btn(if (ctl.usesLetters) "Open in Explorer" else "Open", primary = moved == null) { openFolder(r.drive!!.where) }
                     }
-                    MountModel.State.NOT_MOUNTED -> {
-                        Btn("Mount", enabled = problem == null && !working, primary = true) { open(Sheet.Mount(r.id)) }
-                        if (r.phone != null) Btn("Rename", enabled = !working) { onRename() }
-                        if (r.phone != null) Btn("Forget", enabled = !working, kind = BtnKind.GHOST) { ctl.forget(r) }
-                    }
-                    MountModel.State.OFFLINE -> {
-                        if (r.phone != null) Btn("Rename", enabled = !working) { onRename() }
-                        if (r.phone != null) Btn("Forget", enabled = !working, kind = BtnKind.GHOST) { ctl.forget(r) }
-                    }
+                    MountModel.State.NOT_MOUNTED -> Btn("Mount", enabled = problem == null && !working, primary = true) { open(Sheet.Mount(r.id)) }
+                    MountModel.State.OFFLINE -> Unit
                 }
+                Spacer(Modifier.weight(1f))
+                if (entries.isNotEmpty()) MoreButton(menu, entries)
             }
             error?.let { f ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -695,6 +683,8 @@ private fun DeviceTile(
                 }
             }
         }
+    }
+    PointerMenu(menu, entries)
     }
 }
 
@@ -785,6 +775,94 @@ private fun MountSheet(r: MountModel.PhoneRow, rows: List<MountModel.PhoneRow>, 
                     if (err == null) close()
                 }
             }
+        }
+    }
+}
+
+/** A saved share, changed in one sheet: its name, address, port, access code and sign-in. */
+@Composable
+private fun DeviceEditSheet(r: MountModel.PhoneRow, ctl: MountController, close: () -> Unit) {
+    val phone = r.phone ?: run { close(); return }
+    val busy by ctl.busy.collectAsState()
+    val errors by ctl.errors.collectAsState()
+    var label by remember(r.id) { mutableStateOf(r.label) }
+    var host by remember(r.id) { mutableStateOf(phone.host) }
+    var port by remember(r.id) { mutableStateOf(phone.port.toString()) }
+    var code by remember(r.id) { mutableStateOf(phone.code) }
+    var signIn by remember(r.id) { mutableStateOf(phone.user.isNotBlank() || r.peer?.signIn == true) }
+    var user by remember(r.id) { mutableStateOf(phone.user) }
+    var password by remember(r.id) { mutableStateOf("") }
+    val working = r.id in busy
+    val portNo = port.toIntOrNull() ?: 0
+    val moves = MountModel.moves(phone, host, portNo, code, if (signIn) user else "", if (signIn) password else "")
+    val blocker = MountModel.editBlocker(label, host, port, code, signIn, user, password, moves)
+    SheetFrame {
+        Txt("Edit ${r.label}", 16, bold = true)
+        SheetLabel("Name")
+        Field(label, { label = it }, phone.name, Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SheetLabel("Address")
+                Field(host, { host = it.trim() }, "192.168.1.20", Modifier.fillMaxWidth())
+            }
+            Column(Modifier.width(110.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SheetLabel("Port")
+                Field(port, { v -> port = v.filter { it.isDigit() }.take(5) }, "8321", Modifier.fillMaxWidth())
+            }
+        }
+        SheetLabel("Access code")
+        Field(code, { code = AccessCode.typing(it) }, "shown on the device's sharing screen", Modifier.fillMaxWidth())
+        Toggle(signIn, "Sign in with a user and password") { signIn = it }
+        if (signIn) {
+            SheetLabel("User")
+            Field(user, { user = it.trim() }, "user name", Modifier.fillMaxWidth())
+            SheetLabel("Password")
+            Field(password, { password = it }, "password", Modifier.fillMaxWidth(), secret = true)
+        }
+        errors[r.id]?.let { Txt(it.message, 12.5, Ink.warn) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Txt(blocker ?: "", 12.5, Ink.muted, modifier = Modifier.weight(1f))
+            Btn("Cancel", kind = BtnKind.GHOST) { close() }
+            Btn(if (working) "Saving..." else "Save", enabled = blocker == null && !working, primary = true) {
+                ctl.edit(r, label, host, portNo, code, if (signIn) user else "", if (signIn) password else "") { err ->
+                    if (err == null) close()
+                }
+            }
+        }
+    }
+}
+
+/** Settings: how the tool starts, this PC's connection, and its version. */
+@Composable
+private fun SettingsSheet(host: HostService, updater: Updater, done: () -> Unit) {
+    val running by host.running.collectAsState()
+    val port by host.port.collectAsState()
+    var editingPort by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf<String?>(null) }
+    SheetFrame {
+        Txt("Settings", 16, bold = true)
+        SheetLabel("STARTING")
+        val why = remember { Autostart.unavailable() }
+        StartToggle(host, why)
+        why?.let { Txt("Start with this computer: $it", 12, Ink.muted) }
+        SheetLabel("CONNECTION")
+        ConnectionPanel(
+            host = host,
+            running = running,
+            port = port,
+            editingPort = editingPort,
+            draft = draft,
+            onDraft = { draft = it },
+            onEditPort = { on -> editingPort = on; if (on) draft = host.preferredPort.toString(); note = null },
+            onNote = { note = it },
+        )
+        note?.let { Txt(it, 13, Ink.warn) }
+        SheetLabel("ABOUT")
+        VersionChip(updater)
+        Row {
+            Spacer(Modifier.weight(1f))
+            Btn("Done", primary = true) { done() }
         }
     }
 }

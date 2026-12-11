@@ -24,6 +24,9 @@ data class DavTarget(
     val user: String = "",
     val password: String = "",
 ) {
+    /** The same endpoint without its sign-in: what the OS reports a mounted drive as. */
+    fun bare(): DavTarget = if (user.isEmpty() && password.isEmpty()) this else copy(user = "", password = "")
+
     /** Never prints the password: a target reaches logs and error lines. */
     override fun toString(): String =
         "DavTarget(host=$host, port=$port, secure=$secure, base=$base, code=$code, user=$user" +

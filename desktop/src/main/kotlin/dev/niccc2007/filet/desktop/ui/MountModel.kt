@@ -28,6 +28,23 @@ object MountModel {
      * network turns its row offline - and a dialog still open under it must stop offering a Mount
      * that will run for twenty seconds against an address nothing answers on.
      */
+    /** Why an edit of a saved share cannot be saved yet, or null. */
+    fun editBlocker(label: String, host: String, port: String, code: String, signIn: Boolean, user: String, password: String, moves: Boolean): String? = when {
+        label.isBlank() -> "Type a name."
+        host.isBlank() -> "Type the address."
+        port.toIntOrNull()?.takeIf { it in 1..65535 } == null -> "Type a port from 1 to 65535."
+        DavTarget.cleanCode(code) == null -> "Type the access code shown on the device."
+        signIn && user.isBlank() -> "Type the user name."
+        // The password is never kept, so a move that signs in needs it typed again.
+        signIn && moves && password.isEmpty() -> "Type the password."
+        else -> null
+    }
+
+    /** Whether an edit points the share somewhere else, so a mounted drive must be mounted again. */
+    fun moves(phone: KnownPhone, host: String, port: Int, code: String, user: String, password: String): Boolean =
+        !host.trim().equals(phone.host, ignoreCase = true) || port != phone.port || code != phone.code ||
+            user.trim() != phone.user || password.isNotEmpty()
+
     fun mountBlocker(
         online: Boolean,
         code: String,
@@ -293,7 +310,10 @@ object MountModel {
         is ProbeResult.Ok -> Health(true)
         // It answered. A 403 on a drive that worked means the device restarted sharing with a
         // new code, which is worth saying in those words.
-        is ProbeResult.Refused -> Health(
+        // A share with a sign-in asks the probe to sign in. The drive holds its own, so the share
+        // is up: asking is an answer. Bug identified here: this read as refused, so every drive
+        // mounted with a sign-in turned amber on the first re-check.
+        is ProbeResult.Refused -> if (r.status == 401) Health(true) else Health(
             false, 0,
             if (r.status == 403) "The device no longer accepts this drive's code. It was probably restarted with a new one; unmount and mount again." else r.message,
         )

@@ -125,6 +125,7 @@ fun main(args: Array<String>) {
         // Closing asks, every time: turn the tool off, or send it to the tray. With no tray on this
         // system there is nothing to send it to, so closing turns it off as it always did.
         var askClose by remember { mutableStateOf(false) }
+        var settings by remember { mutableStateOf(false) }
         val close = { if (traySupported) askClose = true else exitApplication() }
         Window(
             // The window goes at once. Stopping the server and the goodbyes happen after it, below.
@@ -145,7 +146,7 @@ fun main(args: Array<String>) {
             val toTray: (() -> Unit)? = if (traySupported) ({ shown = false; card = true }) else null
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                 androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
-                    TitleBar(state, "Filet Desktop Network Tool", onClose = close)
+                    TitleBar(state, "Filet Desktop Network Tool", onClose = close, onSettings = { settings = true }, onTray = toTray)
                     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
                         FiletWindow(
                             host, watch.peers, mounts, rescan = { watch.rescan() },
@@ -153,6 +154,8 @@ fun main(args: Array<String>) {
                             install = { offer -> updater.install(offer, share = host.running.value, quit = ::exitApplication) },
                             toTray = toTray,
                             askClose = askClose,
+                            settings = settings,
+                            onSettingsDone = { settings = false },
                             onCloseAnswer = { off ->
                                 askClose = false
                                 when (off) {
