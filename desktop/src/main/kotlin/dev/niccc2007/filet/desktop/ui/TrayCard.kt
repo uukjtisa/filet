@@ -19,13 +19,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -67,6 +72,16 @@ object TrayWords {
     fun closingIn(leftMs: Int): String = "Closing in ${(leftMs.coerceAtLeast(0) + 999) / 1000}s"
 
     /**
+     * The time left after [elapsedNs] more of it: unchanged while [held], never below nothing.
+     * Counted from the real clock, so a late frame moves the count by the time that really passed.
+     */
+    fun after(leftNs: Long, elapsedNs: Long, held: Boolean): Long =
+        if (held) leftNs else (leftNs - elapsedNs.coerceAtLeast(0)).coerceAtLeast(0)
+
+    /** How much of the bar is left to draw, 1 full to 0 empty. */
+    fun bar(leftMs: Long): Float = (leftMs.toFloat() / CARD_MS).coerceIn(0f, 1f)
+
+    /**
      * Whether the pointer is on the card, which holds its count: [pointer] and [card] in screen
      * coordinates, either null when not known (no pointer, card not shown yet), which never holds.
      */
@@ -84,6 +99,13 @@ object TrayWords {
  * does not always get the pointer's exit, so a pointer that once crossed the card held the count
  * at its value for good and the card had to be closed by hand. The hold is now where the pointer
  * really is, asked on every tick ([TrayWords.held]).
+ *
+ * Bug identified here: the count moved in 100 ms steps of a fixed 100 ms, so the bar jumped a
+ * fifth of a centimetre ten times a second and read as stopping and starting, and a late tick
+ * did not count the time it lost, so any hitch on the drawing thread held the bar still and made
+ * the card stay longer. It now advances on every frame of the card's own window by the time that
+ * really passed ([TrayWords.after]), and the bar is redrawn alone: the words recompose once a
+ * second.
  */
 @Composable
 fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit) {
@@ -100,17 +122,10 @@ fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit) {
             WindowPosition(Alignment.BottomEnd)
         },
     )
-    var left by remember { mutableIntStateOf(TrayWords.CARD_MS) }
-    // The card's own window, once shown: its bounds are what the pointer is checked against.
-    var shown by remember { mutableStateOf<java.awt.Window?>(null) }
-    LaunchedEffect(Unit) {
-        while (left > 0) {
-            kotlinx.coroutines.delay(100)
-            val pointer = runCatching { java.awt.MouseInfo.getPointerInfo()?.location }.getOrNull()
-            if (!TrayWords.held(pointer, shown?.takeIf { it.isShowing }?.bounds)) left -= 100
-        }
-        onGone()
-    }
+    // The time left, in ms: read by the bar while drawing and by the words through [closing], so a
+    // frame redraws the bar and nothing else.
+    val left = remember { mutableLongStateOf(TrayWords.CARD_MS.toLong()) }
+    val closing by remember { derivedStateOf { TrayWords.closingIn(left.longValue.toInt()) } }
     val running by host.running.collectAsState()
     val shares by host.shares.collectAsState()
     val address by host.address.collectAsState()
@@ -126,7 +141,21 @@ fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit) {
         focusable = false,
         alwaysOnTop = true,
     ) {
-        LaunchedEffect(Unit) { shown = window }
+        // Every frame of this window, or every 100 ms when it draws none: a hidden or covered
+        // window still counts itself away.
+        LaunchedEffect(Unit) {
+            var leftNs = TrayWords.CARD_MS * 1_000_000L
+            var last = System.nanoTime()
+            while (leftNs > 0) {
+                kotlinx.coroutines.withTimeoutOrNull(100) { withFrameNanos { } }
+                val now = System.nanoTime()
+                val pointer = runCatching { java.awt.MouseInfo.getPointerInfo()?.location }.getOrNull()
+                leftNs = TrayWords.after(leftNs, now - last, TrayWords.held(pointer, window.takeIf { it.isShowing }?.bounds))
+                last = now
+                left.longValue = leftNs / 1_000_000
+            }
+            onGone()
+        }
         Box(
             Modifier.fillMaxSize()
                 .background(Ink.edge, RoundedCornerShape(12.dp)).padding(1.dp),
@@ -154,18 +183,21 @@ fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit) {
                     Txt("Open it again from the Filet mark in the tray.", 11.5, Ink.muted)
                     Spacer(Modifier.weight(1f))
                     // The count, drawn: it runs down, and stops while the pointer is on the card.
-                    Box(Modifier.fillMaxWidth().height(2.dp).background(Ink.line, RoundedCornerShape(1.dp))) {
-                        Box(
-                            Modifier.fillMaxWidth(left.toFloat() / TrayWords.CARD_MS).height(2.dp)
-                                .background(Ink.accent, RoundedCornerShape(1.dp)),
-                        )
-                    }
+                    Box(
+                        Modifier.fillMaxWidth().height(2.dp).background(Ink.line, RoundedCornerShape(1.dp)).drawBehind {
+                            drawRoundRect(
+                                Ink.accent,
+                                size = Size(size.width * TrayWords.bar(left.longValue), size.height),
+                                cornerRadius = CornerRadius(1.dp.toPx()),
+                            )
+                        },
+                    )
                     Row(
                         Modifier.padding(top = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Txt(TrayWords.closingIn(left), 11, Ink.muted, modifier = Modifier.weight(1f))
+                        Txt(closing, 11, Ink.muted, modifier = Modifier.weight(1f))
                         Btn("Open", kind = BtnKind.GHOST) { onOpen() }
                         Btn("Close", primary = true) { onGone() }
                     }

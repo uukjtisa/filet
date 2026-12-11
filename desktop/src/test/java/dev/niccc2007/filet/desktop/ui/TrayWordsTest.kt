@@ -41,4 +41,17 @@ class TrayWordsTest {
         assertFalse(TrayWords.held(java.awt.Point(1600, 900), null))
         assertFalse(TrayWords.held(null, card))
     }
+
+    @Test
+    fun `the count runs on real time, holds under the pointer, and never goes below nothing`() {
+        val five = TrayWords.CARD_MS * 1_000_000L
+        // A late frame counts the whole time that passed, not one fixed step.
+        assertEquals(five - 250_000_000L, TrayWords.after(five, 250_000_000L, held = false))
+        assertEquals(five, TrayWords.after(five, 250_000_000L, held = true))
+        assertEquals(0L, TrayWords.after(100L, 1_000_000_000L, held = false))
+        assertEquals(five, TrayWords.after(five, -5L, held = false))
+        assertEquals(1f, TrayWords.bar(TrayWords.CARD_MS.toLong()))
+        assertEquals(0.5f, TrayWords.bar(TrayWords.CARD_MS / 2L))
+        assertEquals(0f, TrayWords.bar(-3L))
+    }
 }
