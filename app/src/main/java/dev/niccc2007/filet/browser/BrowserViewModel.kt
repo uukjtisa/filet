@@ -6188,6 +6188,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     class PendingArchiveSave(
         val node: VNode,
         val text: String,
+        /** The bytes to save, streamed: big-file mode, whose text is never whole in memory. */
+        val stream: (() -> java.io.InputStream)? = null,
         val archiveName: String,
         /** What updating the archive would cost, in a sentence. */
         val cost: String,
@@ -6202,7 +6204,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         val pending = _archiveSave.value ?: return
         if (pending.refusal != null) return
         _archiveSave.value = PendingArchiveSave(
-            pending.node, pending.text, pending.archiveName, pending.cost, null, true, pending.onSaved,
+            pending.node, pending.text, pending.stream, pending.archiveName, pending.cost, null, true, pending.onSaved,
         )
         viewModelScope.launch {
             // No Stop on a save, on purpose: it writes over the file in place, and a save stopped
@@ -6210,11 +6212,14 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             val id = ledger.start("Saving into", pending.archiveName, kind = dev.niccc2007.filet.jobs.JobKind.SAVE)
             runCatching {
                 kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    val bytes = textBytes(pending.node.path, pending.text)
+                    val stream = pending.stream
+                    val bytes = if (stream == null) textBytes(pending.node.path, pending.text) else null
                     // An encrypted zip is saved into with the password that opened the file.
                     val password = dev.niccc2007.filet.ops.ArchiveKeyring.held(pending.node.path)
                     try {
-                        ArchiveEdits.replace(pending.node.path, graph.stagedArchiveDirs(), password) { java.io.ByteArrayInputStream(bytes) }
+                        ArchiveEdits.replace(pending.node.path, graph.stagedArchiveDirs(), password) {
+                            stream?.invoke() ?: java.io.ByteArrayInputStream(bytes!!)
+                        }
                     } finally {
                         password?.fill('\u0000')
                     }
@@ -6566,12 +6571,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         refreshPanes()
     }
 
-    fun saveText(node: VNode, text: String, onSaved: () -> Unit) {
-        // A file inside an archive cannot simply be written to - the provider refuses, and it
-        // is right to. This is the prompt instead: update the archive, or put the
-        // edited file somewhere else.
-        if (ArchiveEdits.isMember(node.path)) {
-            viewModelScope.launch {
+    /**
+     * Save into an archive waits on the choice (update the archive, or save somewhere else):
+     * [text], or [stream] for big-file mode, whose text is never whole in memory.
+     */
+    private fun askArchiveSave(node: VNode, text: String, stream: (() -> java.io.InputStream)?, onSaved: () -> Unit) {
+        viewModelScope.launch {
                 val refusal = kotlinx.coroutines.withContext(Dispatchers.IO) {
                     runCatching {
                         ArchiveEdits.refusalFor(node.path, graph.stagedArchiveDirs(), unlocked = dev.niccc2007.filet.ops.ArchiveKeyring.holds(node.path))
@@ -6584,12 +6589,109 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 _archiveSave.value = PendingArchiveSave(
                     node = node,
                     text = text,
+                    stream = stream,
                     archiveName = ArchiveEdits.archiveName(node.path),
                     cost = cost,
                     refusal = refusal,
                     onSaved = onSaved,
                 )
             }
+    }
+
+    /**
+     * Big-file mode's Save over the file: the whole document streamed beside it, read back against
+     * the document, and swapped in (SafeReplace.replaceStreamed). [progress] hears bytes written,
+     * from the writing thread. A file in an archive asks first, as any save into one does.
+     */
+    fun saveBig(
+        node: VNode,
+        text: dev.niccc2007.filet.text.big.BigText,
+        progress: (Long) -> Unit,
+        onFailed: () -> Unit = {},
+        onSaved: () -> Unit,
+    ) {
+        if (ArchiveEdits.isMember(node.path)) {
+            askArchiveSave(node, "", { text.stream() }, onSaved)
+            return
+        }
+        val folder = node.path.parent ?: return run { onFailed(); toast("Could not save: this file has no folder to save beside.") }
+        viewModelScope.launch {
+            val id = ledger.start("Saving", node.name, kind = dev.niccc2007.filet.jobs.JobKind.SAVE)
+            runCatching {
+                dev.niccc2007.filet.docs.SafeReplace.replaceStreamed(
+                    dev.niccc2007.filet.docs.VfsSiblings(graph.vfs, folder),
+                    node.name,
+                    write = { out -> text.save(out, progress) },
+                    check = { back -> dev.niccc2007.filet.handlers.big.BigCheck.same(text.stream(), back) },
+                )
+            }.onSuccess {
+                ledger.finish(id)
+                onSaved()
+                ended(dev.niccc2007.filet.jobs.JobKind.SAVE, false, "Saved")
+                refreshPanes()
+            }.onFailure {
+                val why = dev.niccc2007.filet.ops.FileOperations.readable(it)
+                ledger.fail(id, why)
+                onFailed()
+                toast("Could not save: $why")
+            }
+        }
+    }
+
+    /**
+     * Bytes [from] until [to] of a big document (the whole of it for Save as new) written to
+     * [target], a new file or over the one there, through the same written-beside path.
+     */
+    fun saveBigAs(
+        text: dev.niccc2007.filet.text.big.BigText,
+        from: Long,
+        to: Long,
+        target: VPath,
+        progress: (Long) -> Unit,
+        onFailed: () -> Unit = {},
+        onSaved: (VNode) -> Unit,
+    ) {
+        val folder = target.parent ?: return run { onFailed(); toast("Could not save: no folder to save in.") }
+        val whole = from == 0L && to == text.doc.length
+        viewModelScope.launch {
+            val id = ledger.start("Saving", target.name, kind = dev.niccc2007.filet.jobs.JobKind.SAVE)
+            runCatching {
+                val write: (java.io.OutputStream) -> Boolean = { out ->
+                    if (whole) text.save(out, progress) else text.writeRange(from, to, out, progress)
+                }
+                val exists = kotlinx.coroutines.withContext(Dispatchers.IO) { graph.vfs.stat(target) } != null
+                if (exists) {
+                    dev.niccc2007.filet.docs.SafeReplace.replaceStreamed(
+                        dev.niccc2007.filet.docs.VfsSiblings(graph.vfs, folder), target.name, write,
+                    ) { back ->
+                        val expect = if (whole) text.stream() else dev.niccc2007.filet.handlers.big.BigCheck.range(text, from, to)
+                        dev.niccc2007.filet.handlers.big.BigCheck.same(expect, back)
+                    }
+                } else {
+                    kotlinx.coroutines.withContext(Dispatchers.IO) { graph.vfs.openWrite(target).use { write(it) } }
+                }
+                kotlinx.coroutines.withContext(Dispatchers.IO) { graph.vfs.stat(target) }
+                    ?: error("The new file could not be found after writing it.")
+            }.onSuccess { made ->
+                ledger.finish(id)
+                ended(dev.niccc2007.filet.jobs.JobKind.SAVE, false, "Saved as " + target.name)
+                refreshPanes()
+                onSaved(made)
+            }.onFailure {
+                val why = dev.niccc2007.filet.ops.FileOperations.readable(it)
+                ledger.fail(id, why)
+                onFailed()
+                toast("Could not save: $why")
+            }
+        }
+    }
+
+    fun saveText(node: VNode, text: String, onSaved: () -> Unit) {
+        // A file inside an archive cannot simply be written to - the provider refuses, and it
+        // is right to. This is the prompt instead: update the archive, or put the
+        // edited file somewhere else.
+        if (ArchiveEdits.isMember(node.path)) {
+            askArchiveSave(node, text, null, onSaved)
             return
         }
         viewModelScope.launch {

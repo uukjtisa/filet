@@ -70,4 +70,34 @@ class PiecesTest {
         assertEquals(text, d.all())
         assertEquals(1, d.pieceCount)
     }
+
+    @Test fun `a slice pastes by reference, at any size, and undoes in one step`() {
+        val d = doc("0123456789")
+        val clip = d.slice(2, 6)
+        d.insertPieces(10, 0, clip)
+        assertEquals("01234567892345", d.all())
+        d.insertPieces(0, 2, clip)
+        assertEquals("234523456789" + "2345", d.all())
+        d.undo()
+        d.undo()
+        assertEquals("0123456789", d.all())
+        // From another source: read where it is.
+        val other = MemorySource("abc".toByteArray())
+        d.insertPieces(5, 0, listOf(Pieces.Piece(false, 0, 3, other)))
+        assertEquals("01234abc56789", d.all())
+    }
+
+    @Test fun `unsaved is measured from the last save`() {
+        val d = doc("abc")
+        d.replace(3, 0, "d".toByteArray())
+        assertTrue(d.changed)
+        d.markSaved()
+        assertFalse(d.changed)
+        d.replace(4, 0, "e".toByteArray())
+        assertTrue(d.changed)
+        d.undo()
+        assertFalse("back at the save", d.changed)
+        d.undo()
+        assertTrue("before the save is a change from the file", d.changed)
+    }
 }

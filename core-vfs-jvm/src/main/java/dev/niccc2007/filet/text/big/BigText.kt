@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.text.big
 
+import java.io.InputStream
 import java.io.OutputStream
 
 /**
@@ -22,7 +23,7 @@ class BigText(private val raw: ByteSource) {
     val index: LineIndex
     val lines: DocLines
     private val shown = BlockCache(raw)
-    private val opened: String = raw.stamp()
+    private var opened: String = raw.stamp()
 
     init {
         val head = ByteArray(minOf(4096L, raw.size).toInt())
@@ -38,7 +39,7 @@ class BigText(private val raw: ByteSource) {
     fun changedOnDisk(): Boolean = runCatching { raw.stamp() != opened }.getOrDefault(true)
 
     /** The part of the document around [at], for the editor. */
-    fun window(at: Long, size: Int = 256 * 1024): Window = Window.around(doc, enc, at, size)
+    fun window(at: Long, size: Int = 256 * 1024): Window = synchronized(doc) { Window.around(doc, enc, at, size) }
 
     /** Search through the document. */
     fun search(): BigSearch = BigSearch(doc, enc)
@@ -50,9 +51,29 @@ class BigText(private val raw: ByteSource) {
      */
     fun save(out: OutputStream, progress: (Long) -> Unit = {}, stop: () -> Boolean = { false }): Boolean {
         out.write(enc.bomBytes)
+        return write(doc.pieces(), out, progress, stop)
+    }
+
+    /** The bytes Save would write (byte order mark first), as a stream: for a save into an archive. */
+    fun stream(): InputStream = PiecesInput(enc.bomBytes, doc.pieces())
+
+    /** Bytes [from] until [to] of the document, written to [out]: Save selection as a file. */
+    fun writeRange(from: Long, to: Long, out: OutputStream, progress: (Long) -> Unit = {}, stop: () -> Boolean = { false }): Boolean =
+        write(doc.slice(from, to), out, progress, stop)
+
+    /** The document as it stands is now the file: re-takes the file's stamp after our own save. */
+    fun saved() {
+        doc.markSaved()
+        opened = runCatching { raw.stamp() }.getOrDefault(opened)
+    }
+
+    /** Bytes [from] until [to] as a source of their own, read through this document's pieces. */
+    fun rangeSource(from: Long, to: Long): ByteSource = PiecesSource(doc.slice(from, to))
+
+    private fun write(list: List<Pieces.Piece>, out: OutputStream, progress: (Long) -> Unit, stop: () -> Boolean): Boolean {
         val buf = ByteArray(1 shl 20)
         var written = 0L
-        for (p in doc.pieces()) {
+        for (p in list) {
             var into = 0L
             while (into < p.len) {
                 if (stop()) return false
@@ -68,6 +89,53 @@ class BigText(private val raw: ByteSource) {
     }
 
     fun close() = raw.close()
+
+    /** A list of pieces read in order as one source: a clip that stays where its bytes are. */
+    private inner class PiecesSource(private val list: List<Pieces.Piece>) : ByteSource {
+        private val ends = LongArray(list.size).also { var s = 0L; for ((i, p) in list.withIndex()) { s += p.len; it[i] = s } }
+        override val size: Long = if (list.isEmpty()) 0L else ends.last()
+        override fun stamp(): String = opened
+        override fun read(offset: Long, dst: ByteArray, dstOff: Int, len: Int): Int {
+            if (offset >= size || len <= 0) return 0
+            var k = ends.binarySearch(offset).let { if (it >= 0) it + 1 else -it - 1 }
+            var pos = offset
+            var done = 0
+            while (done < len && k < list.size) {
+                val begin = if (k == 0) 0L else ends[k - 1]
+                val p = list[k]
+                val n = minOf(p.len - (pos - begin), (len - done).toLong()).toInt()
+                val got = doc.readPiece(p, pos - begin, dst, dstOff + done, n)
+                if (got <= 0) break
+                done += got
+                pos += got
+                k++
+            }
+            return done
+        }
+    }
+
+    /** [head] then the pieces, as a stream. */
+    private inner class PiecesInput(private val head: ByteArray, list: List<Pieces.Piece>) : InputStream() {
+        private val src = PiecesSource(list)
+        private var pos = -head.size.toLong()
+        override fun read(): Int {
+            val one = ByteArray(1)
+            return if (read(one, 0, 1) <= 0) -1 else one[0].toInt() and 0xFF
+        }
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (len == 0) return 0
+            if (pos < 0) {
+                val n = minOf(len.toLong(), -pos).toInt()
+                System.arraycopy(head, (head.size + pos).toInt(), b, off, n)
+                pos += n
+                return n
+            }
+            val n = src.read(pos, b, off, len)
+            if (n <= 0) return -1
+            pos += n
+            return n
+        }
+    }
 
     /** [inner] seen from [skip] bytes in: the document without its byte order mark. */
     private class Shifted(private val inner: ByteSource, private val skip: Long) : ByteSource {

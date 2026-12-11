@@ -40,6 +40,52 @@ class FiletCodeEditor(context: Context) : CodeEditor(context) {
     override fun onCreateRenderer(): EditorRenderer = WindowedWrapRenderer(this)
 
     /**
+     * Big-file mode's gutter: the text for a line of what the editor holds (the file's own line
+     * number, or ↳ for a row a long line was wrapped onto), or null to draw nothing. Null here
+     * leaves sora's own numbers. The editor holds a part of the file, so its own count from 1
+     * would be wrong anywhere past the top.
+     */
+    var lineLabel: ((Int) -> String?)? = null
+
+    /** How many characters the widest [lineLabel] can be, so the gutter is wide enough for it. */
+    var labelChars: Int = 0
+
+    /** Big-file mode's Select all, Copy and Paste, which reach past the part of the file held. */
+    var bigHooks: BigHooks? = null
+
+    interface BigHooks {
+        fun selectAll(): Boolean
+        fun copy(cut: Boolean): Boolean
+        fun paste(): Boolean
+    }
+
+    override fun measureLineNumber(): Float {
+        val base = super.measureLineNumber()
+        if (lineLabel == null || base <= 0f) return base
+        var digits = 0
+        var n = lineCount
+        while (n > 0) { digits++; n /= 10 }
+        val perChar = (base - lineNumberMarginLeft) / digits.coerceAtLeast(1)
+        return perChar * maxOf(labelChars, 1) + lineNumberMarginLeft
+    }
+
+    override fun selectAll() {
+        if (bigHooks?.selectAll() != true) super.selectAll()
+    }
+
+    override fun copyText() {
+        if (bigHooks?.copy(cut = false) != true) super.copyText()
+    }
+
+    override fun cutText() {
+        if (bigHooks?.copy(cut = true) != true) super.cutText()
+    }
+
+    override fun pasteText() {
+        if (bigHooks?.paste() != true) super.pasteText()
+    }
+
+    /**
      * The spans sora MEASURES a line with; it draws from the styles directly. A long line is
      * coloured flat ([LongLines]), so every character has its plain width and the line is measured
      * as one plain span, rather than by walking tens of thousands of spans from its start on every
@@ -55,7 +101,26 @@ class FiletCodeEditor(context: Context) : CodeEditor(context) {
     }
 }
 
-private class WindowedWrapRenderer(editor: CodeEditor) : EditorRenderer(editor) {
+private class WindowedWrapRenderer(private val ed: CodeEditor) : EditorRenderer(ed) {
+    /** Big-file mode's numbers ([FiletCodeEditor.lineLabel]) in place of sora's count from 1. */
+    override fun drawLineNumber(canvas: android.graphics.Canvas, line: Int, row: Int, offsetX: Float, width: Float, color: Int) {
+        val label = (ed as? FiletCodeEditor)?.lineLabel ?: return super.drawLineNumber(canvas, line, row, offsetX, width, color)
+        val text = label(line) ?: return
+        if (offsetX + width <= 0f) return
+        val paint = paintOther
+        val align = ed.lineNumberAlign
+        if (paint.textAlign != align) paint.textAlign = align
+        paint.color = color
+        val m = paint.fontMetricsInt
+        val y = (ed.getRowBottom(row) + ed.getRowTop(row)) / 2f - (m.descent - m.ascent) / 2f - m.ascent - ed.offsetY
+        val x = when (align) {
+            android.graphics.Paint.Align.LEFT -> offsetX
+            android.graphics.Paint.Align.RIGHT -> offsetX + width
+            else -> offsetX + (width + ed.dividerMarginLeft) / 2f
+        }
+        canvas.drawText(text, x, y, paint)
+    }
+
     override fun findFirstVisibleCharForWordwrap(
         target: Float, lineIndex: Int, start: Int, end: Int, contextStart: Int, paint: Paint,
     ): Long {

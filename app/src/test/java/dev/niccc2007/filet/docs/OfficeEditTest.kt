@@ -271,4 +271,30 @@ class OfficeEditTest {
         }
         fail("expected a failure")
     }
+
+    @Test
+    fun `a streamed replace writes, reads back and swaps, and a corrupt copy or a stop leaves the original`() = runBlocking {
+        val store = FakeStore(mapOf("big.json" to old))
+        val ok = SafeReplace.replaceStreamed(store, "big.json", { it.write(new); true }) { back ->
+            dev.niccc2007.filet.handlers.big.BigCheck.same(java.io.ByteArrayInputStream(new), back)
+        }
+        assertEquals(true, ok)
+        assertArrayEquals(new, store.files["big.json"])
+        assertEquals(setOf("big.json"), store.files.keys)
+
+        val bad = FakeStore(mapOf("big.json" to old))
+        bad.corruptOnWrite = true
+        assertFails {
+            SafeReplace.replaceStreamed(bad, "big.json", { it.write(new); true }) { back ->
+                dev.niccc2007.filet.handlers.big.BigCheck.same(java.io.ByteArrayInputStream(new), back)
+            }
+        }
+        assertArrayEquals(old, bad.files["big.json"])
+        assertEquals(setOf("big.json"), bad.files.keys)
+
+        val stopped = FakeStore(mapOf("big.json" to old))
+        assertEquals(false, SafeReplace.replaceStreamed(stopped, "big.json", { false }) {})
+        assertArrayEquals(old, stopped.files["big.json"])
+        assertEquals(setOf("big.json"), stopped.files.keys)
+    }
 }

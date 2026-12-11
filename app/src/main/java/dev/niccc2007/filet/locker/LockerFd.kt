@@ -27,13 +27,30 @@ import dev.niccc2007.filet.vfs.VPath
 object LockerFd {
     private val thread by lazy { HandlerThread("locker-fd").apply { start() } }
 
-    /** A read-only descriptor for the Locker file at [path]; null for any other path or when locked. */
-    fun open(context: Context, path: VPath): ParcelFileDescriptor? {
+    /**
+     * The Locker file at [path] read at any position, the bytes staying sealed on disk; with the id
+     * of the sealed copy it reads, which changes when the file is saved again. Null for any other
+     * path or when locked. The caller closes it.
+     */
+    fun reader(context: Context, path: VPath): Pair<LockerCrypto.SealedReader, String>? {
+        if (path.scheme != LockerPaths.SCHEME) return null
+        val id = blobOf(context, path) ?: return null
+        val vault = runCatching { FiletApp.graphOf(context).lockers.of(path) }.getOrNull() ?: return null
+        val reader = runCatching { vault.openSealed(id) }.getOrNull() ?: return null
+        return reader to id
+    }
+
+    /** The id of the sealed copy the Locker file at [path] is now; null when locked or gone. */
+    fun blobOf(context: Context, path: VPath): String? {
         if (path.scheme != LockerPaths.SCHEME) return null
         val vault = runCatching { FiletApp.graphOf(context).lockers.of(path) }.getOrNull() ?: return null
         val rel = LockerPaths.relOf(path)
-        val id = runCatching { vault.read { it.get(rel)?.blob } }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
-        val reader = runCatching { vault.openSealed(id) }.getOrNull() ?: return null
+        return runCatching { vault.read { it.get(rel)?.blob } }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    /** A read-only descriptor for the Locker file at [path]; null for any other path or when locked. */
+    fun open(context: Context, path: VPath): ParcelFileDescriptor? {
+        val reader = reader(context, path)?.first ?: return null
         val storage = context.getSystemService(StorageManager::class.java) ?: run {
             reader.close()
             return null

@@ -36,13 +36,25 @@ class DocLines(private val doc: Pieces, private val index: LineIndex, private va
         builtCounted = index.counted
     }
 
+    private fun indexed(p: Pieces.Piece) = !p.add && p.src == null
+
     private fun count(p: Pieces.Piece): Long? =
-        if (!p.add) index.newlinesIn(p.start, p.start + p.len)
-        else addedCounts.getOrPut(p) {
-            val buf = ByteArray(p.len.toInt())
-            val n = doc.readPiece(p, 0, buf, 0, buf.size)
-            enc.countNewlines(buf, 0, n, 0)
+        if (indexed(p)) index.newlinesIn(p.start, p.start + p.len)
+        else addedCounts.getOrPut(p) { countIn(p, p.len) }
+
+    /** Newlines in the first [upto] bytes of a piece the index does not cover, read 1 MB at a time. */
+    private fun countIn(p: Pieces.Piece, upto: Long): Long {
+        val buf = ByteArray(minOf(upto, CHUNK.toLong()).toInt().coerceAtLeast(1))
+        var n = 0L
+        var into = 0L
+        while (into < upto) {
+            val got = doc.readPiece(p, into, buf, 0, minOf(buf.size.toLong(), upto - into).toInt())
+            if (got <= 0) break
+            n += enc.countNewlines(buf, 0, got, into)
+            into += got
         }
+        return n
+    }
 
     /** Every line in the document, or null while counting has not reached the end. */
     val lines: Long?
@@ -63,12 +75,8 @@ class DocLines(private val doc: Pieces, private val index: LineIndex, private va
         val into = pos - doc.startOf(k)
         val within = when {
             into == 0L -> 0L
-            !p.add -> index.newlinesIn(p.start, p.start + into) ?: return null
-            else -> {
-                val buf = ByteArray(into.toInt())
-                val n = doc.readPiece(p, 0, buf, 0, buf.size)
-                enc.countNewlines(buf, 0, n, 0)
-            }
+            indexed(p) -> index.newlinesIn(p.start, p.start + into) ?: return null
+            else -> countIn(p, into)
         }
         return before[k] + within
     }
@@ -88,14 +96,26 @@ class DocLines(private val doc: Pieces, private val index: LineIndex, private va
         val p = list[lo]
         val need = line - before[lo]
         val begin = doc.startOf(lo)
-        if (!p.add) {
+        if (indexed(p)) {
             val base = index.newlinesBefore(p.start) ?: return null
             val at = index.lineStart(base + need) ?: return null
             return begin + (at - p.start)
         }
-        val buf = ByteArray(p.len.toInt())
-        val n = doc.readPiece(p, 0, buf, 0, buf.size)
-        val i = enc.afterNewline(buf, 0, n, 0, need)
-        return if (i < 0) null else begin + i
+        val buf = ByteArray(minOf(p.len, CHUNK.toLong()).toInt().coerceAtLeast(1))
+        var left = need
+        var into = 0L
+        while (into < p.len) {
+            val got = doc.readPiece(p, into, buf, 0, minOf(buf.size.toLong(), p.len - into).toInt())
+            if (got <= 0) break
+            val i = enc.afterNewline(buf, 0, got, into, left)
+            if (i >= 0) return begin + into + i
+            left -= enc.countNewlines(buf, 0, got, into)
+            into += got
+        }
+        return null
+    }
+
+    private companion object {
+        const val CHUNK = 1 shl 20
     }
 }

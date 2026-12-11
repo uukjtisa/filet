@@ -58,6 +58,9 @@ class MemorySource(private val bytes: ByteArray, private val tag: String = "mem"
  * temporary copy an archive's file is unpacked to are all this.
  */
 class FileSource(private val file: File) : ByteSource {
+    /** By path, for callers above the providers, which never hold a `java.io.File`. */
+    constructor(path: String) : this(File(path))
+
     private val raf = RandomAccessFile(file, "r")
     override val size: Long = raf.length()
 

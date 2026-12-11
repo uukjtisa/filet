@@ -292,13 +292,19 @@ fun BoxScope.FastScroller(
     modifier: Modifier = Modifier,
     /** Told when the bar is held, so the rows can draw light ([ScrubRow]). */
     scrub: ScrollBarHold? = null,
+    /**
+     * Shown at rest too. A file in big-file mode has no other sign of how far in it is, and its
+     * edge is text rather than rows with buttons, so the bar is the map of the file (FILET-STANDARD
+     * §7, "A list with a scroll bar").
+     */
+    pinned: Boolean = false,
 ) {
     // A scroller that leaves mid-drag does not leave its rows light.
     if (scrub != null) androidx.compose.runtime.DisposableEffect(scrub) { onDispose { scrub.dragging = false; scrub.fast = false; scrub.rushing = false } }
     // How fast the list goes, frame by frame, while it moves: a fast fling brings rows in light too.
     if (scrub != null) WatchScrollSpeed(state, scrub)
     // Below this a flick reaches everything and a scrubber is a control in the way.
-    if (itemCount < MIN_ROWS) return
+    if (itemCount < MIN_ROWS && !pinned) return
 
     val colors = Filet.colors
     val density = LocalDensity.current
@@ -361,7 +367,7 @@ fun BoxScope.FastScroller(
             }
         }
     }
-    val shown = awake || dragging
+    val shown = pinned || awake || dragging
     val alpha by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, label = "scroller")
     if (alpha == 0f && !shown) return
     val startAt = androidx.compose.runtime.rememberUpdatedState(listFraction)

@@ -62,7 +62,7 @@ import kotlinx.coroutines.withContext
 /** Up to this many characters, a text the same length as the file is compared to it outright. */
 private const val SAME_TEXT_CHARS = 1_000_000
 
-internal const val MAX_EDIT_BYTES = 12L * 1024 * 1024
+internal const val MAX_EDIT_BYTES = dev.niccc2007.filet.text.big.BigText.MAX_WHOLE_BYTES
 
 /**
  * The code editor, on sora-editor (LGPL-2.1, linked as an unmodified binary dependency).
@@ -93,8 +93,23 @@ internal const val MAX_EDIT_BYTES = 12L * 1024 * 1024
  *   a Markdown file over, so there is one screen with one switch rather than a reader and an
  *   editor each pointing at the other.
  */
+/**
+ * The text editor: the whole file in memory, or big-file mode ([BigEditorScreen]) for a file over
+ * [MAX_EDIT_BYTES] or with a line too long to hold as one (`BigText.wanted`). A file under the
+ * size is read first, and moves to big-file mode when one of its lines turns out too long.
+ */
 @Composable
 fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean = false) {
+    var big by remember(node.path) { mutableStateOf(dev.niccc2007.filet.text.big.BigText.wanted(node.size, 0)) }
+    if (big) {
+        dev.niccc2007.filet.handlers.big.BigEditorScreen(vm, node)
+    } else {
+        WholeTextEditor(vm, node, startRendered) { big = true }
+    }
+}
+
+@Composable
+private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Boolean, onTooLong: () -> Unit) {
     val colors = Filet.colors
     val scheme = MaterialTheme.colorScheme
     var loading by remember(node.path) { mutableStateOf(true) }
@@ -380,10 +395,14 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
     LaunchedEffect(node.path) {
         loading = true
         val result = runCatching {
-            if (node.size > MAX_EDIT_BYTES) throw IllegalStateException("too big")
             withContext(Dispatchers.IO) {
                 vm.readText(node)
             }
+        }
+        val read = result.getOrNull()
+        if (read != null && dev.niccc2007.filet.text.big.BigText.wanted(node.size, longestLine(read))) {
+            onTooLong()
+            return@LaunchedEffect
         }
         result.onSuccess {
             text = it
@@ -391,9 +410,7 @@ fun TextEditorScreen(vm: BrowserViewModel, node: VNode, startRendered: Boolean =
             if (rendering) renderSource = it
         }
             .onFailure {
-                error = if (node.size > MAX_EDIT_BYTES)
-                    "This file is ${humanSize(node.size)} — too large to edit safely. Open it in the hex viewer instead."
-                else it.message ?: "Could not read this file."
+                error = it.message ?: "Could not read this file."
                 loading = false
             }
     }
@@ -764,7 +781,7 @@ private fun CodeEditor.scrollToLine(line: Int) {
  * it is embedded in looks like a different program, and the whole point of the palette
  * setting is that the user picked it.
  */
-private fun filetScheme(
+internal fun filetScheme(
     bg: Int, fg: Int, accent: Int, comment: Int, literal: Int,
     annotation: Int, lineNumber: Int, selection: Int, currentLine: Int, api: Int,
 ): EditorColorScheme = EditorColorScheme().apply {
@@ -803,4 +820,16 @@ private fun filetScheme(
  * well below 1 so a short file cannot be scrolled until it is off the screen entirely - scroll
  * past the end is a convenience, and an unbounded one is its own annoyance.
  */
-private const val EXTRA_SCROLL = 0.6f
+internal const val EXTRA_SCROLL = 0.6f
+
+/** The longest line of [text], in characters. */
+private fun longestLine(text: String): Long {
+    var best = 0
+    var from = 0
+    while (from <= text.length) {
+        val nl = text.indexOf('\n', from).let { if (it < 0) text.length else it }
+        if (nl - from > best) best = nl - from
+        from = nl + 1
+    }
+    return best.toLong()
+}

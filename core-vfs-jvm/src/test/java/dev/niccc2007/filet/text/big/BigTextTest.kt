@@ -46,4 +46,18 @@ class BigTextTest {
         assertTrue(BigText.wanted(3_000_000, 3_000_000))
         assertEquals(5L, BigText.longestLine("ab\nabcde\nx".toByteArray()))
     }
+
+    @Test fun `the stream, a range and a clip source read what the document holds`() {
+        val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+        val t = BigText(MemorySource(bom + "hello world".toByteArray()))
+        t.doc.replace(5, 0, ",".toByteArray())
+        assertArrayEquals(bom + "hello, world".toByteArray(), t.stream().readBytes())
+        val out = ByteArrayOutputStream()
+        assertTrue(t.writeRange(3, 9, out))
+        assertEquals("lo, wo", String(out.toByteArray()))
+        val clip = t.rangeSource(3, 9)
+        val b = ByteArray(6)
+        assertEquals(6, clip.readFully(0, b, 0, 6))
+        assertEquals("lo, wo", String(b))
+    }
 }

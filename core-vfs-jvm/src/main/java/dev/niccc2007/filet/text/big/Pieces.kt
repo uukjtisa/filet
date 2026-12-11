@@ -19,10 +19,20 @@ package dev.niccc2007.filet.text.big
  * very pieces it took out, and the bytes they name are still there in the file and the buffer.
  * The offsets here are bytes in the file's own encoding, after its byte order mark.
  */
+/**
+ * Every call is synchronized on the table: the screen edits on the main thread while a search, a
+ * save or a window read walks it from another.
+ */
 class Pieces(private val original: ByteSource) {
 
-    /** A range of the original file ([add] false) or of the added bytes. */
-    data class Piece(val add: Boolean, val start: Long, val len: Long)
+    /**
+     * A range of the original file ([add] false), of the added bytes, or of another source ([src]):
+     * a big clip pasted from elsewhere, read where it is rather than copied into memory.
+     */
+    data class Piece(val add: Boolean, val start: Long, val len: Long, val src: ByteSource? = null) {
+        /** Whether [next] carries straight on from this one in the same source. */
+        fun continuedBy(next: Piece): Boolean = add == next.add && src === next.src && start + len == next.start
+    }
 
     /** What an edit, an undo or a redo changed: [at], the bytes that were there, the bytes now. */
     data class Change(val at: Long, val oldLen: Long, val newLen: Long)
@@ -36,6 +46,10 @@ class Pieces(private val original: ByteSource) {
     private class Step(val ops: MutableList<Op>, var mergeable: Boolean, var lastEnd: Long)
 
     private val undos = ArrayList<Step>()
+    // The pieces as last saved; null while that is the file as opened.
+    private var saved: List<Piece>? = null
+    private var changedAt = -1
+    private var changedWas = false
     private val redos = ArrayList<Step>()
     private var grouping: Step? = null
 
@@ -55,15 +69,38 @@ class Pieces(private val original: ByteSource) {
     val canUndo: Boolean get() = undos.isNotEmpty()
     val canRedo: Boolean get() = redos.isNotEmpty()
 
-    /** Whether anything differs from the file as opened (an undo back to it counts as unchanged). */
+    /**
+     * Whether anything differs from the file as last saved, or as opened before any save. An undo
+     * back to that point counts as unchanged.
+     */
     val changed: Boolean
-        get() = !(pieces.isEmpty() && original.size == 0L) &&
-            !(pieces.size == 1 && !pieces[0].add && pieces[0].start == 0L && pieces[0].len == original.size)
+        get() {
+            if (changedAt == version) return changedWas
+            val mark = saved
+            changedWas = if (mark != null) {
+                mark != pieces
+            } else {
+                !(pieces.isEmpty() && original.size == 0L) &&
+                    !(pieces.size == 1 && !pieces[0].add && pieces[0].src == null && pieces[0].start == 0L && pieces[0].len == original.size)
+            }
+            changedAt = version
+            return changedWas
+        }
+
+    /** The document as it stands is now what the file holds: Save just wrote it. */
+    @Synchronized
+    fun markSaved() {
+        saved = ArrayList(pieces)
+        changedAt = -1
+        seal()
+    }
 
     /** The pieces as they stand, for a save or a search to walk in order. */
+    @Synchronized
     fun pieces(): List<Piece> = ArrayList(pieces)
 
     /** Reads up to [len] bytes of the document at [at] into [dst]; how many (0 at the end). */
+    @Synchronized
     fun read(at: Long, dst: ByteArray, off: Int, len: Int): Int {
         if (at >= length || len <= 0) return 0
         var k = indexOf(at)
@@ -85,15 +122,54 @@ class Pieces(private val original: ByteSource) {
     }
 
     /** Reads the bytes of [p] from [into], filling exactly [n] unless the source ended. */
-    fun readPiece(p: Piece, into: Long, dst: ByteArray, off: Int, n: Int): Int =
-        if (p.add) added.read(p.start + into, dst, off, n)
-        else original.readFully(p.start + into, dst, off, n)
+    @Synchronized
+    fun readPiece(p: Piece, into: Long, dst: ByteArray, off: Int, n: Int): Int = when {
+        p.src != null -> p.src.readFully(p.start + into, dst, off, n)
+        p.add -> added.read(p.start + into, dst, off, n)
+        else -> original.readFully(p.start + into, dst, off, n)
+    }
+
+    /** The pieces that make up [from] until [to]: a copy that costs nothing whatever its size. */
+    @Synchronized
+    fun slice(from: Long, to: Long): List<Piece> {
+        require(from in 0..to && to <= length) { "outside the document" }
+        val out = ArrayList<Piece>()
+        if (from == to) return out
+        var k = indexOf(from)
+        var pos = from
+        while (pos < to && k < pieces.size) {
+            val p = pieces[k]
+            val begin = startOf(k)
+            val a = pos - begin
+            val b = minOf(p.len, to - begin)
+            out += p.copy(start = p.start + a, len = b - a)
+            pos = begin + b
+            k++
+        }
+        return out
+    }
+
+    /**
+     * Puts [inserted] (from [slice] of this document, or pieces over another source) in place of
+     * [removeLen] bytes at [at]: a paste of any size, undone as one step.
+     */
+    @Synchronized
+    fun insertPieces(at: Long, removeLen: Long, inserted: List<Piece>): Change {
+        require(at in 0..length && removeLen >= 0 && at + removeLen <= length) { "outside the document" }
+        val list = inserted.filter { it.len > 0 }
+        val removed = splice(at, removeLen, list)
+        val n = list.sumOf { it.len }
+        record(Op(at, removed, list), false, at + n)
+        version++
+        return Change(at, removeLen, n)
+    }
 
     /**
      * Replaces [removeLen] bytes at [at] with [insert]: typing is an insert, a delete is an empty
      * insert. [typing] lets a run of single edits at the same place undo as one step, as every
      * editor's undo does for a word typed or a run of backspaces.
      */
+    @Synchronized
     fun replace(at: Long, removeLen: Long, insert: ByteArray, typing: Boolean = false): Change {
         require(at in 0..length && removeLen >= 0 && at + removeLen <= length) { "outside the document" }
         val inserted = if (insert.isEmpty()) emptyList() else listOf(Piece(true, added.append(insert), insert.size.toLong()))
@@ -112,14 +188,15 @@ class Pieces(private val original: ByteSource) {
      * builds the new list in a single walk of the old one and the matches together, and undo puts
      * the old list back whole.
      */
+    @Synchronized
     fun replaceAll(edits: List<Triple<Long, Long, ByteArray>>): Change? {
         if (edits.isEmpty()) return null
         val out = ArrayList<Piece>(pieces.size + edits.size * 2)
         fun add(p: Piece) {
             if (p.len <= 0) return
             val last = out.lastOrNull()
-            if (last != null && last.add == p.add && last.start + last.len == p.start) {
-                out[out.size - 1] = Piece(p.add, last.start, last.len + p.len)
+            if (last != null && last.continuedBy(p)) {
+                out[out.size - 1] = last.copy(len = last.len + p.len)
             } else {
                 out += p
             }
@@ -133,7 +210,7 @@ class Pieces(private val original: ByteSource) {
                 val begin = startOf(k)
                 val from = cursor - begin
                 val upto = minOf(p.len, to - begin)
-                add(Piece(p.add, p.start + from, upto - from))
+                add(p.copy(start = p.start + from, len = upto - from))
                 cursor = begin + upto
                 if (upto == p.len) k++
             }
@@ -188,6 +265,7 @@ class Pieces(private val original: ByteSource) {
     }
 
     /** Undoes the last step; what it changed, as one span from its first edit to its last. */
+    @Synchronized
     fun undo(): Change? {
         val step = undos.removeLastOrNull() ?: return null
         var lo = Long.MAX_VALUE
@@ -204,6 +282,7 @@ class Pieces(private val original: ByteSource) {
     }
 
     /** Redoes the last undone step. */
+    @Synchronized
     fun redo(): Change? {
         val step = redos.removeLastOrNull() ?: return null
         var lo = Long.MAX_VALUE
@@ -256,8 +335,8 @@ class Pieces(private val original: ByteSource) {
         while (k < stop) {
             val a = pieces[k - 1]
             val b = pieces[k]
-            if (a.add == b.add && a.start + a.len == b.start) {
-                pieces[k - 1] = Piece(a.add, a.start, a.len + b.len)
+            if (a.continuedBy(b)) {
+                pieces[k - 1] = a.copy(len = a.len + b.len)
                 pieces.removeAt(k)
                 stop--
             } else {
@@ -274,8 +353,8 @@ class Pieces(private val original: ByteSource) {
         if (begin == at) return k
         val p = pieces[k]
         val cut = at - begin
-        pieces[k] = Piece(p.add, p.start, cut)
-        pieces.add(k + 1, Piece(p.add, p.start + cut, p.len - cut))
+        pieces[k] = p.copy(len = cut)
+        pieces.add(k + 1, p.copy(start = p.start + cut, len = p.len - cut))
         rebuildEnds(k)
         return k + 1
     }

@@ -17,6 +17,19 @@ internal interface SiblingStore {
     suspend fun read(name: String): ByteArray
     suspend fun rename(from: String, to: String)
     suspend fun delete(name: String)
+
+    /** Writes [name] from [write], which says false when it was stopped. Whole bytes by default. */
+    suspend fun writeStream(name: String, write: (java.io.OutputStream) -> Boolean): Boolean {
+        val out = java.io.ByteArrayOutputStream()
+        if (!write(out)) return false
+        this.write(name, out.toByteArray())
+        return true
+    }
+
+    /** Reads [name] through [read]. Whole bytes by default. */
+    suspend fun readStream(name: String, read: (java.io.InputStream) -> Unit) {
+        read(java.io.ByteArrayInputStream(this.read(name)))
+    }
 }
 
 /**
@@ -83,6 +96,52 @@ internal object SafeReplace {
         // reason to report a save that worked as one that failed.
         runCatching { store.delete(aside) }
     }
+
+    /**
+     * [replace] for a file too big to hold: [write] streams the new bytes into the hidden sibling
+     * (false when stopped, which leaves the original untouched), and [check] reads them back and
+     * throws when they are not what was meant. The same five steps; only the bytes never sit in
+     * memory whole. False when the write was stopped.
+     */
+    suspend fun replaceStreamed(
+        store: SiblingStore,
+        name: String,
+        write: (java.io.OutputStream) -> Boolean,
+        check: (java.io.InputStream) -> Unit,
+    ): Boolean {
+        val temp = tempName(name)
+        val aside = asideName(name)
+        if (store.exists(temp)) store.delete(temp)
+        try {
+            if (!store.writeStream(temp, write)) {
+                runCatching { store.delete(temp) }
+                return false
+            }
+            store.readStream(temp, check)
+        } catch (t: Throwable) {
+            runCatching { store.delete(temp) }
+            throw t
+        }
+        if (store.exists(aside)) store.delete(aside)
+        try {
+            store.rename(name, aside)
+        } catch (t: Throwable) {
+            runCatching { store.delete(temp) }
+            throw t
+        }
+        try {
+            store.rename(temp, name)
+        } catch (t: Throwable) {
+            val restored = runCatching { store.rename(aside, name) }.isSuccess
+            if (!restored) {
+                throw IllegalStateException("Saving failed and the original is kept as $aside beside it.", t)
+            }
+            runCatching { store.delete(temp) }
+            throw t
+        }
+        runCatching { store.delete(aside) }
+        return true
+    }
 }
 
 /** [SiblingStore] over the app's own filesystem, for the folder holding the file. */
@@ -104,4 +163,10 @@ internal class VfsSiblings(private val vfs: Vfs, private val folder: VPath) : Si
         }
     }
     override suspend fun delete(name: String) = vfs.delete(folder.child(name))
+    override suspend fun writeStream(name: String, write: (java.io.OutputStream) -> Boolean): Boolean = withContext(Dispatchers.IO) {
+        vfs.openWrite(folder.child(name)).use { write(it) }
+    }
+    override suspend fun readStream(name: String, read: (java.io.InputStream) -> Unit) = withContext(Dispatchers.IO) {
+        vfs.openRead(folder.child(name)).use { read(it) }
+    }
 }

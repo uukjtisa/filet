@@ -605,6 +605,19 @@ No Material `Card`. [M material] Four kinds:
   only mark: 3 dp wide and 32 dp tall at rest,
   4 dp while it is dragged; `fg3` at 45% at rest, `accent` while dragged. It stays visible at rest and covers nothing.
 
+- **Big-file mode in the text editor** (`handlers/big/BigEditorScreen.kt`) adds four pieces to a
+  viewer's top bar, all on `high` under it, each a row of text and 6 dp text buttons in `accent`:
+  - **The line under the bar**: 2 dp, `accent` filling from the start, for one wait at a time in
+    this order: Save, then a search, then the count of lines. Nothing drawn when none is running.
+  - **The find bar with Replace**: the query, its count ("3 of 18,402…", the ellipsis while the
+    search runs; "No matches" once done), Previous, Next and Close, then a second row with a
+    "Replace with" field, Replace and Replace all.
+  - **The changed-on-disk strip**: “name” changed on disk in `warn`, then Copy my edits and Reload.
+  - **The selection strip**, for a selection past what the editor holds: Selected and its size,
+    Copy, and Save selection as a file… once it is past about 1 MB.
+  - Its rail is the app's `FastScroller` with `pinned`: shown at rest too, the bubble saying how
+    far in and the line once it is counted. Never a second scroll bar.
+
 ## 7. Rows, chips, empty states
 
 **Rows**
