@@ -440,7 +440,7 @@ private fun SharePanel(
     }
     Box(Modifier.fillMaxWidth().rightClickMenu(menu)) {
         Panel {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Txt(s.name, 15, bold = true, oneLine = true, modifier = Modifier.weight(1f, fill = false))
                     Tag(if (s.writable) "read+write" else "read only")
@@ -662,7 +662,7 @@ private fun DeviceTile(
                 moved != null -> Txt("${r.label} is now at ${moved.host}:${moved.port}.", 12.5, Ink.warn)
                 mounted && dead -> Txt(view?.note ?: "Not answering - the device may have left the network or stopped sharing.", 12.5, Ink.warn)
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 when (r.state) {
                     MountModel.State.MOUNTED -> {
                         moved?.let { p -> Btn("Remount at ${p.host}:${p.port}", enabled = !working, primary = true) { ctl.remount(r, view) { } } }
