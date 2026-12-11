@@ -259,6 +259,8 @@ private fun ConnectionFields(
 
     // Find shares, as the next step of this dialogue (FILET-STANDARD §2: never a dialogue on top).
     var choosing by remember { mutableStateOf(false) }
+    // Back from that step, the form does not raise the keyboard again (Dlg's focusFirst).
+    var returned by remember { mutableStateOf(false) }
 
     /** The place as the form now describes it, or null when there is no address yet. */
     fun build(): NetConnection? {
@@ -311,14 +313,15 @@ private fun ConnectionFields(
             onPick = { name ->
                 shareBox = TextFieldValue(name, TextRange(name.length))
                 choosing = false
+                returned = true
             },
-            onBack = { choosing = false },
+            onBack = { choosing = false; returned = true },
             onDismiss = onDismiss,
         )
         return
     }
 
-    Dlg(onDismiss = onDismiss) {
+    Dlg(onDismiss = onDismiss, focusFirst = !returned) {
         DlgHeader(
             icon = iconForKind(kind),
             title = if (isNew) kind.title else initial.label.ifBlank { kind.title },
@@ -347,20 +350,19 @@ private fun ConnectionFields(
 
             // Feedback on what was typed - not a warning and not news. A quiet line under the
             // field, where a hint would sit.
-            if (address.isNotBlank()) {
-                DlgCaption(
-                    when {
-                        parsed == null || !parsed.usable -> "Not an address yet"
-                        asking -> "Looking for " + parsed.host + " on this Wi-Fi…"
-                        found != null -> parsed.host + " · " + found.ip + ", found by its name"
-                        lookedUp == parsed.host && RemoteAddress.isBareName(parsed.host) ->
-                            "Nothing on this Wi-Fi answers to " + parsed.host + " yet. Its IP works where a name does not."
-                        else -> parsed.host +
-                            (parsed.port?.let { ":" + it } ?: "") +
-                            (if (!ownBoxes && parsed.share.isNotEmpty()) "  ·  " + parsed.share else "")
-                    },
-                )
+            val understood = when {
+                address.isBlank() -> null
+                parsed == null || !parsed.usable -> "Not an address yet"
+                asking -> "Looking for " + parsed.host + " on this Wi-Fi…"
+                found != null -> parsed.host + " · " + found.ip + ", found by its name"
+                lookedUp == parsed.host && RemoteAddress.isBareName(parsed.host) ->
+                    "Nothing on this Wi-Fi answers to " + parsed.host + " yet. Its IP works where a name does not."
+                else -> parsed.host +
+                    (parsed.port?.let { ":" + it } ?: "") +
+                    (if (!ownBoxes && parsed.share.isNotEmpty()) "  ·  " + parsed.share else "")
             }
+            // A bare address read back as itself says nothing the box does not.
+            if (understood != null && understood != address.trim()) DlgCaption(understood)
 
             if (splitShare) {
                 DlgSection("Shared folder")

@@ -149,12 +149,17 @@ enum class DlgForm {
  * @param form see [DlgForm].
  * @param dismissOnScrim false for a dialogue with unsaved input in it, where a stray tap on the
  *   scrim would throw away typing. The back gesture still works.
+ * @param focusFirst false for a dialogue coming back from one of its own steps (Add a place after
+ *   Find shares): its first field does not take the keyboard again. Bug identified here: the
+ *   form's address box took it on the way back, and the keyboard covered Test and Save right
+ *   after a share was picked.
  */
 @Composable
 fun Dlg(
     onDismiss: () -> Unit,
     form: DlgForm = DlgForm.AUTO,
     dismissOnScrim: Boolean = true,
+    focusFirst: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Filet.colors
@@ -254,7 +259,7 @@ fun Dlg(
                             onClick = {},
                         ),
                 ) {
-                    CompositionLocalProvider(LocalDlgFocus provides focus) { content() }
+                    CompositionLocalProvider(LocalDlgFocus provides focus.takeIf { focusFirst }) { content() }
                 }
             }
             }

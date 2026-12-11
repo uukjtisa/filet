@@ -229,7 +229,9 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
      **Focus:** inside a `Dlg`, the first field drawn takes the cursor and the keyboard as the
      dialogue opens, and a field that appears later because of a tap takes them when it
      appears (`DlgFocus`). The String form opens with the cursor at the end of its text. A
-     field on a full screen is not focused. No dialogue asks for focus itself.  [M fields]
+     field on a full screen is not focused. No dialogue asks for focus itself. A dialogue coming
+     back from one of its own steps passes `Dlg(focusFirst = false)`, so the keyboard does not
+     rise again over its buttons (Add a place after Find shares).  [M fields]
    - `DlgChecklist` for many things to tick (`ui/dialogs/DlgChecklist.kt`): a count with
      All or None, a search from 8 rows, and one-line rows in a box of their own that scrolls,
      so a hundred files are a list and not a page. `DlgTick` stays the one-choice row.
