@@ -641,6 +641,12 @@ internal fun BigEditorScreen(vm: BrowserViewModel, node: VNode) {
                             // The document's history, not sora's: one undo for the whole session.
                             isUndoEnabled = false
                             lineLabel = { line -> held.label(line, fmt) }
+                            // One scroll bar: the rail, which is the whole file. sora's own measures
+                            // only the part of the file it holds, and showed as a second bar beside it.
+                            isVerticalScrollBarEnabled = false
+                            // sora pins its own count (from 1, over the part held) on the top row;
+                            // that drew a wrong number over a row the file's numbering marks ↳.
+                            isFirstLineNumberAlwaysVisible = false
                             bigHooks = hooks
                             subscribeAlways(ContentChangeEvent::class.java) { e ->
                                 if (held.applying) return@subscribeAlways
