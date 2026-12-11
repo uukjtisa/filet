@@ -671,30 +671,31 @@ private fun FieldFrame(
         // so a field under a section heading - where the heading already names it - left a gap
         // the height of a label with nothing in it.
         if (label.isNotBlank()) DlgFieldLabel(label)
-        if (suffix == null && !eye) {
-            input(frame.padding(horizontal = 11.dp, vertical = 9.dp).focusRequester(requester), shown, style)
-        } else {
-            Row(frame.padding(start = 11.dp, end = if (eye) 6.dp else if (choice != null && suffix != null) 0.dp else 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                input(Modifier.weight(1f).padding(vertical = 9.dp).focusRequester(requester), shown, style)
-                if (suffix != null && choice != null) {
-                    Box(Modifier.padding(start = 8.dp).width(1.dp).height(16.dp).background(colors.seam))
-                    ChoiceSuffix(suffix, choice, enabled)
-                } else if (suffix != null) {
-                    Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(16.dp).background(colors.seam))
-                    FieldSuffix(suffix, onSuffix, enabled)
-                }
-                if (eye) {
-                    Icon(
-                        if (revealed) FiletIcons.EyeOff else FiletIcons.Eye,
-                        if (revealed) "Hide the password" else "Show the password",
-                        tint = colors.fg3,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { revealed = !revealed }
-                            .padding(5.dp)
-                            .size(16.dp),
-                    )
-                }
+        // One shape whether or not an end is shown, so the input stays the same node in the tree.
+        // Bug identified here: a field with no suffix put its input straight in the frame and
+        // one with a suffix put it in a Row, so a suffix that came or went (New file's ending
+        // giving way to a dot typed into the name) disposed the text field and built a new one,
+        // which had no focus, and the keyboard dropped mid-word.
+        Row(frame.padding(start = 11.dp, end = if (eye) 6.dp else if (choice != null && suffix != null) 0.dp else 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            input(Modifier.weight(1f).padding(vertical = 9.dp).focusRequester(requester), shown, style)
+            if (suffix != null && choice != null) {
+                Box(Modifier.padding(start = 8.dp).width(1.dp).height(16.dp).background(colors.seam))
+                ChoiceSuffix(suffix, choice, enabled)
+            } else if (suffix != null) {
+                Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(16.dp).background(colors.seam))
+                FieldSuffix(suffix, onSuffix, enabled)
+            }
+            if (eye) {
+                Icon(
+                    if (revealed) FiletIcons.EyeOff else FiletIcons.Eye,
+                    if (revealed) "Hide the password" else "Show the password",
+                    tint = colors.fg3,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { revealed = !revealed }
+                        .padding(5.dp)
+                        .size(16.dp),
+                )
             }
         }
         if (error != null) {

@@ -1756,8 +1756,12 @@ private fun FolderBody(
     val flashLight = remember(pane) { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(s.flash) {
         val made = s.flash ?: return@LaunchedEffect
+        // The pane's state is a StateFlow, so it is waited on as one. Bug identified here: this
+        // waited through snapshotFlow, which only sees Compose state, so it never heard the
+        // reveal finish and always fell through at the timeout - the row was lit four seconds
+        // after it was made, long after anyone was looking for it.
         kotlinx.coroutines.withTimeoutOrNull(4_000) {
-            snapshotFlow { pane.state.value.revealTarget }.first { it == null }
+            pane.state.first { it.revealTarget == null }
         }
         flashLight.snapTo(0f)
         flashLight.animateTo(1f, androidx.compose.animation.core.tween(160))
