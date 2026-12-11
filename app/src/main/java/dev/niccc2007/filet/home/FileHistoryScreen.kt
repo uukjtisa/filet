@@ -332,7 +332,7 @@ fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController, locker: Boolea
         // What a viewer opened from a row swipes through: the rows in the order they are drawn,
         // without the days folded away. Built on the tap, not on every frame.
         val openedFrom = { drawnEntries.asNodes() }
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize().downCue(listState)) {
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize().downCue(listState, bottomInset = dev.niccc2007.filet.browser.LocalCoverInset.current)) {
             if (grouped) {
                 var drawn = 0
                 for (g in groups) {

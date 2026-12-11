@@ -121,6 +121,21 @@ class ScrollCuesTest {
     }
 
     @Test
+    fun `the cue stands above the card while the list has room above it for the fade and the chevron`() {
+        assertEquals(150f, DownCueGeometry.inset(h = 800f, inset = 150f, room = 76f), 1e-4f)
+    }
+
+    @Test
+    fun `a list too short for the card's room gives it back, so the fade never covers its rows`() {
+        // A 434 px list (Disk map's, under its boxes) with a 300 px card: 134 px left, room 76.
+        assertEquals(300f, DownCueGeometry.inset(h = 434f, inset = 300f, room = 76f), 1e-4f)
+        // A 340 px list with the same card: only 264 px of the card can be stood above.
+        assertEquals(264f, DownCueGeometry.inset(h = 340f, inset = 300f, room = 76f), 1e-4f)
+        // A list no taller than the room: the cue sits at the list's own foot.
+        assertEquals(0f, DownCueGeometry.inset(h = 60f, inset = 300f, room = 76f), 1e-4f)
+    }
+
+    @Test
     fun `a list shorter than its inset keeps the chevron inside it`() {
         val p = DownCueGeometry.chevron(top = false, w = 300f, h = 40f, inset = 60f, tap = 22f, corner = false, cornerEnd = 35f)
         assertEquals(11f, p.y, 1e-4f)

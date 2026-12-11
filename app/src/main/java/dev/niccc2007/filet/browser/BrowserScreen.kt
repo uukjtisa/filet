@@ -338,6 +338,8 @@ private fun BrowserBody(vm: BrowserViewModel) {
                 // last row. Only while it is shown: a stale height after it goes is harmless.
                 var pillPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
                 val pillInset = if (!pillShown) 0.dp else with(LocalDensity.current) { pillPx.toDp() } + PILL_GAP * 2 + PaneInsets.PILL_BREATH.dp
+                // What the pill covers: itself and the gap under it, for the lists' scroll cues.
+                val pillCover = if (!pillShown) 0.dp else with(LocalDensity.current) { pillPx.toDp() } + PILL_GAP
 
                 // Where the bar goes beside the side bar in a window wider than tall, phone or
                 // tablet; null where it is not drawn there (a window too narrow for the side bar,
@@ -375,7 +377,7 @@ private fun BrowserBody(vm: BrowserViewModel) {
                     // lists gain the pill's height as bottom room, through the same inset the pick
                     // card uses (see `LocalSelectionInset`), and the nav bar stays where it is.
                     Box(Modifier.weight(1f).fillMaxHeight().clearOfHoles().nestedScroll(hideBars)) {
-                        androidx.compose.runtime.CompositionLocalProvider(LocalSelectionInset provides pillInset) {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalSelectionInset provides pillInset, LocalSelectionCover provides pillCover) {
                             Body(vm, app, paneA, paneB, registry) { ghost = it }
                         }
                         // Not while Disk map's basket holds the foot (diskFoot above).
@@ -2033,6 +2035,9 @@ internal val PILL_MAX_WIDTH = 640.dp
  * inset the pick card already gives every list, so no list pads for the pill on its own.
  */
 val LocalSelectionInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
+/** What the selection pill covers of the lists' foot: its height and the gap under it. See `LocalCoverInset`. */
+val LocalSelectionCover = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
 /** A glyph button at either end of the selection bar: Clear at the start, More at the edge. */
 @Composable

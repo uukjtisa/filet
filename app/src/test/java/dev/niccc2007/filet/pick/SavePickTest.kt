@@ -66,10 +66,12 @@ class SavePickTest {
     }
 
     @Test
-    fun `the save card sits with its folder and says what it does`() {
+    fun `the save card follows the folder in front and says what it does`() {
         assertTrue(Want.SAVE.isPlace)
         assertFalse(Want.FILES.isPlace)
-        assertTrue(PickCard.shownIn(Want.SAVE, anchor = "dest", focused = "other", pane = "dest", inApp = true, external = false))
+        // Like every pick, a save is answered from the pane in front (PickCard.shownIn).
+        assertTrue(PickCard.shownIn(focused = "other", pane = "other", shows = true, inApp = true, external = false))
+        assertFalse(PickCard.shownIn(focused = "other", pane = "dest", shows = true, inApp = true, external = false))
         val s = PickSentence.of(Want.SAVE, "save", "a copy of a.jpg", asker = null, whatQualifies = "")
         assertEquals("Choose where to save a copy of a.jpg", s.headline)
         assertEquals("Save here", s.confirm)

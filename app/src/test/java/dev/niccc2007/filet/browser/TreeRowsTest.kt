@@ -15,6 +15,21 @@ class TreeRowsTest {
     private val b = file("/b")
 
     @Test
+    fun `a file inside an open branch is viewed with its own folder's files, in drawn order`() {
+        val v1 = file("/a/v1.mp4")
+        val v2 = file("/a/v2.mp4")
+        val other = file("/c/v3.mp4")
+        val drawn = listOf(a, v1, dir("/a/sub"), v2, dir("/c"), other, b)
+        assertEquals(listOf("/a/v1.mp4", "/a/sub", "/a/v2.mp4"), TreeRows.runOf(drawn, v2).map { it.path.path })
+    }
+
+    @Test
+    fun `a file at the root of a tree is viewed with the root's files only`() {
+        val drawn = listOf(a, file("/a/v1.mp4"), b)
+        assertEquals(listOf("/a", "/b"), TreeRows.runOf(drawn, b).map { it.path.path })
+    }
+
+    @Test
     fun `a closed tree is the listing it started as`() {
         val rows = TreeRows.flatten(listOf(a, b), emptySet(), emptyMap())
         assertEquals(listOf("/a", "/b"), rows.map { it.node.path.path })

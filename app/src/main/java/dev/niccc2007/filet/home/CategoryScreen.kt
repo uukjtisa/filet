@@ -199,7 +199,7 @@ fun CategoryScreen(
     when (layout) {
         CategoryLayout.LIST -> {
             val cued = dev.niccc2007.filet.browser.rememberKeptListState(keep + "category:" + category.id)
-            LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
+            LazyColumn(Modifier.fillMaxSize().downCue(cued, bottomInset = dev.niccc2007.filet.browser.LocalCoverInset.current), state = cued) {
             item { header() }
             if (narrowedAway) item { dev.niccc2007.filet.ui.NoMatch(query) }
             else if (groups.isEmpty()) item { empty() }

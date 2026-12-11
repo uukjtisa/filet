@@ -21,26 +21,25 @@ object PickCard {
      * Exactly one pane says yes, which is what keeps split view from drawing two cards for one
      * question.
      *
-     * @param want what the pick is asking for. A file pick follows the eye and a folder pick
-     *   stays with its folder, and the asymmetry is in the answers rather than in the card: a
-     *   file pick's answer is a set of files, addable from any listing in the app, so the card
-     *   belongs wherever the listing is; a folder pick's answer IS a pane's location, so the card
-     *   has to be in the pane whose location it is about, or it would describe one folder while
-     *   confirming another.
-     * @param anchor the pick's own pane, or null once that tab has been closed. Closing it does
-     *   not end the pick - only the card's X does - so a folder pick with no anchor left falls
-     *   back to following the eye rather than becoming an operation with nothing on screen to
-     *   end it.
+     * Every pick follows the eye: a file pick, a folder pick and a save alike. Bug identified
+     * here: a folder or save pick was pinned to the tab it started in, on the reasoning that its
+     * answer is a pane's location. Switching tabs then left nothing on screen that said a pick was
+     * running, and nothing to confirm or cancel it, so the link file's folder pick could only be
+     * answered from the one tab it opened in. The answer is now the location of the pane the card
+     * is in - the one being looked at - so there is no second folder for it to disagree with.
+     *
      * @param focused the pane being looked at.
+     * @param shows whether [pane] is a place a pick can be answered from ([shows] by kind): a
+     *   folder, Home, a category. Elsewhere (Settings, Music, Tools) the card steps aside while
+     *   that page is in front and is back the moment a place is.
      * @param inApp true when Filet is picking for itself.
      * @param external true when another app is asking. Then there is one pane and it is this
      *   one, whatever the rest says.
      */
     fun <T> shownIn(
-        want: PickSpec.Want,
-        anchor: T?,
         focused: T?,
         pane: T,
+        shows: Boolean,
         inApp: Boolean,
         external: Boolean,
     ): Boolean {
@@ -59,7 +58,39 @@ object PickCard {
         // means the second has to be stated.
         if (!inApp && !external) return false
         if (external) return true
-        if (want.isPlace && anchor != null) return anchor == pane
-        return focused == pane
+        return focused == pane && shows
+    }
+
+    /**
+     * Whether a pane of [kind] is a place a pick can be answered from: somewhere files and
+     * folders are listed to be chosen or walked through. Every other page hides the card while it
+     * is in front, and the pick goes on.
+     */
+    fun shows(kind: dev.niccc2007.filet.browser.PaneKind): Boolean = when (kind) {
+        dev.niccc2007.filet.browser.PaneKind.HOME,
+        dev.niccc2007.filet.browser.PaneKind.FOLDER,
+        dev.niccc2007.filet.browser.PaneKind.CATEGORY,
+        dev.niccc2007.filet.browser.PaneKind.RECENT,
+        dev.niccc2007.filet.browser.PaneKind.HISTORY,
+        dev.niccc2007.filet.browser.PaneKind.BOOKMARKS,
+        -> true
+        dev.niccc2007.filet.browser.PaneKind.ABOUT,
+        dev.niccc2007.filet.browser.PaneKind.SETTINGS,
+        dev.niccc2007.filet.browser.PaneKind.ACTIVITY,
+        dev.niccc2007.filet.browser.PaneKind.SCRIPTS,
+        dev.niccc2007.filet.browser.PaneKind.NEARBY,
+        dev.niccc2007.filet.browser.PaneKind.REMOTES,
+        dev.niccc2007.filet.browser.PaneKind.SHORTCUTS,
+        dev.niccc2007.filet.browser.PaneKind.PORTAL,
+        dev.niccc2007.filet.browser.PaneKind.MUSIC,
+        dev.niccc2007.filet.browser.PaneKind.STAGES,
+        dev.niccc2007.filet.browser.PaneKind.APPS,
+        dev.niccc2007.filet.browser.PaneKind.RESUME,
+        dev.niccc2007.filet.browser.PaneKind.BIN,
+        dev.niccc2007.filet.browser.PaneKind.SCAN,
+        dev.niccc2007.filet.browser.PaneKind.QR_MAKER,
+        dev.niccc2007.filet.browser.PaneKind.NETCHECK,
+        dev.niccc2007.filet.browser.PaneKind.TOOLS,
+        -> false
     }
 }

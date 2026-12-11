@@ -168,7 +168,18 @@ data class VolumeInfo(
      * null for anything else. See [dev.niccc2007.filet.integrations.FolderApps].
      */
     val app: dev.niccc2007.filet.integrations.FolderApps.App? = null,
-)
+    /**
+     * A network drive that answered without saying how big it is: a share rooted in another
+     * app's folder (Termux's home) has no size its host can read.
+     */
+    val answering: Boolean = false,
+) {
+    /**
+     * Whether a network drive is there. Its figures used to be the only test, so a share that
+     * answered with no size was taken for one that did not answer, and left off Home.
+     */
+    val answers: Boolean get() = (free != null && total != null) || answering
+}
 
 /**
  * What a storage card knows about the SD card or USB drive behind it.
@@ -1293,6 +1304,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 ),
                 free = before?.free,
                 total = before?.total,
+                answering = before?.answering == true,
                 remote = graph.vfs.isRemote(node.path),
                 systemLabel = system,
                 removable = removable,
@@ -1433,6 +1445,13 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     }
                     failures.remove(node.path)
                     dev.niccc2007.filet.log.FiletLog.mark("volumes", "measured " + node.path, ms)
+                    // No figures from a network drive is "not answering" or "answered, size not
+                    // shared", and only a read of its top can tell the two apart.
+                    val answering = measured.first == null && measured.second == null &&
+                        graph.vfs.isRemote(node.path) &&
+                        runCatching {
+                            kotlinx.coroutines.withTimeout(MEASURE_BUDGET_MS) { graph.vfs.stat(node.path) }
+                        }.getOrNull() != null
                     // Patched in by path rather than by rebuilding the list: the list can have
                     // been replaced underneath this while a slow volume was still answering, and
                     // writing a whole list back would undo whatever changed in the meantime.
@@ -1440,7 +1459,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                         st.copy(
                             volumes = st.volumes.map { v ->
                                 if (v.node.path != node.path) v
-                                else v.copy(free = measured.first, total = measured.second)
+                                else v.copy(free = measured.first, total = measured.second, answering = answering)
                             },
                         )
                     }
@@ -1480,14 +1499,33 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         return pane
     }
 
-    fun addTab(at: VPath? = null): Int {
+    /**
+     * A new tab on [at], or on Home. It goes beside the current tab when Settings says so (#87,
+     * [PageTabs.addAt]), unless [atEnd]: a pick's tab is a passing one, and the pick remembers
+     * the tab to come back to by its index.
+     */
+    fun addTab(at: VPath? = null, atEnd: Boolean = false): Int {
         val pane = newPane()
         if (at != null) pane.jumpTo(at, push = false) else pane.openHome()
-        _tabs.value = _tabs.value + pane
-        val idx = _tabs.value.lastIndex
-        focusTab(idx)
+        val list = _tabs.value
+        val idx = PageTabs.addAt(
+            current = list.indexOf(focusedPane()),
+            size = list.size,
+            beside = !atEnd && graph.prefs.newTabBeside.value,
+        )
+        insertTab(pane, idx)
         persistTabs()
         return idx
+    }
+
+    /** [pane] put in the strip at [index] and brought forward; the one way a tab is put in. */
+    private fun insertTab(pane: PaneController, index: Int) {
+        val list = _tabs.value
+        val at = index.coerceIn(0, list.size)
+        _tabs.value = list.take(at) + pane + list.drop(at)
+        // The sides point at tabs by index, so every tab from [at] on has moved one along.
+        _state.update { it.copy(activeA = PageTabs.shifted(it.activeA, at), activeB = PageTabs.shifted(it.activeB, at)) }
+        focusTab(at)
     }
 
     /**
@@ -1537,12 +1575,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         pane.startAt(page)
         pane.opener = from.id
         pane.leave = { backToOpener(pane) }
-        val list = _tabs.value
-        val index = at.coerceIn(0, list.size)
-        _tabs.value = list.take(index) + pane + list.drop(index)
-        // The sides point at tabs by index, so every tab from [index] on has moved one along.
-        _state.update { it.copy(activeA = PageTabs.shifted(it.activeA, index), activeB = PageTabs.shifted(it.activeB, index)) }
-        focusTab(index)
+        insertTab(pane, at)
     }
 
     /** Back with nothing left in [pane]: its tab closes and the tab it was opened beside comes back. */
@@ -2644,7 +2677,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             runAction(
                 dev.niccc2007.filet.vfs.FileAction.CREATE_DIR,
                 dest,
-                onDone = { paneFor(side)?.noteArrived(listOf(made)); toast("Folder created"); refreshPanes() },
+                onDone = { paneFor(side)?.let { it.noteArrived(listOf(made)); it.revealNew(made) }; toast("Folder created"); refreshPanes() },
             ) { graph.vfs.create(made, isDir = true) }
         }
     }
@@ -2658,7 +2691,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             runAction(
                 dev.niccc2007.filet.vfs.FileAction.CREATE_FILE,
                 dest,
-                onDone = { paneFor(side)?.noteArrived(listOf(made)); toast("File created"); refreshPanes() },
+                onDone = { paneFor(side)?.let { it.noteArrived(listOf(made)); it.revealNew(made) }; toast("File created"); refreshPanes() },
             ) { graph.vfs.create(made, isDir = false) }
         }
     }
@@ -3677,7 +3710,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         val returnSide = if (s.split == SplitMode.OFF) Side.A else s.focused
         val returnTo = if (returnSide == Side.A) s.activeA else s.activeB
         val returnPane = paneFor(returnSide)
-        val added = runCatching { addTab(start) }
+        val added = runCatching { addTab(start, atEnd = true) }
         dev.niccc2007.filet.log.FiletLog.i(
             "pick",
             "addTab returned ${added.getOrNull()} of ${_tabs.value.size} tabs" +
@@ -3737,6 +3770,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * The job dies with the pick: it is cancelled in `finishPick`, so a cancelled or committed
      * pick leaves nothing running.
      */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private fun watchPickFolder(
         pane: PaneController,
         spec: dev.niccc2007.filet.pick.PickSpec,
@@ -3745,7 +3779,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         pickWatch?.cancel()
         if (preview == null) return
         pickWatch = viewModelScope.launch {
-            pane.state
+            // The pane in front, followed across tab switches: the destination is wherever the
+            // card is, which is wherever one is looking (PickCard.shownIn).
+            _state
+                .map { paneFor(it.focused) ?: pane }
+                .distinctUntilChanged { a, b -> a === b }
+                .flatMapLatest { it.state }
                 .map { spec.resultFor(it.cwd, emptyList(), it.active)?.paths?.firstOrNull() }
                 .distinctUntilChanged()
                 .collectLatest { where ->
@@ -3758,7 +3797,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     _pickPreviewBusy.value = false
                     // Only if this pick is still the live one: a build that finishes after the
                     // pick ended must not put ghosts back on screen.
-                    if (_inAppPick.value?.pane === pane) _pickPreview.value = made
+                    if (_inAppPick.value?.spec === spec) _pickPreview.value = made
                 }
         }
     }
@@ -3886,8 +3925,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             return
         }
         // `active` as well as `cwd`: in tree view `cwd` is the volume root and the folder being
-        // looked at is the open branch. See PickSpec.folderOf.
-        val here = live.pane.state.value
+        // looked at is the open branch. See PickSpec.folderOf. The pane in front, whichever tab
+        // it is: the card is drawn there and nowhere else (PickCard.shownIn).
+        val here = (focusedPane() ?: live.pane).state.value
         val result = live.spec.resultFor(here.cwd, _pickChosen.value, here.active, _pickName.value)
         if (result == null) {
             toast(
@@ -5636,6 +5676,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     home,
                     onDone = { _: Unit ->
                         _tabs.value.forEach { p -> p.noteArrived(listOf(made)) }
+                        // Shown where it was made, if that is the folder in front (#89).
+                        focusedPane()?.takeIf { it.state.value.target == home }?.revealNew(made)
                         toast("Link made in " + linkTop(home).let { (top, label) -> if (home == top) label else home.name })
                         refreshPanes()
                     },
@@ -9038,7 +9080,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     /** A discovered host as the matching rules see it. */
     fun sightingOf(h: dev.niccc2007.filet.webdav.DavHost) =
-        dev.niccc2007.filet.vfs.provider.net.Sightings.Seen(h.deviceId, h.host, h.port)
+        dev.niccc2007.filet.vfs.provider.net.Sightings.Seen(h.deviceId, h.host, h.port, h.shareId)
 
     /** The saved remote a discovered host already is, or null when it is something new. */
     fun savedRemoteFor(h: dev.niccc2007.filet.webdav.DavHost) =

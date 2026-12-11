@@ -221,6 +221,11 @@ data class PaneState(
      */
     val revealIfHidden: Boolean = false,
     /**
+     * A row that just arrived because it was made here (New file, New folder, a link): the list
+     * scrolls to it ([revealTarget]) and lights it briefly, without selecting it (#89).
+     */
+    val flash: VPath? = null,
+    /**
      * Disk map is on: the folder ordered by what it takes, each row's share drawn under it, and
      * the drive's walk feeding the folder totals. A way of looking, like the tree, so it stays on
      * while the pane walks in and out of folders. See `storage/DiskMaps.kt`.
@@ -1229,8 +1234,9 @@ class PaneController(
             node.isDir -> navigateTo(node.path)
             kind.isContainer -> onOpened(this@PaneController, node, emptyList())      // routed by the ViewModel: archive or APK mount
             // The rows as drawn, search results or the listing, so a viewer swipes in the order
-            // the eye just saw.
-            else -> onOpened(this@PaneController, node, _state.value.visible)
+            // the eye just saw. In a tree, the drawn rows of the file's own folder: the root
+            // listing alone holds nothing inside an open branch.
+            else -> onOpened(this@PaneController, node, runFor(_state.value, node))
         }
     }
 
@@ -1292,6 +1298,12 @@ class PaneController(
      * is on. A range or a select-all over the pane's own rows alone would skip every row inside
      * an open branch.
      */
+    /** The run a file opened here is viewed in: [TreeRows.runOf] while a tree has open branches. */
+    private fun runFor(s: PaneState, node: VNode): List<VNode> =
+        if (s.kind == PaneKind.FOLDER && views.at(s.cwd).tree && !s.search.active && s.open.isNotEmpty())
+            TreeRows.runOf(rowsInOrder(s), node)
+        else s.visible
+
     private fun rowsInOrder(s: PaneState): List<VNode> = when {
         // A category or New files: no listing of its own, only what its screen drew.
         s.kind != PaneKind.FOLDER -> _shown.value
@@ -1467,6 +1479,15 @@ class PaneController(
         choose(nodes.map { it.path }.toSet(), nodes)
         _state.update { it.copy(revealTarget = first.path) }
     }
+
+    /**
+     * Scroll to [path], just made here, and light its row for a moment (#89). Not a selection:
+     * the selection bar would open over a file nobody picked.
+     */
+    fun revealNew(path: VPath) = _state.update { it.copy(revealTarget = path, revealIfHidden = false, flash = path) }
+
+    /** Called by the list once [path]'s light has faded. */
+    fun flashDone(path: VPath) = _state.update { if (it.flash == path) it.copy(flash = null) else it }
 
     /** Called by the list once it has scrolled, so a later listing does not scroll again. */
     fun revealHandled() = _state.update {

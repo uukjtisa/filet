@@ -88,15 +88,13 @@ fun BoxScope.PickDock(vm: BrowserViewModel, pane: PaneController, onHeight: (Int
 
     val want = live?.spec?.want
         ?: if (external?.allowMultiple == true) PickSpec.Want.FILES else PickSpec.Want.FILE
-    // The pick's own tab, while it still exists. Closing it does not end the pick, so a folder
-    // pick with no anchor left follows the eye instead - see `PickCard.shownIn`, which holds
-    // the rule and the reasoning.
-    val anchor = live?.pane?.takeIf { it in tabs }
+    // Every pick follows the pane in front, and steps aside on a page nothing is picked from:
+    // see `PickCard.shownIn`, which holds the rule and the reasoning.
+    val kind = pane.state.collectAsState().value.kind
     val mine = PickCard.shownIn(
-        want = want,
-        anchor = anchor,
         focused = vm.paneFor(app.focused),
         pane = pane,
+        shows = PickCard.shows(kind),
         inApp = live != null,
         external = external != null,
     )
@@ -528,6 +526,18 @@ private fun PickDockButton(
  * Zero whenever no pick is running, so nothing pays for this the rest of the time.
  */
 val LocalPickInset = androidx.compose.runtime.staticCompositionLocalOf { 0.dp }
+
+/**
+ * How much of a pane's lists the cards floating over their foot actually COVER: the pick card,
+ * the selection pill and the gap under it, Disk map's basket. What a list's scroll cue stands
+ * above (`downCue`'s bottomInset).
+ *
+ * Not [LocalPickInset]: that is the room a list keeps under its last row, which adds the gap
+ * above the pill and a breath of 36 dp so the last row rests clear of it. Bug identified here:
+ * the cue stood above that padding instead of above the card, so its fade hung a hand's width
+ * over rows nothing covered, and on a short list (Disk map's) it took most of what was visible.
+ */
+val LocalCoverInset = androidx.compose.runtime.staticCompositionLocalOf { 0.dp }
 
 private val NOTHING_CHOSEN: androidx.compose.runtime.State<Set<dev.niccc2007.filet.vfs.VPath>> =
     androidx.compose.runtime.mutableStateOf(emptySet())

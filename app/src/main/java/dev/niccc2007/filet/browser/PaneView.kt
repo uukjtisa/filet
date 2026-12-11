@@ -58,6 +58,8 @@ import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -518,12 +520,16 @@ fun PaneView(
                 val basketUp = diskMap != null && diskLockerName == null && !s.search.active && (!s.selecting || app.drag != null || fullView)
                 val floating = pickInset + LocalSelectionInset.current +
                     (if (basketShown && !fullView) dev.niccc2007.filet.storage.BASKET_INSET else 0.dp)
+                // The same cards, by what they cover rather than the room kept under a list.
+                val covered = pickInset + LocalSelectionCover.current +
+                    (if (basketShown && !fullView) dev.niccc2007.filet.storage.BASKET_INSET else 0.dp)
                 // One-handed mode's band, one per place this pane shows (see ReachBand). New in
                 // its header opens the dock's own fan, so the two are one control.
                 val band = rememberBand(hand, s.kind, listOf(pane.id, s.kind, s.cwd, s.category))
                 val dockFan = remember(pane) { mutableStateOf(false) }
                 androidx.compose.runtime.CompositionLocalProvider(
                     LocalPickInset provides floating,
+                    LocalCoverInset provides covered,
                     LocalBackToTop provides backToTop,
                     dev.niccc2007.filet.locker.LocalLocker provides paneLocker,
                     LocalBand provides band,
@@ -1741,6 +1747,25 @@ private fun FolderBody(
     // search ran over the pane's own listing only, so a jump that opened the tree down to a
     // folder found nothing at the top level, gave up the moment the volume's listing finished,
     // and left the folder it had just opened out of sight. See `TreeRows.foldsRead`.
+    // A row just made here (#89): lit once the reveal above has brought it on screen, then let go.
+    val flashIndex = s.flash?.let { f ->
+        val i = if (tree) TreeRows.revealIndex(treeRows, f) else rows.indexOfFirst { it.path == f }
+        if (i >= 0) i + lead else -1
+    } ?: -1
+    val flashLight = remember(pane) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(s.flash) {
+        val made = s.flash ?: return@LaunchedEffect
+        kotlinx.coroutines.withTimeoutOrNull(4_000) {
+            snapshotFlow { pane.state.value.revealTarget }.first { it == null }
+        }
+        flashLight.snapTo(0f)
+        flashLight.animateTo(1f, androidx.compose.animation.core.tween(160))
+        kotlinx.coroutines.delay(500)
+        flashLight.animateTo(0f, androidx.compose.animation.core.tween(900))
+        pane.flashDone(made)
+    }
+    val flashColour = Filet.colors.accent
+
     LaunchedEffect(s.revealTarget, rows, treeRows, s.loading) {
         val target = s.revealTarget ?: return@LaunchedEffect
         val index = if (tree) TreeRows.revealIndex(treeRows, target) else rows.indexOfFirst { it.path == target }
@@ -1921,7 +1946,13 @@ private fun FolderBody(
                     info.visibleItemsInfo.map { EmptyTap.span(it.offset.y, it.size.height, info.viewportStartOffset) }
                 }) { pane.goUp() }
                 .fillMaxSize().then(measure).then(pull)
-                .downCue(gridState, fileList = s.cwd ?: Unit, bottomInset = LocalPickInset.current),
+                .downCue(gridState, fileList = s.cwd ?: Unit, bottomInset = LocalCoverInset.current)
+                .drawWithContent {
+                    drawContent()
+                    val info = gridState.layoutInfo
+                    val item = info.visibleItemsInfo.firstOrNull { it.index == flashIndex }
+                    if (item != null) drawNewRowLight(flashLight.value, flashColour, item.offset.x.toFloat(), (item.offset.y - info.viewportStartOffset).toFloat(), item.size.width.toFloat(), item.size.height.toFloat())
+                },
             state = gridState,
             verticalArrangement = anchor,
             contentPadding = PaddingValues(
@@ -2079,15 +2110,11 @@ private fun FolderBody(
             )
         }
 
-        // What a pick is about to put HERE, drawn at the top of this folder's own listing.
-        // Only in the pick's own pane: the preview belongs to the folder being chosen, and
-        // showing it in the pane somebody picked FROM would describe a different place.
-        val livePick = vm.inAppPick.collectAsState().value
-        // During a pick the ghosts belong to the pick's own pane. For an extraction there is
-        // no pick at all and they belong to the pane that is about to receive them, which is
-        // the focused one.
+        // What a pick (or an extraction) is about to put HERE, drawn at the top of this folder's
+        // own listing: in the pane in front, which is where the pick's card is and the folder it
+        // is choosing (PickCard.shownIn), and the pane an extraction is about to fill.
         val preview = vm.pickPreview.collectAsState().value
-            .takeIf { if (livePick != null) livePick.pane === pane else pane === vm.focusedPane() }
+            .takeIf { pane === vm.paneFor(app.focused) }
         // Scrolled to, the moment they appear. They are inserted at the TOP of the listing, and
         // a listing somebody has scrolled down is a listing where the whole preview lands off
         // screen - so the one thing the preview exists to show would need hunting for.
@@ -2139,7 +2166,13 @@ private fun FolderBody(
                 .then(if (tree && slideEnd > 10f) Modifier.treeDivider(slide, listState, Filet.colors.seam, padEnd.value + slideEnd) else Modifier)
                 // Last, so only the rows fade; keyed by the folder for "Until a scroll", and lifted
                 // over whatever floats on the list's foot.
-                .downCue(listState, fileList = s.cwd ?: Unit, bottomInset = LocalPickInset.current),
+                .downCue(listState, fileList = s.cwd ?: Unit, bottomInset = LocalCoverInset.current)
+                .drawWithContent {
+                    drawContent()
+                    val info = listState.layoutInfo
+                    val item = info.visibleItemsInfo.firstOrNull { it.index == flashIndex }
+                    if (item != null) drawNewRowLight(flashLight.value, flashColour, 0f, (item.offset - info.viewportStartOffset).toFloat(), size.width, item.size.toFloat())
+                },
             state = listState,
             verticalArrangement = anchor,
             // The pick card's height is added to the bottom inset rather than drawn over the
@@ -3118,3 +3151,26 @@ private fun archiveNote(vm: BrowserViewModel, s: PaneState): (@Composable () -> 
  * on the phone as the fling eased off.
  */
 private const val FOLDER_UPGRADE_FRAMES = 24
+
+/**
+ * The light over a row just made here (#89), [level] from 0 to 1: the row's box in [colour] at a
+ * fifth of its strength, with the corners a row's selection takes. Drawn over the list rather
+ * than by the row, so a full row and its painted light form (ScrubRow) are lit the same.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawNewRowLight(
+    level: Float,
+    colour: androidx.compose.ui.graphics.Color,
+    x: Float,
+    y: Float,
+    w: Float,
+    h: Float,
+) {
+    if (level <= 0.01f) return
+    val r = 10.dp.toPx()
+    drawRoundRect(
+        color = colour.copy(alpha = 0.22f * level),
+        topLeft = androidx.compose.ui.geometry.Offset(x, y),
+        size = androidx.compose.ui.geometry.Size(w, h),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+    )
+}

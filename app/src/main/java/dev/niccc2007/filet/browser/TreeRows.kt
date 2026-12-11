@@ -292,6 +292,20 @@ object TreeRows {
     fun revealIndex(rows: List<TreeRow>, target: VPath): Int =
         rows.indexOfFirst { it.isRowOf(target) && !it.loading && !it.empty }
 
+    /**
+     * What a viewer swipes through when [node] is opened from a tree: the rows of its own
+     * folder, in the order they are drawn.
+     *
+     * Bug identified here: the run was the pane's root listing, so a video inside an open
+     * branch was not in it, the viewer found no place for it and played it alone. Its own folder
+     * only, never every open branch, so a swipe never crosses into a different folder: the same
+     * run Folder view gives, and the one music builds from its folder.
+     */
+    fun runOf(drawn: List<VNode>, node: VNode): List<VNode> {
+        val folder = node.path.parent
+        return drawn.filter { it.path.parent == folder }
+    }
+
     /** Whether this row stands for [branch]: its own path, or the mount an archive opens into. */
     fun TreeRow.isRowOf(branch: VPath): Boolean =
         node.path == branch || !node.isDir && TreeBranch.keyOf(node) == branch

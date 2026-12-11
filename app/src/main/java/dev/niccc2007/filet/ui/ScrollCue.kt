@@ -532,8 +532,10 @@ internal fun BoxScope.ScrollCap(
  *
  * @param fileList the folder a file list is showing, or null for every other list. Under "Until
  *   a scroll" the cue goes once this folder has been dragged, and comes back with the next folder.
- * @param bottomInset how much of the list's foot a card floats over (the selection pill, the pick
- *   card). The fade and the chevron sit above it instead of under the card.
+ * @param bottomInset how much of the list's foot a card actually covers (the selection pill and
+ *   the gap under it, the pick card): [dev.niccc2007.filet.browser.LocalCoverInset] for a pane's
+ *   lists, never the padding a list keeps under its last row. The fade and the chevron sit right
+ *   above the card, and a list too short for that keeps them inside it ([DownCueGeometry.inset]).
  */
 @Composable
 fun Modifier.downCue(state: ScrollableState, fileList: Any? = null, bottomInset: Dp = 0.dp): Modifier {
@@ -597,17 +599,18 @@ fun Modifier.downCue(state: ScrollableState, fileList: Any? = null, bottomInset:
         .drawWithContent {
             drawContent()
             val w = style.fadeDp.dp.toPx()
-            val bottom = (size.height - insetPx).coerceAtLeast(0f)
-            fadeEdgesV(w * fadeTop.value, w * fadeBottom.value, style.stops, bottom)
             val tap = style.tapDp.dp.toPx()
+            val inset = DownCueGeometry.inset(size.height, insetPx, w + tap)
+            val bottom = size.height - inset
+            fadeEdgesV(w * fadeTop.value, w * fadeBottom.value, style.stops, bottom)
             val end = CORNER_END.toPx()
             val c = style.chevronDp.dp.toPx()
             if (up.value > 0.01f) {
-                val at = DownCueGeometry.chevron(true, size.width, size.height, insetPx, tap, style.corner, end)
+                val at = DownCueGeometry.chevron(true, size.width, size.height, inset, tap, style.corner, end)
                 cueChevron(upIcon, at, c, up.value, filter, style.halo)
             }
             if (down.value > 0.01f) {
-                val at = DownCueGeometry.chevron(false, size.width, size.height, insetPx, tap, style.corner, end)
+                val at = DownCueGeometry.chevron(false, size.width, size.height, inset, tap, style.corner, end)
                 cueChevron(downIcon, at, c, down.value, filter, style.halo)
             }
         }
@@ -617,12 +620,13 @@ fun Modifier.downCue(state: ScrollableState, fileList: Any? = null, bottomInset:
                 val w = size.width.toFloat()
                 val h = size.height.toFloat()
                 val tap = style.tapDp.dp.toPx()
+                val inset = DownCueGeometry.inset(h, insetPx, style.fadeDp.dp.toPx() + tap)
                 val reach = Size(TAP_WIDTH.toPx(), tap)
                 val end = CORNER_END.toPx()
                 val onUp = up.value > 0.5f &&
-                    DownCueGeometry.hit(DownCueGeometry.chevron(true, w, h, insetPx, tap, style.corner, end), reach, press.position)
+                    DownCueGeometry.hit(DownCueGeometry.chevron(true, w, h, inset, tap, style.corner, end), reach, press.position)
                 val onDown = !onUp && down.value > 0.5f &&
-                    DownCueGeometry.hit(DownCueGeometry.chevron(false, w, h, insetPx, tap, style.corner, end), reach, press.position)
+                    DownCueGeometry.hit(DownCueGeometry.chevron(false, w, h, inset, tap, style.corner, end), reach, press.position)
                 if (!onUp && !onDown) return@awaitEachGesture
                 // Claimed in the first pass, so the row under the chevron neither presses nor
                 // fires; a drag that starts here still scrolls, and then is no tap.
@@ -645,6 +649,18 @@ fun Modifier.scrollDown(state: ScrollState = rememberScrollState(), enabled: Boo
 
 /** Where a down cue's chevron stands, and what counts as touching it. Pure, for the tests. */
 internal object DownCueGeometry {
+    /**
+     * How much of a [h]-tall list's foot the cue steps above: the card's [inset], but never so
+     * much that less than [room] (the fade and the chevron's band) is left above it.
+     *
+     * Bug identified here: the inset was taken whole, so a list shorter than the card's room
+     * (Disk map's list under its boxes, a split pane in landscape) had its fade drawn over most
+     * of what was visible and its chevron pushed to the top, which read as the list squeezed up
+     * by something unseen. A list too short for both gives the card's room back to its rows.
+     */
+    fun inset(h: Float, inset: Float, room: Float): Float =
+        inset.coerceAtMost((h - room).coerceAtLeast(0f)).coerceAtLeast(0f)
+
     /**
      * The chevron's centre in a [w] x [h] list: centred, or [cornerEnd] in from the right in the
      * corner style; half a tap band in from the top, or from the bottom less [inset].

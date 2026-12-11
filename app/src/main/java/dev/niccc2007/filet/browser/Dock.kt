@@ -108,7 +108,7 @@ fun Dock(
     // cover-art and multi-file pick, and for any pick where a row happened to be selected.
     // There is no selection bar to clash with during a pick either: the card carries the
     // confirm. See `PickDock`.
-    val picking = vm.inAppPick.collectAsState().value?.pane === pane || vm.pickRequest != null
+    val picking = (vm.inAppPick.collectAsState().value != null && vm.paneFor(app.focused) === pane) || vm.pickRequest != null
     if (s.selecting && !picking) return
 
     val colors = Filet.colors

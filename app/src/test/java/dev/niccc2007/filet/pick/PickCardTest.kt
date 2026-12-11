@@ -34,56 +34,42 @@ class PickCardTest {
         // pane. Rewriting it as "the focused pane" lost that, and the focused pane is always
         // SOME pane - so a chooser appeared over the listing with no caller behind it, asking
         // "Choose a file" on behalf of nobody and answering to nothing.
-        for (want in Want.entries) {
-            for (pane in listOf("a", "b")) {
-                assertFalse(
-                    "$want in $pane",
-                    PickCard.shownIn(want, anchor = null, focused = "a", pane = pane, inApp = false, external = false),
-                )
-            }
+        for (pane in listOf("a", "b")) {
+            assertFalse(pane, PickCard.shownIn(focused = "a", pane = pane, shows = true, inApp = false, external = false))
         }
     }
 
-
-    @Test fun `a file pick follows the pane being looked at`() {
-        // THE defect. Started in the tab that opened for it, answered from the Photos tab: the
-        // card has to be in the second one, or the pick has no visible confirm and no cancel.
-        assertTrue(PickCard.shownIn(Want.FILES, anchor = "start", focused = "photos", pane = "photos", inApp = true, external = false))
-        assertFalse(PickCard.shownIn(Want.FILES, anchor = "start", focused = "photos", pane = "start", inApp = true, external = false))
+    @Test fun `every pick follows the pane being looked at, a folder pick and a save too`() {
+        // Walking off to the Photos tab, or to the tab a link should be made in, has to take the
+        // question along. A folder pick pinned to its starting tab vanished on a tab switch and
+        // could then be answered only from that one tab.
+        assertTrue(PickCard.shownIn(focused = "photos", pane = "photos", shows = true, inApp = true, external = false))
+        assertFalse(PickCard.shownIn(focused = "photos", pane = "start", shows = true, inApp = true, external = false))
     }
 
-    @Test fun `a folder pick stays in the pane whose folder it is about`() {
-        // The opposite, and for a reason rather than for symmetry: the answer to a folder pick
-        // IS this pane's location. Drawn beside a different pane it would name one folder and
-        // confirm another.
-        assertTrue(PickCard.shownIn(Want.FOLDER, anchor = "dest", focused = "other", pane = "dest", inApp = true, external = false))
-        assertFalse(PickCard.shownIn(Want.FOLDER, anchor = "dest", focused = "other", pane = "other", inApp = true, external = false))
-    }
-
-    @Test fun `a folder pick whose tab was closed follows the eye instead of vanishing`() {
-        // Closing the tab does not end the pick - only the card's X does - so with no anchor
-        // left the card must still be somewhere. The alternative is an operation running with
-        // nothing on screen that can end it.
-        assertTrue(PickCard.shownIn(Want.FOLDER, anchor = null, focused = "other", pane = "other", inApp = true, external = false))
-        assertFalse(PickCard.shownIn(Want.FOLDER, anchor = null, focused = "other", pane = "gone", inApp = true, external = false))
+    @Test fun `a page nothing is picked from hides the card while it is in front`() {
+        assertFalse(PickCard.shownIn(focused = "settings", pane = "settings", shows = false, inApp = true, external = false))
+        assertTrue(PickCard.shows(dev.niccc2007.filet.browser.PaneKind.FOLDER))
+        assertTrue(PickCard.shows(dev.niccc2007.filet.browser.PaneKind.HOME))
+        assertTrue(PickCard.shows(dev.niccc2007.filet.browser.PaneKind.CATEGORY))
+        assertFalse(PickCard.shows(dev.niccc2007.filet.browser.PaneKind.SETTINGS))
+        assertFalse(PickCard.shows(dev.niccc2007.filet.browser.PaneKind.MUSIC))
+        assertFalse(PickCard.shows(dev.niccc2007.filet.browser.PaneKind.TOOLS))
     }
 
     @Test fun `exactly one pane draws the card in split view`() {
         // Two cards for one question is worse than none: each would carry its own confirm and
         // only one of them would be the one that answers.
-        for (want in Want.entries) {
-            val panes = listOf("a", "b")
-            val drawn = panes.count {
-                PickCard.shownIn(want, anchor = "a", focused = "b", pane = it, inApp = true, external = false)
-            }
-            assertEquals("$want", 1, drawn)
+        val drawn = listOf("a", "b").count {
+            PickCard.shownIn(focused = "b", pane = it, shows = true, inApp = true, external = false)
         }
+        assertEquals(1, drawn)
     }
 
     @Test fun `another app's pick is drawn wherever it is asked`() {
         // One pane, and it is this one. `PickActivity` hosts the browser itself, so there is no
         // focused side to compare against and nothing to anchor to.
-        assertTrue(PickCard.shownIn(Want.FILES, anchor = null, focused = null, pane = "only", inApp = false, external = true))
+        assertTrue(PickCard.shownIn(focused = null, pane = "only", shows = true, inApp = false, external = true))
     }
 
     // ── what a tap adds ───────────────────────────────────────────────────────────────────
