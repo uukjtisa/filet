@@ -13,7 +13,7 @@ plugins {
  * schedules, the tool tags `filet-desktop-network-tool-vX.Y.Z`, and `ReleaseTags.kt` filters the
  * phone's updater on that shape so a desktop release can never be offered to a phone.
  */
-val toolVersion = "0.2.0"
+val toolVersion = "0.3.0"
 
 version = toolVersion
 
