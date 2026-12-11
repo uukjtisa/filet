@@ -55,6 +55,7 @@ fun AddStorageSheet(vm: BrowserViewModel, onDismiss: () -> Unit) {
     connecting?.let { c ->
         // A blank connection opens on the "what are you connecting to" chooser, as Remotes' Add does.
         ConnectionDialog(
+            vm = vm,
             initial = c,
             isNew = true,
             onDismiss = onDismiss,

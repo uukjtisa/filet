@@ -52,8 +52,12 @@ object RemoteAddress {
      * Null rather than a half-filled guess: silently filling two of five fields from something
      * that was not an address at all is worse than leaving the form alone, because the person
      * then has to work out which parts were touched.
+     *
+     * @param bareName reads a lone word as a device's name (`DESKTOP-7Q2L`), for the add form,
+     *   whose box asks for a "name or IP" and says under it whether the name was found. Off, a
+     *   lone word is still the middle of somebody typing.
      */
-    fun parse(raw: String): ParsedAddress? {
+    fun parse(raw: String, bareName: Boolean = false): ParsedAddress? {
         val text = raw.trim()
         if (text.isEmpty()) return null
 
@@ -104,7 +108,8 @@ object RemoteAddress {
             port != null ||
             slash >= 0 ||
             host.contains('.') ||
-            host.contains(':')
+            host.contains(':') ||
+            (bareName && isBareName(host))
         if (!looksLikeAddress) return null
 
         return ParsedAddress(
@@ -178,6 +183,19 @@ object RemoteAddress {
         if (h.lowercase() in SCHEME_WORDS) return false
         return true
     }
+
+    /**
+     * A device's own name with no domain: what Windows calls the PC, which only that network's
+     * NetBIOS or DNS knows (`NetNames`). Letters, digits and hyphens, up to the 15 characters a
+     * NetBIOS name holds; a name with a dot is a DNS name and resolves the ordinary way.
+     */
+    fun isBareName(h: String): Boolean =
+        h.length in 1..15 && !h.contains('.') && h.any { it.isLetter() } &&
+            h.all { it.isLetterOrDigit() || it == '-' || it == '_' } && h.lowercase() !in SCHEME_WORDS
+
+    /** Whether [h] is an IPv4 or IPv6 address rather than a name. */
+    fun isIp(h: String): Boolean =
+        looksIpv6(h) || (h.count { it == '.' } == 3 && h.split('.').all { p -> p.toIntOrNull()?.let { it in 0..255 } == true })
 
     private fun looksIpv6(h: String): Boolean =
         h.count { it == ':' } >= 2 &&
@@ -262,7 +280,7 @@ object RemoteAddress {
     fun kindFor(parsed: ParsedAddress): RemoteKind = when (parsed.protocol) {
         NetProtocol.SMB, null -> RemoteKind.WINDOWS_PC
         NetProtocol.SFTP -> RemoteKind.MAC_OR_LINUX
-        NetProtocol.FTP -> RemoteKind.OTHER
+        NetProtocol.FTP -> RemoteKind.FTP_SERVER
         NetProtocol.WEBDAV -> when (parsed.port) {
             8322 -> RemoteKind.FILET_DESKTOP
             // Filet's own hosting default, and the port a phone most often lands on.

@@ -25,11 +25,14 @@ import java.util.EnumSet
 /**
  * Windows / Samba shares, over SMB2 and SMB3.
  *
- * Addressing: `smb:///<connectionId>/Documents/notes.txt`.
+ * Addressing: `smb:///<connectionId>/Documents/notes.txt`. A remote saved with no shared folder
+ * is the whole server: its top lists the server's shares ([SmbShares]) and the first name of a
+ * path is the share, `smb:///<connectionId>/Media/film.mkv` ([SmbPlace]).
  *
- * One `DiskShare` is held open per connection and reused. Re-authenticating for every
- * `list()` would add a full handshake to each directory change, which on a phone's Wi-Fi is
- * the difference between usable and not.
+ * One session is held open per connection and one `DiskShare` per share, and both are reused.
+ * Re-authenticating for every `list()` would add a full handshake to each directory change,
+ * which on a phone's Wi-Fi is the difference between usable and not. A saved remote that changes
+ * drops them ([NetConnections.whenChanged]), so an edited password is used at once.
  */
 class SmbProvider(private val connections: NetConnections) : FileSystemProvider {
 
@@ -41,9 +44,19 @@ class SmbProvider(private val connections: NetConnections) : FileSystemProvider 
         Capability.READ, Capability.WRITE, Capability.RENAME, Capability.DELETE, Capability.CREATE_DIR,
     )
 
-    private val client = SMBClient()
+    /**
+     * One client per timeout, because smbj takes its timeouts from the client's config. Bug
+     * identified here: one client was made with smbj's defaults, so a remote's own timeout never
+     * reached SMB at all, and a PC that went quiet held a listing for smbj's minute.
+     */
+    private val clients = HashMap<Int, SMBClient>()
+    /** Open shares, by "<connection id>/<share name>". */
     private val shares = HashMap<String, DiskShare>()
     private val sessions = HashMap<String, Pair<Connection, Session>>()
+
+    init {
+        connections.whenChanged { disconnect(it) }
+    }
 
     override suspend fun roots(): List<VNode> = withContext(Dispatchers.IO) {
         connections.all().filter { it.protocol == NetProtocol.SMB }.mapNotNull { c ->
@@ -55,9 +68,11 @@ class SmbProvider(private val connections: NetConnections) : FileSystemProvider 
 
     override suspend fun list(path: VPath): List<VNode> = withContext(Dispatchers.IO) {
         val (id, remote) = splitNetPath(path)
-        val share = shareFor(id, path)
+        val at = placeOf(id, remote, path)
+        if (at.share == null) return@withContext sharesOf(id, path).map { VNode(path.child(it.name), isDir = true, size = -1L, mtime = 0L) }
+        val share = shareFor(id, at.share, path)
         runCatching {
-            share.list(smbPath(remote))
+            share.list(smbPath(at.inner))
                 .filter { it.fileName != "." && it.fileName != ".." }
                 .map { info ->
                     val isDir = (info.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L
@@ -75,9 +90,11 @@ class SmbProvider(private val connections: NetConnections) : FileSystemProvider 
     override suspend fun stat(path: VPath): VNode? = withContext(Dispatchers.IO) {
         val (id, remote) = splitNetPath(path)
         if (remote == "/") return@withContext VNode(path, true, -1L, 0L)
-        val share = shareFor(id, path)
+        val at = placeOf(id, remote, path)
+        if (at.share == null || at.inner == "/") return@withContext VNode(path, true, -1L, 0L)
+        val share = shareFor(id, at.share, path)
         runCatching {
-            val p = smbPath(remote)
+            val p = smbPath(at.inner)
             val info = share.getFileInformation(p)
             val isDir = share.folderExists(p)
             VNode(
@@ -90,11 +107,10 @@ class SmbProvider(private val connections: NetConnections) : FileSystemProvider 
     }
 
     override suspend fun openRead(path: VPath): InputStream = withContext(Dispatchers.IO) {
-        val (id, remote) = splitNetPath(path)
-        val share = shareFor(id, path)
+        val (share, inner) = inside(path)
         runCatching {
             val file = share.openFile(
-                smbPath(remote),
+                smbPath(inner),
                 EnumSet.of(AccessMask.GENERIC_READ),
                 null,
                 SMB2ShareAccess.ALL,
@@ -128,11 +144,10 @@ class SmbProvider(private val connections: NetConnections) : FileSystemProvider 
      */
     override suspend fun openReadAt(path: VPath, offset: Long): InputStream = withContext(Dispatchers.IO) {
         if (offset == 0L) return@withContext openRead(path)
-        val (id, remote) = splitNetPath(path)
-        val share = shareFor(id, path)
+        val (share, inner) = inside(path)
         runCatching {
             val file = share.openFile(
-                smbPath(remote),
+                smbPath(inner),
                 EnumSet.of(AccessMask.GENERIC_READ),
                 null,
                 SMB2ShareAccess.ALL,
@@ -158,11 +173,10 @@ class SmbProvider(private val connections: NetConnections) : FileSystemProvider 
     }
 
     override suspend fun openWrite(path: VPath, append: Boolean): OutputStream = withContext(Dispatchers.IO) {
-        val (id, remote) = splitNetPath(path)
-        val share = shareFor(id, path)
+        val (share, inner) = inside(path, writing = true)
         runCatching {
             val file = share.openFile(
-                smbPath(remote),
+                smbPath(inner),
                 EnumSet.of(AccessMask.GENERIC_WRITE),
                 null,
                 SMB2ShareAccess.ALL,
@@ -180,12 +194,11 @@ class SmbProvider(private val connections: NetConnections) : FileSystemProvider 
     }
 
     override suspend fun create(path: VPath, isDir: Boolean): VNode = withContext(Dispatchers.IO) {
-        val (id, remote) = splitNetPath(path)
-        val share = shareFor(id, path)
+        val (share, inner) = inside(path, writing = true)
         runCatching {
-            if (isDir) share.mkdir(smbPath(remote))
+            if (isDir) share.mkdir(smbPath(inner))
             else share.openFile(
-                smbPath(remote),
+                smbPath(inner),
                 EnumSet.of(AccessMask.GENERIC_WRITE),
                 null,
                 SMB2ShareAccess.ALL,
@@ -197,17 +210,16 @@ class SmbProvider(private val connections: NetConnections) : FileSystemProvider 
     }
 
     override suspend fun delete(path: VPath, recursive: Boolean) = withContext(Dispatchers.IO) {
-        val (id, remote) = splitNetPath(path)
-        val share = shareFor(id, path)
+        val (share, inner) = inside(path, writing = true)
         runCatching {
-            val p = smbPath(remote)
+            val p = smbPath(inner)
             if (share.folderExists(p)) share.rmdir(p, recursive) else share.rm(p)
         }.getOrElse { throw translate(it, path) }
     }
 
     override suspend fun rename(path: VPath, newName: String): VNode = withContext(Dispatchers.IO) {
-        val (id, remote) = splitNetPath(path)
-        val share = shareFor(id, path)
+        val (share, inner) = inside(path, writing = true)
+        val remote = inner
         val parent = remote.trimEnd('/').substringBeforeLast('/', "")
         runCatching {
             val p = smbPath(remote)
@@ -233,9 +245,13 @@ class SmbProvider(private val connections: NetConnections) : FileSystemProvider 
         val (idB, remoteB) = splitNetPath(to)
         if (idA != idB) return@withContext null
         runCatching {
-            val share = shareFor(idA, from)
-            val p = smbPath(remoteA)
-            val target = smbPath(remoteB)
+            val a = placeOf(idA, remoteA, from)
+            val b = placeOf(idB, remoteB, to)
+            // Two shares of one server are two drives to SMB: a rename cannot cross them.
+            if (a.share == null || a.share != b.share || a.inner == "/" || b.inner == "/") return@runCatching null
+            val share = shareFor(idA, a.share, from)
+            val p = smbPath(a.inner)
+            val target = smbPath(b.inner)
             val dir = share.folderExists(p)
             if (dir) {
                 share.openDirectory(p, EnumSet.of(AccessMask.DELETE, AccessMask.GENERIC_WRITE), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null)
@@ -248,9 +264,42 @@ class SmbProvider(private val connections: NetConnections) : FileSystemProvider 
         }.getOrNull()
     }
 
+    /** Where [remote] of connection [id] is: which share, and the path inside it. */
+    private fun placeOf(id: String, remote: String, path: VPath): SmbPlace.At {
+        val c = connections.byId(id) ?: throw VfsException.NotFound(path)
+        return SmbPlace.of(c.share, remote)
+    }
+
+    /** The open share [path] is in, and the path inside it. A server's top holds no files. */
+    private fun inside(path: VPath, writing: Boolean = false): Pair<DiskShare, String> {
+        val (id, remote) = splitNetPath(path)
+        val at = placeOf(id, remote, path)
+        val name = at.share
+        if (name == null || (writing && at.inner == "/")) {
+            throw VfsException.Unsupported("Open one of the shared folders first: the PC's top lists them and holds no files of its own.")
+        }
+        return shareFor(id, name, path) to at.inner
+    }
+
+    /**
+     * The shared folders of remote [id]'s server, with the remarks their owners gave them: the
+     * add form's Find shares. The listing of a server's top carries only the names.
+     */
+    suspend fun shares(id: String): List<SmbShares.Share> = withContext(Dispatchers.IO) {
+        sharesOf(id, netPath(scheme, id, "/"))
+    }
+
     @Synchronized
-    private fun shareFor(id: String, path: VPath): DiskShare {
-        shares[id]?.let { if (it.isConnected) return it else shares.remove(id) }
+    private fun sharesOf(id: String, path: VPath): List<SmbShares.Share> =
+        runCatching { SmbShares.list(sessionFor(id, path)) }.getOrElse { first ->
+            // A session the server has since dropped is made again once, then the reason stands.
+            dropSession(id)
+            runCatching { SmbShares.list(sessionFor(id, path)) }.getOrElse { throw translate(it.takeIf { _ -> first !is VfsException } ?: first, path) }
+        }
+
+    @Synchronized
+    private fun sessionFor(id: String, path: VPath): Session {
+        sessions[id]?.let { (conn, session) -> if (conn.isConnected) return session else dropSession(id) }
         val c = connections.byId(id) ?: throw VfsException.NotFound(path)
         return runCatching {
             // Every address this remote has, not just the primary. The extra addresses were
@@ -261,16 +310,13 @@ class SmbProvider(private val connections: NetConnections) : FileSystemProvider 
                 onGood = { h -> connections.noteGood(id, h) },
             ) { host ->
                 val connection =
-                    client.connect(host, if (c.port > 0) c.port else NetProtocol.SMB.defaultPort)
+                    clientFor(c.timeoutSeconds).connect(host, if (c.port > 0) c.port else NetProtocol.SMB.defaultPort)
                 try {
                     val auth = if (c.anonymous) AuthenticationContext.anonymous()
                     else AuthenticationContext(c.user, c.password.toCharArray(), c.domain.ifEmpty { null })
                     val session = connection.authenticate(auth)
-                    val share = session.connectShare(c.share) as? DiskShare
-                        ?: throw VfsException.Unsupported("'${c.share}' is not a disk share")
                     sessions[id] = connection to session
-                    shares[id] = share
-                    share
+                    session
                 } catch (t: Throwable) {
                     // Closed on the way out. Several addresses means several attempts, and a
                     // connection left open per failed attempt is a handle leak per network
@@ -283,23 +329,49 @@ class SmbProvider(private val connections: NetConnections) : FileSystemProvider 
     }
 
     @Synchronized
-    fun disconnect(id: String) {
-        runCatching { shares.remove(id)?.close() }
+    private fun shareFor(id: String, name: String, path: VPath): DiskShare {
+        val key = "$id/$name"
+        shares[key]?.let { if (it.isConnected) return it else shares.remove(key) }
+        return runCatching {
+            val session = sessionFor(id, path)
+            val share = runCatching { session.connectShare(name) }.getOrElse {
+                // The session went stale under the cache: once more on a new one.
+                dropSession(id)
+                sessionFor(id, path).connectShare(name)
+            } as? DiskShare ?: throw VfsException.Unsupported("'$name' is not a shared folder")
+            shares[key] = share
+            share
+        }.getOrElse { throw translate(it, path) }
+    }
+
+    private fun clientFor(timeoutSeconds: Int): SMBClient {
+        val t = timeoutSeconds.coerceIn(3, 120)
+        return clients.getOrPut(t) {
+            SMBClient(
+                com.hierynomus.smbj.SmbConfig.builder()
+                    .withTimeout(t.toLong(), java.util.concurrent.TimeUnit.SECONDS)
+                    .withSoTimeout(t.toLong(), java.util.concurrent.TimeUnit.SECONDS)
+                    .build(),
+            )
+        }
+    }
+
+    @Synchronized
+    private fun dropSession(id: String) {
+        shares.keys.filter { it.startsWith("$id/") }.forEach { runCatching { shares.remove(it)?.close() } }
         sessions.remove(id)?.let { (conn, session) ->
             runCatching { session.close() }
             runCatching { conn.close() }
         }
     }
 
+    @Synchronized
+    fun disconnect(id: String) {
+        dropSession(id)
+    }
+
     /** SMB paths use backslashes and no leading separator. */
     private fun smbPath(remote: String): String = remote.trim('/').replace('/', '\\')
 
-    private fun translate(t: Throwable, path: VPath): VfsException = when {
-        t is VfsException -> t
-        t.message?.contains("STATUS_OBJECT_NAME_NOT_FOUND", true) == true -> VfsException.NotFound(path)
-        t.message?.contains("STATUS_ACCESS_DENIED", true) == true -> VfsException.AccessDenied(path, t)
-        t.message?.contains("STATUS_LOGON_FAILURE", true) == true ->
-            VfsException.AccessDenied(path, t)
-        else -> VfsException.Io(path, t)
-    }
+    private fun translate(t: Throwable, path: VPath): VfsException = SmbPlace.translate(t, path)
 }

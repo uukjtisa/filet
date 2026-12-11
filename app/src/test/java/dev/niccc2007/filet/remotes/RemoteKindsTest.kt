@@ -114,7 +114,7 @@ class RemoteKindsTest {
         assertEquals(RemoteKind.FILET_PHONE, RemoteKinds.kindFor(conn(NetProtocol.WEBDAV, 8321)))
         assertEquals(RemoteKind.FILET_DESKTOP, RemoteKinds.kindFor(conn(NetProtocol.WEBDAV, 8322)))
         assertEquals(RemoteKind.OTHER, RemoteKinds.kindFor(conn(NetProtocol.WEBDAV, 80)))
-        assertEquals(RemoteKind.OTHER, RemoteKinds.kindFor(conn(NetProtocol.FTP, 21)))
+        assertEquals(RemoteKind.FTP_SERVER, RemoteKinds.kindFor(conn(NetProtocol.FTP, 21)))
     }
 
     // ---- blanks and names ------------------------------------------------------------------
@@ -204,12 +204,88 @@ class RemoteKindsTest {
     }
 
     @Test
-    fun `an SMB share name is required, because it is part of the address`() {
-        // Without it the connection fails with an unhelpful access-denied rather than saying what
-        // is missing.
+    fun `an SMB place needs no shared folder, because left empty it is the whole server`() {
+        // It was required while an empty share failed with an unhelpful access-denied. With the
+        // server mode, an empty share opens onto the PC's shared folders.
         val s = RemoteKinds.specFor(RemoteKind.WINDOWS_PC)
-        assertFalse(RemoteKinds.canSave("192.168.1.5", "", s))
+        assertTrue(RemoteKinds.canSave("192.168.1.5", "", s))
         assertTrue(RemoteKinds.canSave("192.168.1.5", "Users", s))
+        assertTrue(s.middleHelp.contains("Optional"))
+    }
+
+    // ---- why Save is off -------------------------------------------------------------------
+
+    @Test
+    fun `an empty form says what to do, in the kind's own words`() {
+        assertEquals(
+            "Tap a PC above, or type its name or IP, to save.",
+            RemoteKinds.whySaveOff(RemoteKind.WINDOWS_PC, "", understood = false, codeMissing = false),
+        )
+        assertEquals(
+            "Tap a server above, or type its address, to save.",
+            RemoteKinds.whySaveOff(RemoteKind.FTP_SERVER, "  ", understood = false, codeMissing = false),
+        )
+        for (k in RemoteKind.entries) {
+            assertNotNull("$k", RemoteKinds.whySaveOff(k, "", understood = false, codeMissing = false))
+        }
+    }
+
+    @Test
+    fun `a phone with an address and no code waits for the code`() {
+        assertEquals(
+            "Type the access code to save.",
+            RemoteKinds.whySaveOff(RemoteKind.FILET_PHONE, "192.168.1.20", understood = true, codeMissing = true),
+        )
+    }
+
+    @Test
+    fun `something typed that is not an address says so, and a full form has no reason`() {
+        assertEquals(
+            "That is not an address yet.",
+            RemoteKinds.whySaveOff(RemoteKind.NAS, "http:/", understood = false, codeMissing = false),
+        )
+        assertNull(RemoteKinds.whySaveOff(RemoteKind.WINDOWS_PC, "DESKTOP-7Q2L", understood = true, codeMissing = false))
+    }
+
+    // ---- what each kind's found list shows -------------------------------------------------
+
+    private fun found(p: NetProtocol, port: Int, path: String? = null, device: String = "") =
+        ServerScan.Found(host = "192.168.1.5", name = "box", protocol = p, port = port, byName = path != null, path = path, deviceId = device)
+
+    @Test
+    fun `a kind lists only what it can connect to`() {
+        val smb = found(NetProtocol.SMB, 445)
+        val ftp = found(NetProtocol.FTP, 21)
+        val ssh = found(NetProtocol.SFTP, 22)
+        assertTrue(RemoteKinds.lists(RemoteKind.WINDOWS_PC, smb))
+        assertTrue(RemoteKinds.lists(RemoteKind.NAS, smb))
+        assertFalse(RemoteKinds.lists(RemoteKind.WINDOWS_PC, ftp))
+        assertTrue(RemoteKinds.lists(RemoteKind.FTP_SERVER, ftp))
+        assertTrue(RemoteKinds.lists(RemoteKind.MAC_OR_LINUX, ssh))
+        assertFalse(RemoteKinds.lists(RemoteKind.FTP_SERVER, ssh))
+        assertTrue(RemoteKinds.lists(RemoteKind.OTHER, ssh))
+    }
+
+    @Test
+    fun `a Filet phone's share is told from the desktop tool and from any WebDAV server`() {
+        val share = found(NetProtocol.WEBDAV, 5005, path = "a", device = "abc")
+        val desktop = found(NetProtocol.WEBDAV, 8322, path = "pc")
+        val plain = found(NetProtocol.WEBDAV, 5005)
+        assertTrue(RemoteKinds.lists(RemoteKind.FILET_PHONE, share))
+        assertFalse(RemoteKinds.lists(RemoteKind.FILET_PHONE, desktop))
+        assertFalse(RemoteKinds.lists(RemoteKind.FILET_PHONE, plain))
+        assertTrue(RemoteKinds.lists(RemoteKind.FILET_DESKTOP, desktop))
+        assertFalse(RemoteKinds.lists(RemoteKind.FILET_DESKTOP, share))
+    }
+
+    @Test
+    fun `FTP is its own kind, asking for no share`() {
+        val s = RemoteKinds.specFor(RemoteKind.FTP_SERVER)
+        assertEquals(NetProtocol.FTP, s.protocol)
+        assertEquals(21, s.defaultPort)
+        assertNull(s.middleLabel)
+        assertTrue(s.needsCredentials)
+        assertEquals(NetProtocol.FTP, RemoteKinds.blank(RemoteKind.FTP_SERVER, "1").protocol)
     }
 
     @Test

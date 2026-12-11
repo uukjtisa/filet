@@ -254,4 +254,39 @@ class RemoteAddressTest {
         assertEquals("", RemoteAddress.parse("http://host:80/")!!.share)
         assertEquals("dav", RemoteAddress.parse("http://host:80/dav/")!!.share)
     }
+
+    // ---- a device's own name ---------------------------------------------------------------
+
+    @Test
+    fun `a bare PC name is an address in the add form, and still typing elsewhere`() {
+        val p = RemoteAddress.parse("DESKTOP-7Q2L", bareName = true)
+        assertEquals("DESKTOP-7Q2L", p?.host)
+        assertNull(p?.protocol)
+        assertNull(RemoteAddress.parse("DESKTOP-7Q2L"))
+    }
+
+    @Test
+    fun `a bare name is never a scheme word, a number or something too long for NetBIOS`() {
+        assertNull(RemoteAddress.parse("http", bareName = true))
+        assertNull(RemoteAddress.parse("ftp", bareName = true))
+        assertFalse(RemoteAddress.isBareName("12345"))
+        assertFalse(RemoteAddress.isBareName("a-name-much-too-long"))
+        assertFalse(RemoteAddress.isBareName("nas.local"))
+        assertTrue(RemoteAddress.isBareName("DS220"))
+    }
+
+    @Test
+    fun `an IP is told from a name`() {
+        assertTrue(RemoteAddress.isIp("192.168.1.5"))
+        assertTrue(RemoteAddress.isIp("fe80::1"))
+        assertFalse(RemoteAddress.isIp("192.168.1"))
+        assertFalse(RemoteAddress.isIp("192.168.1.300"))
+        assertFalse(RemoteAddress.isIp("DESKTOP-7Q2L"))
+    }
+
+    @Test
+    fun `an ftp address names the FTP kind`() {
+        val p = RemoteAddress.parse("ftp://router.lan")!!
+        assertEquals(RemoteKind.FTP_SERVER, RemoteAddress.kindFor(p))
+    }
 }

@@ -164,7 +164,48 @@ class NetConnections(context: Context) {
         }.getOrElse { emptyList() }
     }
 
-    fun byId(id: String): NetConnection? = all().firstOrNull { it.id == id }
+    fun byId(id: String): NetConnection? = trying[id] ?: all().firstOrNull { it.id == id }
+
+    /**
+     * Remotes being tried from the add form before they are saved, by id.
+     *
+     * The form's Test opens the place through the same providers a saved one uses, so a green
+     * test means opening it will work; the providers find a remote by id, so the one being tried
+     * is held here for the length of the test. Never in [all]: it draws no drive card, and
+     * nothing learned while trying it ([noteGood], [noteShareId]) is written to the store.
+     */
+    private val trying = java.util.concurrent.ConcurrentHashMap<String, NetConnection>()
+
+    /** Hold [c] for a test. It answers [byId] until [endTry]. */
+    fun tryOut(c: NetConnection) {
+        trying[c.id] = c
+    }
+
+    /** Let a tried remote go, and close what was opened for it. */
+    fun endTry(id: String) {
+        if (trying.remove(id) != null) changed(id)
+    }
+
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<(String) -> Unit>()
+
+    /**
+     * Run [f] with a remote's id whenever what is dialled for it changes or it goes: an edit, a
+     * forget, an import, the end of a try. Providers that hold a session open drop it here, so
+     * an edited password is used on the next open. Bug identified here: nothing dropped them, and
+     * an SMB or SFTP remote kept its old sign-in until the app was restarted.
+     */
+    fun whenChanged(f: (id: String) -> Unit) {
+        listeners += f
+    }
+
+    private fun changed(id: String) {
+        for (f in listeners) runCatching { f(id) }
+    }
+
+    /** Whether [a] and [b] dial the same way: what is learned while using a remote does not count. */
+    private fun sameDial(a: NetConnection, b: NetConnection): Boolean =
+        a.copy(lastGood = "", lastUsedAt = 0L, altHosts = emptyList()) ==
+            b.copy(lastGood = "", lastUsedAt = 0L, altHosts = emptyList())
 
     /**
      * Addresses to try for [c], best first. See [Endpoints] for the ordering.
@@ -179,6 +220,7 @@ class NetConnections(context: Context) {
      * connection store on every request, encrypting each password again on the way through.
      */
     fun noteGood(id: String, host: String) {
+        trying[id]?.let { t -> trying[id] = t.copy(lastGood = host); return }
         val c = byId(id) ?: return
         if (c.lastGood.equals(host, ignoreCase = true)) return
         save(c.copy(lastGood = host))
@@ -195,6 +237,7 @@ class NetConnections(context: Context) {
     fun shareIdOf(id: String): String = sp.getString(SHARE_IDS_PREFIX + id, null).orEmpty()
 
     fun noteShareId(id: String, shareId: String) {
+        if (trying.containsKey(id)) return
         if (shareId.isBlank() || shareIdOf(id) == shareId) return
         sp.edit().putString(SHARE_IDS_PREFIX + id, shareId).apply()
     }
@@ -307,6 +350,7 @@ class NetConnections(context: Context) {
         if (old != null && RemoteIdentity.rowsLost(old, connection)) {
             onRowsLost(RemoteIdentity.volumeUuid(old))
         }
+        if (old != null && !sameDial(old, connection)) changed(connection.id)
     }
 
     fun delete(id: String) {
@@ -314,6 +358,7 @@ class NetConnections(context: Context) {
         val gone = before.firstOrNull { it.id == id }
         write(before.filterNot { it.id == id })
         if (gone != null) onRowsLost(RemoteIdentity.volumeUuid(gone))
+        if (gone != null) changed(id)
     }
 
     fun newId(): String = "n" + System.currentTimeMillis().toString(36)
@@ -378,6 +423,7 @@ class NetConnections(context: Context) {
         for ((id, old) in before) {
             val now = merged[id] ?: continue
             if (RemoteIdentity.rowsLost(old, now)) onRowsLost(RemoteIdentity.volumeUuid(old))
+            if (!sameDial(old, now)) changed(id)
         }
         return n
     }

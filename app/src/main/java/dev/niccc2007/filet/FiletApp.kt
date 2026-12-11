@@ -189,13 +189,16 @@ class FiletGraph(context: Context) {
         keys = dev.niccc2007.filet.ops.ArchiveKeyring,
     )
 
+    /** Held by name for the add form's Find shares, which needs the remarks a listing drops. */
+    val smb = SmbProvider(connections)
+
     private val providers: MutableList<FileSystemProvider> = mutableListOf(
         AndroidStorage.localProvider(app),
         SafProvider(app),
         archiveProvider,
         ApkProvider(),
         RootProvider(),
-        SmbProvider(connections),
+        smb,
         SftpProvider(connections),
         FtpProvider(connections),
         WebDavProvider(connections),

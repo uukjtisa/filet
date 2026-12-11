@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet - Add a place: found first, then type</title>
+<style>
+  :root {
+    --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+    --line:#2E2E2A; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860;
+    --accent:#7FA8B8; --accentDim:#31434B; --good:#8FB894; --warn:#C9A36A; --bad:#C97F7F;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0E0E0D; color:var(--fg); font:13px/1.4 system-ui, sans-serif; }
+  header { padding:18px 24px 6px; }
+  header h1 { font-size:17px; margin:0 0 4px; }
+  header p { margin:0 0 6px; color:var(--fg2); max-width:1040px; }
+  .legend { color:var(--fg3); font-size:11.5px; padding:0 24px 8px; }
+  .legend span { outline:1.5px dashed var(--warn); outline-offset:2px; border-radius:4px; padding:0 4px; }
+  .row { display:flex; gap:26px; padding:12px 24px 24px; flex-wrap:wrap; align-items:flex-start; }
+  .col { width:300px; }
+  .col h2 { font-size:12px; color:var(--fg2); text-transform:uppercase; letter-spacing:.06em; margin:0 0 4px; }
+  .col p.n { color:var(--fg3); font-size:11.5px; margin:0 0 8px; min-height:46px; }
+  .phone { width:300px; height:640px; border-radius:30px; border:6px solid #000; position:relative; overflow:hidden; background:var(--bg); }
+  .scrim { position:absolute; inset:0; background:#000b; display:flex; align-items:center; justify-content:center; }
+  .dlg { width:280px; max-height:600px; overflow:hidden; background:var(--surface); border:1px solid var(--line); border-radius:20px; display:flex; flex-direction:column; }
+  .hd { display:flex; gap:10px; padding:14px 14px 6px; align-items:flex-start; }
+  .hd .ic { width:30px; height:30px; border-radius:9px; background:var(--accentDim); display:grid; place-items:center; color:var(--accent); flex:none; font-size:14px; }
+  .hd b { font-size:14px; display:block; } .hd small { color:var(--fg3); }
+  .hd .x { margin-left:auto; color:var(--fg3); }
+  .body { padding:0 0 4px; overflow:hidden; }
+  .sec { color:var(--accent); font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; padding:9px 14px 3px; display:flex; align-items:center; }
+  .sec .r { margin-left:auto; color:var(--fg3); text-transform:none; letter-spacing:0; font-size:11px; }
+  .pick { display:flex; gap:10px; padding:6px 14px; align-items:center; }
+  .pick .ic { width:24px; height:24px; border-radius:7px; background:var(--raised); flex:none; display:grid; place-items:center; color:var(--fg2); font-size:11px; }
+  .pick.sel .ic { background:var(--accentDim); color:var(--accent); }
+  .pick div { flex:1; min-width:0; }
+  .pick small { display:block; color:var(--fg3); font-size:11px; }
+  .pick .tag { color:var(--fg3); font-size:10.5px; border:1px solid var(--line); border-radius:6px; padding:1px 5px; }
+  .field { margin:3px 14px; background:var(--sunken); border:1px solid var(--line); border-radius:10px; padding:7px 10px; display:flex; align-items:center; gap:8px; }
+  .field .v { flex:1; min-width:0; } .field .v.h { color:var(--fg3); }
+  .field .lab { display:block; font-size:10px; color:var(--fg3); }
+  .field .suf { color:var(--accent); font-size:11.5px; white-space:nowrap; }
+  .cap { color:var(--fg3); font-size:11px; padding:2px 14px 3px; }
+  .cap.good { color:var(--good); } .cap.bad { color:var(--bad); } .cap.warn { color:var(--warn); }
+  .seg { display:flex; margin:3px 14px; background:var(--sunken); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .seg span { flex:1; text-align:center; padding:6px 0; color:var(--fg2); font-size:12px; }
+  .seg span.on { background:var(--accentDim); color:var(--fg); }
+  .tick { display:flex; gap:8px; padding:6px 14px; align-items:center; color:var(--fg2); font-size:12px; }
+  .tick i { width:16px; height:16px; border:1.5px solid var(--fg3); border-radius:4px; }
+  .why { color:var(--fg3); font-size:11px; padding:6px 14px 0; text-align:right; }
+  .result { margin:6px 14px 0; border-radius:10px; padding:7px 10px; font-size:11.5px; }
+  .result.good { background:#1f2a20; color:var(--good); }
+  .result.bad { background:#2c1f1f; color:var(--bad); }
+  .result a { color:var(--accent); }
+  .ft { display:flex; gap:8px; padding:10px 14px 14px; margin-top:auto; }
+  .btn { flex:1; text-align:center; padding:8px 8px; border-radius:10px; background:var(--raised); color:var(--fg); font-size:12.5px; white-space:nowrap; }
+  .btn.pri { background:var(--accent); color:#0E1418; font-weight:600; }
+  .btn.off { background:var(--raised); color:var(--fg3); }
+  .btn.ghost { background:transparent; color:var(--fg2); flex:none; padding:8px 4px; }
+  .spin { display:inline-block; width:10px; height:10px; border:2px solid var(--accent); border-right-color:transparent; border-radius:50%; margin-right:6px; vertical-align:-1px; }
+  .new { outline:1.5px dashed var(--warn); outline-offset:2px; border-radius:10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Add a place: found first, then type</h1>
+  <p>After choosing what it is, the form lists what of that kind is already on this Wi-Fi. A tap fills everything in. The address box below takes a PC's name or a bare IP as well as a full address. For a Windows PC or NAS the shared folder is optional: left empty, opening it shows every shared folder, and <b>Find shares</b> lists them to pick one. <b>Test</b> tries the place before it is saved. When Save is off, a line says why. A phone with Filet always has its access code box. FTP joins the kinds.</p>
+</header>
+<div class="legend"><span>Dashed</span> = new or changed. Everything else is the form as it is today.</div>
+
+<div class="row">
+
+  <div class="col">
+    <h2>1 · What are you connecting to?</h2>
+    <p class="n">The chooser as today, with FTP as its own kind instead of hidden under Something else.</p>
+    <div class="phone"><div class="scrim"><div class="dlg">
+      <div class="hd"><div class="ic">⛓</div><div><b>Add a place</b><small>What are you connecting to?</small></div><div class="x">✕</div></div>
+      <div class="body">
+        <div class="pick"><div class="ic">▣</div><div>A Windows PC<small>A folder you shared from a Windows computer</small></div></div>
+        <div class="pick"><div class="ic">▯</div><div>Another phone running Filet<small>A phone with hosting turned on in Remotes</small></div></div>
+        <div class="pick"><div class="ic">▣</div><div>A computer running Filet Desktop Network Tool<small>The Filet share tool, on a PC or laptop</small></div></div>
+        <div class="pick"><div class="ic">▤</div><div>A NAS or home server<small>Synology, QNAP, TrueNAS, a Raspberry Pi</small></div></div>
+        <div class="pick"><div class="ic">▣</div><div>A Mac or Linux computer<small>File sharing turned on in system settings</small></div></div>
+        <div class="pick new"><div class="ic">⇅</div><div>An FTP server<small>A router's USB drive, a web host, an FTP app</small></div></div>
+        <div class="pick"><div class="ic">…</div><div>Something else<small>Pick the protocol yourself</small></div></div>
+      </div>
+      <div class="ft"><div style="flex:1"></div><div class="btn">Cancel</div></div>
+    </div></div></div>
+  </div>
+
+  <div class="col">
+    <h2>2 · A Windows PC: found first</h2>
+    <p class="n">PCs answering on this Wi-Fi are listed while the form is open. Tap one and its address fills in. Typing stays below for anyone who knows it.</p>
+    <div class="phone"><div class="scrim"><div class="dlg">
+      <div class="hd"><div class="ic">▣</div><div><b>A Windows PC</b><small>SMB</small></div><div class="x">✕</div></div>
+      <div class="body">
+        <div class="sec new">Found on this Wi-Fi <span class="r"><span class="spin"></span>Looking</span></div>
+        <div class="pick sel new"><div class="ic">▣</div><div>DESKTOP-7Q2L<small>192.168.1.5 · Windows sharing</small></div></div>
+        <div class="pick new"><div class="ic">▤</div><div>DS220<small>192.168.1.12 · Windows sharing</small></div></div>
+        <div class="sec">Or type it</div>
+        <div class="field new"><div class="v h">PC name or IP, like DESKTOP-PC or 192.168.1.5</div></div>
+        <div class="sec new">Shared folder</div>
+        <div class="field new"><div class="v h">Optional</div><div class="suf">Find shares</div></div>
+        <div class="cap new">Leave it empty to see every shared folder on the PC.</div>
+        <div class="sec">Signing in</div>
+        <div class="seg new"><span class="on">Account</span><span>No account</span></div>
+        <div class="field"><div class="v h">User</div></div>
+        <div class="field"><div class="v h">Password</div></div>
+      </div>
+      <div class="why new">Tap a PC above, or type its name or IP, to save.</div>
+      <div class="ft"><div class="btn ghost new">Test</div><div style="flex:1"></div><div class="btn">Cancel</div><div class="btn off">Save</div></div>
+    </div></div></div>
+  </div>
+
+  <div class="col">
+    <h2>3 · Typed by hand, any form</h2>
+    <p class="n">A PC's name, a bare IP, <code>\\PC\Share</code> or <code>smb://</code> are all read. The line under the box says what was understood, and where a name was looked up.</p>
+    <div class="phone"><div class="scrim"><div class="dlg">
+      <div class="hd"><div class="ic">▣</div><div><b>A Windows PC</b><small>SMB</small></div><div class="x">✕</div></div>
+      <div class="body">
+        <div class="sec">Found on this Wi-Fi <span class="r">None yet</span></div>
+        <div class="cap">Nothing answered. A PC appears here once file sharing is on.</div>
+        <div class="sec">Or type it</div>
+        <div class="field"><div class="v">DESKTOP-7Q2L</div></div>
+        <div class="cap new good">DESKTOP-7Q2L · 192.168.1.5, found by its name</div>
+        <div class="sec">Shared folder</div>
+        <div class="field"><div class="v">Shared</div><div class="suf">Find shares</div></div>
+        <div class="sec">Signing in</div>
+        <div class="seg"><span class="on">Account</span><span>No account</span></div>
+        <div class="field"><div class="v">sam</div></div>
+        <div class="field"><div class="v">••••••••</div></div>
+        <div class="field"><div class="v h">Domain or workgroup (optional)</div></div>
+      </div>
+      <div class="ft"><div class="btn ghost">Test</div><div style="flex:1"></div><div class="btn">Cancel</div><div class="btn pri">Save</div></div>
+    </div></div></div>
+  </div>
+
+  <div class="col">
+    <h2>4 · Find shares</h2>
+    <p class="n">Signs in with what is typed and lists the PC's shared folders. Hidden admin shares (C$, IPC$) are left out. A sign-in it needs first is asked for here.</p>
+    <div class="phone"><div class="scrim"><div class="dlg">
+      <div class="hd"><div class="ic">▣</div><div><b>Shared folders</b><small>DESKTOP-7Q2L</small></div><div class="x">✕</div></div>
+      <div class="body">
+        <div class="pick sel new"><div class="ic">▦</div><div>Every shared folder<small>Leave it empty: opening the PC shows them all</small></div></div>
+        <div class="pick new"><div class="ic">▭</div><div>Shared</div></div>
+        <div class="pick new"><div class="ic">▭</div><div>Users</div></div>
+        <div class="pick new"><div class="ic">▭</div><div>Media<small>Movies and music</small></div></div>
+      </div>
+      <div class="ft"><div style="flex:1"></div><div class="btn">Back</div></div>
+    </div></div></div>
+  </div>
+
+  <div class="col">
+    <h2>5 · Test, before saving</h2>
+    <p class="n">Tries the place as typed and says what happened in words, with the next step. Save stays available either way.</p>
+    <div class="phone"><div class="scrim"><div class="dlg">
+      <div class="hd"><div class="ic">▣</div><div><b>A Windows PC</b><small>SMB</small></div><div class="x">✕</div></div>
+      <div class="body">
+        <div class="sec">Or type it</div>
+        <div class="field"><div class="v">192.168.1.5</div></div>
+        <div class="sec">Shared folder</div>
+        <div class="field"><div class="v h">Optional</div><div class="suf">Find shares</div></div>
+        <div class="sec">Signing in</div>
+        <div class="seg"><span>Account</span><span class="on">No account</span></div>
+        <div class="result bad new">The PC turned away a sign-in with no account. Windows 11 does this unless it is changed on the PC: sign in with the PC's user name and password instead.</div>
+        <div class="result good new">Connected · 3 shared folders</div>
+      </div>
+      <div class="ft"><div class="btn ghost">Test</div><div style="flex:1"></div><div class="btn">Cancel</div><div class="btn pri">Save</div></div>
+    </div></div></div>
+  </div>
+
+  <div class="col">
+    <h2>6 · Another phone running Filet</h2>
+    <p class="n">Phones hosting on this Wi-Fi are listed. The access code box is always there, whatever was typed, and Save says it is waiting for it.</p>
+    <div class="phone"><div class="scrim"><div class="dlg">
+      <div class="hd"><div class="ic">▯</div><div><b>Another phone running Filet</b><small>WebDAV</small></div><div class="x">✕</div></div>
+      <div class="body">
+        <div class="sec new">Found on this Wi-Fi</div>
+        <div class="pick sel new"><div class="ic">▯</div><div>Honor Pad · Termux home<small>192.168.1.20</small></div></div>
+        <div class="pick new"><div class="ic">▯</div><div>Honor Pad · Internal storage<small>192.168.1.20</small></div></div>
+        <div class="sec">Or type it</div>
+        <div class="field"><div class="v">192.168.1.20</div></div>
+        <div class="sec new">Access code</div>
+        <div class="field new"><div class="v h">4 characters</div></div>
+        <div class="cap new">On the other phone: Remotes, Host a network drive. The code is on that card.</div>
+      </div>
+      <div class="why new">Type the access code to save.</div>
+      <div class="ft"><div class="btn ghost">Test</div><div style="flex:1"></div><div class="btn">Cancel</div><div class="btn off">Save</div></div>
+    </div></div></div>
+  </div>
+
+  <div class="col">
+    <h2>7 · An FTP server</h2>
+    <p class="n">Its own kind now. No account means anonymous FTP. Passive mode and the folder to open at stay under Advanced, as today.</p>
+    <div class="phone"><div class="scrim"><div class="dlg">
+      <div class="hd"><div class="ic">⇅</div><div><b>An FTP server</b><small>FTP</small></div><div class="x">✕</div></div>
+      <div class="body">
+        <div class="sec new">Found on this Wi-Fi</div>
+        <div class="pick new"><div class="ic">⇅</div><div>router.lan<small>192.168.1.1 · FTP</small></div></div>
+        <div class="sec">Or type it</div>
+        <div class="field"><div class="v h">Server, like ftp.example.com or 192.168.1.1</div></div>
+        <div class="sec">Signing in</div>
+        <div class="seg"><span class="on">Account</span><span>No account</span></div>
+        <div class="field"><div class="v h">User</div></div>
+        <div class="field"><div class="v h">Password</div></div>
+        <div class="tick"><i></i>Advanced</div>
+      </div>
+      <div class="why">Tap a server above, or type its address, to save.</div>
+      <div class="ft"><div class="btn ghost">Test</div><div style="flex:1"></div><div class="btn">Cancel</div><div class="btn off">Save</div></div>
+    </div></div></div>
+  </div>
+
+</div>
+</body>
+</html>

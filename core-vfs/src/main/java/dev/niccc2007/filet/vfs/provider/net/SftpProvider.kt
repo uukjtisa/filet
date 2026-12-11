@@ -41,6 +41,11 @@ class SftpProvider(private val connections: NetConnections) : FileSystemProvider
 
     private val clients = HashMap<String, Pair<SSHClient, SFTPClient>>()
 
+    init {
+        // An edited or forgotten remote signs in afresh on its next open.
+        connections.whenChanged { disconnect(it) }
+    }
+
     override suspend fun roots(): List<VNode> = withContext(Dispatchers.IO) {
         connections.all().filter { it.protocol == NetProtocol.SFTP }
             .map { VNode(netPath(scheme, it.id, "/"), isDir = true, size = -1L, mtime = 0L) }

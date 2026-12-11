@@ -59,6 +59,44 @@ object RemoteProbe {
         return v.copy(detail = (v.detail + " Tried " + tried.joinToString(", ") + ".").trim())
     }
 
+    /**
+     * The add form's Test: [verdictFor], with the refusals a first sign-in meets put in words.
+     *
+     * A refused sign-in with no account is almost always Windows 11, which turns guests away
+     * unless that is changed on the PC; an empty password is refused by Windows over the network
+     * whatever the account. Both read as "check the password" otherwise, which sends the reader
+     * after the wrong thing.
+     */
+    fun tried(t: Throwable?, anonymous: Boolean, smb: Boolean): Verdict {
+        val v = verdictFor(t)
+        if (v.ok || v.label != "refused") return v
+        val said = dev.niccc2007.filet.vfs.provider.net.SmbPlace.chain(t)
+        return when {
+            "STATUS_ACCOUNT_RESTRICTION" in said -> v.copy(
+                detail = "The PC refused an account with an empty password. Windows does not let " +
+                    "one sign in over the network: give the account a password, or use another.",
+            )
+            anonymous && smb -> v.copy(
+                detail = "The PC turned away a sign-in with no account. Windows 11 does this " +
+                    "unless it is changed on the PC: sign in with the PC's user name and " +
+                    "password instead.",
+            )
+            anonymous -> v.copy(
+                detail = "The server turned away a sign-in with no account. Sign in with a user " +
+                    "name and password instead.",
+            )
+            else -> v
+        }
+    }
+
+    /** What a working Test found: the shared folders at a whole server's top, else what is inside. */
+    fun connected(count: Int, serverTop: Boolean): String = "Connected · " + when {
+        serverTop && count == 0 -> "no shared folders"
+        serverTop -> "$count shared folder" + if (count == 1) "" else "s"
+        count == 0 -> "the folder is empty"
+        else -> "$count item" + if (count == 1) "" else "s"
+    }
+
     private fun classified(t: Throwable?): Verdict {
         if (t == null) return WORKING
         // Walked, because every provider wraps: sshj, smbj and the HTTP client all put their

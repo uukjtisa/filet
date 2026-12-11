@@ -98,4 +98,46 @@ class RemoteProbeTest {
         assertTrue(RemoteProbe.verdictFor(null).ok)
         assertEquals("", RemoteProbe.verdictFor(null).detail)
     }
+
+    // ---- the add form's Test ---------------------------------------------------------------
+
+    private fun refused(status: String) =
+        VfsException.AccessDenied(path, IOException("Authentication failed: $status"), unauthenticated = true)
+
+    @Test
+    fun `a refused sign-in with no account is put down to Windows 11, with the way out`() {
+        val v = RemoteProbe.tried(refused("STATUS_ACCESS_DENIED"), anonymous = true, smb = true)
+        assertFalse(v.ok)
+        assertTrue(v.detail.contains("Windows 11"))
+        assertTrue(v.detail.contains("user name and password"))
+    }
+
+    @Test
+    fun `an empty password says Windows refuses one over the network`() {
+        val v = RemoteProbe.tried(refused("STATUS_ACCOUNT_RESTRICTION"), anonymous = false, smb = true)
+        assertTrue(v.detail.contains("empty password"))
+    }
+
+    @Test
+    fun `a wrong password keeps the ordinary words, and other servers are not called a PC`() {
+        val wrong = RemoteProbe.tried(refused("STATUS_LOGON_FAILURE"), anonymous = false, smb = true)
+        assertEquals(RemoteProbe.verdictFor(refused("STATUS_LOGON_FAILURE")), wrong)
+        val ftp = RemoteProbe.tried(refused("530"), anonymous = true, smb = false)
+        assertFalse(ftp.detail.contains("PC"))
+    }
+
+    @Test
+    fun `a network failure is not reworded as a refusal`() {
+        val v = RemoteProbe.tried(SocketTimeoutException("x"), anonymous = true, smb = true)
+        assertEquals("timed out", v.label)
+    }
+
+    @Test
+    fun `a working test says what it found`() {
+        assertEquals("Connected · 3 shared folders", RemoteProbe.connected(3, serverTop = true))
+        assertEquals("Connected · 1 shared folder", RemoteProbe.connected(1, serverTop = true))
+        assertEquals("Connected · no shared folders", RemoteProbe.connected(0, serverTop = true))
+        assertEquals("Connected · 12 items", RemoteProbe.connected(12, serverTop = false))
+        assertEquals("Connected · the folder is empty", RemoteProbe.connected(0, serverTop = false))
+    }
 }

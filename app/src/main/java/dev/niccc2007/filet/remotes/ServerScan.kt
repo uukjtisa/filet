@@ -129,6 +129,25 @@ class ServerScan(private val context: Context, private val scope: CoroutineScope
             context.getSystemService(Context.NSD_SERVICE) as? NsdManager
         }.getOrNull()
 
+    /** How many screens want the scan running; see [hold]. */
+    private var holders = 0
+
+    /**
+     * Keep the scan running for one more screen, and start it if it is the first. Remotes and the
+     * add form it opens both hold it, and the form closing must not stop what Remotes still shows:
+     * [stop] alone stops it for everyone.
+     */
+    fun hold() {
+        holders++
+        listen()
+    }
+
+    /** One screen no longer needs the scan. The last one out stops it. */
+    fun release() {
+        holders = (holders - 1).coerceAtLeast(0)
+        if (holders == 0) stop()
+    }
+
     /** Ask the network to introduce itself. Cheap, and it finds the polite half. */
     fun listen() {
         val manager = nsd ?: return
@@ -356,7 +375,9 @@ class ServerScan(private val context: Context, private val scope: CoroutineScope
         val found = java.net.InetAddress.getByName(host).hostName
         // `getHostName` hands the address straight back when nothing answers, which is not a
         // name - and a "name" that is a dotted quad would defeat the dedup in `merge`.
-        if (found.isNullOrBlank() || found == host) host else found
+        // Then NetBIOS. Bug identified here: this relied on the reverse lookup reaching Windows'
+        // NetBIOS, which Android's resolver never asks, so a Windows PC was listed by its address.
+        if (found.isNullOrBlank() || found == host) NetBios.nameOf(host) ?: host else found
     }.getOrDefault(host)
 
     private fun reachable(host: String, port: Int): Boolean = runCatching {

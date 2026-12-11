@@ -222,7 +222,8 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
    - `DlgField`, `DlgTick`, `DlgPick`, `DlgAction`, `DlgKv`. A `DlgField` can carry a
      `suffix` after a seam (an extension, a unit), typed into when `onSuffix` is given, or a
      faint suggestion with a ▾ that opens a `PopMenu` of choices when `onSuffixTap` is given
-     (New file's ending: a dot typed into the name puts it aside); an
+     (New file's ending: a dot typed into the name puts it aside), or the next step of choices
+     when the choices take a moment to find (Add a place's "Find shares ▾"); an
      `error`, the reason under it in `bad` with its edge `bad`; and `reveal`, an eye that shows
      a password. Its `TextFieldValue` form is for a field that opens with its text selected.
      **Focus:** inside a `Dlg`, the first field drawn takes the cursor and the keyboard as the
@@ -300,7 +301,13 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
 - **`dismissOnScrim = false`** when there is typed input or work in progress. Back still works.
 - **Validation**: the primary is disabled while the input cannot be used. A reason, when there is
   one, shows under the field in `bad` at 10.5 sp: `DlgField(error = …)` draws it, and
-  `NameDialog` still draws its own.
+  `NameDialog` still draws its own. When nothing is wrong but something is still missing, a
+  `DlgWhy` line between the body and the footer says what, in 10.5 sp `fg3`, so a grey primary
+  is never a riddle: Add a place's "Tap a PC above, or type its name or IP, to save."
+- **A form for a place to connect to may try it before saving**: `Test`, a plain button before
+  the spacer, opens it as a saved one would and puts what happened under the fields as one
+  `DlgStatus`, `good` with what it found ("Connected · 3 shared folders") or `bad` with the next
+  step in words. Save stays available either way (`remotes/ConnectionDialog.kt`).
 - **A dialogue that writes a new file says where**, with `DlgPlace`, wherever it was opened from.
   A gallery or a list of new files has no folder on screen to imply one.
 - **A predicted size is a range in words** ("About 22–24 MB"), never one confident figure,

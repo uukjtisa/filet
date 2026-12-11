@@ -8990,35 +8990,6 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     val davBeacon get() = graph.davBeacon
 
     /**
-     * Turn a discovered host into a connection, filled in from what it announced.
-     *
-     * Everything except the code, which is not broadcast - so this hands back a connection that
-     * is complete apart from the one field only the person can supply, and the add form opens on
-     * it rather than on an empty one.
-     */
-    fun connectionFromHost(h: dev.niccc2007.filet.webdav.DavHost):
-        dev.niccc2007.filet.vfs.provider.net.NetConnection =
-        dev.niccc2007.filet.vfs.provider.net.NetConnection(
-            id = graph.connections.newId(),
-            protocol = dev.niccc2007.filet.vfs.provider.net.NetProtocol.WEBDAV,
-            label = h.name,
-            host = h.host,
-            port = h.port,
-            user = "",
-            password = "",
-            // The advertised prefix ONLY, with no code - the code is not broadcast. The form
-            // turns what gets typed into `a/<code>`; leaving the bare prefix here put the letter
-            // "a" into a box labelled Access code, which is neither the code nor something anybody
-            // could correct without knowing the URL shape.
-            share = h.basePath.trim('/'),
-            anonymous = false,
-            // Carried so this entry can be recognised again when the device turns up on a
-            // different network. Without it, identity is the address - which is the one thing
-            // about a host guaranteed to change.
-            deviceId = h.deviceId,
-        )
-
-    /**
      * Teach saved remotes the addresses their devices are currently seen at.
      *
      * Runs for as long as the app is in the foreground - the scan is started by the activity
@@ -9207,6 +9178,78 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
+    /**
+     * Try a place from the add form before it is saved: open it the way a tap on its row would,
+     * and say what happened. Returns the verdict, whose label on success is the line to show
+     * ("Connected · 3 shared folders").
+     *
+     * Through the same providers a saved place uses, so a green Test means opening it will work.
+     * The place is held as a try (`NetConnections.tryOut`) under an id of its own, so nothing is
+     * saved, no drive card is drawn, and a saved place being edited keeps its open session; the
+     * try is let go afterwards, which closes what it opened.
+     */
+    suspend fun tryPlace(
+        c: dev.niccc2007.filet.vfs.provider.net.NetConnection,
+    ): dev.niccc2007.filet.remotes.RemoteProbe.Verdict {
+        val trial = c.copy(id = "try" + System.nanoTime().toString(36), lastGood = "")
+        graph.connections.tryOut(trial)
+        try {
+            val parts = listOf(trial.share, trial.startPath).map { it.trim('/') }.filter { it.isNotEmpty() }
+            val path = VPath.of(
+                trial.protocol.scheme,
+                "/" + trial.id + if (parts.isEmpty()) "" else "/" + parts.joinToString("/"),
+            )
+            val serverTop = trial.protocol == dev.niccc2007.filet.vfs.provider.net.NetProtocol.SMB && parts.isEmpty()
+            val budgetMs = (graph.connections.candidates(trial).size.coerceAtLeast(1) *
+                (trial.timeoutSeconds.coerceIn(5, 60) + 5) * 1000L).coerceAtMost(180_000L)
+            val listed = runCatching {
+                withContext(Dispatchers.IO) {
+                    kotlinx.coroutines.withTimeout(budgetMs) {
+                        var n = 0
+                        graph.vfs.list(path) { batch -> n += batch.size }
+                        n
+                    }
+                }
+            }
+            return listed.fold(
+                onSuccess = { n ->
+                    dev.niccc2007.filet.remotes.RemoteProbe.WORKING.copy(
+                        label = dev.niccc2007.filet.remotes.RemoteProbe.connected(n, serverTop),
+                    )
+                },
+                onFailure = {
+                    dev.niccc2007.filet.remotes.RemoteProbe.tried(
+                        it,
+                        anonymous = trial.anonymous,
+                        smb = trial.protocol == dev.niccc2007.filet.vfs.provider.net.NetProtocol.SMB,
+                    )
+                },
+            )
+        } finally {
+            withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { graph.connections.endTry(trial.id) }
+        }
+    }
+
+    /**
+     * The shared folders of the PC or NAS typed into the add form, signed in with what is typed:
+     * Find shares. A failure comes back as the same verdict Test would give.
+     */
+    suspend fun findShares(
+        c: dev.niccc2007.filet.vfs.provider.net.NetConnection,
+    ): Result<List<dev.niccc2007.filet.vfs.provider.net.SmbShares.Share>> {
+        val trial = c.copy(id = "try" + System.nanoTime().toString(36), share = "", lastGood = "")
+        graph.connections.tryOut(trial)
+        return try {
+            runCatching { graph.smb.shares(trial.id) }
+        } finally {
+            withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { graph.connections.endTry(trial.id) }
+        }
+    }
+
+    /** The address behind a name typed into the add form; see `NetNames`. */
+    suspend fun findName(name: String): dev.niccc2007.filet.remotes.NetNames.Found? =
+        dev.niccc2007.filet.remotes.NetNames.resolve(name)
+
     /** Copy a saved remote, credentials and all, as a new entry waiting to be edited. */
     fun duplicateConnection(
         c: dev.niccc2007.filet.vfs.provider.net.NetConnection,
@@ -9268,8 +9311,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // right assumption for a NAS and the wrong one for a Filet share, whose base path
             // is `/a/<code>` and was otherwise left for somebody to work out from an address.
             share = found.path.orEmpty(),
-            // Carried so the entry can be recognised again at a different address. Same reason
-            // as `connectionFromHost`: identity cannot be the one thing guaranteed to change.
+            // Carried so the entry can be recognised again at a different address: identity
+            // cannot be the one thing guaranteed to change.
             deviceId = found.deviceId,
         )
 

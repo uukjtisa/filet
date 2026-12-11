@@ -55,6 +55,11 @@ enum class RemoteKind(
         "A Mac or Linux computer",
         "File sharing turned on in system settings",
     ),
+    /** Its own kind: under Something else, a router's FTP drive meant knowing the protocol's name. */
+    FTP_SERVER(
+        "An FTP server",
+        "A router's USB drive, a web host, an FTP app",
+    ),
     OTHER(
         "Something else",
         "Pick the protocol yourself",
@@ -91,12 +96,10 @@ object RemoteKinds {
             protocol = NetProtocol.SMB,
             defaultPort = 445,
             hostLabel = "PC name or address",
-            hostHint = "192.168.1.5",
-            middleLabel = "Shared folder name",
+            hostHint = "PC name or IP, like DESKTOP-PC or 192.168.1.5",
+            middleLabel = "Shared folder",
             middleHint = "Users",
-            middleHelp = "The name Windows gave the folder when you shared it - not its full " +
-                "path. Right-click the folder on the PC, Properties, Sharing, and it is the " +
-                "name under Network Path.",
+            middleHelp = "Optional: leave it empty to see every shared folder on the PC.",
             needsCredentials = true,
             setupHint = "The folder has to be shared on the PC first: right-click it, " +
                 "Properties, Sharing, Share.",
@@ -119,10 +122,10 @@ object RemoteKinds {
             protocol = NetProtocol.WEBDAV,
             defaultPort = 8321,
             hostLabel = "Other phone's address",
-            hostHint = "192.168.1.9",
+            hostHint = "Its IP, like 192.168.1.20",
             middleLabel = "Access code",
-            middleHint = "KTR9",
-            middleHelp = "The four characters the other phone shows on its hosting card.",
+            middleHint = "4 characters",
+            middleHelp = "On the other phone: Remotes, Host a network drive. The code is on that card.",
             needsCredentials = false,
             setupHint = "On the other phone: Remotes, Network and root, start a share. It " +
                 "shows an address and a code. Phones on the same Wi-Fi appear by themselves " +
@@ -133,11 +136,10 @@ object RemoteKinds {
             protocol = NetProtocol.SMB,
             defaultPort = 445,
             hostLabel = "NAS name or address",
-            hostHint = "192.168.1.20",
-            middleLabel = "Share name",
+            hostHint = "NAS name or IP, like DS220 or 192.168.1.12",
+            middleLabel = "Shared folder",
             middleHint = "home",
-            middleHelp = "The share the NAS was set up with - `home`, `media`, `volume1` and " +
-                "so on. It is listed in the NAS's own web page.",
+            middleHelp = "Optional: leave it empty to see every shared folder on the NAS.",
             needsCredentials = true,
             setupHint = "Use the same account you sign in to the NAS web page with.",
         )
@@ -146,7 +148,7 @@ object RemoteKinds {
             protocol = NetProtocol.SFTP,
             defaultPort = 22,
             hostLabel = "Computer's address",
-            hostHint = "192.168.1.7",
+            hostHint = "Computer name or IP, like 192.168.1.7",
             // SFTP has no share concept at all. Asking for one was pure noise.
             middleLabel = null,
             middleHint = "",
@@ -154,6 +156,19 @@ object RemoteKinds {
             needsCredentials = true,
             setupHint = "Needs Remote Login on a Mac, or an SSH server on Linux. The account " +
                 "is the one you log in to that computer with.",
+        )
+
+        RemoteKind.FTP_SERVER -> KindSpec(
+            protocol = NetProtocol.FTP,
+            defaultPort = 21,
+            hostLabel = "Server",
+            hostHint = "Server, like ftp.example.com or 192.168.1.1",
+            // A folder to open at is Advanced's "Open at", as for every kind.
+            middleLabel = null,
+            middleHint = "",
+            middleHelp = "",
+            needsCredentials = true,
+            setupHint = "",
         )
 
         RemoteKind.OTHER -> KindSpec(
@@ -208,7 +223,7 @@ object RemoteKinds {
     fun kindFor(c: NetConnection): RemoteKind = when (c.protocol) {
         NetProtocol.SMB -> RemoteKind.WINDOWS_PC
         NetProtocol.SFTP -> RemoteKind.MAC_OR_LINUX
-        NetProtocol.FTP -> RemoteKind.OTHER
+        NetProtocol.FTP -> RemoteKind.FTP_SERVER
         NetProtocol.WEBDAV -> when (c.port) {
             8321 -> RemoteKind.FILET_PHONE
             8322 -> RemoteKind.FILET_DESKTOP
@@ -280,12 +295,53 @@ object RemoteKinds {
         return s.removePrefix("a/")
     }
 
-    /** Whether the form has enough to save. Host is the only thing with no sensible default. */
-    fun canSave(host: String, middle: String, spec: KindSpec): Boolean {
-        if (host.isBlank()) return false
-        // A share name is part of the address for SMB - without it there is nothing to connect to,
-        // and the failure it produces is an unhelpful access-denied.
-        if (spec.usesMiddle && spec.protocol == NetProtocol.SMB && middle.isBlank()) return false
-        return true
+    /**
+     * Whether the form has enough to save. Host is the only thing with no sensible default.
+     *
+     * An SMB place needs no shared folder any more: left empty, it is the whole server and its
+     * top lists the shares (`SmbPlace`). It was required because an empty one failed with an
+     * unhelpful access-denied; that failure is gone with the server mode.
+     */
+    fun canSave(host: String, middle: String, spec: KindSpec): Boolean = host.isNotBlank()
+
+    /**
+     * Why Save is off, in one line under the form, or null when it is on.
+     *
+     * A Save that is simply grey asks the reader to work out what is missing. Pure, with its test,
+     * because the words follow the kind.
+     *
+     * @param typed what is in the address box.
+     * @param understood whether that reads as an address (`RemoteAddress.parse` with bare names).
+     * @param codeMissing a Filet phone with no access code yet.
+     */
+    fun whySaveOff(kind: RemoteKind, typed: String, understood: Boolean, codeMissing: Boolean): String? = when {
+        typed.isBlank() -> when (kind) {
+            RemoteKind.WINDOWS_PC -> "Tap a PC above, or type its name or IP, to save."
+            RemoteKind.NAS -> "Tap a NAS above, or type its name or IP, to save."
+            RemoteKind.FILET_PHONE -> "Tap a phone above, or type its IP, to save."
+            RemoteKind.FTP_SERVER -> "Tap a server above, or type its address, to save."
+            RemoteKind.FILET_DESKTOP, RemoteKind.MAC_OR_LINUX -> "Tap a computer above, or type its name or IP, to save."
+            RemoteKind.OTHER -> "Tap one above, or type its address, to save."
+        }
+        !understood -> "That is not an address yet."
+        codeMissing -> "Type the access code to save."
+        else -> null
+    }
+
+    /**
+     * Which things found on the network a kind's form lists.
+     *
+     * By what they speak, and for Filet by who announced it: a Filet phone's shares carry the
+     * announcing install's id and the `/a/` path its codes live under. Filet Desktop's tool is on
+     * its own port. Something else lists everything, since its protocol is the reader's choice.
+     */
+    fun lists(kind: RemoteKind, f: ServerScan.Found): Boolean = when (kind) {
+        RemoteKind.WINDOWS_PC, RemoteKind.NAS -> f.protocol == NetProtocol.SMB
+        RemoteKind.MAC_OR_LINUX -> f.protocol == NetProtocol.SFTP
+        RemoteKind.FTP_SERVER -> f.protocol == NetProtocol.FTP
+        RemoteKind.FILET_PHONE -> f.protocol == NetProtocol.WEBDAV && f.port != 8322 &&
+            (f.deviceId.isNotBlank() || f.path?.trim('/')?.let { it == "a" || it.startsWith("a/") } == true)
+        RemoteKind.FILET_DESKTOP -> f.protocol == NetProtocol.WEBDAV && f.port == 8322
+        RemoteKind.OTHER -> true
     }
 }

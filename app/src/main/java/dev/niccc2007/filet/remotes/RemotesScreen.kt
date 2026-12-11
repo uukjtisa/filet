@@ -145,8 +145,8 @@ fun RemotesScreen(vm: BrowserViewModel) {
     val servers by scan.state.collectAsState()
     DisposableEffect(net.allowed) {
         if (!net.allowed) return@DisposableEffect onDispose {}
-        scan.listen()
-        onDispose { scan.stop() }
+        scan.hold()
+        onDispose { scan.release() }
     }
 
     // Remotes a discovered Filet host could be. WebDAV only: a beacon is a Filet share, and
@@ -461,6 +461,7 @@ fun RemotesScreen(vm: BrowserViewModel) {
 
     editing?.let { c ->
         ConnectionDialog(
+            vm = vm,
             initial = c,
             // A connection the user has never saved starts on the "what are you connecting to"
             // chooser; an existing one goes straight to its fields.

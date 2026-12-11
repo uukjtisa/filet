@@ -422,6 +422,22 @@ fun ColumnScope.DlgFooter(content: @Composable RowScope.() -> Unit) {
     )
 }
 
+/**
+ * Why the primary is off when nothing is wrong but something is still missing, between the body
+ * and the footer (FILET-STANDARD §2, Validation). A grey Save with no reason asks the reader to
+ * work out what the form wants.
+ */
+@Composable
+fun ColumnScope.DlgWhy(text: String) {
+    Text(
+        text,
+        fontSize = 10.5.sp,
+        lineHeight = 15.sp,
+        color = Filet.colors.fg3,
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+    )
+}
+
 /** The kinds of button a footer has. Three, so nothing has to reach for a raw colour. */
 enum class BtnKind { PLAIN, PRIMARY, DANGER }
 
