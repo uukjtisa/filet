@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet: New file, an ending that suggests itself</title>
+<style>
+/* Palette: Palette.kt SLATE, as the other mocks. Screen 360 dp wide; Dlg as a phone sheet (FILET-STANDARD §2). */
+:root { --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+  --line:#2E2E2A; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860;
+  --accent:#7FA8B8; --accentDim:#31434B; --bad:#C97F7F; --sel:#243036; }
+* { box-sizing:border-box; }
+body { margin:0; font:13px/1.35 "Segoe UI", Roboto, system-ui, sans-serif; background:#0b0b0a; color:#ddd;
+  display:flex; flex-wrap:wrap; gap:28px; padding:24px; align-items:flex-start; }
+.col { width:360px; flex:none; }
+.col h2 { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:#8a8; margin:0 0 4px; }
+.col p { font-size:12px; color:#aaa; margin:0 0 10px; min-height:48px; }
+.phone { width:360px; height:420px; background:var(--bg); border-radius:18px; position:relative; overflow:hidden; border:1px solid #222; }
+.rows { padding:8px 0; opacity:.35; }
+.rows div { height:46px; margin:0 14px; border-bottom:1px solid var(--line); color:var(--fg2); display:flex; align-items:center; font-size:12px; }
+.scrim { position:absolute; inset:0; background:#0009; }
+.sheet { position:absolute; left:0; right:0; bottom:0; background:var(--raised); border:1px solid var(--line);
+  border-radius:20px 20px 0 0; padding:14px 16px 16px; }
+.head { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+.tile { width:32px; height:32px; border-radius:9px; background:var(--accentDim); display:grid; place-items:center; color:var(--accent); font-size:15px; }
+.title { font-size:14.5px; color:var(--fg); font-weight:600; flex:1; }
+.x { color:var(--fg2); font-size:16px; }
+.lbl { font-size:11px; color:var(--fg2); margin:0 0 5px 2px; }
+.field { height:44px; border-radius:9px; background:var(--sunken); border:1px solid var(--accent); display:flex; align-items:center; padding:0 0 0 12px; font-size:14px; color:var(--fg); }
+.field .typed { flex:1; white-space:nowrap; overflow:hidden; }
+.caret { display:inline-block; width:1.5px; height:17px; background:var(--accent); vertical-align:-3px; margin-left:1px; }
+.end { height:100%; display:flex; align-items:center; gap:4px; padding:0 12px; border-left:1px solid var(--line); color:var(--fg3); font-size:13.5px; cursor:pointer; }
+.end .v { font-size:10px; }
+.end.open { color:var(--accent); background:#7fa8b812; }
+.foot { display:flex; gap:10px; margin-top:16px; }
+.btn { flex:1; height:40px; border-radius:20px; display:grid; place-items:center; font-size:13px; border:1px solid var(--line); color:var(--fg); }
+.btn.pri { background:var(--accent); color:#0e1417; border-color:var(--accent); font-weight:600; }
+.menu { position:absolute; right:16px; width:200px; background:var(--high); border:1px solid var(--line); border-radius:14px; padding:6px; box-shadow:0 10px 28px #000a; }
+.menu div { display:flex; justify-content:space-between; align-items:center; height:36px; padding:0 10px; border-radius:9px; font-size:13px; color:var(--fg); }
+.menu div span { font-family:Consolas,monospace; font-size:12px; color:var(--fg3); }
+.menu div.on { background:var(--sel); }
+.menu div.on span { color:var(--accent); }
+.note { font-size:10.5px; color:var(--fg3); margin:7px 0 0 2px; }
+</style>
+</head>
+<body>
+
+<div class="col">
+  <h2>Today</h2>
+  <p>An empty Name field. Nothing says what kind of file it makes, so a name without an ending makes a file with none.</p>
+  <div class="phone">
+    <div class="rows"><div>Documents</div><div>Download</div><div>notes.txt</div><div>todo.md</div></div>
+    <div class="scrim"></div>
+    <div class="sheet">
+      <div class="head"><div class="tile">✎</div><div class="title">New file</div><div class="x">✕</div></div>
+      <div class="lbl">Name</div>
+      <div class="field"><span class="typed"><span class="caret"></span></span></div>
+      <div class="foot"><div class="btn">Cancel</div><div class="btn pri" style="opacity:.4">Create</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="col">
+  <h2>1 · Opens</h2>
+  <p>The same one field. A faint <b>.txt ▾</b> sits past the seam at its end (the kit's field suffix): what you get if you type only a name.</p>
+  <div class="phone">
+    <div class="rows"><div>Documents</div><div>Download</div><div>notes.txt</div><div>todo.md</div></div>
+    <div class="scrim"></div>
+    <div class="sheet">
+      <div class="head"><div class="tile">✎</div><div class="title">New file</div><div class="x">✕</div></div>
+      <div class="lbl">Name</div>
+      <div class="field"><span class="typed">shopping<span class="caret"></span></span><span class="end">.txt <span class="v">▾</span></span></div>
+      <div class="foot"><div class="btn">Cancel</div><div class="btn pri">Create</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="col">
+  <h2>2 · Tap the ending</h2>
+  <p>A short list, each type by its name for whoever doesn't know the endings. Picking one changes only the ending; the name stays as typed.</p>
+  <div class="phone">
+    <div class="rows"><div>Documents</div><div>Download</div><div>notes.txt</div><div>todo.md</div></div>
+    <div class="scrim"></div>
+    <div class="sheet">
+      <div class="head"><div class="tile">✎</div><div class="title">New file</div><div class="x">✕</div></div>
+      <div class="lbl">Name</div>
+      <div class="field"><span class="typed">shopping<span class="caret"></span></span><span class="end open">.txt <span class="v">▴</span></span></div>
+      <div class="foot"><div class="btn">Cancel</div><div class="btn pri">Create</div></div>
+    </div>
+    <div class="menu" style="top:28px">
+      <div class="on">Text <span>.txt</span></div>
+      <div>Markdown <span>.md</span></div>
+      <div>JSON <span>.json</span></div>
+      <div>Web page <span>.html</span></div>
+      <div>Table <span>.csv</span></div>
+      <div>Script <span>.sh</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="col">
+  <h2>3 · Type your own ending</h2>
+  <p>A dot and an ending typed into the name: the suggestion steps aside and the file is made exactly as typed. Delete the ending and <b>.txt ▾</b> comes back.</p>
+  <div class="phone">
+    <div class="rows"><div>Documents</div><div>Download</div><div>notes.txt</div><div>todo.md</div></div>
+    <div class="scrim"></div>
+    <div class="sheet">
+      <div class="head"><div class="tile">✎</div><div class="title">New file</div><div class="x">✕</div></div>
+      <div class="lbl">Name</div>
+      <div class="field"><span class="typed">build.gradle.kts<span class="caret"></span></span></div>
+      <div class="note">Made as typed: build.gradle.kts</div>
+      <div class="foot"><div class="btn">Cancel</div><div class="btn pri">Create</div></div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Filet - Fast share: closing waits, Stop now ends</title>
+<style>
+  :root {
+    --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+    --line:#2E2E2A; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860;
+    --accent:#7FA8B8; --accentDim:#31434B; --good:#8FB894; --warn:#C9A36A; --bad:#C97F7F;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0E0E0D; color:var(--fg); font:13px/1.4 system-ui, sans-serif; }
+  header { padding:18px 24px 6px; }
+  header h1 { font-size:17px; margin:0 0 4px; }
+  header p { margin:0 0 6px; color:var(--fg2); max-width:1000px; }
+  .row { display:flex; gap:26px; padding:12px 24px 24px; flex-wrap:wrap; align-items:flex-start; }
+  .col { width:300px; }
+  .col h2 { font-size:12px; color:var(--fg2); text-transform:uppercase; letter-spacing:.06em; margin:0 0 4px; }
+  .col p.n { color:var(--fg3); font-size:11.5px; margin:0 0 8px; min-height:48px; }
+  .phone { width:300px; height:600px; border-radius:30px; border:6px solid #000; position:relative; overflow:hidden; background:var(--bg); }
+  .filetbg { position:absolute; inset:0; background:var(--bg); }
+  .filetbg .top { height:52px; background:var(--surface); display:flex; align-items:center; padding:0 14px; font-weight:600; }
+  .filetbg .r { margin:0 14px; padding:11px 0; border-bottom:1px solid var(--line); color:var(--fg2); }
+  .scrim { position:absolute; inset:0; background:#000b; display:flex; align-items:center; justify-content:center; }
+  .dlg { width:280px; background:var(--surface); border:1px solid var(--line); border-radius:20px; overflow:hidden; }
+  .hd { display:flex; gap:10px; padding:14px 14px 8px; align-items:flex-start; }
+  .hd .ic { width:30px; height:30px; border-radius:9px; background:var(--accentDim); display:grid; place-items:center; color:var(--accent); flex:none; }
+  .hd b { font-size:14px; display:block; } .hd small { color:var(--fg3); }
+  .hd .x { margin-left:auto; color:var(--fg3); }
+  .qr { width:120px; height:120px; margin:4px auto 4px; background:repeating-conic-gradient(#E8E6E1 0 25%, #161614 0 50%) 0 0/12px 12px; border-radius:8px; }
+  .link { text-align:center; font:10.5px Consolas, monospace; color:var(--fg2); }
+  .stopped { width:196px; height:120px; margin:4px auto; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; color:var(--fg2); font-size:12px; text-align:center; }
+  .sec { color:var(--accent); font-size:11px; text-transform:uppercase; letter-spacing:.06em; padding:8px 14px 2px; }
+  .pick { display:flex; gap:10px; padding:7px 14px; align-items:center; }
+  .pick .ic { width:24px; height:24px; border-radius:7px; background:var(--raised); flex:none; display:grid; place-items:center; color:var(--fg2); font-size:11px; }
+  .pick.sel .ic { background:var(--accentDim); color:var(--accent); }
+  .pick div { flex:1; min-width:0; }
+  .pick small { display:block; color:var(--fg3); font-size:11px; }
+  .pick small.good { color:var(--good); } .pick small.bad { color:var(--bad); } .pick small.warn { color:var(--warn); }
+  .cap { color:var(--fg3); font-size:11px; padding:4px 14px; }
+  .ft { display:flex; gap:8px; padding:10px 14px 14px; }
+  .btn { flex:1; text-align:center; padding:8px 8px; border-radius:10px; background:var(--raised); color:var(--fg); font-size:12.5px; white-space:nowrap; }
+  .btn.pri { background:var(--accent); color:#0E1418; font-weight:600; }
+  .btn.ghost { background:transparent; color:var(--fg2); flex:none; padding:8px 4px; }
+  .btn.small { flex:none; padding:7px 14px; }
+  .new { outline:1.5px dashed var(--warn); outline-offset:2px; border-radius:10px; }
+  .notice { position:absolute; left:10px; right:10px; top:10px; background:var(--high); border:1px solid var(--line); border-radius:14px; padding:10px 12px; }
+  .notice b { display:block; font-size:12.5px; } .notice small { color:var(--fg2); font-size:11px; }
+  .legend { color:var(--fg3); font-size:11.5px; padding:0 24px 8px; }
+  .legend span { outline:1.5px dashed var(--warn); outline-offset:2px; border-radius:4px; padding:0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fast share: closing waits for the phones, Stop now ends it at once</h1>
+  <p>Closing the dialogue (its X, Back, or leaving it over another app) no longer cuts a phone off half-way through taking the files. The share stays up until every phone it went to has answered and finished taking them, or 10 minutes pass with no answer, then ends by itself. <b>Stop now</b> ends it at once, the way closing does today, and shows only while closing would wait. Everything else in the dialogue is as it is today.</p>
+</header>
+<div class="legend"><span>Dashed</span> = new or changed.</div>
+
+<div class="row">
+
+  <div class="col">
+    <h2>Today</h2>
+    <p class="n">The X and Back end the share at once. A phone still taking the files gets the next one refused and keeps only part.</p>
+    <div class="phone">
+      <div class="filetbg"><div class="top">Download</div><div class="r">holiday.zip</div><div class="r">IMG_2041.jpg</div></div>
+      <div class="scrim"><div class="dlg">
+        <div class="hd"><div class="ic">↗</div><div><b>Fast share</b><small>5 files</small></div><div class="x">✕</div></div>
+        <div class="qr"></div>
+        <div class="link">http://192.168.1.4:8320/f/k3m9</div>
+        <div class="cap">A browser gets one zip; Filet gets the separate files. Same Wi-Fi only. … Closing this stops the share.</div>
+        <div class="sec">Filets on this network</div>
+        <div class="pick sel"><div class="ic">▭</div><div>Pixel 7<small class="good">Answered: taking the files</small></div></div>
+        <div class="pick"><div class="ic">▭</div><div>Tab S9<small>Tap to send</small></div></div>
+        <div class="ft"><div class="btn ghost">Rescan</div><div style="flex:1"></div><div class="btn pri">Copy link</div></div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="col">
+    <h2>1 · A phone is taking the files</h2>
+    <p class="n"><b>Stop now</b> joins the footer while closing would wait. The caption says what closing does now.</p>
+    <div class="phone">
+      <div class="filetbg"><div class="top">Download</div><div class="r">holiday.zip</div><div class="r">IMG_2041.jpg</div></div>
+      <div class="scrim"><div class="dlg">
+        <div class="hd"><div class="ic">↗</div><div><b>Fast share</b><small>5 files</small></div><div class="x">✕</div></div>
+        <div class="qr"></div>
+        <div class="link">http://192.168.1.4:8320/f/k3m9</div>
+        <div class="cap new">… Closing this ends the share once every phone it went to has answered and finished taking the files; Stop now ends it now.</div>
+        <div class="sec">Filets on this network</div>
+        <div class="pick sel"><div class="ic">▭</div><div>Pixel 7<small class="good">Answered: taking the files</small></div></div>
+        <div class="pick"><div class="ic">▭</div><div>Tab S9<small>Tap to send</small></div></div>
+        <div class="ft"><div class="btn ghost">Rescan</div><div class="btn new">Stop now</div><div class="btn pri">Copy link</div></div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="col">
+    <h2>2 · Closed while it was taking</h2>
+    <p class="n">The dialogue goes; Pixel 7 keeps taking all 5. Then the share ends by itself, and sharing over this network switches off if this share had switched it on.</p>
+    <div class="phone">
+      <div class="filetbg"><div class="top">Download</div><div class="r">holiday.zip</div><div class="r">IMG_2041.jpg</div><div class="r">notes.md</div></div>
+      <div class="notice"><b>Sharing over this network</b><small>Filet's sharing notification, as today. It goes when the share ends.</small></div>
+    </div>
+  </div>
+
+  <div class="col">
+    <h2>3 · How each phone's row ends</h2>
+    <p class="n">No row is left on "waiting" any more. A dismissed ask on the other phone is a decline, and every ending is told back.</p>
+    <div class="phone">
+      <div class="filetbg"><div class="top">Download</div></div>
+      <div class="scrim"><div class="dlg">
+        <div class="hd"><div class="ic">↗</div><div><b>Fast share</b><small>5 files</small></div><div class="x">✕</div></div>
+        <div class="qr" style="width:90px;height:90px"></div>
+        <div class="sec">Filets on this network</div>
+        <div class="pick sel"><div class="ic">▭</div><div>Pixel 7<small class="good">Received all 5</small></div></div>
+        <div class="pick sel"><div class="ic">▭</div><div>Tab S9<small class="bad new">Declined</small></div></div>
+        <div class="pick sel"><div class="ic">▭</div><div>Moto G<small class="warn new">No answer in 10 minutes</small></div></div>
+        <div class="pick sel"><div class="ic">▭</div><div>Galaxy A54<small class="warn new">Their Filet closed before answering</small></div></div>
+        <div class="pick sel"><div class="ic">▭</div><div>Redmi 12<small class="warn new">Stopped after 2 of 5</small></div></div>
+        <div class="ft"><div class="btn ghost">Rescan</div><div style="flex:1"></div><div class="btn pri">Copy link</div></div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="col">
+    <h2>4 · Sharing stopped by itself</h2>
+    <p class="n">After an idle stop (or a start that failed) the code no longer spins on "Starting the share…" forever. It says so, and starts again.</p>
+    <div class="phone">
+      <div class="filetbg"><div class="top">Download</div></div>
+      <div class="scrim"><div class="dlg">
+        <div class="hd"><div class="ic">↗</div><div><b>Fast share</b><small>5 files</small></div><div class="x">✕</div></div>
+        <div class="stopped new">Sharing over this network stopped.<div class="btn pri small">Start again</div></div>
+        <div class="cap">… Closing this ends the share once every phone it went to has answered and finished taking the files; Stop now ends it now.</div>
+        <div class="sec">Filets on this network</div>
+        <div class="pick"><div class="ic">▭</div><div>Pixel 7<small>Tap to send</small></div></div>
+        <div class="ft"><div class="btn ghost">Rescan</div><div style="flex:1"></div><div class="btn pri">Copy link</div></div>
+      </div></div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

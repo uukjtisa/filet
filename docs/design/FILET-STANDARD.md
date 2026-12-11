@@ -220,7 +220,9 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
 2. **`DlgBody { }`**, which scrolls. `scroll = false` only when the body is itself a list. Inside
    it:
    - `DlgField`, `DlgTick`, `DlgPick`, `DlgAction`, `DlgKv`. A `DlgField` can carry a
-     `suffix` after a seam (an extension, a unit), typed into when `onSuffix` is given; an
+     `suffix` after a seam (an extension, a unit), typed into when `onSuffix` is given, or a
+     faint suggestion with a ▾ that opens a `PopMenu` of choices when `onSuffixTap` is given
+     (New file's ending: a dot typed into the name puts it aside); an
      `error`, the reason under it in `bad` with its edge `bad`; and `reveal`, an eye that shows
      a password. Its `TextFieldValue` form is for a field that opens with its text selected.
      **Focus:** inside a `Dlg`, the first field drawn takes the cursor and the keyboard as the
@@ -361,7 +363,9 @@ Four kinds, each for one situation:
 **Rows**
 
 - `MenuEntry`, `PopRow` and `PanelRow`: a 16 dp icon, then the label and, where the name alone
-  does not say what the row does, a detail line (§1.2).
+  does not say what the row does, a detail line (§1.2). A `PopRow` that is a choice of value
+  rather than an action (a file type) may drop the icon and end in its value in mono `fg3`
+  (`end`), `accent` on the chosen row, which sits on `sel`.
 - A row whose name needs more explaining than a detail line holds ends in an info circle, the
   Settings one (`HintInfo`) in fg3: a tap on the circle shows the explanation in place and does not
   run the row, and a tap anywhere else on the row runs it. One circle per row at most, before any
