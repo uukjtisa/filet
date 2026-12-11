@@ -1144,8 +1144,8 @@ fun SettingsPage(vm: BrowserViewModel) {
             item {
                 val swipeHome by prefs.swipeHome.collectAsState()
                 ToggleRow(
-                    "Swipe one tab for a new Home tab",
-                    "With one tab open, swiping either way opens a new Home tab on that side.",
+                    "Swipe past the end for a new Home tab",
+                    "Swiping on past the last tab, or back past the first, opens a new Home tab there.",
                     swipeHome,
                     key = Prefs.K_SWIPE_HOME,
                 ) { prefs.setSwipeHome(it) }

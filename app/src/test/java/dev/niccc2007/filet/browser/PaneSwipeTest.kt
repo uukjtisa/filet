@@ -146,20 +146,24 @@ class PaneSwipeTest {
     }
 
     @Test
-    fun `a lone tab's swipe opens a Home tab, only alone, in one pane, outside a pick, with the switch on`() {
+    fun `a swipe with no tab that way opens a Home tab, at either end, in one pane, outside a pick, with the switch on`() {
         assertTrue(PaneSwipe.opensHome(count = 1, split = false, picking = false, on = true))
-        assertFalse(PaneSwipe.opensHome(count = 2, split = false, picking = false, on = true))
-        assertFalse(PaneSwipe.opensHome(count = 1, split = true, picking = false, on = true))
+        // Settings and Home side by side: past the end of either is still a new Home tab.
+        assertTrue(PaneSwipe.opensHome(count = 2, split = false, picking = false, on = true))
+        assertFalse(PaneSwipe.opensHome(count = 2, split = true, picking = false, on = true))
         assertFalse(PaneSwipe.opensHome(count = 1, split = false, picking = true, on = true))
-        assertFalse(PaneSwipe.opensHome(count = 1, split = false, picking = false, on = false))
-        // And a lone tab still has nothing to switch to: the new rule sits beside nextTab.
-        assertNull(PaneSwipe.nextTab(0, 1, 1))
+        assertFalse(PaneSwipe.opensHome(count = 3, split = false, picking = false, on = false))
+        // Only where nextTab has nothing: inside the strip a swipe still switches.
+        assertNull(PaneSwipe.nextTab(2, 1, 3))
+        assertNull(PaneSwipe.nextTab(0, -1, 3))
+        assertEquals(1, PaneSwipe.nextTab(0, 1, 3))
     }
 
     @Test
-    fun `the new Home tab comes in from the side the swipe reveals`() {
-        // A swipe left moves on (+1): the new tab goes after the lone one. Back (-1): before it.
-        assertEquals(1, PaneSwipe.homeAt(PaneSwipe.stepFor(-120f)))
-        assertEquals(0, PaneSwipe.homeAt(PaneSwipe.stepFor(120f)))
+    fun `the new Home tab goes right after the last tab, or before the first`() {
+        // A swipe left moves on (+1): after the tab swiped from. Back (-1): before it.
+        assertEquals(3, PaneSwipe.homeAt(PaneSwipe.stepFor(-120f), current = 2))
+        assertEquals(0, PaneSwipe.homeAt(PaneSwipe.stepFor(120f), current = 0))
+        assertEquals(1, PaneSwipe.homeAt(PaneSwipe.stepFor(-120f), current = 0))
     }
 }

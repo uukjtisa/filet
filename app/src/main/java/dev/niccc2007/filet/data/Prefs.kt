@@ -820,8 +820,8 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     }
 
     /**
-     * With one tab open, a sideways swipe opens a new Home tab on that side (#27), where with
-     * nothing to switch to it only bounced. On by default; only read while [paneSwipe] is on.
+     * A sideways swipe with no tab that way (past the last tab, or back past the first) opens a new
+     * Home tab there (#27), where it only bounced. On by default; only read while [paneSwipe] is on.
      */
     private val _swipeHome = stored { sp.getBoolean(K_SWIPE_HOME, true) }
     val swipeHome: StateFlow<Boolean> = _swipeHome.asStateFlow()

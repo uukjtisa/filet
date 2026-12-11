@@ -337,11 +337,11 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     ),
     SettingsEntry(
         key = Prefs.K_SWIPE_HOME,
-        title = "Swipe one tab for a new Home tab",
+        title = "Swipe past the end for a new Home tab",
         tab = SettingsGroup.CONTROLS,
         section = "Gestures",
-        text = "Swipe one tab for a new Home tab With one tab open, swiping either way opens " +
-            "a new Home tab on that side.",
+        text = "Swipe past the end for a new Home tab Swiping on past the last tab, or back " +
+            "past the first, opens a new Home tab there.",
     ),
     SettingsEntry(
         key = Prefs.K_PANE_SWIPE_AT,

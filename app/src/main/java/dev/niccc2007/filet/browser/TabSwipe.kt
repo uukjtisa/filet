@@ -284,7 +284,7 @@ fun tabSwipe(
                 val onSide = if (s.split == SplitMode.OFF) Side.A else side
                 val current = if (onSide == Side.A) s.activeA else s.activeB
                 val next = PaneSwipe.nextTab(current, PaneSwipe.stepFor(dx), vm.tabCount())
-                // A lone tab has nothing to switch to; with #27 on, the swipe opens a Home tab.
+                // No tab that way: with #27 on, the swipe opens a Home tab there.
                 val lone = next == null && PaneSwipe.opensHome(
                     vm.tabCount(), s.split != SplitMode.OFF, vm.ownTabs, home.value,
                 )
@@ -309,12 +309,11 @@ fun tabSwipe(
             val step = PaneSwipe.stepFor(dx)
             val fire = motion.can && PaneSwipe.fires(dx, dy, speed, began - downAt, at)
             val s = state.value
-            val opens = PaneSwipe.nextTab(
-                if (s.split == SplitMode.OFF || side == Side.A) s.activeA else s.activeB,
-                step, vm.tabCount(),
-            ) == null && PaneSwipe.opensHome(vm.tabCount(), s.split != SplitMode.OFF, vm.ownTabs, home.value)
+            val fromTab = if (s.split == SplitMode.OFF || side == Side.A) s.activeA else s.activeB
+            val opens = PaneSwipe.nextTab(fromTab, step, vm.tabCount()) == null &&
+                PaneSwipe.opensHome(vm.tabCount(), s.split != SplitMode.OFF, vm.ownTabs, home.value)
             motion.release(fire, step) {
-                if (opens) motion.landsOn(vm.addTab(index = PaneSwipe.homeAt(step))) else vm.stepTab(side, step)
+                if (opens) motion.landsOn(vm.addTab(index = PaneSwipe.homeAt(step, fromTab))) else vm.stepTab(side, step)
             }
         }
     }

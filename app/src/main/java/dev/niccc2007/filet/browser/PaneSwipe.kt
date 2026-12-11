@@ -173,15 +173,20 @@ object PaneSwipe {
     }
 
     /**
-     * Whether a swipe opens a new Home tab rather than bouncing (#27): one tab open, one pane, the
-     * setting on, and not inside a pick, whose tabs are its own passing ones and are never saved.
-     * Pure, beside [nextTab], which it never changes: a lone tab still has nothing to switch to.
+     * Whether a swipe with no tab that way ([nextTab] null) opens a new Home tab there rather than
+     * bouncing (#27): one pane, the setting on, and not inside a pick, whose tabs are its own
+     * passing ones and are never saved. Any number of tabs: past the last one, or back past the
+     * first. Pure, beside [nextTab], which it never changes.
+     *
+     * Bug identified here: it first fired only with exactly one tab in the strip, and pages
+     * (Settings, Tools) open in tabs of their own, so a swipe past the end of a Home tab beside
+     * Settings still said "No tab that way" and the feature never showed.
      */
     fun opensHome(count: Int, split: Boolean, picking: Boolean, on: Boolean): Boolean =
-        on && count == 1 && !split && !picking
+        on && count >= 1 && !split && !picking
 
-    /** Where a swipe's new Home tab goes: before the lone tab for a swipe back, after it otherwise. */
-    fun homeAt(step: Int): Int = if (step < 0) 0 else 1
+    /** Where a swipe's new Home tab goes: before [current] for a swipe back, right after it otherwise. */
+    fun homeAt(step: Int, current: Int): Int = if (step < 0) current.coerceAtLeast(0) else current + 1
 
     /**
      * How long after touching down a swipe can still begin.
