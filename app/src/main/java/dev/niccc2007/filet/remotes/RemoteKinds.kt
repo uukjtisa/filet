@@ -306,6 +306,20 @@ object RemoteKinds {
     fun canSave(host: String, middle: String, spec: KindSpec): Boolean = host.isNotBlank()
 
     /**
+     * Whether a Filet share's User and Password boxes show when the form opens: for a place that
+     * already signs in (it has a user), or a found share that said it asks ([prefilled] from the
+     * found list, with [anonymous] false only when it asked). Never for a place typed in from blank.
+     *
+     * Bug identified here: the rule was "not anonymous, and a user or a new place". A place typed
+     * in from blank is new and, by the connection's default, not anonymous, so every Filet phone
+     * or Filet Desktop place added by hand opened with the two boxes showing, and Save stayed off
+     * until both were filled, for shares that ask for no sign-in at all. A share that does ask is
+     * still found out: Test says so and shows the boxes.
+     */
+    fun signInAtStart(phone: Boolean, anonymous: Boolean, user: String, isNew: Boolean, prefilled: Boolean): Boolean =
+        phone && !anonymous && (user.isNotBlank() || (isNew && prefilled))
+
+    /**
      * Why Save is off, in one line under the form, or null when it is on.
      *
      * A Save that is simply grey asks the reader to work out what is missing. Pure, with its test,

@@ -199,8 +199,17 @@ private fun ConnectionFields(
     var user by remember { mutableStateOf(initial.user) }
     var password by remember { mutableStateOf(initial.password) }
     var domain by remember { mutableStateOf(initial.domain) }
+    // A Filet share starts on No account unless it is known to ask (RemoteKinds.signInAtStart);
+    // every other kind as before.
     var anonymous by remember {
-        mutableStateOf(if (isNew && !prefilled) !spec.needsCredentials else initial.anonymous)
+        mutableStateOf(
+            when {
+                kind == RemoteKind.FILET_PHONE || kind == RemoteKind.FILET_DESKTOP ->
+                    !RemoteKinds.signInAtStart(true, initial.anonymous, initial.user, isNew, prefilled)
+                isNew && !prefilled -> !spec.needsCredentials
+                else -> initial.anonymous
+            },
+        )
     }
     var label by remember { mutableStateOf(initial.label) }
     var others by remember {
@@ -219,13 +228,6 @@ private fun ConnectionFields(
 
     // What was tapped in the found list, for the device id it carries and the name it gives.
     var picked by remember { mutableStateOf<ServerScan.Found?>(null) }
-    // A Filet share's sign-in fields: shown when the share says it asks (its announcement, or a
-    // Test it refused), or when this place already signs in; never as a switch to guess at.
-    // A new place arrives signing in only from a found share that asked (connectionFromFound); an
-    // old one only when it has a user, since a saved PC place once defaulted to an empty account.
-    var signInShown by remember {
-        mutableStateOf(phone && !initial.anonymous && (initial.user.isNotBlank() || isNew))
-    }
 
     val parsed = RemoteAddress.parse(address, bareName = true)
     val protocol = parsed?.protocol
@@ -248,7 +250,7 @@ private fun ConnectionFields(
     val phoneNeedsCode = phone && RemoteKinds.codeFromShare(kind, sharePath).isBlank()
     val why = RemoteKinds.whySaveOff(
         kind, address, parsed?.usable == true, phoneNeedsCode,
-        signInMissing = phone && signInShown && (user.isBlank() || password.isEmpty()),
+        signInMissing = phone && !anonymous && (user.isBlank() || password.isEmpty()),
     )
     val canSave = why == null
 
@@ -274,7 +276,8 @@ private fun ConnectionFields(
     var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<RemoteProbe.Verdict?>(null) }
     LaunchedEffect(address, portBox, sharePath, user, password, domain, anonymous) { result = null }
-    LaunchedEffect(result) { if (result?.needsSignIn == true) signInShown = true }
+    // A share that turned Test away for want of a sign-in moves the switch to Account.
+    LaunchedEffect(result) { if (result?.needsSignIn == true) anonymous = false }
 
     // Find shares, as the next step of this dialogue (FILET-STANDARD §2: never a dialogue on top).
     var choosing by remember { mutableStateOf(false) }
@@ -307,7 +310,7 @@ private fun ConnectionFields(
             password = password,
             share = sharePath,
             domain = domain.trim(),
-            anonymous = if (phone) !signInShown else anonymous,
+            anonymous = anonymous,
             useTls = p.tls,
             startPath = startPath.trim(),
             readOnly = readOnly,
@@ -367,7 +370,7 @@ private fun ConnectionFields(
                         val usual = f.port == RemoteKinds.defaultPortFor(f.protocol)
                         address = if (usual) f.host else f.host + ":" + f.port
                     }
-                    if (phone && f.signIn) signInShown = true
+                    if (phone && f.signIn) anonymous = false
                 }
             }
 
@@ -426,13 +429,9 @@ private fun ConnectionFields(
                 DlgField("", code, { code = it.trim() }, hint = spec.middleHelp)
             }
 
-            if (phone && signInShown) {
-                DlgSection("Sign-in")
-                DlgField("User", user, { user = it.trim() })
-                DlgField("Password", password, { password = it }, password = true, reveal = true)
-            }
-
-            if (spec.needsCredentials && !phone) {
+            // Every kind has the switch (the add-remote mock). Bug identified here: a later mock
+            // left it out for Filet phones and Filet Desktop, and building that mock took it away.
+            if (spec.needsCredentials || phone) {
                 DlgSection("Signing in")
                 DlgSegments(listOf("Account", "No account"), if (anonymous) 1 else 0) { anonymous = it == 1 }
                 Spacer(Modifier.height(10.dp))

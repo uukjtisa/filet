@@ -317,4 +317,23 @@ class RemoteKindsTest {
         )
         assertNull(RemoteKinds.whySaveOff(RemoteKind.FILET_DESKTOP, "192.168.5.13", true, codeMissing = false))
     }
+
+    @Test
+    fun `a filet place typed in from blank opens without sign-in boxes, so Save needs no user`() {
+        // Blank new place: the connection's default is not anonymous, which must not mean "asks".
+        assertFalse(RemoteKinds.signInAtStart(phone = true, anonymous = false, user = "", isNew = true, prefilled = false))
+        assertNull(
+            RemoteKinds.whySaveOff(RemoteKind.FILET_PHONE, "192.168.5.24", true, codeMissing = false,
+                signInMissing = RemoteKinds.signInAtStart(true, false, "", isNew = true, prefilled = false)),
+        )
+        // A found share that asked arrives not anonymous: the boxes show.
+        assertTrue(RemoteKinds.signInAtStart(phone = true, anonymous = false, user = "", isNew = true, prefilled = true))
+        // A found share that did not ask arrives anonymous: no boxes.
+        assertFalse(RemoteKinds.signInAtStart(phone = true, anonymous = true, user = "", isNew = true, prefilled = true))
+        // A saved place that signs in keeps its boxes; an old one with no user has none.
+        assertTrue(RemoteKinds.signInAtStart(phone = true, anonymous = false, user = "sam", isNew = false, prefilled = true))
+        assertFalse(RemoteKinds.signInAtStart(phone = true, anonymous = false, user = "", isNew = false, prefilled = true))
+        // Never for a PC, NAS or the rest: they have the Account switch.
+        assertFalse(RemoteKinds.signInAtStart(phone = false, anonymous = false, user = "", isNew = true, prefilled = true))
+    }
 }
