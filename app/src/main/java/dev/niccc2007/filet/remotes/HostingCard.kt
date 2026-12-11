@@ -67,6 +67,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgSpacer
 import dev.niccc2007.filet.ui.dialogs.DlgTick
 import dev.niccc2007.filet.ui.dialogs.DlgTone
 import dev.niccc2007.filet.ui.dialogs.DlgWarn
+import dev.niccc2007.filet.ui.dialogs.DlgWhy
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.webdav.DavScope
@@ -307,6 +308,8 @@ private fun ShareRow(
                         add(if (state.writable) "read and write" else "read only")
                         add(if (s.neverIdles) "stays up" else "stops after ${s.idleMinutes}m")
                         if (s.autoStart && DavShares.canAutoStart(s)) add("opens with Filet")
+                        if (s.signIn) add("sign-in")
+                        if (!s.views) add("no ${dev.niccc2007.filet.webdav.DavViews.ROOT}")
                     }.joinToString(" · "),
                     fontSize = 9.5.sp,
                     color = colors.fg3,
@@ -340,19 +343,21 @@ private fun ShareRow(
             // when the code is pinned, so `/persistent:yes` is offered only then.
             MicroLabel("Windows · paste into Command Prompt", Modifier.padding(top = 9.dp, bottom = 4.dp))
             for (ip in reachable) {
-                UncRow(ip, WindowsMount.command(ip, port, state.code.orEmpty(), s.code != null), onCopy)
+                UncRow(ip, WindowsMount.command(ip, port, state.code.orEmpty(), s.code != null, s.user.takeIf { s.signIn }), onCopy)
             }
 
             // One rule for every other device - Filet, a Mac, Linux, a browser: the address,
             // with the access code typed straight after it. The code is printed once, not once
             // per address, because it is the same code on every address.
+            // Each part on its own row with its own Copy, the address apart from the port: they are
+            // typed into separate boxes on the other end (Add a place has an Address and a Port).
             MicroLabel("Anywhere else", Modifier.padding(top = 9.dp, bottom = 2.dp))
-            DlgCaption("Type the address, then the access code straight after it.")
-            Spacer(Modifier.height(4.dp))
             for (ip in reachable) {
-                UncRow("Address", ShareAddress.split(DavShares.endpoint(ip, port, state.code)).prefix, onCopy)
+                UncRow("Address", ip, onCopy)
             }
+            UncRow("Port", port.toString(), onCopy)
             UncRow("Access code", state.code.orEmpty(), onCopy)
+            if (s.signIn) UncRow("User", s.user.orEmpty(), onCopy)
         }
     }
 
@@ -450,6 +455,14 @@ private fun ShareDialog(
 ) {
     var draft by remember(share.id) { mutableStateOf(share) }
     var code by remember(share.id) { mutableStateOf(share.code.orEmpty()) }
+    // Only a hash of the password is kept, so the box starts empty; empty keeps the one set.
+    var signIn by remember(share.id) { mutableStateOf(share.signIn) }
+    var user by remember(share.id) { mutableStateOf(share.user.orEmpty()) }
+    var password by remember(share.id) { mutableStateOf("") }
+    val signInSaved = dev.niccc2007.filet.webdav.SignInRule.saved(
+        signIn, user, password, share.user.takeIf { share.signIn }, share.ha1.takeIf { share.signIn },
+    )
+    val signInRefused = (signInSaved as? dev.niccc2007.filet.webdav.SignInRule.Saved.No)?.why
     val others = existing.filter { it.id != share.id }
     val codeTaken = code.isNotBlank() && !DavShares.codeAvailable(others, code)
     val isNew = existing.none { it.id == share.id }
@@ -507,6 +520,22 @@ private fun ShareDialog(
                 sub = "Recent, Images, Videos and Documents, flattened out of the index - a " +
                     "phone is miserable to navigate as a plain tree from a desktop.",
             ) { draft = draft.copy(views = !draft.views) }
+
+            DlgSection("Sign-in")
+            DlgTick(on = signIn, label = "Ask for a user and password") { signIn = !signIn }
+            if (signIn) {
+                Spacer(Modifier.height(6.dp))
+                DlgField("User", user, { user = it.trim() })
+                DlgField(
+                    "Password",
+                    password,
+                    { password = it },
+                    hint = if (share.signIn) "type a new one to change it" else null,
+                    password = true,
+                    reveal = true,
+                )
+                if (signInRefused != null && (user.isNotEmpty() || password.isNotEmpty())) DlgWhy(signInRefused)
+            }
 
             DlgSection("When it stops")
             ChipRow(
@@ -575,15 +604,18 @@ private fun ShareDialog(
             DlgBtn(
                 "Save",
                 kind = BtnKind.PRIMARY,
-                enabled = !codeTaken,
+                enabled = !codeTaken && signInSaved is dev.niccc2007.filet.webdav.SignInRule.Saved.Ok,
                 onClick = {
                     val wanted = code.trim().takeIf { it.isNotEmpty() }
+                    val kept = signInSaved as? dev.niccc2007.filet.webdav.SignInRule.Saved.Ok ?: return@DlgBtn
                     onSave(
                         draft.copy(
                             code = wanted,
                             // A switch that cannot be honoured is not stored as on. The condition
                             // is in DavShares so the card and the server cannot disagree about it.
                             autoStart = draft.autoStart && wanted != null,
+                            user = kept.user,
+                            ha1 = kept.ha1,
                         ),
                     )
                 },

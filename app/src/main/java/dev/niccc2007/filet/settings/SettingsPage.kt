@@ -736,7 +736,7 @@ fun SettingsPage(vm: BrowserViewModel) {
         anchor(Prefs.K_PAGES_IN_NEW_TAB)
         item {
             ToggleRow(
-                "Pages in a new tab",
+                "Open pages in a new tab",
                 "Settings, Tools and the other pages open beside the current tab instead of in it.",
                 pagesInNewTab,
                 key = Prefs.K_PAGES_IN_NEW_TAB,
@@ -1139,6 +1139,17 @@ fun SettingsPage(vm: BrowserViewModel) {
             ) { prefs.setPaneSwipe(it) }
         }
         if (paneSwipe) {
+            // Its own row under the gesture it changes, shown only while that gesture is on.
+            anchor(Prefs.K_SWIPE_HOME)
+            item {
+                val swipeHome by prefs.swipeHome.collectAsState()
+                ToggleRow(
+                    "Swipe one tab for a new Home tab",
+                    "With one tab open, swiping either way opens a new Home tab on that side.",
+                    swipeHome,
+                    key = Prefs.K_SWIPE_HOME,
+                ) { prefs.setSwipeHome(it) }
+            }
             anchor(Prefs.K_PANE_SWIPE_AT)
             item {
                 val at = dev.niccc2007.filet.browser.PaneSwipe.Sensitivity.of(paneSwipeAt)

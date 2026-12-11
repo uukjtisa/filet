@@ -1404,6 +1404,7 @@ private fun Body(
     }
 
     val swipeOn by vm.prefs.paneSwipe.collectAsState()
+    val swipeHome by vm.prefs.swipeHome.collectAsState()
     val swipeAt = PaneSwipe.Sensitivity.of(vm.prefs.paneSwipeAt.collectAsState().value)
     // Where the swiping pane is and which tab it would land on. See TabSwipe.kt.
     val motion = rememberSwipeMotion()
@@ -1419,7 +1420,7 @@ private fun Body(
             Modifier
                 .fillMaxSize()
                 .clipToBounds()
-                .then(tabSwipe(vm, app, swipeOn, swipeAt, splitAt = null, motion)),
+                .then(tabSwipe(vm, app, swipeOn, swipeAt, splitAt = null, motion, swipeHome)),
         ) {
             SwipePanes(motion, Side.A, vm, paneA) { p, current, m ->
                 PaneView(p, vm, Side.A, current, registry, if (current) onGhost else ({}), m)
@@ -1480,7 +1481,7 @@ private fun Body(
             detectTapGestures(onDoubleTap = { live = 0.5f; vm.prefs.setSplitRatio(0.5f) })
         }
 
-        val paneSwipe = tabSwipe(vm, app, swipeOn, swipeAt, splitAt = f, motion)
+        val paneSwipe = tabSwipe(vm, app, swipeOn, swipeAt, splitAt = f, motion, swipeHome)
 
         // Bug identified here: SplitFitted was written, tested and offered in Settings, and no
         // pane was ever drawn inside it, so "Shrink to fit" was a switch connected to nothing and

@@ -19,4 +19,12 @@ class WindowsMountTest {
             WindowsMount.command("10.0.0.4", 8080, "k3x9", pinned = false),
         )
     }
+
+    @Test
+    fun `a share with a sign-in names the user and leaves the password for Windows to ask`() {
+        assertEquals(
+            "net use * \\\\10.0.0.4@8080\\DavWWWRoot\\a\\k3x9 * /user:sam /persistent:yes",
+            WindowsMount.command("10.0.0.4", 8080, "k3x9", pinned = true, user = "sam"),
+        )
+    }
 }

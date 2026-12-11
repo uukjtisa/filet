@@ -43,7 +43,16 @@ data class DavShare(
     val idleMinutes: Int = 30,
     /** Whether this share comes up on its own when Filet starts. Needs [code]. */
     val autoStart: Boolean = false,
+    /**
+     * An optional sign-in on top of the code: the user name, and `HttpDigest.ha1` of the
+     * password, never the password itself. Both or neither; see [signIn].
+     */
+    val user: String? = null,
+    val ha1: String? = null,
 ) {
+    /** Whether a request must also sign in (HTTP Digest) after naming this share's code. */
+    val signIn: Boolean get() = !user.isNullOrBlank() && !ha1.isNullOrBlank()
+
     /** What the row says it is showing, without giving the code away. */
     val rootLabel: String get() = customRoot?.substringAfterLast('/')?.ifBlank { customRoot } ?: scope.label
 
@@ -201,6 +210,10 @@ object DavShares {
                     put("views", s.views)
                     put("idle", s.idleMinutes)
                     put("auto", s.autoStart)
+                    if (s.signIn) {
+                        put("user", s.user)
+                        put("ha1", s.ha1)
+                    }
                 },
             )
         }
@@ -244,6 +257,9 @@ object DavShares {
             views = o.optBoolean("views", true),
             idleMinutes = o.optInt("idle", 30),
             autoStart = o.optBoolean("auto", false),
+            // A list stored before sign-in existed has neither key: no sign-in, as it was.
+            user = o.optString("user").takeIf { it.isNotBlank() },
+            ha1 = o.optString("ha1").takeIf { it.isNotBlank() },
         )
     }
 }

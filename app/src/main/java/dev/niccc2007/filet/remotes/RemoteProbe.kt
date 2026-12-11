@@ -37,7 +37,13 @@ object RemoteProbe {
      * @param label two or three words, for a pill.
      * @param detail one sentence naming what to change. Empty when there is nothing to do.
      */
-    data class Verdict(val ok: Boolean, val label: String, val detail: String)
+    data class Verdict(
+        val ok: Boolean,
+        val label: String,
+        val detail: String,
+        /** A Filet share turned the request away for want of a sign-in: the form shows its fields. */
+        val needsSignIn: Boolean = false,
+    )
 
     val WORKING = Verdict(true, "reachable", "")
 
@@ -67,11 +73,18 @@ object RemoteProbe {
      * whatever the account. Both read as "check the password" otherwise, which sends the reader
      * after the wrong thing.
      */
-    fun tried(t: Throwable?, anonymous: Boolean, smb: Boolean): Verdict {
+    fun tried(t: Throwable?, anonymous: Boolean, smb: Boolean, filet: Boolean = false): Verdict {
         val v = verdictFor(t)
         if (v.ok || v.label != "refused") return v
         val said = dev.niccc2007.filet.vfs.provider.net.SmbPlace.chain(t)
         return when {
+            // A Filet share with a sign-in answers a request without one, or with a wrong one, by
+            // asking (HTTP 401), which arrives here as an unauthenticated refusal.
+            filet && unauthenticated(t) -> v.copy(
+                detail = if (anonymous) "This share asks for a user name and password."
+                else "This share refused that user name and password.",
+                needsSignIn = true,
+            )
             "STATUS_ACCOUNT_RESTRICTION" in said -> v.copy(
                 detail = "The PC refused an account with an empty password. Windows does not let " +
                     "one sign in over the network: give the account a password, or use another.",
@@ -88,6 +101,11 @@ object RemoteProbe {
             else -> v
         }
     }
+
+    /** Whether [t] or a cause of it is a refusal for want of a sign-in. */
+    fun unauthenticated(t: Throwable?): Boolean =
+        generateSequence(t) { it.cause?.takeIf { c -> c !== it } }.take(8)
+            .any { it is dev.niccc2007.filet.vfs.VfsException.AccessDenied && it.unauthenticated }
 
     /** What a working Test found: the shared folders at a whole server's top, else what is inside. */
     fun connected(count: Int, serverTop: Boolean): String = "Connected · " + when {

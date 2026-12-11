@@ -17,7 +17,18 @@ data class DavTarget(
     /** The base path from the announcement, always `/a/` today. */
     val base: String,
     val code: String,
+    /**
+     * A sign-in for a share that asks for one on top of its code (HTTP Digest), or empty. Not
+     * part of [sameShare]: the same share signed in again is still the same drive.
+     */
+    val user: String = "",
+    val password: String = "",
 ) {
+    /** Never prints the password: a target reaches logs and error lines. */
+    override fun toString(): String =
+        "DavTarget(host=$host, port=$port, secure=$secure, base=$base, code=$code, user=$user" +
+            (if (password.isNotEmpty()) ", password=***)" else ")")
+
     /** `http://host:port/a/code/`, the form macOS, `davfs2` and `gio` all take. */
     val url: String
         get() = (if (secure) "https" else "http") + "://" + urlHost(host) + ":" + port +

@@ -78,6 +78,7 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
         val basePath: String,
         val scope: String,
         val writable: Boolean,
+        val signIn: Boolean,
     )
 
     private val ads = ConcurrentHashMap<Long, Ad>()
@@ -102,13 +103,14 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
         basePath: String,
         scope: String,
         writable: Boolean,
+        signIn: Boolean,
     ) {
         val manager = nsd ?: return
         stopAdvertising(id)
         // Not sent without the network permission, which Android 17 refuses until it is given -
         // see LocalNetwork. Still recorded, so the grant announces it: see [readvertiseAll].
         if (!dev.niccc2007.filet.nearby.LocalNetwork.allowed(context)) {
-            ads[id] = Ad(id, label, port, basePath, scope, writable)
+            ads[id] = Ad(id, label, port, basePath, scope, writable, signIn)
             return
         }
         val info = NsdServiceInfo().apply {
@@ -124,6 +126,7 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
             setAttribute(DavDiscovery.ATTR_WRITE, if (writable) "1" else "0")
             setAttribute(DavDiscovery.ATTR_ID, deviceId(context))
             setAttribute(DavDiscovery.ATTR_SHARE, id.toString())
+            if (signIn) setAttribute(DavDiscovery.ATTR_SIGNIN, "1")
             NsdPick.announceOwnIpv4(this)
         }
         val listener = object : NsdManager.RegistrationListener {
@@ -136,7 +139,7 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
             override fun onUnregistrationFailed(i: NsdServiceInfo, code: Int) = Unit
         }
         registrations[id] = listener
-        ads[id] = Ad(id, label, port, basePath, scope, writable)
+        ads[id] = Ad(id, label, port, basePath, scope, writable, signIn)
         runCatching { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
         advertiseOpenly(manager, id, label, port, basePath)
         refreshAdvertising()
@@ -188,7 +191,7 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
      */
     fun readvertiseAll() {
         for (ad in ads.values.toList()) {
-            advertise(ad.id, ad.label, ad.port, ad.basePath, ad.scope, ad.writable)
+            advertise(ad.id, ad.label, ad.port, ad.basePath, ad.scope, ad.writable, ad.signIn)
         }
     }
 
@@ -408,6 +411,7 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
                         writable = attr(i, DavDiscovery.ATTR_WRITE) == "1",
                         deviceId = attr(i, DavDiscovery.ATTR_ID).orEmpty(),
                         shareId = attr(i, DavDiscovery.ATTR_SHARE).orEmpty(),
+                        signIn = attr(i, DavDiscovery.ATTR_SIGNIN) == "1",
                     )
                     // One row per share (DavDiscovery.merged), never appended. A resolver
                     // re-announces, and a list that appends shows the same phone four times after

@@ -140,4 +140,18 @@ class RemoteProbeTest {
         assertEquals("Connected · 12 items", RemoteProbe.connected(12, serverTop = false))
         assertEquals("Connected · the folder is empty", RemoteProbe.connected(0, serverTop = false))
     }
+
+    @Test
+    fun `a Filet share that asks for a sign-in opens the form's fields, with or without one tried`() {
+        val asked = VfsException.AccessDenied(VPath.of("webdav", "/x"), unauthenticated = true)
+        val none = RemoteProbe.tried(asked, anonymous = true, smb = false, filet = true)
+        assertTrue(none.needsSignIn)
+        assertEquals("This share asks for a user name and password.", none.detail)
+        val wrong = RemoteProbe.tried(IOException("wrapped", asked), anonymous = false, smb = false, filet = true)
+        assertTrue(wrong.needsSignIn)
+        assertEquals("This share refused that user name and password.", wrong.detail)
+        // A plain refusal is not a sign-in, and other servers keep their own words.
+        assertFalse(RemoteProbe.tried(VfsException.AccessDenied(VPath.of("webdav", "/x")), anonymous = true, smb = false, filet = true).needsSignIn)
+        assertFalse(RemoteProbe.tried(asked, anonymous = true, smb = false).needsSignIn)
+    }
 }

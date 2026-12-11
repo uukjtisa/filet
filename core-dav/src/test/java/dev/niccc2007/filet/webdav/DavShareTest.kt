@@ -287,4 +287,15 @@ class DavShareTest {
         assertEquals("DCIM", share(1).copy(customRoot = "/storage/emulated/0/DCIM").rootLabel)
         assertEquals(DavScope.WHOLE_PHONE.label, share(1).copy(scope = DavScope.WHOLE_PHONE).rootLabel)
     }
+
+    @Test
+    fun `a sign-in is kept as the user and its hash, and a list from before it has none`() {
+        val ha1 = dev.niccc2007.filet.vfs.HttpDigest.ha1("sam", "pw12")
+        val back = DavShares.decode(DavShares.encode(listOf(DavShare(1, "Phone", user = "sam", ha1 = ha1)))).single()
+        assertEquals("sam", back.user)
+        assertEquals(ha1, back.ha1)
+        assertTrue(back.signIn)
+        assertFalse(DavShares.encode(listOf(DavShare(1, "Phone"))).contains("ha1"))
+        assertFalse(DavShares.decode("[{\"id\":1}]").single().signIn)
+    }
 }

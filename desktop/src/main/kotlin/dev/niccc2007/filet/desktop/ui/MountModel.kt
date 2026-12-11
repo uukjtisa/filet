@@ -34,12 +34,15 @@ object MountModel {
         platformProblem: String?,
         letterFree: Boolean,
         busy: Boolean,
+        /** The share asks for a sign-in and its user or password is still empty. */
+        signInMissing: Boolean = false,
     ): String? = when {
         !online -> "This device has left the network."
         platformProblem != null -> platformProblem
         !letterFree -> "Every drive letter from D: to Z: is in use. Disconnect one first."
         busy -> "Mounting..."
         DavTarget.cleanCode(code) == null -> "Type the access code shown on the device."
+        signInMissing -> "Type the user name and password."
         else -> null
     }
 

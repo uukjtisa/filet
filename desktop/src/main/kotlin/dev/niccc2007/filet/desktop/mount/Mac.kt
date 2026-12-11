@@ -62,16 +62,21 @@ class MacMounter : Mounter {
     }.getOrDefault(emptyList())
 
     override fun mount(target: DavTarget, label: String, letter: Char?): MountResult {
-        attached().firstOrNull { it.target == target }?.let { return MountResult.Ok(it.where) }
+        attached().firstOrNull { it.target.sameShare(target) }?.let { return MountResult.Ok(it.where) }
         val str = cf.CFStringCreateWithCString(null, target.url, UTF8) ?: return MountResult.Failed("Could not build the address.")
         val url = cf.CFURLCreateWithString(null, str, null)
         cf.CFRelease(str)
         url ?: return MountResult.Failed("macOS would not accept the address ${target.url}.")
         val points = PointerByReference()
+        // A share's sign-in, when it asks for one; null for both otherwise.
+        val user = target.user.takeIf { it.isNotEmpty() }?.let { cf.CFStringCreateWithCString(null, it, UTF8) }
+        val pass = if (user != null) cf.CFStringCreateWithCString(null, target.password, UTF8) else null
         val rc = try {
-            netfs.NetFSMountURLSync(url, null, null, null, null, null, points)
+            netfs.NetFSMountURLSync(url, null, user, pass, null, null, points)
         } finally {
             cf.CFRelease(url)
+            user?.let { cf.CFRelease(it) }
+            pass?.let { cf.CFRelease(it) }
         }
         if (rc != 0) return MountResult.Failed(NetFsErrors.message(rc), rc)
         val where = points.value?.let { arr ->

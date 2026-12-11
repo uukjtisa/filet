@@ -306,6 +306,14 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
   `NameDialog` still draws its own. When nothing is wrong but something is still missing, a
   `DlgWhy` line between the body and the footer says what, in 10.5 sp `fg3`, so a grey primary
   is never a riddle: Add a place's "Tap a PC above, or type its name or IP, to save."
+- **An address and its port are two fields on one row**: the address takes the width
+  (`Column(Modifier.weight(1f))`), the port a fixed 92 dp beside it, 8 dp apart, both labelled,
+  the port numeric with the kind's usual port as its hint. Where a place's parts are shown to be
+  copied (the hosting card), the port is its own row with its own Copy, never fused into the
+  address. Add a place's Filet, PC and NAS kinds are the model.
+- **A sign-in shows only where it means something**: no account switch for a kind whose places
+  ask for none. The user and password fields appear when the place says it asks (an announcement,
+  or a Test it refused), and Save's `DlgWhy` names them while they are empty.
 - **A form for a place to connect to may try it before saving**: `Test`, a plain button before
   the spacer, opens it as a saved one would and puts what happened under the fields as one
   `DlgStatus`, `good` with what it found ("Connected · 3 shared folders") or `bad` with the next

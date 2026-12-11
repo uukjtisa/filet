@@ -1,5 +1,9 @@
 package dev.niccc2007.filet.remotes
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -160,17 +164,18 @@ private fun ConnectionFields(
     // beside it; a Filet phone has its access code in a box of its own, always there. Every other
     // kind keeps the one address box, path and all.
     val splitShare = kind == RemoteKind.WINDOWS_PC || kind == RemoteKind.NAS
-    val phone = kind == RemoteKind.FILET_PHONE
+    // A Filet phone or a PC running Filet: one shape, an access-code box and a sign-in only where
+    // the share asks for one.
+    val phone = kind == RemoteKind.FILET_PHONE || kind == RemoteKind.FILET_DESKTOP
     val ownBoxes = splitShare || phone
 
-    // The address box. For a kind with its own boxes it holds the device alone (a name or an
-    // address, and a port when it is not the usual one); otherwise the whole address, as before.
+    // The address box. For a kind with its own boxes it holds the device alone, with the port in
+    // a box beside it; otherwise the whole address, as before.
     var address by remember {
         mutableStateOf(
             when {
                 !prefilled -> ""
-                ownBoxes -> initial.host +
-                    if (initial.port > 0 && initial.port != spec.defaultPort) ":" + initial.port else ""
+                ownBoxes -> initial.host
                 else -> RemoteAddress.compose(
                     initial.protocol,
                     initial.host,
@@ -180,6 +185,9 @@ private fun ConnectionFields(
                 )
             },
         )
+    }
+    var portBox by remember {
+        mutableStateOf(if (prefilled && ownBoxes && initial.port > 0) initial.port.toString() else "")
     }
     var shareBox by remember {
         mutableStateOf(TextFieldValue(if (splitShare) initial.share else ""))
@@ -211,6 +219,13 @@ private fun ConnectionFields(
 
     // What was tapped in the found list, for the device id it carries and the name it gives.
     var picked by remember { mutableStateOf<ServerScan.Found?>(null) }
+    // A Filet share's sign-in fields: shown when the share says it asks (its announcement, or a
+    // Test it refused), or when this place already signs in; never as a switch to guess at.
+    // A new place arrives signing in only from a found share that asked (connectionFromFound); an
+    // old one only when it has a user, since a saved PC place once defaulted to an empty account.
+    var signInShown by remember {
+        mutableStateOf(phone && !initial.anonymous && (initial.user.isNotBlank() || isNew))
+    }
 
     val parsed = RemoteAddress.parse(address, bareName = true)
     val protocol = parsed?.protocol
@@ -231,7 +246,10 @@ private fun ConnectionFields(
     // Discovery can fill in everything except the code, so a found phone arrives without one.
     // That is not connectable, and saving it produces a place that opens an empty folder.
     val phoneNeedsCode = phone && RemoteKinds.codeFromShare(kind, sharePath).isBlank()
-    val why = RemoteKinds.whySaveOff(kind, address, parsed?.usable == true, phoneNeedsCode)
+    val why = RemoteKinds.whySaveOff(
+        kind, address, parsed?.usable == true, phoneNeedsCode,
+        signInMissing = phone && signInShown && (user.isBlank() || password.isEmpty()),
+    )
     val canSave = why == null
 
     // A typed name, looked up: DNS, then NetBIOS, then `.local` (NetNames). Shown under the box,
@@ -255,7 +273,8 @@ private fun ConnectionFields(
     // The Test result, cleared when anything it was about changes.
     var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<RemoteProbe.Verdict?>(null) }
-    LaunchedEffect(address, sharePath, user, password, domain, anonymous) { result = null }
+    LaunchedEffect(address, portBox, sharePath, user, password, domain, anonymous) { result = null }
+    LaunchedEffect(result) { if (result?.needsSignIn == true) signInShown = true }
 
     // Find shares, as the next step of this dialogue (FILET-STANDARD §2: never a dialogue on top).
     var choosing by remember { mutableStateOf(false) }
@@ -282,12 +301,13 @@ private fun ConnectionFields(
                 .filterNot { it.equals(host, ignoreCase = true) },
             // A kind's own port when nothing else is said: a Filet phone typed as a bare IP is on
             // the hosting port, not on WebDAV's 80.
-            port = p.port ?: if (protocol == spec.protocol) spec.defaultPort else RemoteKinds.defaultPortFor(protocol),
+            port = portBox.toIntOrNull()?.takeIf { it in 1..65535 }
+                ?: p.port ?: if (protocol == spec.protocol) spec.defaultPort else RemoteKinds.defaultPortFor(protocol),
             user = if (p.user.isNotBlank()) p.user else user.trim(),
             password = password,
             share = sharePath,
             domain = domain.trim(),
-            anonymous = anonymous,
+            anonymous = if (phone) !signInShown else anonymous,
             useTls = p.tls,
             startPath = startPath.trim(),
             readOnly = readOnly,
@@ -340,13 +360,38 @@ private fun ConnectionFields(
             if (isNew) {
                 FoundOnWifi(vm, kind, picked?.key) { f ->
                     picked = f
-                    val usual = f.port == spec.defaultPort || (!phone && f.port == RemoteKinds.defaultPortFor(f.protocol))
-                    address = if (usual) f.host else f.host + ":" + f.port
+                    if (ownBoxes) {
+                        address = f.host
+                        portBox = f.port.toString()
+                    } else {
+                        val usual = f.port == RemoteKinds.defaultPortFor(f.protocol)
+                        address = if (usual) f.host else f.host + ":" + f.port
+                    }
+                    if (phone && f.signIn) signInShown = true
                 }
             }
 
             DlgSection(if (isNew) "Or type it" else "Address")
-            DlgField("", address, { address = it }, hint = addressHintFor(kind), tight = true)
+            if (ownBoxes) {
+                // The port apart from the address: the hosting card copies them as two.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        DlgField("Address", address, { address = it }, hint = addressHintFor(kind), tight = true)
+                    }
+                    Column(Modifier.width(92.dp)) {
+                        DlgField(
+                            "Port",
+                            portBox,
+                            { v -> portBox = v.filter { it.isDigit() }.take(5) },
+                            hint = spec.defaultPort.toString(),
+                            numeric = true,
+                            tight = true,
+                        )
+                    }
+                }
+            } else {
+                DlgField("", address, { address = it }, hint = addressHintFor(kind), tight = true)
+            }
 
             // Feedback on what was typed - not a warning and not news. A quiet line under the
             // field, where a hint would sit.
@@ -379,6 +424,12 @@ private fun ConnectionFields(
             if (phone) {
                 DlgSection("Access code")
                 DlgField("", code, { code = it.trim() }, hint = spec.middleHelp)
+            }
+
+            if (phone && signInShown) {
+                DlgSection("Sign-in")
+                DlgField("User", user, { user = it.trim() })
+                DlgField("Password", password, { password = it }, password = true, reveal = true)
             }
 
             if (spec.needsCredentials && !phone) {
@@ -523,7 +574,7 @@ private fun ConnectionFields(
                 testing = true
                 result = null
                 scope.launch {
-                    result = vm.tryPlace(c)
+                    result = vm.tryPlace(c, filet = phone)
                     testing = false
                 }
             })

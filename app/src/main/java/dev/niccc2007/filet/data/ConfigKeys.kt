@@ -208,6 +208,7 @@ object ConfigKeys {
         act("view.reachLockup", ConfigType.BOOL),
         act("view.splitFit", ConfigType.STRING),
         act("panes.swipe", ConfigType.BOOL),
+        act("panes.swipeHome", ConfigType.BOOL),
         act("panes.swipeAt", ConfigType.STRING),
         act("home.folder", ConfigType.STRING),
         act("home.hideStorage", ConfigType.BOOL),

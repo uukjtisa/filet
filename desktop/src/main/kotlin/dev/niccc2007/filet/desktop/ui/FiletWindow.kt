@@ -73,6 +73,10 @@ fun FiletWindow(
     install: (Offer) -> Unit,
     /** Hides the window to the tray; null where the system has no tray. */
     toTray: (() -> Unit)? = null,
+    /** The window's close was asked for: the "Turn off" dialogue is up. */
+    askClose: Boolean = false,
+    /** Its answer: true turns the tool off, false sends it to the tray, null keeps it as it is. */
+    onCloseAnswer: (Boolean?) -> Unit = {},
 ) {
     val live by peers.collectAsState()
     val known by mounts.known.collectAsState()
@@ -124,6 +128,24 @@ fun FiletWindow(
                     when (s) {
                         is Sheet.Mount -> MountSheet(row, rows, mounts) { sheet = null }
                         is Sheet.Letter -> LetterSheet(row, rows, mounts) { sheet = null }
+                    }
+                }
+            }
+        }
+        if (askClose) {
+            Box(
+                Modifier.fillMaxSize().background(Color(0x9E04080A))
+                    .clickable(remember { MutableInteractionSource() }, indication = null) {},
+                contentAlignment = Alignment.Center,
+            ) {
+                // Asked every time the window is closed, by its X, Alt+F4 or the taskbar.
+                SheetFrame {
+                    Txt("Turn off Filet Desktop Network Tool?", 16, bold = true)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Spacer(Modifier.weight(1f))
+                        if (toTray != null) Btn("Send to tray") { onCloseAnswer(false) }
+                        Btn("Cancel", kind = BtnKind.GHOST) { onCloseAnswer(null) }
+                        Btn("Turn off", kind = BtnKind.WARN) { onCloseAnswer(true) }
                     }
                 }
             }
@@ -403,6 +425,7 @@ private fun SharePanel(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Txt(s.name, 15, bold = true, oneLine = true, modifier = Modifier.weight(1f))
             Tag(if (s.writable) "read+write" else "read only")
+            if (s.signIn) Tag("sign-in")
         }
         Txt(if (gone) "${s.path}  (folder not found)" else s.path, 12.5, if (gone) Ink.warn else Ink.muted, mono = true, oneLine = true)
         if (e != null) {
@@ -416,6 +439,14 @@ private fun SharePanel(
                     Txt(u.adapter, 12, Ink.muted)
                     UrlRow(u.url)
                 }
+            }
+            // Each part on its own, to copy into another device's boxes: the address apart from
+            // the port, as Add a place on a phone takes them.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                e.hosts.firstOrNull()?.let { h -> Btn("Address $h") { copy(h) } }
+                if (e.port > 0) Btn("Port ${e.port}") { copy(e.port.toString()) }
+                if (e.code.isNotEmpty()) Btn("Code ${e.code}") { copy(e.code) }
+                if (s.signIn) Btn("User ${s.user}") { copy(s.user) }
             }
         }
         when (editing) {
@@ -441,6 +472,31 @@ private fun SharePanel(
                 }
                 Txt("The code stays the same every launch until it is changed here. A drive mapped to the old address stops working until it is mapped again.", 12, Ink.muted)
             }
+            "signin:${s.path}" -> {
+                // The editor's draft holds the user; the password is never stored, so its box
+                // starts empty, and empty keeps the one already set (SignInRule.saved).
+                var password by remember(s.path) { mutableStateOf("") }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Txt("User", 12.5, Ink.muted, modifier = Modifier.width(72.dp))
+                    Field(draft, { onDraft(it.trim()) }, "user name", Modifier.weight(1f))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Txt("Password", 12.5, Ink.muted, modifier = Modifier.width(72.dp))
+                    Field(password, { password = it }, if (s.signIn) "type a new one to change it" else "password", Modifier.weight(1f), secret = true)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Btn("Save", enabled = draft.isNotBlank(), primary = true) {
+                        val why = host.setSignIn(s.path, draft, password)
+                        onNote(why)
+                        if (why == null) onDone()
+                    }
+                    if (s.signIn) Btn("Remove sign-in") {
+                        onNote(host.setSignIn(s.path, "", ""))
+                        onDone()
+                    }
+                    Btn("Cancel", kind = BtnKind.GHOST) { onDone() }
+                }
+            }
         }
         val link = e?.let { ShareQr.link(host.name, host.deviceId, it) }
         if (qrOpen && link != null) QrBlock(link)
@@ -451,6 +507,7 @@ private fun SharePanel(
                 pick(PickRequest("Move ${s.name} to another folder", "Use this folder", s.path) { onNote(host.moveShare(s.path, it.path)) })
             }
             if (e != null) Btn("Change code") { onEdit("code:${s.path}", "") }
+            Btn("Sign-in") { onEdit("signin:${s.path}", s.user) }
             Btn(if (s.writable) "Make read only" else "Make writable") { host.setWritable(s.path, !s.writable) }
             if (link != null) {
                 Btn(if (qrOpen) "Hide QR" else "QR", primary = qrOpen) { onQr() }
@@ -687,10 +744,19 @@ private fun MountSheet(r: MountModel.PhoneRow, rows: List<MountModel.PhoneRow>, 
     var label by remember(r.id) { mutableStateOf(r.label) }
     var code by remember(r.id) { mutableStateOf(r.phone?.code.orEmpty()) }
     var picked by remember(r.id) { mutableStateOf<Char?>(null) }
+    // A share's sign-in: shown when it says it asks, when it was mounted with one, or when a try
+    // was refused for want of one (401); never as a switch to guess at.
+    var user by remember(r.id) { mutableStateOf(r.phone?.user.orEmpty()) }
+    var password by remember(r.id) { mutableStateOf("") }
+    var signIn by remember(r.id) { mutableStateOf(r.peer?.signIn == true || r.phone?.user?.isNotBlank() == true) }
+    androidx.compose.runtime.LaunchedEffect(errors[r.id]) { if (errors[r.id]?.code == 401) signIn = true }
     val working = r.id in busy
     val choices = if (ctl.usesLetters) MountModel.letterChoices(taken, filetLetters(rows)) else emptyList()
     val pick = choices.firstOrNull { it.letter == picked } ?: MountModel.firstChoice(choices, r.phone?.letter)
-    val blocker = MountModel.mountBlocker(r.online, code, problem, !ctl.usesLetters || pick != null, working)
+    val blocker = MountModel.mountBlocker(
+        r.online, code, problem, !ctl.usesLetters || pick != null, working,
+        signInMissing = signIn && (user.isBlank() || password.isEmpty()),
+    )
 
     SheetFrame {
         Txt("Mount ${r.label}", 16, bold = true)
@@ -704,12 +770,20 @@ private fun MountSheet(r: MountModel.PhoneRow, rows: List<MountModel.PhoneRow>, 
         }
         SheetLabel("Access code")
         Field(code, { code = AccessCode.typing(it) }, "shown on the device's sharing screen", Modifier.fillMaxWidth())
+        if (signIn) {
+            SheetLabel("User")
+            Field(user, { user = it.trim() }, "user name", Modifier.fillMaxWidth())
+            SheetLabel("Password")
+            Field(password, { password = it }, "password", Modifier.fillMaxWidth(), secret = true)
+        }
         errors[r.id]?.let { Txt(it.message, 12.5, Ink.warn) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Txt(blocker ?: "The code is on the device's sharing screen. It is never broadcast.", 12.5, Ink.muted, modifier = Modifier.weight(1f))
             Btn("Cancel", kind = BtnKind.GHOST) { close() }
             Btn(if (working) "Mounting..." else "Mount", enabled = blocker == null, primary = true) {
-                ctl.mount(r, label, code, pick) { err -> if (err == null) close() }
+                ctl.mount(r, label, code, pick, user = if (signIn) user else "", password = if (signIn) password else "") { err ->
+                    if (err == null) close()
+                }
             }
         }
     }

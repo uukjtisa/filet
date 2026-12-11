@@ -23,7 +23,16 @@ data class Share(
     val writable: Boolean,
     val tag: String = "",
     val code: String = "",
-)
+    /**
+     * An optional sign-in on top of the code: a user name and `HttpDigest.ha1` of the password,
+     * never the password. Not [Account]'s password, which is the base the codes are made from.
+     */
+    val user: String = "",
+    val ha1: String = "",
+) {
+    /** Whether a request must also sign in after naming this share's code. */
+    val signIn: Boolean get() = user.isNotBlank() && ha1.isNotBlank()
+}
 
 /**
  * What can be shared, as a pure function over the path string.

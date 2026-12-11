@@ -535,10 +535,7 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
             http.connectTimeout = if (quick) PROBE_TIMEOUT_MS else 15_000
             http.readTimeout = if (quick) PROBE_TIMEOUT_MS else 30_000
             http.instanceFollowRedirects = true
-            if (!c.anonymous && c.user.isNotEmpty()) {
-                val token = Base64.encodeToString("${c.user}:${c.password}".toByteArray(), Base64.NO_WRAP)
-                http.setRequestProperty("Authorization", "Basic $token")
-            }
+            if (!c.anonymous && c.user.isNotEmpty()) authorize(http, c, method, remote, quick)
             http.setRequestProperty("User-Agent", "Filet")
             http
         }.getOrElse {
@@ -549,6 +546,68 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
             throw VfsException.Io(path, it)
         }
 
+    /**
+     * How a remote asked to be signed in to, learned from its own refusal and kept per remote.
+     * [challenge] is its Digest challenge, or null when it asked for Basic or for nothing.
+     */
+    private class Learned(val challenge: Map<String, String>?, val at: Long) {
+        val nc = java.util.concurrent.atomic.AtomicInteger(0)
+    }
+
+    private val learned = java.util.concurrent.ConcurrentHashMap<String, Learned>()
+
+    /**
+     * Sign one request in: Digest when the remote asked for it, else Basic as before.
+     *
+     * Bug identified here: Basic went out on every request, so a Filet share with a sign-in
+     * (HTTP Digest, `HttpDigest`) could never be opened, and a password typed for a plain-HTTP
+     * server crossed the network in the clear before the server had asked for anything. Over
+     * plain HTTP the scheme is now learned first, from one bodiless request ([learn]), and kept;
+     * over TLS Basic is still sent at once, which is what every HTTPS WebDAV server expects.
+     *
+     * Learned up front rather than on a 401 because an upload streams its body before the status
+     * comes back: a PUT that met its first challenge mid-file would have to send the file twice.
+     */
+    private fun authorize(http: HttpURLConnection, c: NetConnection, method: String, remote: String, quick: Boolean) {
+        val now = System.currentTimeMillis()
+        val l = if (c.useTls) null else learned[c.id]?.takeIf { now - it.at < RELEARN_MS }
+            ?: learn(c, remote, quick)?.also { learned[c.id] = it }
+        val challenge = l?.challenge
+        if (challenge != null) {
+            val uri = URL(urlFor(c, remote)).file
+            val cnonce = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+            http.setRequestProperty(
+                "Authorization",
+                dev.niccc2007.filet.vfs.HttpDigest.answer(method, uri, c.user, c.password, challenge, l.nc.incrementAndGet(), cnonce),
+            )
+            return
+        }
+        val token = Base64.encodeToString("${c.user}:${c.password}".toByteArray(), Base64.NO_WRAP)
+        http.setRequestProperty("Authorization", "Basic $token")
+    }
+
+    /**
+     * One HEAD with no sign-in, to hear which scheme this remote asks for. Null when it could not
+     * be asked (no network): the request itself then fails, or rotates address, as it always did.
+     */
+    private fun learn(c: NetConnection, remote: String, quick: Boolean): Learned? = runCatching {
+        val probe = URL(urlFor(c, remote)).openConnection() as HttpURLConnection
+        probe.requestMethod = "HEAD"
+        probe.connectTimeout = if (quick) PROBE_TIMEOUT_MS else 15_000
+        probe.readTimeout = if (quick) PROBE_TIMEOUT_MS else 30_000
+        probe.setRequestProperty("User-Agent", "Filet")
+        try {
+            val code = probe.responseCode
+            val asked = if (code == 401) probe.headerFields["WWW-Authenticate"].orEmpty() else emptyList()
+            val digest = if (dev.niccc2007.filet.vfs.HttpDigest.scheme(asked) == "Digest") {
+                asked.firstNotNullOfOrNull { dev.niccc2007.filet.vfs.HttpDigest.parse(it) }
+            } else null
+            Learned(digest, System.currentTimeMillis())
+        } finally {
+            probe.disconnect()
+        }
+    }.getOrNull()
+
     private fun request(
         c: NetConnection,
         remote: String,
@@ -557,6 +616,7 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
         body: String?,
         path: VPath,
         quick: Boolean = false,
+        again: Boolean = false,
     ): String {
         val http = open(c, remote, method, path, quick = quick)
         depth?.let { http.setRequestProperty("Depth", it) }
@@ -568,6 +628,12 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
             http.outputStream.use { it.write(bytes) }
         }
         val code = http.responseCode
+        // The remote forgot the nonce it gave (it restarted): learn again and ask once more,
+        // rather than reading as signed out. A remote that says no twice is signed out.
+        if (code == 401 && !again && learned.remove(c.id)?.challenge != null) {
+            http.disconnect()
+            return request(c, remote, method, depth, body, path, quick, again = true)
+        }
         if (code !in 200..299) {
             http.disconnect()
             throw status(code, path, method)
@@ -685,7 +751,8 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
      *   as a bare 500 and read on the phone as "io error: <path>".
      */
     private fun status(code: Int, path: VPath, method: String, why: String? = null): VfsException = when (code) {
-        401 -> VfsException.AccessDenied(path, unauthenticated = true)
+        // Forget every learned sign-in: a stale one is relearned on the next request, not kept.
+        401 -> VfsException.AccessDenied(path, unauthenticated = true).also { learned.clear() }
         423 -> VfsException.AccessDenied(path, dev.niccc2007.filet.vfs.RemoteRefusal(refusalWords(why, inUse = true)))
         403 -> if (why != null) VfsException.AccessDenied(path, dev.niccc2007.filet.vfs.RemoteRefusal(refusalWords(why, inUse = false)))
             else VfsException.AccessDenied(path)
@@ -730,6 +797,9 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
 
         /** How long a liveness probe waits before deciding nothing is there. */
         private const val PROBE_TIMEOUT_MS = 2_500
+
+        /** How long a learned sign-in scheme is trusted before it is asked again. */
+        private const val RELEARN_MS = 5 * 60_000L
 
         /**
          * Bytes moved per read and per write on an upload.

@@ -84,6 +84,13 @@ object DavDiscovery {
      */
     const val ATTR_IPV4 = "a4"
 
+    /**
+     * "1" when the share asks for a user and password on top of its code (HTTP Digest), so a
+     * found row opens its form ready for them. Left out otherwise: an older host sends nothing,
+     * which reads as no sign-in. Says THAT a sign-in is needed, never anything of it.
+     */
+    const val ATTR_SIGNIN = "auth"
+
     /** [addresses] as the [ATTR_IPV4] value: IPv4 literals only, at most four. */
     fun ipv4Attr(addresses: List<String>): String =
         addresses.map { it.trim() }.filter(::isIpv4).distinct().take(4).joinToString(",")
@@ -217,6 +224,8 @@ data class DavHost(
     val deviceId: String = "",
     /** The announced share's id ([DavDiscovery.ATTR_SHARE]), or empty from a host too old to send one. */
     val shareId: String = "",
+    /** Whether the share asks for a user and password ([DavDiscovery.ATTR_SIGNIN]). */
+    val signIn: Boolean = false,
 ) {
     /**
      * A stable identity, so re-resolving does not duplicate the row.
@@ -258,6 +267,7 @@ interface DavAnnouncer {
         basePath: String,
         scope: String,
         writable: Boolean = false,
+        signIn: Boolean = false,
     )
 
     /** Withdraw one share's announcement. */

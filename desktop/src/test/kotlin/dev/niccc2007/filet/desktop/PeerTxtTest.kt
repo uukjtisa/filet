@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.desktop
 
+import dev.niccc2007.filet.webdav.DavDiscovery
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -92,5 +93,15 @@ class PeerTxtTest {
         val old1 = Peer("Tablet", "10.0.0.5", 8321, false, "/a/")
         assertEquals(2, Peers.merge(Peers.merge(emptyList(), old1), old1.copy(host = "10.0.0.6")).size)
         assertEquals(1, Peers.merge(Peers.merge(emptyList(), old1), old1.copy(scope = "x")).size)
+    }
+
+    @Test fun `a share that asks for a sign-in says so, and one that does not sends nothing new`() {
+        val asks = PeerTxt.encode("/a/", "D:", true, "dev-1", signIn = true)
+        assertEquals("1", asks[DavDiscovery.ATTR_SIGNIN])
+        assertFalse(DavDiscovery.ATTR_SIGNIN in PeerTxt.encode("/a/", "D:", true, "dev-1"))
+        val heard = PeerTxt.decode("PC-D:", "10.0.0.5", 8322) { asks[it] }
+        assertTrue(heard.signIn)
+        assertTrue(Peer.of(heard).signIn)
+        assertFalse(PeerTxt.decode("PC-D:", "10.0.0.5", 8322) { null }.signIn)
     }
 }

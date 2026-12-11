@@ -11,8 +11,13 @@ package dev.niccc2007.filet.remotes
  * `/persistent:yes` is only added for a pinned code: an unpinned code changes on every start, so a
  * drive that came back after a restart would come back pointing at an address that no longer
  * exists.
+ *
+ * A share with a sign-in adds `* /user:NAME`: the `*` in the password's place makes Windows ask
+ * for it at the prompt, so the password is never printed on the phone or left in a copied line.
  */
 object WindowsMount {
-    fun command(host: String, port: Int, code: String, pinned: Boolean): String =
-        "net use * \\\\$host@$port\\DavWWWRoot\\a\\$code" + if (pinned) " /persistent:yes" else ""
+    fun command(host: String, port: Int, code: String, pinned: Boolean, user: String? = null): String =
+        "net use * \\\\$host@$port\\DavWWWRoot\\a\\$code" +
+            (if (!user.isNullOrBlank()) " * /user:$user" else "") +
+            if (pinned) " /persistent:yes" else ""
 }

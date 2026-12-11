@@ -144,4 +144,22 @@ class PaneSwipeTest {
             PaneSwipe.owner(PaneSwipe.Owner.TABS, dx = -90f, dy = 30f, slop = slop, consumed = true),
         )
     }
+
+    @Test
+    fun `a lone tab's swipe opens a Home tab, only alone, in one pane, outside a pick, with the switch on`() {
+        assertTrue(PaneSwipe.opensHome(count = 1, split = false, picking = false, on = true))
+        assertFalse(PaneSwipe.opensHome(count = 2, split = false, picking = false, on = true))
+        assertFalse(PaneSwipe.opensHome(count = 1, split = true, picking = false, on = true))
+        assertFalse(PaneSwipe.opensHome(count = 1, split = false, picking = true, on = true))
+        assertFalse(PaneSwipe.opensHome(count = 1, split = false, picking = false, on = false))
+        // And a lone tab still has nothing to switch to: the new rule sits beside nextTab.
+        assertNull(PaneSwipe.nextTab(0, 1, 1))
+    }
+
+    @Test
+    fun `the new Home tab comes in from the side the swipe reveals`() {
+        // A swipe left moves on (+1): the new tab goes after the lone one. Back (-1): before it.
+        assertEquals(1, PaneSwipe.homeAt(PaneSwipe.stepFor(-120f)))
+        assertEquals(0, PaneSwipe.homeAt(PaneSwipe.stepFor(120f)))
+    }
 }

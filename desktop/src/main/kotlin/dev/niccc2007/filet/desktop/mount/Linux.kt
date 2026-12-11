@@ -38,7 +38,7 @@ class LinuxMounter(
     }
 
     override fun mount(target: DavTarget, label: String, letter: Char?): MountResult {
-        attached().firstOrNull { it.target == target }?.let { return MountResult.Ok(it.where) }
+        attached().firstOrNull { it.target.sameShare(target) }?.let { return MountResult.Ok(it.where) }
         val d = davfs
         val line = LinuxMounts.fstabLine(fstab(), target.url)
         if (d != null && line != null) {
@@ -50,11 +50,12 @@ class LinuxMounter(
                 LinuxMounts.suggestedFstab(target.url, label) +
                 "\nand membership of the davfs2 group (sudo usermod -aG davfs2 \$USER). Or install GVfs for a mount that needs neither.",
         )
-        // The server asks for no sign-in, but gio still prompts for one on some setups; two empty
-        // lines on stdin answer user and password and keep it from waiting forever.
-        val st = run(listOf(g, "mount", target.gioUrl), stdin = "\n\n")
+        // gio prompts for a user and password whenever the server asks (and on some setups when it
+        // does not): the share's sign-in, or two empty lines, answers it and keeps it from waiting
+        // forever.
+        val st = run(listOf(g, "mount", target.gioUrl), stdin = "${target.user}\n${target.password}\n")
         if (st.first != 0) return MountResult.Failed(detail(LinuxMountErrors.message("gio", st.first), st.second), st.first)
-        val where = attached().firstOrNull { it.target == target }?.where ?: (gvfsRoot()?.path ?: target.gioUrl)
+        val where = attached().firstOrNull { it.target.sameShare(target) }?.where ?: (gvfsRoot()?.path ?: target.gioUrl)
         return MountResult.Ok(where)
     }
 

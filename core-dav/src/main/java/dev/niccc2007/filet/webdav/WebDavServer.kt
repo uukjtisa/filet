@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.webdav
 
+import dev.niccc2007.filet.vfs.HttpDigest
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
 import java.io.BufferedOutputStream
@@ -196,6 +197,12 @@ class WebDavServer(
 
     private val locks = DavLocks()
     private val random = SecureRandom()
+
+    /**
+     * What this server's sign-in nonces are made under (`HttpDigest.nonce`). One per server
+     * object, so a restart of the app makes old nonces stale and clients re-ask without a prompt.
+     */
+    private val digestSecret = ByteArray(32).also { random.nextBytes(it) }
 
     /**
      * The configured shares, running or not. Persisted.
@@ -467,6 +474,7 @@ class WebDavServer(
                 basePath = "/a/",
                 scope = l.share.rootLabel,
                 writable = l.writable,
+                signIn = l.share.signIn,
             )
         }
     }
@@ -585,6 +593,27 @@ class WebDavServer(
                 // a request cannot reach a root, or a write permission, other than its own.
                 val sh = live.values.firstOrNull { it.code == r.code }
                     ?: return status(out, 503, "Service Unavailable")
+
+                // A share with a sign-in asks for it here: after the code named the share, so a
+                // wrong code is still a plain 403, and before anything counts as activity, so a
+                // request that cannot sign in neither keeps the share up nor lists as a client.
+                val signIn = sh.share
+                if (signIn.signIn) {
+                    val verdict = HttpDigest.check(
+                        method, target, headers["authorization"], signIn.user.orEmpty(), signIn.ha1.orEmpty(), digestSecret,
+                    )
+                    if (verdict != HttpDigest.Verdict.OK) {
+                        return refuse(
+                            out, input, headers, 401, "Unauthorized",
+                            extra = listOf(
+                                "WWW-Authenticate: " + HttpDigest.challenge(
+                                    HttpDigest.nonce(digestSecret, System.currentTimeMillis()),
+                                    stale = verdict == HttpDigest.Verdict.STALE,
+                                ),
+                            ),
+                        )
+                    }
+                }
 
                 // Activity is attributed here, after the share is known - not when the connection
                 // arrived. One share being busy must not hold another open, and a request with a
@@ -804,8 +833,9 @@ class WebDavServer(
         headers: Map<String, String>,
         code: Int,
         reason: String,
+        extra: List<String> = emptyList(),
     ) {
-        status(out, code, reason)
+        status(out, code, reason, listOf("Content-Length: 0") + extra)
         val plan = DavBody.drainAfterRefusal(headers)
         if (plan is DavBody.Plan.Drain) drainBody(input, plan.length)
     }

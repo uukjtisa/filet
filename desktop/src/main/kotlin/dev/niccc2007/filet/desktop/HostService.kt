@@ -24,6 +24,7 @@ package dev.niccc2007.filet.desktop
 
 import dev.niccc2007.filet.webdav.FiletHello
 import dev.niccc2007.filet.webdav.AccessCode
+import dev.niccc2007.filet.webdav.SignInRule
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
 import dev.niccc2007.filet.vfs.provider.LocalProvider
@@ -211,6 +212,27 @@ class HostService(
     }
 
     /**
+     * Give a share a sign-in on top of its code, or take it off with a blank [user]. An empty
+     * [password] under the same user keeps the one set (`SignInRule.saved`).
+     *
+     * Live, like a rename: the code and the folder are unchanged, so nothing mapped moves. Only
+     * `HttpDigest.ha1` of [password] is kept. Returns why it was refused, or null.
+     */
+    @Synchronized
+    fun setSignIn(path: String, user: String, password: String): String? {
+        val target = config.shares.firstOrNull { Shares.samePath(it.path, path) }
+            ?: return "That folder is not shared any more."
+        val kept = target.takeIf { it.signIn }
+        return when (val r = SignInRule.saved(user.isNotBlank(), user, password, kept?.user, kept?.ha1)) {
+            is SignInRule.Saved.No -> r.why
+            is SignInRule.Saved.Ok -> {
+                replaceShare(target.copy(user = r.user.orEmpty(), ha1 = r.ha1.orEmpty()), restart = false)
+                null
+            }
+        }
+    }
+
+    /**
      * Rename a share - its label only.
      *
      * The tag is NOT touched, and must not be: it is part of the endpoint, so a rename that moved
@@ -378,6 +400,8 @@ class HostService(
         // make a mapped drive fail until somebody restarted hosting by hand.
         idleMinutes = 0,
         autoStart = true,
+        user = s.user.takeIf { s.signIn },
+        ha1 = s.ha1.takeIf { s.signIn },
     )
 
     private fun publish(st: DavState) {

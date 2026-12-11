@@ -73,6 +73,10 @@ object ConfigCodec {
                 put("writable", s.writable)
                 put("tag", s.tag)
                 if (s.code.isNotBlank()) put("code", s.code)
+                if (s.signIn) {
+                    put("user", s.user)
+                    put("ha1", s.ha1)
+                }
             })
         })
         put("phones", JSONArray().apply {
@@ -87,6 +91,7 @@ object ConfigCodec {
                 put("base", p.base)
                 if (p.deviceId.isNotBlank()) put("deviceId", p.deviceId)
                 p.letter?.let { put("letter", it.toString()) }
+                if (p.user.isNotBlank()) put("user", p.user)
             })
         })
     }.toString(2)
@@ -122,6 +127,9 @@ object ConfigCodec {
                 // A hand-set code that would not pass the setter is dropped back to the
                 // account's, rather than served: it may collide or be unreadable.
                 code = s.optString("code").let { c -> if (c.isEmpty() || AccessCode.acceptable(c)) c else "".also { repaired = true } },
+                // A file from before sign-in has neither: no sign-in, and nothing to repair.
+                user = s.optString("user"),
+                ha1 = s.optString("ha1"),
             )
         }
         val shares = Shares.withTags(read)
@@ -145,6 +153,7 @@ object ConfigCodec {
                 base = p.optString("base").ifBlank { "/a/" },
                 deviceId = p.optString("deviceId"),
                 letter = p.optString("letter").firstOrNull()?.uppercaseChar()?.takeIf { it in 'A'..'Z' },
+                user = p.optString("user"),
             )
         }.distinctBy { it.id }
         return Decoded(

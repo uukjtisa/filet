@@ -1504,11 +1504,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * [PageTabs.addAt]), unless [atEnd]: a pick's tab is a passing one, and the pick remembers
      * the tab to come back to by its index.
      */
-    fun addTab(at: VPath? = null, atEnd: Boolean = false): Int {
+    fun addTab(at: VPath? = null, atEnd: Boolean = false, index: Int? = null): Int {
         val pane = newPane()
         if (at != null) pane.jumpTo(at, push = false) else pane.openHome()
         val list = _tabs.value
-        val idx = PageTabs.addAt(
+        // [index] is where a swipe put it (#27, PaneSwipe.homeAt): the side it came in from.
+        val idx = index ?: PageTabs.addAt(
             current = list.indexOf(focusedPane()),
             size = list.size,
             beside = !atEnd && graph.prefs.newTabBeside.value,
@@ -9190,6 +9191,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     suspend fun tryPlace(
         c: dev.niccc2007.filet.vfs.provider.net.NetConnection,
+        /** A Filet phone or PC: a refusal for want of a sign-in opens the form's sign-in fields. */
+        filet: Boolean = false,
     ): dev.niccc2007.filet.remotes.RemoteProbe.Verdict {
         val trial = c.copy(id = "try" + System.nanoTime().toString(36), lastGood = "")
         graph.connections.tryOut(trial)
@@ -9222,6 +9225,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                         it,
                         anonymous = trial.anonymous,
                         smb = trial.protocol == dev.niccc2007.filet.vfs.provider.net.NetProtocol.SMB,
+                        filet = filet,
                     )
                 },
             )
@@ -9314,7 +9318,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // Carried so the entry can be recognised again at a different address: identity
             // cannot be the one thing guaranteed to change.
             deviceId = found.deviceId,
-        )
+        ).let { if (found.signIn) it.copy(anonymous = false) else it }
 
     fun saveConnection(c: dev.niccc2007.filet.vfs.provider.net.NetConnection) {
         graph.connections.save(c)

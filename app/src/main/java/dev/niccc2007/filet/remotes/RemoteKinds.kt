@@ -110,12 +110,13 @@ object RemoteKinds {
             defaultPort = 8322,
             hostLabel = "Computer's address",
             hostHint = "192.168.1.5",
-            middleLabel = "Share name",
-            middleHint = "pc",
-            middleHelp = "Shown in the Filet Desktop Network Tool window. Usually just `pc`.",
-            needsCredentials = true,
-            setupHint = "Start Filet Desktop Network Tool on the computer. It prints its address, the " +
-                "share name and the password.",
+            // The phone's shape: the code in a box of its own, and a sign-in only where a share
+            // asks for one. The account switch this kind had was a sign-in nothing served.
+            middleLabel = "Access code",
+            middleHint = "4 characters",
+            middleHelp = "In Filet Desktop Network Tool, under the shared folder.",
+            needsCredentials = false,
+            setupHint = "",
         )
 
         RemoteKind.FILET_PHONE -> KindSpec(
@@ -279,7 +280,7 @@ object RemoteKinds {
      */
     fun shareFromCode(kind: RemoteKind, typed: String): String {
         val code = typed.trim().trim('/')
-        if (kind != RemoteKind.FILET_PHONE) return code
+        if (kind != RemoteKind.FILET_PHONE && kind != RemoteKind.FILET_DESKTOP) return code
         if (code.isEmpty()) return ""
         // Already a full path - somebody pasted `a/KTR9` rather than typing `KTR9`.
         if (code.startsWith("a/")) return code
@@ -289,7 +290,7 @@ object RemoteKinds {
     /** The code to show in the form for a stored share path. The inverse of [shareFromCode]. */
     fun codeFromShare(kind: RemoteKind, share: String): String {
         val s = share.trim().trim('/')
-        if (kind != RemoteKind.FILET_PHONE) return s
+        if (kind != RemoteKind.FILET_PHONE && kind != RemoteKind.FILET_DESKTOP) return s
         // `a` alone is the prefix with no code yet, which is what discovery supplies.
         if (s == "a") return ""
         return s.removePrefix("a/")
@@ -314,7 +315,13 @@ object RemoteKinds {
      * @param understood whether that reads as an address (`RemoteAddress.parse` with bare names).
      * @param codeMissing a Filet phone with no access code yet.
      */
-    fun whySaveOff(kind: RemoteKind, typed: String, understood: Boolean, codeMissing: Boolean): String? = when {
+    fun whySaveOff(
+        kind: RemoteKind,
+        typed: String,
+        understood: Boolean,
+        codeMissing: Boolean,
+        signInMissing: Boolean = false,
+    ): String? = when {
         typed.isBlank() -> when (kind) {
             RemoteKind.WINDOWS_PC -> "Tap a PC above, or type its name or IP, to save."
             RemoteKind.NAS -> "Tap a NAS above, or type its name or IP, to save."
@@ -325,6 +332,7 @@ object RemoteKinds {
         }
         !understood -> "That is not an address yet."
         codeMissing -> "Type the access code to save."
+        signInMissing -> "Type the user name and password to save."
         else -> null
     }
 

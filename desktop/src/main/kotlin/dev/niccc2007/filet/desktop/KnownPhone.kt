@@ -25,6 +25,8 @@ data class KnownPhone(
     val deviceId: String = "",
     /** The letter it was last mounted on, Windows only. Offered first the next time. */
     val letter: Char? = null,
+    /** The user a share with a sign-in was mounted as. The password is never kept here. */
+    val user: String = "",
 ) {
     val target: DavTarget get() = DavTarget(host, port, secure, base, code)
 }

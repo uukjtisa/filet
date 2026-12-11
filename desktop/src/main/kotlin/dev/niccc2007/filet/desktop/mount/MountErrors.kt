@@ -48,7 +48,8 @@ object WinNetErrors {
         DEVICE_ALREADY_REMEMBERED -> "Windows still remembers an old drive on that letter. Disconnect it first."
         BAD_DEVICE -> "That is not a drive letter Windows will accept."
         INVALID_PASSWORD, LOGON_FAILURE, NOT_AUTHENTICATED ->
-            "The share asked for a sign-in this tool cannot give. The access code goes in the address, not in a password."
+            "The share refused that user name and password. Windows holds a wrong password for about a minute, " +
+                "so wait a minute before trying again."
         SESSION_CREDENTIAL_CONFLICT ->
             "Windows is already connected to this device under different credentials. Disconnect the other drive first."
         NO_NETWORK, CONNECTION_UNAVAIL -> "This computer is not on a network right now."
@@ -76,9 +77,9 @@ object NetFsErrors {
         51, 65 -> "The device could not be reached. Check it is on the same Wi-Fi." // ENETUNREACH, EHOSTUNREACH
         60 -> "The device stopped answering."                                     // ETIMEDOUT
         61 -> "The device refused the connection. Filet may have stopped sharing." // ECONNREFUSED
-        80 -> "The share asked for a sign-in this tool cannot give."              // EAUTH
+        80 -> "The share refused that user name and password, or needs one."              // EAUTH
         -128 -> "Cancelled."
-        -5045, -5046, -5999 -> "The share asked for a sign-in this tool cannot give."
+        -5045, -5046, -5999 -> "The share refused that user name and password, or needs one."
         -5998 -> "The device is not offering any shares."
         -5997, -5996 -> "The device speaks a version of WebDAV macOS will not mount."
         else -> "macOS refused with error $code."
@@ -116,7 +117,7 @@ object ProbeErrors {
     fun message(status: Int): String? = when (status) {
         207, 200 -> null
         400 -> "That address is not a Filet share."
-        401 ->"The share asked for a sign-in this tool cannot give."
+        401 -> "This share needs a user name and password."
         403 -> "Wrong access code. It is shown on the device's sharing screen."
         404 -> "The device answered, but has no share at that address."
         405, 501 -> "That address is not a WebDAV share."

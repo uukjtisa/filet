@@ -74,7 +74,9 @@ class RemoteKindsTest {
         val s = RemoteKinds.specFor(RemoteKind.FILET_DESKTOP)
         assertEquals(NetProtocol.WEBDAV, s.protocol)
         assertEquals(8322, s.defaultPort)
-        assertTrue(s.needsCredentials)
+        // The phone's shape: an access code, and no account switch until a share asks.
+        assertFalse(s.needsCredentials)
+        assertEquals("Access code", s.middleLabel)
     }
 
     // ---- overriding the protocol -----------------------------------------------------------
@@ -167,7 +169,6 @@ class RemoteKindsTest {
     @Test
     fun `other kinds pass their share through untouched`() {
         assertEquals("Users", RemoteKinds.shareFromCode(RemoteKind.WINDOWS_PC, "Users"))
-        assertEquals("pc", RemoteKinds.shareFromCode(RemoteKind.FILET_DESKTOP, "pc"))
         assertEquals("media/music", RemoteKinds.shareFromCode(RemoteKind.NAS, "media/music"))
     }
 
@@ -293,5 +294,27 @@ class RemoteKindsTest {
         // A WebDAV server can serve straight from its root, so an empty path is a real answer.
         val s = RemoteKinds.specFor(RemoteKind.FILET_DESKTOP)
         assertTrue(RemoteKinds.canSave("192.168.1.5", "", s))
+    }
+
+    @Test
+    fun `a PC running Filet keeps its code the way a phone does`() {
+        assertEquals("a/k7pq", RemoteKinds.shareFromCode(RemoteKind.FILET_DESKTOP, "k7pq"))
+        assertEquals("k7pq", RemoteKinds.codeFromShare(RemoteKind.FILET_DESKTOP, "a/k7pq"))
+        // Discovery's bare prefix is no code yet.
+        assertEquals("", RemoteKinds.codeFromShare(RemoteKind.FILET_DESKTOP, "a"))
+    }
+
+    @Test
+    fun `a share that asks for a sign-in says so before Save`() {
+        assertEquals(
+            "Type the user name and password to save.",
+            RemoteKinds.whySaveOff(RemoteKind.FILET_PHONE, "192.168.5.24", true, codeMissing = false, signInMissing = true),
+        )
+        // The code is asked for first: it is the part the address needs.
+        assertEquals(
+            "Type the access code to save.",
+            RemoteKinds.whySaveOff(RemoteKind.FILET_PHONE, "192.168.5.24", true, codeMissing = true, signInMissing = true),
+        )
+        assertNull(RemoteKinds.whySaveOff(RemoteKind.FILET_DESKTOP, "192.168.5.13", true, codeMissing = false))
     }
 }

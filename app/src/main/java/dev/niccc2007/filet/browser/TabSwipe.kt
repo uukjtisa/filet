@@ -154,6 +154,15 @@ class SwipeMotion(private val scope: CoroutineScope) {
         }
     }
 
+    /**
+     * The tab a committed swipe made is at [index]: from here the hold waits for it like any
+     * arriving tab ([SwipeHold.settled]). A lone tab's swipe has no neighbour to name until the
+     * new Home tab exists, and without this the new tab would sit off-screen for the whole hold.
+     */
+    fun landsOn(index: Int) {
+        toIndex = index
+    }
+
     /** The arriving tab is the current pane now: let go of the finished frame. */
     fun settle() {
         if (!holding) return
@@ -184,6 +193,9 @@ class SwipeMotion(private val scope: CoroutineScope) {
         const val HOLD_MAX_MS = 400L
     }
 }
+
+/** What the peek says while a lone tab's swipe would open a Home tab (#27). */
+const val NEW_HOME = "New Home tab"
 
 @Composable
 fun rememberSwipeMotion(): SwipeMotion {
@@ -225,12 +237,14 @@ fun tabSwipe(
     at: PaneSwipe.Sensitivity,
     splitAt: Float?,
     motion: SwipeMotion,
+    swipeHome: Boolean = false,
 ): Modifier {
     val density = LocalDensity.current
     // Read through holders: `pointerInput` keys on the sensitivity alone, so a loop started an
     // hour ago is still the live one and a plain capture would be stale.
     val split = rememberUpdatedState(splitAt)
     val state = rememberUpdatedState(app)
+    val home = rememberUpdatedState(swipeHome)
     if (!enabled) return Modifier
     return Modifier.pointerInput(at) {
         awaitEachGesture {
@@ -270,12 +284,16 @@ fun tabSwipe(
                 val onSide = if (s.split == SplitMode.OFF) Side.A else side
                 val current = if (onSide == Side.A) s.activeA else s.activeB
                 val next = PaneSwipe.nextTab(current, PaneSwipe.stepFor(dx), vm.tabCount())
+                // A lone tab has nothing to switch to; with #27 on, the swipe opens a Home tab.
+                val lone = next == null && PaneSwipe.opensHome(
+                    vm.tabCount(), s.split != SplitMode.OFF, vm.ownTabs, home.value,
+                )
                 motion.drag(
                     side = side,
                     dxPx = travel.x,
                     paneWidthPx = paneWidth,
-                    to = next?.let { vm.tabTitleAt(it) },
-                    can = next != null,
+                    to = if (lone) NEW_HOME else next?.let { vm.tabTitleAt(it) },
+                    can = next != null || lone,
                     progress = (kotlin.math.abs(dx) / at.distanceDp).coerceIn(0f, 1f),
                     toIndex = next,
                 )
@@ -290,7 +308,14 @@ fun tabSwipe(
             val speed = dx * 1000f / (upAt - began).coerceAtLeast(1L)
             val step = PaneSwipe.stepFor(dx)
             val fire = motion.can && PaneSwipe.fires(dx, dy, speed, began - downAt, at)
-            motion.release(fire, step) { vm.stepTab(side, step) }
+            val s = state.value
+            val opens = PaneSwipe.nextTab(
+                if (s.split == SplitMode.OFF || side == Side.A) s.activeA else s.activeB,
+                step, vm.tabCount(),
+            ) == null && PaneSwipe.opensHome(vm.tabCount(), s.split != SplitMode.OFF, vm.ownTabs, home.value)
+            motion.release(fire, step) {
+                if (opens) motion.landsOn(vm.addTab(index = PaneSwipe.homeAt(step))) else vm.stepTab(side, step)
+            }
         }
     }
 }

@@ -155,7 +155,14 @@ fun Toggle(on: Boolean, label: String, enabled: Boolean = true, onChange: (Boole
 }
 
 @Composable
-fun Field(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+fun Field(
+    value: String,
+    onChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    /** Drawn as dots: a password. */
+    secret: Boolean = false,
+) {
     Box(
         modifier.background(Ink.bg, RoundedCornerShape(8.dp)).border(1.dp, Ink.edge, RoundedCornerShape(8.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -165,6 +172,11 @@ fun Field(value: String, onChange: (String) -> Unit, placeholder: String, modifi
             value, onChange, singleLine = true,
             textStyle = TextStyle(color = Ink.text, fontSize = 14.sp, fontFamily = FontFamily.Monospace),
             cursorBrush = SolidColor(Ink.accent),
+            visualTransformation = if (secret) {
+                androidx.compose.ui.text.input.PasswordVisualTransformation()
+            } else {
+                androidx.compose.ui.text.input.VisualTransformation.None
+            },
         )
     }
 }

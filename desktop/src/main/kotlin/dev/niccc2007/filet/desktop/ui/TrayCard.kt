@@ -1,9 +1,6 @@
 package dev.niccc2007.filet.desktop.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,6 +65,13 @@ object TrayWords {
 
     /** The card's countdown, in whole seconds rounded up. */
     fun closingIn(leftMs: Int): String = "Closing in ${(leftMs.coerceAtLeast(0) + 999) / 1000}s"
+
+    /**
+     * Whether the pointer is on the card, which holds its count: [pointer] and [card] in screen
+     * coordinates, either null when not known (no pointer, card not shown yet), which never holds.
+     */
+    fun held(pointer: java.awt.Point?, card: java.awt.Rectangle?): Boolean =
+        pointer != null && card != null && card.contains(pointer)
 }
 
 /**
@@ -74,6 +79,11 @@ object TrayWords {
  * and when the window is put there. Systema Auxilium's start-up card in Filet's colours, bottom
  * right above the taskbar, on top and never taking focus. It counts itself away in
  * [TrayWords.CARD_MS]; a pointer over it holds the count.
+ *
+ * Bug identified here: the hold read Compose's hover state, and a window that never takes focus
+ * does not always get the pointer's exit, so a pointer that once crossed the card held the count
+ * at its value for good and the card had to be closed by hand. The hold is now where the pointer
+ * really is, asked on every tick ([TrayWords.held]).
  */
 @Composable
 fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit) {
@@ -90,13 +100,14 @@ fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit) {
             WindowPosition(Alignment.BottomEnd)
         },
     )
-    val hover = remember { MutableInteractionSource() }
-    val held by hover.collectIsHoveredAsState()
     var left by remember { mutableIntStateOf(TrayWords.CARD_MS) }
+    // The card's own window, once shown: its bounds are what the pointer is checked against.
+    var shown by remember { mutableStateOf<java.awt.Window?>(null) }
     LaunchedEffect(Unit) {
         while (left > 0) {
             kotlinx.coroutines.delay(100)
-            if (!held) left -= 100
+            val pointer = runCatching { java.awt.MouseInfo.getPointerInfo()?.location }.getOrNull()
+            if (!TrayWords.held(pointer, shown?.takeIf { it.isShowing }?.bounds)) left -= 100
         }
         onGone()
     }
@@ -115,8 +126,9 @@ fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit) {
         focusable = false,
         alwaysOnTop = true,
     ) {
+        LaunchedEffect(Unit) { shown = window }
         Box(
-            Modifier.fillMaxSize().hoverable(hover)
+            Modifier.fillMaxSize()
                 .background(Ink.edge, RoundedCornerShape(12.dp)).padding(1.dp),
         ) {
             Row(

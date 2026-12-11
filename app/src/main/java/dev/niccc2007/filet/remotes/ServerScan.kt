@@ -82,6 +82,8 @@ class ServerScan(private val context: Context, private val scope: CoroutineScope
         val byName: Boolean,
         val path: String? = null,
         val deviceId: String = "",
+        /** A Filet share that asks for a user and password on top of its code. */
+        val signIn: Boolean = false,
     ) {
         /**
          * One mountable thing.
@@ -489,6 +491,7 @@ class ServerScan(private val context: Context, private val scope: CoroutineScope
             byName = true,
             path = host.basePath.trim('/').takeIf { it.isNotEmpty() },
             deviceId = host.deviceId,
+            signIn = host.signIn,
         )
 
         /**

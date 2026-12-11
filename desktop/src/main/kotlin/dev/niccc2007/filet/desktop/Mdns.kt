@@ -35,12 +35,15 @@ data class Peer(
     val deviceId: String = "",
     /** Every address this share has been heard on, newest first. [host] is the first. */
     val addresses: List<String> = emptyList(),
+    /** TXT `auth`: the share asks for a user and password on top of its code. */
+    val signIn: Boolean = false,
 ) {
     /** Same identity rule as [DavHost.key]: one device can offer several shares on one port. */
     val key: String get() = "$host:$port/$name"
 
     companion object {
-        fun of(h: DavHost): Peer = Peer(h.name, h.host, h.port, false, h.basePath, h.scope, h.writable, h.deviceId)
+        fun of(h: DavHost): Peer =
+            Peer(h.name, h.host, h.port, false, h.basePath, h.scope, h.writable, h.deviceId, signIn = h.signIn)
     }
 }
 
@@ -64,7 +67,14 @@ object PeerTxt {
      * PC's own LAN addresses, sent as [DavDiscovery.ATTR_IPV4] so a phone whose resolver hands back
      * only an `fe80::` address still dials one that answers; left out when there are none.
      */
-    fun encode(basePath: String, scope: String, writable: Boolean, deviceId: String, ipv4: List<String> = emptyList()): Map<String, String> =
+    fun encode(
+        basePath: String,
+        scope: String,
+        writable: Boolean,
+        deviceId: String,
+        ipv4: List<String> = emptyList(),
+        signIn: Boolean = false,
+    ): Map<String, String> =
         linkedMapOf(
             DavDiscovery.ATTR_PATH to basePath,
             DavDiscovery.ATTR_SCOPE to scope,
@@ -73,6 +83,7 @@ object PeerTxt {
         ).apply {
             val a4 = DavDiscovery.ipv4Attr(ipv4)
             if (a4.isNotEmpty()) put(DavDiscovery.ATTR_IPV4, a4)
+            if (signIn) put(DavDiscovery.ATTR_SIGNIN, "1")
         }
 
     /** A resolved service as the shared [DavHost], with the same defaults the phone applies. */
@@ -86,6 +97,7 @@ object PeerTxt {
             scope = a(DavDiscovery.ATTR_SCOPE) ?: "",
             writable = a(DavDiscovery.ATTR_WRITE) == "1",
             deviceId = a(DavDiscovery.ATTR_ID).orEmpty(),
+            signIn = a(DavDiscovery.ATTR_SIGNIN) == "1",
         )
     }
 
@@ -197,12 +209,12 @@ class MdnsBeacon(
     /** The advertised instance names, for the headless printout. */
     fun names(): List<String> = live.values.map { it.name }
 
-    override fun advertise(id: Long, label: String, port: Int, basePath: String, scope: String, writable: Boolean) {
+    override fun advertise(id: Long, label: String, port: Int, basePath: String, scope: String, writable: Boolean, signIn: Boolean) {
         val info = ServiceInfo.create(
             PeerTxt.JMDNS_TYPE,
             DavDiscovery.serviceName(selfName, label),
             port, 0, 0,
-            PeerTxt.encode(basePath, scope, writable, deviceId, LanAddress.candidates().map { it.ip }),
+            PeerTxt.encode(basePath, scope, writable, deviceId, LanAddress.candidates().map { it.ip }, signIn),
         )
         val old = live.put(id, info)
         worker.execute {

@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.desktop.mount
 
+import dev.niccc2007.filet.vfs.HttpDigest
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -40,15 +41,26 @@ object Probe {
 
     /** Blocking. One PROPFIND, Depth 0, against the share's root. */
     fun check(target: DavTarget): ProbeResult = try {
-        val req = HttpRequest.newBuilder(URI(target.url))
-            // Ten seconds, not six: a phone's Wi-Fi in power save can take several to wake for a
-            // packet, and a probe that gives up first reports a sleeping phone as a gone one.
-            .timeout(Duration.ofSeconds(10))
-            .header("Depth", "0")
-            .header("Content-Type", "application/xml; charset=utf-8")
-            .method("PROPFIND", HttpRequest.BodyPublishers.ofString(BODY))
-            .build()
-        val res = client.send(req, HttpResponse.BodyHandlers.ofString())
+        fun ask(authorization: String?): HttpResponse<String> {
+            val req = HttpRequest.newBuilder(URI(target.url))
+                // Ten seconds, not six: a phone's Wi-Fi in power save can take several to wake for a
+                // packet, and a probe that gives up first reports a sleeping phone as a gone one.
+                .timeout(Duration.ofSeconds(10))
+                .header("Depth", "0")
+                .header("Content-Type", "application/xml; charset=utf-8")
+                .apply { authorization?.let { header("Authorization", it) } }
+                .method("PROPFIND", HttpRequest.BodyPublishers.ofString(BODY))
+                .build()
+            return client.send(req, HttpResponse.BodyHandlers.ofString())
+        }
+        var res = ask(null)
+        // A share with a sign-in answers its challenge once, with the user and password given.
+        val challenge = if (res.statusCode() == 401 && target.user.isNotEmpty()) {
+            res.headers().allValues("WWW-Authenticate").firstNotNullOfOrNull { HttpDigest.parse(it) }
+        } else null
+        if (challenge != null) {
+            res = ask(HttpDigest.answer("PROPFIND", URI(target.url).rawPath, target.user, target.password, challenge, 1, "f11e7"))
+        }
         val refusal = ProbeErrors.message(res.statusCode())
         if (refusal == null) ProbeResult.Ok(parseSpace(res.body()))
         else ProbeResult.Refused(refusal, res.statusCode())

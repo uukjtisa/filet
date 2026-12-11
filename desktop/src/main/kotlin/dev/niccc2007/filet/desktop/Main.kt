@@ -1,5 +1,8 @@
 package dev.niccc2007.filet.desktop
 
+import androidx.compose.foundation.layout.fillMaxSize
+import dev.niccc2007.filet.desktop.ui.ResizeFrame
+import dev.niccc2007.filet.desktop.ui.TitleBar
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -119,12 +122,17 @@ fun main(args: Array<String>) {
             )
         }
         if (card) TrayCard(host, onOpen = open, onGone = { card = false })
+        // Closing asks, every time: turn the tool off, or send it to the tray. With no tray on this
+        // system there is nothing to send it to, so closing turns it off as it always did.
+        var askClose by remember { mutableStateOf(false) }
+        val close = { if (traySupported) askClose = true else exitApplication() }
         Window(
             // The window goes at once. Stopping the server and the goodbyes happen after it, below.
-            // Closing still quits: the tray is where it is put on purpose, not where X sends it.
-            onCloseRequest = ::exitApplication,
+            onCloseRequest = close,
             visible = shown,
             title = "Filet Desktop Network Tool",
+            // Its own dark header bar (TitleBar) in place of the system's white one.
+            undecorated = true,
             // The phone's folder mark, so the window and the taskbar say Filet rather than Java.
             // Rasterised from desktop/icons/filet.svg by make_icons.py there.
             icon = androidx.compose.ui.res.painterResource("filet.png"),
@@ -134,12 +142,30 @@ fun main(args: Array<String>) {
             androidx.compose.runtime.LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(640, 480) }
             // Brought back from the tray: in front, not behind whatever was opened meanwhile.
             androidx.compose.runtime.LaunchedEffect(shown) { if (shown) window.toFront() }
-            FiletWindow(
-                host, watch.peers, mounts, rescan = { watch.rescan() },
-                updater = updater,
-                install = { offer -> updater.install(offer, share = host.running.value, quit = ::exitApplication) },
-                toTray = if (traySupported) ({ shown = false; card = true }) else null,
-            )
+            val toTray: (() -> Unit)? = if (traySupported) ({ shown = false; card = true }) else null
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
+                    TitleBar(state, "Filet Desktop Network Tool", onClose = close)
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
+                        FiletWindow(
+                            host, watch.peers, mounts, rescan = { watch.rescan() },
+                            updater = updater,
+                            install = { offer -> updater.install(offer, share = host.running.value, quit = ::exitApplication) },
+                            toTray = toTray,
+                            askClose = askClose,
+                            onCloseAnswer = { off ->
+                                askClose = false
+                                when (off) {
+                                    true -> exitApplication()
+                                    false -> toTray?.invoke()
+                                    null -> Unit
+                                }
+                            },
+                        )
+                    }
+                }
+                ResizeFrame(state)
+            }
         }
     }
     shutdown({ host.close() }, { watch.stop() }, { mdns.close() })

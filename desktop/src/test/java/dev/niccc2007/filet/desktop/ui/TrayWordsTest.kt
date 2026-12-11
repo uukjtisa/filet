@@ -31,4 +31,14 @@ class TrayWordsTest {
         assertEquals("Closing in 1s", TrayWords.closingIn(100))
         assertEquals("Closing in 0s", TrayWords.closingIn(-50))
     }
+
+    @Test
+    fun `the count holds only while the pointer is really on the card`() {
+        val card = java.awt.Rectangle(1500, 820, 380, 196)
+        assertTrue(TrayWords.held(java.awt.Point(1600, 900), card))
+        assertFalse(TrayWords.held(java.awt.Point(100, 100), card))
+        // A card not shown yet, or no pointer at all, never holds: the count runs.
+        assertFalse(TrayWords.held(java.awt.Point(1600, 900), null))
+        assertFalse(TrayWords.held(null, card))
+    }
 }

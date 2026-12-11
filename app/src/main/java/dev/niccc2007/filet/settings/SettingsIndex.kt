@@ -145,10 +145,10 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     ),
     SettingsEntry(
         key = Prefs.K_PAGES_IN_NEW_TAB,
-        title = "Pages in a new tab",
+        title = "Open pages in a new tab",
         tab = SettingsGroup.BROWSING,
         section = "Browsing",
-        text = "Pages in a new tab Settings, Tools and the other pages open beside the " +
+        text = "Open pages in a new tab Settings, Tools and the other pages open beside the " +
             "current tab instead of in it.",
     ),
     SettingsEntry(
@@ -334,6 +334,14 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         section = "Gestures",
         text = "Swipe between tabs A sideways swipe changes the tab in that pane. Tabs " +
             "change only from the tab strip.",
+    ),
+    SettingsEntry(
+        key = Prefs.K_SWIPE_HOME,
+        title = "Swipe one tab for a new Home tab",
+        tab = SettingsGroup.CONTROLS,
+        section = "Gestures",
+        text = "Swipe one tab for a new Home tab With one tab open, swiping either way opens " +
+            "a new Home tab on that side.",
     ),
     SettingsEntry(
         key = Prefs.K_PANE_SWIPE_AT,

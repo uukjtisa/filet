@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Filet - Sign-in on shares, and the PC tool's close</title>
+<style>
+  :root {
+    --bg:#161614; --surface:#1C1C1A; --raised:#232320; --sunken:#121210; --high:#2A2A26;
+    --line:#2E2E2A; --fg:#E8E6E1; --fg2:#9A968D; --fg3:#6B6860;
+    --accent:#7FA8B8; --accentDim:#31434B; --good:#8FB894; --warn:#C9A36A; --bad:#C97F7F;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0E0E0D; color:var(--fg); font:13px/1.4 system-ui, sans-serif; }
+  header { padding:18px 24px 6px; }
+  header h1 { font-size:17px; margin:0 0 4px; }
+  header p { margin:0 0 6px; color:var(--fg2); max-width:1040px; }
+  .legend { color:var(--fg3); font-size:11.5px; padding:0 24px 8px; }
+  .legend span { outline:1.5px dashed var(--warn); outline-offset:2px; border-radius:4px; padding:0 4px; }
+  .row { display:flex; gap:26px; padding:12px 24px 24px; flex-wrap:wrap; align-items:flex-start; }
+  .col { width:300px; }
+  .col h2 { font-size:12px; color:var(--fg2); text-transform:uppercase; letter-spacing:.06em; margin:0 0 4px; }
+  .col p.n { color:var(--fg3); font-size:11.5px; margin:0 0 8px; min-height:46px; }
+  .phone { width:300px; height:640px; border-radius:30px; border:6px solid #000; position:relative; overflow:hidden; background:var(--bg); }
+  .scrim { position:absolute; inset:0; background:#000b; display:flex; align-items:center; justify-content:center; }
+  .dlg { width:280px; max-height:600px; overflow:hidden; background:var(--surface); border:1px solid var(--line); border-radius:20px; display:flex; flex-direction:column; }
+  .hd { display:flex; gap:10px; padding:14px 14px 6px; align-items:flex-start; }
+  .hd .ic { width:30px; height:30px; border-radius:9px; background:var(--accentDim); display:grid; place-items:center; color:var(--accent); flex:none; font-size:14px; }
+  .hd b { font-size:14px; display:block; } .hd small { color:var(--fg3); }
+  .hd .x { margin-left:auto; color:var(--fg3); }
+  .body { padding:0 0 4px; overflow:hidden; }
+  .sec { color:var(--accent); font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; padding:9px 14px 3px; display:flex; align-items:center; }
+  .sec .r { margin-left:auto; color:var(--fg3); text-transform:none; letter-spacing:0; font-size:11px; }
+  .pick { display:flex; gap:10px; padding:6px 14px; align-items:center; }
+  .pick .ic { width:24px; height:24px; border-radius:7px; background:var(--raised); flex:none; display:grid; place-items:center; color:var(--fg2); font-size:11px; }
+  .pick.sel .ic { background:var(--accentDim); color:var(--accent); }
+  .pick div { flex:1; min-width:0; }
+  .pick small { display:block; color:var(--fg3); font-size:11px; }
+  .pick .tag { color:var(--fg3); font-size:10.5px; border:1px solid var(--line); border-radius:6px; padding:1px 5px; }
+  .field { margin:3px 14px; background:var(--sunken); border:1px solid var(--line); border-radius:10px; padding:7px 10px; display:flex; align-items:center; gap:8px; }
+  .field .v { flex:1; min-width:0; } .field .v.h { color:var(--fg3); }
+  .field .lab { display:block; font-size:10px; color:var(--fg3); }
+  .field .suf { color:var(--accent); font-size:11.5px; white-space:nowrap; }
+  .cap { color:var(--fg3); font-size:11px; padding:2px 14px 3px; }
+  .cap.good { color:var(--good); } .cap.bad { color:var(--bad); } .cap.warn { color:var(--warn); }
+  .seg { display:flex; margin:3px 14px; background:var(--sunken); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .seg span { flex:1; text-align:center; padding:6px 0; color:var(--fg2); font-size:12px; }
+  .seg span.on { background:var(--accentDim); color:var(--fg); }
+  .tick { display:flex; gap:8px; padding:6px 14px; align-items:center; color:var(--fg2); font-size:12px; }
+  .tick i { width:16px; height:16px; border:1.5px solid var(--fg3); border-radius:4px; }
+  .why { color:var(--fg3); font-size:11px; padding:6px 14px 0; text-align:right; }
+  .result { margin:6px 14px 0; border-radius:10px; padding:7px 10px; font-size:11.5px; }
+  .result.good { background:#1f2a20; color:var(--good); }
+  .result.bad { background:#2c1f1f; color:var(--bad); }
+  .result a { color:var(--accent); }
+  .ft { display:flex; gap:8px; padding:10px 14px 14px; margin-top:auto; }
+  .btn { flex:1; text-align:center; padding:8px 8px; border-radius:10px; background:var(--raised); color:var(--fg); font-size:12.5px; white-space:nowrap; }
+  .btn.pri { background:var(--accent); color:#0E1418; font-weight:600; }
+  .btn.off { background:var(--raised); color:var(--fg3); }
+  .btn.ghost { background:transparent; color:var(--fg2); flex:none; padding:8px 4px; }
+  .spin { display:inline-block; width:10px; height:10px; border:2px solid var(--accent); border-right-color:transparent; border-radius:50%; margin-right:6px; vertical-align:-1px; }
+  .new { outline:1.5px dashed var(--warn); outline-offset:2px; border-radius:10px; }
+
+  .pcw { width:620px; background:#0E1315; border:1px solid #2A383D; border-radius:10px; overflow:hidden; font-size:12.5px; color:#E4EBEE; }
+  .pcw .bar { background:#0A0E10; padding:8px 12px; color:#9FB0B6; display:flex; gap:10px; align-items:center; }
+  .pcw .bar .sp { margin-left:auto; } .pcw .bar span.x { color:#E4EBEE; padding:0 6px; }
+  .pcw .panel { margin:12px; background:#151C1F; border:1px solid #1E282C; border-radius:8px; padding:10px 12px; }
+  .pcw .t { font-weight:600; } .pcw .m { color:#7E9096; font-size:12px; } .pcw .u { color:#CFE3EA; font-family:Consolas,monospace; font-size:12px; }
+  .pcw .tag { display:inline-block; border:1px solid #2A383D; color:#9FB0B6; border-radius:5px; font-size:10.5px; padding:0 5px; margin-left:6px; }
+  .pcw .tag.new, .pcw .new { outline:1.5px dashed var(--warn); outline-offset:2px; }
+  .pcw .btns { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .pcw .b { background:#1A2327; border:1px solid #2A383D; border-radius:6px; padding:4px 10px; color:#D6E0E3; }
+  .pcw .b.p { background:#4E7382; border-color:#4E7382; color:#fff; } .pcw .b.g { background:transparent; border-color:transparent; color:#9FB0B6; }
+  .pcw .f { background:#0A0E10; border:1px solid #2A383D; border-radius:6px; padding:5px 8px; margin-top:6px; display:flex; gap:8px; }
+  .pcw .f .l { color:#7E9096; width:78px; } .pcw .f .v.h { color:#56666b; }
+  .pcw .warn { color:#E7B074; font-size:12px; margin-top:6px; }
+  .hb { height:40px; background:#06090A; border-bottom:1px solid #121A1D; display:flex; align-items:center; padding:0 4px 0 12px; gap:2px; }
+  .hb .hl { color:#7FA8B8; margin-right:8px; } .hb .ht { color:#D6E0E3; font-weight:600; font-size:12.5px; } .hb .sp { flex:1; }
+  .hb .hk { width:38px; height:30px; display:grid; place-items:center; color:#9AA0A6; border-radius:6px; }
+  .hb .hx.on { background:#8a2f2f; color:#fff; }
+  .pcdlg { position:relative; height:250px; background:#0E1315; }
+  .pcdlg .sc { position:absolute; inset:0; background:#000a; display:flex; align-items:center; justify-content:center; }
+  .pcdlg .d { width:400px; background:#151C1F; border:1px solid #2A383D; border-radius:10px; padding:16px; }
+  .new { outline:1.5px dashed var(--warn); outline-offset:2px; border-radius:6px; }
+  .cardx { background:var(--surface); margin:10px; border:1px solid var(--line); border-radius:14px; padding:10px 12px; font-size:12px; }
+  .cardx .s { color:var(--fg3); font-size:10px; }
+  .unc { background:var(--sunken); border:1px solid var(--line); border-radius:8px; padding:5px 8px; margin-top:4px; font-family:Consolas,monospace; font-size:10.5px; display:flex; gap:6px; }
+  .unc span { margin-left:auto; color:var(--accent); font-family:system-ui; }
+  .micro { color:var(--fg3); font-size:9.5px; text-transform:uppercase; letter-spacing:.06em; margin-top:9px; }
+  .wide { width:640px; } .wide h2, .wide p.n { width:auto; }
+</style></head><body>
+<header><h1>Sign-in on shares, and the PC tool's close</h1>
+<p>An optional user and password on a Filet share, on top of its access code, on the phone and on the PC tool. Plus the PC tool's ✕ asking before it turns off.</p></header>
+<div class="legend"><span>dashed</span> = new in this round</div>
+<div class="row">
+<div class="col"><h2>1 · Phone: edit a share</h2><p class="n">A new <b>Sign-in</b> section under "While it is running". Off by default. Only a hash of the password is kept, so editing shows the user and an empty password.</p>
+<div class="phone"><div class="scrim"><div class="dlg">
+ <div class="hd"><div class="ic">⌁</div><div><b>Whole Phone</b><small>What this phone offers to the network</small></div><span class="x">✕</span></div>
+ <div class="body">
+  <div class="sec">While it is running</div>
+  <div class="tick"><i style="background:var(--accent);border-color:var(--accent)"></i>Allow changes</div>
+  <div class="tick"><i></i>Show the ~Find folders</div>
+  <div class="new">
+  <div class="sec">Sign-in</div>
+  <div class="tick"><i style="background:var(--accent);border-color:var(--accent)"></i>Ask for a user and password</div>
+  <div class="field"><div class="v"><span class="lab">User</span>sam</div></div>
+  <div class="field"><div class="v h"><span class="lab">Password</span>type a new one to change it</div><span class="suf">Show</span></div>
+  </div>
+  <div class="sec">When it stops</div><div class="cap">Never · 15m · 30m · 1h</div>
+  <div class="sec">Address</div>
+  <div class="field"><div class="v"><span class="lab">Access code</span>tres3</div></div>
+ </div>
+ <div class="ft"><span class="btn ghost">Delete</span><span class="btn">Cancel</span><span class="btn pri">Save</span></div>
+</div></div></div></div>
+
+<div class="col"><h2>2 · Phone: the hosting card</h2><p class="n">The row says <b>sign-in</b> and <b>no ~Find</b> when they apply. The Windows command asks for the password itself. Anywhere else gains a User row.</p>
+<div class="phone" style="overflow:auto"><div style="padding:8px 0">
+ <div class="cardx">
+  <div style="display:flex;gap:8px;align-items:center"><span style="width:8px;height:8px;border-radius:50%;background:var(--good)"></span>
+   <div style="flex:1"><b>Whole Phone</b><div class="s">Whole phone · read and write · stays up · opens with Filet <span class="new">· sign-in · no ~Find</span></div></div>
+   <span class="btn" style="flex:none;padding:3px 8px">Edit</span><span class="btn" style="flex:none;padding:3px 8px">Stop</span></div>
+  <div class="micro">Windows · paste into Command Prompt</div>
+  <div class="unc">net use * \\192.168.5.28@11111\DavWWWRoot\a\tres3 <b class="new">* /user:sam</b> /persistent:yes<span>Copy</span></div>
+  <div class="micro">Anywhere else</div>
+  <div class="unc new">Address · 192.168.5.28<span>Copy</span></div>
+  <div class="unc new">Port · 11111<span>Copy</span></div>
+  <div class="unc">Access code · tres3<span>Copy</span></div>
+  <div class="unc new">User · sam<span>Copy</span></div>
+ </div>
+</div></div></div>
+
+<div class="col"><h2>3 · Add a place: a found Filet share that asks for a sign-in</h2><p class="n">Filet Desktop gets the phone's shape: an access-code box and no Account switch. User and Password show only when the share asks for them (it says so in its announcement, or Test hears it).</p>
+<div class="phone"><div class="scrim"><div class="dlg">
+ <div class="hd"><div class="ic">▭</div><div><b>Add a place</b><small>A computer running Filet</small></div><span class="x">✕</span></div>
+ <div class="body">
+  <div class="sec">Found on this Wi-Fi</div>
+  <div class="pick sel"><div class="ic">▭</div><div>N-DESKTOP · D:<small>192.168.5.13 · <span class="new">asks for a sign-in</span></small></div></div>
+  <div class="sec">Or type it</div>
+  <div style="display:flex" class="new"><div class="field" style="flex:1;margin-right:4px"><div class="v"><span class="lab">Address</span>192.168.5.13</div></div><div class="field" style="width:78px;margin-left:0"><div class="v"><span class="lab">Port</span>8322</div></div></div>
+  <div class="field"><div class="v"><span class="lab">Access code</span>k7pq</div></div>
+  <div class="new">
+  <div class="sec">Sign-in</div>
+  <div class="field"><div class="v"><span class="lab">User</span>sam</div></div>
+  <div class="field"><div class="v h"><span class="lab">Password</span>••••</div><span class="suf">Show</span></div>
+  </div>
+  <div class="result good">Connected · D: (read and write)</div>
+ </div>
+ <div class="ft"><span class="btn ghost">Test</span><span class="btn">Cancel</span><span class="btn pri">Save</span></div>
+</div></div></div></div>
+
+<div class="col"><h2>4 · Add a place: a typed one, before and after Test</h2><p class="n">Typed by hand, there is no switch to guess at. If Test meets a share that asks, the two fields appear with this line, and Save waits for them.</p>
+<div class="phone"><div class="scrim"><div class="dlg">
+ <div class="hd"><div class="ic">▭</div><div><b>Add a place</b><small>A phone running Filet</small></div><span class="x">✕</span></div>
+ <div class="body">
+  <div class="sec">Or type it</div>
+  <div style="display:flex" class="new"><div class="field" style="flex:1;margin-right:4px"><div class="v"><span class="lab">Address</span>192.168.5.24</div></div><div class="field" style="width:78px;margin-left:0"><div class="v"><span class="lab">Port</span>22222</div></div></div>
+  <div class="field"><div class="v"><span class="lab">Access code</span>tres33</div></div>
+  <div class="result bad new">This share asks for a user name and password.</div>
+  <div class="new">
+  <div class="sec">Sign-in</div>
+  <div class="field"><div class="v h"><span class="lab">User</span>user name</div></div>
+  <div class="field"><div class="v h"><span class="lab">Password</span>password</div><span class="suf">Show</span></div>
+  </div>
+  <div class="why">Type the user name and password to save</div>
+ </div>
+ <div class="ft"><span class="btn ghost">Test</span><span class="btn">Cancel</span><span class="btn off">Save</span></div>
+</div></div></div></div>
+</div>
+<div class="row">
+<div class="col wide"><h2>5 · Filet Desktop Network Tool: a shared folder</h2><p class="n">A <b>Sign-in</b> button beside Change code opens the same inline editor the code uses. The row's tag says sign-in once it is on.</p>
+<div class="pcw">
+ <div class="hb new"><span class="hl">▰</span><span class="ht">Filet Desktop Network Tool</span><span class="sp"></span><span class="hk">&#8211;</span><span class="hk">&#9633;</span><span class="hk hx">&#10005;</span></div>
+ <div class="panel">
+  <div><span class="t">D:</span><span class="tag">read+write</span><span class="tag new">sign-in</span></div>
+  <div class="u">http://192.168.5.13:8322/a/k7pq/</div>
+  <div class="btns new"><span class="b">Address 192.168.5.13 ⧉</span><span class="b">Port 8322 ⧉</span><span class="b">Code k7pq ⧉</span><span class="b">User sam ⧉</span></div>
+  <div class="new" style="margin-top:8px;padding:6px">
+   <div class="f"><span class="l">User</span><span class="v">sam</span></div>
+   <div class="f"><span class="l">Password</span><span class="v h">type a new one to change it</span></div>
+   <div class="btns"><span class="b p">Save</span><span class="b">Remove sign-in</span><span class="b g">Cancel</span></div>
+  </div>
+  <div class="btns"><span class="b">Rename</span><span class="b">Change folder</span><span class="b">Change code</span><span class="b new">Sign-in</span><span class="b">Make read only</span><span class="b">QR</span><span class="b">Copy link</span><span class="b g">Remove</span></div>
+ </div>
+ <div class="panel">
+  <div class="t">Mount a phone</div>
+  <div class="m">LGN-LX2 · Whole Phone · <span class="new">asks for a sign-in</span></div>
+  <div class="f"><span class="l">Access code</span><span class="v">tres33</span></div>
+  <div class="new"><div class="f"><span class="l">User</span><span class="v">sam</span></div>
+  <div class="f"><span class="l">Password</span><span class="v">••••</span></div></div>
+  <div class="btns"><span class="b p">Mount</span><span class="b g">Cancel</span></div>
+ </div>
+</div></div>
+
+<div class="col wide"><h2>6 · Filet Desktop Network Tool: the window's ✕</h2><p class="n">The window's own dark header bar (drag it, double-click to maximise), as in Systema Auxilium. ✕ asks every time; with no tray on the system it turns off as today.</p>
+<div class="pcw"><div class="hb new"><span class="hl">▰</span><span class="ht">Filet Desktop Network Tool</span><span class="sp"></span><span class="hk">&#8211;</span><span class="hk">&#9633;</span><span class="hk hx on">&#10005;</span></div>
+<div class="pcdlg"><div class="sc"><div class="d">
+ <div class="t" style="font-size:15px">Turn off Filet Desktop Network Tool?</div>
+ <div class="btns" style="justify-content:flex-end;margin-top:14px"><span class="b">Send to tray</span><span class="b g">Cancel</span><span class="b" style="background:#6b2a2a;border-color:#8a3a3a;color:#fff">Turn off</span></div>
+</div></div></div></div></div>
+</div>
+</body></html>

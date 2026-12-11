@@ -232,9 +232,10 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
 
     /**
      * A tab made with + (or the bar's New tab) goes right after the current one instead of at
-     * the end (#87). Off by default: a new tab lands where it always has until this is chosen.
+     * the end (#87). On by default, as Open pages in a new tab is: a new tab sits beside the one
+     * it came from, where the reader is already looking.
      */
-    private val _newTabBeside = stored { sp.getBoolean(K_NEW_TAB_BESIDE, false) }
+    private val _newTabBeside = stored { sp.getBoolean(K_NEW_TAB_BESIDE, true) }
     val newTabBeside: StateFlow<Boolean> = _newTabBeside.asStateFlow()
 
     /** The bottom bar, as stored ids. Always read through `BottomBarConfig.normalise`. */
@@ -816,6 +817,18 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     fun setPaneSwipe(on: Boolean) {
         _paneSwipe.value = on
         sp.edit().putBoolean(K_PANE_SWIPE, on).apply()
+    }
+
+    /**
+     * With one tab open, a sideways swipe opens a new Home tab on that side (#27), where with
+     * nothing to switch to it only bounced. On by default; only read while [paneSwipe] is on.
+     */
+    private val _swipeHome = stored { sp.getBoolean(K_SWIPE_HOME, true) }
+    val swipeHome: StateFlow<Boolean> = _swipeHome.asStateFlow()
+
+    fun setSwipeHome(on: Boolean) {
+        _swipeHome.value = on
+        sp.edit().putBoolean(K_SWIPE_HOME, on).apply()
     }
 
     /** How hard that swipe has to be. See `PaneSwipe.Sensitivity`. */
@@ -2367,6 +2380,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_GLOW_SPILL = "play.glowSpill"
         const val K_STRIP_LOOK = "play.stripLook"
         const val K_PANE_SWIPE = "panes.swipe"
+        const val K_SWIPE_HOME = "panes.swipeHome"
         const val K_PANE_SWIPE_AT = "panes.swipeAt"
         const val K_DRAWER_STORAGE = "drawer.storage"
         const val K_DRAWER_RECENT = "drawer.recent"

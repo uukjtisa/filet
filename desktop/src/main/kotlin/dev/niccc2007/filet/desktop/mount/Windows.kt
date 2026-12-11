@@ -78,10 +78,13 @@ class WindowsMounter : Mounter {
             lpRemoteName = target.unc
             lpProvider = null
         }
-        // Null user and password: the share is selected by the code in the path and asks for no
-        // sign-in. Not CONNECT_INTERACTIVE, so Windows never puts up a credential prompt that
-        // has no right answer.
-        val rc = Mpr.INSTANCE.WNetAddConnection3(null, res, null, null, Winnetwk.ConnectFlag.CONNECT_UPDATE_PROFILE)
+        // The share is selected by the code in the path; a user and password go along only for a
+        // share that asks for a sign-in on top of it, and are null otherwise. Not
+        // CONNECT_INTERACTIVE, so Windows never puts up a credential prompt of its own.
+        val user = target.user.takeIf { it.isNotEmpty() }
+        val rc = Mpr.INSTANCE.WNetAddConnection3(
+            null, res, user?.let { target.password }, user, Winnetwk.ConnectFlag.CONNECT_UPDATE_PROFILE,
+        )
         if (rc != WinNetErrors.NO_ERROR) return MountResult.Failed(WinNetErrors.message(rc), rc)
         // The name is cosmetic: a mount that worked is not reported as failed because of it.
         relabel(Attached(target, local, remote = target.unc), label)

@@ -173,6 +173,17 @@ object PaneSwipe {
     }
 
     /**
+     * Whether a swipe opens a new Home tab rather than bouncing (#27): one tab open, one pane, the
+     * setting on, and not inside a pick, whose tabs are its own passing ones and are never saved.
+     * Pure, beside [nextTab], which it never changes: a lone tab still has nothing to switch to.
+     */
+    fun opensHome(count: Int, split: Boolean, picking: Boolean, on: Boolean): Boolean =
+        on && count == 1 && !split && !picking
+
+    /** Where a swipe's new Home tab goes: before the lone tab for a swipe back, after it otherwise. */
+    fun homeAt(step: Int): Int = if (step < 0) 0 else 1
+
+    /**
      * How long after touching down a swipe can still begin.
      *
      * It was 220ms, under half the platform's 500ms long press, because the window was the only

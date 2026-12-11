@@ -208,9 +208,18 @@ class MountController(
      * address is mounted there, and from the saved entry otherwise. [onDone] runs on the event
      * thread with null on success.
      */
-    fun mount(row: MountModel.PhoneRow, label: String, code: String, letter: MountModel.LetterChoice?, onDone: (String?) -> Unit) {
+    fun mount(
+        row: MountModel.PhoneRow,
+        label: String,
+        code: String,
+        letter: MountModel.LetterChoice?,
+        user: String = "",
+        password: String = "",
+        onDone: (String?) -> Unit,
+    ) {
         val clean = DavTarget.cleanCode(code) ?: return onDone("Type the access code shown on the device.")
-        val target = row.peer?.let { MountModel.targetOf(it, clean) } ?: row.phone?.target?.copy(code = clean)
+        val target = (row.peer?.let { MountModel.targetOf(it, clean) } ?: row.phone?.target?.copy(code = clean))
+            ?.copy(user = user.trim(), password = password)
             ?: return onDone("This device has left the network.")
         val name = label.trim().ifEmpty { row.peer?.name ?: row.phone?.name.orEmpty() }
         val id = row.id
@@ -240,6 +249,7 @@ class MountController(
                     secure = target.secure, base = target.base,
                     deviceId = peer?.deviceId?.takeIf { it.isNotBlank() } ?: row.phone?.deviceId.orEmpty(),
                     letter = DriveLetters.letterOf(result.where) ?: row.phone?.letter,
+                    user = target.user,
                 )))
             }
             finish(id, result)
