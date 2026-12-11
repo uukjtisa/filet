@@ -181,9 +181,9 @@ class IncomingOverlay(private val context: Context, private val prefs: Prefs) {
         val offer = offer ?: return
         val inbox = inbox ?: return
         if (look == AskLook.DIALOG) {
-            // Opened from the card's Choose: closing it brings the card back rather than putting
-            // the send off.
-            val close = { if (inbox.choosing.value == offer.id) inbox.doneChoosing() else inbox.later() }
+            // Opened from the card's Choose: closing it brings the card back; the send's own
+            // dialog closed declines it. The one rule is PushInbox.dismiss.
+            val close = { inbox.dismiss(offer.id) }
             val v = compose(back = close) {
                 val skipped = inbox.skipped.collectAsState().value
                 FullDialog(

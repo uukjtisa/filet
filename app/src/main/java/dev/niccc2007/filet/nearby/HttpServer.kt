@@ -135,6 +135,21 @@ class NearbyHttpServer(
     private val attempts = ConcurrentHashMap<String, AtomicInteger>()
     private val clients = ConcurrentHashMap<String, NearbyClient>()
     private val lastActivity = AtomicLong(System.currentTimeMillis())
+
+    /** Downloads and uploads streaming now: sharing is not idle while one runs. See [ServerIdle]. */
+    private val streaming = AtomicInteger(0)
+
+    /**
+     * A fast share's downloads running now, by its key and the phone's address. A closed fast share
+     * stays up while one runs (FastEnd.waitsOn); the push's own answer cannot say that a phone is
+     * half-way through a file.
+     */
+    private val fastRunning = Running<Pair<String, String>>()
+
+    /** Downloads of fast share [key] running now, by the address of the phone taking them. */
+    fun fastActive(key: String): Map<String, Int> =
+        fastRunning.snapshot().filterKeys { it.first == key }.mapKeys { it.key.second }
+
     private val random = SecureRandom()
 
     @Volatile var pin: String = ""
@@ -227,10 +242,9 @@ class NearbyHttpServer(
         onEvent(state())
     }
 
-    /** True when the idle timeout has elapsed. The service polls this and stops us. */
+    /** True when the idle timeout has elapsed with nothing streaming. The service polls this and stops us. */
     fun idleExpired(): Boolean =
-        idleStopMinutes > 0 &&
-            System.currentTimeMillis() - lastActivity.get() > idleStopMinutes * 60_000L
+        ServerIdle.expired(idleStopMinutes, lastActivity.get(), System.currentTimeMillis(), streaming.get())
 
     fun state() = ServerState(
         running = running,
@@ -337,19 +351,25 @@ class NearbyHttpServer(
                 val peek = param(query, "peek") == "1"
                 onFastHit(param(query, "k")!!, address, !peek)
                 if (peek) serveFile(out, token, headers, address, keyOk = true, peek = true)
-                else marking(address, ClientActivity.DOWNLOADING) { serveFile(out, token, headers, address, keyOk = true) }
+                else fastFetch(param(query, "k")!!, address) {
+                    marking(address, ClientActivity.DOWNLOADING) { serveFile(out, token, headers, address, keyOk = true) }
+                }
             }
             param(query, "k") != null && path.startsWith("/zd/") -> {
                 val token = path.removePrefix("/zd/")
                 if (!shared.keyOpens(param(query, "k"), token)) { respond(out, 404, "text/plain", "not found".toByteArray()); return }
                 onFastHit(param(query, "k")!!, address, true)
-                marking(address, ClientActivity.DOWNLOADING) { serveFolderZip(out, token, headers, address, keyOk = true) }
+                fastFetch(param(query, "k")!!, address) {
+                    marking(address, ClientActivity.DOWNLOADING) { serveFolderZip(out, token, headers, address, keyOk = true) }
+                }
             }
             param(query, "k") != null && path == "/z" -> {
                 val f = shared.fastByKey(param(query, "k"))
                 if (f == null) { respond(out, 404, "text/plain", "not found".toByteArray()); return }
                 onFastHit(param(query, "k")!!, address, true)
-                marking(address, ClientActivity.DOWNLOADING) { serveZip(out, f.tokens, headers, address, keyOk = true) }
+                fastFetch(param(query, "k")!!, address) {
+                    marking(address, ClientActivity.DOWNLOADING) { serveZip(out, f.tokens, headers, address, keyOk = true) }
+                }
             }
 
             // Another Filet pushing, cancelling a push, answering one, or asking to pair. No access
@@ -656,12 +676,30 @@ class NearbyHttpServer(
      */
     private inline fun <T> marking(address: String, what: ClientActivity, body: () -> T): T {
         clients[address]?.activity = what
+        streaming.incrementAndGet()
         onEvent(state())
         return try {
             body()
         } finally {
+            streaming.decrementAndGet()
+            lastActivity.set(System.currentTimeMillis())
             clients[address]?.activity = ClientActivity.BROWSING
             onEvent(state())
+        }
+    }
+
+    /**
+     * A download of fast share [key] by [address], counted while it runs; its end is heard as the
+     * phone's latest sign of life, so a closed share waits [FastEnd.QUIET_MS] from there.
+     */
+    private inline fun <T> fastFetch(key: String, address: String, body: () -> T): T {
+        val at = key to NetHost.plain(address)
+        fastRunning.begin(at)
+        return try {
+            body()
+        } finally {
+            fastRunning.end(at)
+            onFastHit(key, address, true)
         }
     }
 

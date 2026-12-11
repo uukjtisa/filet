@@ -72,8 +72,9 @@ fun IncomingHost(vm: BrowserViewModel) {
     var full by remember(offer.id) { mutableStateOf(false) }
     val chose = choosing == offer.id
     val look = IncomingRules.look(settings, offer.files.size, chose)
-    // Closing a dialog opened to choose goes back to the card; closing the send's own dialog puts it off.
-    val closeDialog = { if (chose) inbox.doneChoosing() else inbox.later() }
+    // Closing a dialog opened to choose goes back to the card; closing the send's own dialog
+    // declines it. One rule for every surface: PushInbox.dismiss.
+    val closeDialog = { inbox.dismiss(offer.id) }
     val thumbs = rememberThumbs(offer)
     val floating = viewing != null && settings.view == ViewStyle.FLOAT && !full
     // Where the card is, in the screen's own coordinates, so a floating viewer opens beside it.
@@ -137,21 +138,22 @@ fun IncomingHost(vm: BrowserViewModel) {
 
 /**
  * The ask in its card looks, as both places draw it: the mini card for one file, the side card
- * for several. Swiped toward its edge it goes, and the send waits as the close button leaves it.
+ * for several. Swiped toward its edge or closed, it declines, and the sender is told
+ * ([PushInbox.dismiss]).
  */
 @Composable
 internal fun AskCard(offer: PushOffer, look: AskLook, inbox: PushInbox, onView: (Int) -> Unit) {
-    val later = { inbox.later() }
+    val close = { inbox.dismiss(offer.id) }
     val skipped by inbox.skipped.collectAsState()
-    Box(Modifier.swipeAway(SwipeEdge.END, later)) {
+    Box(Modifier.swipeAway(SwipeEdge.END, close)) {
         if (look == AskLook.MINI) {
-            MiniCard(offer, onGet = { always -> inbox.accept(offer, always) }, onDecline = { inbox.decline(offer) }, onClose = later, onView = onView)
+            MiniCard(offer, onGet = { always -> inbox.accept(offer, always) }, onDecline = { inbox.decline(offer) }, onClose = close, onView = onView)
         } else {
             SideCard(
                 offer,
                 onAccept = { always -> inbox.accept(offer, always) },
                 onDecline = { inbox.decline(offer) },
-                onClose = later,
+                onClose = close,
                 onView = onView,
                 skipped = skipped[offer.id].orEmpty(),
                 onTick = { inbox.toggle(offer, it) },

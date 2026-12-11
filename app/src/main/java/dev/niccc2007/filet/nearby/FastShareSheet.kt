@@ -14,10 +14,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,12 +83,17 @@ fun FastShareSheet(
     hidden: Boolean = false,
     /** Save image in the code's large view; null over another app, where there is no Filet picker. */
     saveQr: ((png: ByteArray, name: String) -> Unit)? = null,
+    /**
+     * Over another app: leaving the screen (Home, another app) is a close, as the X is. Inside
+     * Filet the dialogue stays up while Filet is away, and is there when it comes back.
+     */
+    closeOnLeave: Boolean = false,
 ) {
     val entries = nearby.shared.entries.value
     val locked = remember(nodes) {
         nodes.any { n -> entries.any { e -> e.locked && (e.path == n.path || e.path.contains(n.path)) } }
     }
-    var go by remember(nodes) { mutableStateOf(!locked) }
+    var go by rememberSaveable(nodes) { mutableStateOf(!locked) }
     if (!go) {
         Dlg(onClose) {
             DlgHeader(FiletIcons.Lock, "Fast share", tone = DlgTone.WARN, onClose = onClose)
@@ -100,19 +106,31 @@ fun FastShareSheet(
         return
     }
 
-    val fast = remember(nodes) { nearby.fastShare(nodes) }
+    // Kept by its key across the dialogue being made again (a rotation), so it is the same share
+    // with the same code. Bug identified here: the share was made in a plain `remember`, so a
+    // rotation made a second share and left the first handing its files out for a day.
+    val fast = rememberSaveable(nodes, saver = fastSaver(nearby)) { nearby.fastShare(nodes) }
     val server by nearby.state.collectAsState()
+    val starting by nearby.starting.collectAsState()
+    val refusal by nearby.startRefusal.collectAsState()
     val discovery by nearby.discovery.state.collectAsState()
     val link = remember(fast, server.running, server.address, server.port) { nearby.fastLink(fast) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
-    // Each reply is kept with the address it came from: a phone looked up again at a new address
-    // starts over at "Tap to send" rather than wearing the old address's failure.
-    val answers = remember(fast) { mutableStateMapOf<String, Pair<String, String>>() }
+    val pushesAll by nearby.fastPushes.collectAsState()
+    val pushes = pushesAll[fast.key].orEmpty()
     val seenAll by nearby.fastSeen.collectAsState()
     val seen = seenAll[fast.key].orEmpty()
     val toldAll by nearby.fastAnswers.collectAsState()
     val told = toldAll[fast.key].orEmpty()
+    // A clock for the rows that wait: one nobody answered reads as such after ten minutes.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(15_000)
+            now = System.currentTimeMillis()
+        }
+    }
     DisposableEffect(Unit) {
         if (LocalNetwork.allowed(context)) nearby.startScan()
         onDispose { nearby.stopScan() }
@@ -120,21 +138,45 @@ fun FastShareSheet(
     val colors = Filet.colors
     val title = nodes.singleOrNull()?.name ?: "${nodes.size} files"
 
-    // Every way out ends the share: the X and Back alike. Bug identified here: closing left the
-    // fast share running for a day, and the share over this network it had switched on with it,
-    // so the phone went on sharing with nothing on screen to say so - and the separate Stop
-    // button did not switch sharing off either. A fast share now lasts as long as its dialog, as
-    // a share sheet does elsewhere. The scrim does not close it, so a stray tap beside the dialog
-    // cannot end a share half-way through someone's download.
-    val end = {
+    // The X, Back and leaving close the dialogue; the share ends once every phone it went to is
+    // done with it (NearbyManager.closeFast), at once when none is. Stop now ends it at once.
+    //
+    // Bug identified here: every way out ended the share at once, so a phone still taking the
+    // files had the next one refused and kept only part of the send. Before that, closing ended
+    // nothing and the share ran for a day; neither is what a close means. The scrim does not
+    // close it, so a stray tap beside the dialog does not take the dialogue away mid-send.
+    var closed by remember(fast) { mutableStateOf(false) }
+    val hide = {
+        closed = true
+        nearby.closeFast(fast.key)
+        onClose()
+    }
+    val stopNow = {
+        closed = true
         nearby.stopFast(fast.key)
         onClose()
     }
+    // Gone without a close (Filet's screen taken down for good, or left over another app): a
+    // close all the same, never a share left running with nothing on screen. A rotation is not.
+    val activity = remember(context) { context.activityOf() }
+    DisposableEffect(fast.key) {
+        onDispose { if (!closed && activity?.isChangingConfigurations != true) nearby.closeFast(fast.key) }
+    }
+    if (closeOnLeave) {
+        val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        DisposableEffect(owner, fast.key) {
+            val watch = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && !closed && activity?.isChangingConfigurations != true) hide()
+            }
+            owner.lifecycle.addObserver(watch)
+            onDispose { owner.lifecycle.removeObserver(watch) }
+        }
+    }
     // The large view is a step of this dialogue with its own way back, so Back and its cross
-    // return to the share and never reach `end`.
-    var large by remember(fast) { mutableStateOf(false) }
+    // return to the share and never close it.
+    var large by rememberSaveable(fast.key) { mutableStateOf(false) }
     if (hidden) return
-    Dlg({ if (large) large = false else end() }, dismissOnScrim = false) {
+    Dlg({ if (large) large = false else hide() }, dismissOnScrim = false) {
         if (large && link.isNotEmpty()) {
             val what = nodes.singleOrNull()?.let { "“${it.name}”" } ?: "these ${nodes.size} files"
             QrLargeStep(
@@ -148,17 +190,33 @@ fun FastShareSheet(
             )
             return@Dlg
         }
-        DlgHeader(FiletIcons.Share, "Fast share", sub = title, onClose = end)
+        DlgHeader(FiletIcons.Share, "Fast share", sub = title, onClose = hide)
         DlgBody {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                if (link.isEmpty()) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.size(196.dp)) {
+                when {
+                    link.isNotEmpty() -> TappableQr(link, Modifier.size(196.dp)) { large = true }
+                    // Bug identified here: sharing that stopped by itself (idle) or could not
+                    // start left this spinning on "Starting the share…" for as long as it was
+                    // open. It says so, and starts again.
+                    !starting && !server.running -> Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.size(196.dp),
+                    ) {
+                        Text(
+                            refusal ?: "Sharing over this network stopped.",
+                            fontSize = 12.sp, color = colors.fg2, textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        androidx.compose.foundation.layout.Row {
+                            DlgBtn("Start again", BtnKind.PRIMARY, fill = false) { nearby.startForFast() }
+                        }
+                    }
+                    else -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.size(196.dp)) {
                         CircularProgressIndicator(Modifier.size(26.dp), color = colors.accent, strokeWidth = 2.5.dp)
                         Spacer(Modifier.height(10.dp))
                         Text("Starting the share…", fontSize = 12.sp, color = colors.fg2)
                     }
-                } else {
-                    TappableQr(link, Modifier.size(196.dp)) { large = true }
                 }
             }
             if (link.isNotEmpty()) {
@@ -172,7 +230,7 @@ fun FastShareSheet(
             DlgCaption(
                 (if (nodes.size > 1) "A browser gets one zip; Filet gets the separate files. " else "") +
                     "Same Wi-Fi only. Any camera downloads it at once, with no page and no code; " +
-                    "Filet's own scanner saves it to Filet/Received. Closing this stops the share.",
+                    "Filet's own scanner saves it to Filet/Received.",
             )
             DlgSection("Filets on this network")
             val peers = discovery.peers
@@ -183,20 +241,23 @@ fun FastShareSheet(
                 )
             }
             for (p in peers) {
-                val said = answers[p.uuid]?.takeIf { it.first == p.base }?.second
-                val heard = seen[NetHost.plain(p.host)]
-                val back = told[NetHost.plain(p.host)]
+                val host = NetHost.plain(p.host)
+                // Each reply is kept with the address it went to: a phone looked up again at a new
+                // address starts over at "Tap to send" rather than wearing the old address's failure.
+                val said = pushes[host]?.said
+                val heard = seen[host]
+                val back = told[host]
+                val last = maxOf(nearby.lastHeard(fast.key, host) ?: 0L, pushes[host]?.at ?: 0L)
+                val quiet = said != null && now - last >= FastEnd.WAIT_MS
                 DlgPick(
                     FiletIcons.Device,
                     p.label,
-                    detail = PushRow.detail(said, heard, p.paired, back),
-                    selected = PushRow.answered(said, heard, back),
+                    detail = PushRow.detail(said, heard, p.paired, back, quiet),
+                    selected = PushRow.answered(said, heard, back, quiet),
                 ) {
                     if (link.isEmpty() || said == PushReply.SENDING) return@DlgPick
                     nearby.forgetAnswer(fast.key, p.host)
-                    val base = p.base
-                    answers[p.uuid] = base to PushReply.SENDING
-                    scope.launch { answers[p.uuid] = base to (nearby.push(p, fast) ?: "none") }
+                    scope.launch { nearby.push(p, fast) }
                 }
             }
         }
@@ -207,9 +268,27 @@ fun FastShareSheet(
                 DlgBtn("Rescan", fill = false) { nearby.rescan() }
                 DlgSpacer()
             }
+            // Only while closing would wait for a phone; otherwise the X already ends it at once.
+            if (nearby.fastWaits(fast.key, now)) DlgBtn("Stop now", onClick = stopNow)
             DlgCopyBtn("Copy link", BtnKind.PRIMARY, enabled = link.isNotEmpty()) { copyText(link, "Link copied") }
         }
     }
+}
+
+/** A fast share kept by its key; one that has ended by the time it is restored is made again. */
+private fun fastSaver(nearby: NearbyManager) = androidx.compose.runtime.saveable.Saver<FastShare, String>(
+    save = { it.key },
+    restore = { nearby.shared.fastByKey(it) },
+)
+
+/** The activity this context belongs to, through any wrappers; null outside one. */
+private fun android.content.Context.activityOf(): android.app.Activity? {
+    var c: android.content.Context? = this
+    while (c is android.content.ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
 }
 
 /** The files a push or a scanned share offers: the first six, and where they will land. */

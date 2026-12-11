@@ -133,6 +133,13 @@ class SharedSet(
     private val _entries = MutableStateFlow(load())
     val entries: StateFlow<List<SharedEntry>> = _entries.asStateFlow()
 
+    /**
+     * The keys of the fast shares made by this process. A Locker's sealed record can still hold a
+     * fast share from before a restart; its next open brings back only these. See [restoreLocker].
+     * Declared before the init below, which ends the fast shares an earlier process left.
+     */
+    private val liveKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     private val _fast = MutableStateFlow(loadFast())
     val fast: StateFlow<List<FastShare>> = _fast.asStateFlow()
 
@@ -147,6 +154,11 @@ class SharedSet(
             _entries.value = _entries.value.filterNot { it.token in off }
             save()
         }
+        // A fast share lasts as long as its dialogue (or the wait for the phones taking it), and
+        // neither outlives the process. Bug identified here: one still saved at a start was left by
+        // a Filet closed or killed with it open, and went on handing its files out under its key
+        // for the rest of its day. It ends here, with anything it put on the Share page.
+        for (k in _fast.value.map { it.key }) stopFast(k)
     }
 
     // -- the Locker's own shares --
@@ -201,7 +213,7 @@ class SharedSet(
     fun restoreLocker(id: String, entries: String?, fast: String?) {
         val now = System.currentTimeMillis()
         val back = decodeEntries(entries).filter { inLocker(it.path, id) && !it.isExpired(now) }
-        val backFast = decodeFast(fast).filter { !it.isExpired(now) }
+        val backFast = decodeFast(fast).filter { !it.isExpired(now) && it.key in liveKeys }
             .map { f -> f.copy(items = f.items.filter { inLocker(it.path, id) }) }.filter { it.items.isNotEmpty() }
         _entries.update { all -> all + back.filter { b -> all.none { it.token == b.token || it.path == b.path } } }
         _fast.update { all ->
@@ -337,6 +349,7 @@ class SharedSet(
         val items = nodes.map { SharedEntry(newToken(), it.path, it.name, now, linked = true, expires = expires) }
         val f = FastShare(newToken().take(12), items.map { it.token }, now, expires, oneFolder = nodes.size == 1 && nodes[0].isDir, items = items)
         _fast.value = _fast.value.filterNot { it.isExpired(now) } + f
+        liveKeys += f.key
         saveFast()
         return f
     }
@@ -360,6 +373,7 @@ class SharedSet(
      * [FastShare.toRevoke].
      */
     fun stopFast(key: String) {
+        liveKeys -= key
         val f = _fast.value.firstOrNull { it.key == key } ?: return
         val drop = FastShare.toRevoke(f, _fast.value)
         _fast.value = _fast.value.filterNot { it.key == key }

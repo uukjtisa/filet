@@ -116,7 +116,7 @@ internal fun FullDialog(
     var index by remember(offer.id) { mutableIntStateOf(0) }
     val at = index.coerceIn(0, (files.size - 1).coerceAtLeast(0))
     var muted by remember(offer.id) { mutableStateOf(settings.muted) }
-    // `.full{background:#000b}` - a tap on it leaves the send waiting, as the card's close does.
+    // `.full{background:#000b}` - a tap on it declines the send, as the card's close does.
     Box(
         Modifier
             .fillMaxSize()
@@ -814,7 +814,7 @@ internal fun AlwaysTick(offer: PushOffer, always: Boolean, modifier: Modifier, o
     }
 }
 
-/** The sender's badge and name over what it wants to send, with Later: the top of both cards. */
+/** The sender's badge and name over what it wants to send, with a close that declines: the top of both cards. */
 @Composable
 private fun CardHeading(offer: PushOffer, onClose: () -> Unit) {
     val colors = Filet.colors
@@ -834,7 +834,7 @@ private fun CardHeading(offer: PushOffer, onClose: () -> Unit) {
             Text(IncomingRules.wants(offer.files.size), fontSize = 11.sp, color = colors.fg2)
         }
         Icon(
-            FiletIcons.Close, "Later",
+            FiletIcons.Close, "Close and decline",
             tint = colors.fg3,
             modifier = Modifier.align(Alignment.Top).size(22.dp).clip(CircleShape).clickable(onClick = onClose).padding(4.dp),
         )

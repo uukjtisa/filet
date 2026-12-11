@@ -81,6 +81,36 @@ enum class Popups { ON, OFF_HOUR, OFF }
 /** What happens to a push as it arrives. */
 enum class PushAnswer { BLOCKED, ACCEPTED, ASK, HELD }
 
+/**
+ * How a waiting push left the list without being accepted, and the [word] the sending phone is
+ * told it by. Every one is told as a decline, the one answer every Filet understands, with its
+ * word beside it; an older sender ignores the word and reads Declined. [WITHDRAWN] is the sender's
+ * own doing and is not told back.
+ */
+enum class OfferEnd(val word: String?) {
+    /** Decline, on the ask or the notification. */
+    DECLINED(null),
+    /** Closed without an answer: beside the dialog, Back, the card's close or swipe, the notification swiped away. */
+    DISMISSED("dismissed"),
+    BLOCKED("blocked"),
+    /** Ten minutes on the list with no answer ([PushRules.STALE_MS]). */
+    EXPIRED("expired"),
+    /** The sending phone stopped answering whether it still offers it ([PushRules.MISSES]). */
+    GONE("gone"),
+    /** A newer send from the same phone took its place ([PushRules.arrive]). */
+    REPLACED("replaced"),
+    /** Filet on this phone closed or was killed while it waited, and has started again. */
+    RESTARTED("restarted"),
+    /** The sender took it back. */
+    WITHDRAWN(null),
+    ;
+
+    val told: Boolean get() = this != WITHDRAWN
+}
+
+/** What closing an ask without answering it does. See [PushRules.dismiss]. */
+enum class Dismiss { DECLINE, BACK_TO_CARD, NOTHING }
+
 /** The push rules, apart from the network so they can be tested. */
 object PushRules {
     /** An unanswered push leaves the list after this at the latest, as AirDrop's Everyone mode does. */
@@ -106,7 +136,31 @@ object PushRules {
         else -> PushAnswer.HELD
     }
 
-    fun stale(at: Long, now: Long, misses: Int): Boolean = now - at > STALE_MS || misses >= MISSES
+    fun stale(at: Long, now: Long, misses: Int): Boolean = ended(at, now, misses) != null
+
+    /** Why a waiting push leaves the list by itself: too long unanswered, or its sender gone; null while it stays. */
+    fun ended(at: Long, now: Long, misses: Int): OfferEnd? = when {
+        now - at > STALE_MS -> OfferEnd.EXPIRED
+        misses >= MISSES -> OfferEnd.GONE
+        else -> null
+    }
+
+    /**
+     * Closing the ask on send [id] without answering it: beside the full dialog, Back, the card's
+     * close or swipe, or the notification swiped away. Every one of them declines, and the sender
+     * is told. A dialog opened from the card's Choose is a step of the card and goes back to it. A
+     * send no longer waiting closes nothing: it was answered or withdrawn already, and declining
+     * whichever ask is up now would answer one that was never looked at.
+     *
+     * Bug identified here: every one of these put the send off without a word. It vanished from
+     * the screen, stayed on the list unseen, and the sending phone read "waiting for them to
+     * accept" until its share ended.
+     */
+    fun dismiss(waiting: List<PushOffer>, id: String, choosing: String?): Dismiss = when {
+        waiting.none { it.id == id } -> Dismiss.NOTHING
+        choosing == id -> Dismiss.BACK_TO_CARD
+        else -> Dismiss.DECLINE
+    }
 
     /**
      * The waiting list once [incoming] has arrived: it replaces whatever the same phone had
@@ -122,10 +176,31 @@ object PushRules {
 
     /**
      * What asks next once one has been answered: the oldest still waiting that has not been put
-     * off already. A send closed with Later stays on the Share page and is not pushed back on
-     * screen by answering another.
+     * off already. Closing an ask declines it now ([dismiss]), so nothing is put off by this
+     * phone's own closing; [putOff] stays for a list that has such sends.
      */
-    fun next(waiting: List<PushOffer>, putOff: Set<String>): PushOffer? = waiting.firstOrNull { it.id !in putOff }
+    fun next(waiting: List<PushOffer>, putOff: Set<String> = emptySet()): PushOffer? = waiting.firstOrNull { it.id !in putOff }
+
+    /**
+     * The sends left waiting by a Filet that was closed with them, as written down
+     * ([remembered]): what is needed to tell each sender. Read at the next start, told, and cleared.
+     */
+    fun remembered(offers: List<PushOffer>): String? =
+        offers.takeIf { it.isNotEmpty() }?.let { list ->
+            JSONArray(list.map { JSONObject().put("base", it.base).put("key", it.key).put("of", it.files.size) }).toString()
+        }
+
+    /** [remembered] read back: base, key, and how many files each offered. Bad entries are skipped. */
+    fun leftWaiting(stored: String?): List<Triple<String, String, Int>> = runCatching {
+        val a = JSONArray(stored ?: return emptyList())
+        (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            val base = o.optString("base")
+            val key = o.optString("key")
+            val of = o.optInt("of")
+            if (base.startsWith("http://") && key.isNotEmpty() && of > 0) Triple(base, key, of) else null
+        }
+    }.getOrElse { emptyList() }
 
     /** What a paired sender sends to prove it holds the pairing, without sending the pairing itself. */
     fun proof(token: String, key: String): String =
@@ -214,11 +289,33 @@ class PushInbox(
     /** The send being chosen from, which asks with the full dialog whatever the look is. */
     val choosing: StateFlow<String?> = _choosing.asStateFlow()
 
-    private val misses = HashMap<String, Int>()
+    /**
+     * Held for every change to the waiting list and what goes with it.
+     *
+     * Bug identified here: the list was changed from the main thread (an answer), the IO pool (the
+     * liveness check, a push arriving on the server's thread) and a broadcast (the notification),
+     * each reading the list and writing it back. Two at once lost one of the changes, and the
+     * check's plain HashMap of misses could be read while another thread wrote it.
+     */
+    private val lock = Any()
+    private val misses = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private var checking: Job? = null
 
-    /** Sends closed with Later: they wait on the Share page and do not come back on screen by themselves. */
-    private val putOff = HashSet<String>()
+    init {
+        scope.launch(Dispatchers.IO) {
+            // Sends left waiting by a Filet that was closed with them: each sender is still
+            // showing "waiting for them to accept". It is told, once, before the file is written
+            // again. A file of this phone's own rather than a setting: it is no setting, and it
+            // must not travel in an export or a backup to another phone.
+            val files = dev.niccc2007.filet.data.AppFiles(context)
+            val left = PushRules.leftWaiting(files.readPushWaiting())
+            for ((base, key, of) in left) tellEnd(base, key, of, OfferEnd.RESTARTED)
+            // From here the file follows the list, its latest state only.
+            _offers.collect { list ->
+                files.writePushWaiting(PushRules.remembered(list))
+            }
+        }
+    }
 
     // ── settings ──
 
@@ -247,7 +344,7 @@ class PushInbox(
     fun block(from: String, on: Boolean) {
         _blocked.value = if (on) _blocked.value + from else _blocked.value - from
         writeSet(KEY_BLOCKED, _blocked.value)
-        if (on) _offers.value.filter { it.from == from }.forEach { drop(it) }
+        if (on) _offers.value.filter { it.from == from }.forEach { end(it, OfferEnd.BLOCKED) }
     }
 
     fun setAlways(from: String, on: Boolean) {
@@ -290,14 +387,25 @@ class PushInbox(
         ShareTrace.line { "push from ${offer.name}: ${list.size} file(s), answer=$answer, popupsOn=${popupsOn()}" }
         when (answer) {
             PushAnswer.BLOCKED -> log("Turned away a push from ${offer.name}", "blocked on the Share page")
-            PushAnswer.ACCEPTED -> fetch(offer.base, offer.key, offer.name)
+            PushAnswer.ACCEPTED -> {
+                // Told as an answer too, so the sending phone knows a word saying the taking is
+                // done will follow, and holds its share for it. See FastEnd.waitsOn.
+                tell(offer, declined = false, taken = list.size)
+                fetch(offer.base, offer.key, offer.name, asked = list.size to list.size)
+            }
             PushAnswer.ASK, PushAnswer.HELD -> {
-                val before = _offers.value
-                _offers.value = PushRules.arrive(before, offer)
-                (before - _offers.value.toSet()).forEach { misses.remove(it.id); putOff.remove(it.id) }
-                // A newer send from the phone already on screen takes its place there.
-                val shown = _asking.value
-                if (answer == PushAnswer.ASK && (shown == null || shown.from == offer.from)) _asking.value = offer
+                val replaced = synchronized(lock) {
+                    val before = _offers.value
+                    _offers.value = PushRules.arrive(before, offer)
+                    val gone = before - _offers.value.toSet()
+                    gone.forEach { misses.remove(it.id); _skipped.value = _skipped.value - it.id }
+                    // A newer send from the phone already on screen takes its place there.
+                    val shown = _asking.value
+                    if (answer == PushAnswer.ASK && (shown == null || shown.from == offer.from)) _asking.value = offer
+                    gone
+                }
+                // The same send pushed again is the same ask, and its sender is not told it ended.
+                replaced.filter { it.id != offer.id }.forEach { tellEnd(it.base, it.key, it.files.size, OfferEnd.REPLACED) }
                 keepChecking()
             }
         }
@@ -319,7 +427,7 @@ class PushInbox(
     }
 
     private fun cancel(from: String, key: String) {
-        _offers.value.firstOrNull { it.from == from && it.key == key }?.let { drop(it) }
+        _offers.value.firstOrNull { it.from == from && it.key == key }?.let { end(it, OfferEnd.WITHDRAWN) }
     }
 
     private fun askPair(o: JSONObject) {
@@ -332,23 +440,72 @@ class PushInbox(
 
     // ── answers ──
 
-    /** The pop-up's Accept: the ticked files. Always accept is kept only for a paired phone. */
+    /**
+     * The pop-up's Accept: the ticked files. Always accept is kept only for a paired phone. A send
+     * already answered, from another surface or a second tap, is not answered again.
+     */
     fun accept(offer: PushOffer, always: Boolean) {
         val take = PushRules.taken(offer.files.size, _skipped.value[offer.id].orEmpty())
         if (take.isEmpty()) {
             decline(offer)
             return
         }
+        if (!drop(offer)) return
         if (always && offer.paired) setAlways(offer.from, true)
-        drop(offer)
         tell(offer, declined = false, taken = take.size)
-        fetch(offer.base, offer.key, offer.name, only = if (take.size == offer.files.size) null else take.map { offer.files[it].name })
+        fetch(
+            offer.base, offer.key, offer.name,
+            only = if (take.size == offer.files.size) null else take.map { offer.files[it].name },
+            asked = take.size to offer.files.size,
+        )
     }
 
     fun decline(offer: PushOffer) {
-        drop(offer)
-        tell(offer, declined = true, taken = 0)
-        log("Declined ${offer.title} from ${offer.name}")
+        end(offer, OfferEnd.DECLINED)
+    }
+
+    /**
+     * The ask on send [id] closed without an answer, from any surface: the full dialog's
+     * surroundings or Back, the card's close or swipe, the card over other apps, the notification
+     * swiped away. What that does is [PushRules.dismiss]'s, and every surface calls this one place.
+     */
+    fun dismiss(id: String) {
+        when (PushRules.dismiss(_offers.value, id, _choosing.value)) {
+            Dismiss.BACK_TO_CARD -> doneChoosing()
+            Dismiss.DECLINE -> _offers.value.firstOrNull { it.id == id }?.let { end(it, OfferEnd.DISMISSED) }
+            Dismiss.NOTHING -> Unit
+        }
+    }
+
+    /**
+     * [offer] leaves the list unaccepted, for [why]: taken off once, and its sender told, unless
+     * the sender took it back itself.
+     */
+    private fun end(offer: PushOffer, why: OfferEnd) {
+        if (!drop(offer)) return
+        if (why.told) tellEnd(offer.base, offer.key, offer.files.size, why)
+        when (why) {
+            OfferEnd.DECLINED, OfferEnd.DISMISSED -> log("Declined ${offer.title} from ${offer.name}")
+            OfferEnd.RESTARTED, OfferEnd.WITHDRAWN, OfferEnd.BLOCKED, OfferEnd.REPLACED -> Unit
+            OfferEnd.EXPIRED -> log("No answer to ${offer.title} from ${offer.name}", "it waited 10 minutes")
+            OfferEnd.GONE -> log("${offer.name} stopped sharing ${offer.title}")
+        }
+    }
+
+    /**
+     * The sender of the push [key] at [base], told it ended unaccepted: a decline, with [why]'s
+     * word beside it. Uses only what the constructor gave, because [init] calls it for the sends a
+     * closed Filet left waiting.
+     */
+    private fun tellEnd(base: String, key: String, of: Int, why: OfferEnd) {
+        val body = JSONObject()
+            .put("from", PairedPeers.serviceName(context))
+            .put("key", key)
+            .put("answer", "declined")
+            .put("taken", 0)
+            .put("of", of)
+        why.word?.let { body.put("why", it) }
+        scope.launch(Dispatchers.IO) { runCatching { post("$base/api/push/answer", body) } }
     }
 
     /**
@@ -399,7 +556,6 @@ class PushInbox(
      */
     fun choose(id: String) {
         val offer = _offers.value.firstOrNull { it.id == id } ?: return
-        putOff -= id
         _choosing.value = id
         _asking.value = offer
     }
@@ -409,16 +565,9 @@ class PushInbox(
         _choosing.value = null
     }
 
-    /** The pop-up closed without an answer: the push stays in the Devices list. */
-    fun later() {
-        _asking.value?.let { putOff += it.id }
-        _asking.value = null
-        _choosing.value = null
-    }
-
     /** A held push's row on the Share page, tapped: the pop-up for it. */
     fun show(offer: PushOffer) {
-        putOff -= offer.id
+        if (_offers.value.none { it.id == offer.id }) return
         _asking.value = offer
     }
 
@@ -427,30 +576,40 @@ class PushInbox(
         _pairing.value = null
     }
 
-    private fun drop(offer: PushOffer) {
+    /**
+     * Takes [offer] off the list, once: false when it had left already, so whoever asked does not
+     * answer it a second time. Two surfaces show the same ask (the card and the notification) and
+     * a tap can land twice; the sender is told one answer.
+     */
+    private fun drop(offer: PushOffer): Boolean = synchronized(lock) {
+        if (_offers.value.none { it.id == offer.id }) return false
         _offers.value = _offers.value.filterNot { it.id == offer.id }
         misses.remove(offer.id)
-        putOff.remove(offer.id)
         _skipped.value = _skipped.value - offer.id
         if (_choosing.value == offer.id) _choosing.value = null
-        if (_asking.value?.id == offer.id) _asking.value = if (popupsOn()) PushRules.next(_offers.value, putOff) else null
+        if (_asking.value?.id == offer.id) _asking.value = if (popupsOn()) PushRules.next(_offers.value) else null
+        true
     }
 
     /**
      * A waiting push leaves within about 30 s of its sender cancelling, leaving the Wi-Fi or
-     * closing Filet (two missed checks), and after ten minutes at the latest.
+     * closing Filet (two missed checks), and after ten minutes at the latest. Its sender is told
+     * either way ([OfferEnd.EXPIRED], [OfferEnd.GONE]).
      */
     private fun keepChecking() {
-        if (checking?.isActive == true) return
-        checking = scope.launch(Dispatchers.IO) {
-            while (isActive && _offers.value.isNotEmpty()) {
-                delay(PushRules.CHECK_MS)
-                val now = System.currentTimeMillis()
-                for (o in _offers.value) {
-                    val alive = runCatching { get("${o.base}/api/fast?k=${enc(o.key)}").first == 200 }.getOrDefault(false)
-                    val m = if (alive) 0 else (misses[o.id] ?: 0) + 1
-                    misses[o.id] = m
-                    if (PushRules.stale(o.at, now, m)) drop(o)
+        synchronized(lock) {
+            if (checking?.isActive == true) return
+            checking = scope.launch(Dispatchers.IO) {
+                while (isActive && _offers.value.isNotEmpty()) {
+                    delay(PushRules.CHECK_MS)
+                    val now = System.currentTimeMillis()
+                    for (o in _offers.value) {
+                        val alive = runCatching { get("${o.base}/api/fast?k=${enc(o.key)}").first == 200 }.getOrDefault(false)
+                        val m = if (alive) 0 else (misses[o.id] ?: 0) + 1
+                        val why = PushRules.ended(o.at, now, m)
+                        if (why != null) end(o, why)
+                        else if (_offers.value.any { it.id == o.id }) misses[o.id] = m
+                    }
                 }
             }
         }
@@ -466,10 +625,12 @@ class PushInbox(
      * arrives as its zip.
      *
      * @param only the names of the files to take, when some were left unticked; null takes all.
+     * @param asked for a push, how many were taken of how many offered, so a taking that fails
+     *   before its first file still tells the sender how it ended; null for a scanned code.
      * @return false, having started nothing, when this share is already being fetched. A second
      *   copy of the same files is never what was meant - it was a repeated tap or a repeated scan.
      */
-    fun fetch(base: String, key: String, fromName: String, only: List<String>? = null): Boolean {
+    fun fetch(base: String, key: String, fromName: String, only: List<String>? = null, asked: Pair<Int, Int>? = null): Boolean {
         val once = "$base|$key"
         if (!fetching.begin(once)) return false
         val l = ledger
@@ -570,7 +731,11 @@ class PushInbox(
             } catch (e: Throwable) {
                 val why = if (e is kotlinx.coroutines.CancellationException) "stopped" else e.message ?: "could not be fetched"
                 if (id >= 0) l?.fail(id, why) else log("Could not fetch from $fromName", why)
-                if (taking > 0) tellLanded(base, key, taking, share, arrived, stopped = true)
+                // Bug identified here: a taking that failed before its first file (the share gone,
+                // nothing left in it, the folder not writable) told the sender nothing, and its row
+                // stayed at "taking the files". A push knows what was asked for, so it is told.
+                val told = if (taking > 0) taking to share else asked
+                if (told != null && told.second > 0) tellLanded(base, key, told.first, told.second, arrived, stopped = true)
             } finally {
                 keep?.close()
             }

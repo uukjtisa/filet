@@ -82,10 +82,13 @@ class NearbyManager(
         val told = PushRow.answerOf(
             body.optString("answer"), body.optInt("taken"), body.optInt("of"),
             got = body.optInt("got"), stopped = body.optBoolean("stopped"),
+            why = body.optString("why").ifEmpty { null },
         )
         if (told != null && shared.fastByKey(key) != null) {
             val host = NetHost.plain(address)
-            _fastAnswers.update { all -> all + (key to (all[key].orEmpty() + (host to told))) }
+            heard(key, host)
+            // Merged, never replaced: the two tellings can arrive in either order. See PushRow.merge.
+            _fastAnswers.update { all -> all + (key to (all[key].orEmpty().let { m -> m + (host to PushRow.merge(m[host], told)) })) }
         }
         return org.json.JSONObject().put("ok", true)
     }
@@ -97,11 +100,52 @@ class NearbyManager(
 
     private fun fastHit(key: String, address: String, fetching: Boolean) {
         val host = NetHost.plain(address)
+        heard(key, host)
         _fastSeen.update { all ->
             val seen = all[key].orEmpty()
             all + (key to (seen + (host to PushRow.seen(seen[host], fetching))))
         }
     }
+
+    private val _fastPushes = MutableStateFlow<Map<String, Map<String, FastPush>>>(emptyMap())
+
+    /**
+     * Each push of a fast share as this phone sent it: by the share's key, then by the address it
+     * went to. Kept here rather than in the dialogue, because the share outlives the dialogue
+     * (a closed share waits for the phones it went to) and a rotation makes the dialogue again.
+     */
+    val fastPushes: StateFlow<Map<String, Map<String, FastPush>>> = _fastPushes.asStateFlow()
+
+    /** When anything was last heard from, or sent to, each phone a fast share went to: by "key|address". */
+    private val fastHeard = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun heard(key: String, host: String) {
+        fastHeard["$key|$host"] = System.currentTimeMillis()
+    }
+
+    /** When [host] was last heard from about fast share [key]. */
+    fun lastHeard(key: String, host: String): Long? = fastHeard["$key|${NetHost.plain(host)}"]
+
+    /** Every phone fast share [key] went to, as the drain rule reads them. See [FastEnd.waitsOn]. */
+    private fun receivers(key: String): Map<String, FastEnd.Receiver> {
+        val pushes = _fastPushes.value[key].orEmpty()
+        val seen = _fastSeen.value[key].orEmpty()
+        val told = _fastAnswers.value[key].orEmpty()
+        val active = server.fastActive(key)
+        return (pushes.keys + seen.keys + told.keys + active.keys).associateWith { host ->
+            FastEnd.Receiver(
+                said = pushes[host]?.said,
+                told = told[host],
+                seen = seen[host],
+                active = active[host] ?: 0,
+                lastAt = maxOf(fastHeard["$key|$host"] ?: 0L, pushes[host]?.at ?: 0L),
+            )
+        }
+    }
+
+    /** Whether closing fast share [key] now would wait for a phone rather than end it at once. */
+    fun fastWaits(key: String, now: Long = System.currentTimeMillis()): Boolean =
+        !FastEnd.drained(receivers(key).values, now)
 
     /** Pushes from other Filets. See [PushInbox]. */
     val inbox: PushInbox by lazy {
@@ -260,7 +304,12 @@ class NearbyManager(
      */
     suspend fun push(peer: Peer, f: FastShare): String? = kotlinx.coroutines.withContext(Dispatchers.IO) {
         val s = _state.value
-        if (!s.running) return@withContext null
+        val host = NetHost.plain(peer.host)
+        if (!s.running) {
+            pushed(f.key, host, PushReply.NONE)
+            return@withContext null
+        }
+        pushed(f.key, host, PushReply.SENDING)
         val files = org.json.JSONArray()
         for (t in f.tokens) {
             val e = shared.byToken(t) ?: continue
@@ -279,22 +328,35 @@ class NearbyManager(
         dev.niccc2007.filet.log.FiletLog.i("nearby") {
             "push to ${peer.base}: ${posted::class.simpleName} in ${android.os.SystemClock.elapsedRealtime() - started} ms"
         }
-        when (posted) {
+        val said = when (posted) {
             is PushInbox.Companion.Posted.Reply -> {
-                val answer = posted.json.optString("answer").ifEmpty { null } ?: return@withContext PushReply.UNANSWERED
-                pushedTo.getOrPut(f.key) { mutableSetOf() } += peer.base
-                log("Pushed ${files.length().let { if (it == 1) files.getJSONObject(0).optString("name") else "$it files" }} to ${peer.label}", answer)
-                answer
+                pushedTo.getOrPut(f.key) { java.util.concurrent.ConcurrentHashMap.newKeySet() } += peer.base
+                val answer = posted.json.optString("answer").ifEmpty { null }
+                if (answer != null) {
+                    log("Pushed ${files.length().let { if (it == 1) files.getJSONObject(0).optString("name") else "$it files" }} to ${peer.label}", answer)
+                }
+                answer ?: PushReply.UNANSWERED
             }
             PushInbox.Companion.Posted.Unanswered -> {
                 // It may have landed: Stop must still reach it to take the push back.
-                pushedTo.getOrPut(f.key) { mutableSetOf() } += peer.base
+                pushedTo.getOrPut(f.key) { java.util.concurrent.ConcurrentHashMap.newKeySet() } += peer.base
                 PushReply.UNANSWERED
             }
             PushInbox.Companion.Posted.Unreached -> {
                 discovery.refresh(peer)
                 PushReply.UNREACHED
             }
+        }
+        pushed(f.key, host, said)
+        said
+    }
+
+    /** What the push of [key] to [host] said, now; a share already ended keeps nothing. */
+    private fun pushed(key: String, host: String, said: String) {
+        if (said != PushReply.NONE && said != PushReply.SENDING) heard(key, host)
+        _fastPushes.update { all ->
+            if (shared.fastByKey(key) == null) all
+            else all + (key to (all[key].orEmpty() + (host to FastPush(said, System.currentTimeMillis()))))
         }
     }
 
@@ -316,12 +378,16 @@ class NearbyManager(
      * on stayed on after Stop and after the dialog closed, so the phone went on announcing itself
      * and answering on the network with nothing left to hand out.
      */
+    @Synchronized
     fun stopFast(key: String) {
+        draining.remove(key)?.cancel()
         shared.stopFast(key)
         val now = System.currentTimeMillis()
         if (FastEnd.stopsSharing(startedForFast, shared.fast.value.count { !it.isExpired(now) })) stop()
         _fastSeen.update { it - key }
         _fastAnswers.update { it - key }
+        _fastPushes.update { it - key }
+        fastHeard.keys.removeAll { it.startsWith("$key|") }
         val to = pushedTo.remove(key) ?: return
         scope.launch(Dispatchers.IO) {
             val body = org.json.JSONObject().put("from", PairedPeers.serviceName(context)).put("key", key)
@@ -403,10 +469,7 @@ class NearbyManager(
      * sharing when it is off, as opening the fast share sheet does.
      */
     fun fastShare(nodes: List<dev.niccc2007.filet.vfs.VNode>): FastShare {
-        if (!_state.value.running && !_starting.value) {
-            start()
-            startedForFast = true
-        }
+        startForFast()
         val f = shared.fastShare(nodes, expires = System.currentTimeMillis() + FAST_DAY_MS)
         log(
             if (nodes.size == 1) "Fast share: ${nodes.first().name}" else "Fast share: ${nodes.size} files",
@@ -415,12 +478,84 @@ class NearbyManager(
         return f
     }
 
+    /**
+     * Sharing on for a fast share, when it is off: from opening the fast share dialogue, and from
+     * its Start again once sharing stopped by itself with the dialogue open.
+     */
+    fun startForFast() {
+        if (!_state.value.running && !_starting.value) {
+            start()
+            startedForFast = true
+        }
+    }
+
+    /** Closed fast shares still waiting on a phone, by key: each one's wait. */
+    private val draining = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+
+    /**
+     * The fast share dialogue for [key] closed (its X, Back, or leaving it): the share ends once
+     * no phone it went to still holds it ([FastEnd.drained]), at once when none does. Its wait is
+     * a row on the Activity page, whose Stop ends the share as the dialogue's Stop now does. Sharing switched on
+     * for it stays on until then, under NearbyService (connectedDevice), whose idle stop waits too.
+     */
+    fun closeFast(key: String) {
+        if (shared.fastByKey(key) == null || draining.containsKey(key)) return
+        if (!fastWaits(key)) {
+            stopFast(key)
+            return
+        }
+        val l = ledger
+        lateinit var job: kotlinx.coroutines.Job
+        job = scope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            var id = -1L
+            var stopped = false
+            try {
+                id = l?.start(
+                    title = "Fast share: finishing",
+                    subtitle = waitingFor(key),
+                    source = "Nearby",
+                    cancel = job,
+                    kind = dev.niccc2007.filet.jobs.JobKind.OTHER,
+                ) ?: -1L
+                while (true) {
+                    // Ended some other way (Stop sharing, a Locker locked over its files).
+                    if (shared.fastByKey(key) == null || (!server.isRunning() && !_starting.value)) break
+                    if (!fastWaits(key)) break
+                    if (id >= 0) l?.progress(id, null, waitingFor(key))
+                    kotlinx.coroutines.delay(DRAIN_TICK_MS)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                stopped = true
+                throw e
+            } finally {
+                if (id >= 0) l?.finish(id, if (stopped) "Stopped" else "Ended once every phone was done with it")
+                draining.remove(key)
+                stopFast(key)
+            }
+        }
+        draining[key] = job
+        job.start()
+    }
+
+    /** Who a closed fast share is still waiting on, for its Activity row. */
+    private fun waitingFor(key: String): String {
+        val now = System.currentTimeMillis()
+        val names = discovery.state.value.peers.associate { NetHost.plain(it.host) to it.label }
+        val left = receivers(key).filter { FastEnd.waitsOn(it.value, now) }.keys.map { names[it] ?: it }
+        return when (left.size) {
+            0 -> "Ending"
+            1 -> "Waiting for ${left.first()} to finish"
+            else -> "Waiting for ${left.size} phones to finish"
+        }
+    }
+
 
     val selfName: String get() = PairedPeers.selfName(context)
     fun setSelfName(name: String) = PairedPeers.setSelfName(context, name)
 
     fun isRunning() = server.isRunning()
-    fun idleExpired() = server.idleExpired()
+    /** Sharing has been idle long enough to stop, and no closed fast share is waiting on a phone. */
+    fun idleExpired() = server.idleExpired() && draining.isEmpty()
 
     /**
      * Why sharing cannot start right now, or null when it can.
@@ -790,7 +925,12 @@ class NearbyManager(
         const val KEY_FIXED_PIN = "nearby.fixedPin"
         /** How long a fast share lasts unless changed: a day. */
         const val FAST_DAY_MS = 24L * 60 * 60 * 1000
+        /** How often a closed fast share looks again whether a phone still holds it. */
+        const val DRAIN_TICK_MS = 2_000L
     }
 }
 
 data class Pairing(val peer: Peer, val token: String, val code: String)
+
+/** A push of a fast share, as the sending phone made it: what came back ([said]) and [at] when it went. */
+data class FastPush(val said: String, val at: Long)

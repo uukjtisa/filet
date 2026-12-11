@@ -57,6 +57,7 @@ class FastShareTarget : ComponentActivity() {
                         },
                         nodes = shown,
                         onClose = { finish() },
+                        closeOnLeave = true,
                     )
                 }
             }

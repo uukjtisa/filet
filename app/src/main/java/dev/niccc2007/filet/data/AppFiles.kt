@@ -85,6 +85,31 @@ class AppFiles(private val context: Context) {
     fun readScriptRuns(): String? =
         runCatching { File(context.filesDir, SCRIPT_RUNS).takeIf { it.isFile }?.readText() }.getOrNull()
 
+    /**
+     * The Nearby sends waiting for an answer, written down for the next start: no-backup storage,
+     * because the list names phones on this network and must not travel to another phone in a
+     * backup. Null when there is none.
+     */
+    fun readPushWaiting(): String? =
+        runCatching { File(context.noBackupFilesDir, PUSH_WAITING).takeIf { it.isFile }?.readText() }.getOrNull()
+
+    /** [text] written beside and swapped in; null deletes the file. */
+    fun writePushWaiting(text: String?) {
+        runCatching {
+            val f = File(context.noBackupFilesDir, PUSH_WAITING)
+            if (text == null) {
+                f.delete()
+                return
+            }
+            val tmp = File(context.noBackupFilesDir, "$PUSH_WAITING.tmp")
+            tmp.writeText(text)
+            java.nio.file.Files.move(
+                tmp.toPath(), f.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            )
+        }
+    }
+
     /** Written beside and swapped in, so a write cut short leaves the last history whole. */
     fun writeScriptRuns(text: String) {
         runCatching {
@@ -314,6 +339,7 @@ class AppFiles(private val context: Context) {
 
     private companion object {
         const val SCRIPT_RUNS = "script-runs.json"
+        const val PUSH_WAITING = "nearby-waiting.json"
         const val STAGES = "stages"
         const val CHECKS = "archive-checks"
         const val CLEANUP = "music-cleanup"

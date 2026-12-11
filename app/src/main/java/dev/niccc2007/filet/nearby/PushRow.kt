@@ -13,9 +13,17 @@ enum class FastSeen { ASKED, FETCHING }
 /**
  * The other phone's answer to a push, told back once it was given: declined, or [taken] of [of].
  * Told again once the files are in: [got] of them arrived, and [stopped] when the taking ended
- * early. [got] is null until then.
+ * early. [got] is null until then. A decline the other phone made without anyone choosing it
+ * carries [why] (an [OfferEnd]'s word); an older Filet sends none, and reads as declined.
  */
-data class FastAnswer(val declined: Boolean, val taken: Int, val of: Int, val got: Int? = null, val stopped: Boolean = false)
+data class FastAnswer(
+    val declined: Boolean,
+    val taken: Int,
+    val of: Int,
+    val got: Int? = null,
+    val stopped: Boolean = false,
+    val why: String? = null,
+)
 
 /** The states a push row has before the other phone answers, beside the answers it sends. */
 object PushReply {
@@ -24,6 +32,8 @@ object PushReply {
     const val UNREACHED = "unreached"
     /** The push went out and no reply came back in time. It may still have arrived. */
     const val UNANSWERED = "unanswered"
+    /** Not sent: sharing was off when the push was asked for. */
+    const val NONE = "none"
 }
 
 /** A push row's words, from the reply and what the server saw. Pure. */
@@ -38,9 +48,9 @@ object PushRow {
      * on it?" while the other phone was showing the pop-up or already taking the files. What the
      * server sees from that phone now outranks a reply that went missing.
      */
-    fun detail(said: String?, seen: FastSeen?, paired: Boolean, told: FastAnswer? = null): String = when {
+    fun detail(said: String?, seen: FastSeen?, paired: Boolean, told: FastAnswer? = null, quiet: Boolean = false): String = when {
         // What the other phone said once it answered outranks what was guessed before it did.
-        told?.declined == true -> "Declined"
+        told?.declined == true -> declined(told.why)
         // Bug identified here: the row stopped at "taking the files" and never said how it ended.
         // The other phone tells once its taking is over, and that is the last word.
         told?.got != null -> landed(told)
@@ -48,6 +58,9 @@ object PushRow {
         seen == FastSeen.FETCHING -> "Answered: taking the files"
         told != null -> "Accepted"
         said == "blocked" -> "They are not taking pushes from this phone"
+        // Bug identified here: a push nobody answered read "waiting" for as long as the dialogue
+        // was open, long after the other phone had let it go. It ends as the other phone's does.
+        quiet && waiting(said, seen) -> "No answer in 10 minutes"
         said == "accepted" -> "Sent: it arrives without asking"
         said == "held" -> "Waiting: their pop-ups are off"
         asked(said) || seen == FastSeen.ASKED -> "Sent: waiting for them to accept"
@@ -56,6 +69,19 @@ object PushRow {
         said == PushReply.UNREACHED -> "Could not reach it. Is Filet open on it? Tap to try again"
         said == null -> if (paired) "Paired" else "Tap to send"
         else -> "No answer. Is Filet open on it?"
+    }
+
+    /**
+     * A decline, by why it was made. [OfferEnd.DISMISSED] is a decline as much as the button: the
+     * ask was closed without taking anything.
+     */
+    fun declined(why: String?): String = when (why) {
+        OfferEnd.BLOCKED.word -> "They are not taking pushes from this phone"
+        OfferEnd.EXPIRED.word -> "No answer in 10 minutes"
+        OfferEnd.GONE.word -> "They lost touch with this phone"
+        OfferEnd.REPLACED.word -> "Replaced by a newer send"
+        OfferEnd.RESTARTED.word -> "Their Filet closed before answering"
+        else -> "Declined"
     }
 
     /** How the taking ended, in the row. */
@@ -70,21 +96,40 @@ object PushRow {
     }
 
     /** Whether the row shows as answered: the other phone has the offer or the files. */
-    fun answered(said: String?, seen: FastSeen?, told: FastAnswer? = null): Boolean =
-        told?.declined != true && (told != null || seen != null || asked(said) || said == "accepted" || said == "held")
+    fun answered(said: String?, seen: FastSeen?, told: FastAnswer? = null, quiet: Boolean = false): Boolean =
+        told?.declined != true && !(quiet && told == null && waiting(said, seen)) &&
+            (told != null || seen != null || asked(said) || said == "accepted" || said == "held")
+
+    /** Sent, and the other phone has not answered or taken anything yet. */
+    private fun waiting(said: String?, seen: FastSeen?): Boolean =
+        seen != FastSeen.FETCHING && (asked(said) || said == "held" || said == PushReply.UNANSWERED || seen == FastSeen.ASKED)
 
     /**
      * The answer a phone told back, or null for anything that is not one. "received" is the
      * second telling, once the files are in: [got] of [taken] arrived, [stopped] when it ended
      * early. A Filet too old to send it never does, and its row stays at "taking the files".
      */
-    fun answerOf(answer: String?, taken: Int, of: Int, got: Int = 0, stopped: Boolean = false): FastAnswer? = when {
+    fun answerOf(answer: String?, taken: Int, of: Int, got: Int = 0, stopped: Boolean = false, why: String? = null): FastAnswer? = when {
         of <= 0 -> null
-        answer == "declined" -> FastAnswer(true, 0, of)
+        answer == "declined" -> FastAnswer(true, 0, of, why = why?.take(20)?.ifEmpty { null })
         answer == "accepted" -> FastAnswer(false, taken.coerceIn(1, of), of)
         answer == "received" -> taken.coerceIn(1, of).let { t -> FastAnswer(false, t, of, got.coerceIn(0, t), stopped) }
         else -> null
     }
+
+    /**
+     * [next] told by a phone, over what it told before. The two tellings travel separately and can
+     * arrive out of order, so a last word (declined, or the files in) is never taken back by an
+     * earlier one arriving late.
+     *
+     * Bug identified here: the second telling replaced the first whichever came last, so an
+     * "accepted" overtaken on the network by its own "received" put the row back at "taking the
+     * files" for good.
+     */
+    fun merge(prev: FastAnswer?, next: FastAnswer): FastAnswer =
+        if (prev != null && final(prev) && !final(next)) prev else next
+
+    private fun final(a: FastAnswer) = a.declined || a.got != null
 
     /**
      * Whether the other phone is showing the question.
