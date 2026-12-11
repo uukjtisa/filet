@@ -8,7 +8,9 @@ import org.junit.Test
 /**
  * The window's place and when it moves. Bug identified here: a window built from just before the
  * point put the point near its top edge, so the scroll to it asked for a window further up, then
- * further down, without end, after every drag of the rail.
+ * further down, without end, after every drag of the rail. Then a move in the middle of a scroll
+ * cut the fling and put the screen back at the start of a wrapped line: the move waits for the
+ * scroll to stop unless the screen is about to hit the window's end.
  */
 class SlideTest {
 
@@ -19,19 +21,23 @@ class SlideTest {
     }
 
     @Test
-    fun `a centred window of rows a thousand characters long does not move again`() {
-        // A one-line file wrapped into rows of 1,000: about 262 rows, the point in the middle.
-        val rows = Slide.SIZE / 1_000
-        val first = rows / 2
-        assertFalse(Slide.needed(first, first + 30, rows, moreAbove = true, moreBelow = true))
+    fun `a centred window never asks to move, however tall the text is`() {
+        val view = 2_000
+        for (content in listOf(10_000, 40_000, 260_000)) {
+            val max = content - view
+            val middle = content / 2
+            assertEquals("content $content", Slide.Need.NONE, Slide.needed(middle, max, view, moreAbove = true, moreBelow = true))
+        }
     }
 
     @Test
-    fun `near an end with more beyond it the window moves, at the file's ends it does not`() {
-        assertTrue(Slide.needed(5, 35, 262, moreAbove = true, moreBelow = true))
-        assertTrue(Slide.needed(220, 250, 262, moreAbove = true, moreBelow = true))
-        assertFalse(Slide.needed(5, 35, 262, moreAbove = false, moreBelow = true))
-        assertFalse(Slide.needed(220, 250, 262, moreAbove = true, moreBelow = false))
+    fun `within a screen of an end it moves now, within two once the scroll stops`() {
+        val view = 2_000
+        val max = 200_000
+        assertEquals(Slide.Need.NOW, Slide.needed(500, max, view, moreAbove = true, moreBelow = true))
+        assertEquals(Slide.Need.SOON, Slide.needed(3_000, max, view, moreAbove = true, moreBelow = true))
+        assertEquals(Slide.Need.NOW, Slide.needed(max - 500, max, view, moreAbove = true, moreBelow = true))
+        assertEquals(Slide.Need.NONE, Slide.needed(500, max, view, moreAbove = false, moreBelow = true))
     }
 
     @Test

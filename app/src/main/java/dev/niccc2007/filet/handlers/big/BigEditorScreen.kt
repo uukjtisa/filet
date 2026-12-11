@@ -213,7 +213,7 @@ internal fun BigEditorScreen(vm: BrowserViewModel, node: VNode) {
      * a newer load cancels an older one, the scroll to the point is instant, and nothing moves the
      * window again until the load has settled ([Held.settling]).
      */
-    fun show(at: Long, top: Long? = null, caret: Long? = null, select: LongRange? = null) {
+    fun show(at: Long, top: Long? = null, caret: Long? = null, select: LongRange? = null, delta: Int = 0) {
         val t = cur() ?: return
         val ed = editor ?: return
         held.job?.cancel()
@@ -251,10 +251,15 @@ internal fun BigEditorScreen(vm: BrowserViewModel, node: VNode) {
                 } else if (caret != null) {
                     pos(caret)?.let { ed.setSelection(it.line, it.column) }
                 }
-                pos(target)?.let { p -> ed.post { scrollToLine(ed, p.line) } }
+                // Put back now, and again each time wrapping finishes laying the new text out:
+                // sora restores a position it remembered from the old text when it does.
+                pos(target)?.let { p ->
+                    held.place = p.line to delta
+                    ed.post { held.place?.let { (line, d) -> scrollToLine(ed, line, d) } }
+                }
                 topByte = target
-                // The scroll lands a frame later, and wrapping lays the new text out after it.
                 delay(Slide.SETTLE_MS)
+                held.place = null
             } finally {
                 if (held.job === me) held.settling = false
             }
@@ -276,18 +281,21 @@ internal fun BigEditorScreen(vm: BrowserViewModel, node: VNode) {
         val t = cur() ?: return
         if (held.applying || held.settling || stale) return
         val first = ed.firstVisibleLine
-        val last = ed.lastVisibleLine
         val topIndex = runCatching { ed.text.getCharIndex(first, 0) }.getOrDefault(0)
         val top = w.offsetOf(topIndex)
         topByte = top
-        if (!Slide.needed(first, last, ed.lineCount, moreAbove = w.start > 0, moreBelow = w.end < t.doc.length)) return
+        val idle = android.os.SystemClock.uptimeMillis() - held.lastScroll >= Slide.IDLE_MS
+        val how = Slide.needed(ed.offsetY, ed.scrollMaxY, ed.height, moreAbove = w.start > 0, moreBelow = w.end < t.doc.length)
+        if (how == Slide.Need.NONE || (how == Slide.Need.SOON && !idle)) return
+        // Where the screen's top is inside its first line, so the same pixel row comes back.
+        val delta = ed.offsetY - lineTop(ed, first)
         val c = ed.cursor
         val caret = w.offsetOf(c.left)
         val selected = if (c.isSelected) w.offsetOf(c.left) until w.offsetOf(c.right) else null
         // A selection that will not fit what is shown next is carried as a big one.
         val fits = selected == null || selected.last - selected.first < Slide.SIZE / 4
         if (!fits) bigSel = selected
-        show(top, top = top, caret = caret.takeIf { selected == null }, select = selected?.takeIf { fits })
+        show(top, top = top, caret = caret.takeIf { selected == null }, select = selected?.takeIf { fits }, delta = delta)
     }
 
     fun step(back: Boolean) {
@@ -675,7 +683,13 @@ internal fun BigEditorScreen(vm: BrowserViewModel, node: VNode) {
                             }
                             subscribeAlways(ScrollEvent::class.java) {
                                 scrolling = true
+                                held.lastScroll = android.os.SystemClock.uptimeMillis()
                                 slideIfNear()
+                                // And once the scroll has stopped, for a window near an end.
+                                postDelayed({ slideIfNear() }, Slide.IDLE_MS + 20)
+                            }
+                            onLayoutReady = {
+                                held.place?.let { (line, d) -> scrollToLine(this, line, d) }
                             }
                             editor = this
                         }
@@ -747,11 +761,13 @@ internal object Slide {
     /** About how much of the file the editor holds at once. */
     const val SIZE = 256 * 1024
 
-    /** Within this many of the editor's lines of either end, the window moves. */
-    const val NEAR = 40
-
     /** How long a new window has to settle on screen before scrolling may move it again. */
-    const val SETTLE_MS = 250L
+    const val SETTLE_MS = 300L
+
+    /** A scroll still for this long has stopped: the window may move then without cutting a fling. */
+    const val IDLE_MS = 150L
+
+    enum class Need { NONE, SOON, NOW }
 
     /** Where a window for [target] starts: with [target] in its middle, far from both ends. */
     fun startFor(target: Long): Long = maxOf(0L, target - SIZE / 2)
@@ -760,9 +776,23 @@ internal object Slide {
     fun holds(start: Long, end: Long, target: Long, length: Long): Boolean =
         target >= start && (target < end || end >= length)
 
-    /** Whether the screen, lines [first] to [last] of [lines], is near an end with more beyond it. */
-    fun needed(first: Int, last: Int, lines: Int, moreAbove: Boolean, moreBelow: Boolean): Boolean =
-        (moreBelow && last >= lines - NEAR) || (moreAbove && first < NEAR)
+    /**
+     * Whether the window should move, from the scroll in pixels: [offset] of [maxOffset], a screen
+     * of [view]. NOW within a screen of an end with more file beyond it (a fling would stop there
+     * anyway); SOON within two screens or a quarter of the window, done once the scroll stops; else
+     * NONE. A window centred on the point is never SOON, so a move never asks for another.
+     */
+    fun needed(offset: Int, maxOffset: Int, view: Int, moreAbove: Boolean, moreBelow: Boolean): Need {
+        val above = offset
+        val below = maxOffset - offset
+        val margin = minOf(2 * view, (maxOffset + view) / 4)
+        val near = minOf(view, margin)
+        return when {
+            (moreAbove && above < near) || (moreBelow && below < near) -> Need.NOW
+            (moreAbove && above < margin) || (moreBelow && below < margin) -> Need.SOON
+            else -> Need.NONE
+        }
+    }
 }
 
 /** The steps the rail divides the file into: fine enough that a pixel of drag is a step. */
@@ -795,6 +825,9 @@ private class PiecesOf(private val clip: BigClip.Held) : dev.niccc2007.filet.tex
 /** What the screen holds, kept outside Compose's state: read from the editor's own callbacks. */
 private class Held {
     @Volatile var window: Window? = null
+    /** The editor line and pixels into it the screen's top is put back to while a load settles. */
+    @Volatile var place: Pair<Int, Int>? = null
+    @Volatile var lastScroll = 0L
     /** The window load in flight; a newer one cancels it. */
     @Volatile var job: Job? = null
     /** From a window load until it has settled on screen: scrolling meanwhile does not move it. */
@@ -1029,10 +1062,15 @@ private fun GoToDialog(
     }
 }
 
-/** Scroll so [line] is the first on screen; sora reports a line's offset at its row's bottom. */
-private fun scrollToLine(ed: FiletCodeEditor, line: Int) {
+/** The top of [line]'s first row, in pixels; sora reports a line's offset at its row's bottom. */
+private fun lineTop(ed: FiletCodeEditor, line: Int): Int {
     val l = line.coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
-    val y = (ed.layout.getCharLayoutOffset(l, 0)[0] - ed.rowHeight).toInt().coerceIn(0, ed.scrollMaxY.coerceAtLeast(0))
+    return runCatching { (ed.layout.getCharLayoutOffset(l, 0)[0] - ed.rowHeight).toInt() }.getOrDefault(0)
+}
+
+/** Scroll so the screen's top is [delta] pixels into [line]. */
+private fun scrollToLine(ed: FiletCodeEditor, line: Int, delta: Int = 0) {
+    val y = (lineTop(ed, line) + delta).coerceIn(0, ed.scrollMaxY.coerceAtLeast(0))
     ed.scroller.forceFinished(true)
     // At once: an animated scroll passes the window's top on the way and reads as a scroll there.
     ed.scroller.startScroll(ed.offsetX, ed.offsetY, 0, y - ed.offsetY, 0)

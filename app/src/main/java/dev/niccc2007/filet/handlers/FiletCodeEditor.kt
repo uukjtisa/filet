@@ -53,6 +53,18 @@ class FiletCodeEditor(context: Context) : CodeEditor(context) {
     /** Big-file mode's Select all, Copy and Paste, which reach past the part of the file held. */
     var bigHooks: BigHooks? = null
 
+    /**
+     * Told on the main thread each time wrapping finishes laying the text out. sora then puts back
+     * a scroll position it remembered from before the layout; big-file mode, which has just replaced
+     * the text, puts its own back after that one.
+     */
+    var onLayoutReady: (() -> Unit)? = null
+
+    override fun setLayoutBusy(busy: Boolean) {
+        super.setLayoutBusy(busy)
+        if (!busy) onLayoutReady?.let { ready -> post { ready() } }
+    }
+
     interface BigHooks {
         fun selectAll(): Boolean
         fun copy(cut: Boolean): Boolean
