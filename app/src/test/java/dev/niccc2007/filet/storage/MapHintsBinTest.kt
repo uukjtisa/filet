@@ -32,7 +32,7 @@ class MapHintsBinTest {
     )
     private val records = mapOf(root to listOf(item("old1", 20, 700 * mb), item("new1", 1, 300 * mb)))
 
-    @Test fun `the bin is one safe hint: what it holds, its size, and how much is old`() {
+    @Test fun `the bin is one safe hint, with what it holds, its size, and how much is old`() {
         val h = MapHints.bin(binned, records, keepDays = 30, now = now)!!
         assertEquals(HintKind.BIN, h.kind)
         assertEquals(HintGroup.SAFE, h.group)
