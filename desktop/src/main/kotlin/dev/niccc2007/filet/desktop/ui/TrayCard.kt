@@ -16,12 +16,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -71,41 +71,26 @@ object TrayWords {
     /** The card's countdown, in whole seconds rounded up. */
     fun closingIn(leftMs: Int): String = "Closing in ${(leftMs.coerceAtLeast(0) + 999) / 1000}s"
 
-    /**
-     * The time left after [elapsedNs] more of it: unchanged while [held], never below nothing.
-     * Counted from the real clock, so a late frame moves the count by the time that really passed.
-     */
-    fun after(leftNs: Long, elapsedNs: Long, held: Boolean): Long =
-        if (held) leftNs else (leftNs - elapsedNs.coerceAtLeast(0)).coerceAtLeast(0)
+    /** The time left at [nowNs] of a count that ends at [endNs], never below nothing. */
+    fun leftAt(endNs: Long, nowNs: Long): Long = (endNs - nowNs).coerceAtLeast(0)
 
     /** How much of the bar is left to draw, 1 full to 0 empty. */
     fun bar(leftMs: Long): Float = (leftMs.toFloat() / CARD_MS).coerceIn(0f, 1f)
-
-    /**
-     * Whether the pointer is on the card, which holds its count: [pointer] and [card] in screen
-     * coordinates, either null when not known (no pointer, card not shown yet), which never holds.
-     */
-    fun held(pointer: java.awt.Point?, card: java.awt.Rectangle?): Boolean =
-        pointer != null && card != null && card.contains(pointer)
 }
 
 /**
  * The card that says Filet Desktop is in the tray (hub 353c355bbd4a42f1): at a start in the tray,
  * and when the window is put there. Systema Auxilium's start-up card in Filet's colours, bottom
  * right above the taskbar, on top and never taking focus. It counts itself away in
- * [TrayWords.CARD_MS]; a pointer over it holds the count.
+ * [TrayWords.CARD_MS], one continuous run whatever the pointer does; Open and Close end it early.
  *
- * Bug identified here: the hold read Compose's hover state, and a window that never takes focus
- * does not always get the pointer's exit, so a pointer that once crossed the card held the count
- * at its value for good and the card had to be closed by hand. The hold is now where the pointer
- * really is, asked on every tick ([TrayWords.held]).
- *
- * Bug identified here: the count moved in 100 ms steps of a fixed 100 ms, so the bar jumped a
- * fifth of a centimetre ten times a second and read as stopping and starting, and a late tick
- * did not count the time it lost, so any hitch on the drawing thread held the bar still and made
- * the card stay longer. It now advances on every frame of the card's own window by the time that
- * really passed ([TrayWords.after]), and the bar is redrawn alone: the words recompose once a
- * second.
+ * Bug identified here, after two fixes that missed it: the count was held while the pointer was on
+ * the card, and it was advanced by a coroutine in the card's composition. Filmed on the real tool,
+ * the bar ran smoothly for under a second, then stood still for fifteen until Close, while the
+ * drawing thread sat idle and Close still answered: the count had stopped, not the window. The
+ * hold is gone (the card is a notice with a fixed life, not a thing to keep open), and the count
+ * runs on a Swing timer on that same thread, which Close shows is always free, to a fixed end
+ * set when the card is first on screen ([TrayWords.leftAt]). The bar is redrawn alone and the words recompose once a second.
  */
 @Composable
 fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit) {
@@ -123,9 +108,10 @@ fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit) {
         },
     )
     // The time left, in ms: read by the bar while drawing and by the words through [closing], so a
-    // frame redraws the bar and nothing else.
+    // tick redraws the bar and nothing else.
     val left = remember { mutableLongStateOf(TrayWords.CARD_MS.toLong()) }
     val closing by remember { derivedStateOf { TrayWords.closingIn(left.longValue.toInt()) } }
+    val gone by rememberUpdatedState(onGone)
     val running by host.running.collectAsState()
     val shares by host.shares.collectAsState()
     val address by host.address.collectAsState()
@@ -141,20 +127,26 @@ fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit) {
         focusable = false,
         alwaysOnTop = true,
     ) {
-        // Every frame of this window, or every 100 ms when it draws none: a hidden or covered
-        // window still counts itself away.
-        LaunchedEffect(Unit) {
-            var leftNs = TrayWords.CARD_MS * 1_000_000L
-            var last = System.nanoTime()
-            while (leftNs > 0) {
-                kotlinx.coroutines.withTimeoutOrNull(100) { withFrameNanos { } }
+        // The count, from the moment the card is on screen: a window shown cold (a start in the
+        // tray) can take seconds to appear, and a count begun at composition spent them unseen.
+        DisposableEffect(Unit) {
+            var end = 0L
+            val timer = javax.swing.Timer(15, null)
+            timer.addActionListener {
                 val now = System.nanoTime()
-                val pointer = runCatching { java.awt.MouseInfo.getPointerInfo()?.location }.getOrNull()
-                leftNs = TrayWords.after(leftNs, now - last, TrayWords.held(pointer, window.takeIf { it.isShowing }?.bounds))
-                last = now
+                if (end == 0L) {
+                    if (!window.isShowing) return@addActionListener
+                    end = now + TrayWords.CARD_MS * 1_000_000L
+                }
+                val leftNs = TrayWords.leftAt(end, now)
                 left.longValue = leftNs / 1_000_000
+                if (leftNs == 0L) {
+                    timer.stop()
+                    gone()
+                }
             }
-            onGone()
+            timer.start()
+            onDispose { timer.stop() }
         }
         Box(
             Modifier.fillMaxSize()
@@ -182,7 +174,7 @@ fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit) {
                     Spacer(Modifier.height(3.dp))
                     Txt("Open it again from the Filet mark in the tray.", 11.5, Ink.muted)
                     Spacer(Modifier.weight(1f))
-                    // The count, drawn: it runs down, and stops while the pointer is on the card.
+                    // The count, drawn: it runs down in one go.
                     Box(
                         Modifier.fillMaxWidth().height(2.dp).background(Ink.line, RoundedCornerShape(1.dp)).drawBehind {
                             drawRoundRect(

@@ -33,23 +33,14 @@ class TrayWordsTest {
     }
 
     @Test
-    fun `the count holds only while the pointer is really on the card`() {
-        val card = java.awt.Rectangle(1500, 820, 380, 196)
-        assertTrue(TrayWords.held(java.awt.Point(1600, 900), card))
-        assertFalse(TrayWords.held(java.awt.Point(100, 100), card))
-        // A card not shown yet, or no pointer at all, never holds: the count runs.
-        assertFalse(TrayWords.held(java.awt.Point(1600, 900), null))
-        assertFalse(TrayWords.held(null, card))
-    }
-
-    @Test
-    fun `the count runs on real time, holds under the pointer, and never goes below nothing`() {
+    fun `the count runs from a fixed end, whatever happens meanwhile, and never goes below nothing`() {
+        val end = 10_000_000_000L
         val five = TrayWords.CARD_MS * 1_000_000L
-        // A late frame counts the whole time that passed, not one fixed step.
-        assertEquals(five - 250_000_000L, TrayWords.after(five, 250_000_000L, held = false))
-        assertEquals(five, TrayWords.after(five, 250_000_000L, held = true))
-        assertEquals(0L, TrayWords.after(100L, 1_000_000_000L, held = false))
-        assertEquals(five, TrayWords.after(five, -5L, held = false))
+        assertEquals(five, TrayWords.leftAt(end, end - five))
+        // A tick that comes late still lands where the real time says.
+        assertEquals(five - 1_250_000_000L, TrayWords.leftAt(end, end - five + 1_250_000_000L))
+        assertEquals(0L, TrayWords.leftAt(end, end))
+        assertEquals(0L, TrayWords.leftAt(end, end + 3_000_000_000L))
         assertEquals(1f, TrayWords.bar(TrayWords.CARD_MS.toLong()))
         assertEquals(0.5f, TrayWords.bar(TrayWords.CARD_MS / 2L))
         assertEquals(0f, TrayWords.bar(-3L))
