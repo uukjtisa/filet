@@ -120,6 +120,7 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
             setAttribute(DavDiscovery.ATTR_SCOPE, scope)
             setAttribute(DavDiscovery.ATTR_WRITE, if (writable) "1" else "0")
             setAttribute(DavDiscovery.ATTR_ID, deviceId(context))
+            setAttribute(DavDiscovery.ATTR_SHARE, id.toString())
             NsdPick.announceOwnIpv4(this)
         }
         val listener = object : NsdManager.RegistrationListener {
@@ -391,6 +392,7 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
                         scope = attr(i, DavDiscovery.ATTR_SCOPE) ?: "",
                         writable = attr(i, DavDiscovery.ATTR_WRITE) == "1",
                         deviceId = attr(i, DavDiscovery.ATTR_ID).orEmpty(),
+                        shareId = attr(i, DavDiscovery.ATTR_SHARE).orEmpty(),
                     )
                     // Replace by key rather than append. A resolver re-announces, and a list that
                     // appends shows the same phone four times after a minute on the network.

@@ -219,7 +219,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
     // disappearing as if Filet had lost the device, from nothing more than one slow measurement. A
     // volume on this device is shown whether or not its size is known; only something reached over
     // the network has to prove it is there.
-    val live = app.volumes.filter { !it.remote || (it.free != null && it.total != null) }
+    val live = app.volumes.filter { !it.remote || it.answers }
     val volumeOf = live.associateBy { it.node.path.toString() }
     // Termux, if it is here and not yet connected. Shown only when installed, so this is not a
     // permanent advertisement for an app somebody does not have - and it disappears once its tree
@@ -892,7 +892,7 @@ private fun VolumeTile(
     }
     val used = if (v.free != null && v.total != null && v.total > 0) (v.total - v.free).coerceAtLeast(0) else null
     val net = v.remote
-    val reachable = v.free != null && v.total != null
+    val reachable = v.answers
     val r = v.removable
     val busy = writing.isNotEmpty()
     val asksWriting = !busy && r?.needsGrant == true
@@ -917,7 +917,7 @@ private fun VolumeTile(
         kind = v.label,
         // Free is the number being looked for, with the denominator underneath. "12 GB free"
         // alone says nothing about whether that is an empty card or a full phone.
-        value = v.free?.let { humanSize(it) } ?: if (net) "Offline" else "—",
+        value = v.free?.let { humanSize(it) } ?: if (net && !reachable) "Offline" else "—",
         caption = when {
             // While something is being written to it, the one thing worth saying about a drive
             // that can be pulled out.
@@ -926,6 +926,8 @@ private fun VolumeTile(
             asksWriting -> "Read only · Allow writing"
             used != null && v.total != null -> "free of ${humanSize(v.total)} · ${humanSize(used)} used"
             v.free != null -> "free"
+            // It answers, and its host cannot read a size for where the share starts.
+            net && reachable -> "Connected · size not shared"
             // A network drive that does not answer is not a drive with an unreadable size - it is
             // a drive that is not there, and saying so names something the reader can act on.
             net -> "Network drive not answering"

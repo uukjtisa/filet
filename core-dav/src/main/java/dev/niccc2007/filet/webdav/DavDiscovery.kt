@@ -59,6 +59,20 @@ object DavDiscovery {
     const val ATTR_ID = "id"
 
     /**
+     * The id of the share announced, so two shares on one device - one port, told apart only by
+     * their codes, which are never broadcast - are two things to a listener.
+     *
+     * Bug identified here: with only the device and the port to go on, a second share from a phone
+     * that already had one saved was taken for the saved one, and never got a drive of its own.
+     * The id is not a secret: it is a number the hosting phone made for the share. A saved remote
+     * learns the same id from [SHARE_HEADER] on its own requests, which need the code.
+     */
+    const val ATTR_SHARE = "sid"
+
+    /** The reply header that carries [ATTR_SHARE]'s value to a request that named the code. */
+    const val SHARE_HEADER = "X-Filet-Share"
+
+    /**
      * The announcer's own IPv4 addresses, comma-separated, so a listener can dial one even when
      * its resolver hands back nothing but an IPv6 link-local address.
      *
@@ -162,6 +176,8 @@ data class DavHost(
      * value that happens to match other empties.
      */
     val deviceId: String = "",
+    /** The announced share's id ([DavDiscovery.ATTR_SHARE]), or empty from a host too old to send one. */
+    val shareId: String = "",
 ) {
     /**
      * A stable identity, so re-resolving does not duplicate the row.

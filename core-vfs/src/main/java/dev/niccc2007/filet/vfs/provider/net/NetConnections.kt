@@ -185,6 +185,21 @@ class NetConnections(context: Context) {
     }
 
     /**
+     * Which share of a Filet phone a saved remote is, as that phone numbers its shares
+     * (`DavDiscovery.ATTR_SHARE`), learned from the phone's own replies to this remote.
+     *
+     * Kept beside the connections rather than in them: it is not part of what the remote IS (its
+     * code is), so it needs no identity rule and no place in an export, and a value lost is only
+     * learned again on the next reply. Written only when it changes.
+     */
+    fun shareIdOf(id: String): String = sp.getString(SHARE_IDS_PREFIX + id, null).orEmpty()
+
+    fun noteShareId(id: String, shareId: String) {
+        if (shareId.isBlank() || shareIdOf(id) == shareId) return
+        sp.edit().putString(SHARE_IDS_PREFIX + id, shareId).apply()
+    }
+
+    /**
      * Record an address discovered for [id], if it is genuinely new.
      *
      * @return true when something was learned, which is also the signal not to write on every
@@ -219,7 +234,7 @@ class NetConnections(context: Context) {
 
     /** The fields [Sightings] compares a discovered host against. */
     private fun NetConnection.forMatching() =
-        Sightings.Saved(id, deviceId, host, altHosts, port)
+        Sightings.Saved(id, deviceId, host, altHosts, port, shareIdOf(id))
 
     /**
      * Write whatever a discovered host teaches the saved remotes.
@@ -425,6 +440,7 @@ class NetConnections(context: Context) {
 
     private companion object {
         const val KEY = "connections"
+        const val SHARE_IDS_PREFIX = "shareId."
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "filet-net-secrets"
         const val TRANSFORM = "AES/GCM/NoPadding"

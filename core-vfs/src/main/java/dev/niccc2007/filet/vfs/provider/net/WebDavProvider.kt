@@ -572,6 +572,9 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
             http.disconnect()
             throw status(code, path, method)
         }
+        // A Filet phone names the share that answered (DavDiscovery.SHARE_HEADER), which is how a
+        // saved share is told apart from another share on the same phone. Other servers send none.
+        http.getHeaderField(SHARE_HEADER)?.trim()?.let { connections.noteShareId(c.id, it) }
         val text = http.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
         http.disconnect()
         return text
@@ -708,19 +711,25 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
 
     private val quotaCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Pair<Long, Long>?, Long>>()
 
-    private companion object {
+    companion object {
+        /**
+         * The reply header a Filet phone names its share in. core-dav's `DavDiscovery.SHARE_HEADER`
+         * is the same string (this module cannot see that one); `ShareHeaderTest` holds them equal.
+         */
+        const val SHARE_HEADER = "X-Filet-Share"
+
         /** How long a free-space reading is reused. It is a network round trip per card draw. */
-        const val QUOTA_TTL_MS = 30_000L
+        private const val QUOTA_TTL_MS = 30_000L
 
         /**
          * How long an unreachable answer keeps.
          *
          * Short. It is a statement about this moment, not about the share.
          */
-        const val QUOTA_MISS_TTL_MS = 4_000L
+        private const val QUOTA_MISS_TTL_MS = 4_000L
 
         /** How long a liveness probe waits before deciding nothing is there. */
-        const val PROBE_TIMEOUT_MS = 2_500
+        private const val PROBE_TIMEOUT_MS = 2_500
 
         /**
          * Bytes moved per read and per write on an upload.
@@ -729,15 +738,15 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
          * about this size, and the difference over a large file is measurable rather than
          * theoretical.
          */
-        const val UPLOAD_BUFFER = 64 * 1024
+        private const val UPLOAD_BUFFER = 64 * 1024
 
         /** Why Filet's own server refused (its DavRefusal). */
-        const val REASON_HEADER = "X-Filet-Reason"
+        private const val REASON_HEADER = "X-Filet-Reason"
 
         /** The name prefix of an upload's part on Filet's own server (its DavResume). */
-        const val PART_PREFIX = ".filet-part-"
+        private const val PART_PREFIX = ".filet-part-"
 
-        val PROPFIND_BODY = """
+        private val PROPFIND_BODY = """
             <?xml version="1.0" encoding="utf-8" ?>
             <d:propfind xmlns:d="DAV:">
               <d:prop>

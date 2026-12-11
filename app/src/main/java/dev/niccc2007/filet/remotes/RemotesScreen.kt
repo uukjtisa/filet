@@ -221,8 +221,10 @@ fun RemotesScreen(vm: BrowserViewModel) {
             // A Filet host carries the id of the install that announced it; nothing else does.
             // That is what decides whether this row can be linked to an existing entry, and
             // which of the two "already saved" questions to ask.
+            // By the row's own key: one phone can announce several shares on one port, and the
+            // first of them by address and port was every row's host.
             val host = remember(found.hosts, s.key) {
-                found.hosts.firstOrNull { it.host == s.host && it.port == s.port }
+                found.hosts.firstOrNull { ServerScan.fromHost(it).key == s.key }
             }
             val already = remember(revision, s.key, host) {
                 if (host != null) {

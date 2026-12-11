@@ -86,11 +86,17 @@ class ServerScan(private val context: Context, private val scope: CoroutineScope
         /**
          * One mountable thing.
          *
-         * The path is part of it because a phone hosting three shares on one port is offering
-         * three different drives - different roots and different permissions - and a key that
-         * stopped at the port would collapse them into one row.
+         * A phone hosting three shares on one port is offering three different drives - different
+         * roots and different permissions - and a key that stopped at the port would collapse them
+         * into one row. Bug identified here: the path was meant to tell them apart, but a Filet
+         * share announces only the part of its path that is not a secret, `/a/`, so every share of
+         * one phone had the same key and [merge] dropped all but the first heard: a new share
+         * showed up as the one already there. A Filet announcement (a path, by name) is told apart
+         * by its announced name as well, which is what its own `_webdav` announcement shares and
+         * so still merges with ([sameShare]).
          */
-        val key: String get() = "$host/$protocol/$port/" + path.orEmpty()
+        val key: String get() = "$host/$protocol/$port/" + path.orEmpty() +
+            if (path != null && byName) "/" + DavDiscovery.displayName(name) else ""
 
         /**
          * The same thing as a sweep could ever know it: an address, a protocol and a port.

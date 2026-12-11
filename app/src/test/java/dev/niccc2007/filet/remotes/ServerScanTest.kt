@@ -373,4 +373,29 @@ class ServerScanTest {
         val nas = standard(name = "nas", host = "192.168.1.9")
         assertEquals(2, ServerScan.combine(listOf(nas), listOf(davHost())).size)
     }
+    @Test
+    fun `two shares from one phone on one port are two rows`() {
+        // Bug identified here: both announce only `/a/`, so they had one key and the second was
+        // dropped - a new share showed up as the one already there.
+        val rows = ServerScan.combine(
+            emptyList(),
+            listOf(davHost(name = "phone-Camera"), davHost(name = "phone-Termux home")),
+        )
+        assertEquals(2, rows.size)
+        assertEquals(setOf("phone-Camera", "phone-Termux home"), rows.map { it.name }.toSet())
+    }
+
+    @Test
+    fun `a share's own webdav announcement still folds into its Filet row`() {
+        val courtesy = ServerScan.Found(
+            host = "192.168.1.5",
+            name = "phone-Camera",
+            protocol = dev.niccc2007.filet.vfs.provider.net.NetProtocol.WEBDAV,
+            port = 5005,
+            byName = true,
+        )
+        val rows = ServerScan.combine(listOf(courtesy), listOf(davHost(name = "phone-Camera")))
+        assertEquals(1, rows.size)
+        assertEquals("a", rows.single().path)
+    }
 }

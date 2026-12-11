@@ -111,4 +111,33 @@ class SightingsTest {
         val out = Sightings.learningsFor(listOf(tablet, second), seen)
         assertEquals(listOf("n1", "n3"), out.map { it.connectionId })
     }
+    @Test
+    fun `a second share on the same phone and port is new, once the saved share knows its id`() {
+        // Every share a Filet phone hosts rides one port, so device and port name the phone only.
+        val saved = tablet.copy(shareId = "101")
+        val second = Sightings.Seen("dev-tablet", "192.168.100.14", 22222, shareId = "202")
+        assertNull(Sightings.savedFor(listOf(saved), second))
+        val same = Sightings.Seen("dev-tablet", "192.168.100.14", 22222, shareId = "101")
+        assertEquals("n1", Sightings.savedFor(listOf(saved), same))
+    }
+
+    @Test
+    fun `the share with the matching id wins over one that has not learned its id`() {
+        val first = tablet.copy(id = "a", shareId = "")
+        val second = tablet.copy(id = "b", shareId = "202")
+        val seen = Sightings.Seen("dev-tablet", "192.168.100.14", 22222, shareId = "202")
+        assertEquals("b", Sightings.savedFor(listOf(first, second), seen))
+    }
+
+    @Test
+    fun `an entry that has not learned its id still matches, as before`() {
+        val seen = Sightings.Seen("dev-tablet", "192.168.100.14", 22222, shareId = "202")
+        assertEquals("n1", Sightings.savedFor(listOf(tablet), seen))
+    }
+
+    @Test
+    fun `a host too old to announce a share id is matched by device and port`() {
+        val seen = Sightings.Seen("dev-tablet", "192.168.100.14", 22222)
+        assertEquals("n1", Sightings.savedFor(listOf(tablet.copy(shareId = "101")), seen))
+    }
 }

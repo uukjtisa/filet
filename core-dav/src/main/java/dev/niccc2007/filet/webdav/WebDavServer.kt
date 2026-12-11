@@ -741,7 +741,14 @@ class WebDavServer(
         val xml = DavXml.multiStatus(entries, unknown).toByteArray(Charsets.UTF_8)
         status(
             out, 207, "Multi-Status",
-            listOf("Content-Type: text/xml; charset=\"utf-8\"", "Content-Length: ${xml.size}"),
+            listOf(
+                "Content-Type: text/xml; charset=\"utf-8\"",
+                "Content-Length: ${xml.size}",
+                // Which share answered, by its id: what lets a saved remote, which holds only the
+                // code, be matched to the share announced under the same id (DavDiscovery
+                // ATTR_SHARE). Sent only to a request that already named the code.
+                DavDiscovery.SHARE_HEADER + ": " + sh.share.id,
+            ),
         )
         out.write(xml)
     }

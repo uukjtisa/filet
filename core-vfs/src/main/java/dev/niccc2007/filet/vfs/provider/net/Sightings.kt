@@ -31,11 +31,12 @@ package dev.niccc2007.filet.vfs.provider.net
  * addresses. That is an address reused by another device, and overwriting the id would hand one
  * device's entry to another. Nothing is written and the sighting is treated as a new device.
  *
- * ## Port is the share
+ * ## Port, device and share
  *
- * One HTTP server listens on one port, so two shares on one device are two ports. That makes
- * the port the right thing to compare for "is this already saved", and the wrong thing to
- * compare for "is this the same device" - a phone hosting two shares is still one phone.
+ * The port says which server, and a Filet phone runs every share it hosts on one port, told
+ * apart by their codes. So the port and the device say which phone, and the share's announced id
+ * (learned by a saved remote from its own replies) says which share. The port is still the wrong
+ * thing to compare for "is this the same device" - a phone hosting two shares is still one phone.
  */
 object Sightings {
 
@@ -46,6 +47,8 @@ object Sightings {
         val host: String,
         val altHosts: List<String>,
         val port: Int,
+        /** Which share of its phone this remote is, once learned; empty until then, and for anything not Filet. */
+        val shareId: String = "",
     )
 
     /** A host as discovery announced it. */
@@ -53,6 +56,8 @@ object Sightings {
         val deviceId: String,
         val host: String,
         val port: Int,
+        /** The announced share's id, or empty from a host too old to send one. */
+        val shareId: String = "",
     )
 
     /** Something worth writing to a saved remote. */
@@ -100,13 +105,22 @@ object Sightings {
      * a share which is three rows further down the same screen is the duplication complaint in
      * one picture.
      */
-    fun savedFor(saved: List<Saved>, seen: Seen): String? = saved.firstOrNull { entry ->
-        if (entry.port != seen.port) return@firstOrNull false
-        val sameDevice = seen.deviceId.isNotBlank() &&
-            entry.deviceId.equals(seen.deviceId, ignoreCase = true)
-        val sameAddress = addresses(entry).any { it.equals(seen.host.trim(), ignoreCase = true) }
-        sameDevice || sameAddress
-    }?.id
+    fun savedFor(saved: List<Saved>, seen: Seen): String? {
+        val here = saved.filter { entry ->
+            if (entry.port != seen.port) return@filter false
+            val sameDevice = seen.deviceId.isNotBlank() &&
+                entry.deviceId.equals(seen.deviceId, ignoreCase = true)
+            val sameAddress = addresses(entry).any { it.equals(seen.host.trim(), ignoreCase = true) }
+            sameDevice || sameAddress
+        }
+        // Several shares ride one port, so the device and port say which phone, not which share.
+        // Bug identified here: "Port is the share" was true until shares began sharing a port, and
+        // then a second share from a phone with one saved was taken for the saved one - listed as
+        // already saved, with no Add, and never given a drive. Where both sides know the share's
+        // id, it decides; an entry that has not learned its id yet still matches, as before.
+        if (seen.shareId.isBlank()) return here.firstOrNull()?.id
+        return (here.firstOrNull { it.shareId == seen.shareId } ?: here.firstOrNull { it.shareId.isBlank() })?.id
+    }
 
     private fun addresses(entry: Saved): List<String> =
         Endpoints.ordered(entry.host, entry.altHosts, null)
