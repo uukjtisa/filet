@@ -286,6 +286,20 @@ object MountModel {
      * The choice a picker starts on: [preferred] when it is free, else the first free letter.
      * Only when nothing is free does it start on a replacement, which its text spells out.
      */
+    /**
+     * The letter a drive is to move to now that it answers, or null: one was chosen while it did
+     * not ([KnownPhone.moveTo]), it is mounted and answering, it is not on it already, and no
+     * other drive holds it.
+     */
+    fun pendingMove(row: PhoneRow, answering: Boolean?, taken: Set<Char>): Char? {
+        val to = row.phone?.moveTo ?: return null
+        val drive = row.drive ?: return null
+        if (answering != true) return null
+        val on = DriveLetters.letterOf(drive.where)
+        if (on == to) return null
+        return to.takeIf { it !in taken }
+    }
+
     fun firstChoice(choices: List<LetterChoice>, preferred: Char?): LetterChoice? =
         choices.firstOrNull { it.letter == preferred && it.replaces == null }
             ?: choices.firstOrNull { it.replaces == null }

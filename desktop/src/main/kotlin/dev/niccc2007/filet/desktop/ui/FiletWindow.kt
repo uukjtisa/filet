@@ -625,7 +625,8 @@ private fun DeviceTile(
     val entries = buildList {
         if (mounted && !dead) add(MenuEntry.Item(if (working) "Working..." else "Unmount", enabled = !working) { ctl.unmount(r, view) })
         if (r.phone != null) add(MenuEntry.Item("Edit", enabled = !working) { open(Sheet.Edit(r.id)) })
-        if (mounted && ctl.usesLetters) add(MenuEntry.Item("Change letter", enabled = !working && !dead) { open(Sheet.Letter(r.id)) })
+        // Also for a phone that is away: the letter is kept and taken when it answers (letterLater).
+        if (ctl.usesLetters && (mounted || r.phone != null)) add(MenuEntry.Item("Change letter", enabled = !working) { open(Sheet.Letter(r.id)) })
         if (r.phone != null && !mounted) {
             add(MenuEntry.Sep)
             add(MenuEntry.Item("Forget", danger = true, enabled = !working) { ctl.forget(r) })
@@ -658,6 +659,7 @@ private fun DeviceTile(
             } else if (what != null) {
                 Txt(what, 12.5, Ink.muted)
             }
+            r.phone?.moveTo?.takeIf { mounted }?.let { Txt("Moves to $it: when it answers", 12.5, Ink.accent) }
             when {
                 moved != null -> Txt("${r.label} is now at ${moved.host}:${moved.port}.", 12.5, Ink.warn)
                 mounted && dead -> Txt(view?.note ?: "Not answering - the device may have left the network or stopped sharing.", 12.5, Ink.warn)
@@ -873,14 +875,18 @@ private fun LetterSheet(r: MountModel.PhoneRow, rows: List<MountModel.PhoneRow>,
     val taken by ctl.taken.collectAsState()
     val busy by ctl.busy.collectAsState()
     val errors by ctl.errors.collectAsState()
+    val views by ctl.mounts.collectAsState()
     var picked by remember(r.id) { mutableStateOf<Char?>(null) }
     val working = r.id in busy
     val own = DriveLetters.letterOf(r.drive?.where)
+    // Moved now only when it answers; otherwise the letter is kept for when it does.
+    val now = r.drive != null && views.firstOrNull { it.attached == r.drive }?.answering != false
     val choices = MountModel.letterChoices(taken, filetLetters(rows), own = own)
-    val pick = choices.firstOrNull { it.letter == picked } ?: MountModel.firstChoice(choices, null)
+        .filter { now || it.replaces == null }
+    val pick = choices.firstOrNull { it.letter == picked } ?: MountModel.firstChoice(choices, r.phone?.moveTo ?: r.phone?.letter.takeIf { r.drive == null })
 
     SheetFrame {
-        Txt("Move ${r.label}", 16, bold = true)
+        Txt(if (r.drive != null) "Move ${r.label}" else "Drive letter for ${r.label}", 16, bold = true)
         Txt(own?.let { "On $it: now." } ?: "", 12.5, Ink.muted)
         SheetLabel("New drive letter")
         LetterChips(choices, pick) { picked = it }
@@ -889,8 +895,15 @@ private fun LetterSheet(r: MountModel.PhoneRow, rows: List<MountModel.PhoneRow>,
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Spacer(Modifier.weight(1f))
             Btn("Cancel", kind = BtnKind.GHOST) { close() }
-            Btn(if (working) "Moving..." else "Move", enabled = pick != null && !working && r.drive != null, primary = true) {
-                ctl.changeLetter(r, pick!!) { err -> if (err == null) close() }
+            if (now) {
+                Btn(if (working) "Moving..." else "Move", enabled = pick != null && !working, primary = true) {
+                    ctl.changeLetter(r, pick!!) { err -> if (err == null) close() }
+                }
+            } else {
+                Btn(pick?.let { "Use ${it.letter}:" } ?: "Use", enabled = pick != null && !working, primary = true) {
+                    ctl.letterLater(r, pick!!.letter)
+                    close()
+                }
             }
         }
     }

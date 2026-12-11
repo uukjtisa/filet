@@ -92,6 +92,7 @@ object ConfigCodec {
                 if (p.deviceId.isNotBlank()) put("deviceId", p.deviceId)
                 p.letter?.let { put("letter", it.toString()) }
                 if (p.user.isNotBlank()) put("user", p.user)
+                p.moveTo?.let { put("moveTo", it.toString()) }
             })
         })
     }.toString(2)
@@ -154,6 +155,7 @@ object ConfigCodec {
                 deviceId = p.optString("deviceId"),
                 letter = p.optString("letter").firstOrNull()?.uppercaseChar()?.takeIf { it in 'A'..'Z' },
                 user = p.optString("user"),
+                moveTo = p.optString("moveTo").firstOrNull()?.uppercaseChar()?.takeIf { it in 'A'..'Z' },
             )
         }.distinctBy { it.id }
         return Decoded(

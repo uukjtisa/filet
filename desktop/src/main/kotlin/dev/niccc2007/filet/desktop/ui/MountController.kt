@@ -166,6 +166,15 @@ class MountController(
         var lost = false
         for (row in rows) {
             val view = row.drive?.let { views[it] }
+            // A letter chosen while it did not answer, taken now that it does.
+            MountModel.pendingMove(row, view?.answering, _taken.value)?.let { to ->
+                if (row.id !in _busy.value) {
+                    val label = row.label
+                    changeLetter(row, MountModel.LetterChoice(to)) { err ->
+                        _notices.update { it + (if (err == null) "$label answers again, and moved to $to:." else "$label answers again, and moving it to $to: failed: $err") }
+                    }
+                }
+            }
             if (MountModel.shouldAutoRemount(row, view?.answering, tried)) {
                 val to = MountModel.movedTo(row) ?: continue
                 tried += MountModel.attemptKey(row, to)
@@ -375,10 +384,26 @@ class MountController(
                     moved
                 }
             }
-            if (r is MountResult.Ok) save(_known.value.map { if (it.id == phone.id) it.copy(letter = DriveLetters.letterOf(r.where)) else it })
+            if (r is MountResult.Ok) save(_known.value.map { if (it.id == phone.id) it.copy(letter = DriveLetters.letterOf(r.where), moveTo = null) else it })
             finish(id, r)
             onDone((r as? MountResult.Failed)?.message)
         }
+    }
+
+    /**
+     * A letter for a phone that does not answer, or is not mounted: kept, and used when it can
+     * be. A mounted drive moves there once it answers again ([followMoves]); one not mounted
+     * mounts there next time.
+     */
+    fun letterLater(row: MountModel.PhoneRow, letter: Char) {
+        val phone = row.phone ?: return
+        save(_known.value.map {
+            when {
+                it.id != phone.id -> it
+                row.drive != null -> it.copy(moveTo = letter.takeIf { l -> l != DriveLetters.letterOf(row.drive.where) })
+                else -> it.copy(letter = letter, moveTo = null)
+            }
+        })
     }
 
     /**

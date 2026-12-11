@@ -27,6 +27,12 @@ data class KnownPhone(
     val letter: Char? = null,
     /** The user a share with a sign-in was mounted as. The password is never kept here. */
     val user: String = "",
+    /**
+     * A letter chosen while the drive was not answering. Windows will not map an address that
+     * does not answer, so the drive moves there the moment its phone answers again
+     * (`MountModel.pendingMove`).
+     */
+    val moveTo: Char? = null,
 ) {
     val target: DavTarget get() = DavTarget(host, port, secure, base, code)
 }

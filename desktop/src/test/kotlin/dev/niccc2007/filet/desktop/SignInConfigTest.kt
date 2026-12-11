@@ -79,4 +79,20 @@ class SignInConfigTest {
         val wrongCode = dev.niccc2007.filet.desktop.mount.ProbeResult.Refused("Wrong access code.", 403)
         assertEquals(false, MountModel.nextHealth(null, wrongCode).answering)
     }
+
+    @Test
+    fun `a letter chosen while away is kept, and taken only once the drive answers and the letter is free`() {
+        val t = dev.niccc2007.filet.desktop.mount.DavTarget("192.168.5.28", 11111, false, "/a/", "tres3")
+        val phone = KnownPhone("p1", "NCO", "NCO", "192.168.5.28", 11111, "tres3", letter = 'X', moveTo = 'Y')
+        val row = MountModel.PhoneRow("p1", phone, null, dev.niccc2007.filet.desktop.mount.Attached(t, "X:"))
+        assertNull(MountModel.pendingMove(row, answering = false, taken = emptySet()))
+        assertNull(MountModel.pendingMove(row, answering = null, taken = emptySet()))
+        assertEquals('Y', MountModel.pendingMove(row, answering = true, taken = emptySet()))
+        assertNull(MountModel.pendingMove(row, answering = true, taken = setOf('Y')))
+        assertNull(MountModel.pendingMove(row.copy(drive = dev.niccc2007.filet.desktop.mount.Attached(t, "Y:")), answering = true, taken = emptySet()))
+        assertNull(MountModel.pendingMove(row.copy(phone = phone.copy(moveTo = null)), answering = true, taken = emptySet()))
+
+        val c = Config(account = Account("bcd234fgh5"), deviceId = "dev-1", phones = listOf(phone))
+        assertEquals('Y', ConfigCodec.decode(ConfigCodec.encode(c)) { fixed }.config.phones.single().moveTo)
+    }
 }
