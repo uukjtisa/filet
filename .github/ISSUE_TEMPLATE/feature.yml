@@ -20,7 +20,7 @@ body:
       description: >
         The task, not the feature. "I wanted to get forty photos off my phone onto my laptop
         without a cable" is a problem with several answers; "add a sync button" is one of them
-        and maybe not the best.
+        and maybe not the best. A sentence is plenty; a dot is not.
     validations:
       required: true
 

@@ -19,7 +19,9 @@ body:
     id: what
     attributes:
       label: What happened, and what you expected instead
-      description: Both halves. "It didn't work" leaves the second one to guesswork.
+      description: >
+        Both halves. "It didn't work" leaves the second one to guesswork. Write it here rather
+        than in another box; a dot here gets the report labelled *needs info*.
       placeholder: |
         I opened a zip on a network share and the listing stayed empty.
         I expected the files inside it, the way it works on internal storage.
@@ -33,16 +35,12 @@ body:
       description: >
         Numbered, from a cold start. Include the boring steps - which screen you were on, what
         you tapped, whether the file was local or on a share. The boring step is usually the one
-        that matters.
+        that matters. A report with no steps is labelled *needs info* until it has some.
       placeholder: |
         1. Fresh launch of Filet.
         2. Remotes tab, open the saved WebDAV share.
         3. Tap any .zip in it.
         4. The archive screen opens with no rows and no error.
-      value: |
-        1.
-        2.
-        3.
     validations:
       required: true
 

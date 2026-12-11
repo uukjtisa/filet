@@ -1,0 +1,60 @@
+# Asks for what an issue form could not refuse.
+#
+# Issue forms only mark a box required; "." passes. A bug with no steps then sits in the tracker
+# with nothing to reproduce it from. This reads the body (.github/scripts/issue-guard.cjs), labels
+# a report that cannot be acted on "needs info" with one reply saying what is missing, and takes
+# the label off again when the issue is edited to include it. One reply per issue, edited in
+# place, so an issue edited several times does not collect a stack of them.
+
+name: issue guard
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions:
+  issues: write
+  contents: read
+
+concurrency:
+  group: issue-guard-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    # Never the owner's own issues, and never a bot's.
+    if: >-
+      github.event.issue.state == 'open' &&
+      github.event.issue.user.login != github.repository_owner &&
+      github.event.issue.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const guard = require('./.github/scripts/issue-guard.cjs');
+            const issue = context.payload.issue;
+            const r = guard.review(issue.body);
+            if (!r.form) return;
+            const where = { owner: context.repo.owner, repo: context.repo.repo, issue_number: issue.number };
+            const labelled = issue.labels.some((l) => l.name === guard.LABEL);
+            const comments = await github.paginate(github.rest.issues.listComments, where);
+            const mine = comments.find((c) => c.user.type === 'Bot' && c.body.startsWith(guard.MARKER));
+
+            if (r.needsInfo) {
+              try {
+                await github.rest.issues.createLabel({ owner: where.owner, repo: where.repo, name: guard.LABEL, color: 'd4c5f9', description: 'The report is missing what is needed to act on it' });
+              } catch (e) { if (e.status !== 422) throw e; }
+              if (!labelled) await github.rest.issues.addLabels({ ...where, labels: [guard.LABEL] });
+              const body = guard.reply(r);
+              if (!mine) await github.rest.issues.createComment({ ...where, body });
+              else if (mine.body !== body) await github.rest.issues.updateComment({ owner: where.owner, repo: where.repo, comment_id: mine.id, body });
+            } else if (labelled && mine) {
+              // Only a label this guard put on comes off: one a maintainer added by hand stays.
+              await github.rest.issues.removeLabel({ ...where, name: guard.LABEL }).catch((e) => { if (e.status !== 404) throw e; });
+              await github.rest.issues.updateComment({ owner: where.owner, repo: where.repo, comment_id: mine.id, body: guard.CLEARED });
+            }
