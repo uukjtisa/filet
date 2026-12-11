@@ -394,7 +394,8 @@ fun PaneView(
                 drawerScope.launch { drawer.snapTo(dev.niccc2007.filet.storage.DrawerStops.half(drawer.full), instant) }
             }
             // Hints and the kept maps, read here once and shared by the chips and the dialogues.
-            val diskHints = if (diskMap != null && diskHere != null && diskLockerName == null) rememberHints(vm, diskMap, diskHere) else null
+            // A Locker's map gets one hint, its bin's; every other hint is the drives' (rememberHints' binOnly).
+            val diskHints = if (diskMap != null && diskHere != null) rememberHints(vm, diskMap, diskHere, binOnly = diskLockerName != null) else null
             val diskKept = if (diskMap != null && diskLockerName == null) rememberKept(diskMap) else emptyList()
             if (diskMap != null && diskHere != null && !s.search.active) {
                 val sort = view.diskSort
@@ -410,7 +411,7 @@ fun PaneView(
                     onByType = { typePath = TypePath(); diskTypes = if (diskTypes == DiskPage.TYPES) DiskPage.LIST else DiskPage.TYPES },
                     largest = diskTypes == DiskPage.ALL_FILES,
                     onLargest = { diskTypes = if (diskTypes == DiskPage.ALL_FILES) DiskPage.LIST else DiskPage.ALL_FILES },
-                    chips = if (diskLockerName != null) null else {
+                    chips = if (diskLockerName != null) { { LockerDiskChips(tools, diskHints) } } else {
                         {
                             val hereBytes = pane.disk.collectAsState().value?.total
                             DiskChips(tools, diskMap, diskHere, hereBytes, diskHints, diskKept)
