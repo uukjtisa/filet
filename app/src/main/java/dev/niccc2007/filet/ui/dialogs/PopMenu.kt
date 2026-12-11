@@ -246,7 +246,8 @@ fun PopSeparator() {
  */
 @Composable
 fun PopRow(
-    icon: ImageVector,
+    /** Null for a row that is a choice of value rather than an action, which ends in [end]. */
+    icon: ImageVector?,
     label: String,
     detail: String? = null,
     danger: Boolean = false,
@@ -256,6 +257,8 @@ fun PopRow(
     chevron: Boolean = false,
     /** What the row's info circle says (FILET-STANDARD §4), or null for none. */
     info: String? = null,
+    /** The row's value at its end, in mono: a file type's ending. `accent` when [active]. */
+    end: String? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -269,14 +272,17 @@ fun PopRow(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(9.dp))
+            .then(if (end != null && active) Modifier.background(colors.sel) else Modifier)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = if (danger) colors.bad else if (active) colors.accent else colors.fg2, modifier = Modifier.size(16.dp))
+        if (icon != null) {
+            Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = if (danger) colors.bad else if (active) colors.accent else colors.fg2, modifier = Modifier.size(16.dp))
+            }
+            Spacer(Modifier.width(10.dp))
         }
-        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             // Two lines before an ellipsis: a menu is 200 to 280 dp wide, and a label of the app's
             // own cut to one line in a narrow one loses the words that tell two rows apart.
@@ -301,6 +307,16 @@ fun PopRow(
         if (chevron) {
             Spacer(Modifier.width(8.dp))
             Icon(dev.niccc2007.filet.browser.FiletIcons.Chevron, null, tint = colors.fg3, modifier = Modifier.size(14.dp))
+        }
+        if (end != null) {
+            Spacer(Modifier.width(10.dp))
+            Text(
+                end,
+                fontSize = 12.sp,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                color = if (active) colors.accent else colors.fg3,
+                maxLines = 1,
+            )
         }
     }
 }

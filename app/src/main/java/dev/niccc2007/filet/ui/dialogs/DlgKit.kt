@@ -530,7 +530,7 @@ fun DlgField(
     // front of the name. Text set from outside (not typed) moves the cursor to the end again.
     var held by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     val shownValue = if (held.text == value) held else TextFieldValue(value, TextRange(value.length))
-    FieldFrame(label, hint, tight, enabled, password, reveal, suffix, onSuffix, error) { modifier, shown, style ->
+    FieldFrame(label, hint, tight, enabled, password, reveal, suffix, onSuffix, null, error) { modifier, shown, style ->
     BasicTextField(
         value = shownValue,
         onValueChange = {
@@ -553,6 +553,9 @@ fun DlgField(
 /**
  * [DlgField] over a [TextFieldValue], for a field that opens with its text selected so typing
  * replaces it: a suggested name. The String form cannot hold a selection.
+ *
+ * @param suffixChoice makes [suffix] a faint suggestion with a ▾ that a tap opens choices from,
+ *   rather than text to type into: New file's ending (FILET-STANDARD §2).
  */
 @Composable
 fun DlgField(
@@ -565,7 +568,8 @@ fun DlgField(
     suffix: String? = null,
     onSuffix: ((String) -> Unit)? = null,
     error: String? = null,
-) = FieldFrame(label, hint, tight, enabled, false, false, suffix, onSuffix, error) { modifier, shown, style ->
+    suffixChoice: SuffixChoice? = null,
+) = FieldFrame(label, hint, tight, enabled, false, false, suffix, onSuffix, suffixChoice, error) { modifier, shown, style ->
     BasicTextField(
         value = value,
         onValueChange = onValue,
@@ -610,6 +614,7 @@ private fun FieldFrame(
     reveal: Boolean,
     suffix: String?,
     onSuffix: ((String) -> Unit)?,
+    choice: SuffixChoice?,
     error: String?,
     input: @Composable (modifier: Modifier, shown: VisualTransformation, style: TextStyle) -> Unit,
 ) {
@@ -648,9 +653,12 @@ private fun FieldFrame(
         if (suffix == null && !eye) {
             input(frame.padding(horizontal = 11.dp, vertical = 9.dp).focusRequester(requester), shown, style)
         } else {
-            Row(frame.padding(start = 11.dp, end = if (eye) 6.dp else 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(frame.padding(start = 11.dp, end = if (eye) 6.dp else if (choice != null && suffix != null) 0.dp else 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 input(Modifier.weight(1f).padding(vertical = 9.dp).focusRequester(requester), shown, style)
-                if (suffix != null) {
+                if (suffix != null && choice != null) {
+                    Box(Modifier.padding(start = 8.dp).width(1.dp).height(16.dp).background(colors.seam))
+                    ChoiceSuffix(suffix, choice, enabled)
+                } else if (suffix != null) {
                     Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(16.dp).background(colors.seam))
                     FieldSuffix(suffix, onSuffix, enabled)
                 }
@@ -676,6 +684,41 @@ private fun FieldFrame(
             Spacer(Modifier.height(5.dp))
             Text(hint, fontSize = 10.5.sp, color = colors.fg3, lineHeight = 15.sp)
         }
+    }
+}
+
+/**
+ * A field's end that is chosen rather than typed: [open] while its menu is up, [onTap] opens or
+ * closes it, and [menu] is the `PopMenu` drawn anchored to the end.
+ */
+class SuffixChoice(
+    val open: Boolean,
+    val onTap: () -> Unit,
+    val menu: @Composable () -> Unit,
+)
+
+/**
+ * A suggested end, faint in `fg3` with a ▾ (`accent` on a light tint while its menu is open):
+ * what the field adds when nothing else is typed. The whole end is the tap target, to the box's
+ * edge, and the menu opens under it.
+ */
+@Composable
+private fun ChoiceSuffix(suffix: String, choice: SuffixChoice, enabled: Boolean) {
+    val colors = Filet.colors
+    val ink = if (choice.open) colors.accent else colors.fg3
+    Box {
+        Row(
+            Modifier
+                .background(if (choice.open) colors.accent.copy(alpha = 0.07f) else Color.Transparent)
+                .clickable(enabled = enabled, onClickLabel = "Choose the ending", onClick = choice.onTap)
+                .padding(start = 10.dp, end = 11.dp, top = 9.dp, bottom = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(suffix, fontSize = 13.sp, color = ink, maxLines = 1)
+            Spacer(Modifier.width(4.dp))
+            Text(if (choice.open) "▴" else "▾", fontSize = 10.sp, color = ink)
+        }
+        choice.menu()
     }
 }
 

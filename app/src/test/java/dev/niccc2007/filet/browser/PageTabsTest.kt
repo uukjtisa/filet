@@ -97,4 +97,17 @@ class PageTabsTest {
         assertNull(PageTabs.backTo(me = -1, opener = 0))
         assertNull(PageTabs.backTo(me = 1, opener = 1))
     }
+
+    @Test
+    fun `a new tab goes at the end unless the setting puts it beside the current one`() {
+        assertEquals(5, PageTabs.addAt(current = 1, size = 5, beside = false))
+        assertEquals(2, PageTabs.addAt(current = 1, size = 5, beside = true))
+        assertEquals(5, PageTabs.addAt(current = 4, size = 5, beside = true))
+    }
+
+    @Test
+    fun `with no current tab a new one goes at the end`() {
+        assertEquals(3, PageTabs.addAt(current = -1, size = 3, beside = true))
+        assertEquals(0, PageTabs.addAt(current = -1, size = 0, beside = true))
+    }
 }

@@ -230,6 +230,13 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     private val _pagesInNewTab = stored { sp.getBoolean(K_PAGES_IN_NEW_TAB, true) }
     val pagesInNewTab: StateFlow<Boolean> = _pagesInNewTab.asStateFlow()
 
+    /**
+     * A tab made with + (or the bar's New tab) goes right after the current one instead of at
+     * the end (#87). Off by default: a new tab lands where it always has until this is chosen.
+     */
+    private val _newTabBeside = stored { sp.getBoolean(K_NEW_TAB_BESIDE, false) }
+    val newTabBeside: StateFlow<Boolean> = _newTabBeside.asStateFlow()
+
     /** The bottom bar, as stored ids. Always read through `BottomBarConfig.normalise`. */
     private val _bottomBar = stored { sp.getString(K_BOTTOM_BAR, null) }
     val bottomBar: StateFlow<String?> = _bottomBar.asStateFlow()
@@ -2035,6 +2042,8 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
 
     fun setPagesInNewTab(v: Boolean) { _pagesInNewTab.value = v; sp.edit().putBoolean(K_PAGES_IN_NEW_TAB, v).apply() }
 
+    fun setNewTabBeside(v: Boolean) { _newTabBeside.value = v; sp.edit().putBoolean(K_NEW_TAB_BESIDE, v).apply() }
+
     fun setBottomBar(v: String) { _bottomBar.value = v; sp.edit().putString(K_BOTTOM_BAR, v).apply() }
     fun setBarPlace(v: dev.niccc2007.filet.browser.BarPlace) { _barPlace.value = v; sp.edit().putString(K_BAR_PLACE, v.name).apply() }
     fun setPillButtons(v: Boolean) { _pillButtons.value = v; sp.edit().putBoolean(K_PILL_BUTTONS, v).apply() }
@@ -2235,6 +2244,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_SPLIT_NOTE_FOLDED = "browse.splitNoteFolded"
         const val K_RESTORE_TABS = "browse.restoreTabs"
         const val K_PAGES_IN_NEW_TAB = "browse.pagesInNewTab"
+        const val K_NEW_TAB_BESIDE = "browse.newTabBeside"
         const val K_BOTTOM_BAR = "browse.bottomBar"
         const val K_BAR_PLACE = "browse.barPlace"
         const val K_PILL_BUTTONS = "browse.pillButtons"

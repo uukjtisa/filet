@@ -89,6 +89,14 @@ object PageTabs {
         return if (newTab) Where.Beside(current + 1) else Where.Here
     }
 
+    /**
+     * Where a new blank tab goes (#87): right after the [current] tab when [beside], else at the
+     * end of a strip of [size], as it always went. A current tab that is not one (-1, or past the
+     * end) puts it at the end either way.
+     */
+    fun addAt(current: Int, size: Int, beside: Boolean): Int =
+        if (beside && current in 0 until size) current + 1 else size
+
     /** Where a tab at [index] stands once a new tab is put in at [at]. A pointer of -1 stays -1. */
     fun shifted(index: Int, at: Int): Int = if (index >= at) index + 1 else index
 

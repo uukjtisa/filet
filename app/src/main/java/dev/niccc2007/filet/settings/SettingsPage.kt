@@ -283,6 +283,7 @@ fun SettingsPage(vm: BrowserViewModel) {
     var openNotices by remember { mutableStateOf(emptySet<dev.niccc2007.filet.jobs.NoticeGroup>()) }
     val restoreTabs by prefs.restoreTabs.collectAsState()
     val pagesInNewTab by prefs.pagesInNewTab.collectAsState()
+    val newTabBeside by prefs.newTabBeside.collectAsState()
     val upRow by prefs.upRow.collectAsState()
     val storedBar by prefs.bottomBar.collectAsState()
     val sort by prefs.sort.collectAsState()
@@ -740,6 +741,15 @@ fun SettingsPage(vm: BrowserViewModel) {
                 pagesInNewTab,
                 key = Prefs.K_PAGES_IN_NEW_TAB,
             ) { prefs.setPagesInNewTab(it) }
+        }
+        anchor(Prefs.K_NEW_TAB_BESIDE)
+        item {
+            ToggleRow(
+                "New tab beside the current one",
+                "A tab made with + opens right after the tab you're in, not at the end of the strip.",
+                newTabBeside,
+                key = Prefs.K_NEW_TAB_BESIDE,
+            ) { prefs.setNewTabBeside(it) }
         }
         anchor(Prefs.K_UP_ROW)
         item {

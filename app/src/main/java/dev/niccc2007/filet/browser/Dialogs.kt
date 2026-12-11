@@ -239,7 +239,7 @@ fun FiletDialogs(vm: BrowserViewModel) {
             vm.createTargetName()?.let { "New folder in $it" } ?: "New folder",
             "", "Create", vm::dismissDialog,
         ) { vm.createFolder(it) }
-        is Dialog.NewFile -> NameDialog("New file", "", "Create", vm::dismissDialog) { vm.createFile(it) }
+        is Dialog.NewFile -> NewFileDialog(vm::dismissDialog) { vm.createFile(it) }
         is Dialog.Rename -> NameDialog("Rename", d.node.name, "Rename", vm::dismissDialog, selectStem = true) {
             vm.rename(d.node.path, it, follow = d.open)
         }
@@ -448,6 +448,55 @@ fun NameDialog(
                 kind = BtnKind.PRIMARY,
                 enabled = value.text.isNotBlank() && !invalid,
             ) { onDone(value.text.trim()); onDismiss() }
+        }
+    }
+}
+
+/**
+ * New file (#88): one Name field with the ending as a faint suggestion at its end. A tap on the
+ * ending lists the types by name; a dot typed into the name puts the suggestion aside and the
+ * file is made as typed. The rule is [NewFileName].
+ */
+@Composable
+fun NewFileDialog(onDismiss: () -> Unit, onDone: (String) -> Unit) {
+    var value by remember { mutableStateOf(TextFieldValue("")) }
+    var ending by remember { mutableStateOf(NewFileName.DEFAULT) }
+    var open by remember { mutableStateOf(false) }
+    val own = NewFileName.ownEnding(value.text)
+    val made = NewFileName.of(value.text, ending)
+    val invalid = value.text.contains('/') || value.text.trim() == "." || value.text.trim() == ".."
+    Dlg(onDismiss = onDismiss, dismissOnScrim = false) {
+        DlgHeader(FiletIcons.Rename, "New file", onClose = onDismiss)
+        DlgBody {
+            DlgField(
+                "Name", value, { value = it }, tight = true,
+                error = if (invalid) "A name can't be . or .. or hold a /." else null,
+                hint = if (own && !invalid) "Made as typed: $made" else null,
+                suffix = if (own) null else ending,
+                suffixChoice = if (own) null else dev.niccc2007.filet.ui.dialogs.SuffixChoice(
+                    open = open,
+                    onTap = { open = !open },
+                ) {
+                    dev.niccc2007.filet.ui.dialogs.PopMenu(expanded = open, onDismiss = { open = false }, below = 38.dp) {
+                        for (t in NewFileName.TYPES) {
+                            dev.niccc2007.filet.ui.dialogs.PopRow(
+                                icon = null,
+                                label = t.label,
+                                end = t.ending,
+                                active = t.ending == ending,
+                            ) { ending = t.ending; open = false }
+                        }
+                    }
+                },
+            )
+        }
+        DlgFooter {
+            DlgBtn("Cancel", onClick = onDismiss)
+            DlgBtn(
+                "Create",
+                kind = BtnKind.PRIMARY,
+                enabled = made.isNotBlank() && !invalid,
+            ) { onDone(made); onDismiss() }
         }
     }
 }

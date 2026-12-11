@@ -152,6 +152,14 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
             "current tab instead of in it.",
     ),
     SettingsEntry(
+        key = Prefs.K_NEW_TAB_BESIDE,
+        title = "New tab beside the current one",
+        tab = SettingsGroup.BROWSING,
+        section = "Browsing",
+        text = "New tab beside the current one A tab made with + opens right after the tab " +
+            "you're in, not at the end of the strip.",
+    ),
+    SettingsEntry(
         key = Prefs.K_UP_ROW,
         title = "Up row",
         tab = SettingsGroup.BROWSING,
