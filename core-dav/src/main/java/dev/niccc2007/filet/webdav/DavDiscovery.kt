@@ -123,6 +123,45 @@ object DavDiscovery {
     fun displayName(serviceName: String): String = serviceName.removePrefix(NAME_PREFIX)
 
     /**
+     * A heard name without the ` (2)` an mDNS responder appends when it finds its own name taken.
+     *
+     * A responder renames itself when it re-registers a name it still sees cached, or when it
+     * answers on two interfaces of one link and sees its other self. The PC tool, which runs one
+     * responder per interface, put "N-DESKTOP-D: (2)" beside "N-DESKTOP-D:" this way: one share,
+     * heard twice.
+     */
+    fun plainName(name: String): String = name.replace(RENAMED, "")
+
+    private val RENAMED = Regex(" \\(\\d+\\)$")
+
+    /**
+     * Whether [a] and [b] are one share of one device, however they were heard.
+     *
+     * With a device id on both, the id and the share decide (the share id where both carry one,
+     * else the name without a responder's rename) and the address does not. Without, the address,
+     * the port and the plain name. The PC tool's `Peers.same` is the same rule for its own list.
+     */
+    fun sameShare(a: DavHost, b: DavHost): Boolean =
+        if (a.deviceId.isNotBlank() && b.deviceId.isNotBlank()) {
+            a.deviceId == b.deviceId && if (a.shareId.isNotBlank() && b.shareId.isNotBlank()) {
+                a.shareId == b.shareId
+            } else {
+                plainName(a.name) == plainName(b.name)
+            }
+        } else {
+            a.host == b.host && a.port == b.port && plainName(a.name) == plainName(b.name)
+        }
+
+    /**
+     * [hosts] after hearing [heard]: one row per share, under its plain name, the newest sighting
+     * replacing whatever was heard of the same share before.
+     */
+    fun merged(hosts: List<DavHost>, heard: DavHost): List<DavHost> {
+        val row = heard.copy(name = plainName(heard.name))
+        return (hosts.filterNot { sameShare(it, row) } + row).sortedBy { it.name.lowercase() }
+    }
+
+    /**
      * Which of a resolved service's addresses to actually use.
      *
      * Pure, and shared by both ends, because it is a decision that can be wrong and was: a

@@ -41,6 +41,9 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
 
     private val nsd: NsdManager? = context.getSystemService(NsdManager::class.java)
     private val _state = MutableStateFlow(State())
+
+    /** Which row each heard name stands for, so a lost duplicate never takes its share's row with it. */
+    private val rowOf = ConcurrentHashMap<String, String>()
     val state: StateFlow<State> = _state.asStateFlow()
 
     /** One registration per share, by share id. Several shares ride one port. */
@@ -268,7 +271,10 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
     fun restartScan(forget: Boolean) {
         if (scanners.get() <= 0) return
         endScan()
-        if (forget) _state.value = _state.value.copy(hosts = emptyList())
+        if (forget) {
+            rowOf.clear()
+            _state.value = _state.value.copy(hosts = emptyList())
+        }
         beginScan()
     }
 
@@ -336,9 +342,18 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
             override fun onServiceLost(info: NsdServiceInfo) {
                 // Matched on the advertised name, which is what a lost notice carries - the
                 // address and port are only known after a resolve that will now never happen.
+                // A share heard under two names (a responder's " (2)") keeps its row while the
+                // other name still announces it.
                 val lost = DavDiscovery.displayName(info.serviceName)
+                val row = rowOf.remove(lost)
                 _state.value = _state.value.copy(
-                    hosts = _state.value.hosts.filterNot { it.name == lost },
+                    hosts = _state.value.hosts.filterNot { h ->
+                        when {
+                            row == null -> h.name == DavDiscovery.plainName(lost) && !rowOf.containsValue(h.key)
+                            rowOf.containsValue(row) -> false
+                            else -> h.key == row
+                        }
+                    },
                 )
             }
         }
@@ -394,12 +409,18 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
                         deviceId = attr(i, DavDiscovery.ATTR_ID).orEmpty(),
                         shareId = attr(i, DavDiscovery.ATTR_SHARE).orEmpty(),
                     )
-                    // Replace by key rather than append. A resolver re-announces, and a list that
-                    // appends shows the same phone four times after a minute on the network.
-                    _state.value = _state.value.copy(
-                        hosts = (_state.value.hosts.filterNot { it.key == found.key } + found)
-                            .sortedBy { it.name.lowercase() },
-                    )
+                    // One row per share (DavDiscovery.merged), never appended. A resolver
+                    // re-announces, and a list that appends shows the same phone four times after
+                    // a minute on the network. Bug identified here: rows were keyed by address,
+                    // port and the heard name, so a share a responder had renamed ("N-DESKTOP-D:"
+                    // and "N-DESKTOP-D: (2)") was two rows, both offering the same drive.
+                    val before = _state.value.hosts
+                    val after = DavDiscovery.merged(before, found)
+                    val row = after.first { DavDiscovery.sameShare(it, found) }.key
+                    val replaced = before.filter { DavDiscovery.sameShare(it, found) }.map { it.key }.toSet()
+                    rowOf.replaceAll { _, k -> if (k in replaced) row else k }
+                    rowOf[found.name] = row
+                    _state.value = _state.value.copy(hosts = after)
                 }
             })
         }

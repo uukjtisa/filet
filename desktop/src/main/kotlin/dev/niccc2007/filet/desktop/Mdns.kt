@@ -150,9 +150,8 @@ object Peers {
         return (list.filterNot { same(it, heard) } + row).sortedBy { it.name.lowercase() }
     }
 
-    private val RENAMED = Regex(" \\(\\d+\\)$")
-
-    fun plain(name: String) = name.replace(RENAMED, "")
+    /** One rule for a responder's rename, shared with the phone's list (`DavDiscovery.plainName`). */
+    fun plain(name: String) = DavDiscovery.plainName(name)
 }
 
 /**
