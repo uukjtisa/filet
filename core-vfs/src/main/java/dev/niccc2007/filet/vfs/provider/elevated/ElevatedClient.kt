@@ -123,6 +123,13 @@ class ElevatedClient(private val endpoint: () -> ElevatedWire.Endpoint?) : Privi
     override fun rename(from: String, to: String) = call(Op.RENAME, { writeUTF(from); writeUTF(to) }) { _, _ -> }
 
     /** Run [argv] as the service's user; [stdin] is fed to it whole. */
+    /** Android's Wi-Fi adb, through the service ([AdbWifi]): "true"/"false", "ok", or "error: ...". */
+    fun adbWifi(sub: String, vararg args: String): String = call(Op.ADB_WIFI, {
+        writeUTF(sub)
+        writeInt(args.size)
+        args.forEach { writeUTF(it) }
+    }) { _, input -> input.readUTF() }
+
     fun exec(argv: List<String>, stdin: InputStream? = null): Ran {
         val (socket, input) = open(Op.EXEC) {
             writeInt(argv.size)

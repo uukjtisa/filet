@@ -372,6 +372,7 @@ object ConfigKeys {
         "elevated.paired" to "whether this phone's Wireless debugging knows Filet's key, which never leaves it",
         "elevated.port" to "where this phone's Elevated access service answers, from its last start",
         "elevated.token" to "the secret this phone's Elevated access service gave Filet; it never leaves the phone",
+        "elevated.selfWifi" to "whether Filet paired itself with this phone's hidden Wi-Fi adb; true only on this phone",
         "elevated.pc" to "whether Filet Desktop was said to be on a PC, for Set up's first step",
         "nearby.boot.first" to "the restart Filet first ran in, see BootMark",
         "nearby.boot.asked" to "the restart in which the maker's auto-start page was opened, see BootMark",

@@ -31,6 +31,53 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
     /** Filet's key has been paired with this phone's Wireless debugging. */
     fun paired(): Boolean = files().readAdbIdentity() != null && graph()?.prefs?.getString(KEY_PAIRED) == "1"
 
+    /**
+     * Paired by Filet itself ([selfPair]), on a phone whose Wireless debugging screen was taken
+     * out: it starts over Wi-Fi after a restart, on a Wi-Fi it was set up on, with no screen to
+     * fall back to.
+     */
+    fun selfPaired(): Boolean = paired() && graph()?.prefs?.getString(KEY_SELF) == "1"
+
+    /**
+     * Set this phone up to start over Wi-Fi by itself, while the service runs (started from Filet
+     * Desktop): the service trusts the current Wi-Fi and opens a pairing with a password Filet
+     * picks ([AdbWifi][dev.niccc2007.filet.vfs.provider.elevated.ElevatedClient.adbWifi]), Filet
+     * pairs its key with it, then Wi-Fi adb goes off again. Null when done, else why not. Run after
+     * each start from the PC, so each Wi-Fi it is plugged in on is added.
+     */
+    suspend fun selfPair(client: dev.niccc2007.filet.vfs.provider.elevated.ElevatedClient): String? = withContext(Dispatchers.IO) {
+        if (android.os.Build.VERSION.SDK_INT < ElevatedRoute.WIRELESS_SDK) return@withContext "needs Android 11"
+        if (!onWifi()) return@withContext "not on Wi-Fi"
+        if (runCatching { client.adbWifi(SUPPORTED) }.getOrNull() != "true") return@withContext "no Wi-Fi adb on this phone"
+        val trusted = runCatching { client.adbWifi(TRUST) }.getOrElse { "error: " + it.message }
+        if (trusted != "ok") return@withContext trusted
+        try {
+            if (!paired()) {
+                val name = "filet-" + java.util.UUID.randomUUID().toString().take(8)
+                val password = java.util.UUID.randomUUID().toString().replace("-", "").take(12)
+                val opened = runCatching { client.adbWifi(PAIR, name, password) }.getOrElse { "error: " + it.message }
+                if (opened != "ok") return@withContext opened
+                try {
+                    val at = discover(AdbMdns.SERVICE_TYPE_TLS_PAIRING, 12_000) ?: return@withContext "the pairing didn't show on Wi-Fi"
+                    val adb = FiletAdb.of(identity())
+                    val ok = try {
+                        runCatching { adb.pair(at.host, at.port, password) }.getOrDefault(false)
+                    } finally {
+                        runCatching { adb.close() }
+                    }
+                    if (!ok) return@withContext "the pairing was refused"
+                    graph()?.prefs?.putString(KEY_PAIRED, "1")
+                } finally {
+                    runCatching { client.adbWifi(PAIR_STOP) }
+                }
+            }
+            graph()?.prefs?.putString(KEY_SELF, "1")
+            null
+        } finally {
+            owner.wirelessDebugging(false)
+        }
+    }
+
     /** A pairing code typed into the notification. */
     fun onCode(code: String) {
         waiting?.complete(code.filter(Char::isDigit))
@@ -38,8 +85,12 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
 
     val waitingForCode: Boolean get() = waiting?.isActive == true
 
-    /** Null when the service was started, else why not. [step] names what it is doing now. */
-    suspend fun start(step: (String) -> Unit): String? = withContext(Dispatchers.IO) {
+    /**
+     * Null when the service was started, else why not. [step] names what it is doing now. With no
+     * [screens] (a phone paired by [selfPair]) it never waits for a code or points at Android's
+     * question about the Wi-Fi: neither exists there.
+     */
+    suspend fun start(step: (String) -> Unit, screens: Boolean = true): String? = withContext(Dispatchers.IO) {
         if (android.os.Build.VERSION.SDK_INT < ElevatedRoute.WIRELESS_SDK) return@withContext "Wireless debugging needs Android 11 or later."
         if (!onWifi()) return@withContext "Join a Wi-Fi network first. Android runs Wireless debugging only on Wi-Fi, not on mobile data or the phone's own hotspot."
         val switchedOn = !owner.wirelessDebuggingOn() && owner.wirelessDebugging(true)
@@ -50,6 +101,10 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
             step("Looking for Wireless debugging")
             val first = if (paired()) connectAndStart(adb) else Outcome.NEEDS_PAIRING
             if (first == Outcome.STARTED) return@withContext null.also { started = true }
+            if (!screens) {
+                if (first == Outcome.NEEDS_PAIRING) graph()?.prefs?.putString(KEY_SELF, null)
+                return@withContext "This Wi-Fi isn't set up yet: start it from Filet Desktop once while on it."
+            }
             if (first == Outcome.NOT_FOUND && paired() && switchedOn) {
                 // Switched on by Filet and still not there: Android is asking about this Wi-Fi.
                 ElevatedNotices.allowThisWifi(app)
@@ -146,6 +201,12 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
 
     companion object {
         const val KEY_PAIRED = "elevated.paired"
+        const val KEY_SELF = "elevated.selfWifi"
+
+        private const val SUPPORTED = dev.niccc2007.filet.vfs.elevated.ElevatedWire.AdbWifiOp.SUPPORTED
+        private const val TRUST = dev.niccc2007.filet.vfs.elevated.ElevatedWire.AdbWifiOp.TRUST
+        private const val PAIR = dev.niccc2007.filet.vfs.elevated.ElevatedWire.AdbWifiOp.PAIR
+        private const val PAIR_STOP = dev.niccc2007.filet.vfs.elevated.ElevatedWire.AdbWifiOp.PAIR_STOP
     }
 }
 

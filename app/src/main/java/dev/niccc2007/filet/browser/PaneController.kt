@@ -166,6 +166,8 @@ data class PaneState(
     val total: Int = 0,
     val loading: Boolean = false,
     val error: String? = null,
+    /** [error] is Android refusing Filet (not a missing grant): what Elevated access can open. */
+    val refused: Boolean = false,
     val selected: Set<VPath> = emptySet(),
     val search: SearchUi = SearchUi(),
     val canGoBack: Boolean = false,
@@ -660,7 +662,7 @@ class PaneController(
                         raw = it
                         listedAt = stamp
                     }
-                    _state.update { render(it.copy(loading = false, error = e.readable())) }
+                    _state.update { render(it.copy(loading = false, error = e.readable(), refused = e.refusedByAndroid())) }
                 }
         }
     }
@@ -733,7 +735,7 @@ class PaneController(
                             raw = it
                             listedAt = stamp
                         }
-                        _state.update { s2 -> render(s2.copy(loading = false, error = e.readable())) }
+                        _state.update { s2 -> render(s2.copy(loading = false, error = e.readable(), refused = e.refusedByAndroid())) }
                     }
             }
             // A fold the entry gained by being shaped has never been read.
@@ -2192,6 +2194,9 @@ class PaneController(
     fun dismissError() = _state.update { it.copy(error = null) }
 
     fun snapshotLocation(): String? = _state.value.cwd?.toString()
+
+    private fun Throwable.refusedByAndroid(): Boolean =
+        this is VfsException.AccessDenied && dev.niccc2007.filet.vfs.provider.StorageAccess.hasAllFiles()
 
     private fun Throwable.readable(): String = dev.niccc2007.filet.vfs.provider.net.NetUnreachable.within(this)?.message
         ?: generateSequence(this) { it.cause }.filterIsInstance<dev.niccc2007.filet.vfs.provider.ArchiveUnreadable>().firstOrNull()?.message

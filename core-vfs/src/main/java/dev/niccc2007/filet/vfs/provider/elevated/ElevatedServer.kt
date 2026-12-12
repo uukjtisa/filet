@@ -240,6 +240,13 @@ object ElevatedServer {
                         }
                     }
                 }
+                Op.ADB_WIFI -> {
+                    val sub = input.readUTF()
+                    val args = List(input.readInt()) { input.readUTF() }
+                    val said = runCatching { AdbWifi.run(sub, args) }
+                        .getOrElse { "error: " + (it.message ?: it.javaClass.simpleName) }
+                    ok(out) { writeUTF(said) }
+                }
                 Op.EXEC -> {
                     val argv = List(input.readInt()) { input.readUTF() }
                     val result = run(argv, stdin = input)

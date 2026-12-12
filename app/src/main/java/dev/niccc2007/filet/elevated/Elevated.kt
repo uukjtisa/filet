@@ -83,6 +83,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
                 val source = ElevatedStart.Source.entries.firstOrNull { it.word == info.source } ?: ElevatedStart.Source.USB
                 // Started from outside (Filet Desktop) while Filet thought it off: it is on now.
                 if (!turnedOn) noteOn(source)
+                if (source == ElevatedStart.Source.USB) setUpWifiStart(info.pid)
                 State.On(source, info.root, info.since)
             }
             turnedOn -> State.Stopped(atRestart = prefs.getString(KEY_BOOT)?.toIntOrNull() != BootMark.bootCount(app))
@@ -124,6 +125,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
         withContext(Dispatchers.IO) {
             if (client.ping() != null) return@withContext null.also { refresh() }
             _problem.value = null
+            var overWifi = false
             val apk = app.applicationInfo.sourceDir
             val why: String? = when (route) {
                 Route.ROOT -> {
@@ -131,21 +133,25 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
                     val line = ElevatedStart.command(apk, app.packageName, ElevatedStart.Source.ROOT)
                     if (RootProvider.runAsRoot(line)) null else "Root was not given."
                 }
-                Route.WIRELESS -> wireless.start { step -> _state.value = State.Starting(route, step) }
+                Route.WIRELESS -> wireless.start(step = { word -> _state.value = State.Starting(route, word) })
                 Route.DESKTOP -> {
-                    _state.value = State.Starting(route, "Waiting for Filet Desktop")
+                    // A phone Filet paired itself (setUpWifiStart) tries Wi-Fi first; where that
+                    // Wi-Fi isn't set up, it waits for Filet Desktop as any other.
+                    val step = { word: String -> _state.value = State.Starting(route, word) }
+                    overWifi = wireless.selfPaired() && wireless.start(step, screens = false) == null
+                    if (!overWifi) _state.value = State.Starting(route, "Waiting for Filet Desktop")
                     null
                 }
             }
             if (why != null) return@withContext fail(why)
-            if (route == Route.DESKTOP) return@withContext null
+            if (route == Route.DESKTOP && !overWifi) return@withContext null
             val source = when (route) {
                 Route.ROOT -> ElevatedStart.Source.ROOT
                 else -> ElevatedStart.Source.WIRELESS
             }
             if (!awaitUp()) return@withContext fail("The service did not answer after starting.")
             noteOn(source)
-            if (route == Route.WIRELESS) wirelessDebugging(false)
+            if (route == Route.WIRELESS || overWifi) wirelessDebugging(false)
             refresh()
             record("Elevated access started", sourceWords(source), false)
             null
@@ -175,15 +181,39 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
     suspend fun afterRestart(): Boolean {
         if (!turnedOn) return true
         if (refresh() is State.On) return true
-        val canByItself = mayToggleWirelessDebugging() && wireless.paired() &&
-            ElevatedRoute.of(RootProvider.isGranted(), android.os.Build.VERSION.SDK_INT, DevOptions.hasWirelessDebugging(app)) != Route.DESKTOP
+        val desktopPhone = ElevatedRoute.of(RootProvider.isGranted(), android.os.Build.VERSION.SDK_INT, DevOptions.hasWirelessDebugging(app)) == Route.DESKTOP
+        val canByItself = mayToggleWirelessDebugging() && wireless.paired() && (!desktopPhone || wireless.selfPaired())
         if (RootProvider.isGranted()) {
             if (start(Route.ROOT) == null) return true
         } else if (canByItself) {
-            if (start(Route.WIRELESS) == null) return true
+            start(if (desktopPhone) Route.DESKTOP else Route.WIRELESS)
+            if (refresh() is State.On) return true
+            // Not waiting on a PC after a restart: the notice says what to do instead.
+            if (_state.value is State.Starting) _state.value = State.Off
         }
-        ElevatedNotices.stoppedAtRestart(app, desktopOnly = !canByItself && !RootProvider.isGranted())
+        ElevatedNotices.stoppedAtRestart(app, desktopOnly = (desktopPhone || !canByItself) && !RootProvider.isGranted())
         return false
+    }
+
+    @Volatile
+    private var wifiSetUpFor = -1
+
+    /**
+     * After a start from Filet Desktop, on a phone with no Wireless debugging screen: let Filet start
+     * it over Wi-Fi after a restart ([WirelessStart.selfPair]). Once per service run; each Wi-Fi it is
+     * started on from the PC is added.
+     */
+    private fun setUpWifiStart(pid: Int) {
+        if (wifiSetUpFor == pid) return
+        wifiSetUpFor = pid
+        if (android.os.Build.VERSION.SDK_INT < ElevatedRoute.WIRELESS_SDK) return
+        scope.launch(Dispatchers.IO) {
+            if (route() != Route.DESKTOP) return@launch
+            val had = wireless.selfPaired()
+            val why = wireless.selfPair(client)
+            if (why == null && !had) record("Starts over Wi-Fi after a restart", "Set up on this Wi-Fi, no PC needed next time", false)
+            if (why != null && had) record("Couldn't add this Wi-Fi", why, true)
+        }
     }
 
     /** Whether Filet holds WRITE_SECURE_SETTINGS (the service grants it at its first start). */

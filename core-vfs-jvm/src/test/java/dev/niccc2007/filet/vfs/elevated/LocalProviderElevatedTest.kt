@@ -4,6 +4,7 @@ import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.VfsException
 import dev.niccc2007.filet.vfs.provider.LocalProvider
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -73,5 +74,27 @@ class LocalProviderElevatedTest {
         val local = LocalProvider(emptyList(), privileged = { fake })
         runCatching { local.list(p(data)) }
         assertTrue(fake.asked.isEmpty())
+    }
+
+    @Test
+    fun `a folder Filet can't see is listed by the service, anywhere, not only in Android data`() = runBlocking {
+        val fake = Fake()
+        val local = LocalProvider(emptyList(), privileged = { fake })
+        val rows = local.list(p("/data/local/tmp/nowhere-filet-can-see"))
+        assertEquals(2, rows.size)
+        assertTrue(fake.asked.any { it.startsWith("list /data/local/tmp") })
+    }
+
+    @Test
+    fun `a file missing from a folder Filet can read is not asked of the service`() = runBlocking {
+        val fake = Fake()
+        val dir = java.nio.file.Files.createTempDirectory("filet-reach").toFile()
+        try {
+            val local = LocalProvider(emptyList(), privileged = { fake })
+            assertNull(local.stat(VPath.of("local", File(dir, "missing.txt").path.replace('\\', '/'))))
+            assertTrue(fake.asked.isEmpty())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

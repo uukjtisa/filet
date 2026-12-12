@@ -1572,9 +1572,11 @@ private fun FolderBody(
         // that could not be read - damaged, or a set with a part missing - said "This folder is
         // empty", which is the one answer that was certainly wrong.
         } else s.error ?: "This folder is empty"
-        // Android/data and obb, refused: the way out is Elevated access (mock P5).
-        val closed = s.error != null && !s.search.active &&
-            dev.niccc2007.filet.elevated.ElevatedPoint.opens(s.cwd, androidx.compose.ui.platform.LocalContext.current.packageName)
+        // A phone folder Android refused, Android/data and obb among them: the way out is Elevated
+        // access (mock P5).
+        val elevatedOn = dev.niccc2007.filet.elevated.ElevatedPoint.rememberOn()
+        val closed = s.error != null && !s.search.active && !elevatedOn &&
+            dev.niccc2007.filet.elevated.ElevatedPoint.opens(s.cwd, androidx.compose.ui.platform.LocalContext.current.packageName, s.refused)
         if (top == null && up == null) {
             if (closed) dev.niccc2007.filet.elevated.ElevatedClosedNote(Modifier.fillMaxSize())
             else EmptyNote(empty, Modifier.fillMaxSize())

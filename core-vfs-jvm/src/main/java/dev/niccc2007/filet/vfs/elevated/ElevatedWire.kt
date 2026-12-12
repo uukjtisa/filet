@@ -50,9 +50,18 @@ object ElevatedWire {
     /** Compared in time that doesn't depend on where they differ. */
     fun sameProof(a: ByteArray, b: ByteArray): Boolean = java.security.MessageDigest.isEqual(a, b)
 
-    enum class Op { PING, LIST, STAT, READ, WRITE, MKDIRS, DELETE, RENAME, EXEC, STOP }
+    // New ops go last: the ordinal is what travels.
+    enum class Op { PING, LIST, STAT, READ, WRITE, MKDIRS, DELETE, RENAME, EXEC, STOP, ADB_WIFI }
 
     const val CHUNK = 64 * 1024
+
+    /** [Op.ADB_WIFI]'s sub-commands, for both ends. */
+    object AdbWifiOp {
+        const val SUPPORTED = "supported"
+        const val TRUST = "trust"
+        const val PAIR = "pair"
+        const val PAIR_STOP = "pair-stop"
+    }
 
     /** Copy [from] to [to] as chunks, ending with a zero length. */
     fun sendChunks(from: InputStream, to: DataOutputStream) {

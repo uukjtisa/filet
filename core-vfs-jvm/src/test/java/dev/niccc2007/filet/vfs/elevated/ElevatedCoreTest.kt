@@ -104,4 +104,15 @@ class ElevatedCoreTest {
         assertFalse(ElevatedWire.sameProof(filet, ElevatedWire.proof("0123abce", ElevatedWire.Side.FILET, nonce)))
         assertFalse(ElevatedWire.sameProof(filet, ElevatedWire.proof("0123abcd", ElevatedWire.Side.FILET, ByteArray(ElevatedWire.NONCE))))
     }
+
+    @Test
+    fun `a refused write falls through to the service anywhere but the kernel's own folders`() {
+        assertTrue(ElevatedReach.mayWrite("/data/local/tmp/a.txt"))
+        assertTrue(ElevatedReach.mayWrite("/storage/emulated/0/Android/data/x/y"))
+        assertTrue(ElevatedReach.mayWrite("/system/etc/hosts"))
+        assertFalse(ElevatedReach.mayWrite("/proc/sys/vm/swappiness"))
+        assertFalse(ElevatedReach.mayWrite("/sys"))
+        assertFalse(ElevatedReach.mayWrite("/dev/block/sda"))
+        assertTrue(ElevatedReach.mayWrite("/device/x"))
+    }
 }

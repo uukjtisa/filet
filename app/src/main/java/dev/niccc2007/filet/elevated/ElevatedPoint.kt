@@ -13,6 +13,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,9 +33,25 @@ import dev.niccc2007.filet.vfs.elevated.ClosedFolders
  * off. The standard's empty state: the glyph, what is wrong in a few words, the one way out.
  */
 object ElevatedPoint {
-    /** Whether [cwd]'s refusal is one Elevated access opens. */
-    fun opens(cwd: VPath?, own: String): Boolean =
-        cwd != null && cwd.scheme == "local" && ClosedFolders.isClosed(cwd.path, own)
+    /**
+     * Whether [cwd]'s refusal is one Elevated access opens: any phone folder Android [refused] to
+     * Filet (the service reads what it may), and Android/data and obb, which Android hides rather
+     * than refuses.
+     */
+    fun opens(cwd: VPath?, own: String, refused: Boolean = false): Boolean =
+        cwd != null && cwd.scheme == "local" && (refused || ClosedFolders.isClosed(cwd.path, own))
+
+    /**
+     * Whether Elevated access runs now. A folder still refused while it runs is closed to the
+     * service too (as the shell user, /acct or /cache), so the note offering it isn't shown.
+     */
+    @Composable
+    fun rememberOn(): Boolean {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val graph = androidx.compose.runtime.remember { dev.niccc2007.filet.FiletApp.graphOf(context.applicationContext) }
+        val state by graph.elevated.state.collectAsState()
+        return state is Elevated.State.On
+    }
 
     /** What a power says while Elevated access is off, as a hold menu's blocked reason. */
     const val NEEDS = "Needs elevated access · Set up"
