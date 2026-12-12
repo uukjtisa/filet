@@ -36,6 +36,12 @@ object DavDiscovery {
      */
     const val SERVICE_TYPE = "_filet-dav._tcp."
 
+    /**
+     * Filet Desktop saying it runs on this network, sharing or not: Elevated access's Set up ticks
+     * "Get Filet Desktop" when it hears one. Its instance name is the PC's name.
+     */
+    const val PC_TYPE = "_filet-pc._tcp."
+
     /** The base path, `/a/` - the part of `/a/<code>` that is not a secret. */
     const val ATTR_PATH = "path"
 

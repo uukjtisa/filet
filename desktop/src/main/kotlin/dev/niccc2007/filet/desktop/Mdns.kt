@@ -241,6 +241,33 @@ class MdnsBeacon(
 }
 
 /**
+ * This PC on the network as Filet Desktop, whether it shares anything or not
+ * ([DavDiscovery.PC_TYPE]), so a phone setting up Elevated access can see the tool is here.
+ * Registered on its own thread: mDNS probing blocks for a second or more.
+ */
+class PresenceBeacon(private val mdns: Mdns, private val name: String, private val deviceId: String) {
+    @Volatile
+    private var info: ServiceInfo? = null
+
+    fun start() {
+        val made = ServiceInfo.create(DavDiscovery.PC_TYPE + "local.", name, PORT, 0, 0, mapOf("id" to deviceId))
+        info = made
+        Thread({ runCatching { mdns.get().registerService(made) } }, "filet-mdns-pc").apply { isDaemon = true }.start()
+    }
+
+    fun stop() {
+        val old = info ?: return
+        info = null
+        runCatching { mdns.get().unregisterService(old) }
+    }
+
+    private companion object {
+        /** A presence has no service behind it; the record still needs a port. Filet Desktop's own. */
+        const val PORT = 8322
+    }
+}
+
+/**
  * Filet hosts on this network, phone or PC, as they come and go.
  *
  * Mirrors the phone's scan: found services are resolved, keyed by [Peer.key] so a re-announcement

@@ -508,6 +508,8 @@ fun ConfirmDialog(
     confirm: String,
     destructive: Boolean,
     onDismiss: () -> Unit,
+    /** A fact under the title, such as how much a clear deletes. */
+    sub: String? = null,
     onConfirm: () -> Unit,
 ) {
     Dlg(onDismiss = onDismiss) {
@@ -517,6 +519,7 @@ fun ConfirmDialog(
         DlgHeader(
             if (destructive) FiletIcons.Delete else FiletIcons.Info,
             title,
+            sub = sub,
             tone = if (destructive) DlgTone.BAD else DlgTone.NORMAL,
         )
         DlgBody {

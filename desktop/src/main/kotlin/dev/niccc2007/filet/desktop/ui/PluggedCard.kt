@@ -84,22 +84,26 @@ private fun PluggedTile(p: PluggedController.Phone, ctl: PluggedController) {
                     State.ALLOW -> Txt("The phone is asking whether to trust this PC. Tap Allow on it.", 12.5, Ink.muted)
                     State.DEBUG_OFF -> Txt("On the phone, open Filet: Settings › Permissions › Elevated access › Set up. It walks you through it.", 12.5, Ink.muted)
                     State.NO_FILET -> Txt("Install Filet on it, then plug it in again.", 12.5, Ink.muted)
-                    State.OLD -> Txt("The Filet on this phone has no elevated access yet.", 12.5, Ink.muted)
+                    State.OLD -> Txt((p.note?.let { "Filet $it" } ?: "The Filet") + " on this phone has no elevated access yet.", 12.5, Ink.muted)
                     State.NO_DRIVER -> Txt("Install ${p.name.removeSuffix(" phone")}'s USB driver, then plug the phone in again.", 12.5, Ink.muted)
                     State.FAILED -> p.note?.let { Txt(it, 12.5, Ink.warn) }
                     else -> Unit
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    when (p.state) {
-                        State.OFF, State.FAILED -> Btn("Start elevated access", primary = true) { ctl.start(p.id) }
-                        State.STARTING -> Btn("Starting…", enabled = false) {}
-                        State.ON -> Btn("Stop") { ctl.stop(p.id) }
-                        State.NO_FILET, State.OLD -> Btn("Get Filet", primary = true) { browse("https://github.com/uukjtisa/filet/releases/latest") }
-                        State.NO_DRIVER -> Btn("How to fix", primary = true) { browse("https://developer.android.com/studio/run/oem-usb") }
-                        else -> Unit
+                // A phone Filet Desktop can't talk to yet has nothing to start, so no actions and no ⋯;
+                // a missing driver has its one way out.
+                if (p.state != State.ALLOW && p.state != State.DEBUG_OFF) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        when (p.state) {
+                            State.OFF, State.FAILED -> Btn("Start elevated access", primary = true) { ctl.start(p.id) }
+                            State.STARTING -> Btn("Starting…", enabled = false) {}
+                            State.ON -> Btn("Stop") { ctl.stop(p.id) }
+                            State.NO_FILET, State.OLD -> Btn("Get Filet", primary = true) { browse("https://github.com/uukjtisa/filet/releases/latest") }
+                            State.NO_DRIVER -> Btn("How to fix", primary = true) { browse("https://developer.android.com/studio/run/oem-usb") }
+                            else -> Unit
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (adbReachable) MoreButton(menu, entries)
                     }
-                    Spacer(Modifier.weight(1f))
-                    MoreButton(menu, entries)
                 }
             }
         }

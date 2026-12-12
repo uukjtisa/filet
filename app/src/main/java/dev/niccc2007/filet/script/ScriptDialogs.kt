@@ -83,7 +83,12 @@ private fun ApprovalDialog(
     Dlg(onDismiss = onDismiss) {
         // WARN, not NORMAL. This is the one dialogue in the app that grants a capability, and
         // the tile colour is the fastest signal that it is not an ordinary confirmation.
-        DlgHeader(FiletIcons.Script, "Run “${script.name}”?", tone = DlgTone.WARN)
+        DlgHeader(
+            FiletIcons.Script,
+            "Run “${script.name}”?",
+            sub = if (script.permissions.elevated) "It asks for elevated access" else null,
+            tone = DlgTone.WARN,
+        )
         DlgBody {
             Text("This script will be allowed to:", fontSize = 12.sp, color = colors.fg2)
             Spacer(Modifier.height(6.dp))

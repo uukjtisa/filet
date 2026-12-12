@@ -46,7 +46,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
     sealed interface State {
         data object Off : State
         data class Starting(val route: Route, val step: String) : State
-        data class On(val source: ElevatedStart.Source, val root: Boolean) : State
+        data class On(val source: ElevatedStart.Source, val root: Boolean, val since: Long = 0) : State
         /** Turned on, not running: stopped by a restart, or ended some other way. */
         data class Stopped(val atRestart: Boolean) : State
     }
@@ -83,7 +83,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
                 val source = ElevatedStart.Source.entries.firstOrNull { it.word == info.source } ?: ElevatedStart.Source.USB
                 // Started from outside (Filet Desktop) while Filet thought it off: it is on now.
                 if (!turnedOn) noteOn(source)
-                State.On(source, info.root)
+                State.On(source, info.root, info.since)
             }
             turnedOn -> State.Stopped(atRestart = prefs.getString(KEY_BOOT)?.toIntOrNull() != BootMark.bootCount(app))
             else -> State.Off

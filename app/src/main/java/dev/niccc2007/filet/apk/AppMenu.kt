@@ -85,7 +85,7 @@ internal fun AppHoldMenu(
             add(gated("cache", "Clear cache", FiletIcons.Broom, cache?.let { humanSize(it) }) {
                 power("Cleared ${app.label}'s cache") { AppPowers.clearCache(context, app.packageName, app.label) }
             })
-            add(gated("freeze", if (frozen) "Unfreeze" else "Freeze", FiletIcons.Lock, if (frozen) "Frozen now" else "Hidden and stopped until unfrozen") {
+            add(gated("freeze", if (frozen) "Unfreeze" else "Freeze", if (frozen) FiletIcons.Eye else FiletIcons.EyeOff, if (frozen) "Frozen now" else "Hidden and stopped until unfrozen") {
                 power(if (frozen) "Unfroze ${app.label}" else "Froze ${app.label}") { AppPowers.freeze(context, app.packageName, app.label, frozen) }
             })
             if (on && perms.isNotEmpty()) {

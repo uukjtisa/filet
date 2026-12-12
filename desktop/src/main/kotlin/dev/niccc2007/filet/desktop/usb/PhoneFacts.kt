@@ -38,5 +38,9 @@ object PhoneFacts {
         return PACKAGES.filter { it in found }
     }
 
+    /** The version out of dumpsys's "versionName=0.8.2" line, or null. */
+    fun versionName(line: String): String? =
+        line.substringAfter("versionName=", "").trim().substringBefore(' ').takeIf { it.isNotEmpty() && it != "null" }
+
     val PACKAGES = listOf("dev.niccc2007.filet", "dev.niccc2007.filet.debug")
 }

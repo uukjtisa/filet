@@ -15,4 +15,10 @@ object AppStats {
         context.getSystemService(StorageStatsManager::class.java)
             .queryStatsForPackage(StorageManager.UUID_DEFAULT, pkg, Process.myUserHandle()).cacheBytes
     }.getOrNull()
+
+    /** What Clear data deletes: the app's data, its cache included, in bytes; null when unreadable. */
+    fun dataBytes(context: Context, pkg: String): Long? = runCatching {
+        context.getSystemService(StorageStatsManager::class.java)
+            .queryStatsForPackage(StorageManager.UUID_DEFAULT, pkg, Process.myUserHandle()).dataBytes
+    }.getOrNull()
 }

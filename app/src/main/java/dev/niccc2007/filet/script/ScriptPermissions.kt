@@ -59,7 +59,11 @@ data class ScriptPermissions(
             PickGrant.READ -> add("Ask you to pick files or folders, and read what you pick")
             PickGrant.WRITE -> add("Ask you to pick files or folders, and read and change what you pick")
         }
-        if (elevated) add("Use elevated access: read and change Android/data and Android/obb inside the folders above")
+        // Elevated access says what it opens in the words of the grants it widens: listing with a
+        // read grant, changing with a write grant. Nothing beyond those two is reachable.
+        if (elevated && read.isNotEmpty()) add("List and read files in Android/data and Android/obb")
+        if (elevated && write.isNotEmpty()) add("Create, change and delete files there")
+        if (elevated && read.isEmpty() && write.isEmpty()) add("Asks for elevated access, but has no folders to use it in")
         add("Stops itself after ${timeoutMs / 1000} seconds, not counting time it waits for you")
     }
 

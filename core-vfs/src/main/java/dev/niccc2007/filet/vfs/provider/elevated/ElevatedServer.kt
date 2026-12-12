@@ -35,6 +35,10 @@ import kotlin.system.exitProcess
  */
 object ElevatedServer {
 
+    /** When this service started, for "Started by Filet Desktop · 20:41". */
+    @Volatile
+    private var startedAt = 0L
+
     @JvmStatic
     fun main(args: Array<String>) {
         val pkg = args.getOrNull(0) ?: exitProcess(64)
@@ -42,6 +46,7 @@ object ElevatedServer {
         // Its own session, so the adb shell that started it can close (and Wireless debugging go
         // off) without taking it along.
         runCatching { android.system.Os.setsid() }
+        startedAt = System.currentTimeMillis()
         val selfUid = android.os.Process.myUid()
         val filetUid = uidOf(pkg)
         if (filetUid == null) {
@@ -151,7 +156,7 @@ object ElevatedServer {
             out.write(ElevatedWire.proof(token, ElevatedWire.Side.SERVICE, nonce))
             when (op) {
                 Op.PING -> ok(out) {
-                    writeInt(ElevatedWire.VERSION); writeInt(selfUid); writeInt(android.os.Process.myPid()); writeUTF(source)
+                    writeInt(ElevatedWire.VERSION); writeInt(selfUid); writeInt(android.os.Process.myPid()); writeUTF(source); writeLong(startedAt)
                 }
                 Op.STOP -> {
                     ok(out) {}

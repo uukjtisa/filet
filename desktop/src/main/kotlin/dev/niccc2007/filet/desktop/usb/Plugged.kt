@@ -140,7 +140,7 @@ class PluggedController(
                         }
                     }
                     val log = adb.shell(id, "cat ${ElevatedStart.LOG}")
-                    outcome = if (log.contains("ClassNotFoundException")) State.OLD to null
+                    outcome = if (log.contains("ClassNotFoundException")) State.OLD to versionOf(id, pkg)
                     else State.FAILED to (log.lines().lastOrNull { it.isNotBlank() } ?: "It stopped as it started.")
                 }
                 if (outcome.first == State.ON) notes.remove(id) else notes[id] = outcome
@@ -151,6 +151,11 @@ class PluggedController(
             }
         }
     }
+
+    /** "0.8.2", the version of [pkg] on [id], for "Filet 0.8.2 on this phone has no elevated access yet". */
+    private fun versionOf(id: String, pkg: String): String? = runCatching {
+        PhoneFacts.versionName(adb.shell(id, "dumpsys package $pkg | grep -m1 versionName"))
+    }.getOrNull()
 
     /** End it on [id]. Started over USB it runs as the shell user, which may end it. */
     fun stop(id: String) {

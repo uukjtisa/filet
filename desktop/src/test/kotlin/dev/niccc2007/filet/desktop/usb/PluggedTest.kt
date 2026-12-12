@@ -31,6 +31,12 @@ class PluggedTest {
     }
 
     @Test
+    fun `the installed version reads out of dumpsys`() {
+        assertEquals("0.8.2", PhoneFacts.versionName("    versionName=0.8.2"))
+        assertEquals(null, PhoneFacts.versionName(""))
+    }
+
+    @Test
     fun `adb's device list reads`() {
         val d = AdbHost.parseDevices("9PE0222816001902       device product:NCO-LX1 model:NCO_LX1 device:HWNCO transport_id:3\nABC unauthorized usb:1-1 transport_id:4\n")
         assertEquals(2, d.size)

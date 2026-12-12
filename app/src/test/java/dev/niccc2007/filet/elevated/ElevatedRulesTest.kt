@@ -74,7 +74,9 @@ class ElevatedRulesTest {
     fun `a script asks for elevated access in its header, and is refused Android data without it`() {
         val (_, asked) = ScriptPermissions.parse("-- @read local:///storage/emulated/0\n-- @elevated true\nprint(1)")
         assertTrue(asked.elevated)
-        assertTrue(asked.describe().any { it.startsWith("Use elevated access") })
+        assertTrue(asked.describe().contains("List and read files in Android/data and Android/obb"))
+        // Read only: nothing says it may change them.
+        assertFalse(asked.describe().contains("Create, change and delete files there"))
         val (_, plain) = ScriptPermissions.parse("-- @read local:///storage/emulated/0\nprint(1)")
         assertFalse(plain.elevated)
         val inside = VPath.of("local", "/storage/emulated/0/Android/data/com.app/files")

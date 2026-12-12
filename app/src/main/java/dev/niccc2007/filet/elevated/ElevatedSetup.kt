@@ -1,5 +1,9 @@
 package dev.niccc2007.filet.elevated
 
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import androidx.compose.runtime.LaunchedEffect
+import dev.niccc2007.filet.webdav.DavDiscovery
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -33,11 +37,9 @@ import dev.niccc2007.filet.ui.dialogs.DlgCopyBox
 import dev.niccc2007.filet.ui.dialogs.DlgFooter
 import dev.niccc2007.filet.ui.dialogs.DlgHeader
 import dev.niccc2007.filet.ui.dialogs.DlgSpacer
-import dev.niccc2007.filet.ui.dialogs.DlgStatus
 import dev.niccc2007.filet.ui.dialogs.DlgStep
 import dev.niccc2007.filet.ui.dialogs.DlgSteps
 import dev.niccc2007.filet.ui.dialogs.DlgWarn
-import dev.niccc2007.filet.ui.dialogs.StatusTone
 import dev.niccc2007.filet.vfs.elevated.ElevatedStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -116,6 +118,15 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
     val facts by produceState(Facts(), looked) { value = withContext(Dispatchers.IO) { Facts.read(context, graph) } }
     val maker = remember { DevOptions.makerOf(Build.MANUFACTURER, Build.BRAND) }
     var pcHad by remember { mutableStateOf(graph.prefs.getString(ElevatedSetup.KEY_PC) == "1") }
+    // Filet Desktop heard on this network ticks its step by itself; "I have it" stays for a PC
+    // that is on another network or where multicast doesn't pass.
+    val pcSeen = rememberPcSeen(context, active = route == Elevated.Route.DESKTOP && state !is Elevated.State.On)
+    LaunchedEffect(pcSeen) {
+        if (pcSeen != null && !pcHad) {
+            graph.prefs.putString(ElevatedSetup.KEY_PC, "1")
+            pcHad = true
+        }
+    }
 
     fun open(intent: Intent) {
         runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -129,19 +140,21 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
     Dlg(onDismiss = onDismiss) {
         val on = state as? Elevated.State.On
         if (on != null) {
-            DlgHeader(FiletIcons.Shield, "Elevated access is on", sub = startedWords(on.source), onClose = onDismiss)
+            val at = on.since.takeIf { it > 0 }?.let { android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it)) }
+            DlgHeader(FiletIcons.Shield, "Elevated access is on", sub = listOfNotNull(startedWords(on.source), at).joinToString(" · "), onClose = onDismiss)
             DlgBody {
-                DlgStatus(
-                    StatusTone.GOOD,
-                    when (on.source) {
-                        ElevatedStart.Source.USB -> "You can unplug the phone. It keeps running until the phone restarts or you press Stop."
-                        ElevatedStart.Source.WIRELESS -> "Wireless debugging is off again. After a restart it starts again by itself on Wi-Fi."
-                        ElevatedStart.Source.ROOT -> "It keeps running until the phone restarts or you press Stop."
-                    },
+                DlgSteps(
+                    listOf(
+                        when (on.source) {
+                            ElevatedStart.Source.USB -> DlgStep("You can unplug the phone", done = true, found = "It keeps running until the phone restarts or you press Stop.")
+                            ElevatedStart.Source.WIRELESS -> DlgStep("Wireless debugging is off again", done = true, found = "It starts again by itself after a restart, on Wi-Fi.")
+                            ElevatedStart.Source.ROOT -> DlgStep("Running with root", done = true, found = "It keeps running until the phone restarts or you press Stop.")
+                        },
+                    ),
                 )
             }
             DlgFooter {
-                DlgBtn("Stop") { graph.scope.launch { elevated.stop() } }
+                DlgSpacer()
                 DlgBtn("Done", BtnKind.PRIMARY) { onDismiss() }
             }
             return@Dlg
@@ -218,7 +231,7 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
                             ),
                         ),
                     )
-                    if (!paired) DlgCaption("Once paired, it starts again by itself after a restart, and turns Wireless debugging off each time.")
+                    DlgCaption("Once paired, it starts again by itself after a restart, and turns Wireless debugging off each time.")
                 }
                 Elevated.Route.DESKTOP -> {
                     val plugStep = DlgStep(
@@ -234,8 +247,8 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
                         listOf(
                             DlgStep(
                                 "Get Filet Desktop on your PC",
-                                done = pcHad,
-                                found = "On your PC",
+                                done = pcHad || pcSeen != null,
+                                found = pcSeen?.let { "Seen on this network: $it" } ?: "On your PC",
                                 say = listOf("Open this page on your PC:"),
                                 extra = {
                                     DlgCopyBox(ElevatedSetup.DESKTOP_PAGE) {
@@ -291,4 +304,30 @@ private data class Facts(
             paired = graph.elevated.wireless.paired(),
         )
     }
+}
+
+/**
+ * The name of a Filet Desktop heard on this network ([DavDiscovery.PC_TYPE]) while [active], else
+ * null. Listens only while Set up shows the PC's route; one record is enough.
+ */
+@Composable
+private fun rememberPcSeen(context: Context, active: Boolean): String? {
+    var seen by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(active) {
+        val nsd = context.getSystemService(NsdManager::class.java)
+        if (!active || nsd == null) return@DisposableEffect onDispose {}
+        val listener = object : NsdManager.DiscoveryListener {
+            override fun onServiceFound(info: NsdServiceInfo) {
+                seen = info.serviceName
+            }
+            override fun onServiceLost(info: NsdServiceInfo) = Unit
+            override fun onDiscoveryStarted(serviceType: String) = Unit
+            override fun onDiscoveryStopped(serviceType: String) = Unit
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
+            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
+        }
+        val started = runCatching { nsd.discoverServices(DavDiscovery.PC_TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }.isSuccess
+        onDispose { if (started) runCatching { nsd.stopServiceDiscovery(listener) } }
+    }
+    return seen
 }

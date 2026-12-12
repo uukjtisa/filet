@@ -108,12 +108,18 @@ fun AppsScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneContr
         AppHoldMenu(vm, app, at, onClearData = { clearing = app }) { held = null }
     }
     clearing?.let { app ->
+        val dataSize by androidx.compose.runtime.produceState<Long?>(null, app.packageName) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                dev.niccc2007.filet.vfs.provider.elevated.AppStats.dataBytes(context, app.packageName)
+            }
+        }
         dev.niccc2007.filet.browser.ConfirmDialog(
             title = "Clear ${app.label}'s data?",
             body = "Its sign-in, settings and downloads on this phone are deleted. This can't be undone.",
             confirm = "Clear data",
             destructive = true,
             onDismiss = { clearing = null },
+            sub = dataSize?.let { dev.niccc2007.filet.browser.humanSize(it) },
         ) {
             clearing = null
             scope.launch {

@@ -60,6 +60,7 @@ fun main(args: Array<String>) {
     val host = HostService(mdns = mdns)
     val watch = PeerWatch(mdns, host.deviceId)
     watch.start()
+    val presence = PresenceBeacon(mdns, host.name, host.deviceId).also { it.start() }
     val mounter = Mounters.forThisOs()
     // An install that moved leaves a login entry pointing at the old path; point it here.
     runCatching { Autostart.repair() }
@@ -181,7 +182,7 @@ fun main(args: Array<String>) {
             }
         }
     }
-    shutdown({ host.close() }, { watch.stop() }, { mdns.close() })
+    shutdown({ host.close() }, { watch.stop() }, { presence.stop() }, { mdns.close() })
     exitProcess(0)
 }
 

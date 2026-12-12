@@ -182,6 +182,13 @@ private fun ElevatedRow(entry: Perms.Entry) {
     val graph = androidx.compose.runtime.remember { dev.niccc2007.filet.FiletApp.graphOf(context.applicationContext) }
     val state by graph.elevated.state.collectAsState()
     val on = state is dev.niccc2007.filet.elevated.Elevated.State.On
+    // Stopped at a restart is the one state that needs a hand: the warn dot, as in the mock.
+    val warn = (state as? dev.niccc2007.filet.elevated.Elevated.State.Stopped)?.atRestart == true
+    val dot = when {
+        on -> colors.accent
+        warn -> colors.warn
+        else -> Color.Transparent
+    }
     val line = ElevatedWords.state(state)
     dev.niccc2007.filet.ui.tabs.HoldHint(entry.needed) {
     Row(
@@ -197,8 +204,8 @@ private fun ElevatedRow(entry: Perms.Entry) {
             Modifier
                 .size(8.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(if (on) colors.accent else Color.Transparent)
-                .then(if (on) Modifier else Modifier.border(1.5.dp, colors.fg3, RoundedCornerShape(4.dp))),
+                .background(dot)
+                .then(if (on || warn) Modifier else Modifier.border(1.5.dp, colors.fg3, RoundedCornerShape(4.dp))),
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
@@ -206,7 +213,11 @@ private fun ElevatedRow(entry: Perms.Entry) {
                 Text(entry.label, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                 dev.niccc2007.filet.ui.tabs.HintInfo()
             }
-            if (line != null) Text(line, fontSize = 10.sp, lineHeight = 13.5.sp, color = if (on) colors.accent else colors.fg3)
+            if (line != null) Text(line, fontSize = 10.sp, lineHeight = 13.5.sp, color = when {
+                on -> colors.accent
+                warn -> colors.warn
+                else -> colors.fg3
+            })
         }
         Spacer(Modifier.width(8.dp))
         when (ElevatedWords.button(state)) {

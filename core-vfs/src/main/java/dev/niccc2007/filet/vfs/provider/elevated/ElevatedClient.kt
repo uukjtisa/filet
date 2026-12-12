@@ -29,8 +29,8 @@ class ElevatedClient(private val endpoint: () -> ElevatedWire.Endpoint?) : Privi
 
     override fun running(): Boolean = alive
 
-    /** What [ping] learns: who the service runs as and who started it. */
-    data class Info(val version: Int, val uid: Int, val pid: Int, val source: String) {
+    /** What [ping] learns: who the service runs as, who started it, and when. */
+    data class Info(val version: Int, val uid: Int, val pid: Int, val source: String, val since: Long) {
         val root get() = uid == 0
     }
 
@@ -43,7 +43,7 @@ class ElevatedClient(private val endpoint: () -> ElevatedWire.Endpoint?) : Privi
     /** Asks whether the service runs; updates [running]. Null when it does not. */
     fun ping(): Info? {
         val info = runCatching {
-            call(Op.PING) { _, input -> Info(input.readInt(), input.readInt(), input.readInt(), input.readUTF()) }
+            call(Op.PING) { _, input -> Info(input.readInt(), input.readInt(), input.readInt(), input.readUTF(), input.readLong()) }
         }.getOrNull()
         alive = info != null
         return info
