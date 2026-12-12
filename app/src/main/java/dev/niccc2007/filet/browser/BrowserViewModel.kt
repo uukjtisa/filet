@@ -2547,6 +2547,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun binDriveName(top: String): String {
         val t = runCatching { VPath.parse(top) }.getOrNull() ?: return top
         val known = _state.value.volumes.firstOrNull { it.node.path == t }?.label
+        // An app's own bin in Android/data or obb goes by the app's name.
+        if (t.scheme == "local" && dev.niccc2007.filet.vfs.elevated.ClosedFolders.isUnder(t.path)) {
+            return runCatching {
+                graph.app.packageManager.getApplicationLabel(graph.app.packageManager.getApplicationInfo(t.name, 0)).toString()
+            }.getOrDefault(t.name)
+        }
         return when {
             known == "Internal storage" -> "Internal"
             known != null -> known

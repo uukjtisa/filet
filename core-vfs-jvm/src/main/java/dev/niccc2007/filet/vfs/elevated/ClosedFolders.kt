@@ -21,23 +21,25 @@ object ClosedFolders {
     }
 
     /**
-     * Where the bin for [path] is, when [path] is in Android/data or Android/obb (any app's, Filet's
-     * own too): Filet's own folder there, `<volume>/Android/data/<own>` or `.../obb/<own>`. Null for
-     * anything else, for the two folders themselves, and for Filet's own folder itself.
+     * Where the bin for [path] is, when [path] is in Android/data or Android/obb: the folder of the
+     * app it belongs to, `<volume>/Android/data/<package>` (or `obb`). Null for anything else, for
+     * the two folders themselves, and for an app's folder itself, which has no bin to go into.
      *
-     * Bug identified here: each of the two is a mount of its own (the data partition bound in),
-     * while the drive's bin at the volume's top is on Android's FUSE mount. A move between mounts
-     * can't be a rename, and the bin never copies, so every delete there was refused with "it could
-     * not go to the bin". A bin on the same mount keeps the bin's move a rename. The shell user, the
-     * service's, writes into Filet's folder there through the `ext_data_rw` / `ext_obb_rw` group.
+     * Bugs identified here, in turn:
+     * - Each of the two is a mount of its own (the data partition bound in), while the drive's bin
+     *   is on Android's FUSE mount: a rename can't cross, and the bin never copies.
+     * - Inside them, every app's folder carries its own quota project, and the kernel refuses a
+     *   rename from one project to another (EXDEV), so a bin in Filet's own folder failed too: on
+     *   the phone a file moved from one app's folder to another came out under a new inode, which
+     *   is toybox `mv` copying behind the error, while a move within one app's folder kept its inode.
+     * A bin inside the same app's folder is the one place the bin's move is a rename.
      */
-    fun binTopFor(path: String, own: String): String? {
+    fun binTopFor(path: String): String? {
         val parts = path.trimEnd('/').split('/')
         val at = parts.indexOfFirst { it == "Android" }
-        if (at < 0 || at + 2 >= parts.size) return null
+        if (at < 0 || at + 3 >= parts.size) return null
         if (parts[at + 1] != "data" && parts[at + 1] != "obb") return null
-        if (parts.size == at + 3 && parts[at + 2] == own) return null
-        return (parts.subList(0, at + 2) + own).joinToString("/")
+        return parts.subList(0, at + 3).joinToString("/")
     }
 
     /** Whether [path] is Android/data or Android/obb, or anything in them, Filet's own included. */

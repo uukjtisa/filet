@@ -106,15 +106,14 @@ class ElevatedCoreTest {
     }
 
     @Test
-    fun `a closed folder's bin is filet's own folder on the same mount`() {
-        val own = "dev.niccc2007.filet"
-        assertEquals("/storage/emulated/0/Android/data/$own", ClosedFolders.binTopFor("/storage/emulated/0/Android/data/x/y/z", own))
-        assertEquals("/storage/1A2B-3C4D/Android/obb/$own", ClosedFolders.binTopFor("/storage/1A2B-3C4D/Android/obb/x", own))
-        assertEquals(null, ClosedFolders.binTopFor("/storage/emulated/0/Android/data", own))
-        assertEquals(null, ClosedFolders.binTopFor("/storage/emulated/0/Android/data/$own/", own))
-        assertEquals(null, ClosedFolders.binTopFor("/storage/emulated/0/Download/a.txt", own))
-        assertEquals(null, ClosedFolders.binTopFor("/storage/emulated/0/Android/media/x", own))
-        assertTrue(ClosedFolders.isUnder("/storage/emulated/0/Android/data/$own/files"))
+    fun `a closed folder's bin is the app's own folder it is in`() {
+        assertEquals("/storage/emulated/0/Android/data/x", ClosedFolders.binTopFor("/storage/emulated/0/Android/data/x/y/z"))
+        assertEquals("/storage/1A2B-3C4D/Android/obb/x", ClosedFolders.binTopFor("/storage/1A2B-3C4D/Android/obb/x/main.obb"))
+        assertEquals(null, ClosedFolders.binTopFor("/storage/emulated/0/Android/data"))
+        assertEquals(null, ClosedFolders.binTopFor("/storage/emulated/0/Android/data/x/"))
+        assertEquals(null, ClosedFolders.binTopFor("/storage/emulated/0/Download/a.txt"))
+        assertEquals(null, ClosedFolders.binTopFor("/storage/emulated/0/Android/media/x/y"))
+        assertTrue(ClosedFolders.isUnder("/storage/emulated/0/Android/data/x/files"))
     }
 
     @Test

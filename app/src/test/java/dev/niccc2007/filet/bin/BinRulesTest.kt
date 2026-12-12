@@ -74,22 +74,19 @@ class BinRulesTest {
         assertNull(Bins.topOf(VPath.of("peer", "/phone/a.jpg")))
     }
 
-    @Test fun `android data and obb have their bin in filet's own folder on the same mount`() {
-        val own = "dev.niccc2007.filet"
+    @Test fun `an app's folder in android data and obb keeps its own bin`() {
         val data = "/storage/emulated/0/Android/data"
-        assertEquals(VPath.of("local", "$data/$own"), Bins.topOf(VPath.of("local", "$data/bin.mt.plus/r.txt"), own))
-        assertEquals(VPath.of("local", "$data/$own"), Bins.topOf(VPath.of("local", "$data/bin.mt.plus"), own))
-        assertEquals(VPath.of("local", "$data/$own"), Bins.topOf(VPath.of("local", "$data/$own/files/a.txt"), own))
-        assertEquals(VPath.of("local", "/storage/emulated/0/Android/obb/$own"), Bins.topOf(VPath.of("local", "/storage/emulated/0/Android/obb/com.game/main.obb"), own))
-        // Never the drive's bin, which a move can't reach in place from there.
-        assertNull(Bins.topOf(VPath.of("local", "$data/bin.mt.plus/r.txt")))
-        assertNull(Bins.topOf(VPath.of("local", data), own))
-        assertNull(Bins.topOf(VPath.of("local", "$data/$own"), own))
-        assertEquals("Android/data", Bins.driveWords(VPath.of("local", "$data/$own")))
-        assertEquals("Android/obb", Bins.driveWords(VPath.of("local", "/storage/emulated/0/Android/obb/$own")))
-        val ownTop = "local://$data/$own"
-        assertEquals("Android/data/bin.mt.plus", BinRules.folderWords(BinItem("d", ownTop, "local://$data/bin.mt.plus/r.txt", now, 1, isDir = false)))
-        assertEquals("files", BinRules.folderWords(BinItem("e", ownTop, "$ownTop/files/a.txt", now, 1, isDir = false)))
+        assertEquals(VPath.of("local", "$data/bin.mt.plus"), Bins.topOf(VPath.of("local", "$data/bin.mt.plus/r.txt")))
+        assertEquals(VPath.of("local", "$data/bin.mt.plus"), Bins.topOf(VPath.of("local", "$data/bin.mt.plus/temp/CleanOnExit")))
+        assertEquals(VPath.of("local", "/storage/emulated/0/Android/obb/com.game"), Bins.topOf(VPath.of("local", "/storage/emulated/0/Android/obb/com.game/main.obb")))
+        // Never another app's folder or the drive's bin: a rename can't leave the app's folder.
+        assertNull(Bins.topOf(VPath.of("local", "$data/bin.mt.plus")))
+        assertNull(Bins.topOf(VPath.of("local", data)))
+        assertNull(Bins.topOf(VPath.of("local", "$data/bin.mt.plus/.filet-bin/files/x")))
+        assertEquals("bin.mt.plus", Bins.driveWords(VPath.of("local", "$data/bin.mt.plus")))
+        val top = "local://$data/bin.mt.plus"
+        assertEquals("temp", BinRules.folderWords(BinItem("d", top, "$top/temp/a.apk", now, 1, isDir = false)))
+        assertEquals("/", BinRules.folderWords(BinItem("e", top, "$top/r.txt", now, 1, isDir = false)))
     }
 
     @Test fun `a row says the folder it came from under its drive`() {

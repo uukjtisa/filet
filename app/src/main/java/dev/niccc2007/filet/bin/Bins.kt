@@ -56,8 +56,6 @@ class Bins(
     /** Told about every path the bin writes or removes, the app's one door (media, sizes). */
     private val wrote: (List<VPath>) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
-    /** Filet's package: the bin for Android/data and obb is in its own folder there ([topOf]). */
-    private val own: String? = null,
 ) {
     private var salt = (System.nanoTime() and 0xFFFFF).toInt()
 
@@ -92,7 +90,7 @@ class Bins(
         val s = settings()
         val caps = HashMap<VPath, Long?>()
         return items.map { n ->
-            val top = topOf(n.path, own)
+            val top = topOf(n.path)
             val (bytes, files) = if (n.isDir) runCatching { measure(n) }.getOrDefault(-1L to 0) else n.size.coerceAtLeast(0) to 1
             if (top == null) return@map Plan(n, null, bytes, files, BinRules.Refusal.NoBin(noBinWhy(n.path)))
             val cap = caps.getOrPut(top) { BinRules.capBytes(runCatching { vfs.totalSpace(top) }.getOrNull(), s.capPercent) }
@@ -374,14 +372,14 @@ class Bins(
          * The top itself has nothing above it to delete, and a path already in a bin is deleted
          * for good from there.
          */
-        fun topOf(p: VPath, own: String? = null): VPath? {
+        fun topOf(p: VPath): VPath? {
             if (BinPaths.inBin(p)) return null
             return when {
-                p.scheme == ArchiveProvider.SCHEME -> topOf(archiveOf(p), own)
-                // Android/data and obb are mounts of their own: their bin is Filet's folder there
-                // (ClosedFolders.binTopFor), never the drive's, which a move can't reach in place.
+                p.scheme == ArchiveProvider.SCHEME -> topOf(archiveOf(p))
+                // In Android/data and obb a rename can't leave the app's own folder (its own mount,
+                // and its own quota project): the bin is in that folder (ClosedFolders.binTopFor).
                 p.scheme == "local" && ClosedFolders.isUnder(p.path) ->
-                    own?.let { ClosedFolders.binTopFor(p.path, it) }?.let { VPath.of("local", it) }
+                    ClosedFolders.binTopFor(p.path)?.let { VPath.of("local", it) }
                 p.scheme == "local" -> LinkPaths.driveOf(p).takeIf { it.segments.isNotEmpty() && it != p }
                 p.scheme in NET -> if (p.segments.size >= 2) VPath.of(p.scheme, "/" + p.segments[0]) else null
                 p.scheme == LockerPaths.SCHEME -> LockerPaths.idOf(p)?.let { LockerPaths.rootOf(it) }?.takeIf { it != p }
@@ -403,8 +401,7 @@ class Bins(
 
         /** The drive's name on a refusal: "SD card", "Internal storage", a connection's id. */
         fun driveWords(top: VPath): String = when {
-            top.scheme == "local" && ClosedFolders.isUnder(top.path) ->
-                if ("/Android/obb/" in top.path + "/") "Android/obb" else "Android/data"
+            top.scheme == "local" && ClosedFolders.isUnder(top.path) -> top.name
             top.scheme == "local" && top.segments.getOrNull(1) == "emulated" -> "Internal storage"
             top.scheme == "local" -> "SD card"
             top.scheme == LockerPaths.SCHEME -> "Locker"
