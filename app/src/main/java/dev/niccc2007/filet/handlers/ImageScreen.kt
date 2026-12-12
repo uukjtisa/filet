@@ -576,6 +576,38 @@ private fun ImageViewerContent(
                         onNew = { vm.chooseSaveAs(node, makes) { saveEdit(it) } },
                     )
                     ViewerAction(FiletIcons.Close, "Done editing") { editing = false; tool = Tool.NONE }
+                    // The editor's own More, built as the text editor's is: how the picture is shown,
+                    // When saving (the one way back to a remembered choice, which the remember toast
+                    // points at), then the file's rows. The file rows that would lose an unsaved
+                    // edit say so instead of acting, and Delete is not offered on the picture being
+                    // edited. Held open like the viewer's More, so the bar does not fade under it.
+                    val run = LocalViewerRun.current
+                    ViewerMore(
+                        vm,
+                        node,
+                        kind = ViewerKind.PICTURE,
+                        editing = true,
+                        unsaved = dirty || turnPending,
+                        viewHeading = "Edit",
+                        onGone = { if (run != null) run.drop() else vm.closeHandler() },
+                        onOpen = { open ->
+                            menu = if (open) PicMenu.MORE else null
+                            chromeTouchedAt = System.currentTimeMillis()
+                        },
+                    ) { close ->
+                        val tint = dev.niccc2007.filet.ui.theme.Filet.colors.accent
+                        dev.niccc2007.filet.ui.dialogs.PanelRow("Grey background", tint, on = grey, icon = FiletIcons.Brightness) {
+                            vm.prefs.setViewerGrey(!grey)
+                        }
+                        if (view.scale > ZOOMED) {
+                            dev.niccc2007.filet.ui.dialogs.PanelRow("Fit to screen", tint, on = null, icon = FiletIcons.Stretch) {
+                                close()
+                                resetView()
+                            }
+                        }
+                        dev.niccc2007.filet.ui.dialogs.PanelRule()
+                        SaveWayRow(vm, SaveEditor.PICTURE, close)
+                    }
                 } else {
                     // A turn is saved from up here, where the editor's Save is: the one action
                     // that only exists while there is something to save.
@@ -1645,10 +1677,11 @@ private fun PictureActions(
                 centred = true,
             ) {
                 if (ready) {
+                    val way by vm.prefs.saveWay(SaveEditor.PICTURE).collectAsState()
                     dev.niccc2007.filet.ui.dialogs.PopRow(
                         FiletIcons.Crop,
                         "Edit here",
-                        detail = "Crop, draw, turn, resize. Saved as a copy.",
+                        detail = SavePlan.editHereDetail(way),
                     ) { onMenu(null); onEdit() }
                 }
                 dev.niccc2007.filet.ui.dialogs.PopRow(FiletIcons.Link, "Open with another app") {

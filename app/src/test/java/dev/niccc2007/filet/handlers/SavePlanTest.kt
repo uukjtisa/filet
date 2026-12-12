@@ -5,6 +5,13 @@ import org.junit.Test
 
 /** One tap on Save, for each remembered way: a file is never overwritten or copied by surprise. */
 class SavePlanTest {
+    @org.junit.Test
+    fun `edit here names the remembered way, and promises nothing when save asks`() {
+        org.junit.Assert.assertEquals("Crop, draw, turn, resize.", SavePlan.editHereDetail(SaveWay.ASK))
+        org.junit.Assert.assertEquals("Crop, draw, turn, resize. Replaces the file.", SavePlan.editHereDetail(SaveWay.REPLACE))
+        org.junit.Assert.assertEquals("Crop, draw, turn, resize. Saved as a copy.", SavePlan.editHereDetail(SaveWay.NEW))
+    }
+
 
     @Test
     fun askAlwaysOpensTheMenu() {

@@ -48,6 +48,17 @@ object SavePlan {
         SaveWay.NEW -> Step.NEW
     }
 
+    /**
+     * What the picture viewer's "Edit here" says it leads to. Bug identified here: it always said
+     * "Saved as a copy.", which a remembered Replace made untrue; it now names the remembered way,
+     * and nothing when Save asks.
+     */
+    fun editHereDetail(way: SaveWay): String = "Crop, draw, turn, resize." + when (way) {
+        SaveWay.ASK -> ""
+        SaveWay.REPLACE -> " Replaces the file."
+        SaveWay.NEW -> " Saved as a copy."
+    }
+
     /** The word after an editor's choice is remembered: "Text editor: always replace". */
     fun rememberedWord(editor: SaveEditor, way: SaveWay): String = when (way) {
         SaveWay.ASK -> "${editor.word}: asks each time"
