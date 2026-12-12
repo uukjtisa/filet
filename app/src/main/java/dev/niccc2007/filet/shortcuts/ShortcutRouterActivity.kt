@@ -19,6 +19,11 @@ import kotlinx.coroutines.launch
  * nothing when tapped.
  *
  * Translucent and `noHistory`, so it never appears in recents or flashes a blank screen.
+ *
+ * Bug identified here: it ran under Filet's own task affinity, so a shortcut tapped while Filet
+ * had no task made this the root of Filet's task, and its excludeFromRecents then hid the whole
+ * task - the file opened, and Filet vanished from Recents after the next app switch. It has an
+ * empty affinity now (the manifest says why), the same as the share targets.
  */
 class ShortcutRouterActivity : ComponentActivity() {
 

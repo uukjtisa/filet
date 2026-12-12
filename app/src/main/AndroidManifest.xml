@@ -1097,11 +1097,20 @@
             </intent-filter>
         </receiver>
 
-        <!-- Shortcut launcher (M4): resolves a stable file ID to its current path. -->
+        <!--
+          Shortcut launcher (M4): resolves a stable file ID to its current path.
+
+          taskAffinity="" is load-bearing. With Filet's own affinity, a shortcut tapped while Filet
+          had no task made this activity the ROOT of Filet's task, and excludeFromRecents on a
+          task's root hides the whole task: MainActivity joined it on top, the file opened, and
+          Filet was missing from Recents until the system trimmed the task. With an affinity of
+          its own it starts in a throwaway task and MainActivity (NEW_TASK) roots a real one.
+        -->
         <activity
             android:name=".shortcuts.ShortcutRouterActivity"
             android:exported="true"
             android:excludeFromRecents="true"
+            android:taskAffinity=""
             android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
