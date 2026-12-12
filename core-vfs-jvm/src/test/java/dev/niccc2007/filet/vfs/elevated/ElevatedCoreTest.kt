@@ -106,6 +106,18 @@ class ElevatedCoreTest {
     }
 
     @Test
+    fun `a closed folder's bin is filet's own folder on the same mount`() {
+        val own = "dev.niccc2007.filet"
+        assertEquals("/storage/emulated/0/Android/data/$own", ClosedFolders.binTopFor("/storage/emulated/0/Android/data/x/y/z", own))
+        assertEquals("/storage/1A2B-3C4D/Android/obb/$own", ClosedFolders.binTopFor("/storage/1A2B-3C4D/Android/obb/x", own))
+        assertEquals(null, ClosedFolders.binTopFor("/storage/emulated/0/Android/data", own))
+        assertEquals(null, ClosedFolders.binTopFor("/storage/emulated/0/Android/data/$own/", own))
+        assertEquals(null, ClosedFolders.binTopFor("/storage/emulated/0/Download/a.txt", own))
+        assertEquals(null, ClosedFolders.binTopFor("/storage/emulated/0/Android/media/x", own))
+        assertTrue(ClosedFolders.isUnder("/storage/emulated/0/Android/data/$own/files"))
+    }
+
+    @Test
     fun `a service killed under adb is told from one stopped on purpose`() {
         assertTrue(ElevatedStart.killed("filet-elevated: starting\nfilet-elevated: running as uid 2000 for x (uid 1), started by usb\n"))
         assertFalse(ElevatedStart.killed("filet-elevated: starting\nfilet-elevated: running as uid 2000\nfilet-elevated: stopped\n"))

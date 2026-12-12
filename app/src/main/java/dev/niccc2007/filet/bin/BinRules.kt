@@ -123,7 +123,10 @@ object BinRules {
      */
     fun folderWords(i: BinItem): String {
         val from = i.archive ?: i.original.substringBeforeLast('/', "")
-        val rel = from.removePrefix(i.top).trim('/')
+        // Android/data and obb have their bin in Filet's own folder there, which isn't above
+        // what it holds: their rows read from Android/ down.
+        val rel = if (from.startsWith(i.top)) from.removePrefix(i.top).trim('/')
+        else from.indexOf("/Android/").takeIf { it >= 0 }?.let { from.substring(it + 1) } ?: from
         return if (i.archive == null && rel.isEmpty()) "/" else rel
     }
 }

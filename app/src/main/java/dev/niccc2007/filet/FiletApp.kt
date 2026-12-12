@@ -303,6 +303,7 @@ class FiletGraph(context: Context) {
             },
             measure = { n -> dev.niccc2007.filet.bin.BinMeasure.of(vfs, n) { p -> if (sizesMade) sizes.engine.known(p) else null } },
             noteTop = { t -> prefs.noteBinTop(t); runCatching { dev.niccc2007.filet.bin.BinClock.schedule(app) } },
+            own = app.packageName,
             wrote = { wrote(it) },
         )
     }
