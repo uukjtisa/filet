@@ -429,15 +429,13 @@ class LocalProvider(
     }
 
     override suspend fun moveWithin(from: VPath, to: VPath): VNode? = withContext(Dispatchers.IO) {
-        val svc = elevatedFor(from) ?: elevatedFor(to)
-        // Both ends in closed folders: the service renames. One end only: copy-then-delete, which
-        // reads and writes each side through its own route.
-        if (svc != null) {
-            if (elevatedFor(from) == null || elevatedFor(to) == null) return@withContext null
-            return@withContext runCatching {
-                svc.rename(from.path, to.path)
-                svc.stat(to.path)?.toNode(to.path.substringBeforeLast('/').ifEmpty { "/" })
-            }.getOrNull()
+        // Either end in a closed folder: the service renames, wherever the other end is, since it
+        // reaches both. Bug identified here: a move with only one end in Android/data was handed
+        // back as "can't move in place". A move turned that into a copy and a delete, and the bin,
+        // which never copies, refused it: deleting a file there said it could not go to the bin.
+        if (elevatedFor(from) != null || elevatedFor(to) != null) {
+            val svc = serviceToWrite(from)?.takeIf { ElevatedReach.mayWrite(to.path) } ?: return@withContext null
+            return@withContext renameThrough(svc, from, to)
         }
         val src = from.toFile()
         val dst = to.toFile()
@@ -448,11 +446,28 @@ class LocalProvider(
         // fall back to copy-then-delete rather than reporting a move that did not happen. A
         // refusal is tried through the service first, where a write may fall through.
         if (src.renameTo(dst)) return@withContext dst.toNode()
-        val through = service()?.takeIf { ElevatedReach.mayWrite(from.path) && ElevatedReach.mayWrite(to.path) } ?: return@withContext null
-        runCatching {
-            through.rename(from.path, to.path)
-            through.stat(to.path)?.toNode(to.path.substringBeforeLast('/').ifEmpty { "/" })
-        }.getOrNull()
+        val through = serviceToWrite(from)?.takeIf { ElevatedReach.mayWrite(to.path) } ?: return@withContext null
+        renameThrough(through, from, to)
+    }
+
+    /**
+     * [from] renamed to [to] by the service. A missing source or a taken name is said as such, as
+     * Filet's own rename says it; any other refusal (another volume, where a rename can't reach)
+     * is null, so a move copies and deletes instead.
+     */
+    private fun renameThrough(svc: PrivilegedFs, from: VPath, to: VPath): VNode? {
+        try {
+            svc.rename(from.path, to.path)
+        } catch (e: PrivilegedFs.Refused) {
+            when (e.kind) {
+                PrivilegedFs.Refused.Kind.NOT_FOUND -> throw VfsException.NotFound(from)
+                PrivilegedFs.Refused.Kind.EXISTS -> throw VfsException.AlreadyExists(to)
+                else -> return null
+            }
+        } catch (e: IOException) {
+            return null
+        }
+        return runCatching { svc.stat(to.path) }.getOrNull()?.toNode(to.path.substringBeforeLast('/').ifEmpty { "/" })
     }
 
     override suspend fun freeSpace(path: VPath): Long? = withContext(Dispatchers.IO) {

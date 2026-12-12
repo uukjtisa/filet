@@ -31,7 +31,11 @@ class LocalProviderElevatedTest {
             if (path.endsWith("missing")) throw PrivilegedFs.Refused(PrivilegedFs.Refused.Kind.NOT_FOUND, path)
             asked += "delete $path $recursive"
         }
-        override fun rename(from: String, to: String) { asked += "rename $from $to" }
+        var renameRefusal: PrivilegedFs.Refused.Kind? = null
+        override fun rename(from: String, to: String) {
+            renameRefusal?.let { throw PrivilegedFs.Refused(it, from) }
+            asked += "rename $from $to"
+        }
     }
 
     private val data = "/storage/emulated/0/Android/data"
@@ -95,6 +99,33 @@ class LocalProviderElevatedTest {
             assertTrue(fake.asked.isEmpty())
         } finally {
             dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a move out of a closed folder, to the bin or anywhere, goes through the service`() = runBlocking {
+        val fake = Fake()
+        val local = LocalProvider(emptyList(), privileged = { fake }, own = "dev.niccc2007.filet")
+        val bin = "/storage/emulated/0/.Filet-bin/files/1-r.txt"
+        val moved = local.moveWithin(p("$data/bin.mt.plus/r.txt"), p(bin))
+        assertEquals(bin, moved?.path?.path)
+        assertTrue("rename $data/bin.mt.plus/r.txt $bin" in fake.asked)
+        // And back in, as a restore from the bin.
+        local.moveWithin(p(bin), p("$data/bin.mt.plus/r.txt"))
+        assertTrue("rename $bin $data/bin.mt.plus/r.txt" in fake.asked)
+    }
+
+    @Test
+    fun `a move the service can't make in place is left to copy and delete, a taken name is said`() = runBlocking {
+        val fake = Fake().apply { renameRefusal = PrivilegedFs.Refused.Kind.DENIED }
+        val local = LocalProvider(emptyList(), privileged = { fake }, own = "dev.niccc2007.filet")
+        assertNull(local.moveWithin(p("$data/x/a.txt"), p("/storage/1234-5678/a.txt")))
+        fake.renameRefusal = PrivilegedFs.Refused.Kind.EXISTS
+        try {
+            local.moveWithin(p("$data/x/a.txt"), p("/storage/emulated/0/Download/a.txt"))
+            throw AssertionError("expected AlreadyExists")
+        } catch (e: VfsException.AlreadyExists) {
+            Unit
         }
     }
 }
