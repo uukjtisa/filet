@@ -2642,6 +2642,7 @@ internal fun runRowTap(
         TapDo.MENU -> onMenu(node, at)
         TapDo.PEEK -> if (node.isDir) pane.open(node) else onPeek(node)
         TapDo.OPEN_LOCATION -> vm.revealInFolder(node)
+        TapDo.OPEN_NEW_TAB -> if (node.isDir) vm.addTab(at = node.path) else pane.open(node)
         TapDo.OPEN_WITH -> if (node.isDir) pane.open(node) else vm.openChooser(node)
         TapDo.DETAILS -> vm.showProperties(node)
         TapDo.NOTHING -> Unit

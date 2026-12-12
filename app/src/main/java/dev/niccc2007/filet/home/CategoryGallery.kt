@@ -186,6 +186,8 @@ internal fun CategoryGallery(
                 TapDo.MENU -> onMenu(node)
                 TapDo.PEEK -> onPeek(node)
                 TapDo.OPEN_LOCATION -> vm.revealInFolder(node)
+                // Offered for folders only (TapPlan.choices); a category's tiles are files.
+                TapDo.OPEN_NEW_TAB -> if (node.isDir) vm.addTab(at = node.path) else vm.openHomeEntry(node, cells.mapNotNull { (it as? GalleryCell.Tile)?.node }, pick.pane)
                 TapDo.OPEN_WITH -> vm.openChooser(node)
                 TapDo.DETAILS -> vm.showProperties(node)
                 TapDo.FOCUS, TapDo.EXPAND, TapDo.NOTHING -> Unit

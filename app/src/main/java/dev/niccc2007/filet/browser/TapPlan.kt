@@ -37,6 +37,9 @@ enum class TapDo(val label: String) {
     MENU("Menu"),
     PEEK("Peek"),
     OPEN_LOCATION(Labels.OPEN_LOCATION),
+
+    /** Folders: a tab of its own, as the hold menu's Open in new tab. A file opens in a viewer, not a tab. */
+    OPEN_NEW_TAB(Labels.OPEN_IN_NEW_TAB),
     OPEN_WITH("Open with…"),
     DETAILS("Details"),
     NOTHING("Nothing"),
@@ -113,6 +116,7 @@ object TapPlan {
         when (it) {
             TapDo.FOCUS, TapDo.EXPAND -> view == TapView.TREE && isDir
             TapDo.PEEK, TapDo.OPEN_WITH -> !isDir
+            TapDo.OPEN_NEW_TAB -> isDir
             else -> true
         }
     }

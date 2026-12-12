@@ -88,7 +88,7 @@ internal fun DriveMenu(
                 close()
                 vm.prefs.hideCard(v.node.path.toString())
             }
-            DlgPick(FiletIcons.Plus, "Open in new tab") {
+            DlgPick(FiletIcons.Plus, dev.niccc2007.filet.ui.Labels.OPEN_IN_NEW_TAB) {
                 close()
                 vm.addTab(at = v.node.path)
             }

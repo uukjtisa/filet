@@ -94,6 +94,7 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -622,7 +623,13 @@ private fun TabStripContent(
     val widths = remember(tabs.size) { mutableStateMapOf<Int, Float>() }
     var dragging by remember { mutableStateOf(-1) }
     var dragX by remember { mutableFloatStateOf(0f) }
-    val target = if (dragging < 0) -1 else dragTarget(dragging, dragX, (0 until tabs.size).map { centres[it] ?: 0f })
+    // A drag stays inside its block: pinned tabs among the pinned, the rest after them (PinnedTabs).
+    val pinnedCount = tabs.count { it.pinned.value }
+    val target = if (dragging < 0) -1 else PinnedTabs.clampMove(
+        dragging, dragTarget(dragging, dragX, (0 until tabs.size).map { centres[it] ?: 0f }), pinnedCount, tabs.size,
+    )
+    // The tab whose hold menu is up, and where the finger was, in the window.
+    var tabMenu by remember { mutableStateOf<Pair<PaneController, Offset>?>(null) }
     // Held against either end, the strip brings the tabs past it, and the held tab stays under the
     // finger while it does: a long strip is rearranged end to end in one drag.
     EdgeAutoScroll(active = dragging >= 0, scroll = scroll, heldAt = { dragX }, moved = { dragX += it })
@@ -663,6 +670,7 @@ private fun TabStripContent(
             // the second slide read as the tabs being reordered again.
             key(pane) {
                 val s by pane.state.collectAsState()
+                val pinned by pane.pinned.collectAsState()
                 val onA = i == app.activeA
                 val onB = app.split != SplitMode.OFF && i == app.activeB
                 TabChip(
@@ -698,8 +706,10 @@ private fun TabStripContent(
                     // Not on the frame the drop lands: the reorder moves each chip exactly as far as
                     // its step-aside offset had, so the offsets snap to zero and nothing visibly moves.
                     settle = i != dragging && !landing,
+                    pinned = pinned,
                     onClick = { vm.focusTab(i) },
                     onClose = { vm.closeTab(i) },
+                    onHold = { at -> tabMenu = pane to at },
                     onCentre = { c, w -> centres[i] = c; widths[i] = w },
                     onDragStart = { dragging = i; dragX = centres[i] ?: 0f },
                     onDrag = { dx -> dragX += dx },
@@ -717,6 +727,49 @@ private fun TabStripContent(
         }
         if (plus) NewTabButton(vm, size)
     }
+    tabMenu?.let { (pane, at) -> TabHoldMenu(vm, pane, tabs, at) { tabMenu = null } }
+}
+
+/**
+ * A tab's hold menu: the standard hold menu (FILET-STANDARD §4), headed by the tab's name, where it
+ * is and which tab it is, with Pin or Unpin and Close. Opened by holding a tab and lifting without
+ * moving; holding and moving drags it, as before. The only way to close a pinned tab.
+ */
+@Composable
+private fun TabHoldMenu(
+    vm: BrowserViewModel,
+    pane: PaneController,
+    tabs: List<PaneController>,
+    at: Offset,
+    onDismiss: () -> Unit,
+) {
+    val s by pane.state.collectAsState()
+    val pinned by pane.pinned.collectAsState()
+    val index = tabs.indexOf(pane)
+    // The tab went while its menu was up (closed by something else): the menu goes too.
+    if (index < 0) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
+    val rows = listOf(
+        SelectionAction(
+            "pin", if (pinned) "Unpin tab" else "Pin tab", if (pinned) FiletIcons.PinFilled else FiletIcons.Pin,
+            run = { vm.setTabPinned(tabs.indexOf(pane), !pinned) },
+        ),
+        SelectionAction("close", "Close tab", FiletIcons.Close, run = { vm.closeTab(tabs.indexOf(pane)) }),
+    )
+    ContextMenu(
+        title = s.title,
+        subtitle = s.cwd?.let { if (it.scheme == "local") it.path else it.toString() },
+        meta = "Tab ${index + 1} of ${tabs.size}" + if (pinned) " · pinned" else "",
+        thumb = null,
+        quick = emptyList(),
+        rest = rows,
+        onDismiss = onDismiss,
+        onBlocked = vm::toast,
+        offsetX = at.x.roundToInt(),
+        offsetY = at.y.roundToInt(),
+    )
 }
 
 @Composable
@@ -732,8 +785,12 @@ private fun TabChip(
     insertHere: Boolean = false,
     offsetX: Float = 0f,
     settle: Boolean = true,
+    /** Pinned: a pin where the close button is, and no way to close it but its hold menu. */
+    pinned: Boolean = false,
     onClick: () -> Unit,
     onClose: () -> Unit,
+    /** Held and lifted without moving: the tab's hold menu, at this point in the window. */
+    onHold: (Offset) -> Unit = {},
     onCentre: (Float, Float) -> Unit = { _, _ -> },
     onDragStart: () -> Unit = {},
     onDrag: (Float) -> Unit = {},
@@ -744,6 +801,10 @@ private fun TabChip(
     val liveDragStart = rememberUpdatedState(onDragStart)
     val liveDrag = rememberUpdatedState(onDrag)
     val liveDragEnd = rememberUpdatedState(onDragEnd)
+    val liveHold = rememberUpdatedState(onHold)
+    // Where the chip is in the window, for the hold menu; and the press and how far it has moved.
+    val inWindow = remember { floatArrayOf(0f, 0f) }
+    val press = remember { floatArrayOf(0f, 0f, 0f) }
     // The chip being dragged tracks the finger exactly - an animation there is a chip that
     // lags behind the thumb holding it. The ones stepping aside DO animate, because a gap
     // that appears in one frame reads as the row twitching rather than as making room.
@@ -761,6 +822,9 @@ private fun TabChip(
                     it.positionInParent().x + it.size.width / 2f,
                     it.size.width.toFloat(),
                 )
+                val w = it.positionInWindow()
+                inWindow[0] = w.x
+                inWindow[1] = w.y
             }
             .graphicsLayer {
                 translationX = travel
@@ -801,13 +865,28 @@ private fun TabChip(
             // Exactly the same mistake as the image viewer's pinch-to-zoom in this round.
             // `tools/check-deadswitch.mjs` now fails the build on the pattern rather than on
             // these two instances of it.
+            //
+            // A hold that lifts without moving opens the tab's hold menu instead: the drag that
+            // began at the long press ends where it started, so nothing moves, and the menu opens
+            // at the finger. Less than the touch slop of travel counts as not moving.
             .pointerInput(Unit) {
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { liveDragStart.value() },
-                    onDragEnd = { liveDragEnd.value() },
+                    onDragStart = { at ->
+                        press[0] = at.x
+                        press[1] = at.y
+                        press[2] = 0f
+                        liveDragStart.value()
+                    },
+                    onDragEnd = {
+                        liveDragEnd.value()
+                        if (press[2] < viewConfiguration.touchSlop) {
+                            liveHold.value(Offset(inWindow[0] + press[0], inWindow[1] + press[1]))
+                        }
+                    },
                     onDragCancel = { liveDragEnd.value() },
                 ) { change, drag ->
                     change.consume()
+                    press[2] += kotlin.math.abs(drag.x) + kotlin.math.abs(drag.y)
                     liveDrag.value(drag.x)
                 }
             }
@@ -845,10 +924,17 @@ private fun TabChip(
             )
         }
         Spacer(Modifier.width(3.dp))
-        Icon(
-            FiletIcons.Close, "Close tab", tint = colors.fg3,
-            modifier = Modifier.size(size.close.dp).clickable(onClick = onClose).padding(2.dp),
-        )
+        if (pinned) {
+            Icon(
+                FiletIcons.PinFilled, "Pinned", tint = colors.accent,
+                modifier = Modifier.size(size.close.dp).padding(2.dp),
+            )
+        } else {
+            Icon(
+                FiletIcons.Close, "Close tab", tint = colors.fg3,
+                modifier = Modifier.size(size.close.dp).clickable(onClick = onClose).padding(2.dp),
+            )
+        }
     }
 }
 

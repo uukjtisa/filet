@@ -560,6 +560,8 @@ private fun ImageViewerContent(
                     val bmp = shown
                     val makes = if (bmp == null) node.extension else encodedExtension(bmp, node.extension)
                     SaveChoice(
+                        vm = vm,
+                        editor = SaveEditor.PICTURE,
                         label = "Save",
                         enabled = bmp != null && !busy,
                         replaceDetail = if (bmp == null || blocked != null ||
@@ -580,6 +582,8 @@ private fun ImageViewerContent(
                     if (turnPending) {
                         val makes = PictureTurn.newFormatFor(node.extension)
                         SaveChoice(
+                            vm = vm,
+                            editor = SaveEditor.PICTURE,
                             label = "Save the turn",
                             enabled = shown != null && !busy,
                             replaceDetail = if (blocked != null) {
@@ -1679,6 +1683,8 @@ private fun PictureActions(
                     onFit()
                 }
             }
+            dev.niccc2007.filet.ui.dialogs.PanelRule()
+            SaveWayRow(vm, SaveEditor.PICTURE, close)
         }
     }
 }

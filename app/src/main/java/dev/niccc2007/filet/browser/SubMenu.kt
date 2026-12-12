@@ -139,6 +139,18 @@ internal class SubMenus(val onScreen: Boolean = false) {
     }
 
     /** Close every submenu opened from panel [level] or above it. */
+    /**
+     * The open card at [level] drawn again from [action] when its rows changed - a choice's tick
+     * moved - so a pick that keeps the menu open shows the new choice. Only the same row (by id),
+     * and only when an id, a label or a tick differs, so a parent recomposing does not loop.
+     */
+    fun refresh(level: Int, action: SelectionAction) {
+        val at = levels.getOrNull(level) ?: return
+        if (at.action.id != action.id || at.action === action) return
+        fun rows(a: SelectionAction) = a.children.map { Triple(it.id, it.label, it.checked) }
+        if (rows(at.action) != rows(action)) levels[level] = Level(action, at.row)
+    }
+
     fun close(level: Int) {
         while (levels.size > level) levels.removeAt(levels.lastIndex)
         panels.keys.filter { it > level }.forEach { panels.remove(it) }
@@ -550,6 +562,12 @@ internal fun MenuEntry(
         modifier = Modifier.onGloballyPositioned { row = subs.measure(it) },
         onClick = { pressed(action, level, row, subs, onBlocked, onDone) },
     ) {
+        action.checked?.let { on ->
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.width(18.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                if (on) Icon(FiletIcons.Check, "Chosen", tint = colors.accent, modifier = Modifier.size(16.dp))
+            }
+        }
         if (action.children.isNotEmpty()) {
             Spacer(Modifier.width(8.dp))
             Icon(
@@ -617,6 +635,8 @@ internal fun pressed(
             onDone()
         }
         action.children.isNotEmpty() -> subs.toggle(level, action, row)
+        // A choice: the menu stays and the tick moves (its parent refreshes the card, SubMenus.refresh).
+        action.checked != null -> action.run()
         else -> {
             action.run()
             onDone()

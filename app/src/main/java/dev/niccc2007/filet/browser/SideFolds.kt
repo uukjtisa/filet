@@ -102,13 +102,23 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
     }
     val hold = { id: String -> { menuFor = DRAWER_CARDS.first { it.id == id } } }
 
+    // Filet's pages in Quick access, and whether that card is on screen: a page there leaves its
+    // own fold, and comes back to it while the card is hidden (QuickPages).
+    val quickIds by prefs.quickPages.collectAsState()
+    val quickShown = "quick" in layout.visible
+    val inFold = { t: TabTarget? -> QuickPages.inFold(t, quickIds, quickShown) }
+    // A page row held: its hold menu, at the row.
+    var pageHold by remember { mutableStateOf<Pair<TabTarget, androidx.compose.ui.geometry.Offset>?>(null) }
+    val holdPage = { t: TabTarget? -> t?.let { page -> { at: androidx.compose.ui.geometry.Offset -> pageHold = page to at } } }
+    pageHold?.let { (page, at) -> PageHoldMenu(vm, page, at, onGo) { pageHold = null } }
+
     // The stagger index, shared so rows animate in reading order across the folds.
     var i = 0
 
     for (id in layout.visible) {
         if (id == FILET_CARD) {
             SwitcherGroup("Filet", detail = "", open = true, onToggle = {}, foldable = false, onLongClick = hold(id)) {
-                for (p in SpecialPanes.PINNED) {
+                for (p in SpecialPanes.PINNED.filter { inFold(PINNED_TABS[it]) }) {
                     SwitcherRow(
                         p.icon, p.label, i++, reduced,
                         count = if (p == SpecialPanes.Pinned.ACTIVITY) {
@@ -116,7 +126,7 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
                         } else {
                             null
                         },
-                        onLongClick = pinTab(vm, PINNED_TABS[p], onGo),
+                        onHoldAt = holdPage(PINNED_TABS[p]),
                     ) {
                         onGo()
                         vm.onPinned(p)
@@ -134,15 +144,20 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
             SpecialPanes.Fold.QUICK -> {
                 val open by prefs.drawerQuick.collectAsState()
                 SwitcherGroup("Quick access", detail = "", open = open, onToggle = { prefs.setDrawerQuick(!open) }, onLongClick = hold(id)) {
-                    SwitcherRow(FiletIcons.Home, "Home", i++, reduced, onLongClick = pinTab(vm, TabTarget.HOME, onGo)) {
+                    SwitcherRow(FiletIcons.Home, "Home", i++, reduced, onHoldAt = holdPage(TabTarget.HOME)) {
                         vm.openPage(Page.HOME); onGo()
+                    }
+                    for (page in QuickPages.pages(quickIds)) {
+                        SwitcherRow(tabGlyph(page), page.label, i++, reduced, onHoldAt = holdPage(page)) {
+                            vm.openTab(page); onGo()
+                        }
                     }
                     for (q in quick) {
                         SwitcherRow(FiletIcons.Folder, q.label, i++, reduced) {
                             vm.openPage(Page.folder(q.path)); onGo()
                         }
                     }
-                    SeeAll(seeAll, vm, i++, reduced, onGo)
+                    SeeAll(seeAll, vm, i++, reduced, holdPage, onGo)
                 }
             }
 
@@ -169,7 +184,7 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
                                 else dev.niccc2007.filet.vfs.VNode(entry.path, isDir = false, size = -1, mtime = entry.at),
                             ) { vm.openRecent(entry); onGo() }
                         }
-                        SeeAll(seeAll, vm, i++, reduced, onGo)
+                        SeeAll(seeAll, vm, i++, reduced, holdPage, onGo)
                     } else {
                         if (arrived.isEmpty()) Hint("Nothing new yet.")
                         for (item in arrived.take(RECENT_ROWS)) {
@@ -182,7 +197,7 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
                                 thumb = item.node.takeUnless { it.isDir },
                             ) { vm.openHomeEntry(item.node); onGo() }
                         }
-                        SwitcherRow(FiletIcons.Download, "All new files", i++, reduced, quiet = true, onLongClick = pinTab(vm, TabTarget.NEW_FILES, onGo)) {
+                        SwitcherRow(FiletIcons.Download, "All new files", i++, reduced, quiet = true, onHoldAt = holdPage(TabTarget.NEW_FILES)) {
                             openNewFiles(vm); onGo()
                         }
                     }
@@ -219,18 +234,21 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
                             vm.openConnection(c); onGo()
                         }
                     }
-                    SeeAll(seeAll, vm, i++, reduced, onGo)
+                    SeeAll(seeAll, vm, i++, reduced, holdPage, onGo)
                 }
             }
 
             SpecialPanes.Fold.COLLECTIONS -> {
                 val open by prefs.drawerPlaces.collectAsState()
                 SwitcherGroup("Collections", detail = "", open = open, onToggle = { prefs.setDrawerPlaces(!open) }, onLongClick = hold(id)) {
-                    SwitcherRow(FiletIcons.Download, "New files", i++, reduced, onLongClick = pinTab(vm, TabTarget.NEW_FILES, onGo)) {
-                        openNewFiles(vm); onGo()
+                    if (inFold(TabTarget.NEW_FILES)) {
+                        SwitcherRow(FiletIcons.Download, "New files", i++, reduced, onHoldAt = holdPage(TabTarget.NEW_FILES)) {
+                            openNewFiles(vm); onGo()
+                        }
                     }
-                    Rows(rows, vm, bookmarks.size, i, reduced, onGo)
-                    i += rows.size
+                    val shown = rows.filter { inFold(dev.niccc2007.filet.shortcuts.tabOfPane(it.kind, null)) }
+                    Rows(shown, vm, bookmarks.size, i, reduced, holdPage, onGo)
+                    i += shown.size
                 }
             }
 
@@ -248,12 +266,14 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
                     onLongClick = hold(id),
                 ) {
                     for (t in pinned) {
+                        val page = t.kind?.let { dev.niccc2007.filet.shortcuts.tabOfPane(it, null) }
+                        if (!inFold(page)) continue
                         SwitcherRow(
                             t.icon, t.label, i++, reduced,
-                            onLongClick = t.kind?.let { pinTab(vm, dev.niccc2007.filet.shortcuts.tabOfPane(it, null), onGo) },
+                            onHoldAt = holdPage(page),
                         ) { dev.niccc2007.filet.tools.Tools.open(vm, t); onGo() }
                     }
-                    SeeAll(seeAll, vm, i++, reduced, onGo)
+                    SeeAll(seeAll, vm, i++, reduced, holdPage, onGo)
                 }
             }
         }
@@ -327,13 +347,14 @@ private fun Rows(
     bookmarkCount: Int,
     from: Int,
     reduced: Boolean,
+    holdPage: (TabTarget?) -> ((androidx.compose.ui.geometry.Offset) -> Unit)?,
     onGo: () -> Unit,
 ) {
     rows.forEachIndexed { k, d ->
         SwitcherRow(
             d.icon, d.label, from + k, reduced,
             count = if (d.kind == PaneKind.BOOKMARKS) bookmarkCount.takeIf { it > 0 }?.toString() else null,
-            onLongClick = pinTab(vm, dev.niccc2007.filet.shortcuts.tabOfPane(d.kind, null), onGo),
+            onHoldAt = holdPage(dev.niccc2007.filet.shortcuts.tabOfPane(d.kind, null)),
         ) { vm.openPage(Page(d.kind, d.label)); onGo() }
     }
 }
@@ -345,12 +366,13 @@ private fun SeeAll(
     vm: BrowserViewModel,
     index: Int,
     reduced: Boolean,
+    holdPage: (TabTarget?) -> ((androidx.compose.ui.geometry.Offset) -> Unit)?,
     onGo: () -> Unit,
 ) {
     for (d in destinations) {
         SwitcherRow(
             d.icon, d.seeAll ?: d.label, index, reduced, quiet = true,
-            onLongClick = pinTab(vm, dev.niccc2007.filet.shortcuts.tabOfPane(d.kind, null), onGo),
+            onHoldAt = holdPage(dev.niccc2007.filet.shortcuts.tabOfPane(d.kind, null)),
         ) {
             vm.openPage(Page(d.kind, d.label)); onGo()
         }
@@ -362,8 +384,49 @@ private fun SeeAll(
  * where it can still be cancelled. The side bar closes first so the sheet is not drawn under it.
  * Null for a row that is no tab - a folder, a file, a drive - which keeps the hold it has.
  */
-private fun pinTab(vm: BrowserViewModel, tab: TabTarget?, onGo: () -> Unit): (() -> Unit)? =
-    tab?.let { t -> { onGo(); vm.askToPin(t) } }
+/**
+ * A page row's hold menu, the standard hold menu (FILET-STANDARD §4): Add to Quick access (or
+ * Remove from it), and Add to home screen…, which opens the shortcut sheet a hold on the row
+ * used to open straight away. Home is always in Quick access, so its menu has only the second.
+ */
+@Composable
+private fun PageHoldMenu(
+    vm: BrowserViewModel,
+    page: TabTarget,
+    at: androidx.compose.ui.geometry.Offset,
+    onGo: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val ids by vm.prefs.quickPages.collectAsState()
+    val inQuick = page.id in ids
+    val rows = buildList {
+        if (QuickPages.canJoin(page)) {
+            add(
+                SelectionAction(
+                    "quick", if (inQuick) "Remove from Quick access" else "Add to Quick access",
+                    if (inQuick) FiletIcons.StarFilled else FiletIcons.Star,
+                    run = {
+                        vm.prefs.setQuickPage(page.id, !inQuick)
+                        vm.toast(if (inQuick) "${page.label} is back in its own list" else "${page.label} is in Quick access")
+                    },
+                ),
+            )
+        }
+        add(SelectionAction("homescreen", "Add to home screen…", FiletIcons.Home, run = { onGo(); vm.askToPin(page) }))
+    }
+    ContextMenu(
+        title = page.label,
+        subtitle = null,
+        meta = if (inQuick) "In Quick access" else page.group.label,
+        thumb = null,
+        quick = emptyList(),
+        rest = rows,
+        onDismiss = onDismiss,
+        onBlocked = vm::toast,
+        offsetX = kotlin.math.round(at.x).toInt(),
+        offsetY = kotlin.math.round(at.y).toInt(),
+    )
+}
 
 /** The Filet card's rows that are tabs. About and Shutdown are not places to go back to. */
 private val PINNED_TABS = mapOf(

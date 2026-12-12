@@ -835,6 +835,27 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     private val lockerPlacesShown = MutableStateFlow<Set<VPath>>(emptySet())
 
+    /** The place [st] counts as showing for the leave rule: a folder pane's folder, or a Locker's own Bin. */
+    private fun leavePlaceOf(st: PaneState): VPath? = when (st.kind) {
+        PaneKind.FOLDER -> st.cwd
+        PaneKind.BIN -> st.cwd?.takeIf(dev.niccc2007.filet.locker.LockerPaths::isPrivate)
+        else -> null
+    }
+
+    /** The panes on screen now: side A's tab, and side B's in a split. */
+    private fun visiblePanesNow(): List<PaneController> {
+        val s = _state.value
+        val tabs = _tabs.value
+        return listOfNotNull(tabs.getOrNull(s.activeA), if (s.split != SplitMode.OFF) tabs.getOrNull(s.activeB) else null)
+    }
+
+    /** The Lockers the panes on screen show at this moment, read from the tabs themselves. */
+    private fun lockersVisibleNow(): Set<String> =
+        visiblePanesNow().mapNotNull { p ->
+            leavePlaceOf(p.state.value)?.takeIf(dev.niccc2007.filet.locker.LockerPaths::isPrivate)
+                ?.let(dev.niccc2007.filet.locker.LockerPaths::idOf)
+        }.toSet()
+
     /**
      * [items], out of a backup being looked inside, copied into the top of the Locker and sealed
      * there under its own key: the one way in from a backup, which is never written to, so a
@@ -991,18 +1012,29 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * by itself: going from one Locker into another leaves the first.
      *
      * A Locker's disk map goes at its lock too: it holds the names and sizes of its files.
+     *
+     * Bug identified here: Back out of a Locker's Bin, opened in a tab beside the Locker, locked
+     * the Locker. Closing that tab is several changes made one after another (the tab list, then
+     * the side pointers, then the opener focused), and the visible-places flow passed on the
+     * middle one, where the pointer still held the closed tab's index and so named the tab after
+     * it, or none. That read as leaving. The change is now only a signal: the decision waits for
+     * the main thread to finish what it is doing ([kotlinx.coroutines.yield] posts behind it), and
+     * then reads what the tabs show at that moment ([lockersVisibleNow]), not what the flow said.
+     * A newer change cancels a decision still waiting.
      */
     private fun lockOnLeave() {
         viewModelScope.launch {
             lockerPlacesShown
                 .map { set -> set.mapNotNull { if (dev.niccc2007.filet.locker.LockerPaths.isPrivate(it)) dev.niccc2007.filet.locker.LockerPaths.idOf(it) else null }.toSet() }
                 .distinctUntilChanged()
-                .collect { now ->
+                .collectLatest {
+                    kotlinx.coroutines.yield()
+                    val now = lockersVisibleNow()
                     // A pick started from inside a Locker opens a tab of its own, and that tab
                     // is not leaving the Locker: the Locker's own save (a recovery key, a backup)
                     // needs it open when the pick answers. The pick ending settles it instead;
                     // see finishPick. Going to another app mid-pick still locks (LEFT_FILET).
-                    if (_inAppPick.value?.fromLocker == true) return@collect
+                    if (_inAppPick.value?.fromLocker == true) return@collectLatest
                     for (id in lockersWereShown - now) {
                         val v = graph.lockers.of(id) ?: continue
                         if (lockerLocksOn(v, dev.niccc2007.filet.locker.LockEvent.LEFT_FOLDER)) v.lock()
@@ -1581,6 +1613,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     /** Back with nothing left in [pane]: its tab closes and the tab it was opened beside comes back. */
     private fun backToOpener(pane: PaneController): Boolean {
+        // A pinned tab is closed only from its hold menu (PinnedTabs).
+        if (pane.pinned.value) return false
         val list = _tabs.value
         val to = PageTabs.backTo(me = list.indexOf(pane), opener = list.indexOfFirst { it.id == pane.opener }) ?: return false
         closeTab(list.indexOf(pane))
@@ -1613,7 +1647,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     /**
-     * Every tab closed at once, leaving one on Home: the clean slate, in one tap.
+     * Every tab closed at once, leaving one on Home: the clean slate, in one tap. Pinned tabs are
+     * the exception: they stay, and no Home tab is added beside them.
      *
      * Decision: no confirmation. This is a clean-up done often, and a question every time is the
      * cost that stops it being used. Split goes off with the tabs, because one tab cannot fill
@@ -1622,13 +1657,18 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * scroll memory go too - a reset that kept them would still Back into the old session.
      */
     fun closeAllTabs() {
-        val closed = _tabs.value.size
-        diskLinks.values.forEach { it.cancel() }
-        diskLinks.clear()
-        _tabs.value = listOf(newPane().also { it.openHome() })
+        val all = _tabs.value
+        // Pinned tabs stay, in their order (PinnedTabs): the pin is there so nothing takes them by accident.
+        val kept = PinnedTabs.keptByCloseAll(all) { it.pinned.value }
+        val closed = all.size - kept.size
+        for (p in all) if (p !in kept) diskLinks.remove(p.id)?.cancel()
+        _tabs.value = kept.ifEmpty { listOf(newPane().also { it.openHome() }) }
         _state.update { it.copy(activeA = 0, activeB = 0, split = SplitMode.OFF, focused = Side.A) }
         persistTabs()
-        if (closed > 1) toast("Closed $closed tabs")
+        when {
+            kept.isNotEmpty() && closed > 0 -> toast("Closed $closed ${if (closed == 1) "tab" else "tabs"}, kept ${kept.size} pinned")
+            kept.isEmpty() && closed > 1 -> toast("Closed $closed tabs")
+        }
     }
 
     /** Assigns the tab to the focused side, which is what makes one tab strip serve two panes. */
@@ -1682,6 +1722,30 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * drag having selected something else.
      */
     fun moveTab(from: Int, to: Int) {
+        val list = _tabs.value
+        // A drag keeps a tab inside its block: the pinned at the start, the rest after (PinnedTabs).
+        moveTabTo(from, PinnedTabs.clampMove(from, to, list.count { it.pinned.value }, list.size))
+    }
+
+    /**
+     * Pins or unpins tab [index]. Pinned, it joins the end of the pinned tabs at the start of the
+     * strip; unpinned, it goes just after them. See [PinnedTabs].
+     */
+    fun setTabPinned(index: Int, on: Boolean) {
+        val list = _tabs.value
+        val pane = list.getOrNull(index) ?: return
+        if (pane.pinned.value == on) return
+        val others = list.count { it !== pane && it.pinned.value }
+        pane.pinned.value = on
+        val to = PinnedTabs.placeOnPinChange(others)
+        // A new list either way, so the strip re-reads which tabs are pinned.
+        if (to != index) moveTabTo(index, to) else _tabs.value = list.toList()
+        persistTabs()
+        toast(if (on) "Tab pinned" else "Tab unpinned")
+    }
+
+    /** Tab [from] put at [to], the side pointers following it. */
+    private fun moveTabTo(from: Int, to: Int) {
         val list = _tabs.value
         if (from !in list.indices || to !in list.indices || from == to) return
         _tabs.value = list.movedItem(from, to)
@@ -5081,6 +5145,14 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         revealInFolder(node)
     }
 
+    /** The one folder selected, in a tab of its own: the drive menu's Open in new tab ([addTab]). */
+    fun openSelectionInNewTab() {
+        val pane = focusedPane() ?: return
+        val node = pane.selectedNodes().singleOrNull()?.takeIf { it.isDir } ?: return
+        pane.clearSelection()
+        addTab(at = node.path)
+    }
+
     fun selectionIsOnThisDevice(): Boolean {
         val items = focusedPane()?.selectedNodes().orEmpty()
         return items.isNotEmpty() &&
@@ -7760,10 +7832,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                         kotlinx.coroutines.flow.combine(panes.map { it.state }) { states ->
                             // Folders for the watcher; folders and a Locker's own Bin for its leave rule.
                             val folders = states.mapNotNull { if (it.kind == PaneKind.FOLDER) it.cwd else null }.toSet()
-                            val lockerBins = states.mapNotNull {
-                                if (it.kind == PaneKind.BIN) it.cwd?.takeIf(dev.niccc2007.filet.locker.LockerPaths::isPrivate) else null
-                            }
-                            folders to (folders + lockerBins)
+                            folders to states.mapNotNull(::leavePlaceOf).toSet()
                         }
                     }
                 }
@@ -10996,6 +11065,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             kept = pane.keptViews(),
             back = behind.takeLast(TabHistory.KEEP).map(TabHistory::recordOf),
             forward = ahead.takeLast(TabHistory.KEEP).map(TabHistory::recordOf),
+            pinned = pane.pinned.value,
         )
     }
 
@@ -11120,6 +11190,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         if (r != null) {
             pane.scroll.restore(r.places)
             pane.restoreKept(r.kept)
+            pane.pinned.value = r.pinned
         }
         when {
             r == null -> pane.openHome()

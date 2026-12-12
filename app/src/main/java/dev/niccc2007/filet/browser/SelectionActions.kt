@@ -52,6 +52,12 @@ data class SelectionAction(
      * Null draws [children] as a dialogue.
      */
     val opens: (() -> Unit)? = null,
+    /**
+     * A choice of value in a submenu: true on the chosen row, false on the others, null for an
+     * action. Drawn as the accent tick at the row's end, in a slot kept even when off
+     * (FILET-STANDARD §4, Rows).
+     */
+    val checked: Boolean? = null,
     val run: () -> Unit,
 ) {
     enum class Group { FILE, EDIT, PLACE }
@@ -199,6 +205,14 @@ fun selectionActions(
         if (single && elsewhere) {
             on.reveal?.let { run ->
                 add(SelectionAction("reveal", Labels.OPEN_LOCATION, icons.folder, run = run))
+            }
+        }
+        // Open in new tab: one folder, in a tab of its own, the drive menu's action. An Open, so
+        // it sits with Open location at the head of the list (FILET-STANDARD §4, Order). A file
+        // opens in a viewer rather than a tab, so it has no row.
+        if (single && shape.folders == 1) {
+            on.openNewTab?.let { run ->
+                add(SelectionAction(NEW_TAB_ID, Labels.OPEN_IN_NEW_TAB, icons.newTab ?: icons.folder, run = run))
             }
         }
         // Copy and Move apply to anything that can be selected.
@@ -608,7 +622,7 @@ data class ArchiveTools(
 
 /** The rows a selection inside the Locker keeps. See the `locker` parameter of [selectionActions]. */
 val IN_LOCKER = setOf(
-    "reveal", "copy", "move", "rename", "details", "copypath", "release", "delete",
+    "reveal", NEW_TAB_ID, "copy", "move", "rename", "details", "copypath", "release", "delete",
     "extract", "compress", "metadata",
     "share", "openwith", "install", "extractother",
 )
@@ -651,6 +665,8 @@ data class SelectionIcons(
     val verify: ImageVector? = null,
     /** Disk map's basket. */
     val basket: ImageVector? = null,
+    /** Open in new tab. */
+    val newTab: ImageVector? = null,
 )
 
 /** What each action does. Separate from the list so the list can be built in a test. */
@@ -728,7 +744,12 @@ data class SelectionCallbacks(
     val checkArchive: () -> Unit = {},
     /** Add to basket, while the pane is in Disk map; null elsewhere, where the row is not offered. */
     val toBasket: (() -> Unit)? = null,
+    /** Open in new tab, for one folder; null where a surface does not offer it. */
+    val openNewTab: (() -> Unit)? = null,
 )
+
+/** Open in new tab's id. Inside the Locker it stays: a tab is Filet's own, and its save is scrubbed. */
+const val NEW_TAB_ID = "newtab"
 
 /** Add to basket's id: the selection pill puts it on its bar while Disk map is on (E4). */
 const val BASKET_ID = "basket"

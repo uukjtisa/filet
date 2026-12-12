@@ -904,6 +904,16 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         sp.edit().putString(K_HOME_ORDER, SectionLayout.encode(l.order)).putStringSet(K_HOME_HIDDEN, l.hidden).apply()
     }
 
+    /** Filet's pages in Quick access, by tab id, in the order added (browser/QuickPages.kt). */
+    private val _quickPages = stored { dev.niccc2007.filet.browser.QuickPages.decode(sp.getString(K_QUICK_PAGES, null)) }
+    val quickPages: StateFlow<List<String>> = _quickPages.asStateFlow()
+
+    fun setQuickPage(id: String, on: Boolean) {
+        val next = dev.niccc2007.filet.browser.QuickPages.toggled(_quickPages.value, id, on)
+        _quickPages.value = next
+        sp.edit().putString(K_QUICK_PAGES, dev.niccc2007.filet.browser.QuickPages.encode(next)).apply()
+    }
+
     fun setDrawerLayout(l: SectionLayout) {
         _drawerOrder.value = l.order
         _drawerHidden.value = l.hidden
@@ -1864,6 +1874,28 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
 
     fun setEditorWrap(v: Boolean) { _editorWrap.value = v; sp.edit().putBoolean(K_EDITOR_WRAP, v).apply() }
 
+    /**
+     * What Save does, per editor (`handlers/SaveWay.kt`): ask, replace the file, or save as new.
+     * Ask unless set, from the editor's More or the Save menu's Remember my choice.
+     */
+    private val _saveWays = dev.niccc2007.filet.handlers.SaveEditor.entries.associateWith { e ->
+        stored { dev.niccc2007.filet.handlers.SaveWay.parse(sp.getString(saveWayKey(e), null)) }
+    }
+
+    fun saveWay(e: dev.niccc2007.filet.handlers.SaveEditor): StateFlow<dev.niccc2007.filet.handlers.SaveWay> =
+        _saveWays.getValue(e).asStateFlow()
+
+    fun setSaveWay(e: dev.niccc2007.filet.handlers.SaveEditor, w: dev.niccc2007.filet.handlers.SaveWay) {
+        _saveWays.getValue(e).value = w
+        sp.edit().putString(saveWayKey(e), w.name).apply()
+    }
+
+    private fun saveWayKey(e: dev.niccc2007.filet.handlers.SaveEditor): String = when (e) {
+        dev.niccc2007.filet.handlers.SaveEditor.TEXT -> K_SAVE_WAY_TEXT
+        dev.niccc2007.filet.handlers.SaveEditor.HEX -> K_SAVE_WAY_HEX
+        dev.niccc2007.filet.handlers.SaveEditor.PICTURE -> K_SAVE_WAY_PICTURE
+    }
+
     // ── reading: how every document is read. See `ReadingSettings`. ──
     private val _reading = stored {
         dev.niccc2007.filet.docs.ReadingSettings(
@@ -2404,6 +2436,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_HOME_CATEGORIES_HIDDEN = "home.categories.hidden"
         const val K_HOME_EDIT_COACH = "home.editCoach"
         const val K_DRAWER_ORDER = "drawer.order"
+        const val K_QUICK_PAGES = "drawer.quickPages"
         const val K_DRAWER_HIDDEN = "drawer.hidden"
         const val K_DRAWER_QUICK = "drawer.quick"
         const val K_DRAWER_TOOLS = "drawer.tools"
@@ -2479,6 +2512,9 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_RAIL_WIDTH = "rail.width"
         const val K_VIEWER_GREY = "viewer.grey"
         const val K_EDITOR_WRAP = "editor.wrap"
+        const val K_SAVE_WAY_TEXT = "editor.saveWay.text"
+        const val K_SAVE_WAY_HEX = "editor.saveWay.hex"
+        const val K_SAVE_WAY_PICTURE = "editor.saveWay.picture"
         const val K_READ_SIZE = "read.size"
         const val K_READ_COLUMN = "read.column"
         const val K_READ_TABLES = "read.tables"

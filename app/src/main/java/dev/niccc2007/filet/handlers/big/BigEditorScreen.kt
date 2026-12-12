@@ -51,6 +51,8 @@ import dev.niccc2007.filet.handlers.FiletLanguage
 import dev.niccc2007.filet.handlers.HandlerId
 import dev.niccc2007.filet.handlers.ModeRows
 import dev.niccc2007.filet.handlers.SaveChoice
+import dev.niccc2007.filet.handlers.SaveEditor
+import dev.niccc2007.filet.handlers.SaveWayRow
 import dev.niccc2007.filet.handlers.Syntax
 import dev.niccc2007.filet.handlers.ViewMode
 import dev.niccc2007.filet.handlers.ViewModes
@@ -553,6 +555,8 @@ internal fun BigEditorScreen(vm: BrowserViewModel, node: VNode) {
             ViewerAction(FiletIcons.Undo, "Undo", enabled = canUndo && saving == null && !stale) { step(back = true) }
             ViewerAction(FiletIcons.Redo, "Redo", enabled = canRedo && saving == null && !stale) { step(back = false) }
             SaveChoice(
+                vm = vm,
+                editor = SaveEditor.TEXT,
                 label = "Save",
                 enabled = big != null && saving == null && !stale,
                 quiet = !dirty,
@@ -577,6 +581,8 @@ internal fun BigEditorScreen(vm: BrowserViewModel, node: VNode) {
                         close()
                         goTo = true
                     }
+                    PanelRule()
+                    SaveWayRow(vm, SaveEditor.TEXT, close)
                 },
             )
         }

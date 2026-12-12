@@ -369,6 +369,9 @@ Four kinds, each for one situation:
 - The icon row (`DlgIconBar`) follows, with the commonest actions.
 - Then the groups FILE, EDIT, PLACE, with a divider where the group changes. Delete is last.
 - It is never a dialogue sheet. A hold on a bookmark, a drive, a job or a section is the same menu.
+- **A hold menu about something that is not a file** (a tab, a side-bar page, a playlist) is the same
+  card with no thumbnail and no icon row: the name, where it is (or its group), one fact line, then
+  its rows. A tab's opens on a hold that lifts without moving, so a hold that moves still drags.
 
 **Submenus**
 
@@ -392,7 +395,9 @@ Four kinds, each for one situation:
 - A row that opens a choice shows the current choice before its chevron, in the accent
   (`PanelRow(value = …)`: "Look  Halo ›"), so the panel says what is set without being opened.
 - A checked row has the accent tick at its end, in a slot kept even when off, so labels do not
-  shift.
+  shift. In a side card it is `SelectionAction.checked`; picking one keeps the menu open and the
+  tick moves (the parent row refreshes the card). In a `PopRow` it is `checked`, and a row like
+  Remember my choice is that switch: ticking it never closes the menu.
 - On/off in a panel is `PanelSwitch`, through `PanelRow(on = …)`.
 - A panel that pages in place (the music player's Look, Glow and beat, The record, This file)
   heads each page with a back row. Paging is for a panel whose rows hold controls (sliders, a
@@ -427,6 +432,7 @@ No Material `Card`. [M material] Four kinds:
 | **Card in a list** | `ShortcutsEmpty`, `IndexStatusCard` (a settings card, 10 dp) | `raised`, 1 dp `lineSoft` edge | 12 dp | none |
 | **Card of rows** | a Tools page group (`tools/ToolsScreen.kt`) | as a card in a list, 12 dp in from the sides; rows split by the seam from the text's start | 12 dp | none |
 | **Floating card** | the pick dock (`PickDock`) | `high` | 14 dp | 8 dp |
+| **Floating card over text** | the text editor's kept draft (`DraftCard`): laid over the editor's foot, so nothing under it moves | `high`, 1 dp `primaryContainer` edge | 14 dp | 8 dp |
 | **Note** | `WarnNote`, `DlgWarn` | the tone at 12%, its border at about 35% | 11 dp | none |
 | **Strip note** | `SplitNote` (above a split archive's listing) | `sunken`, no edge | 11 dp | none |
 | **Shelf card** | Music's album and artist cards (`music/MusicShelves.kt`) | its cover (an artist's round, the four-up clipped to a circle) | 14 dp (round: full) | none |

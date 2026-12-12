@@ -221,6 +221,7 @@ private fun iconOf(act: TapDo): ImageVector = when (act) {
     TapDo.MENU -> FiletIcons.More
     TapDo.PEEK -> FiletIcons.Eye
     TapDo.OPEN_LOCATION -> FiletIcons.FolderOpen
+    TapDo.OPEN_NEW_TAB -> FiletIcons.Plus
     TapDo.OPEN_WITH -> FiletIcons.Link
     TapDo.DETAILS -> FiletIcons.Info
     TapDo.NOTHING -> FiletIcons.Close

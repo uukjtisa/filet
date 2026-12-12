@@ -45,6 +45,8 @@ data class TabRecord(
     val back: List<TabRecord> = emptyList(),
     /** The tab's Forward history, in the order Forward reaches them last. */
     val forward: List<TabRecord> = emptyList(),
+    /** Pinned to the start of the strip ([PinnedTabs]). Absent in records written before pins: unpinned. */
+    val pinned: Boolean = false,
 )
 
 /**
@@ -127,6 +129,7 @@ object TabCodec {
         }
         if (r.back.isNotEmpty()) o.put("back", JSONArray().also { a -> r.back.forEach { a.put(encode(it)) } })
         if (r.forward.isNotEmpty()) o.put("forward", JSONArray().also { a -> r.forward.forEach { a.put(encode(it)) } })
+        if (r.pinned) o.put("pinned", true)
         return o
     }
 
@@ -174,6 +177,7 @@ object TabCodec {
             kept = kept,
             back = history("back"),
             forward = history("forward"),
+            pinned = o.optBoolean("pinned", false),
         )
     }
 

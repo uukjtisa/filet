@@ -2,6 +2,11 @@ package dev.niccc2007.filet.handlers
 
 import android.graphics.Typeface
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import dev.niccc2007.filet.ui.dialogs.BtnKind
+import dev.niccc2007.filet.ui.dialogs.DlgBtn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
@@ -55,6 +61,7 @@ import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.EditorSearcher
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -147,6 +154,14 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
     var canRedo by remember(node.path) { mutableStateOf(false) }
     // Set while an undo or redo writes into the editor, so its own change is not recorded.
     val applying = remember(node.path) { booleanArrayOf(false) }
+    // Unsaved text kept against Filet being killed (Drafts): the one found at open and not yet
+    // answered, and the file's size and time the edits began from.
+    val drafts = remember { Drafts(vm.vfs, dev.niccc2007.filet.vfs.VPath.of("local", vm.appContext.filesDir.absolutePath + "/" + DraftPlan.DIR)) }
+    var kept by remember(node.path) { mutableStateOf<Draft?>(null) }
+    var base by remember(node.path) { mutableStateOf(node.size to node.mtime) }
+    // Whether the draft at open has been looked for: nothing is written or deleted before, or the
+    // editor's first setText could take away the draft about to be offered.
+    var draftChecked by remember(node.path) { mutableStateOf(false) }
 
     val markdown = remember(node.path) {
         dev.niccc2007.filet.docs.DocFormat.of(node.extension) == dev.niccc2007.filet.docs.DocFormat.MARKDOWN
@@ -300,6 +315,11 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
             text = body
             history.markClean()
             sync()
+            // Saved: the draft has nothing the file does not, and the next edits start from this.
+            vm.viewModelScope.launch(Dispatchers.IO) {
+                drafts.delete(node.path)
+                vm.vfs.stat(node.path)?.let { base = it.size to it.mtime }
+            }
             after()
         }
     }
@@ -311,6 +331,8 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
         val page = rendering
         vm.chooseSaveAs(node, node.extension) { target ->
             vm.saveTextAs(target, body, like = node.path) { made ->
+                // The edits went into the new file; this one's draft would offer them again.
+                vm.viewModelScope.launch(Dispatchers.IO) { drafts.delete(node.path) }
                 vm.switchViewer(made, if (page) ViewModes.handlerFor(ViewMode.PAGE, made.extension) else HandlerId.TEXT)
             }
         }
@@ -369,7 +391,12 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
     val guard = rememberLeaveGuardTo(
         dirty = dirty,
         name = node.name,
-        leave = vm::closeHandler,
+        // Leaving on purpose (Discard, or with nothing unsaved) takes the draft with it. One found
+        // at open and not answered yet is kept: leaving is not an answer to it.
+        leave = {
+            if (kept == null) vm.viewModelScope.launch(Dispatchers.IO) { drafts.delete(node.path) }
+            vm.closeHandler()
+        },
         save = { after -> saveOver(after) },
     )
     val leave = remember(guard) { { guard(null) } }
@@ -408,11 +435,44 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
             text = it
             loading = false
             if (rendering) renderSource = it
+            // A draft left by a Filet that was killed: offered when it says something the file does not.
+            val d = withContext(Dispatchers.IO) { drafts.read(node.path) }
+            if (DraftPlan.offer(d, it)) kept = d else if (d != null) withContext(Dispatchers.IO) { drafts.delete(node.path) }
+            draftChecked = true
         }
             .onFailure {
                 error = it.message ?: "Could not read this file."
                 loading = false
             }
+    }
+
+    // The draft, written once typing has stopped for a moment, and at once when Filet goes to the
+    // background, which is when Android may end it. Back to the file's own text, it goes. Never
+    // while a draft found at open is unanswered: that would write over the edits it offers.
+    fun keepDraft(body: String) {
+        val (size, modified) = base
+        vm.viewModelScope.launch(Dispatchers.IO) {
+            runCatching { drafts.write(node.path, Draft(body, System.currentTimeMillis(), size, modified)) }
+        }
+    }
+    LaunchedEffect(textTick, draftChecked) {
+        if (loading || error != null || !draftChecked || textTick == 0) return@LaunchedEffect
+        kotlinx.coroutines.delay(DraftPlan.SETTLE_MS)
+        if (kept != null) return@LaunchedEffect
+        val body = editor?.text?.toString() ?: return@LaunchedEffect
+        if (dirty) keepDraft(body) else withContext(Dispatchers.IO) { drafts.delete(node.path) }
+    }
+    val nowDirty by androidx.compose.runtime.rememberUpdatedState(dirty)
+    val nowKept by androidx.compose.runtime.rememberUpdatedState(kept)
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(owner, node.path) {
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP && nowDirty && nowKept == null && draftChecked) {
+                editor?.text?.toString()?.let(::keepDraft)
+            }
+        }
+        owner.lifecycle.addObserver(watch)
+        onDispose { owner.lifecycle.removeObserver(watch) }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -443,6 +503,8 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
             // Lit only while the text differs from the file, and still pressed when it does not:
             // Save as new is there for a clean file too.
             SaveChoice(
+                vm = vm,
+                editor = SaveEditor.TEXT,
                 label = "Save",
                 enabled = !loading && error == null,
                 quiet = !dirty,
@@ -510,6 +572,8 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
                                 close()
                                 insertPath(folder = true)
                             }
+                            dev.niccc2007.filet.ui.dialogs.PanelRule()
+                            SaveWayRow(vm, SaveEditor.TEXT, close)
                         }
                     }
                 },
@@ -670,6 +734,30 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
                 // Under the page when it is up, which covers it: the card is the source's.
                 SpotCard(lineCard, Modifier.align(Alignment.TopEnd)) { s ->
                     editor?.let { ed -> ed.scrollToLine(ReadingSpots.goal(s, node.mtime, ed.lineCount).item) }
+                }
+                // A draft from a Filet that was killed, laid over the text (it moves nothing).
+                kept?.let { d ->
+                    DraftCard(
+                        draft = d,
+                        changed = DraftPlan.changedSince(d, node.size, node.mtime),
+                        differing = remember(d, text) { DraftPlan.linesDiffering(d.text, text) },
+                        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                        onDiscard = {
+                            kept = null
+                            vm.viewModelScope.launch(Dispatchers.IO) { drafts.delete(node.path) }
+                        },
+                        onRestore = {
+                            val ed = editor
+                            if (ed != null) {
+                                // One step, so Undo takes it away again; the draft stays until a Save.
+                                val e = TextEdit(0, ed.text.toString(), d.text)
+                                history.push(e, android.os.SystemClock.uptimeMillis())
+                                put(ed, e)
+                                sync()
+                            }
+                            kept = null
+                        },
+                    )
                 }
                 if (rendering) {
                     Box(
@@ -832,4 +920,51 @@ private fun longestLine(text: String): Long {
         from = nl + 1
     }
     return best.toLong()
+}
+
+/**
+ * The card a kept draft is offered on, laid over the bottom of the editor: when the edits were
+ * kept, how much they differ (or that the file changed since), Discard and Restore. Over the
+ * text rather than above it, so nothing in the editor moves when it comes or goes.
+ */
+@Composable
+private fun DraftCard(
+    draft: Draft,
+    changed: Boolean,
+    differing: Int,
+    modifier: Modifier,
+    onDiscard: () -> Unit,
+    onRestore: () -> Unit,
+) {
+    val colors = Filet.colors
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+    val at = remember(draft.at) {
+        val day = java.time.LocalDate.now()
+        val then = java.time.Instant.ofEpochMilli(draft.at).atZone(java.time.ZoneId.systemDefault())
+        val time = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(then)
+        if (then.toLocalDate() == day) time else java.time.format.DateTimeFormatter.ofPattern("d MMM").format(then) + ", " + time
+    }
+    androidx.compose.foundation.layout.Column(
+        modifier
+            .padding(start = 10.dp, end = 10.dp, bottom = 22.dp)
+            .fillMaxWidth()
+            .shadow(8.dp, shape)
+            .clip(shape)
+            .background(colors.high)
+            .border(1.dp, MaterialTheme.colorScheme.primaryContainer, shape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Text("Unsaved edits from $at were kept when Filet closed.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            if (changed) "The file was changed since. Restoring puts your edits over it."
+            else if (differing == 1) "1 line differs from the file." else "$differing lines differ from the file.",
+            fontSize = 11.sp,
+            color = if (changed) colors.warn else colors.fg3,
+            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp, Alignment.End)) {
+            DlgBtn("Discard", fill = false, onClick = onDiscard)
+            DlgBtn("Restore", kind = BtnKind.PRIMARY, onClick = onRestore)
+        }
+    }
 }

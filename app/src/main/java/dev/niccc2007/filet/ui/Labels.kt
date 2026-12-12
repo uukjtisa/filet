@@ -14,4 +14,7 @@ object Labels {
      * a folder as for a file, which "Open file location" does not.
      */
     const val OPEN_LOCATION = "Open location"
+
+    /** A folder opened in a tab of its own: the drive menu, a folder's hold menu, a tap action. */
+    const val OPEN_IN_NEW_TAB = "Open in new tab"
 }

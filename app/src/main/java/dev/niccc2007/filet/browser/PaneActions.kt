@@ -56,7 +56,7 @@ internal fun paneSelectionActions(
             stage = FiletIcons.Stage,
             eye = FiletIcons.Eye, eyeOff = FiletIcons.EyeOff,
             merge = FiletIcons.Merge, split = FiletIcons.SplitFile, verify = FiletIcons.Verify,
-            basket = FiletIcons.Basket,
+            basket = FiletIcons.Basket, newTab = FiletIcons.Plus,
         ),
         on = SelectionCallbacks(
             toStage = dev.niccc2007.filet.stage.StageWays.offer(
@@ -106,6 +106,7 @@ internal fun paneSelectionActions(
             enqueue = { vm.enqueueSelection() },
             copyPath = { vm.copyPathsOfSelection() },
             reveal = { vm.revealSelection() },
+            openNewTab = { vm.openSelectionInNewTab() },
             folderIcon = {
                 pane()?.let { p ->
                     dev.niccc2007.filet.icons.FolderIconAsk.open(p.selectedNodes())

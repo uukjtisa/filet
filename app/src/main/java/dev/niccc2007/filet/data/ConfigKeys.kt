@@ -120,11 +120,17 @@ object ConfigKeys {
         look("music.albums.sort", ConfigType.STRING, listOf("NAME", "ARTIST", "YEAR", "ADDED")),
         look("music.artists.sort", ConfigType.STRING, listOf("NAME", "SONGS")),
         look("drawer.order", ConfigType.STRING),
+        // Filet's pages in Quick access, by tab id (browser/QuickPages.kt).
+        look("drawer.quickPages", ConfigType.STRING),
         look("shortcuts.menu.v1", ConfigType.STRING),
         look("drawer.width", ConfigType.INT),
         look("rail.width", ConfigType.INT),
         look("viewer.grey", ConfigType.BOOL),
         look("editor.wrap", ConfigType.BOOL),
+        // What Save does in each editor (handlers/SaveWay.kt).
+        act("editor.saveWay.text", ConfigType.STRING, names(dev.niccc2007.filet.handlers.SaveWay.entries)),
+        act("editor.saveWay.hex", ConfigType.STRING, names(dev.niccc2007.filet.handlers.SaveWay.entries)),
+        act("editor.saveWay.picture", ConfigType.STRING, names(dev.niccc2007.filet.handlers.SaveWay.entries)),
         // The editor's suggestions: on or off, what they learn from, and the other folders they
         // learn from - storage paths, which read the same on the next phone.
         act("editor.suggest", ConfigType.BOOL),

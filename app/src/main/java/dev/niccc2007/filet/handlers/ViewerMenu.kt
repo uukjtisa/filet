@@ -232,6 +232,36 @@ private fun ColumnScope.PanelEntry(a: SelectionAction, host: SideMenuHost?, clos
     }
 }
 
+/**
+ * A panel row that opens a choice beside the panel: the current [value] before its chevron
+ * (FILET-STANDARD §4, "Look  Halo ›") and the ways in a card, the chosen one ticked. A pick keeps
+ * the panel and the card open and moves the tick: the card is refreshed from [a] as it changes.
+ */
+@Composable
+internal fun ColumnScope.PanelChoiceEntry(a: SelectionAction, value: String, close: () -> Unit, say: (String) -> Unit) {
+    val colors = Filet.colors
+    val host = LocalSideMenu.current
+    var row by remember { mutableStateOf(Rect.Zero) }
+    var unfolded by remember { mutableStateOf(false) }
+    val lit = if (host != null) host.subs.isOpen(0, a.id) else unfolded
+    androidx.compose.runtime.SideEffect { host?.subs?.refresh(0, a) }
+    PanelRow(
+        a.label,
+        tint = colors.accent,
+        on = null,
+        chevron = true,
+        lit = lit,
+        value = value,
+        modifier = if (host != null) Modifier.onGloballyPositioned { row = host.subs.measure(it) } else Modifier,
+    ) {
+        if (host != null) host.open(a, row, say) else unfolded = !unfolded
+    }
+    // No panel to open a card beside: the ways under the row, the chosen one lit.
+    if (host == null && unfolded) {
+        for (child in a.children) PanelRow(child.label, colors.accent, on = null, lit = child.checked == true) { child.run() }
+    }
+}
+
 /** One row of a pop menu, opening its own rows beside the menu when it has some. */
 @Composable
 internal fun PopEntry(a: SelectionAction, host: SideMenuHost?, close: () -> Unit, say: (String) -> Unit) {

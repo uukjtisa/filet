@@ -254,6 +254,8 @@ fun HexViewerScreen(vm: BrowserViewModel, node: VNode) {
             ViewerAction(FiletIcons.Undo, "Undo", enabled = canUndo) { step(back = true) }
             ViewerAction(FiletIcons.Redo, "Redo", enabled = canRedo) { step(back = false) }
             SaveChoice(
+                vm = vm,
+                editor = SaveEditor.HEX,
                 label = "Save",
                 enabled = !tooBig,
                 quiet = edits.isEmpty,
@@ -286,6 +288,8 @@ fun HexViewerScreen(vm: BrowserViewModel, node: VNode) {
                         chosenText = e
                     }
                 }
+                PanelRule()
+                SaveWayRow(vm, SaveEditor.HEX, close)
             }
         }
         BoxWithConstraints(

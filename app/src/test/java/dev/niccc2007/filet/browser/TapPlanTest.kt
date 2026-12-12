@@ -55,6 +55,9 @@ class TapPlanTest {
         assertTrue(TapDo.FOCUS !in TapPlan.choices(TapView.LISTS, isDir = true))
         assertTrue(TapDo.PEEK !in TapPlan.choices(TapView.LISTS, isDir = true))
         assertTrue(TapDo.OPEN_WITH in TapPlan.choices(TapView.GALLERY, isDir = false))
+        // Open in new tab is a folder's: a file opens in a viewer, not a tab.
+        assertTrue(TapDo.OPEN_NEW_TAB in TapPlan.choices(TapView.LISTS, isDir = true))
+        assertTrue(TapDo.OPEN_NEW_TAB !in TapPlan.choices(TapView.GALLERY, isDir = false))
     }
 
     @Test

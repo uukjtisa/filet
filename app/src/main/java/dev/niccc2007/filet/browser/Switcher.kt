@@ -35,6 +35,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -340,9 +342,13 @@ internal fun SwitcherRow(
     /** A file to show its own preview in place of [icon]: the photo, the video frame, the cover. */
     thumb: dev.niccc2007.filet.vfs.VNode? = null,
     onLongClick: (() -> Unit)? = null,
+    /** A hold that opens a menu at the row: called with a point on the row, in the window. Wins over [onLongClick]. */
+    onHoldAt: ((androidx.compose.ui.geometry.Offset) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val colors = Filet.colors
+    // Where the row is in the window, for [onHoldAt]. A plain holder: a row moving must not recompose it.
+    val inWindow = remember { floatArrayOf(0f, 0f) }
     val enter by animateFloatAsState(
         targetValue = 1f,
         animationSpec = tween(
@@ -357,7 +363,15 @@ internal fun SwitcherRow(
             .fillMaxWidth()
             .graphicsLayer { translationX = -30f * (1f - enter) }
             .alpha(enter)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .onGloballyPositioned {
+                val p = it.positionInWindow()
+                inWindow[0] = p.x + it.size.width * 0.3f
+                inWindow[1] = p.y + it.size.height * 0.6f
+            }
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onHoldAt?.let { hold -> { hold(androidx.compose.ui.geometry.Offset(inWindow[0], inWindow[1])) } } ?: onLongClick,
+            )
             .clearOfHolesByLine(14.dp)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,

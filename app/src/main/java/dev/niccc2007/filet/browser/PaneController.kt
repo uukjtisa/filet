@@ -547,6 +547,12 @@ class PaneController(
      */
     var opener: Int? = null
 
+    /**
+     * Pinned to the start of the strip: no close button, kept by Close all tabs, never closed by
+     * Back. Saved with the tab ([TabRecord.pinned]). See [PinnedTabs].
+     */
+    val pinned = MutableStateFlow(false)
+
     /** Back with nothing left in this pane's history: true when it was taken (PageTabs.backTo). */
     var leave: (() -> Boolean)? = null
 
