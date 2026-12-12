@@ -83,6 +83,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
@@ -1208,7 +1209,6 @@ private fun PathBar(
     onTabs: () -> Unit = {},
 ) {
     val colors = Filet.colors
-    var draft by remember(s?.cwd) { mutableStateOf(s?.cwd?.toString() ?: "") }
 
     Row(
         modifier
@@ -1226,39 +1226,11 @@ private fun PathBar(
             return@Row
         }
         if (s.editingPath) {
-            BasicTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                singleLine = true,
-                textStyle = TextStyle(fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(colors.accent),
-                keyboardActions = run {
-                    // Every action a keyboard might actually send, not just onDone.
-                    //
-                    // The IME action here is `Go`, and Compose routes `Go` to `onGo` - so a
-                    // handler that only defines `onDone` gets the default behaviour, which is
-                    // "hide the keyboard and do nothing". That is exactly what tapping the
-                    // check key used to do. Gboard, Samsung and several third-party keyboards
-                    // also send Done or Enter regardless of what was requested.
-                    val commit: () -> Unit = {
-                        val target = resolveTyped(draft, s.cwd)
-                        // walking: typed into the path bar, which is this pane's own address.
-                        if (target != null) active?.navigateTo(target)
-                        else vm.toast("That is not a path Filet can open.")
-                        active?.startEditingPath(false)
-                    }
-                    androidx.compose.foundation.text.KeyboardActions(
-                        onGo = { commit() },
-                        onDone = { commit() },
-                        onSend = { commit() },
-                        onSearch = { commit() },
-                    )
-                },
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                    imeAction = androidx.compose.ui.text.input.ImeAction.Go
-                ),
-                modifier = Modifier.weight(1f),
-            )
+            // A typed line is a path, a page or a drive (TypedPlace). The bar stays open when it
+            // names nothing, so the line can be fixed rather than typed again.
+            PathField(TypedPlace.shown(s.cwd), Modifier.weight(1f)) { typed ->
+                if (vm.goTyped(typed, active)) active?.startEditingPath(false)
+            }
             Icon(
                 FiletIcons.Close, "Cancel", tint = colors.fg3,
                 modifier = Modifier.size(20.dp).clickable { active?.startEditingPath(false) }.padding(3.dp),
@@ -1381,20 +1353,6 @@ private const val HOST_SCHEME = "local"
  * A bare absolute path keeps the pane's current scheme; `~` and `sdcard` are the two
  * shorthands worth knowing.
  */
-private fun resolveTyped(raw: String, cwd: VPath?): VPath? {
-    val text = raw.trim()
-    if (text.isEmpty()) return null
-    if (text.contains("://")) return runCatching { VPath.parse(text) }.getOrNull()
-    val expanded = when {
-        text == "~" || text.startsWith("~/") -> "/storage/emulated/0" + text.removePrefix("~")
-        text.startsWith("sdcard/") || text == "sdcard" -> "/storage/emulated/0" + text.removePrefix("sdcard")
-        else -> text
-    }
-    if (!expanded.startsWith("/")) return null
-    // Inside a container a typed path is still a local one - nobody types an `apk:` path.
-    val scheme = cwd?.scheme?.takeIf { it != "zip" && it != "apk" } ?: HOST_SCHEME
-    return runCatching { VPath.of(scheme, expanded) }.getOrNull()
-}
 
 @Composable
 private fun Breadcrumb(
@@ -2300,5 +2258,59 @@ private fun Toast(message: String, onDone: () -> Unit) {
                 .background(MaterialTheme.colorScheme.inverseSurface)
                 .padding(horizontal = 14.dp, vertical = 7.dp),
         )
+    }
+}
+
+/**
+ * The path bar's text field: the platform's own, not Compose's.
+ *
+ * Bug identified here: Compose's field does not scroll when its cursor handle is dragged to either
+ * edge, so a long path had to be dragged along by hand, a little at a time. The platform's field
+ * follows the handle past the edge, as every browser's address bar does. Styled as the bar was:
+ * monospace 12 sp, the app's text colour, the accent on the cursor, handles and selection.
+ */
+@Composable
+private fun PathField(initial: String, modifier: Modifier, onGo: (String) -> Unit) {
+    val colors = Filet.colors
+    val text = MaterialTheme.colorScheme.onSurface.toArgb()
+    val accent = colors.accent.toArgb()
+    val go = androidx.compose.runtime.rememberUpdatedState(onGo)
+    val holder = remember { arrayOfNulls<android.widget.EditText>(1) }
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { ctx ->
+            android.widget.EditText(ctx).apply {
+                background = null
+                setPadding(0, 0, 0, 0)
+                isSingleLine = true
+                setHorizontallyScrolling(true)
+                typeface = android.graphics.Typeface.MONOSPACE
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(text)
+                highlightColor = (accent and 0x00FFFFFF) or 0x55000000
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                    android.text.InputType.TYPE_TEXT_VARIATION_URI or
+                    android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO or
+                    android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    textCursorDrawable?.mutate()?.setTint(accent)
+                    textSelectHandle?.mutate()?.let { it.setTint(accent); setTextSelectHandle(it) }
+                    textSelectHandleLeft?.mutate()?.let { it.setTint(accent); setTextSelectHandleLeft(it) }
+                    textSelectHandleRight?.mutate()?.let { it.setTint(accent); setTextSelectHandleRight(it) }
+                }
+                setText(initial)
+                setSelection(initial.length)
+                // Every action a keyboard might send, not only Go: several send Done or Enter whatever was asked.
+                setOnEditorActionListener { v, _, _ -> go.value(v.text.toString()); true }
+                holder[0] = this
+            }
+        },
+        modifier = modifier,
+    )
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val field = holder[0] ?: return@LaunchedEffect
+        field.requestFocus()
+        val ime = field.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        field.post { ime.showSoftInput(field, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT) }
     }
 }

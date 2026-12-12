@@ -8593,14 +8593,14 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * The path shape is the one every network provider shares: `scheme:///<connectionId>/<path>`,
      * so the provider looks the connection up by id and a VPath stays a plain string.
      */
-    fun openConnection(c: dev.niccc2007.filet.vfs.provider.net.NetConnection) {
-        val pane = focusedPane() ?: return
+    fun openConnection(c: dev.niccc2007.filet.vfs.provider.net.NetConnection, rest: String = "", into: PaneController? = null) {
+        val pane = into ?: focusedPane() ?: return
         // **The share is part of the path.** Every network provider addresses as
         // `scheme:///<id>/<share>/<rest>`, and the roots listing builds exactly that. Leaving the
         // share out navigated to `scheme:///<id>`, so the client asked the server for `/` - which
         // a hosting phone answers 400, because nothing lives above `/a/<code>`. It presented as
         // an empty folder rather than as an error, which is why it looked like a listing problem.
-        val parts = listOf(c.share, c.startPath)
+        val parts = listOf(c.share, c.startPath, rest)
             .map { it.trim('/') }
             .filter { it.isNotEmpty() }
         val path = dev.niccc2007.filet.vfs.VPath.of(
@@ -9806,6 +9806,29 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      *
      * Exhaustive on purpose: a new [TabTarget] without a way to open it does not compile.
      */
+    /**
+     * A line typed into [pane]'s path bar: a path, a page's name, a drive or a saved network drive
+     * ([TypedPlace]). False when it names nothing, after saying so.
+     */
+    fun goTyped(raw: String, pane: PaneController?): Boolean {
+        val p = pane ?: return false
+        val drives = state.value.volumes.map { TypedPlace.Drive(it.label, it.node.path) }
+        val saved = graph.connections.all().map { TypedPlace.Saved(it.label.ifEmpty { it.host }, it.id) }
+        return when (val go = TypedPlace.resolve(raw, p.state.value.cwd, drives, saved)) {
+            // walking: typed into the path bar, which is this pane's own address.
+            is TypedPlace.Go.Path -> { p.navigateTo(go.path); true }
+            is TypedPlace.Go.Page -> { openTab(go.target, p); true }
+            is TypedPlace.Go.Remote -> {
+                val c = graph.connections.all().firstOrNull { it.id == go.id }
+                if (c == null) false else { openConnection(c, go.rest, p); true }
+            }
+            null -> {
+                toast("Filet can't find \u201c${raw.trim()}\u201d. Type a path, a page, or a drive's name.")
+                false
+            }
+        }
+    }
+
     fun openTab(target: TabTarget, pane: PaneController? = focusedPane()) {
         when (target) {
             TabTarget.HOME -> openPage(Page.HOME, pane)
@@ -10987,6 +11010,18 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 // tab still calling itself Home.
                 focusSide(_state.value.focused)
                 return@launch
+            }
+            // A file ARRIVES in its folder: the tab goes to the folder with the file's row in view
+            // before the viewer opens, so Back lands beside the file, as it does for a folder
+            // shortcut. Bug identified here: the viewer opened over whatever tab was last shown,
+            // and Back from a file opened on the home screen dropped the reader somewhere unrelated
+            // to the file (GitHub #91).
+            val landing = paneForShortcut()
+            val folder = node.path.parent
+            if (landing != null && folder != null && handlerOverride != HandlerId.EXTERNAL.name) {
+                if (landing.state.value.cwd != folder) landing.jumpTo(folder)
+                landing.revealNew(node.path)
+                focusSide(_state.value.focused)
             }
             val handler = handlerOverride
                 ?.let { h -> runCatching { HandlerId.valueOf(h) }.getOrNull() }
