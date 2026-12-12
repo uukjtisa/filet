@@ -183,6 +183,8 @@ dependencies {
     // named here so the .so is packaged into the APK.
     implementation(project(":core-native"))
     implementation(project(":core-vfs"))
+    // Elevated access: the adb client that pairs with and starts Filet's service over Wireless debugging.
+    implementation(project(":core-adb"))
     // Hosting this phone over WebDAV. In its own module because the desktop tool serves the
     // same protocol from the same code - a second implementation of PROPFIND is a second set
     // of the corners this one already has tests for.

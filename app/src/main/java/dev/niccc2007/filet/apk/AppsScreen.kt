@@ -1,5 +1,9 @@
 package dev.niccc2007.filet.apk
 
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -96,6 +100,29 @@ fun AppsScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneContr
         }
         .orEmpty()
 
+    // A held app's menu (mock P6), and Clear data's confirmation.
+    var held by remember { mutableStateOf<Pair<InstalledApp, androidx.compose.ui.geometry.Offset>?>(null) }
+    var clearing by remember { mutableStateOf<InstalledApp?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    held?.let { (app, at) ->
+        AppHoldMenu(vm, app, at, onClearData = { clearing = app }) { held = null }
+    }
+    clearing?.let { app ->
+        dev.niccc2007.filet.browser.ConfirmDialog(
+            title = "Clear ${app.label}'s data?",
+            body = "Its sign-in, settings and downloads on this phone are deleted. This can't be undone.",
+            confirm = "Clear data",
+            destructive = true,
+            onDismiss = { clearing = null },
+        ) {
+            clearing = null
+            scope.launch {
+                dev.niccc2007.filet.elevated.AppPowers.clearData(context, app.packageName, app.label)
+                    ?.let { vm.toast(it) } ?: vm.toast("Cleared ${app.label}'s data")
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -150,7 +177,7 @@ fun AppsScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneContr
                 contentPadding = PaddingValues(bottom = PaneInsets.bottom(false).dp),
             ) {
                 items(shown, key = { it.packageName }) { app ->
-                    AppRow(app, context) { vm.extractInstalled(app) }
+                    AppRow(app, context, onHold = { at -> held = app to at }) { vm.extractInstalled(app) }
                 }
             }
             }
@@ -181,7 +208,12 @@ private fun Pill(
 }
 
 @Composable
-private fun AppRow(app: InstalledApp, context: android.content.Context, onExtract: () -> Unit) {
+private fun AppRow(
+    app: InstalledApp,
+    context: android.content.Context,
+    onHold: (androidx.compose.ui.geometry.Offset) -> Unit,
+    onExtract: () -> Unit,
+) {
     val colors = Filet.colors
     // Loaded per row and only once: the icon is the fastest way to find an app in a list of
     // four hundred, and a list of identical glyphs is a list you have to read word by word.
@@ -194,10 +226,17 @@ private fun AppRow(app: InstalledApp, context: android.content.Context, onExtrac
         if (icon == null) icon = AppIcons.of(context, app.packageName, 96)
     }
 
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onExtract)
+            .onGloballyPositioned { origin = it.positionInWindow() }
+            // A tap extracts, as it always has; a hold opens the app's menu.
+            .combinedClickable(
+                onClick = onExtract,
+                onLongClick = { onHold(origin + with(density) { androidx.compose.ui.geometry.Offset(48.dp.toPx(), 24.dp.toPx()) }) },
+            )
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

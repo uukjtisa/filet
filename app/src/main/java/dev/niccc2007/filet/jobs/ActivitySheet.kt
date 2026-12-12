@@ -497,5 +497,6 @@ internal fun jobIcon(job: Job): ImageVector = when (job.kind) {
     JobKind.OPEN -> FiletIcons.Open
     JobKind.PARTS -> FiletIcons.Parts
     JobKind.CHECK -> FiletIcons.Verify
+    JobKind.ELEVATED -> FiletIcons.Shield
     JobKind.OTHER -> FiletIcons.Jobs
 }

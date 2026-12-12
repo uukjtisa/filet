@@ -80,6 +80,8 @@ fun FiletWindow(
     /** Settings is open (the header bar's gear). */
     settings: Boolean = false,
     onSettingsDone: () -> Unit = {},
+    /** Phones on USB, for Elevated access (the Plugged in card); null where it isn't offered. */
+    plugged: dev.niccc2007.filet.desktop.usb.PluggedController? = null,
 ) {
     val live by peers.collectAsState()
     val known by mounts.known.collectAsState()
@@ -109,13 +111,13 @@ fun FiletWindow(
                     Row(Modifier.fillMaxSize()) {
                         ScrollPane(Modifier.width((wide * 0.42f).coerceIn(380.dp, 480.dp)).fillMaxHeight()) { SharingColumn(host, { picking = it }) { editingShare = it } }
                         Box(Modifier.width(1.dp).fillMaxHeight().background(Ink.line))
-                        ScrollPane(Modifier.weight(1f).fillMaxHeight()) { NetworkColumn(rows, mounts, rescan) { sheet = it } }
+                        ScrollPane(Modifier.weight(1f).fillMaxHeight()) { NetworkColumn(rows, mounts, rescan, plugged) { sheet = it } }
                     }
                 } else {
                     ScrollPane(Modifier.fillMaxSize()) {
                         SharingColumn(host, { picking = it }) { editingShare = it }
                         Box(Modifier.fillMaxWidth().height(1.dp).background(Ink.line))
-                        NetworkColumn(rows, mounts, rescan) { sheet = it }
+                        NetworkColumn(rows, mounts, rescan, plugged) { sheet = it }
                     }
                 }
             }
@@ -553,7 +555,13 @@ private fun QrBlock(link: String) {
 // ── right: what is on the network ───────────────────────────────────────────────────────────
 
 @Composable
-private fun NetworkColumn(rows: List<MountModel.PhoneRow>, ctl: MountController, rescan: () -> Unit, open: (Sheet) -> Unit) {
+private fun NetworkColumn(
+    rows: List<MountModel.PhoneRow>,
+    ctl: MountController,
+    rescan: () -> Unit,
+    plugged: dev.niccc2007.filet.desktop.usb.PluggedController?,
+    open: (Sheet) -> Unit,
+) {
     val mounts by ctl.mounts.collectAsState()
     val problem by ctl.problem.collectAsState()
     val letterFree by ctl.letterFree.collectAsState()
@@ -562,6 +570,8 @@ private fun NetworkColumn(rows: List<MountModel.PhoneRow>, ctl: MountController,
     val limit by ctl.limit.collectAsState()
     val notices by ctl.notices.collectAsState()
 
+    // A phone on USB heads the column, for Elevated access; nothing shows while none is.
+    plugged?.let { PluggedSection(it) }
     SectionHead("ON THIS NETWORK") {
         // Discovery only hears what is announced; this asks again instead of waiting.
         val looking = "refresh" in busy || "sweep" in busy

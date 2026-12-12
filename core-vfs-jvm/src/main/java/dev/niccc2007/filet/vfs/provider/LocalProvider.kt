@@ -1,5 +1,7 @@
 package dev.niccc2007.filet.vfs.provider
 
+import dev.niccc2007.filet.vfs.elevated.ClosedFolders
+import dev.niccc2007.filet.vfs.elevated.PrivilegedFs
 import dev.niccc2007.filet.vfs.Sizing
 import dev.niccc2007.filet.vfs.Capability
 import dev.niccc2007.filet.vfs.ListChunks
@@ -50,7 +52,36 @@ class LocalProvider(
      * restart. [rootDirs] stays the fixed list a desktop and a test hand over.
      */
     private val liveRoots: () -> List<File> = { emptyList() },
+    /**
+     * Elevated access's service, while it runs: the reader of Android/data and Android/obb
+     * ([ClosedFolders]), which Android closes to every app since Android 11. Asked at every call,
+     * so the folders open the moment the service starts and close when it stops. [own] is
+     * Filet's package, whose own folders there it reads itself.
+     */
+    private val privileged: () -> PrivilegedFs? = { null },
+    private val own: String? = null,
 ) : FileSystemProvider {
+
+    /** The service for [path], when [path] is a closed folder and the service runs; else null. */
+    private fun elevatedFor(path: VPath): PrivilegedFs? =
+        if (ClosedFolders.isClosed(path.path, own)) privileged()?.takeIf { it.running() } else null
+
+    private fun PrivilegedFs.Entry.toNode(parent: String): VNode {
+        val p = if (parent.endsWith("/")) parent + name else "$parent/$name"
+        return VNode(path = VPath.of(scheme, p), isDir = isDir, size = if (isDir) -1L else size, mtime = mtime, hidden = name.startsWith("."))
+    }
+
+    /** A refusal from the service as the provider's own error for [path]. */
+    private fun PrivilegedFs.Refused.forPath(path: VPath): VfsException = when (kind) {
+        PrivilegedFs.Refused.Kind.NOT_FOUND -> VfsException.NotFound(path)
+        PrivilegedFs.Refused.Kind.DENIED -> VfsException.AccessDenied(path)
+        PrivilegedFs.Refused.Kind.EXISTS -> VfsException.AlreadyExists(path)
+        PrivilegedFs.Refused.Kind.NOT_EMPTY -> VfsException.Unsupported("directory not empty, pass recursive=true: $path")
+        else -> VfsException.Io(path, this)
+    }
+
+    private inline fun <T> viaService(path: VPath, block: () -> T): T =
+        try { block() } catch (e: PrivilegedFs.Refused) { throw e.forPath(path) } catch (e: IOException) { throw VfsException.Io(path, e) }
 
     override val sizing: Sizing = Sizing.LOCAL
 
@@ -59,8 +90,10 @@ class LocalProvider(
         Capability.DELETE, Capability.CREATE_DIR, Capability.RANDOM_ACCESS,
     )
 
+    // None for a closed folder: Filet cannot open those files itself, so a caller that would hand
+    // the path to java.io or to another app takes its streaming route instead.
     override fun osPath(path: VPath): String? =
-        if (path.scheme == scheme) path.path else null
+        if (path.scheme == scheme && !ClosedFolders.isClosed(path.path, own)) path.path else null
 
     override suspend fun roots(): List<VNode> = withContext(Dispatchers.IO) {
         (rootDirs + liveRoots()).distinctBy { it.absolutePath }.filter { it.exists() }.map { it.toNode() }
@@ -84,6 +117,11 @@ class LocalProvider(
         runCatching { toNode(perms) }.getOrNull()
 
     override suspend fun list(path: VPath): List<VNode> = withContext(Dispatchers.IO) {
+        elevatedFor(path)?.let { svc ->
+            return@withContext viaService(path) {
+                (svc.list(path.path) ?: throw VfsException.NotADirectory(path)).map { it.toNode(path.path) }
+            }
+        }
         val f = path.toFile()
         if (!f.exists()) throw VfsException.NotFound(path)
         if (!f.isDirectory) throw VfsException.NotADirectory(path)
@@ -112,6 +150,10 @@ class LocalProvider(
      * guess at a spec this layer is not allowed to know, and the caller sorts anyway.
      */
     override suspend fun list(path: VPath, onChunk: suspend (List<VNode>) -> Unit) {
+        if (elevatedFor(path) != null) {
+            onChunk(list(path))
+            return
+        }
         val kids = withContext(Dispatchers.IO) {
             val f = path.toFile()
             if (!f.exists()) throw VfsException.NotFound(path)
@@ -146,6 +188,7 @@ class LocalProvider(
      * that is the difference between about 200 ms and about 700 ms.
      */
     override suspend fun countChildren(path: VPath): Int? = withContext(Dispatchers.IO) {
+        elevatedFor(path)?.let { svc -> return@withContext runCatching { svc.list(path.path)?.size }.getOrNull() }
         val f = path.toFile()
         if (!f.isDirectory) return@withContext null
         // Null, not zero: a directory that cannot be read is unknown, and an unknown count shown
@@ -179,11 +222,15 @@ class LocalProvider(
     }
 
     override suspend fun stat(path: VPath): VNode? = withContext(Dispatchers.IO) {
+        elevatedFor(path)?.let { svc ->
+            return@withContext viaService(path) { svc.stat(path.path)?.toNode(path.path.substringBeforeLast('/').ifEmpty { "/" }) }
+        }
         val f = path.toFile()
         if (f.exists()) f.toNode() else null
     }
 
     override suspend fun openRead(path: VPath): InputStream = withContext(Dispatchers.IO) {
+        elevatedFor(path)?.let { svc -> return@withContext viaService(path) { svc.openRead(path.path) } }
         val f = path.toFile()
         if (!f.exists()) throw VfsException.NotFound(path)
         if (f.isDirectory) throw VfsException.IsADirectory(path)
@@ -197,6 +244,22 @@ class LocalProvider(
     override suspend fun readRange(path: VPath, from: Long, until: Long): ByteArray =
         withContext(Dispatchers.IO) {
             require(from >= 0 && until > from) { "bad range $from..$until" }
+            elevatedFor(path)?.let { svc ->
+                return@withContext viaService(path) {
+                    svc.openRead(path.path, from).use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(64 * 1024)
+                        var left = until - from
+                        while (left > 0) {
+                            val n = input.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            left -= n
+                        }
+                        out.toByteArray()
+                    }
+                }
+            }
             java.io.RandomAccessFile(path.toFile(), "r").use { raf ->
                 raf.seek(from)
                 val want = (until - from).coerceAtMost(raf.length() - from).toInt()
@@ -209,6 +272,7 @@ class LocalProvider(
 
     override suspend fun openWrite(path: VPath, append: Boolean): OutputStream =
         withContext(Dispatchers.IO) {
+            elevatedFor(path)?.let { svc -> return@withContext viaService(path) { svc.openWrite(path.path, append) } }
             val f = path.toFile()
             if (f.isDirectory) throw VfsException.IsADirectory(path)
             f.parentFile?.let { if (!it.exists() && !it.mkdirs()) throw VfsException.AccessDenied(path) }
@@ -216,6 +280,13 @@ class LocalProvider(
         }
 
     override suspend fun create(path: VPath, isDir: Boolean): VNode = withContext(Dispatchers.IO) {
+        elevatedFor(path)?.let { svc ->
+            return@withContext viaService(path) {
+                if (svc.stat(path.path) != null) throw VfsException.AlreadyExists(path)
+                if (isDir) svc.mkdirs(path.path) else svc.openWrite(path.path, append = false).close()
+                (svc.stat(path.path) ?: throw VfsException.AccessDenied(path)).toNode(path.path.substringBeforeLast('/').ifEmpty { "/" })
+            }
+        }
         val f = path.toFile()
         if (f.exists()) throw VfsException.AlreadyExists(path)
         val ok = try {
@@ -231,6 +302,7 @@ class LocalProvider(
     }
 
     override suspend fun delete(path: VPath, recursive: Boolean) = withContext(Dispatchers.IO) {
+        elevatedFor(path)?.let { svc -> return@withContext viaService(path) { svc.delete(path.path, recursive) } }
         val f = path.toFile()
         if (!f.exists()) throw VfsException.NotFound(path)
         if (f.isDirectory && !recursive) {
@@ -242,6 +314,14 @@ class LocalProvider(
 
     override suspend fun rename(path: VPath, newName: String): VNode = withContext(Dispatchers.IO) {
         require(!newName.contains('/') && newName.isNotBlank()) { "invalid name: $newName" }
+        elevatedFor(path)?.let { svc ->
+            val parent = path.path.substringBeforeLast('/').ifEmpty { "/" }
+            val to = parent.trimEnd('/') + "/" + newName
+            return@withContext viaService(path) {
+                svc.rename(path.path, to)
+                (svc.stat(to) ?: throw VfsException.NotFound(path)).toNode(parent)
+            }
+        }
         val f = path.toFile()
         if (!f.exists()) throw VfsException.NotFound(path)
         val target = File(f.parentFile, newName)
@@ -255,6 +335,16 @@ class LocalProvider(
     }
 
     override suspend fun moveWithin(from: VPath, to: VPath): VNode? = withContext(Dispatchers.IO) {
+        val svc = elevatedFor(from) ?: elevatedFor(to)
+        // Both ends in closed folders: the service renames. One end only: copy-then-delete, which
+        // reads and writes each side through its own route.
+        if (svc != null) {
+            if (elevatedFor(from) == null || elevatedFor(to) == null) return@withContext null
+            return@withContext runCatching {
+                svc.rename(from.path, to.path)
+                svc.stat(to.path)?.toNode(to.path.substringBeforeLast('/').ifEmpty { "/" })
+            }.getOrNull()
+        }
         val src = from.toFile()
         val dst = to.toFile()
         if (!src.exists()) throw VfsException.NotFound(from)

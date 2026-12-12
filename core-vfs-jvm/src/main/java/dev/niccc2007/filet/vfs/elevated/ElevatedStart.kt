@@ -1,0 +1,37 @@
+package dev.niccc2007.filet.vfs.elevated
+
+/**
+ * The one shell line that starts Elevated access's service, the same from every starter: Filet
+ * over its own Wireless debugging, root, and Filet Desktop over USB.
+ *
+ * The service is a class in Filet's own APK run by `app_process` as whoever runs the line (the
+ * shell user over adb, root under su). It is put in the background in a subshell, so the line
+ * returns at once and the service outlives the adb connection that started it, which Filet closes
+ * and switches off straight after.
+ */
+object ElevatedStart {
+    const val SERVER_CLASS = "dev.niccc2007.filet.vfs.provider.elevated.ElevatedServer"
+    const val LOG = "/data/local/tmp/filet-elevated.log"
+
+    enum class Source(val word: String) { WIRELESS("wireless"), USB("usb"), ROOT("root") }
+
+    fun command(apkPath: String, pkg: String, source: Source): String {
+        require(apkPath.startsWith("/") && !apkPath.contains('\'')) { "bad apk path" }
+        require(pkg.matches(Regex("[A-Za-z0-9_.]+"))) { "bad package" }
+        return "(CLASSPATH='$apkPath' nohup /system/bin/app_process /system/bin --nice-name=filet_elevated " +
+            "$SERVER_CLASS '$pkg' '${source.word}' </dev/null >$LOG 2>&1 &) ; echo filet-elevated-started"
+    }
+
+    /** The APK path out of `pm path <pkg>`'s answer: its base APK. */
+    fun apkFrom(pmPath: String): String? =
+        pmPath.lineSequence().map { it.trim() }.filter { it.startsWith("package:") }
+            .map { it.removePrefix("package:") }
+            .firstOrNull { it.endsWith("/base.apk") }
+            ?: pmPath.lineSequence().map { it.trim() }.firstOrNull { it.startsWith("package:") }?.removePrefix("package:")
+
+    /** The uid out of `cmd package list packages -U <pkg>`'s answer, for exactly [pkg]. */
+    fun uidFrom(listing: String, pkg: String): Int? =
+        listing.lineSequence().map { it.trim() }
+            .firstOrNull { it.startsWith("package:$pkg ") }
+            ?.substringAfter("uid:")?.trim()?.substringBefore(',')?.substringBefore(' ')?.toIntOrNull()
+}

@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.nearby
 
+import kotlinx.coroutines.launch
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -28,6 +29,24 @@ class BootStart : BroadcastReceiver() {
         BootMark.note(graph.prefs, BootMark.bootCount(app))
         val s = graph.nearby.incoming.settings.value
         if (s.ready && s.bootStart) InboxService.start(app)
+        // Elevated access, turned on before the restart: start it again by itself, or say it
+        // stopped. Inside the boot broadcast's own minute, giving Wi-Fi time to join first.
+        if (graph.elevated.turnedOn) {
+            val done = goAsync()
+            graph.scope.launch {
+                try {
+                    kotlinx.coroutines.withTimeoutOrNull(50_000) {
+                        repeat(25) {
+                            if (dev.niccc2007.filet.elevated.ElevatedBoot.onWifi(app)) return@repeat
+                            kotlinx.coroutines.delay(1_000)
+                        }
+                        graph.elevated.afterRestart()
+                    } ?: dev.niccc2007.filet.elevated.ElevatedNotices.stoppedAtRestart(app, desktopOnly = false)
+                } finally {
+                    done.finish()
+                }
+            }
+        }
     }
 
     private companion object {

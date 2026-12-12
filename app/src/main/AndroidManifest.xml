@@ -52,6 +52,19 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
     <!--
+      Elevated access. Neither can be granted to an ordinary app from a dialogue: Filet's own
+      elevated service grants them (pm grant, appops) the first time it starts, and Filet holds
+      them afterwards. WRITE_SECURE_SETTINGS switches Wireless debugging off after a start and on
+      again after a restart; usage stats give exact per-app sizes.
+    -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!--
       The same listener starts when the phone turns on (see nearby.BootStart), so a restart doesn't
       leave this phone unseen by other phones until Filet is opened. connectedDevice is not among
       the service types Android 15 refuses to start at boot.
@@ -1035,6 +1048,29 @@
         <receiver
             android:name=".nearby.IncomingAnswer"
             android:exported="false" />
+
+        <!-- Elevated access: the pairing code from the notification's reply box, and its Stop. -->
+        <receiver
+            android:name=".elevated.ElevatedPairReply"
+            android:exported="false" />
+        <receiver
+            android:name=".elevated.ElevatedStopNow"
+            android:exported="false" />
+
+        <!--
+          Elevated access's service saying it is up, with its port and token. Exported because the
+          service sends it as the shell user or root, and only a sender holding DUMP gets through:
+          the shell user holds it, root passes every check, and no ordinary app can. Otherwise
+          another app could point Filet at a server of its own and be sent what Filet reads.
+        -->
+        <receiver
+            android:name=".elevated.ElevatedUp"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="${applicationId}.action.ELEVATED_UP" />
+            </intent-filter>
+        </receiver>
 
         <!-- The Locker notification's Lock now, while Keep unlocked holds it open everywhere. -->
         <receiver

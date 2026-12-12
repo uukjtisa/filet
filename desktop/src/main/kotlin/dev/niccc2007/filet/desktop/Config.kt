@@ -38,6 +38,11 @@ data class Config(
      * (hub 353c355bbd4a42f1). Only with [autostart]: opening the tool by hand always shows it.
      */
     val trayAtStart: Boolean = false,
+    /**
+     * Phones, by their adb serial, that start Elevated access by themselves when plugged in. Each
+     * phone is ticked on its own card; none is at first.
+     */
+    val elevatedAuto: Set<String> = emptySet(),
 ) {
     companion object {
         /**
@@ -63,6 +68,7 @@ object ConfigCodec {
         put("autostart", c.autostart)
         put("sharing", c.sharing)
         put("trayAtStart", c.trayAtStart)
+        if (c.elevatedAuto.isNotEmpty()) put("elevatedAuto", JSONArray(c.elevatedAuto.sorted()))
         put("deviceId", c.deviceId)
         put("password", c.account.password)
         c.host?.let { put("host", it) }
@@ -165,6 +171,7 @@ object ConfigCodec {
                 phones = phones,
                 sharing = o.optBoolean("sharing", false),
                 trayAtStart = o.optBoolean("trayAtStart", false),
+                elevatedAuto = o.optJSONArray("elevatedAuto")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.toSet() }.orEmpty(),
             ),
             repaired,
         )

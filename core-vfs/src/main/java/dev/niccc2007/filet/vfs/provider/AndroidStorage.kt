@@ -60,8 +60,11 @@ object AndroidStorage {
      * card or USB drive plugged in after launch appears without a restart, and one pulled out
      * goes. See [Removables].
      */
-    fun localProvider(context: Context) =
-        LocalProvider(emptyList(), stats = OsStats, liveRoots = { roots(context) })
+    fun localProvider(context: Context, elevated: dev.niccc2007.filet.vfs.elevated.PrivilegedFs? = null) =
+        LocalProvider(
+            emptyList(), stats = OsStats, liveRoots = { roots(context) },
+            privileged = { elevated }, own = context.packageName,
+        )
 
     /**
      * The content URI that signals "shared storage changed".

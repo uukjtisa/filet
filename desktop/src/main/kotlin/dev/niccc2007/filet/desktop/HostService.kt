@@ -376,6 +376,15 @@ class HostService(
     /** The phones this PC has mounted, for the Phones list. */
     val phones: List<KnownPhone> get() = config.phones
 
+    /** Phones that start Elevated access by themselves when plugged in (the Plugged in card's ⋯). */
+    val elevatedAuto: Set<String> get() = config.elevatedAuto
+
+    @Synchronized
+    fun setElevatedAuto(serial: String, on: Boolean) {
+        val next = if (on) config.elevatedAuto + serial else config.elevatedAuto - serial
+        if (next != config.elevatedAuto) update(config.copy(elevatedAuto = next))
+    }
+
     @Synchronized
     fun savePhones(phones: List<KnownPhone>) {
         if (phones != config.phones) update(config.copy(phones = phones))

@@ -83,6 +83,7 @@ fun JobKind.label(): Pair<String, String?> = when (this) {
     JobKind.OPEN -> "Opening files" to "while one takes a while to arrive"
     JobKind.PARTS -> "Split archives" to "merged or cut into parts"
     JobKind.CHECK -> "Archive checks" to null
+    JobKind.ELEVATED -> "Elevated access" to "installs and app powers"
     JobKind.OTHER -> "Everything else" to null
 }
 
@@ -110,6 +111,8 @@ fun JobKind.notice(): Notice = when (this) {
     JobKind.SAVE -> Notice(NoticeGroup.SAVING, ends = true)
     JobKind.INDEX, JobKind.MEASURE, JobKind.BEAT -> Notice(NoticeGroup.BACKGROUND, ends = false)
     JobKind.SCRIPT, JobKind.APK -> Notice(NoticeGroup.TOOLS, ends = true)
+    // Each is done the moment it is asked for, on screen: no message after.
+    JobKind.ELEVATED -> Notice(NoticeGroup.TOOLS, ends = false)
     JobKind.OTHER -> Notice(NoticeGroup.OTHER, ends = false)
 }
 

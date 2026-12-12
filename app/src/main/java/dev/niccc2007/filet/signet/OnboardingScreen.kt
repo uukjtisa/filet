@@ -398,6 +398,7 @@ private fun glyphFor(id: String): ImageVector = when (id) {
     Perms.ALL_FILES -> FiletIcons.Folder
     Perms.BATTERY -> FiletIcons.Power
     Perms.AUTO_START -> FiletIcons.Refresh
+    Perms.ELEVATED -> FiletIcons.Shield
     Perms.NOTIFICATIONS -> FiletIcons.Jobs
     Perms.CAMERA -> FiletIcons.Scan
     Perms.LOCAL_NETWORK -> FiletIcons.Wifi

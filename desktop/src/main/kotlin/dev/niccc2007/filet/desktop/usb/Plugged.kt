@@ -1,0 +1,165 @@
+package dev.niccc2007.filet.desktop.usb
+
+import dev.niccc2007.filet.vfs.elevated.ElevatedStart
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.time.LocalTime
+import java.util.concurrent.ConcurrentHashMap
+import java.time.format.DateTimeFormatter
+
+/**
+ * The "Plugged in" card's phones (mock P1): each phone on USB, what it is, and where Elevated
+ * access stands on it, with Start and Stop. Polled while the tool runs: adb's devices every two
+ * seconds when an adb server answers, Windows' device list every five for what adb can't see.
+ */
+class PluggedController(
+    private val scope: CoroutineScope,
+    private val adb: AdbHost,
+    private val autoStart: () -> Set<String>,
+    private val setAutoStart: (String, Boolean) -> Unit,
+) {
+    enum class State { OFF, STARTING, ON, ALLOW, DEBUG_OFF, NO_FILET, OLD, NO_DRIVER, FAILED }
+
+    data class Phone(
+        val id: String,
+        val name: String,
+        val model: String = "",
+        val android: String = "",
+        val state: State,
+        val since: String? = null,
+        val note: String? = null,
+        val auto: Boolean = false,
+    ) {
+        /** "NCO-LX1 · Android 12 · USB", leaving out what isn't known. */
+        val line: String get() = listOfNotNull(model.ifBlank { null }, android.ifBlank { null }?.let { "Android $it" }, "USB").joinToString(" · ")
+    }
+
+    private val _phones = MutableStateFlow<List<Phone>>(emptyList())
+    val phones: StateFlow<List<Phone>> = _phones.asStateFlow()
+
+    // Read by the poll and written by starts and stops, each on its own IO thread.
+    private val facts = ConcurrentHashMap<String, PhoneFacts.Facts>()
+    private val since = ConcurrentHashMap<String, String>()
+    private val busy: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val notes = ConcurrentHashMap<String, Pair<State, String?>>()
+    private val autoTried: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    fun start() {
+        scope.launch(Dispatchers.IO) {
+            var tick = 0
+            var seen = emptyList<UsbDevices.Seen>()
+            while (isActive) {
+                if (tick % 5 == 0 || seen.isNotEmpty()) seen = UsbDevices.read()
+                val adbWanted = seen.any { it.kind == UsbDevices.Kind.ADB } || adb.serverUp()
+                val devices = if (adbWanted && adb.ensureServer()) runCatching { adb.devices() }.getOrDefault(emptyList()) else emptyList()
+                _phones.value = merge(devices, seen)
+                tick++
+                delay(2_000)
+            }
+        }
+    }
+
+    private fun merge(devices: List<AdbHost.Device>, seen: List<UsbDevices.Seen>): List<Phone> {
+        val out = ArrayList<Phone>()
+        val auto = autoStart()
+        for (d in devices) {
+            when (d.state) {
+                "unauthorized" -> out += Phone(d.serial, d.model ?: "Android phone", state = State.ALLOW)
+                "device" -> out += phoneOn(d, auto)
+                else -> Unit
+            }
+        }
+        if (devices.none { it.state == "device" || it.state == "unauthorized" }) {
+            for (s in seen) when (s.kind) {
+                UsbDevices.Kind.NO_DRIVER -> out += Phone("pnp:" + s.name, s.maker.ifBlank { "Android" } + " phone", state = State.NO_DRIVER)
+                UsbDevices.Kind.FILES_ONLY -> out += Phone("pnp:" + s.name, s.name, state = State.DEBUG_OFF)
+                UsbDevices.Kind.ADB -> Unit
+            }
+        }
+        for (gone in autoTried.filter { id -> out.none { it.id == id } }) autoTried -= gone
+        return out
+    }
+
+    private fun phoneOn(d: AdbHost.Device, auto: Set<String>): Phone {
+        val f = facts.getOrPut(d.serial) {
+            runCatching { PhoneFacts.parse(adb.shell(d.serial, PhoneFacts.ASK)) }.getOrNull()
+                ?: PhoneFacts.Facts(d.model ?: d.serial, d.model.orEmpty(), "", "")
+        }
+        val state: State
+        var note: String? = null
+        if (d.serial in busy) {
+            state = State.STARTING
+        } else {
+            val running = runCatching { adb.shell(d.serial, "pidof filet_elevated").trim().isNotEmpty() }.getOrDefault(false)
+            val pkgs = runCatching { PhoneFacts.filetPackages(adb.shell(d.serial, "pm list packages --show-versioncode dev.niccc2007.filet")) }.getOrDefault(emptyList())
+            state = when {
+                running -> State.ON
+                pkgs.isEmpty() -> State.NO_FILET
+                else -> notes[d.serial]?.first ?: State.OFF
+            }
+            note = notes[d.serial]?.second
+            if (running) notes.remove(d.serial) else since.remove(d.serial)
+            if (state == State.OFF && d.serial in auto && d.serial !in autoTried) {
+                autoTried += d.serial
+                start(d.serial)
+            }
+        }
+        return Phone(d.serial, f.name, f.model, f.android, state, since[d.serial], note, d.serial in auto)
+    }
+
+    /** Start the service on [id]: Filet's release first, then its debug build, whichever has it. */
+    fun start(id: String) {
+        if (!busy.add(id)) return
+        scope.launch(Dispatchers.IO) {
+            try {
+                val pkgs = PhoneFacts.filetPackages(adb.shell(id, "pm list packages --show-versioncode dev.niccc2007.filet"))
+                var outcome: Pair<State, String?> = State.NO_FILET to null
+                for (pkg in pkgs) {
+                    val apk = ElevatedStart.apkFrom(adb.shell(id, "pm path $pkg")) ?: continue
+                    adb.shell(id, ElevatedStart.command(apk, pkg, ElevatedStart.Source.USB))
+                    var up = false
+                    repeat(20) {
+                        if (!up) {
+                            delay(250)
+                            up = adb.shell(id, "pidof filet_elevated").trim().isNotEmpty()
+                        }
+                    }
+                    if (up) {
+                        // Still up a moment later: it found Filet and took its socket.
+                        delay(800)
+                        if (adb.shell(id, "pidof filet_elevated").trim().isNotEmpty()) {
+                            since[id] = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+                            outcome = State.ON to null
+                            break
+                        }
+                    }
+                    val log = adb.shell(id, "cat ${ElevatedStart.LOG}")
+                    outcome = if (log.contains("ClassNotFoundException")) State.OLD to null
+                    else State.FAILED to (log.lines().lastOrNull { it.isNotBlank() } ?: "It stopped as it started.")
+                }
+                if (outcome.first == State.ON) notes.remove(id) else notes[id] = outcome
+            } catch (e: Exception) {
+                notes[id] = State.FAILED to (e.message ?: "The phone stopped answering.")
+            } finally {
+                busy -= id
+            }
+        }
+    }
+
+    /** End it on [id]. Started over USB it runs as the shell user, which may end it. */
+    fun stop(id: String) {
+        scope.launch(Dispatchers.IO) {
+            runCatching { adb.shell(id, "kill \$(pidof filet_elevated)") }
+            since.remove(id)
+            notes.remove(id)
+        }
+    }
+
+    fun setAuto(id: String, on: Boolean) = setAutoStart(id, on)
+}

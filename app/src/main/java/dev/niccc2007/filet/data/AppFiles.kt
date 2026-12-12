@@ -93,6 +93,24 @@ class AppFiles(private val context: Context) {
     fun readPushWaiting(): String? =
         runCatching { File(context.noBackupFilesDir, PUSH_WAITING).takeIf { it.isFile }?.readText() }.getOrNull()
 
+    /**
+     * Elevated access's adb identity: the key Filet pairs with Wireless debugging under, and its
+     * certificate. In no-backup storage, so it never travels to another phone in a backup; a phone
+     * pairs its own Filet.
+     */
+    fun readAdbIdentity(): Pair<ByteArray, ByteArray>? = runCatching {
+        val dir = File(context.noBackupFilesDir, ADB_DIR)
+        val key = File(dir, "key.pk8").takeIf { it.isFile }?.readBytes() ?: return@runCatching null
+        val cert = File(dir, "cert.der").takeIf { it.isFile }?.readBytes() ?: return@runCatching null
+        key to cert
+    }.getOrNull()
+
+    fun writeAdbIdentity(key: ByteArray, cert: ByteArray) {
+        val dir = File(context.noBackupFilesDir, ADB_DIR).apply { mkdirs() }
+        File(dir, "cert.der").writeBytes(cert)
+        File(dir, "key.pk8").writeBytes(key)
+    }
+
     /** [text] written beside and swapped in; null deletes the file. */
     fun writePushWaiting(text: String?) {
         runCatching {
@@ -340,6 +358,7 @@ class AppFiles(private val context: Context) {
     private companion object {
         const val SCRIPT_RUNS = "script-runs.json"
         const val PUSH_WAITING = "nearby-waiting.json"
+        const val ADB_DIR = "elevated"
         const val STAGES = "stages"
         const val CHECKS = "archive-checks"
         const val CLEANUP = "music-cleanup"

@@ -23,6 +23,8 @@ class NoticesTest {
             setOf(
                 JobKind.INDEX, JobKind.MEASURE, JobKind.BEAT, JobKind.FETCH, JobKind.DOWNLOAD, JobKind.OPEN,
                 JobKind.OTHER,
+                // An elevated action says its own result where it was asked for; a notice would say it twice.
+                JobKind.ELEVATED,
             ),
             silent,
         )

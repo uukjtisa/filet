@@ -214,14 +214,18 @@ has no `contentDescription`; an icon alone has one.
 
 One component for every question, choice and form. On a phone (under 600 dp of room) it is a
 sheet from the bottom with 20 dp top corners, up to 88% of the height. Wider, it is a centred card
-up to 420 dp wide with 18 dp corners, up to 92%. Its surface is `raised` with a 1 dp `outline`
-border. It sits inside `safeDrawing`, so the keyboard, bars and cutout never cover it. It counts
+up to 420 dp wide with 18 dp corners, up to 92%. Its surface is `raised` with a 1 dp edge in
+`accent` at 38% (a sheet has none along the bottom), so a dialogue stands off the screen behind it
+on a dark theme, where `outline` on `raised` all but vanished. It sits inside `safeDrawing`, so the keyboard, bars and cutout never cover it. It counts
 itself into `OverlayHold`, so a viewer behind keeps its controls up.
 
 **Anatomy**, top to bottom:
 
-1. **`DlgHeader(icon, title, sub, tone, onClose)`**. A 32 dp tile with the icon, the title at
-   14.5 sp, and an optional subtitle. The close cross is there when `onClose` is passed.
+1. **`DlgHeader(icon, title, sub, tone, onClose)`**. A 34 dp tile with 10 dp corners: a wash of
+   the tone's colour from 30% at the top to 14% at the foot, a 1 dp inner edge of it at 28%, and
+   Filet's own icon at 19 dp in that colour (`accent`, or `warn` / `bad` for those tones). Then
+   the title at 14.5 sp and an optional subtitle. The close cross is there when `onClose` is
+   passed.
 2. **`DlgBody { }`**, which scrolls. `scroll = false` only when the body is itself a list. Inside
    it:
    - `DlgField`, `DlgTick`, `DlgPick`, `DlgAction`, `DlgKv`. A `DlgField` can carry a
@@ -291,6 +295,16 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
      same card, drawn through it. `DlgGroupRow`: a title (12.5 sp), a line under it (10.5 sp
      `fg3`), worded actions under that (11.5 sp 600 `accent`, 16 dp apart), and an end column
      (11.5 sp `fg2` tabular, a 10 sp `fg3` line under it). Hints' rules, the empty folders list.
+   - `DlgSteps` for a walk through steps the person does elsewhere (`ui/dialogs/DlgSteps.kt`;
+     Elevated access's Set up is the model). Done steps are one line each: an 18 dp `accent`
+     disc with a tick, the step's name in 12 sp `fg2`, and what was found under it in 10.5 sp
+     `fg3` ("Connected"). The current step is open: on `sunken` with 12 dp corners and a 1 dp
+     `accent` edge at 55%, its number on an `accent` disc and its name at 13 sp SemiBold, then
+     what to do in 11.5 sp `fg2` (the words to look for in `fg` SemiBold), then its one button,
+     or a wait line (`sunken`, the 14 dp spinner, 11.5 sp `fg2`). Steps still to come are one
+     line, their number on `high`, the name in `fg3`. Only the current step is open. A step
+     ticks itself when it is found done on coming back to Filet; nobody ticks it by hand unless
+     Filet can't see it ("I have it").
    - `DlgCaption` for a quiet line
    - at most **one** `DlgWarn`
    - long text behind a shut `DlgNote`

@@ -35,8 +35,15 @@ data class ScriptPermissions(
      * the header is the sandbox, and a script that never declared it cannot pick at all.
      */
     val pick: PickGrant = PickGrant.NONE,
+    /**
+     * Elevated access (`-- @elevated true`): Android/data and Android/obb inside the read and write
+     * grants, while the service runs. Without it those folders are refused to the script even when
+     * its grants cover them, because the service would otherwise answer any script that may read
+     * Internal storage.
+     */
+    val elevated: Boolean = false,
 ) {
-    val isEmpty: Boolean get() = read.isEmpty() && write.isEmpty() && !network && pick == PickGrant.NONE
+    val isEmpty: Boolean get() = read.isEmpty() && write.isEmpty() && !network && pick == PickGrant.NONE && !elevated
 
     /** Plain words for the confirmation dialog. Never jargon: this is a consent screen. */
     fun describe(): List<String> = buildList {
@@ -52,6 +59,7 @@ data class ScriptPermissions(
             PickGrant.READ -> add("Ask you to pick files or folders, and read what you pick")
             PickGrant.WRITE -> add("Ask you to pick files or folders, and read and change what you pick")
         }
+        if (elevated) add("Use elevated access: read and change Android/data and Android/obb inside the folders above")
         add("Stops itself after ${timeoutMs / 1000} seconds, not counting time it waits for you")
     }
 
@@ -76,6 +84,7 @@ data class ScriptPermissions(
             var network = false
             var timeout = 15_000L
             var pick = PickGrant.NONE
+            var elevated = false
             for (raw in source.lineSequence().take(40)) {
                 val line = raw.trim()
                 if (!line.startsWith("--")) {
@@ -93,9 +102,10 @@ data class ScriptPermissions(
                     "network" -> network = value.equals("true", true)
                     "timeout" -> timeout = (value.toLongOrNull() ?: 15L).coerceIn(1, 300) * 1000
                     "pick" -> pick = PickGrant.of(value)
+                    "elevated" -> elevated = value.equals("true", true)
                 }
             }
-            return name to ScriptPermissions(read, write, network, timeout, pick)
+            return name to ScriptPermissions(read, write, network, timeout, pick, elevated)
         }
 
         /** Identity of a script *as written*. Approving one version never approves the next. */
@@ -143,7 +153,12 @@ class GuardedVfs(
         }
     }
 
+    /** Android/data and obb need the script's own `@elevated` as well as a grant covering them. */
+    private fun closedRefused(path: VPath): Boolean =
+        !permissions.elevated && path.scheme == "local" && dev.niccc2007.filet.vfs.elevated.ClosedFolders.isClosed(path.path)
+
     fun checkRead(path: VPath) {
+        if (closedRefused(path)) throw ScriptDenied(path, "read without @elevated")
         if (!readable(path) && !archive(path).let { it != null && readable(it) }) throw ScriptDenied(path, "read")
     }
 
@@ -169,6 +184,7 @@ class GuardedVfs(
     fun osPath(path: VPath): String? { checkRead(path); return real.osPath(path) }
 
     fun checkWrite(path: VPath) {
+        if (closedRefused(path)) throw ScriptDenied(path, "write without @elevated")
         if (permissions.write.none { it.contains(path) } && pickedWrite.none { it.contains(path) }) {
             throw ScriptDenied(path, "write")
         }

@@ -43,6 +43,9 @@ enum class JobKind {
 
     /** An archive read back whole to find damaged files and missing parts. Its result is a report. */
     CHECK,
+
+    /** Something done through Elevated access: started or stopped, an install, an app power. */
+    ELEVATED,
     OTHER;
 
     /**
@@ -61,7 +64,7 @@ enum class JobKind {
     val keepsAwake: Boolean
         get() = when (this) {
             COPY, MOVE, DELETE, COMPRESS, EXTRACT, SAVE, SCRIPT, APK, FETCH, DOWNLOAD, PARTS, CHECK -> true
-            INDEX, MEASURE, BEAT, SERVED, RECEIVED, UPLOAD, OPEN, OTHER -> false
+            INDEX, MEASURE, BEAT, SERVED, RECEIVED, UPLOAD, OPEN, ELEVATED, OTHER -> false
         }
 
     companion object {

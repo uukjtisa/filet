@@ -62,7 +62,6 @@ import dev.niccc2007.filet.ui.tabs.SmallBtn
 import dev.niccc2007.filet.ui.tabs.TabButton
 import dev.niccc2007.filet.ui.tabs.TabHeader
 import dev.niccc2007.filet.ui.theme.Filet
-import dev.niccc2007.filet.vfs.provider.RootProvider
 import dev.niccc2007.filet.vfs.provider.net.NetConnection
 import dev.niccc2007.filet.vfs.provider.net.NetProtocol
 import dev.niccc2007.filet.webdav.DavHost
@@ -414,31 +413,7 @@ fun RemotesScreen(vm: BrowserViewModel) {
         item { SectionRow("Host a network drive", note = "WebDAV") }
         item { HostingCard(vm) }
 
-        item { SectionRow("Root") }
-        item {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surface).padding(13.dp),
-            ) {
-                val granted = remember(revision) { RootProvider.isGranted() }
-                Text(
-                    if (granted) "Root access granted" else "Root access",
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "The whole filesystem, through a superuser shell. Only asked for on this button.",
-                    fontSize = 10.5.sp, color = colors.fg3, lineHeight = 14.7.sp,
-                )
-                Spacer(Modifier.height(11.dp))
-                TabButton(
-                    if (granted) "Open /" else "Request root",
-                    if (granted) FiletIcons.Folder else FiletIcons.Key,
-                ) { vm.enableRoot() }
-            }
-        }
+        // No Root card: root is one of Elevated access's routes (Set up), not a second door.
         item { Spacer(Modifier.height(if (picked.isEmpty()) 24.dp else PILL_ROOM)) }
     }
     if (picked.isNotEmpty()) {

@@ -98,6 +98,11 @@ fun grantedNow(context: Context): Set<String> {
             Perms.OVERLAY ->
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
 
+            // On means the service runs now, as last asked (its state flow, never a socket here).
+            Perms.ELEVATED -> runCatching {
+                dev.niccc2007.filet.FiletApp.graphOf(context.applicationContext).elevated.running
+            }.getOrDefault(false)
+
             else -> when (entry.kind) {
                 // Install-time permissions are in the manifest and therefore held. Asking the
                 // package manager would also answer yes; this skips the call.

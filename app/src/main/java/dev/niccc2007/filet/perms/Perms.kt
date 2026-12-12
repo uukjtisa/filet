@@ -53,6 +53,13 @@ object Perms {
          * listed only on phones whose maker has the switch.
          */
         MAKER,
+
+        /**
+         * Filet's own Elevated access: not a permission Android grants but a service Filet starts,
+         * on root, Wireless debugging or Filet Desktop. Set up walks through the one route this
+         * phone has; the row starts and stops it. See `elevated/Elevated.kt`.
+         */
+        ELEVATED,
     }
 
     /**
@@ -100,11 +107,19 @@ object Perms {
      */
     const val AUTO_START = "filet.autoStart"
 
+    /** Not a permission: Filet's own elevated service (Kind.ELEVATED). On means it runs now. */
+    const val ELEVATED = "filet.elevated"
+
     val CATALOGUE: List<Entry> = listOf(
         Entry(
             ALL_FILES, "All files access",
             "Without it, only granted folders are visible.",
             Kind.SPECIAL, minSdk = 30, optional = false,
+        ),
+        Entry(
+            ELEVATED, "Elevated access",
+            "Without it, Android/data and obb stay closed, every install asks first, and the Apps tab can't stop, clear or freeze an app.",
+            Kind.ELEVATED,
         ),
         Entry(
             BATTERY, "Unrestricted battery",
@@ -191,6 +206,9 @@ object Perms {
 
         /** The phone maker's own page, or its steps where the page can't be opened. */
         MAKER,
+
+        /** Filet's own Set up for Elevated access. */
+        SETUP,
     }
 
     /**
@@ -207,6 +225,7 @@ object Perms {
         Kind.SPECIAL -> Way.PAGE
         Kind.INSTALL -> Way.NONE
         Kind.MAKER -> Way.MAKER
+        Kind.ELEVATED -> Way.SETUP
     }
 
     /** One settings page: its action, and whether it is opened on Filet's own entry. */
@@ -277,7 +296,8 @@ object Perms {
      * not available at any price; a queue that resumes where it left off is.
      */
     fun requestQueue(sdk: Int, makerGates: Boolean, granted: Set<String>): List<Entry> {
-        val outstanding = shownOn(sdk, makerGates).filter { it.kind != Kind.INSTALL && it.id !in granted }
+        // Elevated access is a walk of its own (Set up), not a page to visit in a queue.
+        val outstanding = shownOn(sdk, makerGates).filter { it.kind != Kind.INSTALL && it.kind != Kind.ELEVATED && it.id !in granted }
         return outstanding.sortedBy { if (it.kind == Kind.RUNTIME) 0 else 1 }
     }
 

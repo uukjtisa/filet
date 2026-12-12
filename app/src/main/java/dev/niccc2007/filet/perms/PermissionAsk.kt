@@ -114,6 +114,8 @@ fun rememberPermissionAsker(say: (String) -> Unit, onAnswered: (String) -> Unit 
                 maker()
             }
             Perms.Way.NONE -> Unit
+            // Filet's own walk through the one route this phone has.
+            Perms.Way.SETUP -> dev.niccc2007.filet.elevated.ElevatedSetup.show()
         }
     }
     asker.settings = {

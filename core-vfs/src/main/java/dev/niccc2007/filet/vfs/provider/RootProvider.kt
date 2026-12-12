@@ -167,5 +167,19 @@ class RootProvider : FileSystemProvider {
 
         /** Non-blocking probe: true only when root was already granted this session. */
         fun isGranted(): Boolean = runCatching { Shell.isAppGrantedRoot() == true }.getOrDefault(false)
+
+        /**
+         * Whether this phone looks rooted: root granted to Filet before, or an su binary where
+         * the root managers put one. Never asks for root, so it can run anywhere.
+         */
+        fun looksRooted(): Boolean = isGranted() || SU_PATHS.any { java.io.File(it).exists() }
+
+        private val SU_PATHS = listOf(
+            "/system/bin/su", "/system/xbin/su", "/sbin/su", "/debug_ramdisk/su",
+            "/system/sbin/su", "/vendor/bin/su", "/data/adb/magisk", "/data/adb/ksu", "/data/adb/ap",
+        )
+
+        /** Run [line] as root (asking for root if it has not been given). Blocking: off the main thread. */
+        fun runAsRoot(line: String): Boolean = runCatching { Shell.cmd(line).exec().isSuccess }.getOrDefault(false)
     }
 }

@@ -35,6 +35,9 @@ object SplitInstall {
         /** The system's confirmation screen is up. Nothing more to do here. */
         data object Handed : Result
 
+        /** Installed by Elevated access, with no prompt: it is on the phone already. */
+        data object Installed : Result
+
         data class Failed(val why: String) : Result
     }
 
@@ -70,6 +73,11 @@ object SplitInstall {
         open: suspend (String) -> Pair<InputStream, Long>?,
     ): Result {
         if (entries.isEmpty()) return Result.Failed("There are no APKs inside this bundle to install.")
+
+        // Elevated access running: the same pieces, installed by `pm` with no prompt per file.
+        dev.niccc2007.filet.elevated.ElevatedInstall.clientIfRunning(context)?.let { client ->
+            return dev.niccc2007.filet.elevated.ElevatedInstall.install(context, client, label, entries, open)
+        }
 
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)

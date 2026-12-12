@@ -177,6 +177,26 @@ const VENDORED = {
     mustSay: /Redistribution and use in source and binary forms/,
     // And proof it is NOT the thing this project refused.
     mustNotSay: /unrar|RARLAB/i,
+    credit: "libarchive",
+  },
+  // Elevated access's adb client, vendored rather than taken from JitPack (see core-adb's build file).
+  "core-adb/src/main/java/io/github/muntashirakon/adb": {
+    what: "libadb-android (the adb client Elevated access pairs and starts with)",
+    licence: "GPL-3.0-or-later OR Apache-2.0",
+    licenceFile: "COPYING",
+    mustContain: ["AdbConnection.java", "PairingAuthCtx.java", "LICENSE-Apache-2.0"],
+    mustSay: /GNU GENERAL PUBLIC LICENSE/,
+    mustNotSay: /unrar|RARLAB/i,
+    credit: "libadb-android",
+  },
+  "core-adb/src/main/java/io/github/muntashirakon/crypto": {
+    what: "spake2-java (the pure Java SPAKE2 of Wireless debugging's pairing)",
+    licence: "LGPL-3.0",
+    licenceFile: "COPYING.LESSER",
+    mustContain: ["spake2/Spake2Context.java", "ed25519/GroupElement.java", "COPYING"],
+    mustSay: /GNU LESSER GENERAL PUBLIC LICENSE/,
+    mustNotSay: /unrar|RARLAB/i,
+    credit: "spake2-java",
   },
 };
 
@@ -243,8 +263,8 @@ function check(toml, readme) {
         );
       }
     }
-    if (!readme.includes("libarchive")) {
-      problems.push("the README does not credit libarchive, which is vendored into the APK");
+    if (!readme.includes(rule.credit)) {
+      problems.push(`the README does not credit ${rule.credit}, which is vendored into the APK`);
     }
   }
 

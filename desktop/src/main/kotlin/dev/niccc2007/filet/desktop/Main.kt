@@ -93,6 +93,15 @@ fun main(args: Array<String>) {
         // every change to the peer list - without this it has nothing to choose with.
         androidx.compose.runtime.LaunchedEffect(Unit) { watch.peers.collect { host.notePeers(it) } }
         val updater = remember { Updater(scope).also { it.noteArgs(args) } }
+        // Phones on USB, for Elevated access: the bundled adb, or one already running here.
+        val plugged = remember {
+            dev.niccc2007.filet.desktop.usb.PluggedController(
+                scope,
+                dev.niccc2007.filet.desktop.usb.AdbHost(dev.niccc2007.filet.desktop.usb.AdbHost.bundledHere()),
+                autoStart = { host.elevatedAuto },
+                setAutoStart = host::setElevatedAuto,
+            ).also { it.start() }
+        }
         // A first look shortly after opening, then twice a day for a window left open for days.
         androidx.compose.runtime.LaunchedEffect(Unit) {
             kotlinx.coroutines.delay(8_000)
@@ -156,6 +165,7 @@ fun main(args: Array<String>) {
                             askClose = askClose,
                             settings = settings,
                             onSettingsDone = { settings = false },
+                            plugged = plugged,
                             onCloseAnswer = { off ->
                                 askClose = false
                                 when (off) {

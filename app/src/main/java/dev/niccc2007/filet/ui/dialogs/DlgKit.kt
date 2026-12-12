@@ -247,9 +247,12 @@ fun Dlg(
                         .clip(shape)
                         .background(colors.raised)
                         .then(
-                            // A sheet has no bottom border because it has no bottom edge.
+                            // A sheet has no bottom border because it has no bottom edge. The
+                            // accent at 38% (FILET-STANDARD §2): `outline` on `raised` was two
+                            // greys a few steps apart, and on a dark screen a dialogue had no
+                            // visible edge against what was behind it.
                             if (full) Modifier
-                            else Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape),
+                            else Modifier.border(1.dp, colors.accent.copy(alpha = 0.38f), shape),
                         )
                         // Swallows taps so the scrim's dismiss does not fire through the card.
                         .clickable(
@@ -330,15 +333,23 @@ fun DlgHeader(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 15.dp, bottom = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
+        // The tile (FILET-STANDARD §2): a wash of the tone's colour, lighter at the top, with an
+        // inner edge of it, so the icon sits on something rather than in a flat tint.
+        val tile = RoundedCornerShape(10.dp)
         Box(
-            // `.dh .di{width:32px;height:32px;border-radius:9px}`
             Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(ink.copy(alpha = 0.18f)),
+                .size(34.dp)
+                .clip(tile)
+                .background(colors.raised)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(ink.copy(alpha = 0.30f), ink.copy(alpha = 0.14f)),
+                    ),
+                )
+                .border(1.dp, ink.copy(alpha = 0.28f), tile),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, tint = ink, modifier = Modifier.size(17.dp))
+            Icon(icon, null, tint = ink, modifier = Modifier.size(19.dp))
         }
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f).padding(top = 1.dp)) {

@@ -1,4 +1,8 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.io.File
+import java.net.URI
+import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -100,6 +104,9 @@ compose.desktop {
         }.getOrNull()?.let { javaHome = it }
 
         nativeDistributions {
+            // The adb Elevated access starts phones with over USB (see fetchAdb below), shipped
+            // beside the app and found through `compose.application.resources.dir`.
+            appResourcesRootDir.set(layout.buildDirectory.dir("adb-resources"))
             /**
              * What `jpackage` is allowed to build here.
              *
@@ -208,3 +215,54 @@ val installHere = tasks.register<Exec>("installHere") {
 }
 tasks.matching { it.name == "packageMsi" || it.name == "packageExe" }.configureEach { finalizedBy(installHere) }
 
+/**
+ * adb for Windows, fetched from Google at a pinned release and checked against its SHA-256, then
+ * kept to the four files it needs to run (adb.exe, its two USB DLLs, and its NOTICE of licences).
+ *
+ * Fetched at build time rather than kept in git: nine megabytes of binary in the history for
+ * every update is what this avoids, and the checksum makes the download exactly the file it was
+ * pinned to. adb's source is Apache-2.0 (the SDK terms leave open-source parts to their own
+ * licence), and Filet Desktop uses an adb server already running on the PC before starting this one.
+ */
+val adbRelease = "37.0.4"
+val adbSha256 = "03970b47fa3fa4115287c1ed1a47226bbee4d7af467abf42b31ddcdbac02722a"
+val fetchAdb by tasks.registering {
+    val out = layout.buildDirectory.dir("adb-resources/windows/adb")
+    val zip = layout.buildDirectory.file("adb-download/platform-tools_r$adbRelease-win.zip")
+    inputs.property("release", adbRelease)
+    inputs.property("sha256", adbSha256)
+    outputs.dir(out)
+    doLast {
+        val z = zip.get().asFile
+        if (!z.isFile || sha256(z) != adbSha256) {
+            z.parentFile.mkdirs()
+            URI("https://dl.google.com/android/repository/platform-tools_r$adbRelease-win.zip").toURL()
+                .openStream().use { input -> z.outputStream().use { input.copyTo(it) } }
+        }
+        val got = sha256(z)
+        check(got == adbSha256) { "platform-tools r$adbRelease checksum is $got, expected $adbSha256" }
+        val dir = out.get().asFile.apply { deleteRecursively(); mkdirs() }
+        val keep = setOf("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll", "NOTICE.txt")
+        ZipFile(z).use { archive ->
+            for (e in archive.entries()) {
+                val name = e.name.substringAfterLast('/')
+                if (name in keep) archive.getInputStream(e).use { input -> File(dir, name).outputStream().use { input.copyTo(it) } }
+            }
+        }
+        check(File(dir, "adb.exe").isFile) { "adb.exe missing from platform-tools r$adbRelease" }
+    }
+}
+
+fun sha256(f: File): String = MessageDigest.getInstance("SHA-256").let { md ->
+    f.inputStream().use { input ->
+        val buf = ByteArray(1 shl 16)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            md.update(buf, 0, n)
+        }
+    }
+    md.digest().joinToString("") { "%02x".format(it) }
+}
+
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(fetchAdb) }

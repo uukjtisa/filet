@@ -1,0 +1,109 @@
+package dev.niccc2007.filet.elevated
+
+import android.content.Context
+import android.content.Intent
+import android.content.res.XmlResourceParser
+import android.provider.Settings
+import org.xmlpull.v1.XmlPullParser
+
+/**
+ * The one route Set up shows on a phone. Never two: two ways shown at once read as two things to
+ * do. Root when the phone is rooted; else Wireless debugging when its Settings has that row; else
+ * Filet Desktop over USB, which every phone with USB debugging can use.
+ */
+object ElevatedRoute {
+    /** Wireless debugging came with Android 11. */
+    const val WIRELESS_SDK = 30
+
+    /** [wirelessRow] null means the Settings app could not be read; on Android 11+ the row is assumed. */
+    fun of(rooted: Boolean, sdk: Int, wirelessRow: Boolean?): Elevated.Route = when {
+        rooted -> Elevated.Route.ROOT
+        sdk >= WIRELESS_SDK && wirelessRow != false -> Elevated.Route.WIRELESS
+        else -> Elevated.Route.DESKTOP
+    }
+}
+
+/**
+ * Developer options as the phone shows them: whether they are on, whether USB debugging is, whether
+ * the phone has a Wireless debugging row at all, and how to turn them on for its maker.
+ */
+object DevOptions {
+
+    enum class Maker { HUAWEI, SAMSUNG, XIAOMI, OPPO, VIVO, OTHER }
+
+    /** The maker the steps are worded for, from Build.MANUFACTURER and Build.BRAND. */
+    fun makerOf(manufacturer: String, brand: String): Maker {
+        val m = (manufacturer + " " + brand).lowercase()
+        return when {
+            "huawei" in m || "honor" in m -> Maker.HUAWEI
+            "samsung" in m -> Maker.SAMSUNG
+            "xiaomi" in m || "redmi" in m || "poco" in m -> Maker.XIAOMI
+            "oppo" in m || "oneplus" in m || "realme" in m -> Maker.OPPO
+            "vivo" in m || "iqoo" in m -> Maker.VIVO
+            else -> Maker.OTHER
+        }
+    }
+
+    /**
+     * Where to tap seven times, for [maker], with the words to look for between asterisks. The
+     * page it starts from is About phone, which [aboutPhone] opens.
+     */
+    fun howToTurnOn(maker: Maker): String = when (maker) {
+        Maker.HUAWEI -> "Open About phone and tap *Build number* 7 times."
+        Maker.SAMSUNG -> "Open About phone, tap *Software information*, then tap *Build number* 7 times."
+        Maker.XIAOMI -> "Open About phone and tap *OS version* 7 times (on older phones, *MIUI version*)."
+        Maker.OPPO -> "Open About device, tap *Version*, then tap *Build number* 7 times."
+        Maker.VIVO -> "Open About phone, tap *Software version* 7 times."
+        Maker.OTHER -> "Open About phone and tap *Build number* 7 times. It's near the bottom."
+    }
+
+    fun on(context: Context): Boolean =
+        runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED) == 1 }.getOrDefault(false)
+
+    fun usbDebugging(context: Context): Boolean =
+        runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED) == 1 }.getOrDefault(false)
+
+    /**
+     * Whether this phone's Developer options have a Wireless debugging row, read from the Settings
+     * app's own developer screen: some makers leave it out on Android 11 and later (Huawei's EMUI
+     * keeps USB debugging and drops it). Null when that screen could not be read.
+     */
+    fun hasWirelessDebugging(context: Context): Boolean? {
+        if (android.os.Build.VERSION.SDK_INT < ElevatedRoute.WIRELESS_SDK) return false
+        return runCatching {
+            val settings = settingsPackage(context) ?: return null
+            val res = context.packageManager.getResourcesForApplication(settings)
+            @android.annotation.SuppressLint("DiscouragedApi")
+            val id = res.getIdentifier("development_settings", "xml", settings)
+            if (id == 0) return null
+            res.getXml(id).use { hasKey(it, WIRELESS_KEY) }
+        }.getOrNull()
+    }
+
+    /** Whether a preference screen's XML has a preference keyed [key]. */
+    fun hasKey(parser: XmlPullParser, key: String): Boolean {
+        while (true) {
+            when (parser.next()) {
+                XmlPullParser.END_DOCUMENT -> return false
+                XmlPullParser.START_TAG -> if (parser.getAttributeValue(ANDROID_NS, "key") == key) return true
+            }
+        }
+    }
+
+    private fun settingsPackage(context: Context): String? =
+        Intent(Settings.ACTION_SETTINGS).resolveActivity(context.packageManager)?.packageName
+
+    /** About phone, where Developer options are turned on. */
+    fun aboutPhone() = Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)
+
+    /** Developer options, scrolled to and lighting [key] where the phone's Settings supports it. */
+    fun developerOptions(key: String) = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+        .putExtra(":settings:fragment_args_key", key)
+        .putExtra(":settings:show_fragment_args", android.os.Bundle().apply { putString(":settings:fragment_args_key", key) })
+
+    const val WIRELESS_KEY = "toggle_adb_wireless"
+    const val USB_KEY = "enable_adb"
+    private const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
+
+    private inline fun <T> XmlResourceParser.use(block: (XmlResourceParser) -> T): T = try { block(this) } finally { close() }
+}

@@ -2153,10 +2153,12 @@ fun SettingsPage(vm: BrowserViewModel) {
         item { BinCard(vm) }
         item { SettingsSection("Storage access", "") }
         item { StorageAccessCard(vm) }
-        // Only on a phone that has actually granted root. Offering it anywhere else would be
-        // a switch over three volumes that cannot exist - and those volumes appearing without
-        // root is the bug this setting arrived with. See `RootProvider.roots`.
-        if (dev.niccc2007.filet.vfs.provider.RootProvider.isGranted()) {
+        // Only on a phone that has actually granted root: Elevated access running on root, or
+        // root given before it. Offering it anywhere else would be a switch over three volumes
+        // that cannot exist - and those volumes appearing without root is the bug this setting
+        // arrived with. See `RootProvider.roots`.
+        val elevatedRoot = vm.elevatedOnRoot
+        if (elevatedRoot || dev.niccc2007.filet.vfs.provider.RootProvider.isGranted()) {
             anchor(Prefs.K_ROOT_VOLUMES)
             item {
                 ToggleRow(

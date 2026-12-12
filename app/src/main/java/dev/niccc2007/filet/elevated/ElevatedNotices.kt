@@ -1,0 +1,175 @@
+package dev.niccc2007.filet.elevated
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import dev.niccc2007.filet.FiletApp
+import dev.niccc2007.filet.MainActivity
+import dev.niccc2007.filet.Notifications
+import dev.niccc2007.filet.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/**
+ * Elevated access's notifications: the pairing code's reply box, how pairing went, and the quiet
+ * "stopped at restart" with its way back. Wording from the approved mock (P4, P7).
+ */
+object ElevatedNotices {
+    private const val CHANNEL = "elevated"
+    const val KEY_CODE = "code"
+    /** MainActivity opens Set up when started with this. */
+    const val EXTRA_SETUP = "dev.niccc2007.filet.extra.ELEVATED_SETUP"
+
+    private fun manager(context: Context): NotificationManager? {
+        val m = context.getSystemService(NotificationManager::class.java) ?: return null
+        if (m.getNotificationChannel(CHANNEL) == null) {
+            m.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Elevated access", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Pairing with Wireless debugging, and when elevated access stops at a restart"
+                },
+            )
+        }
+        return m
+    }
+
+    private fun base(context: Context, title: String, text: String) = Notification.Builder(context, CHANNEL)
+        .setSmallIcon(R.mipmap.ic_launcher)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setStyle(Notification.BigTextStyle().bigText(text))
+        .setOnlyAlertOnce(true)
+
+    private fun setup(context: Context) = PendingIntent.getActivity(
+        context, 5201,
+        Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN).putExtra(EXTRA_SETUP, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    /** The reply box the code is typed into, over Android's own pairing page. */
+    fun pairing(context: Context) {
+        val m = manager(context) ?: return
+        val reply = PendingIntent.getBroadcast(
+            context, 5202, Intent(context, ElevatedPairReply::class.java),
+            // Mutable: the reply box writes the code into this intent.
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+        val input = RemoteInput.Builder(KEY_CODE).setLabel("Pairing code").build()
+        val action = Notification.Action.Builder(null, "Type the code", reply).addRemoteInput(input).build()
+        m.notify(
+            Notifications.ELEVATED_PAIR,
+            base(context, "Elevated access: type the pairing code", "From Wireless debugging › Pair device with pairing code.")
+                .addAction(action)
+                .setOngoing(true)
+                .setCategory(Notification.CATEGORY_STATUS)
+                .build(),
+        )
+    }
+
+    /** Typed: say it is being used, so the reply box does not sit there spinning. */
+    fun pairingWith(context: Context) {
+        manager(context)?.notify(
+            Notifications.ELEVATED_PAIR,
+            base(context, "Elevated access", "Pairing…").setOngoing(true).build(),
+        )
+    }
+
+    /** How it went: [why] when it failed, null when it is on. Returns [why]. */
+    fun pairResult(context: Context, why: String?): String? {
+        val m = manager(context) ?: return why
+        if (why == null) {
+            val stop = PendingIntent.getBroadcast(
+                context, 5203, Intent(context, ElevatedStopNow::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            m.notify(
+                Notifications.ELEVATED_PAIR,
+                base(context, "Elevated access is on", "Wireless debugging is off again.")
+                    .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+                    .setTimeoutAfter(60_000)
+                    .build(),
+            )
+        } else {
+            m.notify(
+                Notifications.ELEVATED_PAIR,
+                base(context, "Elevated access didn't start", why).setContentIntent(setup(context)).setAutoCancel(true).build(),
+            )
+        }
+        return why
+    }
+
+    fun clearPairing(context: Context) {
+        manager(context)?.cancel(Notifications.ELEVATED_PAIR)
+    }
+
+    /** It ended with a restart and could not start again by itself. */
+    fun stoppedAtRestart(context: Context, desktopOnly: Boolean) {
+        val text = if (desktopOnly) "Plug into your PC to start it again." else "It starts again by itself once you're on Wi-Fi."
+        manager(context)?.notify(
+            Notifications.ELEVATED,
+            base(context, "Elevated access stopped at restart", text)
+                .setContentIntent(setup(context))
+                .addAction(Notification.Action.Builder(null, "Set up", setup(context)).build())
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    /** Android asks before Wireless debugging runs on a Wi-Fi it hasn't seen. */
+    fun allowThisWifi(context: Context) {
+        manager(context)?.notify(
+            Notifications.ELEVATED,
+            base(context, "Elevated access: allow this Wi-Fi", "Android asks once for each new Wi-Fi. Tap Always allow.")
+                .setContentIntent(setup(context)).setAutoCancel(true).build(),
+        )
+    }
+
+    fun clearStopped(context: Context) {
+        manager(context)?.cancel(Notifications.ELEVATED)
+    }
+}
+
+/** The pairing code from the notification's reply box. */
+class ElevatedPairReply : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val code = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(ElevatedNotices.KEY_CODE)?.toString() ?: return
+        ElevatedNotices.pairingWith(context)
+        runCatching { FiletApp.graphOf(context.applicationContext).elevated.wireless.onCode(code) }
+    }
+}
+
+/** Stop, from the "is on" notification. */
+class ElevatedStopNow : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val graph = runCatching { FiletApp.graphOf(context.applicationContext) }.getOrNull() ?: return
+        val done = goAsync()
+        graph.scope.launch(Dispatchers.IO) {
+            try {
+                graph.elevated.stop()
+                ElevatedNotices.clearPairing(context)
+            } finally {
+                done.finish()
+            }
+        }
+    }
+}
+
+/**
+ * The service saying it is up, with its port and token. Sent by the service itself (as the shell
+ * user or root) to Filet's package alone, so it is exported; the manifest lets only a sender that
+ * holds DUMP through (the shell user does, root passes every check, no ordinary app can), or
+ * another app could point Filet at a server of its own and be sent what Filet reads and writes.
+ */
+class ElevatedUp : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        runCatching {
+            FiletApp.graphOf(context.applicationContext).elevated.onUp(intent.getIntExtra("port", 0), intent.getStringExtra("token"))
+        }
+        ElevatedNotices.clearStopped(context)
+    }
+}

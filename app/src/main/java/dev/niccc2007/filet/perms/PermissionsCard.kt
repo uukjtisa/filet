@@ -1,5 +1,9 @@
 package dev.niccc2007.filet.perms
 
+import kotlinx.coroutines.launch
+import dev.niccc2007.filet.elevated.ElevatedWords
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,6 +71,11 @@ fun PermissionsCard(say: (String) -> Unit, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(10.dp))
 
         for (entry in shown) {
+            if (entry.kind == Perms.Kind.ELEVATED) {
+                ElevatedRow(entry)
+                Spacer(Modifier.height(6.dp))
+                continue
+            }
             PermissionRow(
                 entry = entry,
                 granted = entry.id in granted,
@@ -157,6 +166,62 @@ private fun PermissionRow(
             granted -> Text("On", fontSize = 10.5.sp, color = colors.accent)
 
             else -> Chip("Grant", quiet = false, onClick = onGrant)
+        }
+    }
+    }
+}
+
+/**
+ * Elevated access's row (mock P2): the same size as the others, a dot, the name, one short state
+ * and one button. How it is started lives in Set up, not on the row; hold it for what it opens.
+ */
+@Composable
+private fun ElevatedRow(entry: Perms.Entry) {
+    val colors = Filet.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val graph = androidx.compose.runtime.remember { dev.niccc2007.filet.FiletApp.graphOf(context.applicationContext) }
+    val state by graph.elevated.state.collectAsState()
+    val on = state is dev.niccc2007.filet.elevated.Elevated.State.On
+    val line = ElevatedWords.state(state)
+    dev.niccc2007.filet.ui.tabs.HoldHint(entry.needed) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .border(1.dp, colors.lineSoft, RoundedCornerShape(10.dp))
+            .background(colors.raised)
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(if (on) colors.accent else Color.Transparent)
+                .then(if (on) Modifier else Modifier.border(1.5.dp, colors.fg3, RoundedCornerShape(4.dp))),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(entry.label, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                dev.niccc2007.filet.ui.tabs.HintInfo()
+            }
+            if (line != null) Text(line, fontSize = 10.sp, lineHeight = 13.5.sp, color = if (on) colors.accent else colors.fg3)
+        }
+        Spacer(Modifier.width(8.dp))
+        when (ElevatedWords.button(state)) {
+            ElevatedWords.Button.STOP -> Chip("Stop", quiet = true) {
+                graph.scope.launch { graph.elevated.stop() }
+            }
+            ElevatedWords.Button.START -> Chip("Start", quiet = false) {
+                dev.niccc2007.filet.elevated.ElevatedSetup.startOrSetUp(context)
+            }
+            ElevatedWords.Button.SET_UP -> Chip("Set up", quiet = false) {
+                dev.niccc2007.filet.elevated.ElevatedSetup.show()
+            }
+            ElevatedWords.Button.WATCH -> Chip("Set up", quiet = true) {
+                dev.niccc2007.filet.elevated.ElevatedSetup.show()
+            }
         }
     }
     }

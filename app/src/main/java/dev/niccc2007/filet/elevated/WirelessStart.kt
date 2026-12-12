@@ -1,0 +1,159 @@
+package dev.niccc2007.filet.elevated
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import dev.niccc2007.filet.FiletApp
+import dev.niccc2007.filet.adb.FiletAdb
+import dev.niccc2007.filet.vfs.elevated.ElevatedStart
+import io.github.muntashirakon.adb.AdbPairingRequiredException
+import io.github.muntashirakon.adb.android.AdbMdns
+import java.net.InetAddress
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Starting Elevated access on the phone itself, over its own Wireless debugging (Android 11+).
+ *
+ * Paired once: the person opens Wireless debugging › Pair device with pairing code, and types the
+ * code into Filet's notification ([ElevatedNotices.pairing]), so nobody switches between the two
+ * screens. After that Filet connects with its own key, runs [ElevatedStart.command], and switches
+ * Wireless debugging off again ([Elevated.start]). After a restart it does the same by itself,
+ * switching Wireless debugging on just long enough, with the right the service gave it.
+ */
+class WirelessStart(private val app: Context, private val owner: Elevated) {
+
+    @Volatile
+    private var waiting: CompletableDeferred<String>? = null
+
+    /** Filet's key has been paired with this phone's Wireless debugging. */
+    fun paired(): Boolean = files().readAdbIdentity() != null && graph()?.prefs?.getString(KEY_PAIRED) == "1"
+
+    /** A pairing code typed into the notification. */
+    fun onCode(code: String) {
+        waiting?.complete(code.filter(Char::isDigit))
+    }
+
+    val waitingForCode: Boolean get() = waiting?.isActive == true
+
+    /** Null when the service was started, else why not. [step] names what it is doing now. */
+    suspend fun start(step: (String) -> Unit): String? = withContext(Dispatchers.IO) {
+        if (android.os.Build.VERSION.SDK_INT < ElevatedRoute.WIRELESS_SDK) return@withContext "Wireless debugging needs Android 11 or later."
+        if (!onWifi()) return@withContext "Join a Wi-Fi network first. Android runs Wireless debugging only on Wi-Fi, not on mobile data or the phone's own hotspot."
+        val switchedOn = !owner.wirelessDebuggingOn() && owner.wirelessDebugging(true)
+        val adb = FiletAdb.of(identity()).apply { setThrowOnUnauthorised(true) }
+        var started = false
+        var asking = false
+        try {
+            step("Looking for Wireless debugging")
+            val first = if (paired()) connectAndStart(adb) else Outcome.NEEDS_PAIRING
+            if (first == Outcome.STARTED) return@withContext null.also { started = true }
+            if (first == Outcome.NOT_FOUND && paired() && switchedOn) {
+                // Switched on by Filet and still not there: Android is asking about this Wi-Fi.
+                ElevatedNotices.allowThisWifi(app)
+                // Left on while Android's question is up; switching it off would take the question away.
+                asking = true
+                return@withContext "Android asks once for each new Wi-Fi before Wireless debugging runs on it. Tap Always allow, then press Start."
+            }
+            step("Waiting for the code")
+            val code = awaitCode() ?: return@withContext "No pairing code came. Press Start to try again."
+            step("Pairing")
+            val pairing = discover(AdbMdns.SERVICE_TYPE_TLS_PAIRING, 15_000)
+                ?: return@withContext ElevatedNotices.pairResult(app, "Open Pair device with pairing code first, then type its code.")
+            val ok = runCatching { adb.pair(pairing.host, pairing.port, code) }.getOrDefault(false)
+            if (!ok) return@withContext ElevatedNotices.pairResult(app, "That code didn't pair. Tap Pair device with pairing code again for a new one.")
+            graph()?.prefs?.putString(KEY_PAIRED, "1")
+            step("Starting")
+            when (connectAndStart(adb)) {
+                Outcome.STARTED -> {
+                    started = true
+                    ElevatedNotices.pairResult(app, null)
+                    null
+                }
+                else -> ElevatedNotices.pairResult(app, "Paired, but Filet couldn't connect. Check Wireless debugging is on, then press Start.")
+            }
+        } finally {
+            runCatching { adb.close() }
+            waiting = null
+            // Never left on by Filet: switched on for this start and the start didn't happen.
+            if (switchedOn && !started && !asking) owner.wirelessDebugging(false)
+        }
+    }
+
+    private enum class Outcome { STARTED, NEEDS_PAIRING, NOT_FOUND }
+
+    private suspend fun connectAndStart(adb: FiletAdb): Outcome {
+        val at = discover(AdbMdns.SERVICE_TYPE_TLS_CONNECT, 8_000) ?: return Outcome.NOT_FOUND
+        return try {
+            if (!adb.connect(at.host, at.port)) return Outcome.NEEDS_PAIRING
+            val line = ElevatedStart.command(app.applicationInfo.sourceDir, app.packageName, ElevatedStart.Source.WIRELESS)
+            val said = adb.shell(line)
+            if (said.contains("filet-elevated-started")) Outcome.STARTED else Outcome.NOT_FOUND
+        } catch (e: AdbPairingRequiredException) {
+            Outcome.NEEDS_PAIRING
+        } catch (e: io.github.muntashirakon.adb.AdbAuthenticationFailedException) {
+            Outcome.NEEDS_PAIRING
+        } catch (e: Exception) {
+            Outcome.NOT_FOUND
+        } finally {
+            runCatching { adb.disconnect() }
+        }
+    }
+
+    private suspend fun awaitCode(): String? {
+        val wait = CompletableDeferred<String>()
+        waiting = wait
+        ElevatedNotices.pairing(app)
+        return withTimeoutOrNull(5 * 60_000L) { wait.await() }?.takeIf { it.length == 6 }
+            .also { if (it == null) ElevatedNotices.clearPairing(app) }
+    }
+
+    private class Found(val host: String, val port: Int)
+
+    /** The phone's own adb service of [type], within [timeoutMs]. Other phones on the Wi-Fi are left out. */
+    private suspend fun discover(type: String, timeoutMs: Long): Found? {
+        val found = CompletableDeferred<Found>()
+        val mdns = AdbMdns(app, type) { host: InetAddress?, port: Int ->
+            if (port > 0) found.complete(Found(host?.hostAddress ?: "127.0.0.1", port))
+        }
+        mdns.start()
+        return try {
+            withTimeoutOrNull(timeoutMs) { found.await() }
+        } finally {
+            mdns.stop()
+        }
+    }
+
+    private fun onWifi(): Boolean {
+        val cm = app.getSystemService(ConnectivityManager::class.java) ?: return false
+        return cm.allNetworks.any { n ->
+            cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        }
+    }
+
+    private fun identity(): FiletAdb.Identity {
+        files().readAdbIdentity()?.let { (key, cert) -> return FiletAdb.Identity(key, cert) }
+        val made = FiletAdb.newIdentity()
+        files().writeAdbIdentity(made.key, made.cert)
+        graph()?.prefs?.putString(KEY_PAIRED, null)
+        return made
+    }
+
+    private fun graph() = runCatching { FiletApp.graphOf(app) }.getOrNull()
+    private fun files() = graph()?.files ?: dev.niccc2007.filet.data.AppFiles(app)
+
+    companion object {
+        const val KEY_PAIRED = "elevated.paired"
+    }
+}
+
+/** What the boot receiver asks before Elevated access starts again after a restart. */
+object ElevatedBoot {
+    fun onWifi(context: Context): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val now = cm.activeNetwork ?: return false
+        return cm.getNetworkCapabilities(now)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+    }
+}

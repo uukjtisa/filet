@@ -75,6 +75,12 @@ object Notifications {
      */
     const val ACTIVITY_DONE = 5101
 
+    /** Elevated access: it stopped at a restart (with Start), or it is on again. */
+    const val ELEVATED = 5201
+
+    /** Elevated access's pairing: the code typed into the reply box, then how pairing went. */
+    const val ELEVATED_PAIR = 5202
+
     /** Every id above, for the checker and for a test to assert they are distinct. */
     val ALL: List<Pair<String, Int>> = listOf(
         "NEARBY" to NEARBY,
@@ -87,5 +93,7 @@ object Notifications {
         "LOCKER" to LOCKER,
         "TRANSFERS" to TRANSFERS,
         "ACTIVITY_DONE" to ACTIVITY_DONE,
+        "ELEVATED" to ELEVATED,
+        "ELEVATED_PAIR" to ELEVATED_PAIR,
     )
 }

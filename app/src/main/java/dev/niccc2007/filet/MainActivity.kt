@@ -177,6 +177,8 @@ class MainActivity : ComponentActivity() {
                                 graph.onFirstScreen()
                             }
                         )
+                        // The introduction's Elevated access row opens Set up over it.
+                        dev.niccc2007.filet.elevated.ElevatedSetupHost()
                         return@Surface
                     }
 
@@ -252,6 +254,7 @@ class MainActivity : ComponentActivity() {
                         HandlerHost(browser) { BrowserScreen(browser) }
                     }
                     FiletDialogs(browser)
+                    dev.niccc2007.filet.elevated.ElevatedSetupHost()
                     // Everything that appears without being asked for: the first-run welcome
                     // and the update offer, one at a time through `Notices`.
                     //
@@ -405,6 +408,10 @@ class MainActivity : ComponentActivity() {
 
         // A job's notification: straight to the Activity tab, where the job is, rather than to
         // whichever tab was last open.
+        // Elevated access's notices: stopped at restart, or a start that didn't take.
+        if (intent?.getBooleanExtra(dev.niccc2007.filet.elevated.ElevatedNotices.EXTRA_SETUP, false) == true) {
+            dev.niccc2007.filet.elevated.ElevatedSetup.show()
+        }
         if (intent?.getBooleanExtra(dev.niccc2007.filet.jobs.EXTRA_OPEN_ACTIVITY, false) == true) {
             browser.openActivity()
             return

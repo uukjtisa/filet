@@ -84,6 +84,7 @@ class PermsTest {
                 when (Perms.way(e)) {
                     Perms.Way.DIALOGUE -> assertEquals(Perms.Kind.RUNTIME, e.kind)
                     Perms.Way.MAKER -> assertEquals(Perms.Kind.MAKER, e.kind)
+                    Perms.Way.SETUP -> assertEquals(Perms.Kind.ELEVATED, e.kind)
                     Perms.Way.PAGE -> assertTrue("${e.id} has no settings page", Perms.pages(e.id).isNotEmpty())
                     Perms.Way.NONE -> throw AssertionError("${e.id} can be asked for but has no way")
                 }

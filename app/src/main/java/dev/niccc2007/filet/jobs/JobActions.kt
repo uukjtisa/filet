@@ -71,6 +71,8 @@ object JobActions {
         JobKind.PARTS -> Result.FILE
         // Nothing made. What it found is its report, offered as [JobAction.REPORT].
         JobKind.CHECK -> Result.NONE
+        // A line that says what was done; what it acted on is an app or the service, not a file.
+        JobKind.ELEVATED -> Result.NONE
     }
 
     /** Everything [job] offers now, in the order the buttons stand. */

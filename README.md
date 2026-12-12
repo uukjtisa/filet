@@ -376,6 +376,12 @@ Highlights (Apache-2.0); the alert icons are Material icons (Apache-2.0).
 RAR archives are read with libarchive's independent RAR readers (BSD-2-Clause), vendored in
 [`core-native/`](core-native/README.md) at about 130 KB per ABI - the only native code in the app.
 
+Elevated access pairs with the phone's own Wireless debugging through Muntashir Akon's
+libadb-android (GPL-3.0-or-later or Apache-2.0) and its pure Java SPAKE2, spake2-java (LGPL-3.0),
+both vendored in `core-adb/` with their licences, on the platform's own TLS in place of BouncyCastle
+and Conscrypt. Filet Desktop ships adb from Android's platform-tools (Apache-2.0), fetched at build
+time from a pinned release, to start it over USB.
+
 Every one of those is compatible with GPL-3.0, and `tools/check-licences.mjs` fails the build
 if a dependency is added that is not. That check is also where the RAR decision is recorded:
 the available Java decoders carry the UnRAR licence, which restricts what the software may be

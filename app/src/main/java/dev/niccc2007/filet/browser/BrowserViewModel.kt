@@ -1060,6 +1060,15 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     val openRequest: StateFlow<OpenRequest?> = _openRequest.asStateFlow()
 
     init {
+        // Elevated access starting or stopping opens or closes Android/data and obb, so a pane
+        // showing one lists again (its refusal note turns into the folder, or back).
+        viewModelScope.launch {
+            graph.elevated.state.map { it is dev.niccc2007.filet.elevated.Elevated.State.On }
+                .distinctUntilChanged().drop(1).collect { refreshPanes() }
+        }
+    }
+
+    init {
         // The encrypted archives this window is in: a tab's folder or its tree opened into one,
         // and the viewer's file. ArchiveKeyring forgets a password, and deletes what was read out
         // with it, once no window is in its archive and no job is running. Below [_openRequest],
@@ -8400,7 +8409,13 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     return@launch
                 }
                 val os = graph.vfs.osPath(node.path)
-                if (os == null) { toast("Install from local storage."); return@launch }
+                // Streamed into an install session by Filet itself: with Elevated access running
+                // (no prompt), and for an APK with no plain path, one inside a zip or a closed
+                // folder, which the system installer could not be handed as a file.
+                if (graph.elevated.running || os == null) {
+                    installFromLocker(node)
+                    return@launch
+                }
                 val uri = graph.files.shareUri(graph.files.fileAt(os))
                 if (uri == null) { toast("Could not hand this APK to the installer."); return@launch }
                 val i = android.content.Intent(android.content.Intent.ACTION_VIEW)
@@ -8427,7 +8442,11 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 entries = listOf(node.name),
             ) { _ -> runCatching { graph.vfs.openRead(node.path) to node.size }.getOrNull() }
         }
-        if (result is dev.niccc2007.filet.apk.SplitInstall.Result.Failed) toast(result.why)
+        when (result) {
+            is dev.niccc2007.filet.apk.SplitInstall.Result.Failed -> toast(result.why)
+            is dev.niccc2007.filet.apk.SplitInstall.Result.Installed -> toast("Installed ${node.name.substringBeforeLast('.')}")
+            is dev.niccc2007.filet.apk.SplitInstall.Result.Handed -> Unit
+        }
     }
 
     /**
@@ -8488,6 +8507,24 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 if (extras.any { it.endsWith(".obb", ignoreCase = true) }) {
                     toast("Confirm the install. This bundle also carries an OBB data file that has to be placed by hand.")
                 }
+            is dev.niccc2007.filet.apk.SplitInstall.Result.Installed -> {
+                // Elevated access can write Android/obb, so the OBB goes where the game looks.
+                val obbs = extras.filter { it.endsWith(".obb", ignoreCase = true) }
+                val placed = obbs.count { name ->
+                    val member = byName[name] ?: return@count false
+                    val to = dev.niccc2007.filet.elevated.ObbPlace.target(name) ?: return@count false
+                    runCatching {
+                        kotlinx.coroutines.withContext(Dispatchers.IO) {
+                            val dest = dev.niccc2007.filet.vfs.VPath.of("local", to)
+                            graph.vfs.openRead(member.path).use { input -> graph.vfs.openWrite(dest).use { input.copyTo(it, 256 * 1024) } }
+                        }
+                    }.isSuccess
+                }
+                toast(
+                    "Installed ${node.name.substringBeforeLast('.')}" +
+                        if (obbs.isEmpty()) "" else if (placed == obbs.size) ", data file placed" else ". Its OBB data file has to be placed by hand.",
+                )
+            }
             is dev.niccc2007.filet.apk.SplitInstall.Result.Failed -> toast(result.why)
         }
     }
@@ -9500,6 +9537,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         toast("Saved ${c.label.ifEmpty { c.host }}")
     }
 
+    /** Elevated access runs on root now: Settings shows Root storage on Home then. */
+    val elevatedOnRoot: Boolean
+        get() = (graph.elevated.state.value as? dev.niccc2007.filet.elevated.Elevated.State.On)?.root == true
+
     fun deleteConnection(id: String) {
         graph.connections.delete(id)
         bumpRemotes()
@@ -9511,25 +9552,6 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         focusedPane()?.navigateTo(VPath.of(c.protocol.scheme, "/" + c.id + "/"))
     }
 
-    /**
-     * Root is asked for only when the user opts in, because asking spawns a shell and
-     * triggers the superuser prompt - which must never happen at startup.
-     */
-    fun enableRoot() {
-        val pane = focusedPane() ?: return
-        viewModelScope.launch {
-            val ok = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                dev.niccc2007.filet.vfs.provider.RootProvider.isAvailable()
-            }
-            if (ok) {
-                toast("Root granted")
-                // walking: the filesystem root is itself the trunk.
-                pane.navigateTo(VPath.of("root", "/"))
-            } else {
-                toast("This device did not grant root.")
-            }
-        }
-    }
 
     // ── surfaces (layer L5) ──
 

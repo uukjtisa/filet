@@ -192,8 +192,20 @@ class FiletGraph(context: Context) {
     /** Held by name for the add form's Find shares, which needs the remarks a listing drops. */
     val smb = SmbProvider(connections)
 
+    /**
+     * Elevated access: Filet's own shell-level service and what it runs on. The local provider
+     * reads Android/data and Android/obb through its client while it runs.
+     */
+    val elevated = dev.niccc2007.filet.elevated.Elevated(app, scope, prefs).also { e ->
+        // Every elevated action is a line in Activity (spec acceptance 8).
+        e.record = { title, detail, failed ->
+            val id = ledger.start(title, detail, source = "Elevated access", kind = dev.niccc2007.filet.jobs.JobKind.ELEVATED)
+            if (failed) ledger.fail(id, detail) else ledger.finish(id, detail)
+        }
+    }
+
     private val providers: MutableList<FileSystemProvider> = mutableListOf(
-        AndroidStorage.localProvider(app),
+        AndroidStorage.localProvider(app, elevated.client),
         SafProvider(app),
         archiveProvider,
         ApkProvider(),
