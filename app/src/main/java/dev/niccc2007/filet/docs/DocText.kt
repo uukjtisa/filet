@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -147,11 +148,13 @@ internal fun RichText(
         val room = maxWidth
         val font = with(density) { size.toDp() }
         val inline = HashMap<String, InlineTextContent>()
+        var tallest = 0.dp
         for ((k, p) in pictures.withIndex()) {
             val slot = slots[k]
             val target = placeholder(p, slot, room, font, env) { label ->
                 with(density) { measurer.measure(label, androidx.compose.ui.text.TextStyle(fontSize = 10.5.sp)).size.width.toDp() }
             }
+            tallest = maxOf(tallest, target.height)
             key(k) {
                 val w by animateDpAsState(target.width, tween(220), label = "pictureWidth")
                 val h by animateDpAsState(target.height, tween(220), label = "pictureHeight")
@@ -165,10 +168,15 @@ internal fun RichText(
                 ) { InlinePicture(p, slot, env) }
             }
         }
+        // Bug identified here: a fixed line height is applied after a placeholder sizes its line,
+        // so a picture taller than the line was drawn upward over the line before it (a README's
+        // avatar under "Creator & maintainer" covered all but its last letters, and the rule below
+        // ran through it). A paragraph holding a picture taller than one line lets its lines grow.
+        val lineDp = with(density) { if (line.isSpecified) line.toDp() else font * 1.4f }
         Text(
             built.text,
             fontSize = size,
-            lineHeight = line,
+            lineHeight = if (DocLines.growFor(tallest.value, lineDp.value)) androidx.compose.ui.unit.TextUnit.Unspecified else line,
             fontWeight = weight,
             fontStyle = if (italic) FontStyle.Italic else null,
             color = color,
@@ -321,4 +329,10 @@ private fun decorationFor(span: Span, all: List<Span>): TextDecoration {
     } else {
         own
     }
+}
+
+/** Line-height decisions for a paragraph with pictures. Pure, for the tests. */
+internal object DocLines {
+    /** Whether the paragraph's lines must grow: a picture of [tallestDp] is taller than a line of [lineDp]. */
+    fun growFor(tallestDp: Float, lineDp: Float): Boolean = tallestDp > lineDp + 0.5f
 }

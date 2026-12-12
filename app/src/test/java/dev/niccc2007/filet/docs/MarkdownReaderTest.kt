@@ -1,6 +1,7 @@
 package dev.niccc2007.filet.docs
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -440,5 +441,37 @@ class MarkdownReaderTest {
             }
         }
         for (i in doc.anchors.values) assertTrue(i in doc.blocks.indices)
+    }
+
+    @Test
+    fun `an HTML table is a table, not a column of paragraphs`() {
+        val src = """
+            <table>
+              <tr>
+                <td align="center"><a href="https://example.org/a"><img src="a.png" width="60"/><br/><sub>Ann</sub></a></td>
+                <td align="center"><img src="b.png" width="60"/><br/>Ben</td>
+                <td align="center">Cat</td>
+              </tr>
+              <tr><td>1</td><td>2</td></tr>
+            </table>
+        """.trimIndent()
+        val doc = MarkdownReader.read(src)
+        val table = doc.blocks.filterIsInstance<Block.Table>().single()
+        assertEquals(2, table.rows.size)
+        assertEquals(3, table.rows[0].size)
+        assertEquals("Cat", table.rows[0][2])
+        assertEquals(listOf("1", "2"), table.rows[1])
+        assertEquals(1, table.rich[0][0].pictures.size)
+        assertEquals(Align.CENTER, table.aligns[0])
+        assertFalse(table.header)
+        assertTrue(doc.blocks.none { it is Block.Para && (it.text.contains("Ann") || it.text.contains("Cat")) })
+    }
+
+    @Test
+    fun `th cells in the first row make it the header`() {
+        val table = MarkdownReader.read("<table><tr><th>Name</th><th>Size</th></tr><tr><td>a</td><td>1</td></tr></table>")
+            .blocks.filterIsInstance<Block.Table>().single()
+        assertTrue(table.header)
+        assertEquals(listOf("Name", "Size"), table.rows[0])
     }
 }

@@ -593,7 +593,7 @@ fun Modifier.downCue(state: ScrollableState, fileList: Any? = null, bottomInset:
             // A layer only while something takes alpha out of the content: every list in the
             // app carries this, and a list with no cue showing is drawn exactly as before.
             val masking = fadeTop.value > 0f || fadeBottom.value > 0f ||
-                (style.halo && (up.value > 0f || down.value > 0f))
+                (DownCueGeometry.chevronHalo(style.halo, insetPx) && (up.value > 0f || down.value > 0f))
             compositingStrategy = if (masking) CompositingStrategy.Offscreen else CompositingStrategy.Auto
         }
         .drawWithContent {
@@ -601,8 +601,10 @@ fun Modifier.downCue(state: ScrollableState, fileList: Any? = null, bottomInset:
             val w = style.fadeDp.dp.toPx()
             val tap = style.tapDp.dp.toPx()
             val inset = DownCueGeometry.inset(size.height, insetPx, w + tap)
-            val bottom = size.height - inset
-            fadeEdgesV(w * fadeTop.value, w * fadeBottom.value, style.stops, bottom)
+            // A card over the foot: no fade and nothing held faint under it (DownCueGeometry.footFades).
+            val foot = if (DownCueGeometry.footFades(insetPx)) w * fadeBottom.value else 0f
+            fadeEdgesV(w * fadeTop.value, foot, style.stops)
+            val halo = DownCueGeometry.chevronHalo(style.halo, insetPx)
             val end = CORNER_END.toPx()
             val c = style.chevronDp.dp.toPx()
             if (up.value > 0.01f) {
@@ -611,7 +613,7 @@ fun Modifier.downCue(state: ScrollableState, fileList: Any? = null, bottomInset:
             }
             if (down.value > 0.01f) {
                 val at = DownCueGeometry.chevron(false, size.width, size.height, inset, tap, style.corner, end)
-                cueChevron(downIcon, at, c, down.value, filter, style.halo)
+                cueChevron(downIcon, at, c, down.value, filter, halo)
             }
         }
         .pointerInput(state, style, insetPx) {
@@ -670,6 +672,21 @@ internal object DownCueGeometry {
         val y = if (top) tap / 2f else (h - inset - tap / 2f).coerceAtLeast(tap / 2f)
         return Offset(x, y)
     }
+
+    /**
+     * Whether the list's foot fades, given how much of it a card covers ([insetPx]).
+     *
+     * Bug identified here: with a card over the foot (the selection bar, the pick card, the
+     * basket) the fade was lifted above the card and everything under the card held at the
+     * fade's faint edge, so a band of rows above the bar dimmed and the list read as squeezed
+     * up by something unseen, in every list, the Disk map's included. Decision: while a card
+     * covers the foot, no fade and no dimming; only the chevron steps above the card, over a
+     * soft spot of its own ([chevronHalo]). Without a card the fade is the list's own foot as before.
+     */
+    fun footFades(insetPx: Float): Boolean = insetPx <= 0.5f
+
+    /** Whether the chevron gets its soft spot: the style's own halo, or a card over the foot (no fade to read over). */
+    fun chevronHalo(styleHalo: Boolean, insetPx: Float): Boolean = styleHalo || !footFades(insetPx)
 
     /** Whether [p] lands in the [reach]-sized box around [center]. */
     fun hit(center: Offset, reach: Size, p: Offset): Boolean =

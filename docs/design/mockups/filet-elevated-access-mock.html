@@ -1,0 +1,399 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Filet: Elevated access</title><style>
+:root{--bg:#161614;--surface:#1C1C1A;--raised:#232320;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;--lineSoft:#232320;--outline:#3A3A35;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--accentDim:#31434B;--onAccent:#0E1417;--good:#8FB894;--warn:#C9A36A;--bad:#C97F7F;--sel:#243036;--hover:#23231F;--seam:rgba(107,104,96,.28)}
+*{box-sizing:border-box}body{margin:0;background:#0E0E0D;color:var(--fg);font:13px/1.4 system-ui,sans-serif}
+header{padding:18px 24px 6px}header h1{font-size:17px;margin:0 0 4px}header p{margin:0 0 6px;color:var(--fg2);max-width:1100px}
+.new{color:var(--onAccent);background:var(--accent);font-size:9px;font-weight:700;letter-spacing:.06em;border-radius:4px;padding:1px 4px;margin-left:6px;vertical-align:1px}
+.prop{color:#1a1206;background:var(--warn);font-size:9px;font-weight:700;letter-spacing:.06em;border-radius:4px;padding:1px 4px;margin-left:6px;vertical-align:1px}
+.frames{display:flex;flex-wrap:wrap;gap:30px;padding:10px 24px 40px;align-items:flex-start}
+.col{width:300px}.col.wide{width:900px}.col h2{font-size:12px;color:var(--fg2);text-transform:uppercase;letter-spacing:.06em;margin:0 0 4px}
+.col p.n{color:var(--fg3);font-size:11.5px;margin:0 0 8px;min-height:62px}
+.ctl{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 8px}
+.ctl button{background:var(--raised);color:var(--fg2);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font:12px system-ui;cursor:pointer}
+.ctl button.on{background:var(--accent);color:var(--onAccent);border-color:var(--accent);font-weight:600}
+.v{display:none}.v.show{display:block}.vf.v.show{display:flex}
+/* phone */
+.phone{width:300px;height:620px;border-radius:30px;border:6px solid #000;position:relative;overflow:hidden;background:var(--bg);display:flex;flex-direction:column}
+.sb{height:22px;flex:none;display:flex;justify-content:space-between;padding:4px 16px 0;font-size:10.5px;color:var(--fg2)}
+.top{display:flex;align-items:center;gap:8px;padding:8px 12px;flex:none}.top b{font-size:15px;font-weight:600}.top .bk{color:var(--fg2);font-size:16px}
+.crumbs{padding:8px 12px;color:var(--fg2);font-size:12px;flex:none;border-bottom:1px solid var(--lineSoft)}
+.body{flex:1;overflow:hidden;position:relative}
+.sec{font-size:11px;color:var(--fg2);letter-spacing:.06em;text-transform:uppercase;padding:10px 14px 4px}
+.sum{font-size:11px;line-height:15px;color:var(--fg2);padding:0 14px 8px}
+.prow{display:flex;align-items:center;margin:0 10px 6px;border:1px solid var(--lineSoft);border-radius:10px;background:var(--raised);padding:9px 11px}
+.prow .dot{width:8px;height:8px;border-radius:4px;border:1.5px solid var(--fg3);flex:none;margin-right:10px}
+.prow .dot.on{background:var(--accent);border-color:var(--accent)}.prow .dot.fix{background:var(--fg3)}.prow .dot.warn{border-color:var(--warn)}
+.prow .t{flex:1;min-width:0}.prow .t b{font-weight:500;font-size:12.5px}.prow .t .i{display:inline-block;width:12px;height:12px;border:1px solid var(--fg3);border-radius:6px;font-size:8px;line-height:10px;text-align:center;color:var(--fg3);margin-left:4px;vertical-align:1px}
+.prow .t small{display:block;font-size:10px;line-height:13.5px;color:var(--fg3)}.prow .t small.w{color:var(--warn)}
+.cp{font-size:11px;border-radius:7px;padding:6px 11px;background:var(--accent);color:var(--onAccent);font-weight:600;white-space:nowrap}
+.cp.q{background:var(--high);color:var(--fg2);font-weight:400}.cp.txt{background:none;color:var(--fg3);font-size:10px;padding:0}
+.prow.chg,.chg{outline:1.5px dashed var(--warn);outline-offset:3px}
+.hint{margin:0 10px 6px;font-size:10.5px;color:var(--fg2);background:var(--sunken);border-radius:8px;padding:7px 9px}
+.fr{display:flex;align-items:center;gap:10px;padding:8px 12px}.fr .ico{width:22px;height:18px;border-radius:3px;background:var(--accentDim);flex:none}
+.fr b{font-weight:400;font-size:13px;flex:1}.fr small{color:var(--fg3);font-size:10.5px}
+.empty{position:absolute;left:0;right:0;top:120px;text-align:center;color:var(--fg2);font-size:13px;padding:0 30px}
+.empty .l2{color:var(--fg3);font-size:11.5px;margin-top:6px}.empty .cp{display:inline-block;margin-top:12px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.5)}
+.dlg{position:absolute;left:0;right:0;bottom:0;background:var(--raised);border:1px solid rgba(127,168,184,.38);border-bottom:none;border-radius:20px 20px 0 0;padding:14px 14px 12px;max-height:88%;overflow:hidden}
+.dh{display:flex;align-items:center;gap:10px;margin-bottom:10px}.dh .tile{width:34px;height:34px;border-radius:10px;background:linear-gradient(160deg,#3A5059,#28373D);box-shadow:inset 0 0 0 1px rgba(127,168,184,.28);color:var(--accent);display:grid;place-items:center;flex:none}.dh .tile .ic{width:19px;height:19px}
+.dh .tile.bad{background:linear-gradient(160deg,#4A3232,#352525);box-shadow:inset 0 0 0 1px rgba(201,127,127,.3);color:var(--bad)}
+.dh b{display:block;font-size:14.5px;font-weight:600}.dh small{display:block;font-size:11px;color:var(--fg3)}.dh .x{margin-left:auto;color:var(--fg3);font-size:15px}
+.cap2{font-size:9px;font-weight:600;color:var(--fg3);letter-spacing:.08em;text-transform:uppercase;margin:8px 0 4px}
+.kv{font-size:12px;color:var(--fg);padding:3px 0;display:flex;gap:8px}.kv:before{content:"·";color:var(--accent)}
+.opt{display:flex;gap:9px;background:var(--sunken);border:1px solid var(--line);border-radius:11px;padding:9px 10px;margin:6px 0}
+.opt.on{background:rgba(127,168,184,.09);border-color:var(--accent)}
+.opt .mk{width:14px;height:14px;border-radius:7px;border:1.5px solid var(--fg3);flex:none;margin-top:2px}.opt.on .mk{border:4px solid var(--accent)}
+.opt b{font-size:12.5px;font-weight:500}.opt small{display:block;font-size:11px;color:var(--fg2);line-height:15px;margin-top:2px}
+.tag{font-size:9px;font-weight:700;background:var(--accent);color:var(--onAccent);border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:1px}
+.note{font-size:10.5px;color:var(--fg3);margin:6px 0}
+.step{display:flex;gap:9px;font-size:12px;padding:6px 0;border-bottom:1px solid var(--seam)}.step:last-child{border:none}
+.step .n{width:18px;height:18px;border-radius:9px;background:var(--high);color:var(--fg2);font-size:10.5px;display:grid;place-items:center;flex:none}
+.step .n.ok{background:var(--accent);color:var(--onAccent)}.step small{display:block;color:var(--fg3);font-size:10.5px}
+.step .lnk{color:var(--accent);font-size:11px;display:block;margin-top:2px}
+.wait{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--fg2);background:var(--sunken);border-radius:9px;padding:8px 10px;margin-top:8px}
+.spin{width:12px;height:12px;border:2px solid var(--accentDim);border-top-color:var(--accent);border-radius:50%;animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.foot{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.btn{font-size:12px;border-radius:9px;padding:7px 13px;background:var(--high);color:var(--fg)}.btn.p{background:var(--accent);color:var(--onAccent);font-weight:600}.btn.r{background:var(--bad);color:#1a0d0d;font-weight:600}.btn.g{background:none;color:var(--fg2)}
+.tick{display:flex;gap:8px;align-items:center;background:var(--sunken);border-radius:9px;padding:8px 10px;margin-top:8px;font-size:12px}.tick .bx{width:15px;height:15px;border:1.5px solid var(--fg3);border-radius:4px}
+/* hold menu */
+.pop{position:absolute;background:var(--raised);border:1px solid var(--lineSoft);border-radius:14px;padding:6px;box-shadow:0 10px 26px rgba(0,0,0,.55);z-index:5}
+.hh{display:flex;gap:9px;align-items:center;padding:6px 8px 8px}.hh .ap{width:34px;height:34px;border-radius:9px;background:#1DB95433;color:#7ED39A;display:grid;place-items:center;font-weight:700;flex:none}
+.hh b{display:block;font-size:13px}.hh small{display:block;font-size:10.5px;color:var(--fg3);line-height:14px}
+.ibar{display:flex;justify-content:space-around;border-top:1px solid var(--seam);border-bottom:1px solid var(--seam);padding:6px 0;margin:0 4px 4px}
+.ibar span{display:flex;flex-direction:column;align-items:center;font-size:9.5px;color:var(--fg2);gap:2px;width:52px}.ibar span i{font-style:normal;font-size:15px;color:var(--fg)}
+.pr{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px}.pr .pi{width:20px;text-align:center;color:var(--fg2);font-size:14px;flex:none}
+.pr .pl{flex:1;font-size:13px}.pr .pl small{display:block;color:var(--fg3);font-size:10.5px;line-height:13px}.pr .pl small.need{color:var(--warn)}
+.pr.danger .pl,.pr.danger .pi{color:var(--bad)}.pr.dim .pl b,.pr.dim .pi{opacity:.55}.pr .chev{color:var(--fg3)}
+.pr .pl b{font-weight:400}.glab{font-size:9px;font-weight:600;color:var(--fg3);letter-spacing:.08em;padding:6px 10px 2px}
+.pr .tk{width:18px;color:var(--accent);text-align:center}
+/* android system bits (not Filet's) */
+.sys{position:absolute;left:8px;right:8px;top:30px;background:#2B2D31;border-radius:18px;padding:10px 12px;box-shadow:0 8px 24px #000a;z-index:6;font-family:Roboto,system-ui}
+.sys .ah{display:flex;gap:6px;align-items:center;font-size:10.5px;color:#B9BCC2}.sys .ah i{width:14px;height:14px;border-radius:7px;background:var(--accent);display:inline-block}
+.sys b{display:block;font-size:12.5px;color:#EDEEF0;margin-top:4px}.sys small{display:block;font-size:11.5px;color:#C4C7CC}
+.sys .rep{display:flex;gap:6px;margin-top:8px}.sys .rep span{flex:1;background:#3A3D42;border-radius:16px;padding:7px 11px;font-size:12px;color:#EDEEF0}.sys .rep .go{flex:none;background:#8AB4F8;color:#0B1E3A;width:32px;text-align:center}
+.sys .acts{display:flex;gap:18px;margin-top:8px;font-size:11.5px;color:#8AB4F8;font-weight:600}
+.android{position:absolute;inset:22px 0 0 0;background:#1F2023;font-family:Roboto,system-ui;color:#E3E3E6}
+.android .ab{padding:14px 16px;font-size:18px}.android .li{padding:10px 16px;font-size:13px}.android .li small{display:block;color:#A8ABB0;font-size:11.5px}
+.adlg{position:absolute;left:24px;right:24px;top:210px;background:#2D2F33;border-radius:22px;padding:18px}.adlg b{font-size:15px}.adlg .code{font-size:26px;letter-spacing:.12em;margin:12px 0 4px;color:#fff}.adlg small{color:#A8ABB0;font-size:11.5px}
+.act{margin:0 10px;border:1px solid var(--lineSoft);border-radius:12px;background:var(--raised)}
+.act .ar{display:flex;gap:9px;padding:9px 11px;border-bottom:1px solid var(--seam);font-size:12px}.act .ar:last-child{border:none}.act .ar small{display:block;color:var(--fg3);font-size:10.5px}
+.act .ar .g{width:20px;color:var(--accent);text-align:center}
+/* desktop, scoped */
+.dk{--bg:#0E1315;--panel:#151C1F;--strip:#0A0E10;--line:#1E282C;--edge:#2A383D;--text:#E4EBEE;--soft:#D6E0E3;--muted:#7E9096;--dim:#9FB0B6;--url:#CFE3EA;--primary:#4E7382;--accent:#7FA8B8;--ok:#6FCF97;--warn:#E7B074;--btn:#1A2327;--tile:#1E2A2F;font:13px/1.35 "Segoe UI",system-ui,sans-serif;color:var(--text)}
+.dk .win{width:900px;height:600px;background:var(--bg);border:1px solid var(--edge);border-radius:10px;overflow:hidden;position:relative}
+.dk .hb{height:40px;background:#06090A;border-bottom:1px solid #121A1D;display:flex;align-items:center;padding:0 4px 0 12px;gap:2px}
+.dk .hb .t{color:var(--soft);font-weight:600;font-size:12.5px;margin-left:8px}.dk .hb .sp{flex:1}
+.dk .g{width:38px;height:30px;display:grid;place-items:center;color:#9AA0A6;border-radius:6px;font-size:13px}
+.dk .strip{display:flex;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line);align-items:center;background:var(--strip)}
+.dk .chip{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:12px;color:var(--dim)}.dk .chip b{color:var(--text);font-weight:600}.dk .chip b.ok{color:var(--ok)}
+.dk .cols{display:flex;height:calc(100% - 40px - 43px)}
+.dk .c{padding:10px 14px;overflow:hidden}.dk .c.l{width:380px;border-right:1px solid var(--line)}.dk .c.r{flex:1}
+.dk .sh{display:flex;align-items:center;gap:6px;margin:2px 0 8px}.dk .sh .h{color:var(--muted);font-size:11px;letter-spacing:.07em;text-transform:uppercase;flex:1}
+.dk .b{background:var(--btn);border:1px solid var(--edge);border-radius:7px;padding:3px 9px;color:var(--soft);font-size:12px;white-space:nowrap}
+.dk .b.p{background:var(--primary);border-color:var(--accent);color:#fff;font-weight:600}.dk .b.off{opacity:.45}
+.dk .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;position:relative}
+.dk .card.chg,.dk .menu.chg{outline:1.5px dashed var(--warn);outline-offset:3px}
+.dk .row{display:flex;align-items:center;gap:6px}
+.dk .nm{font-weight:600;font-size:14px}.dk .tg{border:1px solid var(--edge);color:var(--dim);border-radius:5px;font-size:10.5px;padding:0 5px}
+.dk .more{margin-left:auto;width:28px;height:24px;display:grid;place-items:center;border-radius:6px;color:var(--dim);font-size:15px}.dk .more.on{background:var(--tile);color:var(--text)}
+.dk .url{display:flex;align-items:center;gap:6px;background:var(--bg);border-radius:7px;padding:3px 4px 3px 9px;margin-top:6px;font-family:Consolas,monospace;font-size:12px;color:var(--url)}.dk .url .b{margin-left:auto;font-family:"Segoe UI";padding:2px 8px}
+.dk .dev{display:flex;gap:10px}.dk .ico{width:34px;height:34px;border-radius:9px;background:var(--tile);display:grid;place-items:center;color:var(--accent);font-size:10px;font-weight:700;flex:none}
+.dk .pill{margin-left:auto;font-size:11px;border-radius:10px;padding:1px 8px;white-space:nowrap}.dk .pill.ok{background:#163527;color:var(--ok)}.dk .pill.w{background:#3A2A14;color:var(--warn)}.dk .pill.i{background:var(--tile);color:var(--dim)}
+.dk .sub{color:var(--muted);font-size:11.5px}.dk .sub2{color:var(--dim);font-size:11.5px;margin-top:3px}
+.dk .meter{height:5px;background:#22302F;border-radius:3px;margin:5px 0 3px}.dk .meter i{display:block;height:5px;width:26%;border-radius:3px;background:linear-gradient(90deg,var(--primary),var(--accent))}
+.dk .menu{position:absolute;z-index:5;width:250px;background:#11181B;border:1px solid var(--edge);border-radius:9px;padding:5px;box-shadow:0 10px 30px #000a}
+.dk .menu .i{padding:6px 10px;border-radius:6px;color:var(--soft);font-size:12.5px;display:flex;gap:8px}.dk .menu .i .k{margin-left:auto;color:var(--accent)}
+.ck{margin-top:2px}.ck .dn{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--fg2);padding:7px 10px;border:1px solid transparent}.ck .dn small{flex-basis:100%;padding-left:26px;color:var(--fg3);font-size:10.5px;margin-top:-3px}
+.ck .ok{width:18px;height:18px;border-radius:9px;background:var(--accent);color:var(--onAccent);font-size:11px;display:grid;place-items:center;flex:none}
+.ck .todo{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--fg3);padding:7px 10px;border:1px solid transparent}
+.ck .n{width:18px;height:18px;border-radius:9px;background:var(--high);color:var(--fg2);font-size:10.5px;display:inline-grid;place-items:center;flex:none}.ck .cur>b .n{margin-right:8px}
+.ck .cur{background:var(--sunken);border:1px solid rgba(127,168,184,.55);border-radius:12px;padding:9px 10px 11px;margin:3px 0}.ck .cur>b{display:flex;align-items:center;font-size:13px;font-weight:600}.ck .cur>b .n{background:var(--accent);color:var(--onAccent)}
+.ck .cur small{display:block;font-size:11.5px;line-height:16px;color:var(--fg2);margin:5px 0 0 26px}.ck .cur small b{color:var(--fg);font-weight:600}
+.ck .cur .wait{margin-left:26px}.row2{display:flex;align-items:center;gap:12px;margin:9px 0 0 26px}.lnk2{color:var(--accent);font-size:12px}
+.addr{margin:6px 0 0 26px;font:600 13px Consolas,monospace;color:var(--fg);background:var(--bg);border-radius:8px;padding:7px 9px}
+.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.pr .pi .ic{width:18px;height:18px;vertical-align:-4px}
+.es{position:absolute;left:0;right:0;top:150px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.es .ic{width:30px;height:30px;color:var(--fg3);stroke-width:1.5}.es b{font-size:12.5px;font-weight:500;margin-top:10px}.es .cp{margin-top:14px;display:inline-flex;align-items:center;gap:6px}.es .cp .ic{width:14px;height:14px;color:var(--onAccent);stroke-width:2}
+.want{display:flex;align-items:center;gap:10px;background:var(--sunken);border-radius:11px;padding:9px 10px;margin-top:4px;font-size:12px}.want .ic{color:var(--accent)}.want small{display:block;color:var(--fg3);font-size:10.5px}
+.tick .bx.on{background:var(--accent);border-color:var(--accent)}
+.copybox{display:flex;align-items:center;gap:8px;margin:7px 0 0 26px;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:7px 9px;min-width:0}.copybox span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 12.5px system-ui,sans-serif;letter-spacing:.01em;color:var(--fg)}.copybox .ic{width:15px;height:15px;color:var(--fg2)}
+.dk .menu .i .tk{width:16px;color:var(--accent);text-align:center;flex:none}.dk .menu .sepl{height:1px;background:var(--line);margin:4px 6px}
+.rc{margin:0 10px 8px;border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:13px}.rc b{font-size:13px;font-weight:600}.rc small{display:block;font-size:10.5px;color:var(--fg3);line-height:14.7px;margin-top:4px}
+.rc .tb{display:inline-flex;align-items:center;gap:6px;margin-top:11px;font-size:11.5px;background:var(--high);border-radius:8px;padding:6px 10px;color:var(--fg)}.rc .tb .ic{width:14px;height:14px}
+.gone{position:relative;opacity:.35}.gone:after{content:"";position:absolute;left:6px;right:6px;top:50%;border-top:2px solid var(--bad)}
+.sh2{font-size:11px;color:var(--fg2);letter-spacing:.06em;text-transform:uppercase;padding:12px 14px 6px}
+.prow .t small.v{display:none}.prow .t small.v.show{display:block}.es.v{display:none}.es.v.show{display:flex}
+.caption{max-width:1100px;color:var(--fg2);font-size:12px;padding:0 24px 30px}.caption li{margin:3px 0}
+</style></head><body>
+<header><h1>Filet: Elevated access</h1>
+<p>Filet's own shell-level access (spec approved 2026-11-28). Every frame has buttons above it for its states.</p><p style="color:var(--warn)"><b>Only the dashed parts are being built.</b> Everything around them is a rough sketch of the existing screen, there for context. The real screens keep the look they have now; approving this mock changes nothing outside the dashed parts. Everything else is drawn from the current build.</p></header>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg"><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 19 6v6c0 4.2-3 7-7 8.5C8 19 5 16.2 5 12V6z"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><path d="M5 11h14v9H5z"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><path d="M14.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0"/><path d="M13.5 10.5H21v3M18 10.5v3"/></symbol><symbol id="i-script" viewBox="0 0 24 24"><path d="M6 4h9l4 4v12H6z"/><path d="m10 12 2 2-2 2M13.5 16h2.5"/></symbol><symbol id="i-broom" viewBox="0 0 24 24"><path d="M19.5 3.5 12.6 10.4"/><path d="M10.6 9.4l4 4"/><path d="M10.6 9.4c-2.6.4-5 2.3-6.1 5.6l-.9 4.5 4.5-.9c3.3-1.1 5.2-3.5 5.6-6.1"/><path d="M7 17.5l2.6-2.6M9.8 18.6l1.4-1.4"/></symbol><symbol id="i-usb" viewBox="0 0 24 24"><path d="M12 3v14"/><path d="M9.5 5.5 12 3l2.5 2.5"/><path d="M10 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M12 12 8 10V8"/><path d="M12 14l4-2V9"/><path d="M7 7h2v1H7z"/><path d="M15 8h2v1h-2z"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0"/><path d="M12 11v5.5M12 7.8v.01"/></symbol><symbol id="i-delete" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M6.5 7l1 13h9l1-13"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M7.2 6.4a7.5 7.5 0 1 0 9.6 0"/></symbol><symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12"/><path d="M14.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0"/><path d="M4 4l16 16"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 8h11v12H8z"/><path d="M5 16V4h11"/></symbol><symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3.5 9.5a13 13 0 0 1 17 0"/><path d="M6.5 13a9 9 0 0 1 11 0"/><path d="M9.5 16.4a5 5 0 0 1 5 0"/><path d="M12 20h.01"/></symbol><symbol id="i-device" viewBox="0 0 24 24"><path d="M7 3h10v18H7z"/><path d="M10.5 18.5h3"/></symbol></svg>
+<div class="frames">
+
+<!-- P1 Filet Desktop -->
+<div class="col wide" data-part="P1 Filet Desktop window">
+ <h2>P1 · Filet Desktop: a phone plugged in by USB</h2>
+ <p class="n">A "Plugged in" section heads the phones' column, shown only while a phone is plugged in. Its name: the phone's own name if it was renamed, else the maker's name for it ("HUAWEI nova 10"), else maker + model. Under it: model code, Android version, USB. Everything else is the current window, unchanged.</p>
+ <div class="ctl" data-f="p1"><button data-s="off" class="on">Off</button><button data-s="starting">Starting</button><button data-s="on">On</button><button data-s="allow">Waiting for Allow</button><button data-s="debug">USB debugging off</button><button data-s="nofilet">No Filet on it</button><button data-s="old">Old Filet</button><button data-s="driver">No driver</button><button data-s="menu">⋯ open</button></div>
+ <div class="dk"><div class="win">
+  <div class="hb"><span style="color:var(--accent)">&#9632;</span><span class="t">Filet Desktop Network Tool</span><span class="sp"></span><span class="g">&#9881;</span><span class="g">&#8615;</span><span class="g">&#8211;</span><span class="g">&#9633;</span><span class="g">&#10005;</span></div>
+  <div class="strip"><span class="chip">Sharing <b class="ok">On · 2 folders</b></span><span class="chip">This PC <b>192.168.5.13:8322</b></span><span class="chip">On this network <b>2 online · 2 drives</b></span></div>
+  <div class="cols">
+   <div class="c l"><div class="sh"><span class="h">Sharing from this PC</span><span class="b">Stop</span><span class="b p">+ Add a folder</span></div>
+    <div class="card"><div class="row"><span class="nm">C:</span><span class="tg">read+write</span><span class="more">&#8943;</span></div><div class="url">http://192.168.5.13:8322/a/xk4q7mz<span class="b">Copy</span></div></div>
+    <div class="card"><div class="row"><span class="nm">D:</span><span class="tg">read+write</span><span class="more">&#8943;</span></div><div class="url">http://192.168.5.13:8322/a/xk4q7mzd<span class="b">Copy</span></div></div>
+   </div>
+   <div class="c r">
+    <div class="sh"><span class="h">Plugged in</span></div>
+    <div class="card chg" data-part="P1a Plugged-in card">
+     <div class="v show" data-f="p1" data-v="off menu"><div class="dev"><div class="ico">USB</div><div style="flex:1"><div class="row"><span class="nm">HUAWEI nova 10</span><span class="pill i">Elevated access off</span></div><div class="sub">NCO-LX1 · Android 12 · USB</div></div></div>
+      <div class="row" style="margin-top:6px"><span class="b p">Start elevated access</span><span class="more" data-on="menu">&#8943;</span></div></div>
+     <div class="v" data-f="p1" data-v="starting"><div class="dev"><div class="ico">USB</div><div style="flex:1"><div class="row"><span class="nm">HUAWEI nova 10</span><span class="pill i">Starting…</span></div><div class="sub">NCO-LX1 · Android 12 · USB</div></div></div>
+      <div class="row" style="margin-top:6px"><span class="b off">Starting…</span><span class="more">&#8943;</span></div></div>
+     <div class="v" data-f="p1" data-v="on"><div class="dev"><div class="ico">USB</div><div style="flex:1"><div class="row"><span class="nm">HUAWEI nova 10</span><span class="pill ok">Elevated access on</span></div><div class="sub">NCO-LX1 · Android 12 · USB</div><div class="sub2">On since 20:41. It keeps running when you unplug, until the phone restarts or you stop it.</div></div></div>
+      <div class="row" style="margin-top:6px"><span class="b">Stop</span><span class="more">&#8943;</span></div></div>
+     <div class="v" data-f="p1" data-v="allow"><div class="dev"><div class="ico">USB</div><div style="flex:1"><div class="row"><span class="nm">HUAWEI nova 10</span><span class="pill w">Allow on the phone</span></div><div class="sub">NCO-LX1 · USB</div><div class="sub2">The phone is asking whether to trust this PC. Tap Allow on it.</div></div></div></div>
+     <div class="v" data-f="p1" data-v="debug"><div class="dev"><div class="ico">USB</div><div style="flex:1"><div class="row"><span class="nm">HUAWEI nova 10</span><span class="pill w">USB debugging is off</span></div><div class="sub">Plugged in for files only</div><div class="sub2">On the phone, open Filet: Settings › Permissions › Elevated access › Set up. It walks you through it.</div></div></div></div>
+     <div class="v" data-f="p1" data-v="nofilet"><div class="dev"><div class="ico">USB</div><div style="flex:1"><div class="row"><span class="nm">HUAWEI nova 10</span><span class="pill w">Filet isn't on this phone</span></div><div class="sub">NCO-LX1 · Android 12 · USB</div><div class="sub2">Install Filet on it, then plug it in again.</div></div></div>
+      <div class="row" style="margin-top:6px"><span class="b p">Get Filet</span><span class="more">&#8943;</span></div></div>
+     <div class="v" data-f="p1" data-v="old"><div class="dev"><div class="ico">USB</div><div style="flex:1"><div class="row"><span class="nm">HUAWEI nova 10</span><span class="pill w">Update Filet first</span></div><div class="sub">NCO-LX1 · Android 12 · USB</div><div class="sub2">Filet 0.8.2 on this phone has no elevated access yet.</div></div></div>
+      <div class="row" style="margin-top:6px"><span class="b p">Get Filet</span><span class="more">&#8943;</span></div></div>
+     <div class="v" data-f="p1" data-v="driver"><div class="dev"><div class="ico" style="color:var(--warn);background:#2A2116">&#9888;</div><div style="flex:1"><div class="row"><span class="nm">HUAWEI phone</span><span class="pill w">No USB debugging driver</span></div><div class="sub">Windows has no driver for it, so Filet can't reach it.</div><div class="sub2">Install HUAWEI's USB driver, then plug the phone in again.</div></div></div>
+      <div class="row" style="margin-top:6px"><span class="b">How to fix</span></div></div>
+    </div>
+    <div class="sh"><span class="h">On this network</span><span class="b">Refresh</span></div>
+    <div class="card"><div class="dev"><div class="ico" style="color:var(--warn);background:#2A2116">&#9888;</div><div style="flex:1"><div class="row"><span class="nm">NCO-LX1-Whole Phone</span><span class="pill w">Not answering</span></div><div class="sub">Filet drive at 192.168.5.28:11111</div></div></div>
+     <div class="row" style="margin-top:6px"><span class="b off">Open in Explorer</span><span class="more">&#8943;</span></div></div>
+    <div class="card"><div class="dev"><div class="ico">&#9638;</div><div style="flex:1"><div class="row"><span class="nm">LGN-LX2-Whole Phone Honor X7D</span><span class="pill ok">Mounted on Z:</span></div><div class="meter"><i></i></div><div class="sub">61.8 GB used · 176 GB free · Whole phone, read+write</div></div></div>
+     <div class="row" style="margin-top:6px"><span class="b p">Open in Explorer</span><span class="more">&#8943;</span></div></div>
+    <div class="card"><div class="dev"><div class="ico">&#9638;</div><div style="flex:1"><div class="row"><span class="nm">LGN-LX2-Termux Home Honor</span><span class="pill i">Not mounted</span></div><div class="sub">192.168.5.24:22222 · home, read+write</div></div></div>
+     <div class="row" style="margin-top:6px"><span class="b p">Mount</span></div></div>
+   </div>
+  </div>
+  <div class="menu v chg" data-f="p1" data-v="menu" style="left:612px;top:186px;width:244px" data-part="P1b Plugged-in menu">
+   <div class="i"><span class="tk">✓</span>Start by itself when plugged in</div>
+   <div class="sepl"></div>
+   <div class="i"><span class="tk"></span>Help</div>
+  </div>
+ </div></div>
+</div>
+
+<!-- P2 Settings › Permissions -->
+<div class="col" data-part="P2 Settings Permissions">
+ <h2>P2 · Settings › Permissions</h2>
+ <p class="n">One row, after All files access, the same size as the others: dot, name, one short state, one button. How to start it lives in Set up, not on the row. Hold it for what it opens.</p>
+ <div class="ctl" data-f="p2"><button data-s="off" class="on">Off</button><button data-s="ond">On · Filet Desktop</button><button data-s="onw">On · Wireless debugging</button><button data-s="onr">On · root</button><button data-s="stop">Stopped at restart</button><button data-s="hold">Held</button></div>
+ <div class="phone"><div class="sb"><span>20:40</span><span>▲ ▮</span></div>
+  <div class="top"><span class="bk">‹</span><b>Settings</b></div>
+  <div class="body">
+   <div class="sec">Permissions</div>
+   <div class="sum">4 of 9 granted; the rest are optional.</div>
+   <div class="prow"><span class="dot on"></span><div class="t"><b>All files access</b><span class="i">i</span><small>Granted</small></div><span class="cp q">Manage</span></div>
+   <div class="prow chg" data-part="P2a Elevated access row">
+    <span class="dot v show" data-f="p2" data-v="off hold"></span><span class="dot on v" data-f="p2" data-v="ond onw onr"></span><span class="dot warn v" data-f="p2" data-v="stop"></span>
+    <div class="t"><b>Elevated access</b><span class="i">i</span>
+     <small class="v" data-f="p2" data-v="ond">On · Filet Desktop</small><small class="v" data-f="p2" data-v="onw">On · Wireless debugging</small><small class="v" data-f="p2" data-v="onr">On · root</small><small class="w v" data-f="p2" data-v="stop">Stopped at restart</small></div>
+    <span class="cp v show" data-f="p2" data-v="off hold">Set up</span><span class="cp q v" data-f="p2" data-v="ond onw onr">Stop</span><span class="cp v" data-f="p2" data-v="stop">Start</span>
+   </div>
+   <div class="hint v" data-f="p2" data-v="hold">Without it, Android/data and obb stay closed, every install asks first, and the Apps tab can't stop, clear or freeze an app.</div>
+   <div class="prow"><span class="dot"></span><div class="t"><b>Unrestricted battery</b><span class="i">i</span></div><span class="cp">Grant</span></div>
+   <div class="prow"><span class="dot"></span><div class="t"><b>Start after a restart</b><span class="i">i</span></div><span class="cp">Grant</span></div>
+   <div class="prow"><span class="dot on"></span><div class="t"><b>Notifications</b><span class="i">i</span><small>Granted</small></div><span class="cp q">Manage</span></div>
+   <div class="prow"><span class="dot"></span><div class="t"><b>Camera</b><span class="i">i</span></div><span class="cp">Grant</span></div>
+   <div class="prow"><span class="dot on"></span><div class="t"><b>Nearby devices</b><span class="i">i</span><small>Granted</small></div><span class="cp q">Manage</span></div>
+   <div class="prow"><span class="dot on"></span><div class="t"><b>Install apps</b><span class="i">i</span><small>Granted</small></div><span class="cp q">Manage</span></div>
+   <div class="prow"><span class="dot"></span><div class="t"><b>Display over other apps</b><span class="i">i</span></div><span class="cp">Grant</span></div>
+  </div></div>
+</div>
+
+<!-- P3 Set up -->
+<div class="col" data-part="P3 Set up dialogue">
+ <h2>P3 · Set up: one route per phone</h2>
+ <p class="n">Filet picks the one way this phone can start it and shows only that: root if the phone is rooted, else Wireless debugging if its Settings has that row, else Filet Desktop. Steps already done tick themselves. Each button opens the exact Settings page, and coming back to Filet ticks the step.</p>
+ <div class="ctl" data-f="p3"><button data-s="pc" class="on">No Wireless debugging (your nova)</button><button data-s="pcusb">…USB debugging</button><button data-s="pcplug">…plug in</button><button data-s="pcdev">…Developer options off</button><button data-s="wifi">Has Wireless debugging</button><button data-s="wifidev">…Developer options off</button><button data-s="root">Rooted</button><button data-s="done">Started</button></div>
+ <div class="ctl" data-f="mk"><button data-s="hw" class="on">Huawei · Honor</button><button data-s="sam">Samsung</button><button data-s="mi">Xiaomi</button><button data-s="op">OPPO · OnePlus · realme</button><button data-s="vi">vivo</button><button data-s="ot">Pixel and others</button></div>
+ <div class="phone"><div class="sb"><span>20:40</span><span>▲ ▮</span></div><div class="top"><span class="bk">‹</span><b>Settings</b></div><div class="body"><div class="sec">Permissions</div></div>
+  <div class="scrim"></div>
+
+  <div class="dlg v show" data-f="p3" data-v="pc pcusb pcplug pcdev"><div class="dh"><span class="tile"><svg class="ic"><use href="#i-shield"/></svg></span><div><b>Elevated access</b><small>Started from your PC, over USB</small></div><span class="x">✕</span></div>
+   <div class="ck">
+    <div class="v show" data-f="p3" data-v="pc"><div class="cur"><b><span class="n">1</span>Get Filet Desktop on your PC</b><small>Open this page on your PC:</small><div class="copybox"><span>uukjtisa.github.io/filet/pc</span><svg class="ic"><use href="#i-copy"/></svg></div><div class="row2" style="justify-content:flex-end"><span class="lnk2">I have it</span></div></div></div>
+    <div class="v" data-f="p3" data-v="pcusb pcplug pcdev"><div class="dn"><span class="ok">✓</span>Filet Desktop<small>Seen on this network: DESKTOP-7H2K</small></div></div>
+
+    <div class="v show" data-f="p3" data-v="pc pcusb pcplug"><div class="dn"><span class="ok">✓</span>Developer options</div></div>
+    <div class="v" data-f="p3" data-v="pcdev"><div class="cur"><b><span class="n">2</span>Turn on Developer options</b><small class="mkl"></small><small>Enter your screen lock if it asks, then come back here.</small><div class="row2"><span class="btn p">Open About phone</span></div></div></div>
+
+    <div class="v" data-f="p3" data-v="pcdev"><div class="todo"><span class="n">3</span>Turn on USB debugging</div></div>
+    <div class="v show" data-f="p3" data-v="pc pcplug"><div class="dn"><span class="ok">✓</span>USB debugging</div></div>
+    <div class="v" data-f="p3" data-v="pcusb"><div class="cur"><b><span class="n">3</span>Turn on USB debugging</b><small>Turn on <b>USB debugging</b> and tap OK, then come back here.</small><div class="row2"><span class="btn p">Open USB debugging</span></div></div></div>
+
+    <div class="v show" data-f="p3" data-v="pc pcusb pcdev"><div class="todo"><span class="n">4</span>Plug in, press Start on the PC</div></div>
+    <div class="v" data-f="p3" data-v="pcplug"><div class="cur"><b><span class="n">4</span>Plug this phone into the PC</b><small>If it asks “Allow USB debugging?”, tap Allow. Then press <b>Start elevated access</b> in Filet Desktop.</small><small class="mkhw">If it asks how to use USB, pick Transfer files.</small><div class="wait"><span class="spin"></span>Waiting for Filet Desktop…</div></div></div>
+   </div>
+   <div class="foot"><span class="btn">Close</span></div></div>
+
+  <div class="dlg v" data-f="p3" data-v="wifi wifidev"><div class="dh"><span class="tile"><svg class="ic"><use href="#i-shield"/></svg></span><div><b>Elevated access</b><small>Started on this phone, over Wi-Fi</small></div><span class="x">✕</span></div>
+   <div class="ck">
+    <div class="v" data-f="p3" data-v="wifi"><div class="dn"><span class="ok">✓</span>Developer options</div></div>
+    <div class="v" data-f="p3" data-v="wifidev"><div class="cur"><b><span class="n">1</span>Turn on Developer options</b><small class="mkl"></small><small>Enter your screen lock if it asks, then come back here.</small><div class="row2"><span class="btn p">Open About phone</span></div></div></div>
+    <div class="v" data-f="p3" data-v="wifi"><div class="dn"><span class="ok">✓</span>Wi-Fi<small>Connected</small></div></div>
+    <div class="v" data-f="p3" data-v="wifi"><div class="cur"><b><span class="n">2</span>Pair with Wireless debugging</b><small>Tap <b>Wireless debugging</b>, turn it on, then tap <b>Pair device with pairing code</b>. Type the code into Filet's notification.</small><div class="row2"><span class="btn p">Open Wireless debugging</span></div><div class="wait"><span class="spin"></span>Waiting for the code…</div></div></div>
+    <div class="v" data-f="p3" data-v="wifidev"><div class="todo"><span class="n">2</span>Pair with Wireless debugging</div></div>
+   </div>
+   <div class="note">Once paired, it starts again by itself after a restart, and turns Wireless debugging off each time.</div>
+   <div class="foot"><span class="btn">Close</span></div></div>
+
+  <div class="dlg v" data-f="p3" data-v="root"><div class="dh"><span class="tile"><svg class="ic"><use href="#i-shield"/></svg></span><div><b>Elevated access</b><small>Started with root</small></div><span class="x">✕</span></div>
+   <div class="ck"><div class="cur"><b><span class="n">1</span>Allow Filet root</b><small>Your root app asks once. Tap Grant.</small><div class="row2"><span class="btn p">Start</span></div></div></div>
+   <div class="foot"><span class="btn">Close</span></div></div>
+
+  <div class="dlg v" data-f="p3" data-v="done"><div class="dh"><span class="tile"><svg class="ic"><use href="#i-shield"/></svg></span><div><b>Elevated access is on</b><small>Started by Filet Desktop · 20:41</small></div><span class="x">✕</span></div>
+   <div class="ck"><div class="dn"><span class="ok">✓</span>You can unplug the phone<small>It keeps running until the phone restarts or you press Stop.</small></div></div>
+   <div class="foot"><span class="btn p">Done</span></div></div>
+ </div>
+</div>
+
+<!-- P4 Pairing -->
+<div class="col" data-part="P4 Pairing">
+ <h2>P4 · Pairing (Wireless debugging)</h2>
+ <p class="n">Android's own page shows the code; Filet's notification takes it in its reply box, so nobody has to switch back and forth between the two screens. Grey frames are Android's, not Filet's.</p>
+ <div class="ctl" data-f="p4"><button data-s="code" class="on">Typing the code</button><button data-s="ok">Started</button></div>
+ <div class="phone"><div class="sb"><span>20:40</span><span>▲ ▮</span></div>
+  <div class="android"><div class="ab">‹ &nbsp;Wireless debugging</div><div class="li">Pair device with pairing code<small>Pair new devices using a six-digit code</small></div><div class="li">Paired devices<small>None</small></div>
+   <div class="adlg v show" data-f="p4" data-v="code"><b>Pair with device</b><div class="code">482 913</div><small>IP address &amp; port<br>192.168.5.28:37051</small></div></div>
+  <div class="sys v show" data-f="p4" data-v="code" data-part="P4a Pairing notification"><div class="ah"><i></i>Filet · now</div><b>Elevated access: type the pairing code</b><small>From Wireless debugging › Pair device with pairing code.</small>
+   <div class="rep"><span>482913</span><span class="go">➤</span></div></div>
+  <div class="sys v" data-f="p4" data-v="ok"><div class="ah"><i></i>Filet · now</div><b>Elevated access is on</b><small>Wireless debugging is off again.</small><div class="acts"><span>Stop</span></div></div>
+ </div>
+</div>
+
+<!-- P5 Android/data -->
+<div class="col" data-part="P5 Android data folder">
+ <h2>P5 · Android/data</h2>
+ <p class="n">The standard's empty state: the glyph, what is wrong in a few words, the one way out. Nothing else. On, it lists like any folder; delete asks first.</p>
+ <div class="ctl" data-f="p5"><button data-s="today">Today</button><button data-s="off" class="on">Off</button><button data-s="on">On</button></div>
+ <div class="phone"><div class="sb"><span>20:40</span><span>▲ ▮</span></div>
+  <div class="crumbs">Internal › Android › data</div>
+  <div class="body">
+   <div class="fr"><span class="ico" style="background:var(--high)"></span><b>..</b><small>Android</small></div>
+   <div class="empty v" data-f="p5" data-v="today">Android keeps this folder closed to apps.</div>
+   <div class="es v show chg" data-f="p5" data-v="off" data-part="P5a Point of need"><svg class="ic"><use href="#i-lock"/></svg><b>Android keeps this folder closed</b><span class="cp"><svg class="ic"><use href="#i-shield"/></svg>Open with elevated access</span></div>
+   <div class="v" data-f="p5" data-v="on">
+    <div class="fr"><span class="ico"></span><b>com.android.chrome</b><small>412 MB</small></div>
+    <div class="fr"><span class="ico"></span><b>com.google.android.youtube</b><small>1.1 GB</small></div>
+    <div class="fr"><span class="ico"></span><b>com.spotify.music</b><small>2.3 GB</small></div>
+    <div class="fr"><span class="ico"></span><b>org.telegram.messenger</b><small>860 MB</small></div>
+    <div class="fr"><span class="ico"></span><b>org.videolan.vlc</b><small>38 MB</small></div>
+   </div>
+  </div></div>
+</div>
+
+<!-- P6 Apps tab -->
+<div class="col" data-part="P6 Apps tab hold menu">
+ <h2>P6 · Apps tab: hold an app</h2>
+ <p class="n">The Apps tab has no hold menu today; a tap extracts the APK, and still does. Holding an app opens the standard hold menu. Off, the powers say what they need and lead to Set up. Clear data asks first, in red.</p>
+ <div class="ctl" data-f="p6"><button data-s="off">Off</button><button data-s="on" class="on">On</button><button data-s="perm">Permissions ›</button><button data-s="clear">Clear data</button></div>
+ <div class="phone"><div class="sb"><span>20:40</span><span>▲ ▮</span></div>
+  <div class="top"><b style="font-size:13px">Installed apps</b></div>
+  <div class="body">
+   <div class="fr"><span class="ico" style="border-radius:8px"></span><b>Chrome</b></div><div class="fr"><span class="ico" style="border-radius:8px"></span><b>Spotify</b></div><div class="fr"><span class="ico" style="border-radius:8px"></span><b>Telegram</b></div>
+   <div class="scrim"></div>
+   <div class="pop v show chg" data-f="p6" data-v="off on perm" style="left:12px;right:12px;top:24px">
+    <div class="hh"><span class="ap">S</span><div><b>Spotify</b><small>com.spotify.music</small><small>Version 9.0 · 2.3 GB</small></div></div>
+    <div class="pr"><span class="pi"><svg class="ic"><use href="#i-download"/></svg></span><div class="pl"><b>Extract APK</b><small>What a tap does</small></div></div>
+    <div class="pr"><span class="pi"><svg class="ic"><use href="#i-info"/></svg></span><div class="pl"><b>App info</b><small>Android's page for it</small></div></div>
+    <div style="height:1px;background:var(--seam);margin:3px 10px"></div>
+    <div class="v" data-f="p6" data-v="off">
+     <div class="pr dim"><span class="pi"><svg class="ic"><use href="#i-power"/></svg></span><div class="pl"><b>Force stop</b><small class="need">Needs elevated access · Set up</small></div></div>
+     <div class="pr dim"><span class="pi"><svg class="ic"><use href="#i-broom"/></svg></span><div class="pl"><b>Clear cache</b><small class="need">Needs elevated access · Set up</small></div></div>
+     <div class="pr dim"><span class="pi"><svg class="ic"><use href="#i-eyeoff"/></svg></span><div class="pl"><b>Freeze</b><small class="need">Needs elevated access · Set up</small></div></div>
+    </div>
+    <div class="v show" data-f="p6" data-v="on perm">
+     <div class="pr"><span class="pi"><svg class="ic"><use href="#i-power"/></svg></span><div class="pl"><b>Force stop</b></div></div>
+     <div class="pr"><span class="pi"><svg class="ic"><use href="#i-broom"/></svg></span><div class="pl"><b>Clear cache</b><small>180 MB</small></div></div>
+     <div class="pr"><span class="pi"><svg class="ic"><use href="#i-eyeoff"/></svg></span><div class="pl"><b>Freeze</b><small>Hidden and stopped until unfrozen</small></div></div>
+     <div class="pr"><span class="pi"><svg class="ic"><use href="#i-key"/></svg></span><div class="pl"><b>Permissions</b></div><span class="chev">›</span></div>
+     <div class="pr danger"><span class="pi"><svg class="ic"><use href="#i-delete"/></svg></span><div class="pl"><b>Clear data…</b></div></div>
+    </div>
+   </div>
+   <div class="pop v" data-f="p6" data-v="perm" style="left:120px;right:6px;top:300px">
+    <div class="glab">SPOTIFY'S PERMISSIONS</div>
+    <div class="pr"><div class="pl"><b>Microphone</b></div><span class="tk">✓</span></div>
+    <div class="pr"><div class="pl"><b>Notifications</b></div><span class="tk">✓</span></div>
+    <div class="pr"><div class="pl"><b>Nearby devices</b></div><span class="tk"></span></div>
+    <div class="pr"><div class="pl"><b>Location</b></div><span class="tk"></span></div>
+   </div>
+   <div class="dlg v" data-f="p6" data-v="clear"><div class="dh"><span class="tile bad"><svg class="ic"><use href="#i-delete"/></svg></span><div><b>Clear Spotify's data?</b><small>2.3 GB</small></div></div>
+    <div style="font-size:12px;color:var(--fg2)">Its sign-in, settings and downloads on this phone are deleted. This can't be undone.</div>
+    <div class="foot"><span class="btn g">Cancel</span><span class="btn r">Clear data</span></div></div>
+  </div></div>
+</div>
+
+<!-- P7 Notices + Activity -->
+<div class="col" data-part="P7 After a restart and Activity">
+ <h2>P7 · After a restart, and Activity</h2>
+ <p class="n">A restart ends it. A Wireless debugging phone starts it again by itself once it is on Wi-Fi; its own hotspot doesn't count, because Android only runs Wireless debugging on a Wi-Fi network the phone has joined. Every elevated action is a line in Activity.</p>
+ <div class="ctl" data-f="p7"><button data-s="nova" class="on">USB phone (your nova)</button><button data-s="wifi">Not on Wi-Fi</button><button data-s="newnet">New Wi-Fi</button></div>
+ <div class="phone"><div class="sb"><span>08:02</span><span>▲ ▮</span></div>
+  <div class="top"><b style="font-size:13px">Activity</b></div>
+  <div class="body" style="padding-top:110px">
+   <div class="act">
+    <div class="ar"><span class="g"><svg class="ic"><use href="#i-delete"/></svg></span><div>Cleared Spotify's data<small>Elevated access · yesterday 20:52</small></div></div>
+    <div class="ar"><span class="g"><svg class="ic"><use href="#i-download"/></svg></span><div>Installed Telegram (4 parts)<small>Elevated access, no prompt · yesterday 20:47</small></div></div>
+    <div class="ar"><span class="g"><svg class="ic"><use href="#i-shield"/></svg></span><div>Elevated access started<small>By Filet Desktop over USB · yesterday 20:41</small></div></div>
+   </div>
+  </div>
+  <div class="sys v show" data-f="p7" data-v="nova"><div class="ah"><i></i>Filet · 08:01</div><b>Elevated access stopped at restart</b><small>Plug into your PC to start it again.</small><div class="acts"><span>Set up</span></div></div>
+  <div class="sys v" data-f="p7" data-v="wifi"><div class="ah"><i></i>Filet · 08:01</div><b>Elevated access stopped at restart</b><small>It starts again by itself once you're on Wi-Fi.</small></div>
+  <div class="sys v" data-f="p7" data-v="newnet"><div class="ah"><i></i>Filet · 08:01</div><b>Elevated access: allow this Wi-Fi</b><small>Android asks once for each new Wi-Fi. Tap Always allow.</small></div>
+ </div>
+</div>
+
+<!-- P8 Script prompt -->
+<div class="col" data-part="P8 Script asks">
+ <h2>P8 · A script asks</h2>
+ <p class="n">One prompt per script, naming what it wants. Every dialogue now has a visible edge and the app's own icons on a blue tile; that is one change to the dialogue kit, so all of Filet's dialogues get it.</p>
+ <div class="ctl" data-f="p8"><button data-s="ask" class="on">Asks</button></div>
+ <div class="phone"><div class="sb"><span>20:40</span><span>▲ ▮</span></div><div class="top"><b style="font-size:13px">Scripts</b></div><div class="body"></div>
+  <div class="scrim"></div>
+  <div class="dlg chg"><div class="dh"><span class="tile"><svg class="ic"><use href="#i-script"/></svg></span><div><b>Allow “tidy.lua”?</b><small>It asks for elevated access</small></div></div>
+   <div class="cap2">It wants to</div>
+   <div class="want"><svg class="ic"><use href="#i-folder"/></svg><div>List files in Android/data</div></div>
+   <div class="want"><svg class="ic"><use href="#i-delete"/></svg><div>Delete files there<small>Each delete still asks first</small></div></div>
+   <div class="tick"><span class="bx"></span>Don't ask again for this script</div>
+   <div class="foot"><span class="btn g">Don't allow</span><span class="btn p">Allow</span></div></div>
+ </div>
+</div>
+
+<!-- P9 Remotes root -->
+<div class="col" data-part="P9 Remotes root card">
+ <h2>P9 · Remotes: the Root card goes</h2>
+ <p class="n">Root is now one of Elevated access's routes, so the Root card at the foot of Remotes ("Request root", "Open /") is a second way to the same thing. It is removed, heading and all. A rooted phone gets root from Set up, and "Root storage on Home" in Settings shows while Elevated access runs on root.</p>
+ <div class="ctl" data-f="p9"><button data-s="today">Today</button><button data-s="after" class="on">After</button></div>
+ <div class="phone"><div class="sb"><span>20:40</span><span>▲ ▮</span></div><div class="top"><b style="font-size:13px">Network and root</b></div>
+  <div class="body">
+   <div class="sh2">Host a network drive <span style="text-transform:none;letter-spacing:0;color:var(--fg3)">WebDAV</span></div>
+   <div class="rc" style="color:var(--fg3);font-size:11px;text-align:center;padding:22px 13px">The hosting card, as built</div>
+   <div class="v" data-f="p9" data-v="today"><div class="sh2">Root</div>
+    <div class="rc"><b>Root access</b><small>The whole filesystem, through a superuser shell. Only asked for on this button.</small><span class="tb"><svg class="ic"><use href="#i-key"/></svg>Request root</span></div></div>
+   <div class="v show" data-f="p9" data-v="after"></div>
+  </div></div>
+</div>
+
+</div>
+<div class="caption"><b>Not drawn, and why</b><ul>
+<li><b>The introduction's step:</b> Filet has no introduction yet (App intro is still an open redesign surface). Elevated access declares its step, and the intro picks it up when it is built.</li>
+<li><b>Installs without prompts, and network shares and Portal reaching Android/data:</b> nothing new on screen. The same sheets and folders, minus Android's prompt and minus the closed note.</li>
+<li><b>No top-bar chip</b> (the spec rules one out).</li>
+</ul></div>
+<script>
+document.querySelectorAll('.ctl').forEach(c=>{const f=c.dataset.f;c.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;c.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));const s=b.dataset.s;
+document.querySelectorAll('.v[data-f="'+f+'"]').forEach(v=>v.classList.toggle('show',v.dataset.v.split(' ').includes(s)));
+document.querySelectorAll('[data-on]').forEach(m=>m.classList.toggle('on',m.dataset.on===s));});});
+const MK={hw:"Open About phone and tap <b>Build number</b> 7 times.",sam:"Open About phone, tap <b>Software information</b>, then tap <b>Build number</b> 7 times.",mi:"Open About phone and tap <b>OS version</b> 7 times (on older phones, <b>MIUI version</b>).",op:"Open About device, tap <b>Version</b>, then tap <b>Build number</b> 7 times.",vi:"Open About phone, tap <b>Software version</b> 7 times.",ot:"Open About phone and tap <b>Build number</b> 7 times. It's near the bottom."};
+function mk(k){document.querySelectorAll('.mkl').forEach(e=>e.innerHTML=MK[k]);document.querySelectorAll('.mkhw').forEach(e=>e.style.display=k==="hw"?"block":"none");}
+mk("hw");document.querySelector('.ctl[data-f="mk"]').addEventListener('click',e=>{const b=e.target.closest('button');if(b)mk(b.dataset.s);});
+</script>
+
+</body></html>

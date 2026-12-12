@@ -148,11 +148,10 @@ object ArchiveCheck {
                         }
                         noCrc || crc.value == h.crc
                     }
-                    when {
-                        read.getOrNull() == true -> Unit
-                        // A password that does not open it is not damage.
-                        read.exceptionOrNull()?.let(::isLocked) == true -> locked++
-                        else -> damaged += member
+                    when (memberVerdict(h.isEncrypted, password != null, read.getOrNull() == true, read.exceptionOrNull()?.let(::isLocked) == true)) {
+                        MemberVerdict.WHOLE -> Unit
+                        MemberVerdict.LOCKED -> locked++
+                        MemberVerdict.DAMAGED -> damaged += member
                     }
                 }
                 read += h.compressedSize.coerceAtLeast(0L)
@@ -228,6 +227,30 @@ object ArchiveCheck {
     }
 
     /** A password problem rather than damage, by what the libraries throw for one. */
+    /** What one member's read-back means. */
+    internal enum class MemberVerdict { WHOLE, LOCKED, DAMAGED }
+
+    /**
+     * Whole, locked or damaged, from how a member read back. Pure, for the tests.
+     *
+     * Bug identified here: ZipCrypto proves a password against one byte of the entry's header, so
+     * about one wrong password in 256 gets through; the entry then decrypts to noise, fails its
+     * CRC, and was counted damaged, which told someone with a perfectly good archive that it was
+     * broken. Decision: an encrypted entry that fails its check while a password was given is a
+     * wrong password, as 7-Zip reports it ("CRC Failed in encrypted file. Wrong password?").
+     * The cost: a genuinely damaged encrypted entry read with the right password also reads as
+     * locked; without the password nothing can tell the two apart.
+     *
+     * @param passed the bytes came back as stored (CRC, or AES's own check).
+     * @param lockedError the read failed with an error that names the password.
+     */
+    internal fun memberVerdict(encrypted: Boolean, passwordGiven: Boolean, passed: Boolean, lockedError: Boolean): MemberVerdict = when {
+        passed -> MemberVerdict.WHOLE
+        lockedError -> MemberVerdict.LOCKED
+        encrypted && passwordGiven -> MemberVerdict.LOCKED
+        else -> MemberVerdict.DAMAGED
+    }
+
     private fun isLocked(e: Throwable): Boolean =
         generateSequence(e) { it.cause }.any {
             it is org.apache.commons.compress.PasswordRequiredException ||

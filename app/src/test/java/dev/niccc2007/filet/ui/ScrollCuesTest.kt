@@ -150,4 +150,13 @@ class ScrollCuesTest {
         assertFalse(DownCueGeometry.hit(c, reach, Offset(230f, 789f)))
         assertFalse(DownCueGeometry.hit(c, reach, Offset(200f, 770f)))
     }
+
+    @Test
+    fun `a card over the foot stops the fade and the dimming, and the chevron gets its own soft spot`() {
+        assertTrue(DownCueGeometry.footFades(0f))
+        assertFalse(DownCueGeometry.footFades(120f))
+        assertFalse(DownCueGeometry.chevronHalo(styleHalo = false, insetPx = 0f))
+        assertTrue(DownCueGeometry.chevronHalo(styleHalo = false, insetPx = 120f))
+        assertTrue(DownCueGeometry.chevronHalo(styleHalo = true, insetPx = 0f))
+    }
 }

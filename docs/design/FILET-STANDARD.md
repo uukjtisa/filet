@@ -153,6 +153,11 @@ Every radius is a role. Off the ladder fails. [M corners]
   **10–12 dp** from an icon to its text.
 - A list's last row is never flush with whatever floats over it. `LocalSelectionInset`,
   `LocalPickInset` and `PaneInsets` reserve the room; `PaneInsetsTest` holds them.
+- **Not packed.** A spot is *packed* when it stacks several pieces of the same weight (lines of text,
+  tags, chips, buttons) close together with no order and no air, so it reads as a pile instead of one
+  message. One message per spot: at most a glyph, a short title and one action. A row states its
+  state in a few words; the explanation goes where it is asked for (a hold hint, the next dialogue).
+  A state line exists for the state shown, never one line per possible state.
 
 ### 1.5 Motion
 

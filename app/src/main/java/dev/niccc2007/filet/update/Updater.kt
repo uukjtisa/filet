@@ -53,7 +53,7 @@ data class Version(
             pre.isEmpty() && other.pre.isEmpty() -> 0
             pre.isEmpty() -> 1
             other.pre.isEmpty() -> -1
-            else -> pre.compareTo(other.pre)
+            else -> comparePre(pre, other.pre)
         }
     }
 
@@ -311,4 +311,28 @@ object Updater {
             setRequestProperty("User-Agent", "Filet/${BuildConfig.VERSION_NAME}")
             setRequestProperty("Accept", "application/vnd.github+json")
         }
+}
+
+/**
+ * Semver's order for two pre-release parts: dot-separated identifiers compared one by one, numbers
+ * as numbers, words as text, a number below a word, and a shorter list below a longer one it starts.
+ *
+ * Bug identified here: the parts were compared as one string, so "beta.10" sorted below "beta.9"
+ * and a tenth beta on the pre-release channel would never be offered over the ninth.
+ */
+internal fun comparePre(a: String, b: String): Int {
+    val x = a.split('.')
+    val y = b.split('.')
+    for (i in 0 until minOf(x.size, y.size)) {
+        val p = x[i].toLongOrNull()
+        val q = y[i].toLongOrNull()
+        val c = when {
+            p != null && q != null -> p.compareTo(q)
+            p != null -> -1
+            q != null -> 1
+            else -> x[i].compareTo(y[i])
+        }
+        if (c != 0) return c
+    }
+    return x.size.compareTo(y.size)
 }

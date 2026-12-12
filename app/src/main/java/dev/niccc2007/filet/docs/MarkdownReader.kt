@@ -151,8 +151,29 @@ private val BREAKS = setOf(
 
 private const val PICTURE_MARK = "￼"
 
+/**
+ * An HTML `<table>` being read, row by row, into the same [Block.Table] a Markdown table makes.
+ *
+ * Bug identified here: `<table>`, `<tr>` and `<td>` were only paragraph breaks, so a README's row
+ * of ten contributors came out as a column of ten paragraphs. Kept on the walk, not the block:
+ * a table can run across several HTML blocks.
+ */
+private class HtmlTable(val frames: List<Frame>) {
+    val rows = ArrayList<List<String>>()
+    val rich = ArrayList<List<Rich>>()
+    val aligns = ArrayList<Align>()
+    val names = ArrayList<String>()
+    var header = false
+    var inHead = false
+    var row: ArrayList<Pair<String, Rich>>? = null
+    var rowIsHead = false
+    var cell: Inline? = null
+    var cellAlign = Align.START
+}
+
 private class Walk {
     val out = ArrayList<Block>()
+    var htmlTable: HtmlTable? = null
     val nests = ArrayList<Nest>()
     /** The source line each block starts on, parallel to [out]. See Doc.lines. */
     val lines = ArrayList<Int>()
@@ -185,6 +206,8 @@ private class Walk {
             emit(Block.Meta(meta.map { (k, v) -> k to v.joinToString(", ") }), emptyList())
         }
         children(root, emptyList(), 0)
+        // A table left open ends with the document, as a browser would end it.
+        htmlTable?.let { endTable(it) }
         closeContainers()
         footnotes()
         // A first heading is the document's name far more often than not, and the chrome has
@@ -623,6 +646,16 @@ private class Walk {
                 inlineTok(tok, target(), collapse = true)
                 continue
             }
+            val t = htmlTable
+            if (t != null) {
+                tableTok(t, tok)
+                continue
+            }
+            if (tok is HtmlBits.Open && tok.name == "table" && !tok.closed) {
+                flush()
+                htmlTable = HtmlTable(frames)
+                continue
+            }
             when {
                 tok is HtmlBits.Open && tok.name in setOf("p", "div", "center") -> {
                     flush()
@@ -683,6 +716,68 @@ private class Walk {
         // A `<p>` left open ends with its block, as the browser's parser would end it at the
         // next block it met. A `<div>` does not: it is how a README wraps Markdown in a centre.
         aligns.removeAll { it.first == "p" || it.first.startsWith("h") }
+    }
+
+    /** One token inside an HTML table: rows, cells, and everything a cell holds. */
+    private fun tableTok(t: HtmlTable, tok: HtmlBits.Tok) {
+        when {
+            tok is HtmlBits.Open && tok.name == "thead" -> t.inHead = true
+            tok is HtmlBits.Close && tok.name == "thead" -> { endRow(t); t.inHead = false }
+            (tok is HtmlBits.Open || tok is HtmlBits.Close) && tok.nameOf() in setOf("tbody", "tfoot") -> endRow(t)
+            tok is HtmlBits.Open && tok.name == "tr" -> { endRow(t); t.row = ArrayList(); t.rowIsHead = t.inHead }
+            tok is HtmlBits.Close && tok.name == "tr" -> endRow(t)
+            tok is HtmlBits.Open && (tok.name == "td" || tok.name == "th") -> {
+                endCell(t)
+                if (t.row == null) { t.row = ArrayList(); t.rowIsHead = t.inHead }
+                if (tok.name == "th" && t.rows.isEmpty()) t.rowIsHead = true
+                t.cell = Inline()
+                t.cellAlign = alignAttr(tok.attrs["align"]) ?: Align.START
+            }
+            tok is HtmlBits.Close && (tok.name == "td" || tok.name == "th") -> endCell(t)
+            tok is HtmlBits.Close && tok.name == "table" -> endTable(t)
+            else -> {
+                // Text between cells is the source's indentation; inside a cell it is the cell.
+                val c = t.cell ?: return
+                if (!inlineTok(tok, c, collapse = true) && tok is HtmlBits.Open && tok.name in setOf("p", "div", "li")) {
+                    if (!c.blank) c.b.append("\n")
+                }
+            }
+        }
+    }
+
+    private fun HtmlBits.Tok.nameOf(): String? = when (this) {
+        is HtmlBits.Open -> name
+        is HtmlBits.Close -> name
+        else -> null
+    }
+
+    private fun endCell(t: HtmlTable) {
+        val c = t.cell ?: return
+        c.done()
+        c.b.trimEnd()
+        val r = t.row ?: ArrayList<Pair<String, Rich>>().also { t.row = it }
+        if (t.rows.isEmpty()) t.aligns.add(t.cellAlign)
+        r.add(c.b.text() to Rich(c.b.spans(), c.pictures.toList()))
+        t.names += c.anchors
+        t.cell = null
+    }
+
+    private fun endRow(t: HtmlTable) {
+        endCell(t)
+        val r = t.row ?: return
+        if (r.isNotEmpty()) {
+            if (t.rows.isEmpty() && t.rowIsHead) t.header = true
+            t.rows.add(r.map { it.first })
+            t.rich.add(r.map { it.second })
+        }
+        t.row = null
+        t.rowIsHead = false
+    }
+
+    private fun endTable(t: HtmlTable) {
+        endRow(t)
+        htmlTable = null
+        if (t.rows.isNotEmpty()) emit(Block.Table(t.rows, header = t.header, rich = t.rich, aligns = t.aligns), t.frames, t.names)
     }
 
     private fun alignAttr(raw: String?): Align? = when (raw?.trim()?.lowercase()) {
