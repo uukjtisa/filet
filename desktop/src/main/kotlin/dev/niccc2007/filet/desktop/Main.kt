@@ -159,7 +159,7 @@ fun main(args: Array<String>) {
                     TitleBar(state, "Filet Desktop Network Tool", onClose = close, onSettings = { settings = true }, onTray = toTray)
                     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
                         FiletWindow(
-                            host, watch.peers, mounts, rescan = { watch.rescan() },
+                            host, watch.peers, mounts, rescan = { watch.rescan(); plugged.refresh() },
                             updater = updater,
                             install = { offer -> updater.install(offer, share = host.running.value, quit = ::exitApplication) },
                             toTray = toTray,

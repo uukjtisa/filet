@@ -8,15 +8,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalTime
 import java.util.concurrent.ConcurrentHashMap
 import java.time.format.DateTimeFormatter
 
 /**
  * The "Plugged in" card's phones (mock P1): each phone on USB, what it is, and where Elevated
- * access stands on it, with Start and Stop. Polled while the tool runs: adb's devices every two
- * seconds when an adb server answers, Windows' device list every five for what adb can't see.
+ * access stands on it, with Start and Stop.
+ *
+ * Live, not polled: adb pushes its device list at every change ([AdbHost.track]) and Windows
+ * pushes every USB change ([UsbDevices.watch]), so a phone shows the moment USB debugging or
+ * Transfer files is picked on it. Each push, and [refresh] (the column's Refresh), wakes the one
+ * loop that works the cards out; without either it still looks every three seconds, which is
+ * what catches a service started or stopped on the phone itself.
  */
 class PluggedController(
     private val scope: CoroutineScope,
@@ -50,18 +57,52 @@ class PluggedController(
     private val notes = ConcurrentHashMap<String, Pair<State, String?>>()
     private val autoTried: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    @Volatile
+    private var seen = emptyList<UsbDevices.Seen>()
+
+    @Volatile
+    private var devices = emptyList<AdbHost.Device>()
+
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+
     fun start() {
+        // Windows' USB changes; the PowerShell is started again if it ever ends.
         scope.launch(Dispatchers.IO) {
-            var tick = 0
-            var seen = emptyList<UsbDevices.Seen>()
+            seen = UsbDevices.read()
+            wake.trySend(Unit)
             while (isActive) {
-                if (tick % 5 == 0 || seen.isNotEmpty()) seen = UsbDevices.read()
-                val adbWanted = seen.any { it.kind == UsbDevices.Kind.ADB } || adb.serverUp()
-                val devices = if (adbWanted && adb.ensureServer()) runCatching { adb.devices() }.getOrDefault(emptyList()) else emptyList()
-                _phones.value = merge(devices, seen)
-                tick++
-                delay(2_000)
+                runCatching { UsbDevices.watch { list -> seen = list; wake.trySend(Unit) } }
+                delay(5_000)
             }
+        }
+        // adb's device list, held open while a server answers. One is started (the bundled adb)
+        // only once Windows shows a phone with USB debugging on.
+        scope.launch(Dispatchers.IO) {
+            while (isActive) {
+                val wanted = adb.serverUp() || seen.any { it.kind == UsbDevices.Kind.ADB }
+                if (wanted && adb.ensureServer()) {
+                    runCatching { adb.track { list -> devices = list; wake.trySend(Unit) } }
+                    devices = emptyList()
+                    wake.trySend(Unit)
+                }
+                delay(1_000)
+            }
+        }
+        scope.launch(Dispatchers.IO) {
+            while (isActive) {
+                _phones.value = merge(devices, seen)
+                withTimeoutOrNull(3_000) { wake.receive() }
+            }
+        }
+    }
+
+    /** Look again now: Windows' list, adb's, and each phone's facts from scratch. */
+    fun refresh() {
+        facts.clear()
+        scope.launch(Dispatchers.IO) {
+            seen = UsbDevices.read()
+            if (adb.serverUp()) devices = runCatching { adb.devices() }.getOrDefault(devices)
+            wake.trySend(Unit)
         }
     }
 
@@ -116,6 +157,7 @@ class PluggedController(
     /** Start the service on [id]: Filet's release first, then its debug build, whichever has it. */
     fun start(id: String) {
         if (!busy.add(id)) return
+        wake.trySend(Unit)
         scope.launch(Dispatchers.IO) {
             try {
                 val pkgs = PhoneFacts.filetPackages(adb.shell(id, "pm list packages --show-versioncode dev.niccc2007.filet"))
@@ -148,6 +190,7 @@ class PluggedController(
                 notes[id] = State.FAILED to (e.message ?: "The phone stopped answering.")
             } finally {
                 busy -= id
+                wake.trySend(Unit)
             }
         }
     }
@@ -163,8 +206,12 @@ class PluggedController(
             runCatching { adb.shell(id, "kill \$(pidof filet_elevated)") }
             since.remove(id)
             notes.remove(id)
+            wake.trySend(Unit)
         }
     }
 
-    fun setAuto(id: String, on: Boolean) = setAutoStart(id, on)
+    fun setAuto(id: String, on: Boolean) {
+        setAutoStart(id, on)
+        wake.trySend(Unit)
+    }
 }

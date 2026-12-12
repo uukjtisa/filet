@@ -55,6 +55,9 @@ class ElevatedCoreTest {
         assertTrue(line.contains(ElevatedStart.SERVER_CLASS + " 'dev.niccc2007.filet' 'usb'"))
         assertTrue(line.contains("nohup") && line.contains("&)"))
         assertTrue(line.endsWith("echo filet-elevated-started"))
+        // Its shell waits for the service's first line: one that ends at once takes it down.
+        assertTrue(line.contains("grep -qE '${ElevatedStart.STARTED}|Exception|Error'"))
+        assertTrue(line.indexOf("&)") < line.indexOf("while"))
     }
 
     @Test(expected = IllegalArgumentException::class)

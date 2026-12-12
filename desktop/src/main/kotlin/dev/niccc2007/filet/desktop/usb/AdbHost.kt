@@ -39,6 +39,19 @@ class AdbHost(private val bundled: File?) {
 
     fun devices(): List<Device> = parseDevices(query("host:devices-l"))
 
+    /**
+     * adb's own push of the device list: the whole list now, then again at every change (plugged,
+     * allowed, unplugged), on one connection held open, the way Android Studio's list stays live.
+     * Returns when the server goes away.
+     */
+    fun track(onChange: (List<Device>) -> Unit) {
+        open(0).use { s ->
+            val io = Io(s)
+            io.send("host:track-devices-l")
+            while (true) onChange(parseDevices(io.lengthPrefixed()))
+        }
+    }
+
     /** Run [command] on [serial] and return what it printed. */
     fun shell(serial: String, command: String, timeoutMs: Int = 20_000): String = open(timeoutMs).use { s ->
         val io = Io(s)

@@ -16,11 +16,43 @@ object UsbDevices {
 
     private val windows = System.getProperty("os.name").orEmpty().startsWith("Windows")
 
-    private const val QUERY =
+    private const val QUERY_ITEMS =
         "Get-CimInstance Win32_PnPEntity | Where-Object { \$_.PNPDeviceID -like 'USB*' -and " +
             "(\$_.PNPClass -eq 'WPD' -or (\$_.CompatibleID -match 'Class_FF&SubClass_42&Prot_01')) } | " +
-            "Select-Object Name,PNPClass,ConfigManagerErrorCode,Manufacturer,@{n='Adb';e={[bool](\$_.CompatibleID -match 'SubClass_42')}} | " +
-            "ConvertTo-Json -Compress"
+            "Select-Object Name,PNPClass,ConfigManagerErrorCode,Manufacturer,@{n='Adb';e={[bool](\$_.CompatibleID -match 'SubClass_42')}}"
+
+    private const val QUERY = "$QUERY_ITEMS | ConvertTo-Json -Compress"
+
+    /**
+     * Windows telling of every USB change as it happens: one PowerShell kept open, waiting on
+     * Win32_DeviceChangeEvent and printing the list again (as one JSON line) after each, so a
+     * phone switched to Transfer files shows at once. Returns when that PowerShell ends.
+     *
+     * Windows doesn't end a child with its parent, so the PowerShell checks every five seconds
+     * that Filet Desktop still runs and ends itself when it doesn't; the shutdown hook is the
+     * quick way out on an ordinary quit.
+     */
+    fun watch(onChange: (List<Seen>) -> Unit) {
+        if (!windows) return
+        val parent = ProcessHandle.current().pid()
+        val script = "\$ProgressPreference='SilentlyContinue'; " +
+            "function Emit { \$r = @($QUERY_ITEMS); Write-Output ('L' + (ConvertTo-Json -Compress -InputObject \$r)) }; " +
+            "Emit; Register-CimIndicationEvent -ClassName Win32_DeviceChangeEvent -SourceIdentifier filetusb | Out-Null; " +
+            "while (\$true) { \$e = Wait-Event -SourceIdentifier filetusb -Timeout 5; " +
+            "if (-not (Get-Process -Id $parent -ErrorAction SilentlyContinue)) { exit }; if (-not \$e) { continue }; " +
+            "Start-Sleep -Milliseconds 400; Get-Event -SourceIdentifier filetusb -ErrorAction SilentlyContinue | Remove-Event; Emit }"
+        val p = ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command", script).redirectErrorStream(true).start()
+        val hook = Thread { p.destroy() }
+        runCatching { Runtime.getRuntime().addShutdownHook(hook) }
+        try {
+            p.inputStream.bufferedReader().useLines { lines ->
+                for (line in lines) if (line.startsWith("L")) onChange(parse(line.substring(1)))
+            }
+        } finally {
+            p.destroy()
+            runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
+        }
+    }
 
     fun read(): List<Seen> {
         if (!windows) return emptyList()

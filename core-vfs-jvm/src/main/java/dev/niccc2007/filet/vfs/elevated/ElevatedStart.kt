@@ -15,12 +15,26 @@ object ElevatedStart {
 
     enum class Source(val word: String) { WIRELESS("wireless"), USB("usb"), ROOT("root") }
 
+    /**
+     * The one start line, for every route.
+     *
+     * It waits for the service's first line ([STARTED], printed once it has its own session)
+     * before the shell ends, up to ten seconds. Bug identified here: a shell that ended at once
+     * took the service down with it when the adb session closed, on adb from a PC and from
+     * Filet's own Wireless debugging alike, whatever the backgrounding (nohup and setsid did not
+     * help); a service that has come up survives the session closing.
+     */
     fun command(apkPath: String, pkg: String, source: Source): String {
         require(apkPath.startsWith("/") && !apkPath.contains('\'')) { "bad apk path" }
         require(pkg.matches(Regex("[A-Za-z0-9_.]+"))) { "bad package" }
-        return "(CLASSPATH='$apkPath' nohup /system/bin/app_process /system/bin --nice-name=filet_elevated " +
-            "$SERVER_CLASS '$pkg' '${source.word}' </dev/null >$LOG 2>&1 &) ; echo filet-elevated-started"
+        return "rm -f $LOG; (CLASSPATH='$apkPath' nohup /system/bin/app_process /system/bin --nice-name=filet_elevated " +
+            "$SERVER_CLASS '$pkg' '${source.word}' </dev/null >$LOG 2>&1 &) ; " +
+            "i=0; while [ \$i -lt 100 ] && ! grep -qE '$STARTED|Exception|Error' $LOG 2>/dev/null; do sleep 0.1; i=\$((i+1)); done; " +
+            "echo filet-elevated-started"
     }
+
+    /** What the service prints first, once it has its own session; the start line waits for it. */
+    const val STARTED = "filet-elevated:"
 
     /** The APK path out of `pm path <pkg>`'s answer: its base APK. */
     fun apkFrom(pmPath: String): String? =

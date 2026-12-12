@@ -47,6 +47,8 @@ object ElevatedServer {
         // off) without taking it along.
         runCatching { android.system.Os.setsid() }
         startedAt = System.currentTimeMillis()
+        // The start line waits for this before its shell ends (ElevatedStart.command).
+        println("${ElevatedStart.STARTED} starting")
         val selfUid = android.os.Process.myUid()
         val filetUid = uidOf(pkg)
         if (filetUid == null) {
