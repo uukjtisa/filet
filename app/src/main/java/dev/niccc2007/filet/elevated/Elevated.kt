@@ -38,7 +38,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
         if (port != null && token != null) dev.niccc2007.filet.vfs.elevated.ElevatedWire.Endpoint(port, token) else null
     }
 
-    val client = ElevatedClient { endpoint }
+    val client = ElevatedClient({ endpoint }, onGone = { revive("gone") })
 
     /** The route Set up shows on this phone: one, never two ([ElevatedRoute.of]). */
     enum class Route { ROOT, WIRELESS, DESKTOP }
@@ -72,6 +72,14 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
     private val starting = Mutex()
 
     init {
+        // While it is on, a look every 30 s (one local connection): a service adbd took down is
+        // noticed and started again (revive) even when nothing in Filet is reaching for it.
+        scope.launch(Dispatchers.IO) {
+            while (true) {
+                delay(30_000)
+                if (turnedOn && _state.value is State.On) runCatching { refresh() }
+            }
+        }
         scope.launch(Dispatchers.IO) { refresh() }
     }
 
@@ -89,6 +97,8 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
             turnedOn -> State.Stopped(atRestart = prefs.getString(KEY_BOOT)?.toIntOrNull() != BootMark.bootCount(app))
             else -> State.Off
         }
+        // Wanted and not there, in this boot: adbd took it down (a replug, a USB mode change).
+        if (now is State.Stopped && !now.atRestart) revive("stopped")
         if (_state.value !is State.Starting || info != null) _state.value = now
         now
     }
@@ -193,6 +203,45 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
         }
         ElevatedNotices.stoppedAtRestart(app, desktopOnly = (desktopPhone || !canByItself) && !RootProvider.isGranted())
         return false
+    }
+
+    @Volatile
+    private var revivedAt = 0L
+
+    /**
+     * Elevated access was on and its service is gone without a Stop: Android killed it with adbd
+     * (everything started over adb lives in adbd's process group, killed whenever adbd restarts:
+     * on some phones every replug or USB mode change, on all of them USB debugging switched off).
+     * Started again where Filet can by itself: root, or over Wi-Fi on a phone paired for it. Else a
+     * notice says to plug into the PC, where Filet Desktop starts it again on the plug. At most once
+     * a minute, so a service that keeps being killed doesn't spin.
+     */
+    private fun revive(why: String) {
+        if (!turnedOn || _state.value is State.Starting) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - revivedAt < 60_000) return
+        revivedAt = now
+        scope.launch(Dispatchers.IO) {
+            if (client.ping() != null) return@launch
+            val desktopPhone = route() == Route.DESKTOP
+            val byItself = RootProvider.isGranted() ||
+                (mayToggleWirelessDebugging() && wireless.paired() && (!desktopPhone || wireless.selfPaired()))
+            if (byItself) {
+                start(
+                    when {
+                        RootProvider.isGranted() -> Route.ROOT
+                        desktopPhone -> Route.DESKTOP
+                        else -> Route.WIRELESS
+                    },
+                )
+                if (refresh() is State.On) {
+                    record("Elevated access started again", "It had stopped ($why); started over " + (if (RootProvider.isGranted()) "root" else "Wi-Fi"), false)
+                    return@launch
+                }
+                if (_state.value is State.Starting) _state.value = State.Stopped(atRestart = false)
+            }
+            ElevatedNotices.stoppedNow(app)
+        }
     }
 
     @Volatile

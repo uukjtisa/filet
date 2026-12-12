@@ -36,6 +36,23 @@ object ElevatedStart {
     /** What the service prints first, once it has its own session; the start line waits for it. */
     const val STARTED = "filet-elevated:"
 
+    /** The line it prints once it serves. */
+    const val RUNNING = "filet-elevated: running"
+
+    /** The line it prints when it ends on purpose: told to stop, or Filet was uninstalled. */
+    const val STOPPED = "filet-elevated: stopped"
+
+    /**
+     * Whether the service was killed rather than stopped, from its [log]: it got as far as
+     * running and never said it stopped. Bug identified here: everything started over adb lives in
+     * adbd's process group, and Android kills that group whenever adbd restarts, which on some
+     * phones is every replug or USB mode change (Huawei) and on all of them is turning USB debugging
+     * off. A service that was killed was still wanted, so it is started again; one that was stopped
+     * stays stopped. The log is rewritten at each start, so a failed start never reads as killed.
+     */
+    fun killed(log: String): Boolean =
+        log.lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }?.startsWith(RUNNING) == true
+
     /** The APK path out of `pm path <pkg>`'s answer: its base APK. */
     fun apkFrom(pmPath: String): String? =
         pmPath.lineSequence().map { it.trim() }.filter { it.startsWith("package:") }

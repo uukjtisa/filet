@@ -20,7 +20,11 @@ import java.io.OutputStream
  * blocking: callers are on an IO thread. A call to a service that is not there throws [Refused]
  * with [Refused.Kind.GONE] and marks it not [running].
  */
-class ElevatedClient(private val endpoint: () -> ElevatedWire.Endpoint?) : PrivilegedFs {
+class ElevatedClient(
+    private val endpoint: () -> ElevatedWire.Endpoint?,
+    /** Told when a service that answered before stops answering: Filet may start it again. */
+    private val onGone: () -> Unit = {},
+) : PrivilegedFs {
 
     @Volatile
     private var alive = false
@@ -167,6 +171,7 @@ class ElevatedClient(private val endpoint: () -> ElevatedWire.Endpoint?) : Privi
             socket.tcpNoDelay = true
         } catch (e: java.io.IOException) {
             runCatching { socket.close() }
+            if (alive) onGone()
             alive = false
             throw Refused(Refused.Kind.GONE, "Elevated access is not running")
         }

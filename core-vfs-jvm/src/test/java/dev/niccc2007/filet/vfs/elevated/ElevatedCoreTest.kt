@@ -106,6 +106,15 @@ class ElevatedCoreTest {
     }
 
     @Test
+    fun `a service killed under adb is told from one stopped on purpose`() {
+        assertTrue(ElevatedStart.killed("filet-elevated: starting\nfilet-elevated: running as uid 2000 for x (uid 1), started by usb\n"))
+        assertFalse(ElevatedStart.killed("filet-elevated: starting\nfilet-elevated: running as uid 2000\nfilet-elevated: stopped\n"))
+        // A start that failed rewrote the log: not a service that was running.
+        assertFalse(ElevatedStart.killed("Error: Could not find class dev.niccc2007.filet.vfs.provider.elevated.ElevatedServer"))
+        assertFalse(ElevatedStart.killed(""))
+    }
+
+    @Test
     fun `a refused write falls through to the service anywhere but the kernel's own folders`() {
         assertTrue(ElevatedReach.mayWrite("/data/local/tmp/a.txt"))
         assertTrue(ElevatedReach.mayWrite("/storage/emulated/0/Android/data/x/y"))

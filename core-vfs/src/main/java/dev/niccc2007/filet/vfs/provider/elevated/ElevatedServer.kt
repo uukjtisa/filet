@@ -62,7 +62,7 @@ object ElevatedServer {
         }
         val token = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         selfGrants(pkg)
-        println("filet-elevated: running as uid $selfUid for $pkg (uid $filetUid), started by $source")
+        println("${ElevatedStart.RUNNING} as uid $selfUid for $pkg (uid $filetUid), started by $source")
         announce(pkg, source, server.localPort, token)
         watchInstall(pkg, source)
         while (true) {
@@ -115,7 +115,10 @@ object ElevatedServer {
         Thread({
             while (true) {
                 Thread.sleep(60_000)
-                if (uidOf(pkg) == null) exitProcess(0)
+                if (uidOf(pkg) == null) {
+                    println("${ElevatedStart.STOPPED}: $pkg was uninstalled")
+                    exitProcess(0)
+                }
                 val now = ElevatedStart.apkFrom(run(listOf("pm", "path", pkg)).out)
                 if (now != null && apk.isNotEmpty() && now != apk) {
                     val from = ElevatedStart.Source.entries.firstOrNull { it.word == source } ?: ElevatedStart.Source.USB
@@ -162,6 +165,7 @@ object ElevatedServer {
                 }
                 Op.STOP -> {
                     ok(out) {}
+                    println(ElevatedStart.STOPPED)
                     exitProcess(0)
                 }
                 Op.LIST -> {

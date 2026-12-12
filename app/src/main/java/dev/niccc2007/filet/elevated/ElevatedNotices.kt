@@ -108,6 +108,18 @@ object ElevatedNotices {
     }
 
     /** It ended with a restart and could not start again by itself. */
+    /** It stopped without a Stop, in this boot, and Filet couldn't start it again by itself. */
+    fun stoppedNow(context: Context) {
+        manager(context)?.notify(
+            Notifications.ELEVATED,
+            base(context, "Elevated access stopped", "Plug into your PC and Filet Desktop starts it again.")
+                .setContentIntent(setup(context))
+                .addAction(Notification.Action.Builder(null, "Set up", setup(context)).build())
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
     fun stoppedAtRestart(context: Context, desktopOnly: Boolean) {
         val text = if (desktopOnly) "Plug into your PC to start it again." else "It starts again by itself once you're on Wi-Fi."
         manager(context)?.notify(

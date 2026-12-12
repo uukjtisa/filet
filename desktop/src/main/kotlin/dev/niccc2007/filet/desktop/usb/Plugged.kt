@@ -146,9 +146,15 @@ class PluggedController(
             }
             note = notes[d.serial]?.second
             if (running) notes.remove(d.serial) else since.remove(d.serial)
-            if (state == State.OFF && d.serial in auto && d.serial !in autoTried) {
-                autoTried += d.serial
-                start(d.serial)
+            // Started by itself: ticked to, or killed under adb while it was wanted (a replug or a
+            // USB mode change restarts adbd, and Android takes everything adb started with it).
+            // Once per plug, so a start that keeps failing doesn't loop.
+            if (state == State.OFF && d.serial !in autoTried) {
+                val killed = runCatching { ElevatedStart.killed(adb.shell(d.serial, "tail -n 3 ${ElevatedStart.LOG}")) }.getOrDefault(false)
+                if (d.serial in auto || killed) {
+                    autoTried += d.serial
+                    start(d.serial)
+                }
             }
         }
         return Phone(d.serial, f.name, f.model, f.android, state, since[d.serial], note, d.serial in auto)
@@ -203,7 +209,9 @@ class PluggedController(
     /** End it on [id]. Started over USB it runs as the shell user, which may end it. */
     fun stop(id: String) {
         scope.launch(Dispatchers.IO) {
-            runCatching { adb.shell(id, "kill \$(pidof filet_elevated)") }
+            // Said in its log, so the next look doesn't read a stop as a kill and start it again.
+            autoTried += id
+            runCatching { adb.shell(id, "kill \$(pidof filet_elevated); echo '${ElevatedStart.STOPPED}' >> ${ElevatedStart.LOG}") }
             since.remove(id)
             notes.remove(id)
             wake.trySend(Unit)
