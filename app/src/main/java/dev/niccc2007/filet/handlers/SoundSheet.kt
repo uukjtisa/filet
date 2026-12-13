@@ -251,6 +251,7 @@ fun SoundSheet(
     val pitchTo: (PitchMode) -> Unit = { mode -> state.setPitch(target, mode, onPitch) }
     val engine = remember { Sound.of(context) }
     val refused by engine.refused.collectAsStateWithLifecycle()
+    val outputDb by engine.output.collectAsStateWithLifecycle()
     var tab by remember(target) { mutableStateOf(memory.tab(target)) }
     var folded by remember(target) { mutableStateOf(memory.folded(target)) }
     var howTo by remember { mutableStateOf(false) }
@@ -292,7 +293,7 @@ fun SoundSheet(
                 Spacer(Modifier.height(14.dp))
                 when (tab) {
                     SheetTab.PLAYBACK -> PlaybackTab(speed, maxSpeed, pitch, tint, onTint, onSpeed, pitchTo, frames, folded, fold)
-                    SheetTab.LOUDNESS -> LoudnessTab(sound, engine.reverb, SoundPart.BOOST in refused, tint, onTint) { v ->
+                    SheetTab.LOUDNESS -> LoudnessTab(sound, engine.reverb, outputDb, SoundPart.BOOST in refused, tint, onTint) { v ->
                         edit { it.copy(volume = v) }
                     }
                     SheetTab.EFFECTS -> EffectsTab(sound, engine.offers, refused, tint, onTint, edit)
@@ -461,27 +462,28 @@ private fun PlaybackTab(
 }
 
 /**
- * The volume, and one honest line on what the effects do to it today: the whole sound lowered
- * to leave them room, so nothing clips, which is why a bass boost can sound quieter overall.
+ * The volume, and one honest line on what the effects cost at this volume: near the top of the
+ * phone's range, and at any volume on Bluetooth, USB or HDMI, the whole sound is lowered to leave
+ * them room so nothing clips.
  */
 @Composable
 private fun LoudnessTab(
     sound: SoundSettings,
     reverb: SoundMaths.Reverb,
+    outputDb: Float,
     refused: Boolean,
     tint: Color,
     onTint: Color,
     onVolume: (Int) -> Unit,
 ) {
     VolumeSection(sound.volume, refused, tint, onTint, onVolume)
-    val inputDb = SoundMaths.plan(sound, reverb).eqInputDb
+    val inputDb = SoundMaths.plan(sound, reverb, outputDb).eqInputDb
     if (inputDb < 0f) {
         Spacer(Modifier.height(6.dp))
         Note(
-            "With the EQ or an effect on, the whole sound is lowered by " +
+            "At this volume the whole sound is lowered by " +
                 String.format(java.util.Locale.US, "%.1f dB", -inputDb) +
-                " to leave room for them, so nothing can clip. That is why a bass boost can sound " +
-                "quieter overall.",
+                " to leave room for the EQ and effects, so nothing clips.",
         )
     }
 }
