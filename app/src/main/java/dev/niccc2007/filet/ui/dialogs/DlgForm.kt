@@ -320,7 +320,10 @@ private fun SegMarkDot(mark: SegMark, ink: Color) {
         SegMark.RUNNING -> androidx.compose.material3.CircularProgressIndicator(
             Modifier.size(9.dp), color = ink, strokeWidth = 1.5.dp,
         )
-        SegMark.WAITING -> {
+        // Still where animations are off: a steady dot says the same thing.
+        SegMark.WAITING -> if (dev.niccc2007.filet.ui.reduceMotion()) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(ink.copy(alpha = 0.7f)))
+        } else {
             val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "seg-wait")
             val alpha by pulse.animateFloat(
                 initialValue = 0.25f,
