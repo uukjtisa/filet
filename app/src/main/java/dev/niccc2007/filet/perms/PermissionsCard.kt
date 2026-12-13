@@ -182,8 +182,9 @@ private fun ElevatedRow(entry: Perms.Entry) {
     val graph = androidx.compose.runtime.remember { dev.niccc2007.filet.FiletApp.graphOf(context.applicationContext) }
     val state by graph.elevated.state.collectAsState()
     val on = state is dev.niccc2007.filet.elevated.Elevated.State.On
-    // Stopped at a restart is the one state that needs a hand: the warn dot, as in the mock.
-    val warn = (state as? dev.niccc2007.filet.elevated.Elevated.State.Stopped)?.atRestart == true
+    // Stopped (at a restart, or after an unplug it couldn't start again from) needs a hand: the warn dot.
+    val warn = state is dev.niccc2007.filet.elevated.Elevated.State.Stopped
+    val turning = state is dev.niccc2007.filet.elevated.Elevated.State.Starting
     val dot = when {
         on -> colors.accent
         warn -> colors.warn
@@ -200,13 +201,18 @@ private fun ElevatedRow(entry: Perms.Entry) {
             .padding(horizontal = 11.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(dot)
-                .then(if (on || warn) Modifier else Modifier.border(1.5.dp, colors.fg3, RoundedCornerShape(4.dp))),
-        )
+        if (turning) {
+            // Starting: the dot turns (mock filet-elevated-start-mock P4).
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(8.dp), color = colors.accent, strokeWidth = 1.5.dp)
+        } else {
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(dot)
+                    .then(if (on || warn) Modifier else Modifier.border(1.5.dp, colors.fg3, RoundedCornerShape(4.dp))),
+            )
+        }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -232,6 +238,9 @@ private fun ElevatedRow(entry: Perms.Entry) {
             }
             ElevatedWords.Button.WATCH -> Chip("Set up", quiet = true) {
                 dev.niccc2007.filet.elevated.ElevatedSetup.show()
+            }
+            ElevatedWords.Button.CANCEL -> Chip("Cancel", quiet = true) {
+                (state as? dev.niccc2007.filet.elevated.Elevated.State.Starting)?.let { graph.elevated.cancel(it.route) }
             }
         }
     }

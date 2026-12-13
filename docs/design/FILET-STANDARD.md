@@ -300,8 +300,11 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
      disc with a tick, the step's name in 12 sp `fg2`, and what was found under it in 10.5 sp
      `fg3` ("Connected"). The current step is open: on `sunken` with 12 dp corners and a 1 dp
      `accent` edge at 55%, its number on an `accent` disc and its name at 13 sp SemiBold, then
-     what to do in 11.5 sp `fg2` (the words to look for in `fg` SemiBold), then its one button,
-     or a wait line (`sunken`, the 14 dp spinner, 11.5 sp `fg2`). Steps still to come are one
+     what to do in 11.5 sp `fg2` (the words to look for in `fg` SemiBold), then its one button
+     (compact: 11.5 sp Medium on `accent`, 8 dp corners, 12 by 6 dp), or a wait line (`sunken`,
+     the 14 dp spinner, 11.5 sp `fg2`). The action that ends or repeats a wait sits at the wait
+     line's end, never under it: a compact chip ("Cancel", "Retry"; 11 sp `fg2` on `high`, 7 dp
+     corners). A failed wait keeps the line, in `warn` with the warn glyph instead of the spinner. Steps still to come are one
      line, their number on `high`, the name in `fg3`. Only the current step is open. A step
      ticks itself when it is found done on coming back to Filet; nobody ticks it by hand unless
      Filet can't see it ("I have it").
@@ -800,7 +803,10 @@ No Material `Card`. [M material] Four kinds:
 - **A choice of two to four:** a segmented control (`SegmentRow`): an 8 dp group with a 1 dp
   `lineSoft` edge. Inside a dialogue it is `DlgSegments`, cells of equal width with a 1 dp
   `outline` edge and dividers, since `lineSoft` vanishes on raised. The lit cell is `accent`
-  with `onPrimary` text in both.
+  with `onPrimary` text in both. Segments that are tabs over work running at once (Elevated
+  access's Set up) carry a state mark before the label, in the label's ink (`SegMark`): a 9 dp
+  spinner while it runs, a 7 dp dot pulsing while it waits on something elsewhere, a 7 dp `warn`
+  dot when it failed. A tab keeps its own progress while another is shown.
 - **A list with a scroll bar** (`FastScroller`, `playback/FastScroller.kt`) passes it a
   `ScrollBarHold` and makes every row a `ScrubRow`: a row that comes into view while the bar is held,
   or while the list is flung faster than 2,500 dp a second (`ScrollSpeed`), is drawn light - the full

@@ -46,6 +46,9 @@ import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.ui.tabs.SmallBtn
 import dev.niccc2007.filet.ui.theme.Filet
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.shape.CircleShape
 
 /**
  * The parts of a dialogue that makes something: where it goes, which kind, how hard, cut how.
@@ -274,6 +277,8 @@ fun DlgSegments(
     options: List<String>,
     selected: Int,
     modifier: Modifier = Modifier.fillMaxWidth(),
+    /** A small state mark before an option's label, read from the others while one is shown (Set up's tabs). */
+    marks: List<SegMark?> = emptyList(),
     onPick: (Int) -> Unit,
 ) {
     val colors = Filet.colors
@@ -291,15 +296,44 @@ fun DlgSegments(
                     .padding(horizontal = 6.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    opt,
-                    fontSize = 11.5.sp,
-                    maxLines = 1,
-                    color = if (on) MaterialTheme.colorScheme.onPrimary else colors.fg2,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val ink = if (on) MaterialTheme.colorScheme.onPrimary else colors.fg2
+                    marks.getOrNull(i)?.let { mark ->
+                        SegMarkDot(mark, ink)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(opt, fontSize = 11.5.sp, maxLines = 1, color = ink)
+                }
             }
             if (i != options.lastIndex) Box(Modifier.width(1.dp).fillMaxHeight().background(line))
         }
+    }
+}
+
+/** A segment's state mark: its work running, waiting on something elsewhere, or failed. */
+enum class SegMark { RUNNING, WAITING, FAILED }
+
+@Composable
+private fun SegMarkDot(mark: SegMark, ink: Color) {
+    val colors = Filet.colors
+    when (mark) {
+        SegMark.RUNNING -> androidx.compose.material3.CircularProgressIndicator(
+            Modifier.size(9.dp), color = ink, strokeWidth = 1.5.dp,
+        )
+        SegMark.WAITING -> {
+            val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "seg-wait")
+            val alpha by pulse.animateFloat(
+                initialValue = 0.25f,
+                targetValue = 1f,
+                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                    androidx.compose.animation.core.tween(800),
+                    androidx.compose.animation.core.RepeatMode.Reverse,
+                ),
+                label = "seg-wait-alpha",
+            )
+            Box(Modifier.size(7.dp).clip(CircleShape).background(ink.copy(alpha = alpha)))
+        }
+        SegMark.FAILED -> Box(Modifier.size(7.dp).clip(CircleShape).background(colors.warn))
     }
 }
 

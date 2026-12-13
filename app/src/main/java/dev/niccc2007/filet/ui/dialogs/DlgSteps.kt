@@ -39,6 +39,9 @@ import dev.niccc2007.filet.ui.theme.Filet
  * @param say what to do while it is the current step; words to look for go between asterisks.
  * @param button the step's one button, which opens the page it is done on.
  * @param waiting a wait line in place of the button, while Filet waits on something elsewhere.
+ * @param waitAction a compact action at the wait line's end, the one that ends or repeats it
+ *   ("Cancel", "Retry").
+ * @param waitFailed the wait line says what failed, in the warning colour, with no spinner.
  * @param aside a quiet worded action at the step's end, for what Filet can't see ("I have it").
  * @param extra drawn under the words, before the button (a copy box).
  */
@@ -50,6 +53,9 @@ data class DlgStep(
     val button: String? = null,
     val onButton: (() -> Unit)? = null,
     val waiting: String? = null,
+    val waitAction: String? = null,
+    val onWaitAction: (() -> Unit)? = null,
+    val waitFailed: Boolean = false,
     val aside: String? = null,
     val onAside: (() -> Unit)? = null,
     val extra: (@Composable () -> Unit)? = null,
@@ -154,11 +160,35 @@ private fun CurrentStep(n: Int, step: DlgStep) {
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        androidx.compose.material3.CircularProgressIndicator(
-                            Modifier.size(14.dp), color = colors.accent, strokeWidth = 1.5.dp,
-                        )
+                        if (step.waitFailed) {
+                            Icon(
+                                FiletIcons.Warn, null, tint = colors.warn, modifier = Modifier.size(14.dp),
+                            )
+                        } else {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                Modifier.size(14.dp), color = colors.accent, strokeWidth = 1.5.dp,
+                            )
+                        }
                         Spacer(Modifier.width(8.dp))
-                        Text(step.waiting, fontSize = 11.5.sp, color = colors.fg2)
+                        Text(
+                            step.waiting,
+                            fontSize = 11.5.sp,
+                            color = if (step.waitFailed) colors.warn else colors.fg2,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (step.waitAction != null && step.onWaitAction != null) {
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                step.waitAction,
+                                fontSize = 11.sp,
+                                color = colors.fg2,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(colors.high)
+                                    .clickable(onClick = step.onWaitAction)
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -168,14 +198,14 @@ private fun CurrentStep(n: Int, step: DlgStep) {
                     if (step.button != null && step.onButton != null) {
                         Text(
                             step.button,
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(colors.accent)
                                 .clickable(onClick = step.onButton)
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
                     Spacer(Modifier.weight(1f))

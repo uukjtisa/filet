@@ -14,14 +14,40 @@ import org.junit.Test
 
 class ElevatedRulesTest {
     @Test
-    fun `one route per phone, root first, then Wireless debugging where it exists`() {
-        assertEquals(Elevated.Route.ROOT, ElevatedRoute.of(rooted = true, sdk = 33, wirelessRow = true))
-        assertEquals(Elevated.Route.WIRELESS, ElevatedRoute.of(rooted = false, sdk = 33, wirelessRow = true))
-        assertEquals(Elevated.Route.WIRELESS, ElevatedRoute.of(rooted = false, sdk = 31, wirelessRow = null))
-        // The nova: Android 12, its Settings has no Wireless debugging row.
-        assertEquals(Elevated.Route.DESKTOP, ElevatedRoute.of(rooted = false, sdk = 31, wirelessRow = false))
-        assertEquals(Elevated.Route.DESKTOP, ElevatedRoute.of(rooted = false, sdk = 29, wirelessRow = null))
-        assertEquals(Elevated.Route.ROOT, ElevatedRoute.of(rooted = true, sdk = 28, wirelessRow = false))
+    fun `a tab per way the phone has, root only when rooted, Wi-Fi from Android 11, the PC always`() {
+        val r = Elevated.Route.ROOT; val w = Elevated.Route.WIRELESS; val d = Elevated.Route.DESKTOP
+        assertEquals(listOf(r, w, d), ElevatedRoute.ways(rooted = true, sdk = 33))
+        assertEquals(listOf(w, d), ElevatedRoute.ways(rooted = false, sdk = 31))
+        assertEquals(listOf(d), ElevatedRoute.ways(rooted = false, sdk = 29))
+        assertEquals(listOf(r, d), ElevatedRoute.ways(rooted = true, sdk = 28))
+        // The nova: Android 12, its Settings has no Wireless debugging screen, so it pairs through the PC.
+        assertFalse(ElevatedRoute.pairsOnScreen(sdk = 31, wirelessRow = false))
+        assertTrue(ElevatedRoute.pairsOnScreen(sdk = 31, wirelessRow = null))
+        assertFalse(ElevatedRoute.pairsOnScreen(sdk = 29, wirelessRow = true))
+    }
+
+    @Test
+    fun `Set up opens on the tab last used, else the way most likely to work`() {
+        val r = Elevated.Route.ROOT; val w = Elevated.Route.WIRELESS; val d = Elevated.Route.DESKTOP
+        assertEquals(d, ElevatedRoute.firstTab(listOf(r, w, d), last = d, onScreen = true, selfPaired = false))
+        assertEquals(r, ElevatedRoute.firstTab(listOf(r, w, d), last = null, onScreen = true, selfPaired = false))
+        // A tab the phone no longer has (root taken away) isn't reopened.
+        assertEquals(w, ElevatedRoute.firstTab(listOf(w, d), last = r, onScreen = true, selfPaired = false))
+        assertEquals(d, ElevatedRoute.firstTab(listOf(w, d), last = null, onScreen = false, selfPaired = false))
+        assertEquals(w, ElevatedRoute.firstTab(listOf(w, d), last = null, onScreen = false, selfPaired = true))
+        assertEquals(d, ElevatedRoute.firstTab(listOf(d), last = w, onScreen = false, selfPaired = true))
+    }
+
+    @Test
+    fun `it starts again by itself only with root or a Wi-Fi pairing of this phone's kind`() {
+        val w = Elevated.Route.WIRELESS; val d = Elevated.Route.DESKTOP
+        assertEquals(Elevated.Route.ROOT, ElevatedRoute.byItself(true, listOf(Elevated.Route.ROOT, w, d), mayToggle = false, onScreen = false, paired = false, selfPaired = false))
+        assertEquals(w, ElevatedRoute.byItself(false, listOf(w, d), mayToggle = true, onScreen = true, paired = true, selfPaired = false))
+        // The nova's key is paired, but no Wi-Fi was set up through the PC yet.
+        assertNull(ElevatedRoute.byItself(false, listOf(w, d), mayToggle = true, onScreen = false, paired = true, selfPaired = false))
+        assertEquals(w, ElevatedRoute.byItself(false, listOf(w, d), mayToggle = true, onScreen = false, paired = true, selfPaired = true))
+        assertNull(ElevatedRoute.byItself(false, listOf(w, d), mayToggle = false, onScreen = true, paired = true, selfPaired = false))
+        assertNull(ElevatedRoute.byItself(false, listOf(d), mayToggle = true, onScreen = false, paired = true, selfPaired = true))
     }
 
     @Test
@@ -45,6 +71,26 @@ class ElevatedRulesTest {
         assertEquals(ElevatedWords.Button.STOP, ElevatedWords.button(Elevated.State.On(ElevatedStart.Source.WIRELESS, false)))
         assertEquals("Stopped at restart", ElevatedWords.state(Elevated.State.Stopped(atRestart = true)))
         assertEquals(ElevatedWords.Button.START, ElevatedWords.button(Elevated.State.Stopped(atRestart = true)))
+        assertEquals("Stopped · plug into your PC", ElevatedWords.state(Elevated.State.Stopped(atRestart = false)))
+    }
+
+    @Test
+    fun `starting again says how and has Cancel, a Start of one's own keeps Set up`() {
+        val again = Elevated.State.Starting(Elevated.Route.WIRELESS, "Turning on Wireless debugging", again = true)
+        assertEquals("Starting again over Wi-Fi…", ElevatedWords.state(again))
+        assertEquals(ElevatedWords.Button.CANCEL, ElevatedWords.button(again))
+        val own = Elevated.State.Starting(Elevated.Route.DESKTOP, "Waiting for Filet Desktop")
+        assertEquals("Starting…", ElevatedWords.state(own))
+        assertEquals(ElevatedWords.Button.WATCH, ElevatedWords.button(own))
+        assertEquals("Starting again with root…", ElevatedWords.state(Elevated.State.Starting(Elevated.Route.ROOT, "Asking for root", again = true)))
+    }
+
+    @Test
+    fun `a failed start is said in a few words, each with its way back`() {
+        assertEquals("Wi-Fi isn't set up on this network", ElevatedWords.short("This Wi-Fi isn't set up yet: start it from Filet Desktop once while on it."))
+        assertEquals("Not on Wi-Fi", ElevatedWords.short("Join a Wi-Fi network first. Android runs Wireless debugging only on Wi-Fi."))
+        assertEquals("Root was not given", ElevatedWords.short("Root was not given."))
+        assertEquals("It couldn't start over Wi-Fi", ElevatedWords.short("The service did not answer after starting."))
     }
 
     @Test

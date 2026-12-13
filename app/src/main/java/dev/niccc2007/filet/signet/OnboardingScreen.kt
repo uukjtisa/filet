@@ -328,7 +328,9 @@ private fun PermissionsPage(active: Boolean) {
     // here. One catalogue means a permission added for Settings is on this page too.
     val sdk = Build.VERSION.SDK_INT
     val gates = remember { dev.niccc2007.filet.perms.makerGatesHere() }
-    val entries = remember { Perms.shownOn(sdk, gates).filter { it.kind != Perms.Kind.INSTALL } }
+    // Elevated access stays off this page: its set-up is several steps, too much for a first run,
+    // so it is found later as its own row in Settings › Permissions.
+    val entries = remember { Perms.shownOn(sdk, gates).filter { it.kind != Perms.Kind.INSTALL && it.kind != Perms.Kind.ELEVATED } }
 
     // "Grant all" cannot open every page at once, so it queues them and moves on as each answer
     // comes in. Empty means nothing is in flight.

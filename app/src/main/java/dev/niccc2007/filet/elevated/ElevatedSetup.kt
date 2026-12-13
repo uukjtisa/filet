@@ -39,6 +39,8 @@ import dev.niccc2007.filet.ui.dialogs.DlgHeader
 import dev.niccc2007.filet.ui.dialogs.DlgSpacer
 import dev.niccc2007.filet.ui.dialogs.DlgStep
 import dev.niccc2007.filet.ui.dialogs.DlgSteps
+import dev.niccc2007.filet.ui.dialogs.DlgSegments
+import dev.niccc2007.filet.ui.dialogs.SegMark
 import dev.niccc2007.filet.ui.dialogs.DlgWarn
 import dev.niccc2007.filet.vfs.elevated.ElevatedStart
 import kotlinx.coroutines.Dispatchers
@@ -49,15 +51,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Elevated access's Set up (mock P3): the one route this phone has, as steps that tick themselves
- * when Filet is come back to. Shown from Settings › Permissions, the introduction's permissions
- * page, a "Needs elevated access" note and the stopped-at-restart notice, all through [show].
+ * Elevated access's Set up (mock filet-elevated-start-mock P1): a tab for each way this phone has
+ * (root, Wi-Fi, the PC), each with its own steps that tick themselves when Filet is come back to
+ * and its own progress, so Wi-Fi and the PC run at once. Shown from Settings › Permissions, a
+ * "Needs elevated access" note, the closed folder's note and the stopped notices, all through [show].
  */
 object ElevatedSetup {
     private val _shown = MutableStateFlow(false)
     val shown: StateFlow<Boolean> = _shown.asStateFlow()
 
-    fun show() {
+    /** The tab asked for by whoever opened it, else null for the one last used. */
+    private val _tab = MutableStateFlow<Elevated.Route?>(null)
+    val tab: StateFlow<Elevated.Route?> = _tab.asStateFlow()
+
+    fun show(tab: Elevated.Route? = null) {
+        _tab.value = tab
         _shown.value = true
     }
 
@@ -68,6 +76,7 @@ object ElevatedSetup {
     /** Where Filet Desktop is got from, for the PC route's first step. */
     const val DESKTOP_PAGE = "uukjtisa.github.io/filet/pc"
     const val KEY_PC = "elevated.pc"
+    const val KEY_TAB = "elevated.tab"
 
     /**
      * Start now when the phone can by itself, else open Set up. The Settings row's Start and the
@@ -76,13 +85,15 @@ object ElevatedSetup {
     fun startOrSetUp(context: Context) {
         val graph = runCatching { FiletApp.graphOf(context.applicationContext) }.getOrNull() ?: return
         graph.scope.launch(Dispatchers.IO) {
-            val route = graph.elevated.route()
-            val ready = when (route) {
-                Elevated.Route.ROOT -> true
-                Elevated.Route.WIRELESS -> graph.elevated.wireless.paired() && DevOptions.on(context)
-                Elevated.Route.DESKTOP -> false
+            val e = graph.elevated
+            val ways = e.ways()
+            val wifiReady = Elevated.Route.WIRELESS in ways && DevOptions.on(context) &&
+                (if (e.pairsOnScreen()) e.wireless.paired() else e.wireless.selfPaired())
+            when {
+                Elevated.Route.ROOT in ways -> e.begin(Elevated.Route.ROOT)
+                wifiReady -> e.begin(Elevated.Route.WIRELESS)
+                else -> show()
             }
-            if (ready) graph.elevated.start(route) else show()
         }
     }
 }
@@ -101,6 +112,9 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
     val elevated = graph.elevated
     val state by elevated.state.collectAsState()
     val problem by elevated.problem.collectAsState()
+    val wifi by elevated.wifi.collectAsState()
+    val pcWaiting by elevated.pcWaiting.collectAsState()
+    val asked by ElevatedSetup.tab.collectAsState()
     // Read again whenever Filet is come back to, which is what ticks a step done elsewhere.
     var looked by remember { mutableIntStateOf(0) }
     val owner = LocalLifecycleOwner.current
@@ -114,18 +128,44 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
         owner.lifecycle.addObserver(watch)
         onDispose { owner.lifecycle.removeObserver(watch) }
     }
-    val route by produceState<Elevated.Route?>(null) { value = withContext(Dispatchers.IO) { elevated.route() } }
-    val facts by produceState(Facts(), looked) { value = withContext(Dispatchers.IO) { Facts.read(context, graph) } }
+    val ways by produceState<List<Elevated.Route>?>(null) { value = withContext(Dispatchers.IO) { elevated.ways() } }
+    val onScreen by produceState<Boolean?>(null) { value = withContext(Dispatchers.IO) { elevated.pairsOnScreen() } }
+    // Read again after a Wi-Fi try ends too: a start from the PC can pair this Wi-Fi meanwhile.
+    val facts by produceState(Facts(), looked, wifi, state) { value = withContext(Dispatchers.IO) { Facts.read(context, graph) } }
     val maker = remember { DevOptions.makerOf(Build.MANUFACTURER, Build.BRAND) }
     var pcHad by remember { mutableStateOf(graph.prefs.getString(ElevatedSetup.KEY_PC) == "1") }
     // Filet Desktop heard on this network ticks its step by itself; "I have it" stays for a PC
     // that is on another network or where multicast doesn't pass.
-    val pcSeen = rememberPcSeen(context, active = route == Elevated.Route.DESKTOP && state !is Elevated.State.On)
+    val pcSeen = rememberPcSeen(context, active = state !is Elevated.State.On)
     LaunchedEffect(pcSeen) {
         if (pcSeen != null && !pcHad) {
             graph.prefs.putString(ElevatedSetup.KEY_PC, "1")
             pcHad = true
         }
+    }
+    var tab by remember { mutableStateOf<Elevated.Route?>(null) }
+    LaunchedEffect(ways, onScreen, asked) {
+        val w = ways ?: return@LaunchedEffect
+        val o = onScreen ?: return@LaunchedEffect
+        val last = asked ?: graph.prefs.getString(ElevatedSetup.KEY_TAB)?.let { name -> Elevated.Route.entries.firstOrNull { it.name == name } }
+        tab = ElevatedRoute.firstTab(w, last, o, facts.selfPaired)
+    }
+    fun pick(route: Elevated.Route) {
+        tab = route
+        graph.prefs.putString(ElevatedSetup.KEY_TAB, route.name)
+    }
+
+    // The PC's wait runs whenever its steps are done, whichever tab shows, until Cancel or Close.
+    var pcCancelled by remember { mutableStateOf(false) }
+    val pcReady = (pcHad || pcSeen != null) && facts.devOptions && facts.usbDebugging
+    LaunchedEffect(pcReady, pcCancelled, state is Elevated.State.On) {
+        if (pcReady && !pcCancelled && state !is Elevated.State.On && Elevated.Route.DESKTOP in (ways ?: emptyList())) {
+            elevated.begin(Elevated.Route.DESKTOP)
+        }
+    }
+    val close = {
+        elevated.cancel(Elevated.Route.DESKTOP)
+        onDismiss()
     }
 
     fun open(intent: Intent) {
@@ -133,21 +173,21 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
             .onFailure { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
     }
 
-    fun start(r: Elevated.Route) {
-        graph.scope.launch { elevated.start(r) }
-    }
-
-    Dlg(onDismiss = onDismiss) {
+    Dlg(onDismiss = close) {
         val on = state as? Elevated.State.On
         if (on != null) {
             val at = on.since.takeIf { it > 0 }?.let { android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it)) }
-            DlgHeader(FiletIcons.Shield, "Elevated access is on", sub = listOfNotNull(startedWords(on.source), at).joinToString(" · "), onClose = onDismiss)
+            DlgHeader(FiletIcons.Shield, "Elevated access is on", sub = listOfNotNull(startedWords(on.source), at).joinToString(" · "), onClose = close)
             DlgBody {
                 DlgSteps(
                     listOf(
                         when (on.source) {
                             ElevatedStart.Source.USB -> DlgStep("You can unplug the phone", done = true, found = "It keeps running until the phone restarts or you press Stop.")
-                            ElevatedStart.Source.WIRELESS -> DlgStep("Wireless debugging is off again", done = true, found = "It starts again by itself after a restart, on Wi-Fi.")
+                            ElevatedStart.Source.WIRELESS -> if (elevated.keepsWirelessDebugging()) {
+                                DlgStep("Wireless debugging stays on", done = true, found = "On this phone, turning it off stops elevated access.")
+                            } else {
+                                DlgStep("Wireless debugging is off again", done = true, found = "It starts again by itself after a restart or an unplug, on Wi-Fi.")
+                            }
                             ElevatedStart.Source.ROOT -> DlgStep("Running with root", done = true, found = "It keeps running until the phone restarts or you press Stop.")
                         },
                     ),
@@ -155,28 +195,45 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
             }
             DlgFooter {
                 DlgSpacer()
-                DlgBtn("Done", BtnKind.PRIMARY) { onDismiss() }
+                DlgBtn("Done", BtnKind.PRIMARY) { close() }
             }
             return@Dlg
         }
-        val r = route
+        val t = tab
         DlgHeader(
             FiletIcons.Shield,
             "Elevated access",
-            sub = when (r) {
+            sub = when (t) {
                 Elevated.Route.DESKTOP -> "Started from your PC, over USB"
                 Elevated.Route.WIRELESS -> "Started on this phone, over Wi-Fi"
                 Elevated.Route.ROOT -> "Started with root"
                 null -> null
             },
-            onClose = onDismiss,
+            onClose = close,
         )
         DlgBody {
-            problem?.let {
-                DlgWarn(it)
-                Spacer(Modifier.height(6.dp))
-            }
             val starting = state as? Elevated.State.Starting
+            val running = wifi as? Elevated.Try.Running
+            val failed = (wifi as? Elevated.Try.Failed)?.takeIf { running == null }
+            val w = ways
+            if (w != null && w.size > 1 && t != null) {
+                DlgSegments(
+                    options = w.map { tabLabel(it) },
+                    selected = w.indexOf(t),
+                    marks = w.map { route ->
+                        when (route) {
+                            Elevated.Route.ROOT -> SegMark.RUNNING.takeIf { starting?.route == Elevated.Route.ROOT }
+                            Elevated.Route.WIRELESS -> when {
+                                running != null -> SegMark.RUNNING
+                                failed != null -> SegMark.FAILED
+                                else -> null
+                            }
+                            Elevated.Route.DESKTOP -> SegMark.WAITING.takeIf { pcWaiting }
+                        }
+                    },
+                ) { i -> pick(w[i]) }
+                Spacer(Modifier.height(10.dp))
+            }
             val devStep = DlgStep(
                 "Turn on Developer options",
                 done = facts.devOptions,
@@ -184,22 +241,39 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
                 button = if (maker == DevOptions.Maker.OPPO) "Open About device" else "Open About phone",
                 onButton = { open(DevOptions.aboutPhone()) },
             )
-            when (r) {
+            when (t) {
                 null -> Unit
-                Elevated.Route.ROOT -> DlgSteps(
-                    listOf(
-                        DlgStep(
-                            "Allow Filet root",
-                            done = false,
-                            say = listOf("Your root app asks once. Tap *Grant*."),
-                            button = if (starting == null) "Start" else null,
-                            onButton = { start(Elevated.Route.ROOT) },
-                            waiting = starting?.step?.let { "$it…" },
+                Elevated.Route.ROOT -> {
+                    problem?.takeIf { starting == null && it.startsWith("Root") }?.let {
+                        DlgWarn(it)
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    DlgSteps(
+                        listOf(
+                            DlgStep(
+                                "Allow Filet root",
+                                done = false,
+                                say = listOf("Your root app asks once. Tap *Grant*."),
+                                button = if (starting?.route != Elevated.Route.ROOT) "Start" else null,
+                                onButton = { elevated.begin(Elevated.Route.ROOT) },
+                                waiting = starting?.takeIf { it.route == Elevated.Route.ROOT }?.step?.let { "$it…" },
+                            ),
                         ),
-                    ),
-                )
+                    )
+                }
                 Elevated.Route.WIRELESS -> {
-                    val paired = facts.paired
+                    val screen = onScreen != false
+                    // A start that found this Wi-Fi not set up shows its pairing as not done here.
+                    val notHere = failed?.why?.startsWith("This Wi-Fi isn't set up") == true
+                    val pairedHere = if (screen) facts.paired else facts.selfPaired && !notHere
+                    // The one wait line, on whichever of Pair and Start is the current step.
+                    val waiting = running?.step?.let { "$it…" } ?: failed?.let { ElevatedWords.short(it.why) }
+                    val waitAction = when {
+                        running != null -> "Cancel"
+                        failed != null && !notHere -> "Retry"
+                        else -> null
+                    }
+                    val onWaitAction = { if (running != null) elevated.cancel(Elevated.Route.WIRELESS) else elevated.begin(Elevated.Route.WIRELESS) }
                     DlgSteps(
                         listOf(
                             devStep,
@@ -211,27 +285,51 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
                                 button = "Open Wi-Fi",
                                 onButton = { open(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)) },
                             ),
-                            if (paired) DlgStep(
+                            if (screen) {
+                                DlgStep(
+                                    if (pairedHere) "Paired with Wireless debugging" else "Pair with Wireless debugging",
+                                    done = pairedHere,
+                                    say = listOf("Tap *Wireless debugging*, turn it on, then tap *Pair device with pairing code*. Type the code into Filet's notification."),
+                                    button = if (running == null && failed == null) "Open Wireless debugging" else null,
+                                    onButton = {
+                                        elevated.begin(Elevated.Route.WIRELESS)
+                                        open(DevOptions.developerOptions(DevOptions.WIRELESS_KEY))
+                                    },
+                                    waiting = waiting,
+                                    waitAction = waitAction,
+                                    onWaitAction = onWaitAction,
+                                    waitFailed = failed != null,
+                                )
+                            } else {
+                                DlgStep(
+                                    if (pairedHere) "Paired" else "Pair this Wi-Fi",
+                                    done = pairedHere,
+                                    found = "On this Wi-Fi",
+                                    say = listOf("This phone has no pairing screen, so one start from your PC pairs the Wi-Fi it is on. After that, Wi-Fi starts it with no PC."),
+                                    aside = "Open the PC tab",
+                                    onAside = { pick(Elevated.Route.DESKTOP) },
+                                )
+                            },
+                            DlgStep(
                                 "Start",
                                 done = false,
-                                say = listOf("Filet turns Wireless debugging on, starts, and turns it off again."),
-                                button = if (starting == null) "Start" else null,
-                                onButton = { start(Elevated.Route.WIRELESS) },
-                                waiting = starting?.step?.let { "$it…" },
-                            ) else DlgStep(
-                                "Pair with Wireless debugging",
-                                done = false,
-                                say = listOf("Tap *Wireless debugging*, turn it on, then tap *Pair device with pairing code*. Type the code into Filet's notification."),
-                                button = if (starting == null) "Open Wireless debugging" else null,
-                                onButton = {
-                                    start(Elevated.Route.WIRELESS)
-                                    open(DevOptions.developerOptions(DevOptions.WIRELESS_KEY))
-                                },
-                                waiting = starting?.step?.let { "$it…" },
+                                say = listOf(
+                                    if (elevated.keepsWirelessDebugging()) "Filet turns Wireless debugging on and starts. On this phone it stays on while elevated access runs."
+                                    else "Filet turns Wireless debugging on, starts, and turns it off again.",
+                                ),
+                                button = if (running == null && failed == null) "Start" else null,
+                                onButton = { elevated.begin(Elevated.Route.WIRELESS) },
+                                waiting = waiting,
+                                waitAction = waitAction ?: "Retry".takeIf { failed != null },
+                                onWaitAction = onWaitAction,
+                                waitFailed = failed != null,
                             ),
                         ),
                     )
-                    DlgCaption("Once paired, it starts again by itself after a restart, and turns Wireless debugging off each time.")
+                    DlgCaption(
+                        if (elevated.keepsWirelessDebugging()) "Once paired, it starts again by itself after a restart."
+                        else "Once paired, it starts again by itself after a restart, and turns Wireless debugging off each time.",
+                    )
                 }
                 Elevated.Route.DESKTOP -> {
                     val plugStep = DlgStep(
@@ -241,7 +339,17 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
                             "If it asks “Allow USB debugging?”, tap *Allow*. Then press *Start elevated access* in Filet Desktop.",
                             "If it asks how to use USB, pick *Transfer files*.".takeIf { maker == DevOptions.Maker.HUAWEI },
                         ),
-                        waiting = "Waiting for Filet Desktop…",
+                        waiting = "Waiting for Filet Desktop…".takeIf { pcWaiting },
+                        waitAction = "Cancel",
+                        onWaitAction = {
+                            pcCancelled = true
+                            elevated.cancel(Elevated.Route.DESKTOP)
+                        },
+                        button = "Wait for Filet Desktop".takeIf { !pcWaiting },
+                        onButton = {
+                            pcCancelled = false
+                            elevated.begin(Elevated.Route.DESKTOP)
+                        },
                     )
                     DlgSteps(
                         listOf(
@@ -278,9 +386,15 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
         }
         DlgFooter {
             DlgSpacer()
-            DlgBtn("Close", fill = false) { onDismiss() }
+            DlgBtn("Close", fill = false) { close() }
         }
     }
+}
+
+private fun tabLabel(route: Elevated.Route) = when (route) {
+    Elevated.Route.ROOT -> "Root"
+    Elevated.Route.WIRELESS -> "Wi-Fi"
+    Elevated.Route.DESKTOP -> "PC"
 }
 
 private fun startedWords(source: ElevatedStart.Source) = when (source) {
@@ -295,6 +409,7 @@ private data class Facts(
     val usbDebugging: Boolean = false,
     val wifi: Boolean = false,
     val paired: Boolean = false,
+    val selfPaired: Boolean = false,
 ) {
     companion object {
         fun read(context: Context, graph: dev.niccc2007.filet.FiletGraph) = Facts(
@@ -302,6 +417,7 @@ private data class Facts(
             usbDebugging = DevOptions.usbDebugging(context),
             wifi = ElevatedBoot.onWifi(context),
             paired = graph.elevated.wireless.paired(),
+            selfPaired = graph.elevated.wireless.selfPaired(),
         )
     }
 }

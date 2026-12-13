@@ -21,6 +21,8 @@ import kotlinx.coroutines.launch
  */
 object ElevatedNotices {
     private const val CHANNEL = "elevated"
+    /** Silent: progress while it starts again by itself, which needs no hand. */
+    private const val CHANNEL_QUIET = "elevated-progress"
     const val KEY_CODE = "code"
     /** MainActivity opens Set up when started with this. */
     const val EXTRA_SETUP = "dev.niccc2007.filet.extra.ELEVATED_SETUP"
@@ -31,6 +33,14 @@ object ElevatedNotices {
             m.createNotificationChannel(
                 NotificationChannel(CHANNEL, "Elevated access", NotificationManager.IMPORTANCE_HIGH).apply {
                     description = "Pairing with Wireless debugging, and when elevated access stops at a restart"
+                },
+            )
+        }
+        if (m.getNotificationChannel(CHANNEL_QUIET) == null) {
+            m.createNotificationChannel(
+                NotificationChannel(CHANNEL_QUIET, "Elevated access starting again", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Progress while elevated access starts again by itself"
+                    setShowBadge(false)
                 },
             )
         }
@@ -107,12 +117,41 @@ object ElevatedNotices {
         manager(context)?.cancel(Notifications.ELEVATED_PAIR)
     }
 
-    /** It ended with a restart and could not start again by itself. */
-    /** It stopped without a Stop, in this boot, and Filet couldn't start it again by itself. */
-    fun stoppedNow(context: Context) {
+    /**
+     * While it starts again by itself (mock filet-elevated-start-mock P3): silent, with progress and
+     * Cancel, in the slot the stopped notice takes if it can't.
+     */
+    fun restarting(context: Context, step: String) {
+        val m = manager(context) ?: return
+        val cancel = PendingIntent.getBroadcast(
+            context, 5204, Intent(context, ElevatedCancelStart::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        m.notify(
+            Notifications.ELEVATED,
+            Notification.Builder(context, CHANNEL_QUIET)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle("Starting elevated access again")
+                .setContentText("Over Wi-Fi · " + step.replaceFirstChar { it.lowercase() })
+                .setProgress(0, 0, true)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(Notification.CATEGORY_PROGRESS)
+                .setContentIntent(setup(context))
+                .addAction(Notification.Action.Builder(null, "Cancel", cancel).build())
+                .build(),
+        )
+    }
+
+    /** It stopped without a Stop, in this boot, and Filet couldn't start it again by itself: [why], and the way back. */
+    fun stoppedNow(context: Context, why: String?) {
+        val text = when (why) {
+            null, ElevatedWords.PLUG_IN -> ElevatedWords.PLUG_IN + "."
+            else -> "$why. " + ElevatedWords.PLUG_IN + "."
+        }
         manager(context)?.notify(
             Notifications.ELEVATED,
-            base(context, "Elevated access stopped", "Plug into your PC and Filet Desktop starts it again.")
+            base(context, "Elevated access stopped", text)
                 .setContentIntent(setup(context))
                 .addAction(Notification.Action.Builder(null, "Set up", setup(context)).build())
                 .setAutoCancel(true)
@@ -152,6 +191,13 @@ class ElevatedPairReply : BroadcastReceiver() {
         val code = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(ElevatedNotices.KEY_CODE)?.toString() ?: return
         ElevatedNotices.pairingWith(context)
         runCatching { FiletApp.graphOf(context.applicationContext).elevated.wireless.onCode(code) }
+    }
+}
+
+/** Cancel, from the "starting again" notification. */
+class ElevatedCancelStart : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        runCatching { FiletApp.graphOf(context.applicationContext).elevated.cancel(Elevated.Route.WIRELESS) }
     }
 }
 

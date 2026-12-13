@@ -7,19 +7,51 @@ import android.provider.Settings
 import org.xmlpull.v1.XmlPullParser
 
 /**
- * The one route Set up shows on a phone. Never two: two ways shown at once read as two things to
- * do. Root when the phone is rooted; else Wireless debugging when its Settings has that row; else
- * Filet Desktop over USB, which every phone with USB debugging can use.
+ * The ways Set up offers on a phone, one tab each (mock filet-elevated-start-mock P1). Root only
+ * on a rooted phone; Wi-Fi on Android 11 and later, whether or not the phone's Settings has a
+ * Wireless debugging screen (without one it pairs through one start from the PC); the PC always,
+ * since every phone with USB debugging can use it.
+ *
+ * Decision: a tab per way, each keeping its own progress, replaces "one route per phone". One
+ * route hid the Wi-Fi start from a phone with no Wireless debugging screen even once it was set
+ * up for it, and offered nothing while that start was retried after an unplug.
  */
 object ElevatedRoute {
     /** Wireless debugging came with Android 11. */
     const val WIRELESS_SDK = 30
 
-    /** [wirelessRow] null means the Settings app could not be read; on Android 11+ the row is assumed. */
-    fun of(rooted: Boolean, sdk: Int, wirelessRow: Boolean?): Elevated.Route = when {
-        rooted -> Elevated.Route.ROOT
-        sdk >= WIRELESS_SDK && wirelessRow != false -> Elevated.Route.WIRELESS
+    fun ways(rooted: Boolean, sdk: Int): List<Elevated.Route> = buildList {
+        if (rooted) add(Elevated.Route.ROOT)
+        if (sdk >= WIRELESS_SDK) add(Elevated.Route.WIRELESS)
+        add(Elevated.Route.DESKTOP)
+    }
+
+    /**
+     * Whether Wi-Fi pairs on the phone's own Wireless debugging screen. [wirelessRow] null means
+     * the Settings app could not be read; on Android 11+ the screen is assumed.
+     */
+    fun pairsOnScreen(sdk: Int, wirelessRow: Boolean?): Boolean = sdk >= WIRELESS_SDK && wirelessRow != false
+
+    /**
+     * The tab Set up opens on: the one last used, while this phone still has it; the first time,
+     * the way most likely to work by itself (root, then Wi-Fi where it pairs on a screen or was
+     * paired through the PC, then the PC).
+     */
+    fun firstTab(ways: List<Elevated.Route>, last: Elevated.Route?, onScreen: Boolean, selfPaired: Boolean): Elevated.Route = when {
+        last != null && last in ways -> last
+        Elevated.Route.ROOT in ways -> Elevated.Route.ROOT
+        Elevated.Route.WIRELESS in ways && (onScreen || selfPaired) -> Elevated.Route.WIRELESS
         else -> Elevated.Route.DESKTOP
+    }
+
+    /**
+     * Whether the phone can start it again by itself, with no hand: root, or Wi-Fi with the right to
+     * switch Wireless debugging and a pairing for the kind of Wi-Fi start this phone has.
+     */
+    fun byItself(rooted: Boolean, ways: List<Elevated.Route>, mayToggle: Boolean, onScreen: Boolean, paired: Boolean, selfPaired: Boolean): Elevated.Route? = when {
+        rooted -> Elevated.Route.ROOT
+        Elevated.Route.WIRELESS in ways && mayToggle && (if (onScreen) paired else selfPaired) -> Elevated.Route.WIRELESS
+        else -> null
     }
 }
 

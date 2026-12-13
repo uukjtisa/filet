@@ -1056,6 +1056,9 @@
         <receiver
             android:name=".elevated.ElevatedStopNow"
             android:exported="false" />
+        <receiver
+            android:name=".elevated.ElevatedCancelStart"
+            android:exported="false" />
 
         <!--
           Elevated access's service saying it is up, with its port and token. Exported because the

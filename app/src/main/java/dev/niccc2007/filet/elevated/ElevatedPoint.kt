@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,31 +62,95 @@ object ElevatedPoint {
 fun ElevatedClosedNote(modifier: Modifier = Modifier) {
     val colors = Filet.colors
     val context = LocalContext.current
+    val graph = androidx.compose.runtime.remember { dev.niccc2007.filet.FiletApp.graphOf(context.applicationContext) }
+    val state by graph.elevated.state.collectAsState()
+    val stoppedWhy by graph.elevated.stoppedWhy.collectAsState()
+    val starting = state as? Elevated.State.Starting
+    val stopped = (state as? Elevated.State.Stopped)?.takeIf { !it.atRestart && stoppedWhy != null }
     Column(
         modifier.padding(horizontal = 22.dp, vertical = 38.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(FiletIcons.Shield, null, tint = colors.fg3.copy(alpha = 0.4f), modifier = Modifier.size(30.dp))
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "Android keeps this folder closed",
-            fontSize = 12.5.sp,
-            color = colors.fg2,
-            fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            "Open with elevated access",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.accent)
-                .clickable { ElevatedSetup.startOrSetUp(context) }
-                .padding(horizontal = 15.dp, vertical = 9.dp),
-        )
+        when {
+            // Starting, by itself after an unplug or from a Start (mock filet-elevated-start-mock P2):
+            // what it is doing, a bar, and Cancel. The folder lists by itself once it is on.
+            starting != null && starting.route != Elevated.Route.DESKTOP -> {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(26.dp), color = colors.accent, strokeWidth = 2.5.dp)
+                Spacer(Modifier.height(10.dp))
+                Title(if (starting.again) "Elevated access is starting again" else "Elevated access is starting")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    (ElevatedWords.over(starting.route) + " · " + starting.step).replaceFirstChar { it.uppercase() },
+                    fontSize = 11.sp,
+                    color = colors.fg3,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.material3.LinearProgressIndicator(
+                    Modifier.width(170.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
+                    color = colors.accent,
+                    trackColor = colors.sunken,
+                )
+                if (starting.route == Elevated.Route.WIRELESS) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Cancel",
+                        fontSize = 11.sp,
+                        color = colors.fg2,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(colors.high)
+                            .clickable { graph.elevated.cancel(Elevated.Route.WIRELESS) }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            }
+            // Stopped and couldn't start again by itself: why, and the way back.
+            stopped != null -> {
+                Icon(FiletIcons.Lock, null, tint = colors.fg3.copy(alpha = 0.4f), modifier = Modifier.size(30.dp))
+                Spacer(Modifier.height(10.dp))
+                Title("Elevated access stopped")
+                Spacer(Modifier.height(4.dp))
+                Text(stoppedWhy.orEmpty(), fontSize = 11.sp, color = colors.fg3, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(12.dp))
+                Action(FiletIcons.Usb, "Start from your PC") { ElevatedSetup.show(Elevated.Route.DESKTOP) }
+            }
+            else -> {
+                Icon(FiletIcons.Shield, null, tint = colors.fg3.copy(alpha = 0.4f), modifier = Modifier.size(30.dp))
+                Spacer(Modifier.height(10.dp))
+                Title("Android keeps this folder closed")
+                Spacer(Modifier.height(12.dp))
+                Action(null, "Open with elevated access") { ElevatedSetup.startOrSetUp(context) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Title(text: String) = Text(
+    text,
+    fontSize = 12.5.sp,
+    color = Filet.colors.fg2,
+    fontWeight = FontWeight.Medium,
+    textAlign = TextAlign.Center,
+)
+
+@Composable
+private fun Action(icon: androidx.compose.ui.graphics.vector.ImageVector?, label: String, onClick: () -> Unit) {
+    val colors = Filet.colors
+    androidx.compose.foundation.layout.Row(
+        Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.accent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 15.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onPrimary)
     }
 }
