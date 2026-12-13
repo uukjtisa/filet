@@ -156,7 +156,28 @@ class ElevatedClient(
 
     private fun <T> call(op: Op, args: DataOutputStream.() -> Unit = {}, read: (Socket, DataInputStream) -> T): T {
         val (socket, input) = open(op, args)
-        socket.use { return read(it, input) }
+        socket.use {
+            try {
+                return read(it, input)
+            } catch (e: java.io.IOException) {
+                // A connection cut mid-answer on 127.0.0.1 is the service dying under the call.
+                if (e !is Refused) lost()
+                throw e
+            }
+        }
+    }
+
+    /**
+     * The service stopped answering: say so once, the moment it is seen.
+     *
+     * Bug identified here: a connection that opened and then closed before the service's proof (a
+     * service being killed as adbd restarts) marked it not running without telling Filet, so the
+     * start again waited for the next 30-second look. Every way a call finds it gone ends here.
+     */
+    private fun lost() {
+        val was = alive
+        alive = false
+        if (was) onGone()
     }
 
     /** Connect, send [op] and its [args], and read the first answer; the socket is the caller's. */
@@ -171,8 +192,7 @@ class ElevatedClient(
             socket.tcpNoDelay = true
         } catch (e: java.io.IOException) {
             runCatching { socket.close() }
-            if (alive) onGone()
-            alive = false
+            lost()
             throw Refused(Refused.Kind.GONE, "Elevated access is not running")
         }
         try {
@@ -192,7 +212,7 @@ class ElevatedClient(
             val proven = runCatching { input.readFully(theirs) }.isSuccess &&
                 ElevatedWire.sameProof(theirs, ElevatedWire.proof(at.token, ElevatedWire.Side.SERVICE, nonce))
             if (!proven) {
-                alive = false
+                lost()
                 throw Refused(Refused.Kind.GONE, "Elevated access is not running")
             }
             answer(input)
@@ -200,6 +220,7 @@ class ElevatedClient(
             return socket to input
         } catch (e: Throwable) {
             runCatching { socket.close() }
+            if (e is java.io.IOException && e !is Refused) lost()
             throw e
         }
     }

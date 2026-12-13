@@ -36,6 +36,18 @@ object ElevatedWords {
         Elevated.Route.DESKTOP -> "from your PC"
     }
 
+    /** The step shown the moment a gone service is seen, before the start's own first step. */
+    const val FIRST_STEP = "Starting"
+
+    /**
+     * The Activity line's detail when Filet starts it again by itself.
+     *
+     * Bug identified here: it read "It stopped (stopped); starting it again", the code's own word
+     * for the cause in brackets. It says what took it down, when that was an unplug, and how.
+     */
+    fun again(route: Elevated.Route, afterUnplug: Boolean): String =
+        (if (afterUnplug) "USB was unplugged; starting it again " else "Starting it again ") + over(route)
+
     /** A start's failure in a few words, for the folder's note and the notification. */
     fun short(why: String): String = when {
         why.startsWith("This Wi-Fi isn't set up") -> "Wi-Fi isn't set up on this network"

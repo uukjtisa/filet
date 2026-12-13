@@ -53,6 +53,34 @@ object ElevatedRoute {
         Elevated.Route.WIRELESS in ways && mayToggle && (if (onScreen) paired else selfPaired) -> Elevated.Route.WIRELESS
         else -> null
     }
+
+    /** Android's own word for the USB port's state (UsbManager.ACTION_USB_STATE, sent by the system only). */
+    const val USB_STATE = "android.hardware.usb.action.USB_STATE"
+
+    /**
+     * Whether a broadcast is the cable coming out: power gone, or the USB port saying it is no longer
+     * connected. [connected] is USB_STATE's "connected" extra, null when it has none.
+     *
+     * Decision: the unplug itself is the cue to look, not a timer. A look every 30 s left the folder
+     * saying "closed to apps" and the start again unseen for up to half a minute after an unplug.
+     * A plug-in is not watched: Filet Desktop starts a killed service again on the plug.
+     */
+    fun unplugged(action: String?, connected: Boolean?): Boolean =
+        action == "android.intent.action.ACTION_POWER_DISCONNECTED" || (action == USB_STATE && connected == false)
+
+    /** After an unplug: a look every half second for six seconds, since adbd takes a moment to go down. */
+    const val UNPLUG_LOOK_MS = 500L
+    const val UNPLUG_LOOKS = 12
+
+    /** How long after an unplug a gone service is put down to it. */
+    const val UNPLUG_RECENT_MS = 15_000L
+
+    /**
+     * Whether a gone service is started again now: at most once a minute, so one that keeps being
+     * killed doesn't spin, except right after an unplug, which is a cause of its own (a replug and a
+     * second unplug inside a minute must not be ignored).
+     */
+    fun reviveNow(sinceLastMs: Long, afterUnplug: Boolean): Boolean = afterUnplug || sinceLastMs >= 60_000
 }
 
 /**

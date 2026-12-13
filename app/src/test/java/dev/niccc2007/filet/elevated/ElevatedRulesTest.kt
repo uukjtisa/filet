@@ -88,6 +88,31 @@ class ElevatedRulesTest {
     }
 
     @Test
+    fun `the cable coming out is an unplug, a plug-in or a mode change is not`() {
+        assertTrue(ElevatedRoute.unplugged("android.intent.action.ACTION_POWER_DISCONNECTED", null))
+        assertTrue(ElevatedRoute.unplugged(ElevatedRoute.USB_STATE, connected = false))
+        assertFalse(ElevatedRoute.unplugged(ElevatedRoute.USB_STATE, connected = true))
+        assertFalse(ElevatedRoute.unplugged(ElevatedRoute.USB_STATE, connected = null))
+        assertFalse(ElevatedRoute.unplugged("android.intent.action.ACTION_POWER_CONNECTED", null))
+        assertFalse(ElevatedRoute.unplugged(null, false))
+    }
+
+    @Test
+    fun `a gone service starts again at most once a minute, except right after an unplug`() {
+        assertFalse(ElevatedRoute.reviveNow(sinceLastMs = 10_000, afterUnplug = false))
+        assertTrue(ElevatedRoute.reviveNow(sinceLastMs = 10_000, afterUnplug = true))
+        assertTrue(ElevatedRoute.reviveNow(sinceLastMs = 60_000, afterUnplug = false))
+        // Six seconds of looks fit well inside the time an unplug is held to be the cause.
+        assertTrue(ElevatedRoute.UNPLUG_LOOK_MS * ElevatedRoute.UNPLUG_LOOKS < ElevatedRoute.UNPLUG_RECENT_MS)
+    }
+
+    @Test
+    fun `starting again by itself says what took it down and how, in words`() {
+        assertEquals("USB was unplugged; starting it again over Wi-Fi", ElevatedWords.again(Elevated.Route.WIRELESS, afterUnplug = true))
+        assertEquals("Starting it again with root", ElevatedWords.again(Elevated.Route.ROOT, afterUnplug = false))
+    }
+
+    @Test
     fun `a failed start is said in a few words, each with its way back`() {
         assertEquals("Wi-Fi isn't set up on this network", ElevatedWords.short("This Wi-Fi isn't set up yet: start it from Filet Desktop once while on it."))
         assertEquals("Not on Wi-Fi", ElevatedWords.short("Join a Wi-Fi network first. Android runs Wireless debugging only on Wi-Fi."))

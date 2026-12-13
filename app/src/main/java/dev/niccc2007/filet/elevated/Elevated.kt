@@ -40,7 +40,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
         if (port != null && token != null) dev.niccc2007.filet.vfs.elevated.ElevatedWire.Endpoint(port, token) else null
     }
 
-    val client = ElevatedClient({ endpoint }, onGone = { revive("gone") })
+    val client = ElevatedClient({ endpoint }, onGone = { revive() })
 
     /** A way to start it; Set up shows one tab for each this phone has ([ElevatedRoute.ways]). */
     enum class Route { ROOT, WIRELESS, DESKTOP }
@@ -95,6 +95,18 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
     @Volatile
     private var held = false
 
+    // Above init: its refresh runs on another thread at once and may revive before the class is built.
+
+    /** When the cable last came out (elapsedRealtime), 0 for never. */
+    @Volatile
+    private var unpluggedAt = 0L
+
+    /** One revive at a time: a failed call and the look that follows it both report the same death. */
+    private val reviving = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    @Volatile
+    private var unplugWatch: Job? = null
+
     /** Turned on once and not stopped since. Kept through restarts. */
     val turnedOn: Boolean get() = prefs.getString(KEY_ON) == "1"
 
@@ -116,6 +128,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
             }
         }
         scope.launch(Dispatchers.IO) { refresh() }
+        watchTheCable()
         // A "starting again" notice from a process that died mid-start says nothing true now.
         ElevatedNotices.clearRestarting(app)
     }
@@ -141,7 +154,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
             else -> State.Off
         }
         // Wanted and not there, in this boot: adbd took it down (a replug, a USB mode change).
-        if (now is State.Stopped && !now.atRestart) revive("stopped")
+        if (now is State.Stopped && !now.atRestart) revive()
         if (_state.value !is State.Starting || info != null) _state.value = now
         now
     }
@@ -337,24 +350,78 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
      * on some phones every replug or USB mode change, on all of them USB debugging switched off).
      * Started again where Filet can by itself: root, or over Wi-Fi on a phone paired for it. Else a
      * notice says to plug into the PC, where Filet Desktop starts it again on the plug. At most once
-     * a minute, so a service that keeps being killed doesn't spin.
+     * a minute ([ElevatedRoute.reviveNow]), so a service that keeps being killed doesn't spin.
+     *
+     * The state turns to starting again (or stopped) the moment the death is seen, before the start
+     * does its first step, so the folder, the notification and Settings say so at once.
      */
-    private fun revive(why: String) {
+    private fun revive() {
         if (!turnedOn || held || _state.value is State.Starting) return
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now - revivedAt < 60_000) return
+        val afterUnplug = unpluggedAt > 0 && now - unpluggedAt < ElevatedRoute.UNPLUG_RECENT_MS
+        if (!ElevatedRoute.reviveNow(now - revivedAt, afterUnplug)) return
+        if (!reviving.compareAndSet(false, true)) return
         revivedAt = now
         scope.launch(Dispatchers.IO) {
-            if (client.ping() != null) return@launch
-            val by = byItself()
-            if (by == null) {
-                held = true
-                _stoppedWhy.value = ElevatedWords.PLUG_IN
-                ElevatedNotices.stoppedNow(app, ElevatedWords.PLUG_IN)
-                return@launch
+            try {
+                if (client.ping() != null) return@launch
+                val by = byItself()
+                if (by == null) {
+                    held = true
+                    _stoppedWhy.value = ElevatedWords.PLUG_IN
+                    _state.value = State.Stopped(atRestart = false)
+                    ElevatedNotices.stoppedNow(app, ElevatedWords.PLUG_IN)
+                    return@launch
+                }
+                if (by == Route.WIRELESS) _wifi.value = Try.Running(ElevatedWords.FIRST_STEP)
+                _state.value = State.Starting(by, ElevatedWords.FIRST_STEP, again = true)
+                ElevatedNotices.restarting(app, ElevatedWords.over(by), ElevatedWords.FIRST_STEP, cancellable = by == Route.WIRELESS)
+                record("Elevated access stopped", ElevatedWords.again(by, afterUnplug), false)
+                begin(by, again = true)
+            } finally {
+                reviving.set(false)
             }
-            record("Elevated access stopped", "It stopped ($why); starting it again", false)
-            begin(by, again = true)
+        }
+    }
+
+    /**
+     * The cable came out ([ElevatedRoute.unplugged]). On a phone whose adbd restarts at an unplug the
+     * service dies a moment later; look for it every half second until it is gone (start again) or
+     * has clearly outlived the unplug.
+     */
+    private fun onUnplugged() {
+        if (!turnedOn || held || _state.value !is State.On) return
+        unpluggedAt = android.os.SystemClock.elapsedRealtime()
+        if (unplugWatch?.isActive == true) return
+        unplugWatch = scope.launch(Dispatchers.IO) {
+            repeat(ElevatedRoute.UNPLUG_LOOKS) {
+                if (_state.value !is State.On) return@launch
+                if (client.ping() == null) {
+                    revive()
+                    return@launch
+                }
+                delay(ElevatedRoute.UNPLUG_LOOK_MS)
+            }
+        }
+    }
+
+    private fun watchTheCable() {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: android.content.Intent) {
+                // USB_STATE is sticky: the copy handed over at registration is not an unplug.
+                if (isInitialStickyBroadcast) return
+                val connected = intent.extras?.takeIf { it.containsKey("connected") }?.getBoolean("connected")
+                if (ElevatedRoute.unplugged(intent.action, connected)) onUnplugged()
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_POWER_DISCONNECTED)
+            addAction(ElevatedRoute.USB_STATE)
+        }
+        // Exported, since both are sent by the system alone (protected broadcasts): no app can fake one.
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            else app.registerReceiver(receiver, filter)
         }
     }
 
