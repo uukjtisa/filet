@@ -134,6 +134,13 @@ class ElevatedClient(
         args.forEach { writeUTF(it) }
     }) { _, input -> input.readUTF() }
 
+    /** Android's rollbacks ([ElevatedWire.RollbackOp]); the answer as the service gave it. */
+    fun rollback(sub: String, vararg args: String): String = call(Op.ROLLBACK, {
+        writeUTF(sub)
+        writeInt(args.size)
+        args.forEach { writeUTF(it) }
+    }) { _, input -> input.readUTF() }
+
     fun exec(argv: List<String>, stdin: InputStream? = null): Ran {
         val (socket, input) = open(Op.EXEC) {
             writeInt(argv.size)

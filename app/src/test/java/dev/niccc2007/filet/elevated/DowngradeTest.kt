@@ -1,0 +1,84 @@
+package dev.niccc2007.filet.elevated
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Going back a version and undoing an update through Elevated access. */
+class DowngradeTest {
+
+    @Test
+    fun `each phone goes back the best way it has`() {
+        assertEquals(Downgrade.Way.KEEP_DATA_DEBUGGABLE, Downgrade.way(installedDebuggable = true, root = false))
+        assertEquals(Downgrade.Way.KEEP_DATA_DEBUGGABLE, Downgrade.way(installedDebuggable = true, root = true))
+        assertEquals(Downgrade.Way.KEEP_DATA_ROOT, Downgrade.way(installedDebuggable = false, root = true))
+        assertEquals(Downgrade.Way.LOSE_DATA, Downgrade.way(installedDebuggable = false, root = false))
+    }
+
+    @Test
+    fun `older asks, newer keeps a rollback, the same version and a first install do neither`() {
+        assertTrue(Downgrade.isOlder(4, 5))
+        assertFalse(Downgrade.isOlder(5, 5))
+        assertFalse(Downgrade.isOlder(4, null))
+        assertTrue(Downgrade.keepsRollback(6, 5))
+        assertFalse(Downgrade.keepsRollback(5, 5))
+        assertFalse(Downgrade.keepsRollback(6, null))
+    }
+
+    @Test
+    fun `pm's session line carries rollback for an update and -d for going back with data`() {
+        assertEquals(listOf("pm", "install-create", "-r"), Downgrade.createArgs(rollback = false, downgrade = false))
+        assertEquals(listOf("pm", "install-create", "-r", "--enable-rollback"), Downgrade.createArgs(rollback = true, downgrade = false))
+        assertEquals(listOf("pm", "install-create", "-r", "-d"), Downgrade.createArgs(rollback = false, downgrade = true))
+    }
+
+    @Test
+    fun `the service's rollback list is read, and a line that doesn't parse is skipped`() {
+        val said = "129010823 com.example.game 2 1\nnot a line\n7 org.other 40 39"
+        assertEquals(
+            listOf(Downgrade.Rollback(129010823, "com.example.game", 2, 1), Downgrade.Rollback(7, "org.other", 40, 39)),
+            Downgrade.rollbacks(said),
+        )
+        assertEquals(emptyList<Downgrade.Rollback>(), Downgrade.rollbacks(""))
+    }
+
+    @Test
+    fun `scripts take only a real package name, never anything a shell would read`() {
+        assertTrue(Downgrade.safePackage("com.rockstargames.gtasa"))
+        assertFalse(Downgrade.safePackage("com.x; rm -rf /"))
+        assertFalse(Downgrade.safePackage("nodot"))
+        assertFalse(Downgrade.safePackage("com.x\$(id)"))
+        for (script in listOf<(String) -> String>({ Downgrade.keepScript(it, data = true) }, Downgrade::putBackScript, Downgrade::undoKeepScript, Downgrade::reinstallKeptScript)) {
+            val refused = runCatching { script("com.x;reboot") }.isFailure
+            assertTrue(refused)
+        }
+    }
+
+    @Test
+    fun `without root only the APKs are set aside, with root the data too, and it comes back owned by the new app`() {
+        val plain = Downgrade.keepScript("com.example.game", data = false)
+        assertTrue(plain.contains("pm path com.example.game"))
+        assertFalse(plain.contains("/data/data/"))
+        val root = Downgrade.keepScript("com.example.game", data = true)
+        assertTrue(root.contains("cp -a /data/data/com.example.game"))
+        assertTrue(root.contains("mv /data/media/0/Android/obb/com.example.game"))
+        val back = Downgrade.putBackScript("com.example.game")
+        assertTrue(back.contains("chown -R \$uid:1078 /data/media/0/Android/data/com.example.game"))
+        assertTrue(back.contains("chown -R \$uid:1079 /data/media/0/Android/obb/com.example.game"))
+        assertTrue(back.contains("restorecon -RF /data/data/com.example.game"))
+        assertTrue(back.endsWith("echo restored"))
+    }
+
+    @Test
+    fun `the question warns before data goes, and only that way is red`() {
+        val lose = DowngradeWords.ask("GTA V", "4.4.5", Downgrade.Way.LOSE_DATA)
+        assertTrue(lose.danger)
+        assertEquals("Uninstall and go back", lose.confirm)
+        assertTrue(lose.warn!!.contains("deleted"))
+        assertFalse(DowngradeWords.ask("GTA V", "4.4.5", Downgrade.Way.KEEP_DATA_DEBUGGABLE).danger)
+        val root = DowngradeWords.ask("GTA V", "4.4.5", Downgrade.Way.KEEP_DATA_ROOT)
+        assertFalse(root.danger)
+        assertTrue(root.warn!!.contains("older version may not read"))
+    }
+}

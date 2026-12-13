@@ -1,6 +1,5 @@
 package dev.niccc2007.filet.apk
 
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -100,33 +99,10 @@ fun AppsScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneContr
         }
         .orEmpty()
 
-    // A held app's menu (mock P6), and Clear data's confirmation.
+    // A held app's menu (mock P6). Clear data asks, clears and answers in the app work dialogue.
     var held by remember { mutableStateOf<Pair<InstalledApp, androidx.compose.ui.geometry.Offset>?>(null) }
-    var clearing by remember { mutableStateOf<InstalledApp?>(null) }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     held?.let { (app, at) ->
-        AppHoldMenu(vm, app, at, onClearData = { clearing = app }) { held = null }
-    }
-    clearing?.let { app ->
-        val dataSize by androidx.compose.runtime.produceState<Long?>(null, app.packageName) {
-            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                dev.niccc2007.filet.vfs.provider.elevated.AppStats.dataBytes(context, app.packageName)
-            }
-        }
-        dev.niccc2007.filet.browser.ConfirmDialog(
-            title = "Clear ${app.label}'s data?",
-            body = "Its sign-in, settings and downloads on this phone are deleted. This can't be undone.",
-            confirm = "Clear data",
-            destructive = true,
-            onDismiss = { clearing = null },
-            sub = dataSize?.let { dev.niccc2007.filet.browser.humanSize(it) },
-        ) {
-            clearing = null
-            scope.launch {
-                dev.niccc2007.filet.elevated.AppPowers.clearData(context, app.packageName, app.label)
-                    ?.let { vm.toast(it) } ?: vm.toast("Cleared ${app.label}'s data")
-            }
-        }
+        AppHoldMenu(vm, app, at, onClearData = { vm.appJobs.clearData(app.packageName, app.label) }) { held = null }
     }
 
     Column(Modifier.fillMaxSize()) {

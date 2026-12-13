@@ -51,6 +51,10 @@ internal fun AppHoldMenu(
     val cache by produceState<Long?>(null, app.packageName, on) {
         value = if (on) withContext(Dispatchers.IO) { dev.niccc2007.filet.vfs.provider.elevated.AppStats.cacheBytes(context, app.packageName) } else null
     }
+    // Shown only when Android keeps the version before an update Filet installed (Downgrade).
+    val undoable by produceState(false, app.packageName, on) {
+        value = on && vm.appJobs.rollbackFor(app.packageName) != null
+    }
 
     fun power(done: String, block: suspend () -> String?) {
         scope.launch { vm.toast(block() ?: done) }
@@ -107,6 +111,9 @@ internal fun AppHoldMenu(
                         run = {},
                     ),
                 )
+            }
+            if (undoable) {
+                add(SelectionAction("undo-update", "Undo update", FiletIcons.Undo, detail = "Back to the version before, with its data", group = SelectionAction.Group.EDIT, run = { vm.appJobs.undoUpdate(app.packageName, app.label) }))
             }
             if (on) add(SelectionAction("clear", "Clear data…", FiletIcons.Delete, danger = true, group = SelectionAction.Group.EDIT, run = onClearData))
         }

@@ -283,6 +283,15 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
      A report is a few of these, one per kind of finding.
      `DlgStatus(…, bar)` with a share: the 4 dp bar under the words (2 dp corners, `accent` on
      `high`), for a live answer at the top of a form, Filter's "N files match · X of the Y here".
+     `DlgStatus(…, busy = true)` with no share: the same bar, moving, for work whose length
+     isn't known.
+   - **A dialogue that runs the work it asked about** (the app work dialogue, `apk/AppWork.kt`:
+     an install through Elevated access, Undo update, Clear data) stays up from the question to
+     the answer: the question with Cancel and the action; then one `DlgStatus` with a bar and
+     Cancel while it can still stop, a moving bar and Hide once it can't (Hide lets it run, and
+     the answer comes as the short message); then the answer as `good` lines with Done and the
+     next step filled last (Open), or one `bad` line with Close. Never a message alone for work
+     that takes seconds: a press that shows nothing reads as a press that did nothing.
    - `DlgSection` for headings. It may carry one thing at its end: an action that applies to
      the group under it (accent text, "Check again"), or a quiet fact about it (`fg3`,
      "Checked 12:41 · 1.8 s"), or the 14 dp spinner while that action runs.

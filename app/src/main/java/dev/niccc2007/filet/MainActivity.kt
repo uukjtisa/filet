@@ -254,6 +254,8 @@ class MainActivity : ComponentActivity() {
                         HandlerHost(browser) { BrowserScreen(browser) }
                     }
                     FiletDialogs(browser)
+                    dev.niccc2007.filet.browser.BrowserToast(browser)
+                    dev.niccc2007.filet.apk.AppWorkDialog(browser.appJobs.work) { browser.appJobs.open(it) }
                     dev.niccc2007.filet.elevated.ElevatedSetupHost()
                     // Everything that appears without being asked for: the first-run welcome
                     // and the update offer, one at a time through `Notices`.

@@ -51,7 +51,8 @@ object ElevatedWire {
     fun sameProof(a: ByteArray, b: ByteArray): Boolean = java.security.MessageDigest.isEqual(a, b)
 
     // New ops go last: the ordinal is what travels.
-    enum class Op { PING, LIST, STAT, READ, WRITE, MKDIRS, DELETE, RENAME, EXEC, STOP, ADB_WIFI }
+    /** New operations go at the end: a running service and Filet agree on each one's number. */
+    enum class Op { PING, LIST, STAT, READ, WRITE, MKDIRS, DELETE, RENAME, EXEC, STOP, ADB_WIFI, ROLLBACK }
 
     const val CHUNK = 64 * 1024
 
@@ -61,6 +62,16 @@ object ElevatedWire {
         const val TRUST = "trust"
         const val PAIR = "pair"
         const val PAIR_STOP = "pair-stop"
+    }
+
+    /**
+     * [Op.ROLLBACK]'s sub-commands. LIST answers one line per available rollback,
+     * "<id> <package> <from version code> <to version code>"; COMMIT takes an id and answers "ok"
+     * or "error: <why>".
+     */
+    object RollbackOp {
+        const val LIST = "list"
+        const val COMMIT = "commit"
     }
 
     /** Copy [from] to [to] as chunks, ending with a zero length. */

@@ -525,9 +525,7 @@ private fun BrowserBody(vm: BrowserViewModel) {
             dev.niccc2007.filet.jobs.StartedCardStack(vm.ledger, notices, onOpen = vm::openActivityAt)
         }
 
-        app.toast?.let { msg ->
-            Toast(msg) { vm.consumeToast() }
-        }
+        // The short message is drawn by the activity, above the viewers: see BrowserToast.
 
         // The bin's Undo, after a delete: the app's one note with Undo, where the toast stands.
         Box(
@@ -2233,6 +2231,19 @@ private fun DragGhost(vm: BrowserViewModel, pos: Offset) {
             color = if (refused) colors.bad else if (plan != null) colors.accent else colors.fg3,
         )
     }
+}
+
+/**
+ * Filet's short message, drawn by the activity over everything, the viewers included.
+ *
+ * Bug identified here: it was drawn inside the browser, and an open viewer is drawn over the
+ * browser, so a message raised while one was open (Sign, Rebuild and Install on the APK screen, a
+ * PDF's password, the Locker) was hidden and the press looked as if it had done nothing.
+ */
+@Composable
+fun BrowserToast(vm: BrowserViewModel) {
+    val app by vm.state.collectAsState()
+    app.toast?.let { msg -> Toast(msg) { vm.consumeToast() } }
 }
 
 @Composable

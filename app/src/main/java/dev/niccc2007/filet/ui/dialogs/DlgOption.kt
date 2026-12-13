@@ -98,9 +98,11 @@ enum class StatusTone { GOOD, WARN, BAD, QUIET, ACCENT }
  *
  * @param bar a share from 0 to 1, drawn as a 4 dp bar under the words: the live answer at the top
  *   of a form, Disk map's Filter "N files match · X of the Y here". Null draws none.
+ * @param busy with no [bar]: the same bar, moving, for work whose length isn't known (an app being
+ *   set up by Android in the app work dialogue).
  */
 @Composable
-fun DlgStatus(tone: StatusTone, text: String, bar: Float? = null) {
+fun DlgStatus(tone: StatusTone, text: String, bar: Float? = null, busy: Boolean = false) {
     val colors = Filet.colors
     val dot = when (tone) {
         StatusTone.GOOD -> colors.good
@@ -116,9 +118,9 @@ fun DlgStatus(tone: StatusTone, text: String, bar: Float? = null) {
             .clip(RoundedCornerShape(11.dp))
             .background(colors.sunken)
             .padding(horizontal = 11.dp, vertical = 9.dp),
-        verticalAlignment = if (bar == null) Alignment.CenterVertically else Alignment.Top,
+        verticalAlignment = if (bar == null && !busy) Alignment.CenterVertically else Alignment.Top,
     ) {
-        Box(Modifier.padding(top = if (bar == null) 0.dp else 4.dp).size(8.dp).clip(CircleShape).background(dot))
+        Box(Modifier.padding(top = if (bar == null && !busy) 0.dp else 4.dp).size(8.dp).clip(CircleShape).background(dot))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(text, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface)
@@ -133,6 +135,14 @@ fun DlgStatus(tone: StatusTone, text: String, bar: Float? = null) {
                 ) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(bar.coerceIn(0f, 1f)).background(colors.accent))
                 }
+            }
+            // Work whose length isn't known (Android setting an app up): the same bar, moving.
+            if (bar == null && busy) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                    color = colors.accent,
+                    trackColor = colors.high,
+                )
             }
         }
     }

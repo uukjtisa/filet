@@ -321,6 +321,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     private val _state = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = _state.asStateFlow()
 
+    /** App jobs through Elevated access (install, going back, Undo update, Clear data), in their one dialogue. */
+    val appJobs = dev.niccc2007.filet.elevated.AppJobs(graph, viewModelScope).also { jobs -> jobs.work.say = { toast(it) } }
+
     private val _tabs = MutableStateFlow<List<PaneController>>(emptyList())
     val tabs: StateFlow<List<PaneController>> = _tabs.asStateFlow()
 
@@ -8440,6 +8443,15 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * left lying where the lock cannot reach it.
      */
     private suspend fun installFromLocker(node: VNode) {
+        // Through Elevated access: its dialogue says everything, from the first byte to Open.
+        if (graph.elevated.running) {
+            appJobs.install(
+                node, listOf(node.name), node.size,
+                { _ -> kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { graph.vfs.openRead(node.path) to node.size }.getOrNull() } },
+                readable = !lockerPrivate(node) && graph.vfs.osPath(node.path) != null,
+            )
+            return
+        }
         toast("Installing ${node.name}…")
         val result = withContext(Dispatchers.IO) {
             dev.niccc2007.filet.apk.SplitInstall.install(
@@ -8491,6 +8503,37 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         if (chosen.isEmpty()) { toast("There are no APKs inside this bundle."); return }
 
         val extras = dev.niccc2007.filet.apk.SplitPackage.extras(members.map { it.name })
+
+        // Elevated access can write Android/obb, so the OBB goes where the game looks.
+        suspend fun placeObbs(): String? {
+            val obbs = extras.filter { it.endsWith(".obb", ignoreCase = true) }
+            if (obbs.isEmpty()) return null
+            val placed = obbs.count { name ->
+                val member = byName[name] ?: return@count false
+                val to = dev.niccc2007.filet.elevated.ObbPlace.target(name) ?: return@count false
+                runCatching {
+                    kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        val dest = dev.niccc2007.filet.vfs.VPath.of("local", to)
+                        graph.vfs.openRead(member.path).use { input -> graph.vfs.openWrite(dest).use { input.copyTo(it, 256 * 1024) } }
+                    }
+                }.isSuccess
+            }
+            return if (placed == obbs.size) "Data file placed" else "Its OBB data file has to be placed by hand"
+        }
+
+        // Through Elevated access: its dialogue says everything, from the first byte to Open.
+        if (graph.elevated.running) {
+            appJobs.install(
+                node, chosen, chosen.sumOf { byName[it]?.size?.coerceAtLeast(0) ?: 0L },
+                { entry ->
+                    val member = byName[entry]
+                    if (member == null) null
+                    else kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { graph.vfs.openRead(member.path) to member.size }.getOrNull() }
+                },
+                readable = !lockerPrivate(node),
+            ) { listOfNotNull(placeObbs()) }
+            return
+        }
         toast("Installing ${chosen.size} piece(s) from ${node.name}…")
 
         // The whole install, not just the opens: each piece is streamed into the session from
@@ -8513,24 +8556,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 if (extras.any { it.endsWith(".obb", ignoreCase = true) }) {
                     toast("Confirm the install. This bundle also carries an OBB data file that has to be placed by hand.")
                 }
-            is dev.niccc2007.filet.apk.SplitInstall.Result.Installed -> {
-                // Elevated access can write Android/obb, so the OBB goes where the game looks.
-                val obbs = extras.filter { it.endsWith(".obb", ignoreCase = true) }
-                val placed = obbs.count { name ->
-                    val member = byName[name] ?: return@count false
-                    val to = dev.niccc2007.filet.elevated.ObbPlace.target(name) ?: return@count false
-                    runCatching {
-                        kotlinx.coroutines.withContext(Dispatchers.IO) {
-                            val dest = dev.niccc2007.filet.vfs.VPath.of("local", to)
-                            graph.vfs.openRead(member.path).use { input -> graph.vfs.openWrite(dest).use { input.copyTo(it, 256 * 1024) } }
-                        }
-                    }.isSuccess
-                }
-                toast(
-                    "Installed ${node.name.substringBeforeLast('.')}" +
-                        if (obbs.isEmpty()) "" else if (placed == obbs.size) ", data file placed" else ". Its OBB data file has to be placed by hand.",
-                )
-            }
+            // Elevated access started between the check above and the install: the same OBB step.
+            is dev.niccc2007.filet.apk.SplitInstall.Result.Installed ->
+                toast("Installed ${node.name.substringBeforeLast('.')}" + (placeObbs()?.let { ". $it" } ?: ""))
             is dev.niccc2007.filet.apk.SplitInstall.Result.Failed -> toast(result.why)
         }
     }

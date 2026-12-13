@@ -70,13 +70,15 @@ object SplitInstall {
         context: Context,
         label: String,
         entries: List<String>,
+        /** How an install through Elevated access goes: its dialogue's progress, rollback, going back. */
+        elevated: dev.niccc2007.filet.elevated.ElevatedInstall.Options = dev.niccc2007.filet.elevated.ElevatedInstall.Options(),
         open: suspend (String) -> Pair<InputStream, Long>?,
     ): Result {
         if (entries.isEmpty()) return Result.Failed("There are no APKs inside this bundle to install.")
 
         // Elevated access running: the same pieces, installed by `pm` with no prompt per file.
         dev.niccc2007.filet.elevated.ElevatedInstall.clientIfRunning(context)?.let { client ->
-            return dev.niccc2007.filet.elevated.ElevatedInstall.install(context, client, label, entries, open)
+            return dev.niccc2007.filet.elevated.ElevatedInstall.install(context, client, label, entries, open, elevated)
         }
 
         val installer = context.packageManager.packageInstaller

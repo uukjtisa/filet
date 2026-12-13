@@ -251,6 +251,13 @@ object ElevatedServer {
                         .getOrElse { "error: " + (it.message ?: it.javaClass.simpleName) }
                     ok(out) { writeUTF(said) }
                 }
+                Op.ROLLBACK -> {
+                    val sub = input.readUTF()
+                    val args = List(input.readInt()) { input.readUTF() }
+                    val said = runCatching { Rollbacks.run(sub, args, root = selfUid == 0) }
+                        .getOrElse { "error: " + (it.message ?: it.javaClass.simpleName) }
+                    ok(out) { writeUTF(said) }
+                }
                 Op.EXEC -> {
                     val argv = List(input.readInt()) { input.readUTF() }
                     val result = run(argv, stdin = input)

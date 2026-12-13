@@ -5,6 +5,8 @@ import dev.niccc2007.filet.FiletApp
 import dev.niccc2007.filet.apk.SplitInstall
 import dev.niccc2007.filet.vfs.provider.elevated.ElevatedClient
 import java.io.InputStream
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * Installs through Elevated access (spec: installs without per-file prompts): an APK, a split
@@ -18,9 +20,33 @@ import java.io.InputStream
 object ElevatedInstall {
     private const val STAGE = "/data/local/tmp/filet-install"
 
+    /** How often the copy tells its dialogue how far it is. */
+    private const val STEP_BYTES = 2L * 1024 * 1024
+
     fun clientIfRunning(context: Context): ElevatedClient? =
         runCatching { FiletApp.graphOf(context.applicationContext).elevated }.getOrNull()
             ?.takeIf { it.running }?.client
+
+    /** What an install is doing, for its dialogue. */
+    sealed interface Step {
+        data class Copying(val done: Long, val total: Long) : Step
+        data object Installing : Step
+    }
+
+    /**
+     * How this install goes. [rollback]: keep Android's rollback (an update, so Undo update can
+     * put the version before it back). [downgrade]: `-d`, an older version kept with its data (an
+     * app built for debugging only). [beforeInstall]: run once every piece is staged and before
+     * `pm` installs, null when it may go on (going back a version uninstalls there, so a copy
+     * that fails or is cancelled leaves the app as it was). [total]: the bytes to copy, -1 unknown.
+     */
+    class Options(
+        val rollback: Boolean = false,
+        val downgrade: Boolean = false,
+        val total: Long = -1,
+        val beforeInstall: (suspend () -> String?)? = null,
+        val onStep: (Step) -> Unit = {},
+    )
 
     suspend fun install(
         context: Context,
@@ -28,18 +54,41 @@ object ElevatedInstall {
         label: String,
         entries: List<String>,
         open: suspend (String) -> Pair<InputStream, Long>?,
+        options: Options = Options(),
     ): SplitInstall.Result {
         val dir = "$STAGE/" + System.currentTimeMillis()
         val record = runCatching { FiletApp.graphOf(context.applicationContext).elevated.record }.getOrNull()
         try {
             val staged = ArrayList<String>()
+            var done = 0L
+            var told = -1L
             for ((i, entry) in entries.withIndex()) {
                 val (input, _) = open(entry) ?: return failed(record, label, "Could not read $entry.")
                 val path = "$dir/$i.apk"
-                input.use { source -> client.openWrite(path, append = false).use { source.copyTo(it, 256 * 1024) } }
+                input.use { source ->
+                    client.openWrite(path, append = false).use { out ->
+                        val buf = ByteArray(256 * 1024)
+                        while (true) {
+                            // Cancel reaches the copy between chunks; the staged folder goes in finally.
+                            currentCoroutineContext().ensureActive()
+                            val n = source.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            done += n
+                            if (done - told >= STEP_BYTES) {
+                                told = done
+                                options.onStep(Step.Copying(done, options.total))
+                            }
+                        }
+                    }
+                }
                 staged += path
             }
-            val create = client.exec(listOf("pm", "install-create", "-r"))
+            options.onStep(Step.Copying(done, options.total))
+            currentCoroutineContext().ensureActive()
+            options.beforeInstall?.invoke()?.let { return failed(record, label, it) }
+            options.onStep(Step.Installing)
+            val create = client.exec(Downgrade.createArgs(options.rollback, options.downgrade))
             val session = PmWords.session(create.out) ?: return failed(record, label, create.why)
             for ((i, path) in staged.withIndex()) {
                 val wrote = client.exec(listOf("pm", "install-write", session.toString(), "$i-" + entries[i].substringAfterLast('/'), path))
@@ -56,6 +105,8 @@ object ElevatedInstall {
                 false,
             )
             return SplitInstall.Result.Installed
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             return failed(record, label, e.message ?: "the install failed")
         } finally {
