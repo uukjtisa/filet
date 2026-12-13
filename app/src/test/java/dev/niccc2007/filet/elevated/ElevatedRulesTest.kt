@@ -83,6 +83,8 @@ class ElevatedRulesTest {
         assertEquals("Starting…", ElevatedWords.state(own))
         assertEquals(ElevatedWords.Button.WATCH, ElevatedWords.button(own))
         assertEquals("Starting again with root…", ElevatedWords.state(Elevated.State.Starting(Elevated.Route.ROOT, "Asking for root", again = true)))
+        // A root prompt can't be cancelled, so a start again with root offers Set up, not Cancel.
+        assertEquals(ElevatedWords.Button.WATCH, ElevatedWords.button(Elevated.State.Starting(Elevated.Route.ROOT, "Asking for root", again = true)))
     }
 
     @Test

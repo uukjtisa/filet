@@ -24,7 +24,7 @@ object ElevatedWords {
     /** Its one button: Set up while never on, Start once stopped, Stop while on, Cancel while starting again. */
     fun button(s: Elevated.State): Button = when (s) {
         Elevated.State.Off -> Button.SET_UP
-        is Elevated.State.Starting -> if (s.again) Button.CANCEL else Button.WATCH
+        is Elevated.State.Starting -> if (s.again && s.route == Elevated.Route.WIRELESS) Button.CANCEL else Button.WATCH
         is Elevated.State.On -> Button.STOP
         is Elevated.State.Stopped -> Button.START
     }

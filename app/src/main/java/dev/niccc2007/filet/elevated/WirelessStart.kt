@@ -98,6 +98,7 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
         var started = false
         var asking = false
         try {
+            if (switchedOn) step("Turning on Wireless debugging")
             step("Looking for Wireless debugging")
             val first = if (paired()) connectAndStart(adb) else Outcome.NEEDS_PAIRING
             if (first == Outcome.STARTED) return@withContext null.also { started = true }
@@ -161,8 +162,14 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
         val wait = CompletableDeferred<String>()
         waiting = wait
         ElevatedNotices.pairing(app)
-        return withTimeoutOrNull(5 * 60_000L) { wait.await() }?.takeIf { it.length == 6 }
-            .also { if (it == null) ElevatedNotices.clearPairing(app) }
+        return try {
+            withTimeoutOrNull(5 * 60_000L) { wait.await() }?.takeIf { it.length == 6 }
+                .also { if (it == null) ElevatedNotices.clearPairing(app) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Cancelled while waiting: the reply box would otherwise sit there unanswered.
+            ElevatedNotices.clearPairing(app)
+            throw e
+        }
     }
 
     private class Found(val host: String, val port: Int)

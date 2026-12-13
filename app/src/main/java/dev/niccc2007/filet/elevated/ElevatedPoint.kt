@@ -114,7 +114,12 @@ fun ElevatedClosedNote(modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(4.dp))
                 Text(stoppedWhy.orEmpty(), fontSize = 11.sp, color = colors.fg3, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(12.dp))
-                Action(FiletIcons.Usb, "Start from your PC") { ElevatedSetup.show(Elevated.Route.DESKTOP) }
+                // The PC where Wi-Fi can't help here; else Set up, on the tab last used.
+                if (stoppedWhy == ElevatedWords.PLUG_IN || stoppedWhy == ElevatedWords.short("This Wi-Fi isn't set up")) {
+                    Action(FiletIcons.Usb, "Start from your PC") { ElevatedSetup.show(Elevated.Route.DESKTOP) }
+                } else {
+                    Action(null, "Open with elevated access") { ElevatedSetup.startOrSetUp(context) }
+                }
             }
             else -> {
                 Icon(FiletIcons.Shield, null, tint = colors.fg3.copy(alpha = 0.4f), modifier = Modifier.size(30.dp))

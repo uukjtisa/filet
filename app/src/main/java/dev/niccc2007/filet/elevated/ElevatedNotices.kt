@@ -118,29 +118,37 @@ object ElevatedNotices {
     }
 
     /**
-     * While it starts again by itself (mock filet-elevated-start-mock P3): silent, with progress and
-     * Cancel, in the slot the stopped notice takes if it can't.
+     * While it starts again by itself (mock filet-elevated-start-mock P3): silent, with progress, and
+     * Cancel where the start can be cancelled (Wi-Fi; a root prompt can't be).
      */
-    fun restarting(context: Context, step: String) {
+    fun restarting(context: Context, over: String, step: String, cancellable: Boolean) {
         val m = manager(context) ?: return
         val cancel = PendingIntent.getBroadcast(
             context, 5204, Intent(context, ElevatedCancelStart::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         m.notify(
+            TAG_RESTARTING,
             Notifications.ELEVATED,
             Notification.Builder(context, CHANNEL_QUIET)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle("Starting elevated access again")
-                .setContentText("Over Wi-Fi · " + step.replaceFirstChar { it.lowercase() })
+                .setContentText(over.replaceFirstChar { it.uppercase() } + " · " + step.replaceFirstChar { it.lowercase() })
                 .setProgress(0, 0, true)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setCategory(Notification.CATEGORY_PROGRESS)
                 .setContentIntent(setup(context))
-                .addAction(Notification.Action.Builder(null, "Cancel", cancel).build())
+                .apply { if (cancellable) addAction(Notification.Action.Builder(null, "Cancel", cancel).build()) }
                 .build(),
         )
+    }
+
+    /** Tagged apart from the stopped notice, so a progress notice left by a dead process can be cleared alone. */
+    private const val TAG_RESTARTING = "restarting"
+
+    fun clearRestarting(context: Context) {
+        manager(context)?.cancel(TAG_RESTARTING, Notifications.ELEVATED)
     }
 
     /** It stopped without a Stop, in this boot, and Filet couldn't start it again by itself: [why], and the way back. */
@@ -182,6 +190,7 @@ object ElevatedNotices {
 
     fun clearStopped(context: Context) {
         manager(context)?.cancel(Notifications.ELEVATED)
+        clearRestarting(context)
     }
 }
 

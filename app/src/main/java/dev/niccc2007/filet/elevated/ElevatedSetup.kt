@@ -167,6 +167,9 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
         elevated.cancel(Elevated.Route.DESKTOP)
         onDismiss()
     }
+    // Ended with the sheet however it goes (an activity torn down never calls Close), or the row
+    // would sit on "Starting…".
+    DisposableEffect(Unit) { onDispose { elevated.cancel(Elevated.Route.DESKTOP) } }
 
     fun open(intent: Intent) {
         runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
