@@ -62,17 +62,19 @@ data class EffectLevel(val on: Boolean, val amount: Int)
  * @param level the player's own volume, 0 to 1. Everything at or under 100% is this and only
  *   this - a plain attenuation, nothing in the signal path.
  * @param boostMb the gain above 100%, in millibels, for the loudness effect; 0 for none.
- * @param eqInputDb the gain in front of the equaliser, which is the headroom its boosts need.
+ * @param eqInputDb the gain in front of the equaliser: the cut that keeps the effects' loudest peak
+ *   under full scale at [outputDb], from [SoundMaths.headroomCutDb]. 0 at most.
  * @param eqGains the equaliser's gain per band of [SoundMaths.EQ_EDGES_HZ], in dB, or null when
  *   there is nothing for it to do and it should not be in the signal at all.
  * @param space the reverb to put on the session, at its size; [SoundMaths.Space.NONE] for none.
- * @param spaceHeadroomDb what that reverb may add on top of the dry sound, in dB, and so the part
- *   of [eqInputDb] that is for it; 0 without one.
+ * @param spaceHeadroomDb what that reverb may add on top of the dry sound, in dB; 0 without one.
  * @param wide the virtualizer's strength, 0 to 1000; 0 for none in the signal.
- * @param wideHeadroomDb the part of [eqInputDb] kept for the virtualizer; 0 without one.
+ * @param wideHeadroomDb what the virtualizer may add, in dB; 0 without one.
  * @param evenOut the compressor, on the same dynamics effect as the equaliser, or null for none.
  * @param rate what the player's speed and its pitch are both multiplied by; 1 for neither.
  * @param orbit how far the sound swings from ear to ear, 0 to 1; 0 for no swing.
+ * @param outputDb what the volume takes off AFTER the effects, in dB, 0 at most: the phone's own
+ *   volume at the output plus [level]. The cut counts on it; see [SoundMaths.headroomCutDb].
  */
 data class SoundPlan(
     val level: Float,
@@ -86,24 +88,33 @@ data class SoundPlan(
     val evenOut: SoundMaths.Compression? = null,
     val rate: Float = 1f,
     val orbit: Float = 0f,
+    val outputDb: Float = 0f,
 ) {
     val boosts: Boolean get() = boostMb > 0
     val equalises: Boolean get() = eqGains != null
     val spaces: Boolean get() = space != SoundMaths.Space.NONE
     val widens: Boolean get() = wide > 0
 
+    /**
+     * Whether [other] is this plan with only the volume moved: the same effects at the same
+     * settings, a different cut in front of them. That is the one change glided rather than set
+     * (see `Sound.volumeChanged`).
+     */
+    fun differsByHeadroomOnly(other: SoundPlan): Boolean =
+        copy(eqInputDb = other.eqInputDb, outputDb = other.outputDb) == other
+
     override fun equals(other: Any?): Boolean =
         other is SoundPlan && level == other.level && boostMb == other.boostMb && eqInputDb == other.eqInputDb &&
             space == other.space && spaceHeadroomDb == other.spaceHeadroomDb &&
             wide == other.wide && wideHeadroomDb == other.wideHeadroomDb && evenOut == other.evenOut &&
-            rate == other.rate && orbit == other.orbit &&
+            rate == other.rate && orbit == other.orbit && outputDb == other.outputDb &&
             (eqGains?.contentEquals(other.eqGains) ?: (other.eqGains == null))
 
     override fun hashCode(): Int {
         var h = level.hashCode()
         val parts = listOf(
             boostMb, eqInputDb, eqGains?.contentHashCode() ?: 0, space, spaceHeadroomDb,
-            wide, wideHeadroomDb, evenOut, rate, orbit,
+            wide, wideHeadroomDb, evenOut, rate, orbit, outputDb,
         )
         for (part in parts) h = h * 31 + part.hashCode()
         return h
@@ -124,10 +135,32 @@ data class SoundPlan(
  *   in front of its compressor, so the limiter is not optional - it comes with the boost. The
  *   alternative, the dynamics effect's limiter, measures energy over a block, and a peak sits
  *   3 dB above that on a sine and 12 to 20 dB above it in music, so it lets peaks through.
- * - **The equaliser and the bass boost, on the dynamics effect's first EQ,** with the gain in
- *   front of it pulled down by the largest boost plus [EQ_MARGIN_DB]. So the equaliser only ever
- *   reshapes; it never adds level. The margin is for what any filter does to peaks: a cut can
- *   still raise a peak, the way a square wave with its top harmonics removed overshoots.
+ * - **The equaliser and the bass boost, on the dynamics effect's first EQ.** A boost raises its
+ *   bands. The gain in front of the equaliser is pulled down only by what the boosts, the room
+ *   and the width could push past full scale at the volume the sound is played at
+ *   ([headroomCutDb]), because the phone's volume is taken off after the effects, not before.
+ *   [EQ_MARGIN_DB] is kept on top of the largest boost for what any filter does to peaks: a cut
+ *   can still raise a peak, the way a square wave with its top harmonics removed overshoots.
+ *
+ * ## Where the phone's volume is applied, and why that decides the headroom
+ *
+ * The session's chain runs loudness effect, reverb, virtualizer, then the dynamics effect last
+ * (each effect's insert position, in `AndroidSoundPort`). The dynamics effect is the chain's volume
+ * controller: the platform hands it the track's whole volume - the phone's, the player's own and
+ * 8D's sides - and it applies that as its output gain, after the equaliser, with everything
+ * before it in floating point. So a boosted peak only clips if the boost is bigger than what the
+ * volume takes off after it.
+ *
+ * Bug identified here: the cut was the whole of every boost, always, as if the sound left the
+ * effects at full scale. Bass boost's largest gain is 8.4 dB, so the whole sound went down 9.9 dB
+ * and the bass came back to where it was: a bass filter on a quieter track. A reverb did the same
+ * by its room's headroom, 2.6 dB for a room and 6 dB for a hall, which heard as the sound
+ * weakening rather than a room around it. At any volume below the top of the range none of that
+ * was needed.
+ *
+ * Neither limiter can stand in for the cut. The loudness effect's is a peak limiter, but it is
+ * placed first and never sees what the equaliser adds; the dynamics effect's measures a block's
+ * energy, and music peaks sit 12 to 20 dB above that.
  *
  * ## The known limit
  *
@@ -292,8 +325,10 @@ object SoundMaths {
      * rate ([rateOf]) and 8D its two volumes ([orbitGains]), so neither puts anything in the signal.
      *
      * @param reverb which of the platform's reverbs the phone gives, whose headroom differs.
+     * @param phoneDb the phone's own volume at the output, in dB, as the platform applies it after
+     *   the effects; 0 (the top of the range) where it cannot be counted on. See [Output].
      */
-    fun plan(s: SoundSettings, reverb: Reverb = Reverb.ENVIRONMENTAL): SoundPlan {
+    fun plan(s: SoundSettings, reverb: Reverb = Reverb.ENVIRONMENTAL, phoneDb: Float = 0f): SoundPlan {
         val level = levelOf(s.volume)
         val boost = boostMbOf(s.volume)
         val gains = FloatArray(EQ_EDGES_HZ.size)
@@ -316,18 +351,75 @@ object SoundMaths {
         // Nothing to do is no effect at all, which is the only way to be sure it changes nothing.
         // A space or a width alone still needs the equaliser, flat, for the headroom in front of
         // it; the compressor is on the equaliser's own effect, so it needs it too.
+        val output = (if (phoneDb.isNaN()) 0f else phoneDb.coerceAtMost(0f)) + levelDb(level)
         if (gains.all { abs(it) < 0.01f } && space == Space.NONE && wide == 0 && evenOut == null) {
-            return SoundPlan(level, boost, 0f, null, rate = rate, orbit = orbit)
+            return SoundPlan(level, boost, 0f, null, rate = rate, orbit = orbit, outputDb = output)
         }
         val most = gains.max()
         val forCurve = if (most > 0f) most + EQ_MARGIN_DB else 0f
         val forSpace = spaceHeadroomDb(space, reverb)
         val forWide = if (wide > 0) WIDE_HEADROOM_DB else 0f
+        val cut = headroomCutDb(forCurve + forSpace + forWide, output)
         return SoundPlan(
-            level, boost, -(forCurve + forSpace + forWide), gains, space, forSpace,
-            wide, forWide, evenOut, rate, orbit,
+            level, boost, -cut, gains, space, forSpace,
+            wide, forWide, evenOut, rate, orbit, output,
         )
     }
+
+    /** A player volume as dB; silence is minus infinity, which needs no headroom at all. */
+    private fun levelDb(level: Float): Float =
+        if (level <= 0f) Float.NEGATIVE_INFINITY else 20f * log10(level.coerceAtMost(1f))
+
+    /**
+     * How much of each volume step the sound still follows where the volume reaches into the
+     * headroom. See [headroomCutDb].
+     */
+    const val TOP_TRACK = 0.5f
+
+    /**
+     * The cut in front of the equaliser, in dB (0 or more), for effects that can add [needDb] at
+     * their loudest when the volume takes [outputDb] off after them.
+     *
+     * With no cut, a full-scale peak leaves at `over = needDb + outputDb` dB. Where that is under
+     * full scale with room to spare, nothing is cut, so a boost is a louder band and a room adds to
+     * a dry sound at its own level. Towards the top of the volume the cut comes in, so at the top
+     * the loudest peak lands exactly on full scale, as it did before.
+     *
+     * The cut does not take up every step. Bug identified here, on the way to this: a cut of exactly
+     * `over` keeps the output at full scale across the whole top of the range, so the top three or
+     * four volume steps under a bass boost changed nothing. Instead the loudest peak follows
+     * [TOP_TRACK] of each step from a knee up to full scale at the top: on the platform's default
+     * speaker curve every step down still lowers the sound by over a decibel. That costs half of
+     * each step at the top of the range and moves the knee down by `needDb`, a smaller gain there
+     * than cutting nothing until the last moment, which is what can't be had without clipping.
+     */
+    fun headroomCutDb(needDb: Float, outputDb: Float): Float {
+        if (!(needDb > 0f)) return 0f
+        val out = if (outputDb.isNaN()) 0f else outputDb.coerceAtMost(0f)
+        val over = needDb + out
+        val knee = -needDb * TOP_TRACK / (1f - TOP_TRACK)
+        if (over <= knee) return 0f
+        return ((over - knee) * (1f - TOP_TRACK)).coerceIn(0f, needDb)
+    }
+
+    /**
+     * Where the sound goes, for how much of the phone's volume the headroom can count on.
+     *
+     * - [SPEAKER] and [WIRED]: the phone turns the sound down itself, after the effects, by its
+     *   volume curve for that output.
+     * - [FULL_SCALE]: Bluetooth, USB, HDMI and the rest of the digital outputs. Bluetooth headphones
+     *   with absolute volume take the sound at full scale and turn it down in the headphones, and a
+     *   digital output is usually fixed at full volume; the curve the platform reports for them is
+     *   not what is applied. Nothing is counted on, so these keep the whole cut.
+     */
+    enum class Output { SPEAKER, WIRED, FULL_SCALE }
+
+    /**
+     * Whether the phone's volume may be counted on: only on a speaker or wired output, and only
+     * from Android 9, where the platform says what its volume is in decibels (and where the
+     * equaliser that holds the cut exists at all). Anywhere else the plan counts 0 dB, the whole cut.
+     */
+    fun creditsVolume(sdkInt: Int, output: Output): Boolean = sdkInt >= 28 && output != Output.FULL_SCALE
 
     /**
      * What Nightcore and Vaporwave do to the player: its speed and its pitch, both multiplied by
@@ -429,11 +521,12 @@ object SoundMaths {
     }
 
     /**
-     * The effects' net gain at their loudest - the equaliser's loudest band, plus what the space
-     * and the width are allowed to add - which [plan] keeps at or under zero.
+     * The loudest a full-scale peak can come out, at the output: the equaliser's loudest band, plus
+     * what the space and the width are allowed to add, less the cut and the volume after them.
+     * [plan] keeps it at or under zero.
      */
     fun netPeakDb(plan: SoundPlan): Float =
-        (plan.eqGains?.max() ?: 0f) + plan.eqInputDb + plan.spaceHeadroomDb + plan.wideHeadroomDb
+        (plan.eqGains?.max() ?: 0f) + plan.eqInputDb + plan.spaceHeadroomDb + plan.wideHeadroomDb + plan.outputDb
 
     /**
      * Which of the platform's reverbs a phone gives as an insert on one session: the
@@ -597,8 +690,9 @@ object SoundMaths {
      * own and nothing heard jumps when it does.
      *
      * The curves follow the long-standing ones phones and players ship for these names, on the
-     * five classic bands (60 Hz to 14 kHz), and none goes past 6 dB: the equaliser only ever
-     * reshapes, so a bigger boost is a quieter track, not a louder band.
+     * five classic bands (60 Hz to 14 kHz), and none goes past 6 dB on a band. A boost is a louder
+     * band; only towards the top of the phone's volume does the rest give way to it
+     * ([headroomCutDb]), because there is no room above full scale there.
      */
     enum class EqPreset(val label: String, val bands: List<Int>, val bass: Int = 0) {
         FLAT("Flat", listOf(0, 0, 0, 0, 0)),

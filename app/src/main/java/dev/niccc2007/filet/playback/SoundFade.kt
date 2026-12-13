@@ -45,6 +45,38 @@ internal object SoundFade {
         return sin(t * PI / 2.0).toFloat()
     }
 
+    /** How long the equaliser's input gain takes to come up when the phone's volume goes down. */
+    const val GLIDE_MS = 200L
+
+    /** How long it takes to go down when the volume goes up: the cut comes in before it is needed. */
+    const val CUT_IN_MS = 40L
+
+    /** How often it moves during the glide: about one of the dynamics effect's blocks. */
+    const val GLIDE_STEP_MS = 20L
+
+    /** How long a glide from [fromDb] to [toDb] takes: quick down, slow up. */
+    fun glideMs(fromDb: Float, toDb: Float): Long = if (toDb < fromDb) CUT_IN_MS else GLIDE_MS
+
+    /**
+     * The input gain [elapsedMs] into a glide from [fromDb] to [toDb]: a straight line in dB,
+     * which is how a level change sounds even, reaching [toDb] at [glideMs].
+     *
+     * The cut follows the phone's volume (`SoundMaths.headroomCutDb`), and set in one step it was a
+     * jump inside one block of the equaliser, heard as a small knock on a volume key. A volume step
+     * moves the cut by at most half the step, about 1.5 dB on a speaker; easing off over 200 ms in
+     * tenths, that is under 0.2 dB a block.
+     *
+     * A cut coming in is quick, two blocks. The cut is planned for one volume step above the one
+     * in use, so one press up is covered before any glide begins; two presses inside a slow glide
+     * would put the volume a step past a cut still on its way, a peak up to 0.75 dB over full scale
+     * for a tenth of a second. Coming in is a drop in level, not a jump past it, and two blocks
+     * of the equaliser's overlapping windows still blend it.
+     */
+    fun glide(fromDb: Float, toDb: Float, elapsedMs: Long): Float {
+        val t = (elapsedMs.toFloat() / glideMs(fromDb, toDb)).coerceIn(0f, 1f)
+        return fromDb + (toDb - fromDb) * t
+    }
+
     /**
      * Runs the rise, telling [apply] each share until it reaches 1. [apply] multiplies the share
      * into whatever else sets the volume (the level, a duck, a side), so the fade never replaces

@@ -1,6 +1,10 @@
 package dev.niccc2007.filet.playback
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.database.ContentObserver
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -10,9 +14,12 @@ import android.media.audiofx.EnvironmentalReverb
 import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,10 +55,20 @@ interface SoundPort {
 
     /** Which reverb [openSpace] makes, for the headroom in front of it. Asked once, like [offers]. */
     val reverb: SoundMaths.Reverb get() = SoundMaths.Reverb.ENVIRONMENTAL
+
+    /**
+     * The phone's own volume where the sound comes out, in dB, as it is applied after the effects,
+     * or null where it can't be counted on (see [SoundMaths.Output]), which plans the whole cut.
+     * Asked again whenever the volume or the output changes.
+     */
+    fun outputDb(): Float? = null
 }
 
 interface EqEffect : AutoCloseable {
     fun set(inputDb: Float, gains: FloatArray)
+
+    /** The gain in front of the curve alone, for a glide while the curve stays. See [SoundFade.glide]. */
+    fun input(inputDb: Float)
 
     /** The compressor after the curve, or null for none. See [SoundMaths.compression]. */
     fun compress(c: SoundMaths.Compression?) {}
@@ -72,6 +89,44 @@ interface WideEffect : AutoCloseable {
 
 /** Which part of the sound this phone refused. Shown, not hidden: a slider that does nothing is a lie. */
 enum class SoundPart { EQUALISER, BOOST, SPACE, WIDE }
+
+/** The wired outputs whose volume the phone applies itself. */
+internal val WIRED_TYPES = setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+
+/**
+ * The outputs that take the sound at full scale, or may: Bluetooth (absolute volume turns it down
+ * in the headphones), USB, HDMI, docks and the digital and auxiliary lines. Named one by one rather
+ * than "everything but the speaker", because a phone lists odd outputs of its own (telephony, a bus,
+ * an FM path) all the time, and one of those always present would take the gain away for good.
+ */
+internal val FULL_SCALE_TYPES = setOf(
+    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+    AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_BLE_BROADCAST,
+    AudioDeviceInfo.TYPE_HEARING_AID,
+    AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_ACCESSORY, AudioDeviceInfo.TYPE_USB_HEADSET,
+    AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC,
+    AudioDeviceInfo.TYPE_DOCK, AudioDeviceInfo.TYPE_DOCK_ANALOG,
+    AudioDeviceInfo.TYPE_LINE_DIGITAL, AudioDeviceInfo.TYPE_AUX_LINE, AudioDeviceInfo.TYPE_IP,
+)
+
+/**
+ * Where the sound goes, from the output device types the phone has connected now. Any full-scale
+ * one connected counts as in use: media goes to it before the speaker, and guessing the speaker
+ * while it is a pair of headphones at full scale is the mistake that clips. Then wired, then the
+ * speaker.
+ */
+internal fun outputOf(types: Collection<Int>): SoundMaths.Output = when {
+    types.any { it in FULL_SCALE_TYPES } -> SoundMaths.Output.FULL_SCALE
+    types.any { it in WIRED_TYPES } -> SoundMaths.Output.WIRED
+    else -> SoundMaths.Output.SPEAKER
+}
+
+/**
+ * Whether a change to the system setting [name] can be a change of volume, so the volume is read
+ * again: the stream volumes are kept as `volume_<stream>` and `volume_<stream>_<output>`. A change
+ * that names no setting may be any of them, so it is read too; brightness and the rest are not.
+ */
+internal fun isVolumeSetting(name: String?): Boolean = name == null || name.startsWith("volume_")
 
 /**
  * One player's session and the effects on it.
@@ -120,6 +175,12 @@ class SoundLink internal constructor(
     /** The 8D sweep moving [panLeft] and [panRight], while there is one. Started by [Sound]. */
     internal var sweep: Job? = null
 
+    /** The equaliser's input gain following a change of volume, while it moves. Started by [Sound]. */
+    internal var glide: Job? = null
+
+    /** The equaliser's input gain as last set, where a glide starts from. */
+    private var inputDb = 0f
+
     /** The player's own volume under the current plan, 1 before there is one. */
     val level: Float get() = plan?.level ?: 1f
 
@@ -145,14 +206,48 @@ class SoundLink internal constructor(
     internal val spacing: Boolean get() = space != null
     internal val widening: Boolean get() = wide != null
 
+    /** Everything at once: a change of settings sets the curve and its cut together, never one late. */
     @Synchronized
     fun apply(next: SoundPlan) {
         if (closed) return
+        glide?.cancel()
+        glide = null
+        take(next)
+        bring(next)
+    }
+
+    /** [next] as the plan, the player told of what it does with its own volume and rate. Nothing brought. */
+    private fun take(next: SoundPlan) {
         val before = plan
         plan = next
         if (before?.level != next.level) onLevel(next.level)
         if (before?.rate != next.rate) onRate(next.rate)
-        bring(next)
+    }
+
+    /**
+     * Take [next], a plan for a new volume. When only its cut differs, it is kept and the input
+     * gain is left where it is for [Sound] to glide, and this returns where the gain stands;
+     * anything else is [apply]'d at once and this returns null.
+     */
+    @Synchronized
+    internal fun retune(next: SoundPlan): Float? {
+        if (closed) return null
+        val before = plan
+        if (before == null || eq == null || !before.differsByHeadroomOnly(next)) {
+            apply(next)
+            return null
+        }
+        plan = next
+        return inputDb
+    }
+
+    /** One step of a glide: the input gain alone. */
+    @Synchronized
+    internal fun input(db: Float) {
+        if (closed) return
+        val e = eq ?: return
+        runCatching { e.input(db) }
+        inputDb = db
     }
 
     /** Move the two sides to [left] and [right]. See [SoundMaths.orbitGains]. */
@@ -163,10 +258,20 @@ class SoundLink internal constructor(
         onPan()
     }
 
-    /** Close and remake every effect. See the note on the class. */
+    /**
+     * Close and remake every effect, on [next] when the remake comes with a plan of its own (a new
+     * output's headroom). See the note on the class.
+     *
+     * The plan is taken first and brought once, by the remake. Applied to the old effects first, it
+     * would set every effect twice on each change of output, the first time on effects about to be
+     * closed, and ask twice for one the phone refuses.
+     */
     @Synchronized
-    fun reattach() {
+    fun reattach(next: SoundPlan? = null) {
         if (closed) return
+        glide?.cancel()
+        glide = null
+        if (next != null) take(next)
         drop()
         plan?.let { bring(it) }
     }
@@ -177,6 +282,8 @@ class SoundLink internal constructor(
         closed = true
         sweep?.cancel()
         sweep = null
+        glide?.cancel()
+        glide = null
         drop()
     }
 
@@ -195,6 +302,7 @@ class SoundLink internal constructor(
                 onRefused(SoundPart.EQUALISER)
             } else {
                 runCatching { e.set(p.eqInputDb, gains) }
+                inputDb = p.eqInputDb
                 runCatching { e.compress(p.evenOut) }
             }
         } else {
@@ -261,11 +369,24 @@ class Sound internal constructor(
     /** Which reverb this phone's Reverb is, so a plan keeps that one's headroom. */
     val reverb: SoundMaths.Reverb = runCatching { port.reverb }.getOrDefault(SoundMaths.Reverb.PRESET)
 
+    private val _output = MutableStateFlow(readOutput())
+
+    /**
+     * The phone's volume where the sound comes out, in dB, as the headroom counts it: 0 where it
+     * can't be counted on. A screen that says what the cut is plans with this.
+     */
+    val output: StateFlow<Float> = _output.asStateFlow()
+
+    private fun readOutput(): Float = runCatching { port.outputDb() }.getOrNull()?.takeUnless { it.isNaN() } ?: 0f
+
+    private fun planFor(target: SoundTarget, s: SoundSettings = settings(target).value): SoundPlan =
+        SoundMaths.plan(s, reverb, _output.value)
+
     init {
         for (target in SoundTarget.entries) {
             scope.launch {
                 settings(target).collect { s ->
-                    val plan = SoundMaths.plan(s, reverb)
+                    val plan = planFor(target, s)
                     for (l in synchronized(links) { links.filter { it.target == target } }) {
                         l.apply(plan)
                         sweep(l)
@@ -301,7 +422,7 @@ class Sound internal constructor(
             }
             val l = SoundLink(session, target, port, onLevel, { part -> _refused.value = _refused.value + part }, onRate, onPan)
             links += l
-            l.apply(SoundMaths.plan(settings(target).value, reverb))
+            l.apply(planFor(target))
             sweep(l)
             return l
         }
@@ -334,12 +455,59 @@ class Sound internal constructor(
         }
     }
 
-    /** The output changed - a headset, a speaker, a car. Every effect is remade on the new one. */
+    /**
+     * The output changed - a headset, a speaker, a car. Every effect is remade on the new one, at
+     * that output's headroom, set at once: the route itself has just moved, and a Bluetooth output
+     * needs its whole cut before the first sound reaches it. The volume is read again a moment
+     * later, when the platform has moved it to the new output's own.
+     */
     fun outputChanged() {
-        for (l in synchronized(links) { links.toList() }) l.reattach()
+        _output.value = readOutput()
+        for (l in synchronized(links) { links.toList() }) l.reattach(planFor(l.target))
+        scope.launch {
+            delay(OUTPUT_SETTLE_MS)
+            volumeChanged()
+        }
+    }
+
+    /**
+     * The phone's volume moved. Each link's cut glides to the new volume's ([SoundFade.glide]);
+     * nothing else about the sound changes, so nothing else is set again.
+     */
+    fun volumeChanged() {
+        val now = readOutput()
+        if (now == _output.value) return
+        _output.value = now
+        for (l in synchronized(links) { links.toList() }) glide(l, planFor(l.target))
+    }
+
+    private fun glide(l: SoundLink, plan: SoundPlan) {
+        val from = l.retune(plan) ?: return
+        l.glide?.cancel()
+        val to = plan.eqInputDb
+        if (from == to) {
+            l.glide = null
+            return
+        }
+        l.glide = scope.launch {
+            val start = clockMs()
+            while (!l.isClosed) {
+                val elapsed = clockMs() - start
+                l.input(SoundFade.glide(from, to, elapsed))
+                if (elapsed >= SoundFade.glideMs(from, to)) break
+                delay(SoundFade.GLIDE_STEP_MS)
+            }
+        }
     }
 
     companion object {
+        /** How long after a change of output its volume is read again. */
+        const val OUTPUT_SETTLE_MS = 500L
+
+        /** AudioManager's own, not in the public API but sent on every phone since Android 4. */
+        private const val VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION"
+        private const val STREAM_MUTE_CHANGED_ACTION = "android.media.STREAM_MUTE_CHANGED_ACTION"
+
         /**
          * How often 8D moves the sound. The mixer's own block is 10 to 20 ms and it glides each
          * change across one, so a step twice that long is still a slope; any shorter is waking
@@ -360,7 +528,7 @@ class Sound internal constructor(
                 instance ?: run {
                     val app = context.applicationContext
                     val state = SoundState.of(app)
-                    Sound({ state.sound(it) }, AndroidSoundPort(), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+                    Sound({ state.sound(it) }, AndroidSoundPort(app), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
                         .also { sound ->
                             instance = sound
                             app.getSystemService(AudioManager::class.java)?.registerAudioDeviceCallback(
@@ -370,6 +538,34 @@ class Sound internal constructor(
                                 },
                                 Handler(Looper.getMainLooper()),
                             )
+                            // Two words that the volume moved, and the headroom follows either.
+                            // The platform's broadcast for a volume key or a mute comes at once but
+                            // is not in the public API, so a build may leave it out; the stream
+                            // volumes are also written to the system settings, a moment later,
+                            // and that route is public. One change heard twice is read twice and
+                            // planned once (volumeChanged plans only a new reading).
+                            ContextCompat.registerReceiver(
+                                app,
+                                object : BroadcastReceiver() {
+                                    override fun onReceive(c: Context?, intent: Intent?) = sound.volumeChanged()
+                                },
+                                IntentFilter().apply {
+                                    addAction(VOLUME_CHANGED_ACTION)
+                                    addAction(STREAM_MUTE_CHANGED_ACTION)
+                                },
+                                ContextCompat.RECEIVER_NOT_EXPORTED,
+                            )
+                            runCatching {
+                                app.contentResolver.registerContentObserver(
+                                    Settings.System.CONTENT_URI,
+                                    true,
+                                    object : ContentObserver(Handler(Looper.getMainLooper())) {
+                                        override fun onChange(selfChange: Boolean, uri: Uri?) {
+                                            if (isVolumeSetting(uri?.lastPathSegment)) sound.volumeChanged()
+                                        }
+                                    },
+                                )
+                            }
                         }
                 }
             }
@@ -392,8 +588,46 @@ class Sound internal constructor(
  * that does the same, made and kept on its own clock, outside this session's re-attach rules.
  * The insert form is the same reverb engine on this session only; it returns the dry sound with
  * the room added, and it is made and remade exactly like the other two.
+ *
+ * ## The order they run in, and where the volume goes
+ *
+ * The platform orders a session's insert effects by what each asks for: the loudness effect and
+ * the reverbs ask to go first, the dynamics effect and the virtualizer last, and among those asking
+ * the same, the order they were made in. Made in [SoundLink]'s order, the chain is loudness effect,
+ * reverb, virtualizer, dynamics effect. The dynamics effect is the last that controls volume, so
+ * the platform gives it the track's whole volume to apply as its output gain and mixes the track
+ * in at full scale. That is why the cut in front of the equaliser can count on the phone's volume
+ * ([outputDb], [SoundMaths.headroomCutDb]), and why the loudness effect's limiter, first in line,
+ * can never be the one that catches an equaliser boost.
  */
-private class AndroidSoundPort : SoundPort {
+private class AndroidSoundPort(context: Context) : SoundPort {
+
+    private val audio: AudioManager? = context.getSystemService(AudioManager::class.java)
+
+    /**
+     * The volume curve's dB at one step above the current one, on a speaker or wired output, or
+     * null. A step up, so a press of the volume key never reaches past the cut in the moment before
+     * the next plan; and null for a mute, which plans the whole cut, so the sound comes back from
+     * a mute already inside its headroom.
+     */
+    override fun outputDb(): Float? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        val am = audio ?: return null
+        val types = runCatching { am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type } }.getOrNull() ?: return null
+        val output = outputOf(types)
+        if (!SoundMaths.creditsVolume(Build.VERSION.SDK_INT, output)) return null
+        val type = if (output == SoundMaths.Output.WIRED) types.first { it in WIRED_TYPES } else AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        return runCatching { stepUpDb(am, type) }.getOrNull()?.takeIf { it.isFinite() }
+    }
+
+    /** The music stream's dB one step above where it is on [type], or null while it is muted. */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.P)
+    private fun stepUpDb(am: AudioManager, type: Int): Float? {
+        val stream = AudioManager.STREAM_MUSIC
+        val index = am.getStreamVolume(stream)
+        if (index <= 0 || am.isStreamMute(stream)) return null
+        return am.getStreamVolumeDb(stream, (index + 1).coerceAtMost(am.getStreamMaxVolume(stream)), type)
+    }
 
     override fun offers(part: SoundPart): Boolean {
         val type = when (part) {
@@ -451,6 +685,8 @@ private class AndroidSoundPort : SoundPort {
                     dp.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, SoundMaths.EQ_EDGES_HZ[i], gains[i]))
                 }
             }
+
+            override fun input(inputDb: Float) = dp.setInputGainAllChannelsTo(inputDb)
 
             override fun compress(c: SoundMaths.Compression?) = dp.setMbcAllChannelsTo(mbcOf(c))
 
