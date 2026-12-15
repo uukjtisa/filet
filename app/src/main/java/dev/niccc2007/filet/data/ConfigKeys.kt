@@ -229,6 +229,7 @@ object ConfigKeys {
         act("index.nativeFolders", ConfigType.STRING_SET),
         act("index.listenMinutes", ConfigType.INT),
         act("search.hidden", ConfigType.BOOL),
+        act("search.reveals", ConfigType.BOOL),
         act("stop.confirm", ConfigType.BOOL),
         act("cache.location", ConfigType.STRING, names(FiletStore.Location.entries)),
         act("cache.remindPast", ConfigType.LONG),
