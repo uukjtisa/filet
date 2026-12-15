@@ -90,9 +90,13 @@ class Bins(
         val s = settings()
         val caps = HashMap<VPath, Long?>()
         return items.map { n ->
-            val top = topOf(n.path)
+            val first = topOf(n.path)
+            val top = if (first != null && first.scheme in NET) netTop(first, n.path) else first
             val (bytes, files) = if (n.isDir) runCatching { measure(n) }.getOrDefault(-1L to 0) else n.size.coerceAtLeast(0) to 1
-            if (top == null) return@map Plan(n, null, bytes, files, BinRules.Refusal.NoBin(noBinWhy(n.path)))
+            if (top == null) {
+                val why = if (first != null) "The server refused a bin folder" else noBinWhy(n.path)
+                return@map Plan(n, null, bytes, files, BinRules.Refusal.NoBin(why))
+            }
             val cap = caps.getOrPut(top) { BinRules.capBytes(runCatching { vfs.totalSpace(top) }.getOrNull(), s.capPercent) }
             if (bytes >= 0 && !BinRules.fits(bytes, cap)) {
                 return@map Plan(n, top, bytes, files, BinRules.Refusal.TooBig(cap!!, s.capPercent, driveWords(top), size))
@@ -312,6 +316,35 @@ class Bins(
         }
     }
 
+    /** Where each network drive's bin was found to be, for this run. */
+    private val netFound = HashSet<VPath>()
+
+    /**
+     * Where a network drive's bin goes: the highest folder on the item's way down that takes one.
+     *
+     * Bug identified here: the bin was always made at the connection's own top. Filet's own
+     * server (Filet Desktop, and a phone hosting its folders) serves every share under
+     * `/a/<code>/` and refuses anything above it, so the bin's folders were never made, each item
+     * was "left where it was", and nothing on those drives could be deleted. Rename and move never
+     * touch the bin, which is why they kept working. A server that does take a bin at its top
+     * still gets it there, since that is tried first.
+     *
+     * Only found places are remembered: a server that was away gets asked again on the next delete.
+     */
+    private suspend fun netTop(top: VPath, item: VPath): VPath? {
+        val ways = netTops(top, item)
+        synchronized(netFound) { ways.firstOrNull { it in netFound }?.let { return it } }
+        for (c in ways) {
+            val takes = runCatching { vfs.stat(binDir(c)) }.getOrNull()?.isDir == true ||
+                runCatching { vfs.create(binDir(c), isDir = true) }.isSuccess
+            if (takes) {
+                synchronized(netFound) { netFound += c }
+                return c
+            }
+        }
+        return null
+    }
+
     private suspend fun ensure(top: VPath) {
         for (d in listOf(binDir(top), filesDir(top), infoDir(top))) {
             if (vfs.stat(d) == null) runCatching { vfs.create(d, isDir = true) }
@@ -385,6 +418,22 @@ class Bins(
                 p.scheme == LockerPaths.SCHEME -> LockerPaths.idOf(p)?.let { LockerPaths.rootOf(it) }?.takeIf { it != p }
                 else -> null
             }
+        }
+
+        /**
+         * The folders a network drive's bin may go in for [item], highest first: the connection's
+         * [top], then each folder down to the item's own folder. Never the item itself, and
+         * nothing outside [top].
+         */
+        fun netTops(top: VPath, item: VPath): List<VPath> {
+            val down = ArrayList<VPath>()
+            var d = item.parent
+            while (d != null && d.segments.size >= top.segments.size) {
+                down += d
+                if (d == top) break
+                d = d.parent
+            }
+            return if (down.lastOrNull() == top) down.asReversed() else emptyList()
         }
 
         /** The archive file a member [p] is inside, as a local path. */
