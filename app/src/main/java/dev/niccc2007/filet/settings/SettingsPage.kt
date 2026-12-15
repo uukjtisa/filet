@@ -289,6 +289,7 @@ fun SettingsPage(vm: BrowserViewModel) {
     val sort by prefs.sort.collectAsState()
     val indexOn by prefs.indexEnabled.collectAsState()
     val indexAuto by prefs.indexAuto.collectAsState()
+    val searchReveals by prefs.searchReveals.collectAsState()
     val listenMinutes by prefs.listenMinutes.collectAsState()
     val stopConfirm by prefs.stopConfirm.collectAsState()
     val verboseLogs by prefs.verboseLogs.collectAsState()
@@ -955,7 +956,17 @@ fun SettingsPage(vm: BrowserViewModel) {
         // The search index, beside the native index rows above, so all indexing is in one place.
         // It was a tab of three rows; you go looking for it from search, and Browsing is where
         // Filet's search lives.
-        item { SettingsSection("Search index", "") }
+        item { SettingsSection("Search", "") }
+        anchor(Prefs.K_SEARCH_REVEALS)
+        item {
+            SegmentRow(
+                "Tapping a result",
+                listOf("Show in folder", "Open it"),
+                if (searchReveals) 0 else 1,
+                hint = if (searchReveals) "Opens its folder and lights it. Tap it again to open it." else "Opens it at once.",
+                key = Prefs.K_SEARCH_REVEALS,
+            ) { i -> prefs.setSearchReveals(i == 0) }
+        }
         anchor(Prefs.K_INDEX)
         item {
             ToggleRow(

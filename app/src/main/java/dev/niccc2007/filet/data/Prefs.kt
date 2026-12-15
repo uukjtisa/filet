@@ -365,6 +365,10 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     private val _searchHidden = stored { sp.getBoolean(K_SEARCH_HIDDEN, false) }
     val searchHidden: StateFlow<Boolean> = _searchHidden.asStateFlow()
 
+    /** A tapped search result is shown in its folder and lit (true), or opened at once (false). */
+    private val _searchReveals = stored { sp.getBoolean(K_SEARCH_REVEALS, true) }
+    val searchReveals: StateFlow<Boolean> = _searchReveals.asStateFlow()
+
     private val _indexAuto = stored { sp.getBoolean(K_INDEX_AUTO, true) }
     val indexAuto: StateFlow<Boolean> = _indexAuto.asStateFlow()
 
@@ -2175,6 +2179,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         sp.edit().putInt(K_LISTEN_MINUTES, m).apply()
     }
     fun setSearchHidden(v: Boolean) { _searchHidden.value = v; sp.edit().putBoolean(K_SEARCH_HIDDEN, v).apply() }
+    fun setSearchReveals(v: Boolean) { _searchReveals.value = v; sp.edit().putBoolean(K_SEARCH_REVEALS, v).apply() }
     fun setStopConfirm(v: Boolean) { _stopConfirm.value = v; sp.edit().putBoolean(K_STOP_CONFIRM, v).apply() }
 
     fun setVerboseLogs(v: Boolean) {
@@ -2329,6 +2334,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_NATIVE_FOLDERS = "index.nativeFolders"
         const val K_LISTEN_MINUTES = "index.listenMinutes"
         const val K_SEARCH_HIDDEN = "search.hidden"
+        const val K_SEARCH_REVEALS = "search.reveals"
         const val K_STOP_CONFIRM = "stop.confirm"
         const val K_TAB_SIZE = "browse.tabSize"
         const val K_SCROLL_SIDE = "ui.scrollSide"

@@ -1228,12 +1228,34 @@ class PaneController(
                     onGone(node.path)
                     onNotice("That file is no longer there.")
                 } else {
-                    openChecked(live)
+                    tapHit(live)
                 }
             }
             return
         }
+        if (hit != null) tapHit(node) else openChecked(node)
+    }
+
+    /**
+     * A search result, tapped. The search folds away and forgets its words either way. By default
+     * the result is shown where it lives: its folder opens, the row is brought on screen and lit
+     * as a new file is, and a second tap opens it. With Settings › Browsing › Tapping a result on
+     * Open it, it opens at once.
+     *
+     * Bug identified here: a folder in the results opened through [openChecked] straight into
+     * [navigateTo], which never closed the search, so the bar stayed open over the folder.
+     */
+    private fun tapHit(node: VNode) {
+        val parent = node.path.parent
+        if (prefs.searchReveals.value && parent != null) {
+            openSearch(false)
+            jumpTo(parent)
+            revealNew(node.path)
+            return
+        }
+        // Opened before the search closes: a file's viewer swipes through the results as drawn.
         openChecked(node)
+        openSearch(false)
     }
 
     private fun openChecked(node: VNode) {

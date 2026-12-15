@@ -240,17 +240,25 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
             "sends from",
     ),
     SettingsEntry(
+        key = Prefs.K_SEARCH_REVEALS,
+        title = "Tapping a result",
+        tab = SettingsGroup.BROWSING,
+        section = "Search",
+        text = "Tapping a result Show in folder Open it Opens its folder and lights it. Tap " +
+            "it again to open it. Opens it at once.",
+    ),
+    SettingsEntry(
         key = Prefs.K_INDEX,
         title = "Index files",
         tab = SettingsGroup.BROWSING,
-        section = "Search index",
+        section = "Search",
         text = "Index files Makes whole-device search instant.",
     ),
     SettingsEntry(
         key = Prefs.K_INDEX_AUTO,
         title = "Update automatically",
         tab = SettingsGroup.BROWSING,
-        section = "Search index",
+        section = "Search",
         text = "Update automatically Updates on open and while charging. Updates only when " +
             "started manually.",
     ),
@@ -258,7 +266,7 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         key = Prefs.K_LISTEN_MINUTES,
         title = "Watch after leaving",
         tab = SettingsGroup.BROWSING,
-        section = "Search index",
+        section = "Search",
         text = "Watch after leaving",
     ),
     SettingsEntry(
