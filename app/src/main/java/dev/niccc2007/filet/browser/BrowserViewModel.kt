@@ -2016,6 +2016,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         // is reached, and a pick must never open an inspector over the picker.
         if (pickTap(node)) return
         val target = pane ?: return
+        // Opening something found by a search ends the search: the bar folds away and its words go
+        // with it. Bug identified here: a folder opened from the results stayed under an open bar
+        // still holding the query, and a file opened from them came back to it.
+        if (target.state.value.search.open) target.openSearch(false)
         graph.recents.record(node.path, node.isDir)
         creditUse(QuickAccess.usedBy(node.path, node.isDir))
         // Frecency counts real interactions only. Counting appearances in a result list

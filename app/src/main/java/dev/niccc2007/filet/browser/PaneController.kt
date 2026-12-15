@@ -703,7 +703,11 @@ class PaneController(
         // Disk map is not part of what is returned to. Bug identified here: every entry saved
         // while it was on carried it, so Back turned it on or off with the folder. It is a view,
         // like the tree, and stays as it is now.
-        val s = shaped(entry).copy(diskMap = _state.value.diskMap)
+        //
+        // Nor is a search. Bug identified here: a folder left from a search went on the history
+        // with its search open and its words in it, so Back brought an old query back into a bar
+        // that had been closed. Its reach is kept: that is a setting, not a search.
+        val s = shaped(entry).copy(diskMap = _state.value.diskMap, search = SearchUi(reach = entry.search.reach))
         val now = _state.value
         if (FocusHistory.isFocusStep(now.kind == PaneKind.FOLDER, now.cwd, s.kind == PaneKind.FOLDER, s.cwd)) {
             restoreFocus(s)
@@ -1725,8 +1729,12 @@ class PaneController(
 
     // ── search ──
 
+    /**
+     * Opens or closes this pane's search. Closing forgets the query and its hits; opening one that
+     * was closed starts empty, so a search never comes back with old words in it.
+     */
     fun openSearch(open: Boolean) = _state.update {
-        if (open) it.copy(search = it.search.copy(open = true))
+        if (open) it.copy(search = if (it.search.open) it.search else SearchUi(reach = it.search.reach, open = true))
         else {
             searchJob?.cancel()
             confirmJob?.cancel()
