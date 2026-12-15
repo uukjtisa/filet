@@ -2465,17 +2465,17 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * outside any selection (see [confirmDeleteOf]). One delete either way, through the same
      * operation, so it is a job in Activity like every other.
      */
-    fun deleteSelection(explicit: List<VNode>? = null, forGood: Boolean = false) {
+    fun deleteSelection(explicit: List<VNode>? = null, forGood: Boolean = false, toBin: Set<VPath>? = null) {
         if (explicit != null) {
-            if (explicit.isNotEmpty()) deleteItems(explicit, forGood)
+            if (explicit.isNotEmpty()) deleteItems(explicit, forGood, toBin)
             return
         }
         withSelection { deleteItems(it, forGood) }
     }
 
-    /** What the bin will do with [items], for the delete question. Off the main thread. */
-    suspend fun planDelete(items: List<VNode>): List<dev.niccc2007.filet.bin.Bins.Plan> =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.bins.plan(items) { humanSize(it) } }
+    /** What the bin will do with [items], for the delete question; [quick] walks no folder. Off the main thread. */
+    suspend fun planDelete(items: List<VNode>, quick: Boolean = false): List<dev.niccc2007.filet.bin.Bins.Plan> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.bins.plan(items, measure = !quick) { humanSize(it) } }
 
     /** [planDelete] for paths, as Disk map's basket holds them: what is gone from the drive is left out. */
     suspend fun planPaths(paths: List<VPath>): List<dev.niccc2007.filet.bin.Bins.Plan> {
@@ -2689,10 +2689,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         openPage(Page(PaneKind.SETTINGS, SpecialPanes.Pinned.SETTINGS.label), pane)
     }
 
-    private fun deleteItems(items: List<VNode>, forGood: Boolean = false) {
+    private fun deleteItems(items: List<VNode>, forGood: Boolean = false, toBin: Set<VPath>? = null) {
         creditUse(items.firstOrNull()?.path?.parent)
         viewModelScope.launch {
-            val r = graph.ops.delete(items.map { it.path }, forGood)
+            val r = graph.ops.delete(items.map { it.path }, forGood, toBin)
             if (r.binned.isNotEmpty()) {
                 val bytes = r.binned.sumOf { it.bytes }
                 val say = graph.prefs.binSayHolds.value && bytes >= dev.niccc2007.filet.bin.BinRules.SAY_FROM

@@ -303,10 +303,14 @@ class FileOperations(
      * (the delete question's "Delete permanently"). The same permission check either way - a bin
      * move is still a delete to the place the item leaves.
      */
-    suspend fun delete(items: List<VPath>, forGood: Boolean = false): OpResult {
+    /**
+     * [toBin]: what the delete question sent to the bin, or null when no question was shown. An
+     * item in it is moved to the bin or left where it was, never deleted for good ([BinRules.fate]).
+     */
+    suspend fun delete(items: List<VPath>, forGood: Boolean = false, toBin: Set<VPath>? = null): OpResult {
         items.firstNotNullOfOrNull { permit(FileAction.DELETE, it) }?.let { return refused(items, it) }
         val b = bin
-        if (b != null && !forGood) return deleteViaBin(b, items)
+        if (b != null && !forGood) return deleteViaBin(b, items, toBin)
         val id = ledger.start(
             "Deleting ${items.size} item(s)",
             cancel = currentCoroutineContext()[kotlinx.coroutines.Job],
@@ -346,9 +350,7 @@ class FileOperations(
      * moment (another mount under the same drive) is left where it was and reported, never
      * deleted - the question said it would be kept.
      */
-    private suspend fun deleteViaBin(b: dev.niccc2007.filet.bin.Bins, items: List<VPath>): OpResult {
-        val nodes = items.mapNotNull { p -> runCatching { withContext(Dispatchers.IO) { vfs.stat(p) } }.getOrNull() }
-        val plans = b.plan(nodes) { dev.niccc2007.filet.browser.humanSize(it) }.associateBy { it.node.path }
+    private suspend fun deleteViaBin(b: dev.niccc2007.filet.bin.Bins, items: List<VPath>, toBin: Set<VPath>?): OpResult {
         val id = ledger.start(
             "Deleting ${items.size} item(s)",
             cancel = currentCoroutineContext()[kotlinx.coroutines.Job],
@@ -357,6 +359,11 @@ class FileOperations(
             totalItems = items.size,
             pausable = true,
         )
+        // Planned once the job shows, not before: the plan walks every folder to check it against
+        // the bin's cap, and a walk of a network folder left the delete invisible until it ended.
+        ledger.progress(id, 0f, "Measuring", doneItems = 0)
+        val nodes = items.mapNotNull { p -> runCatching { withContext(Dispatchers.IO) { vfs.stat(p) } }.getOrNull() }
+        val plans = b.plan(nodes) { dev.niccc2007.filet.browser.humanSize(it) }.associateBy { it.node.path }
         val binned = ArrayList<dev.niccc2007.filet.bin.BinItem>()
         val failed = ArrayList<Pair<VPath, String>>()
         val removed = ArrayList<VPath>()
@@ -388,6 +395,11 @@ class FileOperations(
                 done++; binned += item
                 continue
             }
+            val fate = dev.niccc2007.filet.bin.BinRules.fate(toBin = false, asked = toBin?.let { p in it })
+            if (fate == dev.niccc2007.filet.bin.BinRules.Fate.LEAVE) {
+                failed += p to (plan?.refusal?.kept ?: "it could not go to the bin, so it was left where it was")
+                continue
+            }
             runCatching { withContext(Dispatchers.IO) { vfs.delete(p, recursive = true) } }
                 .onSuccess { done++; removed += p }
                 .onFailure {
@@ -396,7 +408,7 @@ class FileOperations(
                 }
         }
         report(id, done, failed)
-        if (failed.isNotEmpty()) offerAgain(id) { delete(failed.map { it.first }) }
+        if (failed.isNotEmpty()) offerAgain(id) { delete(failed.map { it.first }, toBin = toBin) }
         announce(removed)
         // The limits hold after every move in: the oldest go first, a drive at a time.
         for (top in binned.map { it.top }.distinct()) runCatching { withContext(Dispatchers.IO) { b.trim(VPath.parse(top)) } }

@@ -85,14 +85,22 @@ class Bins(
      * What the bin can take of [items], asked before the delete question is drawn so each row
      * can say why it cannot. A cap is the drive's [BinSettings.capPercent] of its size; an item
      * bigger than that whole cap is refused, since the cap would clear it at once.
+     *
+     * Without [measure], folders are not walked: their size is unknown and they are not checked
+     * against the cap. That is the delete question's first answer, so its button is live at once;
+     * walking a folder on a network drive took long enough that the button sat dead.
      */
-    suspend fun plan(items: List<VNode>, size: (Long) -> String): List<Plan> {
+    suspend fun plan(items: List<VNode>, measure: Boolean = true, size: (Long) -> String): List<Plan> {
         val s = settings()
         val caps = HashMap<VPath, Long?>()
         return items.map { n ->
             val first = topOf(n.path)
             val top = if (first != null && first.scheme in NET) netTop(first, n.path) else first
-            val (bytes, files) = if (n.isDir) runCatching { measure(n) }.getOrDefault(-1L to 0) else n.size.coerceAtLeast(0) to 1
+            val (bytes, files) = when {
+                !n.isDir -> n.size.coerceAtLeast(0) to 1
+                measure -> runCatching { measure(n) }.getOrDefault(-1L to 0)
+                else -> -1L to 0
+            }
             if (top == null) {
                 val why = if (first != null) "The server refused a bin folder" else noBinWhy(n.path)
                 return@map Plan(n, null, bytes, files, BinRules.Refusal.NoBin(why))

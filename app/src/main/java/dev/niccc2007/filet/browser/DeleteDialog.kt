@@ -41,7 +41,13 @@ import dev.niccc2007.filet.vfs.VNode
  */
 @Composable
 internal fun DeleteDialog(vm: BrowserViewModel, items: List<VNode>, onDismiss: () -> Unit, then: (() -> Unit)?) {
-    val plans by produceState<List<Bins.Plan>?>(null, items) { value = vm.planDelete(items) }
+    // Two answers: at once without walking any folder, so the button is live; then with folders
+    // measured, which can turn one down as too big for the bin. Bug identified here: the button
+    // waited for the walk, and a folder on a network drive held it dead for many seconds.
+    val plans by produceState<List<Bins.Plan>?>(null, items) {
+        value = vm.planDelete(items, quick = true)
+        if (items.any { it.isDir }) value = vm.planDelete(items)
+    }
     var picked by remember(items) { mutableStateOf(items.indices.toSet()) }
     val locker = remember(items) { items.isNotEmpty() && items.all { LockerPaths.isPrivate(it.path) } }
     // A Locker's own When deleting and Ask for the password before deleting, from its sealed
@@ -121,7 +127,10 @@ internal fun DeleteDialog(vm: BrowserViewModel, items: List<VNode>, onDismiss: (
                 enabled = chosen.isNotEmpty() && plan != null,
             ) {
                 if (locker && remember) vm.rememberLockerDelete(items.first().path, forGood)
-                vm.deleteSelection(chosen, forGood = forGood)
+                // What this question sent to the bin, so the job never deletes one of them for good
+                // when the bin turns it down after a walk this question didn't wait for.
+                val sent = if (forGood) emptySet() else chosen.filter { byPath[it.path]?.toBin != false }.map { it.path }.toSet()
+                vm.deleteSelection(chosen, forGood = forGood, toBin = sent)
                 then?.invoke()
                 onDismiss()
             }

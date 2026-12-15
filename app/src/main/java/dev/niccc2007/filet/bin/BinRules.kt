@@ -97,6 +97,9 @@ object BinRules {
     sealed interface Refusal {
         val words: String
 
+        /** The same reason, for an item the delete question had sent to the bin: it stays put. */
+        val kept: String get() = words.substringBeforeLast(": deleted for good") + ", so it was left where it was"
+
         /** Bigger than its drive's whole cap: the cap would clear it at once. */
         data class TooBig(val cap: Long, val percent: Int, val drive: String, val size: (Long) -> String) : Refusal {
             override val words get() = "Bigger than this drive's bin (${size(cap)}, $percent% of the $drive): deleted for good"
@@ -106,6 +109,22 @@ object BinRules {
         data class NoBin(val why: String) : Refusal {
             override val words get() = "$why: deleted for good"
         }
+    }
+
+    /** What the delete job does with one item. */
+    enum class Fate { BIN, FOR_GOOD, LEAVE }
+
+    /**
+     * What the delete job does with an item the bin can ([toBin]) or cannot take, given what the
+     * delete question said of it ([asked]: true for the bin, false for good, null when no question
+     * was shown, as for a script). An item the question sent to the bin is never deleted for good:
+     * the question opens before its folders are measured, so the bin may turn one down later, and
+     * that item stays where it was with the reason.
+     */
+    fun fate(toBin: Boolean, asked: Boolean?): Fate = when {
+        toBin -> Fate.BIN
+        asked == true -> Fate.LEAVE
+        else -> Fate.FOR_GOOD
     }
 
     /** Whether [bytes] fit a drive whose cap is [cap]. */
