@@ -453,8 +453,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /**
      * The basket of the map walked from [root], deleted the way every delete goes: to the bin, or
      * for good with [forGood]. Emptied once the delete is under way; what failed stays on the drive.
+     * [toBin] is what its question sent to the bin, as [deleteSelection] takes it.
      */
-    fun deleteBasket(root: VPath, forGood: Boolean) {
+    fun deleteBasket(root: VPath, forGood: Boolean, toBin: Set<VPath>? = null) {
         val map = diskMaps.existing(root) ?: return
         val items = map.basket.items.value
         if (items.isEmpty()) return
@@ -462,7 +463,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             val nodes = withContext(Dispatchers.IO) { items.mapNotNull { i -> runCatching { graph.vfs.stat(i.path) }.getOrNull() } }
             map.basket.clear()
             if (nodes.isEmpty()) { toast("Those are not there any more."); return@launch }
-            deleteSelection(nodes, forGood = forGood)
+            deleteSelection(nodes, forGood = forGood, toBin = toBin)
         }
     }
 
@@ -2476,6 +2477,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** What the bin will do with [items], for the delete question; [quick] walks no folder. Off the main thread. */
     suspend fun planDelete(items: List<VNode>, quick: Boolean = false): List<dev.niccc2007.filet.bin.Bins.Plan> =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.bins.plan(items, measure = !quick) { humanSize(it) } }
+
+    /** What the paths alone say the bin will do with [items], at once. See [dev.niccc2007.filet.bin.Bins.planNow]. */
+    fun planDeleteNow(items: List<VNode>): List<dev.niccc2007.filet.bin.Bins.Plan> = graph.bins.planNow(items)
 
     /** [planDelete] for paths, as Disk map's basket holds them: what is gone from the drive is left out. */
     suspend fun planPaths(paths: List<VPath>): List<dev.niccc2007.filet.bin.Bins.Plan> {

@@ -28,6 +28,9 @@ import dev.niccc2007.filet.ui.dialogs.DlgTone
 import dev.niccc2007.filet.ui.dialogs.DlgWarn
 import dev.niccc2007.filet.vfs.VNode
 
+/** How long after the bin turns an item down a tap on the button is not taken. */
+internal const val TURNED_MS = 400L
+
 /**
  * The delete question, for one item or many: to the bin by default.
  *
@@ -41,10 +44,12 @@ import dev.niccc2007.filet.vfs.VNode
  */
 @Composable
 internal fun DeleteDialog(vm: BrowserViewModel, items: List<VNode>, onDismiss: () -> Unit, then: (() -> Unit)?) {
-    // Two answers: at once without walking any folder, so the button is live; then with folders
-    // measured, which can turn one down as too big for the bin. Bug identified here: the button
-    // waited for the walk, and a folder on a network drive held it dead for many seconds.
-    val plans by produceState<List<Bins.Plan>?>(null, items) {
+    // Three answers, and the button waits for none: what the paths alone say, then where each
+    // drive's bin is, then with folders measured, which can turn one down as too big for the bin.
+    // Bug identified here: the button waited for the second, and on a network drive that is
+    // several round trips to the PC with the button grey. What is pressed before an answer comes
+    // is safe: the job never deletes for good what this question sent to the bin (BinRules.fate).
+    val plan by produceState(vm.planDeleteNow(items), items) {
         value = vm.planDelete(items, quick = true)
         if (items.any { it.isDir }) value = vm.planDelete(items)
     }
@@ -60,11 +65,11 @@ internal fun DeleteDialog(vm: BrowserViewModel, items: List<VNode>, onDismiss: (
     var proven by remember(items) { mutableStateOf(false) }
     val keepDays = vm.binKeepDays()
 
-    val plan = plans
-    val byPath = remember(plan) { plan?.associateBy { it.node.path }.orEmpty() }
+    val byPath = remember(plan) { plan.associateBy { it.node.path } }
+    // When the last answer came. One can turn "Move to bin" into "Delete for good" while a finger
+    // is on its way down, so a tap right after that is not taken.
+    val answered = remember(plan) { android.os.SystemClock.uptimeMillis() }
     val chosen = items.filterIndexed { i, _ -> i in picked }
-    // Until the plan is in, every ticked item counts as going to the bin: the usual case, and the
-    // button waits for the plan anyway.
     val gone = if (forGood) chosen.size else chosen.count { byPath[it.path]?.toBin == false }
     val toBin = chosen.size - gone
     val red = forGood || (chosen.isNotEmpty() && toBin == 0)
@@ -96,6 +101,7 @@ internal fun DeleteDialog(vm: BrowserViewModel, items: List<VNode>, onDismiss: (
             else if (chosen.isEmpty()) null else DeleteWords.sub(chosen.size, red, keepDays),
             tone = if (red) DlgTone.BAD else DlgTone.NORMAL,
             onClose = if (red) null else onDismiss,
+            name = items.singleOrNull()?.name,
         )
         DlgBody {
             DlgChecklist(rows, picked, { picked = it })
@@ -124,8 +130,9 @@ internal fun DeleteDialog(vm: BrowserViewModel, items: List<VNode>, onDismiss: (
             DlgBtn(
                 if (locker) (if (forGood) "Delete for good" else "Move to bin") else DeleteWords.confirm(toBin, gone),
                 kind = if (red || gone > 0) BtnKind.DANGER else BtnKind.PRIMARY,
-                enabled = chosen.isNotEmpty() && plan != null,
+                enabled = chosen.isNotEmpty(),
             ) {
+                if (gone > 0 && !forGood && android.os.SystemClock.uptimeMillis() - answered < TURNED_MS) return@DlgBtn
                 if (locker && remember) vm.rememberLockerDelete(items.first().path, forGood)
                 // What this question sent to the bin, so the job never deletes one of them for good
                 // when the bin turns it down after a walk this question didn't wait for.

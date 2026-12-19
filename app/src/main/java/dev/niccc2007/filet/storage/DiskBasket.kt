@@ -200,11 +200,15 @@ fun BasketReview(vm: BrowserViewModel, map: DiskMap, volume: VolumeInfo?, onDism
     var asMap by remember { mutableStateOf(false) }
     val sorted = remember(items) { items.sortedByDescending { it.bytes } }
     val sum = MapBasket.total(items)
-    // What the bin would do with them: an item it can't take goes for good, said up front.
+    // What the bin would do with them: an item it can't take goes for good, said as soon as the
+    // folders are measured. The button doesn't wait for that, as in the delete question
+    // (DeleteDialog): an item sent to the bin before it is known stays where it is if refused.
     val plans by produceState<List<dev.niccc2007.filet.bin.Bins.Plan>?>(null, items) {
         value = runCatching { vm.planPaths(items.map { it.path }) }.getOrNull()
     }
-    val gone = if (forGood) items.size else plans?.count { !it.toBin } ?: 0
+    val refused = remember(plans) { plans.orEmpty().filterNot { it.toBin }.map { it.node.path }.toSet() }
+    val answered = remember(plans) { android.os.SystemClock.uptimeMillis() }
+    val gone = if (forGood) items.size else items.count { it.path in refused }
     val toBin = items.size - gone
     val red = forGood || (items.isNotEmpty() && toBin == 0)
 
@@ -252,9 +256,10 @@ fun BasketReview(vm: BrowserViewModel, map: DiskMap, volume: VolumeInfo?, onDism
                     else -> "Move ${items.size} to the bin"
                 },
                 kind = if (red || gone > 0) BtnKind.DANGER else BtnKind.PRIMARY,
-                enabled = items.isNotEmpty() && plans != null,
+                enabled = items.isNotEmpty(),
             ) {
-                vm.deleteBasket(map.root, forGood)
+                if (gone > 0 && !forGood && android.os.SystemClock.uptimeMillis() - answered < dev.niccc2007.filet.browser.TURNED_MS) return@DlgBtn
+                vm.deleteBasket(map.root, forGood, toBin = if (forGood) emptySet() else items.map { it.path }.filterNot { it in refused }.toSet())
                 onDismiss()
             }
         }

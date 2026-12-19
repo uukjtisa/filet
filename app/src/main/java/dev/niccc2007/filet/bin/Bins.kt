@@ -114,6 +114,21 @@ class Bins(
     }
 
     /**
+     * [plan] as far as the paths alone say, asking no drive anything: an item in a place with no
+     * bin is turned down, and every other one counts as going to it. What the delete question
+     * shows the moment it opens.
+     */
+    fun planNow(items: List<VNode>): List<Plan> = items.map { n ->
+        val top = topOf(n.path)
+        Plan(
+            n, top,
+            bytes = if (n.isDir) -1L else n.size.coerceAtLeast(0),
+            files = if (n.isDir) 0 else 1,
+            refusal = if (top == null) BinRules.Refusal.NoBin(noBinWhy(n.path)) else null,
+        )
+    }
+
+    /**
      * Moves [p]'s item into its drive's bin. Null when it could not go at the last moment (another
      * mount under the same drive, a refusal): the item is left where it was, never deleted.
      *

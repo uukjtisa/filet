@@ -307,6 +307,53 @@ internal val LocalDlgFocus = staticCompositionLocalOf<DlgFocus?> { null }
 enum class DlgTone { NORMAL, BAD, WARN }
 
 /**
+ * A dialogue's title. With a file's [name] in it and too long for two lines, the name is what
+ * gives: it keeps the first line, faded, and the words after it take the second.
+ *
+ * Bug identified here: the whole title was faded at the end of its second line, so a long name
+ * pushed out the part that says what is about to happen ("Move <name> to the bin?").
+ */
+@Composable
+private fun DlgTitle(title: String, name: String?) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    val parts = if (name == null) null else TitleSplit.of(title, name)
+    if (parts == null) {
+        dev.niccc2007.filet.browser.ListNameText(title, ink, startSp = 14.5f, lines = 2, fontWeight = FontWeight.Medium)
+        return
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val measurer = rememberTextMeasurer()
+        val style = LocalTextStyle.current.merge(TextStyle(fontSize = 14.5.sp, fontWeight = FontWeight.Medium))
+        val fits = remember(title, constraints.maxWidth, style) {
+            !measurer.measure(title, style, maxLines = 2, constraints = androidx.compose.ui.unit.Constraints(maxWidth = constraints.maxWidth)).hasVisualOverflow
+        }
+        if (fits) {
+            dev.niccc2007.filet.browser.ListNameText(title, ink, startSp = 14.5f, lines = 2, fontWeight = FontWeight.Medium)
+        } else {
+            Column {
+                dev.niccc2007.filet.browser.ListNameText(parts.first, ink, startSp = 14.5f, lines = 1, fontWeight = FontWeight.Medium)
+                dev.niccc2007.filet.browser.ListNameText(parts.second, ink, startSp = 14.5f, lines = 1, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+/** Where a title with a file's name in it breaks. Pure, so it is tested off the device. */
+internal object TitleSplit {
+    /**
+     * [title] as the part ending with [name] and the words after it, or null when nothing worth a
+     * line of its own follows the name ("Delete photo.jpg?").
+     */
+    fun of(title: String, name: String): Pair<String, String>? {
+        val at = if (name.isEmpty()) -1 else title.indexOf(name)
+        if (at < 0) return null
+        val end = at + name.length
+        val after = title.substring(end).trim()
+        return if (after.any { it.isLetter() }) title.substring(0, end) to after else null
+    }
+}
+
+/**
  * The header: an icon tile, a title, an optional subtitle, and a close button.
  *
  * `.dlg .dh{grid-template-columns:auto 1fr auto; padding:15px 16px 12px}`
@@ -322,6 +369,8 @@ fun DlgHeader(
     sub: String? = null,
     tone: DlgTone = DlgTone.NORMAL,
     onClose: (() -> Unit)? = null,
+    /** The file name inside [title]: a long one fades, so the words after it stay on screen. */
+    name: String? = null,
 ) {
     val colors = Filet.colors
     val ink = when (tone) {
@@ -356,13 +405,7 @@ fun DlgHeader(
             // Faded, never dotted. The titles that run long are the ones carrying a file's name
             // - "Delete <name>?" - and a name cut in the middle is the one part that cannot be
             // read back from anywhere else on the dialogue. See ListName.
-            dev.niccc2007.filet.browser.ListNameText(
-                title,
-                MaterialTheme.colorScheme.onSurface,
-                startSp = 14.5f,
-                lines = 2,
-                fontWeight = FontWeight.Medium,
-            )
+            DlgTitle(title, name)
             if (sub != null) {
                 Spacer(Modifier.height(2.dp))
                 Text(sub, fontSize = 11.sp, color = colors.fg3, lineHeight = 15.sp)

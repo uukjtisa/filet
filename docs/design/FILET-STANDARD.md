@@ -225,7 +225,9 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
    the tone's colour from 30% at the top to 14% at the foot, a 1 dp inner edge of it at 28%, and
    Filet's own icon at 19 dp in that colour (`accent`, or `warn` / `bad` for those tones). Then
    the title at 14.5 sp and an optional subtitle. The close cross is there when `onClose` is
-   passed.
+   passed. A title with a file's name in it passes `name`: when the title is longer than two
+   lines the name fades on the first, its extension kept, and the words after it take the
+   second, so "to the bin?" is always on screen.
 2. **`DlgBody { }`**, which scrolls. `scroll = false` only when the body is itself a list. Inside
    it:
    - `DlgField`, `DlgTick`, `DlgPick`, `DlgAction`, `DlgKv`. A `DlgField` can carry a

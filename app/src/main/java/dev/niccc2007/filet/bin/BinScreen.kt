@@ -514,6 +514,7 @@ private fun BinReleaseDialog(items: List<BinItem>, lockerName: String, onDismiss
             if (items.size == 1) "Move ${items[0].name} to the bin?" else "Move ${items.size} items to the bin?",
             sub = "Out of “$lockerName”, into Internal storage's bin.",
             onClose = onDismiss,
+            name = items.singleOrNull()?.name,
         )
         DlgBody { DlgWarn("They leave the Locker decrypted: anyone with the phone can open them there.") }
         DlgFooter {
