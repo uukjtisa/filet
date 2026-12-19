@@ -448,7 +448,7 @@ class SharedSet(
      * **Received** and opening it answered `{"error":"gone"}`.
      */
     fun isReachable(path: VPath): Boolean =
-        ShareReach.isReachable(path, folder, quarantine, _entries.value.map { it.path })
+        ShareReach.isReachable(path, folder, quarantine, ShareReach.roots(_entries.value, _fast.value, System.currentTimeMillis()))
 
     /** Where a directory token sits relative to the share root, for the browser's breadcrumb. */
     fun trailTo(token: String): List<Pair<String, String>> {

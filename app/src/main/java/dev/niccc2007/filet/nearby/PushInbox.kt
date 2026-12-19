@@ -652,7 +652,8 @@ class PushInbox(
                 // The ticked files only, when some were left out. See PushRules.pick.
                 val files = if (only == null) all else PushRules.pick(all.map { it.optString("name") }, only).map { all[it] }
                 if (files.isEmpty()) error(if (only == null) "nothing is left in it" else "none of the chosen files are left in it")
-                val total = files.sumOf { it.optLong("size").coerceAtLeast(0) }
+                // A folder's zip is made as it goes, so its size isn't known: no bar, only the bytes so far.
+                val total = if (files.any { it.optBoolean("dir") }) 0L else files.sumOf { it.optLong("size").coerceAtLeast(0) }
                 val first = files.first().optString("name")
                 runCatching { if (vfs.stat(received) == null) vfs.create(received, isDir = true) }
                 // Every name chosen before the first byte, clear of what is there and of each other.

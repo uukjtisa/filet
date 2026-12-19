@@ -22,7 +22,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
-import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /** A browser or peer currently talking to us, for the live client list. */
@@ -605,6 +604,34 @@ class NearbyHttpServer(
         )
     }
 
+    /**
+     * The zip [fill] writes, streamed under [name]. Null when it broke off: the answer is left
+     * without its end, so the other side sees a cut download and not a zip that looks whole, and
+     * nothing is counted as taken.
+     */
+    private fun streamZip(out: OutputStream, name: String, fill: (ShareZip, ZipOutputStream) -> ShareZip.Made): ShareZip.Made? {
+        writeStatus(
+            out, 200, "application/zip",
+            listOf("Content-Disposition: " + Disposition.attachment(name), "Transfer-Encoding: chunked"),
+        )
+        val chunked = ChunkedOutputStream(out)
+        val zip = ShareZip({ runBlocking { vfs.list(it) } }, { runBlocking { vfs.openRead(it) } })
+        // The phone and Wi-Fi stay awake until it is out, as for one big file.
+        val keep = dev.niccc2007.filet.transfer.TransferKeepAlive.of(context).hold(shown = false)
+        val made = runCatching {
+            val zos = ZipOutputStream(chunked)
+            try {
+                fill(zip, zos).also { zos.finish() }
+            } finally {
+                runCatching { zos.close() }
+            }.also { chunked.finish() }
+        }
+        keep.close()
+        lastActivity.set(System.currentTimeMillis())
+        made.exceptionOrNull()?.let { e -> dev.niccc2007.filet.log.FiletLog.w("nearby", "a zip stopped part way", e) }
+        return made.getOrNull()
+    }
+
     /** A whole folder, streamed as a zip, with its tree preserved inside. */
     private fun serveFolderZip(
         out: OutputStream,
@@ -626,45 +653,15 @@ class NearbyHttpServer(
             return
         }
 
-        writeStatus(
-            out, 200, "application/zip",
-            listOf(
-                "Content-Disposition: " + Disposition.attachment(node.name.ifBlank { "folder" } + ".zip"),
-                "Transfer-Encoding: chunked",
-            ),
-        )
-        val chunked = ChunkedOutputStream(out)
-        var count = 0
         // A folder from the Locker keeps it open until the zip is out: a lock waits for the send.
-        val hold = shared.holdSend(root)
-        runCatching {
-            ZipOutputStream(chunked).use { zos ->
-                fun walk(dir: VPath, prefix: String, depth: Int) {
-                    if (depth > 24) return
-                    val kids = runCatching { runBlocking { vfs.list(dir) } }.getOrElse { return }
-                    for (kid in kids) {
-                        if (kid.hidden) continue
-                        val entry = prefix + kid.name
-                        if (kid.isDir) {
-                            walk(kid.path, "$entry/", depth + 1)
-                        } else {
-                            zos.putNextEntry(ZipEntry(entry))
-                            runCatching { runBlocking { vfs.openRead(kid.path) }.use { it.copyTo(zos) } }
-                            zos.closeEntry()
-                            count++
-                        }
-                    }
-                }
-                walk(root, "", 0)
-            }
-        }
-        hold?.close()
-        chunked.finish()
-        clients[address]?.state = "downloaded ${node.name} ($count files)"
+        val made = shared.holdSend(root).use {
+            streamZip(out, node.name.ifBlank { "folder" } + ".zip") { zip, zos -> zip.folder(zos, node) }
+        } ?: return
+        clients[address]?.state = "downloaded ${node.name} (${made.files} files)"
         onEvent(state())
         // A folder counts as one download.
         val e = shared.served(token)
-        onServed(Served("${shared.governing(token)?.alias ?: e?.alias ?: node.name}.zip", ShareGate.who(headers["x-filet-name"], address), e?.oneTime == true))
+        onServed(Served("${shared.governing(token)?.alias ?: e?.alias ?: node.name}.zip${made.words}", ShareGate.who(headers["x-filet-name"], address), e?.oneTime == true))
     }
 
     /**
@@ -872,33 +869,15 @@ class NearbyHttpServer(
         val tokens = asked.filter { ShareGate.of(shared.governing(it), now, lockOk, keyOk) == ShareGate.OPEN }
         if (tokens.isEmpty()) { respond(out, 400, "text/plain", "no tokens".toByteArray()); return }
 
-        writeStatus(
-            out, 200, "application/zip",
-            listOf(
-                "Content-Disposition: attachment; filename=\"filet-${System.currentTimeMillis()}.zip\"",
-                "Transfer-Encoding: chunked",
-            ),
-        )
-        val chunked = ChunkedOutputStream(out)
-        runCatching {
-            ZipOutputStream(chunked).use { zos ->
-                for (token in tokens) {
-                    val path = shared.resolve(token) ?: continue
-                    val node = runCatching { runBlocking { vfs.stat(path) } }.getOrNull() ?: continue
-                    if (node.isDir) continue
-                    zos.putNextEntry(ZipEntry(node.name))
-                    // Each file from the Locker keeps it open while it goes into the zip.
-                    shared.holdSend(path).use { runBlocking { vfs.openRead(path) }.use { it.copyTo(zos) } }
-                    zos.closeEntry()
-                }
-            }
-        }
-        chunked.finish()
+        val nodes = tokens.mapNotNull { t -> shared.resolve(t)?.let { p -> runCatching { runBlocking { vfs.stat(p) } }.getOrNull() } }
+        if (nodes.isEmpty()) { respond(out, 410, "text/plain", "no longer available".toByteArray()); return }
+        // Each item from the Locker keeps it open while it goes into the zip.
+        val made = streamZip(out, "filet-${System.currentTimeMillis()}.zip") { zip, zos -> zip.items(zos, nodes, shared::holdSend) } ?: return
         clients[address]?.state = "downloaded a zip"
         onEvent(state())
         // A zip counts as one download, on each file in it.
         val ended = tokens.mapNotNull { shared.served(it) }.any { it.oneTime }
-        onServed(Served("${tokens.size} files as a zip", ShareGate.who(headers["x-filet-name"], address), ended))
+        onServed(Served("${tokens.size} ${if (nodes.any { it.isDir }) "items" else "files"} as a zip${made.words}", ShareGate.who(headers["x-filet-name"], address), ended))
     }
 
     /**
@@ -1117,9 +1096,7 @@ private class ChunkedOutputStream(private val out: OutputStream) : OutputStream(
     override fun flush() = out.flush()
 
     fun finish() {
-        runCatching {
-            out.write("0\r\n\r\n".toByteArray())
-            out.flush()
-        }
+        out.write("0\r\n\r\n".toByteArray())
+        out.flush()
     }
 }

@@ -127,4 +127,14 @@ class ShareReachTest {
         assertFalse(reach(p("/storage/emulated/0"), shared = listOf(docs)))
         assertFalse(reach(p("/storage/emulated/0/Documents/.."), shared = listOf(docs)))
     }
+
+    // ── a fast share's own entries ──
+
+    @Test fun a_fast_shared_folder_opens_though_it_is_not_on_the_share_page() {
+        val trip = p("/storage/emulated/0/DCIM/Trip")
+        fun fast(expires: Long) = FastShare("k", listOf("t"), at = 1, expires = expires, oneFolder = true, items = listOf(SharedEntry("t", trip, "Trip", 1, linked = true, expires = expires)))
+        assertTrue(reach(trip, ShareReach.roots(emptyList(), listOf(fast(100)), now = 50)))
+        assertTrue(reach(p("/storage/emulated/0/DCIM/Trip/a.jpg"), ShareReach.roots(emptyList(), listOf(fast(100)), now = 50)))
+        assertFalse("over: refused", reach(trip, ShareReach.roots(emptyList(), listOf(fast(40)), now = 50)))
+    }
 }

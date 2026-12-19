@@ -33,6 +33,17 @@ import dev.niccc2007.filet.vfs.VPath
 object ShareReach {
 
     /**
+     * Every path explicitly shared: the Share page's entries, and the items of each fast share
+     * still running.
+     *
+     * Bug identified here: only the Share page was asked. A fast share keeps its files as its own
+     * entries, off that page, so a fast-shared folder was answered "unknown token" on every
+     * download, while a single file, which is served without this check, went through.
+     */
+    fun roots(page: Collection<SharedEntry>, fast: Collection<FastShare>, now: Long): List<VPath> =
+        page.map { it.path } + fast.filterNot { it.isExpired(now) }.flatMap { it.items }.map { it.path }
+
+    /**
      * @param path where the browser is trying to go.
      * @param folder the real shared folder.
      * @param quarantine where accepted uploads land.
