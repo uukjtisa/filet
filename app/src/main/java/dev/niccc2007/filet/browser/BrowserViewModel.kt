@@ -196,9 +196,6 @@ data class RemovableDrive(
     val granted: dev.niccc2007.filet.vfs.VPath? = null,
 )
 
-/** The APK toolchain's actions, for the one function that says whether each can run. */
-enum class ApkAction { DECOMPILE, REBUILD, SIGN, MANIFEST, INSTALL }
-
 /** Where an update check has got to. One type, so the sheet is a single `when`. */
 sealed interface UpdateState {
     data object Checking : UpdateState
@@ -8235,15 +8232,19 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     // ── APK work (milestone M6) ──
 
-    private val _apkWork = MutableStateFlow<String?>(null)
-    val apkWork: StateFlow<String?> = _apkWork.asStateFlow()
+    /** Editing an APK and building it again. See `ApkWorks`. */
+    val apkWorks = dev.niccc2007.filet.apk.ApkWorks(
+        graph, viewModelScope,
+        ended = { failed, said -> ended(dev.niccc2007.filet.jobs.JobKind.APK, failed, said) },
+        changed = { refreshPanes() },
+    )
 
     private val _manifestDraft = MutableStateFlow<dev.niccc2007.filet.apk.ManifestDraft?>(null)
     val manifestDraft: StateFlow<dev.niccc2007.filet.apk.ManifestDraft?> = _manifestDraft.asStateFlow()
 
     private var manifestBlock: com.reandroid.arsc.chunk.xml.AndroidManifestBlock? = null
 
-    suspend fun inspectApk(node: VNode) = graph.apkTools.inspect(node.path)
+    suspend fun inspectApk(node: VNode, first: suspend (dev.niccc2007.filet.apk.ApkInfo) -> Unit) = graph.apkTools.inspect(node.path, first)
 
     /** Walk into the APK as a folder - the same navigation as any other container. */
     fun browseApk(node: VNode) {
@@ -8264,138 +8265,23 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         focusedPane()?.navigateTo(root.child(dexEntry))
     }
 
-    /** The folder a decompiled APK lives in. App-private, so a rebuild never touches the original. */
-    private fun workDirFor(node: VNode) = graph.files.apkWorkDir(node.name)
-
-    /**
-     * Why an APK action cannot run right now, or null when it can.
-     *
-     * Rule R1 the other way round: a button that throws a toast the moment you press it
-     * was never a button, it was a trap. Each of these mirrors an early return in the action
-     * it names, so the two cannot drift into disagreeing.
-     */
-    fun apkBlockReason(node: VNode, action: ApkAction): String? {
-        if (_apkWork.value != null) return "Busy — " + _apkWork.value
-        if (graph.vfs.osPath(node.path) == null) {
-            return "Only APKs on local storage, not inside an archive or on a remote"
-        }
-        return when (action) {
-            ApkAction.DECOMPILE, ApkAction.SIGN, ApkAction.INSTALL, ApkAction.MANIFEST -> null
-            ApkAction.REBUILD ->
-                if (workDirFor(node).isDirectory) null else "Decompile it first — there is nothing to rebuild from"
-        }
+    /** An APK's working copy, as the folder it is. */
+    fun openApkFolder(node: VNode) {
+        leaveHandlers()
+        focusedPane()?.jumpTo(apkWorks.folder(node))
     }
 
-    fun decompileApk(node: VNode) {
-        if (_apkWork.value != null) return
-        viewModelScope.launch {
-            val jobId = ledger.start(
-                "Decompiling", node.name,
-                cancel = coroutineContext[kotlinx.coroutines.Job],
-                kind = dev.niccc2007.filet.jobs.JobKind.APK,
-                from = node.path.toString(),
-                runAgain = { decompileApk(node) },
-            )
-            _apkWork.value = "decompiling…"
-            runCatching {
-                graph.apkTools.decompile(node.path, workDirFor(node)) { step, fraction ->
-                    _apkWork.value = "decompiling $step"
-                    ledger.progress(jobId, fraction, step)
-                }
-            }.onSuccess { dir ->
-                val where = graph.files.vpath(dir)
-                ledger.finish(jobId, where.path)
-                _apkWork.value = null
-                ended(dev.niccc2007.filet.jobs.JobKind.APK, false, "Decompiled to " + where.name)
-                // Open the working folder, because the next thing anyone does is edit it.
-                focusedPane()?.jumpTo(where)
-            }.onFailure {
-                ledger.fail(jobId, it.message ?: "failed")
-                _apkWork.value = null
-                ended(dev.niccc2007.filet.jobs.JobKind.APK, true, "Decompile failed: ${it.message}")
-            }
-        }
-    }
-
-    fun rebuildApk(node: VNode) {
-        if (_apkWork.value != null) return
-        val work = workDirFor(node)
-        if (!work.isDirectory) { toast("Decompile it first."); return }
-        viewModelScope.launch {
-            val jobId = ledger.start(
-                "Rebuilding", node.name,
-                cancel = coroutineContext[kotlinx.coroutines.Job],
-                kind = dev.niccc2007.filet.jobs.JobKind.APK,
-                from = node.path.toString(),
-                runAgain = { rebuildApk(node) },
-            )
-            _apkWork.value = "rebuilding…"
-            runCatching {
-                graph.apkTools.rebuildAndSign(
-                    original = node.path,
-                    workDir = work,
-                    keys = graph.signingKeys,
-                    key = resolveSigningKey(),
-                    // minSdk is read from the APK being rebuilt. A guess here decides the
-                    // dex format and the signature schemes, and gets it wrong for every app
-                    // that is not the one it was guessed for.
-                ) { step, fraction ->
-                    _apkWork.value = step
-                    ledger.progress(jobId, fraction, step)
-                }
-            }.onSuccess { out ->
-                ledger.finish(jobId, out.name)
-                _apkWork.value = null
-                ended(dev.niccc2007.filet.jobs.JobKind.APK, false, "Rebuilt and signed: ${out.name}")
-                refreshPanes()
-            }.onFailure {
-                ledger.fail(jobId, it.message ?: "failed")
-                _apkWork.value = null
-                ended(dev.niccc2007.filet.jobs.JobKind.APK, true, "Rebuild failed: ${it.message}")
-            }
-        }
-    }
-
-    fun signApk(node: VNode) {
-        if (_apkWork.value != null) return
-        viewModelScope.launch {
-            val jobId = ledger.start(
-                "Signing", node.name,
-                cancel = coroutineContext[kotlinx.coroutines.Job],
-                kind = dev.niccc2007.filet.jobs.JobKind.APK,
-                from = node.path.toString(),
-                runAgain = { signApk(node) },
-            )
-            _apkWork.value = "signing…"
-            runCatching {
-                graph.apkTools.signOnly(node.path, graph.signingKeys, resolveSigningKey())
-            }.onSuccess { out ->
-                ledger.finish(jobId, out.name)
-                _apkWork.value = null
-                ended(dev.niccc2007.filet.jobs.JobKind.APK, false, "Signed: ${out.name}")
-                refreshPanes()
-            }.onFailure {
-                ledger.fail(jobId, it.message ?: "failed")
-                _apkWork.value = null
-                ended(dev.niccc2007.filet.jobs.JobKind.APK, true, "Signing failed: ${it.message}")
-            }
-        }
+    /** Another APK on top of the one on screen, which Back returns to. */
+    fun openApkOver(node: VNode) {
+        _openRequest.value = OpenRequest(node, HandlerId.APK, back = _openRequest.value)
     }
 
     /**
-     * The key the Sign buttons use.
-     *
-     * Generated on first use rather than demanded up front: asking someone to produce a
-     * keystore before they can press Sign is how an on-device toolchain stops being used.
+     * Why an APK can't be installed right now, or null when it can: a button that answers a press
+     * with "not from here" was never a button.
      */
-    private fun resolveSigningKey(): dev.niccc2007.filet.apk.SigningKey {
-        val keys = graph.signingKeys
-        keys.defaultAlias?.let { alias -> keys.loadFromAndroidKeystore(alias)?.let { return it } }
-        val alias = keys.newAlias()
-        val key = keys.generate(alias, "Filet on-device key")
-        keys.defaultAlias = alias
-        return key
-    }
+    fun apkInstallBlocked(node: VNode): String? =
+        if (graph.vfs.osPath(node.path) == null) "Only APKs on local storage, not inside an archive or on a remote" else null
 
     /** Install a package. One from the Locker asks first (see [leaving]). */
     fun installApk(node: VNode) {
@@ -8572,12 +8458,13 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     fun editManifest(node: VNode) {
-        _openRequest.value = OpenRequest(node, HandlerId.MANIFEST)
+        // Back to the APK it was opened from, not out to the folder.
+        _openRequest.value = OpenRequest(node, HandlerId.MANIFEST, back = _openRequest.value)
     }
 
     fun loadManifest(node: VNode) {
         viewModelScope.launch {
-            runCatching { graph.apkTools.readManifest(node.path) }
+            runCatching { apkWorks.readManifest(node) }
                 .onSuccess { block ->
                     manifestBlock = block
                     _manifestDraft.value = snapshot(block)
@@ -8595,14 +8482,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun applyManifest(node: VNode) {
         val block = manifestBlock ?: return
         viewModelScope.launch {
-            val work = workDirFor(node)
-            if (!work.isDirectory) {
-                toast("Decompile the APK first \u2014 the edit needs somewhere to live.")
-                return@launch
-            }
-            runCatching { graph.apkTools.writeManifest(work, block) }
-                .onSuccess { toast("Manifest written \u2014 now Rebuild & sign") }
-                .onFailure { toast("Could not write the manifest: ${it.message}") }
+            runCatching { apkWorks.writeManifest(node, block) }
+                .onSuccess { toast("Manifest saved to the working copy") }
+                .onFailure { toast("The manifest wasn't saved: ${it.message}") }
         }
     }
 

@@ -217,6 +217,8 @@ dependencies {
     implementation(libs.highlights)
     // M6: rebuild and re-sign on device. ARSCLib reads and writes AXML with no aapt2.
     implementation(libs.smali.assembler)
+    // File names for classes that differ only in case; the assembler brings it in at run time.
+    implementation(libs.smali.util)
     implementation(libs.apksig)
     implementation(libs.arsclib)
     // QR for the share URL. Core only: no camera, no Android glue.

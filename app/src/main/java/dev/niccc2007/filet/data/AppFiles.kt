@@ -34,9 +34,20 @@ class AppFiles(private val context: Context) {
      */
     val scriptsDir: File get() = FiletStore.dir(context, FiletStore.Area.SCRIPTS)
 
-    /** A decompiled APK's working copy, named after the APK. */
-    fun apkWorkDir(apkName: String): File =
-        File(FiletStore.dir(context, FiletStore.Area.APKWORK), apkName.substringBeforeLast('.'))
+    /**
+     * An APK's working copy: a folder named after the APK and marked with where it is.
+     *
+     * Bug identified here: the folder was found by the file's name alone. Two apps extracted to
+     * their own folders are both `base.apk`, so they shared one, and rebuilding the second packed
+     * the first one's code into it.
+     */
+    fun apkWorkDir(apk: VPath): File {
+        val d = java.security.MessageDigest.getInstance("SHA-256").digest(apk.toString().toByteArray())
+        return File(
+            FiletStore.dir(context, FiletStore.Area.APKWORK),
+            apk.name.substringBeforeLast('.') + "-" + d.take(4).joinToString("") { "%02x".format(it) },
+        )
+    }
 
     /** A cached copy of a file that a seeking API refuses to read as a stream. */
     fun playCache(name: String): File = File(FiletStore.dir(context, FiletStore.Area.PLAYBACK), name)

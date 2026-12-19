@@ -1,0 +1,199 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Filet: APK screen</title><style>
+:root{--bg:#161614;--surface:#1C1C1A;--raised:#232320;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;--lineSoft:#232320;--outline:#3A3A35;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--accentDim:#31434B;--onAccent:#0E1417;--good:#8FB894;--warn:#C9A36A;--bad:#C97F7F;--seam:rgba(107,104,96,.28)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0B0B0A;color:var(--fg);font:13px/1.4 "Segoe UI",Roboto,system-ui,sans-serif;padding:22px 26px 60px}
+h1{font-size:17px;font-weight:600;margin-bottom:4px}
+.lede{color:var(--fg2);font-size:12px;max-width:980px;margin-bottom:14px}
+.ctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}
+.ctl b{font-size:11px;color:var(--fg3);font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-right:4px;min-width:52px}
+.ctl button{font:inherit;font-size:11.5px;border-radius:7px;padding:5px 10px;background:var(--high);color:var(--fg2);border:1px solid var(--outline);cursor:pointer}
+.ctl button.on{background:var(--accent);color:var(--onAccent);border-color:var(--accent);font-weight:600}
+.legend{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--fg3);margin-left:10px}
+.legend i{width:16px;height:10px;outline:1.5px dashed rgba(127,168,184,.75);border-radius:3px;display:inline-block}
+.stage{margin-top:14px;display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.dev{position:relative;background:var(--bg);border:1px solid #2a2a27;border-radius:26px;overflow:hidden}
+.dev.phone{width:360px;height:800px}
+.dev.wide{width:900px;height:560px;border-radius:20px}
+.sb{height:24px;display:flex;justify-content:space-between;align-items:center;padding:0 16px;font-size:11px;color:var(--fg2);flex:none}
+.vb{height:50px;display:flex;align-items:center;gap:10px;padding:0 6px 0 10px;border-bottom:1px solid var(--seam);flex:none}
+.vb .ic{width:22px;height:22px;color:var(--fg2);display:grid;place-items:center}
+.vb .t{flex:1;min-width:0}.vb .t b{display:block;font-size:14px;font-weight:600}.vb .t small{display:block;font-size:10.5px;color:var(--fg3);font-family:ui-monospace,Consolas,monospace}
+.body{position:absolute;top:74px;left:0;right:0;bottom:0;overflow:auto}
+.cols{display:flex;height:100%}.cols>div{overflow:auto}
+.cols .left{flex:1;border-right:1px solid var(--seam)}.cols .right{width:400px;flex:none}
+.ih{display:flex;gap:12px;padding:14px}
+.appic{width:44px;height:44px;border-radius:11px;background:linear-gradient(150deg,#3F7A6A,#24453C);display:grid;place-items:center;color:#DDF2EA;font-weight:700;font-size:15px;flex:none}
+.ih b{display:block;font-size:14px;font-weight:600}.ih .pk{font-size:10.5px;color:var(--fg3);font-family:ui-monospace,Consolas,monospace;margin-top:3px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}.chips span{font-size:10.5px;color:var(--fg2);background:var(--high);border-radius:6px;padding:2px 7px}
+.outl{margin:2px 12px 6px;font-size:12px;color:var(--fg2);display:flex;gap:8px;align-items:center}.outl:before{content:"";width:7px;height:7px;border-radius:4px;background:var(--good)}
+.sl{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:14px 16px 6px}
+.facts{margin:0 12px;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;padding:6px 0}
+.fact{display:flex;padding:4px 14px;font-size:11.5px}.fact span{width:92px;color:var(--fg3);flex:none}.fact em{font-style:normal;font-family:ui-monospace,Consolas,monospace;font-size:11px}
+.fact em.wait{color:var(--fg3)}
+.fold{margin:6px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;padding:9px 12px;display:flex;font-size:12px;align-items:center}
+.fold small{margin-left:auto;color:var(--fg3);font-size:11px}.fold small.w{color:var(--warn)}.fold:after{content:"›";color:var(--fg3);margin-left:9px}
+.grp{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:0 0 5px 4px}
+.work{padding:0 10px 20px}
+.wrow{display:flex;gap:12px;align-items:flex-start;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;padding:10px 12px}
+.wrow .wi{width:17px;height:17px;color:var(--accent);flex:none;margin-top:1px}
+.wrow b{display:block;font-size:12.5px;font-weight:400}.wrow small{display:block;font-size:10px;color:var(--fg3);line-height:13.5px;margin-top:2px}
+/* new */
+.new{outline:1.5px dashed rgba(127,168,184,.75);outline-offset:3px;border-radius:12px}
+.card{background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;padding:4px 0 6px}
+.chead{display:flex;align-items:center;gap:7px;padding:8px 12px 4px;font-size:12.5px;font-weight:600}
+.info{width:14px;height:14px;color:var(--fg3);cursor:pointer;flex:none;display:inline-grid;place-items:center}
+.info svg{width:14px;height:14px}
+.step{display:flex;gap:11px;padding:8px 12px 8px}
+.step+.step{border-top:1px solid var(--lineSoft)}
+.num{width:20px;height:20px;border-radius:10px;border:1.5px solid var(--outline);color:var(--fg3);font-size:10.5px;font-weight:600;display:grid;place-items:center;flex:none;margin-top:1px}
+.num.ok{background:var(--accent);border-color:var(--accent);color:var(--onAccent)}
+.num.run{border-color:var(--accent);color:var(--accent)}
+.num.off{opacity:.45}
+.sx{flex:1;min-width:0}
+.sx .nm{display:flex;align-items:center;gap:6px;font-size:12.5px}
+.sx .nm.off{color:var(--fg3)}
+.val{font-size:10.5px;color:var(--fg2);margin-top:2px;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+.val.no{color:var(--fg3);font-family:inherit}
+.val.why{color:var(--warn);font-family:inherit}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.chip{font-size:11.5px;border-radius:7px;border:1px solid var(--lineSoft);background:var(--high);padding:5px 11px;color:var(--fg);cursor:pointer;white-space:nowrap}
+.chip.p{background:var(--accent);border-color:var(--accent);color:var(--onAccent);font-weight:600}
+.chip.d{color:var(--bad)}
+.chip.dis{background:var(--sunken);color:var(--fg3);opacity:.6;cursor:default}
+.sub2{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11.5px}
+.sub2 .k{color:var(--fg2);width:94px;flex:none}
+.sub2 .sp{flex:1}
+.bar{height:4px;border-radius:2px;background:var(--high);margin-top:7px;overflow:hidden}.bar i{display:block;height:4px;background:var(--accent);border-radius:2px}
+.fold2{background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;overflow:hidden}
+.fh{display:flex;align-items:center;gap:6px;padding:9px 12px;font-size:12px;cursor:pointer}
+.fh small{margin-left:auto;color:var(--fg3);font-size:11px}
+.chev{color:var(--fg3);margin-left:6px;display:inline-block;transition:transform .15s}.chev.o{transform:rotate(90deg)}
+.fb{border-top:1px solid var(--lineSoft)}
+.frow2{display:flex;gap:12px;align-items:flex-start;padding:10px 12px}
+.frow2+.frow2{border-top:1px solid var(--lineSoft)}
+.frow2 .wi{width:17px;height:17px;color:var(--accent);flex:none;margin-top:1px}.frow2 .wi.off{color:var(--fg3);opacity:.45}
+.frow2 .nm{display:flex;align-items:center;gap:6px;font-size:12.5px}.frow2 .nm.off{color:var(--fg3)}
+.st2{font-size:10px;color:var(--fg2);line-height:13.5px;margin-top:2px}.st2.no{color:var(--fg3)}.st2.why{color:var(--warn)}
+.bubble{position:absolute;z-index:9;max-width:260px;background:var(--high);border:1px solid var(--outline);border-radius:10px;padding:9px 11px;font-size:12px;line-height:16px;box-shadow:0 6px 18px rgba(0,0,0,.5);display:none}
+.bubble.show{display:block}
+.cap{margin-top:26px;max-width:980px;border-top:1px solid var(--line);padding-top:12px}
+.cap h3{font-size:12px;color:var(--fg2);margin:0 0 6px}
+.cap li{font-size:11.5px;color:var(--fg3);margin:0 0 4px 16px}
+</style></head><body>
+<h1>APK screen</h1>
+<p class="lede">Sketch drawn from <code>apk/ApkInspectorScreen.kt</code>; only the dashed parts are new. The identity block, summary, folds and Install row are the screen as built and are drawn here only for place. Tap an <b>i</b> to see its explanation.</p>
+<div class="ctl" data-part="P1 State"><b>State</b>
+  <button data-st="open">Just opened</button><button data-st="none" class="on">Nothing done</button><button data-st="man">Manifest edited</button><button data-st="run">Decompiling</button><button data-st="dec">Decompiled</button><button data-st="built">Rebuilt</button>
+</div>
+<div class="ctl" data-part="P2 Screen"><b>Screen</b>
+  <button data-lay="phone" class="on">Phone</button><button data-lay="wide">Landscape or tablet</button>
+  <span class="gap" style="width:18px"></span><b>Sign as-is</b><button data-sg="0" class="on">Not yet</button><button data-sg="1">Signed</button>
+  <span class="legend"><i></i>new</span>
+</div>
+<div class="stage" id="stage"></div>
+<div class="bubble" id="bubble"></div>
+<div class="cap">
+  <h3>What changes</h3>
+  <ul>
+    <li><b>P5 Edit and rebuild</b>: a fold like Permissions and Contents, shut when the screen first opens. Inside, the Work rows as they look today, in the order the chain runs: Decompile to folder, Edit manifest, Rebuild &amp; sign. Each row's line says what it holds now, and offers Open, Again and Delete. A row that can't run yet says why. Shut, the fold's right side says where the chain stands.</li>
+    <li>The working copy is kept per APK path, not per file name, so two different <code>base.apk</code> files never share one.</li>
+    <li>Edit manifest needs no decompile: it makes a light working copy holding only the manifest, and Rebuild &amp; sign then swaps the manifest in and keeps the code as it was. Decompile adds the smali to the same copy.</li>
+    <li><b>P6 Sign as-is</b>: its own fold, shut at first, holding its row and the signed copy it made.</li><li>Opened and shut folds are remembered per APK, as the inspector's other folds already are.</li>
+    <li>Work in progress shows inside its own step with a bar and Cancel, in place of the line of mono text above the buttons.</li>
+    <li>Every step and card has an <b>i</b> like the one on Settings rows. Each row's one-line description moves behind it.</li>
+    <li><b>Landscape or tablet</b>: the facts on the left and the work on the right.</li>
+    <li><b>Just opened</b>: the name, icon and version show at once. Slow facts, such as counting a big game's classes, fill in after.</li>
+    <li>Coming back to the same APK later shows the same state: what the working copy holds, the rebuilt file, and the signed copy.</li>
+  </ul>
+  <h3>Rounds</h3>
+  <ul><li>Round 2: both made into folds that start shut, drawn as the inspector's own folds and Work rows so the screen stays close to today's.</li><li>Round 1: first draft.</li></ul>
+</div>
+<script>
+const IC={
+ back:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>',
+ zip:'<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M12 3v2m0 2v2m0 2v2"/></svg>',
+ share:'<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>',
+ more:'<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>',
+ info:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.1" fill="currentColor" stroke="none"/></svg>',
+ dev:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3" stroke-linecap="round"/></svg>'
+};
+const INFO={
+ chain:"Change what is inside this APK and build a new one from it. The steps work on one working copy that Filet keeps for this APK; the APK itself is never changed.",
+ copy:"A folder that holds this APK's parts so they can be edited. Decompile turns its code into smali you can read and change. Editing only the manifest doesn't need it.",
+ edit:"Change the manifest, which declares the app's name, permissions and screens, or the smali code once it is decompiled. Changes stay in the working copy until you rebuild.",
+ rebuild:"Builds a new APK from the working copy and signs it with Filet's key, so Android will install it. It is saved beside this one; this APK stays as it is.",
+ sign:"Signs this APK exactly as it is, with Filet's key, as a new file beside it. For an APK with no signature, or whose signature Android rejects. What's inside doesn't change.",
+ install:"Hands the APK to Android's installer."
+};
+let st=localStorage.getItem('apk.st')||'none',lay=localStorage.getItem('apk.lay')||'phone',sg=localStorage.getItem('apk.sg')||'0';
+const i=(k)=>`<span class="info" data-info="${k}">${IC.info}</span>`;
+function facts(){
+ const wait=st=='open';
+ return `<div class="ih"><span class="appic">NP</span><div><b>Notes Pro</b><div class="pk">com.example.notespro</div><div class="chips"><span>3.2.0</span><span>min 26</span><span>target 34</span><span>arm64-v8a</span></div></div></div>
+ <div class="outl">Updates the installed 3.1.4 · same signer</div>
+ <div class="sl">Summary</div>
+ <div class="facts"><div class="fact"><span>Permissions</span><em class="${wait?'wait':''}">${wait?'reading…':'14 · 2 of them dangerous'}</em></div><div class="fact"><span>Size</span><em class="${wait?'wait':''}">20.9 MB · 5 dex · ${wait?'counting classes…':'38,402 classes'}</em></div><div class="fact"><span>Signed by</span><em>Example Ltd</em></div></div>
+ <div class="fold">Permissions<small class="${wait?'':'w'}">${wait?'…':'14 · 2 dangerous'}</small></div>
+ <div class="fold">Contents<small>5 dex · arm64-v8a</small></div>
+ <div class="fold">Signature<small>certificate</small></div>`;
+}
+let open=JSON.parse(localStorage.getItem('apk.open')||'{}');
+const ICR={
+ dex:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 4H5v16h3M16 4h3v16h-3"/><path d="M10 9l-2 3 2 3M14 9l2 3-2 3" stroke-linecap="round"/></svg>',
+ pen:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+ zip:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M12 3v2m0 2v2m0 2v2"/></svg>',
+ key:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="14" r="4"/><path d="M11 11l8-8M16 6l2 2M14 8l2 2"/></svg>'
+};
+function row(icon,name,info,val,cls,acts,off){
+ return `<div class="frow2"><span class="wi ${off?'off':''}">${icon}</span><div style="flex:1;min-width:0"><div class="nm ${off?'off':''}">${name} ${i(info)}</div>${val?`<div class="st2 ${cls||''}">${val}</div>`:''}${acts?`<div class="acts">${acts}</div>`:''}</div></div>`;
+}
+function fold(id,title,info,detail,inner,part){
+ const o=!!open[id];
+ return `<div class="fold2 new" data-part="${part}"><div class="fh" data-fold="${id}"><span>${title}</span> ${i(info)}<small>${detail}</small><span class="chev ${o?'o':''}">›</span></div>${o?`<div class="fb">${inner}</div>`:''}</div>`;
+}
+function chain(){
+ const dec=st=='dec'||st=='built', run=st=='run', man=st=='man'||st=='built', has=man||dec;
+ let r1;
+ if(run) r1=row(ICR.dex,'Decompile to folder','copy','Decompiling · classes3.dex · 3 of 5<div class="bar"><i style="width:58%"></i></div>','', '<span class="chip">Cancel</span>');
+ else if(dec) r1=row(ICR.dex,'Decompile to folder','copy','Decompiled · 12,431 smali files · 48 MB · today 14:10','', '<span class="chip">Open</span><span class="chip">Again</span><span class="chip d">Delete</span>');
+ else r1=row(ICR.dex,'Decompile to folder','copy',st=='man'?'Not yet · the working copy holds the manifest only':'Not yet','no','<span class="chip p">Decompile</span>');
+ const r2=row(ICR.pen,'Edit manifest','edit',man?'Edited today 14:02':'As it came',man?'':'no', man?'<span class="chip">Edit</span><span class="chip d">Undo edits</span>':'<span class="chip">Edit</span>');
+ let r3;
+ if(st=='built') r3=row(ICR.zip,'Rebuild &amp; sign','rebuild','Notes Pro-filet.apk · 21.4 MB · today 14:20','', '<span class="chip">Open</span><span class="chip">Again</span><span class="chip d">Delete</span>');
+ else if(has) r3=row(ICR.zip,'Rebuild &amp; sign','rebuild','Not built yet','no','<span class="chip p">Rebuild &amp; sign</span>');
+ else r3=row(ICR.zip,'Rebuild &amp; sign','rebuild','Needs a working copy: decompile, or edit the manifest','why','',true);
+ const detail={open:'Nothing yet',none:'Nothing yet',man:'Manifest edited',run:'Decompiling · 58%',dec:'Decompiled',built:'Rebuilt today 14:20'}[st];
+ return fold('chain','Edit and rebuild','chain',detail,r1+r2+r3,'P5 Edit and rebuild');
+}
+function sign(){
+ const done=sg=='1';
+ const r=row(ICR.key,'Sign as-is','sign',done?'Notes Pro-signed.apk · 20.9 MB · today 13:50':'Not yet',done?'':'no',done?'<span class="chip">Open</span><span class="chip">Again</span><span class="chip d">Delete</span>':'<span class="chip p">Sign as-is</span>');
+ return `<div style="height:6px"></div>`+fold('sign','Sign as-is','sign',done?'Signed today 13:50':'Not yet',r,'P6 Sign as-is');
+}
+function work(){
+ return `<div class="sl">Work</div><div class="work" data-part="P4 Work">
+  <div class="grp">Makes a new file</div>${chain()}${sign()}
+  <div class="grp" style="margin-top:12px">Changes this phone</div>
+  <div class="wrow"><span class="wi">${IC.dev}</span><div style="flex:1"><b>Install</b><small>Hands the APK to Android's installer.</small></div></div>
+ </div>`;
+}
+function vb(){return `<div class="vb"><span class="ic">${IC.back}</span><div class="t"><b>Notes Pro</b><small>com.example.notespro</small></div><span class="ic">${IC.zip}</span><span class="ic">${IC.share}</span><span class="ic">${IC.more}</span></div>`}
+function draw(){
+ const s=document.getElementById('stage');
+ if(lay=='phone') s.innerHTML=`<div class="dev phone" data-part="P3 Phone"><div class="sb"><span>14:22</span><span>62%</span></div>${vb()}<div class="body">${facts()}${work()}</div></div>`;
+ else s.innerHTML=`<div class="dev wide" data-part="P3 Wide"><div class="sb"><span>14:22</span><span>62%</span></div>${vb()}<div class="body"><div class="cols"><div class="left">${facts()}</div><div class="right">${work()}</div></div></div></div>`;
+ document.querySelectorAll('[data-st]').forEach(b=>b.classList.toggle('on',b.dataset.st==st));
+ document.querySelectorAll('[data-lay]').forEach(b=>b.classList.toggle('on',b.dataset.lay==lay));
+ document.querySelectorAll('[data-sg]').forEach(b=>b.classList.toggle('on',b.dataset.sg==sg));
+ document.getElementById('bubble').classList.remove('show');
+}
+document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{st=b.dataset.st;localStorage.setItem('apk.st',st);draw()});
+document.querySelectorAll('[data-lay]').forEach(b=>b.onclick=()=>{lay=b.dataset.lay;localStorage.setItem('apk.lay',lay);draw()});
+document.querySelectorAll('[data-sg]').forEach(b=>b.onclick=()=>{sg=b.dataset.sg;localStorage.setItem('apk.sg',sg);draw()});
+document.addEventListener('click',e=>{const f=e.target.closest('[data-fold]');if(f&&!e.target.closest('[data-info]')){open[f.dataset.fold]=!open[f.dataset.fold];localStorage.setItem('apk.open',JSON.stringify(open));draw();return}const t=e.target.closest('[data-info]');const bub=document.getElementById('bubble');
+ if(!t){bub.classList.remove('show');return}
+ const r=t.getBoundingClientRect();bub.textContent=INFO[t.dataset.info];bub.style.left=Math.max(8,r.left+window.scrollX-20)+'px';bub.style.top=(r.bottom+window.scrollY+6)+'px';bub.classList.add('show');});
+draw();
+</script>
+
+</body></html>

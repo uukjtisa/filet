@@ -214,7 +214,7 @@ object FiletStore {
          */
         UPDATES("Updates", Legacy.FILES_UPDATE),
 
-        /** A decompiled APK's working copy, named after the APK it came from. */
+        /** An APK's working copy, named after the APK it came from. See `WorkingCopy`. */
         APKWORK("APK workspace", Legacy.FILES_APKWORK),
 
         /**
@@ -259,7 +259,7 @@ object FiletStore {
                 NOTES -> "Pictures in the release notes"
                 INDEX -> "The search index; rebuilt if deleted"
                 UPDATES -> "Downloaded updates waiting to install"
-                APKWORK -> "Unpacked APKs being inspected"
+                APKWORK -> "Working copies of APKs, with your edits in them"
                 PICTURES -> "Pictures shown in documents"
             }
     }

@@ -151,18 +151,7 @@ class SigningKeys(private val context: Context, private val prefs: Prefs) {
         v3: Boolean = true,
         v4: Boolean = false,
     ) {
-        val config = ApkSigner.SignerConfig.Builder(key.alias, key.privateKey, key.certificates).build()
-        val builder = ApkSigner.Builder(listOf(config))
-            .setInputApk(input)
-            .setOutputApk(output)
-            .setMinSdkVersion(minSdk.coerceAtLeast(1))
-            .setV1SigningEnabled(v1)
-            .setV2SigningEnabled(v2)
-            .setV3SigningEnabled(v3)
-            .setV4SigningEnabled(v4)
-            .setCreatedBy("Filet")
-        if (v4) builder.setV4SignatureOutputFile(File(output.absolutePath + ".idsig"))
-        builder.build().sign()
+        ApkSign.sign(key, input, output, minSdk, v1, v2, v3, v4)
     }
 
     /** The alias the "Sign" button uses unless told otherwise. */
@@ -172,9 +161,84 @@ class SigningKeys(private val context: Context, private val prefs: Prefs) {
 
     fun newAlias(): String = PREFIX + System.currentTimeMillis()
 
+    /**
+     * The key Filet signs with.
+     *
+     * Generated on first use rather than demanded up front: asking someone to produce a
+     * keystore before they can press Sign is how an on-device toolchain stops being used.
+     */
+    @Synchronized
+    fun filets(): SigningKey {
+        defaultAlias?.let { alias -> loadFromAndroidKeystore(alias)?.let { return it } }
+        val alias = newAlias()
+        val key = generate(alias, "Filet on-device key")
+        defaultAlias = alias
+        return key
+    }
+
     private companion object {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val PREFIX = "filet-signing-"
         const val KEY_DEFAULT = "signing.defaultAlias"
+    }
+}
+
+/**
+ * Signing and checking one APK. Apart from the key's store, so it runs on a computer's JVM with a
+ * key made there.
+ */
+object ApkSign {
+
+    /**
+     * The oldest Android a signature is made for. Below 18 the old scheme is signed with SHA-1,
+     * which Filet's keys, made in Android's keystore for SHA-256 and SHA-512, refuse to do.
+     *
+     * Bug identified here: the app's own minimum was passed on, so signing any app made for
+     * Android 4.2 or older, or one whose minimum could not be read, always failed.
+     */
+    const val MIN_SDK = 18
+
+    /**
+     * [input] signed with [key] as [output], which appears only once it is whole and Android's own
+     * rules accept it.
+     */
+    fun sign(
+        key: SigningKey,
+        input: File,
+        output: File,
+        minSdk: Int,
+        v1: Boolean = true,
+        v2: Boolean = true,
+        v3: Boolean = true,
+        v4: Boolean = false,
+    ) {
+        val part = File(output.parentFile, ".${output.name}.part")
+        try {
+            val config = ApkSigner.SignerConfig.Builder(key.alias, key.privateKey, key.certificates).build()
+            val builder = ApkSigner.Builder(listOf(config))
+                .setInputApk(input)
+                .setOutputApk(part)
+                .setMinSdkVersion(minSdk.coerceAtLeast(MIN_SDK))
+                .setV1SigningEnabled(v1)
+                .setV2SigningEnabled(v2)
+                .setV3SigningEnabled(v3)
+                .setV4SigningEnabled(v4)
+                .setCreatedBy("Filet")
+            if (v4) builder.setV4SignatureOutputFile(File(output.absolutePath + ".idsig"))
+            builder.build().sign()
+            problem(part, minSdk)?.let { throw IllegalStateException("Android would refuse the signed APK: $it") }
+            java.nio.file.Files.move(part.toPath(), output.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            part.delete()
+        }
+    }
+
+    /** Why Android would refuse [apk]'s signature, or null when it is good. */
+    fun problem(apk: File, minSdk: Int): String? {
+        val r = com.android.apksig.ApkVerifier.Builder(apk)
+            .setMinCheckedPlatformVersion(minSdk.coerceAtLeast(MIN_SDK))
+            .build()
+            .verify()
+        return if (r.isVerified) null else r.allErrors.firstOrNull()?.toString() ?: "its signature does not verify"
     }
 }

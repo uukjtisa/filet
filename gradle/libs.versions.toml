@@ -79,6 +79,7 @@ slf4j-nop = { group = "org.slf4j", name = "slf4j-nop", version = "2.0.16" }
 
 smali-dexlib2 = { group = "com.android.tools.smali", name = "smali-dexlib2", version = "3.0.10" }
 smali-baksmali = { group = "com.android.tools.smali", name = "smali-baksmali", version = "3.0.10" }
+smali-util = { group = "com.android.tools.smali", name = "smali-util", version = "3.0.10" }
 smali-assembler = { group = "com.android.tools.smali", name = "smali", version = "3.0.10" }
 apksig = { group = "com.android.tools.build", name = "apksig", version = "9.4.0" }
 arsclib = { group = "io.github.reandroid", name = "ARSCLib", version = "1.3.5" }

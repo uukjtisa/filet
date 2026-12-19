@@ -5,11 +5,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,7 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.niccc2007.filet.browser.ApkAction
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.SectionLabel
@@ -49,6 +50,9 @@ import dev.niccc2007.filet.handlers.ViewerBar
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.ui.downCue
+import dev.niccc2007.filet.ui.theme.seam
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The APK inspector.
@@ -72,7 +76,6 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
     // dangerous permissions at the top of the list and marks them. Same single query.
     var dangerousNames by remember(node.path) { mutableStateOf<Set<String>?>(null) }
     var icon by remember(node.path) { mutableStateOf<android.graphics.Bitmap?>(null) }
-    val work by vm.apkWork.collectAsState()
 
     // Back to this APK comes back to the same place in it: the scroll and the open sections.
     // Bug identified here: leaving for the manifest editor or a dex and coming back put the
@@ -82,15 +85,21 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
     val listState = remember(node.path) {
         androidx.compose.foundation.lazy.LazyListState(place.index, place.offset)
     }
+    val workState = remember(node.path) {
+        androidx.compose.foundation.lazy.LazyListState(place.workIndex, place.workOffset)
+    }
     androidx.compose.runtime.DisposableEffect(node.path) {
         onDispose {
             place.index = listState.firstVisibleItemIndex
             place.offset = listState.firstVisibleItemScrollOffset
+            place.workIndex = workState.firstVisibleItemIndex
+            place.workOffset = workState.firstVisibleItemScrollOffset
         }
     }
 
     LaunchedEffect(node.path) {
-        runCatching { vm.inspectApk(node) }
+        // The name, version and contents show as soon as they are read; who signed it follows.
+        runCatching { vm.inspectApk(node) { first -> withContext(Dispatchers.Main) { info = first } } }
             .onSuccess { i ->
                 info = i
                 val installed = vm.installedFacts(i.packageName)
@@ -105,12 +114,15 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
                         installedSha256 = installedSha,
                     ),
                 )
-                val risky = vm.dangerousPermissions(i.permissions)
-                dangerousNames = risky
-                dangerous = risky.size
-                icon = vm.apkIcon(node)
             }
-            .onFailure { error = it.message ?: "Could not read this APK." }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else error = it.message ?: "Could not read this APK." }
+    }
+    LaunchedEffect(node.path) { icon = runCatching { vm.apkIcon(node) }.getOrNull() }
+    LaunchedEffect(info?.permissions) {
+        val asked = info?.permissions ?: return@LaunchedEffect
+        val risky = vm.dangerousPermissions(asked)
+        dangerousNames = risky
+        dangerous = risky.size
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -136,7 +148,13 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
             else -> {
                 val i = info!!
                 androidx.compose.runtime.CompositionLocalProvider(LocalInspectorPlace provides place) {
-                LazyColumn(Modifier.fillMaxSize().downCue(listState), state = listState) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                // Sideways and on a tablet the facts and the work stand side by side. One column
+                // there was a phone's page with the width wasted and the buttons a screen away.
+                val sideBySide = maxWidth >= 600.dp
+                val workWidth = if (maxWidth >= 800.dp) 400.dp else maxWidth / 2
+                Row(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.weight(1f).fillMaxHeight().downCue(listState), state = listState) {
                     // `.insp .ih` - the identity block. The screen used to open with six
                     // sections of key-values and no summary, so the question everybody actually
                     // has (what happens if I install this) was somewhere below the fold, spelled
@@ -186,7 +204,7 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
                             )
                             Fact(
                                 "Signed by",
-                                i.signerSubject?.let { subject ->
+                                if (!i.signerRead) "reading…" else i.signerSubject?.let { subject ->
                                     // The common name alone. A full X.500 subject is six fields
                                     // of which one is read, and printing all six is how this line
                                     // became three wrapped rows.
@@ -269,58 +287,19 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
                         }
                     }
 
-                    item { SectionLabel("Work") }
-                    item {
-                        Column(Modifier.padding(horizontal = 10.dp)) {
-                            if (work != null) {
-                                Text(work!!, fontSize = 11.5.sp, color = colors.accent, fontFamily = FontFamily.Monospace)
-                                Spacer(Modifier.height(8.dp))
-                            }
-                            // Rows, not a flow of chips.
-                            //
-                            // Five chips wrapping at whatever width they happened to reach gave no
-                            // order and no explanation: "Sign as-is" and "Install" sat side by
-                            // side looking equivalent, and one of them replaces an app on the
-                            // phone. Each action now gets a line, a verb and one sentence saying
-                            // what it does, grouped by what it produces - because "makes a file"
-                            // and "changes this phone" are not the same kind of button.
-                            //
-                            // Each row asks the view model the same question the action itself
-                            // asks, so a row is never enabled into a toast saying it was never
-                            // going to work.
-                            WorkGroup("Makes a new file") {
-                                WorkRow(
-                                    FiletIcons.Dex, "Decompile to folder",
-                                    "Writes a smali tree you can read and edit.",
-                                    vm.apkBlockReason(node, ApkAction.DECOMPILE), vm::toast,
-                                ) { vm.decompileApk(node) }
-                                WorkRow(
-                                    FiletIcons.Zip, "Rebuild & sign",
-                                    "Builds a new APK from the folder. The original is untouched.",
-                                    vm.apkBlockReason(node, ApkAction.REBUILD), vm::toast,
-                                ) { vm.rebuildApk(node) }
-                                WorkRow(
-                                    FiletIcons.Key, "Sign as-is",
-                                    "Signs this APK without changing what is in it.",
-                                    vm.apkBlockReason(node, ApkAction.SIGN), vm::toast,
-                                ) { vm.signApk(node) }
-                                WorkRow(
-                                    FiletIcons.Rename, "Edit manifest",
-                                    "Opens AndroidManifest.xml as text.",
-                                    vm.apkBlockReason(node, ApkAction.MANIFEST), vm::toast,
-                                ) { vm.editManifest(node) }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            WorkGroup("Changes this phone") {
-                                WorkRow(
-                                    FiletIcons.Device, "Install",
-                                    "Hands the APK to Android's installer.",
-                                    vm.apkBlockReason(node, ApkAction.INSTALL), vm::toast,
-                                ) { vm.installApk(node) }
-                            }
-                            Spacer(Modifier.height(20.dp))
-                        }
+                    if (!sideBySide) {
+                        item { SectionLabel("Work") }
+                        item { ApkWorkSection(vm, node) }
                     }
+                }
+                if (sideBySide) {
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(colors.seam))
+                    LazyColumn(Modifier.width(workWidth).fillMaxHeight().downCue(workState), state = workState) {
+                        item { SectionLabel("Work") }
+                        item { ApkWorkSection(vm, node) }
+                    }
+                }
+                }
                 }
                 }
             }
@@ -446,7 +425,7 @@ private fun OutlookRow(o: InstallOutlook) {
 }
 
 /** How a fold's header reads: plain, or carrying something worth noticing. */
-private enum class FoldTone { PLAIN, WARN }
+internal enum class FoldTone { PLAIN, WARN }
 
 /**
  * A section that is shut until it is asked for.
@@ -464,10 +443,12 @@ private enum class FoldTone { PLAIN, WARN }
  * and putting four pages of one above the actions buried the answer along with them.
  */
 @Composable
-private fun Fold(
+internal fun Fold(
     title: String,
     detail: String,
     tone: FoldTone = FoldTone.PLAIN,
+    /** What the fold is for, behind a circle after its name. */
+    info: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Filet.colors
@@ -495,6 +476,10 @@ private fun Fold(
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+            if (info != null) {
+                Spacer(Modifier.width(2.dp))
+                dev.niccc2007.filet.ui.tabs.InfoDot(info)
+            }
             Spacer(Modifier.width(9.dp))
             Text(
                 detail,
@@ -569,86 +554,6 @@ private fun PermissionRow(permission: String, dangerous: Boolean) {
     }
 }
 
-/**
- * A labelled group of actions.
- *
- * The grouping carries the one distinction a row of equal chips threw away: whether an action
- * produces a file to look at, or reaches out and changes the device.
- */
-@Composable
-private fun WorkGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
-    val colors = Filet.colors
-    val shape = RoundedCornerShape(11.dp)
-    Column(Modifier.fillMaxWidth()) {
-        Text(
-            title.uppercase(),
-            fontSize = 9.sp,
-            letterSpacing = 0.9.sp,
-            color = colors.fg3,
-            modifier = Modifier.padding(start = 4.dp, bottom = 5.dp),
-        )
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(colors.sunken)
-                .border(1.dp, colors.lineSoft, shape),
-            content = content,
-        )
-    }
-}
-
-/**
- * One action: what it is called, and what it does.
- *
- * @param blocked why this cannot run, or null when it can. A blocked row stays visible and says
- *   why in place of its description, rather than disappearing - an action that vanishes leaves
- *   the reader wondering whether the app can do it at all, which is the question this screen
- *   exists to answer.
- */
-@Composable
-private fun WorkRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    detail: String,
-    blocked: String?,
-    onBlocked: (String) -> Unit,
-    onClick: () -> Unit,
-) {
-    val colors = Filet.colors
-    val enabled = blocked == null
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { if (enabled) onClick() else onBlocked(blocked) }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            icon,
-            null,
-            tint = if (enabled) colors.accent else colors.fg3.copy(alpha = 0.45f),
-            modifier = Modifier.size(17.dp),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                label,
-                fontSize = 12.5.sp,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface
-                else colors.fg3.copy(alpha = 0.6f),
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                blocked ?: detail,
-                fontSize = 10.sp,
-                color = if (enabled) colors.fg3 else colors.warn,
-                lineHeight = 13.5.sp,
-            )
-        }
-    }
-}
-
 @Composable
 private fun Fact(label: String, value: String) {
     val colors = Filet.colors
@@ -662,35 +567,6 @@ private fun Fact(label: String, value: String) {
     }
 }
 
-@Composable
-/**
- * @param blocked why this action cannot run, or null when it can.
- *
- * A blocked chip is greyed **and still tappable**, and tapping it says why. A phone has no
- * hover, so a plain disabled control is a dead end - the user is left to guess what makes it
- * come back, which is the complaint this whole gate exists for.
- */
-private fun ActionChip(
-    text: String,
-    blocked: String?,
-    onBlocked: (String) -> Unit,
-    onClick: () -> Unit,
-) {
-    val colors = Filet.colors
-    val enabled = blocked == null
-    Text(
-        text,
-        fontSize = 11.5.sp,
-        color = if (enabled) MaterialTheme.colorScheme.onSurface else colors.fg3.copy(alpha = 0.55f),
-        modifier = Modifier
-            .clip(RoundedCornerShape(7.dp))
-            .border(1.dp, colors.lineSoft, RoundedCornerShape(7.dp))
-            .background(if (enabled) colors.high else colors.sunken)
-            .clickable { if (enabled) onClick() else onBlocked(blocked!!) }
-            .padding(horizontal = 11.dp, vertical = 6.dp),
-    )
-}
-
 /**
  * Where the inspector was left, per APK: the first row on screen and which sections were open.
  *
@@ -698,7 +574,7 @@ private fun ActionChip(
  * which happens inside one sitting. The sixteen most recent APKs, so it cannot grow.
  */
 private object InspectorPlace {
-    class Place(var index: Int = 0, var offset: Int = 0, val open: MutableSet<String> = HashSet())
+    class Place(var index: Int = 0, var offset: Int = 0, var workIndex: Int = 0, var workOffset: Int = 0, val open: MutableSet<String> = HashSet())
 
     private val byApk = object : LinkedHashMap<String, Place>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Place>?) = size > 16

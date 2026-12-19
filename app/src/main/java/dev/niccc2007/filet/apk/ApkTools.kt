@@ -2,13 +2,6 @@ package dev.niccc2007.filet.apk
 
 import android.content.Context
 import android.content.pm.PackageManager
-import com.android.tools.smali.baksmali.Adaptors.ClassDefinition
-import com.android.tools.smali.baksmali.BaksmaliOptions
-import com.android.tools.smali.baksmali.formatter.BaksmaliFormatter
-import com.android.tools.smali.dexlib2.Opcodes
-import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
-import com.android.tools.smali.smali.Smali
-import com.android.tools.smali.smali.SmaliOptions
 import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
 import dev.niccc2007.filet.jobs.JobLedger
 import dev.niccc2007.filet.vfs.VPath
@@ -19,9 +12,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import dev.niccc2007.filet.vfs.provider.ArchiveProvider
 import java.io.File
-import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
-import java.util.zip.ZipOutputStream
 
 /** Everything the inspector shows about an APK, gathered once. */
 data class ApkInfo(
@@ -43,6 +34,8 @@ data class ApkInfo(
     val signerSha256: String?,
     val sizeBytes: Long,
     val warnings: List<String>,
+    /** False in the facts that come first: reading the signature takes a pass over the whole file. */
+    val signerRead: Boolean = true,
 )
 
 /**
@@ -120,7 +113,14 @@ class ApkTools(
         return out.absolutePath
     }
 
-    suspend fun inspect(apk: VPath): ApkInfo = withContext(Dispatchers.IO) {
+    /**
+     * What is in [apk].
+     *
+     * @param first is handed everything but the signature as soon as that is read. Android checks
+     *   the whole file against its signature before it says who signed it, which on a large game is
+     *   seconds, and the name, the version and the rest don't need it.
+     */
+    suspend fun inspect(apk: VPath, first: (suspend (ApkInfo) -> Unit)? = null): ApkInfo = withContext(Dispatchers.IO) {
         inPlace(apk)?.let { return@withContext it }
         val os = readableApk(apk)
         val file = File(os)
@@ -128,11 +128,7 @@ class ApkTools(
 
         val pm = context.packageManager
         val pkgInfo = runCatching {
-            pm.getPackageArchiveInfo(
-                os,
-                PackageManager.GET_PERMISSIONS or PackageManager.GET_ACTIVITIES or
-                    PackageManager.GET_SIGNING_CERTIFICATES,
-            )
+            pm.getPackageArchiveInfo(os, PackageManager.GET_PERMISSIONS or PackageManager.GET_ACTIVITIES)
         }.getOrNull()
         if (pkgInfo == null) warnings += "Android's own parser could not read this APK."
 
@@ -155,26 +151,33 @@ class ApkTools(
             }
             for (dexName in dexEntries) {
                 currentCoroutineContext().ensureActive()
+                // The header alone: it holds the count, and reading every dex whole to count its
+                // classes is what kept this screen on a spinner for a large game.
                 runCatching {
-                    val bytes = zip.getInputStream(zip.getEntry(dexName)).use { it.readBytes() }
-                    classes += DexBackedDexFile(Opcodes.forApi(READ_API_LEVEL), bytes).classes.size
+                    val head = ByteArray(ApkBytes.DEX_HEADER)
+                    zip.getInputStream(zip.getEntry(dexName)).use { java.io.DataInputStream(it).readFully(head) }
+                    classes += ApkBytes.dexClassCount(head) ?: 0
                 }
             }
         }
 
-        val signer = pkgInfo?.signingInfo?.apkContentsSigners?.firstOrNull()
-
-        assemble(
+        fun facts(signer: ByteArray?, read: Boolean) = assemble(
             pkgInfo = pkgInfo,
             manifest = manifest,
             fallbackLabel = file.nameWithoutExtension,
             dexEntries = dexEntries,
             classCount = classes,
             abis = abis.toList(),
-            signerDer = signer?.toByteArray(),
+            signerDer = signer,
             sizeBytes = file.length(),
             warnings = warnings,
-        )
+        ).copy(signerRead = read)
+
+        first?.invoke(facts(null, read = false))
+        val signer = runCatching {
+            pm.getPackageArchiveInfo(os, PackageManager.GET_SIGNING_CERTIFICATES)
+        }.getOrNull()?.signingInfo?.apkContentsSigners?.firstOrNull()
+        facts(signer?.toByteArray(), read = true)
     }
 
     /**
@@ -384,255 +387,6 @@ class ApkTools(
         }
     }
 
-    /**
-     * Write a working copy: every dex as a `smali_classesN` tree, everything else verbatim.
-     *
-     * Dexes are read one at a time. Loading all of them at once is exactly what makes the
-     * popular on-device tools fall over on a large app.
-     */
-    suspend fun decompile(apk: VPath, workDir: File, onProgress: (String, Float?) -> Unit = { _, _ -> }): File =
-        withContext(Dispatchers.IO) {
-            val os = vfs.osPath(apk) ?: throw IllegalArgumentException("Decompile APKs from local storage.")
-            val file = File(os)
-            workDir.deleteRecursively()
-            workDir.mkdirs()
-
-            ZipFile(file).use { zip ->
-                fun isDex(name: String) = name.endsWith(".dex") && !name.contains('/')
-                val files = zip.entries().asSequence().filter { !it.isDirectory }.toList()
-                val dexEntries = files.filter { isDex(it.name) }
-                // The zip says how big every entry is before a byte is read, and a dex says how
-                // many classes it holds once loaded: enough for a bar that means something.
-                val copyBytes = files.filter { !isDex(it.name) }.sumOf { it.size.coerceAtLeast(0) }
-                val bar = ApkProgress.decompile(dexEntries.map { it.size })
-                val report = ApkReporter(onProgress)
-                var copied = 0L
-                for (e in files) {
-                    currentCoroutineContext().ensureActive()
-                    val name = e.name
-                    if (isDex(name)) continue   // handled below
-                    val out = File(workDir, "original/$name")
-                    out.parentFile?.mkdirs()
-                    zip.getInputStream(e).use { input -> out.outputStream().use { input.copyTo(it) } }
-                    copied += e.size.coerceAtLeast(0)
-                    report.report("resources", bar.at(0, if (copyBytes > 0) copied.toDouble() / copyBytes else 1.0))
-                }
-
-                for ((i, entry) in dexEntries.withIndex()) {
-                    currentCoroutineContext().ensureActive()
-                    val dexName = entry.name
-                    report.report(dexName, bar.at(i + 1, 0.0))
-                    val bytes = zip.getInputStream(entry).use { it.readBytes() }
-                    val dex = DexBackedDexFile(Opcodes.forApi(READ_API_LEVEL), bytes)
-                    val root = File(workDir, smaliDirFor(dexName))
-                    root.mkdirs()
-                    val options = BaksmaliOptions().apply {
-                        apiLevel = READ_API_LEVEL
-                        parameterRegisters = true
-                        localsDirective = true
-                        sequentialLabels = true
-                        debugInfo = true
-                    }
-                    val classes = dex.classes
-                    var done = 0
-                    for (classDef in classes) {
-                        currentCoroutineContext().ensureActive()
-                        report.report(dexName, bar.at(i + 1, done++.toDouble() / classes.size.coerceAtLeast(1)))
-                        val type = classDef.type
-                        if (!type.startsWith("L") || !type.endsWith(";")) continue
-                        val rel = type.substring(1, type.length - 1) + ".smali"
-                        val target = File(root, rel)
-                        target.parentFile?.mkdirs()
-                        target.bufferedWriter().use { w ->
-                            BaksmaliFormatter().getWriter(w).use { writer ->
-                                ClassDefinition(options, classDef).writeTo(writer)
-                            }
-                        }
-                    }
-                }
-            }
-            workDir
-        }
-
-    /**
-     * Assemble the smali trees back to dex, repack, and sign.
-     *
-     * @return the signed APK.
-     *
-     * The original APK is the source for every non-dex entry, so resources, assets and native
-     * libraries are byte-identical to what came in. Only the dexes are rebuilt, which keeps
-     * the blast radius of a rebuild to the thing that was actually edited.
-     */
-    suspend fun rebuild(
-        workDir: File,
-        originalApk: VPath,
-        outUnsigned: File,
-        /**
-         * The APK's own `minSdkVersion`, and the thing that decides the **dex format
-         * version** smali writes.
-         *
-         * This is not a detail. smali picks the newest dex format the given API level allows,
-         * so assembling at [READ_API_LEVEL] emits DEX 041 - which no runtime below API 35
-         * can load. The rebuilt APK then installs happily and dies the moment a class is
-         * touched, on every device the app actually supports. Assembling at the app's own
-         * minimum keeps the output loadable everywhere the original was.
-         */
-        minSdk: Int,
-        onProgress: (String, Float?) -> Unit = { _, _ -> },
-    ): File = withContext(Dispatchers.IO) {
-        val os = vfs.osPath(originalApk) ?: throw IllegalArgumentException("Rebuild from local storage.")
-        val original = File(os)
-        val smaliDirs = workDir.listFiles { f -> f.isDirectory && f.name.startsWith("smali") }
-            ?.sortedBy { it.name } ?: emptyList()
-        require(smaliDirs.isNotEmpty()) { "No smali folders in the working copy." }
-
-        val bar = ApkProgress.rebuild(smaliDirs.map { d -> d.walk().count { it.isFile && it.name.endsWith(".smali") } })
-        val report = ApkReporter(onProgress)
-        val dexOut = LinkedHashMap<String, File>()
-        for ((i, dir) in smaliDirs.withIndex()) {
-            currentCoroutineContext().ensureActive()
-            report.report("assembling ${dir.name}", bar.at(i, 0.0))
-            val dexName = dexNameFor(dir.name)
-            val target = File(workDir, "build/$dexName")
-            target.parentFile?.mkdirs()
-            val options = SmaliOptions().apply {
-                apiLevel = minSdk.coerceIn(MIN_WRITE_API_LEVEL, READ_API_LEVEL)
-                outputDexFile = target.absolutePath
-                jobs = Runtime.getRuntime().availableProcessors().coerceAtMost(4)
-            }
-            val ok = Smali.assemble(options, listOf(dir.absolutePath))
-            require(ok) { "smali failed to assemble ${dir.name}" }
-            dexOut[dexName] = target
-        }
-
-        val repack = smaliDirs.size
-        report.report("repacking", bar.at(repack, 0.0))
-        outUnsigned.parentFile?.mkdirs()
-        ZipOutputStream(outUnsigned.outputStream().buffered()).use { zos ->
-            ZipFile(original).use { zip ->
-                val entries = zip.size().coerceAtLeast(1)
-                var seen = 0
-                for (e in zip.entries()) {
-                    currentCoroutineContext().ensureActive()
-                    report.report("repacking", bar.at(repack, seen++.toDouble() / entries))
-                    if (e.isDirectory) continue
-                    val name = e.name
-                    // The signature of the ORIGINAL is worthless once a dex changes, and
-                    // leaving it in produces an APK that fails verification rather than one
-                    // that is unsigned.
-                    if (name.startsWith("META-INF/") &&
-                        (name.endsWith(".SF") || name.endsWith(".RSA") || name.endsWith(".DSA") ||
-                            name == "META-INF/MANIFEST.MF")
-                    ) continue
-                    if (dexOut.containsKey(name)) continue
-
-                    val edited = File(workDir, "original/$name")
-                    val entry = ZipEntry(name)
-                    if (e.method == ZipEntry.STORED) {
-                        entry.method = ZipEntry.STORED
-                        entry.size = e.size
-                        entry.compressedSize = e.compressedSize
-                        entry.crc = e.crc
-                    }
-                    zos.putNextEntry(entry)
-                    if (edited.isFile) edited.inputStream().use { it.copyTo(zos) }
-                    else zip.getInputStream(e).use { it.copyTo(zos) }
-                    zos.closeEntry()
-                }
-            }
-            for ((name, f) in dexOut) {
-                zos.putNextEntry(ZipEntry(name))
-                f.inputStream().use { it.copyTo(zos) }
-                zos.closeEntry()
-            }
-        }
-        outUnsigned
-    }
-
-    /**
-     * Rebuild from the working copy and sign the result.
-     *
-     * The whole pipeline lives here rather than in the ViewModel because every step needs a
-     * real `java.io.File` - apksig, smali and ARSCLib all refuse streams - and R3 keeps that
-     * confined to this package.
-     *
-     * @return the signed APK, beside the original.
-     */
-    suspend fun rebuildAndSign(
-        original: VPath,
-        workDir: File,
-        keys: SigningKeys,
-        key: SigningKey,
-        /**
-         * Leave null to read it out of the APK, which is almost always what is wanted.
-         *
-         * It decides both the dex format smali writes and which signature schemes apksig
-         * emits, so a caller guessing it wrong produces an APK that installs and then fails -
-         * and a caller has no reason to know it better than the manifest does.
-         */
-        minSdk: Int? = null,
-        onProgress: (String, Float?) -> Unit = { _, _ -> },
-    ): VPath = withContext(Dispatchers.IO) {
-        val sdk = minSdk ?: runCatching { inspect(original).minSdk }.getOrDefault(MIN_WRITE_API_LEVEL)
-        val unsigned = File(workDir, "build/unsigned.apk")
-        rebuild(workDir, original, unsigned, sdk, onProgress)
-        onProgress("signing", (1 - ApkProgress.SIGN_SHARE).toFloat())
-        val parent = original.parent ?: error("nowhere to put the result")
-        val out = File(parent.path, original.name.removeSuffix(".apk") + "-filet.apk")
-        keys.sign(key, unsigned, out, sdk)
-        VPath.of("local", out.absolutePath.replace(File.separatorChar, '/'))
-    }
-
-    /** Re-sign an APK without changing anything in it. */
-    suspend fun signOnly(
-        apk: VPath,
-        keys: SigningKeys,
-        key: SigningKey,
-        /** Null reads it from the APK - see [rebuildAndSign]. */
-        minSdk: Int? = null,
-    ): VPath = withContext(Dispatchers.IO) {
-        val os = vfs.osPath(apk) ?: error("Sign APKs from local storage.")
-        val sdk = minSdk ?: runCatching { inspect(apk).minSdk }.getOrDefault(MIN_WRITE_API_LEVEL)
-        val parent = apk.parent ?: error("nowhere to put the result")
-        val out = File(parent.path, apk.name.removeSuffix(".apk") + "-signed.apk")
-        keys.sign(key, File(os), out, sdk)
-        VPath.of("local", out.absolutePath.replace(File.separatorChar, '/'))
-    }
-
-    /** Read the binary manifest out of an APK for editing. */
-    suspend fun readManifest(apk: VPath): AndroidManifestBlock = withContext(Dispatchers.IO) {
-        val os = vfs.osPath(apk) ?: throw IllegalArgumentException("Read APKs from local storage.")
-        ZipFile(File(os)).use { zip ->
-            val entry = zip.getEntry("AndroidManifest.xml")
-                ?: throw IllegalStateException("No AndroidManifest.xml in this APK.")
-            zip.getInputStream(entry).use { AndroidManifestBlock.load(it) }
-        }
-    }
-
-    /**
-     * Write an edited manifest into the working copy.
-     *
-     * The manifest lands in `original/`, where [rebuild] prefers it over the entry from the
-     * source APK. Editing it in place inside the APK is not an option: a zip is not a
-     * random-access format once entry sizes change.
-     */
-    suspend fun writeManifest(workDir: File, manifest: AndroidManifestBlock) = withContext(Dispatchers.IO) {
-        manifest.refresh()
-        val out = File(workDir, "original/AndroidManifest.xml")
-        out.parentFile?.mkdirs()
-        out.outputStream().use { manifest.writeBytes(it) }
-    }
-
-    private fun smaliDirFor(dexName: String): String = when (dexName) {
-        "classes.dex" -> "smali"
-        else -> "smali_" + dexName.removeSuffix(".dex")
-    }
-
-    private fun dexNameFor(dirName: String): String = when (dirName) {
-        "smali" -> "classes.dex"
-        else -> dirName.removePrefix("smali_") + ".dex"
-    }
-
     companion object {
         /**
          * What dexlib2 and baksmali are told when READING.
@@ -650,11 +404,5 @@ class ApkTools(
 
         /** Heads kept: each is the manifest, the resource table and an icon, a few hundred KB. */
         const val HEADS_KEPT = 24
-
-        /**
-         * The floor used when WRITING, so a broken or absent `minSdkVersion` cannot produce a
-         * dex older than Filet's own minimum.
-         */
-        const val MIN_WRITE_API_LEVEL = 26
     }
 }

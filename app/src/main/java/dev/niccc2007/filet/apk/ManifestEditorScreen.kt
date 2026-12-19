@@ -51,7 +51,7 @@ import dev.niccc2007.filet.ui.downCue
  * expressed, and a manifest that *looks* edited but no longer installs is worse than no
  * editor at all. Every field here maps to an ARSCLib setter that writes back exactly.
  *
- * Changes land in the decompiled working copy; [ApkTools.rebuild] picks them up from there.
+ * Changes land in the decompiled working copy; [ApkWorks.rebuild] picks them up from there.
  */
 @Composable
 fun ManifestEditorScreen(vm: BrowserViewModel, node: VNode) {
