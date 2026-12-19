@@ -900,9 +900,9 @@
           So: its own activity, standard launch mode, and tools/check-picker.mjs fails the build
           if that ever changes or if a picker filter appears on something that returns nothing.
 
-          Not here, and deliberately: OPEN_DOCUMENT, CREATE_DOCUMENT and OPEN_DOCUMENT_TREE are
-          served by a DocumentsProvider rather than an activity. No filter puts an app in that
-          picker, so claiming them here would put Filet in a list it cannot answer.
+          Not here: OPEN_DOCUMENT, CREATE_DOCUMENT and OPEN_DOCUMENT_TREE. Android's own picker
+          claims those above any app's filter, and Filet is inside that picker as a
+          DocumentsProvider instead; see .pick.FiletDocuments below.
         -->
         <activity
             android:name=".pick.PickActivity"
@@ -979,6 +979,34 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!--
+          Filet's places inside Android's own file picker. Exported because the picker is
+          another app, and guarded by the permission only the system holds; an app reads what
+          was picked for it through the grant Android makes then. See .pick.FiletDocuments.
+        -->
+        <provider
+            android:name=".pick.FiletDocuments"
+            android:authorities="${applicationId}.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
+        <!--
+          The Locker's password card over that picker. Not exported: only Filet's own provider
+          starts it, through the PendingIntent it hands the picker.
+        -->
+        <activity
+            android:name=".pick.LockerPickActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!--
           The Trawl bridge. Guarded by a signature permission, so only apps

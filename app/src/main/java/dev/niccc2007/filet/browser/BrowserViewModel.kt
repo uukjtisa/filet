@@ -5526,6 +5526,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun onFolderGranted(uri: android.net.Uri) {
         val pane = grantFor ?: focusedPane()
         grantFor = null
+        // Filet's own rows are in Android's picker too. A folder chosen there is one Filet already
+        // has, so it is opened rather than added as a place that reads Filet through itself.
+        dev.niccc2007.filet.pick.FiletDocuments.own(graph.app, uri)?.let { own ->
+            pane?.jumpTo(own)
+            return
+        }
         viewModelScope.launch {
             val roots = runCatching { graph.vfs.roots() }.getOrElse { emptyList() }
             val volumes = volumeInfos(roots)
@@ -8597,11 +8603,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     suspend fun dangerousPermissions(permissions: List<String>) =
         graph.apkTools.dangerous(permissions)
 
-    fun connectionName(scheme: String, id: String): String? {
-        val c = graph.connections.byId(id) ?: return null
-        if (c.protocol.scheme != scheme) return null
-        return c.label.ifBlank { c.host }
-    }
+    fun connectionName(scheme: String, id: String): String? = dev.niccc2007.filet.home.PlaceNames.connection(graph, scheme, id)
 
     private val _fastShare = MutableStateFlow<List<VNode>?>(null)
 
@@ -11230,35 +11232,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         pane.reshape()
     }
 
-    private fun volumeLabel(node: VNode): String = when {
-        node.path.path.contains("emulated") -> "Internal storage"
-        node.path.scheme == "saf" -> node.name.ifEmpty { "Granted folder" }
-
-        // A mounted remote is named by the REMOTE, not by its path.
-        //
-        // A share's node name is its share segment, which for a Filet host is the access code -
-        // so the card read "SARAH8" and the name set on the connection was never used anywhere
-        // it could be seen. A code is an implementation detail of the address; it is not what
-        // the device is called.
-        // Asked of the provider, not of the scheme. The test here was `scheme != "local"`,
-        // which made every superuser volume fall through to the literal words "Network drive"
-        // when its node had no name - so `/system` and `/data` were captioned as network
-        // drives on a phone with nothing mounted at all.
-        graph.vfs.isRemote(node.path) ->
-            connectionIdOf(node.path)?.let { connectionName(node.path.scheme, it) }
-                ?: node.name.ifEmpty { "Network drive" }
-
-        else -> node.name.ifEmpty { "Storage" }
-    }
-
-    /**
-     * The saved-remote id out of a `scheme:/<id>/<remote>` path.
-     *
-     * The first segment, by the addressing every net provider shares - see `netPath`. Null for
-     * anything that is not shaped like one rather than guessing at a substring.
-     */
-    private fun connectionIdOf(path: dev.niccc2007.filet.vfs.VPath): String? =
-        path.path.trim('/').substringBefore('/').takeIf { it.isNotEmpty() }
+    private fun volumeLabel(node: VNode): String = dev.niccc2007.filet.home.PlaceNames.of(graph, node)
 
     private companion object {
         const val KEY_TABS = "tabs.v1"

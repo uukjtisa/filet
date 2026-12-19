@@ -75,6 +75,18 @@ const ALLOWED = [
   // descriptor and never a stream. StorageManager.openProxyFileDescriptor answers each read from
   // the vault's sealed reader: no path goes in, no file backs it, and no plain byte reaches disk.
   "app/src/main/java/dev/niccc2007/filet/locker/LockerFd.kt",
+  // A drive's file as a descriptor for an add-on engine, which takes a descriptor and never a
+  // stream: a real one from the provider's Vfs.osPath, else StorageManager.openProxyFileDescriptor
+  // answering each read from the Vfs. No path is built here; every path comes from the provider.
+  "app/src/main/java/dev/niccc2007/filet/stream/VfsFd.kt",
+  // Filet's places inside Android's file picker, which is asked for through DocumentsContract and
+  // answered in descriptors. Every file is reached through the Vfs by the VPath its id names; the
+  // only Files here are the copy an app writes before it is sent to a drive that takes a stream,
+  // and Download, where that copy is kept when the drive refuses it.
+  "app/src/main/java/dev/niccc2007/filet/pick/FiletDocuments.kt",
+  "app/src/main/java/dev/niccc2007/filet/pick/PickerPlaces.kt",
+  "app/src/main/java/dev/niccc2007/filet/pick/PickerPlace.kt",
+  "app/src/main/java/dev/niccc2007/filet/pick/DocFds.kt",
   // A Locker backup read where it lies, read only: a zip's directory is at its end, so looking
   // inside one means reading it at random, which ZipFile does from a file and nothing else. The
   // backup is a file on this phone the person opened; its key, list and record are copied into

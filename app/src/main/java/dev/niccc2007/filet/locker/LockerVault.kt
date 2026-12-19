@@ -121,6 +121,15 @@ class LockerVault(
     /** Whether the Locker is open. Everything showing a Locker path redraws on this. */
     val open: StateFlow<Boolean> = _open.asStateFlow()
 
+    /**
+     * Which opening this is: a new word each time it opens, null while locked. A file handed to
+     * another app through Android's file picker is named with it (`pick/DocId`), so what an app
+     * was given ends when the Locker locks rather than coming back with the next unlock.
+     */
+    @Volatile
+    var opening: String? = null
+        private set
+
     private val _pending = MutableStateFlow(false)
 
     /** A lock was asked for while a copy into the Locker runs: it locks when the copy ends. */
@@ -635,6 +644,7 @@ class LockerVault(
         lockWhenIdle = false
         _pending.value = false
         failure = null
+        opening = java.util.UUID.randomUUID().toString()
         _open.value = true
         openedTries()
         if (adopt) adoptUnknown()
@@ -727,6 +737,7 @@ class LockerVault(
         _hold.value = null
         dropHoldFile()
         scratch.deleteRecursively()
+        opening = null
         _open.value = false
         sealedReaders.toList().forEach { it.cut() }
         sealedReaders.clear()
