@@ -187,10 +187,13 @@ class WebDavServer(
     }
 
     /**
-     * Keeps the phone awake while an upload arrives, until what it hands back is closed. Set by
-     * the app (its transfer keep-alive); null leaves the phone to sleep, as it did before.
+     * Keeps the phone awake while files move, until what it hands back is closed. Set by the app
+     * (its transfer keep-alive); null leaves the phone to sleep. Taken through [awake] only, which
+     * also holds it across the gap between two files.
      */
     @Volatile var transferHold: (() -> AutoCloseable?)? = null
+
+    private val awake = AwakeBetween({ transferHold?.invoke() })
 
     /** When each folder was last checked for stale parts, so a folder is listed once an hour. */
     private val swept = ConcurrentHashMap<String, Long>()
@@ -451,6 +454,7 @@ class WebDavServer(
         generation.incrementAndGet()
         runCatching { socket?.close() }
         socket = null
+        awake.stop()
         locks.clear()
     }
 
@@ -910,6 +914,7 @@ class WebDavServer(
     private val quotas = QuotaCache(QUOTA_CACHE_MS)
 
     private fun stream(path: VPath, out: OutputStream, skip: Long, length: Long) {
+        val moving = awake.begin(AwakeBetween.AFTER_READ_MS)
         runCatching {
             runBlocking { vfs.openRead(path) }.use { input ->
                 var toSkip = skip
@@ -929,6 +934,7 @@ class WebDavServer(
                 }
             }
         }
+        moving.close()
     }
 
     /**
@@ -997,13 +1003,13 @@ class WebDavServer(
             return if (start > 0) cutResume(out, input, -1) else status(out, 500, "Internal Server Error")
         }
         val upload = key?.let { k -> Upload(cut = { runCatching { input.close() } }).also { uploads[k] = it } }
-        val awake = runCatching { transferHold?.invoke() }.getOrNull()
+        val moving = awake.begin(AwakeBetween.AFTER_WRITE_MS)
         val written = try {
             runCatching {
                 sink.use { if (declared == null) readChunked(input, it) else copyExactly(input, it, declared) }
             }.getOrNull()
         } finally {
-            runCatching { awake?.close() }
+            moving.close()
             if (key != null && upload != null) {
                 uploads.remove(key, upload)
                 upload.done.countDown()
