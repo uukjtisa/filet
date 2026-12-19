@@ -214,10 +214,21 @@ has no `contentDescription`; an icon alone has one.
 
 One component for every question, choice and form. On a phone (under 600 dp of room) it is a
 sheet from the bottom with 20 dp top corners, up to 88% of the height. Wider, it is a centred card
-up to 420 dp wide with 18 dp corners, up to 92%. Its surface is `raised` with a 1 dp edge in
-`accent` at 38% (a sheet has none along the bottom), so a dialogue stands off the screen behind it
-on a dark theme, where `outline` on `raised` all but vanished. It sits inside `safeDrawing`, so the keyboard, bars and cutout never cover it. It counts
+up to 420 dp wide with 18 dp corners, up to 92%. Its surface is `raised` with a 1.5 dp edge in
+`onSurface` at 24% (a sheet has none along the bottom), so a dialogue stands off the screen behind it
+on a dark theme, where `outline` on `raised` all but vanished. `DlgForm.CARD` is the centred card on
+a phone too, 22 dp from the sides and up to 360 dp wide: for work being watched rather than a
+question being answered, as Android shows an app being installed. It sits inside `safeDrawing`, so the keyboard, bars and cutout never cover it. It counts
 itself into `OverlayHold`, so a viewer behind keeps its controls up.
+
+**The accent edge means Elevated access, and nothing else.** A dialogue whose own action goes
+through it passes `Dlg(elevated = true)`: its edge is `accent` at 62%, and `DlgHeader` puts the
+**Elevated access** tag (a shield and the words, 10 sp SemiBold `accent` on `accent` at 16%, 6 dp
+corners) over the title; `tagged = false` where the title says it already (Set up). A dialogue about
+files passes `throughElevated(vfs, paths)` (`elevated/ElevatedMark.kt`), which asks the file layer
+whether Filet itself is refused there, so the same Delete is plain in Download and marked in another
+app's Android/data. Having Elevated access on marks nothing by itself. No dialogue draws the edge or
+the tag by hand.
 
 **Anatomy**, top to bottom:
 
@@ -287,13 +298,25 @@ itself into `OverlayHold`, so a viewer behind keeps its controls up.
      `high`), for a live answer at the top of a form, Filter's "N files match · X of the Y here".
      `DlgStatus(…, busy = true)` with no share: the same bar, moving, for work whose length
      isn't known.
-   - **A dialogue that runs the work it asked about** (the app work dialogue, `apk/AppWork.kt`:
-     an install through Elevated access, Undo update, Clear data) stays up from the question to
-     the answer: the question with Cancel and the action; then one `DlgStatus` with a bar and
-     Cancel while it can still stop, a moving bar and Hide once it can't (Hide lets it run, and
-     the answer comes as the short message); then the answer as `good` lines with Done and the
-     next step filled last (Open), or one `bad` line with Close. Never a message alone for work
-     that takes seconds: a press that shows nothing reads as a press that did nothing.
+   - **A dialogue that runs the work it asked about** (the app work dialogue,
+     `apk/AppWorkDialog.kt`, pipe `app-jobs`; mock `filet-app-work-mock.html`: an install through
+     Elevated access, going back a version, Undo update, Clear data) is a `DlgForm.CARD` and stays up
+     from the question to the answer. Two boxes, 11 dp corners, on `sunken`:
+     - **The app**, edged `accent` at 42%: its icon at 46 dp in a 64 dp frame, its name (16 sp
+       SemiBold, centred, two lines), the version change as two mono chips with an arrow between,
+       and a strip along the foot on `accent` at 14% with **Elevated access** and the size.
+     - **The steps** (`AppSteps`), edged `outline`: a 16 dp mark joined by a line down the left, the
+       step, and its time at the end. Done is a tick on `good`, the one running a dot in an `accent`
+       ring, one to come an empty ring in `fg3`, the one it stopped at a cross on `bad` with why
+       under it. The running step alone has a 5 dp bar, with how much and how fast while bytes move,
+       and moving without a share where the work's length isn't known.
+     Buttons: Cancel while it can still stop, and Hide throughout. Hidden, the work goes on as a row
+     in Activity (`JobKind.APP`) whose tap or **Show** brings the dialogue back, the answer comes as
+     the short message, and a finished row offers **Open app**. Never a message alone for work that
+     takes seconds: a press that shows nothing reads as a press that did nothing. Its question's
+     button says what is about to happen (**Install**, **Uninstall and continue**), never "Go back",
+     which reads as leaving.
+   - `DlgStatus` with a bar, as above, stays for work inside a form.
    - `DlgSection` for headings. It may carry one thing at its end: an action that applies to
      the group under it (accent text, "Check again"), or a quiet fact about it (`fg3`,
      "Checked 12:41 · 1.8 s"), or the 14 dp spinner while that action runs.
@@ -726,7 +749,7 @@ No Material `Card`. [M material] Four kinds:
   padding, name size), its name alone, above any note the folder has. In a grid it is the first
   tile, after a note that spans the grid, the size of every other tile, with "Go to parent folder"
   in `fg3` under the name on the Large grid only. A tap goes up one folder, as the toolbar's Up
-  does. It is not a file: no selection, no hold menu, no count. It takes a drop as a folder row
+  does; a hold selects everything in the folder. It is not a file: no selection, no hold menu, no count. It takes a drop as a folder row
   does, lit in `drop` while a drag is over it, and the files go where Up goes. It shows wherever Up
   goes somewhere (`UpTarget`, the one answer the toolbar's Up, Back's climb and the row all read):
   on the device that is up to `/`, Internal storage's own top included, through `/storage/emulated`

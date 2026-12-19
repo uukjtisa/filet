@@ -20,6 +20,13 @@ package dev.niccc2007.filet.pick
  *   asking itself through this same door (the report form's pictures); another app's words are
  *   never put in Filet's mouth, and it is named instead. See [EXTRA_VERB].
  * @param subject what the operation is done to or with - "to your report". Same rule.
+ * @param place set when the answer is a place and not files found in one: [PickSpec.Want.SAVE] for
+ *   `ACTION_CREATE_DOCUMENT`, [PickSpec.Want.FOLDER] for `ACTION_OPEN_DOCUMENT_TREE`.
+ * @param documents the caller asked as it asks Android's own picker, so it is handed names that go
+ *   on working after a restart ([FiletDocuments]) and may write to them, not a one-time copy.
+ * @param name for a save: the name the caller suggests, which the card lets be changed.
+ * @param saveExtension for a save: what a name typed without an ending is given. See [endingFor].
+ * @param start where the caller asked to open. See [PickStart].
  */
 data class PickRequest(
     val mimeTypes: List<String>,
@@ -28,7 +35,15 @@ data class PickRequest(
     val openable: Boolean,
     val verb: String = "",
     val subject: String = "",
+    val place: PickSpec.Want? = null,
+    val documents: Boolean = false,
+    val name: String = "",
+    val saveExtension: String = "",
+    val start: dev.niccc2007.filet.vfs.VPath? = null,
 ) {
+
+    val want: PickSpec.Want
+        get() = place ?: if (allowMultiple) PickSpec.Want.FILES else PickSpec.Want.FILE
 
     /** Anything goes, so the browser shows everything without dimming half of it. */
     val acceptsAnything: Boolean
@@ -100,6 +115,21 @@ data class PickRequest(
                 verb = verb.trim(),
                 subject = subject.trim(),
             )
+        }
+
+        /**
+         * The ending a save's name is given when it is typed without one.
+         *
+         * The suggested name's own, when the phone knows it, whatever type came with it: apps ask
+         * for `data.csv` as plain text, and going by the type would make it `data.csv.txt`. Else
+         * the type's, and nothing for a type that says only "bytes".
+         */
+        fun endingFor(name: String, type: String?, known: (String) -> Boolean, ofType: (String) -> String?): String {
+            val own = name.substringAfterLast('.', "").lowercase()
+            if (own.isNotEmpty() && known(own)) return own
+            val mime = type?.trim()?.lowercase().orEmpty()
+            if (mime.isEmpty() || mime.endsWith("/*") || mime == "application/octet-stream") return ""
+            return ofType(mime).orEmpty()
         }
 
         /**

@@ -114,6 +114,9 @@ import dev.niccc2007.filet.ui.downCue
 /** `.dlg{width:min(420px,100%)}` */
 private val CARD_WIDTH = 420.dp
 
+/** [DlgForm.CARD]'s width: the app work mock's 316, with a tablet's room to grow. */
+private val CENTRED_WIDTH = 360.dp
+
 /** `@container screen (max-width: 599px)` - below this a dialogue is a bottom sheet. */
 private val SHEET_BELOW = 600.dp
 
@@ -139,6 +142,14 @@ enum class DlgForm {
      * its whole life scrolling.
      */
     FULL,
+
+    /**
+     * A card in the middle on every screen, a phone's too, with room at its sides.
+     *
+     * For a dialogue that stands in for one of Android's own in the same place: an app being
+     * installed (`apk/AppWorkDialog.kt`). Not for a question, which is a sheet near the thumb.
+     */
+    CARD,
 }
 
 /**
@@ -153,6 +164,9 @@ enum class DlgForm {
  *   Find shares): its first field does not take the keyboard again. Bug identified here: the
  *   form's address box took it on the way back, and the keyboard covered Test and Save right
  *   after a share was picked.
+ * @param elevated what this dialogue does goes through Elevated access: the accent edge, and the
+ *   Elevated access tag in its header. Nothing else wears either. A dialogue about files passes
+ *   `throughElevated` (`elevated/ElevatedMark.kt`), which knows from their paths.
  */
 @Composable
 fun Dlg(
@@ -160,6 +174,7 @@ fun Dlg(
     form: DlgForm = DlgForm.AUTO,
     dismissOnScrim: Boolean = true,
     focusFirst: Boolean = true,
+    elevated: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Filet.colors
@@ -238,6 +253,7 @@ fun Dlg(
                             when {
                                 full -> Modifier.fillMaxSize()
                                 sheet -> Modifier.fillMaxWidth()
+                                form == DlgForm.CARD -> Modifier.padding(horizontal = 22.dp).widthIn(max = CENTRED_WIDTH).fillMaxWidth()
                                 else -> Modifier.widthIn(max = CARD_WIDTH).fillMaxWidth()
                             },
                         )
@@ -247,12 +263,18 @@ fun Dlg(
                         .clip(shape)
                         .background(colors.raised)
                         .then(
-                            // A sheet has no bottom border because it has no bottom edge. The
-                            // accent at 38% (FILET-STANDARD §2): `outline` on `raised` was two
-                            // greys a few steps apart, and on a dark screen a dialogue had no
-                            // visible edge against what was behind it.
+                            // The edge (FILET-STANDARD §2): the ink at 24%, because `outline` on
+                            // `raised` is two greys a few steps apart and vanished on a dark
+                            // screen. Bug identified here: it was the accent at 38% on every
+                            // dialogue, which read as a glow and as a mark of Elevated access on
+                            // questions that had nothing to do with it. The accent is that mark
+                            // now, and only theirs.
                             if (full) Modifier
-                            else Modifier.border(1.dp, colors.accent.copy(alpha = 0.38f), shape),
+                            else Modifier.border(
+                                1.5.dp,
+                                if (elevated) colors.accent.copy(alpha = 0.62f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f),
+                                shape,
+                            ),
                         )
                         // Swallows taps so the scrim's dismiss does not fire through the card.
                         .clickable(
@@ -262,7 +284,10 @@ fun Dlg(
                             onClick = {},
                         ),
                 ) {
-                    CompositionLocalProvider(LocalDlgFocus provides focus.takeIf { focusFirst }) { content() }
+                    CompositionLocalProvider(
+                        LocalDlgFocus provides focus.takeIf { focusFirst },
+                        LocalDlgElevated provides elevated,
+                    ) { content() }
                 }
             }
             }
@@ -302,6 +327,29 @@ internal class DlgFocus {
 }
 
 internal val LocalDlgFocus = staticCompositionLocalOf<DlgFocus?> { null }
+
+/** Whether the dialogue being drawn goes through Elevated access, for its header's tag. */
+private val LocalDlgElevated = androidx.compose.runtime.compositionLocalOf { false }
+
+/**
+ * "Elevated access", with the shield: the tag on a dialogue whose action goes through it. Drawn by
+ * [DlgHeader] when its [Dlg] is `elevated`, so no dialogue writes it.
+ */
+@Composable
+fun ElevatedTag(modifier: Modifier = Modifier) {
+    val colors = Filet.colors
+    Row(
+        modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(colors.accent.copy(alpha = 0.16f))
+            .padding(start = 5.dp, end = 7.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(dev.niccc2007.filet.browser.FiletIcons.Shield, null, tint = colors.accent, modifier = Modifier.size(12.dp))
+        Spacer(Modifier.width(4.dp))
+        Text("Elevated access", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = colors.accent, maxLines = 1)
+    }
+}
 
 /** The tone of a header, which sets its icon tile's colour. */
 enum class DlgTone { NORMAL, BAD, WARN }
@@ -371,6 +419,8 @@ fun DlgHeader(
     onClose: (() -> Unit)? = null,
     /** The file name inside [title]: a long one fades, so the words after it stay on screen. */
     name: String? = null,
+    /** False only where [title] itself says Elevated access, so the tag would say it twice. */
+    tagged: Boolean = true,
 ) {
     val colors = Filet.colors
     val ink = when (tone) {
@@ -409,6 +459,10 @@ fun DlgHeader(
             if (sub != null) {
                 Spacer(Modifier.height(2.dp))
                 Text(sub, fontSize = 11.sp, color = colors.fg3, lineHeight = 15.sp)
+            }
+            if (tagged && LocalDlgElevated.current) {
+                Spacer(Modifier.height(6.dp))
+                ElevatedTag()
             }
         }
         if (onClose != null) {

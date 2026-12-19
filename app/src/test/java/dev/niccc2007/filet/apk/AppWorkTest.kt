@@ -1,6 +1,14 @@
 package dev.niccc2007.filet.apk
 
+import dev.niccc2007.filet.apk.AppSteps.At
 import dev.niccc2007.filet.browser.humanSize
+import dev.niccc2007.filet.jobs.JobAction
+import dev.niccc2007.filet.jobs.JobActions
+import dev.niccc2007.filet.jobs.JobCodec
+import dev.niccc2007.filet.jobs.JobKind
+import dev.niccc2007.filet.jobs.JobLedger
+import dev.niccc2007.filet.jobs.JobState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -10,82 +18,167 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The app work dialogue: what it says while it runs, and how it moves from question to answer. */
+/** The app work dialogue: its steps, its row in Activity, and how it moves from question to answer. */
 class AppWorkTest {
+    private var clock = 1_000L
+    private val ledger = JobLedger()
+    private val work = AppWork(ledger) { clock }
+    private val app = AppWork.App("GTA V", was = "4.4.4", now = "4.4.5", size = "660 MB")
+    private val ask = AppWork.Stage.Ask("body", null, "Install", danger = false)
+
+    private fun row() = ledger.jobs.value.first()
+
+    private fun installing(job: Job? = null): AppWork.Run =
+        work.begin(AppWork.Kind.INSTALL, app).also {
+            it.start("Installing GTA V", listOf("Read the app", "Copy to the phone", "Install"), job)
+            it.step("Read the app", stoppable = true)
+        }
 
     @Test
-    fun `copying says how far, with a bar only when the size is known`() {
-        val known = AppWork.Stage.Copying(412L * 1024 * 1024, 660L * 1024 * 1024)
-        assertEquals("Copying · ${humanSize(known.done)} of ${humanSize(known.total)}", AppWorkWords.status(known))
-        assertEquals(0.624f, AppWorkWords.fraction(known)!!, 0.01f)
-        val unknown = AppWork.Stage.Copying(5_000_000, -1)
-        assertEquals("Copying · ${humanSize(5_000_000)}", AppWorkWords.status(unknown))
-        assertNull(AppWorkWords.fraction(unknown))
-        assertEquals("Installing…", AppWorkWords.status(AppWork.Stage.Working("Installing")))
+    fun `steps tick in order, each with the time it took`() {
+        var s = AppSteps.plan(listOf("Read", "Copy", "Install"))
+        s = AppSteps.on(s, "Read", 100)
+        s = AppSteps.on(s, "Copy", 1_100)
+        assertEquals(listOf(At.OK, At.NOW, At.WAIT), s.map { it.at })
+        assertEquals(1_000L, s[0].took)
+        assertEquals(s, AppSteps.on(s, "Copy", 5_000))
     }
 
     @Test
-    fun `Cancel only while copying, Hide once Android has it`() {
-        assertTrue(AppWorkWords.cancellable(AppWork.Stage.Copying(0, 10)))
-        assertFalse(AppWorkWords.cancellable(AppWork.Stage.Working("Installing")))
-        assertTrue(AppWorkWords.running(AppWork.Stage.Working("Installing")))
-        assertFalse(AppWorkWords.running(AppWork.Stage.Done(emptyList())))
-        assertFalse(AppWorkWords.running(AppWork.Stage.Failed("no")))
+    fun `what is still to come can change, what has begun stays`() {
+        val s = AppSteps.replan(AppSteps.on(AppSteps.plan(listOf("Read", "Copy", "Install")), "Read", 0), listOf("Copy", "Set its data aside", "Install 2.10"))
+        assertEquals(listOf("Read", "Copy", "Set its data aside", "Install 2.10"), s.map { it.name })
+        assertEquals(At.NOW, s[0].at)
     }
 
     @Test
-    fun `the header's line is the version and the size, whichever are known`() {
-        assertEquals("4.4.5 · ${humanSize(660L * 1024 * 1024)}", AppWorkWords.sub("4.4.5", 660L * 1024 * 1024))
-        assertEquals("4.4.5", AppWorkWords.sub("4.4.5", -1))
-        assertNull(AppWorkWords.sub(null, 0))
+    fun `a failure is marked where it stopped, and stays there while the old version goes back`() {
+        var s = AppSteps.on(AppSteps.plan(listOf("Copy", "Install", "Put its data back")), "Install", 0)
+        s = AppSteps.failed(s, 10, null)
+        s = AppSteps.on(s, "Put 2.11 back", 10)
+        s = AppSteps.failed(s, 20, "no space")
+        assertEquals(listOf("Install" to At.BAD, "Put 2.11 back" to At.OK, "Put its data back" to At.WAIT), s.map { it.name to it.at })
+        assertEquals("no space", s[0].why)
+        assertEquals(listOf("Filet can't"), AppSteps.failed(emptyList(), 0, "Filet can't").map { it.name })
+    }
+
+    @Test
+    fun `the row says how far while it copies, and neither that nor Stop once Android has it`() {
+        val run = installing(Job())
+        run.step("Copy to the phone", stoppable = true)
+        run.moved(330, 660)
+        assertEquals(JobKind.APP, row().kind)
+        assertEquals(0.5f, row().progress!!, 0.01f)
+        assertEquals(listOf(JobAction.SHOW, JobAction.STOP), JobActions.of(row()))
+        run.step("Install")
+        assertNull(row().progress)
+        assertNull(row().doneBytes)
+        assertEquals("Install", row().detail)
+        assertEquals(listOf(JobAction.SHOW), JobActions.of(row()))
+    }
+
+    @Test
+    fun `hidden, it goes on in Activity and its row shows it again`() {
+        val run = installing()
+        val id = row().id
+        assertTrue(work.isShowing(id))
+        work.hide()
+        assertFalse(work.isShowing(id))
+        run.step("Copy to the phone", stoppable = true)
+        work.showRow(id)
+        assertEquals("Copy to the phone", work.state.value.view!!.steps.first { it.at == At.NOW }.name)
+    }
+
+    @Test
+    fun `a second job takes the screen and the first one's steps stay its own`() {
+        val first = installing()
+        val firstRow = row().id
+        work.hide()
+        val second = work.begin(AppWork.Kind.INSTALL, AppWork.App("Other"))
+        second.start("Installing Other", listOf("Read the app"), null)
+        first.step("Copy to the phone")
+        assertEquals("Other", work.state.value.view!!.app.label)
+        assertTrue(work.state.value.view!!.steps.none { it.name == "Copy to the phone" })
+        work.showRow(firstRow)
+        assertEquals("GTA V", work.state.value.view!!.app.label)
+    }
+
+    @Test
+    fun `an answer that comes while hidden is said, and the row offers Open app after a restart too`() {
+        var said: Pair<Boolean, String>? = null
+        work.say = { failed, words -> said = failed to words }
+        val run = installing()
+        work.hide()
+        run.done("Installed", "Installed GTA V", listOf("Installed in 14 s"), opens = "com.example")
+        assertNull(work.state.value.view)
+        assertEquals(false to "Installed GTA V", said)
+        assertEquals("Installed GTA V", row().title)
+        assertEquals(listOf(JobAction.OPEN_APP), JobActions.of(row()))
+        assertEquals("com.example", JobCodec.decode(JobCodec.encode(ledger.jobs.value)).first().app)
+    }
+
+    @Test
+    fun `a failure shown says why on its step, its row failed and opens nothing`() {
+        val run = installing()
+        run.failed("Couldn't install", "Couldn't install GTA V", "a newer version is already installed")
+        val v = work.state.value.view!!
+        assertEquals(AppWork.Stage.Failed, v.stage)
+        assertEquals("a newer version is already installed", v.steps.first { it.at == At.BAD }.why)
+        assertEquals("GTA V", AppWorkWords.name(v))
+        assertEquals(JobState.FAILED, row().state)
+        assertEquals(emptyList<JobAction>(), JobActions.of(row()))
+    }
+
+    @Test
+    fun `no closes the question and leaves no row, yes keeps the dialogue for the work`() = runBlocking {
+        val run = installing()
+        val no = async { run.ask("Go back to 1.0?", ask) }
+        yield()
+        assertEquals(JobState.WAITING, row().state)
+        work.answer(false)
+        assertFalse(no.await())
+        assertNull(work.state.value.view)
+        assertTrue(ledger.jobs.value.isEmpty())
+
+        val again = installing()
+        work.hide()
+        val yes = async { again.ask("Go back to 1.0?", ask) }
+        yield()
+        assertEquals("a question brings its dialogue back", ask, work.state.value.view!!.stage)
+        work.answer(true)
+        assertTrue(yes.await())
+        assertEquals("GTA V", work.state.value.view!!.title)
+    }
+
+    @Test
+    fun `another job taking the screen from a question answers it no`() = runBlocking {
+        val clear = work.begin(AppWork.Kind.CLEAR, app)
+        val asked = async { clear.ask("Clear GTA V's data?", ask) }
+        yield()
+        installing()
+        assertFalse(asked.await())
+    }
+
+    @Test
+    fun `Cancel stops the work and its row`() {
+        val job = Job()
+        installing(job)
+        work.cancelNow()
+        assertTrue(job.isCancelled)
+        assertEquals(JobState.CANCELLED, row().state)
+        assertNull(work.state.value.view)
+    }
+
+    @Test
+    fun `the row's line is the version change and the size, whichever are known`() {
+        assertEquals("4.4.4 → 4.4.5 · 660 MB", AppWorkWords.sub(app))
+        assertEquals("4.4.5", AppWorkWords.sub(AppWork.App("a", was = "4.4.5", now = "4.4.5")))
+        assertEquals("", AppWorkWords.sub(AppWork.App("a")))
+        assertEquals(humanSize(660L * 1024 * 1024), AppWorkWords.size(660L * 1024 * 1024))
+        assertNull(AppWorkWords.size(-1))
         assertEquals("14 s", AppWorkWords.took(14_200))
         assertEquals("under a second", AppWorkWords.took(300))
         assertEquals("2 min 5 s", AppWorkWords.took(125_000))
-    }
-
-    @Test
-    fun `a question answered no closes the dialogue, yes keeps it for the work`() = runBlocking {
-        val work = AppWork()
-        val ask = AppWork.Stage.Ask("body", null, "Go back", danger = false)
-        val no = async { work.ask(AppWork.Kind.INSTALL, "Go back to 1.0?", null, ask) }
-        yield()
-        assertEquals(ask, work.view.value?.stage)
-        work.answer(false)
-        assertFalse(no.await())
-        assertNull(work.view.value)
-
-        val yes = async { work.ask(AppWork.Kind.INSTALL, "Go back to 1.0?", null, ask) }
-        yield()
-        work.answer(true)
-        assertTrue(yes.await())
-        assertEquals(ask, work.view.value?.stage)
-    }
-
-    @Test
-    fun `an answer that comes while hidden is said as a message, and the dialogue is gone`() {
-        val work = AppWork()
-        var said: String? = null
-        work.say = { said = it }
-        work.show(AppWork.Kind.INSTALL, "Installing GTA V", "4.4.5", AppWork.Stage.Working("Installing"))
-        work.hide()
-        work.end("Couldn't install GTA V", AppWork.Stage.Failed("a newer version is already installed"))
-        assertNull(work.view.value)
-        assertEquals("Couldn't install GTA V: a newer version is already installed", said)
-    }
-
-    @Test
-    fun `an answer shown keeps the dialogue up with the new title, Cancel stops the job`() {
-        val work = AppWork()
-        var stopped = false
-        work.show(AppWork.Kind.INSTALL, "Installing GTA V", null, AppWork.Stage.Copying(0, 10))
-        work.cancel = { stopped = true }
-        work.cancelNow()
-        assertTrue(stopped)
-        assertNull(work.view.value)
-
-        work.show(AppWork.Kind.INSTALL, "Installing GTA V", null, AppWork.Stage.Working("Installing"))
-        work.end("Installed GTA V", AppWork.Stage.Done(listOf("Installed in 14 s"), opens = "com.example"))
-        assertEquals("Installed GTA V", work.view.value?.title)
-        assertEquals("com.example", (work.view.value?.stage as AppWork.Stage.Done).opens)
+        assertNull(AppWorkWords.fraction(5, -1))
     }
 }

@@ -164,7 +164,8 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         title = "Up row",
         tab = SettingsGroup.BROWSING,
         section = "Browsing",
-        text = "Up row A folder named .. at the top of a folder's list goes up one folder.",
+        text = "Up row A folder named .. at the top of a folder's list goes up one folder. " +
+            "Hold it to select everything in the folder.",
     ),
     SettingsEntry(
         key = Prefs.K_TREE_VIEW,
@@ -797,10 +798,21 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
             "delete that freed nothing yet is plain.",
     ),
     SettingsEntry(
+        key = dev.niccc2007.filet.pick.SystemPicker.SETTINGS_KEY,
+        title = "Replace Android's file picker",
+        tab = SettingsGroup.STORAGE,
+        section = "File picker",
+        text = "Replace Android's file picker Android's picker is switched off, and Filet " +
+            "opens when an app asks for a file, a folder or a place to save. Switching " +
+            "Android's picker on… Switching Android's picker off… Filet opens when an app " +
+            "asks for a file On. Turning it off needs elevated access Off Needs elevated " +
+            "access Set up",
+    ),
+    SettingsEntry(
         key = Prefs.K_ROOT_VOLUMES,
         title = "Root storage on Home",
         tab = SettingsGroup.STORAGE,
-        section = "Storage access",
+        section = "File picker",
         text = "Root storage on Home Shows root, /data and /system on Home. Keeps root, " +
             "/data and /system off Home.",
     ),

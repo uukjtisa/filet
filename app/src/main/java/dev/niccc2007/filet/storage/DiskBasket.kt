@@ -212,7 +212,8 @@ fun BasketReview(vm: BrowserViewModel, map: DiskMap, volume: VolumeInfo?, onDism
     val toBin = items.size - gone
     val red = forGood || (items.isNotEmpty() && toBin == 0)
 
-    Dlg(onDismiss = onDismiss) {
+    val elevated = dev.niccc2007.filet.elevated.throughElevated(vm.vfs, remember(items) { items.map { it.path } })
+    Dlg(onDismiss = onDismiss, elevated = elevated) {
         // STANDARD OK: Skip the bin turns the whole dialogue red and the close cross goes with it.
         DlgHeader(
             FiletIcons.Basket,

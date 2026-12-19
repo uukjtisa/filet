@@ -5,6 +5,12 @@ import kotlin.math.abs
 
 /** One thing an Activity row offers. The label is what the button says. */
 enum class JobAction(val label: String) {
+    /** The dialogue a running app job was hidden from, again. */
+    SHOW("Show"),
+
+    /** The app an install left, opened. */
+    OPEN_APP("Open app"),
+
     /** The file the work made, in whatever opens it. */
     OPEN("Open"),
 
@@ -73,16 +79,20 @@ object JobActions {
         JobKind.CHECK -> Result.NONE
         // A line that says what was done; what it acted on is an app or the service, not a file.
         JobKind.ELEVATED -> Result.NONE
+        // An app, not a file: [Job.app] offers it.
+        JobKind.APP -> Result.NONE
     }
 
     /** Everything [job] offers now, in the order the buttons stand. */
     fun of(job: Job): List<JobAction> = buildList {
         if (job.running) {
+            if (job.kind == JobKind.APP) add(JobAction.SHOW)
             if (job.pausable) add(if (job.paused) JobAction.RESUME else JobAction.PAUSE)
             if (job.cancellable) add(JobAction.STOP)
             return@buildList
         }
         if (job.kind == JobKind.CHECK && job.state == JobState.DONE) add(JobAction.REPORT)
+        if (job.app.isNotEmpty() && job.state == JobState.DONE) add(JobAction.OPEN_APP)
         if (job.opened.isNotEmpty()) addAll(results(job))
         if (job.canRunAgain) {
             val retry = job.state == JobState.FAILED || job.state == JobState.CANCELLED

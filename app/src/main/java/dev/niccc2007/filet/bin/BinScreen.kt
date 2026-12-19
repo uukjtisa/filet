@@ -196,13 +196,25 @@ fun BinScreen(
         }
     }
 
+    // A bin inside an app's closed folder is emptied and restored from through Elevated access.
+    val touched = when (val a = asking) {
+        null -> emptyList()
+        is BinAsk.Empty -> all
+        is BinAsk.ForGood -> a.items
+        is BinAsk.Clash -> a.items
+        is BinAsk.Release -> emptyList()
+    }
+    val elevated = dev.niccc2007.filet.elevated.throughElevated(
+        vm.vfs,
+        remember(touched) { touched.map { it.top }.distinct().mapNotNull { t -> runCatching { dev.niccc2007.filet.vfs.VPath.parse(t).child("bin") }.getOrNull() } },
+    )
     when (val a = asking) {
         null -> Unit
-        is BinAsk.Empty -> BinEmptyDialog(loaded, shelves.orEmpty().filter { it.items == null }, nameOf, onDismiss = { asking = null }) {
+        is BinAsk.Empty -> BinEmptyDialog(loaded, shelves.orEmpty().filter { it.items == null }, nameOf, elevated, onDismiss = { asking = null }) {
             asking = null
             vm.emptyBin(all)
         }
-        is BinAsk.ForGood -> BinForGoodDialog(a.items, onDismiss = { asking = null }) {
+        is BinAsk.ForGood -> BinForGoodDialog(a.items, elevated, onDismiss = { asking = null }) {
             asking = null
             selected = emptySet()
             vm.emptyBin(a.items)
@@ -212,7 +224,7 @@ fun BinScreen(
             selected = emptySet()
             vm.releaseLockerBin(a.items)
         }
-        is BinAsk.Clash -> Dlg(onDismiss = { asking = null }) {
+        is BinAsk.Clash -> Dlg(onDismiss = { asking = null }, elevated = elevated) {
             DlgHeader(
                 FiletIcons.Undo,
                 if (a.taken == 1) "A file with that name is there now" else "${a.taken} names are taken now",
@@ -494,8 +506,8 @@ private fun BinPill(
  * of the Bin's questions carries its one warning (check-prose counts banners per function).
  */
 @Composable
-private fun BinForGoodDialog(items: List<BinItem>, onDismiss: () -> Unit, onDelete: () -> Unit) {
-    Dlg(onDismiss = onDismiss) {
+private fun BinForGoodDialog(items: List<BinItem>, elevated: Boolean, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    Dlg(onDismiss = onDismiss, elevated = elevated) {
         DlgHeader(FiletIcons.Delete, if (items.size == 1) "Delete ${items[0].name} for good?" else "Delete ${items.size} items for good?", sub = humanSize(items.sumOf { it.bytes }), tone = DlgTone.BAD)
         DlgBody { DlgWarn("Deleted for good. This can't be undone.", bad = true) }
         DlgFooter {
@@ -533,11 +545,12 @@ private fun BinEmptyDialog(
     shelves: List<Bins.Shelf>,
     unread: List<Bins.Shelf>,
     nameOf: (String) -> String,
+    elevated: Boolean,
     onDismiss: () -> Unit,
     onEmpty: () -> Unit,
 ) {
     val items = shelves.flatMap { it.items.orEmpty() }
-    Dlg(onDismiss = onDismiss) {
+    Dlg(onDismiss = onDismiss, elevated = elevated) {
         DlgHeader(FiletIcons.Delete, "Empty the bin?", sub = "${items.size} ${if (items.size == 1) "item" else "items"}, ${humanSize(items.sumOf { it.bytes })}.", tone = DlgTone.BAD)
         DlgBody {
             for (sh in shelves) {

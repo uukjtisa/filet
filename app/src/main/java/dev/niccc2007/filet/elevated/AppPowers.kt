@@ -16,20 +16,21 @@ object AppPowers {
 
     private fun elevated(context: Context) = FiletApp.graphOf(context.applicationContext).elevated
 
-    private suspend fun run(context: Context, argv: List<String>, done: String, label: String): String? = withContext(Dispatchers.IO) {
+    private suspend fun run(context: Context, argv: List<String>, done: String, label: String, record: Boolean = true): String? = withContext(Dispatchers.IO) {
         val e = elevated(context)
         if (!e.running) return@withContext "Elevated access isn't running."
         val ran = runCatching { e.client.exec(argv) }.getOrElse { return@withContext it.message ?: "It didn't answer." }
         val ok = ran.ok && !ran.out.contains("Error", ignoreCase = false) && !ran.out.contains("Failure")
-        if (ok) e.record(done, label, false) else e.record("Couldn't: $done", ran.why, true)
+        if (record) if (ok) e.record(done, label, false) else e.record("Couldn't: $done", ran.why, true)
         if (ok) null else ran.why
     }
 
     suspend fun forceStop(context: Context, pkg: String, label: String) =
         run(context, listOf("am", "force-stop", pkg), "Force stopped $label", pkg)
 
-    suspend fun clearData(context: Context, pkg: String, label: String) =
-        run(context, listOf("pm", "clear", pkg), "Cleared $label's data", pkg)
+    /** [record] false where the job has a row of its own in Activity. */
+    suspend fun clearData(context: Context, pkg: String, label: String, record: Boolean = true) =
+        run(context, listOf("pm", "clear", pkg), "Cleared $label's data", pkg, record)
 
     /**
      * The app's cache. `pm clear --cache-only` from Android 14; before it, root clears the app's

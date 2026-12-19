@@ -88,7 +88,8 @@ fun LinkSheetDialog(vm: BrowserViewModel, start: LinkForm, onDismiss: () -> Unit
         LinkSheetMode.NEW -> "Where should this link point?"
         LinkSheetMode.EDIT -> form.file?.name
     }
-    Dlg(onDismiss = onDismiss, dismissOnScrim = false) {
+    val elevated = dev.niccc2007.filet.elevated.throughElevated(vm.vfs, remember(form.file, home) { listOfNotNull(form.file?.path ?: home?.child("new")) })
+    Dlg(onDismiss = onDismiss, dismissOnScrim = false, elevated = elevated) {
         DlgHeader(FiletIcons.Link, title, sub = sub, onClose = onDismiss)
         DlgBody {
             Label("Opens")
@@ -179,7 +180,8 @@ private fun shownOf(file: VNode, view: LinkView?): String {
 fun BrokenLinkDialog(vm: BrowserViewModel, file: VNode, onDismiss: () -> Unit) {
     val view = rememberLinkView(file)
     val at = (view as? LinkView.Missing)?.pointedAt
-    Dlg(onDismiss = onDismiss) {
+    val elevated = dev.niccc2007.filet.elevated.throughElevated(vm.vfs, remember(file.path) { listOf(file.path) })
+    Dlg(onDismiss = onDismiss, elevated = elevated) {
         DlgHeader(
             FiletIcons.Link,
             shownOf(file, view),
@@ -207,7 +209,8 @@ fun LinkDetailsDialog(vm: BrowserViewModel, file: VNode, onDismiss: () -> Unit) 
         val links = runCatching { Links.of(FiletApp.graphOf(context)) }.getOrNull() ?: return@produceState
         value = (links.text(file.path) as? LinkText.Read)?.link
     }
-    Dlg(onDismiss = onDismiss) {
+    val elevated = dev.niccc2007.filet.elevated.throughElevated(vm.vfs, remember(file.path) { listOf(file.path) }, reading = true)
+    Dlg(onDismiss = onDismiss, elevated = elevated) {
         DlgHeader(FiletIcons.Link, shownOf(file, view), onClose = onDismiss)
         DlgBody {
             DlgSection("What it opens")

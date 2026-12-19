@@ -6,6 +6,7 @@ import java.net.Socket
 import java.security.SecureRandom
 import dev.niccc2007.filet.vfs.elevated.CallerCheck
 import dev.niccc2007.filet.vfs.elevated.ElevatedStart
+import dev.niccc2007.filet.vfs.elevated.PickerMark
 import dev.niccc2007.filet.vfs.elevated.ElevatedWire
 import dev.niccc2007.filet.vfs.elevated.ElevatedWire.Op
 import dev.niccc2007.filet.vfs.elevated.ProcNet
@@ -116,6 +117,7 @@ object ElevatedServer {
             while (true) {
                 Thread.sleep(60_000)
                 if (uidOf(pkg) == null) {
+                    putPickerBack()
                     println("${ElevatedStart.STOPPED}: $pkg was uninstalled")
                     exitProcess(0)
                 }
@@ -127,6 +129,14 @@ object ElevatedServer {
                 }
             }
         }, "filet-elevated-watch").apply { isDaemon = true }.start()
+    }
+
+    /** Filet was standing in for Android's file picker and is gone: the phone's own goes back on. */
+    private fun putPickerBack() {
+        val note = File(PickerMark.FILE)
+        val back = runCatching { PickerMark.putBack(note.readText()) }.getOrDefault(emptyList())
+        for (command in back) runCatching { run(command) }
+        if (back.isNotEmpty()) note.delete()
     }
 
     private fun serve(socket: Socket, filetUid: Int, selfUid: Int, source: String, port: Int, token: String) {

@@ -176,11 +176,11 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
             .onFailure { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
     }
 
-    Dlg(onDismiss = close) {
+    Dlg(onDismiss = close, elevated = true) {
         val on = state as? Elevated.State.On
         if (on != null) {
             val at = on.since.takeIf { it > 0 }?.let { android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it)) }
-            DlgHeader(FiletIcons.Shield, "Elevated access is on", sub = listOfNotNull(startedWords(on.source), at).joinToString(" · "), onClose = close)
+            DlgHeader(FiletIcons.Shield, "Elevated access is on", sub = listOfNotNull(startedWords(on.source), at).joinToString(" · "), onClose = close, tagged = false)
             DlgBody {
                 DlgSteps(
                     listOf(
@@ -213,6 +213,7 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
                 null -> null
             },
             onClose = close,
+            tagged = false,
         )
         DlgBody {
             val starting = state as? Elevated.State.Starting

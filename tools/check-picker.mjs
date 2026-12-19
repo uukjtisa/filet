@@ -31,11 +31,12 @@ const SRC = "app/src/main/java/dev/niccc2007/filet";
 const PICKER_ACTIONS = ["android.intent.action.GET_CONTENT", "android.intent.action.PICK"];
 
 /**
- * Actions that CANNOT be answered by an activity, whatever the manifest says.
+ * Actions Android's own picker claims above any app that can be installed.
  *
- * These are served by a `DocumentsProvider`. An intent filter for one puts Filet in a list it
- * can never answer, which is the same bug this checker was written for wearing a different
- * name - so declaring one is a failure until a provider exists to back it.
+ * An activity that declares one is listed for something it is never asked, so none may. An alias
+ * may, on three conditions: it is off as the app ships (`SystemPicker` switches it on as it
+ * switches Android's picker off), its activity answers with a document of Filet's own provider,
+ * and that provider is in the manifest. Anything else hands the asking app a name it can't keep.
  */
 const PROVIDER_ONLY = [
   "android.intent.action.OPEN_DOCUMENT",
@@ -94,6 +95,16 @@ export function activities(manifest) {
   return out;
 }
 
+/** The `<activity-alias …>` blocks: name, whether it ships switched on, its activity and its actions. */
+export function aliases(manifest) {
+  return [...manifest.matchAll(/<activity-alias\b([^>]*)>([\s\S]*?)<\/activity-alias>/g)].map(([, head, body]) => ({
+    name: (head.match(/android:name\s*=\s*"([^"]+)"/) || [])[1] || "(unnamed)",
+    target: (head.match(/android:targetActivity\s*=\s*"([^"]+)"/) || [])[1] || "",
+    enabled: !/android:enabled\s*=\s*"false"/.test(head),
+    actions: [...body.matchAll(/<action\s+android:name\s*=\s*"([^"]+)"/g)].map((a) => a[1]),
+  }));
+}
+
 /** Where an activity's source lives, from its manifest name. */
 export function sourceFor(name) {
   const relative = name.replace(/^\./, "").replace(/\./g, "/");
@@ -106,6 +117,25 @@ export function check(manifest, readSource) {
   if (acts.length === 0) {
     problems.push("no activities found in the manifest — has its shape changed?");
     return problems;
+  }
+
+  for (const alias of aliases(manifest)) {
+    const asks = alias.actions.filter((a) => PROVIDER_ONLY.includes(a));
+    if (asks.length === 0) continue;
+    if (alias.enabled) {
+      problems.push(`${alias.name} answers ${asks.join(", ")} and ships switched on: only SystemPicker may switch it on, as it switches Android's own picker off`);
+    }
+    const missing = PROVIDER_ONLY.filter((a) => !asks.includes(a));
+    if (missing.length) {
+      problems.push(`${alias.name} stands in for Android's picker and doesn't answer ${missing.join(", ")}: with that picker off, nothing would`);
+    }
+    const src = readSource(sourceFor(alias.target));
+    if (src === null || !/buildDocumentUri/.test(src) || !/buildTreeDocumentUri/.test(src) || !/FLAG_GRANT_PERSISTABLE_URI_PERMISSION/.test(src)) {
+      problems.push(`${alias.name}: ${alias.target || "its activity"} doesn't answer with a document the asking app can keep (buildDocumentUri, buildTreeDocumentUri, a persistable grant)`);
+    }
+    if (!/android\.content\.action\.DOCUMENTS_PROVIDER/.test(manifest)) {
+      problems.push(`${alias.name} hands out documents and no DocumentsProvider is declared to open them`);
+    }
   }
 
   let pickers = 0;
@@ -215,6 +245,24 @@ if (process.argv.includes("--selftest")) {
       real.replace(/android\.intent\.action\.PICK/, "android.intent.action.OPEN_DOCUMENT"),
       read,
       /no activity can answer/,
+    ],
+    [
+      "Android's picker's actions on an alias that ships switched on",
+      real.replace(/(pick\.SystemPick"[^>]*)android:enabled="false"/, '$1android:enabled="true"'),
+      read,
+      /ships switched on/,
+    ],
+    [
+      "a stand-in that answers two of the three",
+      real.replace(/<action android:name="android\.intent\.action\.CREATE_DOCUMENT" \/>/, ""),
+      read,
+      /doesn't answer android\.intent\.action\.CREATE_DOCUMENT/,
+    ],
+    [
+      "a stand-in whose answer can't be kept",
+      real,
+      (p) => (p === pickerSrc ? read(p).replace(/FLAG_GRANT_PERSISTABLE_URI_PERMISSION/g, "NOTHING") : read(p)),
+      /a document the asking app can keep/,
     ],
   ];
 

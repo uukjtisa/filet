@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
+import android.webkit.MimeTypeMap
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -26,8 +29,15 @@ import dev.niccc2007.filet.FiletApp
 import dev.niccc2007.filet.browser.BrowserScreen
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FiletDialogs
+import dev.niccc2007.filet.handlers.ANY_TYPE
+import dev.niccc2007.filet.handlers.mimeForExtension
+import dev.niccc2007.filet.locker.LockerPaths
+import dev.niccc2007.filet.ops.FileOperations
 import dev.niccc2007.filet.ui.theme.FiletTheme
+import dev.niccc2007.filet.vfs.VPath
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Filet answering "choose a file" for another app.
@@ -49,10 +59,11 @@ import kotlinx.coroutines.launch
  *
  * ## What it does not claim
  *
- * `ACTION_OPEN_DOCUMENT`, `ACTION_CREATE_DOCUMENT` and `ACTION_OPEN_DOCUMENT_TREE` are served by
- * a `DocumentsProvider`, not by an activity; no intent filter puts an app in that picker. Filet
- * answers the two actions an activity can answer and says so rather than appearing to cover all
- * of them.
+ * `ACTION_OPEN_DOCUMENT`, `ACTION_CREATE_DOCUMENT` and `ACTION_OPEN_DOCUMENT_TREE` belong to
+ * Android's own picker, which claims them above any app that can be installed. They reach this
+ * activity through one alias only, off until [SystemPicker] has switched Android's picker off, and
+ * what they are answered with is Filet's `DocumentsProvider` ([FiletDocuments]): an app that asks
+ * this way keeps what it is given through a restart, which a one-time file grant can't do.
  */
 class PickActivity : ComponentActivity() {
 
@@ -61,6 +72,13 @@ class PickActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        val place = when (intent?.action) {
+            Intent.ACTION_CREATE_DOCUMENT -> PickSpec.Want.SAVE
+            Intent.ACTION_OPEN_DOCUMENT_TREE -> PickSpec.Want.FOLDER
+            else -> null
+        }
+        val title = intent?.getStringExtra(Intent.EXTRA_TITLE).orEmpty().replace('/', '_').trim()
 
         request = PickRequest.of(
             type = intent?.type,
@@ -73,7 +91,21 @@ class PickActivity : ComponentActivity() {
             // this for a result, which is the only way anyone gets an answer from it anyway.
             verb = if (fromFilet()) intent?.getStringExtra(PickRequest.EXTRA_VERB).orEmpty() else "",
             subject = if (fromFilet()) intent?.getStringExtra(PickRequest.EXTRA_SUBJECT).orEmpty() else "",
-        )
+        ).let {
+            if (place == null && intent?.action != Intent.ACTION_OPEN_DOCUMENT) return@let it
+            it.copy(
+                place = place,
+                documents = true,
+                name = if (place == PickSpec.Want.SAVE) title else "",
+                subject = if (place == PickSpec.Want.SAVE) title else it.subject,
+                saveExtension = if (place != PickSpec.Want.SAVE) "" else PickRequest.endingFor(
+                    title, intent?.type,
+                    known = { ext -> mimeForExtension(ext) != ANY_TYPE },
+                    ofType = { mime -> MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) },
+                ),
+                start = PickStart.of(this, IntentCompat.getParcelableExtra(intent, DocumentsContract.EXTRA_INITIAL_URI, Uri::class.java)),
+            )
+        }
 
         // Cancel is the default answer, set before anything else can go wrong. A picker that
         // is killed, backed out of or crashed must look like a cancel to the caller rather
@@ -97,6 +129,7 @@ class PickActivity : ComponentActivity() {
                     browser.onExit = { cancel() }
                     browser.onPickCancel = { cancel() }
                     browser.onPickConfirm = { confirm(browser) }
+                    browser.onPickPlace = { at -> confirmPlace(browser, at) }
 
                     // No bar of its own. The notice and the confirm are drawn by the browser,
                     // below its tabs and among its own actions - a strip laid over the top of
@@ -131,6 +164,11 @@ class PickActivity : ComponentActivity() {
             // keeps what it is handed.
             val handed = browser.leaving.handOver(dev.niccc2007.filet.locker.LockerLeave.Way.SEND, nodes) ?: return@launch
 
+            if (request.documents) {
+                give(handed.map { documentOf(it.path) }, KEEPS)
+                return@launch
+            }
+
             // The same route everything leaving the process takes: a FileProvider grant, and a
             // cached copy first for anything with no real path - a member inside an archive,
             // or a file on a network share. That is the part the system picker cannot do.
@@ -145,20 +183,59 @@ class PickActivity : ComponentActivity() {
                 browser.toast("${handed.size - uris.size} of these could not be handed over")
             }
 
-            val answer = PickAnswer.of(uris.map { it.toString() }, request)
-            val data = Intent()
-            answer.primary?.let { data.data = Uri.parse(it) }
-            if (answer.useClipData) {
-                val clip = ClipData.newRawUri("files", Uri.parse(answer.uris[0]))
-                for (extra in answer.uris.drop(1)) clip.addItem(ClipData.Item(Uri.parse(extra)))
-                data.clipData = clip
-            }
-            // Without this the caller holds URIs it is not allowed to open, which fails at
-            // `openInputStream` rather than here.
-            data.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            setResult(RESULT_OK, data)
-            finish()
+            give(uris, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+    }
+
+    /**
+     * Hands [uris] over and closes. Without the grant in [flags] the caller holds URIs it is not
+     * allowed to open, which fails at `openInputStream` rather than here.
+     */
+    private fun give(uris: List<Uri>, flags: Int) {
+        val answer = PickAnswer.of(uris.map { it.toString() }, request)
+        val data = Intent()
+        answer.primary?.let { data.data = Uri.parse(it) }
+        if (answer.useClipData) {
+            val clip = ClipData.newRawUri("files", Uri.parse(answer.uris[0]))
+            for (extra in answer.uris.drop(1)) clip.addItem(ClipData.Item(Uri.parse(extra)))
+            data.clipData = clip
+        }
+        data.addFlags(flags)
+        setResult(RESULT_OK, data)
+        finish()
+    }
+
+    /** A folder given for good, or a file made for the app to write into. */
+    private fun confirmPlace(browser: BrowserViewModel, at: VPath) {
+        lifecycleScope.launch {
+            if (request.want == PickSpec.Want.FOLDER) {
+                // Given for good, so it would hand over every file put in it afterwards.
+                if (LockerPaths.isPrivate(at)) {
+                    browser.toast("A Locker's folder is never given to an app.")
+                    return@launch
+                }
+                val tree = DocumentsContract.buildTreeDocumentUri(FiletDocuments.authority(this@PickActivity), DocId.of(at))
+                give(listOf(tree), KEEPS or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+                return@launch
+            }
+            val graph = FiletApp.graphOf(this@PickActivity)
+            val refused = withContext(Dispatchers.IO) {
+                runCatching {
+                    // Made here, empty, as Android's picker does: the app is handed a file to write into.
+                    if (graph.vfs.stat(at) == null) {
+                        graph.vfs.create(at, isDir = false)
+                        graph.wrote(listOf(at))
+                    }
+                }.exceptionOrNull()
+            }
+            if (refused != null) browser.toast(FileOperations.readable(refused)) else give(listOf(documentOf(at)), KEEPS)
+        }
+    }
+
+    /** [path] as the app that asked keeps it. A Locker file's stops opening when the Locker locks. */
+    private fun documentOf(path: VPath): Uri {
+        val opening = if (path.scheme == LockerPaths.SCHEME) FiletApp.graphOf(this).lockers.of(path)?.opening else null
+        return DocumentsContract.buildDocumentUri(FiletDocuments.authority(this), DocId.of(path, opening))
     }
 
     private fun cancel() {
@@ -167,6 +244,13 @@ class PickActivity : ComponentActivity() {
     }
 
     private fun fromFilet(): Boolean = callingPackage == packageName
+
+    private companion object {
+        /** What Android's own picker gives with a document: read, write, and kept if the app keeps it. */
+        const val KEEPS = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+    }
 
     /** The asking app's name, for the bar. Its package if it has no readable label. */
     private fun callerLabel(): String? {

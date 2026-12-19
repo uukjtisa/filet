@@ -52,7 +52,9 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,6 +81,7 @@ import dev.niccc2007.filet.index.CrawlEnd
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.ui.downCue
+import kotlinx.coroutines.launch
 
 /**
  * Settings.
@@ -756,7 +759,7 @@ fun SettingsPage(vm: BrowserViewModel) {
         item {
             ToggleRow(
                 "Up row",
-                "A folder named .. at the top of a folder's list goes up one folder.",
+                "A folder named .. at the top of a folder's list goes up one folder. Hold it to select everything in the folder.",
                 upRow,
                 key = Prefs.K_UP_ROW,
             ) { prefs.setUpRow(it) }
@@ -2164,6 +2167,48 @@ fun SettingsPage(vm: BrowserViewModel) {
         item { BinCard(vm) }
         item { SettingsSection("Storage access", "") }
         item { StorageAccessCard(vm) }
+        item { SettingsSection("File picker", "") }
+        anchor(dev.niccc2007.filet.pick.SystemPicker.SETTINGS_KEY)
+        item {
+            val context = LocalContext.current
+            val picker by dev.niccc2007.filet.pick.SystemPicker.state.collectAsState()
+            val access by remember { dev.niccc2007.filet.FiletApp.graphOf(context).elevated }.state.collectAsState()
+            val running = access is dev.niccc2007.filet.elevated.Elevated.State.On
+            val granted = dev.niccc2007.filet.perms.rememberGrantedPermissions()
+            var asking by remember { mutableStateOf(false) }
+            // On each return too: Android's own App info can switch its picker back on.
+            LaunchedEffect(running, granted) { dev.niccc2007.filet.pick.SystemPicker.look(context) }
+            val scope = rememberCoroutineScope()
+            ToggleRow(
+                "Replace Android's file picker",
+                "Android's picker is switched off, and Filet opens when an app asks for a file, a folder or a place to save.",
+                picker.on,
+                status = when {
+                    picker.busy -> if (picker.on) "Switching Android's picker on…" else "Switching Android's picker off…"
+                    picker.why != null -> picker.why
+                    picker.on && running -> "Filet opens when an app asks for a file"
+                    picker.on -> "On. Turning it off needs elevated access"
+                    running -> "Off"
+                    else -> "Needs elevated access"
+                },
+                statusWarns = picker.why != null || (picker.on && !running),
+                key = dev.niccc2007.filet.pick.SystemPicker.SETTINGS_KEY,
+                instead = if (running) null else { { SmallButton("Set up") { dev.niccc2007.filet.elevated.ElevatedSetup.show() } } },
+            ) { on ->
+                when {
+                    picker.busy -> Unit
+                    !running -> dev.niccc2007.filet.elevated.ElevatedSetup.show()
+                    on -> asking = true
+                    else -> scope.launch { dev.niccc2007.filet.pick.SystemPicker.restore(context) }
+                }
+            }
+            if (asking) {
+                dev.niccc2007.filet.pick.ReplacePickerDialog(onDismiss = { asking = false }) {
+                    asking = false
+                    scope.launch { dev.niccc2007.filet.pick.SystemPicker.replace(context) }
+                }
+            }
+        }
         // Only on a phone that has actually granted root: Elevated access running on root, or
         // root given before it. Offering it anywhere else would be a switch over three volumes
         // that cannot exist - and those volumes appearing without root is the bug this setting
@@ -2690,6 +2735,10 @@ fun ToggleRow(
     status: String? = null,
     /** The preference this row writes, shown last in its hint. */
     key: String? = null,
+    /** True when [status] is something to act on. */
+    statusWarns: Boolean = false,
+    /** Drawn where the switch is, while something else has to be done before it can be one. */
+    instead: (@Composable () -> Unit)? = null,
     onChange: (Boolean) -> Unit,
 ) = HoldHint(hint, key) {
     val colors = Filet.colors
@@ -2711,10 +2760,10 @@ fun ToggleRow(
                 HintInfo()
                 if (beta) BetaTag()
             }
-            if (status != null) Text(status, fontSize = 10.5.sp, color = colors.fg3, lineHeight = 14.sp)
+            if (status != null) Text(status, fontSize = 10.5.sp, color = if (statusWarns) colors.warn else colors.fg3, lineHeight = 14.sp)
         }
         Spacer(Modifier.width(10.dp))
-        CompactSwitch(checked, onChange)
+        if (instead != null) instead() else CompactSwitch(checked, onChange)
     }
 }
 

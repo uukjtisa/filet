@@ -200,6 +200,14 @@ interface FileSystemProvider {
     fun osPath(path: VPath): String? = null
 
     /**
+     * Whether a change to the item at [path] (or [reading] it) would go through Elevated access now,
+     * because Filet's own attempt is refused there. False for a backend that has no such way, and
+     * while it isn't running. It is what a dialogue about that item says of itself, so it asks the
+     * same questions the operation will, and touches the disk: not for the main thread.
+     */
+    fun throughElevated(path: VPath, reading: Boolean = false): Boolean = false
+
+    /**
      * A `content://` link to [path] that this app can hand to its own player, or null.
      *
      * A document from another app's provider has one. The player opens it through the descriptor

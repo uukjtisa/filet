@@ -38,6 +38,7 @@ export function aliases(manifest) {
       mimes: [...body.matchAll(/android:mimeType\s*=\s*"([^"]+)"/g)].map((x) => x[1]),
       view: /android\.intent\.action\.VIEW/.test(body),
       launcher: /android\.intent\.category\.LAUNCHER/.test(body),
+      picker: /android\.intent\.action\.(OPEN_DOCUMENT|CREATE_DOCUMENT|OPEN_DOCUMENT_TREE)"/.test(body),
       send: /android\.intent\.action\.SEND/.test(body),
     });
   }
@@ -61,7 +62,9 @@ export function problems(manifest, src) {
   const found = [];
   // Fast share in another app's share sheet is an activity of its own, not an alias, so it is not
   // read here at all.
-  const a = aliases(manifest).filter((al) => !isLauncherEntry(al));
+  // The stand-in for Android's file picker answers a pick, not an open: check-picker holds it. One
+  // that also answers VIEW is a viewer and is checked here.
+  const a = aliases(manifest).filter((al) => !isLauncherEntry(al) && !(al.picker && !al.view));
   const t = table(src);
   if (t.length === 0) found.push("no viewers found in InboundViewers.kt - has the enum moved?");
   if (a.length === 0) found.push("no <activity-alias> in the manifest - no viewer is offered by name");

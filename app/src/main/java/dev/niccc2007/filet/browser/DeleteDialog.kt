@@ -90,7 +90,8 @@ internal fun DeleteDialog(vm: BrowserViewModel, items: List<VNode>, onDismiss: (
         return dev.niccc2007.filet.locker.LockerPasswordStep(vm, vault, "Delete $what?", onDismiss) { proven = true }
     }
 
-    Dlg(onDismiss = onDismiss) {
+    val elevated = dev.niccc2007.filet.elevated.throughElevated(vm.vfs, remember(items) { items.map { it.path } })
+    Dlg(onDismiss = onDismiss, elevated = elevated) {
         // Red: the tile and button turn bad, and there is no close cross (see ConfirmDialog).
         // STANDARD OK: a move to the bin is undone from its message, so the cross shows; it goes when the dialogue turns red (for good).
         DlgHeader(

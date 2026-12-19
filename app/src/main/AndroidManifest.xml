@@ -902,7 +902,8 @@
 
           Not here: OPEN_DOCUMENT, CREATE_DOCUMENT and OPEN_DOCUMENT_TREE. Android's own picker
           claims those above any app's filter, and Filet is inside that picker as a
-          DocumentsProvider instead; see .pick.FiletDocuments below.
+          DocumentsProvider instead; see .pick.FiletDocuments below. They are on .pick.SystemPick,
+          off until Filet stands in for Android's picker.
         -->
         <activity
             android:name=".pick.PickActivity"
@@ -927,6 +928,30 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+
+        <!--
+          Filet as the phone's file picker. Off as it ships: with Android's own picker on, these
+          would never be asked, and Filet would be listed for something it can't be reached for.
+          .pick.SystemPicker switches it on as it switches Android's picker off.
+        -->
+        <activity-alias
+            android:name="dev.niccc2007.filet.pick.SystemPick"
+            android:targetActivity=".pick.PickActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.OPEN_DOCUMENT" />
+                <action android:name="android.intent.action.CREATE_DOCUMENT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.OPENABLE" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.OPEN_DOCUMENT_TREE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
 
         <!--
           Shown instead of the system "app has stopped" dialog. Its own task, excluded from

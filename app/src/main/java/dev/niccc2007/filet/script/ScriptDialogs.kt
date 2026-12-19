@@ -80,13 +80,12 @@ private fun ApprovalDialog(
     onAlwaysAllow: () -> Unit,
 ) {
     val colors = Filet.colors
-    Dlg(onDismiss = onDismiss) {
+    Dlg(onDismiss = onDismiss, elevated = script.permissions.elevated) {
         // WARN, not NORMAL. This is the one dialogue in the app that grants a capability, and
         // the tile colour is the fastest signal that it is not an ordinary confirmation.
         DlgHeader(
             FiletIcons.Script,
             "Run “${script.name}”?",
-            sub = if (script.permissions.elevated) "It asks for elevated access" else null,
             tone = DlgTone.WARN,
         )
         DlgBody {

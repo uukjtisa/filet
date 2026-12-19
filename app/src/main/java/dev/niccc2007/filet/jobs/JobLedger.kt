@@ -44,8 +44,14 @@ enum class JobKind {
     /** An archive read back whole to find damaged files and missing parts. Its result is a report. */
     CHECK,
 
-    /** Something done through Elevated access: started or stopped, an install, an app power. */
+    /** Something done at once through Elevated access: started or stopped, an app power. */
     ELEVATED,
+
+    /**
+     * An app installed, taken back a version, its update undone or its data cleared through
+     * Elevated access: the row of the app work dialogue (`apk/AppWork.kt`), which it shows again.
+     */
+    APP,
     OTHER;
 
     /**
@@ -63,7 +69,7 @@ enum class JobKind {
      */
     val keepsAwake: Boolean
         get() = when (this) {
-            COPY, MOVE, DELETE, COMPRESS, EXTRACT, SAVE, SCRIPT, APK, FETCH, DOWNLOAD, PARTS, CHECK -> true
+            COPY, MOVE, DELETE, COMPRESS, EXTRACT, SAVE, SCRIPT, APK, FETCH, DOWNLOAD, PARTS, CHECK, APP -> true
             INDEX, MEASURE, BEAT, SERVED, RECEIVED, UPLOAD, OPEN, ELEVATED, OTHER -> false
         }
 
@@ -143,6 +149,8 @@ data class Job(
     val made: List<String> = emptyList(),
     /** [opened] is a folder rather than a file, so its button reads Open folder. */
     val openedDir: Boolean = false,
+    /** The package of the app the work left installed, when it has a screen to open; else empty. */
+    val app: String = "",
 ) {
     /** Not finished: running, paused, or waiting its turn. */
     val running: Boolean get() = state == JobState.RUNNING || state == JobState.WAITING
@@ -285,8 +293,37 @@ class JobLedger(
         }
     }
 
-    /** Rename a row: "Sending Photo.jpg" while it goes, "Photo.jpg downloaded" once it has. */
-    fun retitle(id: Long, title: String) = patch(id) { it.copy(title = title) }
+    /**
+     * Rename a row: "Sending Photo.jpg" while it goes, "Photo.jpg downloaded" once it has.
+     * [subtitle] replaces its second part too, once the work knows it.
+     */
+    fun retitle(id: Long, title: String, subtitle: String? = null) =
+        patch(id) { it.copy(title = title, subtitle = subtitle ?: it.subtitle) }
+
+    /** The app a finished job left installed: its row offers Open app. */
+    fun opensApp(id: Long, pkg: String) = patch(id, save = true) { it.copy(app = pkg) }
+
+    /**
+     * On to a part of the work that cannot say how far it is ([detail]: "Install"), after one that
+     * could: the amount, the speed and the bar of the part before go, or they would stand still
+     * beside it. With [stoppable] false the row loses its Stop as well, since from here the work
+     * cannot be called off.
+     */
+    fun stage(id: Long, detail: String, stoppable: Boolean) {
+        samples.remove(id)
+        if (!stoppable) handles.remove(id)
+        patch(id) {
+            if (!it.running) {
+                it
+            } else {
+                it.copy(
+                    state = JobState.RUNNING, detail = detail, progress = null,
+                    doneBytes = null, totalBytes = null, bytesPerSec = null,
+                    cancellable = it.cancellable && stoppable,
+                )
+            }
+        }
+    }
 
     /** How to do the work again, given once the work knows what it would be. */
     fun runAgainWith(id: Long, block: () -> Unit) {

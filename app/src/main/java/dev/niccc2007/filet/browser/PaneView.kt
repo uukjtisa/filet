@@ -1588,10 +1588,10 @@ private fun FolderBody(
                         val across = metrics.widthDp - 12f
                         val cell = across / TileGrid.columns(across, (metrics.step.tile ?: 1).toFloat())
                         Box(Modifier.padding(6.dp).width(cell.dp)) {
-                            UpTile(metrics, up, upLit(app, upInto), upDropZone(registry, upKey, upInto))
+                            UpTile(metrics, up, pane::selectAll, upLit(app, upInto), upDropZone(registry, upKey, upInto))
                         }
                     } else {
-                        UpRowView(metrics, up, upLit(app, upInto), upDropZone(registry, upKey, upInto))
+                        UpRowView(metrics, up, pane::selectAll, upLit(app, upInto), upDropZone(registry, upKey, upInto))
                     }
                 }
                 top?.invoke()
@@ -1982,7 +1982,7 @@ private fun FolderBody(
             }
             // The up row as the first tile, the size of the others. It was a row laid across the
             // grid's whole width, wider than every tile under it.
-            if (up != null) item(key = UP_KEY) { UpTile(metrics, up, upLit(app, upInto), upDropZone(registry, upKey, upInto)) }
+            if (up != null) item(key = UP_KEY) { UpTile(metrics, up, pane::selectAll, upLit(app, upInto), upDropZone(registry, upKey, upInto)) }
             itemsIndexed(rows, key = { _, it -> it.path.toString() }) { i, node ->
                 val tileKey = node.path.toString()
                 val isSelected = rowSelected(node.path, selection)
@@ -2203,7 +2203,7 @@ private fun FolderBody(
             if (top != null || up != null) {
                 item(key = TOP_KEY) {
                     Column {
-                        if (up != null) UpRowView(metrics, up, upLit(app, upInto), upDropZone(registry, upKey, upInto))
+                        if (up != null) UpRowView(metrics, up, pane::selectAll, upLit(app, upInto), upDropZone(registry, upKey, upInto))
                         top?.invoke()
                     }
                 }
@@ -2559,6 +2559,8 @@ private fun SpecialBodyContent(pane: PaneController, vm: BrowserViewModel, s: Pa
                     copy = { vm.copyText(it, "Details copied") },
                     showAll = vm::showJobItems,
                     report = vm::showCheckReport,
+                    show = { vm.appJobs.work.showRow(it.id) },
+                    openApp = vm.appJobs::open,
                 )
             },
             focus = vm.activityFocus.collectAsState().value,

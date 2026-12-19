@@ -522,7 +522,9 @@ private fun BrowserBody(vm: BrowserViewModel) {
                 dev.niccc2007.filet.jobs.CardPlace.BOTTOM_START -> Alignment.BottomStart
             },
         ) {
-            dev.niccc2007.filet.jobs.StartedCardStack(vm.ledger, notices, onOpen = vm::openActivityAt)
+            dev.niccc2007.filet.jobs.StartedCardStack(
+                vm.ledger, notices, onScreen = vm.appJobs.work::isShowing, onOpen = vm::openActivityAt,
+            )
         }
 
         // The short message is drawn by the activity, above the viewers: see BrowserToast.

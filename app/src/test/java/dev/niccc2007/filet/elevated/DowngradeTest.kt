@@ -74,7 +74,7 @@ class DowngradeTest {
     fun `the question warns before data goes, and only that way is red`() {
         val lose = DowngradeWords.ask("GTA V", "4.4.5", Downgrade.Way.LOSE_DATA)
         assertTrue(lose.danger)
-        assertEquals("Uninstall and go back", lose.confirm)
+        assertEquals("Uninstall and continue", lose.confirm)
         assertTrue(lose.warn!!.contains("deleted"))
         assertFalse(DowngradeWords.ask("GTA V", "4.4.5", Downgrade.Way.KEEP_DATA_DEBUGGABLE).danger)
         val root = DowngradeWords.ask("GTA V", "4.4.5", Downgrade.Way.KEEP_DATA_ROOT)

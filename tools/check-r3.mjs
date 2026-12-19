@@ -87,6 +87,10 @@ const ALLOWED = [
   "app/src/main/java/dev/niccc2007/filet/pick/PickerPlaces.kt",
   "app/src/main/java/dev/niccc2007/filet/pick/PickerPlace.kt",
   "app/src/main/java/dev/niccc2007/filet/pick/DocFds.kt",
+  // Filet answering as the phone's picker: the names it hands out are its own provider's, and the
+  // folder an app asks to open in comes as a document name.
+  "app/src/main/java/dev/niccc2007/filet/pick/PickActivity.kt",
+  "app/src/main/java/dev/niccc2007/filet/pick/PickStart.kt",
   // A Locker backup read where it lies, read only: a zip's directory is at its end, so looking
   // inside one means reading it at random, which ZipFile does from a file and nothing else. The
   // backup is a file on this phone the person opened; its key, list and record are copied into

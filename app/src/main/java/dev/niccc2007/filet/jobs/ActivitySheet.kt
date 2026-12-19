@@ -87,6 +87,10 @@ class ActivityActions(
     val showAll: ((List<String>) -> Unit)? = null,
     /** A finished Check's report, opened again. Null where a surface has no dialogue for it. */
     val report: ((Job) -> Unit)? = null,
+    /** A running app job's dialogue, shown again (`apk/AppWork.kt`). */
+    val show: ((Job) -> Unit)? = null,
+    /** The app a finished job left installed, opened. */
+    val openApp: ((String) -> Unit)? = null,
 )
 
 /**
@@ -114,6 +118,8 @@ class ActivityActions(
  *   Stop while it runs; Go to folder, or Open and Open location, once it has made something;
  *   Retry or Run again. One list for every kind, see [JobActions]. A tap that jumped away on
  *   some kinds and opened on others hid a copy's details behind its folder.
+ *   The one exception is an app job that is running: its tap shows the dialogue it was hidden
+ *   from, which holds those same details and more, so nothing is hidden behind the jump.
  * - **Hold**: the same, and copying the details and removing it.
  * - **Swipe** a finished row away to clear it.
  */
@@ -146,10 +152,11 @@ fun ActivityBody(
         }
     }
 
-    val toggle: (Job) -> Unit = { j ->
-        expanded = if (j.id in expanded) expanded - j.id else expanded + j.id
-    }
     val act: (Job, JobAction) -> Unit = { j, a -> perform(j, a, ledger, actions) }
+    val toggle: (Job) -> Unit = { j ->
+        if (j.kind == JobKind.APP && j.running && actions.show != null) act(j, JobAction.SHOW)
+        else expanded = if (j.id in expanded) expanded - j.id else expanded + j.id
+    }
 
     val list = dev.niccc2007.filet.browser.rememberKeptListState("activity")
     // At the job a started card named: open, and at the top, where running work and the newest
@@ -446,12 +453,14 @@ private fun perform(job: Job, action: JobAction, ledger: JobLedger, actions: Act
         JobAction.STOP -> ledger.requestCancel(job.id)
         JobAction.RETRY, JobAction.RUN_AGAIN -> ledger.runAgain(job.id)
         JobAction.REPORT -> actions.report?.invoke(job)
+        JobAction.SHOW -> actions.show?.invoke(job)
+        JobAction.OPEN_APP -> actions.openApp?.invoke(job.app)
     }
 }
 
 private fun iconOf(action: JobAction): ImageVector = when (action) {
     JobAction.SHOW_IN_FOLDER, JobAction.OPEN_FOLDER -> FiletIcons.FolderOpen
-    JobAction.OPEN -> FiletIcons.Open
+    JobAction.OPEN, JobAction.OPEN_APP, JobAction.SHOW -> FiletIcons.Open
     JobAction.PAUSE -> FiletIcons.Pause
     JobAction.RESUME -> FiletIcons.Play
     JobAction.STOP -> FiletIcons.Close
@@ -498,5 +507,6 @@ internal fun jobIcon(job: Job): ImageVector = when (job.kind) {
     JobKind.PARTS -> FiletIcons.Parts
     JobKind.CHECK -> FiletIcons.Verify
     JobKind.ELEVATED -> FiletIcons.Shield
+    JobKind.APP -> FiletIcons.Apk
     JobKind.OTHER -> FiletIcons.Jobs
 }

@@ -55,8 +55,8 @@ data class PickSentence(
                         if (verb.isNotBlank()) {
                             append(" to ").append(verb)
                             if (subject.isNotBlank()) append(' ').append(subject)
-                        } else if (subject.isNotBlank()) {
-                            append(" for ").append(subject)
+                        } else if (subject.isNotBlank() || asker != null) {
+                            append(" for ").append(subject.ifBlank { asker })
                         }
                     },
                     hint = "Open the folder you want, then confirm",
@@ -71,6 +71,7 @@ data class PickSentence(
                     headline = buildString {
                         append("Choose where to save")
                         if (subject.isNotBlank()) append(' ').append(subject)
+                        if (asker != null) append(" — ").append(asker)
                     },
                     hint = "Open a folder and name the file",
                     confirm = "Save here",

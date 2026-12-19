@@ -10,6 +10,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -70,6 +71,28 @@ class LocalProviderElevatedTest {
         assertNull(local.osPath(p("$data/com.spotify.music/a.txt")))
         assertEquals("$data/dev.niccc2007.filet/a.txt", local.osPath(p("$data/dev.niccc2007.filet/a.txt")))
         assertEquals("/storage/emulated/0/Download/a.txt", local.osPath(p("/storage/emulated/0/Download/a.txt")))
+    }
+
+    @Test
+    fun `only a place Filet is refused goes through the service, and only while it runs`() {
+        val fake = Fake()
+        val local = LocalProvider(emptyList(), privileged = { fake }, own = "dev.niccc2007.filet")
+        val dir = java.nio.file.Files.createTempDirectory("filet-mark").toFile()
+        try {
+            val mine = p(File(dir, "a.txt").apply { writeText("a") }.path.replace('\\', '/'))
+            assertFalse(local.throughElevated(mine))
+            assertFalse(local.throughElevated(mine, reading = true))
+            assertTrue(local.throughElevated(p("$data/com.spotify.music/a.txt")))
+            assertTrue(local.throughElevated(p("$data/com.spotify.music"), reading = true))
+            // The kernel's own folders are read through it and never written.
+            assertFalse(local.throughElevated(p("/proc/nothing-here/a")))
+            assertTrue(local.throughElevated(p("/proc/nothing-here/a"), reading = true))
+            fake.up = false
+            assertFalse(local.throughElevated(p("$data/com.spotify.music/a.txt")))
+        } finally {
+            dir.deleteRecursively()
+        }
+        assertTrue(fake.asked.isEmpty())
     }
 
     @Test

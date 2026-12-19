@@ -155,6 +155,10 @@ class Vfs(providers: List<FileSystemProvider>) {
     suspend fun <T> batch(path: VPath, onCommit: (Float) -> Unit = {}, block: suspend () -> T): T =
         p(path).batch(path, onCommit, block)
 
+    /** Whether [path] is reached only through Elevated access. See [FileSystemProvider.throughElevated]. */
+    fun throughElevated(path: VPath, reading: Boolean = false): Boolean =
+        runCatching { p(path).throughElevated(path, reading) }.getOrDefault(false)
+
     /** Shorthand for the question every write action asks. */
     fun canWrite(path: VPath): Boolean = Capability.WRITE in capabilities(path)
 

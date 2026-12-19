@@ -69,7 +69,20 @@ class MainActivity : ComponentActivity() {
         vm?.deliverResult(r.resultCode, r.data)
     }
 
-    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+    /**
+     * Android's own picker, named when Filet stands in for it: another app's folder is only in
+     * that one, and Filet would be answering itself. See [dev.niccc2007.filet.pick.SystemPicker.lend].
+     */
+    private class OtherAppsFolder : ActivityResultContracts.OpenDocumentTree() {
+        var to: String? = null
+        override fun createIntent(context: android.content.Context, input: android.net.Uri?): Intent =
+            super.createIntent(context, input).setPackage(to)
+    }
+
+    private val otherAppsFolder = OtherAppsFolder()
+
+    private val pickFolder = registerForActivityResult(otherAppsFolder) { uri ->
+        lifecycleScope.launch { dev.niccc2007.filet.pick.SystemPicker.takeBack(applicationContext) }
         if (uri == null) return@registerForActivityResult
         runCatching {
             contentResolver.takePersistableUriPermission(
@@ -255,7 +268,7 @@ class MainActivity : ComponentActivity() {
                     }
                     FiletDialogs(browser)
                     dev.niccc2007.filet.browser.BrowserToast(browser)
-                    dev.niccc2007.filet.apk.AppWorkDialog(browser.appJobs.work) { browser.appJobs.open(it) }
+                    dev.niccc2007.filet.apk.AppWorkDialog(browser.appJobs.work, browser.ledger) { browser.appJobs.open(it) }
                     dev.niccc2007.filet.elevated.ElevatedSetupHost()
                     // Everything that appears without being asked for: the first-run welcome
                     // and the update offer, one at a time through `Notices`.
@@ -370,8 +383,19 @@ class MainActivity : ComponentActivity() {
             }
         }
         browser.onPickFolder = { hint ->
-            runCatching { pickFolder.launch(hint) }
-                .onFailure { browser.toast("No folder picker on this device.") }
+            lifecycleScope.launch {
+                when (val lent = dev.niccc2007.filet.pick.SystemPicker.lend(applicationContext)) {
+                    is dev.niccc2007.filet.pick.SystemPicker.Lent.No -> browser.toast(lent.why)
+                    is dev.niccc2007.filet.pick.SystemPicker.Lent.Ready -> {
+                        otherAppsFolder.to = lent.to
+                        runCatching { pickFolder.launch(hint) }
+                            .onFailure {
+                                browser.toast("No folder picker on this device.")
+                                dev.niccc2007.filet.pick.SystemPicker.takeBack(applicationContext)
+                            }
+                    }
+                }
+            }
         }
         browser.onExit = { finish() }
         browser.onStopFilet = { finishAndRemoveTask() }

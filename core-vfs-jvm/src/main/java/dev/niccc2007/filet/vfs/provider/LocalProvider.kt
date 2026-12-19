@@ -71,6 +71,15 @@ class LocalProvider(
     /** The service, while it runs: what a refused read of Filet's own is tried again through. */
     private fun service(): PrivilegedFs? = privileged()?.takeIf { it.running() }
 
+    override fun throughElevated(path: VPath, reading: Boolean): Boolean {
+        if (path.scheme != scheme) return false
+        (if (reading) service() else serviceToWrite(path)) ?: return false
+        if (ClosedFolders.isClosed(path.path, own)) return true
+        val f = path.toFile()
+        // An item is made, renamed and deleted in its folder, so the folder is what must take it.
+        return if (reading) !f.canRead() else f.absoluteFile.parentFile?.canWrite() != true
+    }
+
     /** The service for a refused write at [path]; never for the kernel's own folders ([ElevatedReach.mayWrite]). */
     private fun serviceToWrite(path: VPath): PrivilegedFs? = service()?.takeIf { ElevatedReach.mayWrite(path.path) }
 

@@ -1,0 +1,168 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Filet in the file picker</title><style>
+:root{--bg:#161614;--surface:#1C1C1A;--raised:#232320;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;--lineSoft:#232320;--outline:#3A3A35;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--accentDim:#31434B;--onAccent:#0E1417;--good:#8FB894;--warn:#C9A36A;--bad:#C97F7F;--seam:rgba(107,104,96,.28)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0B0B0A;color:var(--fg);font:13px/1.4 "Segoe UI",Roboto,system-ui,sans-serif;padding:22px 26px 60px}
+h1{font-size:17px;font-weight:600;margin-bottom:4px}
+.lede{color:var(--fg2);font-size:12px;max-width:900px;margin-bottom:14px}
+.ctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 16px}
+.ctl b{font-size:11px;color:var(--fg3);font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-right:4px}
+.ctl button{font:inherit;font-size:11.5px;border-radius:7px;padding:5px 10px;background:var(--high);color:var(--fg2);border:1px solid var(--outline);cursor:pointer}
+.ctl button.on{background:var(--accent);color:var(--onAccent);border-color:var(--accent);font-weight:600}
+.ctl .gap{width:18px}
+.frames{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.fr{width:360px}
+.fr>h2{font-size:12px;font-weight:600;color:var(--fg2);margin-bottom:3px}
+.fr>p{font-size:11px;color:var(--fg3);margin-bottom:8px;min-height:30px}
+.phone{position:relative;width:360px;height:740px;border-radius:26px;background:var(--bg);overflow:hidden;border:1px solid #2a2a27}
+.sb{height:26px;display:flex;justify-content:space-between;align-items:center;padding:0 16px;font-size:11px;color:var(--fg2)}
+.tabs{height:42px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--seam)}
+.tabs .t{background:var(--surface);border-radius:9px;padding:6px 10px;font-size:12px}
+.bar2{height:40px;display:flex;align-items:center;gap:10px;padding:0 12px;color:var(--fg3);font-size:12px;border-bottom:1px solid var(--seam)}
+.rows{padding:6px 0}
+.row{display:flex;align-items:center;gap:11px;padding:9px 14px}
+.row .ic{width:30px;height:30px;border-radius:8px;background:var(--high);flex:none}
+.row b{font-weight:400;font-size:13px;display:block}.row small{color:var(--fg3);font-size:11px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.52)}
+/* the dialogue */
+.dlg{position:absolute;background:var(--raised);overflow:hidden}
+.dlg.sheet{left:0;right:0;bottom:0;border-radius:20px 20px 0 0;border:1px solid rgba(127,168,184,.38);border-bottom:none}
+.dlg.card{left:22px;right:22px;top:50%;transform:translateY(-50%);border-radius:18px}
+.dlg.card.edge-accent{border:1px solid rgba(127,168,184,.38)}
+.dlg.card.edge-plain{border:1.5px solid rgba(232,230,225,.24);box-shadow:0 14px 40px rgba(0,0,0,.6)}
+.dh{display:flex;align-items:flex-start;gap:11px;padding:15px 16px 12px}
+.tile{width:34px;height:34px;border-radius:10px;flex:none;display:grid;place-items:center;color:var(--accent);background:linear-gradient(180deg,rgba(127,168,184,.22),rgba(127,168,184,.08));box-shadow:inset 0 0 0 1px rgba(127,168,184,.28)}
+.tile.bad{color:var(--bad);background:linear-gradient(180deg,rgba(201,127,127,.22),rgba(201,127,127,.08));box-shadow:inset 0 0 0 1px rgba(201,127,127,.3)}
+.tile svg{width:19px;height:19px}
+.dh .tx{flex:1;padding-top:1px;min-width:0}
+.dh .tx b{display:block;font-size:14.5px;font-weight:600;line-height:19px}
+.dh .tx small{display:block;font-size:11px;color:var(--fg3);line-height:15px;margin-top:2px}
+.db{padding:0 16px 4px}
+.st{display:flex;gap:10px;background:var(--sunken);border-radius:11px;padding:9px 11px;margin-bottom:6px}
+.st .dot{width:8px;height:8px;border-radius:4px;flex:none;margin-top:4px;background:var(--accent)}
+.st .dot.good{background:var(--good)}.st .dot.bad{background:var(--bad)}
+.st .w{flex:1;font-size:12px;line-height:16px}
+.track{height:4px;border-radius:2px;background:var(--high);margin-top:6px;overflow:hidden;position:relative}
+.track i{position:absolute;left:0;top:0;bottom:0;background:var(--accent)}
+.track.busy i{width:35%;animation:mv 1.3s ease-in-out infinite}
+@keyframes mv{0%{left:-35%}100%{left:100%}}
+.body13{font-size:13px;line-height:19px;color:var(--fg2);margin-bottom:10px}
+.warn{background:rgba(201,127,127,.1);border:1px solid rgba(201,127,127,.35);color:var(--bad);border-radius:10px;padding:8px 10px;font-size:12px;margin-bottom:6px}
+.df{display:flex;gap:8px;align-items:center;padding:10px 16px 14px}
+.sp{flex:1}
+.btn{font-size:12.5px;border-radius:10px;padding:8px 14px;background:var(--high);color:var(--fg);white-space:nowrap}
+.btn.p{background:var(--accent);color:var(--onAccent);font-weight:600}
+.btn.r{background:var(--bad);color:#1a0d0d;font-weight:600}
+/* proposed parts */
+.new{outline:1.5px dashed rgba(127,168,184,.75);outline-offset:-3px;border-radius:12px}
+.ea{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);background:rgba(127,168,184,.12);border:1px solid rgba(127,168,184,.35);border-radius:5px;padding:1px 6px 1px 4px;margin-top:5px}
+.ea svg{width:10px;height:10px}
+.hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:20px 18px 6px}
+.appic{width:56px;height:56px;border-radius:15px;background:linear-gradient(150deg,#6E5A3A,#3A2E20);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);display:grid;place-items:center;font-weight:700;color:#EAD9B5;font-size:17px;letter-spacing:.02em}
+.hero b{font-size:15.5px;font-weight:600;margin-top:10px}
+.hero small{font-size:11.5px;color:var(--fg3);margin-top:2px}
+.prog{padding:14px 20px 4px}
+.prog .line{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;margin-bottom:7px}
+.prog .line .pc{font-size:20px;font-weight:600;color:var(--fg);font-variant-numeric:tabular-nums}
+.prog .line .wd{color:var(--fg2)}
+.ptrack{height:6px;border-radius:3px;background:var(--high);overflow:hidden;position:relative}
+.ptrack i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:3px}
+.ptrack.busy i{width:30%;animation:mv 1.3s ease-in-out infinite}
+.prog .sub{display:flex;justify-content:space-between;font-size:11px;color:var(--fg3);margin-top:6px;font-variant-numeric:tabular-nums}
+.res{padding:10px 20px 2px}
+.res .l{display:flex;gap:9px;align-items:flex-start;font-size:12.5px;line-height:17px;margin-bottom:7px}
+.res .l .ok{color:var(--good);flex:none;width:14px;text-align:center}
+.res .l .no{color:var(--bad);flex:none;width:14px;text-align:center}
+.res .why{color:var(--fg2)}
+.qbody{padding:8px 20px 4px;font-size:13px;line-height:19px;color:var(--fg2);text-align:center}
+.qwarn{margin:10px 20px 0;background:rgba(201,127,127,.1);border:1px solid rgba(201,127,127,.35);color:var(--bad);border-radius:10px;padding:8px 10px;font-size:12px;text-align:left}
+.cdf{display:flex;gap:8px;padding:16px 16px 18px;justify-content:center}
+.cdf .btn{min-width:108px;text-align:center}
+.cap{margin-top:26px;max-width:900px;border-top:1px solid var(--line);padding-top:12px}
+.cap h3{font-size:12px;color:var(--fg2);margin-bottom:6px}
+.cap li{font-size:11.5px;color:var(--fg3);margin:0 0 4px 16px}
+.legend{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--fg3);margin-left:10px}
+.legend i{width:16px;height:10px;outline:1.5px dashed rgba(127,168,184,.75);border-radius:3px;display:inline-block}
+
+.fr>p{min-height:46px}
+.note{font-size:11px;color:var(--fg3);margin-top:7px}
+/* Android's own picker, light, as on the phone: a sketch */
+.and{background:#F7F9FB;color:#1b1c1e}
+.and .sb{color:#333}
+.and .ttl{font-size:19px;padding:16px 18px 14px}
+.side{position:absolute;left:0;top:26px;bottom:0;width:284px;background:#fff;box-shadow:0 0 30px rgba(0,0,0,.28);overflow:hidden}
+.side .it{display:flex;align-items:center;gap:20px;padding:10px 18px;font-size:13.5px}
+.side .it .g{width:22px;height:22px;border-radius:6px;background:#E3E6EA;flex:none}
+.side .it small{display:block;font-size:11.5px;color:#6a6f75}
+.side .ln{height:1px;background:#E6E8EB;margin:6px 0}
+.fi{width:24px;height:24px;border-radius:7px;background:#1F2A30;display:grid;place-items:center;flex:none}
+.fi svg{width:15px;height:15px}
+.newl{outline:1.5px dashed #3E6E82;outline-offset:-2px;border-radius:10px}
+.msg{position:absolute;left:34px;right:34px;top:270px;text-align:center;font-size:14px;color:#3c4043}
+.msg u{display:inline-block;margin-top:16px;text-decoration:none;color:#1a66d6;font-weight:600;font-size:13px}
+/* settings, from SettingsPage */
+.grp{display:flex;gap:6px;padding:8px 12px 6px;overflow:hidden}
+.grp span{font-size:12px;padding:7px 13px;border-radius:99px;background:var(--sunken);color:var(--fg2);white-space:nowrap}
+.grp span.on{background:var(--accent);color:var(--onAccent);font-weight:600}
+.sec{font-size:13.5px;font-weight:600;color:var(--fg2);padding:18px 14px 9px;border-bottom:1px solid var(--seam);margin-bottom:4px}
+.scard{margin:4px 10px;border:1px solid var(--lineSoft);background:var(--raised);border-radius:10px;padding:12px;font-size:11px;color:var(--fg2)}
+.sbtn{display:inline-block;margin-top:9px;font-size:11.5px;color:var(--fg);border:1px solid var(--line);background:var(--high);border-radius:7px;padding:6px 11px}
+.tr{display:flex;align-items:center;gap:10px;padding:9px 14px}
+.tr .x{flex:1;font-size:13px}.tr .x small{display:block;font-size:10.5px;color:var(--fg3);line-height:14px}
+.tr .x small.w{color:var(--warn)}
+.ii{display:inline-grid;place-items:center;width:13px;height:13px;border-radius:50%;border:1px solid var(--fg3);color:var(--fg3);font-size:9px;margin-left:5px;vertical-align:1px}
+.sw{width:34px;height:19px;border-radius:10px;background:var(--high);position:relative;flex:none;cursor:pointer}
+.sw:after{content:"";position:absolute;left:2px;top:2px;width:15px;height:15px;border-radius:50%;background:var(--fg3)}
+.sw.on{background:var(--accent)}.sw.on:after{left:17px;background:var(--onAccent)}
+.pl{font-size:12.5px;line-height:18px;color:var(--fg2);margin:0 0 9px;padding-left:14px;position:relative}
+.pl:before{content:"";position:absolute;left:3px;top:8px;width:4px;height:4px;border-radius:2px;background:var(--fg3)}
+.fld{background:var(--sunken);border:1px solid var(--outline);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--fg2);margin-bottom:10px}
+.lab{font-size:11px;color:var(--fg3);margin:0 0 5px}
+.pick{position:absolute;left:8px;right:8px;bottom:8px;background:var(--high);border-radius:14px;padding:9px 10px 9px 12px;box-shadow:0 8px 22px rgba(0,0,0,.5)}
+.pick .h{display:flex;align-items:center;gap:10px}.pick .h b{font-size:12px;font-weight:600;display:block}.pick .h small{font-size:10px;color:var(--fg3);font-family:ui-monospace,Consolas,monospace}
+.pick .go{margin-top:8px;background:var(--accent);color:var(--onAccent);font-weight:600;text-align:center;border-radius:9px;padding:9px;font-size:12.5px}
+.hide{display:none}
+</style></head><body>
+<h1>Filet in Android's file picker · round 1</h1>
+<p class="lede">Dashed is what gets built. Everything else is a sketch of the screen it sits on: Android's own picker from a screenshot, Settings › Storage and the pick card from the code. Filet's screens keep the look they have now.</p>
+<div class="ctl"><b>Switch</b><button data-sw="off" class="on">Elevated access on, switch off</button><button data-sw="need">Elevated access off</button><button data-sw="on">Switch on</button><button data-sw="stuck">Switch on, elevated access off</button><span class="gap"></span><b>Filet as the picker</b><button data-pk="file" class="on">Choose a file</button><button data-pk="save">Save as</button><button data-pk="dir">Whole folder</button></div>
+<div class="frames">
+
+<div class="fr"><h2>1. Android's picker, its side list</h2><p>One row for each place, with the name it has on Home and the icon Filet wears. Network drives open like folders. Nothing is copied first, so a video on a NAS can be skipped through.</p>
+<div class="phone and" data-part="P1 Android side list"><div class="sb"><span>12:05</span><span>86%</span></div><div class="side"><div class="ttl">Open from</div>
+<div class="it"><span class="g"></span>Recent</div><div class="it"><span class="g"></span>Images</div><div class="it"><span class="g"></span><div>My phone<small>42 GB free</small></div></div><div class="ln"></div>
+<div class="it"><span class="g"></span>Drive</div><div class="it"><span class="g"></span>Termux</div>
+<div data-part="P2 Filet rows"><div class="it newl"><span class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="#9FC6D4" stroke-width="2"><path d="M3 7h6l2 2h10v10H3z"/></svg></span><div>Internal storage<small>Filet</small></div></div><div class="it newl"><span class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="#9FC6D4" stroke-width="2"><path d="M3 7h6l2 2h10v10H3z"/></svg></span><div>NAS<small>Filet</small></div></div><div class="it newl"><span class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="#9FC6D4" stroke-width="2"><path d="M3 7h6l2 2h10v10H3z"/></svg></span><div>Filet-Tablet<small>Filet</small></div></div><div class="it newl"><span class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="#9FC6D4" stroke-width="2"><path d="M3 7h6l2 2h10v10H3z"/></svg></span><div>Locker<small>Filet</small></div></div></div></div></div>
+<p class="note">A paired phone shows only while it's heard nearby, and it can only be read.</p></div>
+
+<div class="fr"><h2>2. A locked Locker</h2><p>The row stays and shows no names. Android draws its own "sign in" page, and the button opens this card over it.</p>
+<div class="phone and"><div class="sb"><span>12:05</span><span>86%</span></div><div class="ttl">Locker</div><div class="msg">To view this directory, sign in to Filet<br><u>SIGN IN</u></div>
+<div class="scrim"></div><div class="dlg sheet new" data-part="P3 Locker card" style="color:var(--fg)"><div class="dh"><div class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div><div class="tx"><b>Open Locker</b><small>It stays open for 5 minutes, so you can pick from it.</small></div></div><div class="db"><div class="lab">Password</div><div class="fld">••••••••</div></div><div class="df"><span class="btn">Cancel</span><span class="sp"></span><span class="btn">Fingerprint</span><span class="btn p">Unlock</span></div></div></div>
+<p class="note">What an app picked stops working when the Locker locks. A whole Locker folder is never given to an app.</p></div>
+
+<div class="fr"><h2>3. Settings › Storage</h2><p>One new section under Storage access, with one switch. Use the Switch buttons above to see each state.</p>
+<div class="phone"><div class="sb"><span>12:05</span><span>86%</span></div><div class="tabs"><span class="t">Settings</span></div><div class="grp"><span>Controls</span><span>Viewers</span><span class="on">Storage</span><span>Network</span><span>System</span></div>
+<div class="sec">Storage access</div><div class="scard">All files access granted.<br><span class="sbtn">Add a folder</span></div>
+<div class="new" data-part="P4 File picker section"><div class="sec">File picker</div><div class="tr"><div class="x">Replace Android's file picker<span class="ii">i</span><small id="st"></small></div><span class="sbtn" id="su" style="margin:0">Set up</span><span class="sw" id="sw"></span></div></div>
+<div class="sec">Locker</div><div class="tr"><div class="x">Locker settings<small>Inside the Locker, from its ⋮</small></div></div></div></div>
+
+<div class="fr"><h2>4. Turning it on</h2><p>Asked each time it is turned on, because two things about it can bite later.</p>
+<div class="phone"><div class="sb"><span>12:05</span><span>86%</span></div><div class="tabs"><span class="t">Settings</span></div><div class="scrim"></div>
+<div class="dlg sheet new" data-part="P5 Turn on dialogue"><div class="dh"><div class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h6l2 2h10v10H3z"/></svg></div><div class="tx"><b>Replace Android's file picker?</b><small>Filet opens when an app asks for a file, a folder or a place to save.</small></div></div>
+<div class="db"><div class="pl">Drive, Termux and other apps' places aren't in Filet's picker. Folders you already added to Filet stay.</div><div class="pl">Turn this off before you uninstall Filet, or the phone is left without a picker.</div><div class="pl">If Android asks which app to use, choose Filet, then Always.</div></div>
+<div class="df"><span class="sp"></span><span class="btn">Cancel</span><span class="btn p">Replace it</span></div></div></div>
+<p class="note">If the phone refuses, or Filet can't answer all three kinds of ask, Android's picker goes straight back on and the row says why. If Filet is uninstalled while elevated access is running, that puts Android's picker back by itself.</p></div>
+
+<div class="fr"><h2>5. Filet as the picker</h2><p>The browser and pick card as they are now. Only the sentence and the button are new, for the two asks it couldn't answer before.</p>
+<div class="phone"><div class="sb"><span>12:05</span><span>86%</span></div><div class="tabs"><span class="t">Download</span></div><div class="bar2">Internal storage › Download</div><div class="rows"><div class="row"><div class="ic"></div><div><b>Invoices</b><small>12 items</small></div></div><div class="row"><div class="ic"></div><div><b>report.pdf</b><small>1.2 MB</small></div></div><div class="row"><div class="ic"></div><div><b>trip.mp4</b><small>214 MB</small></div></div></div>
+<div class="pick new" data-part="P6 Pick card"><div class="h"><span style="color:var(--accent);width:16px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h6l2 2h10v10H3z"/></svg></span><div style="flex:1"><b id="ph"></b><small id="pp"></small></div></div><div id="pn" class="fld hide" style="margin:8px 0 0">report-final.pdf</div><div class="go" id="pg"></div></div></div></div>
+</div>
+<p class="lede" style="margin-top:22px"><b>Round 1.</b> First draft.</p>
+<script>
+const S={off:["Off","",0,1],need:["Needs elevated access","",1,0],on:["Filet opens when an app asks for a file","",0,1],stuck:["On. Turning it off needs elevated access","w",1,0]};
+function sw(k){const[t,c,su,s]=S[k];st.textContent=t;st.className=c;document.getElementById('su').classList.toggle('hide',!su);const e=document.getElementById('sw');e.classList.toggle('hide',!s);e.classList.toggle('on',k=='on');document.querySelectorAll('[data-sw]').forEach(b=>b.classList.toggle('on',b.dataset.sw==k))}
+const P={file:["Choose a PDF to submit — Gmail","/storage/emulated/0/Download","Use this one",0],save:["Choose where to save report-final.pdf — Chrome","/storage/emulated/0/Download","Save here",1],dir:["Choose a folder for Obsidian","/storage/emulated/0/Download","Use this folder",0]};
+function pk(k){const[h,p,g,n]=P[k];ph.textContent=h;pp.textContent=p;pg.textContent=g;pn.classList.toggle('hide',!n);document.querySelectorAll('[data-pk]').forEach(b=>b.classList.toggle('on',b.dataset.pk==k))}
+document.querySelectorAll('[data-sw]').forEach(b=>b.onclick=()=>sw(b.dataset.sw));document.querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>pk(b.dataset.pk));sw('off');pk('file');
+document.getElementById('sw').onclick=()=>sw(document.getElementById('sw').classList.contains('on')?'off':'on');
+</script>
+</body></html>

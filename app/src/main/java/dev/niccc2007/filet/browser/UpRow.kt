@@ -1,7 +1,7 @@
 package dev.niccc2007.filet.browser
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,8 +44,10 @@ import dev.niccc2007.filet.vfs.VPath
  * row's width under the thumb, where the list already is, and reads as the folder above because
  * it is drawn as one, the way archive managers have long shown the parent.
  *
- * Not a file: never selected, no hold menu, nothing dropped on it, and outside the rows, so
- * Select all, ranges, counts and the scroll memory never see it (the list counts it in `lead`).
+ * Not a file: never selected and no hold menu, and outside the rows, so Select all, ranges, counts
+ * and the scroll memory never see it (the list counts it in `lead`). Held, it selects everything in
+ * the folder: it is the one row that has nothing of its own to select, and the folder it stands at
+ * the head of is the one being looked at.
  */
 internal object UpRow {
 
@@ -164,7 +166,7 @@ private fun UpBadge(size: Dp, modifier: Modifier = Modifier) {
  * files dropped on it go where Up goes.
  */
 @Composable
-internal fun UpRowView(metrics: PaneMetrics, onUp: () -> Unit, dropTarget: Boolean = false, modifier: Modifier = Modifier) {
+internal fun UpRowView(metrics: PaneMetrics, onUp: () -> Unit, onHold: () -> Unit, dropTarget: Boolean = false, modifier: Modifier = Modifier) {
     val step = metrics.step
     val icon = metrics.icon
     val colors = Filet.colors
@@ -174,7 +176,7 @@ internal fun UpRowView(metrics: PaneMetrics, onUp: () -> Unit, dropTarget: Boole
             .then(modifier)
             .background(if (dropTarget) colors.drop else androidx.compose.ui.graphics.Color.Transparent)
             .defaultMinSize(minHeight = metrics.rowHeight.dp)
-            .clickable(onClickLabel = "Go up one folder", role = Role.Button, onClick = onUp)
+            .combinedClickable(onClickLabel = "Go up one folder", onLongClickLabel = "Select all", role = Role.Button, onLongClick = onHold, onClick = onUp)
             .padding(
                 start = TreeScale.START.dp,
                 end = 10.dp,
@@ -205,7 +207,7 @@ internal fun UpRowView(metrics: PaneMetrics, onUp: () -> Unit, dropTarget: Boole
  * padding, picture slot and name), named [UpRow.NAME], with [UpRow.FOOT] under it on the Large grid.
  */
 @Composable
-internal fun UpTile(metrics: PaneMetrics, onUp: () -> Unit, dropTarget: Boolean = false, modifier: Modifier = Modifier) {
+internal fun UpTile(metrics: PaneMetrics, onUp: () -> Unit, onHold: () -> Unit, dropTarget: Boolean = false, modifier: Modifier = Modifier) {
     val colors = Filet.colors
     val step = metrics.step
     val picture = TileGrid.picture(metrics.widthDp - 12f, step)
@@ -216,7 +218,7 @@ internal fun UpTile(metrics: PaneMetrics, onUp: () -> Unit, dropTarget: Boolean 
             .then(modifier)
             .clip(RoundedCornerShape(10.dp))
             .background(if (dropTarget) colors.drop else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(onClickLabel = "Go up one folder", role = Role.Button, onClick = onUp)
+            .combinedClickable(onClickLabel = "Go up one folder", onLongClickLabel = "Select all", role = Role.Button, onLongClick = onHold, onClick = onUp)
             .padding(vertical = 10.dp, horizontal = 6.dp),
     ) {
         UpFolder(

@@ -94,7 +94,7 @@ object StartedCards {
             JobKind.COMPRESS -> job.subtitle.ifBlank { null }?.let { "into $it" }
             JobKind.SAVE, JobKind.INDEX, JobKind.MEASURE, JobKind.BEAT, JobKind.SCRIPT,
             JobKind.APK, JobKind.FETCH, JobKind.DOWNLOAD, JobKind.SERVED, JobKind.RECEIVED, JobKind.UPLOAD, JobKind.OPEN,
-            JobKind.PARTS, JobKind.CHECK, JobKind.ELEVATED,
+            JobKind.PARTS, JobKind.CHECK, JobKind.ELEVATED, JobKind.APP,
             JobKind.OTHER,
             -> job.subtitle.ifBlank { null } ?: job.source.takeIf { it != "Filet" }
         } ?: job.subtitle.ifBlank { null }
@@ -126,6 +126,7 @@ private class Shown(val job: Job) {
  * At the top the newest card is on top; at the bottom the stack grows upward, so the newest card
  * is the one nearest the edge either way and the eye finds it in the same place.
  *
+ * @param onScreen whether a job already has a dialogue of its own up, which says it started: no card.
  * @param onOpen a card was tapped: open Activity at that job.
  */
 @Composable
@@ -133,6 +134,7 @@ fun StartedCardStack(
     ledger: JobLedger,
     prefs: NoticePrefs,
     modifier: Modifier = Modifier,
+    onScreen: (Long) -> Boolean = { false },
     onOpen: (Long) -> Unit,
 ) {
     val jobs by ledger.jobs.collectAsState()
@@ -145,7 +147,7 @@ fun StartedCardStack(
         val fresh = StartedCards.newSince(seen, jobs)
         if (fresh.isEmpty()) return@LaunchedEffect
         seen = fresh.maxOf { it.id }
-        for (j in fresh) if (Notices.showsCard(j.kind, now)) cards.add(0, Shown(j))
+        for (j in fresh) if (Notices.showsCard(j.kind, now) && !onScreen(j.id)) cards.add(0, Shown(j))
         cards.filterNot { it.leaving }.drop(now.stack).forEach { it.leaving = true }
     }
 

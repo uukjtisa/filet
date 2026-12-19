@@ -1,141 +1,247 @@
 package dev.niccc2007.filet.apk
 
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
+import android.graphics.Bitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.humanSize
-import dev.niccc2007.filet.ui.dialogs.BtnKind
-import dev.niccc2007.filet.ui.dialogs.Dlg
-import dev.niccc2007.filet.ui.dialogs.DlgBody
-import dev.niccc2007.filet.ui.dialogs.DlgBtn
-import dev.niccc2007.filet.ui.dialogs.DlgFooter
-import dev.niccc2007.filet.ui.dialogs.DlgHeader
-import dev.niccc2007.filet.ui.dialogs.DlgSpacer
-import dev.niccc2007.filet.ui.dialogs.DlgStatus
-import dev.niccc2007.filet.ui.dialogs.DlgTone
-import dev.niccc2007.filet.ui.dialogs.DlgWarn
-import dev.niccc2007.filet.ui.dialogs.StatusTone
-import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.jobs.JobKind
+import dev.niccc2007.filet.jobs.JobLedger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * One job on an app done through Elevated access, shown in ONE dialogue from its question to its
- * answer: an install (and going back a version), Undo update, Clear data.
+ * Jobs on apps done through Elevated access, each shown in ONE dialogue from its question to its
+ * answer ([AppWorkDialog]): an install (and going back a version), Undo update, Clear data.
  *
  * Bug identified here: with Elevated access on, an install skipped Android's own install screen,
  * which had been the only thing on screen, and Filet showed nothing in its place until a two-second
  * message at the end (hidden under the APK screen besides). A press that shows nothing reads as a
  * press that did nothing. Decision: a dialogue, not a card or a second screen. It stays up while
  * the work runs, with what it is doing and a bar, and ends on the answer with the next step (Open).
+ *
+ * **Every job is also a row in Activity** ([JobKind.APP]), which is where a hidden one is found
+ * again. The row is the one place its bytes, speed and time left are kept; the dialogue reads them
+ * from there. Bug identified here: Hide left nothing on screen and nothing in Activity, so a
+ * hidden install could not be looked at again, and a second one started meanwhile wrote its steps
+ * over the first's.
  */
-class AppWork {
+class AppWork(
+    private val ledger: JobLedger,
+    private val now: () -> Long = { android.os.SystemClock.elapsedRealtime() },
+) {
 
     enum class Kind(val icon: ImageVector) { INSTALL(FiletIcons.Apk), UNDO(FiletIcons.Undo), CLEAR(FiletIcons.Delete) }
+
+    /** The app a job is about. [was] and [now] are versions: the one installed, the one it goes to. */
+    data class App(val label: String, val icon: Bitmap? = null, val was: String? = null, val now: String? = null, val size: String? = null)
 
     sealed interface Stage {
         /** A question first: going back a version, Undo update, Clear data. */
         data class Ask(val body: String, val warn: String?, val confirm: String, val danger: Boolean) : Stage
-        /** Bytes going to the service; [total] -1 when unknown. Cancel still stops it. */
-        data class Copying(val done: Long, val total: Long) : Stage
-        /** Android doing its part, length unknown. Too late to cancel; Hide lets it run. */
-        data class Working(val word: String) : Stage
+        /** Running; the steps say what. Once Android has it, it can't be stopped, only hidden. */
+        data class Working(val stoppable: Boolean) : Stage
         /** [opens]: the package to open, when it has a screen to open. */
         data class Done(val lines: List<String>, val opens: String? = null) : Stage
-        data class Failed(val why: String) : Stage
+        data object Failed : Stage
     }
 
-    data class View(val kind: Kind, val title: String, val sub: String?, val stage: Stage, val hidden: Boolean = false)
+    /** [title] is the large line: the app while it works, the question or the answer else. [row] is its line in Activity. */
+    data class View(
+        val key: Long,
+        val kind: Kind,
+        val app: App,
+        val title: String,
+        val stage: Stage,
+        val steps: List<AppSteps.Step> = emptyList(),
+        val row: Long? = null,
+    )
 
-    private val _view = MutableStateFlow<View?>(null)
-    val view: StateFlow<View?> = _view.asStateFlow()
+    /** Every job not yet done with, and the one whose dialogue is up. */
+    data class State(val runs: Map<Long, View> = emptyMap(), val shown: Long? = null) {
+        val view: View? get() = shown?.let { runs[it] }
+    }
 
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    private val keys = AtomicLong(1)
+    private val answers = ConcurrentHashMap<Long, CompletableDeferred<Boolean>>()
+
+    /** Where an answer goes when the dialogue was hidden: Filet's short message. First: whether it failed. */
     @Volatile
-    private var answer: CompletableDeferred<Boolean>? = null
+    var say: (Boolean, String) -> Unit = { _, _ -> }
 
-    /** Stops the running job; set by whoever starts one, cleared when it ends. */
-    @Volatile
-    var cancel: (() -> Unit)? = null
+    /** A job begins, its dialogue up. One that was only asking, or already done, makes way for it. */
+    fun begin(kind: Kind, app: App, title: String = app.label): Run {
+        _state.value.view?.let { v ->
+            when (v.stage) {
+                is Stage.Ask -> answer(v.key, false)
+                is Stage.Done, Stage.Failed -> drop(v.key)
+                is Stage.Working -> Unit
+            }
+        }
+        val key = keys.getAndIncrement()
+        _state.update { State(it.runs + (key to View(key, kind, app, title, Stage.Working(stoppable = true))), key) }
+        return Run(key)
+    }
 
-    /** Where an answer goes when the dialogue was hidden: Filet's short message. */
-    @Volatile
-    var say: (String) -> Unit = {}
+    /** Whether the job on Activity's [row] has its dialogue up. */
+    fun isShowing(row: Long): Boolean = _state.value.view?.row == row
 
-    /** Ask, and wait for the answer. False when cancelled or dismissed; the dialogue closes then. */
-    suspend fun ask(kind: Kind, title: String, sub: String?, ask: Stage.Ask): Boolean {
-        val d = CompletableDeferred<Boolean>()
-        answer?.complete(false)
-        answer = d
-        _view.value = View(kind, title, sub, ask)
-        return d.await()
+    /** Activity's row for a hidden job was pressed. */
+    fun showRow(row: Long) = _state.update { s -> s.runs.values.firstOrNull { it.row == row }?.let { s.copy(shown = it.key) } ?: s }
+
+    /** Out of the way; the work goes on, and Activity has it. */
+    fun hide() = _state.update { it.copy(shown = null) }
+
+    /** Done with: the answer was read. */
+    fun close() {
+        _state.value.shown?.let { drop(it) }
     }
 
     fun answer(yes: Boolean) {
-        answer?.complete(yes)
-        answer = null
-        if (!yes) close()
+        _state.value.shown?.let { answer(it, yes) }
     }
 
-    /** Show [stage], under a [title] that can change with it; keeps a hidden dialogue hidden. */
-    fun show(kind: Kind, title: String, sub: String?, stage: Stage) {
-        _view.update { it?.copy(kind = kind, title = title, sub = sub, stage = stage) ?: View(kind, title, sub, stage) }
-    }
-
-    fun step(stage: Stage) = _view.update { it?.copy(stage = stage) }
-
-    /** The answer. Hidden, it is said in a message instead and the dialogue is gone. */
-    fun end(title: String, stage: Stage) {
-        cancel = null
-        val v = _view.value
-        if (v == null || v.hidden) {
-            _view.value = null
-            say(AppWorkWords.said(title, stage))
-        } else {
-            _view.value = v.copy(title = title, stage = stage)
-        }
-    }
-
-    fun hide() = _view.update { it?.copy(hidden = true) }
-
-    fun close() {
-        _view.value = null
-        cancel = null
-    }
-
+    /** Stop the job that is up. Its coroutine ends where it stands, and so does its row. */
     fun cancelNow() {
-        cancel?.invoke()
-        close()
+        val v = _state.value.view ?: return
+        v.row?.let { ledger.requestCancel(it) }
+        drop(v.key)
+    }
+
+    private fun answer(key: Long, yes: Boolean) {
+        answers.remove(key)?.complete(yes)
+    }
+
+    private fun drop(key: Long) = _state.update { State(it.runs - key, it.shown.takeIf { s -> s != key }) }
+
+    /** One job, for the code doing it. Every call is about this job, whichever dialogue is up. */
+    inner class Run internal constructor(private val key: Long) {
+        private val view: View? get() = _state.value.runs[key]
+
+        private fun put(f: (View) -> View) = _state.update { s -> s.runs[key]?.let { s.copy(runs = s.runs + (key to f(it))) } ?: s }
+
+        /**
+         * It has a row in Activity from here. [job] is the coroutine doing it, which Stop ends.
+         * [from] is the file it installs, as a VFS path string, which is also how the ledger knows a
+         * Locker's file and keeps its row out of the saved history.
+         */
+        fun start(said: String, steps: List<String>, job: kotlinx.coroutines.Job?, from: String = "") {
+            val v = view ?: return
+            val row = ledger.start(said, AppWorkWords.sub(v.app), source = "Elevated access", cancel = job, kind = JobKind.APP, from = from)
+            put { it.copy(row = row, steps = AppSteps.plan(steps)) }
+        }
+
+        /** What is known about the app now. [said] renames its row. */
+        fun about(app: App, title: String, said: String) {
+            put { it.copy(app = app, title = title) }
+            view?.row?.let { ledger.retitle(it, said, AppWorkWords.sub(app)) }
+        }
+
+        /** The steps still to come, now that it is known what they are. */
+        fun plan(steps: List<String>) = put { it.copy(steps = AppSteps.replan(it.steps, steps)) }
+
+        /**
+         * Ask, and wait for the answer; its dialogue comes back up for it when it was hidden. No (or
+         * dismissed, or another job taking the screen) ends the job and takes its row with it: nothing
+         * was done.
+         */
+        suspend fun ask(title: String, ask: Stage.Ask): Boolean {
+            val d = CompletableDeferred<Boolean>()
+            answers[key] = d
+            val before = view?.title ?: title
+            put { it.copy(title = title, stage = ask) }
+            _state.update { if (key in it.runs) it.copy(shown = key) else it }
+            view?.row?.let { ledger.waiting(it, "Waiting for your answer") }
+            val yes = d.await()
+            if (yes) {
+                put { it.copy(title = before, stage = Stage.Working(stoppable = true)) }
+            } else {
+                view?.row?.let {
+                    ledger.cancel(it)
+                    ledger.remove(it)
+                }
+                drop(key)
+            }
+            return yes
+        }
+
+        /** On to the step called [name]. */
+        fun step(name: String, stoppable: Boolean = false) {
+            put { it.copy(stage = Stage.Working(stoppable), steps = AppSteps.on(it.steps, name, now())) }
+            view?.row?.let { ledger.stage(it, name, stoppable) }
+        }
+
+        /** How far the running step's bytes are; [total] -1 when unknown. */
+        fun moved(done: Long, total: Long) {
+            val v = view ?: return
+            val name = v.steps.firstOrNull { it.at == AppSteps.At.NOW }?.name.orEmpty()
+            v.row?.let {
+                ledger.progress(it, AppWorkWords.fraction(done, total), detail = name, doneBytes = done, totalBytes = total.takeIf { t -> t > 0 })
+            }
+        }
+
+        /** The running step went wrong and more is done about it: the reason comes with [failed]. */
+        fun stumbled() = put { it.copy(steps = AppSteps.failed(it.steps, now(), null)) }
+
+        /** It worked. [said] is the whole of it in a line, for the row and the message. */
+        fun done(title: String, said: String, lines: List<String>, opens: String? = null) {
+            view?.row?.let { row ->
+                ledger.retitle(row, said)
+                opens?.let { ledger.opensApp(row, it) }
+                ledger.finish(row, lines.joinToString(" · "))
+            }
+            end(false, said) { it.copy(title = title, stage = Stage.Done(lines, opens), steps = AppSteps.ended(it.steps, now())) }
+        }
+
+        fun failed(title: String, said: String, why: String) {
+            view?.row?.let { row ->
+                ledger.retitle(row, said)
+                ledger.fail(row, why)
+            }
+            end(true, "$said: $why") { it.copy(title = title, stage = Stage.Failed, steps = AppSteps.failed(it.steps, now(), why)) }
+        }
+
+        /** Handed to something else, or stopped: no answer to show. */
+        fun gone() {
+            answers.remove(key)
+            view?.row?.let { ledger.cancel(it) }
+            drop(key)
+        }
+
+        private fun end(failed: Boolean, said: String, f: (View) -> View) {
+            if (_state.value.shown == key) {
+                put(f)
+            } else {
+                drop(key)
+                say(failed, said)
+            }
+        }
     }
 }
 
 /** The dialogue's words, pure so the tests read them. */
 object AppWorkWords {
-    /** What the status line says while it runs. */
-    fun status(stage: AppWork.Stage): String? = when (stage) {
-        is AppWork.Stage.Copying ->
-            if (stage.total > 0) "Copying · ${humanSize(stage.done)} of ${humanSize(stage.total)}" else "Copying · ${humanSize(stage.done)}"
-        is AppWork.Stage.Working -> stage.word + "…"
-        else -> null
+    /** The share moved, or null when the size isn't known. */
+    fun fraction(done: Long, total: Long): Float? =
+        if (total > 0) (done.toDouble() / total).toFloat().coerceIn(0f, 1f) else null
+
+    /** "2.10 → 2.11 · 1.6 GB": the version change and the size, whichever are known, for Activity's row. */
+    fun sub(app: AppWork.App): String {
+        val version = when {
+            app.was != null && app.now != null && app.was != app.now -> app.was + " → " + app.now
+            else -> app.now ?: app.was
+        }
+        return listOfNotNull(version, app.size).joinToString(" · ")
     }
 
-    /** The share copied, or null when the size isn't known. */
-    fun fraction(stage: AppWork.Stage.Copying): Float? =
-        if (stage.total > 0) (stage.done.toDouble() / stage.total).toFloat().coerceIn(0f, 1f) else null
-
-    /** "4.4.5 · 660 MB": the version and the size, whichever are known. */
-    fun sub(version: String?, bytes: Long): String? =
-        listOfNotNull(version?.takeIf { it.isNotBlank() }, bytes.takeIf { it > 0 }?.let { humanSize(it) }).joinToString(" · ").ifBlank { null }
+    fun size(bytes: Long): String? = bytes.takeIf { it > 0 }?.let { humanSize(it) }
 
     /** "Installed in 14 s", rounded to what a person reads. */
     fun took(ms: Long): String = when {
@@ -144,87 +250,7 @@ object AppWorkWords {
         else -> "${ms / 60_000} min ${(ms % 60_000) / 1000} s"
     }
 
-    /** The message for an answer that came while the dialogue was hidden. */
-    fun said(title: String, stage: AppWork.Stage): String = when (stage) {
-        is AppWork.Stage.Failed -> "$title: ${stage.why}"
-        else -> title
-    }
-
-    /** Whether the work can still be stopped, so the footer offers Cancel rather than Hide. */
-    fun cancellable(stage: AppWork.Stage): Boolean = stage is AppWork.Stage.Copying
-
-    /** Whether it is running: the scrim doesn't close it, and Back hides it. */
-    fun running(stage: AppWork.Stage): Boolean = stage is AppWork.Stage.Copying || stage is AppWork.Stage.Working
-}
-
-@Composable
-fun AppWorkDialog(work: AppWork, open: (String) -> Unit) {
-    val now by work.view.collectAsState()
-    val v = now ?: return
-    if (v.hidden) return
-    val stage = v.stage
-    val running = AppWorkWords.running(stage)
-    Dlg(
-        onDismiss = {
-            when {
-                stage is AppWork.Stage.Ask -> work.answer(false)
-                running -> work.hide()
-                else -> work.close()
-            }
-        },
-        dismissOnScrim = !running,
-        focusFirst = false,
-    ) {
-        val tone = when {
-            stage is AppWork.Stage.Failed -> DlgTone.BAD
-            stage is AppWork.Stage.Ask && stage.danger -> DlgTone.BAD
-            else -> DlgTone.NORMAL
-        }
-        DlgHeader(v.kind.icon, v.title, sub = v.sub, tone = tone)
-        DlgBody {
-            when (stage) {
-                is AppWork.Stage.Ask -> {
-                    Text(stage.body, fontSize = 13.sp, lineHeight = 19.sp, color = Filet.colors.fg2)
-                    if (stage.warn != null) {
-                        Spacer(Modifier.height(10.dp))
-                        DlgWarn(stage.warn, bad = stage.danger)
-                    }
-                }
-                is AppWork.Stage.Copying -> DlgStatus(StatusTone.ACCENT, AppWorkWords.status(stage).orEmpty(), bar = AppWorkWords.fraction(stage), busy = true)
-                is AppWork.Stage.Working -> DlgStatus(StatusTone.ACCENT, AppWorkWords.status(stage).orEmpty(), busy = true)
-                is AppWork.Stage.Done -> stage.lines.forEach { DlgStatus(StatusTone.GOOD, it) }
-                is AppWork.Stage.Failed -> DlgStatus(StatusTone.BAD, stage.why)
-            }
-        }
-        DlgFooter {
-            when (stage) {
-                is AppWork.Stage.Ask -> {
-                    DlgBtn("Cancel") { work.answer(false) }
-                    DlgBtn(stage.confirm, kind = if (stage.danger) BtnKind.DANGER else BtnKind.PRIMARY) { work.answer(true) }
-                }
-                is AppWork.Stage.Copying -> {
-                    DlgSpacer()
-                    DlgBtn("Cancel") { work.cancelNow() }
-                }
-                is AppWork.Stage.Working -> {
-                    DlgSpacer()
-                    DlgBtn("Hide") { work.hide() }
-                }
-                is AppWork.Stage.Done -> if (stage.opens != null) {
-                    DlgBtn("Done") { work.close() }
-                    DlgBtn("Open", kind = BtnKind.PRIMARY) {
-                        work.close()
-                        open(stage.opens)
-                    }
-                } else {
-                    DlgSpacer()
-                    DlgBtn("Done", kind = BtnKind.PRIMARY) { work.close() }
-                }
-                is AppWork.Stage.Failed -> {
-                    DlgSpacer()
-                    DlgBtn("Close") { work.close() }
-                }
-            }
-        }
-    }
+    /** The app's name under the title, where the title is an answer that doesn't say it. */
+    fun name(view: AppWork.View): String? =
+        view.app.label.takeIf { (view.stage is AppWork.Stage.Done || view.stage is AppWork.Stage.Failed) && it !in view.title }
 }

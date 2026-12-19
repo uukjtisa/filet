@@ -1,0 +1,229 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Filet: app work dialogue</title><style>
+:root{--bg:#161614;--surface:#1C1C1A;--raised:#232320;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;--lineSoft:#232320;--outline:#3A3A35;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--accentDim:#31434B;--onAccent:#0E1417;--good:#8FB894;--warn:#C9A36A;--bad:#C97F7F;--seam:rgba(107,104,96,.28)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0B0B0A;color:var(--fg);font:13px/1.4 "Segoe UI",Roboto,system-ui,sans-serif;padding:22px 26px 60px}
+h1{font-size:17px;font-weight:600;margin-bottom:4px}
+.lede{color:var(--fg2);font-size:12px;max-width:900px;margin-bottom:14px}
+.ctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 16px}
+.ctl b{font-size:11px;color:var(--fg3);font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-right:4px}
+.ctl button{font:inherit;font-size:11.5px;border-radius:7px;padding:5px 10px;background:var(--high);color:var(--fg2);border:1px solid var(--outline);cursor:pointer}
+.ctl button.on{background:var(--accent);color:var(--onAccent);border-color:var(--accent);font-weight:600}
+.ctl .gap{width:18px}
+.frames{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.fr{width:360px}
+.fr>h2{font-size:12px;font-weight:600;color:var(--fg2);margin-bottom:3px}
+.fr>p{font-size:11px;color:var(--fg3);margin-bottom:8px;min-height:30px}
+.phone{position:relative;width:360px;height:740px;border-radius:26px;background:var(--bg);overflow:hidden;border:1px solid #2a2a27}
+.sb{height:26px;display:flex;justify-content:space-between;align-items:center;padding:0 16px;font-size:11px;color:var(--fg2)}
+.tabs{height:42px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--seam)}
+.tabs .t{background:var(--surface);border-radius:9px;padding:6px 10px;font-size:12px}
+.bar2{height:40px;display:flex;align-items:center;gap:10px;padding:0 12px;color:var(--fg3);font-size:12px;border-bottom:1px solid var(--seam)}
+.rows{padding:6px 0}
+.row{display:flex;align-items:center;gap:11px;padding:9px 14px}
+.row .ic{width:30px;height:30px;border-radius:8px;background:var(--high);flex:none}
+.row b{font-weight:400;font-size:13px;display:block}.row small{color:var(--fg3);font-size:11px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.52)}
+/* the dialogue */
+.dlg{position:absolute;background:var(--raised);overflow:hidden}
+.dlg.sheet{left:0;right:0;bottom:0;border-radius:20px 20px 0 0;border:1px solid rgba(127,168,184,.38);border-bottom:none}
+.dlg.card{left:22px;right:22px;top:50%;transform:translateY(-50%);border-radius:18px}
+.dlg.card.edge-accent{border:1px solid rgba(127,168,184,.38)}
+.dlg.card.edge-plain{border:1.5px solid rgba(232,230,225,.24);box-shadow:0 14px 40px rgba(0,0,0,.6)}
+.dh{display:flex;align-items:flex-start;gap:11px;padding:15px 16px 12px}
+.tile{width:34px;height:34px;border-radius:10px;flex:none;display:grid;place-items:center;color:var(--accent);background:linear-gradient(180deg,rgba(127,168,184,.22),rgba(127,168,184,.08));box-shadow:inset 0 0 0 1px rgba(127,168,184,.28)}
+.tile.bad{color:var(--bad);background:linear-gradient(180deg,rgba(201,127,127,.22),rgba(201,127,127,.08));box-shadow:inset 0 0 0 1px rgba(201,127,127,.3)}
+.tile svg{width:19px;height:19px}
+.dh .tx{flex:1;padding-top:1px;min-width:0}
+.dh .tx b{display:block;font-size:14.5px;font-weight:600;line-height:19px}
+.dh .tx small{display:block;font-size:11px;color:var(--fg3);line-height:15px;margin-top:2px}
+.db{padding:0 16px 4px}
+.st{display:flex;gap:10px;background:var(--sunken);border-radius:11px;padding:9px 11px;margin-bottom:6px}
+.st .dot{width:8px;height:8px;border-radius:4px;flex:none;margin-top:4px;background:var(--accent)}
+.st .dot.good{background:var(--good)}.st .dot.bad{background:var(--bad)}
+.st .w{flex:1;font-size:12px;line-height:16px}
+.track{height:4px;border-radius:2px;background:var(--high);margin-top:6px;overflow:hidden;position:relative}
+.track i{position:absolute;left:0;top:0;bottom:0;background:var(--accent)}
+.track.busy i{width:35%;animation:mv 1.3s ease-in-out infinite}
+@keyframes mv{0%{left:-35%}100%{left:100%}}
+.body13{font-size:13px;line-height:19px;color:var(--fg2);margin-bottom:10px}
+.warn{background:rgba(201,127,127,.1);border:1px solid rgba(201,127,127,.35);color:var(--bad);border-radius:10px;padding:8px 10px;font-size:12px;margin-bottom:6px}
+.df{display:flex;gap:8px;align-items:center;padding:10px 16px 14px}
+.sp{flex:1}
+.btn{font-size:12.5px;border-radius:10px;padding:8px 14px;background:var(--high);color:var(--fg);white-space:nowrap}
+.btn.p{background:var(--accent);color:var(--onAccent);font-weight:600}
+.btn.r{background:var(--bad);color:#1a0d0d;font-weight:600}
+/* proposed parts */
+.new{outline:1.5px dashed rgba(127,168,184,.75);outline-offset:-3px;border-radius:12px}
+.ea{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);background:rgba(127,168,184,.12);border:1px solid rgba(127,168,184,.35);border-radius:5px;padding:1px 6px 1px 4px;margin-top:5px}
+.ea svg{width:10px;height:10px}
+/* a boxed section, the status box of the current dialogue with a line round it */
+.pnl{background:var(--sunken);border:1px solid var(--outline);border-radius:11px;margin:0 14px 8px}
+.hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:18px 16px 14px;margin-top:14px}
+.appic{width:56px;height:56px;border-radius:15px;background:linear-gradient(150deg,#6E5A3A,#3A2E20);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);display:grid;place-items:center;font-weight:700;color:#EAD9B5;font-size:17px;letter-spacing:.02em}
+.hero b{font-size:15.5px;font-weight:600;margin-top:10px}
+.hero small{font-size:11.5px;color:var(--fg3);margin-top:2px}
+.prog{padding:12px 14px 11px}
+.prog .line{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;margin-bottom:7px}
+.prog .line .pc{font-size:20px;font-weight:600;color:var(--fg);font-variant-numeric:tabular-nums}
+.prog .line .wd{color:var(--fg2)}
+.ptrack{height:6px;border-radius:3px;background:var(--high);overflow:hidden;position:relative}
+.ptrack i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:3px}
+.ptrack.busy i{width:30%;animation:mv 1.3s ease-in-out infinite}
+.prog .sub{display:flex;justify-content:space-between;font-size:11px;color:var(--fg3);margin-top:6px;font-variant-numeric:tabular-nums}
+.res .l{display:flex;gap:10px;align-items:flex-start;font-size:12px;line-height:16px;padding:9px 11px}
+.res .l .ok,.res .l .no{width:8px;height:8px;border-radius:4px;flex:none;margin-top:4px;background:var(--good)}
+.res .l .no{background:var(--bad)}
+.res .why{color:var(--fg2)}
+.qbody{padding:6px 20px 8px;font-size:13px;line-height:19px;color:var(--fg2);text-align:center}
+.qwarn{margin:2px 14px 8px;background:rgba(201,127,127,.1);border:1px solid rgba(201,127,127,.35);color:var(--bad);border-radius:10px;padding:8px 10px;font-size:12px;text-align:left}
+.cdf{display:flex;gap:8px;padding:8px 14px 16px;justify-content:center}
+.cdf .btn{min-width:108px;text-align:center}
+.cap{margin-top:26px;max-width:900px;border-top:1px solid var(--line);padding-top:12px}
+.cap h3{font-size:12px;color:var(--fg2);margin-bottom:6px}
+.cap li{font-size:11.5px;color:var(--fg3);margin:0 0 4px 16px}
+.legend{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--fg3);margin-left:10px}
+.legend i{width:16px;height:10px;outline:1.5px dashed rgba(127,168,184,.75);border-radius:3px;display:inline-block}
+
+/* round 4 */
+.hero4{overflow:hidden;margin-top:14px}
+.hero4 .top{display:flex;flex-direction:column;align-items:center;text-align:center;padding:18px 16px 13px}
+.hero4 .top b{font-size:16px;font-weight:600;margin-top:11px;line-height:20px}
+.ver{display:flex;align-items:center;gap:7px;margin-top:6px;font-size:12px;color:var(--fg3);font-variant-numeric:tabular-nums}
+.ver i{font-style:normal;color:var(--fg);background:var(--high);border-radius:6px;padding:1px 7px}
+.ver i.old{color:var(--fg3);background:none;padding:1px 0}
+.ver svg{width:12px;height:12px;color:var(--fg3)}
+.hero4 .strip{display:flex;align-items:center;gap:6px;border-top:1px solid var(--outline);background:rgba(127,168,184,.09);padding:7px 12px;font-size:11px;color:var(--accent);font-weight:600}
+.hero4 .strip svg{width:12px;height:12px}
+.hero4 .strip span:last-child{margin-left:auto;color:var(--fg2);font-weight:400;font-variant-numeric:tabular-nums}
+.steps{padding:12px 13px 3px}
+.stp{display:flex;gap:11px;position:relative;padding-bottom:12px;font-size:12.5px;line-height:17px;color:var(--fg3)}
+.stp .m{width:16px;height:16px;border-radius:8px;flex:none;border:1.5px solid var(--outline);display:grid;place-items:center;margin-top:.5px;background:var(--sunken);z-index:1}
+.stp:not(:last-child):before{content:"";position:absolute;left:7.25px;top:17px;bottom:0;width:1.5px;background:var(--outline)}
+.stp.ok{color:var(--fg2)}.stp.ok .m{background:var(--good);border-color:var(--good);color:#10160f}.stp.ok:not(:last-child):before{background:rgba(143,184,148,.5)}
+.stp .m svg{width:10px;height:10px}
+.stp.on{color:var(--fg)}.stp.on .m{border-color:var(--accent)}.stp.on .m:after{content:"";width:6px;height:6px;border-radius:3px;background:var(--accent);animation:pl 1.2s ease-in-out infinite}
+@keyframes pl{50%{opacity:.35}}
+.stp.no{color:var(--fg)}.stp.no .m{background:var(--bad);border-color:var(--bad);color:#1a0d0d}
+.stp .c{flex:1;min-width:0}.stp .r{display:flex;justify-content:space-between;gap:10px}
+.stp .pc{color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums}
+.stp .t{color:var(--fg3);font-variant-numeric:tabular-nums;font-size:11.5px}
+.stp .ptrack{height:5px;margin-top:7px}.stp .sub{display:flex;justify-content:space-between;font-size:11px;line-height:15px;color:var(--fg3);margin-top:5px;font-variant-numeric:tabular-nums}
+.stp .y{font-size:11.5px;line-height:16px;color:var(--bad);margin-top:2px}
+.bf{display:flex;gap:8px;padding:4px 14px 14px}
+.bf .btn{flex:1;text-align:center;padding:11px 10px;border:1px solid var(--outline);border-radius:11px;font-size:13px}
+.bf .btn.p,.bf .btn.r{border-color:transparent}
+
+/* round 5: borders, and the accent only Elevated access wears */
+.dlg.card.edge-plain{border:1.5px solid rgba(127,168,184,.62);box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.dlg.card .pnl{border:1px solid rgba(232,230,225,.17)}
+.dlg.card .hero4{border-color:rgba(127,168,184,.42)}
+.dlg.card .hero4 .strip{border-top-color:rgba(127,168,184,.42);background:rgba(127,168,184,.14)}
+.dlg.card .appic{box-shadow:0 0 0 1.5px rgba(127,168,184,.5),0 0 0 5px rgba(127,168,184,.1)}
+.dlg.card .bf .btn{border:1px solid rgba(232,230,225,.2)}
+.dlg.card .bf .btn.p,.dlg.card .bf .btn.r{border-color:transparent}
+.dlg.card .ver i:not(.old){border:1px solid rgba(232,230,225,.17)}
+</style></head><body>
+<h1>App work dialogue</h1>
+<p class="lede">An install, going back a version, Undo update and Clear data through Elevated access. Left: the build today (<code>apk/AppWork.kt</code> in <code>Dlg</code>, a bottom sheet on a phone). Right: proposed. Only the parts marked with a dashed outline are new. The list behind the dialogue is a sketch.</p>
+<div class="ctl" data-part="P1 Controls">
+  <b>Stage</b>
+  <button data-st="ask">Ask</button><button data-st="copy" class="on">Copying</button><button data-st="work">Installing</button><button data-st="back">Going back (root)</button><button data-st="done">Done</button><button data-st="fail">Failed</button><button data-st="lose">Ask (data lost)</button>
+  <span class="gap"></span><b>Edge</b>
+  <button data-edge="plain" class="on">Elevated accent (proposed)</button><button data-edge="accent">Accent (now)</button>
+  <span class="legend"><i></i>new</span>
+</div>
+<div class="frames">
+  <div class="fr" data-part="P2 Now">
+    <h2>Now (from the build)</h2>
+    <p>A bottom sheet. The accent edge is drawn on every dialogue in Filet, which reads as a glow.</p>
+    <div class="phone">
+      <div class="sb"><span>12:27</span><span>62%</span></div>
+      <div class="tabs"><span class="t">Downloads</span></div>
+      <div class="bar2">/storage/emulated/0/Download</div>
+      <div class="rows">
+        <div class="row"><span class="ic"></span><div><b>GTA San Andreas 2.11.apk</b><small>1.6 GB · APK</small></div></div>
+        <div class="row"><span class="ic"></span><div><b>notes.txt</b><small>2 KB</small></div></div>
+        <div class="row"><span class="ic"></span><div><b>Camera</b><small>412 items</small></div></div>
+      </div>
+      <div class="scrim"></div>
+      <div class="dlg sheet" id="now"></div>
+    </div>
+  </div>
+  <div class="fr" data-part="P3 Proposed">
+    <h2>Proposed</h2>
+    <p>Centred, the way Android's own installer is. The app's own icon and name lead; the progress is the one large thing on it.</p>
+    <div class="phone">
+      <div class="sb"><span>12:27</span><span>62%</span></div>
+      <div class="tabs"><span class="t">Downloads</span></div>
+      <div class="bar2">/storage/emulated/0/Download</div>
+      <div class="rows">
+        <div class="row"><span class="ic"></span><div><b>GTA San Andreas 2.11.apk</b><small>1.6 GB · APK</small></div></div>
+        <div class="row"><span class="ic"></span><div><b>notes.txt</b><small>2 KB</small></div></div>
+        <div class="row"><span class="ic"></span><div><b>Camera</b><small>412 items</small></div></div>
+      </div>
+      <div class="scrim"></div>
+      <div class="dlg card edge-plain" id="new" data-part="P4 Card"></div>
+    </div>
+  </div>
+</div>
+<div class="cap">
+  <h3>What changes</h3>
+  <ul>
+    <li><b>P4 Card</b>: a new dialogue form, centred on every screen size (<code>DlgForm.CENTER</code>), for work you wait on. Other dialogues stay sheets on a phone.</li>
+    <li><b>P5 Hero</b>: the app's own icon and name, the version and size under them, in place of the generic tile.</li>
+    <li><b>P6 Elevated access tag</b>: on any dialogue whose work runs through Elevated access. It replaces the accent edge as the sign.</li>
+    <li><b>P7 Progress</b>: percent, what it is doing, a 6 dp bar, and bytes done and left under it. Installing, where Android gives no share, is a moving bar.</li>
+    <li><b>Edge</b>: every dialogue's edge becomes the neutral outline with a shadow, instead of the accent at 38%. The edge stays visible on a dark screen without a colour.</li>
+  </ul>
+  <h3>Rounds</h3>
+  <ul><li>Round 6: the question's button says Install, or Uninstall and continue when the data goes. Hide is there while it copies too: the job stays in Activity, a tap there shows this dialogue again, and once it is done the row offers Open app.</li><li>Round 5: every box and button has a clear line round it. The card, the top box and the icon wear the accent because this dialogue runs through Elevated access; every other dialogue in the app has the neutral outline.</li><li>Round 4: the work is a list of its real steps, the live one carrying the bar, the speed and the time left; the version change shows under the name; Elevated access is a strip on the top box; the buttons fill the width.</li><li>Round 3: the icon and name, the progress and each result line sit in their own outlined box, like the status box the dialogue has now.</li><li>Round 2: the buttons are centred, and the card has a clear 1.5 px outline that stands off the screen behind it.</li><li>Round 1: first draft.</li></ul>
+</div>
+<script>
+const I={
+ dl:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+ undo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
+ shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/></svg>'
+};
+const S={
+ ask:{t:'Go back to 2.10?',sub:'2.10 · 1.5 GB',tone:'',body:'GTA San Andreas 2.11 is installed. This is an older version. Its data is kept.',btns:[['Cancel',''],['Install','p']]},
+ lose:{t:'Go back to 2.10?',sub:'2.10 · 1.5 GB',tone:'bad',body:'GTA San Andreas 2.11 is installed. Android puts an older one on only after uninstalling it.',warn:'Its data on this phone is deleted: sign-in, settings and downloads.',btns:[['Cancel',''],['Uninstall and continue','r']]},
+ copy:{t:'Installing GTA San Andreas',sub:'2.11 · 1.6 GB',tone:'',status:'Copying · 412 MB of 1.6 GB',bar:26,btns:[['sp'],['Cancel','']]},
+ work:{t:'Installing GTA San Andreas',sub:'2.11 · 1.6 GB',tone:'',status:'Installing…',busy:true,btns:[['sp'],['Hide','']]},
+ done:{t:'Installed GTA San Andreas',sub:'2.11 · 1.6 GB',tone:'',ok:['Installed in 48 s','Its update can be undone from Apps'],btns:[['Done',''],['Open','p']]},
+ fail:{t:"Couldn't install GTA San Andreas",sub:'2.11 · 1.6 GB',tone:'bad',no:'Not enough space on the phone: 1.6 GB needed, 900 MB free'}
+};
+S.fail.btns=[['sp'],['Close','']];
+function nowHtml(k){const s=S[k];let h=`<div class="dh"><span class="tile ${s.tone}">${I.dl}</span><div class="tx"><b>${s.t}</b><small>${s.sub}</small></div></div><div class="db">`;
+ if(s.body){h+=`<div class="body13">${s.body}</div>`;if(s.warn)h+=`<div class="warn">${s.warn}</div>`}
+ if(s.status){h+=`<div class="st"><span class="dot"></span><div class="w">${s.status}<div class="track ${s.busy?'busy':''}"><i style="width:${s.bar||35}%"></i></div></div></div>`}
+ if(s.ok)s.ok.forEach(l=>h+=`<div class="st"><span class="dot good" style="margin-top:4px"></span><div class="w">${l}</div></div>`);
+ if(s.no)h+=`<div class="st"><span class="dot bad" style="margin-top:4px"></span><div class="w">${s.no}</div></div>`;
+ h+=`</div><div class="df">`+s.btns.map(b=>b[0]=='sp'?'<span class="sp"></span>':`<span class="btn ${b[1]}">${b[0]}</span>`).join('')+`</div>`;return h}
+const T='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>',X='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',AR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+const bar=(p)=>p<0?'<div class="ptrack busy"><i></i></div>':`<div class="ptrack"><i style="width:${p}%"></i></div>`;
+const step=(c,t,r,x)=>`<div class="stp ${c}"><span class="m">${c=='ok'?T:c=='no'?X:''}</span><div class="c"><div class="r"><span>${t}</span>${r||''}</div>${x||''}</div></div>`;
+const tm=(t)=>`<span class="t">${t}</span>`;
+const N={
+ ask:{h:'Go back to 2.10?',v:['2.11','2.10'],z:'1.5 GB',q:S.ask.body,b:S.ask.btns},
+ lose:{h:'Go back to 2.10?',v:['2.11','2.10'],z:'1.5 GB',q:S.lose.body,w:S.lose.warn,b:S.lose.btns},
+ copy:{h:'GTA San Andreas',v:['2.10','2.11'],z:'1.6 GB',s:step('ok','Read the app',tm('1 s'))+step('on','Copy to the phone','<span class="pc">26%</span>',bar(26)+'<div class="sub"><span>412 MB of 1.6 GB</span><span>38 MB/s · 32 s left</span></div>')+step('','Install'),b:[['Cancel',''],['Hide','']]},
+ work:{h:'GTA San Andreas',v:['2.10','2.11'],z:'1.6 GB',s:step('ok','Read the app',tm('1 s'))+step('ok','Copy to the phone',tm('43 s'))+step('on','Install',tm('4 s'),bar(-1)),b:[['Hide','']]},
+ back:{h:'GTA San Andreas',v:['2.11','2.10'],z:'1.5 GB',s:step('ok','Read the app',tm('1 s'))+step('ok','Copy to the phone',tm('40 s'))+step('ok','Set its data aside',tm('6 s'))+step('on','Install 2.10',tm('4 s'),bar(-1))+step('','Put its data back'),b:[['Hide','']]},
+ done:{h:'Installed',v:['2.10','2.11'],z:'1.6 GB',n:'GTA San Andreas',s:step('ok','Installed in 48 s')+step('ok','Its update can be undone from Apps'),b:[['Done',''],['Open','p']]},
+ fail:{h:"Couldn't install",v:['2.10','2.11'],z:'1.6 GB',n:'GTA San Andreas',s:step('ok','Read the app',tm('1 s'))+step('no','Copy to the phone','','<div class="y">Not enough space: 1.6 GB needed, 900 MB free</div>')+step('','Install'),b:[['Close','']]}
+};
+S.back=S.work;
+function newHtml(k){const n=N[k];
+ let h=`<div class="pnl hero4 new" data-part="P5 Hero"><div class="top"><div class="appic">SA</div><b>${n.h}</b>${n.n?`<small style="color:var(--fg2);font-size:12px;margin-top:1px">${n.n}</small>`:''}<div class="ver"><i class="old">${n.v[0]}</i>${AR}<i>${n.v[1]}</i></div></div><div class="strip" data-part="P6 Elevated access strip">${I.shield}<span>Elevated access</span><span>${n.z}</span></div></div>`;
+ if(n.q)h+=`<div class="qbody">${n.q}</div>`; if(n.w)h+=`<div class="qwarn">${n.w}</div>`;
+ if(n.s)h+=`<div class="pnl steps new" data-part="P7 Steps">${n.s}</div>`;
+ return h+`<div class="bf" data-part="P8 Buttons">`+n.b.map(b=>`<span class="btn ${b[1]}">${b[0]}</span>`).join('')+`</div>`}
+let st=localStorage.getItem('aw.st')||'copy',edge=localStorage.getItem('aw.edge')||'plain';
+function draw(){document.getElementById('now').innerHTML=nowHtml(st);const n=document.getElementById('new');n.innerHTML=newHtml(st);n.className='dlg card edge-'+edge;
+ document.querySelectorAll('[data-st]').forEach(b=>b.classList.toggle('on',b.dataset.st==st));document.querySelectorAll('[data-edge]').forEach(b=>b.classList.toggle('on',b.dataset.edge==edge))}
+document.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{st=b.dataset.st;localStorage.setItem('aw.st',st);draw()});
+document.querySelectorAll('[data-edge]').forEach(b=>b.onclick=()=>{edge=b.dataset.edge;localStorage.setItem('aw.edge',edge);draw()});
+draw();
+</script>
+
+</body></html>

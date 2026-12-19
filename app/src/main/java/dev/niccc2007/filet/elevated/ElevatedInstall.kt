@@ -39,12 +39,14 @@ object ElevatedInstall {
      * app built for debugging only). [beforeInstall]: run once every piece is staged and before
      * `pm` installs, null when it may go on (going back a version uninstalls there, so a copy
      * that fails or is cancelled leaves the app as it was). [total]: the bytes to copy, -1 unknown.
+     * [record]: leave a line in Activity; false for an install with a row of its own there.
      */
     class Options(
         val rollback: Boolean = false,
         val downgrade: Boolean = false,
         val total: Long = -1,
         val beforeInstall: (suspend () -> String?)? = null,
+        val record: Boolean = true,
         val onStep: (Step) -> Unit = {},
     )
 
@@ -57,7 +59,7 @@ object ElevatedInstall {
         options: Options = Options(),
     ): SplitInstall.Result {
         val dir = "$STAGE/" + System.currentTimeMillis()
-        val record = runCatching { FiletApp.graphOf(context.applicationContext).elevated.record }.getOrNull()
+        val record = if (!options.record) null else runCatching { FiletApp.graphOf(context.applicationContext).elevated.record }.getOrNull()
         try {
             val staged = ArrayList<String>()
             var done = 0L

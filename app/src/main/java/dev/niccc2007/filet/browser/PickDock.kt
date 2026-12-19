@@ -87,7 +87,7 @@ fun BoxScope.PickDock(vm: BrowserViewModel, pane: PaneController, onHeight: (Int
     val external = vm.pickRequest
 
     val want = live?.spec?.want
-        ?: if (external?.allowMultiple == true) PickSpec.Want.FILES else PickSpec.Want.FILE
+        ?: external?.want ?: PickSpec.Want.FILE
     // Every pick follows the pane in front, and steps aside on a page nothing is picked from:
     // see `PickCard.shownIn`, which holds the rule and the reasoning.
     val kind = pane.state.collectAsState().value.kind
@@ -134,7 +134,7 @@ fun BoxScope.PickDock(vm: BrowserViewModel, pane: PaneController, onHeight: (Int
     // A save is answered by a place AND a name, and both can be wrong before anything is
     // written: a folder that cannot be written to, a name that cannot be a file's, a name that
     // is already there. Each is said on the card as it happens rather than after a confirm.
-    val liveSpec = live?.spec
+    val liveSpec = live?.spec ?: vm.activePickSpec()
     val save = if (want == PickSpec.Want.SAVE && liveSpec != null) {
         val typed by vm.pickName.collectAsState()
         SaveState.of(vm, liveSpec, folder, typed)

@@ -218,9 +218,15 @@ fun FiletDialogs(vm: BrowserViewModel) {
     // holding the paths it will act on, and it lives on the browser state beside the drag it
     // came from rather than in the one-at-a-time modal slot.
     val browser by vm.state.collectAsState()
-    browser.dropAsk?.let { DropDialog(it, vm::answerDrop, vm::cancelDrop) }
+    browser.dropAsk?.let { drop ->
+        // Where they land, and where they leave when it is a move.
+        val mark = dev.niccc2007.filet.elevated.throughElevated(vm.vfs, drop.paths.map { drop.dest.child(it.name) } + drop.paths)
+        DropDialog(drop, vm::answerDrop, vm::cancelDrop, elevated = mark)
+    }
     browser.denied?.let { DeniedDialog(it, vm::dismissDenial) }
-    browser.duplicateAsk?.let { DuplicateDialog(it, vm::confirmDuplicate, vm::cancelDuplicate) }
+    browser.duplicateAsk?.let {
+        DuplicateDialog(it, vm::confirmDuplicate, vm::cancelDuplicate, elevated = dev.niccc2007.filet.elevated.throughElevated(vm.vfs, it.paths))
+    }
     browser.stopAsk?.let { items ->
         val askAgain by vm.prefs.stopConfirm.collectAsState()
         StopDialog(
@@ -238,9 +244,13 @@ fun FiletDialogs(vm: BrowserViewModel) {
         is Dialog.NewFolder -> NameDialog(
             vm.createTargetName()?.let { "New folder in $it" } ?: "New folder",
             "", "Create", vm::dismissDialog,
+            elevated = newHereElevated(vm),
         ) { vm.createFolder(it) }
-        is Dialog.NewFile -> NewFileDialog(vm::dismissDialog) { vm.createFile(it) }
-        is Dialog.Rename -> NameDialog("Rename", d.node.name, "Rename", vm::dismissDialog, selectStem = true) {
+        is Dialog.NewFile -> NewFileDialog(vm::dismissDialog, elevated = newHereElevated(vm)) { vm.createFile(it) }
+        is Dialog.Rename -> NameDialog(
+            "Rename", d.node.name, "Rename", vm::dismissDialog, selectStem = true,
+            elevated = dev.niccc2007.filet.elevated.throughElevated(vm.vfs, remember(d) { listOf(d.node.path) }),
+        ) {
             vm.rename(d.node.path, it, follow = d.open)
         }
         is Dialog.Compress -> CompressDialog(vm, d.draft)
@@ -269,10 +279,13 @@ fun FiletDialogs(vm: BrowserViewModel) {
             } else {
                 PropertiesDialog(vm, d.node, vm::dismissDialog)
             }
-        is Dialog.PropertiesMany -> PropertiesManyDialog(d.nodes, vm::dismissDialog)
+        is Dialog.PropertiesMany -> PropertiesManyDialog(vm, d.nodes, vm::dismissDialog)
         is Dialog.WifiSaved -> dev.niccc2007.filet.qr.WifiSavedDialog(d.ssid, d.password, vm, vm::dismissDialog)
         is Dialog.LinkSheet -> dev.niccc2007.filet.links.LinkSheetDialog(vm, d.form, vm::dismissDialog)
-        is Dialog.NewLink -> NameDialog("New link", d.name, "Create", vm::dismissDialog, selectStem = true) {
+        is Dialog.NewLink -> NameDialog(
+            "New link", d.name, "Create", vm::dismissDialog, selectStem = true,
+            elevated = dev.niccc2007.filet.elevated.throughElevated(vm.vfs, remember(d) { listOf(d.into.child(d.name)) }),
+        ) {
             vm.createLink(d.into, it)
         }
         is Dialog.BrokenLink -> dev.niccc2007.filet.links.BrokenLinkDialog(vm, d.file, vm::dismissDialog)
@@ -286,13 +299,19 @@ fun FiletDialogs(vm: BrowserViewModel) {
  * nothing to choose between here. Moving something into the folder it is already in is a no-op,
  * which is why this case used to be refused outright.
  */
+/** Whether New folder and New file, made in the folder on screen, go through Elevated access. */
+@Composable
+private fun newHereElevated(vm: BrowserViewModel): Boolean =
+    dev.niccc2007.filet.elevated.throughElevated(vm.vfs, remember { listOfNotNull(vm.createTarget()?.child("new")) })
+
 @Composable
 fun DuplicateDialog(
     pending: dev.niccc2007.filet.browser.PendingDuplicate,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    elevated: Boolean = false,
 ) {
-    Dlg(onDismiss = onDismiss) {
+    Dlg(onDismiss = onDismiss, elevated = elevated) {
         DlgHeader(FiletIcons.Copy, "Make a copy", onClose = onDismiss)
         DlgBody {
             Text(
@@ -375,8 +394,9 @@ fun DropDialog(
     pending: PendingDrop,
     onAnswer: (DropAction) -> Unit,
     onDismiss: () -> Unit,
+    elevated: Boolean = false,
 ) {
-    Dlg(onDismiss = onDismiss) {
+    Dlg(onDismiss = onDismiss, elevated = elevated) {
         DlgHeader(
             FiletIcons.Cut,
             if (pending.count == 1) "Drop 1 item" else "Drop ${pending.count} items",
@@ -421,6 +441,7 @@ fun NameDialog(
     confirm: String,
     onDismiss: () -> Unit,
     selectStem: Boolean = false,
+    elevated: Boolean = false,
     onDone: (String) -> Unit,
 ) {
     val stemEnd = if (selectStem) initial.lastIndexOf('.').let { if (it > 0) it else initial.length } else initial.length
@@ -430,7 +451,7 @@ fun NameDialog(
     val invalid = value.text.contains('/') || value.text == "." || value.text == ".."
     // dismissOnScrim is off: there is typing in here, and a stray tap outside the card throwing
     // away a half-entered name is the kind of loss nobody reports and everybody resents.
-    Dlg(onDismiss = onDismiss, dismissOnScrim = false) {
+    Dlg(onDismiss = onDismiss, dismissOnScrim = false, elevated = elevated) {
         DlgHeader(FiletIcons.Rename, title, onClose = onDismiss)
         DlgBody {
             // The kit's field over a TextFieldValue, which keeps the stem selected, so typing
@@ -458,14 +479,14 @@ fun NameDialog(
  * file is made as typed. The rule is [NewFileName].
  */
 @Composable
-fun NewFileDialog(onDismiss: () -> Unit, onDone: (String) -> Unit) {
+fun NewFileDialog(onDismiss: () -> Unit, elevated: Boolean = false, onDone: (String) -> Unit) {
     var value by remember { mutableStateOf(TextFieldValue("")) }
     var ending by remember { mutableStateOf(NewFileName.DEFAULT) }
     var open by remember { mutableStateOf(false) }
     val own = NewFileName.ownEnding(value.text)
     val made = NewFileName.of(value.text, ending)
     val invalid = value.text.contains('/') || value.text.trim() == "." || value.text.trim() == ".."
-    Dlg(onDismiss = onDismiss, dismissOnScrim = false) {
+    Dlg(onDismiss = onDismiss, dismissOnScrim = false, elevated = elevated) {
         DlgHeader(FiletIcons.Rename, "New file", onClose = onDismiss)
         DlgBody {
             DlgField(
@@ -622,7 +643,8 @@ private fun PropertiesDialog(vm: BrowserViewModel, node: VNode, onDismiss: () ->
     var part by remember(node.path) { mutableStateOf(PartLooks.of(node)) }
     LaunchedEffect(node.path) { if (part == null) part = vm.partVerdictOf(node) }
 
-    Dlg(onDismiss = onDismiss) {
+    val elevated = dev.niccc2007.filet.elevated.throughElevated(vm.vfs, remember(node.path) { listOf(node.path) }, reading = true)
+    Dlg(onDismiss = onDismiss, elevated = elevated) {
         DlgHeader(
             if (node.isDir) FiletIcons.Folder else FiletIcons.Info,
             node.name,
@@ -702,7 +724,7 @@ private fun PropertiesDialog(vm: BrowserViewModel, node: VNode, onDismiss: () ->
  * and the size counts up as they go.
  */
 @Composable
-private fun PropertiesManyDialog(nodes: List<VNode>, onDismiss: () -> Unit) {
+private fun PropertiesManyDialog(vm: BrowserViewModel, nodes: List<VNode>, onDismiss: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val sum = remember(nodes) { SelectionSummary.of(nodes) }
     val engine = remember { dev.niccc2007.filet.FiletApp.graphOf(context).sizes.engine }
@@ -715,7 +737,8 @@ private fun PropertiesManyDialog(nodes: List<VNode>, onDismiss: () -> Unit) {
     }.collectAsState(initial = flows.map { it.value })
     val size = SelectionSize.of(sum.fileBytes, sum.unknown, totals)
 
-    Dlg(onDismiss = onDismiss) {
+    val elevated = dev.niccc2007.filet.elevated.throughElevated(vm.vfs, remember(nodes) { nodes.map { it.path } }, reading = true)
+    Dlg(onDismiss = onDismiss, elevated = elevated) {
         DlgHeader(
             FiletIcons.Info,
             "${nodes.size} items",
@@ -801,7 +824,9 @@ private fun CompressDialog(vm: BrowserViewModel, draft: CompressDraft?) {
     // Asked again when Change brings the dialogue back with another folder.
     val keepWhy = remember(draft) { vm.compressDeleteBlock() }
 
-    Dlg(onDismiss = vm::dismissDialog, dismissOnScrim = false) {
+    val elevated = dev.niccc2007.filet.elevated.throughElevated(vm.vfs, remember(draft) { listOfNotNull(vm.compressDestination()?.child("new")) }) ||
+        dev.niccc2007.filet.elevated.throughElevated(vm.vfs, remember(draft) { vm.compressItems().map { it.path } }, reading = true)
+    Dlg(onDismiss = vm::dismissDialog, dismissOnScrim = false, elevated = elevated) {
         DlgHeader(
             FiletIcons.Zip,
             "Compress",

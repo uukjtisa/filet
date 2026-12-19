@@ -319,7 +319,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     /** App jobs through Elevated access (install, going back, Undo update, Clear data), in their one dialogue. */
-    val appJobs = dev.niccc2007.filet.elevated.AppJobs(graph, viewModelScope).also { jobs -> jobs.work.say = { toast(it) } }
+    val appJobs = dev.niccc2007.filet.elevated.AppJobs(graph, viewModelScope).also { jobs ->
+        jobs.work.say = { failed, said -> ended(dev.niccc2007.filet.jobs.JobKind.APP, failed, said) }
+    }
 
     private val _tabs = MutableStateFlow<List<PaneController>>(emptyList())
     val tabs: StateFlow<List<PaneController>> = _tabs.asStateFlow()
@@ -3051,6 +3053,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * activity rather than a piece of state that moves.
      */
     var pickRequest: dev.niccc2007.filet.pick.PickRequest? = null
+        set(value) {
+            // Set again by every recomposition of the picker's screen; only a new one starts the name over.
+            if (field == value) return
+            field = value
+            _pickName.value = value?.name.orEmpty()
+        }
 
     val picking: Boolean get() = pickRequest != null
 
@@ -3080,6 +3088,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     /** Hand the selection back to the app that asked. Set by the picker activity. */
     var onPickConfirm: (() -> Unit)? = null
+
+    /** The folder chosen, or the file to save into, when the app that asked wants a place. */
+    var onPickPlace: ((VPath) -> Unit)? = null
 
     /** Give up and return a cancel. Set by the picker activity. */
     var onPickCancel: (() -> Unit)? = null
@@ -3899,12 +3910,14 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     fun pickRowState(node: VNode): dev.niccc2007.filet.pick.PickSpec.RowState? = activePickSpec()?.rowState(node)
 
-    private fun activePickSpec(): dev.niccc2007.filet.pick.PickSpec? =
+    internal fun activePickSpec(): dev.niccc2007.filet.pick.PickSpec? =
         _inAppPick.value?.spec ?: pickRequest?.let { request ->
             dev.niccc2007.filet.pick.PickSpec(
                 title = "",
-                want = if (request.allowMultiple) dev.niccc2007.filet.pick.PickSpec.Want.FILES else dev.niccc2007.filet.pick.PickSpec.Want.FILE,
+                want = request.want,
                 accept = dev.niccc2007.filet.pick.PickFilter.Request(request),
+                name = request.name,
+                saveExtension = request.saveExtension,
             )
         }
 
@@ -4008,23 +4021,24 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     fun confirmPicking() {
         val live = _inAppPick.value
-        if (live == null) {
+        val spec = activePickSpec() ?: return
+        if (live == null && !spec.want.isPlace) {
             onPickConfirm?.invoke()
             return
         }
         // `active` as well as `cwd`: in tree view `cwd` is the volume root and the folder being
         // looked at is the open branch. See PickSpec.folderOf. The pane in front, whichever tab
         // it is: the card is drawn there and nowhere else (PickCard.shownIn).
-        val here = (focusedPane() ?: live.pane).state.value
-        val result = live.spec.resultFor(here.cwd, _pickChosen.value, here.active, _pickName.value)
+        val here = (focusedPane() ?: live?.pane ?: return).state.value
+        val result = spec.resultFor(here.cwd, _pickChosen.value, here.active, _pickName.value)
         if (result == null) {
             toast(
-                when (live.spec.want) {
+                when (spec.want) {
                     dev.niccc2007.filet.pick.PickSpec.Want.SAVE ->
                         dev.niccc2007.filet.pick.PickName.problem(_pickName.value) ?: "Open a folder first"
                     dev.niccc2007.filet.pick.PickSpec.Want.FOLDER -> "Open a folder first"
                     dev.niccc2007.filet.pick.PickSpec.Want.FILE,
-                    dev.niccc2007.filet.pick.PickSpec.Want.FILES -> "Select ${live.spec.accept.what} first"
+                    dev.niccc2007.filet.pick.PickSpec.Want.FILES -> "Select ${spec.accept.what} first"
                     dev.niccc2007.filet.pick.PickSpec.Want.ITEMS -> "Hold a file or folder to select it first"
                 },
             )
@@ -4032,8 +4046,14 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
         // A save into a folder that cannot take one is refused HERE, before the pick ends, so
         // the answer is to walk somewhere else rather than to start again.
-        if (live.spec.want == dev.niccc2007.filet.pick.PickSpec.Want.SAVE) {
+        if (spec.want == dev.niccc2007.filet.pick.PickSpec.Want.SAVE) {
             writeBlockReason(result.first.parent)?.let { toast(it); return }
+        }
+        // Another app's: the answer goes back through its Activity, and a refusal there leaves the
+        // pick open to walk somewhere else.
+        if (live == null) {
+            onPickPlace?.invoke(result.first)
+            return
         }
         // ONE confirm, always.
         //
@@ -4045,6 +4065,14 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         // now (see `watchPickFolder`), so what is on screen is already the answer and there is
         // nothing left to confirm a second time.
         finishPick(result)
+    }
+
+    /** Opens the pick where the app that asked said to: [at], or the folder it is in when it is a file. */
+    private fun openPickAt(pane: PaneController, at: VPath) {
+        viewModelScope.launch {
+            val node = withContext(Dispatchers.IO) { runCatching { graph.vfs.stat(at) }.getOrNull() } ?: return@launch
+            (if (node.isDir) at else at.parent)?.let(pane::jumpTo)
+        }
     }
 
     /** Cancel, from the notice or the back gesture. Nothing is applied. */
@@ -4510,6 +4538,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
     fun askNewFile() = _dialog.update { Dialog.NewFile }
 
+    /** The folder [createFolder] and [createFile] make things in. */
+    fun createTarget(): VPath? = focusedPane()?.state?.value?.target
+
     /**
      * New inside › for the one folder held in Tree view: its fold opens, it becomes the folder
      * being worked in, and the dock's own New flow runs there. The selection is cleared first, so
@@ -4614,10 +4645,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     private var compressFrom: PaneController? = null
 
     /** What Compress acts on: what New archive picked, else the selection. */
-    private fun compressItems(): List<VNode> = compressing?.items ?: focusedPane()?.selectedNodes().orEmpty()
+    internal fun compressItems(): List<VNode> = compressing?.items ?: focusedPane()?.selectedNodes().orEmpty()
 
     /** Where Compress writes: the folder New archive was asked in or Change chose, else the selection's own. */
-    private fun compressDestination(): VPath? = compressing?.into ?: selectionFolder()
+    internal fun compressDestination(): VPath? = compressing?.into ?: selectionFolder()
 
     /**
      * Where Compress writes, in words, for the dialogue's Saves to: "Download › Trips". From a
@@ -8431,6 +8462,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     else kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { graph.vfs.openRead(member.path) to member.size }.getOrNull() }
                 },
                 readable = !lockerPrivate(node),
+                afterStep = "Place its data file".takeIf { extras.any { it.endsWith(".obb", ignoreCase = true) } },
             ) { listOfNotNull(placeObbs()) }
             return
         }
@@ -11133,7 +11165,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 // One tab, on Home. Home is where the categories are, and a picture pick that
                 // starts in Photos is already most of the way to its answer - whereas the
                 // volume root a cold start would otherwise land on is a folder of folders.
-                restored += newPane().also { it.openHome() }
+                val first = newPane().also { it.openHome() }
+                restored += first
+                pickRequest?.start?.let { at -> openPickAt(first, at) }
             } else {
                 val home = newPane().also { it.openHome() }
                 // walking: the single pane a cold start opens, before any tree exists.
