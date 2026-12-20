@@ -45,8 +45,9 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
     /** Whether the person said this phone has a Wireless debugging screen ([ElevatedRoute.pairsOnScreen]). */
     fun toldScreen(): Boolean = graph()?.prefs?.getString(KEY_SCREEN) == "1"
 
-    fun tellScreen() {
-        graph()?.prefs?.putString(KEY_SCREEN, "1")
+    /** Set, or taken back by "No Wireless debugging?", so a mistaken tap is never for good. */
+    fun tellScreen(has: Boolean) {
+        graph()?.prefs?.putString(KEY_SCREEN, if (has) "1" else null)
     }
 
     /** Filet's key has been paired with this phone's Wireless debugging. */

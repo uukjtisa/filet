@@ -331,7 +331,13 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
                                         }
                                     },
                                     aside = "No Wireless debugging? Use the PC tab",
-                                    onAside = { pick(Elevated.Route.DESKTOP) },
+                                    onAside = {
+                                        if (toldScreen) {
+                                            elevated.wireless.tellScreen(false)
+                                            toldScreen = false
+                                        }
+                                        pick(Elevated.Route.DESKTOP)
+                                    },
                                     button = if (running == null && failed == null) "Open Wireless debugging" else null,
                                     onButton = {
                                         elevated.begin(Elevated.Route.WIRELESS)
@@ -350,7 +356,7 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
                                     say = listOf("This phone has no pairing screen, so one start from your PC pairs the Wi-Fi it is on. After that, Wi-Fi starts it with no PC."),
                                     extra = {
                                         StepLink("It has Wireless debugging") {
-                                            elevated.wireless.tellScreen()
+                                            elevated.wireless.tellScreen(true)
                                             toldScreen = true
                                         }
                                     },
