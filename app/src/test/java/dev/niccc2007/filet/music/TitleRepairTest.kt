@@ -189,4 +189,44 @@ class TitleRepairTest {
     fun `a file with no title gives nothing`() {
         assertTrue(TitleRepair.plan(listOf(song(null, "Music"), song("  ", "Music"))).items.isEmpty())
     }
+
+    // ── a downloader that names files "<video title>-<uploader>-<code>" and writes no tags ──
+
+    @Test
+    fun `the uploader and the code go, and the uploader is the artist when there is none`() {
+        // YouTube's channel for the act: certain.
+        val sing = song("Sing Me Your Song Again, Daddy-Jose Mari Chan   Topic-e2a7b8b9470c5e3ab72f015570d060ff", null)
+        assertEquals("Sing Me Your Song Again, Daddy" to "Jose Mari Chan", repaired(sing.title!!, null))
+        val lines = TitleRepair.plan(listOf(sing)).items
+        assertEquals(1, lines.size)
+        assertTrue(lines[0].strong)
+        assertEquals("Jose Mari Chan", lines[0].artist)
+        // Any other channel is a guess, offered unticked, and still what is looked up.
+        assertEquals("Don't Forget To Remember" to "beegees", repaired("Don't Forget To Remember-beegees-3b2b67f9b34278cd6a39c76b5d6b615f", "<unknown>"))
+        val guess = TitleRepair.plan(listOf(song("Leader of the Band-Dan Fogelberg-1d8d7cec92ef7ec4cf5196ae282ee6f3", "<unknown>"))).items
+        assertTrue(guess.any { it.kind == CleanUp.Kind.ARTIST_FROM_TITLE && !it.strong && it.artist == "Dan Fogelberg" })
+    }
+
+    @Test
+    fun `the dash the downloader took out still splits the title, and junk still goes`() {
+        val raw = "Luther Vandross   Dance With My Father (Official Video)-Luther Vandross-02b1754006cf390a6ba0e9b6c7b4cd73"
+        assertEquals("Dance With My Father" to "Luther Vandross", repaired(raw, null))
+        assertEquals("Luther Vandross - Dance With My Father", TitleRepair.clean(raw).text)
+        assertTrue(TitleRepair.needs(song(raw, "Luther Vandross")))
+    }
+
+    @Test
+    fun `the act's own name comes off the front of its title`() {
+        assertEquals("Dance With My Father" to "Luther Vandross", repaired("Luther Vandross - Dance With My Father", "Luther Vandross"))
+        // Another act's name, or a version after the dash, is left as it is.
+        assertEquals("Someone - Dance With My Father" to "Luther Vandross", repaired("Someone - Dance With My Father", "Luther Vandross"))
+        assertEquals("Luther Vandross - Live" to "Luther Vandross", repaired("Luther Vandross - Live", "Luther Vandross"))
+    }
+
+    @Test
+    fun `a title with no code at its end is not read as a downloader's`() {
+        assertNull(TitleRepair.clean("Spider-Man-Theme").uploader)
+        assertNull(TitleRepair.clean("Song-Artist-0123456789abcdef").uploader)
+        assertFalse(TitleRepair.needs(song("Spider-Man-Theme", "Danny Elfman")))
+    }
 }

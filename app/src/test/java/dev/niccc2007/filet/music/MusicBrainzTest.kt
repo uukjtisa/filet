@@ -68,4 +68,19 @@ class MusicBrainzTest {
         assertEquals(4, at.size)
         assertTrue(at.toString(), at.zipWithNext().all { (a, b) -> b - a >= 1_000 })
     }
+
+    @Test
+    fun `an artist the phrase search can't find is found by the title alone`() = runTest {
+        val bee = """{"recordings":[{"id":"r","score":100,"title":"Don't Forget to Remember",
+          "artist-credit":[{"name":"Bee Gees","artist":{"name":"Bee Gees"}}],
+          "releases":[{"id":"x","title":"Cucumber Castle","status":"Official","date":"1970-04-01",
+            "release-group":{"primary-type":"Album"},"media":[{"position":1,"track":[{"number":"3"}],"track-count":12,"track-offset":2}]}]}]}"""
+        val asked = ArrayList<String>()
+        val mb = MusicBrainz(fetch = { url -> asked += url; if ("artist" in URLDecoder.decode(url, "UTF-8")) """{"recordings":[]}""" else bee }, gate = RateGate(0) { testScheduler.currentTime })
+        assertEquals("Cucumber Castle", mb.recording("Don't Forget To Remember", "beegees")?.album)
+        assertEquals(2, asked.size)
+        assertEquals("recording:\"Don't Forget To Remember\"", URLDecoder.decode(asked[1].substringAfter("query=").substringBefore("&"), "UTF-8"))
+        // Someone else's song of that name is not taken.
+        assertNull(mb.recording("Don't Forget To Remember", "Somebody Else"))
+    }
 }

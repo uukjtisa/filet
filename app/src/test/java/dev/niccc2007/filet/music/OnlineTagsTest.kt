@@ -117,10 +117,11 @@ class OnlineTagsTest {
         assertEquals(listOf("mb"), asked)
         asked.clear()
         assertEquals(Source.DEEZER, tags("""{"recordings":[]}""", dzSearch).find(lookup)!!.source)
-        assertEquals(listOf("mb", "dz"), asked)
+        // MusicBrainz twice: by title and artist, then by title alone (MusicBrainz.recordings).
+        assertEquals(listOf("mb", "mb", "dz"), asked)
         asked.clear()
         assertEquals(Source.ITUNES, tags(null, """{"data":[]}""").find(lookup)!!.source)
-        assertEquals(listOf("mb", "dz", "it"), asked)
+        assertEquals(listOf("mb", "mb", "dz", "it"), asked)
     }
 
     @Test

@@ -45,8 +45,17 @@ class MusicBrainz(
     suspend fun recording(title: String, artist: String): MusicFill.Match? = recordings(title, artist).firstOrNull()
 
     /** Every release [title] by [artist] is on, best first ([MusicFill.ranked]). */
-    suspend fun recordings(title: String, artist: String): List<MusicFill.Match> {
-        val text = gate.pass { fetch(recordingUrl(title, artist)) } ?: return emptyList()
+    suspend fun recordings(title: String, artist: String): List<MusicFill.Match> =
+        search(recordingUrl(title, artist), title, artist).ifEmpty { search(titleUrl(title), title, artist) }
+
+    /**
+     * Bug identified here: an artist written as one word ("beegees", a channel's name) matched no
+     * artist in the search itself, which is a phrase, so the answer was empty before any act could
+     * be compared. The title alone is asked next, and the same check ([MusicFill.ranked], whose
+     * name keys have no spaces, so "beegees" is "Bee Gees") keeps only the artist's recordings.
+     */
+    private suspend fun search(url: String, title: String, artist: String): List<MusicFill.Match> {
+        val text = gate.pass { fetch(url) } ?: return emptyList()
         return runCatching { MusicFill.ranked(text, title, artist) }.getOrDefault(emptyList())
     }
 
@@ -99,6 +108,9 @@ class MusicBrainz(
             val q = "recording:" + phrase(title) + " AND artist:" + phrase(ArtistSplit.lead(artist))
             return BASE + "recording/?query=" + enc(q) + "&fmt=json&limit=15"
         }
+
+        /** The recording search for [title] by anyone, for [recordings]' second question. */
+        fun titleUrl(title: String): String = BASE + "recording/?query=" + enc("recording:" + phrase(title)) + "&fmt=json&limit=50"
 
         /** The front cover of the release, scaled to 500 pixels, from the Cover Art Archive. */
         fun coverUrl(releaseId: String): String = "https://coverartarchive.org/release/$releaseId/front-500"

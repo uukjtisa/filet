@@ -6,9 +6,16 @@ import dev.niccc2007.filet.vfs.VPath
  * Repairs for titles and artists that a downloader wrote, worked out from the tags alone.
  *
  * Songs saved by a downloader arrive as "Circles _054104" with the artist "Music" (the folder's
- * name), or "DJ Snake ft. Justin Bieber - Let Me Love You _014649". Four repairs, in this order:
+ * name), or "DJ Snake ft. Justin Bieber - Let Me Love You _014649". Another names its files
+ * "<video title>-<uploader>-<32 hex digits>" and writes no tags, so the title is that whole name;
+ * it also takes the dashes out of both parts, leaving "Luther Vandross   Dance With My Father"
+ * where the video said "Luther Vandross - Dance With My Father". Four repairs, in this order:
  *
- *  1. The stamp at the very end ("_054646", with or without a space before it) goes.
+ *  1. The stamp at the very end ("_054646", with or without a space before it) goes, and so do
+ *     the uploader and the code after the title ([DOWNLOAD_CODE]). There a run of three or more
+ *     spaces is the dash that was taken out. The uploader is the artist when there is none and
+ *     the title names none: certain for YouTube's "<act> - Topic" channels and for an act the
+ *     library knows, a guess otherwise.
  *  2. Junk brackets go: "(Official Video)", "[HD]", "(Lyrics)". A bracket that says something about
  *     the version stays (Slowed, Reverb, Remix, Live, Remastered, feat.), and so does every bracket
  *     not on the junk list, "(Rated R)" and "(PURPOSE - The Movement)" among them.
@@ -46,8 +53,12 @@ object TitleRepair {
      */
     data class Split(val artist: String, val credit: String?, val rest: String, val strong: Boolean)
 
-    /** A title with its stamp and junk brackets taken off, and what was taken, as the page says it. */
-    data class Cleaned(val text: String, val removed: List<String>)
+    /**
+     * A title with its stamp and junk brackets taken off, and what was taken, as the page says it.
+     * [uploader] is the act a downloader's file name ends with ([DOWNLOAD_CODE]), [topic] when it
+     * was YouTube's channel for that act.
+     */
+    data class Cleaned(val text: String, val removed: List<String>, val uploader: String? = null, val topic: Boolean = false)
 
     /** The ids of the lines of one file. */
     fun repairId(path: VPath) = "repair:$path"
@@ -83,13 +94,31 @@ object TitleRepair {
         return Cleaned(tidy(out), removed)
     }
 
-    /** The stamp, then the junk, off [title]; what was taken is in [Cleaned.removed]. */
+    /** The downloader's ending, then the stamp, then the junk, off [title]; what was taken is in [Cleaned.removed]. */
     fun clean(title: String): Cleaned {
-        val noStamp = stripStamp(title)
-        val stamped = noStamp != title.trimEnd()
+        val tail = DOWNLOAD_CODE.find(title.trimEnd())
+        val body = if (tail == null) title else title.trimEnd().substring(0, tail.range.first).replace(LOST_DASH, " - ")
+        val channel = tail?.groupValues?.get(1)?.replace(SPACES, " ")?.trim().orEmpty()
+        val topic = TOPIC.containsMatchIn(channel)
+        val uploader = channel.replace(TOPIC, "").replace(CHANNEL_WORDS, "").trim().takeIf { u -> u.any { it.isLetter() } }
+        val noStamp = stripStamp(body)
+        val stamped = noStamp != body.trimEnd()
         val junk = stripJunk(noStamp)
-        val removed = junk.removed.map { "“$it”" } + listOfNotNull("download number".takeIf { stamped })
-        return Cleaned(junk.text, removed)
+        val removed = junk.removed.map { "“$it”" } +
+            listOfNotNull("download number".takeIf { stamped }, "uploader and download code".takeIf { tail != null })
+        return Cleaned(junk.text, removed, uploader, topic && uploader != null)
+    }
+
+    /**
+     * The artist a downloader's file name gives ([Cleaned.uploader]) when [artist] is a
+     * placeholder and the title names none, else null.
+     */
+    fun fromUploader(cleaned: Cleaned, artist: String?, known: (String) -> Boolean): Split? {
+        val up = cleaned.uploader ?: return null
+        if (!placeholder(artist) || cleaned.text.isBlank()) return null
+        val credit = pullCredit(up)
+        val act = (credit?.rest ?: up).trim().takeIf { it.isNotEmpty() } ?: return null
+        return Split(act, credit?.credit, cleaned.text, strong = cleaned.topic || known(act))
     }
 
     /**
@@ -97,7 +126,7 @@ object TitleRepair {
      * whether a name is an act with songs of its own in the library.
      */
     fun split(title: String, artist: String?, known: (String) -> Boolean): Split? {
-        if (!placeholder(artist)) return null
+        if (!placeholder(artist)) return sameAct(title, artist!!)
         SPACED_DASH.find(title)?.let { m ->
             val left = title.substring(0, m.range.first).trim()
             val right = title.substring(m.range.last + 1).trim()
@@ -111,6 +140,19 @@ object TitleRepair {
             if (left.length >= 3 && right.length >= 3) return build(left, right, strong = false)
         }
         return null
+    }
+
+    /**
+     * "A - T" under the artist A: the act's name taken off the front of the title, so the title is
+     * T alone. Null for any other title.
+     */
+    private fun sameAct(title: String, artist: String): Split? {
+        val m = SPACED_DASH.find(title) ?: return null
+        val left = title.substring(0, m.range.first).trim()
+        val right = title.substring(m.range.last + 1).trim()
+        if (right.isEmpty() || VERSION_ONLY.matches(right)) return null
+        if (MusicNames.key(left).isEmpty() || MusicNames.key(left) != MusicNames.key(artist)) return null
+        return Split(artist.trim(), null, right, strong = true)
     }
 
     private fun build(left: String, right: String, strong: Boolean): Split? {
@@ -172,6 +214,7 @@ object TitleRepair {
     fun needs(song: Song): Boolean {
         val title = song.title?.takeIf { it.isNotBlank() } ?: return false
         if (stripStamp(title) != title.trimEnd()) return true
+        if (DOWNLOAD_CODE.containsMatchIn(title.trimEnd())) return true
         val artist = song.artist
         return !artist.isNullOrBlank() && placeholder(artist) && !MusicNames.missing(artist)
     }
@@ -211,7 +254,7 @@ object TitleRepair {
         val raw = song.title?.takeIf { it.isNotBlank() } ?: return null
         val cleaned = clean(raw)
         val text = cleaned.text.ifBlank { raw }
-        return Analysis(song, raw, if (cleaned.text.isBlank()) emptyList() else cleaned.removed, text, known)
+        return Analysis(song, raw, if (cleaned.text.isBlank()) emptyList() else cleaned.removed, text, known, cleaned)
     }
 
     private class Analysis(
@@ -221,8 +264,18 @@ object TitleRepair {
         /** The title with stamp and junk gone. */
         val text: String,
         val known: (String) -> Boolean,
+        val cleaned: Cleaned,
     ) {
-        val split: Split? = split(text, song.artist, known)
+        private val titleSplit: Split? = split(text, song.artist, known)
+        val split: Split? = titleSplit ?: fromUploader(cleaned, song.artist, known)
+
+        /** What the artist line says it did. */
+        private val artistNote: String = when {
+            split == null -> ""
+            !placeholder(song.artist) -> "artist's name taken off the title"
+            titleSplit == null -> "artist taken from the uploader"
+            else -> "artist taken from the title"
+        }
 
         /** [text] with its credit at the end: the title of a file with no artist to read. */
         val credited: String get() = moveCredit(text)
@@ -244,7 +297,7 @@ object TitleRepair {
             }
             val to = composed(split)
             if (split.strong) {
-                val note = why("artist taken from the title", creditNote(split.rest, split.credit))
+                val note = why(artistNote, creditNote(split.rest, split.credit))
                 return listOf(CleanUp.Item(aid, CleanUp.Kind.ARTIST_FROM_TITLE, listOf(raw), to, 1, artist = split.artist, why = note))
             }
             val out = ArrayList<CleanUp.Item>()
@@ -256,7 +309,7 @@ object TitleRepair {
             }
             out += CleanUp.Item(
                 aid, CleanUp.Kind.ARTIST_FROM_TITLE, listOf(from), to, 1, artist = split.artist,
-                why = "artist taken from the title, no spaces around the dash", strong = false,
+                why = if (titleSplit == null) artistNote else "artist taken from the title, no spaces around the dash", strong = false,
             )
             return out
         }
@@ -277,9 +330,13 @@ object TitleRepair {
                 if (text != raw && id !in off) title = text
                 if (aid !in off) {
                     // On the title as it now stands: the stamp is still there when its line is off.
-                    split(title, song.artist, known)?.let {
-                        title = composed(it)
-                        artist = it.artist
+                    val again = split(title, song.artist, known)
+                    if (again != null) {
+                        title = composed(again)
+                        artist = again.artist
+                    } else {
+                        // The uploader names the artist only; the title is the title line's to change.
+                        fromUploader(cleaned, song.artist, known)?.let { artist = it.artist }
                     }
                 }
             }
@@ -338,5 +395,21 @@ object TitleRepair {
     )
 
     private val SPACES = Regex("""\s+""")
+
+    /**
+     * "-<uploader>-<32 hex digits>" at the end of a downloader's file name: the channel the video
+     * came from and the download's own code. Neither part has a dash of its own; the downloader
+     * takes them out.
+     */
+    private val DOWNLOAD_CODE = Regex("""-([^-]+)-[0-9a-f]{32}$""")
+
+    /** Where that downloader took a dash out: the spaces that were around it, and its own. */
+    private val LOST_DASH = Regex("""\s{3,}""")
+
+    /** YouTube's channel made for an act: "Jose Mari Chan - Topic", its dash taken out. */
+    private val TOPIC = Regex("""\s+(?:-\s*)?Topic$""", RegexOption.IGNORE_CASE)
+
+    /** What a label's channel adds to the act's name. */
+    private val CHANNEL_WORDS = Regex("""(?:VEVO|\s+Official)$""", RegexOption.IGNORE_CASE)
     private val TRAILING_DASH = Regex("""\s*[-–|]+$""")
 }
