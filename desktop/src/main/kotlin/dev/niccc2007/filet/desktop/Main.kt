@@ -168,6 +168,7 @@ fun main(args: Array<String>) {
                             host, watch.peers, mounts, rescan = { watch.rescan(); plugged.refresh() },
                             updater = updater,
                             install = { offer -> updater.install(offer, share = host.running.value, quit = ::exitApplication) },
+                            uninstall = { data -> updater.uninstall(data, quit = ::exitApplication) },
                             toTray = toTray,
                             askClose = askClose,
                             settings = settings,

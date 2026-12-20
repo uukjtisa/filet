@@ -126,6 +126,30 @@ class Updater(
         }
     }
 
+    /** Whether this run is the installed app, which is the only one that can uninstall itself. */
+    val canUninstall: Boolean get() = Version.launcher != null
+
+    /**
+     * Uninstall this app: a helper waits for it to exit, removes it through Windows' installer,
+     * and with [removeData] its settings and saved phones too. Starting with the computer is
+     * switched off first, so no entry is left pointing at a removed app. Null when the helper
+     * was started (and [quit] called), else why not.
+     */
+    fun uninstall(removeData: Boolean, quit: () -> Unit): String? {
+        val app = Version.launcher ?: return "Only the installed app can uninstall itself."
+        val code = SelfUninstall.productCode(app) ?: return "Windows lists no uninstall entry for this app."
+        val dir = workDir().apply { mkdirs() }
+        val data = if (removeData) dev.niccc2007.filet.desktop.ConfigStore.defaultFile().parent.toString() else null
+        runCatching { dev.niccc2007.filet.desktop.Autostart.set(false) }
+        val script = InstallScript.uninstall(ownPids(app), code, File(dir, "uninstall.log").path, data)
+        runCatching {
+            ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", InstallScript.encode(script))
+                .directory(dir).redirectErrorStream(true).redirectOutput(File(dir, "uninstall.out")).start()
+        }.onFailure { return it.message ?: "The uninstaller could not be started." }
+        quit()
+        return null
+    }
+
     private fun download(offer: Offer, to: File) {
         val a = offer.installer
         val req = HttpRequest.newBuilder(URI(a.url)).timeout(Duration.ofMinutes(10))
@@ -193,6 +217,20 @@ object InstallScript {
         appendLine("\$a = if (\$code -eq 0 -or \$code -eq 3010) { @('--updated') } else { @(\"--update-failed=\$code\") }")
         if (share) appendLine("\$a = @('--share') + \$a")
         appendLine("Start-Process -FilePath ${q(app)} -ArgumentList \$a")
+    }
+
+    /**
+     * The helper that uninstalls after this process exits: Windows' installer with the product
+     * [code] from the app's own uninstall entry, quietly, then [data] (the settings folder) when
+     * asked. The settings folder is outside the install, so the installer alone never touches it.
+     */
+    fun uninstall(pids: List<Long>, code: String, log: String, data: String?): String = buildString {
+        val ids = pids.joinToString(",")
+        appendLine("\$ErrorActionPreference = 'SilentlyContinue'")
+        appendLine("Wait-Process -Id $ids -Timeout 90")
+        appendLine("if (Get-Process -Id $ids) { exit 1 }")
+        appendLine("Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', ${q(code)}, '/qn', '/norestart', '/l*v', ${q("\"$log\"")}) -Wait")
+        if (data != null) appendLine("Remove-Item -LiteralPath ${q(data)} -Recurse -Force")
     }
 
     /** As `-EncodedCommand` takes it: UTF-16LE, base64. No quoting survives a command line better. */

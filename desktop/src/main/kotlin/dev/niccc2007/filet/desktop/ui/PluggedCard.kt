@@ -111,6 +111,3 @@ private fun PluggedTile(p: PluggedController.Phone, ctl: PluggedController) {
     }
 }
 
-private fun browse(url: String) {
-    Thread { runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) } }.apply { isDaemon = true }.start()
-}

@@ -106,8 +106,3 @@ private fun Bar(edge: Color, content: @Composable androidx.compose.foundation.la
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(Ink.line))
 }
-
-/** Off the window's thread: the browser can take a moment to answer. */
-private fun browse(url: String) {
-    Thread { runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) } }.apply { isDaemon = true }.start()
-}

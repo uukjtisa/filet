@@ -211,8 +211,18 @@ class MountController(
     /** Whether the tool can put its drive driver on this PC and hasn't: Windows then asks once. */
     val driverMissing: Boolean get() = (mounter as? WindowsMounter)?.let { !it.hasDriver && it.canInstallDriver } == true
 
-    /** Windows said no to the driver this session, so Mount doesn't ask again by itself. */
-    @Volatile private var driverRefused = false
+    /** Windows said no to the driver this session, so Mount doesn't ask again by itself; the window offers Try again. */
+    private val _refused = MutableStateFlow(false)
+    val driverRefused: StateFlow<Boolean> = _refused.asStateFlow()
+
+    /** Whether phone drives here are the tool's own (WinFsp), not Windows' network drives. */
+    val ownDrives: Boolean get() = (mounter as? WindowsMounter)?.hasDriver == true
+
+    /** Whether the tool carries the driver and can put it on this PC. */
+    val canAddDriver: Boolean get() = (mounter as? WindowsMounter)?.canInstallDriver == true
+
+    /** Whether this system has the choice of drives at all (Windows). */
+    val choosesDrives: Boolean get() = mounter is WindowsMounter
 
     /** Put the driver on this PC, and take this PC's drives over with it. [onDone] hears whether it is here. */
     fun installDriver(onDone: (Boolean) -> Unit = {}) {
@@ -220,7 +230,7 @@ class MountController(
         _busy.update { it + "driver" }
         scope.launch {
             val ok = withContext(Dispatchers.IO) { (mounter as? WindowsMounter)?.installDriver() == true }
-            driverRefused = !ok
+            _refused.value = !ok
             _problem.value = withContext(Dispatchers.IO) { mounter.unavailable() }
             _busy.update { it - "driver" }
             if (ok) refresh(probe = true)
@@ -381,7 +391,14 @@ class MountController(
                         spaces[target.bare()] = pr.space to MountModel.Health(true)
                         // The first drive on this PC brings the driver for it. A no to Windows' question
                         // is taken as one: the drive is then made the way Windows itself does.
-                        if (driverMissing && !driverRefused) driverRefused = !(mounter as WindowsMounter).installDriver()
+                        if (driverMissing && !_refused.value) {
+                            _busy.update { it + "driver" }
+                            try {
+                                _refused.value = !(mounter as WindowsMounter).installDriver()
+                            } finally {
+                                _busy.update { it - "driver" }
+                            }
+                        }
                         free(letter) ?: mounter.mount(target, name, letter?.letter)
                     }
                 }

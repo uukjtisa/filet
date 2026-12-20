@@ -258,3 +258,8 @@ fun copy(s: String) {
         java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(s), null)
     }
 }
+
+/** A web page in the browser, off the window's thread: the browser can take a moment to answer. The one link opener. */
+fun browse(url: String) {
+    Thread { runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) } }.apply { isDaemon = true }.start()
+}

@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
@@ -71,6 +72,8 @@ fun FiletWindow(
     rescan: () -> Unit,
     updater: Updater,
     install: (Offer) -> Unit,
+    /** Uninstalls the app, its settings too when asked; null when started, else why not. */
+    uninstall: (Boolean) -> String? = { null },
     /** Hides the window to the tray; null where the system has no tray. */
     toTray: (() -> Unit)? = null,
     /** The window's close was asked for: the "Turn off" dialogue is up. */
@@ -146,7 +149,7 @@ fun FiletWindow(
             if (s == null) editingShare = null
             else Scrim { ShareEditSheet(host, s) { editingShare = null } }
         }
-        if (settings) Scrim { SettingsSheet(host, updater, onSettingsDone) }
+        if (settings) Scrim { SettingsSheet(host, updater, mounts, uninstall, onSettingsDone) }
         if (askClose) {
             Box(
                 Modifier.fillMaxSize().background(Color(0x9E04080A))
@@ -593,7 +596,18 @@ private fun NetworkColumn(
     }
     problem?.let { Txt(it, 13, Ink.warn) }
     if (problem == null && !letterFree) Txt("Every drive letter from D: to Z: is in use. Disconnect one to mount another.", 13, Ink.warn)
-    (limit as? WebClientLimit.Verdict.Capped)?.let { c ->
+    val refused by ctl.driverRefused.collectAsState()
+    if (refused && !ctl.ownDrives) {
+        Panel(border = Ink.warnEdge) {
+            Txt(
+                "Windows didn't add the drive driver, so phone drives use Windows' own: C:'s size and a 4 GB file limit.",
+                12.5, Ink.warn,
+            )
+            Btn(if ("driver" in busy) "Adding..." else "Try again", enabled = "driver" !in busy) { ctl.installDriver() }
+        }
+    }
+    // Only Windows' own network drives have the limit; the tool's own drives don't.
+    (limit as? WebClientLimit.Verdict.Capped)?.takeIf { !ctl.ownDrives }?.let { c ->
         Panel(border = Ink.warnEdge) {
             Txt(
                 "Windows stops any file over ${Probe.size(c.limit)} on a network drive, and the copy looks corrupt. " +
@@ -612,6 +626,7 @@ private fun NetworkColumn(
             ctl = ctl,
             problem = problem,
             working = r.id in busy,
+            addingDriver = "driver" in busy,
             error = errors[r.id],
             open = open,
         )
@@ -626,6 +641,7 @@ private fun DeviceTile(
     ctl: MountController,
     problem: String?,
     working: Boolean,
+    addingDriver: Boolean,
     error: MountResult.Failed?,
     open: (Sheet) -> Unit,
 ) {
@@ -688,7 +704,10 @@ private fun DeviceTile(
                         if (dead) Btn(if (working) "Working..." else "Unmount", enabled = !working, kind = BtnKind.WARN) { ctl.unmount(r, view) }
                         else Btn(if (ctl.usesLetters) "Open in Explorer" else "Open", primary = moved == null) { openFolder(r.drive!!.where) }
                     }
-                    MountModel.State.NOT_MOUNTED -> Btn("Mount", enabled = problem == null && !working, primary = true) { open(Sheet.Mount(r.id)) }
+                    MountModel.State.NOT_MOUNTED -> Btn(
+                        if (working && addingDriver) "Adding the drive driver..." else "Mount",
+                        enabled = problem == null && !working, primary = true,
+                    ) { open(Sheet.Mount(r.id)) }
                     MountModel.State.OFFLINE -> Unit
                 }
                 Spacer(Modifier.weight(1f))
@@ -852,7 +871,7 @@ private fun DeviceEditSheet(r: MountModel.PhoneRow, ctl: MountController, close:
 
 /** Settings: how the tool starts, this PC's connection, and its version. */
 @Composable
-private fun SettingsSheet(host: HostService, updater: Updater, done: () -> Unit) {
+private fun SettingsSheet(host: HostService, updater: Updater, mounts: MountController, uninstall: (Boolean) -> String?, done: () -> Unit) {
     val running by host.running.collectAsState()
     val port by host.port.collectAsState()
     var editingPort by remember { mutableStateOf(false) }
@@ -876,8 +895,17 @@ private fun SettingsSheet(host: HostService, updater: Updater, done: () -> Unit)
             onNote = { note = it },
         )
         note?.let { Txt(it, 13, Ink.warn) }
+        if (mounts.choosesDrives) {
+            SheetLabel("DRIVES")
+            DriverRow(mounts)
+        }
         SheetLabel("ABOUT")
         VersionChip(updater)
+        Txt(
+            "Drives made with WinFsp ↗", 12.5, Ink.accent,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { browse("https://github.com/winfsp/winfsp") }.padding(vertical = 2.dp),
+        )
+        if (updater.canUninstall) UninstallRow(uninstall)
         Row {
             Spacer(Modifier.weight(1f))
             Btn("Done", primary = true) { done() }
@@ -936,6 +964,51 @@ private fun SheetFrame(content: @Composable () -> Unit) {
 
 @Composable
 private fun SheetLabel(s: String) = Txt(s, 12, Ink.muted, modifier = Modifier.padding(top = 2.dp))
+
+/** Which drives phones get here: the tool's own (WinFsp) or Windows' network drives, and the way to the first. */
+@Composable
+private fun DriverRow(mounts: MountController) {
+    val busy by mounts.busy.collectAsState()
+    val adding = "driver" in busy
+    // Read again once an install ends; the driver is looked up in Windows' registry.
+    val own = remember(adding) { mounts.ownDrives }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Txt("Phone drives", 13, modifier = Modifier.weight(1f))
+        Txt(if (own) "Filet's own · WinFsp" else "Windows' own · 4 GB file limit", 12.5, Ink.muted)
+        if (!own && mounts.canAddDriver) Btn(if (adding) "Adding..." else "Add the driver", enabled = !adding) { mounts.installDriver() }
+    }
+}
+
+/** Uninstall, behind one question: its drives close, sharing stops, and the settings go only when ticked. */
+@Composable
+private fun UninstallRow(uninstall: (Boolean) -> String?) {
+    var asking by remember { mutableStateOf(false) }
+    var data by remember { mutableStateOf(false) }
+    var why by remember { mutableStateOf<String?>(null) }
+    if (!asking) {
+        Row {
+            Btn("Uninstall...", kind = BtnKind.WARN) { asking = true }
+        }
+        return
+    }
+    Panel(border = Ink.warnEdge) {
+        Txt("Uninstall Filet Desktop Network Tool? Its drives close and sharing stops.", 13)
+        Row(
+            Modifier.clip(RoundedCornerShape(6.dp)).clickable { data = !data }.padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Txt(if (data) "☑" else "☐", 14, if (data) Ink.warn else Ink.muted)
+            Txt("Remove its settings and saved phones too", 12.5, Ink.soft)
+        }
+        why?.let { Txt(it, 12.5, Ink.warn) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.weight(1f))
+            Btn("Cancel", kind = BtnKind.GHOST) { asking = false; why = null }
+            Btn("Uninstall", kind = BtnKind.WARN) { why = uninstall(data) }
+        }
+    }
+}
 
 /** Every letter a mount may take as a chip, Filet's own drawn amber as "replace X: (name)". */
 @Composable
