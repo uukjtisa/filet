@@ -39,6 +39,13 @@ import kotlinx.coroutines.withContext
  * `com.google.android.documentsui` on others. The mark is the permission to manage documents,
  * which only the system's own picker is given; a file manager that came with the phone also
  * answers these and must not be switched off.
+ *
+ * ## Other file managers
+ *
+ * Android's picker is asked past them, and Filet isn't: it ranks as they do, so with one installed
+ * Android asks which to use, every time and for each kind of file. Standing in for the picker means
+ * not being asked about, so Filet is made the default as "Always" would ([claim]). Android forgets a
+ * default when the list of apps that could answer changes, so it is claimed again at the next [look].
  */
 object SystemPicker {
     const val ALIAS = "dev.niccc2007.filet.pick.SystemPick"
@@ -67,6 +74,20 @@ object SystemPicker {
     suspend fun look(context: Context) = withContext(Dispatchers.IO) {
         val on = runCatching { standsIn(aliasOn(context), pickers(context)) }.getOrDefault(false)
         _state.update { it.copy(on = on) }
+        if (on) claim(context)
+    }
+
+    /** The asks another app would be offered for, given to Filet. Needs Elevated access; without it Android goes on asking. */
+    private fun claim(context: Context) {
+        val e = FiletApp.graphOf(context).elevated
+        if (!e.running) return
+        val pm = context.packageManager
+        for (ask in asks()) {
+            if (pm.resolveActivity(ask, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == context.packageName) continue
+            val all = pm.queryIntentActivities(ask, PackageManager.MATCH_DEFAULT_ONLY).map { ComponentName(it.activityInfo.packageName, it.activityInfo.name).flattenToString() }
+            val said = runCatching { e.client.makeDefault(user(), ask.action!!, ask.type, alias(context).flattenToString(), all) }.getOrElse { it.message.orEmpty() }
+            if (said != "ok") FiletLog.w("picker", "default for ${ask.action}: $said")
+        }
     }
 
     /** Filet answers, and the phone's picker is switched off. All of it, or none of it. */

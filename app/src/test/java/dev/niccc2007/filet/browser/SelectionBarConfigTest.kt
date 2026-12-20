@@ -182,6 +182,11 @@ class SelectionBarConfigTest {
     }
 
     @Test
+    fun `the default bar is the six a selection is mostly for`() {
+        assertEquals(listOf("copy", "move", "rename", "delete", "share", "compress"), SelectionBarConfig.DEFAULT)
+    }
+
+    @Test
     fun `the default bar is valid`() {
         for (id in SelectionBarConfig.DEFAULT) {
             assertNotNull("$id has no label", SelectionBarConfig.labelFor(id))

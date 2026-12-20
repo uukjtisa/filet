@@ -52,7 +52,7 @@ object ElevatedWire {
 
     // New ops go last: the ordinal is what travels.
     /** New operations go at the end: a running service and Filet agree on each one's number. */
-    enum class Op { PING, LIST, STAT, READ, WRITE, MKDIRS, DELETE, RENAME, EXEC, STOP, ADB_WIFI, ROLLBACK }
+    enum class Op { PING, LIST, STAT, READ, WRITE, MKDIRS, DELETE, RENAME, EXEC, STOP, ADB_WIFI, ROLLBACK, DEFAULT }
 
     const val CHUNK = 64 * 1024
 

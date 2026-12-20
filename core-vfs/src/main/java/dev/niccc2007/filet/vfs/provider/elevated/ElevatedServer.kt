@@ -268,6 +268,12 @@ object ElevatedServer {
                         .getOrElse { "error: " + (it.message ?: it.javaClass.simpleName) }
                     ok(out) { writeUTF(said) }
                 }
+                Op.DEFAULT -> {
+                    val args = List(input.readInt()) { input.readUTF() }
+                    val said = runCatching { Defaults.set(args) }
+                        .getOrElse { "error: " + (it.message ?: it.javaClass.simpleName) }
+                    ok(out) { writeUTF(said) }
+                }
                 Op.EXEC -> {
                     val argv = List(input.readInt()) { input.readUTF() }
                     val result = run(argv, stdin = input)

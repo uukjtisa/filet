@@ -29,24 +29,9 @@ internal object Rollbacks {
         else -> "error: unknown $sub"
     }
 
-    private fun manager(): Any {
-        val binder = Class.forName("android.os.ServiceManager")
-            .getMethod("getService", String::class.java)
-            .invoke(null, "rollback") as? IBinder ?: error("no rollback service")
-        return Class.forName("android.content.rollback.IRollbackManager\$Stub")
-            .getMethod("asInterface", IBinder::class.java)
-            .invoke(null, binder) ?: error("no rollback manager")
-    }
+    private fun manager(): Any = Hidden.service("rollback", "android.content.rollback.IRollbackManager")
 
-    private fun Any.call(name: String, vararg args: Any?): Any? {
-        val m = javaClass.methods.firstOrNull { it.name == name && it.parameterCount == args.size }
-            ?: error("$name is not on this phone")
-        return try {
-            m.invoke(this, *args)
-        } catch (e: java.lang.reflect.InvocationTargetException) {
-            throw e.targetException ?: e
-        }
-    }
+    private fun Any.call(name: String, vararg args: Any?): Any? = Hidden.call(this, name, *args)
 
     /** One line per available rollback: id, package, the version code it goes from, and to. */
     private fun list(): List<String> {

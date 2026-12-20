@@ -141,6 +141,13 @@ class ElevatedClient(
         args.forEach { writeUTF(it) }
     }) { _, input -> input.readUTF() }
 
+    /** Make [chosen] the app that answers [action] for [user], as Android's "Always" does; "ok", or why not. */
+    fun makeDefault(user: Int, action: String, type: String?, chosen: String, all: List<String>): String = call(Op.DEFAULT, {
+        val args = listOf(user.toString(), action, type.orEmpty(), chosen) + all
+        writeInt(args.size)
+        args.forEach { writeUTF(it) }
+    }) { _, input -> input.readUTF() }
+
     fun exec(argv: List<String>, stdin: InputStream? = null): Ran {
         val (socket, input) = open(Op.EXEC) {
             writeInt(argv.size)

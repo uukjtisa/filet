@@ -58,7 +58,7 @@ object SelectionBarConfig {
     fun labelFor(id: String): String? = CHOOSABLE.firstOrNull { it.first == id }?.second
 
     /** What a selection is usually for. Anyone who never opens Settings sees this. */
-    val DEFAULT = listOf("copy", "move", "rename", "delete")
+    val DEFAULT = listOf("copy", "move", "rename", "delete", "share", "compress")
 
     /**
      * Read a stored bar, dropping anything that no longer exists.
