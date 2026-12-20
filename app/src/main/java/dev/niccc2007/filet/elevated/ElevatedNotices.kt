@@ -62,7 +62,7 @@ object ElevatedNotices {
     )
 
     /** The reply box the code is typed into, over Android's own pairing page. */
-    fun pairing(context: Context) {
+    fun pairing(context: Context, note: String? = null) {
         val m = manager(context) ?: return
         val reply = PendingIntent.getBroadcast(
             context, 5202, Intent(context, ElevatedPairReply::class.java),
@@ -73,7 +73,7 @@ object ElevatedNotices {
         val action = Notification.Action.Builder(null, "Type the code", reply).addRemoteInput(input).build()
         m.notify(
             Notifications.ELEVATED_PAIR,
-            base(context, "Elevated access: type the pairing code", "From Wireless debugging › Pair device with pairing code.")
+            base(context, "Elevated access: type the pairing code", note ?: "From Wireless debugging › Pair device with pairing code.")
                 .addAction(action)
                 .setOngoing(true)
                 .setCategory(Notification.CATEGORY_STATUS)

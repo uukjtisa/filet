@@ -28,6 +28,27 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
     @Volatile
     private var waiting: CompletableDeferred<String>? = null
 
+    /** What the code notification says while it waits: why another code is wanted, or null. */
+    @Volatile
+    private var note: String? = null
+
+    /** Whether the code is asked for in a notification as well as in Set up. On unless switched off. */
+    fun noticeOn(): Boolean = graph()?.prefs?.getString(KEY_NOTICE) != "0"
+
+    /** Switch the code notification; one already up goes or comes at once. */
+    fun setNotice(on: Boolean) {
+        graph()?.prefs?.putString(KEY_NOTICE, if (on) null else "0")
+        if (!waitingForCode) return
+        if (on) ElevatedNotices.pairing(app, note) else ElevatedNotices.clearPairing(app)
+    }
+
+    /** Whether the person said this phone has a Wireless debugging screen ([ElevatedRoute.pairsOnScreen]). */
+    fun toldScreen(): Boolean = graph()?.prefs?.getString(KEY_SCREEN) == "1"
+
+    fun tellScreen() {
+        graph()?.prefs?.putString(KEY_SCREEN, "1")
+    }
+
     /** Filet's key has been paired with this phone's Wireless debugging. */
     fun paired(): Boolean = files().readAdbIdentity() != null && graph()?.prefs?.getString(KEY_PAIRED) == "1"
 
@@ -83,6 +104,12 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
         waiting?.complete(code.filter(Char::isDigit))
     }
 
+    /** A pairing code typed into Set up. */
+    fun codeFromSetup(code: String) {
+        if (noticeOn()) ElevatedNotices.pairingWith(app)
+        onCode(code)
+    }
+
     val waitingForCode: Boolean get() = waiting?.isActive == true
 
     /**
@@ -113,13 +140,26 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
                 asking = true
                 return@withContext "Android asks once for each new Wi-Fi before Wireless debugging runs on it. Tap Always allow, then press Start."
             }
-            step("Waiting for the code")
-            val code = awaitCode() ?: return@withContext "No pairing code came. Press Start to try again."
-            step("Pairing")
-            val pairing = discover(AdbMdns.SERVICE_TYPE_TLS_PAIRING, 15_000)
-                ?: return@withContext ElevatedNotices.pairResult(app, "Open Pair device with pairing code first, then type its code.")
-            val ok = runCatching { adb.pair(pairing.host, pairing.port, code) }.getOrDefault(false)
-            if (!ok) return@withContext ElevatedNotices.pairResult(app, "That code didn't pair. Tap Pair device with pairing code again for a new one.")
+            // A wrong code, or one typed while Android's pairing box was closed, waits for the next
+            // rather than ending the start: Set up and the notification both keep asking.
+            var wait = WAIT_CODE
+            var tries = 0
+            while (true) {
+                note = if (wait == WAIT_CODE) null else "$wait."
+                step(wait)
+                val code = awaitCode() ?: return@withContext "No pairing code came. Press Start to try again."
+                step("Pairing")
+                val pairing = discover(AdbMdns.SERVICE_TYPE_TLS_PAIRING, 15_000)
+                val ok = pairing != null && runCatching { adb.pair(pairing.host, pairing.port, code) }.getOrDefault(false)
+                if (ok) break
+                if (++tries >= MAX_TRIES) {
+                    return@withContext ElevatedNotices.pairResult(
+                        app,
+                        if (pairing == null) "Open Pair device with pairing code first, then type its code." else "That code didn't pair. Tap Pair device with pairing code again for a new one.",
+                    )
+                }
+                wait = if (pairing == null) WAIT_OPEN else WAIT_NEW
+            }
             graph()?.prefs?.putString(KEY_PAIRED, "1")
             step("Starting")
             when (connectAndStart(adb)) {
@@ -161,7 +201,7 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
     private suspend fun awaitCode(): String? {
         val wait = CompletableDeferred<String>()
         waiting = wait
-        ElevatedNotices.pairing(app)
+        if (noticeOn()) ElevatedNotices.pairing(app, note)
         return try {
             withTimeoutOrNull(5 * 60_000L) { wait.await() }?.takeIf { it.length == 6 }
                 .also { if (it == null) ElevatedNotices.clearPairing(app) }
@@ -208,6 +248,18 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
 
     companion object {
         const val KEY_PAIRED = "elevated.paired"
+        const val KEY_NOTICE = "elevated.pairNotice"
+        const val KEY_SCREEN = "elevated.hasPairScreen"
+
+        /** The steps a start shows while it waits for a code; Set up shows its code box on these. */
+        const val WAIT_CODE = "Waiting for the pairing code"
+        const val WAIT_NEW = "That code didn't pair. Waiting for a new one"
+        const val WAIT_OPEN = "The pairing code wasn't open. Waiting for a new one"
+
+        fun asksCode(step: String?): Boolean = step == WAIT_CODE || step == WAIT_NEW || step == WAIT_OPEN
+
+        /** Codes tried before a start gives up. */
+        private const val MAX_TRIES = 5
         const val KEY_SELF = "elevated.selfWifi"
 
         private const val SUPPORTED = dev.niccc2007.filet.vfs.elevated.ElevatedWire.AdbWifiOp.SUPPORTED

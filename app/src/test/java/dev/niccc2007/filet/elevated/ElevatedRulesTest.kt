@@ -24,6 +24,27 @@ class ElevatedRulesTest {
         assertFalse(ElevatedRoute.pairsOnScreen(sdk = 31, wirelessRow = false))
         assertTrue(ElevatedRoute.pairsOnScreen(sdk = 31, wirelessRow = null))
         assertFalse(ElevatedRoute.pairsOnScreen(sdk = 29, wirelessRow = true))
+        // Told it has the screen: that outweighs a reading that it hasn't, never Android 10's lack of it.
+        assertTrue(ElevatedRoute.pairsOnScreen(sdk = 34, wirelessRow = false, told = true))
+        assertFalse(ElevatedRoute.pairsOnScreen(sdk = 29, wirelessRow = null, told = true))
+    }
+
+    @Test
+    fun `the parts of Wireless debugging are told from the rest of Settings`() {
+        assertTrue(DevOptions.wirelessPart("com.android.settings.development.qstile.DevelopmentTiles\$WirelessDebugging"))
+        assertTrue(DevOptions.wirelessPart("com.android.settings.development.AdbQrCodeActivity"))
+        // Huawei's Settings has these and no Wireless debugging.
+        assertFalse(DevOptions.wirelessPart("com.android.settings.Settings\$WirelessSettingsActivity"))
+        assertFalse(DevOptions.wirelessPart("com.android.settings.wirelessandnetwork.WirelessNetworkSettingsActivity"))
+    }
+
+    @Test
+    fun `set up shows its code box only while a start waits for a code`() {
+        assertTrue(WirelessStart.asksCode(WirelessStart.WAIT_CODE))
+        assertTrue(WirelessStart.asksCode(WirelessStart.WAIT_NEW))
+        assertTrue(WirelessStart.asksCode(WirelessStart.WAIT_OPEN))
+        assertFalse(WirelessStart.asksCode("Pairing"))
+        assertFalse(WirelessStart.asksCode(null))
     }
 
     @Test

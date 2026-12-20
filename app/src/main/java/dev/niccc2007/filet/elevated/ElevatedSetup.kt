@@ -9,7 +9,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -20,9 +27,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -34,6 +44,8 @@ import dev.niccc2007.filet.ui.dialogs.DlgBody
 import dev.niccc2007.filet.ui.dialogs.DlgBtn
 import dev.niccc2007.filet.ui.dialogs.DlgCaption
 import dev.niccc2007.filet.ui.dialogs.DlgCopyBox
+import dev.niccc2007.filet.ui.dialogs.DlgField
+import dev.niccc2007.filet.ui.dialogs.DlgTick
 import dev.niccc2007.filet.ui.dialogs.DlgFooter
 import dev.niccc2007.filet.ui.dialogs.DlgHeader
 import dev.niccc2007.filet.ui.dialogs.DlgSpacer
@@ -42,6 +54,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgSteps
 import dev.niccc2007.filet.ui.dialogs.DlgSegments
 import dev.niccc2007.filet.ui.dialogs.SegMark
 import dev.niccc2007.filet.ui.dialogs.DlgWarn
+import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.elevated.ElevatedStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -129,7 +142,11 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
         onDispose { owner.lifecycle.removeObserver(watch) }
     }
     val ways by produceState<List<Elevated.Route>?>(null) { value = withContext(Dispatchers.IO) { elevated.ways() } }
-    val onScreen by produceState<Boolean?>(null) { value = withContext(Dispatchers.IO) { elevated.pairsOnScreen() } }
+    // Read again when the person says this phone has Wireless debugging after all.
+    var toldScreen by remember { mutableStateOf(elevated.wireless.toldScreen()) }
+    val onScreen by produceState<Boolean?>(null, toldScreen) { value = withContext(Dispatchers.IO) { elevated.pairsOnScreen() } }
+    var notice by remember { mutableStateOf(elevated.wireless.noticeOn()) }
+    var code by remember { mutableStateOf("") }
     // Read again after a Wi-Fi try ends too: a start from the PC can pair this Wi-Fi meanwhile.
     val facts by produceState(Facts(), looked, wifi, state) { value = withContext(Dispatchers.IO) { Facts.read(context, graph) } }
     val maker = remember { DevOptions.makerOf(Build.MANUFACTURER, Build.BRAND) }
@@ -290,10 +307,31 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
                                 onButton = { open(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)) },
                             ),
                             if (screen) {
+                                val asks = WirelessStart.asksCode(running?.step)
                                 DlgStep(
                                     if (pairedHere) "Paired with Wireless debugging" else "Pair with Wireless debugging",
                                     done = pairedHere,
-                                    say = listOf("Tap *Wireless debugging*, turn it on, then tap *Pair device with pairing code*. Type the code into Filet's notification."),
+                                    say = listOf(
+                                        "Tap *Wireless debugging*, turn it on, then tap *Pair device with pairing code*. " +
+                                            if (notice) "Type its code here or into Filet's notification."
+                                            else "Type its code here, with Settings and Filet side by side so the code stays open.",
+                                    ),
+                                    extra = {
+                                        DlgTick(on = notice, label = "Code in a notification") {
+                                            notice = !notice
+                                            elevated.wireless.setNotice(notice)
+                                        }
+                                    },
+                                    under = if (!asks) null else {
+                                        {
+                                            PairCode(code, onCode = { code = it }) {
+                                                elevated.wireless.codeFromSetup(code)
+                                                code = ""
+                                            }
+                                        }
+                                    },
+                                    aside = "No Wireless debugging? Use the PC tab",
+                                    onAside = { pick(Elevated.Route.DESKTOP) },
                                     button = if (running == null && failed == null) "Open Wireless debugging" else null,
                                     onButton = {
                                         elevated.begin(Elevated.Route.WIRELESS)
@@ -310,6 +348,12 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
                                     done = pairedHere,
                                     found = "On this Wi-Fi",
                                     say = listOf("This phone has no pairing screen, so one start from your PC pairs the Wi-Fi it is on. After that, Wi-Fi starts it with no PC."),
+                                    extra = {
+                                        StepLink("It has Wireless debugging") {
+                                            elevated.wireless.tellScreen()
+                                            toldScreen = true
+                                        }
+                                    },
                                     aside = "Open the PC tab",
                                     onAside = { pick(Elevated.Route.DESKTOP) },
                                 )
@@ -450,4 +494,27 @@ private fun rememberPcSeen(context: Context, active: Boolean): String? {
         onDispose { if (started) runCatching { nsd.stopServiceDiscovery(listener) } }
     }
     return seen
+}
+
+/** The pairing code box and its Pair button, under the step's wait line (mock filet-elevated-start-mock). */
+@Composable
+private fun PairCode(code: String, onCode: (String) -> Unit, onPair: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        Box(Modifier.weight(1f)) {
+            DlgField("Pairing code", code, { onCode(it.filter(Char::isDigit).take(6)) }, numeric = true, tight = true)
+        }
+        Spacer(Modifier.width(8.dp))
+        DlgBtn("Pair", BtnKind.PRIMARY, enabled = code.length == 6, fill = false, onClick = onPair)
+    }
+}
+
+/** A step's second way, as a link: the accent's words, no box. */
+@Composable
+private fun StepLink(text: String, onClick: () -> Unit) {
+    androidx.compose.material3.Text(
+        text,
+        fontSize = 12.sp,
+        color = Filet.colors.accent,
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
+    )
 }

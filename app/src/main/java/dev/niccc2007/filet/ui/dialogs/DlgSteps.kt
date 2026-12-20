@@ -59,6 +59,8 @@ data class DlgStep(
     val aside: String? = null,
     val onAside: (() -> Unit)? = null,
     val extra: (@Composable () -> Unit)? = null,
+    /** Drawn under the wait line: what the step needs typed while it waits (a pairing code). */
+    val under: (@Composable () -> Unit)? = null,
 )
 
 /**
@@ -191,6 +193,10 @@ private fun CurrentStep(n: Int, step: DlgStep) {
                         }
                     }
                 }
+            }
+            step.under?.let {
+                Spacer(Modifier.height(8.dp))
+                it()
             }
             if (step.button != null || step.aside != null) {
                 Spacer(Modifier.height(9.dp))

@@ -28,9 +28,11 @@ object ElevatedRoute {
 
     /**
      * Whether Wi-Fi pairs on the phone's own Wireless debugging screen. [wirelessRow] null means
-     * the Settings app could not be read; on Android 11+ the screen is assumed.
+     * the Settings app could not be read; on Android 11+ the screen is assumed. [told]: the person
+     * said this phone has the screen, which outweighs a reading that it hasn't.
      */
-    fun pairsOnScreen(sdk: Int, wirelessRow: Boolean?): Boolean = sdk >= WIRELESS_SDK && wirelessRow != false
+    fun pairsOnScreen(sdk: Int, wirelessRow: Boolean?, told: Boolean = false): Boolean =
+        sdk >= WIRELESS_SDK && (told || wirelessRow != false)
 
     /**
      * The tab Set up opens on: the one last used, while this phone still has it; the first time,
@@ -132,6 +134,7 @@ object DevOptions {
         if (android.os.Build.VERSION.SDK_INT < ElevatedRoute.WIRELESS_SDK) return false
         return runCatching {
             val settings = settingsPackage(context) ?: return null
+            if (hasWirelessParts(context.packageManager, settings)) return true
             val res = context.packageManager.getResourcesForApplication(settings)
             @android.annotation.SuppressLint("DiscouragedApi")
             val id = res.getIdentifier("development_settings", "xml", settings)
@@ -139,6 +142,33 @@ object DevOptions {
             res.getXml(id).use { hasKey(it, WIRELESS_KEY) }
         }.getOrNull()
     }
+
+    /**
+     * Whether the Settings app declares a part of Wireless debugging: its Quick Settings tile or a
+     * pairing screen of its own, disabled ones included.
+     *
+     * Bug identified here: an Honor phone with Wireless debugging and its Pair button was told it
+     * had no pairing screen. The developer screen's XML is only the AOSP one some makers ship
+     * beside their own, which is where they add the row, so a row missing from it proves nothing.
+     * A phone whose maker took Wireless debugging out (Huawei's EMUI) declares none of these
+     * parts at all, which was checked in that Settings app's manifest.
+     */
+    private fun hasWirelessParts(pm: android.content.pm.PackageManager, pkg: String): Boolean {
+        val disabled = android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS
+        val tile = runCatching { pm.getServiceInfo(android.content.ComponentName(pkg, AOSP_TILE), disabled) }.getOrNull()
+        if (tile != null) return true
+        val info = runCatching {
+            pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_ACTIVITIES or android.content.pm.PackageManager.GET_SERVICES or disabled)
+        }.getOrNull() ?: return false
+        val names = info.activities.orEmpty().map { it.name } + info.services.orEmpty().map { it.name }
+        return names.any(::wirelessPart)
+    }
+
+    /** Whether a component's class name is a part of Wireless debugging. Pure. */
+    fun wirelessPart(name: String): Boolean = WIRELESS_PARTS.any { name.contains(it, ignoreCase = true) }
+
+    private const val AOSP_TILE = "com.android.settings.development.qstile.DevelopmentTiles\$WirelessDebugging"
+    private val WIRELESS_PARTS = listOf("WirelessDebugging", "AdbQrCode", "AdbWireless")
 
     /** Whether a preference screen's XML has a preference keyed [key]. */
     fun hasKey(parser: XmlPullParser, key: String): Boolean {

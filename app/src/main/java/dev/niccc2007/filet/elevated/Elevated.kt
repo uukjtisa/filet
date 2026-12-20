@@ -181,7 +181,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
 
     /** Whether Wi-Fi pairs on the phone's own screen. Reads the Settings app, so off the main thread. */
     fun pairsOnScreen(): Boolean =
-        ElevatedRoute.pairsOnScreen(android.os.Build.VERSION.SDK_INT, DevOptions.hasWirelessDebugging(app))
+        ElevatedRoute.pairsOnScreen(android.os.Build.VERSION.SDK_INT, DevOptions.hasWirelessDebugging(app), told = wireless.toldScreen())
 
     /**
      * Begin [route] without waiting on it: the Wi-Fi start in its own job, so Cancel can end it; the
