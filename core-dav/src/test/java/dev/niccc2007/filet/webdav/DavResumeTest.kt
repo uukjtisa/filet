@@ -12,6 +12,12 @@ class DavResumeTest {
     private val key = WriteResume.newKey()
 
     @Test
+    fun `an upload of no known size says only where it goes on`() {
+        assertEquals(5L, DavResume.startOf("bytes 5-*/*", null))
+        assertEquals(0L, DavResume.startOf(null, null))
+    }
+
+    @Test
     fun `no Content-Range is a whole upload, from the first byte`() {
         assertEquals(0L, DavResume.startOf(null, 100))
     }
@@ -30,7 +36,8 @@ class DavResumeTest {
         assertNull(DavResume.startOf("bytes */1000", 0))           // no range at all
         assertNull(DavResume.startOf("bytes 500-400/1000", 1))     // backwards
         assertNull(DavResume.startOf("items 0-9/10", 10))          // not bytes
-        assertNull(DavResume.startOf("bytes 400-999/1000", null))  // chunked: length unknown
+        assertNull(DavResume.startOf("bytes 400-999/1000", null))  // chunked, and claims a size
+        assertNull(DavResume.startOf("bytes 400-*/*", 600))        // a size, and claims not to know it
     }
 
     @Test

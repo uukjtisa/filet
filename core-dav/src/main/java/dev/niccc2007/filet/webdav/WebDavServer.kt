@@ -117,7 +117,11 @@ class WebDavServer(
      * renamed device answers with its new name. Null leaves the path a 404.
      */
     private val identity: (() -> FiletHello.Identity)? = null,
+    private val limits: Limits = Limits(),
 ) {
+    /** How long a connection may be quiet, and how many there may be. Settable so a test needn't wait minutes. */
+    class Limits(val requestMs: Int = SOCKET_TIMEOUT_MS, val idleMs: Int = KEEPALIVE_IDLE_MS, val connections: Int = MAX_CONNECTIONS)
+
     /**
      * One thread per live connection, created on demand and reaped when idle.
      *
@@ -142,15 +146,32 @@ class WebDavServer(
      */
     private val pool: java.util.concurrent.ThreadPoolExecutor = java.util.concurrent.ThreadPoolExecutor(
         0,
-        MAX_CONNECTIONS,
+        limits.connections,
         60L,
         java.util.concurrent.TimeUnit.SECONDS,
         java.util.concurrent.SynchronousQueue(),
     ).apply {
-        // A refused connection is closed at once rather than queued. A client that is told no
-        // retries; a client left hanging is the bug this whole class of fault comes from.
-        setRejectedExecutionHandler { task, _ ->
-            (task as? CloseableTask)?.closeQuietly()
+        // Every place taken. Most of them are connections a client keeps and may never use again:
+        // Windows holds dozens through a long copy. The one quiet the longest gives its place up.
+        //
+        // Bug identified here: the new connection was refused instead, and Windows told the person
+        // copying that the drive was unreachable. Refusing is left for when every place is busy: a
+        // client that is told no retries, where one left waiting hangs.
+        setRejectedExecutionHandler { task, pool ->
+            val placed = !pool.isShutdown && freePlace() &&
+                runCatching { pool.queue.offer(task, 2, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(false)
+            if (!placed) (task as? CloseableTask)?.closeQuietly()
+        }
+    }
+
+    /** Connections between requests, and since when. One that is in here may be closed; see [freePlace]. */
+    private val quiet = ConcurrentHashMap<Socket, Long>()
+
+    /** Close the connection that has been quiet the longest. Taking it out of [quiet] is what decides it. */
+    private fun freePlace(): Boolean {
+        while (true) {
+            val oldest = quiet.entries.minByOrNull { it.value }?.key ?: return false
+            if (quiet.remove(oldest) != null) { runCatching { oldest.close() }; return true }
         }
     }
 
@@ -456,6 +477,7 @@ class WebDavServer(
         socket = null
         awake.stop()
         locks.clear()
+        while (freePlace()) Unit
     }
 
     private fun mint(): String =
@@ -524,7 +546,7 @@ class WebDavServer(
     }
 
     private fun serve(socket: Socket) {
-        socket.soTimeout = SOCKET_TIMEOUT_MS
+        socket.soTimeout = limits.requestMs
         var served = 0
         val input = PushbackInputStream(socket.getInputStream().buffered(), 8)
         val out = BufferedOutputStream(socket.getOutputStream())
@@ -533,11 +555,19 @@ class WebDavServer(
         // One connection carries many requests: Explorer opens a socket and walks the tree
         // down it. Closing after one turns a folder listing into a hundred handshakes.
         while (running) {
-            // The first request gets the full window; waiting for a SECOND one on the same
-            // connection gets much less. Explorer reuses a connection within milliseconds when it
-            // reuses one at all, and the rest of the time it abandons it - so a long idle wait
-            // here buys nothing and costs a worker.
-            if (served == 1) socket.soTimeout = KEEPALIVE_IDLE_MS
+            // Waiting for a request and reading one are two waits with two limits.
+            //
+            // Bug identified here: the wait for a second request was cut to five seconds and never
+            // set back, so it also held for that request's body. An upload on a reused connection
+            // that paused for five seconds, while Windows read its own disk, was dropped, and the
+            // copy stopped with the drive "unreachable".
+            if (served > 0) socket.soTimeout = limits.idleMs
+            quiet[socket] = System.nanoTime()
+            val first = try { input.read() } catch (e: java.io.IOException) { -1 }
+            // Not in the map any more: its place went to another connection while it was quiet.
+            if (quiet.remove(socket) == null || first < 0) return
+            input.unread(first)
+            socket.soTimeout = limits.requestMs
             val line = readLine(input) ?: return
             if (line.isBlank()) return
             served++
@@ -861,14 +891,19 @@ class WebDavServer(
      *
      * Each frame is a hex length, CRLF, that many bytes, CRLF, ending with a zero-length frame.
      * A null [sink] walks the frames and discards them, which is how a chunked body gets drained.
+     *
+     * Throws when it ends before the last frame. Bug identified here: a connection lost between two
+     * frames read as the end of the body, so the part that had arrived was kept as the whole file,
+     * over the good one if there was one. With no length declared, the last frame is the only sign
+     * that a chunked body is complete.
      */
     private fun readChunked(input: InputStream, sink: OutputStream?): Long {
         var total = 0L
         val buf = ByteArray(64 * 1024)
         while (true) {
-            val line = readLine(input) ?: break
+            val line = readLine(input) ?: throw java.io.EOFException("cut between frames")
             // A chunk extension after a semicolon is legal and ignorable.
-            val size = line.substringBefore(';').trim().toLongOrNull(16) ?: break
+            val size = line.substringBefore(';').trim().toLongOrNull(16) ?: throw java.io.IOException("not a chunk length")
             if (size == 0L) {
                 // Trailers, then the terminating blank line.
                 while (true) {
@@ -881,7 +916,7 @@ class WebDavServer(
             while (remaining > 0) {
                 val want = minOf(buf.size.toLong(), remaining).toInt()
                 val n = input.read(buf, 0, want)
-                if (n < 0) return total
+                if (n < 0) throw java.io.EOFException("cut inside a frame")
                 sink?.write(buf, 0, n)
                 remaining -= n
                 total += n
@@ -1408,10 +1443,11 @@ class WebDavServer(
         /**
          * How long an already-served connection waits for another request before letting go.
          *
-         * Short on purpose. A connection sitting idle is holding a worker, and Windows opens far
-         * more connections than it reuses.
+         * A minute, since one that is wanted elsewhere gives its place up at once (`freePlace`).
+         * Closing it sooner races the client: the next file of a copy is sent down a connection
+         * that has just gone.
          */
-        private const val KEEPALIVE_IDLE_MS = 5_000
+        private const val KEEPALIVE_IDLE_MS = 60_000
 
         /**
          * The ceiling on live connections.

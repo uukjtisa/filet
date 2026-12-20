@@ -5,7 +5,7 @@ import dev.niccc2007.filet.vfs.WriteResume
 /**
  * An upload from another Filet phone that continues where a dropped connection cut it.
  *
- * The case it is for is his main one: a multi-gigabyte file copied phone to phone over Wi-Fi.
+ * The case it is for: a multi-gigabyte file copied phone to phone over Wi-Fi, or from a PC to one.
  * Without it a drop at 3.9 GB of 4 GB starts the file again from the first byte. With it:
  *
  *  1. The client names the upload with `X-Filet-Upload: <key>`, the same on every try, and
@@ -52,7 +52,8 @@ object DavResume {
 
     /**
      * Where a keyed PUT's body starts, read from its `Content-Range`, checked against the body
-     * length it declared ([declared], null for chunked). No header means 0, a whole upload.
+     * length it declared ([declared], null for chunked). No header means 0, a whole upload. A
+     * chunked body has a star for its last byte and one for its total: its sender knows neither.
      * Null means the header is unusable, which is answered with a 416 rather than guessed at:
      * appending at the wrong place makes a file that is wrong without any error anywhere.
      */
@@ -62,14 +63,15 @@ object DavResume {
         val spec = h.substring(6).trim()
         val slash = spec.indexOf('/')
         if (slash < 0) return null
-        val total = spec.substring(slash + 1).trim().toLongOrNull() ?: return null
         val range = spec.substring(0, slash).trim()
         val dash = range.indexOf('-')
         if (dash <= 0) return null
         val from = range.substring(0, dash).trim().toLongOrNull() ?: return null
+        if (declared == null) return from.takeIf { it >= 0 && range.substring(dash + 1).trim() == "*" && spec.substring(slash + 1).trim() == "*" }
+        val total = spec.substring(slash + 1).trim().toLongOrNull() ?: return null
         val last = range.substring(dash + 1).trim().toLongOrNull() ?: return null
         if (from < 0 || last < from || last != total - 1) return null
-        if (declared == null || declared != last - from + 1) return null
+        if (declared != last - from + 1) return null
         return from
     }
 
