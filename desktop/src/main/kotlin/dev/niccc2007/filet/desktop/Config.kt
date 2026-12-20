@@ -99,6 +99,7 @@ object ConfigCodec {
                 p.letter?.let { put("letter", it.toString()) }
                 if (p.user.isNotBlank()) put("user", p.user)
                 p.moveTo?.let { put("moveTo", it.toString()) }
+                if (p.keep) put("keep", true)
             })
         })
     }.toString(2)
@@ -162,6 +163,7 @@ object ConfigCodec {
                 letter = p.optString("letter").firstOrNull()?.uppercaseChar()?.takeIf { it in 'A'..'Z' },
                 user = p.optString("user"),
                 moveTo = p.optString("moveTo").firstOrNull()?.uppercaseChar()?.takeIf { it in 'A'..'Z' },
+                keep = p.optBoolean("keep", false),
             )
         }.distinctBy { it.id }
         return Decoded(

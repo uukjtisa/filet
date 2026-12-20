@@ -12,10 +12,19 @@ import com.sun.jna.platform.win32.Mpr
 import com.sun.jna.platform.win32.WinNT
 import com.sun.jna.platform.win32.Winnetwk
 import com.sun.jna.ptr.IntByReference
+import dev.niccc2007.filet.desktop.mount.winfsp.FiletDrives
+import dev.niccc2007.filet.desktop.mount.winfsp.WinFsp
+import dev.niccc2007.filet.desktop.mount.winfsp.WinFspSetup
 import java.io.File
 
 /**
- * Windows: a drive letter through the WebDAV redirector, via `mpr.dll`.
+ * Windows: a drive letter, made by this tool ([FiletDrives]) when WinFsp is on the PC, and through
+ * the WebDAV redirector, via `mpr.dll`, when it isn't.
+ *
+ * Decision: the tool's own drive is the one to have, because of what the redirector does to a copy.
+ * It shows C:'s free space as the phone's (by design, Microsoft KB 2386902), puts every file on C:
+ * before sending it, stops at 4 GB, and gives a whole copy up when one connection drops. The
+ * redirector stays for a PC whose owner won't have a driver, and what follows is about it.
  *
  * Decision: `WNetAddConnection3` rather than `WNetAddConnection2`. They are the same call - the
  * documentation defines 2 as 3 without an owner window - and `jna-platform` binds 3 and not 2, so
@@ -26,16 +35,36 @@ import java.io.File
  * That is the whole of "remembers it and reattaches" on this platform, and it is why [attached]
  * reads the OS's own list instead of a file of this tool's.
  */
-class WindowsMounter : Mounter {
+class WindowsMounter internal constructor(private val drives: FiletDrives = FiletDrives()) : Mounter {
+    constructor() : this(FiletDrives())
+
     override val platform = Platform.WINDOWS
 
-    override fun unavailable(): String? = when (WebClientLimit.read()) {
+    /** Whether this PC has what Filet's own drives need. */
+    val hasDriver: Boolean get() = drives.ready
+
+    /** Whether [installDriver] has anything to install: the packaged app has, a jar has not. */
+    val canInstallDriver: Boolean get() = WinFspSetup.bundled() != null
+
+    /** Windows asks once. Blocking; whether the driver is here afterwards. */
+    fun installDriver(): Boolean = hasDriver || WinFspSetup.bundled()?.let { WinFspSetup.install(it) } == true
+
+    /** Told of an edit that couldn't be sent, and where it was kept. */
+    fun onUnsent(tell: (name: String, kept: File) -> Unit) { drives.onUnsent = tell }
+
+    override fun unavailable(): String? = if (hasDriver) null else when (WebClientLimit.read()) {
         WebClientLimit.Verdict.NoWebClient ->
             "This Windows has no WebClient service, which is what mounts WebDAV. On Windows Server, add the WebDAV Redirector feature."
         else -> null
     }
 
     override fun attached(): List<Attached> {
+        val own = drives.attached()
+        val letters = own.map { it.where }.toSet()
+        return (own + redirected().filter { it.where !in letters }).sortedBy { it.where }
+    }
+
+    private fun redirected(): List<Attached> {
         val connected = enumerate(RESOURCE_CONNECTED)
         val remembered = enumerate(RESOURCE_REMEMBERED)
         val live = connected.mapNotNull { DriveLetters.letterOf(it.first) }.toSet()
@@ -51,7 +80,6 @@ class WindowsMounter : Mounter {
                 Attached(target, "$letter:", connected = letter in live, remote = remote)
             }
             .distinctBy { it.where }
-            .sortedBy { it.where }
     }
 
     /** Every letter taken: drives that exist, and remembered mappings that currently do not. */
@@ -72,6 +100,14 @@ class WindowsMounter : Mounter {
                 ?: return MountResult.Failed("${letter.uppercaseChar()}: is already in use. Pick another letter.")
         }
         val local = "$chosen:"
+        if (hasDriver) {
+            val made = drives.mount(target, label, chosen)
+            if (made is MountResult.Ok) {
+                drives.attached().firstOrNull { it.where == local }?.let { relabel(it, label) }
+                return made
+            }
+            // A driver that is here and won't work: Windows' own way still might.
+        }
         val res = Winnetwk.NETRESOURCE().apply {
             dwType = Winnetwk.RESOURCETYPE.RESOURCETYPE_DISK
             lpLocalName = local
@@ -98,7 +134,9 @@ class WindowsMounter : Mounter {
      * even before this sets it.
      */
     override fun relabel(mount: Attached, label: String): MountResult {
-        val stored = ExplorerLabel.keysFor(mount.remote ?: mount.target.unc).map { key ->
+        if (mount.own) DriveLetters.letterOf(mount.where)?.let { drives.relabel(it, label) }
+        val remote = mount.remote ?: mount.target.unc
+        val stored = (if (mount.own) listOf(ExplorerLabel.keyFor(remote)) else ExplorerLabel.keysFor(remote)).map { key ->
             val path = ExplorerLabel.PARENT + "\\" + key
             runCatching {
                 if (!Advapi32Util.registryKeyExists(WinReg.HKEY_CURRENT_USER, path)) {
@@ -116,7 +154,16 @@ class WindowsMounter : Mounter {
         return MountResult.Ok(mount.where)
     }
 
+    override fun retarget(mount: Attached, target: DavTarget): Boolean =
+        mount.own && DriveLetters.letterOf(mount.where)?.let { drives.retarget(it, target) } == true
+
+    override fun close() = drives.close()
+
     override fun unmount(mount: Attached, force: Boolean): MountResult {
+        if (mount.own) {
+            val letter = DriveLetters.letterOf(mount.where) ?: return MountResult.Ok(mount.where)
+            return drives.unmount(letter, force).also { if (it is MountResult.Ok) notifyExplorer(mount.where) }
+        }
         // A drive whose server has gone has no open files worth protecting, and without force
         // the redirector waits on it.
         val rc = Mpr.INSTANCE.WNetCancelConnection2(

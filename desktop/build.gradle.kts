@@ -85,6 +85,15 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "dev.niccc2007.filet.desktop.MainKt"
+        /**
+         * A class archive the JVM writes on the first run and maps on every run after
+         * (AppCDS, JDK 19+), so Compose's thousands of classes are not read and checked one by
+         * one at each start. It goes in the app's own folder (`$APPDIR`, filled in by the
+         * launcher; the install is per user, so the folder is writable), and is made again by
+         * itself whenever an update changes the classes. A run outside the installed app has no
+         * such folder, prints one warning and starts as before.
+         */
+        jvmArgs += listOf("-XX:+AutoCreateSharedArchive", "-XX:SharedArchiveFile=\$APPDIR/fdnt.jsa")
 
         /**
          * The JDK `jlink` and `jpackage` come from, as a toolchain and not a path.
@@ -265,4 +274,31 @@ fun sha256(f: File): String = MessageDigest.getInstance("SHA-256").let { md ->
     md.digest().joinToString("") { "%02x".format(it) }
 }
 
-tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(fetchAdb) }
+/**
+ * WinFsp's own installer, unmodified, for the drives the tool makes on Windows
+ * (`mount/winfsp/WinFspSetup`, which checks the same SHA-256 before running it).
+ *
+ * WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos. GPLv3, with an exception
+ * letting free software ship this installer as it is. Its licence asks for that notice and a link to
+ * https://github.com/winfsp/winfsp where the tool is described and in its window.
+ */
+val winfspRelease = "2.1.25156"
+val winfspSha256 = "073a70e00f77423e34bed98b86e600def93393ba5822204fac57a29324db9f7a"
+val fetchWinFsp by tasks.registering {
+    val out = layout.buildDirectory.file("adb-resources/windows/winfsp/winfsp.msi")
+    inputs.property("release", winfspRelease)
+    inputs.property("sha256", winfspSha256)
+    outputs.file(out)
+    doLast {
+        val msi = out.get().asFile
+        if (!msi.isFile || sha256(msi) != winfspSha256) {
+            msi.parentFile.mkdirs()
+            URI("https://github.com/winfsp/winfsp/releases/download/v2.1/winfsp-$winfspRelease.msi").toURL()
+                .openStream().use { input -> msi.outputStream().use { input.copyTo(it) } }
+        }
+        val got = sha256(msi)
+        check(got == winfspSha256) { "winfsp $winfspRelease checksum is $got, expected $winfspSha256" }
+    }
+}
+
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(fetchAdb, fetchWinFsp) }

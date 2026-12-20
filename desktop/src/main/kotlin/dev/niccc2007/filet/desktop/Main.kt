@@ -151,6 +151,12 @@ fun main(args: Array<String>) {
         ) {
             // Small enough for a half-screen window; below the two-column width the window stacks.
             androidx.compose.runtime.LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(640, 480) }
+            // After the first frame: how long that took and how this PC draws (StartRecord).
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                androidx.compose.runtime.withFrameNanos { }
+                val api = window.renderApi.name
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { StartRecord.write(api) }
+            }
             // Brought back from the tray: in front, not behind whatever was opened meanwhile.
             androidx.compose.runtime.LaunchedEffect(shown) { if (shown) window.toFront() }
             val toTray: (() -> Unit)? = if (traySupported) ({ shown = false; card = true }) else null
@@ -182,6 +188,8 @@ fun main(args: Array<String>) {
             }
         }
     }
+    // First, with more time than the rest: an edit on one of the tool's own drives is sent now or kept here.
+    Thread({ runCatching { mounter.close() } }, "filet-drives").apply { isDaemon = true; start(); join(20_000) }
     shutdown({ host.close() }, { watch.stop() }, { presence.stop() }, { mdns.close() })
     exitProcess(0)
 }
@@ -236,7 +244,14 @@ private fun mountCommand(args: Array<String>): Int? {
                 ProbeResult.Unreachable -> { println("FAILED: unreachable"); return 1 }
                 is ProbeResult.Ok -> p.space?.let { println("share reports ${Probe.describe(it)}") }
             }
-            result(m.mount(target, args.getOrNull(2) ?: target.host))
+            val status = result(m.mount(target, args.getOrNull(2) ?: target.host))
+            // A drive this tool makes is up for as long as the command runs.
+            if (m.attached().any { it.own }) {
+                Runtime.getRuntime().addShutdownHook(Thread { m.close() })
+                println("Up until this command is stopped.")
+                Thread.sleep(Long.MAX_VALUE)
+            }
+            status
         }
         "--unmount" -> {
             val where = args.getOrNull(1) ?: run { println("usage: --unmount Z:"); return 2 }

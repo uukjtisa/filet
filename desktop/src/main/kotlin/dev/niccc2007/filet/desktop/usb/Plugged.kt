@@ -66,10 +66,12 @@ class PluggedController(
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
     fun start() {
-        // Windows' USB changes; the PowerShell is started again if it ever ends.
+        // Windows' USB changes; the PowerShell is started again if it ever ends. Its first line is
+        // the list as it is, so no separate read comes before it: on a slow PC that was a second
+        // PowerShell and a second walk of every device, at the moment the window was opening.
+        // A few seconds' wait for the same reason: the window first.
         scope.launch(Dispatchers.IO) {
-            seen = UsbDevices.read()
-            wake.trySend(Unit)
+            delay(START_AFTER_MS)
             while (isActive) {
                 runCatching { UsbDevices.watch { list -> seen = list; wake.trySend(Unit) } }
                 delay(5_000)
@@ -221,5 +223,10 @@ class PluggedController(
     fun setAuto(id: String, on: Boolean) {
         setAutoStart(id, on)
         wake.trySend(Unit)
+    }
+
+    private companion object {
+        /** How long after the window opens the USB watcher starts. */
+        const val START_AFTER_MS = 3_000L
     }
 }

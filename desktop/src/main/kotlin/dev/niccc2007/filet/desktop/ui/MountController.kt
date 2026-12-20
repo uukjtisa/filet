@@ -132,7 +132,7 @@ class MountController(
         if (probe || fresh.isNotEmpty()) withContext(Dispatchers.IO) {
             for (a in if (probe) attached else fresh) {
                 // Signed in with what this session mounted it with, so the space can be read.
-                val r = Probe.check(signIns[signInKey(a.target)]?.let { (u, p) -> a.target.copy(user = u, password = p) } ?: a.target)
+                val r = Probe.check(signedIn(a.target))
                 val before = spaces[a.target]
                 spaces[a.target] = ((r as? ProbeResult.Ok)?.space ?: before?.first) to MountModel.nextHealth(before?.second, r)
             }
@@ -152,6 +152,80 @@ class MountController(
             MountView(a, s?.first, answering = if (!a.connected) false else h?.answering, note = h?.note)
         }
         followMoves()
+        if (probe || fresh.isNotEmpty() || peers.value != heard) { heard = peers.value; putBack() }
+    }
+
+    private var heard: List<Peer> = emptyList()
+
+    /** The sign-in this session has for [t], on it. */
+    private fun signedIn(t: DavTarget): DavTarget = signIns[signInKey(t)]?.let { (u, p) -> t.copy(user = u, password = p) } ?: t
+
+    /**
+     * Drives this tool makes itself go when it is turned off, so it puts them back: each one that was
+     * up, on its letter, once its phone answers. Nothing is said about one that doesn't answer yet.
+     *
+     * A share that asks for a sign-in stays for Mount to bring back: its password is never kept.
+     *
+     * Windows' own drives are taken over the same way once the tool can make drives: same letter,
+     * same name, only when the phone answers and nothing on the drive is open.
+     */
+    private fun putBack() {
+        val m = mounter as? WindowsMounter ?: return
+        if ("back" in _busy.value) return
+        val rows = MountModel.rows(_known.value, MountModel.seen(peers.value, _swept.value), _mounts.value.map { it.attached })
+            .filter { it.id !in _busy.value && it.phone != null }
+        val due = rows.filter { if (it.drive == null) it.phone!!.keep else !it.drive.own }
+        if (due.isEmpty()) return
+        _busy.update { it + "back" }
+        scope.launch {
+            var changed = false
+            for (row in due) {
+                val phone = row.phone ?: continue
+                if (row.id in _busy.value) continue
+                val old = row.drive
+                val base = old?.target ?: phone.target
+                val target = signedIn(row.peer?.let { base.copy(host = it.host, port = it.port, secure = it.secure) } ?: base)
+                _busy.update { it + row.id }
+                val r = withContext(Dispatchers.IO) {
+                    if (!m.hasDriver || Probe.check(target) !is ProbeResult.Ok) return@withContext null
+                    val letter = DriveLetters.letterOf(old?.where) ?: phone.letter
+                    if (old != null && m.unmount(old) is MountResult.Failed) return@withContext null
+                    // Its own letter when nobody took it since, or else the next free one.
+                    m.mount(target, phone.label, letter?.takeIf { it !in m.takenLetters() })
+                }
+                _busy.update { it - row.id }
+                if (r is MountResult.Ok) {
+                    remember(target)
+                    save(MountModel.upsert(_known.value, phone.copy(
+                        host = target.host, port = target.port, secure = target.secure,
+                        letter = DriveLetters.letterOf(r.where) ?: phone.letter, keep = true,
+                    )))
+                    changed = true
+                }
+            }
+            _busy.update { it - "back" }
+            if (changed) refresh()
+        }
+    }
+
+    /** Whether the tool can put its drive driver on this PC and hasn't: Windows then asks once. */
+    val driverMissing: Boolean get() = (mounter as? WindowsMounter)?.let { !it.hasDriver && it.canInstallDriver } == true
+
+    /** Windows said no to the driver this session, so Mount doesn't ask again by itself. */
+    @Volatile private var driverRefused = false
+
+    /** Put the driver on this PC, and take this PC's drives over with it. [onDone] hears whether it is here. */
+    fun installDriver(onDone: (Boolean) -> Unit = {}) {
+        if ("driver" in _busy.value) return
+        _busy.update { it + "driver" }
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { (mounter as? WindowsMounter)?.installDriver() == true }
+            driverRefused = !ok
+            _problem.value = withContext(Dispatchers.IO) { mounter.unavailable() }
+            _busy.update { it - "driver" }
+            if (ok) refresh(probe = true)
+            onDone(ok)
+        }
     }
 
     /**
@@ -295,6 +369,7 @@ class MountController(
         if (id in _busy.value) return
         _busy.update { it + id }
         _errors.update { it - id }
+        val ousted = heldBy(letter)
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 // Probe first: the share answers a wrong code with a distinct status in a second,
@@ -304,6 +379,9 @@ class MountController(
                     ProbeResult.Unreachable -> MountResult.Failed(ProbeErrors.UNREACHABLE)
                     is ProbeResult.Ok -> {
                         spaces[target.bare()] = pr.space to MountModel.Health(true)
+                        // The first drive on this PC brings the driver for it. A no to Windows' question
+                        // is taken as one: the drive is then made the way Windows itself does.
+                        if (driverMissing && !driverRefused) driverRefused = !(mounter as WindowsMounter).installDriver()
                         free(letter) ?: mounter.mount(target, name, letter?.letter)
                     }
                 }
@@ -311,7 +389,7 @@ class MountController(
             if (result is MountResult.Ok) {
                 remember(target)
                 val peer = row.peer
-                save(MountModel.upsert(_known.value, KnownPhone(
+                save(MountModel.upsert(without(ousted), KnownPhone(
                     id = id,
                     name = peer?.name ?: row.phone?.name ?: name,
                     label = name,
@@ -320,6 +398,7 @@ class MountController(
                     deviceId = peer?.deviceId?.takeIf { it.isNotBlank() } ?: row.phone?.deviceId.orEmpty(),
                     letter = DriveLetters.letterOf(result.where) ?: row.phone?.letter,
                     user = target.user,
+                    keep = (mounter as? WindowsMounter)?.hasDriver == true,
                 )))
             }
             finish(id, result)
@@ -336,6 +415,7 @@ class MountController(
         scope.launch {
             // A drive nothing answers behind cannot have open files worth waiting on.
             val r = withContext(Dispatchers.IO) { mounter.unmount(drive, force || view?.answering == false) }
+            if (r is MountResult.Ok) save(_known.value.map { if (it.id == row.phone?.id) it.copy(keep = false) else it })
             finish(id, r)
         }
     }
@@ -376,15 +456,17 @@ class MountController(
         if (id in _busy.value) return
         _busy.update { it + id }
         _errors.update { it - id }
+        val ousted = heldBy(choice)
         scope.launch {
             val r = withContext(Dispatchers.IO) {
                 (mounter.unmount(drive) as? MountResult.Failed) ?: run {
-                    val moved = free(choice) ?: mounter.mount(drive.target, phone.label, choice.letter)
-                    if (moved is MountResult.Failed) mounter.mount(drive.target, phone.label, DriveLetters.letterOf(drive.where))
+                    val target = signedIn(drive.target)
+                    val moved = free(choice) ?: mounter.mount(target, phone.label, choice.letter)
+                    if (moved is MountResult.Failed) mounter.mount(target, phone.label, DriveLetters.letterOf(drive.where))
                     moved
                 }
             }
-            if (r is MountResult.Ok) save(_known.value.map { if (it.id == phone.id) it.copy(letter = DriveLetters.letterOf(r.where), moveTo = null) else it })
+            if (r is MountResult.Ok) save(without(ousted).map { if (it.id == phone.id) it.copy(letter = DriveLetters.letterOf(r.where), moveTo = null) else it })
             finish(id, r)
             onDone((r as? MountResult.Failed)?.message)
         }
@@ -416,7 +498,7 @@ class MountController(
         val drive = row.drive ?: return onDone("It is not mounted.")
         val peer = MountModel.movedTo(row) ?: return onDone("The device is already at that address.")
         val phone = row.phone ?: return onDone("It is not mounted.")
-        val target = drive.target.copy(host = peer.host, port = peer.port, secure = peer.secure)
+        val target = signedIn(drive.target).copy(host = peer.host, port = peer.port, secure = peer.secure)
         val id = row.id
         if (id in _busy.value) return
         _busy.update { it + id }
@@ -427,13 +509,17 @@ class MountController(
                     is ProbeResult.Refused -> MountResult.Failed(pr.message, pr.status)
                     ProbeResult.Unreachable -> MountResult.Failed(ProbeErrors.UNREACHABLE)
                     is ProbeResult.Ok -> {
-                        spaces[target] = pr.space to MountModel.Health(true)
-                        // The old address answers nothing, so nothing open on it can be saved by waiting.
-                        (mounter.unmount(drive, force = view?.answering == false) as? MountResult.Failed)
+                        spaces[target.bare()] = pr.space to MountModel.Health(true)
+                        // A drive of ours is pointed at the new address where it stands, and a copy waiting
+                        // on it goes on. Windows' is taken down first: its old address answers nothing, so
+                        // nothing open on it can be saved by waiting.
+                        if (mounter.retarget(drive, target)) MountResult.Ok(drive.where)
+                        else (mounter.unmount(drive, force = view?.answering == false) as? MountResult.Failed)
                             ?: mounter.mount(target, phone.label, DriveLetters.letterOf(drive.where))
                     }
                 }
             }
+            if (r is MountResult.Ok) remember(target)
             if (r is MountResult.Ok) save(MountModel.upsert(_known.value, phone.copy(
                 host = target.host, port = target.port, secure = target.secure,
                 deviceId = peer.deviceId.ifBlank { phone.deviceId },
@@ -477,6 +563,14 @@ class MountController(
             _busy.update { it - "limit" }
         }
     }
+
+    /** The share whose drive [choice] takes the letter of. */
+    private fun heldBy(choice: MountModel.LetterChoice?): DavTarget? = choice?.takeIf { it.replaces != null }
+        ?.let { c -> _mounts.value.firstOrNull { DriveLetters.letterOf(it.attached.where) == c.letter } }?.attached?.target
+
+    /** The saved phones, with [ousted]'s drive no longer one to put back: another has its letter by choice. */
+    private fun without(ousted: DavTarget?): List<KnownPhone> =
+        if (ousted == null) _known.value else _known.value.map { if (it.target.sameShare(ousted)) it.copy(keep = false) else it }
 
     /** Unmount the Filet drive on [choice]'s letter when it replaces one. Null when nothing failed. */
     private fun free(choice: MountModel.LetterChoice?): MountResult.Failed? {

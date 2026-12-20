@@ -44,6 +44,15 @@ interface Mounter {
 
     /** [force] closes the connection even with files open on it. */
     fun unmount(mount: Attached, force: Boolean = false): MountResult
+
+    /**
+     * Point [mount] at where its device is now, without the drive going away. False where only
+     * mounting it again can do that.
+     */
+    fun retarget(mount: Attached, target: DavTarget): Boolean = false
+
+    /** The tool is closing: drives that live in it go now, and what they were sending is settled. */
+    fun close() = Unit
 }
 
 /** A share the OS reports as attached. */
@@ -62,6 +71,11 @@ data class Attached(
      * own spelling rather than one rebuilt from [target].
      */
     val remote: String? = null,
+    /**
+     * Made by this tool and living in it, rather than held by the OS: it goes when the tool is
+     * turned off, and the tool puts it back.
+     */
+    val own: Boolean = false,
 )
 
 sealed interface MountResult {

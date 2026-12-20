@@ -269,13 +269,19 @@ private fun SharingColumn(host: HostService, pick: (PickRequest) -> Unit, onEdit
     val endpoints by host.endpoints.collectAsState()
     val missing by host.missing.collectAsState()
     var note by remember { mutableStateOf<String?>(null) }
-    // Re-read every twenty seconds, so changing the setting clears the warning without a restart.
+    // Read again when an address changes (NetCheck.changes), every ten seconds for three minutes
+    // after Network settings is pressed, so making it Private clears the warning without a
+    // restart, and every ten minutes otherwise.
     var netWarn by remember { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         if (dev.niccc2007.filet.desktop.mount.Platform.current != dev.niccc2007.filet.desktop.mount.Platform.WINDOWS) return@LaunchedEffect
+        val changes = NetCheck.changes
         while (true) {
             netWarn = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { NetCheck.warning(NetCheck.read()) }
-            kotlinx.coroutines.delay(20_000)
+            kotlinx.coroutines.withTimeoutOrNull(NetCheck.nextLookMs(System.currentTimeMillis(), NetCheck.lookUntil)) { changes.receive() }
+            // Windows writes a network's profile in steps; one read once they've settled.
+            kotlinx.coroutines.delay(2_000)
+            while (changes.tryReceive().isSuccess) Unit
         }
     }
     // The share whose QR is showing. One at a time: each holds an access code.

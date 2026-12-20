@@ -33,6 +33,12 @@ data class KnownPhone(
      * (`MountModel.pendingMove`).
      */
     val moveTo: Char? = null,
+
+    /**
+     * Its drive is one this tool makes, and was up when last seen. Such a drive lives only while the
+     * tool runs, so it is put back when the tool starts and its phone answers. Unmount clears it.
+     */
+    val keep: Boolean = false,
 ) {
     val target: DavTarget get() = DavTarget(host, port, secure, base, code)
 }
