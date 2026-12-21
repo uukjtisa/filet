@@ -82,22 +82,22 @@ internal fun ApkWorkSection(vm: BrowserViewModel, node: VNode) {
     val busy = busyWith?.let { b -> if (b.path == node.path) "One step at a time" else "Filet is working on ${b.name}" }
 
     Column(Modifier.fillMaxWidth()) {
-        Fold("Full edit", ApkWorkWords.fullEdit(w), info = ApkWorkInfo.FULL_EDIT, startOpen = true) {
+        Fold("Full edit", ApkWorkWords.fullEdit(w), startOpen = true) {
             val run = w.running?.takeIf { it.step == ApkStep.DECOMPILE || it.step == ApkStep.RESET || it.step == ApkStep.REBUILD }
             val failed = w.failed[ApkStep.DECOMPILE] ?: w.failed[ApkStep.RESET] ?: w.failed[ApkStep.REBUILD]
             ApkToolRow(FiletIcons.Dex, "Workspace", ApkWorkInfo.WORKSPACE, ApkWorkWords.workspace(w, date), off, run, failed, works::cancel) {
                 when {
-                    w.stale -> InfoChip("Delete", ApkWorkInfo.DELETE, busy, vm::toast, ChipKind.BAD) { ask = ApkAsk.DELETE }
+                    w.stale -> InfoChip("Delete", null, busy, vm::toast, ChipKind.BAD) { ask = ApkAsk.DELETE }
                     w.workspace -> {
-                        InfoChip("Edit", ApkWorkInfo.EDIT, null, vm::toast, ChipKind.MAIN) { vm.openApkFolder(node) }
+                        InfoChip("Open", null, null, vm::toast, ChipKind.MAIN) { vm.openApkFolder(node) }
                         InfoChip("Reset", ApkWorkInfo.RESET, busy, vm::toast) { ask = ApkAsk.RESET }
-                        InfoChip("Delete", ApkWorkInfo.DELETE, busy, vm::toast, ChipKind.BAD) { ask = ApkAsk.DELETE }
+                        InfoChip("Delete", null, busy, vm::toast, ChipKind.BAD) { ask = ApkAsk.DELETE }
                     }
                     else -> ActionChip("Decompile", busy, vm::toast, ChipKind.MAIN) { works.decompile(node) }
                 }
             }
         }
-        Fold("Quick changes", ApkWorkWords.quick(w, date), info = ApkWorkInfo.QUICK, startOpen = true) {
+        Fold("Quick changes", ApkWorkWords.quick(w, date), startOpen = true) {
             ApkToolRow(
                 FiletIcons.Rename, "Edit manifest", ApkWorkInfo.MANIFEST, ApkWorkWords.manifest(node.name, w), off,
                 w.running?.takeIf { it.step == ApkStep.MANIFEST }, w.failed[ApkStep.MANIFEST], works::cancel,

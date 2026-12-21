@@ -110,17 +110,28 @@ class ApkWorks(
      * The APK whose workspace is the folder at [root], read off the disk and looked at, or null
      * when the folder holds no workspace. [Found.apk] is null when that APK is gone.
      */
-    suspend fun copyAt(root: String): Found? = withContext(Dispatchers.IO) {
+    suspend fun copyAt(root: String, inspect: Boolean = true): Found? = withContext(Dispatchers.IO) {
         val dir = File(root)
-        val state = WorkingCopy(dir).state()?.takeIf { it.decompiled } ?: return@withContext null
+        val state = WorkingCopy(dir).state()?.takeIf { it.decompiled } ?: return@withContext null.also { found.remove(root) }
         val apk = runCatching { graph.vfs.stat(graph.files.vpath(File(state.source))) }.getOrNull()
         val dexes = dir.listFiles { f -> f.isDirectory && WorkingCopy.isSmaliDir(f.name) }.orEmpty().map { it.name }
-        val info = apk?.let { runCatching { graph.apkTools.inspect(it.path) }.getOrNull() }
+        // The name and version from the last look while it is the same APK, so the quick read
+        // doesn't blank them; the look inside the APK is what takes the time.
+        val was = found[root]?.takeIf { it.apk?.path == apk?.path && it.apk?.mtime == apk?.mtime }
+        val info = if (inspect) apk?.let { runCatching { graph.apkTools.inspect(it.path) }.getOrNull() } else null
         Found(
             ApkWorkWords.stem(File(state.source).name), apk, WorkingCopy.sortedSmali(dexes),
-            label = info?.label, version = info?.versionName,
-        )
-    }.also { f -> f?.apk?.let { look(it) } }
+            label = info?.label ?: was?.label, version = info?.versionName ?: was?.version,
+        ).also { found[root] = it }
+    }
+
+    /**
+     * What [copyAt] found at [root] last, at once: a workspace's head is drawn from it before the
+     * disk is read again, so going back into one never waits.
+     */
+    fun lastFound(root: String): Found? = found[root]
+
+    private val found = java.util.concurrent.ConcurrentHashMap<String, Found>()
 
     /**
      * What installing [node] would be, and the package it installs, for the pinned Install card:

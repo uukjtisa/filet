@@ -116,7 +116,19 @@ internal fun workingCopyHead(vm: BrowserViewModel, s: PaneState): (@Composable (
     val cwd = s.cwd ?: return null
     if (cwd.scheme != "local") return null
     val at = remember(cwd) { WorkingCopyPlace.of(cwd.path, vm.apkWorks.roots()) } ?: return null
-    val found by produceState<ApkWorks.Found?>(null, at.root, s.loading) { value = vm.apkWorks.copyAt(at.root) }
+    // Bug identified here: the head waited on a look inside the APK (its name and version) before it
+    // drew at all, so it came in seconds after the files and pushed them down under a finger. Now it
+    // draws from the last look at once, or from the workspace's own record in a few milliseconds,
+    // and the name fills in when the look ends.
+    val found by produceState(vm.apkWorks.lastFound(at.root), at.root, s.loading) {
+        value = vm.apkWorks.lastFound(at.root)
+        val quick = vm.apkWorks.copyAt(at.root, inspect = false)
+        value = quick
+        val apk = quick?.apk ?: return@produceState
+        // What has changed walks every file: beside the name, never before it.
+        launch { vm.apkWorks.look(apk) }
+        if (quick.label == null) value = vm.apkWorks.copyAt(at.root) ?: quick
+    }
     val f = found ?: return null
     return { if (at.top) WorkspaceDashboard(vm, f, at.root) else WorkspaceLine(vm, f) }
 }
@@ -153,7 +165,8 @@ private fun WorkspaceDashboard(vm: BrowserViewModel, f: ApkWorks.Found, root: St
     val busyWith by works.busyWith.collectAsState()
     val date = workDate(vm)
     val apk = f.apk
-    val w = apk?.let { all[it.path.toString()] } ?: ApkWork()
+    val known = apk?.let { all[it.path.toString()] }
+    val w = known ?: ApkWork()
     val scope = rememberCoroutineScope()
     w.copy?.decoded?.let { d -> androidx.compose.runtime.SideEffect { WorkingCopyPlace.decoded[root.trimEnd('/')] = d } }
     var resetting by remember(root) { mutableStateOf(false) }
@@ -197,7 +210,9 @@ private fun WorkspaceDashboard(vm: BrowserViewModel, f: ApkWorks.Found, root: St
             InfoDot(ApkWorkInfo.HEAD)
         }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for ((value, label) in ApkWorkWords.stats(w, f.smali.size, date)) Stat(value, label)
+            // Until the look has counted, a dash: "not built yet" before it knows would be a guess.
+            val stats = if (known == null && apk != null) ApkWorkWords.statsUnread(f.smali.size) else ApkWorkWords.stats(w, f.smali.size, date)
+            for ((value, label) in stats) Stat(value, label)
         }
         val run = w.running
         if (run != null) {

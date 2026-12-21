@@ -92,6 +92,10 @@ object ApkWorkWords {
         (w.built?.let { date(it.mtime) } ?: "—") to (if (w.built != null) "last build" else "not built yet"),
     )
 
+    /** The same boxes before the workspace has been looked at: no count, and no "not built yet". */
+    fun statsUnread(dexes: Int): List<Pair<String, String>> =
+        listOf("—" to "files changed", dexes.toString() to "dex", "—" to "last build")
+
     fun couldNot(step: ApkStep): String = when (step) {
         ApkStep.DECOMPILE -> "Couldn't decompile it"
         ApkStep.RESET -> "Couldn't reset the workspace"
@@ -126,14 +130,10 @@ object ApkWorkWords {
 
 /** What each circle on the APK screen and a workspace's head says. */
 internal object ApkWorkInfo {
-    const val FULL_EDIT = "Change anything in the app: its code as smali, its manifest and resources as text, its libraries and files. The work happens in a workspace Filet keeps for this APK; the APK itself is never changed until you choose to replace it."
-    const val WORKSPACE = "The folder the APK is taken apart into. Decompile makes it; after that it shows how many files you've changed and when it was last built."
-    const val EDIT = "Opens the workspace. Its head holds Build & sign, Reset and the rest; below it are the files to edit."
+    const val WORKSPACE = "The folder the APK is taken apart into: its code as smali, its manifest and resources as text, its libraries and files. Changes there need a full rebuild, Build & sign in the workspace, before they are in an APK. The APK itself is never changed until you choose to replace it."
     const val RESET = "Puts every file you changed back as it is in the APK, and removes the ones you added. Only what changed is made again, so it is quicker than decompiling."
-    const val DELETE = "Deletes the workspace and your changes in it. The APK stays, and so does anything built from it."
-    const val QUICK = "Small changes made straight to the APK, with no workspace."
-    const val MANIFEST = "Edits this APK file's own manifest: its name, version, permissions and more. A workspace has a manifest of its own, which this doesn't touch. Saving signs the result and asks whether it is a new APK or replaces this one."
-    const val SIGN = "Signs this APK exactly as it is, with Filet's key, as a new file beside it. For an APK with no signature, or whose signature Android rejects. What's inside doesn't change."
+    const val MANIFEST = "Edits this APK file's own manifest: its name, version, permissions and more. No decompile and no rebuild: saving changes the manifest inside the APK and signs it, as a new APK or in this one's place. A workspace has a manifest of its own, which this doesn't touch."
+    const val SIGN = "Signs this APK exactly as it is, with Filet's key, as a new file beside it. No rebuild: nothing inside changes. For an APK with no signature, or whose signature Android rejects."
     const val INSTALL = "Installs this APK. What it does to the app already on this phone is said before it starts."
 
     const val HEAD = "This folder is the APK taken apart. AndroidManifest.xml and res are text you can edit; each smali folder is one dex, as code; lib, assets and the rest are as they are in the APK. .filet holds Filet's records, so leave it.\n\nTips: edit in place and Build & sign: only what you changed is built again. A file opened and saved with no change doesn't count. Reset puts everything back."
