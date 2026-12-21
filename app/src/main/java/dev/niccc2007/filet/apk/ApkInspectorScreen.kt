@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import dev.niccc2007.filet.ui.frostedFoot
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -153,7 +154,9 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
                 // there was a phone's page with the width wasted and the buttons a screen away.
                 val sideBySide = maxWidth >= 600.dp
                 val workWidth = if (maxWidth >= 800.dp) 400.dp else maxWidth / 2
-                Row(Modifier.fillMaxSize()) {
+                val foot = remember { dev.niccc2007.filet.ui.FrostFoot() }
+                val room = with(androidx.compose.ui.platform.LocalDensity.current) { foot.height.toDp() }
+                Row(Modifier.fillMaxSize().frostedFoot(foot, MaterialTheme.colorScheme.background)) {
                 LazyColumn(Modifier.weight(1f).fillMaxHeight().downCue(listState), state = listState) {
                     // `.insp .ih` - the identity block. The screen used to open with six
                     // sections of key-values and no summary, so the question everybody actually
@@ -291,7 +294,7 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
                         item { SectionLabel("Tools") }
                         item { ApkWorkSection(vm, node) }
                         // Room to scroll the last tool above the pinned Install card.
-                        item { Spacer(Modifier.height(INSTALL_CARD_ROOM)) }
+                        item { Spacer(Modifier.height(room)) }
                     }
                 }
                 if (sideBySide) {
@@ -299,13 +302,13 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
                     LazyColumn(Modifier.width(workWidth).fillMaxHeight().downCue(workState), state = workState) {
                         item { SectionLabel("Tools") }
                         item { ApkWorkSection(vm, node) }
-                        item { Spacer(Modifier.height(INSTALL_CARD_ROOM)) }
+                        item { Spacer(Modifier.height(room)) }
                     }
                 }
                 }
                 // Install, pinned at the foot of the tools' column, in reach wherever it is scrolled.
                 ApkInstallCard(
-                    vm, node,
+                    vm, node, foot,
                     Modifier.align(Alignment.BottomEnd).then(if (sideBySide) Modifier.width(workWidth) else Modifier.fillMaxWidth()),
                 )
                 }

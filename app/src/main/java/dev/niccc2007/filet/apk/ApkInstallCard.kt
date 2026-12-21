@@ -13,6 +13,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.onSizeChanged
+import dev.niccc2007.filet.ui.FrostFoot
 import androidx.compose.ui.unit.dp
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FiletIcons
@@ -21,12 +23,10 @@ import dev.niccc2007.filet.jobs.JobState
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VNode
 
-/** The room the list leaves under its last row, so it scrolls clear of the card. */
-internal val INSTALL_CARD_ROOM = 104.dp
 
 /**
- * Install, as a card pinned at the foot of the APK screen: the look the Install row had, floating
- * over the list, so it is in reach wherever the screen is scrolled.
+ * Install, as a card pinned at the foot of the APK screen: the look the Install row had, one line
+ * tall, on frost over the list ([frostedFoot]), so it is in reach wherever the screen is scrolled.
  *
  * What it says and its button are [InstallCase]'s, the rule the install dialogue runs on, so the
  * card never offers one thing and the dialogue do another: another signing key reads "Uninstall and
@@ -34,7 +34,7 @@ internal val INSTALL_CARD_ROOM = 104.dp
  * dialogue back; once it has installed here, Open app.
  */
 @Composable
-internal fun ApkInstallCard(vm: BrowserViewModel, node: VNode, modifier: Modifier = Modifier) {
+internal fun ApkInstallCard(vm: BrowserViewModel, node: VNode, foot: FrostFoot, modifier: Modifier = Modifier) {
     val colors = Filet.colors
     val shape = RoundedCornerShape(11.dp)
     val jobs by vm.ledger.jobs.collectAsState()
@@ -60,14 +60,16 @@ internal fun ApkInstallCard(vm: BrowserViewModel, node: VNode, modifier: Modifie
     }
     Column(
         modifier
-            .padding(start = 12.dp, end = 12.dp, bottom = 14.dp)
-            .shadow(10.dp, shape)
+            // Its size with its margins sets the frost under it and the room the lists leave.
+            .onSizeChanged { foot.height = it.height; foot.width = it.width }
+            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp)
+            .shadow(6.dp, shape)
             .clip(shape)
             .background(colors.sunken)
             .border(1.dp, colors.lineSoft, shape),
     ) {
         // Never held by a running step: decompiling, building and signing only read this APK.
-        ApkToolRow(FiletIcons.Device, "Install", ApkWorkInfo.INSTALL, line, blocked, null, null, {}) {
+        ApkToolRow(FiletIcons.Device, "Install", ApkWorkInfo.INSTALL, line, blocked, null, null, {}, oneLine = true) {
             when {
                 running != null -> ActionChip("Show", null, vm::toast) { vm.showJob(running) }
                 // Installed from this screen: what is left to do is open it.

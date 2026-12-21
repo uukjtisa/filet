@@ -512,7 +512,7 @@ No Material `Card`. [M material] Four kinds:
 | **Strip note** | `SplitNote` (above a split archive's listing) | `sunken`, no edge | 11 dp | none |
 | **Head note** | an APK workspace's inner folders (`WorkingCopyHead`, one line with its way back) | `sunken`, no edge | 11 dp | none |
 | **Head dashboard** | an APK workspace's top (`WorkspaceDashboard`) | `sunken`, 1 dp `lineSoft` edge | 12 dp | none |
-| **Pinned card** | the APK screen's Install (`ApkInstallCard`): floats at the foot of the tools' column over the list, which leaves room to scroll clear of it | `sunken`, 1 dp `lineSoft` edge | 11 dp | 10 dp |
+| **Pinned card** | the APK screen's Install (`ApkInstallCard`): one line tall (`ApkToolRow(oneLine = true)`: its line and its button side by side), at the foot of the tools' column on frost (`ui/FrostFoot.kt`: the list under it blurred and washed in the ground, fading out above it; washed near opaque before Android 12, which can't blur). The list leaves its measured height as room to scroll clear of it | `sunken`, 1 dp `lineSoft` edge | 11 dp | 10 dp |
 | **Shelf card** | Music's album and artist cards (`music/MusicShelves.kt`) | its cover (an artist's round, the four-up clipped to a circle) | 14 dp (round: full) | none |
 
 **Rules**

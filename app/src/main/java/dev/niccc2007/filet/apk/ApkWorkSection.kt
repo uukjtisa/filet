@@ -158,10 +158,42 @@ internal fun ApkToolRow(
     run: ApkWork.Run?,
     failed: String?,
     onCancel: () -> Unit,
+    oneLine: Boolean = false,
     buttons: @Composable () -> Unit,
 ) {
     val colors = Filet.colors
     val dim = off != null
+    if (oneLine) {
+        // The pinned card's row: its line and its buttons side by side, one line tall.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = if (dim) colors.fg3.copy(alpha = 0.45f) else colors.accent, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, fontSize = 12.5.sp, color = if (dim) colors.fg3.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.width(2.dp))
+                    InfoDot(info)
+                }
+                Text(
+                    off ?: line.text,
+                    fontSize = 10.sp,
+                    lineHeight = 13.5.sp,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    color = when {
+                        off != null || line.tone == ApkWorkWords.Tone.WHY -> colors.warn
+                        line.tone == ApkWorkWords.Tone.HOLDS -> colors.fg2
+                        else -> colors.fg3
+                    },
+                )
+            }
+            if (off == null) {
+                Spacer(Modifier.width(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { buttons() }
+            }
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
         Icon(
             icon, null,
