@@ -7,6 +7,7 @@ import dev.niccc2007.filet.vfs.Denial
 import dev.niccc2007.filet.vfs.FileAction
 import dev.niccc2007.filet.vfs.Progress
 import dev.niccc2007.filet.vfs.VNode
+import dev.niccc2007.filet.vfs.provider.CollisionChoice
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
 import dev.niccc2007.filet.vfs.VfsException
@@ -27,9 +28,6 @@ import kotlinx.coroutines.withContext
 
 /** What the clipboard holds and what pasting it should do. */
 enum class PendingOp { COPY, MOVE }
-
-/** What to do when a destination name is already taken. */
-enum class Conflict { RENAME, OVERWRITE, SKIP }
 
 
 /**
@@ -54,6 +52,8 @@ data class OpResult(
     val note: String? = null,
     /** What a delete moved to the bin instead of deleting, for its Undo. */
     val binned: List<dev.niccc2007.filet.bin.BinItem> = emptyList(),
+    /** Files left where they were because their name was taken and Skip was the answer. Not failures. */
+    val skipped: Int = 0,
 ) {
     val ok: Boolean get() = failed.isEmpty()
 
@@ -101,6 +101,8 @@ class FileOperations(
      * keep anything, which then deletes for good as before.
      */
     private val bin: dev.niccc2007.filet.bin.Bins? = null,
+    /** Who answers a taken name (the app's dialogue); null in tests, where a taken name keeps both. */
+    private val clashAsker: ClashAsker? = null,
     /**
      * Told about every path this class writes or removes.
      *
@@ -127,14 +129,14 @@ class FileOperations(
     private fun permit(action: FileAction, path: VPath): Denial? = vfs.permit(action, path)
 
     /**
-     * @param onConflict what to do when the destination name is taken. Refusing a whole paste
-     *   because one of forty files collides is the behaviour users hate; overwriting silently
-     *   is the one that loses data. [Conflict.RENAME] is the default for that reason.
+     * @param clashes what a taken name does: asked by default (Skip, Replace, Keep both), one
+     *   question at a time, while everything without a clash goes on. The same [Clashes] goes into
+     *   the Retry, so nothing answered is asked again.
      */
-    suspend fun copy(items: List<VPath>, into: VPath, onConflict: Conflict = Conflict.RENAME): OpResult {
+    suspend fun copy(items: List<VPath>, into: VPath, clashes: Clashes = Clashes.asking(clashAsker)): OpResult {
         permit(FileAction.CREATE_FILE, into)?.let { return refused(items, it) }
-        return batch(items, "Copying", into, FileAction.CREATE_FILE, JobKind.COPY, { again -> copy(again, into, onConflict) }) { src, prog, _ ->
-            vfs.copy(src, into, resolveName(src, into, onConflict), prog).path
+        return batch(items, "Copying", into, FileAction.CREATE_FILE, JobKind.COPY, { again -> copy(again, into, clashes) }, clashes = clashes) { src, prog, pending ->
+            place(src, into, clashes, JobKind.COPY, pending, items, null) { s, i, name -> vfs.copy(s, i, name, prog).path }
         }
     }
 
@@ -145,21 +147,20 @@ class FileOperations(
      * success and leaves the original behind - or worse, is attempted and half done. The source
      * check is per item because a selection can span volumes.
      */
-    suspend fun move(items: List<VPath>, into: VPath, onConflict: Conflict = Conflict.RENAME): OpResult {
+    suspend fun move(items: List<VPath>, into: VPath, clashes: Clashes = Clashes.asking(clashAsker)): OpResult {
         permit(FileAction.CREATE_FILE, into)?.let { return refused(items, it) }
         items.firstNotNullOfOrNull { permit(FileAction.DELETE, it) }?.let { return refused(items, it) }
         // Run again only retries what failed: what moved is no longer where it was.
-        return batch(items, "Moving", into, FileAction.CREATE_FILE, JobKind.MOVE, { again -> move(again, into, onConflict) }, retryOnly = true) { src, prog, pending ->
-            when {
-                pending == null -> vfs.move(src, into, resolveName(src, into, onConflict), prog).path
-                // Into an archive the copy is only there once the archive is written, at the end
-                // of the batch. The original goes after that and never before.
-                into.scheme == ArchiveProvider.SCHEME && !sameArchive(src, into) ->
-                    vfs.copy(src, into, resolveName(src, into, onConflict), prog).path.also { pending.removeAfter += src }
-                into.scheme == ArchiveProvider.SCHEME -> vfs.move(src, into, resolveName(src, into, onConflict), prog).path
-                // Out of an archive: a file this replaces is set aside, not deleted, until the
-                // archive is written - a move that does not finish puts it back.
-                else -> vfs.move(src, into, resolveParked(src, into, onConflict, pending), prog).path
+        return batch(items, "Moving", into, FileAction.CREATE_FILE, JobKind.MOVE, { again -> move(again, into, clashes) }, retryOnly = true, clashes = clashes) { src, prog, pending ->
+            place(src, into, clashes, JobKind.MOVE, pending, items, null) { s, i, name ->
+                when {
+                    pending == null -> vfs.move(s, i, name, prog).path
+                    // Into an archive the copy is only there once the archive is written, at the end
+                    // of the batch. The original goes after that and never before.
+                    i.scheme == ArchiveProvider.SCHEME && !sameArchive(s, i) ->
+                        vfs.copy(s, i, name, prog).path.also { pending.removeAfter += s }
+                    else -> vfs.move(s, i, name, prog).path
+                }
             }
         }
     }
@@ -272,30 +273,114 @@ class FileOperations(
     }
 
     /**
-     * [resolveName], except that a file to be replaced is renamed aside rather than deleted.
+     * [src] into [into] by [put] (a copy or a move, given the name to write under or null for its
+     * own), with a taken name decided by [c]. Null when it was skipped.
      *
-     * Bug identified here, in advance: a move out of an archive that fails part way removes the
-     * copies it made, and a copy that had replaced a file would take that file with it - the
-     * replacing delete had already happened before the copy began. A rename is undone by a
-     * rename; a delete is not undone at all.
+     * A folder onto a folder of one name merges and is never asked about: only files with one name
+     * are. [siblings] are the items going into [into] in this job, so the question can name every
+     * clash still ahead in that folder ("1 of 12") and offer the list of them.
      */
-    private suspend fun resolveParked(src: VPath, into: VPath, policy: Conflict, pending: Pending): String? {
-        val existing = into.child(src.name)
-        if (policy != Conflict.OVERWRITE || vfs.stat(existing) == null) return resolveName(src, into, policy)
-        val aside = vfs.uniqueChild(into, ".${src.name}.replaced").name
-        vfs.rename(existing, aside)
-        pending.parked += into.child(aside) to src.name
-        return null
+    private suspend fun place(
+        src: VPath,
+        into: VPath,
+        c: Clashes,
+        kind: JobKind,
+        pending: Pending?,
+        siblings: List<VPath>,
+        merging: String?,
+        put: suspend (VPath, VPath, String?) -> VPath,
+    ): VPath? {
+        val there = vfs.stat(into.child(src.name)) ?: return put(src, into, null)
+        // Pasted into its own folder: a copy is a second one beside it, never a question about itself;
+        // a move there has nothing to do.
+        if (there.path == src) return if (kind == JobKind.MOVE) src else put(src, into, vfs.uniqueChild(into, src.name).name)
+        val from = vfs.stat(src) ?: throw VfsException.NotFound(src)
+        if (from.isDir && there.isDir) return merge(from, there.path, c, kind, pending, put)
+        val ahead = siblings.dropWhile { it != src }.ifEmpty { listOf(src) }
+        val choice = c.decide(
+            ClashItem(from, there), c.job, kind, into, merging,
+            beforeAsk = { ledger.waiting(c.job, Clashes.ASKING) },
+        ) { Clashes.scan(vfs, into, ahead) }
+        return when (choice) {
+            CollisionChoice.KEEP_BOTH -> put(src, into, vfs.uniqueChild(into, src.name).name)
+            CollisionChoice.OVERWRITE -> replace(src, into, there, pending, put)
+            CollisionChoice.SKIP -> {
+                c.skipped++
+                // A move of a file that is there already has nothing left to do but take it away;
+                // to the Bin, so a wrong "same" costs nothing.
+                if (kind == JobKind.MOVE && pending == null && ClashRules.same(vfs, from, there)) toBin(from)
+                null
+            }
+        }
     }
 
-    /** @return the name to write under, or null to keep the source name. */
-    private suspend fun resolveName(src: VPath, into: VPath, policy: Conflict): String? {
-        if (vfs.stat(into.child(src.name)) == null) return null
-        return when (policy) {
-            Conflict.RENAME -> vfs.uniqueChild(into, src.name).name
-            Conflict.OVERWRITE -> { vfs.delete(into.child(src.name), recursive = true); null }
-            Conflict.SKIP -> throw VfsException.AlreadyExists(into.child(src.name))
+    /** [from]'s items into [dest], a folder of the same name: each one placed, its own clashes asked. */
+    private suspend fun merge(
+        from: VNode,
+        dest: VPath,
+        c: Clashes,
+        kind: JobKind,
+        pending: Pending?,
+        put: suspend (VPath, VPath, String?) -> VPath,
+    ): VPath {
+        val children = vfs.list(from.path).map { it.path }
+        val skippedBefore = c.skipped
+        for (child in children) {
+            ledger.checkpoint(c.job)
+            place(child, dest, c, kind, pending, children, from.path.name, put)
         }
+        // A move leaves nothing behind: the folder it emptied goes too, unless something in it was skipped.
+        if (kind == JobKind.MOVE && c.skipped == skippedBefore) {
+            if (pending == null) runCatching { if (vfs.list(from.path).isEmpty()) vfs.delete(from.path, recursive = true) }
+            else if (dest.scheme == ArchiveProvider.SCHEME && !sameArchive(from.path, dest)) pending.removeAfter += from.path
+        }
+        return dest
+    }
+
+    /**
+     * [src] in place of [there]. What is there goes to the Bin first where the place has one, and comes
+     * back if the new one can't be written; elsewhere it is set aside under a hidden name and deleted only
+     * once the new one is in. Never deleted first: a failed copy then lost both.
+     */
+    private suspend fun replace(
+        src: VPath,
+        into: VPath,
+        there: VNode,
+        pending: Pending?,
+        put: suspend (VPath, VPath, String?) -> VPath,
+    ): VPath {
+        val name = there.path.name
+        val inArchive = into.scheme == ArchiveProvider.SCHEME || src.scheme == ArchiveProvider.SCHEME
+        val binned = if (inArchive) null else bin?.takeAside(there)
+        if (binned != null) {
+            return try {
+                put(src, into, null)
+            } catch (e: Throwable) {
+                withContext(NonCancellable) { runCatching { bin?.restore(binned, CollisionChoice.SKIP) } }
+                throw e
+            }
+        }
+        // Set aside without telling the relocation listeners: a playlist must not follow a file being replaced.
+        val aside = into.child(vfs.uniqueChild(into, ".$name.replaced").name)
+        if (vfs.moveAside(there.path, aside) == null) vfs.rename(there.path, aside.name)
+        // Out of an archive the batch can still fail after this item; the batch puts it back then.
+        if (pending != null && src.scheme == ArchiveProvider.SCHEME && into.scheme != ArchiveProvider.SCHEME) {
+            pending.parked += aside to name
+            return put(src, into, null)
+        }
+        val landed = try {
+            put(src, into, null)
+        } catch (e: Throwable) {
+            withContext(NonCancellable) { runCatching { vfs.moveAside(aside, there.path) ?: vfs.rename(aside, name) } }
+            throw e
+        }
+        runCatching { vfs.delete(aside, recursive = true) }
+        return landed
+    }
+
+    /** [n] into the Bin where its place has one; left where it is otherwise. */
+    private suspend fun toBin(n: VNode) {
+        bin?.takeAside(n)
     }
 
     /**
@@ -753,11 +838,12 @@ class FileOperations(
         kind: JobKind,
         again: suspend (List<VPath>) -> OpResult,
         retryOnly: Boolean = false,
+        clashes: Clashes? = null,
         each: suspend (VPath, ((Progress) -> Unit), Pending?) -> VPath?,
     ): OpResult {
         val held = holdOpen(items + into)
         try {
-            return batchHeld(items, verb, into, action, kind, again, retryOnly, each)
+            return batchHeld(items, verb, into, action, kind, again, retryOnly, clashes, each)
         } finally {
             runCatching { held?.close() }
         }
@@ -771,6 +857,8 @@ class FileOperations(
         kind: JobKind,
         again: suspend (List<VPath>) -> OpResult,
         retryOnly: Boolean = false,
+        /** A copy's or a move's answers to taken names; its [each] returns null for a skipped item. */
+        clashes: Clashes? = null,
         /**
          * One item. The [Pending] is there only when the batch is written at its end - into an
          * archive, or a move out of one - and takes what has to wait for that.
@@ -787,11 +875,12 @@ class FileOperations(
             totalItems = items.size,
             pausable = true,
         )
+        clashes?.let { it.job = id; it.count = items.size; it.skipped = 0 }
         // A copy over the network is the one the screen going off used to kill. Closed when
         // this batch ends however it ends, so the phone is let go with the last transfer.
         val keep = if (vfs.isRemote(into) || items.any { vfs.isRemote(it) }) runCatching { transferHold(id) }.getOrNull() else null
         try {
-            return batchRun(id, items, into, action, kind, again, retryOnly, each)
+            return batchRun(id, items, into, action, kind, again, retryOnly, clashes, each)
         } finally {
             runCatching { keep?.close() }
         }
@@ -805,11 +894,14 @@ class FileOperations(
         kind: JobKind,
         again: suspend (List<VPath>) -> OpResult,
         retryOnly: Boolean,
+        clashes: Clashes?,
         each: suspend (VPath, ((Progress) -> Unit), Pending?) -> VPath?,
     ): OpResult {
-        if (into.scheme == ArchiveProvider.SCHEME) return intoArchive(id, items, into, action, again, retryOnly, each)
+        if (into.scheme == ArchiveProvider.SCHEME) {
+            return intoArchive(id, items, into, action, again, retryOnly, each).withSkips(clashes)
+        }
         if (kind == JobKind.MOVE && items.isNotEmpty() && items.all { sameArchive(it, items.first()) }) {
-            return outOfArchive(id, items, into, action, again, each)
+            return outOfArchive(id, items, into, action, again, each).withSkips(clashes)
         }
         val failed = ArrayList<Pair<VPath, String>>()
         // Both ends of every item: where it landed, and where it came from. The source matters
@@ -840,9 +932,12 @@ class FileOperations(
                     )
                 }, null)
             }.onSuccess { landed ->
-                done++
-                touched += src
-                landed?.let { touched += it; at[src] = it }
+                // Null from a copy or a move is a Skip: left where it was, neither done nor failed.
+                if (landed != null || clashes == null) {
+                    done++
+                    touched += src
+                    landed?.let { touched += it; at[src] = it }
+                }
             }.onFailure {
                 failed += src to readable(it)
                 // A host can accept the connection and still refuse one file. Declared
@@ -853,7 +948,7 @@ class FileOperations(
             before += moved
         }
         recordLanded(id, into, at.values)
-        report(id, done, failed)
+        report(id, done, failed, clashes?.skipped ?: 0)
         when {
             failed.isNotEmpty() -> offerAgain(id) { again(failed.map { it.first }) }
             !retryOnly -> offerAgain(id) { again(items) }
@@ -862,8 +957,12 @@ class FileOperations(
         // those are exactly the ones the gallery would otherwise be missing.
         announce(touched)
         if (kind == JobKind.MOVE && at.isNotEmpty()) moved(at)
-        return OpResult(done, failed, denials, at)
+        return OpResult(done, failed, denials, at, skipped = clashes?.skipped ?: 0)
     }
+
+    /** An archive batch's result with the files its clashes skipped taken out of what it did. */
+    private fun OpResult.withSkips(c: Clashes?): OpResult =
+        if (c == null || c.skipped == 0) this else copy(succeeded = (succeeded - c.skipped).coerceAtLeast(0), skipped = c.skipped)
 
     /**
      * [items] into an archive: one rewrite of it, and all of them or none.
@@ -1057,9 +1156,10 @@ class FileOperations(
     private fun archiveName(p: VPath): String =
         ArchiveProvider.split(p).first.replace('\\', '/').substringAfterLast('/')
 
-    private fun report(id: Long, done: Int, failed: List<Pair<VPath, String>>) {
-        if (failed.isEmpty()) ledger.finish(id, "$done item(s)")
-        else ledger.fail(id, "${failed.size} failed, $done succeeded")
+    private fun report(id: Long, done: Int, failed: List<Pair<VPath, String>>, skipped: Int = 0) {
+        val skips = if (skipped > 0) ", $skipped skipped" else ""
+        if (failed.isEmpty()) ledger.finish(id, "$done item(s)$skips")
+        else ledger.fail(id, "${failed.size} failed, $done succeeded$skips")
     }
 
     companion object {

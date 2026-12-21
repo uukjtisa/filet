@@ -1097,6 +1097,11 @@
             </intent-filter>
         </receiver>
 
+        <!-- A copy's question in the shade: Skip, Replace, Keep both. Only Filet's own notification reaches it. -->
+        <receiver
+            android:name=".clash.ClashAnswer"
+            android:exported="false" />
+
         <!-- The incoming notification's Accept and Decline. Only Filet's own notification reaches it. -->
         <receiver
             android:name=".nearby.IncomingAnswer"

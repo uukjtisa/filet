@@ -121,11 +121,9 @@ fun BinScreen(
     val nameOf: (String) -> String = { t -> vm.binDriveName(t) }
 
     fun restore(items: List<BinItem>) {
-        scope.launch {
-            val clash = items.filter { bins.clashes(it) }
-            if (clash.isNotEmpty()) asking = BinAsk.Clash(items, clash.size) else vm.restoreFromBin(items, CollisionChoice.KEEP_BOTH)
-            selected = emptySet()
-        }
+        // A taken name is asked about per item by the copy's question (`clash/ClashPrompt`).
+        vm.restoreFromBin(items)
+        selected = emptySet()
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -201,7 +199,6 @@ fun BinScreen(
         null -> emptyList()
         is BinAsk.Empty -> all
         is BinAsk.ForGood -> a.items
-        is BinAsk.Clash -> a.items
         is BinAsk.Release -> emptyList()
     }
     val elevated = dev.niccc2007.filet.elevated.throughElevated(
@@ -224,30 +221,12 @@ fun BinScreen(
             selected = emptySet()
             vm.releaseLockerBin(a.items)
         }
-        is BinAsk.Clash -> Dlg(onDismiss = { asking = null }, elevated = elevated) {
-            DlgHeader(
-                FiletIcons.Undo,
-                if (a.taken == 1) "A file with that name is there now" else "${a.taken} names are taken now",
-                sub = "Where they were, something else has the same name.",
-                onClose = { asking = null },
-            )
-            DlgBody { DlgCaption("Replace sends what is there now to the bin, so nothing is lost.") }
-            DlgFooter {
-                // The same three answers, in the same words, as Extract's (one owner: CollisionChoice).
-                for (c in listOf(CollisionChoice.SKIP, CollisionChoice.OVERWRITE, CollisionChoice.KEEP_BOTH)) {
-                    DlgBtn(dev.niccc2007.filet.browser.collisionLabel(c), kind = if (c == CollisionChoice.KEEP_BOTH) BtnKind.PRIMARY else BtnKind.PLAIN) {
-                        asking = null; vm.restoreFromBin(a.items, c)
-                    }
-                }
-            }
-        }
     }
 }
 
 private sealed interface BinAsk {
     data object Empty : BinAsk
     data class ForGood(val items: List<BinItem>) : BinAsk
-    data class Clash(val items: List<BinItem>, val taken: Int) : BinAsk
     data class Release(val items: List<BinItem>) : BinAsk
 }
 

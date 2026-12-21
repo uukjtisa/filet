@@ -63,6 +63,11 @@ data class ExtractOptions(
     val wrap: WrapChoice = WrapChoice.AUTO,
     val stripLevels: Int? = null,
     val onCollision: CollisionChoice = CollisionChoice.SKIP,
+    /**
+     * Ask about each taken name while extracting, the question a copy asks, instead of
+     * [onCollision] for all. Planned as a Replace (the space it may need), decided per file.
+     */
+    val ask: Boolean = false,
 )
 
 /**
@@ -107,6 +112,8 @@ data class ExtractPlan(
     val alreadyCompressedBytes: Long,
     /** How many levels COULD be stripped, so the preview knows whether to offer the button. */
     val strippableLevels: Int,
+    /** Taken names are asked about one by one while extracting: see [ExtractOptions.ask]. */
+    val ask: Boolean = false,
 ) {
     val collisions: List<PlannedItem> get() = items.filter { it.collides != null }
     val fits: Boolean get() = freeBytes < 0 || needsBytes <= freeBytes
@@ -303,8 +310,8 @@ object ExtractPlanner {
             var finalPath = under
             var collides: CollisionChoice? = null
             if (under in existingPaths) {
-                collides = options.onCollision
-                if (options.onCollision == CollisionChoice.KEEP_BOTH && !e.isDir) {
+                collides = if (options.ask) CollisionChoice.OVERWRITE else options.onCollision
+                if (!options.ask && options.onCollision == CollisionChoice.KEEP_BOTH && !e.isDir) {
                     val dir = under.substringBeforeLast('/', "")
                     val name = under.substringAfterLast('/')
                     val renamed = keepBothName(name, taken.mapTo(HashSet()) { it.substringAfterLast('/') })
@@ -326,7 +333,7 @@ object ExtractPlanner {
             )
 
             // Skipped files are not written, so they do not count toward the space needed.
-            val willWrite = !e.isDir && (collides == null || options.onCollision != CollisionChoice.SKIP)
+            val willWrite = !e.isDir && collides != CollisionChoice.SKIP
             if (willWrite) {
                 needs += e.size
                 if (ArchiveWriter.alreadyCompressed(e.path)) media += e.size
@@ -344,6 +351,7 @@ object ExtractPlanner {
             entryCount = afterStrip.count { !it.isDir },
             alreadyCompressedBytes = media,
             strippableLevels = chain.size,
+            ask = options.ask,
         )
     }
 }

@@ -769,7 +769,7 @@ fun PaneView(
                                     )
                                 }
                             },
-                            onCollision = { c -> vm.adjustExtract { it.copy(onCollision = c) } },
+                            onCollision = { c -> vm.adjustExtract { it.copy(onCollision = c ?: it.onCollision, ask = c == null) } },
                             onConfirm = vm::confirmExtract,
                             onDismiss = vm::cancelExtract,
                             // Asked of the DESTINATION, not of the archive's own folder.
@@ -2559,7 +2559,8 @@ private fun SpecialBodyContent(pane: PaneController, vm: BrowserViewModel, s: Pa
                     copy = { vm.copyText(it, "Details copied") },
                     showAll = vm::showJobItems,
                     report = vm::showCheckReport,
-                    show = { vm.appJobs.work.showRow(it.id) },
+                    // A copy waiting on a taken name brings its question back; an app job, its dialogue.
+                    show = { if (!dev.niccc2007.filet.clash.ClashGate.show(it.id)) vm.appJobs.work.showRow(it.id) },
                     openApp = vm.appJobs::open,
                 )
             },

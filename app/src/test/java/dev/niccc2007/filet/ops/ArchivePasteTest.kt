@@ -136,7 +136,7 @@ class ArchivePasteTest {
     @Test fun a_file_a_failed_move_out_was_replacing_is_put_back() = runTest {
         val out = File(tmp, "out").apply { mkdirs() }
         File(out, "top.txt").writeText("was here first")
-        val r = ops.move(listOf(root().child("top.txt"), root().child("nope.txt")), local(out), Conflict.OVERWRITE)
+        val r = ops.move(listOf(root().child("top.txt"), root().child("nope.txt")), local(out), Clashes.always(dev.niccc2007.filet.vfs.provider.CollisionChoice.OVERWRITE))
         assertEquals(0, r.succeeded)
         // Bug identified here, in advance: removing the copies on the way out took the file the
         // copy had replaced with them.
@@ -147,7 +147,7 @@ class ArchivePasteTest {
     @Test fun a_move_out_that_replaces_a_file_leaves_only_the_new_one() = runTest {
         val out = File(tmp, "out").apply { mkdirs() }
         File(out, "top.txt").writeText("old")
-        val r = ops.move(listOf(root().child("top.txt")), local(out), Conflict.OVERWRITE)
+        val r = ops.move(listOf(root().child("top.txt")), local(out), Clashes.always(dev.niccc2007.filet.vfs.provider.CollisionChoice.OVERWRITE))
         assertEquals(1, r.succeeded)
         assertEquals("t", File(out, "top.txt").readText())
         assertEquals(listOf("top.txt"), out.list()!!.toList())

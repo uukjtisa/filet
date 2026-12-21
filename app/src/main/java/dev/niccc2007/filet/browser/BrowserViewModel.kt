@@ -2574,7 +2574,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     fun binFolderWords(i: dev.niccc2007.filet.bin.BinItem): String = dev.niccc2007.filet.bin.BinRules.folderWords(i)
 
     /** Puts [items] back where they were, taking [clash] where a name is taken. */
-    fun restoreFromBin(items: List<dev.niccc2007.filet.bin.BinItem>, clash: dev.niccc2007.filet.vfs.provider.CollisionChoice) {
+    fun restoreFromBin(items: List<dev.niccc2007.filet.bin.BinItem>) {
         if (items.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
             // An Activity job, as every move is: its progress, Stop, and its line in the history.
@@ -2588,14 +2588,19 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             )
             var ok = 0
             var failed = 0
+            var skipped = 0
             var why: String? = null
             val back = ArrayList<Pair<String, Boolean>>()
+            // A name taken where an item was is asked about as a copy's is (`clash/ClashGate`).
+            val clashes = dev.niccc2007.filet.ops.Clashes.asking(dev.niccc2007.filet.clash.ClashGate).apply {
+                job = id; count = items.size; doing = "Restoring"; source = "Bin"
+            }
             try {
                 for ((n, i) in items.withIndex()) {
                     graph.ledger.checkpoint(id)
                     graph.ledger.progress(id, n / items.size.toFloat(), i.name, doneItems = n)
-                    runCatching { graph.bins.restore(i, clash) }
-                        .onSuccess { if (it != null) { ok++; back += it.toString() to i.isDir } }
+                    runCatching { graph.bins.restore(i, binClash(i, id, clashes, items)) }
+                        .onSuccess { if (it != null) { ok++; back += it.toString() to i.isDir } else skipped++ }
                         .onFailure { failed++; if (why == null) why = it.message }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -2606,15 +2611,41 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             back.firstOrNull()?.let { (path, _) ->
                 graph.ledger.landed(id, VPath.parse(path).parent?.toString().orEmpty(), back)
             }
+            val skips = if (skipped > 0) ", $skipped skipped" else ""
             val words = when {
-                failed == 0 -> "Restored $ok"
+                failed == 0 -> "Restored $ok$skips"
                 ok == 0 -> "Couldn't restore: ${why ?: "it could not be put back"}"
-                else -> "Restored $ok, $failed couldn't be put back"
+                else -> "Restored $ok, $failed couldn't be put back$skips"
             }
             if (ok == 0 && failed > 0) graph.ledger.fail(id, words) else graph.ledger.finish(id, words)
             toast(words)
             refreshPanes()
         }
+    }
+
+    /** What to do with [i]'s name if it is taken where it was: Keep both when it isn't, else asked. */
+    private suspend fun binClash(
+        i: dev.niccc2007.filet.bin.BinItem,
+        job: Long,
+        clashes: dev.niccc2007.filet.ops.Clashes,
+        all: List<dev.niccc2007.filet.bin.BinItem>,
+    ): dev.niccc2007.filet.vfs.provider.CollisionChoice {
+        val keep = dev.niccc2007.filet.vfs.provider.CollisionChoice.KEEP_BOTH
+        if (!graph.bins.clashes(i)) return keep
+        val parent = VPath.parse(i.original).parent ?: return keep
+        val item = binClashItem(i) ?: return keep
+        return clashes.decide(item, job, dev.niccc2007.filet.jobs.JobKind.MOVE, parent, null, beforeAsk = {
+            graph.ledger.waiting(job, dev.niccc2007.filet.ops.Clashes.ASKING)
+        }) {
+            all.filter { it.archive == null && VPath.parse(it.original).parent == parent }.mapNotNull { binClashItem(it) }
+        }
+    }
+
+    private suspend fun binClashItem(i: dev.niccc2007.filet.bin.BinItem): dev.niccc2007.filet.ops.ClashItem? {
+        if (i.archive != null) return null
+        val from = runCatching { vfs.stat(dev.niccc2007.filet.bin.Bins.filesDir(VPath.parse(i.top)).child(i.id)) }.getOrNull() ?: return null
+        val there = runCatching { vfs.stat(VPath.parse(i.original)) }.getOrNull() ?: return null
+        return dev.niccc2007.filet.ops.ClashItem(from, there, dev.niccc2007.filet.ops.ClashRules.same(vfs, from, there))
     }
 
     /** Deletes [items] from the bin for good: Empty bin, and the pill's Delete for good. */
@@ -2904,7 +2935,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 toast("${node.name} is not on a drive Filet can read from.")
                 return@launch
             }
-            val options = ExtractOptions()
+            // Ask is where it starts: each taken name asked as a copy asks (`clash/ClashPrompt`).
+            val options = ExtractOptions(ask = true)
             // An archive that cannot be read says why here, before a preview of nothing opens.
             val plan = try {
                 graph.extractOps.plan(root, dest, node.name, options)

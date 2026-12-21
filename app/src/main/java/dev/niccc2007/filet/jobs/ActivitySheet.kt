@@ -154,7 +154,7 @@ fun ActivityBody(
 
     val act: (Job, JobAction) -> Unit = { j, a -> perform(j, a, ledger, actions) }
     val toggle: (Job) -> Unit = { j ->
-        if (j.kind == JobKind.APP && j.running && actions.show != null) act(j, JobAction.SHOW)
+        if ((j.kind == JobKind.APP || j.detail == dev.niccc2007.filet.ops.Clashes.ASKING) && j.running && actions.show != null) act(j, JobAction.SHOW)
         else expanded = if (j.id in expanded) expanded - j.id else expanded + j.id
     }
 

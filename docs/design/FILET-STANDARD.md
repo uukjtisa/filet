@@ -382,6 +382,20 @@ the tag by hand.
 - A dialogue never opens a dialogue on top of itself. It turns into the next step, as the welcome
   card turns into the permission list. A QR's large view is such a step (`QrLargeStep`): Back and its
   cross return to the dialogue, never out of it.
+- **A taken name is one question, everywhere** (`clash/ClashDialog.kt`, gate `clash/ClashGate.kt`,
+  mock `filet-name-clash-mock.html`): a copy, a move, a Bin restore and an Extract left on Ask all
+  ask it, one at a time across jobs. A `DlgForm.CARD`: the header names the name and the folder,
+  its sub "1 of 12 names taken · Copying 40 items". Under it a **compare pair**: two panels of equal
+  width 8 dp apart, `sunken`, 11 dp corners, a 1 dp edge (`onSurface` at 17%, `accent` at 55% on the
+  newer), each with its role in 9.5 sp Bold `fg3` capitals, a 92 dp `FileThumb` on `high`, the name,
+  size, date with a filled `accent` NEWER tag on the newer, and where it is in 11 sp `fg3`. Dates
+  within two seconds are one date: no tag. "Do this for all N" is a `DlgTick` with "See all" beside it,
+  and the footer Skip | Replace | Keep both, Keep both primary. "See all" turns it into the list: the
+  items that are the same file (size and the bytes at both ends) grouped in one `sunken` box ticked
+  "Skip them", then a per-row `DlgSegments` under each name's two sides, one `DlgSegments` "For all"
+  over them, and Stop | Continue. X hides it and the job waits in Activity, whose Show brings it back;
+  with Filet away it is a notification with the three answers. The words are Skip, Replace and Keep
+  both (`collisionLabel`), never "Overwrite"; Replace sends what is there to the bin.
 - **Menu-style choices** (`MenuDialog`, `ActionChoiceDialog`) are `Dlg` too. They are used where
   a bar has no menu to sit beside.
 - **A password asked for** is a `DlgField(password = true, reveal = true)` under `FiletIcons.Lock`

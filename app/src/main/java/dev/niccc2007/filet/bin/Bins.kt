@@ -257,6 +257,14 @@ class Bins(
         return landed
     }
 
+    /**
+     * [n] into its drive's bin with no Activity row of its own: what a copy, a move or an extract
+     * replaces, so a Replace never loses the file that was there. Null where its place has no bin
+     * or it could not go; the caller then sets it aside itself.
+     */
+    suspend fun takeAside(n: VNode): BinItem? =
+        runCatching { plan(listOf(n), measure = false) { "" }.firstOrNull()?.takeIf { it.toBin }?.let { moveIn(it) } }.getOrNull()
+
     /** Deletes [i] for good. */
     suspend fun purge(i: BinItem) {
         val top = VPath.parse(i.top)

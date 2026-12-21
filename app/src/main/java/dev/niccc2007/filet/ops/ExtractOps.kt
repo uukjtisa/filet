@@ -5,6 +5,7 @@ import dev.niccc2007.filet.jobs.JobLedger
 import dev.niccc2007.filet.vfs.ActionGate
 import dev.niccc2007.filet.vfs.Denial
 import dev.niccc2007.filet.vfs.FileAction
+import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
 import dev.niccc2007.filet.vfs.provider.ArchiveEntry
@@ -38,6 +39,10 @@ class ExtractOperations(
     private val ledger: JobLedger,
     /** Starts Retry outside the screen that asked. See [FileOperations]. Null in tests. */
     private val relaunch: ((suspend () -> Unit) -> Unit)? = null,
+    /** Where a replaced file goes first (`Bins.takeAside`); null in tests, where it is written over. */
+    private val bin: dev.niccc2007.filet.bin.Bins? = null,
+    /** Who answers a taken name when the plan asks (`ExtractOptions.ask`); null keeps both. */
+    private val clashAsker: ClashAsker? = null,
     /**
      * Files this has written, handed to whatever tells Android's media index about them.
      *
@@ -155,6 +160,7 @@ class ExtractOperations(
         val denials = ArrayList<Denial>()
         val written = ArrayList<VPath>()
         var done = 0
+        val clashes = Clashes.asking(clashAsker).apply { job = id; count = total; doing = "Extracting"; source = label }
         // Retry runs the same plan: entries already written collide and follow the plan's own
         // choice for a collision, which is what the person picked the first time.
         val retry: () -> Unit = {
@@ -174,8 +180,28 @@ class ExtractOperations(
 
                 // SKIP is the only choice that declines to write. OVERWRITE and KEEP BOTH both
                 // write - the difference is the path the plan already chose for them, which is
-                // why there is no second decision here.
+                // why there is no second decision here, unless the plan asks.
                 if (item.collides == CollisionChoice.SKIP) continue
+                var to = dest
+                var replacing: VNode? = null
+                if (item.collides != null) {
+                    val there = runCatching { vfs.stat(dest) }.getOrNull()
+                    val choice = when {
+                        there == null || there.isDir -> null
+                        plan.ask -> clashes.decide(
+                            ClashItem(vfs.stat(childOf(archiveRoot, item.source)) ?: there, there, sameMember(archiveRoot, item, there)),
+                            id, JobKind.EXTRACT, dest.parent ?: into, null,
+                            beforeAsk = { ledger.waiting(id, Clashes.ASKING) },
+                        ) { askedBeside(archiveRoot, into, plan, item) }
+                        else -> item.collides
+                    }
+                    when (choice) {
+                        CollisionChoice.SKIP -> { clashes.skipped++; continue }
+                        CollisionChoice.KEEP_BOTH -> if (plan.ask) to = vfs.uniqueChild(dest.parent ?: into, dest.name)
+                        CollisionChoice.OVERWRITE -> replacing = there
+                        null -> Unit
+                    }
+                }
 
                 fun show() = ledger.progress(
                     id,
@@ -191,11 +217,16 @@ class ExtractOperations(
                 runCatching {
                     // The parent may be implicit: plenty of archives store no folder records.
                     dest.parent?.let { if (vfs.stat(it) == null) vfs.create(it, isDir = true) }
+                    // Replace: what was there goes to the bin first, and comes back if the write fails.
+                    val binned = replacing?.let { bin?.takeAside(it) }
                     val from = childOf(archiveRoot, item.source)
                     // Off the caller's thread - see the note in `Vfs.copyNode`.
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         vfs.openRead(from).use { input ->
-                            vfs.openWrite(dest).use { output ->
+                            runCatching { vfs.openWrite(to) }.onFailure { e ->
+                                binned?.let { b -> kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { bin?.restore(b, CollisionChoice.SKIP) } } }
+                                throw e
+                            }.getOrThrow().use { output ->
                                 val buf = ByteArray(64 * 1024)
                                 var shown = bytes
                                 while (true) {
@@ -208,7 +239,7 @@ class ExtractOperations(
                             }
                         }
                     }
-                }.onSuccess { done++; written += dest }
+                }.onSuccess { done++; written += to }
                     .onFailure { bytes = startBytes + item.size.coerceAtLeast(0) }
                     .onFailure {
                         failed += dest to FileOperations.readable(it)
@@ -231,13 +262,36 @@ class ExtractOperations(
         announce(written)
         landedTop(id, into, plan, failed.map { it.first }.toSet())
 
+        val skips = if (clashes.skipped > 0) ", ${clashes.skipped} skipped" else ""
         if (failed.isEmpty()) {
-            ledger.finish(id, "$done file(s)")
+            ledger.finish(id, "$done file(s)$skips")
         } else {
-            ledger.fail(id, "${failed.size} failed, $done succeeded")
+            ledger.fail(id, "${failed.size} failed, $done succeeded$skips")
             retry()
         }
-        return OpResult(done, failed, denials)
+        return OpResult(done, failed, denials, skipped = clashes.skipped)
+    }
+
+    /**
+     * Whether an archive member holds what is on the disk already. Read whole only while small: the
+     * end of a large compressed member costs the whole member, and a wrong "different" only asks.
+     */
+    private suspend fun sameMember(archiveRoot: VPath, item: PlannedItem, there: VNode): Boolean {
+        if (item.size < 0 || item.size != there.size || item.size > SAME_CAP) return false
+        val from = vfs.stat(childOf(archiveRoot, item.source)) ?: return false
+        return ClashRules.same(vfs, from, there)
+    }
+
+    /** Every asked clash in [item]'s folder, for the list and for "Do this for all". */
+    private suspend fun askedBeside(archiveRoot: VPath, into: VPath, plan: ExtractPlan, item: PlannedItem): List<ClashItem> {
+        val folder = item.path.substringBeforeLast('/', "")
+        return plan.items.filter { !it.isDir && it.collides != null && it.path.substringBeforeLast('/', "") == folder }
+            .take(LIST_CAP)
+            .mapNotNull { p ->
+                val there = runCatching { vfs.stat(childOf(into, p.path)) }.getOrNull()?.takeIf { !it.isDir } ?: return@mapNotNull null
+                val from = runCatching { vfs.stat(childOf(archiveRoot, p.source)) }.getOrNull() ?: return@mapNotNull null
+                ClashItem(from, there, sameMember(archiveRoot, p, there))
+            }
     }
 
     /** Walk a relative path down from [base], one segment at a time. */
@@ -268,5 +322,11 @@ class ExtractOperations(
 
         /** How many bytes between two progress reports inside one file. */
         const val SHOW_EVERY = 512L * 1024
+
+        /** The largest member read whole to call it the same file as the one there. */
+        const val SAME_CAP = 4L * 1024 * 1024
+
+        /** How many clashes of one folder the list shows; "Do this for all" still covers the rest. */
+        const val LIST_CAP = 500
     }
 }

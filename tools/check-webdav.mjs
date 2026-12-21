@@ -194,9 +194,15 @@ export function problems(src) {
     found.push("the accept loop is not on its own thread");
   }
   // An idle keep-alive connection holding a worker for the full timeout is what made three
-  // workers behave like none.
-  if (!/socket\.soTimeout = KEEPALIVE_IDLE_MS/.test(code)) {
+  // workers behave like none. Since the sharing fix of 2026-12-20 the idle wait is long (a copy
+  // pauses while Windows reads its own disk) and a quiet connection gives its place up the moment a
+  // new one needs it (freePlace), so the promise is both halves: its own idle wait, and the place
+  // taken back.
+  if (!/socket\.soTimeout = limits\.idleMs/.test(code)) {
     found.push("an already-served connection waits the full socket timeout for another request, holding a worker while it does");
+  }
+  if (!/quiet\[socket\] = /.test(code) || !/freePlace\(\)/.test(code)) {
+    found.push("a quiet connection keeps its place when a new connection needs it, so connections queue behind idle ones");
   }
 
   if (!/constantTimeEquals/.test(src.path)) {
@@ -320,7 +326,9 @@ if (process.argv.includes("--selftest")) {
       swap("server", 'Thread({ accept(s, mine) }, "filet-dav-accept").apply { isDaemon = true }.start()',
            "pool.execute { accept(s, mine) }")],
     ["an idle connection holding its worker for the full timeout", () =>
-      swap("server", "socket.soTimeout = KEEPALIVE_IDLE_MS", "// left at the full timeout")],
+      swap("server", "socket.soTimeout = limits.idleMs", "// left at the full timeout")],
+    ["a quiet connection no longer giving its place up", () =>
+      swap("server", "quiet[socket] = System.nanoTime()", "// never marked quiet")],
     ["the constant-time compare removed", () => swap("path", "constantTimeEquals", "plainEquals")],
     ["the UNC form dropped from the command", () => swap("mount", "DavWWWRoot", "NotTheMarker")],
     ["the card no longer printing the command", () => swap("card", "WindowsMount.command", "plainAddress")],

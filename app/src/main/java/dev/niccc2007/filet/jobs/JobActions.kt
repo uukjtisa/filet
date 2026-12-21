@@ -86,7 +86,7 @@ object JobActions {
     /** Everything [job] offers now, in the order the buttons stand. */
     fun of(job: Job): List<JobAction> = buildList {
         if (job.running) {
-            if (job.kind == JobKind.APP) add(JobAction.SHOW)
+            if (job.kind == JobKind.APP || job.detail == dev.niccc2007.filet.ops.Clashes.ASKING) add(JobAction.SHOW)
             if (job.pausable) add(if (job.paused) JobAction.RESUME else JobAction.PAUSE)
             if (job.cancellable) add(JobAction.STOP)
             return@buildList

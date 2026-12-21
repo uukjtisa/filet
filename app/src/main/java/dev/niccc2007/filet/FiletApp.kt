@@ -317,6 +317,7 @@ class FiletGraph(context: Context) {
         // A copy to or from another device keeps the phone and Wi-Fi awake, its row in the notice.
         transferHold = { id -> dev.niccc2007.filet.transfer.TransferKeepAlive.of(app).hold(id) },
         bin = bins,
+        clashAsker = dev.niccc2007.filet.clash.ClashGate,
     ) { touched ->
         // Everything Filet writes or removes goes through the one door: without the media index
         // a file is on the disk and invisible to every gallery on the phone, and without the
@@ -326,7 +327,12 @@ class FiletGraph(context: Context) {
 
     // Extraction is its own object because it is two operations - work out what will happen,
     // then carry out exactly that - and the preview reads the first without the second.
-    val extractOps = dev.niccc2007.filet.ops.ExtractOperations(vfs, ledger, relaunch = { block -> scope.launch { block() } }) { touched ->
+    val extractOps = dev.niccc2007.filet.ops.ExtractOperations(
+        vfs, ledger,
+        relaunch = { block -> scope.launch { block() } },
+        bin = bins,
+        clashAsker = dev.niccc2007.filet.clash.ClashGate,
+    ) { touched ->
         wrote(touched)
     }
     // Merge, Split and Check: SplitTools and ArchiveCheck as Activity jobs.
@@ -1039,6 +1045,7 @@ class FiletApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        dev.niccc2007.filet.clash.ClashGate.app = this
         // First, and before the graph: this is the earliest point in the process, so a session
         // opened here covers everything that follows - including the graph construction that is
         // itself under suspicion for the slow cold start. Reading one boolean out of

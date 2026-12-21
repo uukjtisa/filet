@@ -1,0 +1,233 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Filet: a copy or move onto a taken name</title><style>
+:root{--bg:#161614;--surface:#1C1C1A;--raised:#232320;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;--outline:#3A3A35;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--onAccent:#0E1417;--good:#8FB894;--bad:#C97F7F;--seam:rgba(107,104,96,.28)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0B0B0A;color:var(--fg);font:13px/1.4 "Segoe UI",Roboto,system-ui,sans-serif;padding:22px 26px 60px}
+h1{font-size:17px;font-weight:600;margin-bottom:4px}
+.lede{color:var(--fg2);font-size:12px;max-width:900px;margin-bottom:14px}
+.ctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 16px}
+.ctl b{font-size:11px;color:var(--fg3);font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-right:4px}
+.ctl button{font:inherit;font-size:11.5px;border-radius:7px;padding:5px 10px;background:var(--high);color:var(--fg2);border:1px solid var(--outline);cursor:pointer}
+.ctl button.on{background:var(--accent);color:var(--onAccent);border-color:var(--accent);font-weight:600}
+.ctl .gap{width:18px}
+.frames{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.fr{width:360px}
+.fr>h2{font-size:12px;font-weight:600;color:var(--fg2);margin-bottom:3px}
+.fr>p{font-size:11px;color:var(--fg3);margin-bottom:8px;min-height:30px}
+.phone{position:relative;width:360px;height:740px;border-radius:26px;background:var(--bg);overflow:hidden;border:1px solid #2a2a27}
+.sb{height:26px;display:flex;justify-content:space-between;align-items:center;padding:0 16px;font-size:11px;color:var(--fg2)}
+.tabs{height:42px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--seam)}
+.tabs .t{background:var(--surface);border-radius:9px;padding:6px 10px;font-size:12px}
+.bar2{height:40px;display:flex;align-items:center;gap:10px;padding:0 12px;color:var(--fg3);font-size:12px;border-bottom:1px solid var(--seam)}
+.rows{padding:6px 0}
+.row{display:flex;align-items:center;gap:11px;padding:9px 14px}
+.row .ic{width:30px;height:30px;border-radius:8px;background:var(--high);flex:none}
+.row .ic.ph{background:linear-gradient(160deg,#3d5a6c,#c98b5a 62%,#2b2118)}
+.row b{font-weight:400;font-size:13px;display:block}.row small{color:var(--fg3);font-size:11px}
+.row.silent{background:rgba(201,127,127,.08)}
+.toast{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);background:var(--high);border:1px solid var(--outline);border-radius:12px;padding:9px 14px;font-size:12px;white-space:nowrap}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.52)}
+/* the dialogue: DlgKit, DlgForm.CARD */
+.dlg{position:absolute;background:var(--raised);overflow:hidden;left:22px;right:22px;top:50%;transform:translateY(-50%);border-radius:18px;border:1.5px solid rgba(232,230,225,.24);box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.dlg.elev{border-color:rgba(127,168,184,.62)}
+.dh{display:flex;align-items:flex-start;gap:11px;padding:15px 14px 12px 16px}
+.tile{width:34px;height:34px;border-radius:10px;flex:none;display:grid;place-items:center;color:var(--accent);background:linear-gradient(180deg,rgba(127,168,184,.22),rgba(127,168,184,.08));box-shadow:inset 0 0 0 1px rgba(127,168,184,.28)}
+.tile svg{width:19px;height:19px}
+.dh .tx{flex:1;padding-top:1px;min-width:0}
+.dh .tx b{display:block;font-size:14.5px;font-weight:600;line-height:19px;overflow-wrap:anywhere}
+.dh .tx small{display:block;font-size:11px;color:var(--fg3);line-height:15px;margin-top:2px;font-variant-numeric:tabular-nums}
+.x{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--fg3);flex:none;margin-top:-2px}
+.x svg{width:16px;height:16px}
+.ea{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);background:rgba(127,168,184,.12);border:1px solid rgba(127,168,184,.35);border-radius:5px;padding:1px 6px 1px 4px;margin-top:5px}
+.ea svg{width:10px;height:10px}
+/* the two items, side by side */
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 14px 8px}
+.it{background:var(--sunken);border:1px solid rgba(232,230,225,.17);border-radius:11px;padding:8px 8px 9px;min-width:0}
+.it .lb{font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--fg3);margin:0 2px 6px}
+.th{height:92px;border-radius:8px;position:relative;overflow:hidden}
+.th.p1{background:linear-gradient(160deg,#3d5a6c 0%,#7a8f8a 34%,#c98b5a 62%,#2b2118 100%)}
+.th.p2{background:linear-gradient(160deg,#36505f 0%,#6d7d79 36%,#a97a57 64%,#261d16 100%)}
+.th.p3{background:linear-gradient(200deg,#4b6b4a 0%,#a7b67a 45%,#e3d9a8 70%,#3a3324 100%)}
+.th.p4{background:linear-gradient(200deg,#425d41 0%,#93a06c 45%,#cfc596 70%,#332d20 100%)}
+.th.doc{background:var(--high);display:grid;place-items:center;color:var(--fg3)}
+.th.doc svg{width:30px;height:30px}
+.th.doc i{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-style:normal;font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--fg2)}
+.it .nm{font-size:12px;margin:7px 2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .mt{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px;margin:3px 2px 0;font-variant-numeric:tabular-nums}
+.it .mt span{color:var(--fg2)}
+.it .wh{font-size:11px;color:var(--fg3);margin:2px 2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .mt .nw{color:var(--onAccent)}
+.nw{font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--onAccent);background:var(--accent);border-radius:5px;padding:1px 5px}
+.it.newer{border-color:rgba(127,168,184,.55)}
+/* do this for all */
+.all{display:flex;align-items:center;gap:10px;margin:2px 14px 4px;padding:9px 10px;border-radius:10px;cursor:pointer;font-size:12.5px;user-select:none}
+.box{width:18px;height:18px;border-radius:5px;border:1.5px solid var(--outline);display:grid;place-items:center;flex:none}
+.box svg{width:12px;height:12px;opacity:0}
+.all.on .box{background:var(--accent);border-color:var(--accent);color:var(--onAccent)}
+.all.on .box svg{opacity:1}
+.all small{margin-left:auto;color:var(--fg3);font-size:11px;font-variant-numeric:tabular-nums}
+.bf{display:flex;gap:8px;padding:4px 14px 14px}
+.bf .btn{flex:1;text-align:center;padding:11px 6px;border:1px solid rgba(232,230,225,.2);border-radius:11px;font-size:13px;background:var(--high);color:var(--fg);white-space:nowrap}
+.bf .btn.p{background:var(--accent);color:var(--onAccent);font-weight:600;border-color:transparent}
+/* Android's notification shade (a sketch of Android, not Filet) */
+.shade{position:absolute;inset:0;background:linear-gradient(180deg,#1d1f22,#121314)}
+.qs{display:flex;gap:8px;padding:12px 14px}.qs i{flex:1;height:44px;border-radius:22px;background:#2b2d31}
+.nt{margin:6px 10px;background:#26282c;border-radius:22px;padding:13px 14px 10px}
+.nt .ap{display:flex;align-items:center;gap:7px;font-size:11px;color:#a8acb2}
+.nt .ap .lg{width:18px;height:18px;border-radius:9px;background:var(--accent);color:var(--onAccent);display:grid;place-items:center;font-size:9px;font-weight:800}
+.nt b{display:block;font-size:13.5px;font-weight:600;margin-top:8px}
+.nt p{font-size:12.5px;color:#c4c7cc;margin-top:2px}
+.nt .pt{height:4px;border-radius:2px;background:#3a3d42;margin-top:10px;overflow:hidden}.nt .pt i{display:block;height:100%;width:30%;background:#8f9399}
+.nt .ac{display:flex;gap:18px;margin-top:11px;font-size:12.5px;font-weight:600;color:var(--accent)}
+/* many taken: the same ones grouped, the rest in a list */
+.same{display:flex;align-items:center;gap:10px;margin:0 14px 8px;padding:10px 11px;background:var(--sunken);border:1px solid rgba(232,230,225,.17);border-radius:11px}
+.same .eq{width:30px;height:30px;border-radius:8px;background:rgba(143,184,148,.14);color:var(--good);display:grid;place-items:center;flex:none;font-weight:700;font-size:15px}
+.same .w{flex:1;min-width:0}.same .w b{display:block;font-size:12.5px;font-weight:600}.same .w small{display:block;font-size:11px;color:var(--fg3)}
+.same .tk{display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;user-select:none;white-space:nowrap}
+.same .tk.on .box{background:var(--accent);border-color:var(--accent);color:var(--onAccent)}.same .tk.on .box svg{opacity:1}
+.lh{display:flex;align-items:center;gap:8px;margin:2px 14px 6px;font-size:11px;color:var(--fg3)}
+.lh b{font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--fg3)}
+.seg{display:flex;background:var(--sunken);border:1px solid rgba(232,230,225,.17);border-radius:9px;padding:2px;gap:2px}
+.seg i{flex:1;font-style:normal;text-align:center;font-size:11.5px;padding:5px 6px;border-radius:7px;color:var(--fg2);cursor:pointer;white-space:nowrap}
+.seg i.on{background:var(--high);color:var(--fg);box-shadow:inset 0 0 0 1px rgba(232,230,225,.2)}
+.lh .seg{margin-left:auto}
+.lst{margin:0 14px 8px;background:var(--sunken);border:1px solid rgba(232,230,225,.17);border-radius:11px;max-height:300px;overflow:auto}
+.sd{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:11.5px;color:var(--fg3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sd .th{width:26px;height:26px;border-radius:6px;flex:none}.sd .th.doc svg{width:14px;height:14px}.sd .th.doc i{display:none}
+.sd em{font-style:normal;width:58px;flex:none;color:var(--fg3)}.sd.n span{color:var(--fg)}
+.sd .nw{margin-left:auto}
+.lh .fa{margin-left:auto;font-size:11px;color:var(--fg3)}.lh .fa+.seg{margin-left:0}
+.cr{padding:9px 10px 9px;border-bottom:1px solid rgba(232,230,225,.08)}.cr:last-child{border-bottom:none}
+.cr .top{display:flex;gap:10px;align-items:center}
+.pair{display:flex;flex:none}.pair .th{width:30px;height:30px;border-radius:7px}.pair .th+.th{margin-left:-8px;box-shadow:0 0 0 2px var(--sunken)}
+.pair .th.doc svg{width:15px;height:15px}.pair .th.doc i{display:none}
+.cr .ci{flex:1;min-width:0}.cr .nm{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:11px;color:var(--fg3);margin-top:2px;font-variant-numeric:tabular-nums}
+.vs span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vs span.n{color:var(--fg)}
+.vs .nw{margin-left:4px}
+.cr .seg{margin-top:7px}
+.seeall{margin-left:auto;color:var(--accent);font-size:11.5px;font-weight:600;cursor:pointer}
+.cap{margin-top:26px;max-width:900px;border-top:1px solid var(--line);padding-top:12px}
+.cap h3{font-size:12px;color:var(--fg2);margin:10px 0 6px}
+.cap li{font-size:11.5px;color:var(--fg3);margin:0 0 4px 16px}
+</style></head><body>
+<h1>A copy or move onto a name that is taken</h1>
+<p class="lede">Every copy and move in Filet asks when a name is taken: local storage, Android/data, the Locker, network places, archives. Left: the build today. Right: proposed. The whole dialogue is new and uses the dialogue kit (DlgForm.CARD); the list and the notification shade behind it are sketches.</p>
+<div class="ctl" data-part="P1 Controls">
+  <b>Item</b>
+  <button data-k="photo" class="on">Photo</button><button data-k="doc">Document</button><button data-k="merge">Inside merged folders</button><button data-k="elev">Into Android/data</button><button data-k="one">Only one taken</button><button data-k="many">Many, some the same</button>
+  <span class="gap"></span><b>Doing</b>
+  <button data-d="Copying" class="on">Copy</button><button data-d="Moving">Move</button>
+  <span class="gap"></span><b>Filet</b>
+  <button data-v="front" class="on">In front</button><button data-v="back">In the background</button>
+</div>
+<div class="frames">
+  <div class="fr" data-part="P2 Now">
+    <h2>Now (from the build)</h2>
+    <p>No question. A paste onto a taken name always keeps both and adds " (2)" (Ops.copy, Conflict.RENAME).</p>
+    <div class="phone">
+      <div class="sb"><span>10:42</span><span>62%</span></div>
+      <div class="tabs"><span class="t">Camera</span></div>
+      <div class="bar2">/storage/emulated/0/DCIM/Camera</div>
+      <div class="rows">
+        <div class="row"><span class="ic ph"></span><div><b>IMG_2040.jpg</b><small>3.6 MB · 3 Dec</small></div></div>
+        <div class="row"><span class="ic ph"></span><div><b>IMG_2041.jpg</b><small>3.9 MB · 3 Dec</small></div></div>
+        <div class="row silent"><span class="ic ph"></span><div><b>IMG_2041 (2).jpg</b><small>4.2 MB · Today 10:42</small></div></div>
+        <div class="row"><span class="ic ph"></span><div><b>IMG_2042.jpg</b><small>3.1 MB · 4 Dec</small></div></div>
+      </div>
+      <div class="toast">Copied 40 items</div>
+    </div>
+  </div>
+  <div class="fr" data-part="P3 Proposed">
+    <h2>Proposed</h2>
+    <p id="pp"></p>
+    <div class="phone" id="ph"></div>
+  </div>
+</div>
+<div class="cap">
+  <h3>How it behaves</h3>
+  <ul>
+    <li>One clash at a time, in the order the copy meets them. The copy waits on the question; everything without a clash goes on meanwhile.</li>
+    <li>"Do this for all" shows when more than one name is taken in this copy, and counts the ones left. It applies to this copy only, never to the next one.</li>
+    <li>Skip, Replace and Keep both, in the Bin's order (one owner: CollisionChoice). The shared word "Overwrite" becomes "Replace", in Extract and the Bin too; the Bin's own line already says Replace. Keep both adds " (2)" as today.</li>
+    <li>Many taken: the ones that are the same file (same name, size and date) are grouped and skipped unless the tick is off; on a move, the same ones still leave where they came from. The rest are listed, each with its own choice, and "For all" sets every row at once. "See all" on the one-at-a-time card opens the same list.</li>
+    <li>Replace puts what is there into the Bin where the place has one (phone storage, Android/data, the Locker); on a network place it is deleted, as a delete there is.</li>
+    <li>A folder onto a folder of the same name is never asked: they merge, and only files with the same name inside are asked about. A file onto a folder (or the reverse) is asked, with Replace and Keep both.</li>
+    <li>The newer item wears "Newer" and an accent outline. Pictures and videos show their thumbnails; anything else shows its type.</li>
+    <li>X hides the question; the copy waits in Activity, and Show brings it back. Stop there stops the copy.</li>
+    <li>With Filet in the background, the copy's notification says it is waiting and answers from its buttons; tapping it opens the dialogue.</li>
+    <li>Into Android/data or any place reached through Elevated access: the accent edge and the Elevated access tag, and nothing else changes.</li>
+  </ul>
+  <h3>Rounds</h3>
+  <ul><li>Built: "the same file" is decided by size and the bytes at both ends, not the date, since a copy doesn't keep the date it came from.</li>
+    <li>Round 2: many taken at once: the same ones grouped and skipped, the rest in a list with a choice per row and one for all; "See all" from the one-at-a-time card. "Overwrite" becomes "Replace".</li>
+    <li>Round 1: first draw, from the Bin's clash question and the app work card.</li></ul>
+</div>
+<script>
+const I={
+ copy:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
+ move:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M10 13h6M13 10l3 3-3 3"/></svg>',
+ x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+ tick:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>',
+ doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>',
+ shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/></svg>'
+};
+// left: the item being copied; right: what is there. n = which one is newer.
+const K={
+ photo:{name:'IMG_2041.jpg',in:'Camera',a:['p1','4.2 MB','Today 10:42','Download'],b:['p2','3.9 MB','3 Dec','Camera'],n:0,taken:12,of:40,tab:'Camera',path:'/storage/emulated/0/DCIM/Camera'},
+ doc:{name:'Budget 2027.xlsx',in:'Documents',a:['doc:XLSX','86 KB','2 Dec','Downloads'],b:['doc:XLSX','91 KB','Yesterday 18:05','Documents'],n:1,taken:3,of:9,tab:'Documents',path:'/storage/emulated/0/Documents'},
+ merge:{name:'IMG_0007.jpg',in:'Holiday',a:['p3','5.0 MB','14 Nov','Phone SD › Holiday'],b:['p4','5.0 MB','14 Nov','Holiday'],n:-1,taken:3,of:1,merge:true,tab:'Pictures',path:'/storage/emulated/0/Pictures'},
+ elev:{name:'save.dat',in:'files',a:['doc:DAT','1.2 MB','Today 09:58','Download'],b:['doc:DAT','1.1 MB','20 Dec','com.example.game › files'],n:0,taken:1,of:1,elev:true,tab:'files',path:'/storage/emulated/0/Android/data/com.example.game/files'},
+ one:{name:'IMG_2041.jpg',in:'Camera',a:['p1','4.2 MB','Today 10:42','Download'],b:['p2','3.9 MB','3 Dec','Camera'],n:0,taken:1,of:1,tab:'Camera',path:'/storage/emulated/0/DCIM/Camera'},
+ many:{name:'IMG_2041.jpg',in:'Camera',a:['p1','4.2 MB','Today 10:42','Download'],b:['p2','3.9 MB','3 Dec','Camera'],n:0,taken:12,of:40,tab:'Camera',path:'/storage/emulated/0/DCIM/Camera'}
+};
+let k='photo',d='Copying',v='front',all=false;
+const thumb=t=>t.startsWith('doc:')?`<div class="th doc">${I.doc}<i>${t.slice(4)}</i></div>`:`<div class="th ${t}"></div>`;
+const item=(x,lb,newer,nm)=>`<div class="it${newer?' newer':''}" data-part="${lb=='There now'?'P8 There now':'P7 Incoming'}"><div class="lb">${lb}</div>${thumb(x[0])}<div class="nm">${nm}</div><div class="mt">${x[1]}</div><div class="mt"><span>${x[2]}</span>${newer?'<span class="nw">Newer</span>':''}</div><div class="wh">${lb=='There now'?'in ':'from '}${x[3]}</div></div>`;
+function card(c){
+ const sub=(c.taken>1?`1 of ${c.taken} names taken · `:'')+(c.merge?`${d=='Copying'?'Copying':'Moving'} Holiday into Holiday`:`${d} ${c.of} item${c.of>1?'s':''}`);
+ return `<div class="dlg${c.elev?' elev':''}" data-part="P4 Clash card">
+  <div class="dh" data-part="P5 Header"><div class="tile">${d=='Copying'?I.copy:I.move}</div><div class="tx"><b>${c.name} is in ${c.in} already</b><small>${sub}</small>${c.elev?`<span class="ea">${I.shield}Elevated access</span>`:''}</div><span class="x">${I.x}</span></div>
+  <div class="cmp" data-part="P6 Compare">${item(c.a,d,c.n===0,c.name)}${item(c.b,'There now',c.n===1,c.name)}</div>
+  ${c.taken>1?`<div class="all${all?' on':''}" id="all" data-part="P9 For all"><span class="box">${I.tick}</span>Do this for all ${c.taken}<span class="seeall" id="see">See all</span></div>`:''}
+  <div class="bf" data-part="P10 Buttons"><span class="btn">Skip</span><span class="btn">Replace</span><span class="btn p">Keep both</span></div>
+ </div>`}
+let skipSame=true,pick=null;
+const SAME=[['p1','IMG_2030.jpg'],['p2','IMG_2031.jpg'],['p3','IMG_2032.jpg'],['p4','IMG_2033.jpg'],['p1','IMG_2034.jpg'],['p2','IMG_2035.jpg'],['p3','IMG_2036.jpg'],['p4','IMG_2037.jpg']];
+const rows=[
+ {n:'IMG_2041.jpg',a:['p1','4.2 MB','Today 10:42'],b:['p2','3.9 MB','3 Dec'],w:0,c:'both'},
+ {n:'IMG_2043.jpg',a:['p3','5.1 MB','Today 10:42'],b:['p4','5.0 MB','4 Dec'],w:0,c:'both'},
+ {n:'Receipt March.pdf',a:['doc:PDF','220 KB','2 Mar'],b:['doc:PDF','236 KB','Yesterday 18:05'],w:1,c:'both'},
+ {n:'VID_0119.mp4',a:['p2','1.4 GB','Today 10:40'],b:['p1','812 MB','9 Dec'],w:0,c:'both'}];
+const CH=[['skip','Skip'],['replace','Replace'],['both','Keep both']];
+const seg=(cur,id,r)=>`<div class="seg"${id?` id="${id}"`:''}${r!=null?` data-r="${r}"`:''}>${CH.map(([v,l])=>`<i data-c="${v}"${cur==v?' class="on"':''}>${l}</i>`).join('')}</div>`;
+function many(){
+ const list=skipSame?rows:SAME.map(([t,n])=>({n,a:[t,'3.6 MB','3 Dec'],b:[t,'3.6 MB','3 Dec'],w:-1,c:'skip'})).concat(rows);
+ const taken=SAME.length+rows.length;
+ return `<div class="dlg" data-part="P12 Many card">
+  <div class="dh" data-part="P5 Header"><div class="tile">${d=='Copying'?I.copy:I.move}</div><div class="tx"><b>${taken} names are taken in Camera</b><small>${d} 40 items</small></div><span class="x">${I.x}</span></div>
+  <div class="same" data-part="P13 The same ones"><span class="eq">=</span><div class="w"><b>${SAME.length} are the same file</b><small>Same name, size and content</small></div><span class="tk${skipSame?' on':''}" id="skipsame"><span class="box">${I.tick}</span>Skip them</span></div>
+  <div class="lh" data-part="P14 For all"><b>${skipSame?rows.length+' differ':taken+' taken'}</b><span class="fa">For all</span>${seg(pick,'forall')}</div>
+  <div class="lst" data-part="P15 List">${list.map((r,i)=>`<div class="cr"><div class="nm">${r.n}</div><div class="sd${r.w===0?' n':''}">${thumb(r.a[0])}<em>${d}</em><span>${r.a[1]} · ${r.a[2]}</span>${r.w===0?'<span class="nw">Newer</span>':''}</div><div class="sd${r.w===1?' n':''}">${thumb(r.b[0])}<em>There now</em><span>${r.b[1]} · ${r.b[2]}</span>${r.w===1?'<span class="nw">Newer</span>':''}</div>${skipSame||i>=SAME.length?seg(r.c,null,skipSame?i:i-SAME.length):seg('skip',null,null)}</div>`).join('')}</div>
+  <div class="bf" data-part="P16 Buttons"><span class="btn">Stop</span><span class="btn p">Continue</span></div>
+ </div>`}
+function shade(c){
+ return `<div class="shade"><div class="sb"><span>10:42</span><span>62%</span></div><div class="qs"><i></i><i></i><i></i><i></i></div>
+  <div class="nt" data-part="P11 Notification"><div class="ap"><span class="lg">F</span>Filet · now</div><b>${d} paused: a name is taken</b><p>${c.name} is in ${c.in} already${c.taken>1?` · 1 of ${c.taken}`:''}</p><div class="pt"><i></i></div><div class="ac"><span>Skip</span><span>Replace</span><span>Keep both</span></div></div></div>`}
+function draw(){
+ const c=K[k];
+ document.getElementById('pp').textContent=v=='front'?'The copy waits on the question; the rest goes on. Both items side by side, the newer one marked.':'Filet in the background: the copy\u2019s own notification asks, and tapping it opens the dialogue.';
+ document.getElementById('ph').innerHTML=v=='back'?shade(c):`<div class="sb"><span>10:42</span><span>62%</span></div><div class="tabs"><span class="t">${c.tab}</span></div><div class="bar2">${c.path}</div>
+  <div class="rows"><div class="row"><span class="ic ph"></span><div><b>IMG_2040.jpg</b><small>3.6 MB · 3 Dec</small></div></div><div class="row"><span class="ic"></span><div><b>${c.name}</b><small>${c.b[1]} · ${c.b[2]}</small></div></div><div class="row"><span class="ic"></span><div><b>notes.txt</b><small>2 KB</small></div></div></div>
+  <div class="scrim"></div>${k=='many'?many():card(c)}`;
+ const a=document.getElementById('all'); if(a)a.onclick=e=>{if(e.target.id=='see'){k='many';sel('[data-k]',document.querySelector('[data-k=many]'));draw();return}all=!all;draw()};
+ document.querySelectorAll('.seg i').forEach(x=>x.onclick=()=>{const g=x.parentElement;if(g.id=='forall'){pick=x.dataset.c;rows.forEach(r=>r.c=pick)}else{rows[+g.dataset.r].c=x.dataset.c;pick=null}draw()});
+ const t=document.getElementById('skipsame'); if(t)t.onclick=()=>{skipSame=!skipSame;draw()};
+}
+document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{k=b.dataset.k;sel('[data-k]',b);draw()});
+document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{d=b.dataset.d;sel('[data-d]',b);draw()});
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{v=b.dataset.v;sel('[data-v]',b);draw()});
+function sel(q,b){document.querySelectorAll(q).forEach(x=>x.classList.toggle('on',x===b))}
+draw();
+</script>
+
+</body></html>

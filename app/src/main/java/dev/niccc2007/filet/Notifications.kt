@@ -81,6 +81,9 @@ object Notifications {
     /** Elevated access's pairing: the code typed into the reply box, then how pairing went. */
     const val ELEVATED_PAIR = 5202
 
+    /** A copy or move waiting on a taken name, asked from the shade while Filet is away (`clash/ClashGate`). */
+    const val CLASH = 5301
+
     /** Every id above, for the checker and for a test to assert they are distinct. */
     val ALL: List<Pair<String, Int>> = listOf(
         "NEARBY" to NEARBY,
@@ -95,5 +98,6 @@ object Notifications {
         "ACTIVITY_DONE" to ACTIVITY_DONE,
         "ELEVATED" to ELEVATED,
         "ELEVATED_PAIR" to ELEVATED_PAIR,
+        "CLASH" to CLASH,
     )
 }

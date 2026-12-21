@@ -69,7 +69,8 @@ fun BoxScope.ExtractCard(
     onStripLess: () -> Unit,
     /** Take one MORE wrapper off, up to `plan.strippableLevels`. */
     onStripMore: () -> Unit,
-    onCollision: (CollisionChoice) -> Unit,
+    /** A choice for every taken name, or null for Ask (each one asked while extracting). */
+    onCollision: (CollisionChoice?) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     /** Why this destination cannot be written to, or null. See `writeBlockReason`. */
@@ -180,7 +181,9 @@ fun BoxScope.ExtractCard(
                     Spacer(Modifier.height(6.dp))
                     Warn("${plan.collisions.size} file(s) already there")
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                        val chosen = plan.collisions.first().collides
+                        val chosen = if (plan.ask) null else plan.collisions.first().collides
+                        Pill("Ask", { onCollision(null) }, on = plan.ask)
+                        Spacer(Modifier.width(5.dp))
                         for (c in CollisionChoice.entries) {
                             Pill(collisionLabel(c), { onCollision(c) }, on = c == chosen)
                             Spacer(Modifier.width(5.dp))
@@ -296,7 +299,7 @@ private fun Warn(text: String) {
 /** The words for a name that is taken, used by Extract and by the bin's Restore. */
 internal fun collisionLabel(c: CollisionChoice) = when (c) {
     CollisionChoice.SKIP -> "Skip"
-    CollisionChoice.OVERWRITE -> "Overwrite"
+    CollisionChoice.OVERWRITE -> "Replace"
     CollisionChoice.KEEP_BOTH -> "Keep both"
 }
 
