@@ -3,8 +3,11 @@ package dev.niccc2007.filet.milestones
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
+import dev.niccc2007.filet.apk.ApkSign
 import dev.niccc2007.filet.apk.ApkTools
 import dev.niccc2007.filet.apk.SigningKeys
+import dev.niccc2007.filet.apk.WorkingCopy
 import dev.niccc2007.filet.data.Prefs
 import dev.niccc2007.filet.jobs.JobLedger
 import dev.niccc2007.filet.vfs.VPath
@@ -47,6 +50,7 @@ class ApkRoundTripTest {
     private lateinit var tools: ApkTools
     private lateinit var keys: SigningKeys
     private lateinit var apk: VPath
+    private lateinit var apkFile: File
     private lateinit var outDir: File
 
     private fun vpath(f: File) = VPath.of("local", f.absolutePath.replace(File.separatorChar, '/'))
@@ -59,6 +63,7 @@ class ApkRoundTripTest {
         InstrumentationRegistry.getInstrumentation().context.assets.open("fixture.apk").use { input ->
             target.outputStream().use { input.copyTo(it) }
         }
+        apkFile = target
         apk = vpath(target)
 
         outDir = Gates.dir(context)
@@ -79,12 +84,17 @@ class ApkRoundTripTest {
         assertNotNull("an APK that installs is a signed APK", info.signerSha256)
     }
 
-    /** The whole gate, in one test, in the order a person would do it. */
+    /**
+     * The whole gate, in one test, in the order a person would do it, through the same pieces the
+     * APK screen's Edit and rebuild uses (`ApkWorks.rebuild`): the working copy decompiles and
+     * builds, and `ApkSign` signs at the minimum version the manifest states.
+     */
     @Test fun decompile_edit_one_smali_line_rebuild_sign() {
         val work = File(tmp, "work")
+        val copy = WorkingCopy(work)
 
         // 1. decompile
-        runBlocking { tools.decompile(apk, work) }
+        runBlocking { copy.decompile(apkFile) }
         val smali = File(work, "smali/dev/niccc2007/fixture/Fixture.smali")
         assertTrue("expected a smali tree at ${work.absolutePath}: ${work.list()?.toList()}", smali.isFile)
 
@@ -102,13 +112,17 @@ class ApkRoundTripTest {
         // 3. rebuild + 4. re-sign, with a key generated on this device
         val alias = "filet-test-" + System.nanoTime()
         val key = keys.generate(alias, "Filet Test")
-        // minSdk deliberately NOT passed: reading it from the APK is the behaviour that
-        // matters, and it is what decides the dex format version.
-        val out = runBlocking { tools.rebuildAndSign(apk, work, keys, key) }
+        // The minimum version read from the APK's own manifest, as the APK screen reads it: it is
+        // what decides the dex format version and the signature schemes.
+        val unsigned = File(tmp, "unsigned.apk")
+        val signed = File(tmp, "fixture-filet.apk")
+        runBlocking { copy.build(apkFile, unsigned) }
+        val minSdk = runCatching { AndroidManifestBlock.load(copy.readManifest(apkFile).inputStream()).minSdkVersion }.getOrNull() ?: ApkSign.MIN_SDK
+        ApkSign.sign(key, unsigned, signed, minSdk)
         runCatching { keys.deleteAndroidKey(alias) }
+        val out = vpath(signed)
 
-        val signed = File(out.path)
-        assertTrue("no output APK at ${out.path}", signed.isFile)
+        assertTrue("no output APK at ${signed.absolutePath}", signed.isFile)
         assertTrue("the rebuilt APK is suspiciously empty: ${signed.length()}", signed.length() > 2_000)
 
         // The edit is in the shipped dex, and the result is signed - checked by re-reading the
@@ -178,9 +192,10 @@ class ApkRoundTripTest {
     @Test fun an_untouched_apk_can_be_re_signed() {
         val alias = "filet-test-" + System.nanoTime()
         val key = keys.generate(alias, "Filet Resign")
-        val out = runBlocking { tools.signOnly(apk, keys, key, minSdk = 26) }
+        val out = File(tmp, "fixture-signed.apk")
+        ApkSign.sign(key, apkFile, out, minSdk = 26)
         runCatching { keys.deleteAndroidKey(alias) }
-        val info = runBlocking { tools.inspect(out) }
+        val info = runBlocking { tools.inspect(vpath(out)) }
         assertTrue(info.signerSubject?.contains("Filet Resign") == true)
     }
 
