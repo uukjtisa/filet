@@ -141,7 +141,7 @@ class Updater(
         val dir = workDir().apply { mkdirs() }
         val data = if (removeData) dev.niccc2007.filet.desktop.ConfigStore.defaultFile().parent.toString() else null
         runCatching { dev.niccc2007.filet.desktop.Autostart.set(false) }
-        val script = InstallScript.uninstall(ownPids(app), code, File(dir, "uninstall.log").path, data)
+        val script = InstallScript.uninstall(ownPids(app), code, File(dir, "uninstall.log").path, data, File(app).parent)
         runCatching {
             ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", InstallScript.encode(script))
                 .directory(dir).redirectErrorStream(true).redirectOutput(File(dir, "uninstall.out")).start()
@@ -224,12 +224,18 @@ object InstallScript {
      * [code] from the app's own uninstall entry, quietly, then [data] (the settings folder) when
      * asked. The settings folder is outside the install, so the installer alone never touches it.
      */
-    fun uninstall(pids: List<Long>, code: String, log: String, data: String?): String = buildString {
+    fun uninstall(pids: List<Long>, code: String, log: String, data: String?, appDir: String? = null): String = buildString {
         val ids = pids.joinToString(",")
         appendLine("\$ErrorActionPreference = 'SilentlyContinue'")
         appendLine("Wait-Process -Id $ids -Timeout 90")
         appendLine("if (Get-Process -Id $ids) { exit 1 }")
         appendLine("Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', ${q(code)}, '/qn', '/norestart', '/l*v', ${q("\"$log\"")}) -Wait")
+        // What the installer never put there, so never takes away: the class archive the app made
+        // (CdsArchive), then the folder once nothing is left in it.
+        if (appDir != null) {
+            appendLine("Get-ChildItem -LiteralPath ${q("$appDir\\app")} -Filter 'fdnt*.jsa*' | Remove-Item -Force")
+            appendLine("if (-not (Get-ChildItem -LiteralPath ${q(appDir)} -Recurse -File)) { Remove-Item -LiteralPath ${q(appDir)} -Recurse -Force }")
+        }
         if (data != null) appendLine("Remove-Item -LiteralPath ${q(data)} -Recurse -Force")
     }
 

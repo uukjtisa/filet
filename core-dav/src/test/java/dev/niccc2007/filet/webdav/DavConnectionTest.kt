@@ -136,4 +136,26 @@ class DavConnectionTest {
         assertEquals(null, w.answer())
         assertEquals(true, System.currentTimeMillis() - began < 2_000)
     }
+
+    @Test
+    fun `a move onto a taken name replaces it with Overwrite T, refuses with F, and a case change never deletes the file`() {
+        val s = up(WebDavServer.Limits())
+        val w = wire(s)
+        File(dir, "b.txt").writeText("hello")
+        File(dir, "c.txt").writeText("again")
+        fun move(from: String, to: String, overwrite: String?): Int? {
+            val o = overwrite?.let { "Overwrite: $it\r\n" } ?: ""
+            w.send("MOVE ${w.base}$from HTTP/1.1\r\nHost: x\r\nDestination: http://x${w.base}$to\r\n${o}Content-Length: 0\r\n\r\n")
+            return w.answer()
+        }
+        assertEquals(412, move("c.txt", "b.txt", "F"))
+        assertEquals("hello", File(dir, "b.txt").readText())
+        // A program saving by writing a new file and renaming it over the old one.
+        assertEquals(204, move("c.txt", "b.txt", "T"))
+        assertEquals("again", File(dir, "b.txt").readText())
+        assertEquals(listOf("b.txt"), dir.list()!!.sorted())
+        // A change of case alone names the same file on a phone's storage: whatever the move answers, it is never deleted.
+        move("b.txt", "B.txt", null)
+        assertEquals("again", File(dir, dir.list()!!.single()).readText())
+    }
 }

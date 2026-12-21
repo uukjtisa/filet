@@ -53,25 +53,56 @@ import kotlin.system.exitProcess
 internal fun sharesAtLaunch(args: Array<String>, wasSharing: Boolean): Boolean = wasSharing || "--share" in args
 
 fun main(args: Array<String>) {
+    StartRecord.mainAt = java.time.Instant.now()
     if ("--headless" in args) exitProcess(HostMain.run(args))
     mountCommand(args)?.let { exitProcess(it) }
+
+    // One copy per user (SingleInstance): a start that finds one running asks it to come forward and
+    // ends here. A start with the computer asks nothing.
+    val instance = SingleInstance.claim(
+        ConfigStore.defaultFile().parent.toFile(),
+        if (Autostart.FLAG in args) null else SingleInstance.Ask.SHOW,
+    ) ?: exitProcess(0)
 
     val mdns = Mdns()
     val host = HostService(mdns = mdns)
     val watch = PeerWatch(mdns, host.deviceId)
-    watch.start()
-    val presence = PresenceBeacon(mdns, host.name, host.deviceId).also { it.start() }
+    val presence = PresenceBeacon(mdns, host.name, host.deviceId)
     val mounter = Mounters.forThisOs()
-    // An install that moved leaves a login entry pointing at the old path; point it here.
-    runCatching { Autostart.repair() }
-    if (sharesAtLaunch(args, host.wasSharing)) host.start()?.let { System.err.println(it) }
+    val sharing = sharesAtLaunch(args, host.wasSharing)
+    // Beside the window, not ahead of it: mDNS, the server and the login entry took ~0.5 s before the
+    // first frame (measured from a class-load log), and none of them draws anything.
+    Thread({
+        watch.start()
+        presence.start()
+        // An install that moved leaves a login entry pointing at the old path; point it here.
+        runCatching { Autostart.repair() }
+        if (sharing) host.start()?.let { System.err.println(it) }
+    }, "filet-start").apply { isDaemon = true; start() }
     // Put in tray, and a start with this computer that opens in it (hub 353c355bbd4a42f1). Where
     // the system has no tray, neither is offered and a start with this computer opens minimised.
     val traySupported = androidx.compose.ui.window.isTraySupported
     val inTray = startsInTray(args, host.trayAtStart, traySupported)
 
+    // The one way out, run once: after the application ends, or by the backstop below when it can't.
+    val finishing = java.util.concurrent.atomic.AtomicBoolean(false)
+    fun finish() {
+        if (!finishing.compareAndSet(false, true)) return
+        // First, with more time than the rest: an edit on one of the tool's own drives is sent now or kept here.
+        Thread({ runCatching { mounter.close() } }, "filet-drives").apply { isDaemon = true; start(); join(20_000) }
+        shutdown({ host.close() }, { watch.stop() }, { presence.stop() }, { mdns.close() })
+        instance.close()
+        exitProcess(0)
+    }
     // The process outlives the window by the shutdown below, so the application must not end it.
     application(exitProcessOnExit = false) {
+        // Every way to quit ends here. The application returns only once every coroutine of the window has
+        // ended, and one that waits in a read ignoring cancellation would leave a process with no window,
+        // holding the drives and the one-copy lock, so every later start found it and quit. The way out runs
+        // a few seconds later anyway.
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose { Thread({ Thread.sleep(8_000); finish() }, "filet-exit").apply { isDaemon = true; start() } }
+        }
         val state = rememberWindowState(
             size = fitted(DpSize(1100.dp, 860.dp)),
             position = WindowPosition(Alignment.Center),
@@ -81,10 +112,28 @@ fun main(args: Array<String>) {
         var shown by remember { mutableStateOf(!inTray) }
         // The card that says where the tool went: at a start in the tray, and when it is put there.
         var card by remember { mutableStateOf(inTray) }
+        // A second start found this one running: the window comes forward and the card says why.
+        var already by remember { mutableStateOf(false) }
+        // Bumped to bring a window that is already shown in front of the others.
+        var front by remember { mutableStateOf(0) }
         val open = {
             card = false
             shown = true
             state.isMinimized = false
+        }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            for (ask in instance.asks) when (ask) {
+                SingleInstance.Ask.SHOW -> { open(); already = true; front++ }
+                SingleInstance.Ask.QUIT -> exitApplication()
+            }
+        }
+        // The class archive, once per build, when the start is long over (CdsArchive). Here and not
+        // after the first frame: a start in the tray draws no frame until the window is opened.
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(30_000)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                CdsArchive.ensure()?.let { System.err.println("class archive: $it") }
+            }
         }
         val scope = rememberCoroutineScope()
         val mounts = remember {
@@ -132,6 +181,7 @@ fun main(args: Array<String>) {
             )
         }
         if (card) TrayCard(host, onOpen = open, onGone = { card = false })
+        if (already) TrayCard(host, onOpen = open, onGone = { already = false }, already = true)
         // Closing asks, every time: turn the tool off, or send it to the tray. With no tray on this
         // system there is nothing to send it to, so closing turns it off as it always did.
         var askClose by remember { mutableStateOf(false) }
@@ -158,7 +208,12 @@ fun main(args: Array<String>) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { StartRecord.write(api) }
             }
             // Brought back from the tray: in front, not behind whatever was opened meanwhile.
-            androidx.compose.runtime.LaunchedEffect(shown) { if (shown) window.toFront() }
+            androidx.compose.runtime.LaunchedEffect(shown, front) {
+                if (shown) {
+                    window.toFront()
+                    window.requestFocus()
+                }
+            }
             val toTray: (() -> Unit)? = if (traySupported) ({ shown = false; card = true }) else null
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                 androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
@@ -189,10 +244,7 @@ fun main(args: Array<String>) {
             }
         }
     }
-    // First, with more time than the rest: an edit on one of the tool's own drives is sent now or kept here.
-    Thread({ runCatching { mounter.close() } }, "filet-drives").apply { isDaemon = true; start(); join(20_000) }
-    shutdown({ host.close() }, { watch.stop() }, { presence.stop() }, { mdns.close() })
-    exitProcess(0)
+    finish()
 }
 
 /**

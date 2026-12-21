@@ -32,5 +32,9 @@ class SelfUninstallTest {
         assertTrue("Remove-Item" !in keep)
         val gone = InstallScript.uninstall(listOf(12L), code, "C:\\t\\u.log", "C:\\Users\\A\\AppData\\Local\\Filet Desktop Network Tool Data")
         assertTrue(gone.contains("Remove-Item -LiteralPath 'C:\\Users\\A\\AppData\\Local\\Filet Desktop Network Tool Data' -Recurse -Force"))
+        // The class archive the app made isn't the installer's to remove; the helper takes it, then the empty folder.
+        val app = InstallScript.uninstall(listOf(12L), code, "C:\\t\\u.log", null, "C:\\A\\Filet Desktop Network Tool")
+        assertTrue(app.contains("Get-ChildItem -LiteralPath 'C:\\A\\Filet Desktop Network Tool\\app' -Filter 'fdnt*.jsa*' | Remove-Item -Force"))
+        assertTrue(app.contains("if (-not (Get-ChildItem -LiteralPath 'C:\\A\\Filet Desktop Network Tool' -Recurse -File))"))
     }
 }

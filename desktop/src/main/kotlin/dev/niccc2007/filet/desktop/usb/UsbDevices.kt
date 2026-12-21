@@ -30,9 +30,9 @@ object UsbDevices {
      *
      * Windows doesn't end a child with its parent, so the PowerShell checks every five seconds
      * that Filet Desktop still runs and ends itself when it doesn't; the shutdown hook is the
-     * quick way out on an ordinary quit.
+     * quick way out on an ordinary quit. [opened] is given the way to end it from another thread.
      */
-    fun watch(onChange: (List<Seen>) -> Unit) {
+    fun watch(opened: (AutoCloseable) -> Unit = {}, onChange: (List<Seen>) -> Unit) {
         if (!windows) return
         val parent = ProcessHandle.current().pid()
         val script = "\$ProgressPreference='SilentlyContinue'; " +
@@ -42,6 +42,7 @@ object UsbDevices {
             "if (-not (Get-Process -Id $parent -ErrorAction SilentlyContinue)) { exit }; if (-not \$e) { continue }; " +
             "Start-Sleep -Milliseconds 400; Get-Event -SourceIdentifier filetusb -ErrorAction SilentlyContinue | Remove-Event; Emit }"
         val p = ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command", script).redirectErrorStream(true).start()
+        opened(AutoCloseable { p.destroy() })
         val hook = Thread { p.destroy() }
         runCatching { Runtime.getRuntime().addShutdownHook(hook) }
         try {

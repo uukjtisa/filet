@@ -61,6 +61,17 @@ object TrayWords {
         else -> "Running in the tray" to "Not sharing. Phones on this network still show here."
     }
 
+    /** The card when a second start found the tool running (hub 7cb6296a4d9fdd62): its title and the line under it. */
+    fun already(running: Boolean, folders: Int, address: String?): Pair<String, String> = "Already running" to when {
+        running && address != null -> "Sharing ${folders(folders)} at $address"
+        running -> "Sharing ${folders(folders)}"
+        else -> "Not sharing"
+    }
+
+    /** The card's last line, under the one that says what the tool is doing. */
+    fun hint(already: Boolean): String =
+        if (already) "No second copy was started." else "Open it again from the Filet mark in the tray."
+
     /** The menu's first line: what it is doing, not a button. */
     fun status(running: Boolean, folders: Int, address: String?): String = when {
         running && address != null -> "Sharing · ${folders(folders)} · $address"
@@ -93,7 +104,7 @@ object TrayWords {
  * set when the card is first on screen ([TrayWords.leftAt]). The bar is redrawn alone and the words recompose once a second.
  */
 @Composable
-fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit) {
+fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit, already: Boolean = false) {
     val w = 380
     val h = 196
     val area = remember {
@@ -115,7 +126,9 @@ fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit) {
     val running by host.running.collectAsState()
     val shares by host.shares.collectAsState()
     val address by host.address.collectAsState()
-    val (title, line) = TrayWords.card(running, shares.size, address?.let(TrayWords::hostPort))
+    val hostPort = address?.let(TrayWords::hostPort)
+    // A second start brought the window forward: the card says why, and Open has nothing left to open.
+    val (title, line) = if (already) TrayWords.already(running, shares.size, hostPort) else TrayWords.card(running, shares.size, hostPort)
 
     Window(
         onCloseRequest = onGone,
@@ -172,7 +185,7 @@ fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit) {
                     Spacer(Modifier.height(4.dp))
                     Txt(line, 12.5, Ink.dim)
                     Spacer(Modifier.height(3.dp))
-                    Txt("Open it again from the Filet mark in the tray.", 11.5, Ink.muted)
+                    Txt(TrayWords.hint(already), 11.5, Ink.muted)
                     Spacer(Modifier.weight(1f))
                     // The count, drawn: it runs down in one go.
                     Box(
@@ -190,7 +203,7 @@ fun TrayCard(host: HostService, onOpen: () -> Unit, onGone: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Txt(closing, 11, Ink.muted, modifier = Modifier.weight(1f))
-                        Btn("Open", kind = BtnKind.GHOST) { onOpen() }
+                        if (!already) Btn("Open", kind = BtnKind.GHOST) { onOpen() }
                         Btn("Close", primary = true) { onGone() }
                     }
                 }

@@ -45,4 +45,13 @@ class TrayWordsTest {
         assertEquals(0.5f, TrayWords.bar(TrayWords.CARD_MS / 2L))
         assertEquals(0f, TrayWords.bar(-3L))
     }
+
+    @Test
+    fun `a second start's card says the tool was already running and what it is doing`() {
+        assertEquals("Already running" to "Sharing 3 folders at 192.168.5.10:8322", TrayWords.already(true, 3, "192.168.5.10:8322"))
+        assertEquals("Already running" to "Sharing 1 folder", TrayWords.already(true, 1, null))
+        assertEquals("Already running" to "Not sharing", TrayWords.already(false, 0, null))
+        assertEquals("No second copy was started.", TrayWords.hint(already = true))
+        assertEquals("Open it again from the Filet mark in the tray.", TrayWords.hint(already = false))
+    }
 }

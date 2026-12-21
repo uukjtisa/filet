@@ -1187,6 +1187,15 @@ class WebDavServer(
             return status(out, 412, "Precondition Failed")
         }
         val parent = targetParent(base, r.rel) ?: return status(out, 409, "Conflict")
+        // Bug identified here: a MOVE or COPY onto an existing item with Overwrite T (the default) went
+        // straight to the move, which on a name already taken renamed nothing or made a second copy, and
+        // still answered 204. A program saving by writing a new file and renaming it over the old one
+        // kept the old one. RFC 4918 9.9.3: the destination is deleted first. Never when it is the source
+        // under another case (`B.txt` for `b.txt`): a phone's storage takes the two for one name.
+        if (existed && !from.path.equals(target.path, ignoreCase = true)) {
+            val cleared = runCatching { runBlocking { vfs.delete(target, recursive = true) } }.isSuccess
+            if (!cleared) return status(out, 423, "Locked", listOf("Content-Length: 0"))
+        }
         // The new NAME goes through as a rename rather than being assumed equal to the old
         // one. Explorer renames a file by MOVEing it onto a different name in the same folder,
         // so a move that ignores the destination name renames nothing and silently no-ops.

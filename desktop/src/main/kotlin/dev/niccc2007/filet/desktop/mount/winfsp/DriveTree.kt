@@ -69,6 +69,18 @@ internal class DriveTree(
 
         fun join(folder: String, name: String) = if (folder.isEmpty()) name else "$folder/$name"
         fun parentOf(rel: String) = rel.substringBeforeLast('/', "")
+
+        /**
+         * The file index Windows is told for [rel]: the same for the same path in any case, different for
+         * any other, never 0 (FNV-1a over the lower-cased path). A rename changes it, as on most network drives.
+         */
+        fun index(rel: String): Long {
+            var h = -0x340d631b7bdddcdbL
+            for (ch in rel.lowercase(java.util.Locale.ROOT)) {
+                h = (h xor ch.code.toLong()) * 0x100000001b3L
+            }
+            return if (h == 0L) 1L else h
+        }
         fun nameOf(rel: String) = rel.substringAfterLast('/')
     }
 }

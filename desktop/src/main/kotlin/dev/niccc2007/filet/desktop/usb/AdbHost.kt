@@ -42,10 +42,11 @@ class AdbHost(private val bundled: File?) {
     /**
      * adb's own push of the device list: the whole list now, then again at every change (plugged,
      * allowed, unplugged), on one connection held open, the way Android Studio's list stays live.
-     * Returns when the server goes away.
+     * Returns when the server goes away, or when what [opened] was given is closed.
      */
-    fun track(onChange: (List<Device>) -> Unit) {
+    fun track(opened: (AutoCloseable) -> Unit = {}, onChange: (List<Device>) -> Unit) {
         open(0).use { s ->
+            opened(s)
             val io = Io(s)
             io.send("host:track-devices-l")
             while (true) onChange(parseDevices(io.lengthPrefixed()))

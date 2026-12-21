@@ -336,7 +336,7 @@ internal class PhoneDrive(
         override fun partSize(rel: String, key: String) = client.partSize(folder, key)
         override fun commitPart(rel: String, key: String) {
             if (f.existed) runCatching { client.delete(rel) }
-            client.move(client.part(folder, key), rel)
+            client.move(client.part(folder, key), rel, overwrite = true)
         }
         override fun dropPart(rel: String, key: String) = client.delete(client.part(folder, key))
         override fun sizeOf(rel: String) = client.stat(rel)?.size
@@ -507,7 +507,14 @@ internal class PhoneDrive(
             talk { client.move(was, aside) }
             try { talk { client.move(aside, rel) } } catch (e: IOException) { runCatching { talk { client.move(aside, was) } }; throw e }
         } else {
-            talk { client.move(was, rel) }
+            // The share decides too: the folder's listing here can be older than the phone's, and a
+            // name taken there but not known here is replaced only when Windows asked to replace.
+            try {
+                talk { client.move(was, rel, overwrite = replace) }
+            } catch (e: Refused) {
+                if (e.status == 412) throw DriveRefusal(Nt.EXISTS)
+                throw e
+            }
         }
         val item = f.item.copy(name = name)
         tree.remove(DriveTree.parentOf(was), DriveTree.nameOf(was))

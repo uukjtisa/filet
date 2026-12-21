@@ -19,6 +19,14 @@ plugins {
  */
 val toolVersion = "0.3.0"
 
+/**
+ * What the build is made from, for names that must change with it (the class archive's): the commit,
+ * or "dev" outside git.
+ */
+val buildTag: String = runCatching {
+    providers.exec { commandLine("git", "rev-parse", "--short=8", "HEAD") }.standardOutput.asText.get().trim()
+}.getOrNull()?.takeIf { it.isNotEmpty() } ?: "dev"
+
 version = toolVersion
 
 /**
@@ -86,14 +94,21 @@ compose.desktop {
     application {
         mainClass = "dev.niccc2007.filet.desktop.MainKt"
         /**
-         * A class archive the JVM writes on the first run and maps on every run after
-         * (AppCDS, JDK 19+), so Compose's thousands of classes are not read and checked one by
-         * one at each start. It goes in the app's own folder (`$APPDIR`, filled in by the
-         * launcher; the install is per user, so the folder is writable), and is made again by
-         * itself whenever an update changes the classes. A run outside the installed app has no
-         * such folder, prints one warning and starts as before.
+         * The class archive (AppCDS): Compose's ~6,800 classes mapped in one go instead of read and
+         * checked one by one, measured 2.2 s -> 1.3 s to the first frame.
+         *
+         * A static archive, made once per build on the PC it runs on (`CdsArchive`), from the class
+         * list shipped in the app's resources, into the app's own folder (`$APPDIR`; the install is
+         * per user, so it is writable). Its name carries the build, so an update never maps the last
+         * build's archive, and the app deletes the old ones.
+         *
+         * Not `-XX:+AutoCreateSharedArchive`: that records every start until the process exits
+         * normally, and recording measured 10-14 s to the first frame; a tray app that Windows kills
+         * at shutdown would record at every start. Until the archive exists the JVM prints one
+         * warning and starts as before.
          */
-        jvmArgs += listOf("-XX:+AutoCreateSharedArchive", "-XX:SharedArchiveFile=\$APPDIR/fdnt.jsa")
+        val cds = "\$APPDIR/fdnt-$toolVersion-$buildTag.jsa"
+        jvmArgs += listOf("-XX:SharedArchiveFile=$cds", "-Dfdnt.cds=$cds")
 
         /**
          * The JDK `jlink` and `jpackage` come from, as a toolchain and not a path.
@@ -302,3 +317,40 @@ val fetchWinFsp by tasks.registering {
 }
 
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(fetchAdb, fetchWinFsp) }
+
+/**
+ * The class archive's two needs in the runtime (see `jvmArgs` above).
+ *
+ * The JDK must be 21.0.10 or later: earlier ones skip every app class whose jar path has a space in
+ * it ("Unsupported location"), and the install folder is "Filet Desktop Network Tool". The archive
+ * then holds the JDK's classes alone and buys nothing, with no error anywhere, so the build refuses.
+ *
+ * And `java.exe` goes back in, after `jlink --strip-native-commands` took it out: the app runs
+ * `java -Xshare:dump` with its own runtime to make the archive, which must come from the same JVM
+ * that maps it.
+ */
+tasks.matching { it.name == "createRuntimeImage" }.configureEach {
+    val jlink = this as org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
+    doFirst {
+        val home = File(jlink.javaHome.get())
+        val version = File(home, "release").takeIf { it.isFile }?.readLines()
+            ?.firstOrNull { it.startsWith("JAVA_VERSION=") }?.substringAfter('=')?.trim('"').orEmpty()
+        val parts = version.split('.', '+', '-').mapNotNull { it.toIntOrNull() }
+        val ok = parts.size >= 3 && (parts[0] > 21 || (parts[0] == 21 && (parts[1] > 0 || parts[2] >= 10)))
+        check(ok || !System.getProperty("os.name").startsWith("Windows")) {
+            "The installers need JDK 21.0.10 or later for the class archive; ${home.path} is \"$version\". " +
+                "Add a newer one to org.gradle.java.installations.paths."
+        }
+    }
+    doLast {
+        val java = File(jlink.javaHome.get(), "bin/java.exe")
+        if (java.isFile) java.copyTo(jlink.destinationDir.get().asFile.resolve("bin/java.exe"), overwrite = true)
+    }
+}
+
+/** The class list the archive is made from, into the app's resources (`cds/fdnt.classlist`). */
+val cdsClassList by tasks.registering(Copy::class) {
+    from(layout.projectDirectory.file("packaging/fdnt.classlist"))
+    into(layout.buildDirectory.dir("adb-resources/windows/cds"))
+}
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(cdsClassList) }

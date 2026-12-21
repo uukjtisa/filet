@@ -24,11 +24,22 @@ internal object StartRecord {
     const val FILE = "starts.txt"
     const val KEEP = 20
 
-    /** The line for one start. Pure. */
-    fun line(at: LocalDateTime, firstFrameMs: Long?, renderer: String, cards: List<String>, remote: Boolean, cpus: Int, maxHeapMb: Long): String =
-        listOf(
+    /** When `main` began, so a line can tell the JVM's own start from the app's. Set first thing in `main`. */
+    @Volatile var mainAt: Instant? = null
+
+    /**
+     * The line for one start. Pure. [mainMs] is when `main` began (the JVM's start before it), and
+     * [archive] whether the class archive was mapped (null: not the installed app, so none).
+     */
+    fun line(
+        at: LocalDateTime, firstFrameMs: Long?, renderer: String, cards: List<String>, remote: Boolean, cpus: Int, maxHeapMb: Long,
+        mainMs: Long? = null, archive: Boolean? = null,
+    ): String =
+        listOfNotNull(
             at.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")),
             "first frame " + (firstFrameMs?.let { "$it ms" } ?: "unknown"),
+            mainMs?.let { "main at $it ms" },
+            archive?.let { if (it) "class archive on" else "class archive not made yet" },
             "drawing $renderer",
             "cards " + cards.ifEmpty { listOf("unknown") }.joinToString(" + "),
             if (remote) "remote desktop" else "local",
@@ -44,8 +55,11 @@ internal object StartRecord {
             val started = ProcessHandle.current().info().startInstant().orElse(null)
             val ms = started?.let { Duration.between(it, Instant.now()).toMillis() }
             val windows = System.getProperty("os.name").orEmpty().startsWith("Windows")
+            val main = started?.let { s -> mainAt?.let { Duration.between(s, it).toMillis() } }
             val l = line(
                 LocalDateTime.now(), ms, renderer,
+                mainMs = main,
+                archive = CdsArchive.target()?.let { CdsArchive.inUse },
                 cards = if (windows) cards() else emptyList(),
                 remote = windows && runCatching { User32.INSTANCE.GetSystemMetrics(SM_REMOTESESSION) != 0 }.getOrDefault(false),
                 cpus = Runtime.getRuntime().availableProcessors(),

@@ -95,7 +95,7 @@ internal class WinFspVolume(
         val id = ids.incrementAndGet()
         handles[id] = h
         context.setLong(0, id)
-        put(info, drive.info(h))
+        put(info, h)
     }
 
     private fun fill() {
@@ -124,7 +124,7 @@ internal class WinFspVolume(
         on(4, WinFsp.Open { _, name, _, access, context, info ->
             answer { keep(drive.open(name.getWideString(0), writes = access and WRITES != 0), context, info) }
         })
-        on(5, WinFsp.Overwrite { _, context, _, _, _, info -> answer { handle(context).let { drive.overwrite(it); put(info, drive.info(it)) } } })
+        on(5, WinFsp.Overwrite { _, context, _, _, _, info -> answer { handle(context).let { drive.overwrite(it); put(info, it) } } })
         on(6, WinFsp.Cleanup { _, context, _, flags -> answer { drive.cleanup(handle(context), delete = flags and 1 != 0) } })
         on(7, WinFsp.Close { _, context -> answer { handles.remove(context)?.let { drive.close(it) } } })
         on(8, WinFsp.Read { _, context, buffer, offset, length, done ->
@@ -141,16 +141,16 @@ internal class WinFspVolume(
                 done.setInt(0, 0)
                 val h = handle(context)
                 done.setInt(0, drive.write(h, offset, buffer.getByteArray(0, length), end = toEnd.toInt() != 0, constrained = constrained.toInt() != 0))
-                put(info, drive.info(h))
+                put(info, h)
             }
         })
-        on(10, WinFsp.Info { _, context, info -> answer { if (context != 0L) handle(context).let { drive.flush(it); put(info, drive.info(it)) } } })
-        on(11, WinFsp.Info { _, context, info -> answer { put(info, drive.info(handle(context))) } })
+        on(10, WinFsp.Info { _, context, info -> answer { if (context != 0L) handle(context).let { drive.flush(it); put(info, it) } } })
+        on(11, WinFsp.Info { _, context, info -> answer { put(info, handle(context)) } })
         on(12, WinFsp.Basic { _, context, _, _, _, written, _, info ->
-            answer { handle(context).let { h -> if (written > 0) drive.touch(h, millis(written)); put(info, drive.info(h)) } }
+            answer { handle(context).let { h -> if (written > 0) drive.touch(h, millis(written)); put(info, h) } }
         })
         on(13, WinFsp.Size { _, context, size, allocation, info ->
-            answer { handle(context).let { drive.resize(it, size, allocationOnly = allocation.toInt() != 0); put(info, drive.info(it)) } }
+            answer { handle(context).let { drive.resize(it, size, allocationOnly = allocation.toInt() != 0); put(info, it) } }
         })
         on(14, WinFsp.CanDelete { _, context, _ -> answer { drive.canDelete(handle(context)) } })
         on(15, WinFsp.Rename { _, context, _, to, replace -> answer { drive.rename(handle(context), to.getWideString(0), replace.toInt() != 0) } })
@@ -179,6 +179,7 @@ internal class WinFspVolume(
         done.setInt(0, 0)
         val items = drive.list(h, again = marker == null)
         val self = drive.info(h)
+        val here = h.file.rel
         // `.` and `..` sort before every name, so they come first and a marker of either is found the same way.
         val dots = if (self.name.isEmpty()) emptyList() else listOf(self.copy(name = "."), self.copy(name = ".."))
         val all = dots + items
@@ -192,7 +193,12 @@ internal class WinFspVolume(
             if (name.size > 255) continue
             entry.clear()
             entry.setShort(0, (ENTRY + name.size * 2).toShort())
-            put(entry.share(8), item)
+            val rel = when {
+                i >= dots.size -> DriveTree.join(here, item.name)
+                i == 0 -> here
+                else -> DriveTree.parentOf(here)
+            }
+            put(entry.share(8), item, DriveTree.index(rel))
             entry.write(ENTRY, name, 0, name.size)
             if (lib.FspFileSystemAddDirInfo(entry, buffer, length, done).toInt() == 0) return
         }
@@ -202,14 +208,19 @@ internal class WinFspVolume(
     private fun attributesOf(item: Item): Int = if (item.isDir) 0x10 else 0x20
 
     /** Write [item] as an `FSP_FSCTL_FILE_INFO`. */
-    private fun put(p: Pointer, item: Item) {
+    private fun put(p: Pointer, h: PhoneDrive.Handle) = put(p, drive.info(h), DriveTree.index(h.file.rel))
+
+    private fun put(p: Pointer, item: Item, index: Long) {
         val time = fileTime(if (item.mtime > 0) item.mtime else START)
         p.setInt(0, attributesOf(item))
         p.setInt(4, 0)
         p.setLong(8, (item.size + 4095) / 4096 * 4096)
         p.setLong(16, item.size)
         for (at in longArrayOf(24, 32, 40, 48)) p.setLong(at, time)
-        p.setLong(56, 0)
+        // Bug identified here: every file said index 0, so a program that compares two files by volume and
+        // index (Java's Files.move, backup tools) took any two for one and skipped a move onto a taken name
+        // without an error, leaving the old file.
+        p.setLong(56, index)
         p.setInt(64, 0)
         p.setInt(68, 0)
     }

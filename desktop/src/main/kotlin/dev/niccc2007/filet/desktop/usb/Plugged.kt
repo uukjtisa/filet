@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalTime
@@ -73,7 +75,7 @@ class PluggedController(
         scope.launch(Dispatchers.IO) {
             delay(START_AFTER_MS)
             while (isActive) {
-                runCatching { UsbDevices.watch { list -> seen = list; wake.trySend(Unit) } }
+                runCatching { closedOnCancel { opened -> UsbDevices.watch(opened) { list -> seen = list; wake.trySend(Unit) } } }
                 delay(5_000)
             }
         }
@@ -83,7 +85,7 @@ class PluggedController(
             while (isActive) {
                 val wanted = adb.serverUp() || seen.any { it.kind == UsbDevices.Kind.ADB }
                 if (wanted && adb.ensureServer()) {
-                    runCatching { adb.track { list -> devices = list; wake.trySend(Unit) } }
+                    runCatching { closedOnCancel { opened -> adb.track(opened) { list -> devices = list; wake.trySend(Unit) } } }
                     devices = emptyList()
                     wake.trySend(Unit)
                 }
@@ -228,5 +230,24 @@ class PluggedController(
     private companion object {
         /** How long after the window opens the USB watcher starts. */
         const val START_AFTER_MS = 3_000L
+    }
+}
+
+/**
+ * Runs [block], which waits in a read that ignores cancellation, and ends that read when the coroutine is
+ * cancelled by closing what [block] hands over. Bug identified here: the two USB watchers sat in blocking
+ * reads, the window's scope waited for them on a quit, and the tool never finished quitting; a process
+ * with no window was left holding the drives and the one-copy lock.
+ */
+internal suspend fun <T> closedOnCancel(block: (opened: (AutoCloseable) -> Unit) -> T): T = coroutineScope {
+    val held = java.util.concurrent.atomic.AtomicReference<AutoCloseable?>()
+    val closer = launch(Dispatchers.IO) {
+        try { awaitCancellation() } finally { held.get()?.let { runCatching { it.close() } } }
+    }
+    try {
+        block { c -> held.set(c); if (!closer.isActive) runCatching { c.close() } }
+    } finally {
+        held.set(null)
+        closer.cancel()
     }
 }

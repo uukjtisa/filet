@@ -194,9 +194,10 @@ internal class DavClient(@Volatile var target: DavTarget) {
 
     fun delete(rel: String) = done(send("DELETE", path(rel), handler = discard(), timeoutS = 120).statusCode())
 
-    fun move(from: String, to: String) = done(
+    /** Move [from] to [to]; an item already at [to] is replaced only with [overwrite] (else 412, [Refused]). */
+    fun move(from: String, to: String, overwrite: Boolean = false) = done(
         send(
-            "MOVE", path(from), headers = listOf("Destination" to uri(path(to)).toString(), "Overwrite" to "T"),
+            "MOVE", path(from), headers = listOf("Destination" to uri(path(to)).toString(), "Overwrite" to if (overwrite) "T" else "F"),
             handler = discard(), timeoutS = 120,
         ).statusCode(),
     )
