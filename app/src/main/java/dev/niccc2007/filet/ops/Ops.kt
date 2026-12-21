@@ -459,7 +459,7 @@ class FileOperations(
         // copy in the bin goes again.
         val zip = dev.niccc2007.filet.vfs.provider.ArchiveProvider.SCHEME
         if (items.isNotEmpty() && items.all { it.scheme == zip && sameArchive(it, items.first()) }) {
-            for (p in items) plans[p]?.takeIf { it.toBin }?.let { pl -> withContext(Dispatchers.IO) { b.moveIn(pl) }?.let { binned += it } }
+            for (p in items) plans[p]?.takeIf { it.toBin }?.let { pl -> runCatching { withContext(Dispatchers.IO) { b.moveIn(pl) } }.getOrNull()?.let { binned += it } }
             val r = deleteInArchive(id, items)
             val kept = r.failed.map { it.first.toString() }.toSet()
             binned.filter { it.original in kept }.forEach { b.purge(it) }
@@ -470,7 +470,16 @@ class FileOperations(
             ledger.progress(id, done / items.size.toFloat(), p.name, doneItems = done + failed.size)
             val plan = plans[p]
             if (plan != null && plan.toBin) {
-                val item = withContext(Dispatchers.IO) { b.moveIn(plan) }
+                val went = runCatching { withContext(Dispatchers.IO) { b.moveIn(plan) } }
+                // Refused by the place itself: its reason, not the bin's (a file open on the PC, one
+                // Windows keeps for itself). A delete for good would be refused the same way.
+                went.exceptionOrNull()?.let { e ->
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    failed += p to readable(e)
+                    ActionGate.fromFailure(FileAction.DELETE, p, e, vfs.isRemote(p))?.let { d -> denials += d }
+                    continue
+                }
+                val item = went.getOrNull()
                 if (item == null) { failed += p to "it could not go to the bin, so it was left where it was"; continue }
                 // A member of an archive was copied out; it still has to leave the archive.
                 if (p.scheme == zip) {

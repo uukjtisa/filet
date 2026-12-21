@@ -1193,25 +1193,32 @@ class WebDavServer(
         // kept the old one. RFC 4918 9.9.3: the destination is deleted first. Never when it is the source
         // under another case (`B.txt` for `b.txt`): a phone's storage takes the two for one name.
         if (existed && !from.path.equals(target.path, ignoreCase = true)) {
-            val cleared = runCatching { runBlocking { vfs.delete(target, recursive = true) } }.isSuccess
-            if (!cleared) return status(out, 423, "Locked", listOf("Content-Length: 0"))
+            val stuck = runCatching { runBlocking { vfs.delete(target, recursive = true) } }.exceptionOrNull()
+            if (stuck != null) {
+                val no = DavRefusal.of(stuck, target.name)
+                return status(out, if (no.code == 500) 423 else no.code, if (no.code == 500) "Locked" else no.reason,
+                    listOfNotNull("Content-Length: 0", no.header))
+            }
         }
         // The new NAME goes through as a rename rather than being assumed equal to the old
         // one. Explorer renames a file by MOVEing it onto a different name in the same folder,
         // so a move that ignores the destination name renames nothing and silently no-ops.
         val newName = DavPath.nameOf(r.rel)
-        val ok = runCatching {
+        val failed = runCatching {
             runBlocking {
                 if (move) vfs.move(from, parent, rename = newName)
                 else vfs.copy(from, parent, rename = newName)
             }
-        }.isSuccess
+        }.exceptionOrNull()
+        // Refused by the system: 423 or 403 with the reason, as a refused DELETE answers. See [DavRefusal].
+        if (failed != null) {
+            val no = DavRefusal.of(failed, from.name)
+            return status(out, no.code, no.reason, listOfNotNull("Content-Length: 0", no.header))
+        }
         // BOTH ends. The old path has to be scanned so it stops being a thumbnail of
         // something that is no longer there, and the new one so it starts being one.
-        if (ok) onRemoteWrite?.invoke(if (move) listOf(from, parent.child(newName)) else listOf(parent.child(newName)))
-        status(out, if (!ok) 500 else if (existed) 204 else 201,
-            if (!ok) "Internal Server Error" else if (existed) "No Content" else "Created",
-            listOf("Content-Length: 0"))
+        onRemoteWrite?.invoke(if (move) listOf(from, parent.child(newName)) else listOf(parent.child(newName)))
+        status(out, if (existed) 204 else 201, if (existed) "No Content" else "Created", listOf("Content-Length: 0"))
     }
 
     private fun lock(

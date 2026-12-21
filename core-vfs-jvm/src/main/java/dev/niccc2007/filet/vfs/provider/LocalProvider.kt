@@ -455,8 +455,31 @@ class LocalProvider(
         // fall back to copy-then-delete rather than reporting a move that did not happen. A
         // refusal is tried through the service first, where a write may fall through.
         if (src.renameTo(dst)) return@withContext dst.toNode()
-        val through = serviceToWrite(from)?.takeIf { ElevatedReach.mayWrite(to.path) } ?: return@withContext null
-        renameThrough(through, from, to)
+        val through = serviceToWrite(from)?.takeIf { ElevatedReach.mayWrite(to.path) }
+        if (through != null) return@withContext renameThrough(through, from, to)
+        moveSaysWhy(src, dst, from)
+    }
+
+    /**
+     * The move `renameTo` would not make, asked again of the call that says why. Another volume is
+     * null, so the caller copies and deletes. The item itself refused (open in another program, or
+     * kept by the system) is [VfsException.AccessDenied] with the reason: copying it and then failing
+     * the delete would leave it in both places, and the copy is what a phone deleting a file on a
+     * PC's share found in the bin's folder. Atomic, so another volume fails here rather than being
+     * copied with no progress and no Stop.
+     */
+    private fun moveSaysWhy(src: File, dst: File, from: VPath): VNode? = try {
+        java.nio.file.Files.move(src.toPath(), dst.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        dst.toNode()
+    } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
+        null
+    } catch (e: java.nio.file.FileSystemException) {
+        when (DeleteRefused.kindOf(e)) {
+            DeleteRefused.Kind.IN_USE, DeleteRefused.Kind.DENIED -> throw VfsException.AccessDenied(from, DeleteRefused.of(src, e))
+            else -> null
+        }
+    } catch (e: IOException) {
+        null
     }
 
     /**

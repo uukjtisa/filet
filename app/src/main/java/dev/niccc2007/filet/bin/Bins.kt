@@ -130,7 +130,8 @@ class Bins(
 
     /**
      * Moves [p]'s item into its drive's bin. Null when it could not go at the last moment (another
-     * mount under the same drive, a refusal): the item is left where it was, never deleted.
+     * mount under the same drive): the item is left where it was, never deleted. Throws
+     * [VfsException.AccessDenied] when the place refused the item itself, with its reason.
      *
      * The record is written first and the item moved after it, as freedesktop.org's Trash does:
      * a move without a record would leave a file in the bin nobody can name, while a record
@@ -166,6 +167,11 @@ class Bins(
             changed()
             item
         } catch (e: CancellationException) {
+            throw e
+        } catch (e: VfsException.AccessDenied) {
+            // The place refused the item itself (open in another program, kept by the system): that
+            // is why it stays, and it would refuse a delete for good the same way, so it is said.
+            runCatching { vfs.delete(infoDir(top).child(id)) }
             throw e
         } catch (e: Exception) {
             runCatching { vfs.delete(infoDir(top).child(id)) }
@@ -262,8 +268,13 @@ class Bins(
      * replaces, so a Replace never loses the file that was there. Null where its place has no bin
      * or it could not go; the caller then sets it aside itself.
      */
-    suspend fun takeAside(n: VNode): BinItem? =
-        runCatching { plan(listOf(n), measure = false) { "" }.firstOrNull()?.takeIf { it.toBin }?.let { moveIn(it) } }.getOrNull()
+    suspend fun takeAside(n: VNode): BinItem? = try {
+        plan(listOf(n), measure = false) { "" }.firstOrNull()?.takeIf { it.toBin }?.let { moveIn(it) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
 
     /** Deletes [i] for good. */
     suspend fun purge(i: BinItem) {

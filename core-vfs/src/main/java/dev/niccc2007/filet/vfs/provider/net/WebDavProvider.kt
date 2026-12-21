@@ -416,8 +416,9 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
             http.setRequestProperty("Destination", urlFor(c, "$parent/$newName"))
             http.setRequestProperty("Overwrite", "F")
             val code = http.responseCode
+            val why = http.getHeaderField(REASON_HEADER)
             http.disconnect()
-            if (code !in 200..299) throw status(code, path, "MOVE")
+            if (code !in 200..299) throw status(code, path, "MOVE", why)
             VNode(path.parent!!.child(newName), false, -1L, System.currentTimeMillis())
         }
     }
@@ -431,17 +432,27 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
         val (idA, remoteA) = splitNetPath(from)
         val (idB, remoteB) = splitNetPath(to)
         if (idA != idB) return@withContext null
-        runCatching {
+        try {
             onAddress(idA, from) { c ->
                 val http = open(c, remoteA, "MOVE", from)
                 http.setRequestProperty("Destination", urlFor(c, remoteB))
                 http.setRequestProperty("Overwrite", "F")
                 val code = http.responseCode
+                val why = http.getHeaderField(REASON_HEADER)
                 http.disconnect()
-                if (code !in 200..299) throw status(code, from, "MOVE")
+                if (code !in 200..299) throw status(code, from, "MOVE", why)
                 VNode(to, false, -1L, System.currentTimeMillis())
             }
-        }.getOrNull()
+        } catch (e: VfsException.AccessDenied) {
+            // Refused, and the reason is the answer: open in another program, or kept by the system.
+            // Never null for this: the caller would copy and delete instead, and a file that can't be
+            // moved can't be deleted either, so the copy would be left behind as a second one.
+            throw e
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
     }
 
     // ────────────────────────── http ──────────────────────────
@@ -753,8 +764,8 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
     private fun status(code: Int, path: VPath, method: String, why: String? = null): VfsException = when (code) {
         // Forget every learned sign-in: a stale one is relearned on the next request, not kept.
         401 -> VfsException.AccessDenied(path, unauthenticated = true).also { learned.clear() }
-        423 -> VfsException.AccessDenied(path, dev.niccc2007.filet.vfs.RemoteRefusal(refusalWords(why, inUse = true)))
-        403 -> if (why != null) VfsException.AccessDenied(path, dev.niccc2007.filet.vfs.RemoteRefusal(refusalWords(why, inUse = false)))
+        423 -> VfsException.AccessDenied(path, dev.niccc2007.filet.vfs.RemoteRefusal(refusalWords(why, inUse = true, moving = method == "MOVE")))
+        403 -> if (why != null) VfsException.AccessDenied(path, dev.niccc2007.filet.vfs.RemoteRefusal(refusalWords(why, inUse = false, moving = method == "MOVE")))
             else VfsException.AccessDenied(path)
         404 -> VfsException.NotFound(path)
         405 -> if (method == "MKCOL") VfsException.AlreadyExists(path) else VfsException.AccessDenied(path)
@@ -765,12 +776,13 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
     }
 
     /** The words for a refusal [why] (`in-use` or `denied`, then `; ` and the file it stopped at, encoded). */
-    private fun refusalWords(why: String?, inUse: Boolean): String {
+    private fun refusalWords(why: String?, inUse: Boolean, moving: Boolean = false): String {
         val kind = why?.substringBefore(';')?.trim()
         val name = why?.substringAfter(';', "")?.trim()?.let { hrefPath(it) }?.takeIf { it.isNotEmpty() }
         val what = name ?: "it"
         return when {
             kind == "in-use" || (kind == null && inUse) -> "$what is open in another program on that computer; close it and try again"
+            kind == "denied" && moving -> "that computer does not allow $what to be moved or deleted"
             kind == "denied" -> "that computer does not allow $what to be deleted"
             else -> "that computer refused"
         }

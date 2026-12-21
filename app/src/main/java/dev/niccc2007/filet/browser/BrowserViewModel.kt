@@ -2725,6 +2725,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     private fun deleteItems(items: List<VNode>, forGood: Boolean = false, toBin: Set<VPath>? = null) {
         creditUse(items.firstOrNull()?.path?.parent)
+        // The selection goes the moment the delete is confirmed, as a copy's does: the job is in
+        // Activity from here. Bug identified here: it was cleared only once the whole delete returned,
+        // so on a network drive the bar sat over the items for as long as the job ran, and stayed
+        // for good when it failed. Only a pane holding these items: another tab's selection is its own.
+        val going = items.mapTo(HashSet()) { it.path }
+        _tabs.value.forEach { t -> if (t.state.value.selected.any { it in going }) t.clearSelection() }
         viewModelScope.launch {
             val r = graph.ops.delete(items.map { it.path }, forGood, toBin)
             if (r.binned.isNotEmpty()) {
@@ -2739,7 +2745,6 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             diskMaps.removed(items.filter { it.path !in failed })
             // A delete that all went to the bin is said by its Undo message, not a second toast.
             if (r.binned.size == r.succeeded && r.ok && r.denial == null) {
-                _tabs.value.forEach { it.clearSelection() }
                 refreshPanes()
             } else {
                 reportAndRefresh(r.succeeded, r.failed, "deleted", r.denial, dev.niccc2007.filet.jobs.JobKind.DELETE)

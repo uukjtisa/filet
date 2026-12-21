@@ -45,6 +45,9 @@ class DavConnectionTest {
 
         fun send(text: String) { socket.getOutputStream().apply { write(text.toByteArray()); flush() } }
 
+        /** The last answer's header lines. */
+        var heads: List<String> = emptyList()
+
         /** The status of the next answer, its body skipped; null when the connection is gone. */
         fun answer(): Int? = runCatching {
             val lines = ArrayList<String>()
@@ -55,6 +58,7 @@ class DavConnectionTest {
                 if (line.isEmpty()) break
                 lines += line
             }
+            heads = lines
             val length = lines.firstOrNull { it.startsWith("Content-Length:", true) }?.substringAfter(':')?.trim()?.toInt() ?: 0
             repeat(length) { input.read() }
             lines.first().split(' ')[1].toInt()
@@ -157,5 +161,21 @@ class DavConnectionTest {
         // A change of case alone names the same file on a phone's storage: whatever the move answers, it is never deleted.
         move("b.txt", "B.txt", null)
         assertEquals("again", File(dir, dir.list()!!.single()).readText())
+    }
+
+    @Test
+    fun `a move of a file another program holds says so and leaves no copy behind`() {
+        org.junit.Assume.assumeTrue("Windows keeps an open file from being renamed", System.getProperty("os.name").startsWith("Windows"))
+        val s = up(WebDavServer.Limits())
+        val w = wire(s)
+        val held = File(dir, "held.txt").apply { writeText("held") }
+        // Opened as a player or a torrent client opens it: others may read it, nobody may rename or delete it.
+        java.io.RandomAccessFile(held, "r").use {
+            w.send("MOVE ${w.base}held.txt HTTP/1.1\r\nHost: x\r\nDestination: http://x${w.base}moved.txt\r\nOverwrite: F\r\nContent-Length: 0\r\n\r\n")
+            assertEquals(423, w.answer())
+            assertEquals(true, w.heads.any { it.startsWith("X-Filet-Reason: in-use; held.txt") })
+        }
+        assertEquals("held", held.readText())
+        assertEquals("no copy made and left", false, File(dir, "moved.txt").exists())
     }
 }

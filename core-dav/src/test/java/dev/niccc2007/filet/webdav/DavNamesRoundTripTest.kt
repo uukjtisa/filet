@@ -71,6 +71,17 @@ class DavNamesRoundTripTest {
     }
 
     @Test
+    fun `a move Windows refused says why from the file system's own words`() {
+        val held = java.nio.file.FileSystemException("D:\\held.txt", null, "The process cannot access the file because it is being used by another process")
+        assertEquals("X-Filet-Reason: in-use; held.txt", DavRefusal.of(VfsException.Io(VPath.of("local", "/x"), held), "held.txt").header)
+        val kept = java.nio.file.AccessDeniedException("D:\\DumpStack.log")
+        val a = DavRefusal.of(kept, "DumpStack.log")
+        assertEquals(403, a.code)
+        assertEquals("X-Filet-Reason: denied; DumpStack.log", a.header)
+        assertEquals("with no name to give, it stays a 500", 500, DavRefusal.of(kept).code)
+    }
+
+    @Test
     fun `a refusal with no reason stays a plain 500`() {
         val a = DavRefusal.of(java.io.IOException("disk on fire"))
         assertEquals(500, a.code)
