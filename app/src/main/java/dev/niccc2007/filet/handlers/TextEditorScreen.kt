@@ -162,6 +162,13 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
     // Whether the draft at open has been looked for: nothing is written or deleted before, or the
     // editor's first setText could take away the draft about to be offered.
     var draftChecked by remember(node.path) { mutableStateOf(false) }
+    // The workspace's own AndroidManifest.xml gets Code | Form (WorkingCopyPlace.isManifest); every
+    // other file, and every other manifest, is the code editor alone.
+    val manifestFile = remember(node.path) { dev.niccc2007.filet.apk.WorkingCopyPlace.isManifest(node.path) }
+    var formShown by remember(node.path) { mutableStateOf(false) }
+    var formState by remember(node.path) { mutableStateOf<dev.niccc2007.filet.apk.manifest.ManifestFormState?>(null) }
+    var formStrings by remember(node.path) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var switchAsk by remember(node.path) { mutableStateOf<Boolean?>(null) }
 
     val markdown = remember(node.path) {
         dev.niccc2007.filet.docs.DocFormat.of(node.extension) == dev.niccc2007.filet.docs.DocFormat.MARKDOWN
@@ -388,8 +395,66 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
         }
     }
 
+    val formDirty = formShown && formState?.dirty == true
+
+    /** The form's text into the editor as one step, so Undo there takes it back. */
+    fun formIntoEditor() {
+        val ed = editor ?: return
+        val now = formState?.text ?: return
+        if (ed.text.toString() == now) return
+        val e = TextEdit(0, ed.text.toString(), now)
+        history.push(e, android.os.SystemClock.uptimeMillis())
+        put(ed, e)
+        sync()
+    }
+
+    /** The form's edits saved over the file, through the editor, so the file has one writer. */
+    fun saveForm(after: () -> Unit = {}) {
+        val fs = formState ?: return
+        formIntoEditor()
+        val now = fs.text
+        saveOver { fs.reset(now); after() }
+    }
+
+    /** The editor back to the file as saved, as one step that Undo takes back. */
+    fun dropCode() {
+        val ed = editor ?: return
+        val e = TextEdit(0, ed.text.toString(), text)
+        history.push(e, android.os.SystemClock.uptimeMillis())
+        put(ed, e)
+        history.markClean()
+        sync()
+    }
+
+    /** The Form over the file as saved; the editor stays beneath it, as it was. */
+    fun openForm() {
+        val saved = text
+        formState = dev.niccc2007.filet.apk.manifest.ManifestFormState(saved)
+        editor?.let { ed ->
+            ed.clearFocus()
+            context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(ed.windowToken, 0)
+        }
+        findOpen = false
+        formShown = true
+        scope.launch {
+            formStrings = withContext(Dispatchers.IO) {
+                runCatching {
+                    val label = dev.niccc2007.filet.apk.manifest.Manifest.of(saved).label ?: return@runCatching emptyMap()
+                    val res = node.path.parent?.child("res")?.child("values")?.child("strings.xml") ?: return@runCatching emptyMap()
+                    val file = vm.vfs.stat(res) ?: return@runCatching emptyMap()
+                    val value = dev.niccc2007.filet.apk.manifest.Manifest.stringIn(vm.readText(file), label) ?: return@runCatching emptyMap()
+                    mapOf(label to value)
+                }.getOrDefault(emptyMap())
+            }
+        }
+    }
+
+    // Each way asks first when the side being left holds edits the other can't see (SwitchAsk).
+    fun toForm() = if (dirty) switchAsk = true else openForm()
+    fun toCode() = if (formState?.dirty == true) switchAsk = false else formShown = false
+
     val guard = rememberLeaveGuardTo(
-        dirty = dirty,
+        dirty = dirty || formDirty,
         name = node.name,
         // Leaving on purpose (Discard, or with nothing unsaved) takes the draft with it. One found
         // at open and not answered yet is kept: leaving is not an answer to it.
@@ -397,7 +462,7 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
             if (kept == null) vm.viewModelScope.launch(Dispatchers.IO) { drafts.delete(node.path) }
             vm.closeHandler()
         },
-        save = { after -> saveOver(after) },
+        save = { after -> if (formDirty) saveForm(after) else saveOver(after) },
     )
     val leave = remember(guard) { { guard(null) } }
     // Page and Code are this screen; Hex is the hex viewer, which reads the file as saved, so
@@ -418,6 +483,7 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
     // reached from the editor answers back before the question about leaving does.
     val backFlips = if (rendering) cameFromEdit else cameFromPage
     androidx.activity.compose.BackHandler(enabled = backFlips) { flip(viaBack = true) }
+    androidx.activity.compose.BackHandler(enabled = formShown) { toCode() }
 
     LaunchedEffect(node.path) {
         loading = true
@@ -480,7 +546,7 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
             title = node.name,
             subtitle = buildString {
                 append(node.path.parent?.path ?: "")
-                if (dirty) append("  ·  unsaved")
+                if (dirty || formDirty) append("  ·  unsaved")
                 // The one fact that explains a page that looks incomplete - see `HtmlScreen`.
                 if (rendering && webPage) append("  ·  offline")
             },
@@ -496,9 +562,16 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
                 if (isScript) ViewerAction(FiletIcons.Play, "Run", enabled = !loading && error == null) { runScript() }
                 // Find, Undo, Redo and Save are the bar; Wrap is a setting of the view and lives
                 // with the modes under the three-dot menu, so it is not here a second time.
-                ViewerAction(FiletIcons.Search, "Find", enabled = !loading) { findOpen = !findOpen }
-                ViewerAction(FiletIcons.Undo, "Undo", enabled = canUndo) { step(back = true) }
-                ViewerAction(FiletIcons.Redo, "Redo", enabled = canRedo) { step(back = false) }
+                if (formShown) {
+                    // On the Form, Undo and Redo are the form's; there is no text to find in.
+                    val fs = formState
+                    ViewerAction(FiletIcons.Undo, "Undo", enabled = fs?.canUndo == true) { fs?.undo() }
+                    ViewerAction(FiletIcons.Redo, "Redo", enabled = fs?.canRedo == true) { fs?.redo() }
+                } else {
+                    ViewerAction(FiletIcons.Search, "Find", enabled = !loading) { findOpen = !findOpen }
+                    ViewerAction(FiletIcons.Undo, "Undo", enabled = canUndo) { step(back = true) }
+                    ViewerAction(FiletIcons.Redo, "Redo", enabled = canRedo) { step(back = false) }
+                }
             }
             // Lit only while the text differs from the file, and still pressed when it does not:
             // Save as new is there for a clean file too.
@@ -507,11 +580,17 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
                 editor = SaveEditor.TEXT,
                 label = "Save",
                 enabled = !loading && error == null,
-                quiet = !dirty,
-                replaceDetail = if (dirty && blocked == null) "Over " + node.name else null,
+                quiet = !(dirty || formDirty),
+                replaceDetail = if ((dirty || formDirty) && blocked == null) "Over " + node.name else null,
                 newDetail = "Choose a folder and a name; this file stays as it is",
-                onReplace = { saveOver() },
-                onNew = { saveAsNew() },
+                onReplace = { if (formShown) saveForm() else saveOver() },
+                onNew = {
+                    if (formShown) {
+                        formIntoEditor()
+                        formShown = false
+                    }
+                    saveAsNew()
+                },
             )
             // The file's modes, then wrapping as a switch that says which way it is. A switch
             // leaves the panel open: its own state is the answer. A file that could not be read
@@ -580,7 +659,11 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
             )
         }
 
-        if (findOpen && !loading && !rendering) {
+        if (manifestFile && !loading && error == null && !rendering) {
+            dev.niccc2007.filet.apk.manifest.CodeFormSwitch(formShown) { f -> if (f) toForm() else toCode() }
+        }
+
+        if (findOpen && !loading && !rendering && !formShown) {
             Row(
                 Modifier.fillMaxWidth().background(colors.high).padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -636,7 +719,7 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
                         .fillMaxSize()
                         .padding(end = 4.dp)
                         // Hidden, not removed, while the page is up - see the class note.
-                        .graphicsLayer { alpha = if (rendering) 0f else 1f },
+                        .graphicsLayer { alpha = if (rendering || formShown) 0f else 1f },
                     factory = { ctx ->
                         FiletCodeEditor(ctx).apply {
                             setEditorLanguage(FiletLanguage(Syntax.forExtension(node.extension)))
@@ -710,7 +793,7 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
                     onRelease = { it.release(); editor = null },
                 )
                 // The suggestion, faint after the caret; a tap locks it in.
-                if (suggestOn && !rendering && !findOpen) {
+                if (suggestOn && !rendering && !findOpen && !formShown) {
                     GhostLayer(
                         editor = editor,
                         caretTick = caretTick,
@@ -779,6 +862,39 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
                             }
                         }
                     }
+                }
+                // The workspace manifest's Form, laid over the editor the way the page is: the
+                // editor stays composed beneath, so its cursor, scroll and undo are there on the way back.
+                val fs = formState
+                if (formShown && fs != null) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(scheme.background)
+                            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+                    ) {
+                        dev.niccc2007.filet.apk.manifest.ManifestForm(fs, stringOf = { formStrings[it] }, head = null)
+                    }
+                }
+                switchAsk?.let { toF ->
+                    dev.niccc2007.filet.apk.manifest.SwitchAsk(
+                        toForm = toF,
+                        changes = formState?.changes ?: 0,
+                        onCancel = { switchAsk = null },
+                        onDrop = {
+                            switchAsk = null
+                            if (toF) {
+                                dropCode()
+                                openForm()
+                            } else {
+                                formShown = false
+                            }
+                        },
+                        onSave = {
+                            switchAsk = null
+                            if (toF) saveOver { openForm() } else saveForm { formShown = false }
+                        },
+                    )
                 }
             }
             // The terminal, under the text. Its top edge is dragged to size it.

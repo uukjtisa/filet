@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** What can be done with an APK's insides. */
@@ -228,11 +227,10 @@ class ApkWorks(
      * quick change that needs no workspace. A workspace there already keeps its own edits; when its
      * manifest wasn't edited and the APK is replaced, it takes the new one.
      */
-    fun saveManifest(node: VNode, manifest: AndroidManifestBlock, save: ApkSave, done: (VNode) -> Unit = {}): Unit =
-        run(node, ApkStep.MANIFEST, "Saving", { saveManifest(node, manifest, save, done) }) { id, report ->
+    fun saveManifest(node: VNode, manifest: String, save: ApkSave, done: (VNode) -> Unit = {}, then: (() -> Unit)? = null): Unit =
+        run(node, ApkStep.MANIFEST, "Saving", { saveManifest(node, manifest, save, done, then) }) { id, report ->
             val apk = fileOf(node)
-            manifest.refresh()
-            val bytes = ByteArrayOutputStream().also { manifest.writeBytes(it) }.toByteArray()
+            val bytes = encodeManifest(apk, manifest)
             val unsigned = File(graph.app.cacheDir, "manifest-${System.nanoTime()}.apk")
             val copy = copyOf(node)
             val wasCurrent = copy.state()?.let { it.decompiled && !it.staleFor(apk) } == true
@@ -241,7 +239,10 @@ class ApkWorks(
                 val saved = save(node, unsigned, bytes, save, id, report)
                 if (save == ApkSave.Replace) {
                     if (wasCurrent) runCatching { copy.takeManifest(fileOf(saved)) }.onFailure { FiletLog.w("apk", "workspace kept its manifest", it) }
-                    withContext(Dispatchers.Main) { done(saved) }
+                }
+                withContext(Dispatchers.Main) {
+                    then?.invoke()
+                    if (save == ApkSave.Replace) done(saved)
                 }
                 "Saved ${saved.name}"
             } finally {
@@ -354,7 +355,7 @@ class ApkWorks(
     // ── where it is saved ───────────────────────────────────────────────────────────────────
 
     /** A build, or [node] with [manifest] in place of its own, waiting on where it is saved ([ApkSavePrompt]). */
-    class SaveAsk(val node: VNode, val label: String, val manifest: AndroidManifestBlock? = null) {
+    class SaveAsk(val node: VNode, val label: String, val manifest: String? = null, val then: (() -> Unit)? = null) {
         val building: Boolean get() = manifest == null
     }
 
@@ -365,8 +366,8 @@ class ApkWorks(
         _asking.value = SaveAsk(node, label)
     }
 
-    fun askManifest(node: VNode, label: String, manifest: AndroidManifestBlock) {
-        _asking.value = SaveAsk(node, label, manifest)
+    fun askManifest(node: VNode, label: String, manifest: String, then: () -> Unit) {
+        _asking.value = SaveAsk(node, label, manifest, then)
     }
 
     fun answered() {
@@ -391,8 +392,55 @@ class ApkWorks(
     fun dropped(node: VNode, step: ApkStep) =
         set(node) { if (step == ApkStep.SIGN) it.copy(signed = null) else it.copy(built = null) }
 
-    /** The APK's own manifest, for the Quick changes form. */
-    suspend fun readManifest(node: VNode): AndroidManifestBlock = withContext(Dispatchers.IO) {
-        AndroidManifestBlock.load(WorkingCopy.manifestOf(fileOf(node)).inputStream())
+    // ── the manifest editor ─────────────────────────────────────────────────────────────────
+
+    /** The APK's manifest as text, and the label it reads as when the label is a `@string`. */
+    class ManifestOpened(val text: String, val strings: Map<String, String>)
+
+    /**
+     * One APK's codec, kept while its manifest is being edited: the Code tab is checked against it
+     * on every pause in typing, and loading the resource table each time would be the whole cost.
+     * Keyed by path and time, so an APK replaced meanwhile is loaded again.
+     */
+    private var codec: Pair<String, dev.niccc2007.filet.apk.manifest.ManifestCodec>? = null
+
+    private fun <T> manifestCodec(apk: File, use: (dev.niccc2007.filet.apk.manifest.ManifestCodec) -> T): T = synchronized(this) {
+        val key = apk.path + "@" + apk.lastModified()
+        val c = codec?.takeIf { it.first == key }?.second ?: dev.niccc2007.filet.apk.manifest.ManifestCodec(apk).also {
+            codec?.second?.let { old -> runCatching { old.close() } }
+            codec = key to it
+        }
+        use(c)
+    }
+
+    /**
+     * [text] encoded by the open editor's codec when it is this APK's, else by one loaded for this
+     * save alone: a save asked for as the editor closes must not leave the APK loaded after it.
+     */
+    private fun encodeManifest(apk: File, text: String): ByteArray {
+        val key = apk.path + "@" + apk.lastModified()
+        synchronized(this) { codec?.takeIf { it.first == key }?.second?.let { return it.encode(text) } }
+        return dev.niccc2007.filet.apk.manifest.ManifestCodec(apk).use { it.encode(text) }
+    }
+
+    suspend fun openManifest(node: VNode): ManifestOpened = withContext(Dispatchers.IO) {
+        manifestCodec(fileOf(node)) { c ->
+            val text = c.decode(graph.app.cacheDir)
+            val label = runCatching { dev.niccc2007.filet.apk.manifest.Manifest.of(text).label }.getOrNull()
+            ManifestOpened(text, listOfNotNull(label?.let { l -> c.string(l)?.let { l to it } }).toMap())
+        }
+    }
+
+    /** Why [text] can't be saved into [node], or null when it can: the encoder's own words. */
+    suspend fun checkManifest(node: VNode, text: String): String? = withContext(Dispatchers.IO) {
+        runCatching { manifestCodec(fileOf(node)) { it.encode(text) } }.exceptionOrNull()?.let { e ->
+            (e as? dev.niccc2007.filet.apk.manifest.XmlError)?.message ?: generateSequence(e) { it.cause }.last().message ?: e.toString()
+        }
+    }
+
+    /** The editor closed: its APK need not stay loaded. */
+    fun closeManifest() = synchronized(this) {
+        codec?.second?.let { runCatching { it.close() } }
+        codec = null
     }
 }

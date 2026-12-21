@@ -93,6 +93,12 @@ internal object WorkingCopyPlace {
      */
     val decoded = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
 
+    /**
+     * The workspace's own AndroidManifest.xml, at its top: the one file the code editor offers a
+     * Form for. A manifest anywhere else (unknown/, a library's) opens in the code editor alone.
+     */
+    fun isManifest(path: dev.niccc2007.filet.vfs.VPath): Boolean = topParts(path)?.last() == WorkspaceLayout.MANIFEST
+
     /** An entry directly inside a workspace: a folder in a folder of the workspace area. */
     private fun topParts(path: dev.niccc2007.filet.vfs.VPath): List<String>? {
         // Every row asks, so a row outside the area costs one search, not a split.

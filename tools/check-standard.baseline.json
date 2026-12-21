@@ -42,7 +42,6 @@
     "nearby/NearbyScreen.kt": 1
   },
   "material": {
-    "apk/ManifestEditorScreen.kt": 2,
     "remotes/RemotesScreen.kt": 1,
     "report/ReportActivity.kt": 1,
     "settings/SettingsPage.kt": 1

@@ -878,6 +878,18 @@ No Material `Card`. [M material] Four kinds:
   access's Set up) carry a state mark before the label, in the label's ink (`SegMark`): a 9 dp
   spinner while it runs, a 7 dp dot pulsing while it waits on something elsewhere, a 7 dp `warn`
   dot when it failed. A tab keeps its own progress while another is shown.
+- **Two views of one file in a viewer** (`CodeFormSwitch`, `apk/manifest/CodeFormSwitch.kt`):
+  `DlgSegments` in a row of its own directly under the `ViewerBar`, 12 dp in from each side and
+  6 dp above and below. **Code** on the left and **Form** on the right, in every viewer that has
+  both: the APK manifest editor and a workspace's AndroidManifest.xml in the code editor. The bar
+  above keeps its own actions; the switch never replaces it. Where the two views are one unsaved
+  edit (the APK editor), switching never asks. Where the other view reads the saved file (the
+  workspace), leaving a side with edits asks first (`SwitchAsk`: Cancel, Don't save in `bad`,
+  Save and open … primary), and the side left stays composed beneath, so the code editor's cursor,
+  scroll and undo are there on the way back.
+- **An edit form over a file's text** (`ManifestForm`): sections with a 13 sp title and a `fg3`
+  count; a field, switch or row that differs from the file as opened has a 5 dp `accent` dot in a
+  14 dp gutter before it. A removed list row stays, struck through in `fg3`, with Undo, until Save.
 - **A list with a scroll bar** (`FastScroller`, `playback/FastScroller.kt`) passes it a
   `ScrollBarHold` and makes every row a `ScrubRow`: a row that comes into view while the bar is held,
   or while the list is flung faster than 2,500 dp a second (`ScrollSpeed`), is drawn light - the full
@@ -1033,8 +1045,7 @@ the count, and `--write-baseline` locks the lower count in.
 - **verbs (1)**: "OK" on the Not allowed card (`browser/Dialogs.kt`, `DeniedDialog`), which
   should be Close. The script prompts' Yes and No answer the script's own question, which Filet
   cannot name, so they carry a `STANDARD OK`.
-- **material (5 in 4 files)**: `OutlinedTextField` in
-  - `apk/ManifestEditorScreen.kt` ×2
+- **material (3 in 3 files)**: `OutlinedTextField` in
   - `remotes/RemotesScreen.kt`
   - `report/ReportActivity.kt`
   - `settings/SettingsPage.kt`

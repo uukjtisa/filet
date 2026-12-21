@@ -345,9 +345,9 @@ fun SmallBtn(text: String, enabled: Boolean, copied: Boolean? = null, onClick: (
     }
 }
 
-/** `.tgl`. A labelled switch on its own line. */
+/** `.tgl`. A labelled switch on its own line; [sub] is a second line under the label, in `fg3`. */
 @Composable
-fun ToggleRow(label: String, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+fun ToggleRow(label: String, on: Boolean, enabled: Boolean = true, sub: String? = null, onChange: (Boolean) -> Unit) {
     val colors = Filet.colors
     Row(
         Modifier
@@ -356,12 +356,10 @@ fun ToggleRow(label: String, on: Boolean, enabled: Boolean = true, onChange: (Bo
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            label,
-            fontSize = 12.sp,
-            modifier = Modifier.weight(1f),
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else colors.fg3,
-        )
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 12.sp, color = if (enabled) MaterialTheme.colorScheme.onSurface else colors.fg3)
+            if (sub != null) Text(sub, fontSize = 10.5.sp, lineHeight = 13.sp, color = colors.fg3)
+        }
         Box(
             Modifier
                 .size(width = 34.dp, height = 19.dp)

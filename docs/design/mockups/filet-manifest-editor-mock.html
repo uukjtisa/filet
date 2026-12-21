@@ -1,0 +1,691 @@
+<!doctype html><meta charset="utf-8"><title>Filet: manifest editor (approved mock)</title><body style="margin:24px;background:#1c2120;display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start"><figure style="margin:0;flex:none"><figcaption style="font:12px system-ui;color:#9A968D;margin:0 0 6px 4px">Now</figcaption><style>
+.mf-s{--bg:#161614;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;--lineSoft:#232320;--outline:#3A3A35;--seam:#262623;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--on:#0E1A1F;--good:#8FB98A;--warn:#D9B46A;--bad:#D98A7A;
+ background:var(--bg);color:var(--fg);font:13px/1.4 "Segoe UI",Roboto,system-ui,sans-serif;border:1px solid #2a2a27;border-radius:24px;overflow:hidden;width:380px}
+.mf-s *{box-sizing:border-box}
+.mf-sb{height:22px;display:flex;justify-content:space-between;padding:3px 16px;font-size:11px;color:var(--fg2)}
+.mf-vb{height:48px;display:flex;align-items:center;gap:10px;padding:0 10px;border-bottom:1px solid var(--seam)}
+.mf-vb .mf-t{flex:1}.mf-vb b{display:block;font-size:14px}.mf-vb small{display:block;font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-ic{color:var(--fg2);font-size:15px;width:20px;text-align:center}
+.mf-ih{display:flex;gap:12px;padding:14px}
+.mf-appic{width:44px;height:44px;border-radius:11px;background:linear-gradient(150deg,#3F7A6A,#24453C);display:grid;place-items:center;color:#DDF2EA;font-weight:700;flex:none}
+.mf-ih b{display:block;font-size:14px}.mf-pk{font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-chips{display:flex;gap:5px;margin-top:6px}.mf-chips span{font-size:10.5px;color:var(--fg2);background:var(--high);border-radius:6px;padding:2px 7px}
+.mf-outl{margin:0 14px 6px;font-size:12px;color:var(--fg2)}.mf-outl:before{content:"● ";color:var(--good);font-size:9px}
+.mf-sl{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:12px 16px 6px}
+.mf-fold{margin:6px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;overflow:hidden}
+.mf-fold>summary{list-style:none;display:flex;align-items:center;padding:9px 12px;font-size:12px;cursor:pointer}
+.mf-fold>summary::-webkit-details-marker{display:none}
+.mf-fold>summary small{margin-left:auto;color:var(--fg3);font-size:11px}.mf-fold>summary:after{content:"›";color:var(--fg3);margin-left:9px}
+.mf-fold[open]>summary:after{content:"⌄"}
+.mf-row{display:flex;gap:11px;padding:10px 12px;border-top:1px solid var(--lineSoft)}
+.mf-wi{width:17px;color:var(--accent);flex:none;font-size:13px}
+.mf-nm{font-size:12.5px}.mf-nm i{font-style:normal;color:var(--fg3);font-size:11px;border:1px solid var(--fg3);border-radius:50%;padding:0 4px;margin-left:5px}
+.mf-st{font-size:10.5px;color:var(--fg2);margin-top:2px}.mf-st.mf-no{color:var(--fg3)}
+.mf-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.mf-chip{font-size:11.5px;border-radius:7px;border:1px solid var(--lineSoft);background:var(--high);padding:5px 11px;color:var(--fg);white-space:nowrap}
+.mf-chip.mf-p{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}.mf-chip.mf-d{color:var(--bad)}
+.mf-grp{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:14px 16px 5px}
+.mf-wrow{margin:0 12px;display:flex;gap:12px;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;padding:10px 12px}
+.mf-new{outline:1.5px dashed rgba(127,168,184,.8);outline-offset:2px;border-radius:11px}
+.mf-tag{font-size:9px;color:var(--accent);border:1px dashed var(--accent);border-radius:5px;padding:0 4px;margin-left:6px;vertical-align:middle}
+.mf-crumb{padding:8px 14px;font-size:11px;color:var(--fg3);border-bottom:1px solid var(--seam)}
+.mf-head{margin:8px 12px 0;background:var(--sunken);border-radius:11px;padding:9px 10px}
+.mf-head b{font-size:12.5px}.mf-head .mf-ln{font-size:11.5px;color:var(--fg2);margin-top:5px}
+.mf-g{display:flex;font-size:11.5px;margin-top:4px}.mf-g span:first-child{width:150px;flex:none}.mf-g span+span{color:var(--fg2)}
+.mf-up{display:flex;gap:12px;align-items:center;padding:10px 16px;color:var(--fg2);font-size:12.5px}
+.mf-fr{display:flex;gap:12px;align-items:center;padding:8px 16px;border-top:1px solid var(--lineSoft)}
+.mf-fi{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:11px;flex:none;background:#2c3a2f;color:#b7d3a8}
+.mf-fi.mf-dex{background:#22323a;color:#9cc7d8;font-family:Consolas,monospace;font-weight:700}
+.mf-fi.mf-file{background:#2f2c25;color:#d8c79c}
+.mf-fr b{display:block;font-size:12.5px;font-weight:400}.mf-fr small{font-size:10.5px;color:var(--fg3)}
+.mf-cap{font-size:10.5px;color:var(--fg3);padding:8px 14px;line-height:1.35}
+.mf-tabs{display:flex;margin:8px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:9px;padding:3px}
+.mf-tabs span{flex:1;text-align:center;font-size:11.5px;padding:5px;border-radius:7px;color:var(--fg2)}.mf-tabs span.mf-on{background:var(--high);color:var(--fg)}
+.mf-fx{display:flex;padding:5px 14px;font-size:11.5px}.mf-fx span:first-child{width:96px;color:var(--fg3)}.mf-fx span+span{font-family:Consolas,monospace}
+.mf-fld{margin:5px 14px;border:1px solid var(--outline);border-radius:6px;padding:6px 10px;font-size:12.5px;position:relative}
+.mf-fld label{position:absolute;top:-8px;left:8px;background:var(--bg);font-size:10px;color:var(--fg3);padding:0 3px}
+.mf-sw{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--lineSoft)}.mf-sw .mf-t{flex:1}.mf-sw b{font-weight:400;font-size:12.5px;display:block}.mf-sw small{font-size:10px;color:var(--fg3)}
+.mf-tg{width:30px;height:17px;border-radius:9px;background:var(--high);position:relative;flex:none}.mf-tg:after{content:"";position:absolute;width:13px;height:13px;border-radius:50%;background:var(--fg3);top:2px;left:2px}
+.mf-tg.mf-on{background:var(--accent)}.mf-tg.mf-on:after{left:15px;background:var(--on)}
+.mf-prow{display:flex;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--lineSoft)}
+.mf-prow .mf-t{flex:1;min-width:0}.mf-prow b{font-weight:400;font-size:12px;display:block}.mf-prow code{font-size:10px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-pt{font-size:9px;border-radius:5px;padding:1px 5px;border:1px solid var(--lineSoft);color:var(--fg2);white-space:nowrap}.mf-pt.mf-dg{color:var(--warn);border-color:rgba(217,180,106,.5)}.mf-pt.mf-sg{color:var(--bad);border-color:rgba(217,138,122,.5)}
+.mf-x{color:var(--fg3);font-size:13px;width:18px;text-align:center}
+.mf-mod{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+.mf-dlg{margin:14px;background:var(--raised,#1E1E1B);border:1px solid var(--lineSoft);border-radius:16px;overflow:hidden}
+.mf-dlg h4{margin:0;padding:14px 16px 4px;font-size:15px;font-weight:600}.mf-dlg .mf-sub{padding:0 16px 8px;font-size:11px;color:var(--fg3)}
+.mf-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--seam)}
+.mf-srch{margin:4px 14px 6px;border:1px solid var(--outline);border-radius:9px;padding:7px 10px;font-size:12px;color:var(--fg3)}
+.mf-fch{display:flex;flex-wrap:wrap;gap:5px;padding:0 14px 8px}.mf-fch span{font-size:10.5px;border:1px solid var(--lineSoft);border-radius:12px;padding:2px 9px;color:var(--fg2)}.mf-fch span.mf-on{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.mf-cb{width:15px;height:15px;border:1.5px solid var(--fg3);border-radius:4px;flex:none}.mf-cb.mf-on{background:var(--accent);border-color:var(--accent)}.mf-cb.mf-dis{opacity:.4;background:var(--fg3)}
+.mf-code{font-family:Consolas,monospace;font-size:10.5px;line-height:1.55;padding:8px 0;background:var(--sunken)}
+.mf-code div{display:flex;white-space:pre}.mf-code i{font-style:normal;width:30px;text-align:right;color:var(--fg3);padding-right:8px;flex:none}
+.mf-k{color:#9cc7d8}.mf-a{color:#d8c79c}.mf-v{color:#b7d3a8}
+.mf-err{font-size:10.5px;color:var(--bad);padding:6px 14px}
+.mf-lbl{font-size:10px;color:var(--fg3);text-align:center;padding:5px;border-top:1px dashed var(--fg3)}
+</style>
+<div class="mf-s">
+<div class="mf-sb"><span>17:05</span><span>▴ ◢ 82%</span></div>
+<div class="mf-vb"><span class="mf-ic">✕</span><div class="mf-t"><b>AndroidManifest.xml</b><small>Argus-0.0.1.apk</small></div><span class="mf-ic">✓</span><span class="mf-ic">⋮</span></div>
+<div class="mf-cap">Of Argus-0.0.1.apk, not a workspace. Save signs it as a new APK or in this one's place.</div>
+<div class="mf-sl">Identity</div>
+<div class="mf-fx"><span>Package</span><span>dev.argus.app</span></div>
+<div class="mf-fld"><label>Version name</label>0.0.1</div>
+<div class="mf-fld"><label>Version code</label>1</div>
+<div class="mf-sl">SDK</div>
+<div class="mf-fld"><label>minSdk</label>26</div>
+<div class="mf-fld"><label>targetSdk</label>34</div>
+<div class="mf-sl">Flags</div>
+<div class="mf-sw" style="border:0;padding:8px 14px"><div class="mf-t"><b>Debuggable</b><small>Lets a debugger attach, and any root app read its data.</small></div><div class="mf-tg"></div></div>
+<div class="mf-sl">Permissions (4)</div>
+<div class="mf-fx" style="color:var(--fg2)"><span style="width:auto;font-family:Consolas,monospace;color:var(--fg2)">INTERNET</span></div>
+<div class="mf-fx"><span style="width:auto;font-family:Consolas,monospace;color:var(--fg2)">ACCESS_NETWORK_STATE</span></div>
+<div class="mf-fx"><span style="width:auto;font-family:Consolas,monospace;color:var(--fg2)">CAMERA</span></div>
+<div class="mf-fx"><span style="width:auto;font-family:Consolas,monospace;color:var(--fg2)">POST_NOTIFICATIONS</span></div>
+<div style="display:flex;gap:8px;padding:6px 14px 14px;align-items:center"><div class="mf-fld" style="flex:1;margin:0"><label>Add uses-permission</label>&nbsp;</div><span class="mf-chip">Add</span></div>
+<div class="mf-lbl">NOW · sketch from the code</div>
+</div>
+</figure><figure style="margin:0;flex:none"><figcaption style="font:12px system-ui;color:#9A968D;margin:0 0 6px 4px">Form, top</figcaption><style>
+.mf-s{--bg:#161614;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;--lineSoft:#232320;--outline:#3A3A35;--seam:#262623;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--on:#0E1A1F;--good:#8FB98A;--warn:#D9B46A;--bad:#D98A7A;
+ background:var(--bg);color:var(--fg);font:13px/1.4 "Segoe UI",Roboto,system-ui,sans-serif;border:1px solid #2a2a27;border-radius:24px;overflow:hidden;width:380px}
+.mf-s *{box-sizing:border-box}
+.mf-sb{height:22px;display:flex;justify-content:space-between;padding:3px 16px;font-size:11px;color:var(--fg2)}
+.mf-vb{height:48px;display:flex;align-items:center;gap:10px;padding:0 10px;border-bottom:1px solid var(--seam)}
+.mf-vb .mf-t{flex:1}.mf-vb b{display:block;font-size:14px}.mf-vb small{display:block;font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-ic{color:var(--fg2);font-size:15px;width:20px;text-align:center}
+.mf-ih{display:flex;gap:12px;padding:14px}
+.mf-appic{width:44px;height:44px;border-radius:11px;background:linear-gradient(150deg,#3F7A6A,#24453C);display:grid;place-items:center;color:#DDF2EA;font-weight:700;flex:none}
+.mf-ih b{display:block;font-size:14px}.mf-pk{font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-chips{display:flex;gap:5px;margin-top:6px}.mf-chips span{font-size:10.5px;color:var(--fg2);background:var(--high);border-radius:6px;padding:2px 7px}
+.mf-outl{margin:0 14px 6px;font-size:12px;color:var(--fg2)}.mf-outl:before{content:"● ";color:var(--good);font-size:9px}
+.mf-sl{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:12px 16px 6px}
+.mf-fold{margin:6px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;overflow:hidden}
+.mf-fold>summary{list-style:none;display:flex;align-items:center;padding:9px 12px;font-size:12px;cursor:pointer}
+.mf-fold>summary::-webkit-details-marker{display:none}
+.mf-fold>summary small{margin-left:auto;color:var(--fg3);font-size:11px}.mf-fold>summary:after{content:"›";color:var(--fg3);margin-left:9px}
+.mf-fold[open]>summary:after{content:"⌄"}
+.mf-row{display:flex;gap:11px;padding:10px 12px;border-top:1px solid var(--lineSoft)}
+.mf-wi{width:17px;color:var(--accent);flex:none;font-size:13px}
+.mf-nm{font-size:12.5px}.mf-nm i{font-style:normal;color:var(--fg3);font-size:11px;border:1px solid var(--fg3);border-radius:50%;padding:0 4px;margin-left:5px}
+.mf-st{font-size:10.5px;color:var(--fg2);margin-top:2px}.mf-st.mf-no{color:var(--fg3)}
+.mf-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.mf-chip{font-size:11.5px;border-radius:7px;border:1px solid var(--lineSoft);background:var(--high);padding:5px 11px;color:var(--fg);white-space:nowrap}
+.mf-chip.mf-p{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}.mf-chip.mf-d{color:var(--bad)}
+.mf-grp{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:14px 16px 5px}
+.mf-wrow{margin:0 12px;display:flex;gap:12px;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;padding:10px 12px}
+.mf-new{outline:1.5px dashed rgba(127,168,184,.8);outline-offset:2px;border-radius:11px}
+.mf-tag{font-size:9px;color:var(--accent);border:1px dashed var(--accent);border-radius:5px;padding:0 4px;margin-left:6px;vertical-align:middle}
+.mf-crumb{padding:8px 14px;font-size:11px;color:var(--fg3);border-bottom:1px solid var(--seam)}
+.mf-head{margin:8px 12px 0;background:var(--sunken);border-radius:11px;padding:9px 10px}
+.mf-head b{font-size:12.5px}.mf-head .mf-ln{font-size:11.5px;color:var(--fg2);margin-top:5px}
+.mf-g{display:flex;font-size:11.5px;margin-top:4px}.mf-g span:first-child{width:150px;flex:none}.mf-g span+span{color:var(--fg2)}
+.mf-up{display:flex;gap:12px;align-items:center;padding:10px 16px;color:var(--fg2);font-size:12.5px}
+.mf-fr{display:flex;gap:12px;align-items:center;padding:8px 16px;border-top:1px solid var(--lineSoft)}
+.mf-fi{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:11px;flex:none;background:#2c3a2f;color:#b7d3a8}
+.mf-fi.mf-dex{background:#22323a;color:#9cc7d8;font-family:Consolas,monospace;font-weight:700}
+.mf-fi.mf-file{background:#2f2c25;color:#d8c79c}
+.mf-fr b{display:block;font-size:12.5px;font-weight:400}.mf-fr small{font-size:10.5px;color:var(--fg3)}
+.mf-cap{font-size:10.5px;color:var(--fg3);padding:8px 14px;line-height:1.35}
+.mf-tabs{display:flex;margin:8px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:9px;padding:3px}
+.mf-tabs span{flex:1;text-align:center;font-size:11.5px;padding:5px;border-radius:7px;color:var(--fg2)}.mf-tabs span.mf-on{background:var(--high);color:var(--fg)}
+.mf-fx{display:flex;padding:5px 14px;font-size:11.5px}.mf-fx span:first-child{width:96px;color:var(--fg3)}.mf-fx span+span{font-family:Consolas,monospace}
+.mf-fld{margin:5px 14px;border:1px solid var(--outline);border-radius:6px;padding:6px 10px;font-size:12.5px;position:relative}
+.mf-fld label{position:absolute;top:-8px;left:8px;background:var(--bg);font-size:10px;color:var(--fg3);padding:0 3px}
+.mf-sw{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--lineSoft)}.mf-sw .mf-t{flex:1}.mf-sw b{font-weight:400;font-size:12.5px;display:block}.mf-sw small{font-size:10px;color:var(--fg3)}
+.mf-tg{width:30px;height:17px;border-radius:9px;background:var(--high);position:relative;flex:none}.mf-tg:after{content:"";position:absolute;width:13px;height:13px;border-radius:50%;background:var(--fg3);top:2px;left:2px}
+.mf-tg.mf-on{background:var(--accent)}.mf-tg.mf-on:after{left:15px;background:var(--on)}
+.mf-prow{display:flex;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--lineSoft)}
+.mf-prow .mf-t{flex:1;min-width:0}.mf-prow b{font-weight:400;font-size:12px;display:block}.mf-prow code{font-size:10px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-pt{font-size:9px;border-radius:5px;padding:1px 5px;border:1px solid var(--lineSoft);color:var(--fg2);white-space:nowrap}.mf-pt.mf-dg{color:var(--warn);border-color:rgba(217,180,106,.5)}.mf-pt.mf-sg{color:var(--bad);border-color:rgba(217,138,122,.5)}
+.mf-x{color:var(--fg3);font-size:13px;width:18px;text-align:center}
+.mf-mod{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+.mf-dlg{margin:14px;background:var(--raised,#1E1E1B);border:1px solid var(--lineSoft);border-radius:16px;overflow:hidden}
+.mf-dlg h4{margin:0;padding:14px 16px 4px;font-size:15px;font-weight:600}.mf-dlg .mf-sub{padding:0 16px 8px;font-size:11px;color:var(--fg3)}
+.mf-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--seam)}
+.mf-srch{margin:4px 14px 6px;border:1px solid var(--outline);border-radius:9px;padding:7px 10px;font-size:12px;color:var(--fg3)}
+.mf-fch{display:flex;flex-wrap:wrap;gap:5px;padding:0 14px 8px}.mf-fch span{font-size:10.5px;border:1px solid var(--lineSoft);border-radius:12px;padding:2px 9px;color:var(--fg2)}.mf-fch span.mf-on{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.mf-cb{width:15px;height:15px;border:1.5px solid var(--fg3);border-radius:4px;flex:none}.mf-cb.mf-on{background:var(--accent);border-color:var(--accent)}.mf-cb.mf-dis{opacity:.4;background:var(--fg3)}
+.mf-code{font-family:Consolas,monospace;font-size:10.5px;line-height:1.55;padding:8px 0;background:var(--sunken)}
+.mf-code div{display:flex;white-space:pre}.mf-code i{font-style:normal;width:30px;text-align:right;color:var(--fg3);padding-right:8px;flex:none}
+.mf-k{color:#9cc7d8}.mf-a{color:#d8c79c}.mf-v{color:#b7d3a8}
+.mf-err{font-size:10.5px;color:var(--bad);padding:6px 14px}
+.mf-lbl{font-size:10px;color:var(--fg3);text-align:center;padding:5px;border-top:1px dashed var(--fg3)}
+</style>
+<div class="mf-s">
+<div class="mf-sb"><span>17:05</span><span>▴ ◢ 82%</span></div>
+<div class="mf-vb"><span class="mf-ic">✕</span><div class="mf-t"><b>AndroidManifest.xml</b><small>Argus-0.0.1.apk · 2 changes</small></div><span class="mf-ic">✓</span><span class="mf-ic">⋮</span></div>
+<div class="mf-tabs mf-new"><span class="mf-on">Form</span><span>XML</span></div>
+<div class="mf-cap">Of Argus-0.0.1.apk, not a workspace. Save signs it as a new APK or in this one's place.</div>
+<details class="mf-fold mf-new" open><summary>App<small>name, package, version</small></summary>
+<div style="padding:8px 0 4px">
+<div class="mf-fld"><label>Label</label>Argus</div>
+<div style="display:flex;align-items:center;gap:8px;padding:2px 14px 2px 0"><div class="mf-fx" style="flex:1"><span>Package</span><span>dev.argus.app</span></div><span class="mf-chip mf-new">Change package…</span></div>
+<div class="mf-fld"><label>Version name</label>0.0.2 <span class="mf-mod" style="display:inline-block;margin-left:6px"></span></div>
+<div class="mf-fld"><label>Version code</label>1</div>
+<div class="mf-fx" style="align-items:center"><span>Install on</span><span style="font-family:inherit;display:flex;gap:5px"><span class="mf-chip" style="padding:3px 8px;background:var(--accent);color:var(--on)">Auto</span><span class="mf-chip" style="padding:3px 8px">Phone</span><span class="mf-chip" style="padding:3px 8px">SD card</span></span></div>
+</div></details>
+<details class="mf-fold" open><summary>SDK<small>Android versions</small></summary>
+<div style="padding:8px 0 4px">
+<div class="mf-fld"><label>minSdk</label>26 <span style="color:var(--fg3);font-size:11px">· Android 8.0</span></div>
+<div class="mf-fld"><label>targetSdk</label>34 <span style="color:var(--fg3);font-size:11px">· Android 14</span></div>
+<div class="mf-fld mf-new"><label>maxSdk</label><span style="color:var(--fg3)">none</span></div>
+</div></details>
+<details class="mf-fold" open><summary>Flags<small>7</small></summary>
+<div class="mf-sw"><div class="mf-t"><b>Debuggable</b><small>Lets a debugger attach, and any root app read its data.</small></div><span class="mf-mod"></span><div class="mf-tg mf-on"></div></div>
+<div class="mf-new">
+<div class="mf-sw"><div class="mf-t"><b>Allow backup</b></div><div class="mf-tg mf-on"></div></div>
+<div class="mf-sw"><div class="mf-t"><b>Cleartext traffic</b><small>http:// as well as https://</small></div><div class="mf-tg"></div></div>
+<div class="mf-sw"><div class="mf-t"><b>Large heap</b></div><div class="mf-tg"></div></div>
+<div class="mf-sw"><div class="mf-t"><b>Test only</b><small>Android refuses to install it while on</small></div><div class="mf-tg"></div></div>
+<div class="mf-sw"><div class="mf-t"><b>Legacy storage</b></div><div class="mf-tg"></div></div>
+<div class="mf-sw"><div class="mf-t"><b>Extract native libraries</b></div><div class="mf-tg mf-on"></div></div>
+</div>
+</details>
+<div style="height:12px"></div>
+<div class="mf-lbl">NEW · Form, top · sketch: only the dashed parts are new · ● = changed since opened</div>
+</div>
+</figure><figure style="margin:0;flex:none"><figcaption style="font:12px system-ui;color:#9A968D;margin:0 0 6px 4px">Form, lower</figcaption><style>
+.mf-s{--bg:#161614;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;--lineSoft:#232320;--outline:#3A3A35;--seam:#262623;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--on:#0E1A1F;--good:#8FB98A;--warn:#D9B46A;--bad:#D98A7A;
+ background:var(--bg);color:var(--fg);font:13px/1.4 "Segoe UI",Roboto,system-ui,sans-serif;border:1px solid #2a2a27;border-radius:24px;overflow:hidden;width:380px}
+.mf-s *{box-sizing:border-box}
+.mf-sb{height:22px;display:flex;justify-content:space-between;padding:3px 16px;font-size:11px;color:var(--fg2)}
+.mf-vb{height:48px;display:flex;align-items:center;gap:10px;padding:0 10px;border-bottom:1px solid var(--seam)}
+.mf-vb .mf-t{flex:1}.mf-vb b{display:block;font-size:14px}.mf-vb small{display:block;font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-ic{color:var(--fg2);font-size:15px;width:20px;text-align:center}
+.mf-ih{display:flex;gap:12px;padding:14px}
+.mf-appic{width:44px;height:44px;border-radius:11px;background:linear-gradient(150deg,#3F7A6A,#24453C);display:grid;place-items:center;color:#DDF2EA;font-weight:700;flex:none}
+.mf-ih b{display:block;font-size:14px}.mf-pk{font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-chips{display:flex;gap:5px;margin-top:6px}.mf-chips span{font-size:10.5px;color:var(--fg2);background:var(--high);border-radius:6px;padding:2px 7px}
+.mf-outl{margin:0 14px 6px;font-size:12px;color:var(--fg2)}.mf-outl:before{content:"● ";color:var(--good);font-size:9px}
+.mf-sl{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:12px 16px 6px}
+.mf-fold{margin:6px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;overflow:hidden}
+.mf-fold>summary{list-style:none;display:flex;align-items:center;padding:9px 12px;font-size:12px;cursor:pointer}
+.mf-fold>summary::-webkit-details-marker{display:none}
+.mf-fold>summary small{margin-left:auto;color:var(--fg3);font-size:11px}.mf-fold>summary:after{content:"›";color:var(--fg3);margin-left:9px}
+.mf-fold[open]>summary:after{content:"⌄"}
+.mf-row{display:flex;gap:11px;padding:10px 12px;border-top:1px solid var(--lineSoft)}
+.mf-wi{width:17px;color:var(--accent);flex:none;font-size:13px}
+.mf-nm{font-size:12.5px}.mf-nm i{font-style:normal;color:var(--fg3);font-size:11px;border:1px solid var(--fg3);border-radius:50%;padding:0 4px;margin-left:5px}
+.mf-st{font-size:10.5px;color:var(--fg2);margin-top:2px}.mf-st.mf-no{color:var(--fg3)}
+.mf-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.mf-chip{font-size:11.5px;border-radius:7px;border:1px solid var(--lineSoft);background:var(--high);padding:5px 11px;color:var(--fg);white-space:nowrap}
+.mf-chip.mf-p{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}.mf-chip.mf-d{color:var(--bad)}
+.mf-grp{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:14px 16px 5px}
+.mf-wrow{margin:0 12px;display:flex;gap:12px;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;padding:10px 12px}
+.mf-new{outline:1.5px dashed rgba(127,168,184,.8);outline-offset:2px;border-radius:11px}
+.mf-tag{font-size:9px;color:var(--accent);border:1px dashed var(--accent);border-radius:5px;padding:0 4px;margin-left:6px;vertical-align:middle}
+.mf-crumb{padding:8px 14px;font-size:11px;color:var(--fg3);border-bottom:1px solid var(--seam)}
+.mf-head{margin:8px 12px 0;background:var(--sunken);border-radius:11px;padding:9px 10px}
+.mf-head b{font-size:12.5px}.mf-head .mf-ln{font-size:11.5px;color:var(--fg2);margin-top:5px}
+.mf-g{display:flex;font-size:11.5px;margin-top:4px}.mf-g span:first-child{width:150px;flex:none}.mf-g span+span{color:var(--fg2)}
+.mf-up{display:flex;gap:12px;align-items:center;padding:10px 16px;color:var(--fg2);font-size:12.5px}
+.mf-fr{display:flex;gap:12px;align-items:center;padding:8px 16px;border-top:1px solid var(--lineSoft)}
+.mf-fi{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:11px;flex:none;background:#2c3a2f;color:#b7d3a8}
+.mf-fi.mf-dex{background:#22323a;color:#9cc7d8;font-family:Consolas,monospace;font-weight:700}
+.mf-fi.mf-file{background:#2f2c25;color:#d8c79c}
+.mf-fr b{display:block;font-size:12.5px;font-weight:400}.mf-fr small{font-size:10.5px;color:var(--fg3)}
+.mf-cap{font-size:10.5px;color:var(--fg3);padding:8px 14px;line-height:1.35}
+.mf-tabs{display:flex;margin:8px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:9px;padding:3px}
+.mf-tabs span{flex:1;text-align:center;font-size:11.5px;padding:5px;border-radius:7px;color:var(--fg2)}.mf-tabs span.mf-on{background:var(--high);color:var(--fg)}
+.mf-fx{display:flex;padding:5px 14px;font-size:11.5px}.mf-fx span:first-child{width:96px;color:var(--fg3)}.mf-fx span+span{font-family:Consolas,monospace}
+.mf-fld{margin:5px 14px;border:1px solid var(--outline);border-radius:6px;padding:6px 10px;font-size:12.5px;position:relative}
+.mf-fld label{position:absolute;top:-8px;left:8px;background:var(--bg);font-size:10px;color:var(--fg3);padding:0 3px}
+.mf-sw{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--lineSoft)}.mf-sw .mf-t{flex:1}.mf-sw b{font-weight:400;font-size:12.5px;display:block}.mf-sw small{font-size:10px;color:var(--fg3)}
+.mf-tg{width:30px;height:17px;border-radius:9px;background:var(--high);position:relative;flex:none}.mf-tg:after{content:"";position:absolute;width:13px;height:13px;border-radius:50%;background:var(--fg3);top:2px;left:2px}
+.mf-tg.mf-on{background:var(--accent)}.mf-tg.mf-on:after{left:15px;background:var(--on)}
+.mf-prow{display:flex;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--lineSoft)}
+.mf-prow .mf-t{flex:1;min-width:0}.mf-prow b{font-weight:400;font-size:12px;display:block}.mf-prow code{font-size:10px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-pt{font-size:9px;border-radius:5px;padding:1px 5px;border:1px solid var(--lineSoft);color:var(--fg2);white-space:nowrap}.mf-pt.mf-dg{color:var(--warn);border-color:rgba(217,180,106,.5)}.mf-pt.mf-sg{color:var(--bad);border-color:rgba(217,138,122,.5)}
+.mf-x{color:var(--fg3);font-size:13px;width:18px;text-align:center}
+.mf-mod{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+.mf-dlg{margin:14px;background:var(--raised,#1E1E1B);border:1px solid var(--lineSoft);border-radius:16px;overflow:hidden}
+.mf-dlg h4{margin:0;padding:14px 16px 4px;font-size:15px;font-weight:600}.mf-dlg .mf-sub{padding:0 16px 8px;font-size:11px;color:var(--fg3)}
+.mf-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--seam)}
+.mf-srch{margin:4px 14px 6px;border:1px solid var(--outline);border-radius:9px;padding:7px 10px;font-size:12px;color:var(--fg3)}
+.mf-fch{display:flex;flex-wrap:wrap;gap:5px;padding:0 14px 8px}.mf-fch span{font-size:10.5px;border:1px solid var(--lineSoft);border-radius:12px;padding:2px 9px;color:var(--fg2)}.mf-fch span.mf-on{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.mf-cb{width:15px;height:15px;border:1.5px solid var(--fg3);border-radius:4px;flex:none}.mf-cb.mf-on{background:var(--accent);border-color:var(--accent)}.mf-cb.mf-dis{opacity:.4;background:var(--fg3)}
+.mf-code{font-family:Consolas,monospace;font-size:10.5px;line-height:1.55;padding:8px 0;background:var(--sunken)}
+.mf-code div{display:flex;white-space:pre}.mf-code i{font-style:normal;width:30px;text-align:right;color:var(--fg3);padding-right:8px;flex:none}
+.mf-k{color:#9cc7d8}.mf-a{color:#d8c79c}.mf-v{color:#b7d3a8}
+.mf-err{font-size:10.5px;color:var(--bad);padding:6px 14px}
+.mf-lbl{font-size:10px;color:var(--fg3);text-align:center;padding:5px;border-top:1px dashed var(--fg3)}
+</style>
+<div class="mf-s">
+<div class="mf-crumb">… Form, scrolled down</div>
+<details class="mf-fold" open><summary>Permissions<small>5 · <span style="color:var(--accent)">+ Add</span></small></summary>
+<div class="mf-prow"><div class="mf-t"><b>Have full network access</b><code>android.permission.INTERNET</code></div><span class="mf-pt">normal</span><span class="mf-x">✕</span></div>
+<div class="mf-prow"><div class="mf-t"><b>View network connections</b><code>android.permission.ACCESS_NETWORK_STATE</code></div><span class="mf-pt">normal</span><span class="mf-x">✕</span></div>
+<div class="mf-prow"><div class="mf-t"><b>Take pictures and videos</b><code>android.permission.CAMERA</code></div><span class="mf-pt mf-dg">dangerous</span><span class="mf-x">✕</span></div>
+<div class="mf-prow"><div class="mf-t"><b>Show notifications</b><code>android.permission.POST_NOTIFICATIONS</code></div><span class="mf-pt mf-dg">dangerous</span><span class="mf-x">✕</span></div>
+<div class="mf-prow mf-new"><span class="mf-mod"></span><div class="mf-t"><b>Read storage</b><code>android.permission.READ_EXTERNAL_STORAGE · up to Android 12</code></div><span class="mf-pt mf-dg">dangerous</span><span class="mf-x">✕</span></div>
+<div class="mf-prow" style="opacity:.55"><div class="mf-t"><b style="text-decoration:line-through">Find accounts on the device</b><code>android.permission.GET_ACCOUNTS · removed</code></div><span class="mf-chip" style="padding:2px 8px;font-size:10.5px">Undo</span></div>
+</details>
+<details class="mf-fold mf-new" open><summary>Features<small>2</small></summary>
+<div class="mf-sw"><div class="mf-t"><b>Camera</b><small>android.hardware.camera</small></div><span style="font-size:10.5px;color:var(--fg2)">Required</span><div class="mf-tg mf-on"></div></div>
+<div class="mf-sw"><div class="mf-t"><b>Touchscreen</b><small>android.hardware.touchscreen</small></div><span style="font-size:10.5px;color:var(--fg2)">Required</span><div class="mf-tg"></div></div>
+</details>
+<details class="mf-fold mf-new" open><summary>Components<small>15</small></summary>
+<div class="mf-grp" style="padding:8px 12px 2px">Activities · 9</div>
+<div class="mf-prow"><div class="mf-t"><b>MainActivity</b><code>dev.argus.app.MainActivity</code></div><span class="mf-pt" style="color:var(--accent);border-color:var(--accent)">launches</span><span class="mf-pt">exported</span><span class="mf-pt">on</span></div>
+<div class="mf-prow"><div class="mf-t"><b>SettingsActivity</b><code>dev.argus.app.SettingsActivity</code></div><span class="mf-pt" style="opacity:.5">not exported</span><span class="mf-pt">on</span></div>
+<div class="mf-grp" style="padding:8px 12px 2px">Services · 3 · Receivers · 2 · Providers · 1</div>
+<div class="mf-prow"><div class="mf-t"><b>SyncService</b><code>service · dev.argus.app.SyncService</code></div><span class="mf-pt" style="opacity:.5">not exported</span><span class="mf-pt" style="color:var(--bad)">off</span></div>
+</details>
+<div style="height:12px"></div>
+<div class="mf-lbl">NEW · Form, lower · ✕ removes (Undo until Save) · ● = changed · a tag switches when tapped; a row opens the rest (launches, orientation)</div>
+</div>
+</figure><figure style="margin:0;flex:none"><figcaption style="font:12px system-ui;color:#9A968D;margin:0 0 6px 4px">Permission picker</figcaption><style>
+.mf-s{--bg:#161614;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;--lineSoft:#232320;--outline:#3A3A35;--seam:#262623;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--on:#0E1A1F;--good:#8FB98A;--warn:#D9B46A;--bad:#D98A7A;
+ background:var(--bg);color:var(--fg);font:13px/1.4 "Segoe UI",Roboto,system-ui,sans-serif;border:1px solid #2a2a27;border-radius:24px;overflow:hidden;width:380px}
+.mf-s *{box-sizing:border-box}
+.mf-sb{height:22px;display:flex;justify-content:space-between;padding:3px 16px;font-size:11px;color:var(--fg2)}
+.mf-vb{height:48px;display:flex;align-items:center;gap:10px;padding:0 10px;border-bottom:1px solid var(--seam)}
+.mf-vb .mf-t{flex:1}.mf-vb b{display:block;font-size:14px}.mf-vb small{display:block;font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-ic{color:var(--fg2);font-size:15px;width:20px;text-align:center}
+.mf-ih{display:flex;gap:12px;padding:14px}
+.mf-appic{width:44px;height:44px;border-radius:11px;background:linear-gradient(150deg,#3F7A6A,#24453C);display:grid;place-items:center;color:#DDF2EA;font-weight:700;flex:none}
+.mf-ih b{display:block;font-size:14px}.mf-pk{font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-chips{display:flex;gap:5px;margin-top:6px}.mf-chips span{font-size:10.5px;color:var(--fg2);background:var(--high);border-radius:6px;padding:2px 7px}
+.mf-outl{margin:0 14px 6px;font-size:12px;color:var(--fg2)}.mf-outl:before{content:"● ";color:var(--good);font-size:9px}
+.mf-sl{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:12px 16px 6px}
+.mf-fold{margin:6px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;overflow:hidden}
+.mf-fold>summary{list-style:none;display:flex;align-items:center;padding:9px 12px;font-size:12px;cursor:pointer}
+.mf-fold>summary::-webkit-details-marker{display:none}
+.mf-fold>summary small{margin-left:auto;color:var(--fg3);font-size:11px}.mf-fold>summary:after{content:"›";color:var(--fg3);margin-left:9px}
+.mf-fold[open]>summary:after{content:"⌄"}
+.mf-row{display:flex;gap:11px;padding:10px 12px;border-top:1px solid var(--lineSoft)}
+.mf-wi{width:17px;color:var(--accent);flex:none;font-size:13px}
+.mf-nm{font-size:12.5px}.mf-nm i{font-style:normal;color:var(--fg3);font-size:11px;border:1px solid var(--fg3);border-radius:50%;padding:0 4px;margin-left:5px}
+.mf-st{font-size:10.5px;color:var(--fg2);margin-top:2px}.mf-st.mf-no{color:var(--fg3)}
+.mf-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.mf-chip{font-size:11.5px;border-radius:7px;border:1px solid var(--lineSoft);background:var(--high);padding:5px 11px;color:var(--fg);white-space:nowrap}
+.mf-chip.mf-p{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}.mf-chip.mf-d{color:var(--bad)}
+.mf-grp{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:14px 16px 5px}
+.mf-wrow{margin:0 12px;display:flex;gap:12px;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;padding:10px 12px}
+.mf-new{outline:1.5px dashed rgba(127,168,184,.8);outline-offset:2px;border-radius:11px}
+.mf-tag{font-size:9px;color:var(--accent);border:1px dashed var(--accent);border-radius:5px;padding:0 4px;margin-left:6px;vertical-align:middle}
+.mf-crumb{padding:8px 14px;font-size:11px;color:var(--fg3);border-bottom:1px solid var(--seam)}
+.mf-head{margin:8px 12px 0;background:var(--sunken);border-radius:11px;padding:9px 10px}
+.mf-head b{font-size:12.5px}.mf-head .mf-ln{font-size:11.5px;color:var(--fg2);margin-top:5px}
+.mf-g{display:flex;font-size:11.5px;margin-top:4px}.mf-g span:first-child{width:150px;flex:none}.mf-g span+span{color:var(--fg2)}
+.mf-up{display:flex;gap:12px;align-items:center;padding:10px 16px;color:var(--fg2);font-size:12.5px}
+.mf-fr{display:flex;gap:12px;align-items:center;padding:8px 16px;border-top:1px solid var(--lineSoft)}
+.mf-fi{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:11px;flex:none;background:#2c3a2f;color:#b7d3a8}
+.mf-fi.mf-dex{background:#22323a;color:#9cc7d8;font-family:Consolas,monospace;font-weight:700}
+.mf-fi.mf-file{background:#2f2c25;color:#d8c79c}
+.mf-fr b{display:block;font-size:12.5px;font-weight:400}.mf-fr small{font-size:10.5px;color:var(--fg3)}
+.mf-cap{font-size:10.5px;color:var(--fg3);padding:8px 14px;line-height:1.35}
+.mf-tabs{display:flex;margin:8px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:9px;padding:3px}
+.mf-tabs span{flex:1;text-align:center;font-size:11.5px;padding:5px;border-radius:7px;color:var(--fg2)}.mf-tabs span.mf-on{background:var(--high);color:var(--fg)}
+.mf-fx{display:flex;padding:5px 14px;font-size:11.5px}.mf-fx span:first-child{width:96px;color:var(--fg3)}.mf-fx span+span{font-family:Consolas,monospace}
+.mf-fld{margin:5px 14px;border:1px solid var(--outline);border-radius:6px;padding:6px 10px;font-size:12.5px;position:relative}
+.mf-fld label{position:absolute;top:-8px;left:8px;background:var(--bg);font-size:10px;color:var(--fg3);padding:0 3px}
+.mf-sw{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--lineSoft)}.mf-sw .mf-t{flex:1}.mf-sw b{font-weight:400;font-size:12.5px;display:block}.mf-sw small{font-size:10px;color:var(--fg3)}
+.mf-tg{width:30px;height:17px;border-radius:9px;background:var(--high);position:relative;flex:none}.mf-tg:after{content:"";position:absolute;width:13px;height:13px;border-radius:50%;background:var(--fg3);top:2px;left:2px}
+.mf-tg.mf-on{background:var(--accent)}.mf-tg.mf-on:after{left:15px;background:var(--on)}
+.mf-prow{display:flex;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--lineSoft)}
+.mf-prow .mf-t{flex:1;min-width:0}.mf-prow b{font-weight:400;font-size:12px;display:block}.mf-prow code{font-size:10px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-pt{font-size:9px;border-radius:5px;padding:1px 5px;border:1px solid var(--lineSoft);color:var(--fg2);white-space:nowrap}.mf-pt.mf-dg{color:var(--warn);border-color:rgba(217,180,106,.5)}.mf-pt.mf-sg{color:var(--bad);border-color:rgba(217,138,122,.5)}
+.mf-x{color:var(--fg3);font-size:13px;width:18px;text-align:center}
+.mf-mod{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+.mf-dlg{margin:14px;background:var(--raised,#1E1E1B);border:1px solid var(--lineSoft);border-radius:16px;overflow:hidden}
+.mf-dlg h4{margin:0;padding:14px 16px 4px;font-size:15px;font-weight:600}.mf-dlg .mf-sub{padding:0 16px 8px;font-size:11px;color:var(--fg3)}
+.mf-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--seam)}
+.mf-srch{margin:4px 14px 6px;border:1px solid var(--outline);border-radius:9px;padding:7px 10px;font-size:12px;color:var(--fg3)}
+.mf-fch{display:flex;flex-wrap:wrap;gap:5px;padding:0 14px 8px}.mf-fch span{font-size:10.5px;border:1px solid var(--lineSoft);border-radius:12px;padding:2px 9px;color:var(--fg2)}.mf-fch span.mf-on{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.mf-cb{width:15px;height:15px;border:1.5px solid var(--fg3);border-radius:4px;flex:none}.mf-cb.mf-on{background:var(--accent);border-color:var(--accent)}.mf-cb.mf-dis{opacity:.4;background:var(--fg3)}
+.mf-code{font-family:Consolas,monospace;font-size:10.5px;line-height:1.55;padding:8px 0;background:var(--sunken)}
+.mf-code div{display:flex;white-space:pre}.mf-code i{font-style:normal;width:30px;text-align:right;color:var(--fg3);padding-right:8px;flex:none}
+.mf-k{color:#9cc7d8}.mf-a{color:#d8c79c}.mf-v{color:#b7d3a8}
+.mf-err{font-size:10.5px;color:var(--bad);padding:6px 14px}
+.mf-lbl{font-size:10px;color:var(--fg3);text-align:center;padding:5px;border-top:1px dashed var(--fg3)}
+</style>
+<div class="mf-s" style="background:#0c0c0b">
+<div class="mf-dlg">
+<h4>Add permissions</h4>
+<div class="mf-sub">612 on this phone: Android's own, ones its apps declare, and ones its apps ask for</div>
+<div class="mf-srch">⌕ Search by name or what it does</div>
+<div class="mf-fch"><span class="mf-on">All</span><span>Android</span><span>From apps</span><span>Dangerous</span><span>Normal</span><span>Signature</span></div>
+<div class="mf-grp" style="padding:4px 16px">Camera</div>
+<div class="mf-prow"><span class="mf-cb mf-dis"></span><div class="mf-t"><b>Take pictures and videos</b><code>android.permission.CAMERA · Android · 31 apps</code></div><span class="mf-pt mf-dg">dangerous</span></div>
+<div class="mf-grp" style="padding:8px 16px 4px">Location</div>
+<div class="mf-prow"><span class="mf-cb mf-on"></span><div class="mf-t"><b>Precise location</b><code>android.permission.ACCESS_FINE_LOCATION · Android · 44 apps</code></div><span class="mf-pt mf-dg">dangerous</span></div>
+<div class="mf-prow"><span class="mf-cb mf-on"></span><div class="mf-t"><b>Approximate location</b><code>android.permission.ACCESS_COARSE_LOCATION · Android · 52 apps</code></div><span class="mf-pt mf-dg">dangerous</span></div>
+<div class="mf-grp" style="padding:8px 16px 4px">From apps on this phone</div>
+<div class="mf-prow"><span class="mf-cb"></span><div class="mf-t"><b>Read Gmail labels</b><code>com.google.android.gm.permission.READ_CONTENT_PROVIDER · Gmail · 3 apps</code></div><span class="mf-pt mf-sg">signature</span></div>
+<div class="mf-prow"><span class="mf-cb"></span><div class="mf-t"><b>C2D_MESSAGE</b><code>com.example.chat.permission.C2D_MESSAGE · asked by 1 app, declared by none</code></div><span class="mf-pt">unknown</span></div>
+<div class="mf-foot"><span class="mf-chip">Cancel</span><span class="mf-chip mf-p">Add 2</span></div>
+</div>
+<div class="mf-lbl">NEW · the permission picker (+ Add) · ticked = to add · greyed = already in</div>
+</div>
+</figure><figure style="margin:0;flex:none"><figcaption style="font:12px system-ui;color:#9A968D;margin:0 0 6px 4px">Change package, a permission</figcaption><style>
+.mf-s{--bg:#161614;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;--lineSoft:#232320;--outline:#3A3A35;--seam:#262623;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--on:#0E1A1F;--good:#8FB98A;--warn:#D9B46A;--bad:#D98A7A;
+ background:var(--bg);color:var(--fg);font:13px/1.4 "Segoe UI",Roboto,system-ui,sans-serif;border:1px solid #2a2a27;border-radius:24px;overflow:hidden;width:380px}
+.mf-s *{box-sizing:border-box}
+.mf-sb{height:22px;display:flex;justify-content:space-between;padding:3px 16px;font-size:11px;color:var(--fg2)}
+.mf-vb{height:48px;display:flex;align-items:center;gap:10px;padding:0 10px;border-bottom:1px solid var(--seam)}
+.mf-vb .mf-t{flex:1}.mf-vb b{display:block;font-size:14px}.mf-vb small{display:block;font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-ic{color:var(--fg2);font-size:15px;width:20px;text-align:center}
+.mf-ih{display:flex;gap:12px;padding:14px}
+.mf-appic{width:44px;height:44px;border-radius:11px;background:linear-gradient(150deg,#3F7A6A,#24453C);display:grid;place-items:center;color:#DDF2EA;font-weight:700;flex:none}
+.mf-ih b{display:block;font-size:14px}.mf-pk{font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-chips{display:flex;gap:5px;margin-top:6px}.mf-chips span{font-size:10.5px;color:var(--fg2);background:var(--high);border-radius:6px;padding:2px 7px}
+.mf-outl{margin:0 14px 6px;font-size:12px;color:var(--fg2)}.mf-outl:before{content:"● ";color:var(--good);font-size:9px}
+.mf-sl{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:12px 16px 6px}
+.mf-fold{margin:6px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;overflow:hidden}
+.mf-fold>summary{list-style:none;display:flex;align-items:center;padding:9px 12px;font-size:12px;cursor:pointer}
+.mf-fold>summary::-webkit-details-marker{display:none}
+.mf-fold>summary small{margin-left:auto;color:var(--fg3);font-size:11px}.mf-fold>summary:after{content:"›";color:var(--fg3);margin-left:9px}
+.mf-fold[open]>summary:after{content:"⌄"}
+.mf-row{display:flex;gap:11px;padding:10px 12px;border-top:1px solid var(--lineSoft)}
+.mf-wi{width:17px;color:var(--accent);flex:none;font-size:13px}
+.mf-nm{font-size:12.5px}.mf-nm i{font-style:normal;color:var(--fg3);font-size:11px;border:1px solid var(--fg3);border-radius:50%;padding:0 4px;margin-left:5px}
+.mf-st{font-size:10.5px;color:var(--fg2);margin-top:2px}.mf-st.mf-no{color:var(--fg3)}
+.mf-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.mf-chip{font-size:11.5px;border-radius:7px;border:1px solid var(--lineSoft);background:var(--high);padding:5px 11px;color:var(--fg);white-space:nowrap}
+.mf-chip.mf-p{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}.mf-chip.mf-d{color:var(--bad)}
+.mf-grp{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:14px 16px 5px}
+.mf-wrow{margin:0 12px;display:flex;gap:12px;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;padding:10px 12px}
+.mf-new{outline:1.5px dashed rgba(127,168,184,.8);outline-offset:2px;border-radius:11px}
+.mf-tag{font-size:9px;color:var(--accent);border:1px dashed var(--accent);border-radius:5px;padding:0 4px;margin-left:6px;vertical-align:middle}
+.mf-crumb{padding:8px 14px;font-size:11px;color:var(--fg3);border-bottom:1px solid var(--seam)}
+.mf-head{margin:8px 12px 0;background:var(--sunken);border-radius:11px;padding:9px 10px}
+.mf-head b{font-size:12.5px}.mf-head .mf-ln{font-size:11.5px;color:var(--fg2);margin-top:5px}
+.mf-g{display:flex;font-size:11.5px;margin-top:4px}.mf-g span:first-child{width:150px;flex:none}.mf-g span+span{color:var(--fg2)}
+.mf-up{display:flex;gap:12px;align-items:center;padding:10px 16px;color:var(--fg2);font-size:12.5px}
+.mf-fr{display:flex;gap:12px;align-items:center;padding:8px 16px;border-top:1px solid var(--lineSoft)}
+.mf-fi{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:11px;flex:none;background:#2c3a2f;color:#b7d3a8}
+.mf-fi.mf-dex{background:#22323a;color:#9cc7d8;font-family:Consolas,monospace;font-weight:700}
+.mf-fi.mf-file{background:#2f2c25;color:#d8c79c}
+.mf-fr b{display:block;font-size:12.5px;font-weight:400}.mf-fr small{font-size:10.5px;color:var(--fg3)}
+.mf-cap{font-size:10.5px;color:var(--fg3);padding:8px 14px;line-height:1.35}
+.mf-tabs{display:flex;margin:8px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:9px;padding:3px}
+.mf-tabs span{flex:1;text-align:center;font-size:11.5px;padding:5px;border-radius:7px;color:var(--fg2)}.mf-tabs span.mf-on{background:var(--high);color:var(--fg)}
+.mf-fx{display:flex;padding:5px 14px;font-size:11.5px}.mf-fx span:first-child{width:96px;color:var(--fg3)}.mf-fx span+span{font-family:Consolas,monospace}
+.mf-fld{margin:5px 14px;border:1px solid var(--outline);border-radius:6px;padding:6px 10px;font-size:12.5px;position:relative}
+.mf-fld label{position:absolute;top:-8px;left:8px;background:var(--bg);font-size:10px;color:var(--fg3);padding:0 3px}
+.mf-sw{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--lineSoft)}.mf-sw .mf-t{flex:1}.mf-sw b{font-weight:400;font-size:12.5px;display:block}.mf-sw small{font-size:10px;color:var(--fg3)}
+.mf-tg{width:30px;height:17px;border-radius:9px;background:var(--high);position:relative;flex:none}.mf-tg:after{content:"";position:absolute;width:13px;height:13px;border-radius:50%;background:var(--fg3);top:2px;left:2px}
+.mf-tg.mf-on{background:var(--accent)}.mf-tg.mf-on:after{left:15px;background:var(--on)}
+.mf-prow{display:flex;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--lineSoft)}
+.mf-prow .mf-t{flex:1;min-width:0}.mf-prow b{font-weight:400;font-size:12px;display:block}.mf-prow code{font-size:10px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-pt{font-size:9px;border-radius:5px;padding:1px 5px;border:1px solid var(--lineSoft);color:var(--fg2);white-space:nowrap}.mf-pt.mf-dg{color:var(--warn);border-color:rgba(217,180,106,.5)}.mf-pt.mf-sg{color:var(--bad);border-color:rgba(217,138,122,.5)}
+.mf-x{color:var(--fg3);font-size:13px;width:18px;text-align:center}
+.mf-mod{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+.mf-dlg{margin:14px;background:var(--raised,#1E1E1B);border:1px solid var(--lineSoft);border-radius:16px;overflow:hidden}
+.mf-dlg h4{margin:0;padding:14px 16px 4px;font-size:15px;font-weight:600}.mf-dlg .mf-sub{padding:0 16px 8px;font-size:11px;color:var(--fg3)}
+.mf-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--seam)}
+.mf-srch{margin:4px 14px 6px;border:1px solid var(--outline);border-radius:9px;padding:7px 10px;font-size:12px;color:var(--fg3)}
+.mf-fch{display:flex;flex-wrap:wrap;gap:5px;padding:0 14px 8px}.mf-fch span{font-size:10.5px;border:1px solid var(--lineSoft);border-radius:12px;padding:2px 9px;color:var(--fg2)}.mf-fch span.mf-on{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.mf-cb{width:15px;height:15px;border:1.5px solid var(--fg3);border-radius:4px;flex:none}.mf-cb.mf-on{background:var(--accent);border-color:var(--accent)}.mf-cb.mf-dis{opacity:.4;background:var(--fg3)}
+.mf-code{font-family:Consolas,monospace;font-size:10.5px;line-height:1.55;padding:8px 0;background:var(--sunken)}
+.mf-code div{display:flex;white-space:pre}.mf-code i{font-style:normal;width:30px;text-align:right;color:var(--fg3);padding-right:8px;flex:none}
+.mf-k{color:#9cc7d8}.mf-a{color:#d8c79c}.mf-v{color:#b7d3a8}
+.mf-err{font-size:10.5px;color:var(--bad);padding:6px 14px}
+.mf-lbl{font-size:10px;color:var(--fg3);text-align:center;padding:5px;border-top:1px dashed var(--fg3)}
+</style>
+<div class="mf-s" style="background:#0c0c0b">
+<div class="mf-dlg">
+<h4>Change package</h4>
+<div class="mf-sub">Android takes a new package as another app: it installs beside the one installed now, with its own data.</div>
+<div class="mf-fld" style="margin:10px 14px 6px"><label>New package</label>dev.argus.app.two</div>
+<div class="mf-fld" style="margin:10px 14px 6px"><label>New label (optional)</label>Argus 2</div>
+<div class="mf-cap" style="color:var(--fg2)">Filet also renames, to match: 1 provider authority, 2 permissions the app declares for itself, and class names written short (".MainActivity").</div>
+<div class="mf-foot"><span class="mf-chip">Cancel</span><span class="mf-chip mf-p">Change</span></div>
+</div>
+<div class="mf-dlg">
+<h4 style="font-size:13.5px">READ_EXTERNAL_STORAGE</h4>
+<div class="mf-sub">Read storage · dangerous · Android</div>
+<div class="mf-fx" style="align-items:center"><span>Up to</span><span style="font-family:inherit;display:flex;gap:5px;flex-wrap:wrap"><span class="mf-chip" style="padding:3px 8px">Any version</span><span class="mf-chip" style="padding:3px 8px;background:var(--accent);color:var(--on)">Android 12</span><span class="mf-chip" style="padding:3px 8px">Custom</span></span></div>
+<div class="mf-foot"><span class="mf-chip mf-d" style="margin-right:auto">Remove</span><span class="mf-chip">Close</span></div>
+</div>
+<div class="mf-lbl">NEW · Change package… (from App; Save then asks: a new APK, which keeps the original file, or Replace) · a permission tapped</div>
+</div>
+</figure><figure style="margin:0;flex:none"><figcaption style="font:12px system-ui;color:#9A968D;margin:0 0 6px 4px">XML tab</figcaption><style>
+.mf-s{--bg:#161614;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;--lineSoft:#232320;--outline:#3A3A35;--seam:#262623;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--on:#0E1A1F;--good:#8FB98A;--warn:#D9B46A;--bad:#D98A7A;
+ background:var(--bg);color:var(--fg);font:13px/1.4 "Segoe UI",Roboto,system-ui,sans-serif;border:1px solid #2a2a27;border-radius:24px;overflow:hidden;width:380px}
+.mf-s *{box-sizing:border-box}
+.mf-sb{height:22px;display:flex;justify-content:space-between;padding:3px 16px;font-size:11px;color:var(--fg2)}
+.mf-vb{height:48px;display:flex;align-items:center;gap:10px;padding:0 10px;border-bottom:1px solid var(--seam)}
+.mf-vb .mf-t{flex:1}.mf-vb b{display:block;font-size:14px}.mf-vb small{display:block;font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-ic{color:var(--fg2);font-size:15px;width:20px;text-align:center}
+.mf-ih{display:flex;gap:12px;padding:14px}
+.mf-appic{width:44px;height:44px;border-radius:11px;background:linear-gradient(150deg,#3F7A6A,#24453C);display:grid;place-items:center;color:#DDF2EA;font-weight:700;flex:none}
+.mf-ih b{display:block;font-size:14px}.mf-pk{font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-chips{display:flex;gap:5px;margin-top:6px}.mf-chips span{font-size:10.5px;color:var(--fg2);background:var(--high);border-radius:6px;padding:2px 7px}
+.mf-outl{margin:0 14px 6px;font-size:12px;color:var(--fg2)}.mf-outl:before{content:"● ";color:var(--good);font-size:9px}
+.mf-sl{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:12px 16px 6px}
+.mf-fold{margin:6px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;overflow:hidden}
+.mf-fold>summary{list-style:none;display:flex;align-items:center;padding:9px 12px;font-size:12px;cursor:pointer}
+.mf-fold>summary::-webkit-details-marker{display:none}
+.mf-fold>summary small{margin-left:auto;color:var(--fg3);font-size:11px}.mf-fold>summary:after{content:"›";color:var(--fg3);margin-left:9px}
+.mf-fold[open]>summary:after{content:"⌄"}
+.mf-row{display:flex;gap:11px;padding:10px 12px;border-top:1px solid var(--lineSoft)}
+.mf-wi{width:17px;color:var(--accent);flex:none;font-size:13px}
+.mf-nm{font-size:12.5px}.mf-nm i{font-style:normal;color:var(--fg3);font-size:11px;border:1px solid var(--fg3);border-radius:50%;padding:0 4px;margin-left:5px}
+.mf-st{font-size:10.5px;color:var(--fg2);margin-top:2px}.mf-st.mf-no{color:var(--fg3)}
+.mf-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.mf-chip{font-size:11.5px;border-radius:7px;border:1px solid var(--lineSoft);background:var(--high);padding:5px 11px;color:var(--fg);white-space:nowrap}
+.mf-chip.mf-p{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}.mf-chip.mf-d{color:var(--bad)}
+.mf-grp{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:14px 16px 5px}
+.mf-wrow{margin:0 12px;display:flex;gap:12px;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;padding:10px 12px}
+.mf-new{outline:1.5px dashed rgba(127,168,184,.8);outline-offset:2px;border-radius:11px}
+.mf-tag{font-size:9px;color:var(--accent);border:1px dashed var(--accent);border-radius:5px;padding:0 4px;margin-left:6px;vertical-align:middle}
+.mf-crumb{padding:8px 14px;font-size:11px;color:var(--fg3);border-bottom:1px solid var(--seam)}
+.mf-head{margin:8px 12px 0;background:var(--sunken);border-radius:11px;padding:9px 10px}
+.mf-head b{font-size:12.5px}.mf-head .mf-ln{font-size:11.5px;color:var(--fg2);margin-top:5px}
+.mf-g{display:flex;font-size:11.5px;margin-top:4px}.mf-g span:first-child{width:150px;flex:none}.mf-g span+span{color:var(--fg2)}
+.mf-up{display:flex;gap:12px;align-items:center;padding:10px 16px;color:var(--fg2);font-size:12.5px}
+.mf-fr{display:flex;gap:12px;align-items:center;padding:8px 16px;border-top:1px solid var(--lineSoft)}
+.mf-fi{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:11px;flex:none;background:#2c3a2f;color:#b7d3a8}
+.mf-fi.mf-dex{background:#22323a;color:#9cc7d8;font-family:Consolas,monospace;font-weight:700}
+.mf-fi.mf-file{background:#2f2c25;color:#d8c79c}
+.mf-fr b{display:block;font-size:12.5px;font-weight:400}.mf-fr small{font-size:10.5px;color:var(--fg3)}
+.mf-cap{font-size:10.5px;color:var(--fg3);padding:8px 14px;line-height:1.35}
+.mf-tabs{display:flex;margin:8px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:9px;padding:3px}
+.mf-tabs span{flex:1;text-align:center;font-size:11.5px;padding:5px;border-radius:7px;color:var(--fg2)}.mf-tabs span.mf-on{background:var(--high);color:var(--fg)}
+.mf-fx{display:flex;padding:5px 14px;font-size:11.5px}.mf-fx span:first-child{width:96px;color:var(--fg3)}.mf-fx span+span{font-family:Consolas,monospace}
+.mf-fld{margin:5px 14px;border:1px solid var(--outline);border-radius:6px;padding:6px 10px;font-size:12.5px;position:relative}
+.mf-fld label{position:absolute;top:-8px;left:8px;background:var(--bg);font-size:10px;color:var(--fg3);padding:0 3px}
+.mf-sw{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--lineSoft)}.mf-sw .mf-t{flex:1}.mf-sw b{font-weight:400;font-size:12.5px;display:block}.mf-sw small{font-size:10px;color:var(--fg3)}
+.mf-tg{width:30px;height:17px;border-radius:9px;background:var(--high);position:relative;flex:none}.mf-tg:after{content:"";position:absolute;width:13px;height:13px;border-radius:50%;background:var(--fg3);top:2px;left:2px}
+.mf-tg.mf-on{background:var(--accent)}.mf-tg.mf-on:after{left:15px;background:var(--on)}
+.mf-prow{display:flex;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--lineSoft)}
+.mf-prow .mf-t{flex:1;min-width:0}.mf-prow b{font-weight:400;font-size:12px;display:block}.mf-prow code{font-size:10px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-pt{font-size:9px;border-radius:5px;padding:1px 5px;border:1px solid var(--lineSoft);color:var(--fg2);white-space:nowrap}.mf-pt.mf-dg{color:var(--warn);border-color:rgba(217,180,106,.5)}.mf-pt.mf-sg{color:var(--bad);border-color:rgba(217,138,122,.5)}
+.mf-x{color:var(--fg3);font-size:13px;width:18px;text-align:center}
+.mf-mod{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+.mf-dlg{margin:14px;background:var(--raised,#1E1E1B);border:1px solid var(--lineSoft);border-radius:16px;overflow:hidden}
+.mf-dlg h4{margin:0;padding:14px 16px 4px;font-size:15px;font-weight:600}.mf-dlg .mf-sub{padding:0 16px 8px;font-size:11px;color:var(--fg3)}
+.mf-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--seam)}
+.mf-srch{margin:4px 14px 6px;border:1px solid var(--outline);border-radius:9px;padding:7px 10px;font-size:12px;color:var(--fg3)}
+.mf-fch{display:flex;flex-wrap:wrap;gap:5px;padding:0 14px 8px}.mf-fch span{font-size:10.5px;border:1px solid var(--lineSoft);border-radius:12px;padding:2px 9px;color:var(--fg2)}.mf-fch span.mf-on{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.mf-cb{width:15px;height:15px;border:1.5px solid var(--fg3);border-radius:4px;flex:none}.mf-cb.mf-on{background:var(--accent);border-color:var(--accent)}.mf-cb.mf-dis{opacity:.4;background:var(--fg3)}
+.mf-code{font-family:Consolas,monospace;font-size:10.5px;line-height:1.55;padding:8px 0;background:var(--sunken)}
+.mf-code div{display:flex;white-space:pre}.mf-code i{font-style:normal;width:30px;text-align:right;color:var(--fg3);padding-right:8px;flex:none}
+.mf-k{color:#9cc7d8}.mf-a{color:#d8c79c}.mf-v{color:#b7d3a8}
+.mf-err{font-size:10.5px;color:var(--bad);padding:6px 14px}
+.mf-lbl{font-size:10px;color:var(--fg3);text-align:center;padding:5px;border-top:1px dashed var(--fg3)}
+</style>
+<div class="mf-s">
+<div class="mf-sb"><span>17:05</span><span>▴ ◢ 82%</span></div>
+<div class="mf-vb"><span class="mf-ic">✕</span><div class="mf-t"><b>AndroidManifest.xml</b><small>Argus-0.0.1.apk · 2 changes</small></div><span class="mf-ic">✓</span><span class="mf-ic">⋮</span></div>
+<div class="mf-tabs mf-new"><span>Form</span><span class="mf-on">XML</span></div>
+<div class="mf-code mf-new" style="margin-top:8px">
+<div><i>1</i><span style="white-space:pre"><span class="mf-k">&lt;manifest</span> <span class="mf-a">package</span>=<span class="mf-v">"dev.argus.app"</span></span></div>
+<div><i>2</i><span style="white-space:pre">    <span class="mf-a">android:versionCode</span>=<span class="mf-v">"1"</span></span></div>
+<div><i>3</i><span style="white-space:pre">    <span class="mf-a">android:versionName</span>=<span class="mf-v">"0.0.2"</span><span class="mf-k">&gt;</span></span></div>
+<div><i>4</i><span style="white-space:pre">  <span class="mf-k">&lt;uses-sdk</span> <span class="mf-a">android:minSdkVersion</span>=<span class="mf-v">"26"</span></span></div>
+<div><i>5</i><span style="white-space:pre">      <span class="mf-a">android:targetSdkVersion</span>=<span class="mf-v">"34"</span><span class="mf-k">/&gt;</span></span></div>
+<div><i>6</i><span style="white-space:pre">  <span class="mf-k">&lt;uses-permission</span> <span class="mf-a">android:name</span>=</span></div>
+<div><i>7</i><span style="white-space:pre">      <span class="mf-v">"android.permission.INTERNET"</span><span class="mf-k">/&gt;</span></span></div>
+<div><i>8</i><span style="white-space:pre">  <span class="mf-k">&lt;application</span> <span class="mf-a">android:label</span>=<span class="mf-v">"@string/app_name"</span></span></div>
+<div><i>9</i><span style="white-space:pre">      <span class="mf-a">android:debuggable</span>=<span class="mf-v">"true"</span><span class="mf-k">&gt;</span></span></div>
+<div><i>10</i><span style="white-space:pre">    <span class="mf-k">&lt;activity</span> <span class="mf-a">android:name</span>=<span class="mf-v">".MainActivity"</span></span></div>
+<div><i>11</i><span style="white-space:pre">        <span class="mf-a">android:exported</span>=<span class="mf-v">"true"</span><span class="mf-k">&gt;</span></span></div>
+<div><i>12</i><span style="white-space:pre">      …</span></div>
+</div>
+<div class="mf-err mf-new">Line 9: android:debugable isn't an attribute Android knows. Save is held until it reads.</div>
+<div class="mf-lbl">NEW · XML tab · the same manifest as the Form, a change in one shows in the other · Filet's code editor look, its search and undo</div>
+</div>
+</figure><figure style="margin:0;flex:none"><figcaption style="font:12px system-ui;color:#9A968D;margin:0 0 6px 4px">Workspace manifest in the code editor</figcaption><style>
+.mf-s{--bg:#161614;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;--lineSoft:#232320;--outline:#3A3A35;--seam:#262623;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--on:#0E1A1F;--good:#8FB98A;--warn:#D9B46A;--bad:#D98A7A;
+ background:var(--bg);color:var(--fg);font:13px/1.4 "Segoe UI",Roboto,system-ui,sans-serif;border:1px solid #2a2a27;border-radius:24px;overflow:hidden;width:380px}
+.mf-s *{box-sizing:border-box}
+.mf-sb{height:22px;display:flex;justify-content:space-between;padding:3px 16px;font-size:11px;color:var(--fg2)}
+.mf-vb{height:48px;display:flex;align-items:center;gap:10px;padding:0 10px;border-bottom:1px solid var(--seam)}
+.mf-vb .mf-t{flex:1}.mf-vb b{display:block;font-size:14px}.mf-vb small{display:block;font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-ic{color:var(--fg2);font-size:15px;width:20px;text-align:center}
+.mf-ih{display:flex;gap:12px;padding:14px}
+.mf-appic{width:44px;height:44px;border-radius:11px;background:linear-gradient(150deg,#3F7A6A,#24453C);display:grid;place-items:center;color:#DDF2EA;font-weight:700;flex:none}
+.mf-ih b{display:block;font-size:14px}.mf-pk{font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-chips{display:flex;gap:5px;margin-top:6px}.mf-chips span{font-size:10.5px;color:var(--fg2);background:var(--high);border-radius:6px;padding:2px 7px}
+.mf-outl{margin:0 14px 6px;font-size:12px;color:var(--fg2)}.mf-outl:before{content:"● ";color:var(--good);font-size:9px}
+.mf-sl{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:12px 16px 6px}
+.mf-fold{margin:6px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;overflow:hidden}
+.mf-fold>summary{list-style:none;display:flex;align-items:center;padding:9px 12px;font-size:12px;cursor:pointer}
+.mf-fold>summary::-webkit-details-marker{display:none}
+.mf-fold>summary small{margin-left:auto;color:var(--fg3);font-size:11px}.mf-fold>summary:after{content:"›";color:var(--fg3);margin-left:9px}
+.mf-fold[open]>summary:after{content:"⌄"}
+.mf-row{display:flex;gap:11px;padding:10px 12px;border-top:1px solid var(--lineSoft)}
+.mf-wi{width:17px;color:var(--accent);flex:none;font-size:13px}
+.mf-nm{font-size:12.5px}.mf-nm i{font-style:normal;color:var(--fg3);font-size:11px;border:1px solid var(--fg3);border-radius:50%;padding:0 4px;margin-left:5px}
+.mf-st{font-size:10.5px;color:var(--fg2);margin-top:2px}.mf-st.mf-no{color:var(--fg3)}
+.mf-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.mf-chip{font-size:11.5px;border-radius:7px;border:1px solid var(--lineSoft);background:var(--high);padding:5px 11px;color:var(--fg);white-space:nowrap}
+.mf-chip.mf-p{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}.mf-chip.mf-d{color:var(--bad)}
+.mf-grp{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:14px 16px 5px}
+.mf-wrow{margin:0 12px;display:flex;gap:12px;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;padding:10px 12px}
+.mf-new{outline:1.5px dashed rgba(127,168,184,.8);outline-offset:2px;border-radius:11px}
+.mf-tag{font-size:9px;color:var(--accent);border:1px dashed var(--accent);border-radius:5px;padding:0 4px;margin-left:6px;vertical-align:middle}
+.mf-crumb{padding:8px 14px;font-size:11px;color:var(--fg3);border-bottom:1px solid var(--seam)}
+.mf-head{margin:8px 12px 0;background:var(--sunken);border-radius:11px;padding:9px 10px}
+.mf-head b{font-size:12.5px}.mf-head .mf-ln{font-size:11.5px;color:var(--fg2);margin-top:5px}
+.mf-g{display:flex;font-size:11.5px;margin-top:4px}.mf-g span:first-child{width:150px;flex:none}.mf-g span+span{color:var(--fg2)}
+.mf-up{display:flex;gap:12px;align-items:center;padding:10px 16px;color:var(--fg2);font-size:12.5px}
+.mf-fr{display:flex;gap:12px;align-items:center;padding:8px 16px;border-top:1px solid var(--lineSoft)}
+.mf-fi{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:11px;flex:none;background:#2c3a2f;color:#b7d3a8}
+.mf-fi.mf-dex{background:#22323a;color:#9cc7d8;font-family:Consolas,monospace;font-weight:700}
+.mf-fi.mf-file{background:#2f2c25;color:#d8c79c}
+.mf-fr b{display:block;font-size:12.5px;font-weight:400}.mf-fr small{font-size:10.5px;color:var(--fg3)}
+.mf-cap{font-size:10.5px;color:var(--fg3);padding:8px 14px;line-height:1.35}
+.mf-tabs{display:flex;margin:8px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:9px;padding:3px}
+.mf-tabs span{flex:1;text-align:center;font-size:11.5px;padding:5px;border-radius:7px;color:var(--fg2)}.mf-tabs span.mf-on{background:var(--high);color:var(--fg)}
+.mf-fx{display:flex;padding:5px 14px;font-size:11.5px}.mf-fx span:first-child{width:96px;color:var(--fg3)}.mf-fx span+span{font-family:Consolas,monospace}
+.mf-fld{margin:5px 14px;border:1px solid var(--outline);border-radius:6px;padding:6px 10px;font-size:12.5px;position:relative}
+.mf-fld label{position:absolute;top:-8px;left:8px;background:var(--bg);font-size:10px;color:var(--fg3);padding:0 3px}
+.mf-sw{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--lineSoft)}.mf-sw .mf-t{flex:1}.mf-sw b{font-weight:400;font-size:12.5px;display:block}.mf-sw small{font-size:10px;color:var(--fg3)}
+.mf-tg{width:30px;height:17px;border-radius:9px;background:var(--high);position:relative;flex:none}.mf-tg:after{content:"";position:absolute;width:13px;height:13px;border-radius:50%;background:var(--fg3);top:2px;left:2px}
+.mf-tg.mf-on{background:var(--accent)}.mf-tg.mf-on:after{left:15px;background:var(--on)}
+.mf-prow{display:flex;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--lineSoft)}
+.mf-prow .mf-t{flex:1;min-width:0}.mf-prow b{font-weight:400;font-size:12px;display:block}.mf-prow code{font-size:10px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-pt{font-size:9px;border-radius:5px;padding:1px 5px;border:1px solid var(--lineSoft);color:var(--fg2);white-space:nowrap}.mf-pt.mf-dg{color:var(--warn);border-color:rgba(217,180,106,.5)}.mf-pt.mf-sg{color:var(--bad);border-color:rgba(217,138,122,.5)}
+.mf-x{color:var(--fg3);font-size:13px;width:18px;text-align:center}
+.mf-mod{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+.mf-dlg{margin:14px;background:var(--raised,#1E1E1B);border:1px solid var(--lineSoft);border-radius:16px;overflow:hidden}
+.mf-dlg h4{margin:0;padding:14px 16px 4px;font-size:15px;font-weight:600}.mf-dlg .mf-sub{padding:0 16px 8px;font-size:11px;color:var(--fg3)}
+.mf-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--seam)}
+.mf-srch{margin:4px 14px 6px;border:1px solid var(--outline);border-radius:9px;padding:7px 10px;font-size:12px;color:var(--fg3)}
+.mf-fch{display:flex;flex-wrap:wrap;gap:5px;padding:0 14px 8px}.mf-fch span{font-size:10.5px;border:1px solid var(--lineSoft);border-radius:12px;padding:2px 9px;color:var(--fg2)}.mf-fch span.mf-on{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.mf-cb{width:15px;height:15px;border:1.5px solid var(--fg3);border-radius:4px;flex:none}.mf-cb.mf-on{background:var(--accent);border-color:var(--accent)}.mf-cb.mf-dis{opacity:.4;background:var(--fg3)}
+.mf-code{font-family:Consolas,monospace;font-size:10.5px;line-height:1.55;padding:8px 0;background:var(--sunken)}
+.mf-code div{display:flex;white-space:pre}.mf-code i{font-style:normal;width:30px;text-align:right;color:var(--fg3);padding-right:8px;flex:none}
+.mf-k{color:#9cc7d8}.mf-a{color:#d8c79c}.mf-v{color:#b7d3a8}
+.mf-err{font-size:10.5px;color:var(--bad);padding:6px 14px}
+.mf-lbl{font-size:10px;color:var(--fg3);text-align:center;padding:5px;border-top:1px dashed var(--fg3)}
+</style>
+<div class="mf-s">
+<div class="mf-sb"><span>17:05</span><span>▴ ◢ 82%</span></div>
+<div class="mf-vb"><span class="mf-ic">✕</span><div class="mf-t"><b>AndroidManifest.xml</b><small>Argus workspace</small></div><span class="mf-ic">⌕</span><span class="mf-ic">✓</span><span class="mf-ic">⋮</span></div>
+<div class="mf-tabs mf-new"><span class="mf-on">Code</span><span>Form</span></div>
+<div class="mf-code" style="margin-top:8px">
+<div><i>1</i><span style="white-space:pre"><span class="mf-k">&lt;?xml</span> <span class="mf-a">version</span>=<span class="mf-v">"1.0"</span> <span class="mf-a">encoding</span>=<span class="mf-v">"utf-8"</span><span class="mf-k">?&gt;</span></span></div>
+<div><i>2</i><span style="white-space:pre"><span class="mf-k">&lt;manifest</span> <span class="mf-a">package</span>=<span class="mf-v">"dev.argus.app"</span></span></div>
+<div><i>3</i><span style="white-space:pre">    <span class="mf-a">android:versionName</span>=<span class="mf-v">"0.0.1"</span><span class="mf-k">&gt;</span></span></div>
+<div><i>4</i><span style="white-space:pre">  <span class="mf-k">&lt;uses-permission</span> <span class="mf-a">android:name</span>=</span></div>
+<div><i>5</i><span style="white-space:pre">      <span class="mf-v">"android.permission.CAMERA"</span><span class="mf-k">/&gt;</span></span></div>
+<div><i>6</i><span style="white-space:pre">  <span class="mf-k">&lt;application</span> <span class="mf-a">android:label</span>=<span class="mf-v">"@string/app_name"</span><span class="mf-k">&gt;</span></span></div>
+<div><i>7</i><span style="white-space:pre">    …</span></div>
+</div>
+<div style="height:10px"></div>
+<div class="mf-lbl">NEW · the workspace's own AndroidManifest.xml in Filet's code editor (sketch) · Form switches to the same form as the APK's, editing this file · only this file gets the switch: any other manifest opens in the code editor alone</div>
+</div>
+</figure><figure style="margin:0;flex:none"><figcaption style="font:12px system-ui;color:#9A968D;margin:0 0 6px 4px">Switching Code and Form</figcaption><style>
+.mf-s{--bg:#161614;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;--lineSoft:#232320;--outline:#3A3A35;--seam:#262623;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--on:#0E1A1F;--good:#8FB98A;--warn:#D9B46A;--bad:#D98A7A;
+ background:var(--bg);color:var(--fg);font:13px/1.4 "Segoe UI",Roboto,system-ui,sans-serif;border:1px solid #2a2a27;border-radius:24px;overflow:hidden;width:380px}
+.mf-s *{box-sizing:border-box}
+.mf-sb{height:22px;display:flex;justify-content:space-between;padding:3px 16px;font-size:11px;color:var(--fg2)}
+.mf-vb{height:48px;display:flex;align-items:center;gap:10px;padding:0 10px;border-bottom:1px solid var(--seam)}
+.mf-vb .mf-t{flex:1}.mf-vb b{display:block;font-size:14px}.mf-vb small{display:block;font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-ic{color:var(--fg2);font-size:15px;width:20px;text-align:center}
+.mf-ih{display:flex;gap:12px;padding:14px}
+.mf-appic{width:44px;height:44px;border-radius:11px;background:linear-gradient(150deg,#3F7A6A,#24453C);display:grid;place-items:center;color:#DDF2EA;font-weight:700;flex:none}
+.mf-ih b{display:block;font-size:14px}.mf-pk{font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-chips{display:flex;gap:5px;margin-top:6px}.mf-chips span{font-size:10.5px;color:var(--fg2);background:var(--high);border-radius:6px;padding:2px 7px}
+.mf-outl{margin:0 14px 6px;font-size:12px;color:var(--fg2)}.mf-outl:before{content:"● ";color:var(--good);font-size:9px}
+.mf-sl{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:12px 16px 6px}
+.mf-fold{margin:6px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;overflow:hidden}
+.mf-fold>summary{list-style:none;display:flex;align-items:center;padding:9px 12px;font-size:12px;cursor:pointer}
+.mf-fold>summary::-webkit-details-marker{display:none}
+.mf-fold>summary small{margin-left:auto;color:var(--fg3);font-size:11px}.mf-fold>summary:after{content:"›";color:var(--fg3);margin-left:9px}
+.mf-fold[open]>summary:after{content:"⌄"}
+.mf-row{display:flex;gap:11px;padding:10px 12px;border-top:1px solid var(--lineSoft)}
+.mf-wi{width:17px;color:var(--accent);flex:none;font-size:13px}
+.mf-nm{font-size:12.5px}.mf-nm i{font-style:normal;color:var(--fg3);font-size:11px;border:1px solid var(--fg3);border-radius:50%;padding:0 4px;margin-left:5px}
+.mf-st{font-size:10.5px;color:var(--fg2);margin-top:2px}.mf-st.mf-no{color:var(--fg3)}
+.mf-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.mf-chip{font-size:11.5px;border-radius:7px;border:1px solid var(--lineSoft);background:var(--high);padding:5px 11px;color:var(--fg);white-space:nowrap}
+.mf-chip.mf-p{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}.mf-chip.mf-d{color:var(--bad)}
+.mf-grp{font-size:9px;letter-spacing:.09em;color:var(--fg3);text-transform:uppercase;padding:14px 16px 5px}
+.mf-wrow{margin:0 12px;display:flex;gap:12px;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;padding:10px 12px}
+.mf-new{outline:1.5px dashed rgba(127,168,184,.8);outline-offset:2px;border-radius:11px}
+.mf-tag{font-size:9px;color:var(--accent);border:1px dashed var(--accent);border-radius:5px;padding:0 4px;margin-left:6px;vertical-align:middle}
+.mf-crumb{padding:8px 14px;font-size:11px;color:var(--fg3);border-bottom:1px solid var(--seam)}
+.mf-head{margin:8px 12px 0;background:var(--sunken);border-radius:11px;padding:9px 10px}
+.mf-head b{font-size:12.5px}.mf-head .mf-ln{font-size:11.5px;color:var(--fg2);margin-top:5px}
+.mf-g{display:flex;font-size:11.5px;margin-top:4px}.mf-g span:first-child{width:150px;flex:none}.mf-g span+span{color:var(--fg2)}
+.mf-up{display:flex;gap:12px;align-items:center;padding:10px 16px;color:var(--fg2);font-size:12.5px}
+.mf-fr{display:flex;gap:12px;align-items:center;padding:8px 16px;border-top:1px solid var(--lineSoft)}
+.mf-fi{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:11px;flex:none;background:#2c3a2f;color:#b7d3a8}
+.mf-fi.mf-dex{background:#22323a;color:#9cc7d8;font-family:Consolas,monospace;font-weight:700}
+.mf-fi.mf-file{background:#2f2c25;color:#d8c79c}
+.mf-fr b{display:block;font-size:12.5px;font-weight:400}.mf-fr small{font-size:10.5px;color:var(--fg3)}
+.mf-cap{font-size:10.5px;color:var(--fg3);padding:8px 14px;line-height:1.35}
+.mf-tabs{display:flex;margin:8px 12px 0;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:9px;padding:3px}
+.mf-tabs span{flex:1;text-align:center;font-size:11.5px;padding:5px;border-radius:7px;color:var(--fg2)}.mf-tabs span.mf-on{background:var(--high);color:var(--fg)}
+.mf-fx{display:flex;padding:5px 14px;font-size:11.5px}.mf-fx span:first-child{width:96px;color:var(--fg3)}.mf-fx span+span{font-family:Consolas,monospace}
+.mf-fld{margin:5px 14px;border:1px solid var(--outline);border-radius:6px;padding:6px 10px;font-size:12.5px;position:relative}
+.mf-fld label{position:absolute;top:-8px;left:8px;background:var(--bg);font-size:10px;color:var(--fg3);padding:0 3px}
+.mf-sw{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--lineSoft)}.mf-sw .mf-t{flex:1}.mf-sw b{font-weight:400;font-size:12.5px;display:block}.mf-sw small{font-size:10px;color:var(--fg3)}
+.mf-tg{width:30px;height:17px;border-radius:9px;background:var(--high);position:relative;flex:none}.mf-tg:after{content:"";position:absolute;width:13px;height:13px;border-radius:50%;background:var(--fg3);top:2px;left:2px}
+.mf-tg.mf-on{background:var(--accent)}.mf-tg.mf-on:after{left:15px;background:var(--on)}
+.mf-prow{display:flex;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--lineSoft)}
+.mf-prow .mf-t{flex:1;min-width:0}.mf-prow b{font-weight:400;font-size:12px;display:block}.mf-prow code{font-size:10px;color:var(--fg3);font-family:Consolas,monospace}
+.mf-pt{font-size:9px;border-radius:5px;padding:1px 5px;border:1px solid var(--lineSoft);color:var(--fg2);white-space:nowrap}.mf-pt.mf-dg{color:var(--warn);border-color:rgba(217,180,106,.5)}.mf-pt.mf-sg{color:var(--bad);border-color:rgba(217,138,122,.5)}
+.mf-x{color:var(--fg3);font-size:13px;width:18px;text-align:center}
+.mf-mod{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+.mf-dlg{margin:14px;background:var(--raised,#1E1E1B);border:1px solid var(--lineSoft);border-radius:16px;overflow:hidden}
+.mf-dlg h4{margin:0;padding:14px 16px 4px;font-size:15px;font-weight:600}.mf-dlg .mf-sub{padding:0 16px 8px;font-size:11px;color:var(--fg3)}
+.mf-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--seam)}
+.mf-srch{margin:4px 14px 6px;border:1px solid var(--outline);border-radius:9px;padding:7px 10px;font-size:12px;color:var(--fg3)}
+.mf-fch{display:flex;flex-wrap:wrap;gap:5px;padding:0 14px 8px}.mf-fch span{font-size:10.5px;border:1px solid var(--lineSoft);border-radius:12px;padding:2px 9px;color:var(--fg2)}.mf-fch span.mf-on{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.mf-cb{width:15px;height:15px;border:1.5px solid var(--fg3);border-radius:4px;flex:none}.mf-cb.mf-on{background:var(--accent);border-color:var(--accent)}.mf-cb.mf-dis{opacity:.4;background:var(--fg3)}
+.mf-code{font-family:Consolas,monospace;font-size:10.5px;line-height:1.55;padding:8px 0;background:var(--sunken)}
+.mf-code div{display:flex;white-space:pre}.mf-code i{font-style:normal;width:30px;text-align:right;color:var(--fg3);padding-right:8px;flex:none}
+.mf-k{color:#9cc7d8}.mf-a{color:#d8c79c}.mf-v{color:#b7d3a8}
+.mf-err{font-size:10.5px;color:var(--bad);padding:6px 14px}
+.mf-lbl{font-size:10px;color:var(--fg3);text-align:center;padding:5px;border-top:1px dashed var(--fg3)}
+</style>
+<div class="mf-s" style="background:#0c0c0b">
+<div class="mf-dlg">
+<h4>Save the form first?</h4>
+<div class="mf-sub">2 changes in the form aren't in AndroidManifest.xml yet.</div>
+<div class="mf-foot"><span class="mf-chip" style="margin-right:auto">Cancel</span><span class="mf-chip mf-d">Don't save</span><span class="mf-chip mf-p">Save and open code</span></div>
+</div>
+<div class="mf-dlg">
+<h4>Save the code first?</h4>
+<div class="mf-sub">Your edits to AndroidManifest.xml aren't saved yet. The form reads the saved file.</div>
+<div class="mf-foot"><span class="mf-chip" style="margin-right:auto">Cancel</span><span class="mf-chip mf-d">Don't save</span><span class="mf-chip mf-p">Save and open form</span></div>
+</div>
+<div class="mf-lbl">NEW · switching Code ⇄ Form in a workspace with unsaved edits · Save writes them to the file, so the other editor opens on them · nothing unsaved: it just switches</div>
+</div></figure></body>

@@ -78,7 +78,7 @@ fun ApkSavePrompt(vm: BrowserViewModel) {
                 val save = if (replace || f == null) ApkSave.Replace else ApkSave.New(f, name)
                 works.answered()
                 val m = a.manifest
-                if (m == null) works.build(node, save, vm::reopenApk) else works.saveManifest(node, m, save, vm::reopenApk)
+                if (m == null) works.build(node, save, vm::reopenApk) else works.saveManifest(node, m, save, vm::reopenApk, a.then)
             }
         }
     }

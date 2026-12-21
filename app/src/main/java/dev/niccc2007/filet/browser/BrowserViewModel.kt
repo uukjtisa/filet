@@ -8335,11 +8335,6 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         changed = { refreshPanes() },
     )
 
-    private val _manifestDraft = MutableStateFlow<dev.niccc2007.filet.apk.ManifestDraft?>(null)
-    val manifestDraft: StateFlow<dev.niccc2007.filet.apk.ManifestDraft?> = _manifestDraft.asStateFlow()
-
-    private var manifestBlock: com.reandroid.arsc.chunk.xml.AndroidManifestBlock? = null
-
     suspend fun inspectApk(node: VNode, first: suspend (dev.niccc2007.filet.apk.ApkInfo) -> Unit) = graph.apkTools.inspect(node.path, first)
 
     /** Walk into the APK as a folder - the same navigation as any other container. */
@@ -8552,39 +8547,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         _openRequest.value = OpenRequest(node, HandlerId.MANIFEST, back = _openRequest.value)
     }
 
-    fun loadManifest(node: VNode) {
-        viewModelScope.launch {
-            runCatching { apkWorks.readManifest(node) }
-                .onSuccess { block ->
-                    manifestBlock = block
-                    _manifestDraft.value = snapshot(block)
-                }
-                .onFailure { toast("Could not read the manifest: ${it.message}") }
-        }
-    }
-
-    fun editManifestField(edit: (com.reandroid.arsc.chunk.xml.AndroidManifestBlock) -> Unit) {
-        val block = manifestBlock ?: return
-        runCatching { edit(block) }.onFailure { toast("That change was refused: ${it.message}") }
-        _manifestDraft.value = snapshot(block)
-    }
-
     /** The edited manifest saved into the APK, as a new one or in its place: asked first (ApkSavePrompt). */
-    fun applyManifest(node: VNode) {
-        val block = manifestBlock ?: return
-        apkWorks.askManifest(node, dev.niccc2007.filet.apk.ApkWorkWords.stem(node.name), block)
-    }
-
-    private fun snapshot(b: com.reandroid.arsc.chunk.xml.AndroidManifestBlock) =
-        dev.niccc2007.filet.apk.ManifestDraft(
-            packageName = b.packageName ?: "",
-            versionName = b.versionName ?: "",
-            versionCode = b.versionCode ?: 0,
-            minSdk = b.minSdkVersion ?: 0,
-            targetSdk = b.targetSdkVersion ?: 0,
-            debuggable = b.isDebuggable,
-            permissions = b.usesPermissions.orEmpty().sorted(),
-        )
+    fun applyManifest(node: VNode, text: String, then: () -> Unit) =
+        apkWorks.askManifest(node, dev.niccc2007.filet.apk.ApkWorkWords.stem(node.name), text, then)
 
     // ── provenance ──
 
