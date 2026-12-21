@@ -397,14 +397,30 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
 
     val formDirty = formShown && formState?.dirty == true
 
-    /** The form's text into the editor as one step, so Undo there takes it back. */
+    /**
+     * The form's text into the editor as one step, so Undo there takes it back. Only the part that
+     * differs is replaced, and the caret and the line at the top are put back after: `put` leaves the
+     * caret after what it inserted, which for a whole-text change was the end of the file.
+     */
     fun formIntoEditor() {
         val ed = editor ?: return
         val now = formState?.text ?: return
-        if (ed.text.toString() == now) return
-        val e = TextEdit(0, ed.text.toString(), now)
+        val was = ed.text.toString()
+        if (was == now) return
+        val max = minOf(was.length, now.length)
+        var head = 0
+        while (head < max && was[head] == now[head]) head++
+        var tail = 0
+        while (tail < max - head && was[was.length - 1 - tail] == now[now.length - 1 - tail]) tail++
+        val e = TextEdit(head, was.substring(head, was.length - tail), now.substring(head, now.length - tail))
+        val line = ed.cursor.leftLine
+        val column = ed.cursor.leftColumn
+        val top = where.first
         history.push(e, android.os.SystemClock.uptimeMillis())
         put(ed, e)
+        val l = line.coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+        ed.setSelection(l, column.coerceAtMost(runCatching { ed.text.getColumnCount(l) }.getOrDefault(0)))
+        ed.post { ed.scrollToLine(top) }
         sync()
     }
 
