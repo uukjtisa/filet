@@ -8367,6 +8367,11 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         focusedPane()?.jumpTo(apkWorks.folder(node))
     }
 
+    /** The top of the APK workspace at [root], where its dashboard is. */
+    fun openWorkspaceRoot(root: String) {
+        focusedPane()?.jumpTo(apkWorks.rootPath(root))
+    }
+
     /** Another APK on top of the one on screen, which Back returns to. */
     fun openApkOver(node: VNode) {
         _openRequest.value = OpenRequest(node, HandlerId.APK, back = _openRequest.value)

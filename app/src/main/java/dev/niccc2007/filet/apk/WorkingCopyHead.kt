@@ -130,11 +130,11 @@ internal fun workingCopyHead(vm: BrowserViewModel, s: PaneState): (@Composable (
         if (quick.label == null) value = vm.apkWorks.copyAt(at.root) ?: quick
     }
     val f = found ?: return null
-    return { if (at.top) WorkspaceDashboard(vm, f, at.root) else WorkspaceLine(vm, f) }
+    return { if (at.top) WorkspaceDashboard(vm, f, at.root) else WorkspaceLine(vm, f, at.root) }
 }
 
 @Composable
-private fun WorkspaceLine(vm: BrowserViewModel, f: ApkWorks.Found) {
+private fun WorkspaceLine(vm: BrowserViewModel, f: ApkWorks.Found, root: String) {
     val colors = Filet.colors
     Row(
         Modifier
@@ -153,7 +153,8 @@ private fun WorkspaceLine(vm: BrowserViewModel, f: ApkWorks.Found) {
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
-        f.apk?.let { apk -> ActionChip("APK screen", null, vm::toast) { vm.openApkOver(apk) } }
+        // Back to the dashboard from any depth; the APK screen is one of its tiles.
+        ActionChip("Back to root", null, vm::toast) { vm.openWorkspaceRoot(root) }
     }
 }
 

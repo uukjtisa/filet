@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import dev.niccc2007.filet.ui.frostedFoot
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -154,9 +153,9 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
                 // there was a phone's page with the width wasted and the buttons a screen away.
                 val sideBySide = maxWidth >= 600.dp
                 val workWidth = if (maxWidth >= 800.dp) 400.dp else maxWidth / 2
-                val foot = remember { dev.niccc2007.filet.ui.FrostFoot() }
+                val foot = remember { dev.niccc2007.filet.ui.PinnedFoot() }
                 val room = with(androidx.compose.ui.platform.LocalDensity.current) { foot.height.toDp() }
-                Row(Modifier.fillMaxSize().frostedFoot(foot, MaterialTheme.colorScheme.background)) {
+                Row(Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.weight(1f).fillMaxHeight().downCue(listState), state = listState) {
                     // `.insp .ih` - the identity block. The screen used to open with six
                     // sections of key-values and no summary, so the question everybody actually

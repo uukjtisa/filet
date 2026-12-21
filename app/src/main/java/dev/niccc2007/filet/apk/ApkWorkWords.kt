@@ -36,10 +36,8 @@ object ApkWorkWords {
         return when {
             w.stale -> Line(STALE, Tone.WHY)
             copy == null || !w.workspace -> Line("Not made yet", Tone.NONE)
-            else -> Line(
-                listOfNotNull(changed(w.changes), w.built?.let { "built " + date(it.mtime) } ?: "not built yet").joinToString(" · "),
-                Tone.HOLDS,
-            )
+            // What changed and when it was built are the workspace's own dashboard's to say.
+            else -> Line(READY, Tone.HOLDS)
         }
     }
 
@@ -95,6 +93,8 @@ object ApkWorkWords {
     /** The same boxes before the workspace has been looked at: no count, and no "not built yet". */
     fun statsUnread(dexes: Int): List<Pair<String, String>> =
         listOf("—" to "files changed", dexes.toString() to "dex", "—" to "last build")
+
+    const val READY = "Decompiled and ready for changes"
 
     fun couldNot(step: ApkStep): String = when (step) {
         ApkStep.DECOMPILE -> "Couldn't decompile it"

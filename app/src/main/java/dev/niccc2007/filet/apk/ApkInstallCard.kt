@@ -14,7 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.onSizeChanged
-import dev.niccc2007.filet.ui.FrostFoot
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import dev.niccc2007.filet.ui.PinnedFoot
 import androidx.compose.ui.unit.dp
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FiletIcons
@@ -25,8 +29,8 @@ import dev.niccc2007.filet.vfs.VNode
 
 
 /**
- * Install, as a card pinned at the foot of the APK screen: the look the Install row had, one line
- * tall, on frost over the list ([frostedFoot]), so it is in reach wherever the screen is scrolled.
+ * Install, as a card pinned at the foot of the APK screen: one line tall, in its own colour, on a dark
+ * tint over the list, so it is in reach wherever the screen is scrolled.
  *
  * What it says and its button are [InstallCase]'s, the rule the install dialogue runs on, so the
  * card never offers one thing and the dialogue do another: another signing key reads "Uninstall and
@@ -34,7 +38,7 @@ import dev.niccc2007.filet.vfs.VNode
  * dialogue back; once it has installed here, Open app.
  */
 @Composable
-internal fun ApkInstallCard(vm: BrowserViewModel, node: VNode, foot: FrostFoot, modifier: Modifier = Modifier) {
+internal fun ApkInstallCard(vm: BrowserViewModel, node: VNode, foot: PinnedFoot, modifier: Modifier = Modifier) {
     val colors = Filet.colors
     val shape = RoundedCornerShape(11.dp)
     val jobs by vm.ledger.jobs.collectAsState()
@@ -58,15 +62,21 @@ internal fun ApkInstallCard(vm: BrowserViewModel, node: VNode, foot: FrostFoot, 
         look.tone == InstallCase.Tone.PLAIN -> ApkWorkWords.Line(look.line, ApkWorkWords.Tone.HOLDS)
         else -> ApkWorkWords.Line(look.line, ApkWorkWords.Tone.WHY)
     }
+    // A dark tint under it, fading in above it, so the rows passing behind don't read through the
+    // gaps beside and under the card.
+    val light = androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val shade = Color.Black.copy(alpha = if (light) 0.22f else 0.6f)
     Column(
         modifier
-            // Its size with its margins sets the frost under it and the room the lists leave.
-            .onSizeChanged { foot.height = it.height; foot.width = it.width }
-            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp)
+            // Its size with its margins sets the room the lists leave.
+            .onSizeChanged { foot.height = it.height }
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to shade))
+            .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 10.dp)
             .shadow(6.dp, shape)
             .clip(shape)
-            .background(colors.sunken)
-            .border(1.dp, colors.lineSoft, shape),
+            // Its own colour, apart from the tools' black folds above it: it is a different kind of thing.
+            .background(colors.accent.copy(alpha = 0.12f).compositeOver(colors.raised))
+            .border(1.dp, colors.accent.copy(alpha = 0.35f), shape),
     ) {
         // Never held by a running step: decompiling, building and signing only read this APK.
         ApkToolRow(FiletIcons.Device, "Install", ApkWorkInfo.INSTALL, line, blocked, null, null, {}, oneLine = true) {

@@ -26,10 +26,10 @@ class ApkWorkWordsTest {
     @Test fun a_workspace_says_what_changed_and_when_it_was_built() {
         val w = ApkWork(copy = made, changes = 3)
         assertEquals("3 files changed", ApkWorkWords.fullEdit(w))
-        assertEquals("3 files changed · not built yet", ApkWorkWords.workspace(w, date).text)
+        assertEquals("Decompiled and ready for changes", ApkWorkWords.workspace(w, date).text)
         assertNull(ApkWorkWords.buildBlocked(w))
         val built = w.copy(changes = 1, built = file("a-filet.apk", 20_000))
-        assertEquals("1 file changed · built at 20", ApkWorkWords.workspace(built, date).text)
+        assertEquals("Decompiled and ready for changes", ApkWorkWords.workspace(built, date).text)
         assertEquals("Nothing changed", ApkWorkWords.fullEdit(w.copy(changes = 0)))
         assertEquals("Made", ApkWorkWords.fullEdit(w.copy(changes = null)))
     }

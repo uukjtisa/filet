@@ -88,6 +88,9 @@ class ApkWorks(
     /** The folder the workspace is in. */
     fun folder(node: VNode): VPath = graph.files.vpath(graph.files.apkWorkDir(node.path))
 
+    /** A workspace's folder, from its path on the disk. */
+    fun rootPath(root: String): VPath = graph.files.vpath(File(root))
+
     /** Why none of this can be done to [node], or null when it can. */
     fun blocked(node: VNode): String? = when {
         BundleRoute.isBundle(node.name) -> "A bundle holds several APKs. Extract it, then open the base APK."
