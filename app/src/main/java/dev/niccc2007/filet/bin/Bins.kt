@@ -56,6 +56,8 @@ class Bins(
     /** Told about every path the bin writes or removes, the app's one door (media, sizes). */
     private val wrote: (List<VPath>) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
+    /** Every drive top that has held something, kept across runs ([noteTop]'s list). */
+    private val known: () -> Collection<String> = { emptyList() },
 ) {
     private var salt = (System.nanoTime() and 0xFFFFF).toInt()
 
@@ -105,7 +107,13 @@ class Bins(
                 val why = if (first != null) "The server refused a bin folder" else noBinWhy(n.path)
                 return@map Plan(n, null, bytes, files, BinRules.Refusal.NoBin(why))
             }
-            val cap = caps.getOrPut(top) { BinRules.capBytes(runCatching { vfs.totalSpace(top) }.getOrNull(), s.capPercent) }
+            val cap = caps.getOrPut(top) {
+                val at = System.nanoTime()
+                BinRules.capBytes(runCatching { vfs.totalSpace(top) }.getOrNull(), s.capPercent).also {
+                    val ms = (System.nanoTime() - at) / 1_000_000
+                    if (ms >= 1_000) dev.niccc2007.filet.log.FiletLog.i("delete") { "the drive's size took ${ms}ms" }
+                }
+            }
             if (bytes >= 0 && !BinRules.fits(bytes, cap)) {
                 return@map Plan(n, top, bytes, files, BinRules.Refusal.TooBig(cap!!, s.capPercent, driveWords(top), size))
             }
@@ -390,15 +398,29 @@ class Bins(
     private suspend fun netTop(top: VPath, item: VPath): VPath? {
         val ways = netTops(top, item)
         synchronized(netFound) { ways.firstOrNull { it in netFound }?.let { return it } }
-        for (c in ways) {
-            val takes = runCatching { vfs.stat(binDir(c)) }.getOrNull()?.isDir == true ||
-                runCatching { vfs.create(binDir(c), isDir = true) }.isSuccess
-            if (takes) {
-                synchronized(netFound) { netFound += c }
-                return c
+        // A bin this drive has held before, from an earlier run: taken without asking the server.
+        // The folders above a share refuse a bin, and asking each of them again after every start
+        // was a round of failed requests before the first delete.
+        val held = known().mapNotNullTo(HashSet()) { runCatching { VPath.parse(it) }.getOrNull() }
+        ways.firstOrNull { it in held }?.let { c -> synchronized(netFound) { netFound += c }; return c }
+        val clock = System.nanoTime()
+        val tried = ArrayList<String>()
+        try {
+            for ((level, c) in ways.withIndex()) {
+                val at = System.nanoTime()
+                val takes = runCatching { vfs.stat(binDir(c)) }.getOrNull()?.isDir == true ||
+                    runCatching { vfs.create(binDir(c), isDir = true) }.isSuccess
+                tried += "level $level ${(System.nanoTime() - at) / 1_000_000}ms"
+                if (takes) {
+                    synchronized(netFound) { netFound += c }
+                    return c
+                }
             }
+            return null
+        } finally {
+            val ms = (System.nanoTime() - clock) / 1_000_000
+            if (ms >= 1_000) dev.niccc2007.filet.log.FiletLog.i("delete") { "finding the bin's place took ${ms}ms: ${tried.joinToString(", ")}" }
         }
-        return null
     }
 
     /**
