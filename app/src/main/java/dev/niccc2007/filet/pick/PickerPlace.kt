@@ -4,8 +4,8 @@ import android.provider.DocumentsContract.Document
 import android.provider.DocumentsContract.Root
 
 /**
- * One of Filet's rows in the side list of Android's file picker: a drive, a network drive, a
- * paired phone or a Locker. Pure, so what each kind may do is tested rather than read off a phone.
+ * One of Filet's rows in the side list of Android's file picker: a drive, a network drive or a
+ * Locker. Pure, so what each kind may do is tested rather than read off a phone.
  */
 data class PickerPlace(
     val id: String,
@@ -16,7 +16,7 @@ data class PickerPlace(
     val writable: Boolean,
     val free: Long? = null,
 ) {
-    enum class Kind { STORAGE, NETWORK, PHONE, LOCKER }
+    enum class Kind { STORAGE, NETWORK, LOCKER }
 
     /**
      * What the picker is told about this place. Exhaustive, so a new kind of place has to say
@@ -30,7 +30,7 @@ data class PickerPlace(
             val save = if (writable) Root.FLAG_SUPPORTS_CREATE else 0
             return when (kind) {
                 Kind.STORAGE -> Root.FLAG_LOCAL_ONLY or Root.FLAG_SUPPORTS_IS_CHILD or Root.FLAG_SUPPORTS_SEARCH or save
-                Kind.NETWORK, Kind.PHONE -> Root.FLAG_SUPPORTS_IS_CHILD or save
+                Kind.NETWORK -> Root.FLAG_SUPPORTS_IS_CHILD or save
                 Kind.LOCKER -> Root.FLAG_LOCAL_ONLY or save
             }
         }

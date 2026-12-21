@@ -69,14 +69,12 @@ class PickerDocumentsTest {
     @Test fun save_as_offers_only_the_places_that_take_a_file() {
         assertTrue(place(PickerPlace.Kind.NETWORK).flags has Root.FLAG_SUPPORTS_CREATE)
         assertFalse(place(PickerPlace.Kind.NETWORK, writable = false).flags has Root.FLAG_SUPPORTS_CREATE)
-        assertFalse(place(PickerPlace.Kind.PHONE, writable = false).flags has Root.FLAG_SUPPORTS_CREATE)
     }
 
     @Test fun an_app_asking_for_files_on_the_phone_is_not_shown_the_network() {
         assertTrue(place(PickerPlace.Kind.STORAGE).flags has Root.FLAG_LOCAL_ONLY)
         assertTrue(place(PickerPlace.Kind.LOCKER).flags has Root.FLAG_LOCAL_ONLY)
         assertFalse(place(PickerPlace.Kind.NETWORK).flags has Root.FLAG_LOCAL_ONLY)
-        assertFalse(place(PickerPlace.Kind.PHONE).flags has Root.FLAG_LOCAL_ONLY)
     }
 
     @Test fun a_read_only_file_can_only_be_read() {

@@ -4,7 +4,6 @@ import android.content.Context
 import dev.niccc2007.filet.data.Prefs
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
-import dev.niccc2007.filet.vfs.provider.net.PeerEndpoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -903,17 +902,6 @@ class NearbyManager(
     }
 
     fun forget(uuid: String) = PairedPeers.forget(context, uuid)
-
-    /** What [dev.niccc2007.filet.vfs.provider.net.PeerProvider] needs to reach a peer. */
-    fun endpoints(): List<PeerEndpoint> = discovery.state.value.peers.map { p ->
-        PeerEndpoint(
-            uuid = p.uuid,
-            label = p.label,
-            host = p.host,
-            port = p.port,
-            token = PairedPeers.tokenFor(context, p.uuid),
-        )
-    }
 
     private companion object {
         /** Bytes between two progress reports on a download's row. */

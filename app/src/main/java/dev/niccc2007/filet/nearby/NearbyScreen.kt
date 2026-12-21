@@ -362,7 +362,6 @@ fun NearbyScreen(vm: BrowserViewModel) {
                 peer = peer,
                 blocked = peer.uuid in blocked,
                 always = peer.uuid in always,
-                onOpen = { vm.openPeer(peer) },
                 onPair = { pairing = nearby.beginPairing(peer) },
                 onForget = { nearby.forget(peer.uuid); nearby.inbox.setAlways(peer.uuid, false) },
                 onBlock = { nearby.inbox.block(peer.uuid, peer.uuid !in blocked) },
@@ -861,7 +860,6 @@ private fun PeerRow(
     peer: Peer,
     blocked: Boolean,
     always: Boolean,
-    onOpen: () -> Unit,
     onPair: () -> Unit,
     onForget: () -> Unit,
     onBlock: () -> Unit,
@@ -869,7 +867,8 @@ private fun PeerRow(
 ) {
     val colors = Filet.colors
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = if (peer.paired) onOpen else onPair)
+        // A paired phone is for sending to and taking from without a question; there is nothing to open.
+        Modifier.fillMaxWidth().then(if (peer.paired) Modifier else Modifier.clickable(onClick = onPair))
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -915,10 +914,7 @@ private fun PeerRow(
             fontSize = 11.sp, color = if (blocked) colors.accent else colors.bad,
             modifier = Modifier.clickable(onClick = onBlock).padding(horizontal = 6.dp, vertical = 4.dp),
         )
-        Text(
-            if (peer.paired) "Open" else "Pair",
-            fontSize = 11.sp, color = colors.accent,
-        )
+        if (!peer.paired) Text("Pair", fontSize = 11.sp, color = colors.accent)
         if (peer.paired) {
             Spacer(Modifier.width(10.dp))
             Icon(

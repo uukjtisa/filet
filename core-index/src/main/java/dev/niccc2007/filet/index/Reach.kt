@@ -137,7 +137,7 @@ data class VolumeKey(val root: VPath) {
          * `check-reach.mjs` fails the build when a provider declares `remote = true` with a
          * scheme that is missing here.
          */
-        val REMOTE_SCHEMES = setOf("smb", "sftp", "ftp", "dav", "peer")
+        val REMOTE_SCHEMES = setOf("smb", "sftp", "ftp", "dav")
 
         fun of(root: VPath) = VolumeKey(root)
     }

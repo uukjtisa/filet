@@ -7,7 +7,6 @@ import dev.niccc2007.filet.vfs.provider.ArchiveProvider
 import dev.niccc2007.filet.vfs.provider.RootProvider
 import dev.niccc2007.filet.vfs.provider.SafProvider
 import dev.niccc2007.filet.vfs.provider.net.NetProtocol
-import dev.niccc2007.filet.vfs.provider.net.PeerProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -47,7 +46,6 @@ class GraphSmokeTest {
             NetProtocol.SFTP.scheme,
             NetProtocol.FTP.scheme,
             NetProtocol.WEBDAV.scheme,
-            PeerProvider.SCHEME,
         )
         assertEquals(
             "a promised provider is missing from the VFS",

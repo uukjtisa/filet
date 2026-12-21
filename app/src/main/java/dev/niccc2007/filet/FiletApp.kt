@@ -25,7 +25,6 @@ import dev.niccc2007.filet.vfs.provider.RootProvider
 import dev.niccc2007.filet.vfs.provider.SafProvider
 import dev.niccc2007.filet.vfs.provider.net.FtpProvider
 import dev.niccc2007.filet.vfs.provider.net.NetConnections
-import dev.niccc2007.filet.vfs.provider.net.PeerProvider
 import dev.niccc2007.filet.vfs.provider.net.SftpProvider
 import dev.niccc2007.filet.vfs.provider.net.SmbProvider
 import dev.niccc2007.filet.vfs.provider.net.WebDavProvider
@@ -214,7 +213,6 @@ class FiletGraph(context: Context) {
         SftpProvider(connections),
         FtpProvider(connections),
         WebDavProvider(connections),
-        PeerProvider { nearby.endpoints() },
         dev.niccc2007.filet.locker.LockerProvider { id -> lockers.of(id) },
     )
 

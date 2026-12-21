@@ -8635,13 +8635,6 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     val nearby get() = graph.nearby
     val connections get() = graph.connections
 
-    /** A peer opens in a pane, exactly like a volume. That is the whole feature. */
-    fun openPeer(peer: dev.niccc2007.filet.nearby.Peer) {
-        val pane = focusedPane() ?: return
-        // walking: a mount root, so there is no trunk above it to open.
-        pane.navigateTo(dev.niccc2007.filet.vfs.provider.net.PeerProvider.mount(peer.uuid))
-    }
-
     /**
      * Open a saved network place in the focused pane.
      *
