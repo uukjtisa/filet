@@ -21,6 +21,9 @@ import dev.niccc2007.filet.vfs.provider.Archives
 import dev.niccc2007.filet.vfs.provider.SplitSink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -127,6 +130,27 @@ class FileOperations(
      * is why [ActionGate.fromFailure] exists and why both produce the same [Denial].
      */
     private fun permit(action: FileAction, path: VPath): Denial? = vfs.permit(action, path)
+
+    /** Work that follows a job without holding up its end (a bin's trim). */
+    private val after = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    /** How long each stage of a delete took, for its one log line: a slow delete says where. */
+    private class DeleteClock {
+        private val began = System.nanoTime()
+        private var last = began
+        private val laps = ArrayList<Pair<String, Long>>()
+        fun lap(what: String) {
+            val now = System.nanoTime()
+            laps += what to (now - last) / 1_000_000
+            last = now
+        }
+        fun words(): String {
+            val moves = laps.filter { it.first == "move" }.map { it.second }
+            val rest = laps.filter { it.first != "move" }.joinToString(", ") { "${it.first} ${it.second}ms" }
+            val m = if (moves.isEmpty()) "" else ", moves ${moves.sum()}ms (${moves.joinToString("/")})"
+            return "$rest$m, total ${(System.nanoTime() - began) / 1_000_000}ms"
+        }
+    }
 
     /**
      * @param clashes what a taken name does: asked by default (Skip, Replace, Keep both), one
@@ -436,6 +460,7 @@ class FileOperations(
      * deleted - the question said it would be kept.
      */
     private suspend fun deleteViaBin(b: dev.niccc2007.filet.bin.Bins, items: List<VPath>, toBin: Set<VPath>?): OpResult {
+        val clock = DeleteClock()
         val id = ledger.start(
             "Deleting ${items.size} item(s)",
             cancel = currentCoroutineContext()[kotlinx.coroutines.Job],
@@ -447,8 +472,14 @@ class FileOperations(
         // Planned once the job shows, not before: the plan walks every folder to check it against
         // the bin's cap, and a walk of a network folder left the delete invisible until it ended.
         ledger.progress(id, 0f, "Measuring", doneItems = 0)
-        val nodes = items.mapNotNull { p -> runCatching { withContext(Dispatchers.IO) { vfs.stat(p) } }.getOrNull() }
+        clock.lap("start")
+        // Side by side: one round trip each on a network drive, and nothing depends on the order.
+        val nodes = kotlinx.coroutines.coroutineScope {
+            items.map { p -> async(Dispatchers.IO) { runCatching { vfs.stat(p) }.getOrNull() } }.awaitAll().filterNotNull()
+        }
+        clock.lap("stat")
         val plans = b.plan(nodes) { dev.niccc2007.filet.browser.humanSize(it) }.associateBy { it.node.path }
+        clock.lap("plan")
         val binned = ArrayList<dev.niccc2007.filet.bin.BinItem>()
         val failed = ArrayList<Pair<VPath, String>>()
         val removed = ArrayList<VPath>()
@@ -471,6 +502,7 @@ class FileOperations(
             val plan = plans[p]
             if (plan != null && plan.toBin) {
                 val went = runCatching { withContext(Dispatchers.IO) { b.moveIn(plan) } }
+                clock.lap("move")
                 // Refused by the place itself: its reason, not the bin's (a file open on the PC, one
                 // Windows keeps for itself). A delete for good would be refused the same way.
                 went.exceptionOrNull()?.let { e ->
@@ -504,8 +536,12 @@ class FileOperations(
         report(id, done, failed)
         if (failed.isNotEmpty()) offerAgain(id) { delete(failed.map { it.first }, toBin = toBin) }
         announce(removed)
-        // The limits hold after every move in: the oldest go first, a drive at a time.
-        for (top in binned.map { it.top }.distinct()) runCatching { withContext(Dispatchers.IO) { b.trim(VPath.parse(top)) } }
+        // The limits hold after every move in: the oldest go first, a drive at a time. After the
+        // job, not in it: reading a network bin whole is a request per item it holds, and the
+        // folder's refresh and the Undo message waited for it.
+        val tops = binned.map { it.top }.distinct()
+        if (tops.isNotEmpty()) after.launch { for (top in tops) runCatching { b.trim(VPath.parse(top)) } }
+        dev.niccc2007.filet.log.FiletLog.i("delete") { "${items.size} to the bin: ${clock.words()}, ${binned.size} in, ${failed.size} failed" }
         return OpResult(done, failed, denials, binned = binned)
     }
 

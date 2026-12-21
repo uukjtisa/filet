@@ -1617,6 +1617,34 @@ class PaneController(
     fun reapply() = _state.update { render(it) }
 
     /**
+     * Rows a delete has taken, out of the list from the moment it is confirmed rather than when the
+     * folder is next read. Bug identified here: on a network drive the rows stayed until the whole
+     * job and a fresh listing came back, which read as the delete not happening.
+     */
+    private var leaving: Set<VPath> = emptySet()
+
+    /** [paths] out of the list now; [settle] says how it went. */
+    fun leave(paths: Set<VPath>) {
+        leaving = leaving + paths
+        // A tree's open folders and a search's results are lists of their own: out of those too.
+        _state.update { s ->
+            val r = render(s)
+            r.copy(
+                branches = r.branches.mapValues { (_, kids) -> if (kids.any { it.path in paths }) kids.filterNot { it.path in paths } else kids },
+                search = if (r.search.hits.none { it.node.path in paths }) r.search else r.search.copy(hits = r.search.hits.filterNot { it.node.path in paths }),
+            )
+        }
+    }
+
+    /** The delete of [paths] is over: those in [gone] leave the listing, the rest come back. */
+    fun settle(paths: Set<VPath>, gone: Set<VPath>) {
+        if (leaving.none { it in paths }) return
+        leaving = leaving - paths
+        if (gone.isNotEmpty()) raw = raw.filterNot { it.path in gone }
+        _state.update { render(it) }
+    }
+
+    /**
      * Every open fold's children put in [spec]'s order, sorted off the main thread as a read is.
      *
      * Bug identified here: a fold's children were sorted once, when it was read, so in Tree view
@@ -1646,7 +1674,8 @@ class PaneController(
         val view = views.at(s.cwd)
         val showHidden = view.showHidden
         val spec: SortSpec = view.sortFor(s.diskMap)
-        val filtered = if (showHidden) raw else raw.filterNot { it.hidden || it.name.startsWith(".") }
+        val shown = if (leaving.isEmpty()) raw else raw.filterNot { it.path in leaving }
+        val filtered = if (showHidden) shown else shown.filterNot { it.hidden || it.name.startsWith(".") }
         // Disk map keeps its own sort, with a folder's measured total as its size - see
         // DiskOrder. In Size order the rows hold still while the walk runs and settle once, when
         // it ends (round 3, flaw 3): an order that moved four times a second could not be read.

@@ -2535,7 +2535,16 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         val u = _state.value.binUndo ?: return
         _state.update { it.copy(binUndo = null) }
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            for (i in u.items) runCatching { graph.bins.restore(i, dev.niccc2007.filet.vfs.provider.CollisionChoice.KEEP_BOTH) }
+            // Said when one could not be put back, in the Bin page's words. Bug identified here: a
+            // failed Undo was swallowed, and the file just did not come back.
+            var failed = 0
+            var why: String? = null
+            for (i in u.items) {
+                runCatching { graph.bins.restore(i, dev.niccc2007.filet.vfs.provider.CollisionChoice.KEEP_BOTH) ?: error("it could not be put back") }
+                    .onFailure { failed++; if (why == null) why = (it as? dev.niccc2007.filet.vfs.VfsException.AccessDenied)?.cause?.message ?: it.message }
+            }
+            val ok = u.items.size - failed
+            if (failed > 0) toast(if (ok == 0) "Couldn't restore: ${why ?: "it could not be put back"}" else "Restored $ok, $failed couldn't be put back")
             refreshPanes()
         }
     }
@@ -2731,8 +2740,21 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         // for good when it failed. Only a pane holding these items: another tab's selection is its own.
         val going = items.mapTo(HashSet()) { it.path }
         _tabs.value.forEach { t -> if (t.state.value.selected.any { it in going }) t.clearSelection() }
+        // And the rows leave with it; what fails comes back when the job ends (PaneController.leave).
+        _tabs.value.forEach { it.leave(going) }
+        // With the job's own line ("to the bin: start, stat, plan, moves"), where a slow delete waited.
+        dev.niccc2007.filet.log.FiletLog.i("delete") { "confirmed ${items.size}${if (forGood) " for good" else ""}" }
         viewModelScope.launch {
-            val r = graph.ops.delete(items.map { it.path }, forGood, toBin)
+            val r = try {
+                graph.ops.delete(items.map { it.path }, forGood, toBin)
+            } catch (e: Throwable) {
+                // Stopped part way: whatever went is gone from the next listing, read now.
+                _tabs.value.forEach { it.settle(going, emptySet()) }
+                refreshPanes()
+                throw e
+            }
+            val kept = r.failed.mapTo(HashSet()) { it.first }
+            _tabs.value.forEach { it.settle(going, going - kept) }
             if (r.binned.isNotEmpty()) {
                 val bytes = r.binned.sumOf { it.bytes }
                 val say = graph.prefs.binSayHolds.value && bytes >= dev.niccc2007.filet.bin.BinRules.SAY_FROM

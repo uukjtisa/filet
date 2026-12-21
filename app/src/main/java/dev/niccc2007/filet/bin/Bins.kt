@@ -153,14 +153,28 @@ class Bins(
             archive = if (inArchive) archiveOf(p.node.path).toString() else null,
         )
         return try {
-            ensure(top)
-            writeRecord(top, item)
+            val checked = ensure(top)
+            try {
+                writeRecord(top, item)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Its folders were made earlier in this run and have gone since (emptied by hand,
+                // or another phone's clean-up): made again, and the record written once more.
+                synchronized(ensured) { ensured -= top }
+                ensure(top)
+                writeRecord(top, item)
+            }
             val dest = filesDir(top).child(id)
             if (inArchive) {
                 vfs.copy(p.node.path, filesDir(top), rename = id)
             } else if (vfs.moveAside(p.node.path, dest) == null) {
-                runCatching { vfs.delete(infoDir(top).child(id)) }
-                return null
+                // Folders taken on trust from earlier in this run may be gone: made again, tried once more.
+                val again = !checked && run { synchronized(ensured) { ensured -= top }; ensure(top); vfs.moveAside(p.node.path, dest) != null }
+                if (!again) {
+                    runCatching { vfs.delete(infoDir(top).child(id)) }
+                    return null
+                }
             }
             noteTop(top.toString())
             if (!inArchive) wrote(listOf(p.node.path))
@@ -387,13 +401,24 @@ class Bins(
         return null
     }
 
-    private suspend fun ensure(top: VPath) {
+    /**
+     * A bin's folders, made where missing. Once per bin per run: on a network drive each check is a
+     * round trip, and four of them before every item was most of a delete's time. A record that
+     * can't be written, or an item that can't be moved in, makes them again ([moveIn]). True when
+     * they were checked now.
+     */
+    private suspend fun ensure(top: VPath): Boolean {
+        if (synchronized(ensured) { top in ensured }) return false
         for (d in listOf(binDir(top), filesDir(top), infoDir(top))) {
             if (vfs.stat(d) == null) runCatching { vfs.create(d, isDir = true) }
         }
         val marker = binDir(top).child(NOMEDIA)
         if (vfs.stat(marker) == null) runCatching { vfs.create(marker, isDir = false) }
+        synchronized(ensured) { ensured += top }
+        return true
     }
+
+    private val ensured = HashSet<VPath>()
 
     private suspend fun writeRecord(top: VPath, i: BinItem) = withContext(Dispatchers.IO) {
         vfs.openWrite(infoDir(top).child(i.id)).use { it.write(BinItem.encode(i).encodeToByteArray()) }
