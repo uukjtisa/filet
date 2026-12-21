@@ -74,11 +74,26 @@ class DowngradeTest {
     fun `the question warns before data goes, and only that way is red`() {
         val lose = DowngradeWords.ask("GTA V", "4.4.5", Downgrade.Way.LOSE_DATA)
         assertTrue(lose.danger)
-        assertEquals("Uninstall and continue", lose.confirm)
+        assertEquals("Uninstall and install", lose.confirm)
         assertTrue(lose.warn!!.contains("deleted"))
         assertFalse(DowngradeWords.ask("GTA V", "4.4.5", Downgrade.Way.KEEP_DATA_DEBUGGABLE).danger)
         val root = DowngradeWords.ask("GTA V", "4.4.5", Downgrade.Way.KEEP_DATA_ROOT)
         assertFalse(root.danger)
         assertTrue(root.warn!!.contains("older version may not read"))
+    }
+
+    @Test
+    fun `the install questions without Elevated access say what Android wants`() {
+        val first = InstallWords.permission(still = false)
+        assertEquals("Filet doesn't have the **Install unknown apps** permission. Android requires it before any app can install an APK.", first.body)
+        assertEquals("Grant permission", first.confirm)
+        assertEquals("**Install unknown apps** is still off for Filet, so Android blocks the install.", InstallWords.permission(still = true).body)
+
+        val other = InstallWords.otherKey("Argus", rebuilt = false)
+        assertEquals("The installed Argus is signed with another key, so Android won't put this one over it.", other.body)
+        assertEquals("Uninstalling deletes its data on this phone: sign-in, settings and downloads.", other.warn)
+        assertEquals("Uninstall and install", other.confirm)
+        assertTrue(other.danger)
+        assertTrue(InstallWords.otherKey("Argus", rebuilt = true).body.endsWith("This one was rebuilt by Filet and carries Filet's key."))
     }
 }

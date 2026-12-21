@@ -32,6 +32,10 @@
       still asks. Without it that installer refuses the hand-off outright.
     -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Uninstalling the installed copy of an app signed with another key, or an older one, before
+         installing: Android's own uninstall, with its own confirmation. Without this permission
+         PackageInstaller.uninstall is refused outright. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!--

@@ -8422,66 +8422,47 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             } else {
                 null
             }
+            // The hold lets go once the last byte is in the install session (the install says when),
+            // not when somebody has answered Android's own screen, which can take minutes. Once only.
+            var released = false
+            val release = {
+                if (!released) {
+                    released = true
+                    hold?.close()
+                }
+            }
             try {
-                // A split bundle cannot go to the system installer as a file - it is a base plus
-                // its per-architecture, per-density and per-language pieces, and they have to be
-                // committed together in one session.
+                // Every install is one dialogue ([appJobs]), with or without Elevated access.
+                // A split bundle is a base plus its per-architecture, per-density and per-language
+                // pieces, committed together in one session. An APK is streamed into a session by
+                // Filet itself, so one with no plain path (inside a zip, in a closed folder, on a
+                // share) installs too, and no unsealed copy of a Locker's package is left where the
+                // lock cannot reach it. Handing the file to Android with ACTION_VIEW showed Filet's
+                // user nothing and told Filet nothing of how it ended.
                 if (dev.niccc2007.filet.apk.SplitPackage.isSplitBundle(node.name)) {
-                    installSplitBundle(node)
-                    return@launch
+                    installSplitBundle(node, release)
+                } else {
+                    installFromLocker(node, release)
                 }
-                if (hold != null) {
-                    installFromLocker(node)
-                    return@launch
-                }
-                val os = graph.vfs.osPath(node.path)
-                // Streamed into an install session by Filet itself: with Elevated access running
-                // (no prompt), and for an APK with no plain path, one inside a zip or a closed
-                // folder, which the system installer could not be handed as a file.
-                if (graph.elevated.running || os == null) {
-                    installFromLocker(node)
-                    return@launch
-                }
-                val uri = graph.files.shareUri(graph.files.fileAt(os))
-                if (uri == null) { toast("Could not hand this APK to the installer."); return@launch }
-                val i = android.content.Intent(android.content.Intent.ACTION_VIEW)
-                    .setDataAndType(uri, "application/vnd.android.package-archive")
-                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                onIntent?.invoke(i)
             } finally {
-                hold?.close()
+                release()
             }
         }
     }
 
     /**
-     * One APK out of the Locker, streamed into an install session by Filet itself. The system
-     * installer is never handed a file to read later, so no unsealed copy of the package is
-     * left lying where the lock cannot reach it.
+     * One APK, streamed into an install session by Filet itself, in the one install dialogue (with
+     * or without Elevated access). The system installer is never handed a file to read later, so no
+     * unsealed copy of a Locker's package is left where the lock cannot reach it. [streamed] runs
+     * when the last byte is in the session, so the Locker's hold can end there.
      */
-    private suspend fun installFromLocker(node: VNode) {
-        // Through Elevated access: its dialogue says everything, from the first byte to Open.
-        if (graph.elevated.running) {
-            appJobs.install(
-                node, listOf(node.name), node.size,
-                { _ -> kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { graph.vfs.openRead(node.path) to node.size }.getOrNull() } },
-                readable = !lockerPrivate(node) && graph.vfs.osPath(node.path) != null,
-            )
-            return
-        }
-        toast("Installing ${node.name}…")
-        val result = withContext(Dispatchers.IO) {
-            dev.niccc2007.filet.apk.SplitInstall.install(
-                context = graph.app,
-                label = node.name.substringBeforeLast('.'),
-                entries = listOf(node.name),
-            ) { _ -> runCatching { graph.vfs.openRead(node.path) to node.size }.getOrNull() }
-        }
-        when (result) {
-            is dev.niccc2007.filet.apk.SplitInstall.Result.Failed -> toast(result.why)
-            is dev.niccc2007.filet.apk.SplitInstall.Result.Installed -> toast("Installed ${node.name.substringBeforeLast('.')}")
-            is dev.niccc2007.filet.apk.SplitInstall.Result.Handed -> Unit
-        }
+    private suspend fun installFromLocker(node: VNode, streamed: () -> Unit) {
+        appJobs.install(
+            node, listOf(node.name), node.size,
+            { _ -> kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { graph.vfs.openRead(node.path) to node.size }.getOrNull() } },
+            readable = !lockerPrivate(node) && graph.vfs.osPath(node.path) != null,
+            streamed = streamed,
+        )
     }
 
     /**
@@ -8492,7 +8473,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * archive into the install session. Nothing is unpacked to disk: a large bundle would
      * otherwise need twice its own size free, on the device least likely to have it.
      */
-    private suspend fun installSplitBundle(node: VNode) {
+    private suspend fun installSplitBundle(node: VNode, streamed: () -> Unit) {
         val mount = runCatching {
             if (lockerPrivate(node)) {
                 // A Locker bundle has no plain path to mount: it is read through its stand-in, a
@@ -8538,47 +8519,20 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             return if (placed == obbs.size) "Data file placed" else "Its OBB data file has to be placed by hand"
         }
 
-        // Through Elevated access: its dialogue says everything, from the first byte to Open.
-        if (graph.elevated.running) {
-            appJobs.install(
-                node, chosen, chosen.sumOf { byName[it]?.size?.coerceAtLeast(0) ?: 0L },
-                { entry ->
-                    val member = byName[entry]
-                    if (member == null) null
-                    else kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { graph.vfs.openRead(member.path) to member.size }.getOrNull() }
-                },
-                readable = !lockerPrivate(node),
-                afterStep = "Place its data file".takeIf { extras.any { it.endsWith(".obb", ignoreCase = true) } },
-            ) { listOfNotNull(placeObbs()) }
-            return
-        }
-        toast("Installing ${chosen.size} piece(s) from ${node.name}…")
-
-        // The whole install, not just the opens: each piece is streamed into the session from
-        // this thread, and a bundle can be sitting on a mounted share.
-        val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
-            dev.niccc2007.filet.apk.SplitInstall.install(
-                context = graph.app,
-                label = node.name.substringBeforeLast('.'),
-                entries = chosen,
-            ) { entry ->
-                val member = byName[entry] ?: return@install null
-                runCatching { graph.vfs.openRead(member.path) to member.size }.getOrNull()
-            }
-        }
-
-        when (result) {
-            is dev.niccc2007.filet.apk.SplitInstall.Result.Handed ->
-                // Said out loud because an OBB is not part of the install and the game will
-                // ask for its data on first run with no explanation of where it went.
-                if (extras.any { it.endsWith(".obb", ignoreCase = true) }) {
-                    toast("Confirm the install. This bundle also carries an OBB data file that has to be placed by hand.")
-                }
-            // Elevated access started between the check above and the install: the same OBB step.
-            is dev.niccc2007.filet.apk.SplitInstall.Result.Installed ->
-                toast("Installed ${node.name.substringBeforeLast('.')}" + (placeObbs()?.let { ". $it" } ?: ""))
-            is dev.niccc2007.filet.apk.SplitInstall.Result.Failed -> toast(result.why)
-        }
+        // One dialogue says everything, from the first byte to Open, with or without Elevated
+        // access. Without it an OBB can't be placed (Android/obb is closed), and the dialogue says so.
+        appJobs.install(
+            node, chosen, chosen.sumOf { byName[it]?.size?.coerceAtLeast(0) ?: 0L },
+            { entry ->
+                val member = byName[entry]
+                if (member == null) null
+                else kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { graph.vfs.openRead(member.path) to member.size }.getOrNull() }
+            },
+            readable = !lockerPrivate(node),
+            afterStep = "Place its data file".takeIf { graph.elevated.running && extras.any { it.endsWith(".obb", ignoreCase = true) } },
+            after = { listOfNotNull(placeObbs()) },
+            streamed = streamed,
+        )
     }
 
     fun editManifest(node: VNode) {

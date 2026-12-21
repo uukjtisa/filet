@@ -181,4 +181,128 @@ class AppWorkTest {
         assertEquals("2 min 5 s", AppWorkWords.took(125_000))
         assertNull(AppWorkWords.fraction(5, -1))
     }
+
+    @Test
+    fun `a step can wait on a note, which goes when it ends`() {
+        var s = AppSteps.on(AppSteps.plan(listOf("Copy", "Install")), "Install", 0)
+        s = AppSteps.noted(s, "Confirm on Android's screen")
+        assertEquals("Confirm on Android's screen", s.first { it.at == At.NOW }.note)
+        assertNull(AppSteps.ended(s, 5).first().note)
+        assertNull(AppSteps.failed(s, 5, "no").first { it.at == At.BAD }.note)
+    }
+
+    @Test
+    fun `a step true before the job began is ticked ahead of the ones to come`() {
+        val s = AppSteps.did(AppSteps.plan(listOf("Read", "Copy")), "Install unknown apps granted")
+        assertEquals(listOf("Install unknown apps granted" to At.OK, "Read" to At.WAIT, "Copy" to At.WAIT), s.map { it.name to it.at })
+        val running = AppSteps.on(s, "Read", 10)
+        assertEquals(listOf("Install unknown apps granted", "Read", "Copy"), running.map { it.name })
+    }
+
+    @Test
+    fun `try again keeps what went well, and plans the failed step and the rest afresh`() {
+        var s = AppSteps.plan(listOf("Read", "Copy", "Install"))
+        s = AppSteps.on(s, "Read", 0)
+        s = AppSteps.on(s, "Copy", 1)
+        s = AppSteps.on(s, "Install", 5)
+        s = AppSteps.failed(s, 9, "You cancelled on Android's screen")
+        val again = AppSteps.retry(s, listOf("Copy", "Install"))
+        assertEquals(listOf("Read" to At.OK, "Copy" to At.WAIT, "Install" to At.WAIT), again.map { it.name to it.at })
+    }
+
+    @Test
+    fun `backing out of Android's screen offers Try again, and yes plans the install afresh`() = runBlocking {
+        val run = work.begin(AppWork.Kind.INSTALL, app, strip = AppWork.Strip.INSTALLER)
+        run.start("Installing GTA V", listOf("Read the app", "Copy to the installer", "Install"), null)
+        run.step("Read the app")
+        run.step("Copy to the installer")
+        run.step("Install")
+        run.waitingOn("Confirm on Android's screen")
+        val again = async { run.retry("You cancelled on Android's screen", listOf("Copy to the installer", "Install")) }
+        yield()
+        val v = work.state.value.view!!
+        assertEquals(AppWork.Stage.Retry, v.stage)
+        assertEquals("You cancelled on Android's screen", v.steps.first { it.at == At.BAD }.why)
+        assertEquals(JobState.WAITING, row().state)
+        work.answer(true)
+        assertTrue(again.await())
+        assertEquals(listOf("Read the app" to At.OK, "Copy to the installer" to At.WAIT, "Install" to At.WAIT), work.state.value.view!!.steps.map { it.name to it.at })
+        assertTrue(work.state.value.view!!.stage is AppWork.Stage.Working)
+    }
+
+    @Test
+    fun `Close after backing out ends the job and leaves no row`() = runBlocking {
+        val run = work.begin(AppWork.Kind.INSTALL, app, strip = AppWork.Strip.INSTALLER)
+        run.start("Installing GTA V", listOf("Install"), null)
+        run.step("Install")
+        val again = async { run.retry("You cancelled on Android's screen", listOf("Install")) }
+        yield()
+        work.answer(false)
+        assertFalse(again.await())
+        assertNull(work.state.value.view)
+        assertTrue(ledger.jobs.value.isEmpty())
+    }
+
+    @Test
+    fun `Show it again runs what the open screen's button was given, and only while it is offered`() {
+        val run = work.begin(AppWork.Kind.INSTALL, app, strip = AppWork.Strip.INSTALLER)
+        run.start("Installing GTA V", listOf("Install"), null)
+        run.step("Install")
+        var shown = 0
+        run.waitingOn("Android's screen is still open") { shown++ }
+        assertEquals(AppWork.Stage.Working(stoppable = true, again = true), work.state.value.view!!.stage)
+        assertEquals("Android's screen is still open", work.state.value.view!!.steps.first { it.at == At.NOW }.note)
+        work.again()
+        assertEquals(1, shown)
+        run.waitingOn("Confirm on Android's screen")
+        assertEquals(AppWork.Stage.Working(stoppable = true, again = false), work.state.value.view!!.stage)
+        work.again()
+        assertEquals(1, shown)
+    }
+
+    @Test
+    fun `finished while Filet was away, the dialogue closes itself and the row reads Installed with Open`() {
+        var said: Pair<Boolean, String>? = null
+        work.say = { failed, words -> said = failed to words }
+        val run = work.begin(AppWork.Kind.INSTALL, app, strip = AppWork.Strip.INSTALLER)
+        run.start("Installing GTA V", listOf("Install"), null)
+        run.step("Install")
+        run.done("Installed", "Installed GTA V", listOf("Installed in 3 s"), opens = "com.example", seen = false)
+        assertNull(work.state.value.view)
+        assertEquals(false to "Installed GTA V", said)
+        assertEquals(JobState.DONE, row().state)
+        assertEquals(listOf(JobAction.OPEN_APP), JobActions.of(row()))
+        assertEquals("Android's installer", row().source)
+    }
+
+    @Test
+    fun `finished with Filet in front, the dialogue shows Installed as before`() {
+        val run = work.begin(AppWork.Kind.INSTALL, app, strip = AppWork.Strip.INSTALLER)
+        run.start("Installing GTA V", listOf("Install"), null)
+        run.step("Install")
+        run.done("Installed", "Installed GTA V", listOf("Installed in 3 s"), opens = "com.example")
+        assertTrue(work.state.value.view!!.stage is AppWork.Stage.Done)
+    }
+
+    @Test
+    fun `an app that can't run here is turned down with its reason, checked before anything ran`() {
+        val run = work.begin(AppWork.Kind.INSTALL, app, strip = AppWork.Strip.INSTALLER)
+        run.start("Installing GTA V", listOf("Read the app", "Copy to the installer", "Install"), null)
+        run.step("Read the app")
+        run.cant("GTA V", "Can't install GTA V", "Needs Android 14 · this phone has 12", "GTA V needs Android 14. This phone has Android 12.")
+        val v = work.state.value.view!!
+        assertEquals(AppWork.Stage.Cant("GTA V needs Android 14. This phone has Android 12."), v.stage)
+        assertEquals(AppWork.Strip.CHECKED, v.strip)
+        assertEquals(JobState.FAILED, row().state)
+    }
+
+    @Test
+    fun `bold marks in a sentence are cut out, and an unclosed one stays as written`() {
+        assertEquals(
+            listOf("Filet doesn't have the " to false, "Install unknown apps" to true, " permission." to false),
+            AppWorkWords.spans("Filet doesn't have the **Install unknown apps** permission."),
+        )
+        assertEquals(listOf("**open" to false), AppWorkWords.spans("**open"))
+        assertEquals(listOf("plain" to false), AppWorkWords.spans("plain"))
+    }
 }

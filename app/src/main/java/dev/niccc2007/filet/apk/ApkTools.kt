@@ -181,6 +181,82 @@ class ApkTools(
     }
 
     /**
+     * What an install needs to know, read by Android's own parser so it agrees with what installs:
+     * the APK, whatever is installed under its package, and this phone. Null when the file can't be
+     * read (not an APK, or one only a copy could be read from and that failed). The install
+     * dialogue and the APK screen's Install card both decide from this ([InstallCase.of]).
+     *
+     * Signers are every certificate in the signing lineage when there is one, else the current
+     * signers, as SHA-256 hex: an APK whose key was rotated still carries the old certificate, and
+     * it is that overlap with the installed copy which lets Android update over it.
+     *
+     * Reading the signature checks the whole file, which takes seconds on a large game; callers
+     * run it behind a "Read the app" step.
+     */
+    suspend fun installFacts(apk: VPath): Triple<InstallCase.Apk, InstallCase.Installed?, InstallCase.Phone>? =
+        installRead(apk)?.let { Triple(it.apk, it.installed, it.phone) }
+
+    /** [installFacts] with the name and package the dialogue titles itself with, read in the same pass. */
+    class InstallRead(
+        val apk: InstallCase.Apk,
+        val installed: InstallCase.Installed?,
+        val phone: InstallCase.Phone,
+        val label: String,
+        val packageName: String,
+    )
+
+    suspend fun installRead(apk: VPath): InstallRead? = withContext(Dispatchers.IO) {
+        try {
+            val os = readableApk(apk)
+            val pm = context.packageManager
+            @Suppress("DEPRECATION")
+            val flags = if (android.os.Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+            val info = pm.getPackageArchiveInfo(os, flags) ?: return@withContext null
+            val abis = LinkedHashSet<String>()
+            ZipFile(File(os)).use { zip ->
+                for (e in zip.entries()) {
+                    val n = e.name
+                    if (n.startsWith("lib/")) n.split('/').getOrNull(1)?.takeIf { it.isNotBlank() }?.let { abis += it }
+                }
+            }
+            val mine = InstallCase.Apk(
+                versionCode = info.longVersionCode,
+                versionName = info.versionName,
+                minSdk = info.applicationInfo?.minSdkVersion?.takeIf { it > 0 },
+                abis = abis.toList(),
+                signers = signersOf(info),
+            )
+            val had = runCatching { pm.getPackageInfo(info.packageName, flags) }.getOrNull()?.let {
+                InstallCase.Installed(it.longVersionCode, it.versionName, signersOf(it))
+            }
+            val label = info.applicationInfo?.let { runCatching { pm.getApplicationLabel(it).toString() }.getOrNull() }.orEmpty()
+            InstallRead(
+                mine, had,
+                InstallCase.Phone(android.os.Build.VERSION.SDK_INT, android.os.Build.SUPPORTED_ABIS.toList()),
+                label, info.packageName,
+            )
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun signersOf(info: android.content.pm.PackageInfo): Set<String> {
+        val raw: List<android.content.pm.Signature> = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            val si = info.signingInfo ?: return emptySet()
+            (if (si.hasPastSigningCertificates()) si.signingCertificateHistory else si.apkContentsSigners)?.toList().orEmpty()
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures?.toList().orEmpty()
+        }
+        return raw.map { sig ->
+            java.security.MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
+                .joinToString("") { b -> "%02x".format(b) }
+        }.toSet()
+    }
+
+    /**
      * An APK on a share, read where it lies: the manifest, the resource table, the icon's files,
      * the dex headers and the signing block, through ranged reads. Step 3 of `REMOTE-FILES.md`.
      *

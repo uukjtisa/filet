@@ -15,8 +15,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Jobs on apps done through Elevated access, each shown in ONE dialogue from its question to its
- * answer ([AppWorkDialog]): an install (and going back a version), Undo update, Clear data.
+ * Jobs on apps, each shown in ONE dialogue from its question to its answer ([AppWorkDialog]): an
+ * install (through Elevated access or Android's own installer, with its uninstall and going back a
+ * version), Undo update, Clear data.
  *
  * Bug identified here: with Elevated access on, an install skipped Android's own install screen,
  * which had been the only thing on screen, and Filet showed nothing in its place until a two-second
@@ -40,11 +41,31 @@ class AppWork(
     /** The app a job is about. [was] and [now] are versions: the one installed, the one it goes to. */
     data class App(val label: String, val icon: Bitmap? = null, val was: String? = null, val now: String? = null, val size: String? = null)
 
+    /** How the job is done, in the strip under the app: what the dialogue says and which colours it wears. */
+    enum class Strip(val words: String) {
+        /** Through Elevated access: the accent edge and tag. Nothing else wears them. */
+        ELEVATED("Elevated access"),
+        INSTALLER("Android's installer"),
+
+        /** The installed app is signed with another key. A warning, since it asks to delete data. */
+        SIGNATURE("Another signature"),
+
+        /** Turned down before anything ran: this phone can't run it. */
+        CHECKED("Checked before anything ran"),
+    }
+
     sealed interface Stage {
         /** A question first: going back a version, Undo update, Clear data. */
         data class Ask(val body: String, val warn: String?, val confirm: String, val danger: Boolean) : Stage
-        /** Running; the steps say what. Once Android has it, it can't be stopped, only hidden. */
-        data class Working(val stoppable: Boolean) : Stage
+        /**
+         * Running; the steps say what. Once Android has it, it can't be stopped, only hidden.
+         * [again]: Android's own screen was left open and may be shown again.
+         */
+        data class Working(val stoppable: Boolean, val again: Boolean = false) : Stage
+        /** Android's own screen was backed out of: the step that waited on it is crossed, and Try again is offered. */
+        data object Retry : Stage
+        /** Turned down before anything ran, for [body]: only Close. */
+        data class Cant(val body: String) : Stage
         /** [opens]: the package to open, when it has a screen to open. */
         data class Done(val lines: List<String>, val opens: String? = null) : Stage
         data object Failed : Stage
@@ -59,6 +80,7 @@ class AppWork(
         val stage: Stage,
         val steps: List<AppSteps.Step> = emptyList(),
         val row: Long? = null,
+        val strip: Strip = Strip.ELEVATED,
     )
 
     /** Every job not yet done with, and the one whose dialogue is up. */
@@ -72,21 +94,24 @@ class AppWork(
     private val keys = AtomicLong(1)
     private val answers = ConcurrentHashMap<Long, CompletableDeferred<Boolean>>()
 
+    /** What Show it again does, for the job that has Android's screen open. */
+    private val agains = ConcurrentHashMap<Long, () -> Unit>()
+
     /** Where an answer goes when the dialogue was hidden: Filet's short message. First: whether it failed. */
     @Volatile
     var say: (Boolean, String) -> Unit = { _, _ -> }
 
     /** A job begins, its dialogue up. One that was only asking, or already done, makes way for it. */
-    fun begin(kind: Kind, app: App, title: String = app.label): Run {
+    fun begin(kind: Kind, app: App, title: String = app.label, strip: Strip = Strip.ELEVATED): Run {
         _state.value.view?.let { v ->
             when (v.stage) {
-                is Stage.Ask -> answer(v.key, false)
-                is Stage.Done, Stage.Failed -> drop(v.key)
+                is Stage.Ask, Stage.Retry -> answer(v.key, false)
+                is Stage.Done, Stage.Failed, is Stage.Cant -> drop(v.key)
                 is Stage.Working -> Unit
             }
         }
         val key = keys.getAndIncrement()
-        _state.update { State(it.runs + (key to View(key, kind, app, title, Stage.Working(stoppable = true))), key) }
+        _state.update { State(it.runs + (key to View(key, kind, app, title, Stage.Working(stoppable = true), strip = strip)), key) }
         return Run(key)
     }
 
@@ -108,6 +133,11 @@ class AppWork(
         _state.value.shown?.let { answer(it, yes) }
     }
 
+    /** Show it again: Android's own screen for the job that is up. */
+    fun again() {
+        _state.value.shown?.let { agains[it]?.invoke() }
+    }
+
     /** Stop the job that is up. Its coroutine ends where it stands, and so does its row. */
     fun cancelNow() {
         val v = _state.value.view ?: return
@@ -119,7 +149,10 @@ class AppWork(
         answers.remove(key)?.complete(yes)
     }
 
-    private fun drop(key: Long) = _state.update { State(it.runs - key, it.shown.takeIf { s -> s != key }) }
+    private fun drop(key: Long) {
+        agains.remove(key)
+        _state.update { State(it.runs - key, it.shown.takeIf { s -> s != key }) }
+    }
 
     /** One job, for the code doing it. Every call is about this job, whichever dialogue is up. */
     inner class Run internal constructor(private val key: Long) {
@@ -134,7 +167,8 @@ class AppWork(
          */
         fun start(said: String, steps: List<String>, job: kotlinx.coroutines.Job?, from: String = "") {
             val v = view ?: return
-            val row = ledger.start(said, AppWorkWords.sub(v.app), source = "Elevated access", cancel = job, kind = JobKind.APP, from = from)
+            val source = if (v.strip == Strip.ELEVATED) "Elevated access" else "Android's installer"
+            val row = ledger.start(said, AppWorkWords.sub(v.app), source = source, cancel = job, kind = JobKind.APP, from = from)
             put { it.copy(row = row, steps = AppSteps.plan(steps)) }
         }
 
@@ -147,18 +181,48 @@ class AppWork(
         /** The steps still to come, now that it is known what they are. */
         fun plan(steps: List<String>) = put { it.copy(steps = AppSteps.replan(it.steps, steps)) }
 
+        /** How this job is done, once that is known: another signature turns the strip to a warning. */
+        fun strip(strip: Strip) = put { it.copy(strip = strip) }
+
+        /** [name] was already true before the job began; it is ticked in its place. */
+        fun did(name: String) = put { it.copy(steps = AppSteps.did(it.steps, name)) }
+
+        /**
+         * The running step waits on [note] ("Confirm on Android's screen"). [again]: Android's screen
+         * is open and may be shown again by [again], which is what its button runs.
+         */
+        fun waitingOn(note: String?, again: (() -> Unit)? = null) {
+            if (again != null) agains[key] = again else agains.remove(key)
+            put { it.copy(steps = AppSteps.noted(it.steps, note), stage = Stage.Working(stoppable = true, again = again != null)) }
+        }
+
         /**
          * Ask, and wait for the answer; its dialogue comes back up for it when it was hidden. No (or
          * dismissed, or another job taking the screen) ends the job and takes its row with it: nothing
          * was done.
          */
-        suspend fun ask(title: String, ask: Stage.Ask): Boolean {
+        suspend fun ask(title: String, ask: Stage.Ask): Boolean = answering(title, ask, "Waiting for your answer")
+
+        /**
+         * Android's own screen was backed out of at the running step: it is crossed with [why], and
+         * Try again is offered. Yes means plan [again] and go on; no ends the job and takes its row,
+         * since nothing was left half done.
+         */
+        suspend fun retry(why: String, again: List<String>): Boolean {
+            agains.remove(key)
+            put { it.copy(steps = AppSteps.failed(it.steps, now(), why)) }
+            val yes = answering(view?.title ?: "", Stage.Retry, "Cancelled on Android's screen")
+            if (yes) put { it.copy(steps = AppSteps.retry(it.steps, again)) }
+            return yes
+        }
+
+        private suspend fun answering(title: String, ask: Stage, rowSays: String): Boolean {
             val d = CompletableDeferred<Boolean>()
             answers[key] = d
             val before = view?.title ?: title
             put { it.copy(title = title, stage = ask) }
             _state.update { if (key in it.runs) it.copy(shown = key) else it }
-            view?.row?.let { ledger.waiting(it, "Waiting for your answer") }
+            view?.row?.let { ledger.waiting(it, rowSays) }
             val yes = d.await()
             if (yes) {
                 put { it.copy(title = before, stage = Stage.Working(stoppable = true)) }
@@ -190,14 +254,33 @@ class AppWork(
         /** The running step went wrong and more is done about it: the reason comes with [failed]. */
         fun stumbled() = put { it.copy(steps = AppSteps.failed(it.steps, now(), null)) }
 
-        /** It worked. [said] is the whole of it in a line, for the row and the message. */
-        fun done(title: String, said: String, lines: List<String>, opens: String? = null) {
+        /**
+         * It worked. [said] is the whole of it in a line, for the row and the message. [seen]: Filet
+         * was in front when it finished. Finished while Filet was away, Android's own page already
+         * said so and offered Open, so asking again on return would be a button already answered:
+         * the dialogue closes itself, and the row in Activity carries Installed with Open.
+         */
+        fun done(title: String, said: String, lines: List<String>, opens: String? = null, seen: Boolean = true) {
             view?.row?.let { row ->
                 ledger.retitle(row, said)
                 opens?.let { ledger.opensApp(row, it) }
                 ledger.finish(row, lines.joinToString(" · "))
             }
+            if (!seen) {
+                drop(key)
+                say(false, said)
+                return
+            }
             end(false, said) { it.copy(title = title, stage = Stage.Done(lines, opens), steps = AppSteps.ended(it.steps, now())) }
+        }
+
+        /** Turned down before anything ran: [body] says why, and the strip says it was checked first. */
+        fun cant(title: String, said: String, why: String, body: String) {
+            view?.row?.let { row ->
+                ledger.retitle(row, said)
+                ledger.fail(row, why)
+            }
+            end(true, "$said: $why") { it.copy(title = title, stage = Stage.Cant(body), strip = Strip.CHECKED) }
         }
 
         fun failed(title: String, said: String, why: String) {
@@ -239,6 +322,22 @@ object AppWorkWords {
             else -> app.now ?: app.was
         }
         return listOfNotNull(version, app.size).joinToString(" · ")
+    }
+
+    /** [text] cut at its `**bold**` marks: each piece and whether it is bold. An unclosed mark stays as written. */
+    fun spans(text: String): List<Pair<String, Boolean>> {
+        val out = ArrayList<Pair<String, Boolean>>()
+        var at = 0
+        while (true) {
+            val open = text.indexOf("**", at)
+            val close = if (open < 0) -1 else text.indexOf("**", open + 2)
+            if (open < 0 || close < 0) break
+            if (open > at) out += text.substring(at, open) to false
+            out += text.substring(open + 2, close) to true
+            at = close + 2
+        }
+        if (at < text.length) out += text.substring(at) to false
+        return out
     }
 
     fun size(bytes: Long): String? = bytes.takeIf { it > 0 }?.let { humanSize(it) }

@@ -353,6 +353,8 @@ class MainActivity : ComponentActivity() {
         dev.niccc2007.filet.icons.FolderShortcutIcon.refresh(this)
         // Pushes from other Filets arrive whenever Filet is open. See NearbyManager.openInbox.
         FiletApp.graphOf(this).nearby.openInbox()
+        // An install waiting on Android's own screen checks what happened there when Filet is back.
+        vm?.appJobs?.cameBack()
     }
 
     override fun onPause() {

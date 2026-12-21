@@ -8,7 +8,12 @@ import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.os.Build
 import android.util.DisplayMetrics
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Installing a split app bundle - `.xapk`, `.apkm`, `.apks`.
@@ -42,6 +47,43 @@ object SplitInstall {
     }
 
     /**
+     * Where one install's or uninstall's verdicts go, instead of a message. [token] ties the
+     * system's broadcast back to this watch; [session] is the install session's id once it exists,
+     * for asking Android whether it is working on it ([sessionBusy]).
+     */
+    class Watch(val onEvent: (InstallEvents.Event) -> Unit) {
+        val token: Int = InstallEvents.nextToken()
+
+        @Volatile
+        var session: Int = -1
+    }
+
+    /** Whether Android is working on session [id] now (its confirm was accepted), or null when it has no record of it. */
+    fun sessionBusy(context: Context, id: Int): Boolean? =
+        runCatching { context.packageManager.packageInstaller.getSessionInfo(id)?.isActive }.getOrNull()
+
+    /** A session Filet started and no longer wants: its staged bytes go. */
+    fun abandonSession(context: Context, id: Int) {
+        runCatching { context.packageManager.packageInstaller.abandonSession(id) }
+    }
+
+    /**
+     * Uninstall [pkg] through Android's own uninstaller, whose confirmation is shown by Android
+     * and whose verdict arrives at [watch]. Needs `REQUEST_DELETE_PACKAGES`: without it Android
+     * refuses the call outright, which is a failure here, not a thrown error.
+     */
+    fun uninstall(context: Context, pkg: String, watch: Watch): Result? {
+        InstallEvents.watch(watch)
+        return runCatching {
+            context.packageManager.packageInstaller.uninstall(pkg, statusIntent(context, watch.token).intentSender)
+            null
+        }.getOrElse {
+            InstallEvents.forget(watch)
+            Result.Failed("Android would not start the uninstall: ${it.message}")
+        }
+    }
+
+    /**
      * The device's own answers, for [SplitPackage.pick].
      *
      * Read from the running device rather than guessed, because every one of these being wrong
@@ -72,6 +114,11 @@ object SplitInstall {
         entries: List<String>,
         /** How an install through Elevated access goes: its dialogue's progress, rollback, going back. */
         elevated: dev.niccc2007.filet.elevated.ElevatedInstall.Options = dev.niccc2007.filet.elevated.ElevatedInstall.Options(),
+        /** Android's verdicts go here when given; without it they are shown as a message ([SplitInstallReceiver]). */
+        watch: Watch? = null,
+        /** How far the copy into the session is, in bytes of [total] (-1 when unknown), for the installer's own path. */
+        total: Long = -1,
+        progress: (done: Long, total: Long) -> Unit = { _, _ -> },
         open: suspend (String) -> Pair<InputStream, Long>?,
     ): Result {
         if (entries.isEmpty()) return Result.Failed("There are no APKs inside this bundle to install.")
@@ -87,6 +134,7 @@ object SplitInstall {
 
         val sessionId = runCatching { installer.createSession(params) }
             .getOrElse { return Result.Failed("Android would not start an install session: ${it.message}") }
+        watch?.session = sessionId
 
         val session = runCatching { installer.openSession(sessionId) }
             .getOrElse {
@@ -95,6 +143,8 @@ object SplitInstall {
             }
 
         try {
+            var done = 0L
+            var told = -1L
             for ((i, entry) in entries.withIndex()) {
                 val opened = open(entry)
                     ?: return abandon(installer, session, sessionId, "Could not read $entry out of the bundle.")
@@ -102,23 +152,44 @@ object SplitInstall {
                 // The name only has to be unique within the session; the installer reads the
                 // manifest inside each piece to work out what it actually is.
                 val name = "$i-" + entry.substringAfterLast('/')
-                runCatching {
+                try {
                     input.use { source ->
                         session.openWrite(name, 0, size).use { out ->
-                            source.copyTo(out, DEFAULT_BUFFER_SIZE)
+                            val buf = ByteArray(COPY_BUFFER)
+                            while (true) {
+                                // Cancel reaches the copy between chunks: a session left behind
+                                // by a cancelled install would hold its staged bytes.
+                                currentCoroutineContext().ensureActive()
+                                val n = source.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                done += n
+                                if (done - told >= PROGRESS_EVERY) {
+                                    told = done
+                                    progress(done, total)
+                                }
+                            }
                             session.fsync(out)
                         }
                     }
-                }.getOrElse {
-                    return abandon(installer, session, sessionId, "Writing $entry failed: ${it.message}")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    return abandon(installer, session, sessionId, "Writing $entry failed: ${e.message}")
                 }
             }
 
-            session.commit(statusIntent(context, sessionId).intentSender)
+            progress(done, total)
+            // Registered before the commit: the verdict can arrive before commit() returns.
+            watch?.let { InstallEvents.watch(it) }
+            session.commit(statusIntent(context, watch?.token ?: sessionId).intentSender)
             session.close()
             return Result.Handed
         } catch (t: Throwable) {
-            return abandon(installer, session, sessionId, t.message ?: "the install session failed")
+            watch?.let { InstallEvents.forget(it) }
+            val failed = abandon(installer, session, sessionId, t.message ?: "the install session failed")
+            if (t is CancellationException) throw t
+            return failed
         }
     }
 
@@ -139,11 +210,15 @@ object SplitInstall {
         return Result.Failed(why)
     }
 
-    private fun statusIntent(context: Context, sessionId: Int): PendingIntent {
-        val intent = Intent(ACTION_STATUS).setPackage(context.packageName)
+    private const val COPY_BUFFER = 256 * 1024
+    private const val PROGRESS_EVERY = 2L * 1024 * 1024
+
+    /** [token] is the request code too: one PendingIntent per job, or the second job's extras overwrite the first's. */
+    private fun statusIntent(context: Context, token: Int): PendingIntent {
+        val intent = Intent(ACTION_STATUS).setPackage(context.packageName).putExtra(EXTRA_TOKEN, token)
         return PendingIntent.getBroadcast(
             context,
-            sessionId,
+            token,
             intent,
             // MUTABLE is required: the platform writes the status extras into this intent
             // before delivering it, and an immutable one arrives empty.
@@ -152,6 +227,18 @@ object SplitInstall {
     }
 
     const val ACTION_STATUS = "dev.niccc2007.filet.SPLIT_INSTALL_STATUS"
+    const val EXTRA_TOKEN = "dev.niccc2007.filet.INSTALL_TOKEN"
+
+    /** One status broadcast as an event, for the dialogue that waits on it. */
+    fun event(intent: Intent): InstallEvents.Event {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        if (status == PackageInstaller.STATUS_SUCCESS) return InstallEvents.Event.Success
+        val (confirm, message) = reading(intent)
+        return when {
+            confirm != null -> InstallEvents.Event.Pending(confirm)
+            else -> InstallEvents.Event.Failed(status, message ?: "The install failed.")
+        }
+    }
 
     /**
      * Turn one status broadcast into a sentence, or into the confirmation screen.
@@ -195,6 +282,8 @@ object SplitInstall {
 class SplitInstallReceiver(private val onResult: (String) -> Unit) : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        // A job with a dialogue takes its own verdict; only an install nobody watches is a message.
+        if (InstallEvents.deliver(intent.getIntExtra(SplitInstall.EXTRA_TOKEN, -1), SplitInstall.event(intent))) return
         val (confirm, message) = SplitInstall.reading(intent)
         if (confirm != null) {
             runCatching { context.startActivity(confirm) }
@@ -206,5 +295,46 @@ class SplitInstallReceiver(private val onResult: (String) -> Unit) : BroadcastRe
 
     companion object {
         fun filter() = IntentFilter(SplitInstall.ACTION_STATUS)
+    }
+}
+
+/**
+ * Where Android's verdicts on an install or an uninstall go: to the dialogue that started it.
+ *
+ * Bug identified here: a verdict was a toast. An install by Android's installer reported itself as
+ * a message nobody tied to a job, so the dialogue could not tell "you cancelled on Android's
+ * screen" from "installed", and a cancel left the job looking unfinished. A job watches under its
+ * own token, set before the commit, and the receiver hands the verdict to it.
+ */
+object InstallEvents {
+    sealed interface Event {
+        /** Android wants its own screen shown: [confirm] is that screen. */
+        data class Pending(val confirm: Intent) : Event
+        data object Success : Event
+
+        /** [status] is `PackageInstaller.STATUS_*`; [aborted] when the person backed out of Android's screen. */
+        data class Failed(val status: Int, val why: String) : Event {
+            val aborted: Boolean get() = status == PackageInstaller.STATUS_FAILURE_ABORTED
+        }
+    }
+
+    private val watchers = ConcurrentHashMap<Int, (Event) -> Unit>()
+    private val tokens = AtomicInteger(1)
+
+    fun nextToken(): Int = tokens.getAndIncrement()
+
+    fun watch(watch: SplitInstall.Watch) {
+        watchers[watch.token] = watch.onEvent
+    }
+
+    fun forget(watch: SplitInstall.Watch) {
+        watchers.remove(watch.token)
+    }
+
+    /** True when a job was watching [token] and took the verdict. */
+    fun deliver(token: Int, event: Event): Boolean {
+        val f = watchers[token] ?: return false
+        f(event)
+        return true
     }
 }

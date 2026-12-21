@@ -32,7 +32,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -55,9 +58,13 @@ import kotlinx.coroutines.delay
 
 /**
  * [AppWork]'s dialogue (mock `filet-app-work-mock.html`): a card in the middle, as Android's own
- * installer is. The app and its version change in a box that says Elevated access, the steps in a
- * box under it with the running one carrying its bar, its speed and its time left, and buttons
- * that fill the width.
+ * installer is. The app and its version change in a box whose strip says how it is done, the steps
+ * in a box under it with the running one carrying its bar, its speed and its time left, and
+ * buttons that fill the width.
+ *
+ * Decision: the accent edge and the Elevated access strip belong to jobs that go through Elevated
+ * access and to nothing else. An install by Android's own installer wears the same card in neutral
+ * colours, so the look is one look and the colour says which way it went.
  *
  * The bytes are read from the job's row in [ledger], the one place they are kept, so this and
  * Activity never disagree about how far it is.
@@ -71,7 +78,7 @@ fun AppWorkDialog(work: AppWork, ledger: JobLedger, open: (String) -> Unit) {
     Dlg(
         onDismiss = {
             when {
-                stage is AppWork.Stage.Ask -> work.answer(false)
+                stage is AppWork.Stage.Ask || stage is AppWork.Stage.Retry -> work.answer(false)
                 running -> work.hide()
                 else -> work.close()
             }
@@ -79,26 +86,20 @@ fun AppWorkDialog(work: AppWork, ledger: JobLedger, open: (String) -> Unit) {
         form = DlgForm.CARD,
         dismissOnScrim = !running,
         focusFirst = false,
-        elevated = true,
+        elevated = v.strip == AppWork.Strip.ELEVATED,
     ) {
         DlgBody {
             AppBox(v)
             Spacer(Modifier.height(8.dp))
             when (stage) {
                 is AppWork.Stage.Ask -> {
-                    Text(
-                        stage.body,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        color = Filet.colors.fg2,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
-                    )
+                    BodyText(stage.body)
                     if (stage.warn != null) {
                         Spacer(Modifier.height(6.dp))
                         DlgWarn(stage.warn, bad = stage.danger)
                     }
                 }
+                is AppWork.Stage.Cant -> BodyText(stage.body)
                 is AppWork.Stage.Done -> StepBox(stage.lines.map { AppSteps.Step(it, AppSteps.At.OK) }, null)
                 else -> StepBox(v.steps, rowOf(ledger, v.row))
             }
@@ -111,7 +112,11 @@ fun AppWorkDialog(work: AppWork, ledger: JobLedger, open: (String) -> Unit) {
                 }
                 is AppWork.Stage.Working -> {
                     if (stage.stoppable) DlgBtn("Cancel") { work.cancelNow() }
-                    DlgBtn("Hide") { work.hide() }
+                    if (stage.again) DlgBtn("Show it again", kind = BtnKind.PRIMARY) { work.again() } else DlgBtn("Hide") { work.hide() }
+                }
+                AppWork.Stage.Retry -> {
+                    DlgBtn("Close") { work.answer(false) }
+                    DlgBtn("Try again", kind = BtnKind.PRIMARY) { work.answer(true) }
                 }
                 is AppWork.Stage.Done -> if (stage.opens != null) {
                     DlgBtn("Done") { work.close() }
@@ -122,10 +127,31 @@ fun AppWorkDialog(work: AppWork, ledger: JobLedger, open: (String) -> Unit) {
                 } else {
                     DlgBtn("Done", kind = BtnKind.PRIMARY) { work.close() }
                 }
-                AppWork.Stage.Failed -> DlgBtn("Close") { work.close() }
+                AppWork.Stage.Failed, is AppWork.Stage.Cant -> DlgBtn("Close") { work.close() }
             }
         }
     }
+}
+
+/** A question's or a verdict's sentence, centred. **Bold** marks the name of a setting. */
+@Composable
+private fun BodyText(text: String) {
+    val bold = SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+    val styled = remember(text) {
+        buildAnnotatedString {
+            for ((part, strong) in AppWorkWords.spans(text)) {
+                if (strong) withStyle(bold) { append(part) } else append(part)
+            }
+        }
+    }
+    Text(
+        styled,
+        fontSize = 13.sp,
+        lineHeight = 19.sp,
+        color = Filet.colors.fg2,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+    )
 }
 
 @Composable
@@ -139,7 +165,9 @@ private fun rowOf(ledger: JobLedger, id: Long?): Job? {
 private fun AppBox(v: AppWork.View) {
     val colors = Filet.colors
     val shape = RoundedCornerShape(11.dp)
-    val edge = colors.accent.copy(alpha = 0.42f)
+    val strip = v.strip
+    // The accent edge and strip say "through Elevated access" and nothing else wears them.
+    val edge = if (strip == AppWork.Strip.ELEVATED) colors.accent.copy(alpha = 0.42f) else MaterialTheme.colorScheme.outline
     Column(
         Modifier.fillMaxWidth().clip(shape).background(colors.sunken).border(1.dp, edge, shape),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -171,7 +199,8 @@ private fun AppBox(v: AppWork.View) {
                 Spacer(Modifier.height(1.dp))
                 CentredName(it, 12f, FontWeight.Normal, colors.fg2, lines = 1)
             }
-            val was = v.app.was?.takeIf { it != v.app.now }
+            // Another signature lists both, even at one version: the installed one is the one in the way.
+            val was = v.app.was?.takeIf { it != v.app.now || strip == AppWork.Strip.SIGNATURE }
             val now = v.app.now
             if (was != null || now != null) {
                 Spacer(Modifier.height(7.dp))
@@ -183,13 +212,24 @@ private fun AppBox(v: AppWork.View) {
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(edge))
+        val ink = when (strip) {
+            AppWork.Strip.ELEVATED -> colors.accent
+            AppWork.Strip.SIGNATURE -> colors.warn
+            else -> colors.fg2
+        }
+        val tint = if (strip == AppWork.Strip.ELEVATED) colors.accent.copy(alpha = 0.14f) else colors.fg2.copy(alpha = 0.07f)
         Row(
-            Modifier.fillMaxWidth().background(colors.accent.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 7.dp),
+            Modifier.fillMaxWidth().background(tint).padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(FiletIcons.Shield, null, tint = colors.accent, modifier = Modifier.size(12.dp))
+            val mark = when (strip) {
+                AppWork.Strip.ELEVATED -> FiletIcons.Shield
+                AppWork.Strip.SIGNATURE -> FiletIcons.Key
+                else -> FiletIcons.Device
+            }
+            Icon(mark, null, tint = ink, modifier = Modifier.size(12.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Elevated access", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.accent, modifier = Modifier.weight(1f))
+            Text(strip.words, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ink, modifier = Modifier.weight(1f))
             v.app.size?.let { Text(it, fontSize = 11.sp, color = colors.fg2, style = Figures) }
         }
     }
@@ -282,6 +322,9 @@ private fun StepRow(step: AppSteps.Step, last: Boolean, job: Job?, tick: Long) {
                     now -> Text(JobText.elapsed(android.os.SystemClock.elapsedRealtime() - step.since).also { tick }, fontSize = 11.5.sp, color = colors.fg3, style = Figures)
                     step.took != null -> Text(if (step.took < 1_000) "<1 s" else JobText.elapsed(step.took), fontSize = 11.5.sp, color = colors.fg3, style = Figures)
                 }
+            }
+            if (step.note != null) {
+                Text(step.note, fontSize = 11.sp, lineHeight = 15.sp, color = colors.accent, modifier = Modifier.padding(top = 2.dp))
             }
             if (now) {
                 val bar = Modifier.padding(top = 7.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
