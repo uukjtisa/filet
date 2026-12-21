@@ -5,7 +5,7 @@ import kotlin.math.abs
 
 /** One thing an Activity row offers. The label is what the button says. */
 enum class JobAction(val label: String) {
-    /** The dialogue a running app job was hidden from, again. */
+    /** Where a running job lives, again: an app job's dialogue, an APK step's APK screen. */
     SHOW("Show"),
 
     /** The app an install left, opened. */
@@ -87,6 +87,7 @@ object JobActions {
     fun of(job: Job): List<JobAction> = buildList {
         if (job.running) {
             if (job.kind == JobKind.APP || job.detail == dev.niccc2007.filet.ops.Clashes.ASKING) add(JobAction.SHOW)
+            else if (job.kind == JobKind.APK && job.from.isNotEmpty()) add(JobAction.SHOW)
             if (job.pausable) add(if (job.paused) JobAction.RESUME else JobAction.PAUSE)
             if (job.cancellable) add(JobAction.STOP)
             return@buildList

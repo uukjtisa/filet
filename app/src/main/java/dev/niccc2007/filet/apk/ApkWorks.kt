@@ -86,6 +86,24 @@ class ApkWorks(
 
     private fun made(node: VNode, tail: String): VPath? = node.path.parent?.child(ApkWorkWords.stem(node.name) + tail)
 
+    /** The folders working copies are kept in, as plain paths: one for each place the setting allows. */
+    fun roots(): List<String> = graph.files.apkWorkRoots().map { it.absolutePath.replace(File.separatorChar, '/') }
+
+    /**
+     * The APK whose working copy is the folder at [root], read off the disk and looked at, or
+     * null when the folder holds no working copy. [Found.apk] is null when that APK is gone.
+     */
+    suspend fun copyAt(root: String): Found? = withContext(Dispatchers.IO) {
+        val dir = File(root)
+        val state = WorkingCopy(dir).state() ?: return@withContext null
+        val apk = runCatching { graph.vfs.stat(graph.files.vpath(File(state.source))) }.getOrNull()
+        val dexes = dir.listFiles { f -> f.isDirectory && WorkingCopy.isSmaliDir(f.name) }.orEmpty().map { it.name }
+        Found(ApkWorkWords.stem(File(state.source).name), apk, WorkingCopy.sortedSmali(dexes))
+    }.also { f -> f?.apk?.let { look(it) } }
+
+    /** A working copy's folder, as [copyAt] found it: its APK's name, the APK, its code folders in order. */
+    class Found(val name: String, val apk: VNode?, val smali: List<String>)
+
     /** Reads what is there for [node] off the disk. */
     suspend fun look(node: VNode) {
         if (blocked(node) != null) return
@@ -99,8 +117,16 @@ class ApkWorks(
 
     // ── the steps ───────────────────────────────────────────────────────────────────────────
 
+    /**
+     * A copy made where the setting says, and a copy made somewhere else before moves there as it
+     * is decompiled again, keeping its manifest edits. The old one is deleted after, apart from the
+     * step: in shared storage that is as slow as writing it was.
+     */
     fun decompile(node: VNode): Unit = run(node, ApkStep.DECOMPILE, "Decompiling", { decompile(node) }) { id, report ->
-        copyOf(node).decompile(fileOf(node), onProgress = report)
+        val was = copyOf(node)
+        val home = WorkingCopy(graph.files.apkWorkHome(node.path))
+        home.decompile(fileOf(node), carry = was, onProgress = report)
+        if (was.dir != home.dir) scope.launch(Dispatchers.IO) { runCatching { was.delete() } }
         graph.ledger.landed(id, folder(node).toString(), listOf(folder(node).toString() to true))
         "Decompiled ${node.name}"
     }
@@ -117,6 +143,24 @@ class ApkWorks(
             unsigned.delete()
         }
     }
+
+    /**
+     * The rebuilt APK put in [node]'s place: the original into the bin first, so Replace never loses
+     * it, then the rebuild renamed to its name. A place with no bin refuses rather than deleting
+     * the original. [done] gets the APK as it now is, for the screen that showed the old one.
+     */
+    fun replaceOriginal(node: VNode, done: (VNode) -> Unit): Unit =
+        run(node, ApkStep.REBUILD, "Replacing", { replaceOriginal(node, done) }) { _, report ->
+            val built = made(node, ApkWorkWords.BUILT) ?: throw IllegalStateException("There is no rebuilt APK beside this one.")
+            graph.vfs.stat(built)
+            report("putting the original in the bin", null)
+            graph.bins.takeAside(node)
+                ?: throw IllegalStateException("The original couldn't go to the bin, so nothing was replaced.")
+            val now = graph.vfs.rename(built, node.name)
+            copyOf(now).follow(fileOf(now))
+            withContext(Dispatchers.Main) { done(now) }
+            "Replaced ${node.name} with the rebuild"
+        }
 
     fun sign(node: VNode): Unit = run(node, ApkStep.SIGN, "Signing", { sign(node) }) { id, _ ->
         val apk = fileOf(node)

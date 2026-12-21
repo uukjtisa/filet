@@ -41,12 +41,47 @@ class AppFiles(private val context: Context) {
      * their own folders are both `base.apk`, so they shared one, and rebuilding the second packed
      * the first one's code into it.
      */
-    fun apkWorkDir(apk: VPath): File {
+    /**
+     * Filet's app folder for working copies, `Android/data/<package>/files/APK workspace`.
+     *
+     * Decision: working copies go here unless the setting says shared storage, because a decompile
+     * is tens of thousands of small files and shared storage takes each one through Android's media
+     * filter: Argus (17,869 smali files) wrote in 412 s there and in 31 s on a direct mount, and 16
+     * threads were no faster than 4. Android/data is the data partition mounted directly. It is
+     * still Filet's to list and serve to the network drive; only other apps lose it, and an
+     * uninstall takes it.
+     */
+    private fun apkWorkApp(): File =
+        File(context.getExternalFilesDir(null) ?: context.filesDir, FiletStore.Area.APKWORK.folder).apply { runCatching { mkdirs() } }
+
+    /** Where a new working copy goes, by the setting (`PrefKeys.APK_WORK_SHARED`). */
+    private fun apkWorkHomeRoot(): File {
+        val shared = runCatching {
+            context.getSharedPreferences(PrefKeys.FILE, Context.MODE_PRIVATE).getBoolean(PrefKeys.APK_WORK_SHARED, false)
+        }.getOrDefault(false)
+        return if (shared) FiletStore.dir(context, FiletStore.Area.APKWORK) else apkWorkApp()
+    }
+
+    /** Every folder a working copy can be in: the app folder, then each place the cache setting allows. */
+    fun apkWorkRoots(): List<File> =
+        listOf(apkWorkApp()) + FiletStore.Location.entries.map { FiletStore.dir(context, FiletStore.Area.APKWORK, it) }
+
+    private fun apkWorkName(apk: VPath): String {
         val d = java.security.MessageDigest.getInstance("SHA-256").digest(apk.toString().toByteArray())
-        return File(
-            FiletStore.dir(context, FiletStore.Area.APKWORK),
-            apk.name.substringBeforeLast('.') + "-" + d.take(4).joinToString("") { "%02x".format(it) },
-        )
+        return apk.name.substringBeforeLast('.') + "-" + d.take(4).joinToString("") { "%02x".format(it) }
+    }
+
+    /** Where [apk]'s working copy goes when it is made now, by the setting. */
+    fun apkWorkHome(apk: VPath): File = File(apkWorkHomeRoot(), apkWorkName(apk))
+
+    /**
+     * [apk]'s working copy: the one it has, wherever the setting was when it was made, or where a
+     * new one goes. A copy is kept where it was made until it is decompiled again.
+     */
+    fun apkWorkDir(apk: VPath): File {
+        val home = apkWorkHome(apk)
+        if (File(home, WORK_STATE).isFile) return home
+        return apkWorkRoots().map { File(it, apkWorkName(apk)) }.firstOrNull { File(it, WORK_STATE).isFile } ?: home
     }
 
     /** A cached copy of a file that a seeking API refuses to read as a stream. */
@@ -367,6 +402,8 @@ class AppFiles(private val context: Context) {
     fun nameWithoutExtension(file: File): String = file.nameWithoutExtension
 
     private companion object {
+        /** A working copy's record, which makes a folder one. See `WorkingCopy`. */
+        const val WORK_STATE = ".filet/state"
         const val SCRIPT_RUNS = "script-runs.json"
         const val PUSH_WAITING = "nearby-waiting.json"
         const val ADB_DIR = "elevated"

@@ -93,6 +93,18 @@ class WorkingCopy(val dir: File) {
 
     fun delete(): Boolean = dir.deleteRecursively()
 
+    /**
+     * The copy kept for [apk] after a rebuild took the original's place. The copy is keyed by the
+     * path, so it is still this APK's; only the record of the file it came from moves on, or the
+     * next look reads the new file as a different APK and calls the copy stale. Nothing in the
+     * copy changes: what differs from the first APK is taken from here at the next build, which
+     * the new file already holds.
+     */
+    fun follow(apk: File) {
+        val s = state() ?: return
+        write(s.copy(source = apk.path, size = apk.length(), mtime = apk.lastModified()))
+    }
+
     // ── the manifest ────────────────────────────────────────────────────────────────────────
 
     /** The manifest as it stands: this copy's when it was edited here, otherwise the APK's. */
@@ -144,13 +156,15 @@ class WorkingCopy(val dir: File) {
      * the code are not, which is what decompiling again means. Built beside the copy and swapped in
      * once whole, so one that is cancelled or fails leaves the copy there was.
      */
+    /** @param carry the copy whose manifest edits are kept: this one, or the one it replaces elsewhere. */
     suspend fun decompile(
         apk: File,
         now: () -> Long = System::currentTimeMillis,
+        carry: WorkingCopy = this,
         onProgress: (String, Float?) -> Unit = { _, _ -> },
     ): State = withContext(Dispatchers.IO) {
-        val was = state()?.takeIf { it.manifestEdited && !it.staleFor(apk) && manifest.isFile }
-        val edited = was?.let { manifest.readBytes() }
+        val was = carry.state()?.takeIf { it.manifestEdited && !it.staleFor(apk) && carry.manifest.isFile }
+        val edited = was?.let { carry.manifest.readBytes() }
         val part = File(dir.parentFile, dir.name + ".part")
         part.deleteRecursively()
         try {
@@ -236,7 +250,7 @@ class WorkingCopy(val dir: File) {
         val next = AtomicInteger()
         val done = AtomicInteger()
         coroutineScope {
-            repeat(WORKERS) {
+            repeat(DISASSEMBLERS) {
                 launch {
                     while (true) {
                         ensureActive()
@@ -419,12 +433,25 @@ class WorkingCopy(val dir: File) {
         /** The format every Android reads. */
         private const val OLDEST_DEX = 35
         private const val WORKERS = 4
+
+        /**
+         * Classes written out at once by a decompile: every core, up to 8. Measured on the phone with
+         * Argus's 17,869 classes, 8 took the in-memory part from 13.8 s to 11.4 s against 4. A
+         * rebuild keeps [WORKERS], since each assembler holds its parse in memory.
+         */
+        private val DISASSEMBLERS = Runtime.getRuntime().availableProcessors().coerceIn(2, 8)
         private val SMALI_DIR = Regex("smali(_.+)?")
 
         fun isDex(name: String): Boolean = name.endsWith(".dex") && !name.contains('/')
 
         fun isSignature(name: String): Boolean = name.startsWith("META-INF/") && name.count { it == '/' } == 1 &&
             (name == "META-INF/MANIFEST.MF" || listOf(".SF", ".RSA", ".DSA", ".EC").any { name.endsWith(it, ignoreCase = true) })
+
+        fun isSmaliDir(name: String): Boolean = SMALI_DIR.matches(name)
+
+        /** Code folders in dex order: smali, smali_classes2, smali_classes3 ... smali_classes14. */
+        fun sortedSmali(names: List<String>): List<String> =
+            names.sortedWith(compareBy({ if (it == "smali") 0 else 1 }, { it.filter(Char::isDigit).toIntOrNull() ?: 0 }, { it }))
 
         fun smaliDirFor(dexName: String): String =
             if (dexName == "classes.dex") "smali" else "smali_" + dexName.removeSuffix(".dex")

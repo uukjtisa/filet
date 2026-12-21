@@ -505,10 +505,15 @@ No Material `Card`. [M material] Four kinds:
 | **Floating card over text** | the text editor's kept draft (`DraftCard`): laid over the editor's foot, so nothing under it moves | `high`, 1 dp `primaryContainer` edge | 14 dp | 8 dp |
 | **Note** | `WarnNote`, `DlgWarn` | the tone at 12%, its border at about 35% | 11 dp | none |
 | **Strip note** | `SplitNote` (above a split archive's listing) | `sunken`, no edge | 11 dp | none |
+| **Head note** | `WorkingCopyHead` (atop an APK working copy's folder) | `sunken`, no edge | 11 dp | none |
 | **Shelf card** | Music's album and artist cards (`music/MusicShelves.kt`) | its cover (an artist's round, the four-up clipped to a circle) | 14 dp (round: full) | none |
 
 **Rules**
 
+- **A head note** is a strip note grown to say what a folder is: a title row, its state line, its
+  buttons (the APK screen's `ActionChip`s, the main one filled), then name-and-meaning rows. Inside
+  the folder it shrinks back to one strip-note line with its way back. It sits in the folder's head
+  slot (FolderBody's `top`), so it scrolls with the rows.
 - **A shelf row** is a `MusicHeading` (10.5 sp caps in `fg3`, its action in `accent`: "See all N ›"),
   then up to 20 cards 124 dp wide in an `HScroll`, 10 dp in from the sides. See all opens every
   card two across, with its own Sort.

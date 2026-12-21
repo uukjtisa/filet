@@ -49,6 +49,16 @@ class ElevatedCoreTest {
     }
 
     @Test
+    fun `only Android data and obb themselves are the folders that hold every app's folder`() {
+        assertTrue(ClosedFolders.isTop("/storage/emulated/0/Android/data"))
+        assertTrue(ClosedFolders.isTop("/storage/emulated/0/Android/data/"))
+        assertTrue(ClosedFolders.isTop("/storage/1234-ABCD/Android/obb"))
+        assertFalse(ClosedFolders.isTop("/storage/emulated/0/Android/data/dev.niccc2007.filet"))
+        assertFalse(ClosedFolders.isTop("/storage/emulated/0/Android"))
+        assertFalse(ClosedFolders.isTop("/storage/emulated/0/Android/media"))
+    }
+
+    @Test
     fun `the start line backgrounds the service with the package and its source`() {
         val line = ElevatedStart.command("/data/app/~~x/dev.niccc2007.filet-y/base.apk", "dev.niccc2007.filet", ElevatedStart.Source.USB)
         assertTrue(line.contains("CLASSPATH='/data/app/~~x/dev.niccc2007.filet-y/base.apk'"))

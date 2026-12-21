@@ -101,6 +101,13 @@ class JobActionsTest {
     }
 
     @Test
+    fun `a running apk step offers its apk screen before stop, and one that names no apk does not`() {
+        val step = job(JobKind.APK, state = JobState.RUNNING, cancellable = true).copy(from = "local:///storage/emulated/0/a.apk")
+        assertEquals(listOf(JobAction.SHOW, JobAction.STOP), JobActions.of(step))
+        assertEquals(listOf(JobAction.STOP), JobActions.of(step.copy(from = "")))
+    }
+
+    @Test
     fun `every kind has decided what its result is`() {
         // The `when` is exhaustive in the code; here, that each answer is one of the four.
         for (k in JobKind.entries) assertTrue("$k", JobActions.resultOf(k) in JobActions.Result.entries)

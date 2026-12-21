@@ -87,7 +87,7 @@ class ActivityActions(
     val showAll: ((List<String>) -> Unit)? = null,
     /** A finished Check's report, opened again. Null where a surface has no dialogue for it. */
     val report: ((Job) -> Unit)? = null,
-    /** A running app job's dialogue, shown again (`apk/AppWork.kt`). */
+    /** Where a running job lives, shown again: a question, an app job's dialogue, an APK screen. */
     val show: ((Job) -> Unit)? = null,
     /** The app a finished job left installed, opened. */
     val openApp: ((String) -> Unit)? = null,

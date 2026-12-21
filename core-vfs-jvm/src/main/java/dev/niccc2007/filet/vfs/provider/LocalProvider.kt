@@ -175,7 +175,7 @@ class LocalProvider(
         // is listed by what is known to be in it.
         val own = f.listFiles()
         if (own.isNullOrEmpty()) serviceList(path)?.let { return@withContext it }
-        val kids = (if (own.isNullOrEmpty()) stepsDown(f) ?: own else own) ?: throw VfsException.AccessDenied(path)
+        val kids = (if (own.isNullOrEmpty()) stepsDown(f) ?: ownFolderIn(f) ?: own else own) ?: throw VfsException.AccessDenied(path)
         // One PermProbe per listing, not one per process: a cached answer is only sound while
         // the caller's credentials and the folder's bits are the ones it was taken under, and a
         // listing is the largest span where both are certainly unchanged. Holding it longer
@@ -211,7 +211,7 @@ class LocalProvider(
             }
             if (!f.exists()) throw VfsException.NotFound(path)
             if (!f.isDirectory) throw VfsException.NotADirectory(path)
-            ((if (own.isNullOrEmpty()) stepsDown(f) ?: own else own) ?: throw VfsException.AccessDenied(path)) to null
+            ((if (own.isNullOrEmpty()) stepsDown(f) ?: ownFolderIn(f) ?: own else own) ?: throw VfsException.AccessDenied(path)) to null
         }.let { (files, through) ->
             if (through != null) {
                 onChunk(through)
@@ -269,6 +269,17 @@ class LocalProvider(
      * Asked only after the listing failed or came back empty, so an ordinary folder's listing costs
      * what it did.
      */
+    /**
+     * Filet's own folder in Android/data or Android/obb, which Android lists as empty to every app
+     * while Elevated access is off. It is Filet's own, read without any help (APK working copies
+     * live there), so it is listed: the way into it from the folder above.
+     */
+    private fun ownFolderIn(dir: File): Array<File>? {
+        val pkg = this.own ?: return null
+        if (!ClosedFolders.isTop(dir.absolutePath)) return null
+        return File(dir, pkg).takeIf { it.isDirectory }?.let { arrayOf(it) }
+    }
+
     private fun stepsDown(dir: File): Array<File>? {
         val roots = (rootDirs + liveRoots()).map { it.absolutePath }
         val names = (VolumeAncestors.childrenOf(dir.absolutePath, roots) + SystemFolders.childrenOf(dir.absolutePath)).distinct()

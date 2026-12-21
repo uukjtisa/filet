@@ -88,6 +88,7 @@ internal val WORDS: Map<String, String> = mapOf(
     Prefs.K_ROOT_VOLUMES to "su superuser system data",
     Prefs.K_UPD_OFF to "update version github notification",
     PrefKeys.CACHE_LOCATION to "cache storage space data folder",
+    PrefKeys.APK_WORK_SHARED to "apk decompile smali working copy workspace android data shared folder",
     Prefs.K_CACHE_REMIND to "cache space size reminder",
     dev.niccc2007.filet.log.FiletLog.PREF_VERBOSE to "debug logs verbose",
     Prefs.K_FEED_RULES to "hide exclude new files prefix suffix ending",

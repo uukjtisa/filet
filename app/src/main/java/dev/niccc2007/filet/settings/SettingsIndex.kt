@@ -754,6 +754,13 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
             "folder.",
     ),
     SettingsEntry(
+        key = PrefKeys.APK_WORK_SHARED,
+        title = "APK working copies",
+        tab = SettingsGroup.STORAGE,
+        section = "Filet storage",
+        text = "APK working copies App folder Shared storage",
+    ),
+    SettingsEntry(
         key = Prefs.K_CACHE_REMIND,
         title = "Remind me past",
         tab = SettingsGroup.STORAGE,

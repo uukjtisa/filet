@@ -8372,6 +8372,33 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         _openRequest.value = OpenRequest(node, HandlerId.APK, back = _openRequest.value)
     }
 
+    /** The APK screen showing [node]'s path, shown again with [node] as it now is (after a Replace). */
+    fun reopenApk(node: VNode) {
+        val open = _openRequest.value
+        if (open != null && open.handler == HandlerId.APK && open.node.path == node.path) _openRequest.value = open.copy(node = node)
+    }
+
+    /** The APK screen of the APK at [path], over whatever is open. */
+    fun openApkAt(path: String) {
+        viewModelScope.launch {
+            val node = runCatching { graph.vfs.stat(VPath.parse(path)) }.getOrNull()
+                ?: run { toast("That APK isn't there any more."); return@launch }
+            openApkOver(node)
+        }
+    }
+
+    /**
+     * Show on a running Activity row: where that job lives. A copy waiting on a taken name, its
+     * question; an APK step, the APK's screen; an app job, its dialogue.
+     */
+    fun showJob(job: dev.niccc2007.filet.jobs.Job) {
+        when {
+            dev.niccc2007.filet.clash.ClashGate.show(job.id) -> Unit
+            job.kind == dev.niccc2007.filet.jobs.JobKind.APK -> openApkAt(job.from)
+            else -> appJobs.work.showRow(job.id)
+        }
+    }
+
     /**
      * Why an APK can't be installed right now, or null when it can: a button that answers a press
      * with "not from here" was never a button.

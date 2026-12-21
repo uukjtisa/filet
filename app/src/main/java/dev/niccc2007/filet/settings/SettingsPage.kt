@@ -2132,7 +2132,7 @@ fun SettingsPage(vm: BrowserViewModel) {
                 first = true,
             )
         }
-        anchor(PrefKeys.CACHE_LOCATION, Prefs.K_CACHE_REMIND)
+        anchor(PrefKeys.CACHE_LOCATION, PrefKeys.APK_WORK_SHARED, Prefs.K_CACHE_REMIND)
         item { CacheCard(vm) }
         // Every setting as one text file, for somebody who would rather type than tap. The view
         // model writes it if it is missing and opens it in Filet's own editor.
@@ -3217,6 +3217,14 @@ private fun CacheCard(vm: BrowserViewModel) {
         hint = "Settings, playlists and bookmarks always stay in the Filet folder.",
         key = PrefKeys.CACHE_LOCATION,
     ) { i -> vm.prefs.setCacheLocation(FiletStore.Location.entries[i]) }
+    val apkWorkShared by vm.prefs.apkWorkShared.collectAsState()
+    SegmentRow(
+        "APK working copies",
+        listOf("App folder", "Shared storage"),
+        if (apkWorkShared) 1 else 0,
+        fresh = true,
+        key = PrefKeys.APK_WORK_SHARED,
+    ) { i -> vm.prefs.setApkWorkShared(i == 1) }
     val remindPast by vm.prefs.cacheRemindPast.collectAsState()
     // A size typed in rather than picked: the last chip, which then says what it is.
     val remindCustom = remindPast !in FiletStore.REMIND_STEPS

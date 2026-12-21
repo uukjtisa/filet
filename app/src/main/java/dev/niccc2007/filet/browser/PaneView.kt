@@ -648,9 +648,11 @@ fun PaneView(
                                     lockerTop = lockerPage != null,
                                     driveRoots = pane.rootsForDevice,
                                 )
+                                val note = archiveNote(vm, s)
+                                val copyHead = dev.niccc2007.filet.apk.workingCopyHead(vm, s)
                                 val head: (@Composable () -> Unit)? = if (lockerPage != null) {
                                     { dev.niccc2007.filet.locker.LockerAllTop(vm) }
-                                } else archiveNote(vm, s)
+                                } else note ?: copyHead
                                 FolderBody(
                                     pane, vm, s, app, metrics, side, registry, onGhost, reach, if (diskBody) pane.disk else null,
                                     top = head,
@@ -2559,8 +2561,7 @@ private fun SpecialBodyContent(pane: PaneController, vm: BrowserViewModel, s: Pa
                     copy = { vm.copyText(it, "Details copied") },
                     showAll = vm::showJobItems,
                     report = vm::showCheckReport,
-                    // A copy waiting on a taken name brings its question back; an app job, its dialogue.
-                    show = { if (!dev.niccc2007.filet.clash.ClashGate.show(it.id)) vm.appJobs.work.showRow(it.id) },
+                    show = vm::showJob,
                     openApp = vm.appJobs::open,
                 )
             },

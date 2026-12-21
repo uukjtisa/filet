@@ -42,6 +42,13 @@ object ClosedFolders {
         return parts.subList(0, at + 3).joinToString("/")
     }
 
+    /** Whether [path] is Android/data or Android/obb itself, the folder that holds every app's folder. */
+    fun isTop(path: String): Boolean {
+        val parts = path.trimEnd('/').split('/')
+        val at = parts.indexOfFirst { it == "Android" }
+        return at >= 0 && at + 2 == parts.size && (parts[at + 1] == "data" || parts[at + 1] == "obb")
+    }
+
     /** Whether [path] is Android/data or Android/obb, or anything in them, Filet's own included. */
     fun isUnder(path: String): Boolean = isClosed(path, own = null)
 }

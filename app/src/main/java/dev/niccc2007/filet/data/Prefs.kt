@@ -42,6 +42,9 @@ object PrefKeys {
      * `FiletStore.current` - so it has to be reachable from outside `Prefs` too.
      */
     const val CACHE_LOCATION = "cache.location"
+
+    /** True: APK working copies go to the app data location in shared storage; false: Filet's app folder. */
+    const val APK_WORK_SHARED = "apk.work.shared"
 }
 
 class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
@@ -623,6 +626,19 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     fun setCacheLocation(where: FiletStore.Location) {
         _cacheLocation.value = where
         sp.edit().putString(PrefKeys.CACHE_LOCATION, where.name).apply()
+    }
+
+    private val _apkWorkShared = stored { sp.getBoolean(PrefKeys.APK_WORK_SHARED, false) }
+
+    /**
+     * Where a new APK working copy goes: Filet's app folder (false, the default) or the app data
+     * location in shared storage. `AppFiles` reads the stored value directly, as `FiletStore` does.
+     */
+    val apkWorkShared: StateFlow<Boolean> = _apkWorkShared.asStateFlow()
+
+    fun setApkWorkShared(shared: Boolean) {
+        _apkWorkShared.value = shared
+        sp.edit().putBoolean(PrefKeys.APK_WORK_SHARED, shared).apply()
     }
 
     /**

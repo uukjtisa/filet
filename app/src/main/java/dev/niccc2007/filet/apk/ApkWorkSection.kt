@@ -68,6 +68,7 @@ private enum class ApkAsk(val title: String, val body: String, val confirm: Stri
         "Delete",
     ),
     UNDO("Undo the manifest edits?", "The APK's own manifest goes back into the working copy.", "Undo edits"),
+    REPLACE("Replace the original?", "The rebuilt APK takes its name, and the original goes to the bin.", "Replace"),
 }
 
 /**
@@ -82,18 +83,10 @@ internal fun ApkWorkSection(vm: BrowserViewModel, node: VNode) {
     val works = vm.apkWorks
     val all by works.works.collectAsState()
     val busyWith by works.busyWith.collectAsState()
-    val display by vm.prefs.entry.collectAsState()
     val w = all[node.path.toString()] ?: ApkWork()
     var ask by remember(node.path) { mutableStateOf<ApkAsk?>(null) }
     LaunchedEffect(node.path) { works.look(node) }
-
-    // Named days and the hour, whichever way the lists are set to write a date.
-    val h24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
-    val timed = display.copy(
-        relative = true,
-        time = if (display.time == TimeOfDay.OFF) (if (h24) TimeOfDay.H24 else TimeOfDay.H12) else display.time,
-    )
-    val date: (Long) -> String = { EntryFormat.date(it, timed).replace(EntryFormat.TIME_JOINT, " ") }
+    val date = workDate(vm)
     val off = works.blocked(node)
     val busy = busyWith?.let { b -> if (b.path == node.path) "One step at a time" else "Filet is working on ${b.name}" }
 
@@ -121,6 +114,7 @@ internal fun ApkWorkSection(vm: BrowserViewModel, node: VNode) {
                 when {
                     built != null -> {
                         ActionChip("Open", null, vm::toast) { vm.openApkOver(built) }
+                        ActionChip("Replace original", busy, vm::toast) { ask = ApkAsk.REPLACE }
                         ActionChip("Again", why, vm::toast) { works.rebuild(node) }
                         ActionChip("Delete", busy, vm::toast, ChipKind.BAD) {
                             vm.confirmDeleteOf(listOf(built)) { works.dropped(node, ApkStep.REBUILD) }
@@ -152,7 +146,9 @@ internal fun ApkWorkSection(vm: BrowserViewModel, node: VNode) {
             WorkRow(
                 FiletIcons.Device, "Install",
                 "Hands the APK to Android's installer.",
-                vm.apkInstallBlocked(node) ?: busy, vm::toast,
+                // Never held by a running step: decompiling, rebuilding and signing only read this
+                // APK, so the original installs while they run.
+                vm.apkInstallBlocked(node), vm::toast,
             ) { vm.installApk(node) }
         }
         Spacer(Modifier.height(20.dp))
@@ -171,6 +167,7 @@ internal fun ApkWorkSection(vm: BrowserViewModel, node: VNode) {
                 ApkAsk.AGAIN -> works.decompile(node)
                 ApkAsk.DELETE -> works.deleteCopy(node)
                 ApkAsk.UNDO -> works.undoManifest(node)
+                ApkAsk.REPLACE -> works.replaceOriginal(node, vm::reopenApk)
             }
         }
     }
@@ -331,7 +328,19 @@ private fun WorkRow(
     }
 }
 
-private enum class ChipKind { PLAIN, MAIN, BAD }
+/** Named days and the hour, whichever way the lists are set to write a date: how APK work says when. */
+@Composable
+internal fun workDate(vm: BrowserViewModel): (Long) -> String {
+    val display by vm.prefs.entry.collectAsState()
+    val h24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
+    val timed = display.copy(
+        relative = true,
+        time = if (display.time == TimeOfDay.OFF) (if (h24) TimeOfDay.H24 else TimeOfDay.H12) else display.time,
+    )
+    return { EntryFormat.date(it, timed).replace(EntryFormat.TIME_JOINT, " ") }
+}
+
+internal enum class ChipKind { PLAIN, MAIN, BAD }
 
 /**
  * @param blocked why this action cannot run, or null when it can.
@@ -341,7 +350,7 @@ private enum class ChipKind { PLAIN, MAIN, BAD }
  * come back, which is the complaint this whole gate exists for.
  */
 @Composable
-private fun ActionChip(
+internal fun ActionChip(
     text: String,
     blocked: String?,
     onBlocked: (String) -> Unit,

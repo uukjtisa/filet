@@ -438,7 +438,11 @@ object FiletStore {
     }.getOrDefault(0L)
 
     fun sizeOf(context: Context, area: Area, where: Location = current(context)): Long =
-        sizeOf(dir(context, area, where))
+        sizeOf(dir(context, area, where)) + when (area) {
+            // Working copies kept in Filet's app folder (the default; see `AppFiles.apkWorkDir`).
+            Area.APKWORK -> context.getExternalFilesDir(null)?.let { sizeOf(File(it, area.folder)) } ?: 0L
+            else -> 0L
+        }
 
     /** Everything derived, across both possible homes, so a changed setting is still counted. */
     fun cacheSize(context: Context): Long =
