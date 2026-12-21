@@ -1588,6 +1588,17 @@ class PaneController(
         choose(TreeSelection.absorb(rows.mapTo(LinkedHashSet()) { it.path }), rows)
     }
 
+    /** The up row held: everything selected, or nothing when everything already is (UpRow.holdClears). */
+    fun holdUp() {
+        val s = _state.value
+        val rows = rowsInOrder(s)
+        if (pick.live()) {
+            if (UpRow.holdClears(pick.chosen(), rows.mapTo(HashSet()) { it.path })) pickTo(emptySet(), rows, null) else selectAll()
+            return
+        }
+        if (UpRow.holdClears(s.selected, TreeSelection.absorb(rows.mapTo(LinkedHashSet()) { it.path }))) clearSelection() else selectAll()
+    }
+
     fun invertSelection() {
         val s = _state.value
         val rows = rowsInOrder(s)

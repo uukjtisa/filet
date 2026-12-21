@@ -9,6 +9,13 @@ import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
 import com.android.tools.smali.smali.Smali
 import com.android.tools.smali.smali.SmaliOptions
 import com.android.tools.smali.util.ClassFileNameHandler
+import com.reandroid.apk.ApkModule
+import com.reandroid.apk.ApkModuleXmlDecoder
+import com.reandroid.apk.ApkModuleXmlEncoder
+import dev.niccc2007.filet.apk.WorkspaceLayout.Changes
+import dev.niccc2007.filet.apk.WorkspaceLayout.Rec
+import dev.niccc2007.filet.log.FiletLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -22,35 +29,36 @@ import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Properties
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.CRC32
+import java.util.zip.CheckedOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /**
- * One APK's working copy: the folder its parts are edited in, and the APK built back from it.
+ * One APK's workspace: the folder its parts are edited in, and the APK built back from it. Its
+ * layout is apktool's ([WorkspaceLayout]): the manifest and the resources as text, one smali folder
+ * per dex, everything else as it is in the APK.
  *
- * ```
- * original/                   every entry that is not code, as it is in the APK
- * smali, smali_classes2 ...   one folder per dex, once it is decompiled
- * .filet/                     what this copy was made from, so an edit can be told from the original
- * ```
+ * A build starts from the APK and swaps in only what changed, so anything left alone stays byte for
+ * byte what it was: a dex whose folder wasn't touched, the compiled resources when no resource was,
+ * a library. What changed is told against `.filet/files`, the index of every file as it was made.
  *
- * It is made by a decompile, or by editing the manifest alone, in which case it holds only that.
- * A build starts from the APK and swaps in what changed, so anything left alone, a dex included,
- * stays byte for byte what it was.
+ * The resources are turned to text and back by ARSCLib, with no aapt. An APK whose resources it
+ * can't read is laid out raw instead (the manifest and res as the compiled files they are), and still
+ * builds: those files are then packed as they stand.
  *
  * Bug identified here: a decompile wrote each class to a file of its own name. Shrunk apps have
  * classes `a` and `A` side by side, and shared storage does not tell the two apart, so one was
- * written over the other and the rebuilt app was missing classes. Resources had the same clash, and
- * an edit was told by "a file is there", so a clash was also packed under the wrong name.
+ * written over the other and the rebuilt app was missing classes.
  *
- * Holds `java.io.File` throughout because smali and baksmali take nothing else (rule R3).
+ * Holds `java.io.File` throughout because smali, baksmali and ARSCLib take nothing else (rule R3).
  */
 class WorkingCopy(val dir: File) {
 
-    /** What the copy holds. Times are when Filet last did it, 0 for never. */
+    /** What the workspace holds. Times are when Filet last did it, 0 for never. */
     data class State(
         val source: String,
         val size: Long,
@@ -58,24 +66,33 @@ class WorkingCopy(val dir: File) {
         val decompiledAt: Long,
         val smaliFiles: Int,
         val bytes: Long,
-        val manifestAt: Long,
+        /** 2 for the layout in [WorkspaceLayout]; 1 for the first one, with everything under original/. */
+        val layout: Int = LAYOUT,
+        /** The resources are text. False when they couldn't be read, and are laid out raw. */
+        val decoded: Boolean = true,
+        val builtAt: Long = 0,
+        /** Where the last build was saved, as a plain path. */
+        val builtTo: String = "",
     ) {
         val decompiled: Boolean get() = decompiledAt > 0
-        val manifestEdited: Boolean get() = manifestAt > 0
 
-        /** The APK was replaced since, so its parts and this copy's no longer belong together. */
+        /** The APK was replaced since, so its parts and this workspace's no longer belong together. */
         fun staleFor(apk: File): Boolean = apk.length() != size || apk.lastModified() != mtime
     }
 
     private val meta get() = File(dir, META)
-    private val original get() = File(dir, ORIGINAL)
-    private val manifest get() = File(original, MANIFEST)
 
     fun state(): State? = runCatching {
         val p = Properties().apply { File(meta, "state").inputStream().use { load(it) } }
         fun n(k: String) = p.getProperty(k)?.toLongOrNull() ?: 0L
         val source = p.getProperty("source") ?: return null
-        State(source, n("size"), n("mtime"), n("decompiledAt"), n("smaliFiles").toInt(), n("bytes"), n("manifestAt"))
+        State(
+            source, n("size"), n("mtime"), n("decompiledAt"), n("smaliFiles").toInt(), n("bytes"),
+            layout = (p.getProperty("layout")?.toIntOrNull() ?: 1),
+            decoded = p.getProperty("decoded") != "false",
+            builtAt = n("builtAt"),
+            builtTo = p.getProperty("builtTo").orEmpty(),
+        )
     }.getOrNull()
 
     private fun write(s: State, into: File = meta) {
@@ -87,90 +104,56 @@ class WorkingCopy(val dir: File) {
         p.setProperty("decompiledAt", s.decompiledAt.toString())
         p.setProperty("smaliFiles", s.smaliFiles.toString())
         p.setProperty("bytes", s.bytes.toString())
-        p.setProperty("manifestAt", s.manifestAt.toString())
+        p.setProperty("layout", s.layout.toString())
+        p.setProperty("decoded", s.decoded.toString())
+        p.setProperty("builtAt", s.builtAt.toString())
+        p.setProperty("builtTo", s.builtTo)
         File(into, "state").outputStream().use { p.store(it, null) }
     }
 
     fun delete(): Boolean = dir.deleteRecursively()
 
     /**
-     * The copy kept for [apk] after a rebuild took the original's place. The copy is keyed by the
-     * path, so it is still this APK's; only the record of the file it came from moves on, or the
-     * next look reads the new file as a different APK and calls the copy stale. Nothing in the
-     * copy changes: what differs from the first APK is taken from here at the next build, which
-     * the new file already holds.
+     * The workspace kept for [apk] after a build took the original's place. The workspace is keyed
+     * by the path, so it is still this APK's; only the record of the file it came from moves on,
+     * or the next look reads the new file as a different APK and calls the workspace stale.
      */
     fun follow(apk: File) {
         val s = state() ?: return
         write(s.copy(source = apk.path, size = apk.length(), mtime = apk.lastModified()))
     }
 
-    // ── the manifest ────────────────────────────────────────────────────────────────────────
-
-    /** The manifest as it stands: this copy's when it was edited here, otherwise the APK's. */
-    fun readManifest(apk: File): ByteArray {
-        val s = state()
-        if (s != null && !s.staleFor(apk) && (s.manifestEdited || s.decompiled) && manifest.isFile) return manifest.readBytes()
-        return manifestOf(apk)
-    }
-
-    /** The manifest inside [apk], whatever this copy holds. */
-    fun manifestOf(apk: File): ByteArray = ZipFile(apk).use { zip ->
-        val e = zip.getEntry(MANIFEST) ?: throw IllegalStateException("No AndroidManifest.xml in this APK.")
-        zip.getInputStream(e).use { it.readBytes() }
-    }
-
-    /** Keeps [bytes] as the edited manifest. Makes a copy holding only that when there is none. */
-    fun writeManifest(apk: File, bytes: ByteArray, now: Long = System.currentTimeMillis()) {
-        val was = state()
-        val kept = was?.takeIf { !it.staleFor(apk) }
-        if (kept == null) {
-            check(was?.decompiled != true) { STALE }
-            dir.deleteRecursively()
-        }
-        original.mkdirs()
-        val part = File(original, ".$MANIFEST.part")
-        part.writeBytes(bytes)
-        Files.move(part.toPath(), manifest.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        write((kept ?: State(apk.path, apk.length(), apk.lastModified(), 0, 0, 0, 0)).copy(manifestAt = now))
-    }
-
-    /** Puts the APK's own manifest back. A copy that held nothing else goes. */
-    fun undoManifest(apk: File) {
+    /** A build was saved at [to]: what the dashboard's Install and Open built reach. */
+    fun built(to: File, now: Long = System.currentTimeMillis()) {
         val s = state() ?: return
-        if (!s.decompiled) {
-            delete()
-            return
-        }
-        check(!s.staleFor(apk)) { STALE }
-        ZipFile(apk).use { zip ->
-            zip.getInputStream(zip.getEntry(MANIFEST)).use { i -> manifest.outputStream().use { i.copyTo(it) } }
-        }
-        write(s.copy(manifestAt = 0))
+        write(s.copy(builtAt = now, builtTo = to.path))
     }
 
     // ── decompile ───────────────────────────────────────────────────────────────────────────
 
     /**
-     * Every dex as smali and everything else as it is. An edited manifest is carried over; edits to
-     * the code are not, which is what decompiling again means. Built beside the copy and swapped in
-     * once whole, so one that is cancelled or fails leaves the copy there was.
+     * Every dex as smali, the manifest and resources as text, everything else as it is. Built beside
+     * the workspace and swapped in once whole, so one that is cancelled or fails leaves the
+     * workspace there was.
      */
-    /** @param carry the copy whose manifest edits are kept: this one, or the one it replaces elsewhere. */
     suspend fun decompile(
         apk: File,
         now: () -> Long = System::currentTimeMillis,
-        carry: WorkingCopy = this,
+        /** A manifest edited before, compiled, laid out in place of the APK's own and counted as a change. */
+        manifest: ByteArray? = null,
         onProgress: (String, Float?) -> Unit = { _, _ -> },
     ): State = withContext(Dispatchers.IO) {
-        val was = carry.state()?.takeIf { it.manifestEdited && !it.staleFor(apk) && carry.manifest.isFile }
-        val edited = was?.let { carry.manifest.readBytes() }
         val part = File(dir.parentFile, dir.name + ".part")
         part.deleteRecursively()
         try {
-            val (files, bytes) = unpack(apk, part, onProgress)
-            if (edited != null) File(part, "$ORIGINAL/$MANIFEST").writeBytes(edited)
-            val s = State(apk.path, apk.length(), apk.lastModified(), now(), files, bytes, was?.manifestAt ?: 0)
+            val report = ApkReporter(onProgress)
+            val bar = ApkProgress.decompile(dexSizes(apk))
+            report.report("resources", bar.at(0, 0.0))
+            val (decoded, index) = layOutWith(apk, part, manifest)
+            report.report("resources", bar.at(0, 1.0))
+            val (files, bytes) = disassembleAll(apk, part, index) { step, i, share -> report.report(step, bar.at(i + 1, share)) }
+            writeIndex(index, part)
+            val s = State(apk.path, apk.length(), apk.lastModified(), now(), files, bytes, LAYOUT, decoded)
             write(s, File(part, META))
             dir.deleteRecursively()
             Files.move(part.toPath(), dir.toPath())
@@ -181,65 +164,178 @@ class WorkingCopy(val dir: File) {
         }
     }
 
-    /** The number of smali files written and their bytes. */
-    private suspend fun unpack(apk: File, into: File, onProgress: (String, Float?) -> Unit): Pair<Int, Long> {
-        val root = File(into, ORIGINAL).apply { mkdirs() }
-        val metaDir = File(into, META).apply { mkdirs() }
+    /**
+     * [layOut] and its index, from [apk], or from a copy of it with [manifest] in place of its own.
+     * The index is of [apk] as it is, so the other manifest counts as changed.
+     */
+    private suspend fun layOutWith(apk: File, into: File, manifest: ByteArray?): Pair<Boolean, HashMap<String, Rec>> {
+        if (manifest == null) {
+            val decoded = layOut(apk, into)
+            return decoded to HashMap(indexOutside(apk, into, decoded))
+        }
+        val swapped = File(into.parentFile, into.name + ".manifest.apk")
+        try {
+            withManifest(apk, manifest, swapped)
+            val decoded = layOut(swapped, into)
+            val index = HashMap(indexOutside(apk, into, decoded))
+            // Decoded, the manifest's text was read as it is here, so its record is made to differ.
+            index[MANIFEST]?.let { index[MANIFEST] = it.copy(mtime = 0, crc = -1) }
+            return decoded to index
+        } finally {
+            swapped.delete()
+        }
+    }
+
+    /**
+     * Everything that isn't code, laid out in [into]: decoded to text when ARSCLib can read the
+     * resources, raw otherwise. True when decoded. Also writes `.filet/root`, the APK name of every
+     * file that is neither code nor a resource, and where it is in the workspace.
+     */
+    private suspend fun layOut(apk: File, into: File): Boolean {
+        into.mkdirs()
+        val stage = File(into, "$META/decode")
+        val decoded = try {
+            ApkModule.loadApkFile(apk).use { m ->
+                val d = ApkModuleXmlDecoder(m)
+                // The code is disassembled by Filet, one dex at a time, with the names kept apart.
+                d.setDexDecoder { _, _ -> }
+                d.decode(stage)
+            }
+            arrange(stage, into)
+            true
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            // Throwable, for a resource table too large for the memory this phone gives an app.
+            FiletLog.w("apk", "resources of ${apk.name} kept raw", e)
+            into.listFiles().orEmpty().filter { it.name != META }.forEach { it.deleteRecursively() }
+            false
+        } finally {
+            stage.deleteRecursively()
+        }
+        if (!decoded) extractRaw(apk, into)
+        currentCoroutineContext().ensureActive()
+        return decoded
+    }
+
+    /** ARSCLib's layout in [stage] moved into apktool's in [into], its records kept under .filet/arsc. */
+    private fun arrange(stage: File, into: File) {
+        val arsc = File(into, "$META/$ARSC").apply { mkdirs() }
+        File(stage, MANIFEST).takeIf { it.isFile }?.let { move(it, File(into, MANIFEST)) }
+        val packages = File(stage, "resources").listFiles { f -> f.isDirectory }.orEmpty()
+            .sortedBy { it.name.filter(Char::isDigit).toIntOrNull() ?: 0 }
+        packages.firstOrNull()?.let { first ->
+            File(first, RES).takeIf { it.isDirectory }?.let { move(it, File(into, RES)) }
+            first.listFiles().orEmpty().forEach { move(it, File(arsc, "resources/${first.name}/${it.name}")) }
+        }
+        packages.drop(1).forEach { move(it, File(into, "${WorkspaceLayout.PACKAGES}/${it.name}")) }
+        val root = File(stage, "root")
+        File(into, "$META/root").bufferedWriter().use { w ->
+            root.walk().filter { it.isFile }.forEach { f ->
+                val name = f.relativeTo(root).path.replace(File.separatorChar, '/')
+                val at = WorkspaceLayout.placeRoot(name)
+                move(f, File(into, at))
+                w.write("$name\t$at\n")
+            }
+        }
+        // The old signature is never put back: a build signs again.
+        stage.listFiles { f -> f.isFile }.orEmpty().forEach { move(it, File(arsc, it.name)) }
+    }
+
+    /** Every entry but the code at its own path, as it is in the APK: the layout when resources can't be read. */
+    private fun extractRaw(apk: File, into: File) {
+        val taken = HashSet<String>()
+        ZipFile(apk).use { zip ->
+            File(into, "$META/root").apply { parentFile?.mkdirs() }.bufferedWriter().use { w ->
+                for (e in zip.entries()) {
+                    if (e.isDirectory || isDex(e.name)) continue
+                    val at = if (e.name == MANIFEST || e.name == ARSC_FILE || e.name.startsWith("$RES/")) e.name else WorkspaceLayout.placeRoot(e.name)
+                    val out = File(into, at)
+                    // A name that differs from another's only in case, or leads out of the folder,
+                    // isn't written; a build takes it from the APK as it is.
+                    if ('\n' in e.name || '\t' in e.name || !inside(into, out) || !taken.add(at.lowercase())) continue
+                    out.parentFile?.mkdirs()
+                    zip.getInputStream(e).use { i -> out.outputStream().use { i.copyTo(it) } }
+                    w.write("${e.name}\t$at\n")
+                }
+            }
+        }
+    }
+
+    /**
+     * The index of everything but the code: files copied out of the APK take its checksum, and the
+     * decoded resources are read once.
+     */
+    private fun indexOutside(apk: File, root: File, decoded: Boolean): Map<String, Rec> {
+        val out = HashMap<String, Rec>()
+        val rootMap = readRoot(root)
+        ZipFile(apk).use { zip ->
+            for ((name, at) in rootMap) {
+                val f = File(root, at)
+                val e = zip.getEntry(name) ?: continue
+                if (f.isFile) out[at] = Rec(f.length(), f.lastModified(), e.crc)
+            }
+        }
+        if (decoded) out += indexTree(root) { WorkspaceLayout.isResource(it) }
+        return out
+    }
+
+    /** The files under [root] whose path [take] accepts, each read for its checksum. */
+    private fun indexTree(root: File, take: (String) -> Boolean): Map<String, Rec> {
+        val out = HashMap<String, Rec>()
+        root.walk().onEnter { it == root || it.name != META || it.parentFile != root }.filter { it.isFile }.forEach { f ->
+            val path = f.relativeTo(root).path.replace(File.separatorChar, '/')
+            if (take(path)) out[path] = Rec(f.length(), f.lastModified(), crcOf(f))
+        }
+        return out
+    }
+
+    /** Every dex disassembled into [into]; the number of smali files and their bytes. */
+    private suspend fun disassembleAll(
+        apk: File,
+        into: File,
+        index: MutableMap<String, Rec>,
+        onShare: (String, Int, Double) -> Unit,
+    ): Pair<Int, Long> {
         var files = 0
         var bytes = 0L
         ZipFile(apk).use { zip ->
-            val entries = zip.entries().asSequence().filter { !it.isDirectory }.toList()
-            val dexes = entries.filter { isDex(it.name) }.distinctBy { it.name }
-            val copyBytes = entries.filter { !isDex(it.name) }.sumOf { it.size.coerceAtLeast(0) }
-            val bar = ApkProgress.decompile(dexes.map { it.size })
-            val report = ApkReporter(onProgress)
-
-            // What was unpacked, with its checksum: a file that no longer matches was edited, one
-            // that is gone was deleted. An entry that can't be a file here (a name that differs
-            // from another's only in case, or leads out of the folder) isn't listed, and a build
-            // takes it from the APK as it is.
-            val taken = HashSet<String>()
-            var copied = 0L
-            File(metaDir, "original").bufferedWriter().use { index ->
-                for (e in entries) {
-                    currentCoroutineContext().ensureActive()
-                    if (isDex(e.name)) continue
-                    val out = File(root, e.name)
-                    if ('\n' !in e.name && inside(root, out) && taken.add(e.name.lowercase())) {
-                        out.parentFile?.mkdirs()
-                        val sink = runCatching { out.outputStream() }.getOrNull()
-                        if (sink != null) {
-                            sink.use { o -> zip.getInputStream(e).use { it.copyTo(o) } }
-                            index.write("${e.crc} ${e.name}\n")
-                        }
-                    }
-                    copied += e.size.coerceAtLeast(0)
-                    report.report("resources", bar.at(0, if (copyBytes > 0) copied.toDouble() / copyBytes else 1.0))
-                }
-            }
-
-            File(metaDir, "smali").bufferedWriter().use { index ->
+            val dexes = zip.entries().asSequence().filter { !it.isDirectory && isDex(it.name) }.distinctBy { it.name }.toList()
+            File(into, "$META/smali").bufferedWriter().use { w ->
                 for ((i, e) in dexes.withIndex()) {
                     val step = "${e.name} · ${i + 1} of ${dexes.size}"
-                    report.report(step, bar.at(i + 1, 0.0))
+                    onShare(step, i, 0.0)
                     // One dex in memory at a time: loading them all is what makes a large app fail.
                     val raw = zip.getInputStream(e).use { it.readBytes() }
-                    val out = File(into, smaliDirFor(e.name)).apply { mkdirs() }
-                    files += disassemble(raw, out) { report.report(step, bar.at(i + 1, it)) }
-                    val look = lookOf(out)
-                    bytes += look.bytes
-                    index.write("${out.name} ${dexVersion(raw)} ${look.mark}\n")
+                    val name = smaliDirFor(e.name)
+                    val recs = disassemble(raw, File(into, name).apply { mkdirs() }) { onShare(step, i, it) }
+                    recs.forEach { (rel, rec) -> index["$name/$rel"] = rec; bytes += rec.size }
+                    files += recs.size
+                    w.write("$name ${dexVersion(raw)}\n")
                 }
             }
         }
         return files to bytes
     }
 
-    private suspend fun disassemble(raw: ByteArray, out: File, onShare: (Double) -> Unit): Int {
+    private fun dexSizes(apk: File): List<Long> = ZipFile(apk).use { z ->
+        z.entries().asSequence().filter { !it.isDirectory && isDex(it.name) }.distinctBy { it.name }.map { it.size }.toList()
+    }
+
+    /** Each class written as a file in [out], with its record taken as it is written: no second read. */
+    private suspend fun disassemble(raw: ByteArray, folder: File, onShare: (Double) -> Unit): Map<String, Rec> {
         val classes = DexBackedDexFile(Opcodes.forApi(READ_API), raw).classes.toList()
+        // Canonical, because the files come back under the canonical path: a folder named another
+        // way (a link such as /sdcard, a Windows short name) made every record "../../…" and every
+        // smali file read as added.
+        val out = folder.canonicalFile
         // Names clear of each other whatever the case, and of names Windows won't take, as
         // baksmali itself writes them. The assembler reads the class from inside the file.
         val names = ClassFileNameHandler(out, ".smali", false, true)
+        // Every name given before any worker starts, in the dex's own order. Given as each worker
+        // reached a class, two classes whose names differ only in case swapped "A.smali" and
+        // "a.1.smali" between one run and the next, so a reset or an upgrade compared a class with
+        // another one.
+        val targets = classes.map { names.getUniqueFilenameForClass(it.type) }
         val options = BaksmaliOptions().apply {
             apiLevel = READ_API
             parameterRegisters = true
@@ -247,6 +343,7 @@ class WorkingCopy(val dir: File) {
             sequentialLabels = true
             debugInfo = true
         }
+        val recs = ConcurrentHashMap<String, Rec>()
         val next = AtomicInteger()
         val done = AtomicInteger()
         coroutineScope {
@@ -254,37 +351,320 @@ class WorkingCopy(val dir: File) {
                 launch {
                     while (true) {
                         ensureActive()
-                        val c = classes.getOrNull(next.getAndIncrement()) ?: break
-                        val target = synchronized(names) { names.getUniqueFilenameForClass(c.type) }
+                        val i = next.getAndIncrement()
+                        val c = classes.getOrNull(i) ?: break
+                        val target = targets[i]
                         target.parentFile?.mkdirs()
-                        target.bufferedWriter().use { w ->
+                        val sum = CheckedOutputStream(target.outputStream(), CRC32())
+                        sum.bufferedWriter().use { w ->
                             BaksmaliFormatter().getWriter(w).use { ClassDefinition(options, c).writeTo(it) }
                         }
+                        val rel = target.relativeTo(out).path.replace(File.separatorChar, '/')
+                        recs[rel] = Rec(target.length(), target.lastModified(), sum.checksum.value)
                         val n = done.incrementAndGet()
                         if (n % 64 == 0) synchronized(done) { onShare(n.toDouble() / classes.size) }
                     }
                 }
             }
         }
-        return classes.size
+        return recs
+    }
+
+    // ── what changed ────────────────────────────────────────────────────────────────────────
+
+    /** What differs from the workspace as it was made. Walks the whole folder, so call it off the main thread. */
+    fun changes(): Changes {
+        val was = readIndex()
+        if (was.isEmpty()) return Changes.NONE
+        val now = HashMap<String, Pair<Long, Long>>()
+        dir.walk().onEnter { it == dir || it.name != META || it.parentFile != dir }.filter { it.isFile }.forEach { f ->
+            val path = f.relativeTo(dir).path.replace(File.separatorChar, '/')
+            if (!path.startsWith("$META/") && !f.name.endsWith(".part")) now[path] = f.length() to f.lastModified()
+        }
+        return WorkspaceLayout.diff(was, now) { crcOf(File(dir, it)) }
+    }
+
+    /**
+     * The workspace as it is taken for how it was made: after its build replaced the APK, what it
+     * holds is what the APK holds, so nothing in it is a change any more, and Reset puts back the
+     * new APK's parts.
+     */
+    fun settle() {
+        val ch = changes()
+        if (ch.count == 0) return
+        val index = HashMap(readIndex())
+        val root = HashMap(readRoot(dir))
+        val smali = HashMap(readSmali())
+        val newest = smali.values.maxOrNull() ?: OLDEST_DEX
+        val decoded = state()?.decoded == true
+        for (path in ch.deleted) {
+            index -= path
+            root.values.removeAll { it == path }
+        }
+        for (path in ch.changed + ch.added) {
+            val f = File(dir, path)
+            index[path] = Rec(f.length(), f.lastModified(), crcOf(f))
+            when {
+                WorkspaceLayout.isCode(path) -> smali.putIfAbsent(path.substringBefore('/'), newest)
+                decoded && WorkspaceLayout.isResource(path) -> Unit
+                path in ch.added -> root[WorkspaceLayout.apkNameOf(path)] = path
+            }
+        }
+        // A code folder deleted whole took its dex out of the APK.
+        smali.keys.removeAll { name -> !File(dir, name).isDirectory }
+        writeIndex(index, dir)
+        File(meta, "root").bufferedWriter().use { w -> root.forEach { (k, v) -> w.write("$k\t$v\n") } }
+        File(meta, "smali").bufferedWriter().use { w -> smali.forEach { (k, v) -> w.write("$k $v\n") } }
+    }
+
+    /**
+     * The manifest of [apk], which replaced the one this workspace was made from with only its
+     * manifest changed, taken in where this workspace's own wasn't edited. An edited one is kept, as
+     * the user's. Either way the workspace follows [apk].
+     */
+    fun takeManifest(apk: File) {
+        val s = state() ?: return
+        if (MANIFEST !in changes().all) {
+            val f = File(dir, MANIFEST)
+            if (s.decoded) {
+                val stage = File(meta, "manifest").apply { deleteRecursively(); mkdirs() }
+                try {
+                    ApkModule.loadApkFile(apk).use { ApkModuleXmlDecoder(it).decodeAndroidManifest(stage) }
+                    move(File(stage, MANIFEST), f)
+                } finally {
+                    stage.deleteRecursively()
+                }
+            } else {
+                f.writeBytes(manifestOf(apk))
+            }
+            val index = HashMap(readIndex())
+            index[MANIFEST] = Rec(f.length(), f.lastModified(), crcOf(f))
+            writeIndex(index, dir)
+        }
+        follow(apk)
+    }
+
+    // ── reset ───────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * What was changed, put back as it is in the APK, and what was added, taken away. Only those
+     * parts are made again: a code folder is disassembled again only when a file in it changed,
+     * the resources only when one of them did. The number of files put back.
+     */
+    suspend fun reset(apk: File, onProgress: (String, Float?) -> Unit = { _, _ -> }): Int = withContext(Dispatchers.IO) {
+        val s = state() ?: throw IllegalStateException("There is no workspace to reset.")
+        check(!s.staleFor(apk)) { STALE }
+        val ch = changes()
+        if (ch.count == 0) return@withContext 0
+        val index = HashMap(readIndex())
+        val report = ApkReporter(onProgress)
+        val rootMap = readRoot(dir)
+        val byPlace = rootMap.entries.associate { (k, v) -> v to k }
+        ZipFile(apk).use { zip ->
+            // The code: each folder with a change in it, from its dex again.
+            val folders = ch.all.filter(WorkspaceLayout::isCode).map { it.substringBefore('/') }.toSortedSet()
+            for ((i, name) in folders.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                report.report("$name · ${i + 1} of ${folders.size}", i.toFloat() / (folders.size + 1))
+                val folder = File(dir, name)
+                folder.deleteRecursively()
+                index.keys.removeAll { it.startsWith("$name/") }
+                val e = zip.getEntry(dexNameFor(name)) ?: continue
+                val raw = zip.getInputStream(e).use { it.readBytes() }
+                disassemble(raw, folder.apply { mkdirs() }) {}.forEach { (rel, rec) -> index["$name/$rel"] = rec }
+            }
+            // The resources, decoded again as one, since one file in them can name another.
+            if (s.decoded && ch.all.any(WorkspaceLayout::isResource)) {
+                report.report("resources", folders.size.toFloat() / (folders.size + 1))
+                redoResources(apk)
+                index.keys.removeAll(WorkspaceLayout::isResource)
+                index += indexTree(dir) { WorkspaceLayout.isResource(it) }
+            }
+            // Everything else, one file at a time.
+            for (path in ch.all) {
+                if (WorkspaceLayout.isCode(path) || (s.decoded && WorkspaceLayout.isResource(path))) continue
+                val f = File(dir, path)
+                val name = byPlace[path]
+                val e = name?.let { zip.getEntry(it) }
+                if (e == null) {
+                    f.delete()
+                    continue
+                }
+                f.parentFile?.mkdirs()
+                zip.getInputStream(e).use { i -> f.outputStream().use { i.copyTo(it) } }
+                index[path] = Rec(f.length(), f.lastModified(), e.crc)
+            }
+        }
+        writeIndex(index, dir)
+        ch.count
+    }
+
+    /** The manifest and resources decoded again from [apk], in place of the ones here. */
+    private fun redoResources(apk: File) {
+        val stage = File(dir, "$META/redo").apply { deleteRecursively(); mkdirs() }
+        try {
+            ApkModule.loadApkFile(apk).use { m ->
+                val d = ApkModuleXmlDecoder(m)
+                d.decodeAndroidManifest(stage)
+                d.decodeResourceTable(stage)
+            }
+            File(dir, MANIFEST).delete()
+            File(dir, RES).deleteRecursively()
+            File(dir, WorkspaceLayout.PACKAGES).deleteRecursively()
+            File(stage, MANIFEST).takeIf { it.isFile }?.let { move(it, File(dir, MANIFEST)) }
+            val packages = File(stage, "resources").listFiles { f -> f.isDirectory }.orEmpty()
+                .sortedBy { it.name.filter(Char::isDigit).toIntOrNull() ?: 0 }
+            packages.firstOrNull()?.let { first -> File(first, RES).takeIf { it.isDirectory }?.let { move(it, File(dir, RES)) } }
+            packages.drop(1).forEach { move(it, File(dir, "${WorkspaceLayout.PACKAGES}/${it.name}")) }
+        } finally {
+            stage.deleteRecursively()
+        }
+    }
+
+    // ── the first layout ────────────────────────────────────────────────────────────────────
+
+    /**
+     * A workspace made in the first layout (everything under original/, the resources compiled)
+     * moved to this one: the code folders are kept as they are, edits and all; the rest is laid out
+     * again from the APK, and a file edited under original/ that is still a plain file here is
+     * carried over. Done at the first step that needs the new layout.
+     */
+    suspend fun upgrade(apk: File, onProgress: (String, Float?) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
+        val s = state() ?: return@withContext
+        if (s.layout >= LAYOUT) return@withContext
+        check(!s.staleFor(apk)) { STALE }
+        onProgress("moving the workspace to the new layout", null)
+        val part = File(dir.parentFile, dir.name + ".part")
+        part.deleteRecursively()
+        try {
+            val (decoded, index) = layOutWith(apk, part, oldManifest(apk))
+            val old = oldSmaliMarks()
+            val folders = dir.listFiles { f -> f.isDirectory && isSmaliDir(f.name) }.orEmpty().sortedBy { it.name }
+            ZipFile(apk).use { zip ->
+                File(part, "$META/smali").bufferedWriter().use { w ->
+                    for (folder in folders) {
+                        currentCoroutineContext().ensureActive()
+                        val dex = zip.getEntry(dexNameFor(folder.name))
+                        val raw = dex?.let { e -> zip.getInputStream(e).use { it.readBytes() } }
+                        w.write("${folder.name} ${raw?.let(::dexVersion) ?: old[folder.name]?.first ?: OLDEST_DEX}\n")
+                        if (raw == null) continue
+                        // A folder edited before keeps its edits; its index is what the dex holds,
+                        // written aside to be read, so the edits still count as changes.
+                        val edited = old[folder.name]?.second != oldLookOf(folder)
+                        if (edited) {
+                            val aside = File(part, "$META/aside").apply { deleteRecursively(); mkdirs() }
+                            disassemble(raw, aside) {}.forEach { (rel, rec) ->
+                                // A file the same as the dex's takes its own time, so it isn't
+                                // read for its checksum at every look.
+                                val f = File(folder, rel)
+                                val same = f.isFile && f.length() == rec.size && crcOf(f) == rec.crc
+                                index["${folder.name}/$rel"] = if (same) Rec(f.length(), f.lastModified(), rec.crc) else rec.copy(mtime = 0)
+                            }
+                            aside.deleteRecursively()
+                        } else {
+                            index += indexTree(folder) { true }.mapKeys { "${folder.name}/${it.key}" }
+                        }
+                    }
+                }
+            }
+            carryOriginals(part, decoded)
+            writeIndex(index, part)
+            // The heavy part is done; the code folders move in last, by renaming.
+            for (folder in folders) Files.move(folder.toPath(), File(part, folder.name).toPath())
+            write(s.copy(layout = LAYOUT, decoded = decoded), File(part, META))
+            dir.deleteRecursively()
+            Files.move(part.toPath(), dir.toPath())
+        } catch (e: Throwable) {
+            // Code folders already moved go back before the rest is dropped.
+            part.listFiles { f -> f.isDirectory && isSmaliDir(f.name) }.orEmpty().forEach { f ->
+                val back = File(dir, f.name)
+                if (!back.exists()) runCatching { Files.move(f.toPath(), back.toPath()) }
+            }
+            part.deleteRecursively()
+            throw e
+        }
+    }
+
+    private fun carryOriginals(part: File, decoded: Boolean) {
+        val original = File(dir, OLD_ORIGINAL)
+        if (!original.isDirectory) return
+        val crcs = runCatching {
+            File(meta, "original").readLines().mapNotNull { l ->
+                val at = l.indexOf(' ')
+                val crc = if (at > 0) l.substring(0, at).toLongOrNull() else null
+                if (crc == null) null else l.substring(at + 1) to crc
+            }.toMap()
+        }.getOrDefault(emptyMap())
+        val rootMap = readRoot(part)
+        original.walk().filter { it.isFile }.forEach { f ->
+            val name = f.relativeTo(original).path.replace(File.separatorChar, '/')
+            // The manifest was laid out already, edited or not (layOutWith).
+            if (name == MANIFEST || f.name.startsWith('.') || crcs[name] == crcOf(f)) return@forEach
+            val at = rootMap[name]
+                ?: name.takeIf { decoded && it.startsWith("$RES/") && !it.endsWith(".xml") && File(part, it).isFile }
+                ?: if (name !in crcs && !WorkspaceLayout.isResource(name) && name != ARSC_FILE) WorkspaceLayout.placeRoot(name) else null
+            if (at == null) {
+                FiletLog.i("apk", "not carried to the new layout: $name")
+                return@forEach
+            }
+            val to = File(part, at)
+            to.parentFile?.mkdirs()
+            f.copyTo(to, overwrite = true)
+        }
+    }
+
+    /**
+     * The manifest edited in the first layout, compiled, or null when it wasn't edited or the APK
+     * has changed since. That layout kept one in original/, with or without the code.
+     */
+    fun oldManifest(apk: File): ByteArray? = runCatching {
+        val s = state() ?: return null
+        if (s.layout >= LAYOUT || s.staleFor(apk)) return null
+        val p = Properties().apply { File(meta, "state").inputStream().use { load(it) } }
+        if ((p.getProperty("manifestAt")?.toLongOrNull() ?: 0L) <= 0L) return null
+        File(dir, "$OLD_ORIGINAL/$MANIFEST").takeIf { it.isFile }?.readBytes()
+    }.getOrNull()
+
+    private fun oldSmaliMarks(): Map<String, Pair<Int, Long>> = runCatching {
+        File(meta, "smali").readLines().mapNotNull { l ->
+            val p = l.split(' ')
+            if (p.size != 3) null else p[0] to ((p[1].toIntOrNull() ?: OLDEST_DEX) to (p[2].toLongOrNull() ?: 0L))
+        }.toMap()
+    }.getOrDefault(emptyMap())
+
+    /** The first layout's mark of a folder: its files by name, size and time, as one number. */
+    private fun oldLookOf(d: File): Long {
+        var mark = 0L
+        d.walk().filter { it.isFile }.forEach { f ->
+            var h = f.relativeTo(d).path.replace(File.separatorChar, '/').hashCode().toLong() * 1_000_003 + f.length()
+            h = h * 1_000_003 + f.lastModified()
+            mark += (h * h) xor (h ushr 17)
+        }
+        return mark
     }
 
     // ── build ───────────────────────────────────────────────────────────────────────────────
 
-    /** What a build did: how many dexes were assembled again and how many other entries changed. */
+    /** What a build did: how many dexes were assembled again and how many other files changed. */
     data class Built(val dexes: Int, val changed: Int)
 
     /**
-     * [apk] with this copy's changes in it, unsigned, at [out]. A dex is assembled again only when
-     * its folder changed; a file added to `original/` goes in, and one deleted from it stays out.
+     * [apk] with this workspace's changes in it, unsigned, at [out]. A dex is assembled again only
+     * when a file in its folder changed, the resources are encoded again only when one of them did,
+     * and any other file goes in as it stands when it changed or was added. A file deleted from the
+     * workspace stays out, and a code folder deleted takes its dex with it.
      */
     suspend fun build(apk: File, out: File, onProgress: (String, Float?) -> Unit = { _, _ -> }): Built =
         withContext(Dispatchers.IO) {
-            val s = state() ?: throw IllegalStateException("There is no working copy to build from.")
+            val s = state() ?: throw IllegalStateException("There is no workspace to build from.")
             check(!s.staleFor(apk)) { STALE }
-            val was = smaliIndex()
-            val dirs = dir.listFiles { f -> f.isDirectory && SMALI_DIR.matches(f.name) }.orEmpty().sortedBy { it.name }
-            val changed = dirs.filter { d -> was[d.name]?.mark != lookOf(d).mark }
+            check(s.layout >= LAYOUT) { "This workspace is in the old layout. Open it once to move it to the new one." }
+            val ch = changes()
+            val versions = readSmali()
+            val dirs = dir.listFiles { f -> f.isDirectory && isSmaliDir(f.name) }.orEmpty().sortedBy { it.name }
+            val touched = ch.all.filter(WorkspaceLayout::isCode).map { it.substringBefore('/') }.toSet()
+            val changed = dirs.filter { it.name in touched || it.name !in versions }
+            val resources = s.decoded && ch.all.any(WorkspaceLayout::isResource)
             val bar = ApkProgress.rebuild(changed.map { d -> d.walk().count { it.name.endsWith(".smali") } })
             val report = ApkReporter(onProgress)
             val work = File(dir, "$META/build").apply { deleteRecursively(); mkdirs() }
@@ -297,21 +677,71 @@ class WorkingCopy(val dir: File) {
                     // The format the dex had. Bug identified here: every dex was written in the
                     // format of API 26 or the app's own minimum, whichever was higher, which an app
                     // made for older phones could not load there.
-                    val version = was[d.name]?.version ?: was.values.maxOfOrNull { it.version } ?: OLDEST_DEX
+                    val version = versions[d.name] ?: versions.values.maxOrNull() ?: OLDEST_DEX
                     assemble(d, target, apiFor(version))
                     dex[target.name] = target
                 }
-                // A folder that was deleted takes its dex with it.
-                val gone = was.keys.filter { n -> dirs.none { it.name == n } }.map(::dexNameFor).toSet()
-                val edits = repack(apk, out, dex, gone) { report.report("packing", bar.at(changed.size, it)) }
+                val encoded = if (resources) {
+                    report.report("resources", bar.at(changed.size, 0.0))
+                    encodeResources(File(work, "resources.apk"))
+                } else {
+                    null
+                }
+                val gone = versions.keys.filter { n -> dirs.none { it.name == n } }.map(::dexNameFor).toSet()
+                val edits = repack(apk, out, dex, gone, encoded, ch, s.decoded) { report.report("packing", bar.at(changed.size, it)) }
                 Built(changed.size, edits)
             } finally {
                 work.deleteRecursively()
             }
         }
 
-    private suspend fun repack(apk: File, out: File, dex: Map<String, File>, gone: Set<String>, onShare: (Double) -> Unit): Int {
-        val index = originalIndex()
+    /**
+     * The manifest and resources encoded back into an APK of their own, from a copy of them laid out
+     * the way ARSCLib reads (`.filet/stage`). The workspace itself is never moved about for it: a
+     * build that stops half way leaves it as it was. Files are linked into the copy where the
+     * storage allows, so a large res/ is not copied.
+     */
+    private fun encodeResources(to: File): File {
+        val stage = File(dir, "$META/stage").apply { deleteRecursively(); mkdirs() }
+        try {
+            val arsc = File(meta, ARSC)
+            File(dir, MANIFEST).takeIf { it.isFile }?.let { place(it, File(stage, MANIFEST)) }
+            arsc.listFiles { f -> f.isFile }.orEmpty().forEach { place(it, File(stage, it.name)) }
+            val packages = File(arsc, "resources").listFiles { f -> f.isDirectory }.orEmpty()
+            packages.firstOrNull()?.let { first ->
+                val into = File(stage, "resources/${first.name}")
+                first.walk().filter { it.isFile }.forEach { place(it, File(into, it.relativeTo(first).path)) }
+                File(dir, RES).takeIf { it.isDirectory }?.let { res ->
+                    res.walk().filter { it.isFile }.forEach { place(it, File(into, "$RES/" + it.relativeTo(res).path)) }
+                }
+            }
+            File(dir, WorkspaceLayout.PACKAGES).takeIf { it.isDirectory }?.let { more ->
+                more.walk().filter { it.isFile }.forEach { place(it, File(stage, "resources/" + it.relativeTo(more).path)) }
+            }
+            val encoder = ApkModuleXmlEncoder()
+            encoder.setDexEncoder { _, _ -> emptyList() }
+            encoder.scanDirectory(stage)
+            encoder.apkModule.use { it.writeApk(to) }
+            return to
+        } finally {
+            stage.deleteRecursively()
+        }
+    }
+
+    private suspend fun repack(
+        apk: File,
+        out: File,
+        dex: Map<String, File>,
+        gone: Set<String>,
+        encoded: File?,
+        ch: Changes,
+        decoded: Boolean,
+        onShare: (Double) -> Unit,
+    ): Int {
+        val rootMap = readRoot(dir)
+        val encodedNames = encoded?.let { f -> ZipFile(f).use { z -> z.entries().asSequence().map { it.name }.toHashSet() } }.orEmpty()
+        val changed = ch.changed.toHashSet()
+        val deleted = ch.deleted.toHashSet()
         var edits = 0
         out.parentFile?.mkdirs()
         ZipOutputStream(out.outputStream().buffered()).use { zos ->
@@ -324,52 +754,63 @@ class WorkingCopy(val dir: File) {
                     onShare(seen++.toDouble() / zip.size().coerceAtLeast(1))
                     // The old signature can't stand once anything changes, and left in it makes an
                     // APK that fails to verify rather than one that is unsigned.
-                    if (e.isDirectory || isSignature(e.name) || e.name in gone || !done.add(e.name)) continue
-                    val stored = e.method == ZipEntry.STORED
+                    if (e.isDirectory || isSignature(e.name) || e.name in gone || e.name in done) continue
                     val built = dex[e.name]
                     if (built != null) {
-                        put(zos, e.name, built, stored)
+                        done += e.name
+                        put(zos, e.name, built, e.method == ZipEntry.STORED)
                         continue
                     }
-                    val crc = index[e.name]
-                    val here = if (e.name == MANIFEST) manifest else File(original, e.name)
-                    if (crc != null || e.name == MANIFEST) {
-                        // Deleted from the copy. An APK can't be without its manifest, so a
-                        // deleted one is the APK's own again.
-                        if (!here.isFile && e.name != MANIFEST) {
-                            edits++
-                            continue
+                    val at = rootMap[e.name]
+                    if (at != null) {
+                        done += e.name
+                        when (at) {
+                            in deleted -> edits++
+                            in changed -> {
+                                edits++
+                                put(zos, e.name, File(dir, at), e.method == ZipEntry.STORED)
+                            }
+                            else -> copy(zos, zip, e)
                         }
-                        if (here.isFile && (here.length() != e.size || crcOf(here) != (crc ?: e.crc))) {
-                            edits++
-                            put(zos, e.name, here, stored)
-                            continue
-                        }
+                        continue
                     }
-                    val entry = ZipEntry(e.name)
-                    if (stored) {
-                        entry.method = ZipEntry.STORED
-                        entry.size = e.size
-                        entry.compressedSize = e.size
-                        entry.crc = e.crc
+                    // A resource: left for the encoded ones when there are, as it was otherwise.
+                    // Only what is a resource: anything else not in the root map (a file the
+                    // decode couldn't write, two names that differ only in case) goes in as it is.
+                    if (encoded != null && (e.name in encodedNames || e.name == MANIFEST || e.name == ARSC_FILE || e.name.startsWith("$RES/"))) continue
+                    done += e.name
+                    copy(zos, zip, e)
+                }
+                if (encoded != null) {
+                    ZipFile(encoded).use { r ->
+                        for (e in r.entries()) if (!e.isDirectory && done.add(e.name)) copy(zos, r, e)
                     }
-                    zos.putNextEntry(entry)
-                    zip.getInputStream(e).use { it.copyTo(zos) }
-                    zos.closeEntry()
+                    edits += ch.all.count(WorkspaceLayout::isResource)
                 }
                 for ((name, f) in dex) if (done.add(name)) put(zos, name, f, stored = false)
-                if (index.isNotEmpty()) {
-                    val known = index.keys.mapTo(HashSet()) { it.lowercase() }
-                    original.walk().filter { it.isFile }.forEach { f ->
-                        val name = f.relativeTo(original).path.replace(File.separatorChar, '/')
-                        if (name.lowercase() in known || f.name.startsWith('.') || isSignature(name) || !done.add(name)) return@forEach
-                        edits++
-                        put(zos, name, f, stored = name.endsWith(".so") && storedLibs)
-                    }
+                for (path in ch.added) {
+                    if (WorkspaceLayout.isCode(path) || (decoded && WorkspaceLayout.isResource(path))) continue
+                    val name = WorkspaceLayout.apkNameOf(path)
+                    if (isSignature(name) || File(path).name.startsWith('.') || !done.add(name)) continue
+                    edits++
+                    put(zos, name, File(dir, path), stored = name.endsWith(".so") && storedLibs)
                 }
             }
         }
         return edits
+    }
+
+    private fun copy(zos: ZipOutputStream, zip: ZipFile, e: ZipEntry) {
+        val entry = ZipEntry(e.name)
+        if (e.method == ZipEntry.STORED) {
+            entry.method = ZipEntry.STORED
+            entry.size = e.size
+            entry.compressedSize = e.size
+            entry.crc = e.crc
+        }
+        zos.putNextEntry(entry)
+        zip.getInputStream(e).use { it.copyTo(zos) }
+        zos.closeEntry()
     }
 
     private fun put(zos: ZipOutputStream, name: String, f: File, stored: Boolean) {
@@ -387,45 +828,51 @@ class WorkingCopy(val dir: File) {
         zos.closeEntry()
     }
 
-    private fun originalIndex(): Map<String, Long> = runCatching {
-        File(meta, "original").readLines().mapNotNull { l ->
-            val at = l.indexOf(' ')
-            val crc = if (at > 0) l.substring(0, at).toLongOrNull() else null
-            if (crc == null) null else l.substring(at + 1) to crc
-        }.toMap()
+    // ── the records ─────────────────────────────────────────────────────────────────────────
+
+    private fun readIndex(): Map<String, Rec> = runCatching {
+        File(meta, "files").readLines().mapNotNull(WorkspaceLayout::parse).toMap()
     }.getOrDefault(emptyMap())
 
-    /** A dex's format version, and how its folder looked when it was written. */
-    private class Dexed(val version: Int, val mark: Long)
-
-    private fun smaliIndex(): Map<String, Dexed> = runCatching {
-        File(meta, "smali").readLines().mapNotNull { l ->
-            val p = l.split(' ')
-            if (p.size != 3) null else p[0] to Dexed(p[1].toIntOrNull() ?: OLDEST_DEX, p[2].toLongOrNull() ?: 0L)
-        }.toMap()
-    }.getOrDefault(emptyMap())
-
-    private class Look(val bytes: Long, val mark: Long)
-
-    /** A folder's files by name, size and time, as one number that changes when any of them does. */
-    private fun lookOf(d: File): Look {
-        var mark = 0L
-        var bytes = 0L
-        d.walk().filter { it.isFile }.forEach { f ->
-            val size = f.length()
-            bytes += size
-            var h = f.relativeTo(d).path.replace(File.separatorChar, '/').hashCode().toLong() * 1_000_003 + size
-            h = h * 1_000_003 + f.lastModified()
-            mark += (h * h) xor (h ushr 17)
-        }
-        return Look(bytes, mark)
+    private fun writeIndex(index: Map<String, Rec>, root: File) {
+        val f = File(root, "$META/files")
+        f.parentFile?.mkdirs()
+        val part = File(f.parentFile, "files.part")
+        part.bufferedWriter().use { w -> index.entries.sortedBy { it.key }.forEach { (p, r) -> w.write(WorkspaceLayout.line(p, r) + "\n") } }
+        Files.move(part.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 
+    /** The APK name of each file that is neither code nor a resource, to where it is in the workspace. */
+    private fun readRoot(root: File): Map<String, String> = runCatching {
+        File(root, "$META/root").readLines().mapNotNull { l ->
+            val at = l.indexOf('\t')
+            if (at <= 0) null else l.substring(0, at) to l.substring(at + 1)
+        }.toMap()
+    }.getOrDefault(emptyMap())
+
+    /** Each code folder's dex format version. */
+    private fun readSmali(): Map<String, Int> = runCatching {
+        File(meta, "smali").readLines().mapNotNull { l ->
+            val p = l.split(' ')
+            if (p.size < 2) null else p[0] to (p[1].toIntOrNull() ?: OLDEST_DEX)
+        }.toMap()
+    }.getOrDefault(emptyMap())
+
     companion object {
-        const val META = ".filet"
-        const val ORIGINAL = "original"
-        const val MANIFEST = "AndroidManifest.xml"
-        const val STALE = "This APK has changed since its working copy was made. Delete the working copy and start again."
+        const val META = WorkspaceLayout.META
+        const val MANIFEST = WorkspaceLayout.MANIFEST
+        const val RES = WorkspaceLayout.RES
+        const val ARSC_FILE = "resources.arsc"
+        const val STALE = "This APK has changed since its workspace was made. Delete the workspace and start again."
+
+        /** The layout this version writes ([State.layout]). */
+        const val LAYOUT = 2
+
+        /** Where ARSCLib's records of the resources are kept, inside .filet. */
+        private const val ARSC = "arsc"
+
+        /** The first layout's folder for everything that wasn't code. */
+        private const val OLD_ORIGINAL = "original"
 
         /** Reading is forgiving: a high level only means every opcode has a name. */
         private const val READ_API = 35
@@ -466,9 +913,67 @@ class WorkingCopy(val dir: File) {
         /** The API level that makes the assembler write format [version]. */
         fun apiFor(version: Int): Int = VersionMap.mapDexVersionToApi(version).takeIf { it > 0 } ?: READ_API
 
+        /** The manifest inside [apk], compiled, as Android reads it. */
+        fun manifestOf(apk: File): ByteArray = ZipFile(apk).use { zip ->
+            val e = zip.getEntry(MANIFEST) ?: throw IllegalStateException("No AndroidManifest.xml in this APK.")
+            zip.getInputStream(e).use { it.readBytes() }
+        }
+
+        /**
+         * [apk] with [manifest] in place of its own, unsigned, at [out]: an edit to the manifest
+         * alone, which needs no workspace. Everything else goes in as it was; the old signature
+         * doesn't, as it can't stand once anything changes.
+         */
+        fun withManifest(apk: File, manifest: ByteArray, out: File) {
+            out.parentFile?.mkdirs()
+            ZipOutputStream(out.outputStream().buffered()).use { zos ->
+                ZipFile(apk).use { zip ->
+                    val done = HashSet<String>()
+                    for (e in zip.entries()) {
+                        if (e.isDirectory || isSignature(e.name) || !done.add(e.name)) continue
+                        if (e.name == MANIFEST) {
+                            zos.putNextEntry(ZipEntry(MANIFEST))
+                            zos.write(manifest)
+                            zos.closeEntry()
+                            continue
+                        }
+                        val entry = ZipEntry(e.name)
+                        if (e.method == ZipEntry.STORED) {
+                            entry.method = ZipEntry.STORED
+                            entry.size = e.size
+                            entry.compressedSize = e.size
+                            entry.crc = e.crc
+                        }
+                        zos.putNextEntry(entry)
+                        zip.getInputStream(e).use { it.copyTo(zos) }
+                        zos.closeEntry()
+                    }
+                }
+            }
+        }
+
         private fun inside(root: File, f: File): Boolean = runCatching {
             f.canonicalPath.startsWith(root.canonicalPath + File.separator)
         }.getOrDefault(false)
+
+        /** [from] moved to [to], copied when a rename can't reach. */
+        private fun move(from: File, to: File) {
+            to.parentFile?.mkdirs()
+            if (from.renameTo(to)) return
+            if (from.isDirectory) {
+                from.copyRecursively(to, overwrite = true)
+                from.deleteRecursively()
+            } else {
+                from.copyTo(to, overwrite = true)
+                from.delete()
+            }
+        }
+
+        /** [from] made to appear at [to] for reading: a hard link where the storage takes one, a copy otherwise. */
+        private fun place(from: File, to: File) {
+            to.parentFile?.mkdirs()
+            runCatching { Files.createLink(to.toPath(), from.toPath()) }.onFailure { from.copyTo(to, overwrite = true) }
+        }
 
         private fun crcOf(f: File): Long {
             val crc = CRC32()

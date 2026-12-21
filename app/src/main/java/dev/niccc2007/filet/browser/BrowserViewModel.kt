@@ -8372,10 +8372,17 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         _openRequest.value = OpenRequest(node, HandlerId.APK, back = _openRequest.value)
     }
 
-    /** The APK screen showing [node]'s path, shown again with [node] as it now is (after a Replace). */
+    /**
+     * The APK screen showing [node]'s path, and the manifest editor over it, shown again with [node]
+     * as it now is (after a Replace). Bug avoided here: only the screen on top was looked at, so a
+     * Replace saved from the manifest editor left the APK screen under it on the file in the bin.
+     */
     fun reopenApk(node: VNode) {
-        val open = _openRequest.value
-        if (open != null && open.handler == HandlerId.APK && open.node.path == node.path) _openRequest.value = open.copy(node = node)
+        fun swap(r: OpenRequest?): OpenRequest? = r?.let {
+            val same = it.node.path == node.path && (it.handler == HandlerId.APK || it.handler == HandlerId.MANIFEST)
+            it.copy(node = if (same) node else it.node, back = swap(it.back))
+        }
+        _openRequest.value = swap(_openRequest.value)
     }
 
     /** The APK screen of the APK at [path], over whatever is open. */
@@ -8557,13 +8564,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         _manifestDraft.value = snapshot(block)
     }
 
+    /** The edited manifest saved into the APK, as a new one or in its place: asked first (ApkSavePrompt). */
     fun applyManifest(node: VNode) {
         val block = manifestBlock ?: return
-        viewModelScope.launch {
-            runCatching { apkWorks.writeManifest(node, block) }
-                .onSuccess { toast("Manifest saved to the working copy") }
-                .onFailure { toast("The manifest wasn't saved: ${it.message}") }
-        }
+        apkWorks.askManifest(node, dev.niccc2007.filet.apk.ApkWorkWords.stem(node.name), block)
     }
 
     private fun snapshot(b: com.reandroid.arsc.chunk.xml.AndroidManifestBlock) =

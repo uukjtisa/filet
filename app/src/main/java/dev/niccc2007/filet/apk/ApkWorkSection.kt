@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,37 +45,29 @@ import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.seam
 import dev.niccc2007.filet.vfs.VNode
 
-/** What each step's circle says. */
-private object ApkWorkInfo {
-    const val CHAIN = "Change what is inside this APK and build a new one from it. The steps work on one working copy that Filet keeps for this APK; the APK itself is never changed."
-    const val COPY = "A folder that holds this APK's parts so they can be edited. Decompile turns its code into smali you can read and change. Editing only the manifest doesn't need it."
-    const val EDIT = "Change the manifest, which declares the app's name, permissions and screens, or the smali code once it is decompiled. Changes stay in the working copy until you rebuild."
-    const val REBUILD = "Builds a new APK from the working copy and signs it with Filet's key, so Android will install it. It is saved beside this one; this APK stays as it is."
-    const val SIGN = "Signs this APK exactly as it is, with Filet's key, as a new file beside it. For an APK with no signature, or whose signature Android rejects. What's inside doesn't change."
-}
-
 /** A question one of the buttons asks before it does something that can't be taken back. */
-private enum class ApkAsk(val title: String, val body: String, val confirm: String) {
-    AGAIN(
-        "Decompile again?",
-        "The code and files in the working copy are replaced, along with your changes to them. An edited manifest is kept.",
-        "Decompile again",
+internal enum class ApkAsk(val title: String, val body: String, val confirm: String) {
+    RESET(
+        "Reset the workspace?",
+        "", // ApkWorkWords.resetBody, with the count and the APK's name.
+        "Reset",
     ),
     DELETE(
-        "Delete the working copy?",
+        "Delete the workspace?",
         "Your changes in it are deleted too. The APK stays, and so does anything built from it.",
         "Delete",
     ),
-    UNDO("Undo the manifest edits?", "The APK's own manifest goes back into the working copy.", "Undo edits"),
-    REPLACE("Replace the original?", "The rebuilt APK takes its name, and the original goes to the bin.", "Replace"),
 }
 
 /**
- * The inspector's Work section: what each step has made of this APK, and the buttons that make it.
+ * The APK screen's Tools: Full edit, the workspace an APK is taken apart into, and Quick changes,
+ * made straight to the APK. Install is not here: it is the card pinned at the foot of the screen
+ * ([ApkInstallCard]), so it is in reach from anywhere on it.
  *
- * Bug identified here: the section was a list of buttons that said what they would do and never
- * what they had done. Nothing told a decompiled APK from one that wasn't, or where its files were,
- * so the way from decompiling to editing to rebuilding had to be known beforehand.
+ * Bug identified here: the section was a chain of steps, decompile, edit manifest, rebuild, that
+ * read as one way through, while the manifest edit worked on the APK and the rest on a copy of it.
+ * Which file an edit went to was never said, and a rebuild could carry a manifest edit nobody
+ * remembered making.
  */
 @Composable
 internal fun ApkWorkSection(vm: BrowserViewModel, node: VNode) {
@@ -91,43 +82,33 @@ internal fun ApkWorkSection(vm: BrowserViewModel, node: VNode) {
     val busy = busyWith?.let { b -> if (b.path == node.path) "One step at a time" else "Filet is working on ${b.name}" }
 
     Column(Modifier.fillMaxWidth()) {
-        GroupLabel("Makes a new file")
-        Fold("Edit and rebuild", ApkWorkWords.chain(w, date), info = ApkWorkInfo.CHAIN) {
-            ApkStepRow(FiletIcons.Dex, "Decompile to folder", ApkWorkInfo.COPY, ApkStep.DECOMPILE, w, date, off, works::cancel) {
-                if (w.copy?.decompiled == true) {
-                    ActionChip("Open", null, vm::toast) { vm.openApkFolder(node) }
-                    ActionChip("Again", busy, vm::toast) { ask = ApkAsk.AGAIN }
-                } else {
-                    ActionChip("Decompile", busy, vm::toast, ChipKind.MAIN) { works.decompile(node) }
-                }
-                if (w.copy?.decompiled == true || w.stale) ActionChip("Delete", busy, vm::toast, ChipKind.BAD) { ask = ApkAsk.DELETE }
-            }
-            Divider()
-            ApkStepRow(FiletIcons.Rename, "Edit manifest", ApkWorkInfo.EDIT, ApkStep.MANIFEST, w, date, off, works::cancel) {
-                ActionChip("Edit", busy, vm::toast) { vm.editManifest(node) }
-                if (w.copy?.manifestEdited == true) ActionChip("Undo edits", busy, vm::toast, ChipKind.BAD) { ask = ApkAsk.UNDO }
-            }
-            Divider()
-            ApkStepRow(FiletIcons.Zip, "Rebuild & sign", ApkWorkInfo.REBUILD, ApkStep.REBUILD, w, date, off, works::cancel) {
-                val why = busy ?: ApkWorkWords.rebuildBlocked(w)
-                val built = w.rebuilt
+        Fold("Full edit", ApkWorkWords.fullEdit(w), info = ApkWorkInfo.FULL_EDIT, startOpen = true) {
+            val run = w.running?.takeIf { it.step == ApkStep.DECOMPILE || it.step == ApkStep.RESET || it.step == ApkStep.REBUILD }
+            val failed = w.failed[ApkStep.DECOMPILE] ?: w.failed[ApkStep.RESET] ?: w.failed[ApkStep.REBUILD]
+            ApkToolRow(FiletIcons.Dex, "Workspace", ApkWorkInfo.WORKSPACE, ApkWorkWords.workspace(w, date), off, run, failed, works::cancel) {
                 when {
-                    built != null -> {
-                        ActionChip("Open", null, vm::toast) { vm.openApkOver(built) }
-                        ActionChip("Replace original", busy, vm::toast) { ask = ApkAsk.REPLACE }
-                        ActionChip("Again", why, vm::toast) { works.rebuild(node) }
-                        ActionChip("Delete", busy, vm::toast, ChipKind.BAD) {
-                            vm.confirmDeleteOf(listOf(built)) { works.dropped(node, ApkStep.REBUILD) }
-                        }
+                    w.stale -> InfoChip("Delete", ApkWorkInfo.DELETE, busy, vm::toast, ChipKind.BAD) { ask = ApkAsk.DELETE }
+                    w.workspace -> {
+                        InfoChip("Edit", ApkWorkInfo.EDIT, null, vm::toast, ChipKind.MAIN) { vm.openApkFolder(node) }
+                        InfoChip("Reset", ApkWorkInfo.RESET, busy, vm::toast) { ask = ApkAsk.RESET }
+                        InfoChip("Delete", ApkWorkInfo.DELETE, busy, vm::toast, ChipKind.BAD) { ask = ApkAsk.DELETE }
                     }
-                    ApkWorkWords.rebuildBlocked(w) == null ->
-                        ActionChip("Rebuild & sign", why, vm::toast, ChipKind.MAIN) { works.rebuild(node) }
+                    else -> ActionChip("Decompile", busy, vm::toast, ChipKind.MAIN) { works.decompile(node) }
                 }
             }
         }
-        Spacer(Modifier.height(2.dp))
-        Fold("Sign as-is", ApkWorkWords.signed(w, date), info = ApkWorkInfo.SIGN) {
-            ApkStepRow(FiletIcons.Key, "Sign as-is", ApkWorkInfo.SIGN, ApkStep.SIGN, w, date, off, works::cancel) {
+        Fold("Quick changes", ApkWorkWords.quick(w, date), info = ApkWorkInfo.QUICK, startOpen = true) {
+            ApkToolRow(
+                FiletIcons.Rename, "Edit manifest", ApkWorkInfo.MANIFEST, ApkWorkWords.manifest(node.name, w), off,
+                w.running?.takeIf { it.step == ApkStep.MANIFEST }, w.failed[ApkStep.MANIFEST], works::cancel,
+            ) {
+                ActionChip("Edit", busy, vm::toast) { vm.editManifest(node) }
+            }
+            Divider()
+            ApkToolRow(
+                FiletIcons.Key, "Sign as-is", ApkWorkInfo.SIGN, ApkWorkWords.signed(w, date), off,
+                w.running?.takeIf { it.step == ApkStep.SIGN }, w.failed[ApkStep.SIGN], works::cancel,
+            ) {
                 val signed = w.signed
                 if (signed != null) {
                     ActionChip("Open", null, vm::toast) { vm.openApkOver(signed) }
@@ -136,20 +117,9 @@ internal fun ApkWorkSection(vm: BrowserViewModel, node: VNode) {
                         vm.confirmDeleteOf(listOf(signed)) { works.dropped(node, ApkStep.SIGN) }
                     }
                 } else {
-                    ActionChip("Sign as-is", busy, vm::toast, ChipKind.MAIN) { works.sign(node) }
+                    ActionChip("Sign as-is", busy, vm::toast) { works.sign(node) }
                 }
             }
-        }
-        Spacer(Modifier.height(8.dp))
-        GroupLabel("Changes this phone")
-        WorkFrame {
-            WorkRow(
-                FiletIcons.Device, "Install",
-                "Hands the APK to Android's installer.",
-                // Never held by a running step: decompiling, rebuilding and signing only read this
-                // APK, so the original installs while they run.
-                vm.apkInstallBlocked(node), vm::toast,
-            ) { vm.installApk(node) }
         }
         Spacer(Modifier.height(20.dp))
     }
@@ -157,42 +127,41 @@ internal fun ApkWorkSection(vm: BrowserViewModel, node: VNode) {
     ask?.let { a ->
         ConfirmDialog(
             title = a.title,
-            body = a.body,
+            body = if (a == ApkAsk.RESET) ApkWorkWords.resetBody(w.changes, node.name) else a.body,
             confirm = a.confirm,
             destructive = true,
             onDismiss = { ask = null },
-            sub = if (a == ApkAsk.DELETE) w.copy?.takeIf { it.bytes > 0 }?.let { humanSize(it.bytes) } else null,
+            sub = when (a) {
+                ApkAsk.DELETE -> w.copy?.takeIf { it.bytes > 0 }?.let { humanSize(it.bytes) }
+                ApkAsk.RESET -> null
+            },
         ) {
             when (a) {
-                ApkAsk.AGAIN -> works.decompile(node)
+                ApkAsk.RESET -> works.reset(node)
                 ApkAsk.DELETE -> works.deleteCopy(node)
-                ApkAsk.UNDO -> works.undoManifest(node)
-                ApkAsk.REPLACE -> works.replaceOriginal(node, vm::reopenApk)
             }
         }
     }
 }
 
 /**
- * One step: its name, what it holds, and its buttons. While it runs, how far along it is and Cancel
+ * One tool: its name, what it holds, and its buttons. While it runs, how far along it is and Cancel
  * stand where the buttons were. What went wrong last time stays under it until it is tried again.
  */
 @Composable
-private fun ApkStepRow(
+internal fun ApkToolRow(
     icon: ImageVector,
     label: String,
     info: String,
-    step: ApkStep,
-    w: ApkWork,
-    date: (Long) -> String,
+    line: ApkWorkWords.Line,
     off: String?,
+    run: ApkWork.Run?,
+    failed: String?,
     onCancel: () -> Unit,
     buttons: @Composable () -> Unit,
 ) {
     val colors = Filet.colors
-    val line = ApkWorkWords.line(step, w, date)
-    val run = w.running?.takeIf { it.step == step }
-    val dim = off != null || (line.tone == ApkWorkWords.Tone.WHY && step == ApkStep.REBUILD)
+    val dim = off != null
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
         Icon(
             icon, null,
@@ -232,7 +201,7 @@ private fun ApkStepRow(
                 ActionChip("Cancel", if (run.stopping) "Stopping" else null, {}) { onCancel() }
                 return@Column
             }
-            w.failed[step]?.let {
+            failed?.let {
                 Spacer(Modifier.height(3.dp))
                 Text(it, fontSize = 10.5.sp, lineHeight = 14.sp, color = colors.bad)
             }
@@ -248,84 +217,6 @@ private fun ApkStepRow(
 @Composable
 private fun Divider() {
     Box(Modifier.fillMaxWidth().height(1.dp).background(Filet.colors.seam))
-}
-
-/** The caption over a group of steps: whether they make a file, or change this phone. */
-@Composable
-private fun GroupLabel(title: String) {
-    Text(
-        title.uppercase(),
-        fontSize = 9.sp,
-        letterSpacing = 0.9.sp,
-        color = Filet.colors.fg3,
-        modifier = Modifier.padding(start = 16.dp, bottom = 2.dp),
-    )
-}
-
-@Composable
-private fun WorkFrame(content: @Composable ColumnScope.() -> Unit) {
-    val colors = Filet.colors
-    val shape = RoundedCornerShape(11.dp)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(shape)
-            .background(colors.sunken)
-            .border(1.dp, colors.lineSoft, shape),
-        content = content,
-    )
-}
-
-/**
- * One action: what it is called, and what it does.
- *
- * @param blocked why this cannot run, or null when it can. A blocked row stays visible and says
- *   why in place of its description, rather than disappearing - an action that vanishes leaves
- *   the reader wondering whether the app can do it at all, which is the question this screen
- *   exists to answer.
- */
-@Composable
-private fun WorkRow(
-    icon: ImageVector,
-    label: String,
-    detail: String,
-    blocked: String?,
-    onBlocked: (String) -> Unit,
-    onClick: () -> Unit,
-) {
-    val colors = Filet.colors
-    val enabled = blocked == null
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable { if (enabled) onClick() else onBlocked(blocked) }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            icon,
-            null,
-            tint = if (enabled) colors.accent else colors.fg3.copy(alpha = 0.45f),
-            modifier = Modifier.size(17.dp),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                label,
-                fontSize = 12.5.sp,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface
-                else colors.fg3.copy(alpha = 0.6f),
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                blocked ?: detail,
-                fontSize = 10.sp,
-                color = if (enabled) colors.fg3 else colors.warn,
-                lineHeight = 13.5.sp,
-            )
-        }
-    }
 }
 
 /** Named days and the hour, whichever way the lists are set to write a date: how APK work says when. */
@@ -356,26 +247,45 @@ internal fun ActionChip(
     onBlocked: (String) -> Unit,
     kind: ChipKind = ChipKind.PLAIN,
     onClick: () -> Unit,
+) = InfoChip(text, null, blocked, onBlocked, kind, onClick)
+
+/**
+ * [ActionChip] with its own circle after the word, saying what it does. The circle takes its own
+ * tap, so reading what a button does never does it; Reset and Delete still ask first, for the tap
+ * that misses the circle.
+ */
+@Composable
+internal fun InfoChip(
+    text: String,
+    info: String?,
+    blocked: String?,
+    onBlocked: (String) -> Unit,
+    kind: ChipKind = ChipKind.PLAIN,
+    onClick: () -> Unit,
 ) {
     val colors = Filet.colors
     val enabled = blocked == null
     val shape = RoundedCornerShape(7.dp)
     val main = kind == ChipKind.MAIN && enabled
-    Text(
-        text,
-        fontSize = 11.5.sp,
-        fontWeight = if (main) FontWeight.SemiBold else FontWeight.Normal,
-        color = when {
-            !enabled -> colors.fg3.copy(alpha = 0.55f)
-            main -> MaterialTheme.colorScheme.onPrimary
-            kind == ChipKind.BAD -> colors.bad
-            else -> MaterialTheme.colorScheme.onSurface
-        },
-        modifier = Modifier
+    val ink = when {
+        !enabled -> colors.fg3.copy(alpha = 0.55f)
+        main -> MaterialTheme.colorScheme.onPrimary
+        kind == ChipKind.BAD -> colors.bad
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Row(
+        Modifier
             .clip(shape)
             .border(1.dp, if (main) colors.accent else colors.lineSoft, shape)
             .background(if (main) colors.accent else if (enabled) colors.high else colors.sunken)
             .clickable { if (blocked == null) onClick() else onBlocked(blocked) }
-            .padding(horizontal = 11.dp, vertical = 6.dp),
-    )
+            .padding(start = 11.dp, end = if (info != null) 6.dp else 11.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, fontSize = 11.5.sp, fontWeight = if (main) FontWeight.SemiBold else FontWeight.Normal, color = ink)
+        if (info != null) {
+            Spacer(Modifier.width(2.dp))
+            InfoDot(info, tint = if (main) ink else if (kind == ChipKind.BAD) colors.bad else null)
+        }
+    }
 }

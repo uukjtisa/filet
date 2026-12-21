@@ -1,36 +1,55 @@
 package dev.niccc2007.filet.apk
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.BrowserViewModel
+import dev.niccc2007.filet.browser.ConfirmDialog
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.PaneState
+import dev.niccc2007.filet.handlers.HandlerId
+import dev.niccc2007.filet.ui.tabs.InfoDot
 import dev.niccc2007.filet.ui.theme.Filet
+import kotlinx.coroutines.launch
 
 /**
- * Where a folder stands in an APK's working copy, from paths alone, so it is cheap enough to ask
- * of every folder opened: the copy's own folder under one of the workspace folders, and whether
+ * Where a folder stands in an APK's workspace, from paths alone, so it is cheap enough to ask of
+ * every folder opened: the workspace's own folder under one of the workspace folders, and whether
  * the folder is that one itself or somewhere inside it.
  */
 internal object WorkingCopyPlace {
@@ -43,22 +62,54 @@ internal object WorkingCopyPlace {
             if (!path.startsWith(base)) continue
             val rest = path.removePrefix(base).trimEnd('/')
             val name = rest.substringBefore('/')
-            // A copy being written is "<name>.part" until it is whole.
+            // A workspace being written is "<name>.part" until it is whole.
             if (name.isEmpty() || name.endsWith(".part")) return null
             return At(base + name, top = '/' !in rest)
         }
         return null
     }
+
+    /**
+     * A code folder at the top of a workspace, which the lists draw as a dex rather than a folder.
+     * From the path alone, as every row asks it: a smali folder in a folder of the workspace area,
+     * wherever the setting put that area.
+     */
+    fun isCodeFolder(path: dev.niccc2007.filet.vfs.VPath): Boolean =
+        topParts(path)?.let { WorkingCopy.isSmaliDir(it.last()) } == true
+
+    /**
+     * The line a row at a workspace's top shows in place of its date and size: what that entry
+     * holds (WorkspaceLayout.meaning). Null anywhere else.
+     */
+    fun meaning(node: dev.niccc2007.filet.vfs.VNode): String? {
+        val parts = topParts(node.path) ?: return null
+        val root = parts.dropLast(1).joinToString("/")
+        return WorkspaceLayout.meaning(node.name, node.isDir, decoded[root] != false)
+    }
+
+    /**
+     * Whether each workspace seen had its resources decoded, by its folder, as its dashboard read
+     * it. A state map, so the rows under a raw one redraw when the dashboard learns it.
+     */
+    val decoded = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+
+    /** An entry directly inside a workspace: a folder in a folder of the workspace area. */
+    private fun topParts(path: dev.niccc2007.filet.vfs.VPath): List<String>? {
+        // Every row asks, so a row outside the area costs one search, not a split.
+        if (path.scheme != "local" || !path.path.contains(dev.niccc2007.filet.data.FiletStore.Area.APKWORK.folder)) return null
+        val parts = path.path.trimEnd('/').split('/')
+        return parts.takeIf { it.size >= 3 && it[it.size - 3] == dev.niccc2007.filet.data.FiletStore.Area.APKWORK.folder }
+    }
 }
 
 /**
- * The head of a folder in an APK's working copy (the slot an archive's note uses): at the copy's
- * top, which APK it is, what was last done to it, the way back to its APK screen, a rebuild, and
- * what each folder holds; anywhere inside it, one line with the way back.
+ * The head of a folder in an APK's workspace (the slot an archive's note uses). At the workspace's
+ * top, a dashboard: which APK it is, what has changed, and every action on it. Anywhere inside it,
+ * one line with the way back to the APK.
  *
- * Bug identified here: a working copy opened in the file browser was a folder of folders with
- * nothing tying it to the APK it came from, so going back to that APK, or knowing which folder
- * held the code, meant remembering where it had been opened from.
+ * Bug identified here: a workspace opened in the file browser was a folder of folders with nothing
+ * tying it to the APK it came from, and building it meant going back to the APK screen, whose
+ * buttons said nothing of what the workspace held.
  */
 @Composable
 internal fun workingCopyHead(vm: BrowserViewModel, s: PaneState): (@Composable () -> Unit)? {
@@ -67,11 +118,35 @@ internal fun workingCopyHead(vm: BrowserViewModel, s: PaneState): (@Composable (
     val at = remember(cwd) { WorkingCopyPlace.of(cwd.path, vm.apkWorks.roots()) } ?: return null
     val found by produceState<ApkWorks.Found?>(null, at.root, s.loading) { value = vm.apkWorks.copyAt(at.root) }
     val f = found ?: return null
-    return { WorkingCopyCard(vm, f, at.top) }
+    return { if (at.top) WorkspaceDashboard(vm, f, at.root) else WorkspaceLine(vm, f) }
 }
 
 @Composable
-private fun WorkingCopyCard(vm: BrowserViewModel, f: ApkWorks.Found, top: Boolean) {
+private fun WorkspaceLine(vm: BrowserViewModel, f: ApkWorks.Found) {
+    val colors = Filet.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(colors.sunken)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(FiletIcons.Dex, null, tint = colors.fg2, modifier = Modifier.size(15.dp))
+        Text(
+            "${f.label ?: f.name} workspace",
+            fontSize = 12.5.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        f.apk?.let { apk -> ActionChip("APK screen", null, vm::toast) { vm.openApkOver(apk) } }
+    }
+}
+
+@Composable
+private fun WorkspaceDashboard(vm: BrowserViewModel, f: ApkWorks.Found, root: String) {
     val colors = Filet.colors
     val works = vm.apkWorks
     val all by works.works.collectAsState()
@@ -79,60 +154,168 @@ private fun WorkingCopyCard(vm: BrowserViewModel, f: ApkWorks.Found, top: Boolea
     val date = workDate(vm)
     val apk = f.apk
     val w = apk?.let { all[it.path.toString()] } ?: ApkWork()
+    val scope = rememberCoroutineScope()
+    w.copy?.decoded?.let { d -> androidx.compose.runtime.SideEffect { WorkingCopyPlace.decoded[root.trimEnd('/')] = d } }
+    var resetting by remember(root) { mutableStateOf(false) }
+    val icon by produceState<android.graphics.Bitmap?>(null, apk?.path) { value = apk?.let { runCatching { vm.apkIcon(it) }.getOrNull() } }
+    val busy = busyWith?.let { b -> if (apk != null && b.path == apk.path) "One step at a time" else "Filet is working on ${b.name}" }
+    val gone = if (apk == null) "Its APK isn't there any more" else null
+    val title = listOfNotNull(f.label ?: f.name, f.version).joinToString(" ")
+
     Column(
         Modifier
             .fillMaxWidth()
             .padding(start = 12.dp, end = 12.dp, top = 8.dp)
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(colors.sunken)
-            .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 9.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+            .border(1.dp, colors.lineSoft, RoundedCornerShape(12.dp))
+            .padding(10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(FiletIcons.Dex, null, tint = colors.fg2, modifier = Modifier.size(15.dp))
-            Text(
-                if (top) "${f.name} · working copy" else "${f.name} working copy",
-                fontSize = 12.5.sp,
-                fontWeight = if (top) FontWeight.SemiBold else FontWeight.Normal,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            if (!top && apk != null) ActionChip("APK screen", null, vm::toast) { vm.openApkOver(apk) }
-        }
-        if (!top) return@Column
-        Text(
-            if (apk == null) "Its APK isn't there any more" else ApkWorkWords.chain(w, date),
-            fontSize = 11.5.sp, color = colors.fg2,
-        )
-        if (apk != null) {
-            val busy = busyWith?.let { b -> if (b.path == apk.path) "One step at a time" else "Filet is working on ${b.name}" }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ActionChip("APK screen", null, vm::toast, ChipKind.MAIN) { vm.openApkOver(apk) }
-                ActionChip("Rebuild & sign", busy ?: ApkWorkWords.rebuildBlocked(w), vm::toast) { works.rebuild(apk) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(if (icon == null) colors.accent.copy(alpha = 0.18f) else colors.sunken),
+                contentAlignment = Alignment.Center,
+            ) {
+                val bmp = icon
+                if (bmp != null) Image(bmp.asImageBitmap(), null, Modifier.size(32.dp))
+                else Icon(FiletIcons.Apk, null, tint = colors.accent, modifier = Modifier.size(18.dp))
             }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "$title · workspace",
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    gone ?: ("from ${apk!!.name}" + (apk.path.parent?.let { " · " + vm.placeWords(it) } ?: "")),
+                    fontSize = 10.5.sp, fontFamily = FontFamily.Monospace,
+                    color = if (gone != null) colors.warn else colors.fg3,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            InfoDot(ApkWorkInfo.HEAD)
         }
-        Text("What's in here", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.fg2, modifier = Modifier.padding(top = 2.dp))
-        Guide(WorkingCopyGuide.code(f.smali), "the code, one folder per dex")
-        Guide("original", "everything else, as in the APK")
-        Guide(".filet", "Filet's records, leave it")
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((value, label) in ApkWorkWords.stats(w, f.smali.size, date)) Stat(value, label)
+        }
+        val run = w.running
+        if (run != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(ApkWorkWords.workspace(w, date).text, fontSize = 10.5.sp, color = colors.fg2)
+            Spacer(Modifier.height(5.dp))
+            val bar = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
+            val fr = run.fraction
+            if (fr == null || run.stopping) LinearProgressIndicator(bar, color = colors.accent, trackColor = colors.high)
+            else LinearProgressIndicator({ fr }, bar, color = colors.accent, trackColor = colors.high)
+        }
+        (w.failed[ApkStep.REBUILD] ?: w.failed[ApkStep.RESET])?.takeIf { run == null }?.let {
+            Spacer(Modifier.height(6.dp))
+            Text(it, fontSize = 10.5.sp, lineHeight = 14.sp, color = colors.bad)
+        }
+        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (run != null && apk != null && busyWith?.path == apk.path) {
+                Tile("Cancel", null, if (run.stopping) "Stopping" else null, vm::toast, main = false) { works.cancel() }
+            } else {
+                Tile("Build & sign", ApkWorkInfo.BUILD, gone ?: busy ?: ApkWorkWords.buildBlocked(w), vm::toast, main = true) {
+                    apk?.let { works.askBuild(it, f.label ?: f.name) }
+                }
+            }
+            val built = w.built
+            TilePair(
+                { Tile("Install built", ApkWorkInfo.INSTALL_BUILT, if (built == null) "Nothing is built yet." else null, vm::toast) { built?.let(vm::installApk) } },
+                { Tile("Open built", ApkWorkInfo.OPEN_BUILT, if (built == null) "Nothing is built yet." else null, vm::toast) { built?.let(vm::openApkOver) } },
+            )
+            TilePair(
+                {
+                    Tile("Manifest", ApkWorkInfo.MANIFEST_FILE, null, vm::toast) {
+                        scope.launch {
+                            val m = works.manifestIn(root)
+                            if (m == null) vm.toast("This workspace has no AndroidManifest.xml.") else vm.openWith(m, HandlerId.TEXT, remember = false)
+                        }
+                    }
+                },
+                { Tile("Reset", ApkWorkInfo.RESET, gone ?: busy ?: ApkWorkWords.buildBlocked(w), vm::toast) { resetting = true } },
+            )
+            TilePair(
+                { Tile("APK screen", ApkWorkInfo.APK_SCREEN, gone, vm::toast) { apk?.let(vm::openApkOver) } },
+                { Tile("Open location", ApkWorkInfo.LOCATION, gone, vm::toast) { apk?.let(vm::revealInFolder) } },
+            )
+        }
+    }
+
+    if (resetting && apk != null) {
+        ConfirmDialog(
+            title = ApkAsk.RESET.title,
+            body = ApkWorkWords.resetBody(w.changes, apk.name),
+            confirm = ApkAsk.RESET.confirm,
+            destructive = true,
+            onDismiss = { resetting = false },
+        ) { works.reset(apk) }
     }
 }
 
 @Composable
-private fun Guide(name: String, holds: String) {
+private fun RowScope.Stat(value: String, label: String) {
     val colors = Filet.colors
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(name, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.width(130.dp))
-        Text(holds, fontSize = 11.5.sp, color = colors.fg2, modifier = Modifier.weight(1f))
+    Column(
+        Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(colors.high).padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(value, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, fontSize = 10.5.sp, color = colors.fg2, maxLines = 1, textAlign = TextAlign.Center)
     }
 }
 
-/** The guide's words, pure so they can be tested. */
-internal object WorkingCopyGuide {
-    /** "smali", "smali, smali_classes2", or "smali, smali_classes2 … 14" for a copy with many dexes. */
-    fun code(dirs: List<String>): String = when (dirs.size) {
-        0, 1 -> "smali"
-        2 -> "${dirs[0]}, ${dirs[1]}"
-        else -> "${dirs[0]}, ${dirs[1]} … ${dirs.last().filter(Char::isDigit)}"
+@Composable
+private fun TilePair(a: @Composable RowScope.() -> Unit, b: @Composable RowScope.() -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.weight(1f)) { Row { a() } }
+        Box(Modifier.weight(1f)) { Row { b() } }
+    }
+}
+
+/**
+ * One of the dashboard's actions: a tile with its name and the circle saying what it does. A
+ * blocked one is greyed and still answers a tap with why, as [ActionChip] does.
+ */
+@Composable
+private fun Tile(
+    text: String,
+    info: String?,
+    blocked: String?,
+    onBlocked: (String) -> Unit,
+    main: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = Filet.colors
+    val shape = RoundedCornerShape(9.dp)
+    val enabled = blocked == null
+    val lit = main && enabled
+    val ink = when {
+        !enabled -> colors.fg3
+        lit -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (lit) colors.accent else if (enabled) colors.high else colors.sunken)
+            .border(1.dp, if (lit) colors.accent else colors.lineSoft, shape)
+            .clickable { if (blocked == null) onClick() else onBlocked(blocked) }
+            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (main) Arrangement.Center else Arrangement.Start,
+    ) {
+        Text(
+            text, fontSize = 12.sp, color = ink,
+            fontWeight = if (lit) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = if (main) Modifier else Modifier.weight(1f),
+        )
+        if (info != null) {
+            Spacer(Modifier.width(4.dp))
+            InfoDot(info, tint = if (lit) ink else null)
+        }
     }
 }

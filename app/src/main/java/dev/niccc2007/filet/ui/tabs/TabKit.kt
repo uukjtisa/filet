@@ -1536,8 +1536,8 @@ private val LocalHintShow = androidx.compose.runtime.staticCompositionLocalOf<((
  * else on the row runs it. One per row, before any chevron or tick.
  */
 @Composable
-fun InfoDot(text: String) {
-    HoldHint(text) { HintInfo() }
+fun InfoDot(text: String, tint: androidx.compose.ui.graphics.Color? = null) {
+    HoldHint(text) { HintInfo(tint) }
 }
 
 /**
@@ -1549,7 +1549,7 @@ fun InfoDot(text: String) {
  * which already reads the hint as the row's description.
  */
 @Composable
-fun HintInfo() {
+fun HintInfo(tint: androidx.compose.ui.graphics.Color? = null) {
     val show = LocalHintShow.current ?: return
     Box(
         Modifier
@@ -1571,7 +1571,7 @@ fun HintInfo() {
         Icon(
             dev.niccc2007.filet.browser.FiletIcons.Info,
             contentDescription = null,
-            tint = Filet.colors.fg3,
+            tint = tint ?: Filet.colors.fg3,
             modifier = Modifier.size(14.dp),
         )
     }

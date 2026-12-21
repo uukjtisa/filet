@@ -51,7 +51,8 @@ import dev.niccc2007.filet.ui.downCue
  * expressed, and a manifest that *looks* edited but no longer installs is worse than no
  * editor at all. Every field here maps to an ARSCLib setter that writes back exactly.
  *
- * Changes land in the decompiled working copy; [ApkWorks.rebuild] picks them up from there.
+ * This is the APK file's own manifest, not a workspace's: saving signs the APK with it and asks
+ * whether that is a new APK or replaces this one ([ApkSavePrompt]).
  */
 @Composable
 fun ManifestEditorScreen(vm: BrowserViewModel, node: VNode) {
@@ -65,7 +66,7 @@ fun ManifestEditorScreen(vm: BrowserViewModel, node: VNode) {
         name = "AndroidManifest.xml",
         leave = vm::closeHandler,
         save = { after -> vm.applyManifest(node); dirty = false; after() },
-        saveLabel = "Apply",
+        saveLabel = "Save",
     )
 
     Column(Modifier.fillMaxSize()) {
@@ -74,11 +75,11 @@ fun ManifestEditorScreen(vm: BrowserViewModel, node: VNode) {
             subtitle = node.name + if (dirty) "  ·  unsaved" else "",
             onClose = leave,
         ) {
-            dev.niccc2007.filet.handlers.ViewerAction(FiletIcons.Check, "Apply", enabled = dirty) {
+            dev.niccc2007.filet.handlers.ViewerAction(FiletIcons.Check, "Save", enabled = dirty) {
                 vm.applyManifest(node)
                 dirty = false
             }
-            // An editor: no Delete, and what would lose the edit waits for Apply.
+            // An editor: no Delete, and what would lose the edit waits for Save.
             dev.niccc2007.filet.handlers.ViewerMore(vm, node, dev.niccc2007.filet.handlers.ViewerKind.MANIFEST, unsaved = dirty)
         }
 
@@ -94,7 +95,7 @@ fun ManifestEditorScreen(vm: BrowserViewModel, node: VNode) {
         LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
             item {
                 Text(
-                    "Edits go to the working copy. Rebuild & sign makes the APK.",
+                    "Of ${node.name}, not a workspace. Save signs it as a new APK or in this one's place.",
                     fontSize = 10.5.sp, color = colors.fg3, lineHeight = 14.sp,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                 )

@@ -1,7 +1,10 @@
 package dev.niccc2007.filet.apk
 
+import dev.niccc2007.filet.vfs.VPath
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkingCopyPlaceTest {
@@ -31,9 +34,17 @@ class WorkingCopyPlaceTest {
     fun `code folders are named in dex order`() {
         val many = WorkingCopy.sortedSmali(listOf("smali_classes10", "smali_classes2", "smali", "smali_classes14", "smali_classes9"))
         assertEquals(listOf("smali", "smali_classes2", "smali_classes9", "smali_classes10", "smali_classes14"), many)
-        assertEquals("smali, smali_classes2 … 14", WorkingCopyGuide.code(many))
-        assertEquals("smali, smali_classes2", WorkingCopyGuide.code(listOf("smali", "smali_classes2")))
-        assertEquals("smali", WorkingCopyGuide.code(listOf("smali")))
-        assertEquals("smali", WorkingCopyGuide.code(emptyList()))
+    }
+
+    @Test
+    fun `only a smali folder at a workspace's top is drawn as a dex`() {
+        fun at(p: String) = WorkingCopyPlace.isCodeFolder(VPath.of("local", p))
+        assertTrue(at("$copy/smali"))
+        assertTrue(at("$copy/smali_classes14"))
+        assertTrue(at("/storage/emulated/0/Android/data/dev.niccc2007.filet/files/APK workspace/a-1/smali_classes2/"))
+        assertFalse(at("$copy/res"))
+        assertFalse(at("$copy/smali/com"))
+        assertFalse(at("/storage/emulated/0/Download/smali"))
+        assertFalse(WorkingCopyPlace.isCodeFolder(VPath.of("zip", "$copy/smali")))
     }
 }

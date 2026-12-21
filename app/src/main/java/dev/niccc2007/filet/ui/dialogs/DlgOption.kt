@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -38,6 +39,8 @@ import dev.niccc2007.filet.ui.theme.Filet
  * "Rebuild the 4 parts").
  *
  * @param badge a word after the answer, "Recommended", drawn as the kit's tag.
+ * @param content what this answer needs settled with it (where a build is saved), drawn inside its
+ *   card under [sub] while it is chosen, so the choice and its consequence read as one.
  */
 @Composable
 fun DlgOption(
@@ -45,6 +48,7 @@ fun DlgOption(
     label: String,
     sub: String? = null,
     badge: String? = null,
+    content: (@Composable ColumnScope.() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val colors = Filet.colors
@@ -81,6 +85,10 @@ fun DlgOption(
                 }
             }
             if (sub != null) Text(sub, fontSize = 11.sp, lineHeight = 15.sp, color = colors.fg3)
+            if (on && content != null) {
+                Spacer(Modifier.height(6.dp))
+                content()
+            }
         }
     }
 }

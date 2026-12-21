@@ -520,12 +520,16 @@ private fun FileRowBody(
                     name(Modifier)
                 }
                 val linkLine = link?.line
+                // At an APK workspace's top, what each entry holds, in place of its date and size.
+                val workLine = if (link == null) dev.niccc2007.filet.apk.WorkingCopyPlace.meaning(node) else null
                 // Disk map's own line, when it has one for this row: a filter's count, or "new since
                 // then". Derived, so a tick of the walk recomposes only a row whose line changed.
                 val diskNote by remember(look, node) { androidx.compose.runtime.derivedStateOf { look?.note(node) } }
                 val note = diskNote
                 if (step.twoLine && linkLine != null) {
                     Text(linkLine, fontSize = step.metaSize.sp, color = colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else if (detailLine && workLine != null) {
+                    Text(workLine, fontSize = step.metaSize.sp, color = colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else if (detailLine && note != null) {
                     Text(note.text, fontSize = step.metaSize.sp, color = if (note.warn) colors.warn else colors.fg3, maxLines = 1)
                 } else if (detailLine && display.parts.isNotEmpty()) {

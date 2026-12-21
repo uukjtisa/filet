@@ -67,35 +67,57 @@ import androidx.compose.foundation.shape.CircleShape
  * screen; anywhere else the place has to be said. The whole box takes the tap as well as Change.
  *
  * @param place the folder as words: "Download › Trips".
+ * @param sub a second, smaller line under [place]: the folder's whole way when [place] is its name.
+ * @param lit drawn in the accent, edge, glyph and Change, for a place that is the one thing to
+ *   check before going on (where a build is saved), so Change reads at once as changing the place.
  */
 @Composable
-fun DlgPlace(label: String, place: String, onChange: () -> Unit) {
+fun DlgPlace(label: String, place: String, sub: String? = null, lit: Boolean = false, onChange: () -> Unit) {
     val colors = Filet.colors
-    val shape = RoundedCornerShape(9.dp)
-    Column(Modifier.fillMaxWidth().padding(bottom = 13.dp)) {
+    val shape = RoundedCornerShape(if (lit) 10.dp else 9.dp)
+    Column(Modifier.fillMaxWidth().padding(bottom = if (lit) 0.dp else 13.dp)) {
         if (label.isNotBlank()) DlgFieldLabel(label)
         Row(
             Modifier
                 .fillMaxWidth()
                 .clip(shape)
                 .background(colors.sunken)
-                .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                .border(1.dp, if (lit) colors.accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline, shape)
                 .clickable(onClick = onChange)
                 .padding(start = 11.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(FiletIcons.Folder, null, tint = colors.fg2, modifier = Modifier.size(14.dp))
+            Icon(FiletIcons.Folder, null, tint = if (lit) colors.accent else colors.fg2, modifier = Modifier.size(if (lit) 16.dp else 14.dp))
             Spacer(Modifier.width(9.dp))
-            Text(
-                place,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(vertical = 5.dp),
-            )
+            Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
+                Text(
+                    place,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (sub != null) {
+                    Text(sub, fontSize = 10.5.sp, color = colors.fg3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             Spacer(Modifier.width(6.dp))
-            SmallBtn("Change", onClick = onChange)
+            if (!lit) {
+                SmallBtn("Change", onClick = onChange)
+            } else {
+                val btn = RoundedCornerShape(8.dp)
+                Text(
+                    "Change",
+                    fontSize = 12.sp,
+                    color = colors.accent,
+                    modifier = Modifier
+                        .padding(end = 4.dp)
+                        .clip(btn)
+                        .border(1.dp, colors.accent, btn)
+                        .clickable(onClick = onChange)
+                        .padding(horizontal = 11.dp, vertical = 4.dp),
+                )
+            }
         }
     }
 }

@@ -168,6 +168,11 @@ private fun Thumb(
     // A folder is drawn rather than lettered, and it carries what is inside it. Here rather
     // than at the call sites so every list, tile, feed row and picker gets it at once - there
     // are nine of them and a tenth would have been forgotten.
+    // A workspace's code folder is one dex, and is drawn as one, in every look.
+    if (node.isDir && dev.niccc2007.filet.apk.WorkingCopyPlace.isCodeFolder(node.path)) {
+        androidx.compose.foundation.Canvas(modifier.size(size)) { drawTypeIcon("dex") }
+        return
+    }
     if (node.isDir && legacyFolder) {
         // Legacy outline: the bare outline, and nothing else counts.
         if (place.folders == dev.niccc2007.filet.icons.FolderDrawing.OUTLINE) {

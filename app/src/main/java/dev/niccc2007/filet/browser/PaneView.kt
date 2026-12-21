@@ -1359,7 +1359,8 @@ private fun FolderBody(
     top: (@Composable () -> Unit)? = null,
     /**
      * The up row's action, or null when there is none (UpRow.shows). A list draws it as a row
-     * above [top]; a grid as the first tile, after [top], which spans the grid.
+     * under [top]; a grid as the first tile, after [top], which spans the grid. The head is the
+     * folder's own, so it comes first in both.
      */
     up: (() -> Unit)? = null,
     /** Where [up] goes: files dropped on the up row are dropped into it. Null takes no drop. */
@@ -1584,19 +1585,19 @@ private fun FolderBody(
             else EmptyNote(empty, Modifier.fillMaxSize())
         } else {
             Column(Modifier.fillMaxSize().scrollDown()) {
+                top?.invoke()
                 if (up != null) {
                     if (metrics.step.isGrid) {
                         // One cell's width, where the grid's first tile would stand.
                         val across = metrics.widthDp - 12f
                         val cell = across / TileGrid.columns(across, (metrics.step.tile ?: 1).toFloat())
                         Box(Modifier.padding(6.dp).width(cell.dp)) {
-                            UpTile(metrics, up, pane::selectAll, upLit(app, upInto), upDropZone(registry, upKey, upInto))
+                            UpTile(metrics, up, pane::holdUp, upLit(app, upInto), upDropZone(registry, upKey, upInto))
                         }
                     } else {
-                        UpRowView(metrics, up, pane::selectAll, upLit(app, upInto), upDropZone(registry, upKey, upInto))
+                        UpRowView(metrics, up, pane::holdUp, upLit(app, upInto), upDropZone(registry, upKey, upInto))
                     }
                 }
-                top?.invoke()
                 if (closed) dev.niccc2007.filet.elevated.ElevatedClosedNote(Modifier.fillMaxWidth())
                 else EmptyNote(empty, Modifier.fillMaxWidth().padding(top = 48.dp, bottom = 48.dp))
             }
@@ -1984,7 +1985,7 @@ private fun FolderBody(
             }
             // The up row as the first tile, the size of the others. It was a row laid across the
             // grid's whole width, wider than every tile under it.
-            if (up != null) item(key = UP_KEY) { UpTile(metrics, up, pane::selectAll, upLit(app, upInto), upDropZone(registry, upKey, upInto)) }
+            if (up != null) item(key = UP_KEY) { UpTile(metrics, up, pane::holdUp, upLit(app, upInto), upDropZone(registry, upKey, upInto)) }
             itemsIndexed(rows, key = { _, it -> it.path.toString() }) { i, node ->
                 val tileKey = node.path.toString()
                 val isSelected = rowSelected(node.path, selection)
@@ -2205,8 +2206,10 @@ private fun FolderBody(
             if (top != null || up != null) {
                 item(key = TOP_KEY) {
                     Column {
-                        if (up != null) UpRowView(metrics, up, pane::selectAll, upLit(app, upInto), upDropZone(registry, upKey, upInto))
+                        // The head first, then the up row: the head is the folder's own, and Up
+                        // is the first of its rows (as the grid's first tile is).
                         top?.invoke()
+                        if (up != null) UpRowView(metrics, up, pane::holdUp, upLit(app, upInto), upDropZone(registry, upKey, upInto))
                     }
                 }
             }

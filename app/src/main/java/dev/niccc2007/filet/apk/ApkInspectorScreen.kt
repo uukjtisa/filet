@@ -288,18 +288,26 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
                     }
 
                     if (!sideBySide) {
-                        item { SectionLabel("Work") }
+                        item { SectionLabel("Tools") }
                         item { ApkWorkSection(vm, node) }
+                        // Room to scroll the last tool above the pinned Install card.
+                        item { Spacer(Modifier.height(INSTALL_CARD_ROOM)) }
                     }
                 }
                 if (sideBySide) {
                     Box(Modifier.width(1.dp).fillMaxHeight().background(colors.seam))
                     LazyColumn(Modifier.width(workWidth).fillMaxHeight().downCue(workState), state = workState) {
-                        item { SectionLabel("Work") }
+                        item { SectionLabel("Tools") }
                         item { ApkWorkSection(vm, node) }
+                        item { Spacer(Modifier.height(INSTALL_CARD_ROOM)) }
                     }
                 }
                 }
+                // Install, pinned at the foot of the tools' column, in reach wherever it is scrolled.
+                ApkInstallCard(
+                    vm, node,
+                    Modifier.align(Alignment.BottomEnd).then(if (sideBySide) Modifier.width(workWidth) else Modifier.fillMaxWidth()),
+                )
                 }
                 }
             }
@@ -449,11 +457,15 @@ internal fun Fold(
     tone: FoldTone = FoldTone.PLAIN,
     /** What the fold is for, behind a circle after its name. */
     info: String? = null,
+    /** Open until it is shut: the tools, which are what the screen is opened for. */
+    startOpen: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Filet.colors
     val place = LocalInspectorPlace.current
-    var open by remember(title) { mutableStateOf(place?.open?.contains(title) == true) }
+    var open by remember(title) {
+        mutableStateOf(if (startOpen) place?.shut?.contains(title) != true else place?.open?.contains(title) == true)
+    }
     val shape = RoundedCornerShape(11.dp)
     Column(
         Modifier
@@ -466,7 +478,8 @@ internal fun Fold(
         Row(
             Modifier.fillMaxWidth().clickable {
                 open = !open
-                place?.open?.let { if (open) it += title else it -= title }
+                if (startOpen) place?.shut?.let { if (open) it -= title else it += title }
+                else place?.open?.let { if (open) it += title else it -= title }
             }.padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -574,7 +587,15 @@ private fun Fact(label: String, value: String) {
  * which happens inside one sitting. The sixteen most recent APKs, so it cannot grow.
  */
 private object InspectorPlace {
-    class Place(var index: Int = 0, var offset: Int = 0, var workIndex: Int = 0, var workOffset: Int = 0, val open: MutableSet<String> = HashSet())
+    class Place(
+        var index: Int = 0,
+        var offset: Int = 0,
+        var workIndex: Int = 0,
+        var workOffset: Int = 0,
+        val open: MutableSet<String> = HashSet(),
+        /** Folds that start open and were shut. */
+        val shut: MutableSet<String> = HashSet(),
+    )
 
     private val byApk = object : LinkedHashMap<String, Place>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Place>?) = size > 16

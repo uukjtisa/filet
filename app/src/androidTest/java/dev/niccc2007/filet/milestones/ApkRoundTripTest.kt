@@ -86,7 +86,7 @@ class ApkRoundTripTest {
 
     /**
      * The whole gate, in one test, in the order a person would do it, through the same pieces the
-     * APK screen's Edit and rebuild uses (`ApkWorks.rebuild`): the working copy decompiles and
+     * workspace's Build & sign uses (`ApkWorks.build`): the workspace decompiles and
      * builds, and `ApkSign` signs at the minimum version the manifest states.
      */
     @Test fun decompile_edit_one_smali_line_rebuild_sign() {
@@ -117,7 +117,7 @@ class ApkRoundTripTest {
         val unsigned = File(tmp, "unsigned.apk")
         val signed = File(tmp, "fixture-filet.apk")
         runBlocking { copy.build(apkFile, unsigned) }
-        val minSdk = runCatching { AndroidManifestBlock.load(copy.readManifest(apkFile).inputStream()).minSdkVersion }.getOrNull() ?: ApkSign.MIN_SDK
+        val minSdk = runCatching { AndroidManifestBlock.load(WorkingCopy.manifestOf(unsigned).inputStream()).minSdkVersion }.getOrNull() ?: ApkSign.MIN_SDK
         ApkSign.sign(key, unsigned, signed, minSdk)
         runCatching { keys.deleteAndroidKey(alias) }
         val out = vpath(signed)

@@ -268,7 +268,10 @@ the tag by hand.
      is the model):
      - `DlgPlace`: where the result goes. A folder glyph, the place in words ("Download ›
        Trips"), and Change, which opens the in-app folder pick. On a `sunken` box with 9 dp
-       corners, like a field.
+       corners, like a field. **Lit** (`lit = true`), for the one place to check before going
+       on (where a build is saved): 10 dp corners, an `accent` edge at 55%, the glyph in
+       `accent`, the folder's name over its whole way (`sub`, 10.5 sp `fg3`), and Change as an
+       `accent`-edged button, so Change reads at once as changing the place.
      - `DlgChoiceGrid`: one of up to six named options, three to a row. Each is a card with
        11 dp corners and a 1 dp `outline` edge: its name (12.5 sp Medium), a tag in mono and a
        note of two or three words (both 10 sp `fg3`). The chosen one is `sel` with an `accent`
@@ -284,7 +287,9 @@ the tag by hand.
      (`ui/dialogs/DlgOption.kt`): the round mark, the answer, what it leads to under it, drawn
      as `DlgTick` is (`sunken`, lit `accent` at 9% with an `accent` edge). A recommended answer
      carries a filled `FiletTag` ("Recommended") and is the one chosen when the dialogue opens.
-     A choice of short words is a segmented control instead.
+     A choice of short words is a segmented control instead. What an answer needs settled with
+     it (where a build is saved: a lit `DlgPlace`) goes inside its card, under its sentence,
+     while it is chosen (`content`), so the choice and its consequence read as one.
    - `DlgFact` for a fact beside a picture: its name above it in 9 sp SemiBold `fg3` capitals,
      the value in 12 sp. Three or four in a column beside a QR (Portal, Remotes' Show QR).
      `DlgKv` is the row form, for a list of facts.
@@ -505,15 +510,26 @@ No Material `Card`. [M material] Four kinds:
 | **Floating card over text** | the text editor's kept draft (`DraftCard`): laid over the editor's foot, so nothing under it moves | `high`, 1 dp `primaryContainer` edge | 14 dp | 8 dp |
 | **Note** | `WarnNote`, `DlgWarn` | the tone at 12%, its border at about 35% | 11 dp | none |
 | **Strip note** | `SplitNote` (above a split archive's listing) | `sunken`, no edge | 11 dp | none |
-| **Head note** | `WorkingCopyHead` (atop an APK working copy's folder) | `sunken`, no edge | 11 dp | none |
+| **Head note** | an APK workspace's inner folders (`WorkingCopyHead`, one line with its way back) | `sunken`, no edge | 11 dp | none |
+| **Head dashboard** | an APK workspace's top (`WorkspaceDashboard`) | `sunken`, 1 dp `lineSoft` edge | 12 dp | none |
+| **Pinned card** | the APK screen's Install (`ApkInstallCard`): floats at the foot of the tools' column over the list, which leaves room to scroll clear of it | `sunken`, 1 dp `lineSoft` edge | 11 dp | 10 dp |
 | **Shelf card** | Music's album and artist cards (`music/MusicShelves.kt`) | its cover (an artist's round, the four-up clipped to a circle) | 14 dp (round: full) | none |
 
 **Rules**
 
-- **A head note** is a strip note grown to say what a folder is: a title row, its state line, its
-  buttons (the APK screen's `ActionChip`s, the main one filled), then name-and-meaning rows. Inside
-  the folder it shrinks back to one strip-note line with its way back. It sits in the folder's head
-  slot (FolderBody's `top`), so it scrolls with the rows.
+- **A head note** is one strip-note line saying what a folder belongs to, with its way back. It
+  sits in the folder's head slot (FolderBody's `top`), so it scrolls with the rows.
+- **A head dashboard** is a folder's head when the folder is a thing being worked on (an APK
+  workspace): a title row (the 34 dp icon, the name in 13 sp SemiBold, where it came from in
+  10.5 sp mono `fg3`, and an info dot for its tips); a row of figures, each a `high` box with 8 dp
+  corners, the value in 13 sp over its label in 10.5 sp `fg2`; then its actions as tiles, two to a
+  row with 6 dp gaps: `high`, 9 dp corners, a 1 dp `lineSoft` edge, 12 sp words and an info dot
+  each. The main action spans the row, filled `accent`. A tile that can't run is `sunken` and
+  greyed, and a tap says why. A running step shows its line and bar under the figures, and Cancel
+  takes the main tile's place.
+- **A tool chip with an info dot** (`InfoChip`): the chip's word then its own info dot, which
+  takes its own tap. A chip that can't be undone (Reset, Delete) still asks first, for the tap
+  that misses the dot.
 - **A shelf row** is a `MusicHeading` (10.5 sp caps in `fg3`, its action in `accent`: "See all N ›"),
   then up to 20 cards 124 dp wide in an `HScroll`, 10 dp in from the sides. See all opens every
   card two across, with its own Sort.
@@ -765,10 +781,12 @@ No Material `Card`. [M material] Four kinds:
   the folders' own look (FileThumb, so Drawn, Legacy or Legacy outline as set), bare inside and with
   no emblem, with an up badge on its bottom corner: LinkBadge's `accent` disc, size and place, its
   arrow in `sunken` pointing up. In a list it is a row of the step's own size (icon, height,
-  padding, name size), its name alone, above any note the folder has. In a grid it is the first
-  tile, after a note that spans the grid, the size of every other tile, with "Go to parent folder"
+  padding, name size), its name alone, under the folder's head when it has one (the head is the
+  folder's own; Up is the first of its rows). In a grid it is the first
+  tile, after a head that spans the grid, the size of every other tile, with "Go to parent folder"
   in `fg3` under the name on the Large grid only. A tap goes up one folder, as the toolbar's Up
-  does; a hold selects everything in the folder. It is not a file: no selection, no hold menu, no count. It takes a drop as a folder row
+  does; a hold selects everything in the folder, and with everything already selected, clears
+  the selection (`UpRow.holdClears`). It is not a file: no selection, no hold menu, no count. It takes a drop as a folder row
   does, lit in `drop` while a drag is over it, and the files go where Up goes. It shows wherever Up
   goes somewhere (`UpTarget`, the one answer the toolbar's Up, Back's climb and the row all read):
   on the device that is up to `/`, Internal storage's own top included, through `/storage/emulated`

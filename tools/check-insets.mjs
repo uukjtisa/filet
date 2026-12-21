@@ -94,6 +94,7 @@ export const KNOWN = {
   "qr/QrLarge.kt": [{ n: 1, kind: "inner", why: "the grow mark on the corner of a QR, inside a dialogue or a card" }],
   "ui/dialogs/DlgKit.kt": [{ n: 1, kind: "host", why: "a dialogue drawn as a sheet, inside the room Dlg has already cleared by safeDrawing" }],
   "docs/DocCode.kt": [{ n: 1, kind: "inner", why: "the chip row inside a code block" }],
+  "apk/ApkInspectorScreen.kt": [{ n: 1, kind: "host", why: "the pinned Install card, in a viewer: HandlerHost stops it at the bar" }],
   "docs/PdfScreen.kt": [{ n: 1, kind: "host", why: "the page counter, in a viewer: HandlerHost stops it at the bar" }],
   "handlers/ImageScreen.kt": [
     { n: 1, kind: "self", fn: "ViewerActionBar", in: "handlers/ViewerActions.kt", why: "the picture's action row, cleared in the shared ViewerActionBar" },

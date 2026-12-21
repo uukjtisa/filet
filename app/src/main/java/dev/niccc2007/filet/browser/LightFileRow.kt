@@ -142,7 +142,9 @@ internal fun LightFileRow(
     val side = SideColumn.slotFor(display, node.isDir)
     val sideFits = SideColumn.fits(side, metrics)
     val cellDp = if (side != null && sideFits) sideWidthDp(side, node.isDir, display, step.metaSize) else 0
-    val holder = remember(node, metrics, display, startDp, thumbnails) { LightHolder() }
+    // Read here, not in the plan, so a workspace learnt to be raw redraws its rows.
+    val workLine = dev.niccc2007.filet.apk.WorkingCopyPlace.meaning(node)
+    val holder = remember(node, metrics, display, startDp, thumbnails, workLine) { LightHolder() }
     Spacer(
         modifier
             .fillMaxWidth()
@@ -150,7 +152,7 @@ internal fun LightFileRow(
                 val width = constraints.maxWidth
                 val plan = holder.plan?.takeIf { holder.width == width } ?: plan(
                     node, metrics, display, startDp, width, cellDp, side.takeIf { sideFits }, bytes != null,
-                    onSurface, colors.fg3, textStyle, density, glass, fonts, direction,
+                    onSurface, colors.fg3, textStyle, density, glass, fonts, direction, workLine,
                 ).also {
                     holder.plan = it
                     holder.width = width
@@ -372,6 +374,7 @@ private fun plan(
     glass: Float,
     fonts: FontFamily.Resolver,
     direction: LayoutDirection,
+    workLine: String?,
 ): LightPlan = with(density) {
     val step = metrics.step
     val padV = (if (step.twoLine) 6.dp else 3.dp).roundToPx()
@@ -406,7 +409,10 @@ private fun plan(
         null
     }
     val meta = textStyle.merge(TextStyle(fontSize = step.metaSize.sp, color = metaInk))
-    val detail = if (detailLine && display.parts.isNotEmpty()) {
+    val detail = if (detailLine && workLine != null) {
+        // At an APK workspace's top, what each entry holds, in place of its date and size.
+        LightText.line(workLine, meta, nameWidth, density, fonts, direction)
+    } else if (detailLine && display.parts.isNotEmpty()) {
         val part = PartLooks.of(node)
         val pieces = RowDetails.pieces(display.parts, node.isDir, node.size, node.mtime, count, node.name, display, total, bitrate = bitrate)
             .let { all -> if (part?.archive == true) RowDetails.namingSet(all, part.typeLine()) else all }
@@ -456,6 +462,11 @@ private fun DrawScope.drawIcon(
     place: PlaceLook,
     ground: androidx.compose.ui.graphics.Color,
 ) {
+    // As FileThumb draws it: a workspace's code folder is one dex.
+    if (node.isDir && dev.niccc2007.filet.apk.WorkingCopyPlace.isCodeFolder(node.path)) {
+        drawTypeIcon("dex")
+        return
+    }
     if (node.isDir) {
         val held = heldFolder(node, dp, px, previews = thumbnails, peek = peek, chosen = chosen, folders = place.folders)
         drawFolder(held.inside, held.look, whole = held.whole)

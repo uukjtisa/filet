@@ -47,9 +47,13 @@ import dev.niccc2007.filet.vfs.VPath
  * Not a file: never selected and no hold menu, and outside the rows, so Select all, ranges, counts
  * and the scroll memory never see it (the list counts it in `lead`). Held, it selects everything in
  * the folder: it is the one row that has nothing of its own to select, and the folder it stands at
- * the head of is the one being looked at.
+ * the head of is the one being looked at. Held with everything already selected, it clears the
+ * selection, so the same hold undoes itself ([holdClears]).
  */
 internal object UpRow {
+
+    /** A hold on the up row clears the selection rather than selecting all: [all] is already chosen. */
+    fun holdClears(selected: Set<VPath>, all: Set<VPath>): Boolean = all.isNotEmpty() && selected.containsAll(all)
 
     /**
      * The name it shows: "..", what the file system itself calls the folder above, and what
