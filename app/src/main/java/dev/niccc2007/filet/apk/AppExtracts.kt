@@ -66,7 +66,7 @@ class AppExtracts(
         var id = -1L
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                lane.withLock { save(app, id) }.let { saved ->
+                lane.withLock { save(app, Row(id)) }.let { saved ->
                     graph.ledger.retitle(id, "Extracted ${app.label}", saved.name)
                     graph.ledger.finish(id, saved.note)
                     if (!quiet) ended(false, "Extracted ${app.label}")
@@ -95,32 +95,59 @@ class AppExtracts(
 
     private class Saved(val name: String, val note: String)
 
-    private suspend fun save(app: InstalledApp, id: Long): Saved = withContext(Dispatchers.IO) {
+    /** Who hears how a save goes: its own row, or the job it is a step of. */
+    private interface Told {
+        fun plan(steps: List<String>) = Unit
+        fun replan(steps: List<String>) = Unit
+        fun step(name: String) = Unit
+        fun moved(name: String, done: Long, total: Long)
+        fun landed(folder: VPath, to: VPath) = Unit
+    }
+
+    private inner class Row(private val id: Long) : Told {
+        private fun steps(change: (List<AppSteps.Step>) -> List<AppSteps.Step>) = _steps.update { it + (id to change(it[id].orEmpty())) }
+        override fun plan(steps: List<String>) = steps { AppSteps.plan(steps) }
+        override fun replan(steps: List<String>) = steps { AppSteps.replan(it, steps) }
+        override fun step(name: String) {
+            steps { AppSteps.on(it, name, now()) }
+            graph.ledger.progress(id, null, name)
+        }
+        override fun moved(name: String, done: Long, total: Long) =
+            graph.ledger.progress(id, AppWorkWords.fraction(done, total), name, doneBytes = done, totalBytes = total)
+        override fun landed(folder: VPath, to: VPath) {
+            steps { AppSteps.ended(it, now()) }
+            graph.ledger.landed(id, folder.toString(), listOf(to.toString() to false))
+        }
+    }
+
+    /** Saves [app] as a step of another job, which says so itself: no row here. The file's name. */
+    suspend fun keep(app: InstalledApp, moved: (Long, Long) -> Unit): String = lane.withLock {
+        save(app, object : Told { override fun moved(name: String, done: Long, total: Long) = moved(done, total) }).name
+    }
+
+    private suspend fun save(app: InstalledApp, tell: Told): Saved = withContext(Dispatchers.IO) {
         val mine = currentCoroutineContext()[Job]
         var told = 0L
         fun step(name: String) {
             mine?.ensureActive()
-            _steps.update { it + (id to AppSteps.on(it[id].orEmpty(), name, now())) }
-            graph.ledger.progress(id, null, name)
+            tell.step(name)
         }
         fun moved(name: String, done: Long, total: Long) {
             mine?.ensureActive()
             if (now() - told < 100 && done < total) return
             told = now()
-            graph.ledger.progress(id, AppWorkWords.fraction(done, total), name, doneBytes = done, totalBytes = total)
+            tell.moved(name, done, total)
         }
 
         val several = app.split
         val copy = if (several) COPY_ALL else COPY_ONE
-        _steps.update { it + (id to AppSteps.plan(listOf(READ, copy, CHECK_BUNDLE.takeIf { several } ?: CHECK_ONE))) }
+        tell.plan(listOf(READ, copy, CHECK_BUNDLE.takeIf { several } ?: CHECK_ONE))
         step(READ)
         val sources = (listOf(app.apkPath) + app.splitPaths).map(::File)
         val obbs = gameData(app.packageName)
         val type = BundleWrite.type(sources.size, !obbs.isNullOrEmpty())
         val check = if (type == "apk") CHECK_ONE else CHECK_BUNDLE
-        _steps.update { m ->
-            m + (id to AppSteps.replan(m[id].orEmpty(), listOfNotNull(copy, OBB.takeIf { type == "xapk" }, DETAILS.takeIf { type != "apk" }, check)))
-        }
+        tell.replan(listOfNotNull(copy, OBB.takeIf { type == "xapk" }, DETAILS.takeIf { type != "apk" }, check))
         val apkBytes = sources.sumOf { it.length() }
         val obbBytes = obbs.orEmpty().sumOf { it.second }
         ensureFolder(folder)
@@ -179,8 +206,7 @@ class AppExtracts(
             // Saving the same version again puts the new file in the old one's place.
             if (runCatching { graph.vfs.stat(to) }.getOrNull() != null) graph.vfs.delete(to)
             graph.vfs.rename(part, name)
-            _steps.update { it + (id to AppSteps.ended(it[id].orEmpty(), now())) }
-            graph.ledger.landed(id, folder.toString(), listOf(to.toString() to false))
+            tell.landed(folder, to)
             graph.wrote(listOf(folder))
             Saved(name, if (obbs == null && several) "$name · game data not checked, Android/obb needs Elevated access" else name)
         } finally {

@@ -318,7 +318,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     /** App jobs through Elevated access (install, going back, Undo update, Clear data), in their one dialogue. */
-    val appJobs = dev.niccc2007.filet.elevated.AppJobs(graph, viewModelScope).also { jobs ->
+    val appJobs = dev.niccc2007.filet.elevated.AppJobs(graph, viewModelScope) { app, moved -> appExtracts.keep(app, moved) }.also { jobs ->
         jobs.work.say = { failed, said -> ended(dev.niccc2007.filet.jobs.JobKind.APP, failed, said) }
     }
 

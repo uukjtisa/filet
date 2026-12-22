@@ -124,6 +124,9 @@ object ElevatedInstall {
 
 /** Reading `pm`'s answers. Pure, for the tests. */
 object PmWords {
+    /** What an older version refused over a newer one is told as; also how that refusal is known again. */
+    const val NEWER = "a newer version is already installed"
+
     /** The session id out of "Success: created install session [1234]". */
     fun session(out: String): Int? = Regex("""\[(\d+)]""").find(out)?.groupValues?.get(1)?.toIntOrNull()
 
@@ -133,7 +136,7 @@ object PmWords {
     fun failure(out: String): String? {
         val code = Regex("""Failure \[([A-Z_]+)""").find(out)?.groupValues?.get(1) ?: return null
         return when (code) {
-            "INSTALL_FAILED_VERSION_DOWNGRADE" -> "a newer version is already installed"
+            "INSTALL_FAILED_VERSION_DOWNGRADE" -> NEWER
             "INSTALL_FAILED_UPDATE_INCOMPATIBLE" -> "the installed app is signed by someone else"
             "INSTALL_FAILED_INSUFFICIENT_STORAGE" -> "not enough space"
             "INSTALL_FAILED_NO_MATCHING_ABIS" -> "it isn't built for this phone's processor"

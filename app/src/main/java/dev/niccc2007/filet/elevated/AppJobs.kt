@@ -45,7 +45,12 @@ import java.io.InputStream
  * and learned nothing of how the install ended. Every install now runs here; without Elevated
  * access it is a `PackageInstaller` session whose verdict comes back through [SplitInstall.Watch].
  */
-class AppJobs(private val graph: FiletGraph, private val scope: CoroutineScope) {
+class AppJobs(
+    private val graph: FiletGraph,
+    private val scope: CoroutineScope,
+    /** Saves an installed app as a file and answers its name; told how far it is. See `AppExtracts.keep`. */
+    private val saveApp: suspend (dev.niccc2007.filet.apk.InstalledApp, (Long, Long) -> Unit) -> String,
+) {
 
     val work = AppWork(graph.ledger)
 
@@ -73,6 +78,19 @@ class AppJobs(private val graph: FiletGraph, private val scope: CoroutineScope) 
             (info.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_DEBUGGABLE != 0,
         )
     }.getOrNull()
+
+    /** [pkg] as the Apps tab lists it, for saving it. */
+    private fun asInstalled(pkg: String, label: String): dev.niccc2007.filet.apk.InstalledApp {
+        val info = app.packageManager.getPackageInfo(pkg, 0)
+        val on = checkNotNull(info.applicationInfo) { "Android doesn't say where it is." }
+        val parts = on.splitSourceDirs?.toList().orEmpty()
+        return dev.niccc2007.filet.apk.InstalledApp(
+            pkg, label, info.versionName.orEmpty(), info.longVersionCode, on.sourceDir, parts,
+            system = on.flags and ApplicationInfo.FLAG_SYSTEM != 0,
+            // Saving measures the files itself.
+            sizeBytes = 0L,
+        )
+    }
 
     private fun launchable(pkg: String): String? = pkg.takeIf { app.packageManager.getLaunchIntentForPackage(it) != null }
 
@@ -178,94 +196,130 @@ class AppJobs(private val graph: FiletGraph, private val scope: CoroutineScope) 
                 run.failed("Couldn't install", "Couldn't install $label", "Filet can't take itself back a version.")
                 return
             }
-            val w = Downgrade.way(had.debuggable, root)
+            val w = Downgrade.way(had.debuggable, root, android.os.Build.VERSION.SDK_INT)
             if (!run.ask("Go back to ${info.versionName}?", DowngradeWords.ask(label, had.versionName, w))) return
             way = w
         }
-        val back = way != null && !otherKey
-        val put = if (back) "$INSTALL ${info?.versionName}" else INSTALL
-        val uninstalls = way == Downgrade.Way.KEEP_DATA_ROOT || way == Downgrade.Way.LOSE_DATA
-        val aside = if (way == Downgrade.Way.KEEP_DATA_ROOT) "Set its data aside" else "Uninstall ${had?.versionName.orEmpty()}".trim()
-        if (back) run.about(about, label, "Going back to $label ${info?.versionName}")
-        run.plan(
-            listOfNotNull(COPY, aside.takeIf { uninstalls }, put, DATA_BACK.takeIf { way == Downgrade.Way.KEEP_DATA_ROOT }, afterStep),
-        )
-        run.step(COPY, stoppable = true)
-        run.moved(0, total)
-        val started = android.os.SystemClock.elapsedRealtime()
+        while (true) {
+            val back = way != null && !otherKey
+            val put = if (back) "$INSTALL ${info?.versionName}" else INSTALL
+            val by = way
+            var saved: String? = null
+            val uninstalls = way == Downgrade.Way.KEEP_DATA_ROOT || way == Downgrade.Way.LOSE_DATA
+            val aside = when (by) {
+                Downgrade.Way.KEEP_DATA_ROOT -> "Set its data aside"
+                Downgrade.Way.KEEP_DATA_SHELL -> "Save ${had?.versionName.orEmpty()}".trim()
+                else -> "Uninstall ${had?.versionName.orEmpty()}".trim()
+            }
+            if (back) run.about(about, label, "Going back to $label ${info?.versionName}")
+            run.plan(
+                listOfNotNull(COPY, aside.takeIf { uninstalls || by == Downgrade.Way.KEEP_DATA_SHELL }, put, DATA_BACK.takeIf { way == Downgrade.Way.KEEP_DATA_ROOT }, afterStep),
+            )
+            run.step(COPY, stoppable = true)
+            run.moved(0, total)
+            val started = android.os.SystemClock.elapsedRealtime()
 
-        val before: (suspend () -> String?)? =
-            if (pkg != null && uninstalls) {
-                suspend {
-                    run.step(aside)
-                    setAside(pkg, data = way == Downgrade.Way.KEEP_DATA_ROOT)
-                }
-            } else {
-                null
-            }
-        val options = ElevatedInstall.Options(
-            rollback = way == null && info != null && Downgrade.keepsRollback(info.versionCode, had?.versionCode),
-            downgrade = way == Downgrade.Way.KEEP_DATA_DEBUGGABLE,
-            total = total,
-            beforeInstall = before,
-            // This job's row in Activity says it; a line beside it would say it twice.
-            record = false,
-            onStep = { s ->
-                when (s) {
-                    is ElevatedInstall.Step.Copying -> run.moved(s.done, s.total)
-                    ElevatedInstall.Step.Installing -> run.step(put)
-                }
-            },
-        )
-        val result = withContext(Dispatchers.IO) {
-            SplitInstall.install(app, label, entries, elevated = options, open = open)
-        }
-        streamed()
-        when (result) {
-            is SplitInstall.Result.Installed -> {
-                val lines = ArrayList<String>()
-                lines += "Installed in " + AppWorkWords.took(android.os.SystemClock.elapsedRealtime() - started)
-                when (way) {
-                    Downgrade.Way.KEEP_DATA_DEBUGGABLE -> lines += "Its data was kept"
-                    Downgrade.Way.KEEP_DATA_ROOT -> {
-                        run.step(DATA_BACK)
-                        val ran = withContext(Dispatchers.IO) { runCatching { client.shell(Downgrade.putBackScript(pkg!!)) }.getOrNull() }
-                        lines += if (ran?.out?.contains("restored") == true) "Its data was kept"
-                        else "Its data couldn't be put back: ${ran?.why ?: "no answer"}. A copy is in ${Downgrade.keepDir(pkg!!)}"
+            val before: (suspend () -> String?)? =
+                if (pkg != null && uninstalls) {
+                    suspend {
+                        run.step(aside)
+                        setAside(pkg, data = way == Downgrade.Way.KEEP_DATA_ROOT)
                     }
-                    Downgrade.Way.LOSE_DATA -> {
-                        withContext(Dispatchers.IO) { runCatching { client.exec(listOf("rm", "-rf", Downgrade.keepDir(pkg!!))) } }
-                        lines += "Its data was deleted"
+                } else if (pkg != null && by == Downgrade.Way.KEEP_DATA_SHELL) {
+                    // The way back, should the older one not read this data: the newer goes on over it again.
+                    suspend {
+                        run.step(aside, stoppable = true)
+                        try {
+                            saved = saveApp(asInstalled(pkg, label)) { done, of -> run.moved(done, of) }
+                            null
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            "${had?.versionName.orEmpty()} couldn't be saved first, so nothing was changed: ${dev.niccc2007.filet.ops.FileOperations.readable(e)}"
+                        }
                     }
-                    null -> if (options.rollback && pkg != null) {
-                        val kept = withContext(Dispatchers.IO) { Downgrade.rollbackFor(client, pkg) } != null
-                        if (kept) lines += "Its update can be undone from Apps"
+                } else {
+                    null
+                }
+            val options = ElevatedInstall.Options(
+                rollback = way == null && info != null && Downgrade.keepsRollback(info.versionCode, had?.versionCode),
+                downgrade = by == Downgrade.Way.KEEP_DATA_DEBUGGABLE || by == Downgrade.Way.KEEP_DATA_SHELL,
+                total = total,
+                beforeInstall = before,
+                // This job's row in Activity says it; a line beside it would say it twice.
+                record = false,
+                onStep = { s ->
+                    when (s) {
+                        is ElevatedInstall.Step.Copying -> run.moved(s.done, s.total)
+                        ElevatedInstall.Step.Installing -> run.step(put)
                     }
-                }
-                afterStep?.let { run.step(it) }
-                lines += after()
-                run.done(
-                    title = if (back) "Back to ${info?.versionName}" else "Installed",
-                    said = if (back) "$label is back to ${info?.versionName}" else "Installed $label",
-                    lines = lines,
-                    opens = pkg?.let { launchable(it) },
-                )
+                },
+            )
+            val result = withContext(Dispatchers.IO) {
+                SplitInstall.install(app, label, entries, elevated = options, open = open)
             }
-            is SplitInstall.Result.Failed -> {
-                var why = result.why.removePrefix("Couldn't install $label: ")
-                if (uninstalls && pkg != null && installed(pkg) == null) {
-                    // The newer one was uninstalled before this failed: put it back as it was.
-                    run.stumbled()
-                    run.step("Put ${had?.versionName.orEmpty()} back")
-                    why += withContext(Dispatchers.IO) { putBackHad(pkg, data = way == Downgrade.Way.KEEP_DATA_ROOT) }
+            // This phone doesn't take it that way. Nothing has changed, so it can still be asked about.
+            if (by == Downgrade.Way.KEEP_DATA_SHELL && result is SplitInstall.Result.Failed && result.why.endsWith(PmWords.NEWER)) {
+                run.stumbled()
+                if (!run.ask("Go back to ${info?.versionName}?", DowngradeWords.ask(label, had?.versionName.orEmpty(), Downgrade.Way.LOSE_DATA))) {
+                    streamed()
+                    return
                 }
-                run.failed(
-                    title = if (back) "Couldn't go back" else "Couldn't install",
-                    said = if (back) "Couldn't take $label back to ${info?.versionName}" else "Couldn't install $label",
-                    why = why,
-                )
+                way = Downgrade.Way.LOSE_DATA
+                continue
             }
-            SplitInstall.Result.Handed -> run.gone()
+            streamed()
+            when (result) {
+                is SplitInstall.Result.Installed -> {
+                    val lines = ArrayList<String>()
+                    lines += "Installed in " + AppWorkWords.took(android.os.SystemClock.elapsedRealtime() - started)
+                    when (way) {
+                        Downgrade.Way.KEEP_DATA_DEBUGGABLE -> lines += "Its data was kept"
+                        Downgrade.Way.KEEP_DATA_SHELL -> {
+                            lines += "Its data was kept"
+                            saved?.let { lines += "${had?.versionName.orEmpty()} is saved in ${dev.niccc2007.filet.apk.InstalledApps.FOLDER}: $it" }
+                        }
+                        Downgrade.Way.KEEP_DATA_ROOT -> {
+                            run.step(DATA_BACK)
+                            val ran = withContext(Dispatchers.IO) { runCatching { client.shell(Downgrade.putBackScript(pkg!!)) }.getOrNull() }
+                            lines += if (ran?.out?.contains("restored") == true) "Its data was kept"
+                            else "Its data couldn't be put back: ${ran?.why ?: "no answer"}. A copy is in ${Downgrade.keepDir(pkg!!)}"
+                        }
+                        Downgrade.Way.LOSE_DATA -> {
+                            withContext(Dispatchers.IO) { runCatching { client.exec(listOf("rm", "-rf", Downgrade.keepDir(pkg!!))) } }
+                            lines += "Its data was deleted"
+                        }
+                        null -> if (options.rollback && pkg != null) {
+                            val kept = withContext(Dispatchers.IO) { Downgrade.rollbackFor(client, pkg) } != null
+                            if (kept) lines += "Its update can be undone from Apps"
+                        }
+                    }
+                    afterStep?.let { run.step(it) }
+                    lines += after()
+                    run.done(
+                        title = if (back) "Back to ${info?.versionName}" else "Installed",
+                        said = if (back) "$label is back to ${info?.versionName}" else "Installed $label",
+                        lines = lines,
+                        opens = pkg?.let { launchable(it) },
+                    )
+                }
+                is SplitInstall.Result.Failed -> {
+                    var why = result.why.removePrefix("Couldn't install $label: ")
+                    if (uninstalls && pkg != null && installed(pkg) == null) {
+                        // The newer one was uninstalled before this failed: put it back as it was.
+                        run.stumbled()
+                        run.step("Put ${had?.versionName.orEmpty()} back")
+                        why += withContext(Dispatchers.IO) { putBackHad(pkg, data = way == Downgrade.Way.KEEP_DATA_ROOT) }
+                    }
+                    run.failed(
+                        title = if (back) "Couldn't go back" else "Couldn't install",
+                        said = if (back) "Couldn't take $label back to ${info?.versionName}" else "Couldn't install $label",
+                        why = why,
+                    )
+                }
+                SplitInstall.Result.Handed -> run.gone()
+            }
+            return
         }
     }
 
@@ -652,6 +706,12 @@ object DowngradeWords {
         Downgrade.Way.KEEP_DATA_DEBUGGABLE -> AppWork.Stage.Ask(
             body = "$label $installed is installed. This is an older version. Its data is kept.",
             warn = null,
+            confirm = "Install",
+            danger = false,
+        )
+        Downgrade.Way.KEEP_DATA_SHELL -> AppWork.Stage.Ask(
+            body = "$label $installed is installed. Its data is kept, and $installed is saved first.",
+            warn = "An older version may not read data a newer one wrote, and can crash or reset itself.",
             confirm = "Install",
             danger = false,
         )

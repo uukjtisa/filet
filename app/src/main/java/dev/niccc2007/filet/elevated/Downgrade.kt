@@ -6,10 +6,14 @@ import dev.niccc2007.filet.vfs.provider.elevated.ElevatedClient
 /**
  * Going back a version through Elevated access, and undoing an update.
  *
- * Android refuses an older version over a newer one that keeps the app's data, except for an app
- * built for debugging (`pm install -d`: "debuggable packages only" on a retail phone). So each phone
- * gets the best way it has ([way]):
+ * Each phone gets the best way it has ([way]):
  * - the installed app is debuggable: `-d`, its data kept;
+ * - Android 10 to 13, for any app: the same `-d`, which those versions take from the shell user, data
+ *   kept. Checked on a retail Android 12 phone, 2026-12-22, with an app that isn't debuggable: files,
+ *   preferences, Keystore keys, permissions and channels all kept. `pm`'s help says "debuggable
+ *   packages only", and this went by it until then. Read from Android's source for 10, 11 and 13; a
+ *   maker can differ, so a refusal is an answer and not a fault: nothing has changed, and the
+ *   question about deleting the data is asked then. The newer version is saved as a file first;
  * - root: its data is copied aside, the app is uninstalled, the older one installed and the data put
  *   back with the new app's owner and SELinux labels (as Neo Backup restores). An older version may
  *   not read data a newer one wrote; the question says so;
@@ -21,11 +25,12 @@ import dev.niccc2007.filet.vfs.provider.elevated.ElevatedClient
  */
 object Downgrade {
 
-    enum class Way { KEEP_DATA_DEBUGGABLE, KEEP_DATA_ROOT, LOSE_DATA }
+    enum class Way { KEEP_DATA_DEBUGGABLE, KEEP_DATA_SHELL, KEEP_DATA_ROOT, LOSE_DATA }
 
-    fun way(installedDebuggable: Boolean, root: Boolean): Way = when {
+    fun way(installedDebuggable: Boolean, root: Boolean, sdk: Int): Way = when {
         installedDebuggable -> Way.KEEP_DATA_DEBUGGABLE
         root -> Way.KEEP_DATA_ROOT
+        sdk in 29..33 -> Way.KEEP_DATA_SHELL
         else -> Way.LOSE_DATA
     }
 

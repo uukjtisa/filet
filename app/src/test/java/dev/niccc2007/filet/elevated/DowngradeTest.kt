@@ -10,10 +10,26 @@ class DowngradeTest {
 
     @Test
     fun `each phone goes back the best way it has`() {
-        assertEquals(Downgrade.Way.KEEP_DATA_DEBUGGABLE, Downgrade.way(installedDebuggable = true, root = false))
-        assertEquals(Downgrade.Way.KEEP_DATA_DEBUGGABLE, Downgrade.way(installedDebuggable = true, root = true))
-        assertEquals(Downgrade.Way.KEEP_DATA_ROOT, Downgrade.way(installedDebuggable = false, root = true))
-        assertEquals(Downgrade.Way.LOSE_DATA, Downgrade.way(installedDebuggable = false, root = false))
+        for (sdk in 26..36) {
+            assertEquals(Downgrade.Way.KEEP_DATA_DEBUGGABLE, Downgrade.way(installedDebuggable = true, root = false, sdk = sdk))
+            assertEquals(Downgrade.Way.KEEP_DATA_DEBUGGABLE, Downgrade.way(installedDebuggable = true, root = true, sdk = sdk))
+            assertEquals(Downgrade.Way.KEEP_DATA_ROOT, Downgrade.way(installedDebuggable = false, root = true, sdk = sdk))
+            // Android 10 to 13 take it from the shell user; 9 and 14 on refuse it.
+            val shell = if (sdk in 29..33) Downgrade.Way.KEEP_DATA_SHELL else Downgrade.Way.LOSE_DATA
+            assertEquals(shell, Downgrade.way(installedDebuggable = false, root = false, sdk = sdk))
+        }
+    }
+
+    @Test
+    fun `only losing data is a red question, and the way that keeps it says what is saved first`() {
+        for (w in Downgrade.Way.entries) assertEquals(w == Downgrade.Way.LOSE_DATA, DowngradeWords.ask("Game", "2.0", w).danger)
+        assertTrue("2.0 is saved first" in DowngradeWords.ask("Game", "2.0", Downgrade.Way.KEEP_DATA_SHELL).body)
+    }
+
+    @Test
+    fun `a phone that refuses an older version is told from every other failure`() {
+        assertEquals(PmWords.NEWER, PmWords.failure("Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected]"))
+        assertFalse(PmWords.failure("Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]") == PmWords.NEWER)
     }
 
     @Test
