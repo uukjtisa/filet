@@ -127,15 +127,20 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
             dev.niccc2007.filet.handlers.ViewerMore(vm, node, dev.niccc2007.filet.handlers.ViewerKind.APK, skip = setOf("share"))
         }
 
+        val jobs by vm.appJobs.work.state.collectAsState()
+        val installing = jobs.runs.values.any { it.inline && it.from == install.from }
         when {
+            // A Locker's file being installed, or an install begun before the APK was read or that
+            // can't be read: its question and steps are on screen from the start, never behind the
+            // spinner. The facts join it once they are in.
+            !reads || (installing && (info == null || error != null)) ->
+                LazyColumn(Modifier.fillMaxSize().downCue(listState), state = listState) {
+                    item(key = "install") {
+                        ApkInstallPanel(vm, node, install, unsigned = false) { NameBlock(vm, node) }
+                    }
+                }
             error != null -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
                 Text(error!!, fontSize = 13.sp, color = colors.fg2)
-            }
-            // A Locker's file being installed: the install alone, with what its job has read.
-            !reads -> LazyColumn(Modifier.fillMaxSize().downCue(listState), state = listState) {
-                item(key = "install") {
-                    ApkInstallPanel(vm, node, install, unsigned = false) { NameBlock(vm, node) }
-                }
             }
             info == null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.dp)

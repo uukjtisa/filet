@@ -74,10 +74,11 @@ internal fun rememberApkInstall(vm: BrowserViewModel, node: VNode, reads: Boolea
     }
     val all by jobs.state.collectAsState()
     val run = all.runs.values.lastOrNull { it.inline && it.from == from }
-    // Read again once an install of it is over. Kept while one runs, so the notice doesn't change to
+    // Read again once an install of it is over, and once while one runs if it began before anything
+    // was read (Install pressed in a folder). Otherwise kept, so the notice doesn't change to
     // "Already installed" halfway.
     LaunchedEffect(from, node.mtime, run == null, reads) {
-        if (run == null && reads) s.look = vm.apkWorks.installLook(node)?.first ?: s.look
+        if (reads && (run == null || s.look == null)) s.look = vm.apkWorks.installLook(node)?.first ?: s.look
     }
     LaunchedEffect(run?.key, run?.stage is AppWork.Stage.Done) { if (run?.stage is AppWork.Stage.Done) s.doneAt = System.currentTimeMillis() }
     return s
@@ -138,6 +139,8 @@ internal fun ApkInstallPanel(vm: BrowserViewModel, node: VNode, held: ApkInstall
                 stage == AppWork.Stage.Retry -> listOf("Cancelled") to colors.warn
                 waiting -> listOf("Waiting for Android") to quiet
                 run == null && blocked != null -> listOf("Can't install from here") to colors.warn
+                l == null && stage is AppWork.Stage.Ask -> listOf("Needs your answer") to colors.warn
+                l == null && stage is AppWork.Stage.Cant -> listOf("Can't run on this phone", "Can't run here") to colors.warn
                 l == null -> listOf(if (run != null) "Installing" else "Not read yet") to quiet
                 stage is AppWork.Stage.Working && l.kind == InstallCase.Kind.UPDATE -> l.lines.drop(1) to quiet
                 else -> l.lines to if (l.tone == InstallCase.Tone.PLAIN) quiet else colors.warn
@@ -158,7 +161,8 @@ internal fun ApkInstallPanel(vm: BrowserViewModel, node: VNode, held: ApkInstall
                 is AppWork.Stage.Done -> stage.opens?.let { pkg -> Pill("Open", PillKind.MAIN) { vm.appJobs.open(pkg) } }
                 AppWork.Stage.Retry -> Pill("Try again", PillKind.MAIN) { jobs.answer(run.key, true) }
                 AppWork.Stage.Failed -> Pill("Try again", PillKind.MAIN) { vm.installApk(node) }
-                is AppWork.Stage.Ask, is AppWork.Stage.Cant -> Unit
+                is AppWork.Stage.Cant -> Pill("Install", PillKind.OFF) {}
+                is AppWork.Stage.Ask -> Unit
             }
         }
         if (run != null && stage != null) {

@@ -8416,11 +8416,15 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     /**
-     * Why an APK can't be installed right now, or null when it can: a button that answers a press
-     * with "not from here" was never a button.
+     * Why this can't be installed from where it is, or null when it can. An APK is streamed, so it
+     * installs from anywhere: a Locker, a zip, a share. A bundle's pieces are reached by seeking.
      */
     fun apkInstallBlocked(node: VNode): String? =
-        if (graph.vfs.osPath(node.path) == null) "Only APKs on local storage, not inside an archive or on a remote" else null
+        if (dev.niccc2007.filet.apk.SplitPackage.isSplitBundle(node.name) && graph.vfs.osPath(node.path) == null && !lockerPrivate(node)) {
+            "Copy this bundle to the phone first. Filet can't open one inside an archive or on a remote."
+        } else {
+            null
+        }
 
     /** Install a package. One from the Locker asks first (see [leaving]). */
     fun installApk(node: VNode) {
@@ -8435,63 +8439,75 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * through its base APK, like any other.
      */
     fun apkScreenReads(node: VNode): Boolean =
-        !(lockerPrivate(node) && appJobs.work.inlineOf(node.path.toString()) != null)
+        !(lockerPrivate(node) && (node.path.toString() in installsOn || appJobs.work.inlineOf(node.path.toString()) != null))
+
+    /**
+     * The APKs being installed, from the press to the end. A bundle is opened and listed before its
+     * job begins, and in that gap a second press started a second install and a Locker's bundle was
+     * read as though nothing was being installed. Main thread only.
+     */
+    private val installsOn = HashSet<String>()
 
     private fun installApkNow(node: VNode) {
         // Every install happens on its APK's own screen, wherever it was asked for. One already
         // running there is shown, never started twice.
         val from = node.path.toString()
-        val running = appJobs.work.inlineOf(from)?.stage.let {
-            it is dev.niccc2007.filet.apk.AppWork.Stage.Working || it is dev.niccc2007.filet.apk.AppWork.Stage.Ask
-        }
         appJobs.work.bring = ::openApkAt
         fun toItsScreen() {
             appJobs.work.looksAt(from)
             if (!onApkScreen(from)) openApkOver(node)
         }
-        if (running) {
+        if (!installsOn.add(from)) {
             toItsScreen()
             return
         }
         viewModelScope.launch {
-            // Out of the Locker, the Locker stays open until the last byte is in the install
-            // session: a lock asked for meanwhile waits for it, as it does for any send.
-            val hold = if (lockerPrivate(node)) {
-                graph.lockers.holdFor(listOf(node.path), send = true) ?: run { toast("The Locker is locked. Open it and try again."); return@launch }
-            } else {
-                null
-            }
-            // The hold lets go once the last byte is in the install session (the install says when),
-            // not when somebody has answered Android's own screen, which can take minutes. Once only.
-            var released = false
-            val release = {
-                if (!released) {
-                    released = true
-                    hold?.close()
-                }
-            }
             try {
-                toItsScreen()
-                // Every install goes through [appJobs], with or without Elevated access.
-                // A split bundle is a base plus its per-architecture, per-density and per-language
-                // pieces, committed together in one session. An APK is streamed into a session by
-                // Filet itself, so one with no plain path (inside a zip, in a closed folder, on a
-                // share) installs too, and no unsealed copy of a Locker's package is left where the
-                // lock cannot reach it. Handing the file to Android with ACTION_VIEW showed Filet's
-                // user nothing and told Filet nothing of how it ended.
-                if (dev.niccc2007.filet.apk.SplitPackage.isSplitBundle(node.name)) {
-                    installSplitBundle(node, release)
-                } else {
-                    installFromLocker(node, release)
-                }
+                installStreamed(node, ::toItsScreen)
             } finally {
-                release()
+                installsOn -= from
             }
         }
     }
 
+    private suspend fun installStreamed(node: VNode, toItsScreen: () -> Unit) {
+        // Out of the Locker, the Locker stays open until the last byte is in the install
+        // session: a lock asked for meanwhile waits for it, as it does for any send.
+        val hold = if (lockerPrivate(node)) {
+            graph.lockers.holdFor(listOf(node.path), send = true) ?: run { toast("The Locker is locked. Open it and try again."); return }
+        } else {
+            null
+        }
+        // The hold lets go once the last byte is in the install session (the install says when),
+        // not when somebody has answered Android's own screen, which can take minutes. Once only.
+        var released = false
+        val release = {
+            if (!released) {
+                released = true
+                hold?.close()
+            }
+        }
+        try {
+            toItsScreen()
+            // Every install goes through [appJobs], with or without Elevated access.
+            // A split bundle is a base plus its per-architecture, per-density and per-language
+            // pieces, committed together in one session. An APK is streamed into a session by
+            // Filet itself, so one with no plain path (inside a zip, in a closed folder, on a
+            // share) installs too, and no unsealed copy of a Locker's package is left where the
+            // lock cannot reach it. Handing the file to Android with ACTION_VIEW showed Filet's
+            // user nothing and told Filet nothing of how it ended.
+            if (dev.niccc2007.filet.apk.SplitPackage.isSplitBundle(node.name)) {
+                installSplitBundle(node, release)
+            } else {
+                installFromLocker(node, release)
+            }
+        } finally {
+            release()
+        }
+    }
+
     /**
-     * One APK, streamed into an install session by Filet itself, in the one install dialogue (with
+     * One APK, streamed into an install session by Filet itself, on the APK's own screen (with
      * or without Elevated access). The system installer is never handed a file to read later, so no
      * unsealed copy of a Locker's package is left where the lock cannot reach it. [streamed] runs
      * when the last byte is in the session, so the Locker's hold can end there.
