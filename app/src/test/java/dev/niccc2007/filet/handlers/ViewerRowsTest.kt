@@ -173,4 +173,13 @@ class ViewerRowsTest {
         val all = ViewerRows.QUICK + ViewerRows.THIS_FILE + ViewerRows.LEFT_OUT
         assertEquals(all.size, all.toSet().size)
     }
+
+    @Test
+    fun `every row the player's This file page leaves out is on its panel whatever else is`() {
+        val panel = java.io.File("src/main/java/dev/niccc2007/filet/handlers/PlayerParts.kt").readText().replace("\r\n", "\n")
+        val main = panel.substringAfter("PanelPage.MAIN -> {").substringBefore("PanelPage.FILE -> {")
+        val always = main.substringBefore("if (file != null) {")
+        val label = mapOf("share" to "Share", "details" to "Details", "openwith" to "Open with", "reveal" to "Open location")
+        for (id in PLAYER_PANEL_HAS) assertTrue(id, "PanelRow(\"${label.getValue(id)}\"" in always)
+    }
 }

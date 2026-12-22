@@ -1,6 +1,5 @@
 package dev.niccc2007.filet.home
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
@@ -16,20 +15,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -51,21 +43,15 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.home.HomeArrange.DriveKind
 import dev.niccc2007.filet.home.HomeArrange.Layout
-import dev.niccc2007.filet.ui.tabs.Tiles
 import dev.niccc2007.filet.ui.reduceMotion
+import dev.niccc2007.filet.ui.tabs.Tiles
 import dev.niccc2007.filet.ui.theme.Filet
-import java.util.Locale
 import kotlinx.coroutines.launch
 
 /** One tile in Home's drive row: its id, the group it belongs to, and whether it is taken off Home. */
@@ -99,7 +85,11 @@ internal fun DriveRows(
     groups: List<DriveKind>,
     /** A group moved up (-1) or down (1) by its heading's arrows in the edit state. */
     onGroupMove: (DriveKind, Int) -> Unit,
-    /** The groups folded to their titles, which the edit state opens, or their drives couldn't be moved. */
+    /** The eye on a group in the edit state: takes every drive in it off Home, or puts them all back. */
+    onGroupEye: (DriveKind, Boolean) -> Unit,
+    look: HomeLook,
+    foldedLook: FoldedLook,
+    /** The folded groups. Every group is open in the edit state, or its drives couldn't be moved. */
     folded: (DriveKind) -> Boolean,
     onFold: (DriveKind) -> Unit,
     editing: Boolean,
@@ -125,7 +115,7 @@ internal fun DriveRows(
     }
 
     val group: @Composable (List<String>) -> Unit = { ids ->
-        Tiles {
+        Tiles(edge = if (layout == Layout.GROUPED) 10.dp else 15.dp) {
             for (id in ids) {
                 key(id) {
                     tile {
@@ -168,6 +158,7 @@ internal fun DriveRows(
             when (layout) {
                 Layout.FLOW -> group(order)
                 Layout.GROUPED -> {
+                    val still = reduceMotion()
                     val drawn = groups.filter { kind -> order.any { byId[it]?.kind == kind } }
                     for ((place, kind) in drawn.withIndex()) {
                     val ids = order.filter { byId[it]?.kind == kind }
@@ -175,77 +166,49 @@ internal fun DriveRows(
                     // past its group's edge is not drawn under the next group's tiles.
                     key(kind) {
                     Box(Modifier.zIndex(if (held != null && byId[held!!]?.kind == kind) 1f else 0f)) {
-                        Column {
-                            // Bug identified here: grouped, the groups were drawn in a fixed order
-                            // and the edit state offered no way to change it - the drives inside a
-                            // group moved, the groups did not. In the edit state each heading has
-                            // the same up and down arrows as a card's strip.
-                            val shut = !editing && folded(kind)
-                            val still = reduceMotion()
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                GroupRule(kind.title, ids.size, shut, Modifier.weight(1f), onToggle = if (editing) null else ({ onFold(kind) }))
-                                if (editing && drawn.size > 1) {
-                                    StripButton(FiletIcons.CaretUp, null, arrow = true, enabled = place > 0, describe = "Move ${kind.title} up") { onGroupMove(kind, -1) }
-                                    StripButton(FiletIcons.CaretDown, null, arrow = true, enabled = place < drawn.lastIndex, describe = "Move ${kind.title} down") { onGroupMove(kind, 1) }
-                                    Spacer(Modifier.width(8.dp))
-                                }
-                            }
-                            AnimatedVisibility(
-                                !shut,
-                                enter = if (still) EnterTransition.None else expandVertically(tween(FOLD_MS, easing = EaseOut), expandFrom = Alignment.Top),
-                                exit = if (still) ExitTransition.None else shrinkVertically(tween(FOLD_MS, easing = EaseOut), shrinkTowards = Alignment.Top),
+                        val shut = !editing && folded(kind)
+                        val body: @Composable (Boolean) -> Unit = { open ->
+                            FrameCard(
+                                look,
+                                kind.title,
+                                detail = if (open) "" else ids.size.toString(),
+                                open = open,
+                                onToggle = { onFold(kind) },
+                                foldable = !editing,
+                                // Bug identified here: grouped, the groups were drawn in a fixed order
+                                // and the edit state offered no way to change it - the drives inside a
+                                // group moved, the groups did not. In the edit state each heading has
+                                // the same arrows and eye as a card's strip.
+                                trailing = if (!editing) null else ({
+                                    if (drawn.size > 1) {
+                                        StripButton(FiletIcons.CaretUp, null, arrow = true, enabled = place > 0, describe = "Move ${kind.title} up") { onGroupMove(kind, -1) }
+                                        StripButton(FiletIcons.CaretDown, null, arrow = true, enabled = place < drawn.lastIndex, describe = "Move ${kind.title} down") { onGroupMove(kind, 1) }
+                                    }
+                                    val off = ids.all { byId.getValue(it).hidden }
+                                    StripButton(
+                                        if (off) FiletIcons.EyeOff else FiletIcons.Eye, null, arrow = true,
+                                        describe = if (off) "Show ${kind.title} on Home" else "Hide ${kind.title} from Home",
+                                    ) { onGroupEye(kind, !off) }
+                                }),
                             ) { group(ids) }
                         }
+                        if (foldedLook == FoldedLook.EACH) body(!shut)
+                        // By its full name: the bare one is the Column's own, which a Box inside it can't call.
+                        else androidx.compose.animation.AnimatedVisibility(
+                            !shut,
+                            enter = if (still) EnterTransition.None else expandVertically(tween(FOLD_MS, easing = EaseOut), expandFrom = Alignment.Top),
+                            exit = if (still) ExitTransition.None else shrinkVertically(tween(FOLD_MS, easing = EaseOut), shrinkTowards = Alignment.Top),
+                        ) { body(true) }
                     }
                     }
                     }
+                    val away = if (editing || foldedLook == FoldedLook.EACH) emptyList() else drawn.filter(folded)
+                    if (away.isNotEmpty()) FoldedRow(
+                        away.map { kind -> FoldedOne(kind.name, kind.title, order.count { byId[it]?.kind == kind }.toString(), { onFold(kind) }) },
+                        foldedLook,
+                    )
                 }
             }
-        }
-    }
-}
-
-/**
- * A drive group's title in a line across the whole card: a short stub, the title where a plain one
- * would start, the rest of the line, and a thin arrow at the end, down while the group is open and
- * right while it is folded. Folded, the title carries how many drives are in there, since nothing
- * else would say so. The whole line is the button; with no [onToggle] (the edit state) it is a
- * title and has no arrow.
- */
-@Composable
-private fun GroupRule(title: String, count: Int, shut: Boolean, modifier: Modifier, onToggle: (() -> Unit)?) {
-    val colors = Filet.colors
-    val rule = colors.fg3.copy(alpha = 0.45f)
-    val turn = animateFloatAsState(if (shut) 0f else 90f, tween(if (reduceMotion()) 0 else FOLD_MS, easing = EaseOut), label = "fold")
-    Row(
-        modifier
-            .then(
-                if (onToggle == null) Modifier
-                else Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClickLabel = if (shut) "Show" else "Hide", role = Role.Button, onClick = onToggle)
-                    .semantics { stateDescription = if (shut) "Folded" else "Open" },
-            )
-            .heightIn(min = 34.dp)
-            .padding(end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(9.dp).height(1.dp).background(rule))
-        Spacer(Modifier.width(6.dp))
-        Text(
-            title.uppercase(Locale.US) + if (shut) " · $count" else "",
-            fontSize = 9.sp,
-            letterSpacing = 0.8.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            color = colors.fg3,
-        )
-        Spacer(Modifier.width(8.dp))
-        Box(Modifier.weight(1f).height(1.dp).background(rule))
-        if (onToggle != null) {
-            Spacer(Modifier.width(6.dp))
-            // Turned while drawing, so a step of the turn lays nothing out again.
-            Icon(FiletIcons.Chevron, null, tint = colors.fg3, modifier = Modifier.size(13.dp).graphicsLayer { rotationZ = turn.value })
         }
     }
 }
@@ -302,10 +265,8 @@ private fun DriveTile(
                 val before = last[0]
                 last[0] = at
                 if (before == null || before == at) return@onGloballyPositioned
-                // Bug identified here: this slide answered every move of a slot, and a group folding
-                // above moves the ones below on every frame, so each of their drives was started
-                // back from where it had been, over and over, and the groups under it seemed to
-                // fold with it. Drives only change places in the edit state.
+                // Only in the edit state, where drives change places. Outside it a slot moves because
+                // something above it changed size, and sliding each drive after it lags the page.
                 if (!isEditing) return@onGloballyPositioned
                 // The slot moved. Start the drawing where it was and let it travel; a held tile
                 // only keeps its place under the finger, which the next move event then takes on.

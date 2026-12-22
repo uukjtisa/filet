@@ -527,10 +527,14 @@ No Material `Card`. [M material] Four kinds:
 
 - **A head note** is one strip-note line saying what a folder belongs to, with its way back. It
   sits in the folder's head slot (FolderBody's `top`), so it scrolls with the rows.
-- **A group rule** (`GroupRule`, DriveTiles) names a group inside a card: a 1 dp line across the
-  whole card, the 9 sp title where a plain one starts (15 dp), and a thin chevron at the end, down
-  while open and right while folded. The whole line is the button. Folded, the title carries its
-  count ("ON THIS PHONE · 3"). Where the group can be rearranged it stays open and has no arrow.
+- **A frame** (`FrameCard`, or `FrameHead` and `FrameSlice` for a card in lazy items; HomeLook.kt)
+  holds a drive group or a card on Home, in the look Edit Home sets. Cards: `sunken`, hairline, 12 dp
+  corners, the 12.5 sp name inside. Thin lines: no ground, a 1 dp line (`fg3` at 45%) all the way
+  round with 12 dp corners, the 9.5 sp upper-case name and the chevron sitting on its top edge.
+- **Folded ones** (`FoldedRow`) leave their places for one row at the end of their section: small
+  cards, a split bar, pills, names on a line, or a row each. Up to three share a row, four make two of
+  two. A tap opens one in its own place. The split bar and the pills wear the thin line's ink.
+- **A section title** (`SectionLabel`) stands over a run of cards: Storage, then Quick browse.
 - **A head dashboard** is a folder's head when the folder is a thing being worked on (an APK
   workspace): a title row (the 34 dp icon, the name in 13 sp SemiBold, where it came from in
   10.5 sp mono `fg3`, and an info dot for its tips); a row of figures, each a `high` box with 8 dp

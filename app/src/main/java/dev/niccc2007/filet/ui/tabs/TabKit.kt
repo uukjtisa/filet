@@ -977,9 +977,13 @@ fun EmptyTab(icon: ImageVector, title: String, line: String? = null) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Tiles(content: @Composable TileScope.() -> Unit) {
+fun Tiles(
+    /** The space at each side: less inside a card, which has an edge of its own. */
+    edge: androidx.compose.ui.unit.Dp = 15.dp,
+    content: @Composable TileScope.() -> Unit,
+) {
     FlowRow(
-        Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 4.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = edge, end = edge, top = 4.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) { TileScope(this).content() }

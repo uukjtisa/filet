@@ -69,7 +69,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import dev.niccc2007.filet.browser.SectionSpec
 import dev.niccc2007.filet.browser.SectionMenu
 import dev.niccc2007.filet.browser.SwitcherRow
-import dev.niccc2007.filet.browser.SwitcherGroup
 import dev.niccc2007.filet.browser.ago
 import dev.niccc2007.filet.browser.chosenForPick
 import dev.niccc2007.filet.browser.humanSize
@@ -123,6 +122,10 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
     val driveLayout = HomeArrange.Layout.of(vm.prefs.homeDriveLayout.collectAsState().value)
     val perApp = HomeArrange.PerApp.of(vm.prefs.homeDrivePerApp.collectAsState().value)
     val bars by vm.prefs.homeDriveBars.collectAsState()
+    val look = HomeLook.of(vm.prefs.homeLook.collectAsState().value)
+    val foldedCards by vm.prefs.homeFoldedCards.collectAsState()
+    val foldedLines by vm.prefs.homeFoldedLines.collectAsState()
+    val foldedLook = FoldedLook.of(if (look == HomeLook.LINES) foldedLines else foldedCards, look)
     val driveOrder by vm.prefs.homeDriveOrder.collectAsState()
     val driveGroups = HomeArrange.groupOrder(vm.prefs.homeDriveGroups.collectAsState().value)
     val categoriesHidden by vm.prefs.homeCategoriesHidden.collectAsState()
@@ -268,13 +271,19 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
             slots = slots,
             layout = driveLayout,
             groups = driveGroups,
-            folded = { kind -> HomeFolds.drives(kind) in folds },
-            onFold = { kind -> vm.prefs.toggleHomeFold(HomeFolds.drives(kind)) },
             onGroupMove = { kind, by ->
                 touch()
                 val shown = slots.map { it.kind }.distinct()
                 vm.prefs.setHomeDriveGroups(HomeArrange.movedGroup(driveGroups, shown, kind, by).map { it.name })
             },
+            onGroupEye = { kind, hide ->
+                touch()
+                slots.filter { it.kind == kind }.flatMap { byTile.getValue(it.id).ids }.forEach { if (hide) vm.prefs.hideCard(it) else vm.prefs.showCard(it) }
+            },
+            look = look,
+            foldedLook = foldedLook,
+            folded = { kind -> HomeFolds.drives(kind) in folds },
+            onFold = { kind -> vm.prefs.toggleHomeFold(HomeFolds.drives(kind)) },
             editing = edit,
             onEye = { id ->
                 touch()
@@ -386,7 +395,8 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
         if (downloads.isEmpty()) {
             if (edit) EditPlaceholder("Files that turn up on the phone show here.")
         } else {
-            SwitcherGroup(
+            FrameCard(
+                look = look,
                 title = HomeSections.ARRIVED,
                 detail = "",
                 open = edit || HomeFolds.ARRIVED !in folds,
@@ -418,7 +428,8 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
     // scroller would hide half of them behind a gesture nothing points at - in rows that divide
     // evenly; see CategoryTiles. The ones taken off in the edit state are not drawn.
     val categoriesCard: @Composable (Boolean) -> Unit = { edit ->
-        SwitcherGroup(
+        FrameCard(
+            look = look,
             title = "Categories",
             detail = "",
             open = edit || HomeFolds.CATEGORIES !in folds,
@@ -433,7 +444,8 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
         if (recents.isEmpty()) {
             if (edit) EditPlaceholder("Files you open in Filet show here.")
         } else {
-            SwitcherGroup(
+            FrameCard(
+                look = look,
                 title = HomeSections.OPENED,
                 detail = "",
                 open = edit || HomeFolds.OPENED !in folds,
@@ -464,7 +476,8 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
         if (binItems.isEmpty()) {
             if (edit) EditPlaceholder("Deleted files show here while they're in the bin.")
         } else {
-            SwitcherGroup(
+            FrameCard(
+                look = look,
                 title = BIN_TITLE,
                 detail = binDetail(binItems),
                 open = edit || HomeFolds.BIN !in folds,
@@ -578,6 +591,15 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                     onTouched = touch,
                     onLayout = vm.prefs::setHomeLayout,
                     options = options,
+                    page = {
+                        OptRow("Look") { Seg(HomeLook.entries.map { it to it.label }, { it == look }) { touch(); vm.prefs.setHomeLook(it.key) } }
+                        OptRow("Folded ones", top = true) {
+                            Seg(FoldedLook.entries.map { it to it.label }, { it == foldedLook }) {
+                                touch()
+                                if (look == HomeLook.LINES) vm.prefs.setHomeFoldedLines(it.key) else vm.prefs.setHomeFoldedCards(it.key)
+                            }
+                        }
+                    },
                 ) { id ->
                     when (id) {
                         HomeCards.STORAGE -> androidx.compose.foundation.layout.Column {
@@ -594,157 +616,188 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
             }
         }
         // In whatever order somebody arranged them, without the ones they took off.
-        for (card in if (editing) emptyList() else homeLayout.visible) {
+        val has = { card: String ->
             when (card) {
-                HomeCards.STORAGE -> {
-                    item(key = "storage:head") {
-                        // Bringing back what was hidden, one card or the section. Without these the
-                        // per-card X is a one-way door, which is not a control, it is a trap.
-                        val links: @Composable () -> Unit = {
-                            if (hiddenCount > 0) {
+                HomeCards.ARRIVED -> downloads.isNotEmpty()
+                HomeCards.OPENED -> recents.isNotEmpty()
+                HomeCards.BIN -> binItems.isNotEmpty()
+                else -> true
+            }
+        }
+        HomeRun.of(if (editing) emptyList() else homeLayout.visible, has).forEachIndexed { n, run ->
+            if (run.titled) item(key = "browse:$n") { SectionLabel(HomeSections.BROWSE, Modifier.padding(top = 10.dp)) }
+            // The folded ones leave their places for one row at the end of the section. A card's id is its fold's.
+            val away = if (foldedLook == FoldedLook.EACH) emptyList() else run.cards.filter { it in folds && it in FOLDABLE && has(it) }
+            for (card in run.cards - away.toSet()) {
+                when (card) {
+                    HomeCards.STORAGE -> {
+                        item(key = "storage:head") {
+                            // Bringing back what was hidden, one card or the section. Without these the
+                            // per-card X is a one-way door, which is not a control, it is a trap.
+                            val links: @Composable () -> Unit = {
+                                if (hiddenCount > 0) {
+                                    Text(
+                                        "$hiddenCount hidden - show",
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        color = colors.accent,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            // One hidden card comes straight back; several open
+                                            // the picker, so bringing back one drive does not bring
+                                            // back every card that was put away with it.
+                                            .clickable {
+                                                val back = HomeArrange.hiddenOf(natural, hiddenCards)
+                                                if (back.size == 1) vm.prefs.showCard(back.single()) else pickHidden = true
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                }
+                                // A card added by hand: a network drive or a granted folder.
                                 Text(
-                                    "$hiddenCount hidden - show",
+                                    "Add",
                                     fontSize = 10.sp,
                                     maxLines = 1,
                                     color = colors.accent,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        // One hidden card comes straight back; several open
-                                        // the picker, so bringing back one drive does not bring
-                                        // back every card that was put away with it.
-                                        .clickable {
-                                            val back = HomeArrange.hiddenOf(natural, hiddenCards)
-                                            if (back.size == 1) vm.prefs.showCard(back.single()) else pickHidden = true
-                                        }
+                                        .clickable { addingStorage = true }
                                         .padding(horizontal = 8.dp, vertical = 4.dp),
                                 )
+                                Text(
+                                    if (hideStorage) "Show all" else "Hide all",
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    color = colors.accent,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { vm.prefs.setHideStorage(!hideStorage) }
+                                        .padding(start = 8.dp, end = 15.dp, top = 4.dp, bottom = 4.dp),
+                                )
                             }
-                            // A card added by hand: a network drive or a granted folder.
-                            Text(
-                                "Add",
-                                fontSize = 10.sp,
-                                maxLines = 1,
-                                color = colors.accent,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { addingStorage = true }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                            )
-                            Text(
-                                if (hideStorage) "Show all" else "Hide all",
-                                fontSize = 10.sp,
-                                maxLines = 1,
-                                color = colors.accent,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { vm.prefs.setHideStorage(!hideStorage) }
-                                    .padding(start = 8.dp, end = 15.dp, top = 4.dp, bottom = 4.dp),
-                            )
-                        }
-                        // Two links beside a heading need about 150dp, which a split pane does not have
-                        // - so there the heading keeps the line and the links take the next one. Side by
-                        // side the heading was squeezed to sixty dp and broke in half.
-                        if (dev.niccc2007.filet.ui.narrowPane()) {
-                            Column(Modifier.fillMaxWidth().then(holdHeading(HomeCards.STORAGE))) {
-                                SectionLabel("Storage")
+                            // Two links beside a heading need about 150dp, which a split pane does not have
+                            // - so there the heading keeps the line and the links take the next one. Side by
+                            // side the heading was squeezed to sixty dp and broke in half.
+                            if (dev.niccc2007.filet.ui.narrowPane()) {
+                                Column(Modifier.fillMaxWidth().then(holdHeading(HomeCards.STORAGE))) {
+                                    SectionLabel("Storage")
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) { links() }
+                                }
+                            } else {
                                 Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End,
+                                    Modifier.fillMaxWidth().then(holdHeading(HomeCards.STORAGE)),
                                     verticalAlignment = Alignment.CenterVertically,
-                                ) { links() }
-                            }
-                        } else {
-                            Row(
-                                Modifier.fillMaxWidth().then(holdHeading(HomeCards.STORAGE)),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                SectionLabel("Storage", Modifier.weight(1f))
-                                links()
+                                ) {
+                                    SectionLabel("Storage", Modifier.weight(1f))
+                                    links()
+                                }
                             }
                         }
+                        // One flow row rather than one full-width card each, or a row per kind when
+                        // grouped. Weighting inside the flow makes each line share the width it has, so
+                        // three volumes read as two and one-that-fills rather than two and a gap.
+                        if (!hideStorage) item(key = "storage:tiles") { storageTiles(false) }
                     }
-                    // One flow row rather than one full-width card each, or a row per kind when
-                    // grouped. Weighting inside the flow makes each line share the width it has, so
-                    // three volumes read as two and one-that-fills rather than two and a gap.
-                    if (!hideStorage) item(key = "storage:tiles") { storageTiles(false) }
+                    // The two feed cards are a lazy item per row (CardSlice), not one item each.
+                    HomeCards.ARRIVED -> if (downloads.isNotEmpty()) {
+                        val card = downloads.take(FeedCard.snap(arrivedCount))
+                        feedCardItems(
+                            look = look,
+                            key = "card:" + HomeFolds.ARRIVED,
+                            title = HomeSections.ARRIVED,
+                            open = HomeFolds.ARRIVED !in folds,
+                            onToggle = { vm.prefs.toggleHomeFold(HomeFolds.ARRIVED) },
+                            onLongClick = { sectionMenu = HomeCards.ARRIVED },
+                            trailing = if (scanning) ({ ScanningDots(); Spacer(Modifier.width(8.dp)) }) else null,
+                            rows = card.size,
+                            fullIcon = FiletIcons.Download,
+                            onFull = { vm.openPage(dev.niccc2007.filet.browser.Page(PaneKind.HISTORY, HomeSections.ARRIVED_TAB), pane) },
+                        ) { i ->
+                            val d = card[i]
+                            FeedRow(
+                                node = d.node,
+                                when_ = ago(d.listedAt),
+                                sub = d.origin,
+                                metrics = arrivedRows,
+                                onClick = { vm.openHomeEntry(d.node, card.map { it.node }, pane) },
+                                onLongClick = { menuFor = d.node to false },
+                            )
+                        }
+                    }
+                    HomeCards.CATEGORIES -> item(key = "card:" + HomeFolds.CATEGORIES) { categoriesCard(false) }
+                    HomeCards.OPENED -> if (recents.isNotEmpty()) {
+                        val card = recents.take(FeedCard.snap(openedCount))
+                        feedCardItems(
+                            look = look,
+                            key = "card:" + HomeFolds.OPENED,
+                            title = HomeSections.OPENED,
+                            open = HomeFolds.OPENED !in folds,
+                            onToggle = { vm.prefs.toggleHomeFold(HomeFolds.OPENED) },
+                            onLongClick = { sectionMenu = HomeCards.OPENED },
+                            trailing = null,
+                            rows = card.size,
+                            fullIcon = FiletIcons.Clock,
+                            onFull = { vm.openPage(dev.niccc2007.filet.browser.Page(PaneKind.RECENT, HomeSections.OPENED), pane) },
+                        ) { i ->
+                            val r = card[i]
+                            val node = VNode(r.path, r.isDir, -1, r.at)
+                            FeedRow(
+                                node = node,
+                                when_ = ago(r.at),
+                                sub = r.path.parent?.path,
+                                metrics = openedRows,
+                                onClick = {
+                                    if (r.isDir) pane.jumpTo(r.path)
+                                    else vm.openHomeEntry(node, card.map { VNode(it.path, it.isDir, -1, it.at) }, pane)
+                                },
+                                onLongClick = { menuFor = node to true },
+                            )
+                        }
+                    }
+                    HomeCards.CACHE -> item(key = "card:cache") { CacheReminder(vm, editing = false) { sectionMenu = HomeCards.CACHE } }
+                    // Only while something is in the bin: an empty bin has nothing to say on Home.
+                    HomeCards.BIN -> if (binItems.isNotEmpty()) {
+                        val card = binItems.take(FeedCard.snap(binCount))
+                        val now = System.currentTimeMillis()
+                        feedCardItems(
+                            look = look,
+                            key = "card:" + HomeFolds.BIN,
+                            title = BIN_TITLE,
+                            detail = binDetail(binItems),
+                            open = HomeFolds.BIN !in folds,
+                            onToggle = { vm.prefs.toggleHomeFold(HomeFolds.BIN) },
+                            onLongClick = { sectionMenu = HomeCards.BIN },
+                            trailing = null,
+                            under = { BinCardBar(vm, binShelves) },
+                            rows = card.size,
+                            fullIcon = FiletIcons.Delete,
+                            fullLabel = BIN_FULL,
+                            onFull = { vm.openPage(dev.niccc2007.filet.browser.Page(PaneKind.BIN, BIN_TITLE), pane) },
+                        ) { n ->
+                            val i = card[n]
+                            BinFeedRow(vm, i, binKeep, now, openedRows) { vm.openBinAt(i, pane) }
+                        }
+                    }
                 }
-                // The two feed cards are a lazy item per row (CardSlice), not one item each.
-                HomeCards.ARRIVED -> if (downloads.isNotEmpty()) {
-                    val card = downloads.take(FeedCard.snap(arrivedCount))
-                    feedCardItems(
-                        key = "card:" + HomeFolds.ARRIVED,
-                        title = HomeSections.ARRIVED,
-                        open = HomeFolds.ARRIVED !in folds,
-                        onToggle = { vm.prefs.toggleHomeFold(HomeFolds.ARRIVED) },
-                        onLongClick = { sectionMenu = HomeCards.ARRIVED },
-                        trailing = if (scanning) ({ ScanningDots(); Spacer(Modifier.width(8.dp)) }) else null,
-                        rows = card.size,
-                        fullIcon = FiletIcons.Download,
-                        onFull = { vm.openPage(dev.niccc2007.filet.browser.Page(PaneKind.HISTORY, HomeSections.ARRIVED_TAB), pane) },
-                    ) { i ->
-                        val d = card[i]
-                        FeedRow(
-                            node = d.node,
-                            when_ = ago(d.listedAt),
-                            sub = d.origin,
-                            metrics = arrivedRows,
-                            onClick = { vm.openHomeEntry(d.node, card.map { it.node }, pane) },
-                            onLongClick = { menuFor = d.node to false },
+            }
+            if (away.isNotEmpty()) item(key = "folded:$n") {
+                FoldedRow(
+                    away.map { id ->
+                        FoldedOne(
+                            id,
+                            HomeCards.ALL.first { it.id == id }.title,
+                            if (id == HomeCards.BIN) binItems.size.toString() else "",
+                            onOpen = { vm.prefs.toggleHomeFold(id) },
+                            onHold = { sectionMenu = id },
                         )
-                    }
-                }
-                HomeCards.CATEGORIES -> item(key = "card:" + HomeFolds.CATEGORIES) { categoriesCard(false) }
-                HomeCards.OPENED -> if (recents.isNotEmpty()) {
-                    val card = recents.take(FeedCard.snap(openedCount))
-                    feedCardItems(
-                        key = "card:" + HomeFolds.OPENED,
-                        title = HomeSections.OPENED,
-                        open = HomeFolds.OPENED !in folds,
-                        onToggle = { vm.prefs.toggleHomeFold(HomeFolds.OPENED) },
-                        onLongClick = { sectionMenu = HomeCards.OPENED },
-                        trailing = null,
-                        rows = card.size,
-                        fullIcon = FiletIcons.Clock,
-                        onFull = { vm.openPage(dev.niccc2007.filet.browser.Page(PaneKind.RECENT, HomeSections.OPENED), pane) },
-                    ) { i ->
-                        val r = card[i]
-                        val node = VNode(r.path, r.isDir, -1, r.at)
-                        FeedRow(
-                            node = node,
-                            when_ = ago(r.at),
-                            sub = r.path.parent?.path,
-                            metrics = openedRows,
-                            onClick = {
-                                if (r.isDir) pane.jumpTo(r.path)
-                                else vm.openHomeEntry(node, card.map { VNode(it.path, it.isDir, -1, it.at) }, pane)
-                            },
-                            onLongClick = { menuFor = node to true },
-                        )
-                    }
-                }
-                HomeCards.CACHE -> item(key = "card:cache") { CacheReminder(vm, editing = false) { sectionMenu = HomeCards.CACHE } }
-                // Only while something is in the bin: an empty bin has nothing to say on Home.
-                HomeCards.BIN -> if (binItems.isNotEmpty()) {
-                    val card = binItems.take(FeedCard.snap(binCount))
-                    val now = System.currentTimeMillis()
-                    feedCardItems(
-                        key = "card:" + HomeFolds.BIN,
-                        title = BIN_TITLE,
-                        detail = binDetail(binItems),
-                        open = HomeFolds.BIN !in folds,
-                        onToggle = { vm.prefs.toggleHomeFold(HomeFolds.BIN) },
-                        onLongClick = { sectionMenu = HomeCards.BIN },
-                        trailing = null,
-                        under = { BinCardBar(vm, binShelves) },
-                        rows = card.size,
-                        fullIcon = FiletIcons.Delete,
-                        fullLabel = BIN_FULL,
-                        onFull = { vm.openPage(dev.niccc2007.filet.browser.Page(PaneKind.BIN, BIN_TITLE), pane) },
-                    ) { n ->
-                        val i = card[n]
-                        BinFeedRow(vm, i, binKeep, now, openedRows) { vm.openBinAt(i, pane) }
-                    }
-                }
+                    },
+                    foldedLook,
+                    Modifier.animateItem(),
+                )
             }
         }
 
@@ -1194,11 +1247,14 @@ fun HomeRowSheet(
     }
 }
 
+/** The cards that fold, by the id they share with their fold. */
+private val FOLDABLE = setOf(HomeFolds.ARRIVED, HomeFolds.OPENED, HomeFolds.BIN, HomeFolds.CATEGORIES)
+
 /**
  * A Home feed card (Arrived, Opened) as a lazy item per part: its heading, each row, and its
- * way into the full list, drawn as one card by [CardSlice]. Folded, the heading is the whole card.
+ * way into the full list, drawn as one card by [FrameSlice]. Folded, the heading is the whole card.
  * Rows come and go with the fold through `animateItem`, where the one-item card had
- * `AnimatedVisibility`. The edit state still draws the card whole ([SwitcherGroup]), where it is
+ * `AnimatedVisibility`. The edit state still draws the card whole ([FrameCard]), where it is
  * arranged rather than scrolled.
  *
  * Rows are keyed by place in the card: the card is a window onto a feed whose entries move as files
@@ -1207,6 +1263,7 @@ fun HomeRowSheet(
  */
 private fun androidx.compose.foundation.lazy.LazyListScope.feedCardItems(
     key: String,
+    look: HomeLook,
     title: String,
     open: Boolean,
     onToggle: () -> Unit,
@@ -1223,21 +1280,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.feedCardItems(
     row: @Composable (Int) -> Unit,
 ) {
     item(key = "$key:head") {
-        dev.niccc2007.filet.browser.CardSlice(
-            if (open) dev.niccc2007.filet.browser.CardEdge.TOP else dev.niccc2007.filet.browser.CardEdge.WHOLE,
-        ) {
-            Column {
-                dev.niccc2007.filet.browser.SwitcherHeading(title, detail, open, onToggle, trailing = trailing, onLongClick = onLongClick)
-                if (open && under != null) under()
-            }
-        }
+        FrameHead(look, title, detail, open, onToggle, trailing = trailing, onLongClick = onLongClick) { under?.invoke() }
     }
     if (!open) return
     items(rows, key = { i -> "$key:row:$i" }) { i ->
-        dev.niccc2007.filet.browser.CardSlice(dev.niccc2007.filet.browser.CardEdge.MIDDLE, Modifier.animateItem()) { row(i) }
+        FrameSlice(look, dev.niccc2007.filet.browser.CardEdge.MIDDLE, Modifier.animateItem()) { row(i) }
     }
     item(key = "$key:foot") {
-        dev.niccc2007.filet.browser.CardSlice(dev.niccc2007.filet.browser.CardEdge.BOTTOM, Modifier.animateItem()) {
+        FrameSlice(look, dev.niccc2007.filet.browser.CardEdge.BOTTOM, Modifier.animateItem()) {
             FullListRow(fullIcon, fullLabel, onFull)
             // SwitcherGroup's 6 dp under its rows.
             Spacer(Modifier.height(6.dp))

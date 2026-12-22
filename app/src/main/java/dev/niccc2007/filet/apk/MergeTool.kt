@@ -50,7 +50,7 @@ internal fun MergeTool(vm: BrowserViewModel, node: VNode, w: ApkWork, busy: Stri
                 w.failed[ApkStep.MERGE] != null -> ActionChip("Try again", busy, vm::toast, ChipKind.MAIN) { works.askMerge(node) }
                 merged != null -> {
                     ActionChip("Open", null, vm::toast, ChipKind.MAIN) { vm.openApkOver(merged) }
-                    ActionChip("Show in folder", null, vm::toast) { vm.revealInFolder(merged) }
+                    ActionChip(dev.niccc2007.filet.ui.Labels.OPEN_LOCATION, null, vm::toast) { vm.revealInFolder(merged) }
                     ActionChip("Again", busy, vm::toast) { works.askMerge(node) }
                 }
                 else -> ActionChip("Merge", busy, vm::toast, ChipKind.MAIN) { works.askMerge(node) }

@@ -10023,6 +10023,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 toast("That file is gone — removed from the list.")
                 return@launch
             }
+            // Bug identified here: the merge's button on the APK screen jumped the pane under that
+            // screen, which stayed on top, so nothing seemed to happen. Every way here leaves the viewers.
+            leaveHandlers()
             pane.jumpTo(parent)
             // Asked for, not timed. The old version waited a fixed 160ms and then selected,
             // which is too short on a big folder and a stall on a small one - and it never
