@@ -1,23 +1,32 @@
 package dev.niccc2007.filet.home
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -38,12 +47,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
@@ -53,8 +69,8 @@ import dev.niccc2007.filet.home.HomeArrange.DriveKind
 import dev.niccc2007.filet.home.HomeArrange.Layout
 import dev.niccc2007.filet.ui.tabs.Tiles
 import dev.niccc2007.filet.ui.theme.Filet
-import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /** One tile in Home's drive row: its id, the group it belongs to, and whether it is taken off Home. */
 internal data class DriveSlot(val id: String, val kind: DriveKind, val hidden: Boolean)
@@ -87,6 +103,9 @@ internal fun DriveRows(
     groups: List<DriveKind>,
     /** A group moved up (-1) or down (1) by its heading's arrows in the edit state. */
     onGroupMove: (DriveKind, Int) -> Unit,
+    /** The groups folded to their titles, which the edit state opens, or their drives couldn't be moved. */
+    folded: (DriveKind) -> Boolean,
+    onFold: (DriveKind) -> Unit,
     editing: Boolean,
     onEye: (String) -> Unit,
     onDrop: (List<String>) -> Unit,
@@ -165,25 +184,78 @@ internal fun DriveRows(
                             // and the edit state offered no way to change it - the drives inside a
                             // group moved, the groups did not. In the edit state each heading has
                             // the same up and down arrows as a card's strip.
+                            val shut = !editing && folded(kind)
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    kind.title.uppercase(Locale.US),
-                                    fontSize = 9.sp,
-                                    letterSpacing = 0.8.sp,
-                                    color = Filet.colors.fg3,
-                                    modifier = Modifier.weight(1f).padding(start = 15.dp, end = 15.dp, top = 6.dp),
-                                )
+                                GroupRule(kind.title, ids.size, shut, Modifier.weight(1f), onToggle = if (editing) null else ({ onFold(kind) }))
                                 if (editing && drawn.size > 1) {
                                     StripButton(FiletIcons.CaretUp, null, arrow = true, enabled = place > 0, describe = "Move ${kind.title} up") { onGroupMove(kind, -1) }
                                     StripButton(FiletIcons.CaretDown, null, arrow = true, enabled = place < drawn.lastIndex, describe = "Move ${kind.title} down") { onGroupMove(kind, 1) }
                                     Spacer(Modifier.width(8.dp))
                                 }
                             }
-                            group(ids)
+                            AnimatedVisibility(
+                                !shut,
+                                enter = expandVertically(tween(180, easing = EaseOut)) + fadeIn(tween(140)),
+                                exit = shrinkVertically(tween(180, easing = EaseOut)) + fadeOut(tween(100)),
+                            ) { group(ids) }
                         }
                     }
                     }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A drive group's title in a line across the whole card: a short run, the title, the rest, and an
+ * arrow at the end, down while the group is open and right while it is folded. Folded, the title
+ * carries how many drives are in there, since nothing else would say so. The whole line is the
+ * button; with no [onToggle] (the edit state) it is a title and has no arrow.
+ */
+@Composable
+private fun GroupRule(title: String, count: Int, shut: Boolean, modifier: Modifier, onToggle: (() -> Unit)?) {
+    val colors = Filet.colors
+    val rule = colors.fg3.copy(alpha = 0.45f)
+    val turn by animateFloatAsState(if (shut) 0f else 90f, tween(180, easing = EaseOut), label = "fold")
+    Row(
+        modifier
+            .then(
+                if (onToggle == null) Modifier
+                else Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClickLabel = if (shut) "Show" else "Hide", role = Role.Button, onClick = onToggle)
+                    .semantics { stateDescription = if (shut) "Folded" else "Open" },
+            )
+            .heightIn(min = 34.dp)
+            .padding(horizontal = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.weight(1f).height(1.dp).background(rule))
+        Text(
+            title.uppercase(Locale.US) + if (shut) " · $count" else "",
+            fontSize = 9.5.sp,
+            letterSpacing = 0.9.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = colors.fg2,
+        )
+        Box(Modifier.weight(2f).height(1.dp).background(rule))
+        if (onToggle != null) {
+            Canvas(Modifier.size(9.dp)) {
+                rotate(turn) {
+                    drawPath(
+                        Path().apply {
+                            moveTo(size.width * 0.2f, 0f)
+                            lineTo(size.width * 0.95f, size.height / 2)
+                            lineTo(size.width * 0.2f, size.height)
+                            close()
+                        },
+                        colors.fg2,
+                    )
                 }
             }
         }
