@@ -1,7 +1,6 @@
 package dev.niccc2007.filet.readers.word
 
 import android.app.ActivityManager
-import android.util.Base64
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +51,7 @@ import dev.niccc2007.filet.handlers.ViewerBar
 import dev.niccc2007.filet.handlers.ViewerKind
 import dev.niccc2007.filet.handlers.ViewerMore
 import dev.niccc2007.filet.readers.ContentsDialog
+import dev.niccc2007.filet.readers.DocEngines
 import dev.niccc2007.filet.readers.ContentsRow
 import dev.niccc2007.filet.readers.FellBack
 import dev.niccc2007.filet.readers.GoToDialog
@@ -59,10 +59,11 @@ import dev.niccc2007.filet.readers.PagePill
 import dev.niccc2007.filet.readers.ReaderNotes
 import dev.niccc2007.filet.readers.Unreadable
 import dev.niccc2007.filet.readers.Unshown
+import dev.niccc2007.filet.readers.engine.DocOrder
+import dev.niccc2007.filet.readers.engine.DocStart
 import dev.niccc2007.filet.readers.find.FindBar
 import dev.niccc2007.filet.readers.find.rememberDocFind
 import dev.niccc2007.filet.readers.page.ReaderView
-import dev.niccc2007.filet.readers.page.css
 import dev.niccc2007.filet.readers.page.rememberReader
 import dev.niccc2007.filet.readers.word.WordSwap.View
 import dev.niccc2007.filet.ui.dialogs.DlgSegments
@@ -72,8 +73,6 @@ import dev.niccc2007.filet.vfs.VNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * A Word document: its pages as Word lays them out, and its text flowing to the screen, on one switch.
@@ -134,7 +133,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
             .onFailure { noText = true }
     }
 
-    val plain = Unshown.of(state.failed, plain = true)
+    val plain = Unshown.of(state.failed, plain = DocEngines.Draw.WORD.plainly)
     val failed = plain == Unshown.PLAIN
     val held = opened?.heavy == true && !asked
     val pagesUp = state.shown && !failed && !held
@@ -163,7 +162,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
     LaunchedEffect(toShare, state.shown, view) {
         val to = toShare ?: return@LaunchedEffect
         if (view != View.PAGES || !state.shown) return@LaunchedEffect
-        state.call("share", to)
+        state.ask(DocOrder.ToShare(to.toDouble()))
         toShare = null
     }
     LaunchedEffect(toBlock, doc, view) {
@@ -189,7 +188,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
     // Where each heading is in the pages, once they are all there.
     val outline = text.outline.ifEmpty { doc?.let { d -> d.outline.ifEmpty { d.blocks.withIndex().mapNotNull { (i, b) -> (b as? Block.Para)?.takeIf { it.level in 1..6 }?.let { dev.niccc2007.filet.docs.Heading(it.level, it.text.trim(), i, "") } } } }.orEmpty() }
     LaunchedEffect(state.counted, outline, pagesUp) {
-        if (pagesUp && state.counted && outline.isNotEmpty()) state.call("headings", JSONArray(outline.take(2_000).map { it.text.take(160) }))
+        if (pagesUp && state.counted && outline.isNotEmpty()) state.ask(DocOrder.Headings(outline.take(2_000).map { it.text.take(160) }))
     }
 
     // The place kept: the newer of the two views' own, since a file is left in one of them.
@@ -236,14 +235,13 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
             val ready = opened
             if (ready != null && !held && !failed) {
                 // Laid out at its real size under the text, so it is right the moment it is shown.
-                ReaderView(state, "filet-word.html", colors.sunken, Modifier.fillMaxSize()) {
-                    JSONObject().put("ground", colors.sunken.css()).put("maths", ready.look?.maths ?: true).put("worker", true)
-                        .put("password", state.password).put("first", ready.look?.first?.let { Base64.encodeToString(it, Base64.NO_WRAP) })
+                ReaderView(state, DocEngines.Draw.WORD, colors.sunken, Modifier.fillMaxSize()) {
+                    DocStart.Word(state.password, colors.sunken, maths = ready.look?.maths ?: true, first = ready.look?.first)
                 }
             }
             val current = doc
             when {
-                plain == Unshown.ASK || plain == Unshown.PROTECTED -> ReaderNotes(vm, node, state, plain = true)
+                plain == Unshown.ASK || plain == Unshown.PROTECTED -> ReaderNotes(vm, node, state, plain = DocEngines.Draw.WORD.plainly)
                 failed && noText -> Unreadable(vm, node)
                 view == View.TEXT -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     if (current != null) {
@@ -270,7 +268,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
                     ) { going = true }
                     val spot = listOfNotNull(pageSpot, textSpot).maxByOrNull { it.at }
                     SpotCard(spot, Modifier.align(Alignment.TopEnd)) { s ->
-                        if (s.kind == SpotKind.PAGE) state.call("go", s.item, s.within) else state.call("share", WordSwap.shareAt(letters, s.item))
+                        if (s.kind == SpotKind.PAGE) state.ask(DocOrder.To(s.item, s.within)) else state.ask(DocOrder.ToShare(WordSwap.shareAt(letters, s.item).toDouble()))
                     }
                 }
             }
@@ -286,12 +284,12 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
             here = known.indexOfLast { (it.mark.toIntOrNull() ?: Int.MAX_VALUE) <= at },
             onPick = { i ->
                 val page = known.getOrNull(i)?.mark?.toIntOrNull()
-                if (page != null) state.call("go", page, 0) else state.call("share", WordSwap.shareAt(letters, outline[i].index))
+                if (page != null) state.ask(DocOrder.To(page)) else state.ask(DocOrder.ToShare(WordSwap.shareAt(letters, outline[i].index).toDouble()))
             },
             onDismiss = { contents = false },
         )
     }
-    if (going) GoToDialog("page", state.pages, onGo = { going = false; state.call("go", it, 0) }, onDismiss = { going = false })
+    if (going) GoToDialog("page", state.pages, onGo = { going = false; state.ask(DocOrder.To(it)) }, onDismiss = { going = false })
     state.link?.let { url -> LinkSheet(url, onDismiss = { state.link = null }, say = { vm.toast(it) }) }
 }
 

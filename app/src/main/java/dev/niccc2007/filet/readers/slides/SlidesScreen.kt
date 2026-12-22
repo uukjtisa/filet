@@ -42,22 +42,23 @@ import dev.niccc2007.filet.handlers.ViewerBar
 import dev.niccc2007.filet.handlers.ViewerKind
 import dev.niccc2007.filet.handlers.ViewerMore
 import dev.niccc2007.filet.readers.ContentsDialog
+import dev.niccc2007.filet.readers.DocEngines
 import dev.niccc2007.filet.readers.ContentsRow
 import dev.niccc2007.filet.readers.GoToDialog
 import dev.niccc2007.filet.readers.ReaderNotes
 import dev.niccc2007.filet.readers.Unshown
+import dev.niccc2007.filet.readers.engine.DocOrder
+import dev.niccc2007.filet.readers.engine.DocStart
 import dev.niccc2007.filet.readers.find.FindBar
 import dev.niccc2007.filet.readers.find.rememberDocFind
 import dev.niccc2007.filet.readers.page.ReaderState
 import dev.niccc2007.filet.readers.page.ReaderView
-import dev.niccc2007.filet.readers.page.css
 import dev.niccc2007.filet.readers.page.rememberReader
 import dev.niccc2007.filet.ui.dialogs.PanelRow
 import dev.niccc2007.filet.ui.reduceMotion
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.FiletColors
 import dev.niccc2007.filet.vfs.VNode
-import org.json.JSONObject
 
 /**
  * A presentation, one slide at a time: dragged to the next, pinched larger, with its notes and a
@@ -75,7 +76,7 @@ fun SlidesScreen(vm: BrowserViewModel, node: VNode) {
     }
     key(node.path, generation) {
         val state = rememberReader(node, changed = generation > 0)
-        if (Unshown.of(state.failed, plain = true) == Unshown.PLAIN) {
+        if (Unshown.of(state.failed, plain = DocEngines.Draw.SLIDES.plainly) == Unshown.PLAIN) {
             PlainDocumentScreen(vm, node, note = "The slides could not be drawn, so this is the plain view.")
         } else {
             Deck(vm, node, state, first = at, offer = generation == 0, onAt = { at = it }) { editing = true }
@@ -84,8 +85,8 @@ fun SlidesScreen(vm: BrowserViewModel, node: VNode) {
 }
 
 /** What the slide page wears round the slide. */
-internal fun slideColours(colors: FiletColors, ground: Color): JSONObject =
-    JSONObject().put("ground", ground.css()).put("well", colors.sunken.css()).put("ink", colors.fg2.css()).put("quiet", colors.fg3.css()).put("accent", colors.accent.css())
+internal fun slideColours(colors: FiletColors, ground: Color): DocStart.Slides.Colours =
+    DocStart.Slides.Colours(ground, well = colors.sunken, ink = colors.fg2, quiet = colors.fg3, accent = colors.accent)
 
 @Composable
 private fun Deck(vm: BrowserViewModel, node: VNode, state: ReaderState, first: Int, offer: Boolean, onAt: (Int) -> Unit, onEdit: () -> Unit) {
@@ -111,8 +112,8 @@ private fun Deck(vm: BrowserViewModel, node: VNode, state: ReaderState, first: I
         if (!tablet) activity?.requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
     }
     ImmersiveViewer(active = full && !bars)
-    LaunchedEffect(full, state.shown) { if (state.shown) { state.call("full", full); state.call("over", full && bars) } }
-    LaunchedEffect(bars) { if (state.shown) state.call("over", full && bars) }
+    LaunchedEffect(full, state.shown) { if (state.shown) { state.ask(DocOrder.Full(full)); state.ask(DocOrder.Over(full && bars)) } }
+    LaunchedEffect(bars) { if (state.shown) state.ask(DocOrder.Over(full && bars)) }
 
     val slide = state.place?.item ?: first
     SideEffect {
@@ -148,17 +149,14 @@ private fun Deck(vm: BrowserViewModel, node: VNode, state: ReaderState, first: I
         Column(Modifier.fillMaxSize()) {
             if (!full) top()
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                ReaderView(state, "filet-slides.html", ground, Modifier.fillMaxSize()) {
-                    JSONObject()
-                        .put("password", state.password).put("slide", state.place?.item ?: first).put("still", still)
-                        .put("colours", slideColours(colors, ground))
-                        .put("words", JSONObject().put("notes", "SPEAKER NOTES").put("slide", "Slide"))
+                ReaderView(state, DocEngines.Draw.SLIDES, ground, Modifier.fillMaxSize()) {
+                    DocStart.Slides(state.password, state.place?.item ?: first, bare = false, still = still, slideColours(colors, ground), notes = "SPEAKER NOTES", each = "Slide")
                 }
-                ReaderNotes(vm, node, state, plain = true)
+                ReaderNotes(vm, node, state, plain = DocEngines.Draw.SLIDES.plainly)
             }
         }
         if (full && bars) Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) { top() }
-        SpotCard(saved.takeIf { state.shown }, Modifier.align(Alignment.TopEnd).padding(top = if (full && !bars) 0.dp else 58.dp)) { state.call("go", it.item) }
+        SpotCard(saved.takeIf { state.shown }, Modifier.align(Alignment.TopEnd).padding(top = if (full && !bars) 0.dp else 58.dp)) { state.ask(DocOrder.To(it.item)) }
     }
 
     if (contents) {
@@ -166,9 +164,9 @@ private fun Deck(vm: BrowserViewModel, node: VNode, state: ReaderState, first: I
             sub = if (state.pages == 1) "1 slide" else "${state.pages} slides",
             rows = List(state.pages) { ContentsRow(state.contents.getOrNull(it)?.title.orEmpty().ifBlank { "Slide ${it + 1}" }, 0, "${it + 1}") },
             here = slide,
-            onPick = { state.call("go", it) },
+            onPick = { state.ask(DocOrder.To(it)) },
             onDismiss = { contents = false },
         )
     }
-    if (going) GoToDialog("slide", state.pages, onGo = { going = false; state.call("go", it) }, onDismiss = { going = false })
+    if (going) GoToDialog("slide", state.pages, onGo = { going = false; state.ask(DocOrder.To(it)) }, onDismiss = { going = false })
 }

@@ -10,9 +10,22 @@ import java.io.InputStream
  * Read where it lies, through [openAt], so a book on a drive, in an archive or in the Locker is
  * never copied to be read, and a 30 MB book with a film in it costs only the pages turned.
  *
- * @param length its size, or -1 where nobody knows; then it can only be served whole.
+ * [length] is its size, or -1 where nobody knows; then it can only be served whole.
  */
-class DocBytes(val length: Long, private val openAt: (Long) -> InputStream) {
+class DocBytes private constructor(private val of: Lazy<Of>) {
+
+    private class Of(val length: Long, val openAt: (Long) -> InputStream)
+
+    constructor(length: Long, openAt: (Long) -> InputStream) : this(lazyOf(Of(length, openAt)))
+
+    val length: Long get() = of.value.length
+
+    fun openAt(from: Long): InputStream = of.value.openAt(from)
+
+    companion object {
+        /** One that takes work to come by, such as the listing of an archive: [find] runs at the first read, on its thread. */
+        fun late(find: () -> DocBytes): DocBytes = DocBytes(lazy { find().let { Of(it.length, it::openAt) } })
+    }
 
     class Served(val status: Int, val reason: String, val headers: Map<String, String>, val body: InputStream)
 

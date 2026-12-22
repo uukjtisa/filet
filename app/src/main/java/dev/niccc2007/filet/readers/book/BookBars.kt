@@ -53,7 +53,7 @@ import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.docs.DocIcons
 import dev.niccc2007.filet.docs.StepButton
-import dev.niccc2007.filet.readers.page.ReaderMail
+import dev.niccc2007.filet.readers.engine.DocReport
 import dev.niccc2007.filet.readers.page.ReaderState
 import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.dialogs.DlgBody
@@ -73,7 +73,7 @@ import dev.niccc2007.filet.ui.theme.Papers
 @Composable
 internal fun SeekPanel(
     state: ReaderState,
-    place: ReaderMail.Place,
+    place: DocReport.Place,
     peeked: String,
     onPeek: (Float) -> Unit,
     onSeek: (Float) -> Unit,

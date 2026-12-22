@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,14 +69,18 @@ import dev.niccc2007.filet.handlers.ViewerBar
 import dev.niccc2007.filet.handlers.ViewerKind
 import dev.niccc2007.filet.handlers.ViewerMore
 import dev.niccc2007.filet.readers.ContentsDialog
+import dev.niccc2007.filet.readers.DocEngines
 import dev.niccc2007.filet.readers.ContentsRow
 import dev.niccc2007.filet.readers.GoToDialog
 import dev.niccc2007.filet.readers.ReaderNotes
+import dev.niccc2007.filet.readers.ReaderMessage
+import dev.niccc2007.filet.readers.book.comic.Comic
+import dev.niccc2007.filet.readers.engine.BookDress
+import dev.niccc2007.filet.readers.engine.DocOrder
+import dev.niccc2007.filet.readers.engine.DocStart
 import dev.niccc2007.filet.readers.find.FindBar
 import dev.niccc2007.filet.readers.find.rememberDocFind
-import dev.niccc2007.filet.readers.page.ReaderState
 import dev.niccc2007.filet.readers.page.ReaderView
-import dev.niccc2007.filet.readers.page.css
 import dev.niccc2007.filet.readers.page.rememberReader
 import dev.niccc2007.filet.ui.reduceMotion
 import dev.niccc2007.filet.ui.theme.Filet
@@ -83,7 +89,6 @@ import dev.niccc2007.filet.vfs.VNode
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlinx.coroutines.delay
-import org.json.JSONObject
 
 /**
  * A book, as a book: its pages fill the screen and turn under the finger, two side by side when the
@@ -104,7 +109,9 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
     val prefs = remember { FiletApp.graphOf(context).prefs }
     val look by prefs.bookLook.collectAsState()
     val still = reduceMotion()
-    val state = rememberReader(node)
+    val comic = remember(node.path) { if (DocEngines.isComic(node.name)) Comic(FiletApp.graphOf(context), node) else null }
+    DisposableEffect(comic) { onDispose { comic?.close() } }
+    val state = rememberReader(node, bytes = comic?.bytes)
     val find = rememberDocFind(state)
     val turner = remember(state) { PageTurner(state, context as? Activity, scope) }
     val paper = when (look.paper) {
@@ -133,27 +140,24 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
 
     // Where the camera is, whether the bars are up or not: the pages are never laid out again for a bar.
     val top = with(density) { WindowInsets.displayCutout.getTop(this).toDp() }
-    val dressed = JSONObject()
-        .put("size", look.size).put("font", look.font.tag).put("line", look.lines.height).put("margin", look.margins.width)
-        .put("paper", paper.ground.css()).put("ink", paper.ink.css()).put("link", colors.accent.css())
-        .put("even", look.even).put("edges", look.edges)
-        .put("turning", if (look.turning == Turning.INSTANT) "none" else look.turning.name.lowercase())
-        .put("top", top.value.toInt()).put("bottom", 0)
-    val asked = dressed.toString()
+    val asked = BookDress(
+        look.size, look.font.tag, look.lines.height, look.margins.width, paper.ground, paper.ink, colors.accent, look.even, look.edges,
+        turning = if (look.turning == Turning.INSTANT) "none" else look.turning.name.lowercase(), top = top.value.toInt(),
+    )
     val sent = remember(state) { arrayOf(asked) }
     LaunchedEffect(asked, state.shown) {
         if (!state.shown || sent[0] == asked) return@LaunchedEffect
         sent[0] = asked
         turner.finish()
-        state.call("look", dressed)
+        state.ask(DocOrder.Dress(asked))
     }
 
     val place = state.place
     val page = place?.item ?: 0
-    fun jump(to: Any) {
+    fun jump(to: DocOrder) {
         place?.let { back = BookPlace.Back(it.mark, it.item) }
         turner.finish()
-        state.call("go", to)
+        state.ask(to)
     }
     fun step(way: Int) {
         turner.go(way, turning, two)
@@ -224,17 +228,13 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
             val under = turn != null && turn.turning == Turning.SLIDE && turn.way < 0
             if (turn != null && under) Canvas(Modifier.fillMaxSize()) { drawImage(turn.shot) }
             ReaderView(
-                state, "filet-book.html", paper.ground,
+                state, DocEngines.Draw.BOOK, paper.ground,
                 Modifier.fillMaxSize().graphicsLayer {
                     val t = turner.turn
                     translationX = if (t != null && t.way < 0 && t.turning == Turning.SLIDE && t.arrived) (turner.over - 1) * size.width * (if (backwards) -1 else 1) else 0f
                 },
             ) {
-                JSONObject()
-                    // The engine tells a comic from a book of the same bytes by its name, and needs no more of it.
-                    .put("name", "book" + ENDINGS.firstOrNull { node.name.lowercase().endsWith(it) }.orEmpty())
-                    .put("look", JSONObject(asked)).put("mark", state.place?.mark ?: "")
-                    .put("words", JSONObject().put("onward", "Next chapter"))
+                DocStart.Book(DocEngines.bookKind(node.name).orEmpty(), asked, mark = state.place?.mark.orEmpty(), onward = "Next chapter")
             }
             if (turn != null && !under) Canvas(Modifier.fillMaxSize()) { drawTurn(turn, turner.over, backwards, paper.ground) }
             if (state.shown && !scrolls) {
@@ -242,8 +242,8 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
                     Modifier.fillMaxSize().fingers(
                         turner, turning, two, backwards, fixed,
                         zoom = { zoom },
-                        onZoom = { zoom = it; state.call("zoom", it.scale.toDouble(), it.x.toDouble(), it.y.toDouble()) },
-                        onTap = { x, y -> state.call("tap", x.toDouble(), y.toDouble()) },
+                        onZoom = { zoom = it; state.ask(DocOrder.Zoom(it.scale, it.x, it.y)) },
+                        onTap = { x, y -> state.ask(DocOrder.Tap(x, y)) },
                         onTurned = { back = back?.turned() },
                         size = { look.size },
                         onSize = { percent, done ->
@@ -254,7 +254,12 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
                 )
             }
         }
-        ReaderNotes(vm, node, state, plain = false)
+        // A comic that couldn't be taken out of its archive says so itself: the engine only knows that nothing came.
+        val trouble = comic?.trouble?.collectAsState()?.value
+        if (trouble != null && !state.shown) {
+            ReaderMessage("This comic can't be opened", trouble, onElsewhere = { vm.openExternally(node, force = true) }, onClose = vm::closeHandler)
+        } else ReaderNotes(vm, node, state, plain = DocEngines.Draw.BOOK.plainly)
+        if (state.shown && comic?.slow?.collectAsState()?.value == true) CircularProgressIndicator(Modifier.align(Alignment.Center), color = colors.accent, strokeWidth = 2.dp)
 
         // Seen through for the two frames a picture of the page is taken in, never taken away and put back.
         val aside = Modifier.graphicsLayer { alpha = if (turner.hiding) 0f else 1f }
@@ -274,8 +279,8 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
         if (bars && !find.open && place != null) {
             SeekPanel(
                 state, place, peeked,
-                onPeek = { state.call("peek", it.toDouble()) },
-                onSeek = { jump(it.toDouble()) },
+                onPeek = { state.ask(DocOrder.Peek(it.toDouble())) },
+                onSeek = { jump(DocOrder.ToShare(it.toDouble())) },
                 onPage = { going = true },
                 scrolls = scrolls,
                 modifier = aside.align(Alignment.BottomCenter),
@@ -284,7 +289,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
         back?.let { b ->
             BackPill(
                 b.page + 1,
-                onGo = { back = null; turner.finish(); state.call("go", b.mark) },
+                onGo = { back = null; turner.finish(); state.ask(DocOrder.ToMark(b.mark)) },
                 onStay = { back = null },
                 modifier = aside.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, bottom = if (bars && !find.open) 104.dp else 34.dp),
             )
@@ -298,7 +303,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
         SpotCard(saved.takeIf { state.shown }, aside.align(Alignment.TopEnd).statusBarsPadding().padding(top = if (bars || find.open) 56.dp else 0.dp)) { s ->
             carded = false
             turner.finish()
-            state.call("go", s.anchor.ifEmpty { null } ?: s.within.toDouble())
+            state.ask(if (s.anchor.isEmpty()) DocOrder.ToShare(s.within.toDouble()) else DocOrder.ToMark(s.anchor))
         }
     }
 
@@ -308,13 +313,13 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
             sub = if (list.size == 1) "1 chapter" else "${list.size} chapters",
             rows = list.map { ContentsRow(it.title, it.depth, "page ${BookPlace.pageAt(it.at, state.pages) + 1}") },
             here = BookPlace.entryAt(list, place?.whole ?: 0f),
-            onPick = { jump(list[it].mark) },
+            onPick = { jump(DocOrder.ToMark(list[it].mark)) },
             onDismiss = { contents = false },
         )
     }
     if (reading) ReadingSheet(look, onDismiss = { reading = false }) { prefs.setBookLook(it) }
     if (going) {
-        GoToDialog("page", state.pages, onGo = { going = false; jump((it + 0.02) / state.pages.coerceAtLeast(1)) }, onDismiss = { going = false })
+        GoToDialog("page", state.pages, onGo = { going = false; jump(DocOrder.ToShare((it + 0.02) / state.pages.coerceAtLeast(1))) }, onDismiss = { going = false })
     }
     state.link?.let { url -> LinkSheet(url, onDismiss = { state.link = null }, say = { vm.toast(it) }) }
 }
@@ -424,5 +429,3 @@ private fun Modifier.fingers(
         }
     }
 }
-
-private val ENDINGS = listOf(".epub", ".mobi", ".azw3", ".azw", ".fb2.zip", ".fbz", ".fb2", ".cbz")

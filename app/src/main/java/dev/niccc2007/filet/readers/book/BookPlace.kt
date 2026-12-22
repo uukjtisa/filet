@@ -1,6 +1,6 @@
 package dev.niccc2007.filet.readers.book
 
-import dev.niccc2007.filet.readers.page.ReaderMail
+import dev.niccc2007.filet.readers.engine.DocReport
 
 /** The words and marks of a book's bars, from what its page reports. Pure. */
 object BookPlace {
@@ -8,10 +8,10 @@ object BookPlace {
     fun pageAt(share: Float, pages: Int): Int = (share.coerceIn(0f, 1f) * pages).toInt().coerceIn(0, (pages - 1).coerceAtLeast(0))
 
     /** The entry [share] falls under: the last one at or before it. */
-    fun entryAt(contents: List<ReaderMail.Entry>, share: Float): Int = contents.indexOfLast { it.at <= share + 1e-4f }
+    fun entryAt(contents: List<DocReport.Entry>, share: Float): Int = contents.indexOfLast { it.at <= share + 1e-4f }
 
     /** Where the chapters begin, for the marks on the seek bar. The parts inside them would only crowd it. */
-    fun marks(contents: List<ReaderMail.Entry>): List<Float> =
+    fun marks(contents: List<DocReport.Entry>): List<Float> =
         contents.filter { it.depth == 0 && it.at > 0.001f && it.at < 0.999f }.map { it.at }.distinct().let { if (it.size > MOST_MARKS) emptyList() else it }
 
     private const val MOST_MARKS = 80

@@ -38,6 +38,10 @@ object ScreenAwake {
         Where.OTHER_VIEWER -> true
     }
 
+    /** Which rule a viewer goes by. The players hold the screen themselves; everything else, a book above all, is read. */
+    fun whereFor(viewer: dev.niccc2007.filet.handlers.HandlerId): Where =
+        if (viewer == dev.niccc2007.filet.handlers.HandlerId.MEDIA) Where.MEDIA_PLAYER else Where.OTHER_VIEWER
+
     private val holds = WeakHashMap<View, Int>()
 
     /**

@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.readers.page
 
+import dev.niccc2007.filet.readers.engine.DocReport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -11,26 +12,26 @@ import org.junit.Test
 class ReaderMailTest {
 
     @Test fun `each kind of report is read`() {
-        assertEquals(ReaderMail.Shown(3), ReaderMail.read("""{"is":"shown","pages":3}"""))
-        assertEquals(ReaderMail.Count(98, true), ReaderMail.read("""{"is":"count","pages":98,"all":true}"""))
-        val p = ReaderMail.read("""{"is":"place","item":4,"within":0.25,"whole":0.5,"label":"Compost","mark":"epubcfi(/6/4!/4/2)","end":true}""") as ReaderMail.Place
+        assertEquals(DocReport.Shown(3), ReaderMail.read("""{"is":"shown","pages":3}"""))
+        assertEquals(DocReport.Count(98, true), ReaderMail.read("""{"is":"count","pages":98,"all":true}"""))
+        val p = ReaderMail.read("""{"is":"place","item":4,"within":0.25,"whole":0.5,"label":"Compost","mark":"epubcfi(/6/4!/4/2)","end":true}""") as DocReport.Place
         assertEquals(4, p.item); assertEquals(0.25f, p.within, 0f); assertEquals("epubcfi(/6/4!/4/2)", p.mark); assertTrue(p.end); assertFalse(p.top)
-        assertEquals(ReaderMail.Contents(listOf(ReaderMail.Entry("One", 0, "a", 0f), ReaderMail.Entry("Two", 1, "b", 0.5f)), false), ReaderMail.read("""{"is":"contents","entries":[{"title":"One","mark":"a"},{"title":"Two","depth":1,"mark":"b","at":0.5}],"more":false}"""))
-        assertEquals(ReaderMail.Book("Alice", "L. Carroll", false, true, true), ReaderMail.read("""{"is":"book","title":"Alice","by":"L. Carroll","fixed":false,"backwards":true,"single":true}"""))
-        assertEquals(ReaderMail.Ask, ReaderMail.read("""{"is":"ask"}"""))
-        assertEquals(ReaderMail.Peek("down the hole"), ReaderMail.read("""{"is":"peek","text":" down\nthe hole"}"""))
-        assertEquals(ReaderMail.Turned(7), ReaderMail.read("""{"is":"turned","id":7}"""))
-        assertEquals(ReaderMail.Jumped("epubcfi(/6/4)"), ReaderMail.read("""{"is":"jumped","mark":"epubcfi(/6/4)"}"""))
-        assertEquals(ReaderMail.Failed(ReaderMail.Why.WRONG_PASSWORD, "x"), ReaderMail.read("""{"is":"failed","why":"wrong_password","detail":"x"}"""))
+        assertEquals(DocReport.Contents(listOf(DocReport.Entry("One", 0, "a", 0f), DocReport.Entry("Two", 1, "b", 0.5f)), false), ReaderMail.read("""{"is":"contents","entries":[{"title":"One","mark":"a"},{"title":"Two","depth":1,"mark":"b","at":0.5}],"more":false}"""))
+        assertEquals(DocReport.Book("Alice", "L. Carroll", false, true, true), ReaderMail.read("""{"is":"book","title":"Alice","by":"L. Carroll","fixed":false,"backwards":true,"single":true}"""))
+        assertEquals(DocReport.Ask, ReaderMail.read("""{"is":"ask"}"""))
+        assertEquals(DocReport.Peek("down the hole"), ReaderMail.read("""{"is":"peek","text":" down\nthe hole"}"""))
+        assertEquals(DocReport.Turned(7), ReaderMail.read("""{"is":"turned","id":7}"""))
+        assertEquals(DocReport.Jumped("epubcfi(/6/4)"), ReaderMail.read("""{"is":"jumped","mark":"epubcfi(/6/4)"}"""))
+        assertEquals(DocReport.Failed(DocReport.Why.WRONG_PASSWORD, "x"), ReaderMail.read("""{"is":"failed","why":"wrong_password","detail":"x"}"""))
     }
 
     @Test fun `a document that fails halfway is not left half open`() {
-        val whole = ReaderMail.read("""{"is":"failed","why":"engine","whole":true}""") as ReaderMail.Failed
-        val part = ReaderMail.read("""{"is":"failed","why":"engine"}""") as ReaderMail.Failed
+        val whole = ReaderMail.read("""{"is":"failed","why":"engine","whole":true}""") as DocReport.Failed
+        val part = ReaderMail.read("""{"is":"failed","why":"engine"}""") as DocReport.Failed
         assertTrue(ReaderState.ends(whole, shown = true))
         assertFalse("one page of many", ReaderState.ends(part, shown = true))
         assertTrue("nothing on screen yet", ReaderState.ends(part, shown = false))
-        assertTrue(ReaderState.ends(ReaderMail.Failed(ReaderMail.Why.DAMAGED, ""), shown = true))
+        assertTrue(ReaderState.ends(DocReport.Failed(DocReport.Why.DAMAGED, ""), shown = true))
     }
 
     @Test fun `anything else is dropped whole`() {
@@ -49,7 +50,7 @@ class ReaderMailTest {
     }
 
     @Test fun `words are one clean line of a known length`() {
-        fun label(s: String) = (ReaderMail.read(org.json.JSONObject().put("is", "place").put("label", s).toString()) as ReaderMail.Place).label
+        fun label(s: String) = (ReaderMail.read(org.json.JSONObject().put("is", "place").put("label", s).toString()) as DocReport.Place).label
         assertEquals("a b c", label(" a\n\tb   c "))
         // Right-to-left overrides are how a name is made to read as another.
         assertEquals("photo gpj.exe", label("photo \u202egpj.exe\u202c\u0007"))
@@ -59,7 +60,7 @@ class ReaderMailTest {
 
     @Test fun `only a web, mail or phone address can be offered`() {
         fun link(a: String) = ReaderMail.read(org.json.JSONObject().put("is", "link").put("address", a).toString())
-        for (a in listOf("https://example.com/a?b=c", "mailto:a@example.com", "tel:123")) assertEquals(ReaderMail.Link(a), link(a))
+        for (a in listOf("https://example.com/a?b=c", "mailto:a@example.com", "tel:123")) assertEquals(DocReport.Link(a), link(a))
         for (a in listOf("javascript:alert(1)", "file:///sdcard/a", "content://x", "intent:#Intent;end", "https://a b", "https://a\u0000", "", "example.com", "data:text/html,x")) assertNull(a, link(a))
     }
 

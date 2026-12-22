@@ -63,6 +63,10 @@ const ALLOWED = [
   // MANAGER is something its user can actually open and delete. Paths stop here: callers ask
   // for an Area and get a folder.
   "app/src/main/java/dev/niccc2007/filet/data/FiletStore.kt",
+  // The pages of the comic being read, taken out of its archive for a while. The folder is one
+  // FiletStore makes in the app's own cache, the files in it are numbers and never a name out of
+  // the archive, and all of it is deleted when the comic closes.
+  "app/src/main/java/dev/niccc2007/filet/readers/book/comic/ComicShelf.kt",
   // The Locker's own folder in app-private storage: its sealed key, its sealed index and its
   // sealed files under random names. Never a path somebody browsed to, and no handle leaves the
   // file - the provider above it hands out streams of plain bytes and nothing else.

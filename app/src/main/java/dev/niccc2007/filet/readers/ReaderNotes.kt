@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.docs.PasswordDialog
-import dev.niccc2007.filet.readers.page.ReaderMail
+import dev.niccc2007.filet.readers.engine.DocReport
 import dev.niccc2007.filet.readers.page.ReaderState
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.vfs.VNode
@@ -48,12 +48,12 @@ enum class Unshown {
 
     companion object {
         /** @param plain whether there is another view for this kind. A book has none. */
-        fun of(why: ReaderMail.Why?, plain: Boolean): Unshown? = when (why) {
+        fun of(why: DocReport.Why?, plain: Boolean): Unshown? = when (why) {
             null -> null
-            ReaderMail.Why.PASSWORD, ReaderMail.Why.WRONG_PASSWORD -> ASK
-            ReaderMail.Why.PROTECTED -> PROTECTED
+            DocReport.Why.PASSWORD, DocReport.Why.WRONG_PASSWORD -> ASK
+            DocReport.Why.PROTECTED -> PROTECTED
             // The plain views read more loosely than the engine does, so a damaged file gets its chance.
-            ReaderMail.Why.DAMAGED, ReaderMail.Why.TOO_OLD, ReaderMail.Why.ENGINE -> if (plain) PLAIN else DAMAGED
+            DocReport.Why.DAMAGED, DocReport.Why.TOO_OLD, DocReport.Why.ENGINE -> if (plain) PLAIN else DAMAGED
         }
     }
 }
@@ -63,7 +63,7 @@ enum class Unshown {
 fun ReaderNotes(vm: BrowserViewModel, node: VNode, state: ReaderState, plain: Boolean) {
     when (Unshown.of(state.failed, plain)) {
         null -> if (!state.shown) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 2.dp) }
-        Unshown.ASK -> Locked(node.name, wrong = state.failed == ReaderMail.Why.WRONG_PASSWORD) { state.retry(it) }
+        Unshown.ASK -> Locked(node.name, wrong = state.failed == DocReport.Why.WRONG_PASSWORD) { state.retry(it) }
         Unshown.PROTECTED -> ReaderMessage(
             "This book is protected",
             "It's locked to the shop it came from, so only that shop's app can open it.",

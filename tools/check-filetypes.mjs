@@ -48,6 +48,9 @@ const ALLOWED = [
   "app/src/main/java/dev/niccc2007/filet/metadata/MetadataSupport.kt",
   // The pictures a cover can be - the same capability as above, seen from the picker.
   "app/src/main/java/dev/niccc2007/filet/pick/InAppPick.kt",
+  // The pictures the book engine draws as a comic's pages: a capability of that engine, copied
+  // from its own list. Everything else in the archive is passed over.
+  "app/src/main/java/dev/niccc2007/filet/readers/book/comic/ComicPages.kt",
   // Which rows Settings > Default openers shows first: a choice of display, not a type
   // declaration. MimeTableTest holds every row to the table's kind for its heading.
   "app/src/main/java/dev/niccc2007/filet/handlers/DefaultOpeners.kt",

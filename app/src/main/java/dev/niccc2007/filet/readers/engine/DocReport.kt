@@ -1,0 +1,70 @@
+package dev.niccc2007.filet.readers.engine
+
+/**
+ * What an engine may tell the screen, and nothing else. The same for every engine.
+ *
+ * Whatever is in a report was read out of a file somebody sent, so an engine checks and cuts it
+ * before it gets here. The built-in one does that in `ReaderMail`.
+ */
+sealed interface DocReport {
+
+    /** Something can be seen. [pages] is how many there are so far, 0 where the word means nothing. */
+    data class Shown(val pages: Int) : DocReport
+
+    /** Laid out: [pages], and [all] once that is the final number. */
+    data class Count(val pages: Int, val all: Boolean) : DocReport
+
+    /**
+     * Where the reader is: page, slide, row or chapter [item], [within] of the way into it, on sheet
+     * [part] at [column]. [mark] finds it again and is the engine's own, except on a sheet, where it is
+     * the sizes in use as `SheetFit` writes them. [label] names the place.
+     */
+    data class Place(
+        val item: Int, val within: Float, val part: Int, val column: Int, val whole: Float,
+        val label: String, val mark: String, val top: Boolean, val end: Boolean,
+    ) : DocReport
+
+    /** Headings, sheets or slides, in order. [more] when they follow on from the ones before. */
+    data class Contents(val entries: List<Entry>, val more: Boolean) : DocReport
+
+    /**
+     * [mark] goes back to the engine to get there; for a sheet it is the sheet's number, from 0. [at] is
+     * how far into the whole document it is, for the marks on a seek bar.
+     */
+    data class Entry(val title: String, val depth: Int, val mark: String, val at: Float)
+
+    /** What a book says of itself. [fixed]: its pages are pictures, zoomed and not resized. [backwards]: read from right to left. [single]: never two pages side by side. */
+    data class Book(val title: String, val by: String, val fixed: Boolean, val backwards: Boolean, val single: Boolean = false) : DocReport
+
+    /** The turn asked for as [id] is on the screen. */
+    data class Turned(val id: Int) : DocReport
+
+    /** The words at a place on a book's seek bar. */
+    data class Peek(val text: String) : DocReport
+
+    /** A link inside the document was followed; [mark] is the place it was followed from. */
+    data class Jumped(val mark: String) : DocReport
+
+    /** [at] is the match being shown, from 1, or 0 with none. [more] while still looking. */
+    data class Found(val count: Int, val at: Int, val more: Boolean) : DocReport
+
+    /** A tap on a link out of the document. Only ever offered to the reader, never followed. */
+    data class Link(val address: String) : DocReport
+
+    /** A tap on the page itself, as shares of its width and height. */
+    data class Tap(val x: Float, val y: Float) : DocReport
+
+    /** The page asks for the app's part: which slide to go to, or a sheet's size controls as it is pinched. */
+    data object Ask : DocReport
+
+    /** A cell that was tapped. */
+    data class Cell(val part: Int, val row: Int, val column: Int, val text: String, val kind: String, val formula: String, val stored: String) : DocReport
+
+    /**
+     * Something can't be drawn, and in which of the ways the app has words for. [whole]: it is the
+     * document, even if some of it is on screen already, and not one page or picture in it.
+     */
+    data class Failed(val why: Why, val detail: String, val whole: Boolean = false) : DocReport
+
+    enum class Why { PASSWORD, WRONG_PASSWORD, PROTECTED, DAMAGED, TOO_OLD, ENGINE }
+}

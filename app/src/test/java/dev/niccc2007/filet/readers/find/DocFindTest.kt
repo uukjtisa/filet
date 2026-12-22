@@ -1,8 +1,8 @@
 package dev.niccc2007.filet.readers.find
 
 import dev.niccc2007.filet.readers.Unshown
-import dev.niccc2007.filet.readers.page.ReaderMail.Found
-import dev.niccc2007.filet.readers.page.ReaderMail.Why
+import dev.niccc2007.filet.readers.engine.DocReport.Found
+import dev.niccc2007.filet.readers.engine.DocReport.Why
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

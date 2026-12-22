@@ -1,6 +1,6 @@
 package dev.niccc2007.filet.readers.book
 
-import dev.niccc2007.filet.readers.page.ReaderMail
+import dev.niccc2007.filet.readers.engine.DocReport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -30,7 +30,7 @@ class BookLookTest {
         assertEquals(listOf(80, 80, 100, 110, 160), listOf(10f, 84f, 104f, 106f, 400f).map(BookLook::sizeOf))
     }
 
-    private fun entry(at: Float, depth: Int = 0) = ReaderMail.Entry("t$at", depth, "m", at)
+    private fun entry(at: Float, depth: Int = 0) = DocReport.Entry("t$at", depth, "m", at)
 
     @Test fun `the seek bar knows its pages and chapters`() {
         assertEquals(listOf(0, 0, 50, 99, 99), listOf(-1f, 0f, 0.5f, 0.999f, 1f).map { BookPlace.pageAt(it, 100) })

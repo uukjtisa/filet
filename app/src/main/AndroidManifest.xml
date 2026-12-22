@@ -825,6 +825,10 @@
                 <data android:mimeType="application/x-fictionbook+xml" />
                 <data android:mimeType="application/vnd.comicbook+zip" />
                 <data android:mimeType="application/x-cbz" />
+                <data android:mimeType="application/vnd.comicbook-rar" />
+                <data android:mimeType="application/x-cbr" />
+                <data android:mimeType="application/x-cb7" />
+                <data android:mimeType="application/x-cbt" />
             </intent-filter>
         </activity-alias>
         <activity-alias

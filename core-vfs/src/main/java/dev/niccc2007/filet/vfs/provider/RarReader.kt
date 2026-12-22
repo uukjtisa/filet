@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.vfs.provider
 
+import android.os.ParcelFileDescriptor
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -77,6 +78,21 @@ internal class RarReader(private val file: File) : ArchiveReader {
                 mtime = it.modifiedAt * 1000L,
             )
         }
+    }
+
+    /**
+     * Front to back with the archive opened once, by the native side into a socket this end reads.
+     *
+     * Not [walk], which Check reads: that opens each file on its own, and its verdicts are left
+     * exactly as they were.
+     */
+    override fun sweep(visit: (String, InputStream?, Throwable?) -> Boolean) {
+        val (mine, its) = ParcelFileDescriptor.createSocketPair().let { it[0] to it[1] }
+        // Its end is closed by the thread that writes to it, once it has stopped: closed from here,
+        // the number could already belong to another file.
+        Thread({ its.use { RarNative.stream(file.absolutePath, it.fileDescriptor, start) } }, "rar-sweep").start()
+        // Closing this end is what stops it, however the reading ends.
+        ParcelFileDescriptor.AutoCloseInputStream(mine).use { RarFrames.read(it.buffered(64 * 1024), visit) }
     }
 
     override fun open(name: String): InputStream? {

@@ -20,13 +20,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.niccc2007.filet.FiletApp
+import dev.niccc2007.filet.readers.DocEngines
+import dev.niccc2007.filet.readers.engine.DocOrder
+import dev.niccc2007.filet.readers.engine.DocPage
+import dev.niccc2007.filet.readers.engine.DocReport
+import dev.niccc2007.filet.readers.engine.DocStart
 import dev.niccc2007.filet.vfs.VNode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
 
 /**
- * One open document as its page tells it: what [ReaderPage] reported, held for the screen.
+ * One open document as its engine tells it: what a [DocPage] reported, held for the screen.
  *
  * The same for every kind. A screen reads what its engine reports and leaves the rest alone.
  */
@@ -45,19 +49,19 @@ class ReaderState internal constructor(private val bytes: DocBytes) {
     /** A change asked for is taking long enough to say so. */
     var working by mutableStateOf(false)
         private set
-    var place by mutableStateOf<ReaderMail.Place?>(null)
+    var place by mutableStateOf<DocReport.Place?>(null)
         private set
-    var contents by mutableStateOf<List<ReaderMail.Entry>>(emptyList())
+    var contents by mutableStateOf<List<DocReport.Entry>>(emptyList())
         private set
-    var found by mutableStateOf<ReaderMail.Found?>(null)
+    var found by mutableStateOf<DocReport.Found?>(null)
         internal set
-    var cell by mutableStateOf<ReaderMail.Cell?>(null)
-    var book by mutableStateOf<ReaderMail.Book?>(null)
+    var cell by mutableStateOf<DocReport.Cell?>(null)
+    var book by mutableStateOf<DocReport.Book?>(null)
         private set
     var link by mutableStateOf<String?>(null)
 
     /** Why the document isn't on screen, or null. [lost] is the page itself giving up. */
-    var failed by mutableStateOf<ReaderMail.Why?>(null)
+    var failed by mutableStateOf<DocReport.Why?>(null)
         private set
 
     /** Asked for by the password dialogue. Trying again is a new page: see [attempt]. */
@@ -75,10 +79,10 @@ class ReaderState internal constructor(private val bytes: DocBytes) {
 
     /** Let go of while Filet is out of sight, to be opened again at the same place. */
     internal var asleep by mutableStateOf(false)
-    internal var page: ReaderPage? = null
+    internal var page: DocPage? = null
 
-    fun call(name: String, vararg args: Any?) {
-        page?.call(name, *args)
+    fun ask(order: DocOrder) {
+        page?.ask(order)
     }
 
     /** What is on screen, for a picture of it. */
@@ -93,22 +97,22 @@ class ReaderState internal constructor(private val bytes: DocBytes) {
         attempt++
     }
 
-    internal fun take(mail: ReaderMail) {
+    internal fun take(mail: DocReport) {
         when (mail) {
-            is ReaderMail.Shown -> { pages = mail.pages; shown = true }
-            is ReaderMail.Count -> { if (mail.pages > 0) pages = mail.pages; counted = mail.all; working = !mail.all }
-            is ReaderMail.Place -> place = mail
-            is ReaderMail.Contents -> contents = if (mail.more) (contents + mail.entries).take(ReaderMail.MOST_ENTRIES) else mail.entries
-            is ReaderMail.Found -> found = mail
-            is ReaderMail.Cell -> cell = mail
-            is ReaderMail.Book -> book = mail
-            is ReaderMail.Link -> link = mail.address
-            is ReaderMail.Tap -> onTap(mail.x, mail.y)
-            is ReaderMail.Ask -> onAsk()
-            is ReaderMail.Peek -> onPeek(mail.text)
-            is ReaderMail.Turned -> onTurned(mail.id)
-            is ReaderMail.Jumped -> onJumped(mail.mark)
-            is ReaderMail.Failed -> if (ends(mail, shown)) failed = mail.why
+            is DocReport.Shown -> { pages = mail.pages; shown = true }
+            is DocReport.Count -> { if (mail.pages > 0) pages = mail.pages; counted = mail.all; working = !mail.all }
+            is DocReport.Place -> place = mail
+            is DocReport.Contents -> contents = if (mail.more) (contents + mail.entries).take(ReaderMail.MOST_ENTRIES) else mail.entries
+            is DocReport.Found -> found = mail
+            is DocReport.Cell -> cell = mail
+            is DocReport.Book -> book = mail
+            is DocReport.Link -> link = mail.address
+            is DocReport.Tap -> onTap(mail.x, mail.y)
+            is DocReport.Ask -> onAsk()
+            is DocReport.Peek -> onPeek(mail.text)
+            is DocReport.Turned -> onTurned(mail.id)
+            is DocReport.Jumped -> onJumped(mail.mark)
+            is DocReport.Failed -> if (ends(mail, shown)) failed = mail.why
         }
     }
 
@@ -120,27 +124,29 @@ class ReaderState internal constructor(private val bytes: DocBytes) {
 
     internal fun lost() {
         page = null
-        failed = ReaderMail.Why.ENGINE
+        failed = DocReport.Why.ENGINE
     }
 
     internal fun source() = bytes
 
     companion object {
         /** Whether [mail] is the end of the document on screen. One page or picture that fails leaves the rest readable. Pure. */
-        fun ends(mail: ReaderMail.Failed, shown: Boolean): Boolean = !shown || mail.whole || mail.why != ReaderMail.Why.ENGINE
+        fun ends(mail: DocReport.Failed, shown: Boolean): Boolean = !shown || mail.whole || mail.why != DocReport.Why.ENGINE
     }
 }
 
 /**
  * Reads [node] where it lies, by range, through the app's one file system.
  *
+ * @param bytes what the engine is given instead of the file itself: a comic out of its archive.
  * @param changed the file was saved since [node] was listed, so the length it says is no longer true.
  */
 @Composable
-fun rememberReader(node: VNode, changed: Boolean = false): ReaderState {
+fun rememberReader(node: VNode, changed: Boolean = false, bytes: DocBytes? = null): ReaderState {
     val context = LocalContext.current
     return remember(node.path) {
         val vfs = FiletApp.graphOf(context).vfs
+        if (bytes != null) return@remember ReaderState(bytes)
         // On the WebView's own thread, never the screen's: see [ReaderPage]'s client.
         ReaderState(DocBytes(if (node.size > 0 && !changed) node.size else -1L) { from ->
             runBlocking(Dispatchers.IO) { if (from > 0) vfs.openReadAt(node.path, from) else vfs.openRead(node.path) }
@@ -154,10 +160,11 @@ fun rememberReader(node: VNode, changed: Boolean = false): ReaderState {
  * It holds the engine's memory for exactly as long as it is composed. Out of sight it is given back
  * when Android asks for memory, and opened again where it was.
  *
- * @param options for the page's start; read again for each start, so it carries the place reached.
+ * @param draw what kind of document it is, for `DocEngines` to pick the engine by.
+ * @param start read again for each start, so it carries the place reached.
  */
 @Composable
-fun ReaderView(state: ReaderState, start: String, ground: Color, modifier: Modifier = Modifier, options: () -> JSONObject) {
+fun ReaderView(state: ReaderState, draw: DocEngines.Draw, ground: Color, modifier: Modifier = Modifier, start: () -> DocStart) {
     val owner = LocalLifecycleOwner.current
     val context = LocalContext.current
     DisposableEffect(state, owner) {
@@ -185,7 +192,7 @@ fun ReaderView(state: ReaderState, start: String, ground: Color, modifier: Modif
                 val frame = FrameLayout(ctx)
                 frame.setBackgroundColor(ground.toArgb())
                 runCatching {
-                    ReaderPage(ctx, state.source(), start, options(), state::take) {
+                    DocEngines.engineFor(draw).open(ctx, state.source(), start(), state::take) {
                         // Killed while nobody was looking is not a failure to show anyone.
                         if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) state.lost() else state.asleep = true
                     }
@@ -198,7 +205,6 @@ fun ReaderView(state: ReaderState, start: String, ground: Color, modifier: Modif
                 frame
             },
             onRelease = {
-                state.call("close")
                 state.page?.close()
                 state.page = null
             },

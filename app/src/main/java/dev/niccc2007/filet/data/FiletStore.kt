@@ -364,6 +364,26 @@ object FiletStore {
         return File(archiveOpenRoot(context), d.take(8).joinToString("") { "%02x".format(it) })
     }
 
+    /**
+     * A folder of its own for the pages taken out of the comic [source] while it is read. Beside
+     * what else was read out of the same place when that is private: a Locker's folder, emptied by
+     * its lock, or an encrypted [archive]'s, deleted when its password is forgotten.
+     */
+    fun comicPages(context: Context, source: dev.niccc2007.filet.vfs.VPath, archive: dev.niccc2007.filet.vfs.VPath): File {
+        val home = when {
+            dev.niccc2007.filet.locker.LockerPaths.isPrivate(source) -> lockerScratchFor(privateRoot(context), source.toString())
+            dev.niccc2007.filet.ops.ArchiveKeyring.seals(source) -> archiveScratch(context, dev.niccc2007.filet.vfs.provider.ArchiveProvider.split(source).first)
+            dev.niccc2007.filet.ops.ArchiveKeyring.seals(archive) -> archiveScratch(context, dev.niccc2007.filet.vfs.provider.ArchiveProvider.split(archive).first)
+            else -> context.cacheDir
+        }
+        return File(File(home, COMIC_FOLDER), System.nanoTime().toString())
+    }
+
+    /** Deletes the pages a Filet that died with a comic open had taken out of it. */
+    fun wipeComicPages(context: Context) {
+        runCatching { File(context.cacheDir, COMIC_FOLDER).deleteRecursively() }
+    }
+
     /** Deletes what was read out of every encrypted archive: at start, for a Filet that died with one open. */
     fun wipeArchiveOpen(context: Context) {
         runCatching { archiveOpenRoot(context).deleteRecursively() }
@@ -419,6 +439,9 @@ object FiletStore {
 
     /** [archiveOpenRoot]'s folder in Filet's cache. */
     const val ARCHIVE_OPEN_FOLDER = "archive-open"
+
+    /** Where the pages of the comic being read are. */
+    private const val COMIC_FOLDER = "comic-pages"
 
     // ── size and clearing ─────────────────────────────────────────────────────────────────
 

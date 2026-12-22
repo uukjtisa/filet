@@ -74,6 +74,15 @@ internal interface ArchiveReader {
             if (!go) return
         }
     }
+
+    /**
+     * Every file front to back in one pass, whatever the format: its name, and its bytes or why it
+     * has none. [visit] answers false to stop. A break between files comes as an empty name.
+     *
+     * [walk] for a format that streams anyway. RAR has its own, since there every file opened by
+     * itself reads the archive again from its start.
+     */
+    fun sweep(visit: (String, InputStream?, Throwable?) -> Boolean) = walk { m, s, e -> visit(m.name, s, e) }
 }
 
 /** A member's bytes inside a stream the walk still owns: closing this leaves it open. */

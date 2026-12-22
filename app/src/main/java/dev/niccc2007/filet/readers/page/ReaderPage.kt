@@ -1,5 +1,9 @@
 package dev.niccc2007.filet.readers.page
 
+import dev.niccc2007.filet.readers.engine.DocOrder
+import dev.niccc2007.filet.readers.engine.DocPage
+import dev.niccc2007.filet.readers.engine.DocReport
+import dev.niccc2007.filet.readers.engine.DocStart
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.SystemClock
@@ -27,8 +31,7 @@ import java.io.ByteArrayInputStream
  * Not the page local HTML files are shown in (docs/HtmlView.kt), which runs a page's own scripts and
  * gives it the folder it lies in. This one runs none and gives it one file.
  *
- * @param start the engine's page, one of Filet's own `filet-*.html`.
- * @param options handed to the page's script at its start.
+ * @param start which of Filet's own pages opens, and what it is handed: see [WebTalk].
  * @param onMail on the main thread.
  * @param onGone the page's process died, or its engine can't start: show the document another way.
  */
@@ -36,18 +39,19 @@ import java.io.ByteArrayInputStream
 class ReaderPage(
     context: Context,
     private val bytes: DocBytes,
-    start: String,
-    private val options: JSONObject,
-    private val onMail: (ReaderMail) -> Unit,
+    start: DocStart,
+    private val onMail: (DocReport) -> Unit,
     private val onGone: () -> Unit,
-) {
+) : DocPage {
+    private val options = WebTalk.options(start)
     private val origin = ReaderOrigin()
     private val assets = context.applicationContext.assets
     private val files = EngineFiles.of(context)
     private val limit = MailLimit()
     private var closed = false
+    private var dead = false
 
-    val view: WebView = WebView(context).apply {
+    override val view: WebView = WebView(context).apply {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = false
         @Suppress("DEPRECATION")
@@ -70,11 +74,13 @@ class ReaderPage(
     }
 
     init {
-        view.loadUrl(origin.engineUrl(start))
+        view.loadUrl(origin.engineUrl(WebTalk.page(start)))
     }
 
+    override fun ask(order: DocOrder) = WebTalk.call(order).let { call(it.name, *it.args) }
+
     /** Calls [name] of the page's own `filet` object. Arguments travel as JSON, never as script. */
-    fun call(name: String, vararg args: Any?) {
+    private fun call(name: String, vararg args: Any?) {
         require(NAME.matches(name)) { name }
         if (closed) return
         val list = JSONArray().apply { args.forEach { put(it ?: JSONObject.NULL) } }
@@ -82,8 +88,10 @@ class ReaderPage(
     }
 
     /** Lets go of the engine and everything it holds. The page's process goes with its last view. */
-    fun close() {
+    override fun close() {
         if (closed) return
+        // What it holds is let go of by its own script first, while there is one.
+        if (!dead) call("close")
         closed = true
         view.webViewClient = WebViewClient()
         view.stopLoading()
@@ -133,6 +141,7 @@ class ReaderPage(
 
         private fun gone() {
             if (closed) return
+            dead = true
             close()
             onGone()
         }

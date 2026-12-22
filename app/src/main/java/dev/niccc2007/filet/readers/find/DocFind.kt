@@ -28,7 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.handlers.ViewerAction
-import dev.niccc2007.filet.readers.page.ReaderMail
+import dev.niccc2007.filet.readers.engine.DocReport
+import dev.niccc2007.filet.readers.engine.DocOrder
 import dev.niccc2007.filet.readers.page.ReaderState
 import dev.niccc2007.filet.ui.theme.Filet
 import kotlinx.coroutines.delay
@@ -49,21 +50,21 @@ class DocFind internal constructor(private val state: ReaderState) {
         open = false
         words = ""
         state.found = null
-        state.call("find", "")
+        state.ask(DocOrder.Find(""))
     }
 
     internal fun look() {
         state.found = null
-        state.call("find", words.trim())
+        state.ask(DocOrder.Find(words.trim()))
     }
 
-    fun next() = state.call("next")
+    fun next() = state.ask(DocOrder.Next)
 
-    fun previous() = state.call("previous")
+    fun previous() = state.ask(DocOrder.Previous)
 
     companion object {
         /** The count beside the words, in the words the other find bars use. Pure. */
-        fun count(words: String, found: ReaderMail.Found?): String = when {
+        fun count(words: String, found: DocReport.Found?): String = when {
             words.isBlank() || found == null -> ""
             found.count == 0 -> if (found.more) "" else "No matches"
             else -> (if (found.at > 0) "${found.at} of ${found.count}" else "${found.count}") + if (found.more) "…" else ""

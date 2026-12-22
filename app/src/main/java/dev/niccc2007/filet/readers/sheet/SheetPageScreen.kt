@@ -62,14 +62,16 @@ import dev.niccc2007.filet.handlers.ViewerAction
 import dev.niccc2007.filet.handlers.ViewerBar
 import dev.niccc2007.filet.handlers.ViewerKind
 import dev.niccc2007.filet.handlers.ViewerMore
+import dev.niccc2007.filet.readers.DocEngines
 import dev.niccc2007.filet.readers.ReaderNotes
 import dev.niccc2007.filet.readers.Unshown
 import dev.niccc2007.filet.readers.find.FindBar
 import dev.niccc2007.filet.readers.find.rememberDocFind
-import dev.niccc2007.filet.readers.page.ReaderMail
+import dev.niccc2007.filet.readers.engine.DocOrder
+import dev.niccc2007.filet.readers.engine.DocReport
+import dev.niccc2007.filet.readers.engine.DocStart
 import dev.niccc2007.filet.readers.page.ReaderState
 import dev.niccc2007.filet.readers.page.ReaderView
-import dev.niccc2007.filet.readers.page.css
 import dev.niccc2007.filet.readers.page.rememberReader
 import dev.niccc2007.filet.ui.dialogs.DlgSegments
 import dev.niccc2007.filet.ui.dialogs.FiletSlider
@@ -79,7 +81,6 @@ import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.Papers
 import dev.niccc2007.filet.vfs.VNode
 import kotlin.math.abs
-import org.json.JSONObject
 
 /**
  * A workbook, or a text table (.csv, .tsv), filling the screen: its columns and rows take the room
@@ -93,7 +94,7 @@ fun SheetPageScreen(vm: BrowserViewModel, node: VNode) {
     val table = node.extension.lowercase() in setOf("csv", "tsv")
     val state = rememberReader(node)
     when {
-        Unshown.of(state.failed, plain = true) != Unshown.PLAIN -> Pages(vm, node, state, table)
+        Unshown.of(state.failed, plain = DocEngines.Draw.SHEET.plainly) != Unshown.PLAIN -> Pages(vm, node, state, table)
         table -> TextEditorScreen(vm, node)
         else -> SheetScreen(vm, node, note = "The sheet could not be drawn, so this is the plain view.")
     }
@@ -115,7 +116,7 @@ private fun Pages(vm: BrowserViewModel, node: VNode, state: ReaderState, table: 
     val fit = SheetFit.read(place?.mark)
     // Zooming on the sheet brings the panel, showing the size it is changing.
     SideEffect { state.onAsk = { if (!sizes) { of = SheetFit.Of.SIZE; sizes = true } } }
-    LaunchedEffect(sizes, state.shown) { if (state.shown) state.call("under", if (sizes) 132 else 0) }
+    LaunchedEffect(sizes, state.shown) { if (state.shown) state.ask(DocOrder.Under(if (sizes) 132 else 0)) }
 
     val saved = rememberSavedSpot(node.path.toString(), SpotKind.ROW)
     val opening = remember(state) { intArrayOf(-1) }
@@ -133,7 +134,7 @@ private fun Pages(vm: BrowserViewModel, node: VNode, state: ReaderState, table: 
     }
 
     val tabs: (@Composable () -> Unit)? = if (state.contents.size > 1) {
-        { SheetTabs(state.contents.map { SheetInfo(it.title) }, state.contents.indexOfFirst { it.mark == "${place?.part}" }) { i -> state.cell = null; state.call("tab", state.contents[i].mark.toInt()) } }
+        { SheetTabs(state.contents.map { SheetInfo(it.title) }, state.contents.indexOfFirst { it.mark == "${place?.part}" }) { i -> state.cell = null; state.contents[i].mark.toIntOrNull()?.let { state.ask(DocOrder.Tab(it)) } } }
     } else null
 
     Column(Modifier.fillMaxSize()) {
@@ -149,25 +150,22 @@ private fun Pages(vm: BrowserViewModel, node: VNode, state: ReaderState, table: 
         FindBar(find, state)
         Row(Modifier.weight(1f).fillMaxWidth()) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                ReaderView(state, "filet-sheet.html", if (table) scheme.background else Papers.Sheet.ground, Modifier.fillMaxSize()) {
+                ReaderView(state, DocEngines.Draw.SHEET, if (table) scheme.background else Papers.Sheet.ground, Modifier.fillMaxSize()) {
                     val look = if (table) {
-                        JSONObject().put("paper", scheme.background.css()).put("head", colors.sunken.css()).put("line", colors.high.css()).put("quiet", colors.fg3.css())
-                            .put("chosen", colors.sel.css()).put("accent", colors.accent.css()).put("ink", scheme.onSurface.css()).put("raised", colors.raised.css())
+                        DocStart.Sheet.Colours(scheme.background, colors.sunken, colors.high, colors.fg3, colors.sel, colors.accent, ink = scheme.onSurface, raised = colors.raised)
                     } else {
                         val p = Papers.Sheet
-                        JSONObject().put("paper", p.ground.css()).put("head", p.head.css()).put("line", p.line.css()).put("quiet", p.letters.css()).put("chosen", p.chosen.css()).put("accent", p.accent.css())
+                        DocStart.Sheet.Colours(p.ground, p.head, p.line, p.letters, p.chosen, p.accent)
                     }
-                    JSONObject().put("password", state.password).put("plain", table).put("still", still).put("colours", look).also { o ->
-                        // Started again after the phone took its memory back: where it was.
-                        state.place?.let { o.put("part", it.part).put("item", it.item).put("column", it.column).put("within", it.within.toDouble()).put("mark", it.mark) }
-                    }
+                    // Started again after the phone took its memory back: where it was.
+                    DocStart.Sheet(state.password, table, still, look, at = state.place)
                 }
-                ReaderNotes(vm, node, state, plain = true)
+                ReaderNotes(vm, node, state, plain = DocEngines.Draw.SHEET.plainly)
                 if (state.shown && state.working) CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(12.dp).size(18.dp), color = if (table) colors.accent else Papers.Sheet.accent, strokeWidth = 2.dp)
                 if (sizes && state.shown && fit != null) {
                     Sizes(fit, of, onOf = { of = it }, onClose = { sizes = false }, state = state, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).then(if (sideways) Modifier.width(330.dp) else Modifier.fillMaxWidth()))
                 }
-                SpotCard(saved.takeIf { state.shown }, Modifier.align(Alignment.TopEnd)) { s -> state.call("visit", s.part, s.item, s.column, s.anchor) }
+                SpotCard(saved.takeIf { state.shown }, Modifier.align(Alignment.TopEnd)) { s -> state.ask(DocOrder.Visit(s.part, s.item, s.column, s.anchor)) }
             }
             if (sideways) state.cell?.let { Box(Modifier.width(240.dp).fillMaxHeight().background(colors.raised)) { Tapped(it) { close(state) } } }
         }
@@ -178,11 +176,11 @@ private fun Pages(vm: BrowserViewModel, node: VNode, state: ReaderState, table: 
 
 private fun close(state: ReaderState) {
     state.cell = null
-    state.call("clear")
+    state.ask(DocOrder.Clear)
 }
 
 @Composable
-private fun Tapped(cell: ReaderMail.Cell, onClose: () -> Unit) {
+private fun Tapped(cell: DocReport.Cell, onClose: () -> Unit) {
     val kind = when (cell.kind) { "number" -> CellKind.NUMBER; "date" -> CellKind.DATE; "bool" -> CellKind.BOOL; "error" -> CellKind.ERROR; else -> CellKind.TEXT }
     CellDetail(
         CellRef.name(cell.column) + (cell.row + 1),
@@ -228,16 +226,16 @@ private fun Sizes(fit: SheetFit, of: SheetFit.Of, onOf: (SheetFit.Of) -> Unit, o
                             held = it
                             // The words follow the finger. Columns and rows are laid out again once it lifts:
                             // a long sheet needs about half a second for each change.
-                            if (of == SheetFit.Of.SIZE) { sent = it; state.call("size", it.toDouble(), false) }
+                            if (of == SheetFit.Of.SIZE) { sent = it; state.ask(DocOrder.Size(it, done = false)) }
                         }
                     },
                     onDone = {
                         val v = held ?: return@FiletSlider
                         sent = if (of == SheetFit.Of.SIZE) v else SheetFit.settled(v)
                         when (of) {
-                            SheetFit.Of.SIZE -> state.call("size", v.toDouble(), true)
-                            SheetFit.Of.COLUMNS -> state.call("columns", sent.toDouble())
-                            SheetFit.Of.ROWS -> state.call("rows", sent.toDouble())
+                            SheetFit.Of.SIZE -> state.ask(DocOrder.Size(v, done = true))
+                            SheetFit.Of.COLUMNS -> state.ask(DocOrder.Columns(sent))
+                            SheetFit.Of.ROWS -> state.ask(DocOrder.Rows(sent))
                         }
                         held = sent
                     },
@@ -258,7 +256,7 @@ private fun Sizes(fit: SheetFit, of: SheetFit.Of, onOf: (SheetFit.Of) -> Unit, o
                         .clip(RoundedCornerShape(7.dp))
                         .background(if (on) colors.sel else colors.high)
                         .border(1.dp, if (on) colors.accent else MaterialTheme.colorScheme.outline, RoundedCornerShape(7.dp))
-                        .clickable { held = null; state.call("excel", excel) }
+                        .clickable { held = null; state.ask(DocOrder.AsExcel(excel)) }
                         .padding(5.dp),
                 )
             }

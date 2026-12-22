@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import dev.niccc2007.filet.readers.engine.DocOrder
 import dev.niccc2007.filet.readers.page.ReaderState
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CompletableDeferred
@@ -97,7 +98,7 @@ internal class PageTurner(private val state: ReaderState, private val activity: 
 
     private fun ask(way: Int): CompletableDeferred<Unit> {
         val id = ++ids
-        return CompletableDeferred<Unit>().also { waiting[id] = it; state.call("turn", way, id) }
+        return CompletableDeferred<Unit>().also { waiting[id] = it; state.ask(DocOrder.Turn(way, id)) }
     }
 
     /** A finger has begun to turn: true when there is a page to turn to. */

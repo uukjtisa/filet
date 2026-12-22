@@ -246,10 +246,10 @@ private fun SlidePicture(node: VNode, startAt: Int, saves: Int, modifier: Modifi
         val at = state.place?.item
         LaunchedEffect(at) { if (at != null) onAt(at) }
         LaunchedEffect(state.failed) { if (state.failed != null) onFail() }
-        dev.niccc2007.filet.readers.page.ReaderView(state, "filet-slides.html", ground, modifier) {
-            org.json.JSONObject().put("slide", startAt).put("bare", true).put("still", true)
-                .put("colours", dev.niccc2007.filet.readers.slides.slideColours(colors, ground))
-                .put("words", org.json.JSONObject().put("notes", "").put("slide", "Slide"))
+        dev.niccc2007.filet.readers.page.ReaderView(state, dev.niccc2007.filet.readers.DocEngines.Draw.SLIDES, ground, modifier) {
+            dev.niccc2007.filet.readers.engine.DocStart.Slides(
+                null, startAt, bare = true, still = true, dev.niccc2007.filet.readers.slides.slideColours(colors, ground), notes = "", each = "Slide",
+            )
         }
     }
 }

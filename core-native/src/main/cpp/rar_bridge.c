@@ -1,10 +1,11 @@
 /*
- * The whole of Filet's native surface: list a RAR, and extract one entry from it.
+ * The whole of Filet's native surface: list a RAR, extract one entry from it, and send every entry
+ * in order.
  *
- * Two functions on purpose. Every line of C here is a line that can corrupt the heap of a file
+ * Three functions on purpose. Every line of C here is a line that can corrupt the heap of a file
  * manager that has permission to every file on the phone, so the native side does as little as
  * possible and the decisions stay in Kotlin. It does not decide what an archive is, where a
- * file goes, or what to do when something fails - it answers two questions and returns.
+ * file goes, or what to do when something fails - it answers what it is asked and returns.
  *
  * Paths arrive already resolved by the VFS (rule R3). Nothing here builds a path, joins one,
  * or interprets one beyond handing it to libarchive.
@@ -16,6 +17,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/socket.h>
 
 #include "archive.h"
 #include "archive_entry.h"
@@ -364,6 +366,160 @@ Java_dev_niccc2007_filet_vfs_provider_RarNative_nativeExtract(
     (*env)->ReleaseStringUTFChars(env, jentry, wanted);
     if (jpassphrase != NULL) (*env)->ReleaseStringUTFChars(env, jpassphrase, passphrase);
     return written;
+}
+
+/*
+ * Every entry, front to back in one pass, into one end of a local socket pair.
+ *
+ * A RAR is usually solid: getting at entry 90 decompresses the 89 before it, so asking for them
+ * one at a time with nativeExtract does that work over and over. Here the archive is opened once
+ * and the other end reads as fast, or as far, as it wants.
+ *
+ * What goes down the socket, every number four bytes with the largest part first:
+ *
+ *     F n name    a file starts; n is at most MAX_NAME
+ *     D n bytes   some of its data; n is at most BLOCK_SIZE and never 0
+ *     E           it ended whole
+ *     B n words   it broke off here, and why
+ *     N           nothing yet: still passing files already sent
+ *     Z           the end of the archive
+ *     X n words   the archive broke between files, and why
+ *
+ * No size out of a header is sent or trusted: a file is as long as the data that came. The data is
+ * sent even for files nobody wants, so the other end going away is noticed within one block.
+ *
+ * A socket and not a pipe, because writing to a pipe nobody reads raises SIGPIPE, which can end
+ * the process. MSG_NOSIGNAL makes it an ordinary error, for this call alone.
+ */
+#define MAX_NAME (16 * 1024)
+
+/*
+ * How often one archive is opened again after a broken file.
+ *
+ * After an error inside a file libarchive's RAR5 reader hands out every later file broken as well,
+ * though in an ordinary archive only the one is. Opened again and moved past it, the rest reads
+ * whole. In a solid archive what follows a break is lost anyway, and that costs a pass each time.
+ */
+#define MAX_REOPENS 8
+
+/* How often in a row libarchive may ask to be called again before the file is called broken. */
+#define MAX_RETRIES 32
+
+/** All of [size] bytes, or 0 once the other end has gone. */
+static int send_all(int fd, const void *data, size_t size) {
+    const char *from = (const char *) data;
+    while (size > 0) {
+        ssize_t put = send(fd, from, size, MSG_NOSIGNAL);
+        if (put < 0 && errno == EINTR) continue;
+        if (put <= 0) return 0;
+        from += put;
+        size -= (size_t) put;
+    }
+    return 1;
+}
+
+static int send_frame(int fd, char kind, const void *data, size_t size) {
+    unsigned char head[5] = {
+        (unsigned char) kind, (unsigned char) (size >> 24), (unsigned char) (size >> 16),
+        (unsigned char) (size >> 8), (unsigned char) size,
+    };
+    return send_all(fd, head, sizeof(head)) && (size == 0 || send_all(fd, data, size));
+}
+
+enum { GONE, WHOLE, BROKEN };
+
+/** One file's data. */
+static int send_entry(struct archive *a, int fd, char *buffer) {
+    int again = 0;
+    for (;;) {
+        ssize_t got = archive_read_data(a, buffer, BLOCK_SIZE);
+        if (got == 0) return send_all(fd, "E", 1) ? WHOLE : GONE;
+        if ((got == ARCHIVE_WARN || got == ARCHIVE_RETRY) && ++again <= MAX_RETRIES) continue;
+        if (got < 0 || got > BLOCK_SIZE) {
+            const char *why = archive_error_string(a);
+            if (why == NULL) why = "damaged";
+            return send_frame(fd, 'B', why, strnlen(why, 500)) ? BROKEN : GONE;
+        }
+        again = 0;
+        if (!send_frame(fd, 'D', buffer, (size_t) got)) return GONE;
+    }
+}
+
+/** The next header read, or 0 at the end or a break; [why] is then empty or says which. */
+static int next_entry(struct archive *a, struct archive_entry **entry, char *why, size_t why_size) {
+    why[0] = '\0';
+    for (int again = 0; ; again++) {
+        int r = archive_read_next_header(a, entry);
+        if (r == ARCHIVE_OK || r == ARCHIVE_WARN) return 1;
+        if (r == ARCHIVE_EOF) return 0;
+        if (r == ARCHIVE_RETRY && again < MAX_RETRIES) continue;
+        const char *e = archive_error_string(a);
+        snprintf(why, why_size, "%s", e != NULL ? e : "damaged");
+        return 0;
+    }
+}
+
+/**
+ * Sends the files after the first [*seen] entries, counting them on. 1 to be called again on the
+ * archive opened anew, after a broken file; 0 when there is nothing more to say.
+ */
+static int send_from(struct archive *a, int fd, char *buffer, int *seen) {
+    struct archive_entry *entry;
+    char why[512];
+    int at = 0;
+    while (at < MAX_ENTRIES) {
+        if (!next_entry(a, &entry, why, sizeof(why))) {
+            if (why[0] != '\0') send_frame(fd, 'X', why, strlen(why));
+            else send_all(fd, "Z", 1);
+            return 0;
+        }
+        if (at++ < *seen) {
+            archive_read_data_skip(a);
+            if (!send_all(fd, "N", 1)) return 0;
+            continue;
+        }
+        *seen = at;
+        if (archive_entry_filetype(entry) == AE_IFDIR) continue;
+        const char *name = archive_entry_pathname_utf8(entry);
+        if (name == NULL) name = archive_entry_pathname(entry);
+        size_t size = name == NULL ? 0 : strnlen(name, MAX_NAME + 1);
+        /* A name that is missing or absurd is sent empty: its data still has to be passed. */
+        if (size > MAX_NAME) size = 0;
+        if (!send_frame(fd, 'F', name, size)) return 0;
+        int sent = send_entry(a, fd, buffer);
+        if (sent == GONE) return 0;
+        if (sent == BROKEN) return 1;
+    }
+    send_all(fd, "Z", 1);
+    return 0;
+}
+
+JNIEXPORT void JNICALL
+Java_dev_niccc2007_filet_vfs_provider_RarNative_nativeStream(
+    JNIEnv *env, jclass clazz, jstring jpath, jint fd, jlong base) {
+    (void) clazz;
+    const char *path = (*env)->GetStringUTFChars(env, jpath, NULL);
+    if (path == NULL) return;
+    char *buffer = (char *) malloc(BLOCK_SIZE);
+    int seen = 0;
+    for (int opened = 0; buffer != NULL; opened++) {
+        char why[512];
+        if (opened > MAX_REOPENS) {
+            const char *enough = "too much of it is damaged";
+            send_frame(fd, 'X', enough, strlen(enough));
+            break;
+        }
+        struct archive *a = open_rar(path, NULL, base, why, sizeof(why));
+        if (a == NULL) {
+            send_frame(fd, 'X', why, strnlen(why, sizeof(why)));
+            break;
+        }
+        int more = send_from(a, fd, buffer, &seen);
+        archive_read_free(a);
+        if (!more) break;
+    }
+    free(buffer);
+    (*env)->ReleaseStringUTFChars(env, jpath, path);
 }
 
 /** Whether this file is a RAR at all, without listing it. Cheap, and used by the format probe. */
