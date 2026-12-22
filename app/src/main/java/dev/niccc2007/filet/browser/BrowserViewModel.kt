@@ -2075,6 +2075,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     private fun openUnclaimed(node: VNode, from: List<VNode>?, back: OpenRequest?, pane: PaneController) {
         viewModelScope.launch {
             var unread: Exception? = null
+            var code = false
             val kind = try {
                 // Sniffing reads the first few hundred bytes of the file, which for an unclaimed
                 // file on a mounted share is a socket read.
@@ -2087,6 +2088,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                             if (n <= 0) break
                             read += n
                         }
+                        code = dev.niccc2007.filet.vfs.provider.Sniff.codeNotVideo(node.extension, head.copyOf(read))
                         dev.niccc2007.filet.vfs.provider.Sniff.kindOf(head.copyOf(read))
                     }
                 }
@@ -2122,6 +2124,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 } else {
                     mountArchive(node, pane)
                 }
+            } else if (code && !graph.registry.isOverridden(node.extension)) {
+                // A .ts or .mts that is TypeScript, not a recording. An opener somebody chose still wins.
+                _openRequest.value = OpenRequest(node, HandlerId.TEXT, back = back)
             } else {
                 openWithRegistered(node, from, back, pane)
             }
