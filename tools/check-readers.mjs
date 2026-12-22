@@ -25,6 +25,9 @@ import { pathToFileURL } from "node:url";
 const DIR = join(import.meta.dirname, "..", "app/src/main/assets/readers");
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 
+/** Names of two ways a book's fonts are scrambled. They are written as addresses and only ever compared with. */
+const NAMES = ["http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC"];
+
 /** [files] is name to bytes. Answers what is wrong, one line each. */
 export function problems(files, pins) {
   const out = [];
@@ -35,7 +38,7 @@ export function problems(files, pins) {
       if (name.endsWith(".html") && /<script(?![^>]*\bsrc=)[^>]*>/i.test(s)) out.push(`${name}: inline script`);
       if (/\son\w+\s*=\s*["']/i.test(name.endsWith(".html") ? s : "")) out.push(`${name}: an inline handler`);
       if (/\beval\s*\(|new Function\s*\(/.test(s)) out.push(`${name}: eval`);
-      for (const m of s.matchAll(/["'(](?:https?:)?\/\/(?!www\.w3\.org\/)[\w.-]+/g)) out.push(`${name}: an address on the network, ${m[0].slice(1)}`);
+      for (const m of NAMES.reduce((t, n) => t.replaceAll(`'${n}'`, "''"), s).matchAll(/["'(](?:https?:)?\/\/(?!www\.w3\.org\/)[\w.-]+/g)) out.push(`${name}: an address on the network, ${m[0].slice(1)}`);
     } else if (!pins[name]) out.push(`${name}: not pinned. Engine files come from tools/vendor-readers.mjs`);
     else if (pins[name] !== sha(bytes)) out.push(`${name}: changed since it was vendored`);
   }
@@ -58,6 +61,8 @@ if (process.argv.includes("--selftest")) {
     ["an inline script", withFile("filet-x.html", "<script>go()</script>"), pins, 1],
     ["an inline handler", withFile("filet-x.html", '<b onclick="go()">x</b>'), pins, 1],
     ["a network address", withFile("filet-x.js", 'fetch("https://cdn.example/x")'), pins, 1],
+    ["a scheme's name", withFile("filet-x.js", "a === 'http://www.idpf.org/2008/embedding'"), pins, 0],
+    ["an address on that name's site", withFile("filet-x.js", "fetch('http://www.idpf.org/2008/embedding/x')"), pins, 1],
     ["eval", withFile("filet-x.js", "eval(x)"), pins, 1],
   ];
   let bad = 0;
