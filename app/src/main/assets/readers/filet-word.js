@@ -2,8 +2,9 @@
 // decides whether that is safe for this file), and the whole document takes their place when it is laid out.
 import { DocxDocument, DocxScrollViewer, fontFiles } from './silurus/docx.mjs'
 import { office } from './filet-fonts.js'
-import { failed, page, say, sayContents, saySoon, stamp, whole } from './filet-page.js'
+import { failed, page, prepare, say, sayContents, saySoon, stamp, whole } from './filet-page.js'
 
+prepare('docx_parser_bg.wasm')
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), MOST = 5, GAP = 6, TOP = 6, FOOT = 60
 
 page(async options => {

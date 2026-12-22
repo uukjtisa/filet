@@ -55,6 +55,13 @@ export const moved = () => {
   requestAnimationFrame(go)
 }
 
+/**
+ * An engine's own reader, made ready while the page still loads, and held for as long as the page is there.
+ * Every document an engine opens has it built anew, two seconds on a phone, unless one like it is still held.
+ */
+const held = []
+export const prepare = file => WebAssembly.compileStreaming(fetch(`./silurus/${file}`)).then(m => held.push(m), () => {})
+
 /** The open document, whole. */
 export const whole = async () => { const r = await fetch('../document'); if (!r.ok) throw Error('unreadable'); const b = await r.arrayBuffer(); stamp('read'); return b }
 

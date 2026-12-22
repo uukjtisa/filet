@@ -1,8 +1,9 @@
 // A presentation, one slide at a time: the slide centred at its largest, dragged to the next one, pinched larger.
 import { fontFiles, PptxPresentation } from './silurus/pptx.mjs'
 import { office } from './filet-fonts.js'
-import { failed, page, say, sayContents, saySoon, stamp, whole } from './filet-page.js'
+import { failed, page, prepare, say, sayContents, saySoon, stamp, whole } from './filet-page.js'
 
+prepare('pptx_parser_bg.wasm')
 const $ = q => document.querySelector(q), clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const MOST = 5, SIDE = 8, WIDEST = 4096
 
