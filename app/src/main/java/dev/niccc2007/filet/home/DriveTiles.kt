@@ -1,21 +1,19 @@
 package dev.niccc2007.filet.home
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,8 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -58,7 +54,6 @@ import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,6 +63,7 @@ import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.home.HomeArrange.DriveKind
 import dev.niccc2007.filet.home.HomeArrange.Layout
 import dev.niccc2007.filet.ui.tabs.Tiles
+import dev.niccc2007.filet.ui.reduceMotion
 import dev.niccc2007.filet.ui.theme.Filet
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -185,6 +181,7 @@ internal fun DriveRows(
                             // group moved, the groups did not. In the edit state each heading has
                             // the same up and down arrows as a card's strip.
                             val shut = !editing && folded(kind)
+                            val still = reduceMotion()
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 GroupRule(kind.title, ids.size, shut, Modifier.weight(1f), onToggle = if (editing) null else ({ onFold(kind) }))
                                 if (editing && drawn.size > 1) {
@@ -195,8 +192,8 @@ internal fun DriveRows(
                             }
                             AnimatedVisibility(
                                 !shut,
-                                enter = expandVertically(tween(180, easing = EaseOut)) + fadeIn(tween(140)),
-                                exit = shrinkVertically(tween(180, easing = EaseOut)) + fadeOut(tween(100)),
+                                enter = if (still) EnterTransition.None else expandVertically(tween(FOLD_MS, easing = EaseOut), expandFrom = Alignment.Top),
+                                exit = if (still) ExitTransition.None else shrinkVertically(tween(FOLD_MS, easing = EaseOut), shrinkTowards = Alignment.Top),
                             ) { group(ids) }
                         }
                     }
@@ -209,16 +206,17 @@ internal fun DriveRows(
 }
 
 /**
- * A drive group's title in a line across the whole card: a short run, the title, the rest, and an
- * arrow at the end, down while the group is open and right while it is folded. Folded, the title
- * carries how many drives are in there, since nothing else would say so. The whole line is the
- * button; with no [onToggle] (the edit state) it is a title and has no arrow.
+ * A drive group's title in a line across the whole card: a short stub, the title where a plain one
+ * would start, the rest of the line, and a thin arrow at the end, down while the group is open and
+ * right while it is folded. Folded, the title carries how many drives are in there, since nothing
+ * else would say so. The whole line is the button; with no [onToggle] (the edit state) it is a
+ * title and has no arrow.
  */
 @Composable
 private fun GroupRule(title: String, count: Int, shut: Boolean, modifier: Modifier, onToggle: (() -> Unit)?) {
     val colors = Filet.colors
     val rule = colors.fg3.copy(alpha = 0.45f)
-    val turn by animateFloatAsState(if (shut) 0f else 90f, tween(180, easing = EaseOut), label = "fold")
+    val turn = animateFloatAsState(if (shut) 0f else 90f, tween(if (reduceMotion()) 0 else FOLD_MS, easing = EaseOut), label = "fold")
     Row(
         modifier
             .then(
@@ -229,38 +227,31 @@ private fun GroupRule(title: String, count: Int, shut: Boolean, modifier: Modifi
                     .semantics { stateDescription = if (shut) "Folded" else "Open" },
             )
             .heightIn(min = 34.dp)
-            .padding(horizontal = 15.dp),
+            .padding(end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.weight(1f).height(1.dp).background(rule))
+        Box(Modifier.width(9.dp).height(1.dp).background(rule))
+        Spacer(Modifier.width(6.dp))
         Text(
             title.uppercase(Locale.US) + if (shut) " · $count" else "",
-            fontSize = 9.5.sp,
-            letterSpacing = 0.9.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 9.sp,
+            letterSpacing = 0.8.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            color = colors.fg2,
+            color = colors.fg3,
         )
-        Box(Modifier.weight(2f).height(1.dp).background(rule))
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f).height(1.dp).background(rule))
         if (onToggle != null) {
-            Canvas(Modifier.size(9.dp)) {
-                rotate(turn) {
-                    drawPath(
-                        Path().apply {
-                            moveTo(size.width * 0.2f, 0f)
-                            lineTo(size.width * 0.95f, size.height / 2)
-                            lineTo(size.width * 0.2f, size.height)
-                            close()
-                        },
-                        colors.fg2,
-                    )
-                }
-            }
+            Spacer(Modifier.width(6.dp))
+            // Turned while drawing, so a step of the turn lays nothing out again.
+            Icon(FiletIcons.Chevron, null, tint = colors.fg3, modifier = Modifier.size(13.dp).graphicsLayer { rotationZ = turn.value })
         }
     }
 }
+
+/** How long a group takes to fold or open. */
+private const val FOLD_MS = 170
 
 /**
  * One drive, with the edit state's eye, lift and slide.
@@ -294,6 +285,7 @@ private fun DriveTile(
     val finger by rememberUpdatedState(onFinger)
     val letGo by rememberUpdatedState(onLetGo)
     val isHeld by rememberUpdatedState(held)
+    val isEditing by rememberUpdatedState(editing)
     val shape = RoundedCornerShape(13.dp)
 
     Box(
@@ -310,6 +302,11 @@ private fun DriveTile(
                 val before = last[0]
                 last[0] = at
                 if (before == null || before == at) return@onGloballyPositioned
+                // Bug identified here: this slide answered every move of a slot, and a group folding
+                // above moves the ones below on every frame, so each of their drives was started
+                // back from where it had been, over and over, and the groups under it seemed to
+                // fold with it. Drives only change places in the edit state.
+                if (!isEditing) return@onGloballyPositioned
                 // The slot moved. Start the drawing where it was and let it travel; a held tile
                 // only keeps its place under the finger, which the next move event then takes on.
                 scope.launch {

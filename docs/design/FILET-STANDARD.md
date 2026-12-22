@@ -528,7 +528,7 @@ No Material `Card`. [M material] Four kinds:
 - **A head note** is one strip-note line saying what a folder belongs to, with its way back. It
   sits in the folder's head slot (FolderBody's `top`), so it scrolls with the rows.
 - **A group rule** (`GroupRule`, DriveTiles) names a group inside a card: a 1 dp line across the
-  whole card, the 9.5 sp title a third of the way in, and a small filled arrow at the end, down
+  whole card, the 9 sp title where a plain one starts (15 dp), and a thin chevron at the end, down
   while open and right while folded. The whole line is the button. Folded, the title carries its
   count ("ON THIS PHONE · 3"). Where the group can be rearranged it stays open and has no arrow.
 - **A head dashboard** is a folder's head when the folder is a thing being worked on (an APK
