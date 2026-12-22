@@ -24,17 +24,17 @@ const about = (font, s) => { if (JOINED.test(s)) return width(font, s); let f = 
 const DATES = f => /[dmyhs]/i.test(f.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, ''))
 const engine = () => { prepare('xlsx_parser_bg.wasm'); return Promise.all([import('./silurus/xlsx.mjs'), import('./silurus/grid-geometry-yvWZvfnR.js')]) }
 warm(async () => { const [{ fontFiles, XlsxWorkbook }] = await engine(), { tinySheet } = await import('./filet-tiny.js'), w = await XlsxWorkbook.load(tinySheet(), { fonts: office(fontFiles) }); await w.renderViewport(document.createElement('canvas'), 0, { row: 1, col: 1, rows: 8, cols: 4 }, { width: 300, height: 200, dpr: 1, cellScale: 1 }); w.destroy() })
-const book = async options => {
+const book = async (options, given) => {
   const [{ fontFiles, XlsxWorkbook }, { t: Grid }] = await engine()
-  const w = await XlsxWorkbook.load(await bytes(), { password: options.password || undefined, fonts: office(fontFiles) }); stamp('parsed')
+  const w = await XlsxWorkbook.load(given ?? await bytes(), { password: options.password || undefined, fonts: office(fontFiles) }); stamp('parsed')
   const styles = w.parsedWorkbook?.styles, known = new Map()
   const face = ws => ({ size: ws.defaultFontSize ?? 11, name: ws.defaultFontFamily ?? 'Calibri' })
   const dated = id => id >= 14 && id <= 22 || id >= 45 && id <= 47 || DATES(styles?.numFmts?.find(n => n.numFmtId === id || n.id === id)?.formatCode ?? '')
   const looks = new Map(), look = (ws, cell) => { const k = cell.styleIndex ?? 0; let l = looks.get(ws); if (!l) looks.set(ws, l = new Map()); let o = l.get(k); if (!o) l.set(k, o = seen(ws, cell)); return o }
   const seen = (ws, cell) => { const x = styles?.cellXfs?.[cell.styleIndex ?? 0], f = styles?.fonts?.[x?.fontId] ?? face(ws), px = (f.size ?? 11) * 4 / 3; return { px, font: `${f.italic ? 'italic ' : ''}${f.bold ? 700 : 400} ${px}px "${(f.name ?? 'Calibri').replace(/["\\]/g, '')}", Calibri, Carlito, sans-serif`, wrap: !!x?.wrapText, turned: !!x?.textRotation, format: x?.numFmtId ?? 0, dated: dated(x?.numFmtId ?? 0) } }
 
-  /** Everything about a sheet's own sizes and words, once. */
-  const read = async tab => {
+  /** Everything about a sheet's own sizes and words, once. [gentle] leaves room for a finger meanwhile. */
+  const read = async (tab, gentle) => {
     if (known.has(tab)) return known.get(tab)
     const ws = await w.getWorksheet(tab), probe = 16384; let rows = 1, cols = 1
     // a sheet that is one chart and no cells: a single cell of a page's shape, with the chart over all of it
@@ -57,7 +57,7 @@ const book = async options => {
     const longest = new Map(), shapes = new Set()
     // two amounts of one style with as many figures are as wide as each other, and so are two of the same day
     const shape = (c, cell, l) => { const v = cell.value.number, a = Math.abs(v), k = l.dated ? Math.floor(v) % 1461 : l.format === 0 ? String(v).length : figures(a); return c + '|' + (cell.styleIndex ?? 0) + '|' + (v < 0 ? '-' : '') + k }
-    for (const [r, m] of all) for (const [c, cell] of m) {
+    let since = performance.now(); for (const [r, m] of all) { if (gentle && performance.now() - since > 12) { await new Promise(r => setTimeout(r)); since = performance.now() } for (const [c, cell] of m) {
       if (cell.value.type === 'empty' || !natC[c - 1]) continue
       const l = look(ws, cell); if (cell.value.type === 'number' && !l.wrap && !l.turned && !joined.has(r * 20000 + c)) { const k = shape(c, cell, l); if (shapes.has(k)) { loR[r - 1] = Math.max(loR[r - 1], Math.ceil(l.px * 1.3) + 1); continue } shapes.add(k) }
       const s = w.cellText(ws, cell); if (!s) continue
@@ -69,7 +69,7 @@ const book = async options => {
       const near = m.get(c + 1); if (!stiff && (!near || near.value.type === 'empty') && c < cols) continue
       const key = c + l.font, long = longest.get(key) ?? 0, rough = about(l.font, s); if (rough <= long) continue; longest.set(key, rough)
       const wide = width(l.font, s) * 1.04 + 8; loC[c - 1] = Math.max(loC[c - 1], stiff ? wide : Math.min(wide, WIDE, natC[c - 1]))
-    }
+    } }
     for (const m of joined.values()) for (let r = m.top; r <= Math.min(m.bottom, rows); r++) loR[r - 1] = Math.max(loR[r - 1], restR * .8)
     const natR = loR.map((_, i) => Math.round((ws.rowHeights[i + 1] ?? 0) * 4 / 3))
     for (const r of ws.rows) if (r.index <= rows) { if (r.hidden) natR[r.index - 1] = -1; else if (r.height != null && !natR[r.index - 1]) natR[r.index - 1] = Math.round(r.height * 4 / 3) }
@@ -141,14 +141,19 @@ const plain = async options => {
 
 page(async options => {
   for (const [k, v] of Object.entries(options.colours)) document.documentElement.style.setProperty('--' + k, v)
-  const doc = await (options.plain ? plain : book)(options), sheet = $('#sheet'), tops = $('#tops'), sides = $('#sides'), marks = $('#marks')
+  // A long workbook comes with a copy of its first rows (the app cuts it, SheetCut). They are shown and can be used
+  // while the whole of it is read, and give way to it where they stand: the row numbers have the room they will need.
+  let doc = null, late = false, long = false, came; const ready = new Promise(r => { came = r })
+  if (options.first) try { doc = await book(options, Uint8Array.from(atob(options.first), c => c.charCodeAt(0)).buffer); late = long = true } catch { /* the whole one says what is wrong with it */ }
+  doc ??= await (options.plain ? plain : book)(options)
+  const sheet = $('#sheet'), tops = $('#tops'), sides = $('#sides'), marks = $('#marks')
   const s = { tab: 0, z: 0, x: 0, y: 0, cw: 0, rh: 0, excel: false, cell: null, touched: false, under: 0 }
   const sized = m => { const k = MARK.exec(m ?? ''); if (k) Object.assign(s, { z: clamp(+k[1], LEAST, MOST), cw: clamp(+k[2], -1, 1), rh: clamp(+k[3], -1, 1), excel: k[4] === '1', touched: true }) }
   sized(options.mark); sheet.classList.toggle('table', !!options.plain)
   const map = tiles($('#cells'), (canvas, ...range) => doc.paint(canvas, drawn, ...range))
   let m, C, R, A, B, W, H, laid = 0, drawn = -1, G = 22, GH = 18, job = Promise.resolve(), hits = [], hit = -1, looked = 0, shut = false
   const percent = z => Math.round(clamp(z, LEAST, MOST) * 100) / 100
-  const measure = () => { GH = m.bare ? 0 : 18; G = m.bare ? 0 : m.rows > 9999 ? 36 : m.rows > 999 ? 30 : m.rows > 99 ? 26 : 22; W = Math.max(40, sheet.clientWidth - G); H = Math.max(40, sheet.clientHeight - GH)
+  const measure = () => { GH = m.bare ? 0 : 18; G = m.bare ? 0 : m.rows > 9999 || long ? 36 : m.rows > 999 ? 30 : m.rows > 99 ? 26 : 22; W = Math.max(40, sheet.clientWidth - G); H = Math.max(40, sheet.clientHeight - GH)
     const put = (e, l, t, w, h) => Object.assign(e.style, { left: l + 'px', top: t + 'px', width: w + 'px', height: h + 'px' }); put($('#corner'), 0, 0, G, GH); put(tops, G, 0, W, GH); put(sides, 0, GH, G, H); put($('#cells'), G, GH, W, H); put(marks, G, GH, W, H) }
 
   /** The sizes at zoom [z], at 100%: the file's own, or poured over the screen. */
@@ -206,7 +211,8 @@ page(async options => {
     const t = q[0] + G, u = q[1] + GH, e = Math.min(q[2], W) + G, d = Math.min(q[3], H) + GH, top = g[0] < m.pinR || B.pos(g[0]) - s.y >= B.pos(m.pinR), left = g[1] < m.pinC || A.pos(g[1]) - s.x >= A.pos(m.pinC); picked(sel.kind, top && left ? [t, u, 0] : null, q[2] <= W + 1 && q[3] <= H + 1 ? [e, d, 0] : null, [t, u, e, d], w, h, more) }
   const drop = () => { if (!sel) return; sel = null; paint(); unpicked() }
   const cellAt = (x, y) => { const [a, b] = spot(clamp(x, 0, W - 1), clamp(y, 0, H - 1)); return [Math.min(b[0], Math.max(m.rows - 1, 0)), Math.min(a[0], Math.max(m.cols - 1, 0))] }
-  const take = (kind, r, c) => { s.cell = null; sel = { kind, a: [r, c], b: [r, c] }; showPick() }
+  // what reaches past the first rows waits for the rest, or less than was asked for would be copied
+  const take = async (kind, r, c) => { if (late && (kind === 'columns' || kind === 'sheet')) await ready; if (shut) return; s.cell = null; sel = { kind, a: [r, c], b: [r, c] }; showPick() }
   const holdAt = (x, y) => { if (x < 0 || y < 0) return head_(x, y); const [r, c] = cellAt(x, y), [t, l, b, e] = joined(r, c); take('cells', t, l); if (b - t > 1 || e - l > 1) { sel.b = [b - 1, e - 1]; showPick() } }
   // a tap on a letter, a number, or the corner where they meet
   const head_ = (x, y) => x < 0 && y < 0 ? take('sheet', 0, 0) : y < 0 ? take('columns', 0, cellAt(x, 0)[1]) : take('rows', cellAt(0, y)[0], 0)
@@ -219,14 +225,14 @@ page(async options => {
     for (let i = g[0]; i <= Math.min(g[2], m.rows - 1) && n < LETTERS; i++) { if (!B.size(i)) continue; const line = []; for (let j = g[1]; j <= Math.min(g[3], m.cols - 1); j++) { if (!A.size(j)) continue; const [t, l] = joined(i, j), v = t === i && l === j ? doc.at(s.tab, i, j).text : ''; line.push(v); n += v.length + 1 } rows.push(line) }
     return tabbed(rows).slice(0, LETTERS) }
 
-  const tell = () => { const r = B.find(s.y + B.pos(m.pinR)), c = A.find(s.x + A.pos(m.pinC)), most = Math.max(0, B.all - H); saySoon('place', { item: r, within: clamp((s.y + B.pos(m.pinR) - B.pos(r)) / Math.max(1, B.size(r)), 0, 1), part: s.tab, column: c, whole: most ? clamp(s.y / most, 0, 1) : 0, mark: [s.z, +s.cw.toFixed(2), +s.rh.toFixed(2), s.excel ? 1 : 0].join('|'), top: s.y <= 0 && s.x <= 0, end: s.y >= most && most > 0 }) }
+  const tell = () => { const r = B.find(s.y + B.pos(m.pinR)), c = A.find(s.x + A.pos(m.pinC)), most = Math.max(0, B.all - H); saySoon('place', { item: r, within: clamp((s.y + B.pos(m.pinR) - B.pos(r)) / Math.max(1, B.size(r)), 0, 1), part: s.tab, column: c, whole: most ? clamp(s.y / most, 0, 1) : 0, mark: [s.z, +s.cw.toFixed(2), +s.rh.toFixed(2), s.excel ? 1 : 0].join('|'), top: s.y <= 0 && s.x <= 0, end: !late && s.y >= most && most > 0 }) }
   // where it is gets told once it rests: the app does work of its own for every report, and a pan needs that time
   let due = false, rest; const move = () => { hold(); moved(); if (sel) moving(sel.kind); if (due) return; due = true; requestAnimationFrame(() => { due = false; if (shut) return; map.place(s.z, s.x, s.y); paint(); clearTimeout(rest); rest = setTimeout(() => { if (shut) return; tell(); if (sel) showPick() }, 120) }) }
 
   // One change of sizes at a time; whatever was asked for meanwhile is in the state by the time the next one starts.
   let wanted = 0; const refit = (keep, before) => { const mine = ++wanted; return job = job.then(async () => {
     if (shut || mine !== wanted && !before) return; const from = keep && A ? spot(...keep) : null; await before?.()
-    const slow = setTimeout(() => say('count', { all: false }), 350); try { [C, R] = fit(s.z); lay(); if (from) back(from); hold(); const other = s.tab !== drawn; await doc.size(s.tab, C, R); if (shut) return; drawn = s.tab; await map.renew(s.z, s.x, s.y, other); if (shut) return; map.place(s.z, s.x, s.y); paint(); tell(); if (sel) showPick() } finally { clearTimeout(slow); say('count', { all: true }) }
+    const slow = setTimeout(() => say('count', { all: false }), 350); try { [C, R] = fit(s.z); lay(); if (from) back(from); hold(); const other = s.tab !== drawn; await doc.size(s.tab, C, R); if (shut) return; drawn = s.tab; await map.renew(s.z, s.x, s.y, other); if (shut) return; map.place(s.z, s.x, s.y); paint(); tell(); if (sel) showPick() } finally { clearTimeout(slow); say('count', { all: !late }) }
   }).catch(failed) }
   const open = async (tab, where) => { stop(); s.cell = null; if (sel) { sel = null; unpicked() } await refit(null, async () => { s.tab = tab; m = await doc.read(tab); measure(); if (!(s.touched && s.z)) s.z = opening(); s.x = s.y = 0; [C, R] = fit(s.z); lay(); if (where) { s.x = A.pos(where[1]) - A.pos(m.pinC); s.y = B.pos(where[0]) - B.pos(m.pinR) + B.size(where[0]) * (where[2] ?? 0) } }) }
 
@@ -262,6 +268,15 @@ page(async options => {
   await open(tabs.includes(options.part) ? options.part : tabs[0] ?? 0, options.item || options.column ? [options.item ?? 0, options.column ?? 0, options.within] : null)
   let first = true, was = [0, 0]; new ResizeObserver(() => { const now = [sheet.clientWidth, sheet.clientHeight]; if (first) { first = false; was = now; return } if (now[0] === was[0] && now[1] === was[1]) return; was = now; const o = s.touched ? 0 : 1; refit(corner(), async () => { measure(); if (o) s.z = opening() }) }).observe(sheet)
   sayContents(tabs.map(i => ({ title: doc.names[i].slice(0, 120), mark: String(i) }))); say('shown', { pages: tabs.length })
+  /** The whole takes the place of its first rows once no finger is on them, with the same cell in the corner. */
+  const rest_ = async () => {
+    say('count', { all: false }); await frame(); await frame()
+    const all = await book(options); if (shut) return all.close()
+    let at = -1; while (at !== s.tab) { at = s.tab; await all.read(at, true); while (!shut && (down.size || fling || last)) await frame() }
+    if (shut) return all.close()
+    await refit(corner(), async () => { if (s.tab !== at) await all.read(s.tab); const old = doc; doc = all; late = false; m = await all.read(s.tab); measure(); old.close() }); came()
+  }
+  if (late) rest_().catch(e => { late = false; came(); failed(e, true) })
 
   return {
     tab: i => { if (tabs.includes(i) && i !== s.tab) { Object.assign(s, { touched: false, cw: 0, rh: 0, excel: false }); return open(i) } },
@@ -269,10 +284,11 @@ page(async options => {
     columns: v => { s.cw = clamp(v, -1, 1); if (!s.excel) return refit([W / 2, H / 3]) }, rows: v => { s.rh = clamp(v, -1, 1); if (!s.excel) return refit([W / 2, H / 3]) },
     excel: on => { Object.assign(s, { excel: !!on, cw: 0, rh: 0, touched: false }); return refit(corner(), async () => { s.z = opening() }) },
     /** To a kept place: its sheet, row and column, at the sizes it had. */
-    visit: (part, r, c, mark) => { sized(mark); return open(tabs.includes(part) ? part : s.tab, [r, c]) },
+    visit: async (part, r, c, mark) => { if (late && r > 100) await ready; sized(mark); return open(tabs.includes(part) ? part : s.tab, [r, c]) },
     go: (r, c) => { s.x = A.pos(c) - A.pos(m.pinC); s.y = B.pos(r) - B.pos(m.pinR); move() }, clear: () => { s.cell = null; paint() }, under: n => { s.under = n; move() },
     find: async w => {
       const mine = ++looked, q = w.toLowerCase(); hits = []; hit = -1
+      if (late && q) { found(true); await ready; if (mine !== looked) return }
       const land = async () => { const r = B.find(s.y + B.pos(m.pinR)), k = hits.findIndex(h => h[0] === s.tab && h[1] >= r); hit = k < 0 ? 0 : k; await see() }
       if (q) for (const t of tabs) {
         const f = (x, r, c) => { if (hits.length < HITS && x.toLowerCase().includes(q)) hits.push([t, r, c]) }

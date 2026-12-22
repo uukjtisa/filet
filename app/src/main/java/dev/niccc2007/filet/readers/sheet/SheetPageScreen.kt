@@ -81,7 +81,10 @@ import dev.niccc2007.filet.ui.reduceMotion
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.Papers
 import dev.niccc2007.filet.vfs.VNode
+import dev.niccc2007.filet.vfs.provider.LocalProvider
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * A workbook, or a text table (.csv, .tsv), filling the screen: its columns and rows take the room
@@ -112,6 +115,18 @@ private fun Pages(vm: BrowserViewModel, node: VNode, state: ReaderState, table: 
     val find = rememberDocFind(state)
     var sizes by remember(state) { mutableStateOf(false) }
     var of by remember(state) { mutableStateOf(SheetFit.Of.SIZE) }
+
+    // A long workbook's first rows are cut out of it here, while the engine starts.
+    val cut = !table && node.size in CUT_FROM..CUT_TO && node.path.scheme == LocalProvider.SCHEME
+    var first by remember(state) { mutableStateOf<ByteArray?>(null) }
+    var looked by remember(state) { mutableStateOf(!cut) }
+    LaunchedEffect(state) {
+        if (!cut) return@LaunchedEffect
+        DocEngines.expect(context, DocEngines.Draw.SHEET, soon = true)
+        first = withContext(Dispatchers.IO) { runCatching { vm.openRead(node).use { SheetCut.of(it) } }.getOrNull() }
+        state.clock?.at("first rows cut", first?.size ?: 0)
+        looked = true
+    }
 
     val place = state.place
     val fit = SheetFit.read(place?.mark)
@@ -151,7 +166,7 @@ private fun Pages(vm: BrowserViewModel, node: VNode, state: ReaderState, table: 
         FindBar(find, state)
         Row(Modifier.weight(1f).fillMaxWidth()) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                ReaderView(state, DocEngines.Draw.SHEET, if (table) scheme.background else Papers.Sheet.ground, Modifier.fillMaxSize()) {
+                if (looked) ReaderView(state, DocEngines.Draw.SHEET, if (table) scheme.background else Papers.Sheet.ground, Modifier.fillMaxSize()) {
                     val look = if (table) {
                         DocStart.Sheet.Colours(scheme.background, colors.sunken, colors.high, colors.fg3, colors.sel, colors.accent, ink = scheme.onSurface, raised = colors.raised)
                     } else {
@@ -159,7 +174,8 @@ private fun Pages(vm: BrowserViewModel, node: VNode, state: ReaderState, table: 
                         DocStart.Sheet.Colours(p.ground, p.head, p.line, p.letters, p.chosen, p.accent)
                     }
                     // Started again after the phone took its memory back: where it was.
-                    DocStart.Sheet(state.password, table, still, look, at = state.place)
+                    val at = state.place
+                    DocStart.Sheet(state.password, table, still, look, at, first = first.takeIf { at == null || at.item < SheetCut.ROWS / 3 })
                 }
                 PickLayer(vm, state)
                 ReaderNotes(vm, node, state, plain = DocEngines.Draw.SHEET.plainly)
@@ -175,6 +191,10 @@ private fun Pages(vm: BrowserViewModel, node: VNode, state: ReaderState, table: 
     }
     state.link?.let { url -> LinkSheet(url, onDismiss = { state.link = null }, say = { vm.toast(it) }) }
 }
+
+/** Below this a workbook opens at once; above, cutting it would take as long as it saves. Bytes, as it is packed. */
+private const val CUT_FROM = 200_000L
+private const val CUT_TO = 60_000_000L
 
 private fun close(state: ReaderState) {
     state.cell = null
