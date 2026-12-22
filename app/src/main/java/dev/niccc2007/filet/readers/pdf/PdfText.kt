@@ -42,6 +42,9 @@ internal class PdfText(private val context: Context, val state: ReaderState, pri
     private var started = false
     private val waiting = ArrayList<DocOrder>()
 
+    /** The last thing asked of the page, until it is known to answer still. */
+    private var open: DocOrder? = null
+
     /** Nothing can be had from it any more. */
     var over by mutableStateOf(false)
         private set
@@ -65,7 +68,7 @@ internal class PdfText(private val context: Context, val state: ReaderState, pri
             start()
         }
         if (over) return none(o)
-        if (state.shown) state.page?.ask(o) else waiting += o
+        if (state.shown) { state.page?.ask(o); open = o } else waiting += o
         asked++
     }
 
@@ -96,7 +99,7 @@ internal class PdfText(private val context: Context, val state: ReaderState, pri
         state.page = null
         state.spots = null
         state.hit = null
-        waiting.toList().also { waiting.clear() }.forEach(::none)
+        (waiting + listOfNotNull(open)).also { waiting.clear(); open = null }.forEach(::none)
     }
 
     /** Whether the page still answers at all: a script that never ends keeps its own clock from ringing. */
@@ -104,7 +107,7 @@ internal class PdfText(private val context: Context, val state: ReaderState, pri
         val page = state.page ?: return false
         val heard = CompletableDeferred<Unit>()
         page.picked { heard.complete(Unit) }
-        return withTimeoutOrNull(ANSWER_MS) { heard.await() } == null
+        return (withTimeoutOrNull(ANSWER_MS) { heard.await() } == null).also { if (!it) open = null }
     }
 
     fun close() {

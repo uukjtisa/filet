@@ -378,7 +378,7 @@ private const val SETTLE_MS = 140L
 
 /** How long a finger holds still before the word under it is selected, and how near the edge an end is held to go on. */
 private const val HOLD_MS = 480L
-private const val EDGE = 0.05f
+private const val EDGE = 0.09f
 
 // On paper, whatever the theme: the marks every reader makes.
 private val PICKED = Color(0x6B7FA8B8) // STANDARD OK: a mark on the document's own paper, the same in every reader
@@ -706,22 +706,24 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
             )
         }
         if (words.starting) CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(12.dp).size(18.dp), color = colors.accent, strokeWidth = 2.dp)
-        if (spots != null && viewport.width > 0) {
-            val picked by remember(spots) { derivedStateOf { place().picked(spots, moving = state.isScrollInProgress && creep == null) } }
-            PickLayer(
-                vm, picked, text = words.state::text,
-                ask = { o ->
-                    if (o !is DocOrder.Reach) words.state.ask(o)
-                    else {
-                        creep = o.takeIf { !it.done && (it.y < EDGE || it.y > 1 - EDGE) }
-                        place().page(o.x * viewport.width, o.y * viewport.height)?.let { words.state.ask(o.copy(x = it.x, y = it.y, page = it.page)) }
-                    }
-                },
-            )
-        }
         SpotCard(saved, Modifier.align(Alignment.TopEnd)) { s ->
             scope.launch { state.scrollToItem(ReadingSpots.goal(s, node.mtime, doc.pages).item) }
         }
+    }
+    // Beside the pages and not on them: a touch on a handle or the bar is theirs alone. The pages took it too
+    // once, so a finger resting on a handle picked the word under it, and a zoomed page slid as an end was dragged.
+    if (spots != null && viewport.width > 0) {
+        val picked by remember(spots) { derivedStateOf { place().picked(spots, moving = state.isScrollInProgress && creep == null) } }
+        PickLayer(
+            vm, picked, text = words.state::text,
+            ask = { o ->
+                if (o !is DocOrder.Reach) words.state.ask(o)
+                else {
+                    creep = o.takeIf { !it.done && (it.y < EDGE || it.y > 1 - EDGE) }
+                    place().page(o.x * viewport.width, o.y * viewport.height)?.let { words.state.ask(o.copy(x = it.x, y = it.y, page = it.page)) }
+                }
+            },
+        )
     }
 
     if (jumping) {
