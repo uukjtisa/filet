@@ -569,6 +569,11 @@ fun PlayerOverflow(
                             ) { page = PanelPage.DISC }
                         }
                         PanelRule()
+                        // Bug identified here: with a This file page, this panel drew only the way to
+                        // it, while the page left out Share, Details and Open with as this panel's own
+                        // rows, so the player had none of the three. Share is here either way; the page
+                        // has the other two. PLAYER_PANEL_HAS is what the page leaves out.
+                        PanelRow("Share", colors.accent, null, icon = FiletIcons.Share) { open = false; onShare() }
                         if (file != null) {
                             PanelRow("This file", colors.accent, null, icon = FiletIcons.Folder, chevron = true) { page = PanelPage.FILE }
                         } else {
@@ -576,7 +581,6 @@ fun PlayerOverflow(
                                 open = false
                                 onExternal()
                             }
-                            PanelRow("Share", colors.accent, null, icon = FiletIcons.Share) { open = false; onShare() }
                             PanelRow("Details", colors.accent, null, icon = FiletIcons.Info) {
                                 open = false
                                 onProperties()

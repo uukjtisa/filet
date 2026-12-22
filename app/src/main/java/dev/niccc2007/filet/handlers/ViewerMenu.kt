@@ -108,9 +108,9 @@ internal fun ViewerMore(
  * The file's rows on a page of a panel a screen already has: the music player's This file page,
  * whose file is the track playing now rather than the one it was opened on.
  *
- * The page IS This file, so its rows are drawn on it rather than behind another level. Open
- * location and Metadata lead it: they are quick rows in every other viewer, and the player's
- * panel above the page carries the other three (Share, Details, Open with) itself.
+ * The page IS This file, so its rows are drawn on it rather than behind another level. The rows
+ * that are quick ones in every other viewer lead it, all but Share, which is on the player's
+ * panel above the page.
  */
 @Composable
 internal fun ColumnScope.ViewerFileRows(
@@ -129,8 +129,8 @@ internal fun ColumnScope.ViewerFileRows(
     for (a in file) PanelEntry(a, null, close, vm::toast)
 }
 
-/** The quick rows the music player's own panel already has, in its own words. */
-private val PLAYER_PANEL_HAS = setOf("share", "details", "openwith")
+/** The quick rows the music player's own panel always has, in its own words. A row named here that the panel doesn't draw is in neither place. */
+internal val PLAYER_PANEL_HAS = setOf("share")
 
 /**
  * The same rows as items of a [dev.niccc2007.filet.ui.dialogs.PopMenu], for the video player,
