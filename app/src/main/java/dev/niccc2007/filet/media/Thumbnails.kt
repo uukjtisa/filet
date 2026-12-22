@@ -79,6 +79,7 @@ object Thumbnails {
      */
     private fun previewOf(extension: String): Kind? = when {
         FileTypes.norm(extension) == APK -> Kind.APK
+        FileTypes.norm(extension) in dev.niccc2007.filet.apk.BundleRoute.BUNDLE_EXTENSIONS -> Kind.BUNDLE
         dev.niccc2007.filet.handlers.SvgPicture.handles(extension) -> Kind.SVG
         else -> when (FileTypes.thumbnailKind(extension, Build.VERSION.SDK_INT)) {
             TypeKind.IMAGE -> Kind.IMAGE
@@ -93,7 +94,7 @@ object Thumbnails {
      * `BitmapFactory` cannot read one, so every .svg was a page with a tag on it. Bug identified
      * there; it is now drawn with the viewer's own renderer, once, and kept like any other preview.
      */
-    private enum class Kind { IMAGE, SVG, VIDEO, AUDIO, APK }
+    private enum class Kind { IMAGE, SVG, VIDEO, AUDIO, APK, BUNDLE }
 
     private const val APK = "apk"
 
@@ -312,6 +313,7 @@ object Thumbnails {
                     else -> sealed(context, path) { fromAudio(it, px, square) }
                 }
                 Kind.APK -> os?.let { fromApk(context, it, px) }
+                Kind.BUNDLE -> os?.let { fromBundle(context, it, px) }
                 null -> null
             }
         }.getOrNull()
@@ -506,6 +508,51 @@ object Thumbnails {
      * the first thing the screen is for.
      */
     fun apkIcon(context: Context, os: String, px: Int): Bitmap? = fromApk(context, os, px)
+
+    /**
+     * An `.xapk`, `.apkm` or `.apks`: the picture it carries, else its main APK's icon. Android reads
+     * an icon from a file and nothing else, so without a picture the main APK is copied out for as
+     * long as that takes. Not a very large one: a picture in a list isn't worth a gigabyte of
+     * writing. A broken bundle gives none, and its row keeps the plain icon.
+     */
+    private fun fromBundle(context: Context, os: String, px: Int): Bitmap? =
+        dev.niccc2007.filet.apk.BundleReader.Zipped(java.io.File(os)).use { zip ->
+            kotlinx.coroutines.runBlocking {
+                zip.entries().firstOrNull { it.name.equals("icon.png", true) }
+                    ?.let { e -> runCatching { zip.open(e.name).use { bundlePicture(it, px) } }.getOrNull() }
+                    ?.let { return@runBlocking it }
+                val base = dev.niccc2007.filet.apk.BundleReader.read(zip, os, dev.niccc2007.filet.apk.BundleReader.phone(context)).base
+                if (base.size > BASE_MOST) return@runBlocking null
+                val copy = java.io.File.createTempFile("bundle", ".apk", context.cacheDir)
+                try {
+                    zip.open(base.entry).use { i -> copy.outputStream().use { i.copyTo(it, 256 * 1024) } }
+                    fromApk(context, copy.absolutePath, px)
+                } finally {
+                    copy.delete()
+                }
+            }
+        }
+
+    /** The picture a bundle carries, at [px]. Null when it isn't one, or is too large to be an icon. */
+    fun bundlePicture(from: java.io.InputStream, px: Int): Bitmap? {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        while (true) {
+            val n = from.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            if (out.size() > PICTURE_MOST) return null
+        }
+        val bytes = out.toByteArray()
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val opts = BitmapFactory.Options().apply { inSampleSize = ThumbSize.sample(bounds.outWidth, bounds.outHeight, px, false) }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.let { fit(it, px, square = false) }
+    }
+
+    private const val PICTURE_MOST = 8 * 1024 * 1024
+    private const val BASE_MOST = 400L * 1024 * 1024
 
     private fun fromApk(context: Context, os: String, px: Int): Bitmap? {
         val pm = context.packageManager

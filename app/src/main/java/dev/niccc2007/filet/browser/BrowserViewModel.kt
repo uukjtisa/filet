@@ -3228,7 +3228,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             return ArchiveTools(set = true, mergeBlocked = if (rar) dev.niccc2007.filet.vfs.provider.SplitTools.refusal(true, emptyList(), "merged") else null, rar = rar)
         }
         if (!Archives.opensByName(one.name)) return null
-        return ArchiveTools(set = false)
+        // Bug identified here: an app file is a zip, so it was offered Split, which leaves parts that
+        // neither install nor open as an app.
+        return ArchiveTools(set = false, canSplit = !dev.niccc2007.filet.apk.BundleRoute.installable(one.name))
     }
 
     /**
@@ -8552,32 +8554,35 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }.getOrNull()
         if (mount == null) { toast("This bundle could not be opened."); return }
 
-        val members = runCatching { graph.vfs.list(mount) }.getOrElse {
-            toast("This bundle could not be read: ${it.message ?: "unreadable"}"); return
+        // Every entry, wherever it is inside, and each piece by its own manifest. Bug identified here:
+        // only the top of the archive was listed and pieces were told by name, so an OBB in its usual
+        // folder was never found, bundletool's bundles held "no APKs", an x86_64 phone got no native
+        // libraries and a feature module lost its own. See [SplitPackage].
+        val source = dev.niccc2007.filet.apk.BundleReader.Mounted(graph.vfs, mount)
+        val bundle = try {
+            if (node.name.endsWith(".apkm", ignoreCase = true)) graph.apkTools.oldApkm(node.path)?.let { toast(it); return }
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                dev.niccc2007.filet.apk.BundleReader.read(source, node.name, dev.niccc2007.filet.apk.BundleReader.phone(graph.app))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            toast(if (e is dev.niccc2007.filet.apk.BundleUnreadable) e.message!! else "This bundle could not be read: ${e.message ?: "unreadable"}")
+            return
         }
-        val byName = members.associateBy { it.name }
-        val dpi = graph.app.resources.displayMetrics.densityDpi
-        val chosen = dev.niccc2007.filet.apk.SplitPackage.pick(
-            entries = members.map { it.name },
-            abis = dev.niccc2007.filet.apk.SplitInstall.deviceAbis(),
-            density = dev.niccc2007.filet.apk.SplitInstall.deviceDensity(dpi),
-            languages = listOf(java.util.Locale.getDefault().language),
-        )
-        if (chosen.isEmpty()) { toast("There are no APKs inside this bundle."); return }
-
-        val extras = dev.niccc2007.filet.apk.SplitPackage.extras(members.map { it.name })
+        val chosen = bundle.used
 
         // Elevated access can write Android/obb, so the OBB goes where the game looks.
         suspend fun placeObbs(): String? {
-            val obbs = extras.filter { it.endsWith(".obb", ignoreCase = true) }
+            val obbs = bundle.gameData
             if (obbs.isEmpty()) return null
-            val placed = obbs.count { name ->
-                val member = byName[name] ?: return@count false
-                val to = dev.niccc2007.filet.elevated.ObbPlace.target(name) ?: return@count false
+            val placed = obbs.count { o ->
+                val to = o.target ?: return@count false
                 runCatching {
                     kotlinx.coroutines.withContext(Dispatchers.IO) {
-                        val dest = dev.niccc2007.filet.vfs.VPath.of("local", to)
-                        graph.vfs.openRead(member.path).use { input -> graph.vfs.openWrite(dest).use { input.copyTo(it, 256 * 1024) } }
+                        val dest = dev.niccc2007.filet.vfs.VPath.of("local", "/storage/emulated/0/$to")
+                        dest.parent?.let { ensureFolder(it) }
+                        source.open(o.entry).use { input -> graph.vfs.openWrite(dest).use { input.copyTo(it, 256 * 1024) } }
                     }
                 }.isSuccess
             }
@@ -8587,14 +8592,14 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         // One dialogue says everything, from the first byte to Open, with or without Elevated
         // access. Without it an OBB can't be placed (Android/obb is closed), and the dialogue says so.
         appJobs.install(
-            node, chosen, chosen.sumOf { byName[it]?.size?.coerceAtLeast(0) ?: 0L },
+            node, chosen.map { it.entry }, chosen.sumOf { it.size.coerceAtLeast(0) },
             { entry ->
-                val member = byName[entry]
-                if (member == null) null
-                else kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { graph.vfs.openRead(member.path) to member.size }.getOrNull() }
+                val piece = chosen.firstOrNull { it.entry == entry }
+                if (piece == null) null
+                else kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { source.open(entry) to piece.size }.getOrNull() }
             },
             readable = !lockerPrivate(node),
-            afterStep = "Place its data file".takeIf { graph.elevated.running && extras.any { it.endsWith(".obb", ignoreCase = true) } },
+            afterStep = "Place its data file".takeIf { graph.elevated.running && bundle.gameData.isNotEmpty() },
             after = { listOfNotNull(placeObbs()) },
             streamed = streamed,
         )

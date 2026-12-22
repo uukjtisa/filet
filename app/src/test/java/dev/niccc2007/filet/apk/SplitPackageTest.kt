@@ -1,195 +1,169 @@
 package dev.niccc2007.filet.apk
 
+import dev.niccc2007.filet.apk.AppBundle.Kind
+import dev.niccc2007.filet.apk.SplitPackage.Found
+import dev.niccc2007.filet.apk.SplitPackage.Manifest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Choosing the pieces of a split bundle.
+ * What each APK of a bundle is, and which of them a phone installs.
  *
- * Every assertion here is a failure that does not appear at install time. Picking the wrong
- * architecture installs cleanly and crashes on launch; dropping the density split installs
- * cleanly and renders with no drawables; dropping a feature module installs cleanly and breaks
- * one screen. The install succeeding proves nothing, which is why the choice is tested here
- * instead of being trusted on a device.
+ * Getting the choice wrong doesn't fail at install time. It succeeds, and the app then crashes on
+ * launch, or comes up in the wrong language. So every rule is checked here.
  */
 class SplitPackageTest {
 
-    private val bundle = listOf(
-        "base.apk",
-        "split_config.arm64_v8a.apk",
-        "split_config.armeabi_v7a.apk",
-        "split_config.x86_64.apk",
-        "split_config.hdpi.apk",
-        "split_config.xxhdpi.apk",
-        "split_config.xxxhdpi.apk",
-        "split_config.en.apk",
-        "split_config.tl.apk",
-        "split_config.es.apk",
-        "split_dynamic_feature.apk",
-        "manifest.json",
-        "icon.png",
+    private val pkg = "com.example.app"
+    private fun phone(vararg abis: String = arrayOf("arm64-v8a", "armeabi-v7a", "armeabi"), density: String = "xxhdpi", languages: List<String> = listOf("en"), sdk: Int = 31) =
+        BundlePhone(sdk, abis.toList(), density, languages)
+
+    /** A piece with a manifest, whose file name says nothing. */
+    private fun apk(split: String?, feature: Boolean = false, of: String? = null, at: String = "x/${split ?: "main"}.apk", owner: String = pkg, size: Long = 10) =
+        Found(at, size, Manifest(owner, 7, split, feature, of))
+
+    /** A piece whose manifest can't be read, known by its name alone. */
+    private fun named(at: String) = Found(at, 10, null)
+
+    private fun used(found: List<Found>, phone: BundlePhone = phone()) = SplitPackage.pieces(found, phone).filter { it.used }.map { it.split }
+
+    private val full = listOf(
+        apk(null), apk("config.arm64_v8a"), apk("config.armeabi_v7a"), apk("config.x86_64"),
+        apk("config.hdpi"), apk("config.xxhdpi"), apk("config.en"), apk("config.tl"), apk("config.ja"),
     )
 
-    // ── the format is recognised at all ──
+    // ── the four bugs ──
 
     @Test
-    fun `the three bundle formats need a session install and a plain apk does not`() {
-        // This is the whole reason these three could not be installed: they were treated as
-        // zips to browse, and handed to the system installer, which cannot take a bundle.
-        assertTrue(SplitPackage.isSplitBundle("app.xapk"))
-        assertTrue(SplitPackage.isSplitBundle("app.apkm"))
-        assertTrue(SplitPackage.isSplitBundle("app.apks"))
-        assertFalse(SplitPackage.isSplitBundle("app.apk"))
-        assertFalse(SplitPackage.isSplitBundle("photos.zip"))
+    fun `an x86_64 phone gets its native libraries`() {
+        assertTrue("config.x86_64" in used(full, phone("x86_64", "x86")))
+        assertTrue("told by name", "config.x86_64" in used(listOf(named("base.apk"), named("split_config.x86_64.apk")), phone("x86_64")))
+        assertTrue("bundletool's names", "config.x86_64" in used(listOf(named("splits/base-master.apk"), named("splits/base-x86_64.apk")), phone("x86_64")))
     }
 
     @Test
-    fun `the check is case insensitive, because downloads are not tidy`() {
-        assertTrue(SplitPackage.isSplitBundle("Some.App.v3.XAPK"))
-    }
-
-    // ── the architecture, which is the one that must be exact ──
-
-    @Test
-    fun `the device's preferred architecture wins`() {
-        val picked = SplitPackage.pick(bundle, listOf("arm64-v8a", "armeabi-v7a"), "xxhdpi", listOf("en"))
-        assertTrue(picked.contains("split_config.arm64_v8a.apk"))
-        assertFalse("a second architecture is dead weight at best", picked.contains("split_config.armeabi_v7a.apk"))
-        assertFalse(picked.contains("split_config.x86_64.apk"))
-    }
-
-    @Test
-    fun `a 32-bit device takes the 32-bit split and never the 64-bit one`() {
-        // The failure this prevents: arm64 libraries on an armeabi-v7a device install happily
-        // and the app dies on its first native call.
-        val picked = SplitPackage.pick(bundle, listOf("armeabi-v7a", "armeabi"), "hdpi", listOf("en"))
-        assertTrue(picked.contains("split_config.armeabi_v7a.apk"))
-        assertFalse(picked.contains("split_config.arm64_v8a.apk"))
+    fun `every feature module keeps its own native libraries, pictures and language`() {
+        val found = listOf(
+            apk(null), apk("config.arm64_v8a"), apk("config.x86_64"), apk("config.xxhdpi"), apk("config.en"),
+            apk("maps", feature = true), apk("maps.config.arm64_v8a", of = "maps"), apk("maps.config.x86_64", of = "maps"),
+            apk("maps.config.xhdpi", of = "maps"), apk("maps.config.en", of = "maps"), apk("maps.config.de", of = "maps"),
+        )
+        assertEquals(
+            setOf(null, "config.arm64_v8a", "config.xxhdpi", "config.en", "maps", "maps.config.arm64_v8a", "maps.config.xhdpi", "maps.config.en"),
+            used(found).toSet(),
+        )
     }
 
     @Test
-    fun `preference order is honoured, not just membership`() {
-        // A 64-bit device reports both. Taking "any match" would be satisfied by the 32-bit
-        // split and would quietly give up every 64-bit optimisation in the app.
-        val picked = SplitPackage.pick(bundle, listOf("arm64-v8a", "armeabi-v7a", "armeabi"), "xxhdpi", listOf("en"))
-        assertTrue(picked.contains("split_config.arm64_v8a.apk"))
-    }
-
-    // ── density is nearest, never nothing ──
-
-    @Test
-    fun `the exact density is used when the bundle has it`() {
-        val picked = SplitPackage.pick(bundle, listOf("arm64-v8a"), "xxhdpi", listOf("en"))
-        assertTrue(picked.contains("split_config.xxhdpi.apk"))
-        assertFalse(picked.contains("split_config.hdpi.apk"))
+    fun `an OBB in its usual folder goes to this app's folder and no other`() {
+        val to = "Android/obb/$pkg/main.7.$pkg.obb"
+        assertEquals(to, SplitPackage.obbTarget("Android/obb/$pkg/main.7.$pkg.obb", pkg))
+        assertEquals("loose at the top", to, SplitPackage.obbTarget("main.7.$pkg.obb", pkg))
+        assertEquals("any name in its own folder", "Android/obb/$pkg/extra.obb", SplitPackage.obbTarget("Android/obb/$pkg/extra.obb", pkg))
+        assertNull(SplitPackage.obbTarget("Android/obb/com.other/main.7.com.other.obb", pkg))
+        assertNull(SplitPackage.obbTarget("Android/obb/$pkg/../com.other/x.obb", pkg))
+        assertNull("nobody's", SplitPackage.obbTarget("data.obb", pkg))
     }
 
     @Test
-    fun `a missing density falls to the nearest rather than being dropped`() {
-        // An app installed with no density split has no drawables at all. Slightly wrong
-        // drawables are not in the same category as none.
-        val thin = listOf("base.apk", "split_config.hdpi.apk", "split_config.xxxhdpi.apk")
-        val picked = SplitPackage.pick(thin, listOf("arm64-v8a"), "xxhdpi", listOf("en"))
-        assertTrue("xxhdpi is one step from xxxhdpi and two from hdpi", picked.contains("split_config.xxxhdpi.apk"))
+    fun `bundletool's names are understood when a manifest can't be read`() {
+        val p = SplitPackage.pieces(listOf("base-master", "base-arm64_v8a", "base-xxhdpi", "maps-master", "maps-en").map { named("splits/$it.apk") }, phone())
+        assertEquals(
+            setOf(Triple(Kind.BASE, null, null), Triple(Kind.PROCESSOR, null, "arm64-v8a"), Triple(Kind.SCREEN, null, "xxhdpi"), Triple(Kind.MODULE, "maps", null), Triple(Kind.LANGUAGE, "maps", "en")),
+            p.map { Triple(it.kind, it.module, it.value) }.toSet(),
+        )
     }
 
-    // ── language ──
+    // ── the processor, the one that must be exact ──
 
     @Test
-    fun `the device languages are installed and others are not`() {
-        val picked = SplitPackage.pick(bundle, listOf("arm64-v8a"), "xxhdpi", listOf("en", "tl"))
-        assertTrue(picked.contains("split_config.en.apk"))
-        assertTrue(picked.contains("split_config.tl.apk"))
-        assertFalse(picked.contains("split_config.es.apk"))
-    }
-
-    @Test
-    fun `a language the bundle does not carry still leaves the app with strings`() {
-        // Otherwise an app installs with no localisation split and comes up blank.
-        val picked = SplitPackage.pick(bundle, listOf("arm64-v8a"), "xxhdpi", listOf("ja"))
-        assertTrue("fall back to English rather than to nothing", picked.contains("split_config.en.apk"))
-    }
-
-    // ── the base, and anything not understood ──
-
-    @Test
-    fun `the base is always first, because the session has to start with it`() {
-        val picked = SplitPackage.pick(bundle, listOf("arm64-v8a"), "xxhdpi", listOf("en"))
-        assertEquals("base.apk", picked.first())
+    fun `the phone's own order decides the processor, and only one is taken`() {
+        assertEquals(listOf("config.arm64_v8a"), used(full).filter { it.orEmpty().contains("arm") })
+        assertEquals("a 32-bit phone never gets 64-bit libraries", listOf("config.armeabi_v7a"), used(full, phone("armeabi-v7a", "armeabi")).filter { it.orEmpty().contains("arm") })
     }
 
     @Test
-    fun `feature modules are installed rather than silently discarded`() {
-        // The conservative direction. A few unnecessary kilobytes beats an app with a screen
-        // that crashes because its module was left out of the session.
-        val picked = SplitPackage.pick(bundle, listOf("arm64-v8a"), "xxhdpi", listOf("en"))
-        assertTrue(picked.contains("split_dynamic_feature.apk"))
+    fun `the whole app runs as one processor, one every module with native code has`() {
+        val found = listOf(apk(null), apk("config.arm64_v8a"), apk("config.armeabi_v7a"), apk("maps", true), apk("maps.config.armeabi_v7a", of = "maps"))
+        assertEquals(listOf(null, "maps", "config.armeabi_v7a", "maps.config.armeabi_v7a"), used(found))
     }
 
     @Test
-    fun `bundle metadata is never written into the session`() {
-        val picked = SplitPackage.pick(bundle, listOf("arm64-v8a"), "xxhdpi", listOf("en"))
-        assertFalse(picked.contains("manifest.json"))
-        assertFalse(picked.contains("icon.png"))
+    fun `none for this phone takes none, and says what it has`() {
+        val p = SplitPackage.pieces(listOf(apk(null), apk("config.x86")), phone())
+        assertFalse(p.single { it.kind == Kind.PROCESSOR }.used)
+        assertEquals(listOf("x86"), AppBundle("apks", pkg, 7, p).processors)
+    }
+
+    // ── the screen: nearest, never none ──
+
+    @Test
+    fun `the nearest screen is used, and one is always used`() {
+        fun screens(want: String, vararg has: String) = used(listOf(apk(null)) + has.map { apk("config.$it") }, phone(density = want)).filterNotNull()
+        assertEquals(listOf("config.xxhdpi"), screens("xxhdpi", "hdpi", "xxhdpi"))
+        assertEquals(listOf("config.xxxhdpi"), screens("xxhdpi", "hdpi", "xxxhdpi"))
+        assertEquals(listOf("config.ldpi"), screens("xxxhdpi", "ldpi"))
+    }
+
+    // ── languages ──
+
+    @Test
+    fun `every language the phone is set to comes along, and English when none is there`() {
+        fun spoken(vararg langs: String) = used(full, phone(languages = langs.toList())).filter { it in setOf("config.en", "config.tl", "config.ja") }.toSet()
+        assertEquals(setOf("config.en", "config.tl"), spoken("en", "tl"))
+        assertEquals(setOf("config.ja"), spoken("ja"))
+        assertEquals(setOf("config.en"), spoken("fr"))
+        assertEquals("no English either", setOf(null, "config.ja"), used(listOf(apk(null), apk("config.ja")), phone(languages = listOf("fr"))).toSet())
     }
 
     @Test
-    fun `an apks holding only one apk still installs`() {
-        // The degenerate bundle - a single universal APK in a wrapper, which is most of what a
-        // "universal" download from APKMirror actually is.
-        val one = listOf("base.apk", "manifest.json")
-        assertEquals(listOf("base.apk"), SplitPackage.pick(one, listOf("arm64-v8a"), "xxhdpi", listOf("en")))
+    fun `an old language code is the language, and both are taken when both are there`() {
+        assertEquals(setOf(null, "config.id", "config.in"), used(listOf(apk(null), apk("config.id"), apk("config.in"), apk("config.en")), phone(languages = listOf("id"))).toSet())
+        assertEquals(setOf(null, "config.iw"), used(listOf(apk(null), apk("config.iw"), apk("config.en")), phone(languages = listOf("he"))).toSet())
+    }
+
+    // ── what is and isn't a piece ──
+
+    @Test
+    fun `anything unknown is installed, and a texture format is not a language`() {
+        val p = SplitPackage.pieces(listOf(apk(null), apk("config.atc"), apk("config.tier_1")), phone())
+        assertEquals(listOf(Kind.BASE, Kind.OTHER, Kind.OTHER), p.map { it.kind })
+        assertTrue(p.all { it.used })
     }
 
     @Test
-    fun `a zip with no apk inside produces nothing rather than a broken session`() {
-        assertEquals(emptyList<String>(), SplitPackage.pick(listOf("readme.txt"), listOf("arm64-v8a"), "xxhdpi", listOf("en")))
+    fun `an APK of another app is not a piece, and one split name is one piece`() {
+        val p = SplitPackage.pieces(listOf(apk(null), apk("config.en", at = "splits/base-en.apk"), apk("config.en", at = "splits/base-en_2.apk"), apk("config.de", owner = "com.other")), phone())
+        assertEquals(listOf("x/main.apk", "splits/base-en.apk"), p.map { it.entry })
     }
 
     @Test
-    fun `the other naming convention in the wild is understood`() {
-        // APKMirror writes "<package>.config.arm64_v8a.apk" rather than "split_config.".
-        val alt = listOf("com.example.app.apk", "com.example.app.config.arm64_v8a.apk", "com.example.app.config.xxhdpi.apk")
-        val picked = SplitPackage.pick(alt, listOf("arm64-v8a"), "xxhdpi", listOf("en"))
-        assertEquals("com.example.app.apk", picked.first())
-        assertTrue(picked.contains("com.example.app.config.arm64_v8a.apk"))
-        assertTrue(picked.contains("com.example.app.config.xxhdpi.apk"))
+    fun `the main APK is the one with no split name, whatever it is called`() {
+        assertEquals("$pkg.apk", SplitPackage.pieces(listOf(apk("config.en", at = "a.apk"), apk(null, at = "$pkg.apk")), phone()).first().entry)
+        assertEquals("told by name", "$pkg.apk", SplitPackage.pieces(listOf(named("config.en.apk"), named("$pkg.apk")), phone()).first().entry)
+        assertEquals("the build for the most phones", "splits/base-master.apk", SplitPackage.pieces(listOf(apk(null, at = "splits/base-master_2.apk", size = 99), apk(null, at = "splits/base-master.apk")), phone()).first().entry)
+        assertTrue("no main APK, no pieces", SplitPackage.pieces(listOf(apk("config.en"), apk("config.xxhdpi")), phone()).isEmpty())
     }
 
     @Test
-    fun `an OBB beside the apks is reported, since it has to be placed by hand`() {
-        val withObb = bundle + "Android/obb/com.example.app/main.1.com.example.app.obb"
-        assertTrue(SplitPackage.extras(withObb).any { it.endsWith(".obb") })
-        assertFalse("metadata is not an extra", SplitPackage.extras(withObb).any { it.endsWith("manifest.json") })
-    }
-
-    // ── the base, for the inspector ──
-
-    @Test
-    fun `the base apk is the one the inspector reads`() {
-        // Everything the overview shows - label, version, permissions, signature - is in the
-        // base. The splits beside it hold resources for one architecture, density or language
-        // and answer none of those.
-        val entries = listOf("config.arm64_v8a.apk", "base.apk", "split_config.xxhdpi.apk")
-        assertEquals("base.apk", SplitPackage.baseOf(entries))
+    fun `the main app is first, then modules, then the rest`() {
+        val p = SplitPackage.pieces(listOf(apk("config.en"), apk("maps", true), apk("config.arm64_v8a"), apk(null)), phone())
+        assertEquals(listOf(Kind.BASE, Kind.MODULE, Kind.PROCESSOR, Kind.LANGUAGE), p.map { it.kind })
+        assertEquals(listOf("Main app", "Module: maps", "Processor: arm64-v8a", "Language: English"), p.map { SplitPackage.title(it) })
     }
 
     @Test
-    fun `a bundle whose only apk carries the package name is its own base`() {
-        // APKMirror and SAI both produce that shape, so "base.apk" cannot be the only rule.
-        assertEquals("com.example.app.apk", SplitPackage.baseOf(listOf("com.example.app.apk", "config.en.apk")))
+    fun `a module's piece says whose it is`() {
+        val p = SplitPackage.pieces(listOf(apk(null), apk("offline_maps", true), apk("offline_maps.config.de", of = "offline_maps")), phone())
+        assertEquals("Language: German · offline maps", SplitPackage.title(p.last()))
     }
 
     @Test
-    fun `a bundle with no apk at all has no base`() {
-        assertNull(SplitPackage.baseOf(listOf("icon.png", "manifest.json", "data.obb")))
-    }
-
-    @Test
-    fun `splits alone are not a base`() {
-        assertNull(SplitPackage.baseOf(listOf("split_config.arm64_v8a.apk", "config.xxhdpi.apk")))
+    fun `the three endings are bundles, in any case, and a single apk is not`() {
+        for (n in listOf("a.xapk", "a.apkm", "a.apks", "Some.App.v3.XAPK")) assertTrue(n, SplitPackage.isSplitBundle(n))
+        for (n in listOf("a.apk", "photos.zip", "xapk")) assertFalse(n, SplitPackage.isSplitBundle(n))
     }
 }

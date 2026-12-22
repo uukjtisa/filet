@@ -9,6 +9,7 @@ import dev.niccc2007.filet.vfs.Vfs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import dev.niccc2007.filet.vfs.provider.ArchiveProvider
 import java.io.File
@@ -36,6 +37,8 @@ data class ApkInfo(
     val warnings: List<String>,
     /** False in the facts that come first: reading the signature takes a pass over the whole file. */
     val signerRead: Boolean = true,
+    /** The bundle it was read from, whose main APK the rest is about. Null for a single APK. */
+    val bundle: AppBundle? = null,
 )
 
 /**
@@ -63,20 +66,14 @@ class ApkTools(
     /**
      * The file to actually read for [apk].
      *
-     * A split bundle is not an APK, it is a zip holding several. Everything the inspector
-     * shows - label, version, permissions, signature - lives in the BASE apk inside it, so the
-     * base is copied out to the cache and read as an ordinary APK.
-     *
-     * Bug identified: a bundle had nowhere to go. Tapping one mounted it as an archive, and
-     * the only route to Install was a screen a bundle could never reach, so it read as an app
-     * Filet could open but not install.
-     *
-     * Copied rather than streamed because the platform's own parser takes a path and nothing
-     * else. Only the base, so the cost is one APK rather than the whole bundle.
+     * A split bundle is not an APK, it is a zip holding several. The label, version, permissions
+     * and signature the inspector shows live in the main APK inside it, so that one is copied out
+     * to the cache and read as an ordinary APK. Copied rather than streamed because the platform's
+     * own parser takes a path and nothing else.
      */
-    private suspend fun readableApk(apk: VPath): String {
-        vfs.osPath(apk)?.let { if (!BundleRoute.isBundle(apk.name)) return it }
+    internal suspend fun readableApk(apk: VPath): String {
         if (!BundleRoute.isBundle(apk.name)) {
+            vfs.osPath(apk)?.let { return it }
             // A file on a share has no path, and the parsers here all take one. Staging a copy
             // is what turns "Inspect APKs from local storage" - accurate and useless - into the
             // feature working. See RemoteStaging, and REMOTE-FILES.md for why this is the last
@@ -86,31 +83,86 @@ class ApkTools(
             if (staged != null) return staged.absolutePath
             throw IllegalArgumentException("Inspect APKs from local storage.")
         }
-        // A bundle with no path here - on a share, or on another app's drive - is read from a
-        // copy of the whole bundle, since its members are reached by seeking.
+        val node = runCatching { vfs.stat(apk) }.getOrNull()
+        val held = bundle(apk)
+        // A Locker bundle's main APK goes to Filet's private cache, which every lock empties.
+        val dir = dev.niccc2007.filet.data.FiletStore.dirFor(context, dev.niccc2007.filet.data.FiletStore.Area.BUNDLES, apk)
+        // Bug identified here: the copy was named after the bundle alone and written afresh by every
+        // reader. The screen, the install's check and the icon read at once, so one could parse a
+        // file another was still writing, and two bundles of one name shared it. It is named for
+        // the bundle's path, size and time now, and is only there under that name once it is whole.
+        val key = dev.niccc2007.filet.ops.RangedArchives.keyOf(apk.toString(), node?.size ?: -1L, node?.mtime ?: 0L)
+        val out = File(dir, "$key$BASE")
+        return copying.withLock {
+            if (!out.isFile || out.length() != held.base.size) {
+                val part = File(dir, "$key.part")
+                try {
+                    withContext(Dispatchers.IO) {
+                        dir.mkdirs()
+                        source(apk).open(held.base.entry).use { input ->
+                            part.outputStream().use { o ->
+                                val buf = ByteArray(256 * 1024)
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    val n = input.read(buf)
+                                    if (n < 0) break
+                                    o.write(buf, 0, n)
+                                }
+                            }
+                        }
+                        out.delete()
+                        if (!part.renameTo(out)) throw IllegalArgumentException("The main APK in this bundle couldn't be copied out to read.")
+                    }
+                } finally {
+                    part.delete()
+                }
+                dir.listFiles { f -> f.name.endsWith(BASE) }.orEmpty().sortedByDescending { it.lastModified() }.drop(BASES_KEPT).forEach { it.delete() }
+            }
+            out.absolutePath
+        }
+    }
+
+    /** One main APK is copied out at a time: a second reader waits for the first's copy instead of making its own. */
+    private val copying = kotlinx.coroutines.sync.Mutex()
+
+    /** The bundle at [apk] as the archive it is, to list and open its entries. */
+    private suspend fun source(apk: VPath): BundleReader.Source {
+        // A bundle with no path here - on a share, or on another app's drive - is read from a copy
+        // of the whole bundle, since its entries are reached by seeking.
         val on = vfs.osPath(apk)
             ?: runCatching { vfs.stat(apk) }.getOrNull()?.let { staging?.stage(apk, it.size, it.mtime)?.absolutePath }
             ?: throw IllegalArgumentException("Inspect bundles from local storage.")
-        val mount = ArchiveProvider.mount(on)
-        val members = runCatching { vfs.list(mount) }.getOrElse {
-            throw IllegalArgumentException("This bundle could not be read: ${it.message ?: "unreadable"}")
+        if (apk.name.endsWith(".apkm", ignoreCase = true)) oldApkm(apk)?.let { throw BundleUnreadable(it) }
+        return BundleReader.Mounted(vfs, ArchiveProvider.mount(on))
+    }
+
+    /** Why [apk] can't be opened when it is APKMirror's old encrypted kind, else null. */
+    suspend fun oldApkm(apk: VPath): String? = withContext(Dispatchers.IO) {
+        val head = runCatching {
+            vfs.openRead(apk).use { input ->
+                val b = ByteArray(BundleReader.HEAD)
+                java.io.DataInputStream(input).readFully(b)
+                b
+            }
+        }.getOrNull()
+        if (head != null && BundleReader.isOldEncrypted(head)) BundleReader.OLD_APKM else null
+    }
+
+    /**
+     * What the bundle at [apk] holds.
+     * @throws BundleUnreadable with the reason in words, when it can't be read as one.
+     */
+    suspend fun bundle(apk: VPath): AppBundle = withContext(Dispatchers.IO) {
+        val from = source(apk)
+        try {
+            BundleReader.read(from, apk.name, BundleReader.phone(context))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: BundleUnreadable) {
+            throw e
+        } catch (e: Exception) {
+            throw BundleUnreadable("This bundle could not be read: ${e.message ?: "unreadable"}")
         }
-        val base = SplitPackage.baseOf(members.map { it.name })
-            ?: throw IllegalArgumentException("There is no base APK inside this bundle.")
-        val member = members.first { it.name == base }
-        // A Locker bundle's base goes to Filet's private cache, which every lock empties.
-        val out = dev.niccc2007.filet.data.FiletStore.dirFor(
-            context, dev.niccc2007.filet.data.FiletStore.Area.BUNDLES, apk,
-        ).resolve(apk.name.substringBeforeLast('.') + "-base.apk")
-        // Re-extracted each time rather than cached on name: the bundle may have been replaced
-        // with a different build carrying the same filename, and showing the previous one's
-        // permissions would be worse than the wait.
-        // Off the calling thread: the bundle may be on a mounted share, and a socket read on
-        // the main thread throws rather than merely stalling.
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            vfs.openRead(member.path).use { input -> out.outputStream().use { input.copyTo(it) } }
-        }
-        return out.absolutePath
     }
 
     /**
@@ -122,6 +174,8 @@ class ApkTools(
      */
     suspend fun inspect(apk: VPath, first: (suspend (ApkInfo) -> Unit)? = null): ApkInfo = withContext(Dispatchers.IO) {
         inPlace(apk)?.let { return@withContext it }
+        val held = if (BundleRoute.isBundle(apk.name)) bundle(apk) else null
+        val whole = if (held != null) runCatching { vfs.stat(apk)?.size }.getOrNull() else null
         val os = readableApk(apk)
         val file = File(os)
         val warnings = ArrayList<String>()
@@ -164,14 +218,14 @@ class ApkTools(
         fun facts(signer: ByteArray?, read: Boolean) = assemble(
             pkgInfo = pkgInfo,
             manifest = manifest,
-            fallbackLabel = file.nameWithoutExtension,
+            fallbackLabel = if (held != null) apk.name.substringBeforeLast('.') else file.nameWithoutExtension,
             dexEntries = dexEntries,
             classCount = classes,
-            abis = abis.toList(),
+            abis = (abis + held?.processors.orEmpty()).toList(),
             signerDer = signer,
-            sizeBytes = file.length(),
+            sizeBytes = whole ?: file.length(),
             warnings = warnings,
-        ).copy(signerRead = read)
+        ).copy(signerRead = read, bundle = held)
 
         first?.invoke(facts(null, read = false))
         val signer = runCatching {
@@ -213,6 +267,9 @@ class ApkTools(
             val flags = if (android.os.Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
             val info = pm.getPackageArchiveInfo(os, flags) ?: return@withContext null
             val abis = LinkedHashSet<String>()
+            // Bug identified here: only the main APK's libraries were looked at. A bundle keeps them
+            // in pieces of their own, so one with none for this phone was offered as if it would run.
+            if (BundleRoute.isBundle(apk.name)) abis += bundle(apk).processors
             ZipFile(File(os)).use { zip ->
                 for (e in zip.entries()) {
                     val n = e.name
@@ -340,13 +397,18 @@ class ApkTools(
      * head when it is on a share and was read in place, and from a staged copy otherwise.
      */
     suspend fun icon(apk: VPath, px: Int): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+        if (BundleRoute.isBundle(apk.name)) {
+            // Its own picture, else its main APK's.
+            val picture = bundle(apk).icon?.let { entry -> source(apk).open(entry).use { dev.niccc2007.filet.media.Thumbnails.bundlePicture(it, px) } }
+            return@withContext picture ?: dev.niccc2007.filet.media.Thumbnails.apkIcon(context, readableApk(apk), px)
+        }
         val local = vfs.osPath(apk)
         if (local != null) return@withContext dev.niccc2007.filet.media.Thumbnails.apkIcon(context, local, px)
         if (!vfs.isRemote(apk)) return@withContext null
         val node = runCatching { vfs.stat(apk) }.getOrNull() ?: return@withContext null
         val head = headFor(apk, node.size, node.mtime)
         val source = head.takeIf { it.isFile }
-            ?: if (BundleRoute.isBundle(apk.name)) null else staging?.stage(apk, node.size, node.mtime)
+            ?: staging?.stage(apk, node.size, node.mtime)
         source?.let {
             it.setLastModified(System.currentTimeMillis())
             dev.niccc2007.filet.media.Thumbnails.apkIcon(context, it.absolutePath, px)
@@ -453,5 +515,9 @@ class ApkTools(
 
         /** Heads kept: each is the manifest, the resource table and an icon, a few hundred KB. */
         const val HEADS_KEPT = 24
+
+        /** How a bundle's copied main APK ends, and how many are kept: the last few looked at. */
+        private const val BASE = "-base.apk"
+        private const val BASES_KEPT = 4
     }
 }

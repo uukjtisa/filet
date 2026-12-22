@@ -341,7 +341,7 @@ fun selectionActions(
                 )
             }
             // A RAR set has no Split: re-cutting RAR volumes would need a RAR writer.
-            if (!archiveTools.rar) {
+            if (!archiveTools.rar && archiveTools.canSplit) {
                 add(
                     SelectionAction(
                         "splitparts", "Split into parts…", icons.split ?: icons.zip,
@@ -618,6 +618,8 @@ data class ArchiveTools(
     val mergeBlocked: String? = null,
     val splitBlocked: String? = null,
     val rar: Boolean = false,
+    /** False for an app file, which is one app and is never cut into parts. Check still applies. */
+    val canSplit: Boolean = true,
 )
 
 /** The rows a selection inside the Locker keeps. See the `locker` parameter of [selectionActions]. */

@@ -45,6 +45,12 @@ class ArchiveToolsTest {
         assertTrue("checkarchive" in r)
     }
 
+    @Test fun an_app_file_is_never_offered_split_and_keeps_check() {
+        val r = rows(ArchiveTools(set = false, canSplit = false))
+        assertFalse("splitparts" in r)
+        assertTrue("checkarchive" in r)
+    }
+
     @Test fun a_rar_set_keeps_check_and_says_why_it_cannot_merge() {
         val why = "RAR sets can't be merged: Filet doesn't write RAR."
         val r = rows(ArchiveTools(set = true, mergeBlocked = why, rar = true))
