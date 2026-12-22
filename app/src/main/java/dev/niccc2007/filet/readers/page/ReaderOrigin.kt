@@ -47,6 +47,17 @@ class ReaderOrigin(random: SecureRandom = SecureRandom()) {
     }
 
     /**
+     * Whether a frame may open [url]. The page itself never goes anywhere: a link is reported and
+     * offered, never followed. A frame inside it may open only what our own script made, a `blob:`
+     * of this address, and still under [POLICY].
+     *
+     * Bug identified here: every change of page was refused, and Android asks about a `blob:` in a
+     * frame too, though never about an `https:` one. A book is laid out in such frames, so no book
+     * and no comic opened on a phone, with nothing said anywhere. A browser on a PC has no such question.
+     */
+    fun mayOpen(url: String, mainFrame: Boolean): Boolean = !mainFrame && url.startsWith("blob:$base")
+
+    /**
      * What a request means. Everything not listed is [Ask.No]: another host, another way of
      * writing this one, another method, a file not in [files], a report without the key.
      */
