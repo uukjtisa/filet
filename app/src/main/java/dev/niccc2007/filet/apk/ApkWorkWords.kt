@@ -54,8 +54,9 @@ object ApkWorkWords {
 
     /** The right side of the Quick changes fold: the last quick change that is still there. */
     fun quick(w: ApkWork, date: (Long) -> String): String {
-        w.running?.takeIf { it.step == ApkStep.MANIFEST || it.step == ApkStep.SIGN }?.let { return verb(it.step) }
-        return if (w.signed != null) "Signed " + date(w.signed.mtime) else "Not yet"
+        w.running?.takeIf { it.step == ApkStep.MANIFEST || it.step == ApkStep.SIGN || it.step == ApkStep.MERGE }?.let { return verb(it.step) }
+        val last = listOfNotNull(w.signed?.let { "Signed " to it.mtime }, w.merged?.let { "Merged " to it.mtime }).maxByOrNull { it.second }
+        return if (last != null) last.first + date(last.second) else "Not yet"
     }
 
     /** Edit manifest's line: which APK's manifest it is, as the workspace has one of its own. */

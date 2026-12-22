@@ -52,6 +52,7 @@ class ApkWorkWordsTest {
         val signing = ApkWork(running = ApkWork.Run(ApkStep.SIGN))
         assertEquals("Not made yet", ApkWorkWords.fullEdit(signing))
         assertEquals("Signing", ApkWorkWords.quick(signing, date))
+        assertEquals("Merging", ApkWorkWords.quick(ApkWork(running = ApkWork.Run(ApkStep.MERGE)), date))
     }
 
     @Test fun the_manifest_says_which_apk_it_is() {

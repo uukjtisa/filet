@@ -228,7 +228,7 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
                     i.bundle?.let { b ->
                         item(key = "pieces") {
                             val used = b.used.size
-                            Fold(title = "Pieces", detail = "${apks(b.pieces.size)} · $used for this phone", startOpen = true) {
+                            Fold(title = "Pieces", detail = "${apks(b.pieces.size)} · $used for this phone") {
                                 b.pieces.forEach { PieceRow(it) }
                             }
                         }
@@ -475,14 +475,17 @@ internal fun Fold(
     tone: FoldTone = FoldTone.PLAIN,
     /** What the fold is for, behind a circle after its name. */
     info: String? = null,
-    /** Open until it is shut: the tools, which are what the screen is opened for. */
-    startOpen: Boolean = false,
+    /** True while something in it is running or was just asked for: it opens itself then, and is left open after. */
+    openNow: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = Filet.colors
     val place = LocalInspectorPlace.current
     var open by remember(title) {
-        mutableStateOf(if (startOpen) place?.shut?.contains(title) != true else place?.open?.contains(title) == true)
+        mutableStateOf(openNow || place?.open?.contains(title) == true)
+    }
+    androidx.compose.runtime.LaunchedEffect(openNow) {
+        if (openNow) { open = true; place?.open?.let { it += title } }
     }
     val shape = RoundedCornerShape(11.dp)
     Column(
@@ -496,8 +499,7 @@ internal fun Fold(
         Row(
             Modifier.fillMaxWidth().clickable {
                 open = !open
-                if (startOpen) place?.shut?.let { if (open) it -= title else it += title }
-                else place?.open?.let { if (open) it += title else it -= title }
+                place?.open?.let { if (open) it += title else it -= title }
             }.padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -640,8 +642,6 @@ private object InspectorPlace {
         var workIndex: Int = 0,
         var workOffset: Int = 0,
         val open: MutableSet<String> = HashSet(),
-        /** Folds that start open and were shut. */
-        val shut: MutableSet<String> = HashSet(),
     )
 
     private val byApk = object : LinkedHashMap<String, Place>(8, 0.75f, true) {
