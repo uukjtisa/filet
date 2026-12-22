@@ -6,10 +6,10 @@ let key, header, last = new Map()
 Map.groupBy ??= (items, by) => { const m = new Map(); let i = 0; for (const x of items) { const k = by(x, i++); m.has(k) ? m.get(k).push(x) : m.set(k, [x]) } return m }
 Object.groupBy ??= (items, by) => { const o = Object.create(null); let i = 0; for (const x of items) (o[by(x, i++)] ??= []).push(x); return o }
 
-// How long each step of opening took, from the moment this page began to load, told once with the first page and once
+// How long each step of opening took, from the moment this page was asked for, told once with the first page and once
 // with the last. Times and nothing else: nothing here comes out of the document.
-const took = {}
-export const stamp = step => { took[step] ??= Math.round(performance.now()) }
+const took = {}; let asked = 0
+export const stamp = step => { took[step] ??= Math.max(0, Math.round(performance.now() - asked)) }
 const steps = () => post('took', took)
 const after = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
 
@@ -55,6 +55,19 @@ export const moved = () => {
   requestAnimationFrame(go)
 }
 
+/**
+ * An engine's own reader, made ready while the page still loads, and held for as long as the page is there.
+ * Every document an engine opens has it built anew, two seconds on a phone, unless one like it is still held.
+ */
+const held = []
+export const prepare = file => WebAssembly.compileStreaming(fetch(`./silurus/${file}`)).then(m => held.push(m), () => {})
+
+/**
+ * What a page does with its time when it is made before anybody asked for it: [run] opens something small, so that
+ * the engine is started and its fonts are there. The app calls it, and never once a document is on its way.
+ */
+export const warm = run => { window.filetWarm = () => { delete window.filetWarm; run().catch(() => {}) } }
+
 /** The open document, whole. */
 export const whole = async () => { const r = await fetch('../document'); if (!r.ok) throw Error('unreadable'); const b = await r.arrayBuffer(); stamp('read'); return b }
 
@@ -78,7 +91,7 @@ export const failed = (e, whole = false) => say('failed', { why: WHY[e?.code] ??
 /** [run] is the page's own start, given the app's options; what it answers is what the app may call. */
 export const page = run => {
   window.filetStart = async (k, h, options) => {
-    delete window.filetStart; key = k; header = h; stamp('ready')
+    delete window.filetStart; delete window.filetWarm; key = k; header = h; asked = options.early ?? 0; stamp('ready')
     if (options.watch) { watching = true; addEventListener('scroll', moved, { capture: true, passive: true }) }
     if (!able()) return say('failed', { why: 'too_old' })
     try { window.filet = await run(options) } catch (e) { failed(e, true) }

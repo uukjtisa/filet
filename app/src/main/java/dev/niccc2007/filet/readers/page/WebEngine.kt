@@ -12,5 +12,7 @@ object WebEngine : DocEngine {
     override fun draws(kind: DocEngines.Draw): Boolean = kind != DocEngines.Draw.PLAIN
 
     override fun open(context: Context, document: DocBytes, start: DocStart, watch: Boolean, tell: (DocReport) -> Unit, gone: () -> Unit): DocPage =
-        ReaderPage(context, document, start, watch, tell, gone)
+        ReadyPage.of(context, WebTalk.page(start)).also { it.begin(context, document, start, watch, tell, gone) }
+
+    override fun expect(context: Context, kind: DocEngines.Draw, soon: Boolean) { WebTalk.page(kind)?.let { ReadyPage.expect(context, it, soon) } }
 }

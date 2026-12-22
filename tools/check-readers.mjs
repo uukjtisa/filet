@@ -45,6 +45,8 @@ export function problems(files, pins) {
       // Found only by running that page: the inner name hides the shared one, and is not there yet where that is called.
       for (const m of s.matchAll(/^import \{([^}]*)\} from/gm)) for (const n of m[1].split(",").map((x) => x.split(" as ").pop().trim()).filter(Boolean)) if (new RegExp(`\\b(?:const|let|var|function|class)\\s+${n}\\b|\\b(?:const|let)\\s[^;=]*,\\s*${n}\\s*=|, ${n} = (?:async )?(?:\\(|\\w+ =>)`).test(s)) out.push(`${name}: ${n} is imported and made again`);
       for (const m of NAMES.reduce((t, n) => t.replaceAll(`'${n}'`, "''"), s).matchAll(/["'(](?:https?:)?\/\/(?!www\.w3\.org\/)[\w.-]+/g)) out.push(`${name}: an address on the network, ${m[0].slice(1)}`);
+      // a page that asks for a file by a name an engine no longer has opens nothing at all
+      for (const m of s.matchAll(/(?:from |import\()'\.\/([^']+)'/g)) if (!files.has(m[1])) out.push(`${name}: asks for ${m[1]}, which is not here`);
     } else if (!pins[name]) out.push(`${name}: not pinned. Engine files come from tools/vendor-readers.mjs`);
     else if (pins[name] !== sha(bytes)) out.push(`${name}: changed since it was vendored`);
   }
@@ -55,7 +57,7 @@ export function problems(files, pins) {
 
 if (process.argv.includes("--selftest")) {
   const b = (s) => Buffer.from(s);
-  const good = new Map([["e/a.js", b("1")], ["e/LICENSE", b("MIT")], ["filet-x.html", b('<script type="module" src="filet-x.js"></script>')], ["filet-x.js", b('const ns = "http://www.w3.org/2000/svg"')]]);
+  const good = new Map([["e/a.js", b("1")], ["filet-page.js", b("export const say = 1")], ["e/LICENSE", b("MIT")], ["filet-x.html", b('<script type="module" src="filet-x.js"></script>')], ["filet-x.js", b('const ns = "http://www.w3.org/2000/svg"')]]);
   const pins = { "e/a.js": sha(b("1")), "e/LICENSE": sha(b("MIT")) };
   const withFile = (n, s) => new Map([...good, [n, b(s)]]);
   const cases = [
@@ -74,6 +76,8 @@ if (process.argv.includes("--selftest")) {
     ["a Range header, set by name", withFile("filet-x.js", "h.set('range', 'bytes=0-9')"), pins, 1],
     ["a shared name made again", withFile("filet-x.js", "import { say, cut } from './filet-page.js'\nconst a = 1, cut = x => x"), pins, 1],
     ["a shared name used", withFile("filet-x.js", "import { say, cut } from './filet-page.js'\nconst a = cut(1), b = say"), pins, 0],
+    ["a file that is gone", withFile("filet-x.js", "const g = await import('./e/gone.js')"), pins, 1],
+    ["a file that is here", withFile("filet-x.js", "const g = await import('./e/a.js')"), pins, 0],
     ["a range of text", withFile("filet-x.js", "const range = document.createRange() // no Range: header"), pins, 0],
   ];
   let bad = 0;
@@ -84,7 +88,8 @@ if (process.argv.includes("--selftest")) {
   const grid = await import(pathToFileURL(join(DIR, "filet-grid.js")));
   if (!gridding({ ...grid, axis: (s, rest, z) => grid.axis(s.map((x) => x * 1.01), rest, z) }).length) { console.error("  FAIL headings beside their cells passed"); bad++; }
   if (!gridding({ ...grid, table: (t, d) => t.split("\n").map((l) => l.split(d)) }).length) { console.error("  FAIL a table cut inside its quotes passed"); bad++; }
-  console.log(bad ? `READERS SELFTEST FAILED (${bad})` : `READERS SELFTEST OK  (${cases.length + 4} cases)`);
+  if (!gridding({ ...grid, block: (a, pin, k, room) => { const [f, t] = grid.block(a, pin, k, room); return [f, t - 1]; } }).length) { console.error("  FAIL pieces that leave a cell out passed"); bad++; }
+  console.log(bad ? `READERS SELFTEST FAILED (${bad})` : `READERS SELFTEST OK  (${cases.length + 5} cases)`);
   process.exit(bad ? 1 : 0);
 }
 
@@ -121,6 +126,13 @@ export function gridding(m) {
     say(a.pos(7) === p + 2 * Math.round(64 * z) && a.find(p + 1) === 5, `empty columns past the last are misplaced at ${z}`);
     for (const room of [250, 400]) { const least = sizes.map((s) => s * z * 0.3), w = m.whole(sizes.map((s) => (s * room) / 261), z, room, least), all = m.axis(w, 64, z).all; say(all <= room + 3 && all >= room - 3 && w[1] === 0, `${all} wide on a screen of ${room} at ${z}`); }
   }
+  // the pieces a sheet is drawn in hold every cell once, whole, hidden and very wide ones too, and never a frozen one
+  for (const sizes of [[63, 0, 87, 41, 0, 0, 70, 900, 20], Array(400).fill(27), [0, 0, 50]]) for (const pin of [0, 2]) for (const z of [0.45, 1, 2.5]) {
+    const a = m.axis(sizes, 64, z), seen = []; let end = pin;
+    for (let k = 0; end < sizes.length + 40; k++) { const [f, t] = m.block(a, pin, k, 240); if (t > f) say(f === end, `piece ${k} begins at cell ${f}, not ${end}, at ${z}`); for (let i = f; i < t; i++) seen.push(i); end = Math.max(end, t); if (k > 9999) break; }
+    say(seen.length === new Set(seen).size && seen[0] === pin && seen.at(-1) === pin + seen.length - 1, `cells left out of the pieces or in two of them, at ${z}`);
+  }
+  same([5, 0.05, 0.45, 9.996, 12, 0].map(m.figures), [0, -2, -1, 0.5, 1, "none"], "how many figures");
   const from = m.axis([100, 50, 0, 20], 64, 1), to = m.axis([50, 100, 0, 20], 64, 1);
   same([0, 50, 100, 125, 150, 160].map((p) => m.carry(p, from, to)), [0, 25, 50, 100, 150, 160], "a chart isn't over the same cells");
   same([0, 25, 26, 701, 702, 16383].map(m.letters), ["A", "Z", "AA", "ZZ", "AAA", "XFD"], "column letters");

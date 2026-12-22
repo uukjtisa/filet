@@ -27,6 +27,14 @@ interface DocEngine {
      * @param gone the engine died. Nothing more comes from it.
      */
     fun open(context: Context, document: DocBytes, start: DocStart, watch: Boolean, tell: (DocReport) -> Unit, gone: () -> Unit): DocPage
+
+    /**
+     * A document of this [kind] is likely to be opened soon. An engine that is slow to start may begin
+     * now; it has to let go again by itself when none comes. Called on the main thread.
+     *
+     * @param soon it is being opened already, so there is nothing to wait for.
+     */
+    fun expect(context: Context, kind: DocEngines.Draw, soon: Boolean) = Unit
 }
 
 /** One open document. */

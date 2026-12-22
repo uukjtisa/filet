@@ -9,6 +9,14 @@ export const axis = (sizes, rest, z) => {
   return { n, pos, find, all: at[n], size: i => pos(i + 1) - pos(i) }
 }
 
+/** The cells whose first edge lies in block [k] of [room] pixels, counted from the end of the first [pin]: from, and up to. */
+export const block = (a, pin, k, room) => { const e = a.pos(pin), first = p => { const i = a.find(p); return a.pos(i) < p ? i + 1 : back(a, i, pin) }; return [Math.max(pin, first(e + k * room)), first(e + (k + 1) * room)] }
+// hidden cells stand where the next one begins, and go with it
+const back = (a, i, pin) => { while (i > pin && a.pos(i - 1) === a.pos(i)) i--; return i }
+
+/** How many figures [a] is written with, whatever its format: 5% and 45% are not alike, and 9.996 may be written 10.00. */
+export const figures = a => { if (!a) return 'none'; const t = Math.floor(Math.log10(a)); return a / 10 ** t >= 9.4 ? t + .5 : t }
+
 /** Whole sizes at 100% for [sizes] wanted at zoom [z], the odd pixels taken from the largest until they come to [room]. Never under [least]. */
 export const whole = (sizes, z, room, least) => {
   const o = sizes.map((x, i) => x <= 0 ? 0 : Math.max(Math.ceil(least[i] / z - 1e-6), Math.round(x / z)))

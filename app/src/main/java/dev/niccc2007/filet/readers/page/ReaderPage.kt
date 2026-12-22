@@ -7,6 +7,7 @@ import dev.niccc2007.filet.readers.engine.DocReport
 import dev.niccc2007.filet.readers.engine.DocStart
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.MutableContextWrapper
 import android.os.SystemClock
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -32,20 +33,25 @@ import java.io.ByteArrayInputStream
  * Not the page local HTML files are shown in (docs/HtmlView.kt), which runs a page's own scripts and
  * gives it the folder it lies in. This one runs none and gives it one file.
  *
- * @param start which of Filet's own pages opens, and what it is handed: see [WebTalk].
- * @param onMail on the main thread.
- * @param onGone the page's process died, or its engine can't start: show the document another way.
+ * It can be there before anybody has asked for a document ([ReadyPage]): it starts its engine, holds
+ * nothing of anyone's, and is refused the document until [begin].
+ *
+ * @param file which of Filet's own pages it is: see [WebTalk].
+ * @param onLost its process died before [begin].
  */
 @SuppressLint("SetJavaScriptEnabled")
 class ReaderPage(
     context: Context,
-    private val bytes: DocBytes,
-    start: DocStart,
-    watch: Boolean,
-    private val onMail: (DocReport) -> Unit,
-    private val onGone: () -> Unit,
+    file: String,
+    private val onLost: () -> Unit = {},
 ) : DocPage {
-    private val options = WebTalk.options(start).put("watch", watch)
+    private class Job(val bytes: DocBytes, val options: JSONObject, val onMail: (DocReport) -> Unit, val onGone: () -> Unit)
+
+    // Read on the WebView's own threads too.
+    @Volatile private var job: Job? = null
+    private val made = SystemClock.elapsedRealtime()
+    private var loaded = false
+    private var warming = false
     private val origin = ReaderOrigin()
     private val assets = context.applicationContext.assets
     private val files = EngineFiles.of(context)
@@ -53,7 +59,10 @@ class ReaderPage(
     private var closed = false
     private var dead = false
 
-    override val view: WebView = WebView(context).apply {
+    // A page made early belongs to no screen yet: the one it is shown on is put in here.
+    private val holder = MutableContextWrapper(context)
+
+    override val view: WebView = WebView(holder).apply {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = false
         @Suppress("DEPRECATION")
@@ -76,7 +85,41 @@ class ReaderPage(
     }
 
     init {
-        view.loadUrl(origin.engineUrl(WebTalk.page(start)))
+        view.loadUrl(origin.engineUrl(file))
+    }
+
+    /**
+     * Opens [bytes] in it, once.
+     *
+     * @param onMail on the main thread.
+     * @param onGone the page's process died, or its engine can't start: show the document another way.
+     */
+    fun begin(context: Context, bytes: DocBytes, start: DocStart, watch: Boolean, onMail: (DocReport) -> Unit, onGone: () -> Unit) {
+        check(job == null && !closed)
+        ReadyPage.began()
+        holder.baseContext = context
+        job = Job(bytes, WebTalk.options(start).put("watch", watch).put("early", SystemClock.elapsedRealtime() - made), onMail, onGone)
+        if (loaded) hand()
+    }
+
+    /** Has it start its engine on something of its own, for as long as nothing is asked of it. */
+    fun warm() {
+        warming = true
+        if (loaded && job == null && !closed) view.evaluateJavascript("window.filetWarm&&window.filetWarm()", null)
+    }
+
+    private fun hand() {
+        val options = job?.options ?: return
+        view.evaluateJavascript(
+            "typeof filetStart==='function'&&(filetStart(${JSONObject.quote(origin.key)},${JSONObject.quote(ReaderOrigin.KEY_HEADER)},$options),true)",
+        ) { ok -> if (ok != "true") gone() }
+    }
+
+    private fun gone() {
+        if (closed) return
+        dead = true
+        close()
+        job?.onGone?.invoke() ?: onLost()
     }
 
     override fun ask(order: DocOrder) = WebTalk.call(order).let { call(it.name, *it.args) }
@@ -95,6 +138,7 @@ class ReaderPage(
         // What it holds is let go of by its own script first, while there is one.
         if (!dead) call("close")
         closed = true
+        if (job != null) ReadyPage.ended()
         view.webViewClient = WebViewClient()
         view.stopLoading()
         (view.parent as? android.view.ViewGroup)?.removeView(view)
@@ -102,14 +146,10 @@ class ReaderPage(
     }
 
     private inner class Client : WebViewClient() {
-        private var started = false
-
         override fun onPageFinished(v: WebView, url: String?) {
-            if (started || closed) return
-            started = true
-            v.evaluateJavascript(
-                "typeof filetStart==='function'&&(filetStart(${JSONObject.quote(origin.key)},${JSONObject.quote(ReaderOrigin.KEY_HEADER)},$options),true)",
-            ) { ok -> if (ok != "true") gone() }
+            if (loaded || closed) return
+            loaded = true
+            if (job != null) hand() else if (warming) warm()
         }
 
         /** On a thread of the WebView's own, so reading the document here holds up nothing on screen. */
@@ -120,6 +160,7 @@ class ReaderPage(
             return when (val ask = origin.ask(request.method, url, request.requestHeaders.orEmpty(), files)) {
                 is ReaderOrigin.Ask.Engine -> runCatching { answer(200, "OK", ReaderOrigin.mimeOf(ask.file), assets.open(EngineFiles.FOLDER + ask.file)) }.getOrElse { refuse(404) }
                 is ReaderOrigin.Ask.Document -> runCatching {
+                    val bytes = job?.bytes ?: return refuse(404)
                     bytes.serve(ask.from, ask.to).let { answer(it.status, it.reason, "application/octet-stream", Heard(it.body), it.headers) }
                 }.getOrElse {
                     if (!closed) FiletLog.w(TAG, "the document could not be opened from ${ask.from ?: 0}", it)
@@ -127,7 +168,7 @@ class ReaderPage(
                 }
                 is ReaderOrigin.Ask.Say -> {
                     if (limit.take(ask.json.length, SystemClock.elapsedRealtime())) {
-                        ReaderMail.read(ask.json)?.let { mail -> v.post { if (!closed) onMail(mail) } }
+                        ReaderMail.read(ask.json)?.let { mail -> v.post { if (!closed) job?.onMail?.invoke(mail) } }
                     }
                     answer(200, "OK", "text/plain", ByteArrayInputStream(ByteArray(0)))
                 }
@@ -142,13 +183,6 @@ class ReaderPage(
             // Unanswered, Android ends the whole app with it.
             gone()
             return true
-        }
-
-        private fun gone() {
-            if (closed) return
-            dead = true
-            close()
-            onGone()
         }
     }
 

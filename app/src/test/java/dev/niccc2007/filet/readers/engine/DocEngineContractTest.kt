@@ -153,6 +153,18 @@ class DocEngineContractTest {
         assertFalse(WebEngine.draws(Draw.PLAIN))
     }
 
+    @Test fun `a folder is expected to open what it has most of`() {
+        assertEquals(Draw.SHEET, DocEngines.likely(listOf("a.docx", "b.xlsx", "c.csv", "d.jpg", "e.jpg", "f.jpg")))
+        assertEquals(Draw.BOOK, DocEngines.likely(listOf("a.epub")))
+        assertNull(DocEngines.likely(listOf("a.jpg", "b.pdf", "c", ".docx.jpg")))
+        assertNull(DocEngines.likely(emptyList()))
+    }
+
+    @Test fun `the page made ready for a kind is the page it opens in`() {
+        for ((kind, start) in mapOf(Draw.WORD to word, Draw.SLIDES to slides, Draw.SHEET to sheet, Draw.BOOK to book)) assertEquals(WebTalk.page(start), WebTalk.page(kind))
+        assertNull(WebTalk.page(Draw.PLAIN))
+    }
+
     private companion object {
         val READERS = listOf("src/main/assets/readers", "app/src/main/assets/readers").map(::File).first { it.isDirectory }
         val place = DocReport.Place(3, .25f, 0, 0, .5f, "Three", "m", top = false, end = false)
