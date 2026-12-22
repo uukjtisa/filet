@@ -1,16 +1,15 @@
 // The open document as the book engine expects a file, read in the parts it asks for: a book with a film in it
 // costs only the pages turned.
-import { part } from './filet-page.js'
+import { cut, part } from './filet-page.js'
 
 const RUN = 128 * 1024, KEPT = 24
 
 /** [name] says what kind it is, where the bytes alone don't. */
 export const far = async name => {
-  const r = await fetch('../document', { headers: { Range: 'bytes=0-65535' } })
-  const all = r.status === 206 && /\/(\d+)$/.exec(r.headers.get('Content-Range') ?? '')
+  const first = await cut(0, RUN)
   // nobody knows its length, or it can't be read from the middle: then it is taken whole
-  if (!all) { if (!r.ok) throw Error('unreadable'); const b = await r.blob(); return new File([b], name) }
-  const size = +all[1], runs = new Map()
+  if (first.size === null) return new File([await first.body.blob()], name)
+  const size = first.size, runs = new Map([[0, first.body.arrayBuffer()]])
   const run = i => { if (!runs.has(i)) { const p = part(i * RUN, Math.min(size, (i + 1) * RUN)); p.catch(() => runs.delete(i)); runs.set(i, p); if (runs.size > KEPT) runs.delete(runs.keys().next().value) } return runs.get(i) }
   const read = async (from, to) => {
     if (to <= from) return new ArrayBuffer(0)

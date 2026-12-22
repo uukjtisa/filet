@@ -3,6 +3,7 @@ package dev.niccc2007.filet.readers.book.comic
 import android.os.StatFs
 import dev.niccc2007.filet.FiletGraph
 import dev.niccc2007.filet.data.FiletStore
+import dev.niccc2007.filet.log.FiletLog
 import dev.niccc2007.filet.ops.ArchiveKeyring
 import dev.niccc2007.filet.readers.page.DocBytes
 import dev.niccc2007.filet.vfs.VNode
@@ -47,7 +48,7 @@ class Comic(private val graph: FiletGraph, private val node: VNode) : Closeable 
     val slow: StateFlow<Boolean> = _slow.asStateFlow()
 
     /** Found at the first read, on the thread that reads: listing a solid archive takes a moment. */
-    private val found: Result<DocBytes> by lazy { runCatching { open() }.onFailure { _trouble.value = words(it) } }
+    private val found: Result<DocBytes> by lazy { runCatching { open() }.onFailure { said("the comic could not be opened", it) } }
     val bytes: DocBytes = DocBytes.late { found.getOrThrow() }
 
     private fun open(): DocBytes {
@@ -83,8 +84,14 @@ class Comic(private val graph: FiletGraph, private val node: VNode) : Closeable 
     private fun told(page: () -> InputStream): InputStream = try {
         page()
     } catch (e: IOException) {
-        if (!synchronized(lock) { closed }) _trouble.value = words(e)
+        said("a page could not be taken out of the comic", e)
         throw e
+    }
+
+    private fun said(what: String, e: Throwable) {
+        if (synchronized(lock) { closed }) return
+        FiletLog.w("reader", what, e)
+        _trouble.value = words(e)
     }
 
     /** A zip with nothing locked in it: the engine's own kind. */

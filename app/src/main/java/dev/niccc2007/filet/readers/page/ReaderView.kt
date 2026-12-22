@@ -20,6 +20,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.niccc2007.filet.FiletApp
+import dev.niccc2007.filet.log.FiletLog
 import dev.niccc2007.filet.readers.DocEngines
 import dev.niccc2007.filet.readers.engine.DocOrder
 import dev.niccc2007.filet.readers.engine.DocPage
@@ -112,7 +113,12 @@ class ReaderState internal constructor(private val bytes: DocBytes) {
             is DocReport.Peek -> onPeek(mail.text)
             is DocReport.Turned -> onTurned(mail.id)
             is DocReport.Jumped -> onJumped(mail.mark)
-            is DocReport.Failed -> if (ends(mail, shown)) failed = mail.why
+            is DocReport.Failed -> {
+                val over = ends(mail, shown)
+                // Always, whether it ends the document or not: the page is the only one that knows why.
+                FiletLog.w("reader", (if (over) "the document can't be shown" else "a part of the document can't be shown") + ": ${mail.why}, ${mail.detail.ifEmpty { "no reason given" }}")
+                if (over) failed = mail.why
+            }
         }
     }
 
@@ -123,6 +129,7 @@ class ReaderState internal constructor(private val bytes: DocBytes) {
     }
 
     internal fun lost() {
+        FiletLog.w("reader", "the engine is gone: its process ended, it went quiet, or it could not start")
         page = null
         failed = DocReport.Why.ENGINE
     }
@@ -201,7 +208,10 @@ fun ReaderView(state: ReaderState, draw: DocEngines.Draw, ground: Color, modifie
                     page.view.setBackgroundColor(ground.toArgb())
                     frame.addView(page.view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                     // A phone whose WebView is being updated, or has none, has no page to give.
-                }.onFailure { frame.post { state.lost() } }
+                }.onFailure {
+                    FiletLog.w("reader", "the engine could not start", it)
+                    frame.post { state.lost() }
+                }
                 frame
             },
             onRelease = {

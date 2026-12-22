@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.readers.page
 
+import dev.niccc2007.filet.log.FiletLog
 import dev.niccc2007.filet.readers.engine.DocOrder
 import dev.niccc2007.filet.readers.engine.DocPage
 import dev.niccc2007.filet.readers.engine.DocReport
@@ -118,8 +119,11 @@ class ReaderPage(
             return when (val ask = origin.ask(request.method, url, request.requestHeaders.orEmpty(), files)) {
                 is ReaderOrigin.Ask.Engine -> runCatching { answer(200, "OK", ReaderOrigin.mimeOf(ask.file), assets.open(EngineFiles.FOLDER + ask.file)) }.getOrElse { refuse(404) }
                 is ReaderOrigin.Ask.Document -> runCatching {
-                    bytes.serve(ask.from, ask.to).let { answer(it.status, it.reason, "application/octet-stream", it.body, it.headers) }
-                }.getOrElse { refuse(404) }
+                    bytes.serve(ask.from, ask.to).let { answer(it.status, it.reason, "application/octet-stream", Heard(it.body), it.headers) }
+                }.getOrElse {
+                    if (!closed) FiletLog.w(TAG, "the document could not be opened from ${ask.from ?: 0}", it)
+                    refuse(404)
+                }
                 is ReaderOrigin.Ask.Say -> {
                     if (limit.take(ask.json.length, SystemClock.elapsedRealtime())) {
                         ReaderMail.read(ask.json)?.let { mail -> v.post { if (!closed) onMail(mail) } }
@@ -152,7 +156,18 @@ class ReaderPage(
 
     private fun refuse(status: Int) = answer(status, "No", "text/plain", ByteArrayInputStream(ByteArray(0)))
 
+    /** The document on its way to the page. What goes wrong while it is read is otherwise only the page's to know. */
+    private inner class Heard(from: java.io.InputStream) : java.io.FilterInputStream(from) {
+        override fun read(b: ByteArray, off: Int, len: Int): Int = try {
+            super.read(b, off, len)
+        } catch (e: Exception) {
+            if (!closed) FiletLog.w(TAG, "the document stopped while it was read", e)
+            throw e
+        }
+    }
+
     private companion object {
+        const val TAG = "reader"
         val NAME = Regex("[a-z][A-Za-z]{0,30}")
     }
 }

@@ -53,15 +53,18 @@ class ReaderOriginTest {
         for (m in listOf("POST", "PUT", "HEAD", "OPTIONS")) assertEquals(m, Ask.No, ask(o.documentUrl, method = m))
     }
 
-    @Test fun `ranges of the document`() {
-        fun r(v: String) = ask(o.documentUrl, mapOf("range" to v))
-        assertEquals(Ask.Document(0, 99), r("bytes=0-99"))
-        assertEquals(Ask.Document(500, null), r("bytes=500-"))
-        // Several ranges, or a last-so-many-bytes: the whole file, which the web allows.
-        assertEquals(Ask.Document(null, null), r("bytes=0-1,5-6"))
-        assertEquals(Ask.Document(null, null), r("bytes=-500"))
-        assertEquals(Ask.No, r("bytes=9-3"))
-        assertEquals(Ask.Document(null, null), r("bytes=99999999999999999999-"))
+    @Test fun `a piece of the document, by its address`() {
+        fun p(q: String) = ask(o.documentUrl + "?" + q)
+        assertEquals(Ask.Document(0, 99), p("from=0&to=99"))
+        assertEquals(Ask.Document(500, 500), p("from=500&to=500"))
+        for (q in listOf("from=9&to=3", "from=-1&to=3", "from=0", "to=3", "from=0&to=", "to=3&from=0", "from=0&to=3&x=1", "from=0&to=99999999999999999999", "from=0&to=3 ", "x")) assertEquals(q, Ask.No, p(q))
+    }
+
+    @Test fun `never by a Range header, which the WebView would apply a second time`() {
+        for (h in listOf("Range", "range", "RANGE")) {
+            assertEquals(Ask.No, ask(o.documentUrl, mapOf(h to "bytes=0-99")))
+            assertEquals(Ask.No, ask(o.documentUrl + "?from=0&to=99", mapOf(h to "bytes=0-99")))
+        }
     }
 
     @Test fun `reports that are broken or too long are not taken`() {

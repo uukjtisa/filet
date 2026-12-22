@@ -29,8 +29,15 @@ export const sayContents = entries => {
 /** The open document, whole. */
 export const whole = async () => { const r = await fetch('../document'); if (!r.ok) throw Error('unreadable'); return r.arrayBuffer() }
 
-/** Bytes [from, to) of it. */
-export const part = async (from, to) => { const r = await fetch('../document', { headers: { Range: `bytes=${from}-${to - 1}` } }); if (r.status !== 206) throw Error('no ranges'); return r.arrayBuffer() }
+/**
+ * Bytes [from, to) of it, and [size] of the whole, or null where nobody knows it and all of it came.
+ *
+ * The piece is named in the address and never in a Range header. Android's WebView skips to a Range by itself in
+ * whatever the app answers with, so a piece that already begins there is skipped again, past its end, and every
+ * such read fails. A web server on a PC does no such thing, which is how that is missed.
+ */
+export const cut = async (from, to) => { const r = await fetch(`../document?from=${from}&to=${to - 1}`); if (!r.ok) throw Error('unreadable'); const size = r.headers.get('X-Filet-Size'); return { size: size === null ? null : +size, body: r } }
+export const part = async (from, to) => { const p = await cut(from, to); if (p.size === null) throw Error('no parts'); return p.body.arrayBuffer() }
 
 /** Whether this WebView can run the engines, asked of it and not of its version number. */
 export const able = () => typeof WebAssembly === 'object' && typeof OffscreenCanvas === 'function' && typeof ResizeObserver === 'function' && typeof structuredClone === 'function' && typeof Array.prototype.findLastIndex === 'function' && CSS.supports('aspect-ratio', '1')

@@ -23,6 +23,9 @@ class DocBytes private constructor(private val of: Lazy<Of>) {
     fun openAt(from: Long): InputStream = of.value.openAt(from)
 
     companion object {
+        /** The size of the whole document, beside a piece of it. Left out where nobody knows it. */
+        const val SIZE = "X-Filet-Size"
+
         /** One that takes work to come by, such as the listing of an archive: [find] runs at the first read, on its thread. */
         fun late(find: () -> DocBytes): DocBytes = DocBytes(lazy { find().let { Of(it.length, it::openAt) } })
     }
@@ -31,14 +34,13 @@ class DocBytes private constructor(private val of: Lazy<Of>) {
 
     fun serve(from: Long?, to: Long?): Served {
         if (from == null || length < 0) {
-            val size = if (length >= 0) mapOf("Content-Length" to "$length") else emptyMap()
-            return Served(200, "OK", size + ("Accept-Ranges" to if (length >= 0) "bytes" else "none"), openAt(0))
+            return Served(200, "OK", if (length >= 0) mapOf(SIZE to "$length", "Content-Length" to "$length") else emptyMap(), if (length >= 0) First(openAt(0), length) else openAt(0))
         }
-        if (from >= length) return Served(416, "Range Not Satisfiable", mapOf("Content-Range" to "bytes */$length"), ByteArrayInputStream(ByteArray(0)))
+        if (from >= length) return Served(416, "Past the end", mapOf(SIZE to "$length"), ByteArrayInputStream(ByteArray(0)))
         val last = minOf(to ?: (length - 1), length - 1)
         return Served(
-            206, "Partial Content",
-            mapOf("Content-Range" to "bytes $from-$last/$length", "Content-Length" to "${last - from + 1}", "Accept-Ranges" to "bytes"),
+            200, "OK",
+            mapOf(SIZE to "$length", "Content-Length" to "${last - from + 1}"),
             First(openAt(from), last - from + 1),
         )
     }
@@ -55,7 +57,8 @@ class DocBytes private constructor(private val of: Lazy<Of>) {
 
         override fun skip(n: Long): Long = super.skip(minOf(n, left)).also { left -= it }
 
-        override fun available(): Int = minOf(super.available().toLong(), left).toInt()
+        /** All that is left and not what is ready: Android's WebView takes this for the length of the answer. */
+        override fun available(): Int = left.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
 
         override fun markSupported(): Boolean = false
     }

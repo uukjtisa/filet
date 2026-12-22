@@ -55,7 +55,7 @@ class ReaderOrigin(random: SecureRandom = SecureRandom()) {
         val rest = url.substring(base.length).substringBefore('#')
         val path = rest.substringBefore('?')
         return when {
-            path == DOCUMENT -> document(header(headers, "Range"))
+            path == DOCUMENT -> if (header(headers, "Range") != null) Ask.No else document(rest.substringAfter('?', ""))
             path == SAY -> {
                 val given = header(headers, KEY_HEADER) ?: return Ask.No
                 if (!same(given, key)) return Ask.No
@@ -69,12 +69,21 @@ class ReaderOrigin(random: SecureRandom = SecureRandom()) {
         }
     }
 
-    /** One range is served; anything else asked for is answered with the whole file, as the web allows. */
-    private fun document(range: String?): Ask {
-        val m = RANGE.matchEntire(range?.trim() ?: return Ask.Document(null, null)) ?: return Ask.Document(null, null)
-        val from = m.groupValues[1].toLongOrNull() ?: return Ask.No
-        val to = m.groupValues[2].takeIf { it.isNotEmpty() }?.let { it.toLongOrNull() ?: return Ask.No }
-        return if (to != null && to < from) Ask.No else Ask.Document(from, to)
+    /**
+     * The whole of it, or the piece the address names.
+     *
+     * Never by a Range header, which is refused: Android's WebView skips to a Range by itself in
+     * whatever stream it is answered with (`AndroidStreamReaderURLLoader`), whatever the status
+     * says. Bug identified here: a stream that already began at the piece was skipped a second time,
+     * past its end, and the read failed inside the WebView with nothing said on this side. Every
+     * book longer than its first piece came out as damaged, on a phone and nowhere else.
+     */
+    private fun document(query: String): Ask {
+        if (query.isEmpty()) return Ask.Document(null, null)
+        val m = PIECE.matchEntire(query) ?: return Ask.No
+        val from = m.groupValues[1].toLong()
+        val to = m.groupValues[2].toLong()
+        return if (to < from) Ask.No else Ask.Document(from, to)
     }
 
     companion object {
@@ -87,7 +96,7 @@ class ReaderOrigin(random: SecureRandom = SecureRandom()) {
         /** The longest report taken, as written in the address. */
         const val MOST_REPORT = 48 * 1024
 
-        private val RANGE = Regex("""bytes=(\d{1,18})-(\d{0,18})""")
+        private val PIECE = Regex("""from=(\d{1,18})&to=(\d{1,18})""")
 
         /**
          * Sent with everything the page is given, and handed on to the frames a book is laid out

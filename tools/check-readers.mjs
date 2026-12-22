@@ -7,6 +7,7 @@
  *    (`filet-*`): a changed or added engine file fails, so an engine is never quietly patched
  *  - Filet's own pages have no inline script, no address on the network, and no eval: the page's
  *    policy would refuse them on the phone, where the only sign is a blank screen
+ *  - none of them asks for a part of the document by a Range header, which a phone's WebView breaks
  *  - the licence of each engine and font is beside it: LICENSE, or OFL.txt as fonts come with
  *  - a sheet that fills the screen never makes a column narrower than its longest number, and
  *    wrapped words get the lines they need (filet-pour.js, run here because it is a page's script)
@@ -38,6 +39,9 @@ export function problems(files, pins) {
       if (name.endsWith(".html") && /<script(?![^>]*\bsrc=)[^>]*>/i.test(s)) out.push(`${name}: inline script`);
       if (/\son\w+\s*=\s*["']/i.test(name.endsWith(".html") ? s : "")) out.push(`${name}: an inline handler`);
       if (/\beval\s*\(|new Function\s*\(/.test(s)) out.push(`${name}: eval`);
+      // Android's WebView skips to a Range itself in what the app answers with, so a piece is skipped twice and
+      // the read fails, on a phone only. A piece is named in the address: `cut` in filet-page.js.
+      if (/["'`]?\bRange["'`]?\s*:|["'`]range["'`]/i.test(s.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ""))) out.push(`${name}: a Range header, which the WebView applies a second time`);
       for (const m of NAMES.reduce((t, n) => t.replaceAll(`'${n}'`, "''"), s).matchAll(/["'(](?:https?:)?\/\/(?!www\.w3\.org\/)[\w.-]+/g)) out.push(`${name}: an address on the network, ${m[0].slice(1)}`);
     } else if (!pins[name]) out.push(`${name}: not pinned. Engine files come from tools/vendor-readers.mjs`);
     else if (pins[name] !== sha(bytes)) out.push(`${name}: changed since it was vendored`);
@@ -64,6 +68,9 @@ if (process.argv.includes("--selftest")) {
     ["a scheme's name", withFile("filet-x.js", "a === 'http://www.idpf.org/2008/embedding'"), pins, 0],
     ["an address on that name's site", withFile("filet-x.js", "fetch('http://www.idpf.org/2008/embedding/x')"), pins, 1],
     ["eval", withFile("filet-x.js", "eval(x)"), pins, 1],
+    ["a Range header", withFile("filet-x.js", "fetch(u, { headers: { Range: `bytes=0-9` } })"), pins, 1],
+    ["a Range header, set by name", withFile("filet-x.js", "h.set('range', 'bytes=0-9')"), pins, 1],
+    ["a range of text", withFile("filet-x.js", "const range = document.createRange() // no Range: header"), pins, 0],
   ];
   let bad = 0;
   for (const [what, f, p, want] of cases) { const got = problems(f, p); if ((got.length > 0) !== (want > 0)) { console.error(`  FAIL ${what}: ${got.join("; ") || "nothing found"}`); bad++; } }
