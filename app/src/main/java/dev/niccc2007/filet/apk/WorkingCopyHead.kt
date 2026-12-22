@@ -82,6 +82,8 @@ internal object WorkingCopyPlace {
      * holds (WorkspaceLayout.meaning). Null anywhere else.
      */
     fun meaning(node: dev.niccc2007.filet.vfs.VNode): String? {
+        val area = inArea(node.path) ?: return null
+        BundleLayout.meaning(area.rest, node.isDir)?.let { return it }
         val parts = topParts(node.path) ?: return null
         val root = parts.dropLast(1).joinToString("/")
         return WorkspaceLayout.meaning(node.name, node.isDir, decoded[root] != false)
@@ -99,12 +101,22 @@ internal object WorkingCopyPlace {
      */
     fun isManifest(path: dev.niccc2007.filet.vfs.VPath): Boolean = topParts(path)?.last() == WorkspaceLayout.MANIFEST
 
-    /** An entry directly inside a workspace: a folder in a folder of the workspace area. */
-    private fun topParts(path: dev.niccc2007.filet.vfs.VPath): List<String>? {
+    /** A path split at the workspace area: [all] of it, and the [rest] under the workspace's own folder. */
+    private class InArea(val all: List<String>, val rest: List<String>)
+
+    /**
+     * An entry directly inside a workspace: a folder in a folder of the workspace area, or in the
+     * folder of one APK of a bundle, which is a workspace itself ([BundleCopy]).
+     */
+    private fun topParts(path: dev.niccc2007.filet.vfs.VPath): List<String>? =
+        inArea(path)?.takeIf { it.rest.size == 1 || it.rest.size == BundleLayout.depth(it.rest) + 1 }?.all
+
+    private fun inArea(path: dev.niccc2007.filet.vfs.VPath): InArea? {
         // Every row asks, so a row outside the area costs one search, not a split.
         if (path.scheme != "local" || !path.path.contains(dev.niccc2007.filet.data.FiletStore.Area.APKWORK.folder)) return null
         val parts = path.path.trimEnd('/').split('/')
-        return parts.takeIf { it.size >= 3 && it[it.size - 3] == dev.niccc2007.filet.data.FiletStore.Area.APKWORK.folder }
+        val at = parts.lastIndexOf(dev.niccc2007.filet.data.FiletStore.Area.APKWORK.folder)
+        return if (at < 0 || parts.size < at + 3) null else InArea(parts, parts.drop(at + 2))
     }
 }
 
@@ -214,7 +226,7 @@ private fun WorkspaceDashboard(vm: BrowserViewModel, f: ApkWorks.Found, root: St
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
-            InfoDot(ApkWorkInfo.HEAD)
+            InfoDot(if (apk != null && BundleRoute.isBundle(apk.name)) ApkWorkInfo.HEAD_BUNDLE else ApkWorkInfo.HEAD)
         }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             // Until the look has counted, a dash: "not built yet" before it knows would be a guess.

@@ -112,7 +112,7 @@ object SplitPackage {
     }
 
     /** What `config.` is followed by: its kind and value. */
-    private fun config(raw: String): Pair<AppBundle.Kind, String> {
+    internal fun config(raw: String): Pair<AppBundle.Kind, String> {
         val v = raw.lowercase(Locale.ROOT)
         ABIS[v.replace('-', '_')]?.let { return AppBundle.Kind.PROCESSOR to it }
         if (v in DENSITIES) return AppBundle.Kind.SCREEN to v
