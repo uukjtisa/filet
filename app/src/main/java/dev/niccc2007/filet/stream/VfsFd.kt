@@ -43,13 +43,19 @@ object VfsFd {
         return path.substringAfterLast('/').substringAfterLast(sep)
     }
 
-    /** A read-only descriptor for [path], or null when it cannot be read. May block; never the main thread. */
-    fun open(context: Context, vfs: Vfs, path: VPath): ParcelFileDescriptor? {
+    /**
+     * A read-only descriptor for [path], or null when it cannot be read. May block; never the main
+     * thread. [careful] keeps, limits and stops the reads, for a picture or a preview off a drive;
+     * another app's reads (pick/DocFds) go without it. [known] is the size where the caller has it.
+     */
+    fun open(context: Context, vfs: Vfs, path: VPath, careful: CarefulReads? = null, known: Long = -1L): ParcelFileDescriptor? {
         if (LockerPaths.isPrivate(path)) return LockerFd.open(context, path)
         vfs.osPath(path)?.let { return ParcelFileDescriptor.open(File(it), ParcelFileDescriptor.MODE_READ_ONLY) }
-        val size = runCatching { runBlocking { vfs.stat(path)?.size } }.getOrNull() ?: return null
+        val size = known.takeIf { it > 0 } ?: runCatching { runBlocking { vfs.stat(path)?.size } }.getOrNull() ?: return null
         val storage = context.getSystemService(StorageManager::class.java) ?: return null
         val reads = RangeReads(size) { at -> runBlocking { vfs.openReadAt(path, at) } }
+        val blocks = careful?.over(size, reads)
+        val shut = { if (blocks != null) blocks.close() else reads.close() }
         // Its own thread: a read waits on the network, and a shared thread would make every other
         // descriptor wait behind it.
         val thread = HandlerThread("vfs-fd").apply { start() }
@@ -60,20 +66,20 @@ object VfsFd {
                     override fun onGetSize(): Long = size
 
                     override fun onRead(offset: Long, length: Int, data: ByteArray): Int = try {
-                        reads.read(offset, data, length)
+                        if (blocks != null) blocks.read(offset, data, length) else reads.read(offset, data, length)
                     } catch (e: Exception) {
                         throw ErrnoException("read", OsConstants.EIO)
                     }
 
                     override fun onRelease() {
-                        reads.close()
+                        shut()
                         thread.quitSafely()
                     }
                 },
                 Handler(thread.looper),
             )
         } catch (e: Exception) {
-            reads.close()
+            shut()
             thread.quitSafely()
             null
         }

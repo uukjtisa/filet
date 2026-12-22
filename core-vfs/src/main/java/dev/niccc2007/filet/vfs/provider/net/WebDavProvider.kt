@@ -6,6 +6,7 @@ import dev.niccc2007.filet.vfs.Capability
 import dev.niccc2007.filet.vfs.FileSystemProvider
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.RangedInput
+import dev.niccc2007.filet.vfs.DrivePicture
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.VfsException
 import dev.niccc2007.filet.vfs.WriteResume
@@ -263,6 +264,43 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
             if (code != 206) RangedInput.skipFully(stream, offset)
             stream
         }
+    }
+
+    /** The remotes whose last listing offered pictures of their videos. See [DrivePicture]. */
+    private val sendsPictures: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    override suspend fun picture(path: VPath, px: Int): ByteArray? = withContext(Dispatchers.IO) {
+        val (id, remote) = splitNetPath(path)
+        if (id !in sendsPictures) return@withContext null
+        runCatching {
+            onAddress(id, path) { c ->
+                val http = open(c, remote, "GET", path)
+                try {
+                    http.readTimeout = PICTURE_MS
+                    http.setRequestProperty(DrivePicture.HEADER, px.toString())
+                    // The answer has to say it is the picture. Anything else may be the video.
+                    if (http.responseCode != 200 || http.getHeaderField(DrivePicture.HEADER) == null) null
+                    else http.inputStream.use { from ->
+                        val bytes = from.readNBytesUpTo(PICTURE_MOST + 1)
+                        bytes.takeIf { it.isNotEmpty() && it.size <= PICTURE_MOST }
+                    }
+                } finally {
+                    http.disconnect()
+                }
+            }
+        }.getOrNull()
+    }
+
+    /** `readNBytes` is Android 13's. */
+    private fun InputStream.readNBytesUpTo(most: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        while (out.size() < most) {
+            val n = read(buf, 0, minOf(buf.size, most - out.size()))
+            if (n < 0) break
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
     }
 
     override suspend fun openWrite(path: VPath, append: Boolean): OutputStream = withContext(Dispatchers.IO) {
@@ -652,6 +690,8 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
         // A Filet phone names the share that answered (DavDiscovery.SHARE_HEADER), which is how a
         // saved share is told apart from another share on the same phone. Other servers send none.
         http.getHeaderField(SHARE_HEADER)?.trim()?.let { connections.noteShareId(c.id, it) }
+        // Each listing says it afresh: a Filet put back to an older version stops being asked.
+        if (http.getHeaderField(DrivePicture.HEADER) != null) sendsPictures.add(c.id) else sendsPictures.remove(c.id)
         val text = http.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
         http.disconnect()
         return text
@@ -796,6 +836,11 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
          * is the same string (this module cannot see that one); `ShareHeaderTest` holds them equal.
          */
         const val SHARE_HEADER = "X-Filet-Share"
+
+        /** A picture not here by now is quicker read out of the file. */
+        private const val PICTURE_MS = 6_000
+
+        private const val PICTURE_MOST = 1024 * 1024
 
         /** How long a free-space reading is reused. It is a network round trip per card draw. */
         private const val QUOTA_TTL_MS = 30_000L

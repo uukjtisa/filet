@@ -22,7 +22,14 @@ class VideoSourceTest {
     }
 
     @Test
-    fun `a file on a network drive keeps its still`() {
-        assertEquals(Read.NONE, VideoSource.readOf(VPath.of("smb", "/share/a.mp4"), null))
+    fun `a drive over the internet keeps its still, one in the local network plays`() {
+        val path = VPath.of("smb", "/share/a.mp4")
+        assertEquals(Read.NONE, VideoSource.readOf(path, null))
+        assertEquals(Read.NETWORK, VideoSource.readOf(path, null, local = true))
+    }
+
+    @Test
+    fun `a Locker video stays sealed whatever else is said of it`() {
+        assertEquals(Read.SEALED, VideoSource.readOf(VPath.of("locker", "/Clips/a.mp4"), null, local = true))
     }
 }

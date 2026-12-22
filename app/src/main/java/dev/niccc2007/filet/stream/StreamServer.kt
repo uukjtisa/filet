@@ -218,7 +218,10 @@ class StreamServer private constructor(private val vfs: Vfs) {
         // file and find again; the bytes before the request are skipped, not sent.
         val reader = kept ?: run {
             val aligned = at - at % PIECE_BYTES
-            ReadAhead(scope, { o -> vfs.openReadAt(path, o) }, aligned, size) { o, bytes -> cache.put(token, o, bytes) }
+            ReadAhead(scope, { o -> vfs.openReadAt(path, o) }, aligned, size) { o, bytes ->
+                DriveBusy.note(path)
+                cache.put(token, o, bytes)
+            }
                 .also { if (at > aligned) it.skipLater(at - aligned) }
         }
         // A reader the drive failed under is not kept: the next request would only fail on it again.

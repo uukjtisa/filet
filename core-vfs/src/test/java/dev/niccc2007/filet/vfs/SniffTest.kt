@@ -26,6 +26,30 @@ class SniffTest {
         return b
     }
 
+    private fun packets(size: Int, lead: Int) = ByteArray(Sniff.NEEDED) { if ((it - lead) % size == 0 && it >= lead) 0x47 else 1 }
+
+    @Test
+    fun `a recording is told from TypeScript of the same name by its packets`() {
+        assertFalse(Sniff.codeNotVideo("ts", packets(188, 0)))
+        assertFalse("a camera's, with timing before each packet", Sniff.codeNotVideo("mts", packets(192, 4)))
+        val code = "Generics are fun\nexport const a = 1;\n".repeat(12).toByteArray().copyOf(Sniff.NEEDED)
+        assertTrue("starts with the same letter", Sniff.codeNotVideo("mts", code))
+        assertTrue("short, and G is the packets' own first byte", Sniff.codeNotVideo("ts", "G".toByteArray()))
+        assertTrue(Sniff.codeNotVideo("mts", "Generator".toByteArray()))
+        assertFalse("nothing read: the name decides", Sniff.codeNotVideo("mts", ByteArray(0)))
+        assertFalse("no other ending is asked about", Sniff.codeNotVideo("m2ts", code))
+        assertFalse(Sniff.codeNotVideo("mp4", code))
+    }
+
+    @Test
+    fun `what is read of a file reaches the second packet in both layouts`() {
+        assertTrue(Sniff.NEEDED > 196)
+        assertTrue("a broadcast: 0 and 188", Sniff.isTransportStream(packets(188, 0)))
+        assertTrue("a camera: 4 and 196", Sniff.isTransportStream(packets(192, 4)))
+        assertFalse("one packet is not enough", Sniff.isTransportStream(packets(188, 0).copyOf(188)))
+        assertFalse(Sniff.isTransportStream(packets(192, 4).copyOf(196)))
+    }
+
     private fun tarHead(): ByteArray {
         val b = ByteArray(Sniff.NEEDED)
         for ((i, c) in "ustar".withIndex()) b[257 + i] = c.code.toByte()

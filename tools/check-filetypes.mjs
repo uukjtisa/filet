@@ -33,6 +33,7 @@ const MEDIA = new Set([
   "jpg", "jpeg", "jpe", "jfif", "jif", "png", "gif", "webp", "bmp", "heic", "heif", "avif", "dng",
   "tif", "tiff", "ico", "svg",
   "mp4", "m4v", "mkv", "webm", "mov", "3gp", "avi", "ts", "mpg", "mpeg", "flv", "wmv",
+  "m2ts", "mts", "vob", "f4v", "3g2", "divx",
   "mp3", "m4a", "m4b", "aac", "flac", "ogg", "oga", "opus", "wav", "amr", "mid", "midi", "wma", "mka",
 ]);
 

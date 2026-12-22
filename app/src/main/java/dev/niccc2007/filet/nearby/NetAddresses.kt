@@ -67,6 +67,13 @@ object NetAddresses {
             .sortedWith(compareBy({ it.kind.ordinal }, { it.ip }))
     }.getOrDefault(emptyList())
 
+    /** This phone's own addresses with the size of the network each is on, IPv6 too. See [LocalReach]. */
+    fun own(): List<LocalReach.Own> = runCatching {
+        NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback }
+            .flatMap { i -> i.interfaceAddresses.map { LocalReach.Own(it.address, it.networkPrefixLength.toInt(), kindOf(i.name)) } }
+    }.getOrDefault(emptyList())
+
     /** Addresses another machine has a real chance of reaching. */
     fun reachable(): List<NetAddress> = all().filter { it.kind.reachable }
 

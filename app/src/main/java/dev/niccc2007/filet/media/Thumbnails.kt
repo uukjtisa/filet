@@ -14,8 +14,11 @@ import dev.niccc2007.filet.vfs.Vfs
 import dev.niccc2007.filet.vfs.types.FileTypes
 import dev.niccc2007.filet.vfs.types.TypeKind
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 
 /**
  * Previews for the things that have one: images, video frames, APK icons.
@@ -85,7 +88,9 @@ object Thumbnails {
             TypeKind.IMAGE -> Kind.IMAGE
             TypeKind.VIDEO -> Kind.VIDEO
             TypeKind.AUDIO -> Kind.AUDIO
-            else -> null
+            // Every video is tried, those Android has no reader for too (an FLV): some phones add
+            // one, and Filet has its own. See [SoftFrames].
+            else -> if (FileTypes.kindOf(extension) == TypeKind.VIDEO) Kind.VIDEO else null
         }
     }
 
@@ -170,10 +175,11 @@ object Thumbnails {
 
     /**
      * Video frames are read by the phone's hardware decoder, and it has room for only so many at
-     * once. Two at a time here, whatever the queue's width, so a gallery of videos cannot take
-     * every decoder session the phone has.
+     * once. Three at a time here, whatever the queue's width, so a gallery of videos cannot take every
+     * decoder session the phone has; one more than network drives may use at once ([farGate]), so
+     * a slow drive never holds up a video on this phone.
      */
-    private val videoGate = java.util.concurrent.Semaphore(2)
+    private val videoGate = java.util.concurrent.Semaphore(3)
 
     /** How many full-screen players are open; video frames wait while any is. See [holdVideoFrames]. */
     private val videoHolds = kotlinx.coroutines.flow.MutableStateFlow(0)
@@ -217,6 +223,16 @@ object Thumbnails {
         far: android.net.Uri? = null,
     ): Bitmap? {
         val key = keyOf(path, size, mtime, px, shape)
+        if (previewOf(FileTypes.extensionOf(path.name)) == Kind.VIDEO && vfs.osPath(path) == null && vfs.isRemote(path)) {
+            cache.get(key)?.let { if (it.bitmap != null || far == null) return it.bitmap }
+            kept(context, path, size, mtime, px, shape, ahead)?.let { return it }
+            // Only what is on screen is read off a drive, and only off a local one. Elsewhere the
+            // one file being looked at is still read through its link, below.
+            if (dev.niccc2007.filet.nearby.LocalReach.of(context, path)) {
+                return if (ahead) null else farVideo(context, vfs, path, size, mtime, px, shape, first = far != null)
+            }
+            if (far == null) return null
+        }
         // A remembered "no picture" from a list, which could not read the file, is not this answer.
         cache.get(key)?.let { if (it.bitmap != null || far == null) return it.bitmap }
         kept(context, path, size, mtime, px, shape, ahead)?.let { return it }
@@ -235,8 +251,146 @@ object Thumbnails {
             // See LoadQueue: an empty cache after a drop is not "no preview".
             while (!queue.join(job, body) && (if (far != null) cache.get(key)?.bitmap == null else cache.get(key) == null)) Unit
         }
-        return cache.get(key)?.bitmap
+        cache.get(key)?.let { return it.bitmap }
+        // Nothing remembered: a video Android's reader gave nothing for. Only for one on screen.
+        if (ahead || far != null || !softMay(vfs, path)) return null
+        val app = context.applicationContext
+        return soft(app, path, size, mtime, px, shape, judged = { true }) { dev.niccc2007.filet.stream.VfsFd.open(app, vfs, path) }
     }
+
+    /**
+     * A video whose bytes are here, the Locker's included. Not one inside an archive: reading it
+     * could ask for the archive's password just to scroll past.
+     */
+    private fun softMay(vfs: Vfs, path: VPath): Boolean =
+        previewOf(FileTypes.extensionOf(path.name)) == Kind.VIDEO &&
+            (vfs.osPath(path) != null || dev.niccc2007.filet.locker.LockerPaths.isPrivate(path))
+
+    /**
+     * Videos on a network drive, two at a time and apart from [queue], so a slow drive holds up no
+     * picture of a file on this phone.
+     */
+    private val farGate = kotlinx.coroutines.sync.Semaphore(2)
+
+    private val farScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    /**
+     * A frame of a video on a local network drive, read in small pieces. Unlike [queue]'s work it
+     * stops when its row leaves the screen: a read nobody waits for is taken from one somebody
+     * does. [first] is the file being looked at, which does not wait behind a list.
+     *
+     * A drive that failed or was too slow is not an answer, so nothing is remembered and the next
+     * look asks again.
+     */
+    private suspend fun farVideo(
+        context: Context, vfs: Vfs, path: VPath, size: Long, mtime: Long, px: Int, shape: Shape, first: Boolean,
+    ): Bitmap? {
+        val key = keyOf(path, size, mtime, px, shape)
+        val app = context.applicationContext
+        suspend fun made(): Bitmap? {
+            cache.get(key)?.let { return it.bitmap }
+            videoHolds.first { it == 0 }
+            // The file being looked at is what the drive is being read for.
+            if (!first) dev.niccc2007.filet.stream.DriveBusy.awaitQuiet(path)
+            val local = { kotlinx.coroutines.runBlocking { dev.niccc2007.filet.nearby.LocalReach.of(app, path) } }
+            val reads = dev.niccc2007.filet.stream.CarefulReads(FAR_MS, allowed = local)
+            val square = shape == Shape.SQUARE
+            val job = farScope.async {
+                // The other Filet's own picture first: one small answer instead of a video's index.
+                val sent = runCatching { vfs.picture(path, if (square) px * 2 else px) }.getOrNull()
+                    ?.let { runCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() }
+                    ?.let { fit(it, px, square) }
+                sent ?: runCatching {
+                    dev.niccc2007.filet.stream.VfsFd.open(app, vfs, path, reads, size)?.use { fd ->
+                        fromVideo({ it.setDataSource(fd.fileDescriptor) }, px, square, cover = true)
+                    }
+                }.getOrNull()
+            }
+            val bitmap = try {
+                job.await()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                reads.cancel()
+                throw e
+            }
+            if (bitmap != null) return keep(app, path, size, mtime, px, shape, bitmap)
+            if (reads.failed) return null
+            // The drive answered and Android could not make a picture of it: Filet's own way.
+            if (!first) dev.niccc2007.filet.stream.DriveBusy.awaitQuiet(path)
+            val more = dev.niccc2007.filet.stream.CarefulReads(FAR_MS, allowed = local)
+            return soft(app, path, size, mtime, px, shape, judged = { !more.failed }) {
+                dev.niccc2007.filet.stream.VfsFd.open(app, vfs, path, more, size)
+            }
+        }
+        return if (first) made() else farGate.withPermit { made() }
+    }
+
+    private fun keep(app: Context, path: VPath, size: Long, mtime: Long, px: Int, shape: Shape, bitmap: Bitmap): Bitmap {
+        cache.put(keyOf(path, size, mtime, px, shape), Answer(bitmap.ready()))
+        ThumbDisk.write(app, path.toString(), restOf(path, size, mtime, px, shape), bitmap)
+        return bitmap
+    }
+
+    /** One at a time: it is the processor's work, and a folder of them would take all of it. */
+    private val softGate = kotlinx.coroutines.sync.Semaphore(1)
+
+    /**
+     * Videos neither Android nor Filet can make a picture of, whatever its size, so a scroll past
+     * one does not try again. Refresh forgets them, as it does every remembered failure.
+     */
+    private val unreadable: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    private fun fileKey(path: VPath, size: Long, mtime: Long) = "$path|$size|$mtime"
+
+    /**
+     * The second try at a video, for one Android's reader gave nothing for. See [SoftFrames]. It
+     * stops when nobody waits for it any more and when a video starts playing, and begins again
+     * once that is over.
+     *
+     * @param judged whether [open]'s reads were good, asked after a try that gave nothing: only then
+     *   is the file what failed, and only then is it remembered.
+     */
+    private suspend fun soft(
+        app: Context, path: VPath, size: Long, mtime: Long, px: Int, shape: Shape,
+        judged: () -> Boolean, open: () -> android.os.ParcelFileDescriptor?,
+    ): Bitmap? {
+        val key = keyOf(path, size, mtime, px, shape)
+        val file = fileKey(path, size, mtime)
+        softGate.withPermit {
+            while (true) {
+                cache.get(key)?.let { return it.bitmap }
+                if (file in unreadable) return null
+                videoHolds.first { it == 0 }
+                val stop = SoftFrames.Stop()
+                val job = farScope.async {
+                    runCatching { frameReads.reading { SoftFrames.read(app, px, stop, open) } }.getOrNull()
+                }
+                val watch = farScope.launch {
+                    videoHolds.first { it > 0 }
+                    stop.stop()
+                }
+                val frame = try {
+                    job.await()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    stop.stop()
+                    // Its place is not given up until it has let go of the processor.
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { job.join() }
+                    throw e
+                } finally {
+                    watch.cancel()
+                }
+                if (frame != null) return keep(app, path, size, mtime, px, shape, fit(frame, px, shape == Shape.SQUARE))
+                if (stop.stopped) continue
+                if (judged()) {
+                    unreadable += file
+                    cache.put(key, Answer(null))
+                }
+                return null
+            }
+        }
+    }
+
+    /** The longest one video's frame may take off a drive. */
+    private const val FAR_MS = 15_000L
 
     private val _again = kotlinx.coroutines.flow.MutableStateFlow(0)
 
@@ -253,6 +407,7 @@ object Thumbnails {
      */
     fun retryMissing() {
         cache.snapshot().filterValues { it.bitmap == null }.keys.forEach { cache.remove(it) }
+        unreadable.clear()
         _again.value = _again.value + 1
     }
 
@@ -299,7 +454,8 @@ object Thumbnails {
         // The phone's own preview before a decode of ours, for the two kinds it makes. See
         // SystemThumbs for when it is and is not used.
         val system = if (os != null && (kind == Kind.IMAGE || kind == Kind.VIDEO)) {
-            runCatching { SystemThumbs.load(context, os, size, mtime, px, square) }.getOrNull()?.let { fit(it, px, square) }
+            runCatching { SystemThumbs.load(context, os, size, mtime, px, square) }.getOrNull()
+                ?.takeUnless { kind == Kind.VIDEO && VideoFrames.isBlank(it) }?.let { fit(it, px, square) }
         } else null
         val bitmap = system ?: runCatching {
             when (kind) {
@@ -323,7 +479,11 @@ object Thumbnails {
 
         // A read over the network that failed is not remembered as "no picture": the drive may
         // only have been out of reach for a moment.
-        if (bitmap != null || far == null) cache.put(key, Answer(bitmap?.ready()))
+        // Nor is one never tried: a network video asked for here, with no way given to read it.
+        val unread = os == null && (kind == Kind.VIDEO || kind == Kind.AUDIO) && vfs.isRemote(path)
+        // Nor is a video Filet's own reader has yet to try. See [soft].
+        val second = kind == Kind.VIDEO && softMay(vfs, path) && fileKey(path, size, mtime) !in unreadable
+        if (bitmap != null || (far == null && !unread && !second)) cache.put(key, Answer(bitmap?.ready()))
         // Failures are not written down: a file that would not decode today may be a download
         // that had not finished, and memory already stops it being tried again this run.
         if (bitmap != null) ThumbDisk.write(context, path.toString(), rest, bitmap)
@@ -430,21 +590,17 @@ object Thumbnails {
 
     // ── video ──
 
-    private fun fromVideo(source: (MediaMetadataRetriever) -> Unit, px: Int, square: Boolean): Bitmap? {
+    private fun fromVideo(source: (MediaMetadataRetriever) -> Unit, px: Int, square: Boolean, cover: Boolean = false): Bitmap? {
         videoGate.acquireUninterruptibly()
-        return frameReads.reading { frameOf(source, px, square) }
+        return frameReads.reading { frameOf(source, px, square, cover) }
     }
 
     /** With a place in [videoGate], which it gives back. */
-    private fun frameOf(source: (MediaMetadataRetriever) -> Unit, px: Int, square: Boolean): Bitmap? {
+    private fun frameOf(source: (MediaMetadataRetriever) -> Unit, px: Int, square: Boolean, cover: Boolean): Bitmap? {
         val retriever = MediaMetadataRetriever()
         return try {
             source(retriever)
-            // A frame one second in, not frame zero: the first frame of a phone video is very
-            // often black, and a grid of black squares is worse than no thumbnails at all.
-            val frame = scaledFrame(retriever, px, square)
-                ?: retriever.getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                ?: retriever.frameAtTimeCompat()
+            val frame = (if (cover) VideoFrames.cover(retriever, px) else null) ?: VideoFrames.read(retriever, px, square)
             frame?.let { fit(it, px, square) }
         } catch (e: Throwable) {
             null
@@ -453,27 +609,6 @@ object Thumbnails {
             videoGate.release()
         }
     }
-
-    /**
-     * The frame already brought down to the preview's size by the platform, where it can (Android
-     * 8.1 and up). Without it a 4K frame is decoded into a 33 MB bitmap only to be shrunk to a few
-     * hundred pixels, which is most of what a video preview cost. The box is square and as wide as
-     * the long edge the preview needs, since the platform keeps the frame's shape inside it and the
-     * frame may be turned.
-     */
-    private fun scaledFrame(retriever: MediaMetadataRetriever, px: Int, square: Boolean): Bitmap? {
-        if (Build.VERSION.SDK_INT < 27) return null
-        val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: return null
-        val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: return null
-        val (sw, sh) = ThumbSize.scaled(w, h, px, square)
-        val box = maxOf(sw, sh)
-        return runCatching {
-            retriever.getScaledFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, box, box)
-        }.getOrNull()
-    }
-
-    private fun MediaMetadataRetriever.frameAtTimeCompat(): Bitmap? =
-        runCatching { getFrameAtTime(0) }.getOrNull()
 
     // ── audio ──
 
@@ -582,6 +717,15 @@ object Thumbnails {
     }
 
     private const val WEB_PX = 160
+
+    /** A video's picture for another Filet looking at this phone's files as a drive ([dev.niccc2007.filet.vfs.DrivePicture]). */
+    fun forDrive(context: Context, vfs: Vfs, path: VPath, px: Int): ByteArray? {
+        if (previewOf(FileTypes.extensionOf(path.name)) != Kind.VIDEO) return null
+        val node = runCatching { kotlinx.coroutines.runBlocking { vfs.stat(path) } }.getOrNull() ?: return null
+        val bitmap = get(context, vfs, path, node.size, node.mtime, px, Shape.WHOLE) ?: return null
+        val out = ByteArrayOutputStream(64 * 1024)
+        return if (bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)) out.toByteArray() else null
+    }
 
     fun clear() {
         cache.evictAll()

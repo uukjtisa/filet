@@ -78,7 +78,9 @@ object DavViews {
     data class Entry(val path: VPath, val name: String, val size: Long, val mtime: Long)
 
     private val IMAGE = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif", "svg")
-    private val VIDEO = setOf("mp4", "mkv", "avi", "mov", "webm", "m4v", "3gp", "flv", "ts")
+    private val VIDEO = setOf(
+        "mp4", "mkv", "avi", "mov", "webm", "m4v", "3gp", "3g2", "flv", "f4v", "ts", "mts", "m2ts", "mpg", "mpeg", "vob", "wmv", "divx",
+    )
     private val SOUND = setOf("mp3", "m4a", "aac", "flac", "ogg", "opus", "wav", "wma", "amr")
     private val DOC = setOf(
         "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "rtf", "odt", "ods", "csv", "epub",

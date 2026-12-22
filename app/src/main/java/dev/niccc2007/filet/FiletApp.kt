@@ -510,6 +510,7 @@ class FiletGraph(context: Context) {
                 }
             },
             onEvent = { davState.value = it },
+            pictures = { path, px -> dev.niccc2007.filet.media.Thumbnails.forDrive(app, vfs, path, px) },
             // Everything the index already knows, flattened into the views. One broad query
             // rather than a query per view: the filtering is a pure function and running it
             // eight times over the same rows costs nothing next to eight trips to SQLite.

@@ -216,8 +216,8 @@ private fun PeekIcon(node: VNode) {
  * A video's glimpse over its still: the clips [GlimpsePlan] picks, played by [GlimpsePlayer], with
  * a bar in as many segments as there are clips.
  *
- * Over a network share the still stays and nothing plays - a glimpse that has to pull a video
- * across the network a few seconds at a time is a stall dressed up as a preview.
+ * On a drive reached over the internet the still stays and nothing plays; one in the local network
+ * plays as a file here does. See [VideoSource].
  *
  * It plays while the peek is up and stops the moment it goes; its players are released with it.
  */
@@ -228,7 +228,7 @@ private fun PeekGlimpse(vm: BrowserViewModel, node: VNode) {
     LaunchedEffect(still) { still?.let { aspect = it.width.toFloat() / it.height.coerceAtLeast(1) } }
     var found by remember(node.path) { mutableStateOf<VideoSource?>(null) }
     LaunchedEffect(node.path) {
-        // Files on this phone only, the Locker's included: a share keeps its still. See above.
+        // The Locker's included; a drive over the internet keeps its still. See above.
         found = VideoSource.of(vm, node)
     }
     val progress = remember(node.path) { GlimpseProgress() }

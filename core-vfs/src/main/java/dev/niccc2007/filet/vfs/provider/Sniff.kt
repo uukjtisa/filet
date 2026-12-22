@@ -1,5 +1,7 @@
 package dev.niccc2007.filet.vfs.provider
 
+import dev.niccc2007.filet.vfs.types.FileTypes
+
 /**
  * Deciding what a file really is, from its first few bytes.
  *
@@ -92,6 +94,23 @@ object Sniff {
             if (inner != null && kindOf(inner) == Kind.TAR) "tar.$stream" else stream
         }
         Kind.UNKNOWN -> null
+    }
+
+    /**
+     * Whether a file with a video's ending is really code: a `.ts` or `.mts` that is TypeScript.
+     * Decided by the bytes, since the name is both. False when nothing could be read, which leaves
+     * the name to decide as it always did.
+     */
+    fun codeNotVideo(extension: String, head: ByteArray): Boolean =
+        head.isNotEmpty() && FileTypes.alsoCode(extension) && !isTransportStream(head)
+
+    /**
+     * A broadcast or camera recording: packets of 188 bytes that each start with 0x47, or the same
+     * behind four bytes of timing. Two in a row, since 0x47 alone is the letter G.
+     */
+    fun isTransportStream(head: ByteArray): Boolean {
+        fun sync(at: Int) = at < head.size && head[at].toInt() == 0x47
+        return (sync(0) && sync(188)) || (sync(4) && sync(196))
     }
 
     /**

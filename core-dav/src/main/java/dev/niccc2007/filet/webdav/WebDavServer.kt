@@ -1,6 +1,7 @@
 package dev.niccc2007.filet.webdav
 
 import dev.niccc2007.filet.vfs.HttpDigest
+import dev.niccc2007.filet.vfs.DrivePicture
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
 import java.io.BufferedOutputStream
@@ -118,6 +119,11 @@ class WebDavServer(
      */
     private val identity: (() -> FiletHello.Identity)? = null,
     private val limits: Limits = Limits(),
+    /**
+     * A JPEG of the video at a path, about this many pixels on its long edge, or null when it has
+     * none. Null when this host makes no pictures, and then none are offered. See [DrivePicture].
+     */
+    private val pictures: ((VPath, Int) -> ByteArray?)? = null,
 ) {
     /** How long a connection may be quiet, and how many there may be. Settable so a test needn't wait minutes. */
     class Limits(val requestMs: Int = SOCKET_TIMEOUT_MS, val idleMs: Int = KEEPALIVE_IDLE_MS, val connections: Int = MAX_CONNECTIONS)
@@ -811,7 +817,7 @@ class WebDavServer(
                 // code, be matched to the share announced under the same id (DavDiscovery
                 // ATTR_SHARE). Sent only to a request that already named the code.
                 DavDiscovery.SHARE_HEADER + ": " + sh.share.id,
-            ),
+            ) + if (pictures != null) listOf("${DrivePicture.HEADER}: ${DrivePicture.VERSION}") else emptyList(),
         )
         out.write(xml)
     }
@@ -826,6 +832,19 @@ class WebDavServer(
         val node = runCatching { runBlocking { vfs.stat(path) } }.getOrNull()
             ?: return status(out, 404, "Not Found")
         if (node.isDir) return status(out, 403, "Forbidden")
+        // Asked for here and not at an address of its own: by now the code, the sign-in and the
+        // path have all been through what the file itself goes through.
+        val picture = pictures
+        if (!headOnly && picture != null) DrivePicture.asked(headers[DrivePicture.HEADER.lowercase()])?.let { px ->
+            val jpeg = runCatching { picture(path, px) }.getOrNull()
+                ?: return status(out, 404, "Not Found", listOf("Content-Length: 0", "${DrivePicture.HEADER}: ${DrivePicture.VERSION}"))
+            status(
+                out, 200, "OK",
+                listOf("Content-Type: image/jpeg", "Content-Length: ${jpeg.size}", "${DrivePicture.HEADER}: ${DrivePicture.VERSION}"),
+            )
+            out.write(jpeg)
+            return
+        }
 
         val total = node.size
         val range = DavRange.parse(headers["range"], total)

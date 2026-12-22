@@ -31,6 +31,8 @@ const val ANY_API = 0
  * @param compressed already within a percent of its entropy, so a zip stores it rather than
  *   spending minutes deflating it for nothing.
  * @param galleryLists a gallery or music app would be expected to list it.
+ * @param alsoCode a video's ending that TypeScript uses too, so the name does not settle it: the
+ *   first bytes do, when the file is opened (`Sniff.codeNotVideo`).
  * @param icon which file-type icon draws it where it has no picture of its own. Most follow
  *   their kind; the ones that do not (a PDF, a sheet, a web page, a shell script) are named
  *   where they are declared, so the icon cannot drift from the type the way a second list would.
@@ -47,6 +49,7 @@ data class FileType(
     val vector: Boolean = false,
     val coverArt: Boolean = false,
     val compressed: Boolean = false,
+    val alsoCode: Boolean = false,
     val galleryLists: Boolean =
         (kind == TypeKind.IMAGE || kind == TypeKind.VIDEO || kind == TypeKind.AUDIO) && platformFrom != null,
     val icon: String = when (kind) {
@@ -127,14 +130,21 @@ object FileTypes {
         add(FileType("pict", TypeKind.IMAGE, "image/x-pict", platformFrom = null))
 
         // ── video ──
-        fun video(ext: String, mime: String, platformFrom: Int? = ANY_API) =
-            add(FileType(ext, TypeKind.VIDEO, mime, platformFrom = platformFrom, compressed = true))
+        fun video(ext: String, mime: String, platformFrom: Int? = ANY_API, alsoCode: Boolean = false) =
+            add(FileType(ext, TypeKind.VIDEO, mime, platformFrom = platformFrom, compressed = true, alsoCode = alsoCode))
         video("mp4", "video/mp4"); video("m4v", "video/mp4")
         video("mkv", "video/x-matroska"); video("webm", "video/webm")
         video("mov", "video/quicktime"); video("3gp", "video/3gpp")
-        video("avi", "video/x-msvideo"); video("ts", "video/mp2t")
+        video("avi", "video/x-msvideo"); video("ts", "video/mp2t", alsoCode = true)
         video("mpg", "video/mpeg"); video("mpeg", "video/mpeg")
+        // Cameras' and discs' own endings for the formats above. Android's media list does not keep
+        // them, so a gallery is not expected to.
+        fun camera(ext: String, mime: String, alsoCode: Boolean = false) =
+            add(FileType(ext, TypeKind.VIDEO, mime, compressed = true, alsoCode = alsoCode, galleryLists = false))
+        camera("m2ts", "video/mp2t"); camera("mts", "video/mp2t", alsoCode = true)
+        camera("vob", "video/mpeg"); camera("f4v", "video/mp4"); camera("3g2", "video/3gpp2")
         // Not in Android itself, though some vendors add them - see [claimsHere].
+        video("divx", "video/x-msvideo", platformFrom = null)
         video("flv", "video/x-flv", platformFrom = null)
         video("wmv", "video/x-ms-wmv", platformFrom = null)
 
@@ -311,6 +321,9 @@ object FileTypes {
     fun isAnimated(extension: String): Boolean = of(extension)?.animated == true
 
     fun isCompressed(extension: String): Boolean = of(extension)?.compressed == true
+
+    /** Whether [extension] is TypeScript's as well as a video's. */
+    fun alsoCode(extension: String): Boolean = of(extension)?.alsoCode == true
 
     fun galleryLists(extension: String): Boolean = of(extension)?.galleryLists == true
 

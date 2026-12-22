@@ -8,6 +8,9 @@ import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.locker.LockerFd
 import dev.niccc2007.filet.locker.LockerPaths
 import dev.niccc2007.filet.vfs.VNode
+import dev.niccc2007.filet.stream.CarefulReads
+import dev.niccc2007.filet.stream.DriveBusy
+import dev.niccc2007.filet.stream.VfsFd
 import dev.niccc2007.filet.vfs.VPath
 
 /**
@@ -27,28 +30,55 @@ internal sealed interface VideoSource {
     /** A Locker file. Each reader opens a descriptor of its own; a lock cuts them all. */
     data class Sealed(val path: VPath) : VideoSource
 
+    /**
+     * A file on a drive in the local network, read in small pieces as the reader asks for them.
+     * Its [size] is carried because opening must not ask the drive: a player is made on the main
+     * thread.
+     */
+    data class Network(val path: VPath, val size: Long) : VideoSource
+
     /** How a file is read, decided before anything is opened. */
-    enum class Read { SEALED, PATH, NONE }
+    enum class Read { SEALED, PATH, NETWORK, NONE }
 
     companion object {
         /**
-         * A Locker file is read sealed, a file with a path by its URI, and anything else not at
-         * all: a file on a network drive keeps its still, since a glimpse would stream five
-         * pieces of it.
+         * A Locker file is read sealed, a file with a path by its URI, a file on a
+         * network drive in pieces when the drive is [local] (nearby/LocalReach), and anything else
+         * not at all: over the internet a preview would stream five parts of a video nobody has
+         * asked to play.
          */
-        fun readOf(path: VPath, osPath: String?): Read = when {
+        fun readOf(path: VPath, osPath: String?, local: Boolean = false): Read = when {
             path.scheme == LockerPaths.SCHEME -> Read.SEALED
             osPath != null -> Read.PATH
+            local -> Read.NETWORK
             else -> Read.NONE
         }
 
         /** The source for [node], or null when [readOf] says it is not read here. */
-        suspend fun of(vm: BrowserViewModel, node: VNode): VideoSource? = when (readOf(node.path, vm.vfs.osPath(node.path))) {
-            Read.SEALED -> Sealed(node.path)
-            Read.PATH -> runCatching { vm.localUriFor(node) }.getOrNull()?.let(::At)
-            Read.NONE -> null
+        suspend fun of(vm: BrowserViewModel, node: VNode): VideoSource? {
+            val os = vm.vfs.osPath(node.path)
+            val local = os == null && node.size > 0 && vm.vfs.isRemote(node.path) &&
+                dev.niccc2007.filet.nearby.LocalReach.of(vm.connections, node.path)
+            return when (readOf(node.path, os, local)) {
+                Read.SEALED -> Sealed(node.path)
+                Read.PATH -> runCatching { vm.localUriFor(node) }.getOrNull()?.let(::At)
+                Read.NETWORK -> Network(node.path, node.size)
+                Read.NONE -> null
+            }
         }
     }
+}
+
+/**
+ * A descriptor over a drive's file. The limit is on each piece and not on the whole, since a
+ * preview goes round for as long as it is looked at; it stops when the drive is no longer local.
+ */
+private fun VideoSource.Network.open(context: Context): android.os.ParcelFileDescriptor? {
+    val careful = CarefulReads(totalMs = 0L) {
+        DriveBusy.note(path)
+        kotlinx.coroutines.runBlocking { dev.niccc2007.filet.nearby.LocalReach.of(context, path) }
+    }
+    return VfsFd.open(context, dev.niccc2007.filet.FiletApp.graphOf(context).vfs, path, careful, size)
 }
 
 /** Point [this] player at [source]. False when a Locker file cannot be opened: locked, or gone. */
@@ -59,6 +89,7 @@ internal fun MediaPlayer.setSource(context: Context, source: VideoSource): Boole
     }
     // The player keeps its own copy of the descriptor, so ours closes as soon as it is handed over.
     is VideoSource.Sealed -> LockerFd.open(context, source.path)?.use { setDataSource(it.fileDescriptor); true } ?: false
+    is VideoSource.Network -> source.open(context)?.use { setDataSource(it.fileDescriptor); true } ?: false
 }
 
 /** Point [this] reader at [source]. False when a Locker file cannot be opened: locked, or gone. */
@@ -68,4 +99,5 @@ internal fun MediaMetadataRetriever.setSource(context: Context, source: VideoSou
         true
     }
     is VideoSource.Sealed -> LockerFd.open(context, source.path)?.use { setDataSource(it.fileDescriptor); true } ?: false
+    is VideoSource.Network -> source.open(context)?.use { setDataSource(it.fileDescriptor); true } ?: false
 }

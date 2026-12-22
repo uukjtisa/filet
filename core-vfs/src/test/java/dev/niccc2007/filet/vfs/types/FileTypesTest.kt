@@ -84,6 +84,18 @@ class FileTypesTest {
         assertEquals(TypeKind.VIDEO, FileTypes.thumbnailKind("mpeg", modern))
     }
 
+    @Test fun camera_and_disc_endings_are_videos_with_a_frame_but_not_asked_of_a_gallery() {
+        for (e in listOf("m2ts", "mts", "vob", "f4v", "3g2")) {
+            assertEquals(e, TypeKind.VIDEO, FileTypes.kindOf(e))
+            assertEquals(e, TypeKind.VIDEO, FileTypes.thumbnailKind(e, modern))
+            assertTrue(e, FileTypes.claimsHere(e, 26))
+            assertEquals(e, "video", FileTypes.icon(e))
+            assertFalse(e, FileTypes.galleryLists(e))
+        }
+        assertEquals(TypeKind.VIDEO, FileTypes.kindOf("divx"))
+        assertEquals(listOf("mts", "ts"), FileTypes.ALL.filter { it.alsoCode }.map { it.ext }.sorted())
+    }
+
     @Test fun a_vector_picture_is_viewed_but_never_thumbnailed() {
         assertTrue(FileTypes.claimsHere("svg", modern))
         assertNull(FileTypes.thumbnailKind("svg", modern))

@@ -29,11 +29,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
@@ -143,7 +145,7 @@ private class Deck(val mp: MediaPlayer, val surface: Surface) {
  * video the same way and cannot drift apart again; they were two copies of the same player.
  *
  * Muted, and nothing asks for audio focus - a `MediaPlayer` takes none of its own - so whatever
- * else is playing carries on. Local files only: the hosts pass a source only for one.
+ * else is playing carries on. Files here and on a drive in the local network: see [VideoSource].
  *
  * The first clip starts as soon as the glimpse is up. NxDashVids waits 200 ms after the pointer
  * arrives before it plays, so passing over a tile does not set it off. On a phone the long press
@@ -183,16 +185,14 @@ internal fun GlimpsePlayer(
         }
     }
 
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
     /** Make player [index] on [texture]; [onReady] once it is prepared. Held in [decks] from the start. */
     fun open(index: Int, texture: SurfaceTexture, onReady: (MediaPlayer) -> Unit) {
         val mp = MediaPlayer()
         val out = Surface(texture)
         if (!decks.put(index, Deck(mp, out))) return
         runCatching {
-            if (!mp.setSource(context, source)) {
-                lose(index)
-                return
-            }
             mp.setSurface(out)
             mp.setVolume(0f, 0f)
             if (index == 0) {
@@ -210,7 +210,22 @@ internal fun GlimpsePlayer(
                 true
             }
             mp.setOnPreparedListener { onReady(it) }
-            mp.prepareAsync()
+            if (source is VideoSource.Network) {
+                // Android reads the start of the file as it is handed over, and on a drive that is
+                // a wait: off the main thread, or the whole screen would wait with it.
+                scope.launch {
+                    val opened = withContext(Dispatchers.IO) { runCatching { mp.setSource(context, source) }.getOrDefault(false) }
+                    // Gone meanwhile, and released: nothing to start.
+                    if (decks[index]?.mp !== mp) return@launch
+                    if (!opened || runCatching { mp.prepareAsync() }.isFailure) lose(index)
+                }
+            } else {
+                if (!mp.setSource(context, source)) {
+                    lose(index)
+                    return
+                }
+                mp.prepareAsync()
+            }
         }.onFailure { lose(index) }
     }
 

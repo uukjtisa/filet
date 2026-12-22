@@ -101,6 +101,8 @@ class Vfs(providers: List<FileSystemProvider>) {
 
     /** [path] from byte [offset] on, for streaming. See the provider doc. */
     suspend fun openReadAt(path: VPath, offset: Long): InputStream = p(path).openReadAt(path, offset)
+    /** A video's picture from the device holding it. See the provider doc. */
+    suspend fun picture(path: VPath, px: Int): ByteArray? = p(path).picture(path, px)
     suspend fun create(path: VPath, isDir: Boolean): VNode = p(path).create(path, isDir)
     suspend fun delete(path: VPath, recursive: Boolean = false) = p(path).delete(path, recursive)
     suspend fun rename(path: VPath, newName: String): VNode =

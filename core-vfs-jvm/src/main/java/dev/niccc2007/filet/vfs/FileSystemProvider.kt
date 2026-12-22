@@ -161,6 +161,12 @@ interface FileSystemProvider {
         return openRead(path).also { RangedInput.skipFully(it, offset) }
     }
 
+    /**
+     * A picture of the video at [path], a JPEG about [px] on its long edge, made by the device that
+     * holds it. Null when that device cannot, which is every backend but Filet's own drives.
+     */
+    suspend fun picture(path: VPath, px: Int): ByteArray? = null
+
     /** @throws VfsException.AlreadyExists */
     suspend fun create(path: VPath, isDir: Boolean): VNode
 

@@ -74,10 +74,9 @@ import kotlin.coroutines.resume
  * no audio focus. Nothing here asks for focus at all, so music playing elsewhere carries on
  * until Play.
  *
- * Over a network share the poster stays and nothing plays, as it does on a held tile: a glimpse
- * that pulls a video across the network a few seconds at a time is a stall dressed up as a
- * preview. Play still plays it. The poster itself is read through the stream (or another app's
- * document address), one frame, and says "Waiting for preview" while it comes; see RunPoster.
+ * On a drive in the local network it plays too, reading only the parts it shows. On one reached
+ * over the internet the poster stays and nothing plays, as on a held tile; Play still plays it.
+ * The poster says "Waiting for preview" while it comes; see RunPoster.
  *
  * ## Stopped
  *
@@ -323,7 +322,7 @@ internal suspend fun captureStill(view: SurfaceView): Bitmap? {
 
 /**
  * The glimpse: [GlimpsePlan]'s clips played by [GlimpsePlayer], over whatever is under it, telling
- * [progress] where it is for the bar the preview draws. Local files only; see [VideoPreview].
+ * [progress] where it is for the bar the preview draws. Not over the internet; see [VideoSource].
  */
 @Composable
 private fun GlimpseLoop(vm: BrowserViewModel, node: VNode, progress: GlimpseProgress) {

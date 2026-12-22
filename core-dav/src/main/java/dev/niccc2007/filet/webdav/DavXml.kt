@@ -201,7 +201,7 @@ object DavXml {
         "mp3" -> "audio/mpeg"
         "m4a" -> "audio/mp4"
         "opus", "ogg" -> "audio/ogg"
-        "mp4", "m4v" -> "video/mp4"
+        "mp4", "m4v", "f4v" -> "video/mp4"
         "mkv" -> "video/x-matroska"
         "zip" -> "application/zip"
         "apk" -> "application/vnd.android.package-archive"

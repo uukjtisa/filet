@@ -86,6 +86,7 @@ class HostService(
         // Never consulted: every share is given a customRoot, which the server prefers.
         rootFor = { null },
         onEvent = { publish(it) },
+        pictures = if (ShellPicture.available) { path, px -> ShellPicture.jpeg(path.path, px) } else null,
         // What `/.well-known/filet` says this PC is, so a phone's sweep can find it by id.
         identity = { FiletHello.Identity(config.deviceId, selfName, "pc") },
     )

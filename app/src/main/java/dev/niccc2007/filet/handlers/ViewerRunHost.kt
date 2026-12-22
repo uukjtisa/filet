@@ -259,9 +259,12 @@ internal fun RunPoster(node: VNode, video: Boolean, preview: Boolean = false, co
         LaunchedEffect(node.path) {
             val graph = runCatching { FiletApp.graphOf(context) }.getOrNull() ?: return@LaunchedEffect
             val far = if (preview) runCatching { dev.niccc2007.filet.playback.TrackMedia.pictureUri(graph.vfs, node) }.getOrNull() else null
-            bitmap = runCatching {
+            suspend fun read() = runCatching {
                 Thumbnails.load(context, graph.vfs, node.path, node.size, node.mtime, POSTER_PX, shape = Thumbnails.Shape.WHOLE, far = far)
             }.getOrNull()
+            // The words end with the wait. A picture that comes after them is still shown.
+            if (preview) launch { kotlinx.coroutines.delay(WAIT_ENDS_MS); asking = false }
+            bitmap = read()
             asking = false
         }
         if (preview) LaunchedEffect(node.path) { kotlinx.coroutines.delay(WAIT_SAID_AFTER_MS); slow = true }
@@ -281,6 +284,12 @@ internal fun RunPoster(node: VNode, video: Boolean, preview: Boolean = false, co
         }
     }
 }
+
+/**
+ * How long "Waiting for preview" may stand. Past the longest a drive's read may take
+ * (Thumbnails.FAR_MS), a picture is not coming soon enough to be waited for.
+ */
+private const val WAIT_ENDS_MS = 16_000L
 
 /** How long a poster's read runs before "Waiting for preview" shows. */
 private const val WAIT_SAID_AFTER_MS = 350L
