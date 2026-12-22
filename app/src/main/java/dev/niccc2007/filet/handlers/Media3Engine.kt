@@ -64,7 +64,12 @@ internal class Media3Engine(
         context,
         ffmpeg?.factory ?: HardwareFirst.Factory(context, pan).setEnableDecoderFallback(true),
     )
-        .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(context, extractors()))
+        // Media3's own way to a file, with a camera's recording read as the stream it holds.
+        .setMediaSourceFactory(
+            androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+                CameraSource.Factory(androidx.media3.datasource.DefaultDataSource.Factory(context)), extractors(),
+            ),
+        )
         // To the frame asked for, not the keyframe before it: see VideoEngine.seekExactly.
         .setSeekParameters(SeekParameters.EXACT)
         .setLoadControl(quickStart())
