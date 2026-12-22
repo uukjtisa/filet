@@ -21,6 +21,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.niccc2007.filet.FiletApp
 import dev.niccc2007.filet.vfs.VNode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 
@@ -141,7 +142,9 @@ fun rememberReader(node: VNode, changed: Boolean = false): ReaderState {
     return remember(node.path) {
         val vfs = FiletApp.graphOf(context).vfs
         // On the WebView's own thread, never the screen's: see [ReaderPage]'s client.
-        ReaderState(DocBytes(if (node.size > 0 && !changed) node.size else -1L) { from -> runBlocking { if (from > 0) vfs.openReadAt(node.path, from) else vfs.openRead(node.path) } })
+        ReaderState(DocBytes(if (node.size > 0 && !changed) node.size else -1L) { from ->
+            runBlocking(Dispatchers.IO) { if (from > 0) vfs.openReadAt(node.path, from) else vfs.openRead(node.path) }
+        })
     }
 }
 

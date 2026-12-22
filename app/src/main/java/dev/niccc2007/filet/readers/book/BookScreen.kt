@@ -330,6 +330,7 @@ internal data class Zoom(val scale: Float = 1f, val x: Float = 0f, val y: Float 
 }
 
 /** One finger turns or taps; two change the text size, or make a page of pictures larger. */
+@Composable
 private fun Modifier.fingers(
     turner: PageTurner,
     turning: Turning,
@@ -342,74 +343,84 @@ private fun Modifier.fingers(
     onTurned: () -> Unit,
     size: () -> Int,
     onSize: (Int, Boolean) -> Unit,
-): Modifier = pointerInput(turner, turning, two, backwards, fixed) {
-    awaitEachGesture {
-        val down = awaitFirstDown()
-        val w = this.size.width.toFloat()
-        val h = this.size.height.toFloat()
-        val speed = VelocityTracker()
-        var way = 0
-        var moved = false
-        var pinch = 0f
-        var from = zoom()
-        var sized = 0
-        var t = 0f
-        while (true) {
-            val event = awaitPointerEvent()
-            val on = event.changes.filter { it.pressed }
-            if (on.size >= 2 && way == 0) {
-                val gap = hypot(on[0].position.x - on[1].position.x, on[0].position.y - on[1].position.y)
-                val mx = (on[0].position.x + on[1].position.x) / 2 / w - 0.5f
-                val my = (on[0].position.y + on[1].position.y) / 2 / h - 0.5f
-                if (pinch == 0f) { pinch = gap.coerceAtLeast(1f); from = zoom(); moved = true }
-                val k = gap / pinch
-                if (fixed) {
-                    val s = (from.scale * k).coerceIn(1f, 5f)
-                    val by = s / from.scale
-                    onZoom(Zoom(s, mx - (mx - from.x) * by, my - (my - from.y) * by).held())
-                } else {
-                    sized = BookLook.sizeOf(size() * k)
-                    onSize(sized, false)
-                }
-                event.changes.forEach { it.consume() }
-                continue
-            }
-            val finger = event.changes.firstOrNull { it.id == down.id } ?: event.changes.first()
-            val dx = finger.position.x - down.position.x
-            val dy = finger.position.y - down.position.y
-            if (on.isEmpty()) {
-                when {
-                    way != 0 -> {
-                        speed.addPosition(finger.uptimeMillis, finger.position)
-                        val v = TurnRule.along(speed.calculateVelocity().x, w, way, backwards) - TurnRule.along(-speed.calculateVelocity().x, w, way, backwards)
-                        val goes = TurnRule.goes(t, v)
-                        turner.release(goes)
-                        if (goes) onTurned()
+): Modifier {
+    // The gesture outlives many changes of the look. Held as they were when it began, a pinch would write
+    // back the paper and the font of the moment the page was opened.
+    val zoomNow by rememberUpdatedState(zoom)
+    val zoomed by rememberUpdatedState(onZoom)
+    val tapped by rememberUpdatedState(onTap)
+    val turned by rememberUpdatedState(onTurned)
+    val sizeNow by rememberUpdatedState(size)
+    val resized by rememberUpdatedState(onSize)
+    return pointerInput(turner, turning, two, backwards, fixed) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            val w = this.size.width.toFloat()
+            val h = this.size.height.toFloat()
+            val speed = VelocityTracker()
+            var way = 0
+            var moved = false
+            var pinch = 0f
+            var from = zoomNow()
+            var sized = 0
+            var t = 0f
+            while (true) {
+                val event = awaitPointerEvent()
+                val on = event.changes.filter { it.pressed }
+                if (on.size >= 2 && way == 0) {
+                    val gap = hypot(on[0].position.x - on[1].position.x, on[0].position.y - on[1].position.y)
+                    val mx = (on[0].position.x + on[1].position.x) / 2 / w - 0.5f
+                    val my = (on[0].position.y + on[1].position.y) / 2 / h - 0.5f
+                    if (pinch == 0f) { pinch = gap.coerceAtLeast(1f); from = zoomNow(); moved = true }
+                    val k = gap / pinch
+                    if (fixed) {
+                        val s = (from.scale * k).coerceIn(1f, 5f)
+                        val by = s / from.scale
+                        zoomed(Zoom(s, mx - (mx - from.x) * by, my - (my - from.y) * by).held())
+                    } else {
+                        sized = BookLook.sizeOf(sizeNow() * k)
+                        resized(sized, false)
                     }
-                    sized != 0 -> onSize(sized, true)
-                    !moved -> onTap((finger.position.x / w).coerceIn(0f, 1f), (finger.position.y / h).coerceIn(0f, 1f))
-                    turning == Turning.INSTANT && pinch == 0f && zoom().scale == 1f && abs(dx) > 30.dp.toPx() -> { turner.go(TurnRule.way(dx, backwards), turning, two); onTurned() }
+                    event.changes.forEach { it.consume() }
+                    continue
+                }
+                val finger = event.changes.firstOrNull { it.id == down.id } ?: event.changes.first()
+                val dx = finger.position.x - down.position.x
+                val dy = finger.position.y - down.position.y
+                if (on.isEmpty()) {
+                    when {
+                        way != 0 -> {
+                            speed.addPosition(finger.uptimeMillis, finger.position)
+                            val v = TurnRule.along(speed.calculateVelocity().x, w, way, backwards) - TurnRule.along(-speed.calculateVelocity().x, w, way, backwards)
+                            val goes = TurnRule.goes(t, v)
+                            turner.release(goes)
+                            if (goes) turned()
+                        }
+                        sized != 0 -> resized(sized, true)
+                        !moved -> tapped((finger.position.x / w).coerceIn(0f, 1f), (finger.position.y / h).coerceIn(0f, 1f))
+                        turning == Turning.INSTANT && pinch == 0f && zoomNow().scale == 1f && abs(dx) > 30.dp.toPx() -> { turner.go(TurnRule.way(dx, backwards), turning, two); turned() }
+                    }
+                    finger.consume()
+                    break
+                }
+                if (pinch != 0f) { event.changes.forEach { it.consume() }; continue }
+                if (!moved && hypot(dx, dy) > 8.dp.toPx()) {
+                    moved = true
+                    from = zoomNow()
+                    if (from.scale == 1f && turning != Turning.INSTANT && abs(dx) > abs(dy)) {
+                        val to = TurnRule.way(dx, backwards)
+                        if (turner.begin(to, turning, two)) way = to
+                    }
+                }
+                if (way != 0) {
+                    speed.addPosition(finger.uptimeMillis, finger.position)
+                    t = TurnRule.along(dx, w, way, backwards)
+                    turner.over = t
+                } else if (moved && from.scale > 1f) {
+                    zoomed(from.copy(x = from.x + dx / w, y = from.y + dy / h).held())
                 }
                 finger.consume()
-                break
             }
-            if (pinch != 0f) { event.changes.forEach { it.consume() }; continue }
-            if (!moved && hypot(dx, dy) > 8.dp.toPx()) {
-                moved = true
-                from = zoom()
-                if (from.scale == 1f && turning != Turning.INSTANT && abs(dx) > abs(dy)) {
-                    val to = TurnRule.way(dx, backwards)
-                    if (turner.begin(to, turning, two)) way = to
-                }
-            }
-            if (way != 0) {
-                speed.addPosition(finger.uptimeMillis, finger.position)
-                t = TurnRule.along(dx, w, way, backwards)
-                turner.over = t
-            } else if (moved && from.scale > 1f) {
-                onZoom(from.copy(x = from.x + dx / w, y = from.y + dy / h).held())
-            }
-            finger.consume()
         }
     }
 }
