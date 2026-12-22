@@ -170,7 +170,7 @@ object MapHints {
         val (binned, all) = everything(files, under).partition { BinPaths.inBin(it.path) }
         val apks = ArrayList<Pair<MapFile, ApkId?>>()
         for (f in all) {
-            if (f.ext != "apk") continue
+            if (f.ext != "apk" && f.ext !in dev.niccc2007.filet.apk.BundleRoute.BUNDLE_EXTENSIONS) continue
             currentCoroutineContext().ensureActive()
             apks += f to probe.apk(f.path)
         }
@@ -441,10 +441,16 @@ object MapHints {
     /** Every folder the walk of [map] saw, with the files under it: what [emptyCandidates] reads. */
     fun folderFiles(map: DiskMap): Map<String, Int> = map.read { m -> m.folderTotals().keys.associateWith { m.files(it) } }
 
-    /** The app the APK at [path] installs; null off the device's own storage or when unreadable. */
+    /** The app the APK or bundle at [path] installs; null off the device's own storage or when unreadable. */
     suspend fun apkOf(context: Context, vfs: Vfs, path: String): ApkId? = withContext(Dispatchers.IO) {
         try {
             val os = vfs.osPath(VPath.parse(path)) ?: return@withContext null
+            if (dev.niccc2007.filet.apk.BundleRoute.isBundle(os)) {
+                return@withContext dev.niccc2007.filet.apk.BundleReader.Zipped(java.io.File(os)).use { zip ->
+                    val b = dev.niccc2007.filet.apk.BundleReader.read(zip, os, dev.niccc2007.filet.apk.BundleReader.phone(context))
+                    ApkId(b.packageName, b.versionCode)
+                }
+            }
             context.packageManager.getPackageArchiveInfo(os, 0)?.let { ApkId(it.packageName, it.longVersionCode) }
         } catch (e: CancellationException) {
             throw e

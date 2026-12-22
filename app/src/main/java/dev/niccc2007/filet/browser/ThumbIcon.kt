@@ -18,8 +18,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -216,7 +224,7 @@ private fun Thumb(
         val held = remember(node.path, node.mtime, node.size, heldPx) {
             Thumbnails.peek(node.path, node.size, node.mtime, heldPx)?.bitmap
         }
-        if (held == null) Fallback(node, size, modifier, plain, tint, glyph) else ThumbPicture(held, size, modifier)
+        if (held == null) Fallback(node, size, modifier, plain, tint, glyph) else ThumbPicture(held, size, modifier.bundleCorner(node.extension))
         return
     }
 
@@ -270,7 +278,54 @@ private fun Thumb(
     if (image == null) {
         Fallback(node, size, modifier, plain, tint, glyph)
     } else {
-        ThumbPicture(image, size, modifier)
+        ThumbPicture(image, size, modifier.bundleCorner(node.extension))
+    }
+}
+
+/** [drawBundleCorner] over a picture, for an app bundle; nothing added for any other file. */
+@Composable
+private fun Modifier.bundleCorner(extension: String): Modifier {
+    if (!isBundleType(extension)) return this
+    val ground = Filet.colors.raised
+    val ink = Filet.colors.accent
+    return drawWithContent {
+        drawContent()
+        drawBundleCorner(extension, size.width, ground, ink)
+    }
+}
+
+internal fun isBundleType(extension: String): Boolean = extension.lowercase() in dev.niccc2007.filet.apk.BundleRoute.BUNDLE_EXTENSIONS
+
+private val cornerPaint by lazy {
+    android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = android.graphics.Paint.Align.CENTER
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+    }
+}
+
+/**
+ * The type on the corner of a bundle's icon: XAPK, APKS or APKM. Its picture is its app's, so
+ * without this three kinds of file and an installed app all look alike. Not drawn under 26 dp,
+ * where the letters are too small to read, and it stops growing at a tile's size.
+ *
+ * Hangs 4 dp past the right edge and 3 dp past the bottom, as a mark does, at a 40 dp icon.
+ * Shared with the light row (`LightFileRow.drawIcon`), so it stays put while a list is flung.
+ */
+internal fun DrawScope.drawBundleCorner(extension: String, side: Float, ground: Color, ink: Color) {
+    val dp = side / density
+    if (dp < 26f) return
+    val unit = density * (dp / 40f).coerceAtMost(1.6f)
+    val text = extension.uppercase(java.util.Locale.US)
+    synchronized(cornerPaint) {
+        cornerPaint.textSize = 7f * unit
+        cornerPaint.color = ink.toArgb()
+        val w = cornerPaint.measureText(text) + 8f * unit
+        val h = 12f * unit
+        val at = Offset(side + 4f * unit - w, side + 3f * unit - h)
+        val round = CornerRadius(4f * unit)
+        drawRoundRect(ground, at, Size(w, h), round)
+        drawRoundRect(ink.copy(alpha = 0.55f), at + Offset(unit / 2, unit / 2), Size(w - unit, h - unit), round, style = Stroke(unit))
+        drawContext.canvas.nativeCanvas.drawText(text, at.x + w / 2, at.y + h / 2 + 2.5f * unit, cornerPaint)
     }
 }
 

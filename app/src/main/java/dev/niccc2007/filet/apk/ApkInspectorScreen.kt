@@ -215,6 +215,22 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
                         }
                     }
 
+                    i.bundle?.let { b ->
+                        item(key = "pieces") {
+                            val used = b.used.size
+                            Fold(title = "Pieces", detail = "${apks(b.pieces.size)} · $used for this phone", startOpen = true) {
+                                b.pieces.forEach { PieceRow(it) }
+                            }
+                        }
+                        if (b.gameData.isNotEmpty()) {
+                            item(key = "gamedata") {
+                                Fold(title = "Game data", detail = humanSize(b.gameData.sumOf { it.size.coerceAtLeast(0) }) + " · goes to Android/obb") {
+                                    b.gameData.forEach { Fact(humanSize(it.size), it.entry.substringAfterLast('/')) }
+                                }
+                            }
+                        }
+                    }
+
                     // Everything below is a LIST, and a list is what made this screen unusable on
                     // a real app: sixty permission chips and a dex row each, all open, before the
                     // actions. Folded shut, with the count on the header so the fold still answers
@@ -344,6 +360,7 @@ private fun IdentityBlock(i: ApkInfo, icon: android.graphics.Bitmap?) {
         }
         Spacer(Modifier.height(7.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            i.bundle?.let { Chip("." + it.type, tone = ChipTone.ACCENT) }
             Chip("minSdk ${i.minSdk}")
             Chip("targetSdk ${i.targetSdk}")
             i.compileSdk?.let { Chip("compileSdk $it") }
@@ -395,7 +412,7 @@ private fun NameBlock(vm: BrowserViewModel, node: VNode) {
     }
 }
 
-private enum class ChipTone { PLAIN, OK, WARN }
+private enum class ChipTone { PLAIN, OK, WARN, ACCENT }
 
 /** `.chips span` */
 @Composable
@@ -405,6 +422,7 @@ private fun Chip(text: String, tone: ChipTone = ChipTone.PLAIN) {
         ChipTone.PLAIN -> colors.fg3
         ChipTone.OK -> colors.good
         ChipTone.WARN -> colors.warn
+        ChipTone.ACCENT -> colors.accent
     }
     Text(
         text,
@@ -554,6 +572,35 @@ private fun PermissionRow(permission: String, dangerous: Boolean) {
             modifier = Modifier.weight(1f),
         )
         if (dangerous) Text("dangerous", fontSize = 9.5.sp, color = colors.warn)
+    }
+}
+
+private fun apks(n: Int) = if (n == 1) "1 APK" else "$n APKs"
+
+/** One APK of a bundle: what it is, its file, its size, and whether this phone installs it. */
+@Composable
+private fun PieceRow(p: AppBundle.Piece) {
+    val colors = Filet.colors
+    val mark = if (p.used) colors.accent else colors.fg3
+    val shape = RoundedCornerShape(6.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(SplitPackage.title(p), fontSize = 12.sp, color = if (p.used) MaterialTheme.colorScheme.onSurface else colors.fg3)
+            Text(p.fileName, fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = colors.fg3)
+        }
+        Text(humanSize(p.size), fontSize = 10.5.sp, color = colors.fg3)
+        Text(
+            if (p.used) "this phone" else "not used",
+            fontSize = 9.5.sp,
+            color = mark,
+            modifier = Modifier
+                .border(1.dp, if (p.used) colors.accent.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline, shape)
+                .padding(horizontal = 6.dp, vertical = 1.dp),
+        )
     }
 }
 

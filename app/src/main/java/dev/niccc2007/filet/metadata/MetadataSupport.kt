@@ -106,7 +106,7 @@ object MetadataSupport {
         ),
         Format(
             name = "ZIP",
-            extensions = listOf("zip", "apk", "jar", "xapk", "apkm"),
+            extensions = listOf("zip", "apk", "jar", "xapk", "apkm", "apks"),
             tier = Tier.FULL,
             engine = ZipContainer,
             // The archive comment lives after the central directory and is length-prefixed in

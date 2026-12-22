@@ -169,7 +169,7 @@ internal fun LightFileRow(
                 fun top(h: Int) = plan.padV + ((inner - h) / 2f).roundToInt()
                 val iconTop = top(plan.iconPx)
                 inset(plan.padStart.toFloat(), iconTop.toFloat(), size.width - plan.padStart - plan.iconPx, size.height - iconTop - plan.iconPx) {
-                    drawIcon(node, plan.iconPx.toFloat(), metrics.icon.toFloat(), thumbnails, graph?.folderPeek, styles?.byPath?.value ?: emptyMap(), place, colors.high)
+                    drawIcon(node, plan.iconPx.toFloat(), metrics.icon.toFloat(), thumbnails, graph?.folderPeek, styles?.byPath?.value ?: emptyMap(), place, colors.high, colors.raised, colors.accent)
                 }
                 val colTop = top(plan.columnPx)
                 translate(plan.nameX.toFloat(), colTop.toFloat()) {
@@ -236,7 +236,7 @@ internal fun LightFileTile(
                 val top = plan.padV + ((size.height - plan.padV * 2 - plan.content) / 2f).roundToInt()
                 val slotX = (size.width - plan.slotPx) / 2f
                 inset(slotX, top.toFloat(), size.width - slotX - plan.slotPx, size.height - top - plan.slotPx) {
-                    drawIcon(node, plan.slotPx.toFloat(), plan.slotDp, thumbnails, graph?.folderPeek, styles?.byPath?.value ?: emptyMap(), place, colors.high)
+                    drawIcon(node, plan.slotPx.toFloat(), plan.slotDp, thumbnails, graph?.folderPeek, styles?.byPath?.value ?: emptyMap(), place, colors.high, colors.raised, colors.accent)
                 }
                 val nameTop = top + plan.slotPx + plan.gapPx
                 translate(plan.padH.toFloat(), nameTop.toFloat()) {
@@ -461,6 +461,9 @@ private fun DrawScope.drawIcon(
     chosen: Map<String, dev.niccc2007.filet.icons.FolderLook>,
     place: PlaceLook,
     ground: androidx.compose.ui.graphics.Color,
+    /** The two colours of a bundle's type corner ([drawBundleCorner]). */
+    raised: androidx.compose.ui.graphics.Color,
+    accent: androidx.compose.ui.graphics.Color,
 ) {
     // As FileThumb draws it: a workspace's code folder is one dex.
     if (node.isDir && dev.niccc2007.filet.apk.WorkingCopyPlace.isCodeFolder(node.path)) {
@@ -494,6 +497,7 @@ private fun DrawScope.drawIcon(
             dstSize = IntSize(px.roundToInt(), px.roundToInt()),
         )
     }
+    if (isBundleType(node.extension)) drawBundleCorner(node.extension, px, raised, accent)
 }
 
 /**

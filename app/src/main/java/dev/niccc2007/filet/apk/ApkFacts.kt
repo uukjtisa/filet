@@ -26,10 +26,10 @@ import java.util.zip.ZipFile
  */
 class ApkFacts(private val vfs: Vfs, private val tools: ApkTools) : FactExtractor {
 
-    override val extensions: Set<String> = setOf("apk")
+    override val extensions: Set<String> = setOf("apk") + BundleRoute.BUNDLE_EXTENSIONS
 
     override suspend fun facts(node: VNode): Map<String, List<String>> = withContext(Dispatchers.IO) {
-        val os = vfs.osPath(node.path) ?: return@withContext emptyMap()
+        if (vfs.osPath(node.path) == null) return@withContext emptyMap()
         val out = LinkedHashMap<String, List<String>>()
 
         runCatching { tools.inspect(node.path) }.getOrNull()?.let { info ->
@@ -44,7 +44,8 @@ class ApkFacts(private val vfs: Vfs, private val tools: ApkTools) : FactExtracto
             }
         }
 
-        runCatching { out["class"] = classPrefixes(File(os)) }
+        // A bundle's main APK: a module's own classes are in that module's folder of the app.
+        runCatching { out["class"] = classPrefixes(File(tools.readableApk(node.path))) }
 
         out.filterValues { it.isNotEmpty() }
     }
