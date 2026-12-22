@@ -37,4 +37,12 @@ class MediaUrisTest {
         // A picture never asks for an archive's password.
         assertEquals(PictureRead.NONE, MediaUris.pictureReadOf("zip", hasPath = false, remote = false, ranges = true))
     }
+
+    @Test
+    fun `a video in another app's documents is read for its picture from Android's storage only`() {
+        assertTrue("an SD card or a USB stick", MediaUris.videoPictureFrom("com.android.externalstorage.documents"))
+        for (a in listOf("com.google.android.apps.docs.storage", "com.android.providers.downloads.documents", "com.android.externalstorage.documents.x", "", null)) {
+            assertFalse("$a", MediaUris.videoPictureFrom(a))
+        }
+    }
 }

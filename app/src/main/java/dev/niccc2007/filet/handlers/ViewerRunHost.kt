@@ -236,7 +236,8 @@ internal fun RunKindsSwitch(vm: BrowserViewModel, node: VNode) {
  * from soft to sharp rather than through a spinner on black.
  *
  * [preview]: this is the video preview a video opens into, the one file being looked at. Its
- * picture is then read from a drive in the local network or another app's drive too,
+ * picture is then read from a drive in the local network, or an SD card or USB stick opened
+ * through Android's own storage app, too,
  * and while it is on its way the poster says so: "Waiting for preview" under a spinner, rather
  * than a black page that looks like a video with no picture. A page passing in a swipe and the
  * picture viewer's placeholder read only what is here, so a swipe through a network folder does
@@ -261,12 +262,15 @@ internal fun RunPoster(node: VNode, video: Boolean, preview: Boolean = false, co
             // A network drive's video is read by its own rule (Thumbnails.load): in the local
             // network only, so over the internet there is nothing on its way and nothing said.
             val remote = graph.vfs.isRemote(node.path)
-            asking = dev.niccc2007.filet.nearby.LocalReach.picturesRead(remote, remote && dev.niccc2007.filet.nearby.LocalReach.of(context, node.path))
-            val far = if (preview && !remote) runCatching { dev.niccc2007.filet.playback.TrackMedia.pictureUri(graph.vfs, node) }.getOrNull() else null
+            val far = if (preview && !remote) {
+                runCatching { dev.niccc2007.filet.playback.TrackMedia.pictureUri(graph.vfs, node) }.getOrNull()
+            } else null
+            val elsewhere = far != null && !dev.niccc2007.filet.media.MediaUris.videoPictureFrom(far.authority)
+            asking = !elsewhere && dev.niccc2007.filet.nearby.LocalReach.picturesRead(remote, remote && dev.niccc2007.filet.nearby.LocalReach.of(context, node.path))
             suspend fun read() = runCatching {
                 Thumbnails.load(
                     context, graph.vfs, node.path, node.size, node.mtime, POSTER_PX,
-                    shape = Thumbnails.Shape.WHOLE, far = far, first = preview,
+                    shape = Thumbnails.Shape.WHOLE, far = far.takeUnless { elsewhere }, first = preview,
                 )
             }.getOrNull()
             // The words end with the wait. A picture that comes after them is still shown.

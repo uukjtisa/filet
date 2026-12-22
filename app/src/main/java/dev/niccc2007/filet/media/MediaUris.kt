@@ -34,6 +34,15 @@ object MediaUris {
         else -> PictureRead.DOCUMENT
     }
 
+    /**
+     * Whether a video opened through another app's documents may be read for its picture: only from
+     * Android's own storage app, which is an SD card or a USB stick. Any other may be a cloud's, and
+     * nothing says which, so a picture could be a download nobody asked for.
+     */
+    fun videoPictureFrom(authority: String?): Boolean = authority == STORAGE
+
+    private const val STORAGE = "com.android.externalstorage.documents"
+
     private const val LOCKER = dev.niccc2007.filet.locker.LockerPaths.SCHEME
     private const val ARCHIVE = dev.niccc2007.filet.vfs.provider.ArchiveProvider.SCHEME
 }

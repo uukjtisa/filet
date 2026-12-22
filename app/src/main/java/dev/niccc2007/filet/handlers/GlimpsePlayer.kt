@@ -29,8 +29,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -132,7 +132,20 @@ internal class GlimpseProgress {
 }
 
 /** One player and the surface it draws on. */
-private class Deck(val mp: MediaPlayer, val surface: Surface) {
+private class Deck(val mp: MediaPlayer, val surface: Surface) : GlimpseDeck {
+    override var frames = 0
+    var ready = false
+
+    override fun start() {
+        runCatching { mp.start() }
+    }
+
+    override fun pause() {
+        runCatching { mp.pause() }
+    }
+
+    override suspend fun seek(ms: Long, within: Long): Boolean = seekLanded(mp, ms, within)
+
     fun release() {
         runCatching { mp.release() }
         runCatching { surface.release() }
@@ -164,7 +177,6 @@ internal fun GlimpsePlayer(
     val context = LocalContext.current
     val decks = remember(source) { GlimpseDecks<Deck> { it.release() } }
     var ready0 by remember(source) { mutableStateOf(false) }
-    var ready1 by remember(source) { mutableStateOf(false) }
     var plan by remember(source) { mutableStateOf<List<GlimpsePlan.Clip>>(emptyList()) }
     var front by remember(source) { mutableIntStateOf(0) }
     DisposableEffect(source) {
@@ -180,8 +192,6 @@ internal fun GlimpsePlayer(
         if (index == 0) {
             ready0 = false
             progress.showing = false
-        } else {
-            ready1 = false
         }
     }
 
@@ -233,7 +243,7 @@ internal fun GlimpsePlayer(
     // texture still calling into the last one's players.
     key(source) {
         Box(modifier) {
-            DeckView(visible = progress.showing && front == 0, onGone = { lose(0) }) { texture ->
+            DeckView(shown = progress.showing, front = front == 0, onGone = { lose(0) }, onFrame = { decks[0]?.let { it.frames++ } }) { texture ->
                 open(0, texture) { mp ->
                     val p = GlimpsePlan.of(mp.duration.toLong())
                     mp.isLooping = GlimpsePlan.isWhole(p)
@@ -244,8 +254,8 @@ internal fun GlimpsePlayer(
             }
             // The second player only for clips: a video playing whole loops on one.
             if (plan.size > 1) {
-                DeckView(visible = progress.showing && front == 1, onGone = { lose(1) }) { texture ->
-                    open(1, texture) { ready1 = true }
+                DeckView(shown = progress.showing, front = front == 1, onGone = { lose(1) }, onFrame = { decks[1]?.let { it.frames++ } }) { texture ->
+                    open(1, texture) { decks[1]?.ready = true }
                 }
             }
         }
@@ -265,52 +275,29 @@ internal fun GlimpsePlayer(
             }
             return@LaunchedEffect
         }
-        var step = 0
-        // Which player already sits on the next clip, and the job getting it there.
-        var cued: Int? = null
-        var cue: Job? = null
-        while (isActive) {
-            val count = if (ready1 && decks[1] != null) GlimpseSchedule.DECKS else 1
-            val d = GlimpseSchedule.deckFor(step, count)
-            val deck = decks[d] ?: break
-            val index = GlimpseSchedule.clipFor(step, plan.size)
-            val c = plan[index]
-            cue?.join()
-            // Not made ready ahead (one player, or the second only just arrived): seek now, and
-            // start the clip's clock once the seek has landed, so a slow seek does not eat it.
-            if (cued != d) seekLanded(deck.mp, c.startMs)
-            cued = null
-            runCatching { deck.mp.start() }
-            front = d
-            progress.current = index
-            // The other player stops only once this one is going, so the switch has no gap.
-            for (other in 0 until GlimpseSchedule.DECKS) {
-                if (other != d) decks[other]?.let { o -> runCatching { o.mp.pause() } }
-            }
-            GlimpseSchedule.cueFor(step, count)?.let { nd ->
-                val next = decks[nd]
-                val nc = plan[GlimpseSchedule.clipFor(step + 1, plan.size)]
-                cue = if (next == null) null else launch {
-                    if (seekLanded(next.mp, nc.startMs)) cued = nd
-                }
-            }
-            val began = android.os.SystemClock.uptimeMillis()
-            while (isActive) {
-                val elapsed = android.os.SystemClock.uptimeMillis() - began
-                progress.within = (elapsed.toFloat() / c.lengthMs).coerceIn(0f, 1f)
-                if (elapsed >= c.lengthMs) break
-                delay(TICK_MS)
-            }
-            step++
-        }
+        GlimpseRun(
+            plan,
+            deckAt = { i -> decks[i]?.takeIf { i == 0 || it.ready } },
+            patience = if (source is VideoSource.Network) GlimpseRun.DRIVE_MS else GlimpseRun.HERE_MS,
+            show = { deck, clip ->
+                front = deck
+                progress.current = clip
+            },
+            within = { progress.within = it },
+            now = android.os.SystemClock::uptimeMillis,
+        ).run()
     }
 }
 
-/** One player's texture, shown only while it is the one playing. */
+/**
+ * One player's texture. The one not in [front] is under it rather than unseen, because a texture
+ * tells of a new picture only while it is drawn, and the switch waits for that. Neither is seen
+ * until the glimpse is [shown], over the still.
+ */
 @Composable
-private fun DeckView(visible: Boolean, onGone: () -> Unit, onSurface: (SurfaceTexture) -> Unit) {
+private fun DeckView(shown: Boolean, front: Boolean, onGone: () -> Unit, onFrame: () -> Unit, onSurface: (SurfaceTexture) -> Unit) {
     AndroidView(
-        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (visible) 1f else 0f },
+        modifier = Modifier.fillMaxSize().zIndex(if (front) 1f else 0f).graphicsLayer { alpha = if (shown) 1f else 0f },
         factory = { ctx ->
             TextureView(ctx).apply {
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
@@ -324,7 +311,7 @@ private fun DeckView(visible: Boolean, onGone: () -> Unit, onSurface: (SurfaceTe
                         return true
                     }
 
-                    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+                    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = onFrame()
                 }
             }
         },
@@ -332,14 +319,14 @@ private fun DeckView(visible: Boolean, onGone: () -> Unit, onSurface: (SurfaceTe
 }
 
 /**
- * Seek [mp] to the keyframe nearest [ms] and wait until it is there, up to [SEEK_WAIT_MS].
+ * Seek [mp] to the keyframe nearest [ms] and wait until it is there, up to [within].
  *
  * The cheap seek (`SEEK_CLOSEST_SYNC`): a glimpse needs a moment from that part of the video,
  * not that exact frame, and an exact seek decodes from the keyframe up to it. False when the seek
  * failed or did not land in time.
  */
-private suspend fun seekLanded(mp: MediaPlayer, ms: Long): Boolean =
-    withTimeoutOrNull(SEEK_WAIT_MS) {
+private suspend fun seekLanded(mp: MediaPlayer, ms: Long, within: Long): Boolean =
+    withTimeoutOrNull(within) {
         suspendCancellableCoroutine { c ->
             runCatching {
                 mp.setOnSeekCompleteListener { if (c.isActive) c.resume(true) }
@@ -372,6 +359,3 @@ internal fun GlimpseBar(progress: GlimpseProgress, modifier: Modifier = Modifier
 }
 
 private const val TICK_MS = 50L
-
-/** The longest a clip waits for its seek before it plays from wherever the player is. */
-private const val SEEK_WAIT_MS = 1_500L

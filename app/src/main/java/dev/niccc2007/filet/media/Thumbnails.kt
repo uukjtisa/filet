@@ -175,11 +175,16 @@ object Thumbnails {
 
     /**
      * Video frames are read by the phone's hardware decoder, and it has room for only so many at
-     * once. Four at a time here, whatever the queue's width, so a gallery of videos cannot take every
-     * decoder session the phone has; one more than network drives may use at once ([lane]), so a
-     * slow drive never holds up a video on this phone.
+     * once. Two at a time here, whatever the queue's width, so a gallery of videos cannot take
+     * every decoder session the phone has.
      */
-    private val videoGate = java.util.concurrent.Semaphore(4)
+    private val videoGate = java.util.concurrent.Semaphore(2)
+
+    /**
+     * The same for videos on network drives, apart, so neither can starve the other: a decoder
+     * waiting on a drive's next piece never keeps one of the phone's own videos waiting.
+     */
+    private val farVideoGate = java.util.concurrent.Semaphore(2)
 
     /** How many full-screen players are open; video frames wait while any is. See [holdVideoFrames]. */
     private val videoHolds = kotlinx.coroutines.flow.MutableStateFlow(0)
@@ -269,7 +274,7 @@ object Thumbnails {
         previewOf(FileTypes.extensionOf(path.name)) == Kind.VIDEO &&
             (vfs.osPath(path) != null || dev.niccc2007.filet.locker.LockerPaths.isPrivate(path))
 
-    /** Videos on network drives, apart from [queue]: three at once, where [videoGate] has room for four. */
+    /** Videos on network drives, apart from [queue]: three at once, two of them decoding ([farVideoGate]). */
     private val lane = DriveLane()
 
     private val farScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
@@ -307,7 +312,7 @@ object Thumbnails {
                     ?.let { fit(it, px, square) }
                 sent ?: if (gone.get()) null else runCatching {
                     dev.niccc2007.filet.stream.VfsFd.open(app, vfs, path, reads, size)?.use { fd ->
-                        fromVideo({ it.setDataSource(fd.fileDescriptor) }, px, square, cover = true, gone = gone::get)
+                        fromVideo({ it.setDataSource(fd.fileDescriptor) }, px, square, cover = true, gone = gone::get, gate = farVideoGate)
                     }
                 }.getOrNull()
             }
@@ -606,21 +611,22 @@ object Thumbnails {
     // ── video ──
 
     /**
-     * Opened before its place in [videoGate] is taken: opening reads the file's index, which off a
+     * Opened before its place in [gate] is taken: opening reads the file's index, which off a
      * drive is most of the wait, and holds no decoder. [gone] ends the wait for the place.
      */
     private fun fromVideo(
         source: (MediaMetadataRetriever) -> Unit, px: Int, square: Boolean, cover: Boolean = false, gone: () -> Boolean = { false },
+        gate: java.util.concurrent.Semaphore = videoGate,
     ): Bitmap? {
         val retriever = MediaMetadataRetriever()
         return try {
             source(retriever)
             (if (cover) VideoFrames.cover(retriever, px) else null)?.let { return fit(it, px, square) }
-            while (!videoGate.tryAcquire(GATE_LOOK_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) if (gone()) return null
+            while (!gate.tryAcquire(GATE_LOOK_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) if (gone()) return null
             try {
                 if (gone()) null else frameReads.reading { VideoFrames.read(retriever, px, square) }?.let { fit(it, px, square) }
             } finally {
-                videoGate.release()
+                gate.release()
             }
         } catch (e: Throwable) {
             null
