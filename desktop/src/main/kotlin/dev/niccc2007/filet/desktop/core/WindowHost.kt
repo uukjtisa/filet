@@ -9,8 +9,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** What the window is asked to show: [n] counts, so asking for the same page twice is still a change. */
-data class Shown(val n: Int, val up: Boolean, val page: String? = null) : java.io.Serializable
+/** What the window is asked to show: [n] counts, so asking for the same page twice is still a change. [small]: on the taskbar only. */
+data class Shown(val n: Int, val up: Boolean, val page: String? = null, val small: Boolean = false) : java.io.Serializable
 
 /** The window's process, by [WindowLife]'s rules. Every call is on [scope]'s one thread. */
 internal class WindowHost(
@@ -28,9 +28,9 @@ internal class WindowHost(
 
     val isUp: Boolean get() = state == WindowLife.State.SHOWN || state == WindowLife.State.STARTING
 
-    fun open(page: String? = null) {
+    fun open(page: String? = null, small: Boolean = false) {
         resting?.cancel()
-        _shown.value = Shown(_shown.value.n + 1, up = true, page = page)
+        _shown.value = Shown(_shown.value.n + 1, up = true, page = page, small = small)
         when (WindowLife.open(state)) {
             WindowLife.Do.Start -> {
                 state = WindowLife.State.STARTING
@@ -63,7 +63,8 @@ internal class WindowHost(
 
     fun end() {
         resting?.cancel()
-        process?.destroy()
+        // The installed launcher runs the window as a child of its own, which its end alone leaves behind.
+        process?.let { p -> p.descendants().forEach { it.destroy() }; p.destroy() }
         gone()
     }
 

@@ -30,7 +30,7 @@ import java.time.format.DateTimeFormatter
 class PluggedController(
     private val scope: CoroutineScope,
     private val adb: AdbHost,
-    private val autoStart: () -> Set<String>,
+    private val autoStart: (String) -> Boolean,
     private val setAutoStart: (String, Boolean) -> Unit,
 ) {
     enum class State { OFF, STARTING, ON, ALLOW, DEBUG_OFF, NO_FILET, OLD, NO_DRIVER, FAILED }
@@ -112,11 +112,10 @@ class PluggedController(
 
     private fun merge(devices: List<AdbHost.Device>, seen: List<UsbDevices.Seen>): List<Phone> {
         val out = ArrayList<Phone>()
-        val auto = autoStart()
         for (d in devices) {
             when (d.state) {
                 "unauthorized" -> out += Phone(d.serial, d.model ?: "Android phone", state = State.ALLOW)
-                "device" -> out += phoneOn(d, auto)
+                "device" -> out += phoneOn(d)
                 else -> Unit
             }
         }
@@ -131,7 +130,7 @@ class PluggedController(
         return out
     }
 
-    private fun phoneOn(d: AdbHost.Device, auto: Set<String>): Phone {
+    private fun phoneOn(d: AdbHost.Device): Phone {
         val f = facts.getOrPut(d.serial) {
             runCatching { PhoneFacts.parse(adb.shell(d.serial, PhoneFacts.ASK)) }.getOrNull()
                 ?: PhoneFacts.Facts(d.model ?: d.serial, d.model.orEmpty(), "", "")
@@ -155,13 +154,13 @@ class PluggedController(
             // Once per plug, so a start that keeps failing doesn't loop.
             if (state == State.OFF && d.serial !in autoTried) {
                 val killed = runCatching { ElevatedStart.killed(adb.shell(d.serial, "tail -n 3 ${ElevatedStart.LOG}")) }.getOrDefault(false)
-                if (d.serial in auto || killed) {
+                if (autoStart(d.serial) || killed) {
                     autoTried += d.serial
                     start(d.serial)
                 }
             }
         }
-        return Phone(d.serial, f.name, f.model, f.android, state, since[d.serial], note, d.serial in auto)
+        return Phone(d.serial, f.name, f.model, f.android, state, since[d.serial], note, autoStart(d.serial))
     }
 
     /** Start the service on [id]: Filet's release first, then its debug build, whichever has it. */

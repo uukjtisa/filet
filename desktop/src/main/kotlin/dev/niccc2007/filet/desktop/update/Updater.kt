@@ -60,7 +60,7 @@ class Updater(
         .build()
 
     /** Reads `--updated` and `--update-failed=N`, which only the helper passes. */
-    fun noteArgs(args: Array<String>) {
+    fun noteArgs(args: List<String>) {
         _notice.value = when {
             "--updated" in args -> "Updated to $current."
             else -> args.firstOrNull { it.startsWith("--update-failed=") }?.let { a ->
@@ -191,7 +191,8 @@ class Updater(
             val parent = me.parent().orElse(null)?.takeIf { p ->
                 p.info().command().map { File(it).canonicalPath.equals(File(launcher).canonicalPath, ignoreCase = true) }.orElse(false)
             }
-            return listOfNotNull(me.pid(), parent?.pid())
+            // And what it started: the window is a process of its own, from the same install.
+            return listOfNotNull(me.pid(), parent?.pid()) + me.descendants().map { it.pid() }.toList()
         }
         const val LOG = "install.log"
 

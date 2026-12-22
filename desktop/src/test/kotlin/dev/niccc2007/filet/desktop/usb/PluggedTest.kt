@@ -47,11 +47,14 @@ class PluggedTest {
 
     @Test
     fun `Windows' device list tells files only from a missing driver`() {
-        val one = UsbDevices.parse("""{"Name":"HUAWEI nova 10","PNPClass":"WPD","ConfigManagerErrorCode":0,"Manufacturer":"HUAWEI","Adb":false}""")
-        assertEquals(UsbDevices.Kind.FILES_ONLY, one.single().kind)
-        val two = UsbDevices.parse("""[{"Name":"ADB Interface","PNPClass":null,"ConfigManagerErrorCode":28,"Manufacturer":"HUAWEI","Adb":true},{"Name":"x","PNPClass":"AndroidUsbDeviceClass","ConfigManagerErrorCode":0,"Manufacturer":"Google","Adb":true}]""")
-        assertEquals(listOf(UsbDevices.Kind.NO_DRIVER, UsbDevices.Kind.ADB), two.map { it.kind })
-        assertTrue(UsbDevices.parse("").isEmpty())
+        fun entry(type: String, problem: Int = 0, vararg ids: String) = UsbDevices.Entry("Phone", "Maker", type, ids.toList(), problem)
+        val adb = "USB\\Class_FF&SubClass_42&Prot_01"
+        fun kinds(vararg e: UsbDevices.Entry) = UsbDevices.phones(e.toList()).map { it.kind }
+        assertEquals(listOf(UsbDevices.Kind.FILES_ONLY), kinds(entry("WPD", 0, "USB\\MS_COMP_MTP")))
+        assertEquals(listOf(UsbDevices.Kind.NO_DRIVER, UsbDevices.Kind.ADB), kinds(entry("", 28, adb), entry("AndroidUsbDeviceClass", 0, adb)))
+        assertTrue("a mouse and a hub are no phones", kinds(entry("HIDClass"), entry("USB", 0, "USB\\Class_09")).isEmpty())
+        // Whatever is plugged in here, Windows' own list reads without a fault.
+        UsbDevices.read()
     }
 
     @Test

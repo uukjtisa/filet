@@ -41,6 +41,9 @@ internal class TrayMenu(private val now: () -> TrayItems.Now, private val act: (
     private var dialog: JDialog? = null
     private var section: TrayItems.Section? = null
     private var closedAt = 0L
+
+    /** Told when it opens and when it closes. */
+    var onOpen: (Boolean) -> Unit = {}
     private val body = Body()
 
     /** Open beside [at], the tray icon's click; a second click on the icon closes it. */
@@ -68,6 +71,7 @@ internal class TrayMenu(private val now: () -> TrayItems.Now, private val act: (
         place()
         dialog?.isVisible = true
         dialog?.requestFocus()
+        onOpen(true)
     }
 
     private var anchor = Point()
@@ -78,6 +82,7 @@ internal class TrayMenu(private val now: () -> TrayItems.Now, private val act: (
         closedAt = System.currentTimeMillis()
         d.isVisible = false
         d.dispose()
+        onOpen(false)
     }
 
     /** What it shows has changed. Nothing is done while it is closed. */
@@ -166,6 +171,7 @@ internal class TrayMenu(private val now: () -> TrayItems.Now, private val act: (
                 is Row.Status -> { close(); act("open") }
                 is Row.Item -> when {
                     r.section != null -> { section = if (section == r.section) null else r.section; load(); place() }
+                    r.id == "cancel" -> { section = null; load(); place() }
                     // A switch or a copy leaves the menu up, to show that it was done.
                     r.on != null || r.id.startsWith("copy:") || r.id == "stop" || r.id == "start" -> { act(r.id); changed() }
                     else -> { close(); act(r.id) }
@@ -223,7 +229,7 @@ internal class TrayMenu(private val now: () -> TrayItems.Now, private val act: (
             text(g, cut(g, r.label, Look.body, room), left, y, h, Look.body, ink)
             when {
                 r.on != null -> toggle(g, width - 16 - 34, y + (h - 20) / 2, r.on, r.enabled)
-                r.section != null -> Look.chevron(g, width - 24, y + h / 2, r.open)
+                r.section != null && !r.danger -> Look.chevron(g, width - 24, y + h / 2, r.open)
                 r.value.isNotEmpty() -> right(g, r.value, y, h, Look.small, Look.muted)
             }
         }

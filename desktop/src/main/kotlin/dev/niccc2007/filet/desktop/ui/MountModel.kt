@@ -73,7 +73,7 @@ object MountModel {
      * [phone] is null for a share on the network that this PC has never mounted, [peer] is null
      * for a saved one that is not on the network now, and [drive] is the OS's own report of it.
      */
-    data class PhoneRow(val id: String, val phone: KnownPhone?, val peer: Peer?, val drive: Attached?) {
+    data class PhoneRow(val id: String, val phone: KnownPhone?, val peer: Peer?, val drive: Attached?) : java.io.Serializable {
         val state: State
             get() = when {
                 drive != null -> State.MOUNTED
@@ -252,7 +252,7 @@ object MountModel {
     // ── drive letters ──
 
     /** One choice in the letter picker. [replaces] names the Filet drive that is unmounted first. */
-    data class LetterChoice(val letter: Char, val replaces: String? = null) {
+    data class LetterChoice(val letter: Char, val replaces: String? = null) : java.io.Serializable {
         val text: String get() = if (replaces == null) "$letter:" else "replace $letter: ($replaces)"
     }
 

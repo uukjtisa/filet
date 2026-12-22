@@ -26,7 +26,7 @@ class CoreTest {
 
     @Test fun `closed, it has its main rows and nothing of the sections`() {
         assertEquals(
-            listOf("open", "stop", "section:FOLDERS", "section:CONNECT", "section:QUICK", "quit"), items(now).map { it.id },
+            listOf("open", "stop", "section:FOLDERS", "section:CONNECT", "section:QUICK", "section:QUIT"), items(now).map { it.id },
         )
     }
 
@@ -57,6 +57,11 @@ class CoreTest {
     @Test fun `start in the tray only makes sense with the start itself on`() {
         assertTrue(items(now, Section.QUICK).first { it.id == "set:tray" }.enabled)
         assertFalse(items(now.copy(autostart = false), Section.QUICK).first { it.id == "set:tray" }.enabled)
+    }
+
+    @Test fun `shutting down is asked first`() {
+        assertEquals(listOf("quit", "cancel"), items(now, Section.QUIT).filter { it.inner }.map { it.id })
+        assertFalse(items(now).any { it.id == "quit" })
     }
 
     @Test fun `it opens above the icon and inside the screen, whichever side the taskbar is on`() {

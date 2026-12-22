@@ -1,4 +1,4 @@
-package dev.niccc2007.filet.desktop.ui
+package dev.niccc2007.filet.desktop.window
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,9 +21,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import dev.niccc2007.filet.desktop.mount.Probe
+import dev.niccc2007.filet.desktop.ui.Btn
+import dev.niccc2007.filet.desktop.ui.BtnKind
+import dev.niccc2007.filet.desktop.ui.Ink
+import dev.niccc2007.filet.desktop.ui.Txt
+import dev.niccc2007.filet.desktop.ui.browse
 import dev.niccc2007.filet.desktop.update.Offer
 import dev.niccc2007.filet.desktop.update.UpdateState
-import dev.niccc2007.filet.desktop.update.Updater
 import dev.niccc2007.filet.desktop.update.Version
 
 /**
@@ -34,16 +38,18 @@ import dev.niccc2007.filet.desktop.update.Version
  * the button opens the release instead.
  */
 @Composable
-fun UpdateBar(updater: Updater, install: (Offer) -> Unit) {
-    val state by updater.state.collectAsState()
-    val notice by updater.notice.collectAsState()
+internal fun UpdateBar(tool: Tool) {
+    val facts by tool.facts.collectAsState()
+    val install: (Offer) -> Unit = { tool.install(it) }
+    val state by tool.update.collectAsState()
+    val notice by tool.updateNotice.collectAsState()
     // Later hides the offer for this run; the strip still says it is there.
     var later by remember { mutableStateOf<String?>(null) }
 
     notice?.let { n ->
         Bar(if (n.startsWith("Updated")) Ink.ok else Ink.warn) {
             Txt(n, 13, if (n.startsWith("Updated")) Ink.ok else Ink.warn, modifier = Modifier.weight(1f))
-            Btn("OK") { updater.dismissNotice() }
+            Btn("OK") { tool.dismissNotice() }
         }
     }
     when (val s = state) {
@@ -51,7 +57,7 @@ fun UpdateBar(updater: Updater, install: (Offer) -> Unit) {
             Txt("Filet Desktop Network Tool ${s.offer.version} is out. This is ${Version.current}.", 13, Ink.text, bold = true, modifier = Modifier.weight(1f))
             if (s.offer.page.isNotBlank()) Btn("What's new", kind = BtnKind.GHOST) { browse(s.offer.page) }
             Btn("Later", kind = BtnKind.GHOST) { later = s.offer.version }
-            if (updater.canInstall) Btn("Update now", primary = true) { install(s.offer) }
+            if (facts.canInstall) Btn("Update now", primary = true) { install(s.offer) }
             else Btn("Open the release", primary = true) { browse(s.offer.page) }
         }
         is UpdateState.Downloading -> Bar(Ink.accent) {
@@ -71,26 +77,14 @@ fun UpdateBar(updater: Updater, install: (Offer) -> Unit) {
         }
         is UpdateState.Failed -> Bar(Ink.warn) {
             Txt(s.message, 13, Ink.warn, modifier = Modifier.weight(1f))
-            Btn("Try again") { s.offer?.let(install) ?: updater.check(manual = true) }
-            Btn("OK", kind = BtnKind.GHOST) { updater.reset() }
+            Btn("Try again") { s.offer?.let(install) ?: tool.check() }
+            Btn("OK", kind = BtnKind.GHOST) { tool.resetUpdate() }
         }
         UpdateState.Current -> Bar(Ink.line) {
             Txt("Filet Desktop Network Tool ${Version.current} is the newest.", 13, Ink.soft, modifier = Modifier.weight(1f))
-            Btn("OK", kind = BtnKind.GHOST) { updater.reset() }
+            Btn("OK", kind = BtnKind.GHOST) { tool.resetUpdate() }
         }
         else -> Unit
-    }
-}
-
-/** The version, and a way to check now. Sits in the status strip. */
-@Composable
-fun VersionChip(updater: Updater) {
-    val state by updater.state.collectAsState()
-    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        val ready = (state as? UpdateState.Available)?.offer?.version
-        Txt(if (ready != null) "Filet Desktop Network Tool ${Version.current} · $ready is out" else "Filet Desktop Network Tool ${Version.current}", 11.5, if (ready != null) Ink.accent else Ink.muted)
-        val busy = state is UpdateState.Checking || state is UpdateState.Downloading || state is UpdateState.Installing
-        Btn(if (state is UpdateState.Checking) "Checking..." else "Check for updates", enabled = !busy, kind = BtnKind.GHOST) { updater.check(manual = true) }
     }
 }
 

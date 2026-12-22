@@ -5,7 +5,7 @@ import dev.niccc2007.filet.desktop.ui.TrayWords
 /** What the tray menu says, apart from how it is drawn ([TrayMenu]), so every state of it is tested. */
 internal object TrayItems {
 
-    enum class Section { FOLDERS, CONNECT, QUICK }
+    enum class Section { FOLDERS, CONNECT, QUICK, QUIT }
 
     enum class Icon { OPEN, STOP, PLAY, FOLDER, DRIVE, PHONE, GEAR, COPY, POWER, NONE }
 
@@ -92,7 +92,12 @@ internal object TrayItems {
             add(Row.Item("page:about", "About", inner = true))
         }
         add(Row.Line)
-        add(Row.Item("quit", "Shut down", Icon.POWER, danger = true))
+        add(Row.Item("section:QUIT", "Shut down", Icon.POWER, danger = true, section = Section.QUIT, open = open == Section.QUIT))
+        if (open == Section.QUIT) {
+            add(Row.Say("Sharing stops and its drives close."))
+            add(Row.Item("quit", "Shut down now", danger = true, inner = true))
+            add(Row.Item("cancel", "Cancel", inner = true))
+        }
     }
 
     /** `24.6 MB/s`: one decimal from 1 MB up, whole KB below, so it doesn't flicker between widths. */

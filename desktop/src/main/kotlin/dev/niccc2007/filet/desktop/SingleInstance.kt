@@ -94,6 +94,10 @@ class SingleInstance private constructor(
 
     companion object {
         private const val ASFW_ANY = -1
+
+        /** Lets another process of this tool put its window in front, which Windows allows only from the app in front. */
+        fun allowFront() { runCatching { Foreground.lib?.AllowSetForegroundWindow(ASFW_ANY) } }
+
         const val LOCK = "instance.lock"
         const val DOOR = "instance.door"
 
@@ -111,7 +115,7 @@ class SingleInstance private constructor(
                 if (ask != null) {
                     // Windows lets only the app in front put a window in front. This start is in front (it
                     // was just launched), so it hands that right on before asking the other to come forward.
-                    if (ask == Ask.SHOW) runCatching { Foreground.lib?.AllowSetForegroundWindow(ASFW_ANY) }
+                    if (ask == Ask.SHOW) allowFront()
                     knock(dir, ask)
                 }
                 return null
