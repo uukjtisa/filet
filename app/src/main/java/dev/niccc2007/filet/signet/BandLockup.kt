@@ -21,6 +21,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +81,8 @@ private object Arrival {
  * Motion is [LockupMotion]'s. Drawing is the opening's own ([IconArt], [NamePath.draw]), so the
  * band shows the same mark the opening does, in whatever design and colour are picked.
  *
+ * It idles for twenty seconds, then rests until it is touched or the band opens again.
+ *
  * It runs only while [live] (the band is open) and the app is on screen; with the phone's
  * animations off it is drawn settled and still, and answers nothing. A screen reader skips it:
  * it is a mark, not a control.
@@ -122,20 +127,26 @@ fun BandLockup(live: () -> Boolean, modifier: Modifier = Modifier) {
     val running = !still && shown && state.isAtLeast(Lifecycle.State.STARTED)
     LaunchedEffect(running) {
         if (!running) return@LaunchedEffect
-        var last = 0L
+        fun idle() = clock.floatValue - LockupMotion.SETTLED_AT
+        fun startAgain() {
+            touches.shift(-idle())
+            clock.floatValue = LockupMotion.SETTLED_AT
+        }
+        // The band has just opened, or the app has come back to it.
+        if (idle() > 0f) startAgain()
+        // ENDLESS: twenty seconds of idling at a time; at rest it waits for a touch and asks for no frame
         while (isActive) {
-            withFrameNanos { now ->
-                if (last != 0L) {
-                    var t = IntroMotion.step(clock.floatValue, (now - last) / 1_000_000f)
-                    // Kept small, so a band open for hours still counts in whole milliseconds.
-                    if (t - LockupMotion.SETTLED_AT > 2 * WRAP_MS) {
-                        t -= WRAP_MS
-                        touches.shift(-WRAP_MS)
-                    }
-                    clock.floatValue = t
+            var last = 0L
+            while (!LockupMotion.resting(idle())) {
+                withFrameNanos { now ->
+                    if (last != 0L) clock.floatValue = IntroMotion.step(clock.floatValue, (now - last) / 1_000_000f)
+                    last = now
                 }
-                last = now
             }
+            // A touch while it was settling counts too. A hold sets the clock back to the arrival
+            // itself, and then there is nothing to start again.
+            snapshotFlow { !LockupMotion.resting(idle()) || touches.lastAt > LockupMotion.SETTLED_AT + LockupMotion.IDLE_MS }.first { it }
+            if (LockupMotion.resting(idle())) startAgain()
         }
     }
 
@@ -210,6 +221,7 @@ fun BandLockup(live: () -> Boolean, modifier: Modifier = Modifier) {
                             if (!change.pressed) break
                             travel += change.positionChange()
                             if (!moved && travel.getDistance() > slop) moved = true
+                            if (moved) touches.lastAt = clock.floatValue
                             if (moved) {
                                 change.consume()
                                 val (x, y) = LockupMotion.tug(travel.x / px, travel.y / px)
@@ -222,6 +234,7 @@ fun BandLockup(live: () -> Boolean, modifier: Modifier = Modifier) {
                             }
                         } else {
                             touches.openedAt = clock.floatValue
+                            touches.lastAt = clock.floatValue
                         }
                     }
                 },
@@ -266,6 +279,7 @@ fun BandLockup(live: () -> Boolean, modifier: Modifier = Modifier) {
                             // The letter nearest the tap.
                             val i = name.letters.indices.minByOrNull { kotlin.math.abs(name.letters[it].footX - down.position.x) }
                             if (i != null) touches.pokedAt[i] = clock.floatValue
+                            touches.lastAt = clock.floatValue
                         }
                     }
                 },
@@ -299,20 +313,22 @@ fun BandLockup(live: () -> Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** Keeps the clock small: a common period of every idle loop, so wrapping changes nothing seen. */
-private const val WRAP_MS = 1_638_000f
-
 /** When the icon was last opened and each letter last tapped, on the lockup's clock. */
 private class Touches {
     var openedAt = NEVER
     val pokedAt = FloatArray(IntroMotion.NAME.length) { NEVER }
 
+    /** The last touch of any kind. A state, so a mark at rest can wait for it. */
+    var lastAt by mutableFloatStateOf(NEVER)
+
     fun shift(by: Float) {
+        lastAt += by
         openedAt += by
         for (i in pokedAt.indices) pokedAt[i] += by
     }
 
     fun reset() {
+        lastAt = NEVER
         openedAt = NEVER
         pokedAt.fill(NEVER)
     }

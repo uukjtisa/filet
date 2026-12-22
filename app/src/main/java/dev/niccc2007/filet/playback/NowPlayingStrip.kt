@@ -208,6 +208,7 @@ fun NowPlayingStrip(vm: BrowserViewModel) {
     LaunchedEffect(drift, moving) {
         if (!drift || !moving) return@LaunchedEffect
         var last = withFrameNanos { it }
+        // ENDLESS: only the animated strip, while a track plays and the strip is in view
         while (true) {
             withFrameNanos { now ->
                 clock.floatValue += (now - last) / 1_000_000_000f

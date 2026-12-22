@@ -13,6 +13,9 @@
  *   colours     no colour typed in as hex outside the theme and the generated icon art
  *   separators  no hairline filled with lineSoft, which is the raised colour in every dark palette
  *   stillness   anything that animates for ever asks reduceMotion() first
+ *   endless     an animation with no end says when it runs (`// ENDLESS: <when>` on the line
+ *               before) and is read while drawing, never with `by` while composing. One dot that
+ *               breathed for ever kept Home drawing 120 frames a second
  *   material    no Material text field or card: DlgField, BasicTextField and the kit's cards
  *   fields      a text field in a dialogue is DlgField, which takes the focus itself (DlgFocus):
  *               no BasicTextField, FocusRequester or requestFocus inside a Dlg
@@ -247,6 +250,28 @@ const RULES = {
       return [{ at: m.index, note: "" }];
     },
   },
+  endless: {
+    says: "an animation with no end: say when it runs with // ENDLESS: <when> on the line before, and read it while drawing, not with `by`",
+    find({ code, src }) {
+      const lines = src.split("\n");
+      const told = (at) => {
+        const n = lineOf(src, at);
+        return [n - 2, n - 3].some((i) => /\/\/\s*ENDLESS:\s*\S/.test(lines[i] ?? ""));
+      };
+      const out = [];
+      for (const m of code.matchAll(/rememberInfiniteTransition\s*\(/g)) if (!told(m.index)) out.push({ at: m.index, note: "no reason" });
+      // A loop that asks for frames and has no way out of itself.
+      for (const m of code.matchAll(/\bwhile\s*\(\s*(?:true|isActive)\s*\)\s*\{/g)) {
+        const open = m.index + m[0].length - 1;
+        const body = code.slice(open, closing(code, open));
+        if (/\bwithFrame(?:Nanos|Millis)\b|\.animateTo\s*\(/.test(body) && !/\b(?:break|return)\b/.test(body) && !told(m.index)) out.push({ at: m.index, note: "no reason" });
+      }
+      for (const t of code.matchAll(/\bval\s+(\w+)\s*=\s*(?:[\w.]+\.)?rememberInfiniteTransition\s*\(/g)) {
+        for (const m of code.matchAll(new RegExp(`\\bby\\s+${t[1]}\\s*\\.\\s*animate\\w+\\s*\\(`, "g"))) out.push({ at: m.index, note: "read with by" });
+      }
+      return out;
+    },
+  },
   material: {
     says: "a Material text field or card; use DlgField or BasicTextField, and the kit's cards",
     find({ code }) {
@@ -395,7 +420,7 @@ export function scan(short, src) {
   const lines = src.split("\n");
   const found = [];
   for (const [rule, r] of Object.entries(RULES)) {
-    for (const hit of r.find({ short, code, text })) {
+    for (const hit of r.find({ short, code, text, src })) {
       const line = lineOf(src, hit.at);
       if (excused(lines, line)) continue;
       found.push({ rule, line, note: hit.note });
@@ -427,7 +452,12 @@ if (process.argv.includes("--selftest")) {
     ["a lineSoft rule", "x/A.kt", "Box(Modifier.height(1.dp).background(colors.lineSoft))", "separators"],
     ["a lineSoft border is not a rule", "x/A.kt", "Modifier.border(1.dp, colors.lineSoft, shape)", null],
     ["a loop that never asks", "x/A.kt", 'val t = rememberInfiniteTransition(label = "x")', "stillness"],
-    ["a loop that asks", "x/A.kt", 'if (!reduceMotion()) { val t = rememberInfiniteTransition(label = "x") }', null],
+    ["a loop that asks", "x/A.kt", 'if (!reduceMotion()) {\n// ENDLESS: only while copying\nval t = rememberInfiniteTransition(label = "x") }', null],
+    ["an endless animation with no reason", "x/A.kt", 'if (!reduceMotion()) { val t = rememberInfiniteTransition(label = "x") }', "endless"],
+    ["one that says when it runs", "x/A.kt", 'reduceMotion()\n// ENDLESS: only while copying\nval t = rememberInfiniteTransition(label = "x")\nval a = t.animateFloat(0f, 1f, s)', null],
+    ["one read while composing", "x/A.kt", 'reduceMotion()\n// ENDLESS: only while copying\nval t = rememberInfiniteTransition(label = "x")\nval a by t.animateFloat(0f, 1f, s)', "endless"],
+    ["a frame loop with no reason", "x/A.kt", "while (true) {\n  withFrameNanos { c.value = it }\n}", "endless"],
+    ["a frame loop that ends, and a timer", "x/A.kt", "while (true) {\n  val t = withFrameNanos { it }\n  if (t > e) break\n}\nwhile (true) { delay(1000) }", null],
     ["a Material text field", "x/A.kt", "OutlinedTextField(value = v, onValueChange = f)", "material"],
     ["a basic text field and a card of the app's", "x/A.kt", "BasicTextField(v, f)\nStorageCard(x)", null],
     ["a raw field in a dialogue", "x/A.kt", "Dlg(onDismiss = d) {\n  androidx.compose.foundation.text.BasicTextField(v, f)\n}", "fields"],

@@ -276,6 +276,7 @@ fun rememberMarquee(overflowPx: Float, running: Boolean = true): State<Float> {
     // state read in the title's graphicsLayer.
     val onScreen = rememberOnScreen()
     if (overflowPx <= 2f || !running || !onScreen) return remember { mutableFloatStateOf(0f) }
+    // ENDLESS: only a title too long for its line, while its player is on screen and running
     val clock = rememberInfiniteTransition(label = "marquee")
     val t = clock.animateFloat(
         initialValue = 0f,

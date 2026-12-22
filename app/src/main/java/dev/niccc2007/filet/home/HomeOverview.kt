@@ -1532,6 +1532,7 @@ internal object CategoryGrid {
  */
 @Composable
 private fun ScanningDots() {
+    // ENDLESS: only while the media index is being read
     val clock = rememberInfiniteTransition(label = "scan")
     val t = clock.animateFloat(
         initialValue = 0f,

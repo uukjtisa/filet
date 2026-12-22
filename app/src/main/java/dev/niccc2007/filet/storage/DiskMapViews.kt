@@ -341,6 +341,7 @@ private fun DriveBar(parts: DriveParts?, walking: Boolean) {
     val colors = Filet.colors
     val still = dev.niccc2007.filet.ui.reduceMotion()
     val sweep = if (walking && !still) {
+        // ENDLESS: only while the drive is being walked
         val t = rememberInfiniteTransition(label = "driveSweep")
         t.animateFloat(0f, 1f, infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart), label = "sweep")
     } else {

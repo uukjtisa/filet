@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.ui.dialogs
 
+import dev.niccc2007.filet.ui.breathingDot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -346,8 +347,9 @@ private fun SegMarkDot(mark: SegMark, ink: Color) {
         SegMark.WAITING -> if (dev.niccc2007.filet.ui.reduceMotion()) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(ink.copy(alpha = 0.7f)))
         } else {
+            // ENDLESS: only in the open dialogue, while it waits for the other device
             val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "seg-wait")
-            val alpha by pulse.animateFloat(
+            val alpha = pulse.animateFloat(
                 initialValue = 0.25f,
                 targetValue = 1f,
                 animationSpec = androidx.compose.animation.core.infiniteRepeatable(
@@ -356,7 +358,7 @@ private fun SegMarkDot(mark: SegMark, ink: Color) {
                 ),
                 label = "seg-wait-alpha",
             )
-            Box(Modifier.size(7.dp).clip(CircleShape).background(ink.copy(alpha = alpha)))
+            Box(Modifier.size(7.dp).breathingDot(ink, alpha))
         }
         SegMark.FAILED -> Box(Modifier.size(7.dp).clip(CircleShape).background(colors.warn))
     }

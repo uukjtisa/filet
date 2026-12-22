@@ -1,11 +1,7 @@
 package dev.niccc2007.filet.about
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -207,22 +203,18 @@ private fun SignatureBanner() {
         }
     }
 
-    // Glare: 2.6 s streak, 6.4 s rest, 9 s cycle.
-    val infinite = rememberInfiniteTransition(label = "glare")
-    val ambient by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = keyframes {
-                durationMillis = 9000
-                0f at 0 using LinearEasing
-                1f at 2600 using LinearEasing
-                1f at 9000
-            },
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "glareSweep",
-    )
+    // Glare: 2.6 s streak, 6.4 s rest, 9 s cycle. The rest is a wait, not part of the animation:
+    // an animation holding still asks for every frame of the hold.
+    val ambient = remember { Animatable(1f) }
+    LaunchedEffect(reduced) {
+        if (reduced) return@LaunchedEffect
+        // ENDLESS: the card's own glare, 2.6 s in every 9, only while the About page is open
+        while (true) {
+            ambient.snapTo(0f)
+            ambient.animateTo(1f, tween(2600, easing = LinearEasing))
+            kotlinx.coroutines.delay(6_400)
+        }
+    }
 
     // Touching the name overrides the clock and runs one sweep by hand.
     //
@@ -242,7 +234,7 @@ private fun SignatureBanner() {
         }
     }
     val touching = touchAt != 0L && touchPhase < 1f
-    val phase = if (touching) touchPhase else ambient
+    val phase = if (touching) touchPhase else ambient.value
 
     /**
      * The name's own width, so the streak is sized to the WORD rather than to the card.

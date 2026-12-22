@@ -108,6 +108,7 @@ internal fun rememberWallClock(live: Boolean): LongState {
     LaunchedEffect(live) {
         if (!live) return@LaunchedEffect
         var last = -1L
+        // ENDLESS: the wall chosen as Moving, about thirty steps a second, while it is in view
         while (true) {
             withFrameMillis { t ->
                 // A long gap (the screen was off) is not a jump across the wall.

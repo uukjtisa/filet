@@ -692,8 +692,9 @@ private fun AmbientWash() {
 /** The mascot, crossing the screen and bobbing, because a still fish is a logo. */
 @Composable
 private fun SwimmingFish() {
+    // ENDLESS: only on the first run's slides
     val t = rememberInfiniteTransition(label = "fish")
-    val x by
+    val x =
         t.animateFloat(
             initialValue = -0.25f,
             targetValue = 1.25f,
@@ -701,7 +702,7 @@ private fun SwimmingFish() {
                 infiniteRepeatable(tween(26000, easing = LinearEasing), RepeatMode.Restart),
             label = "x",
         )
-    val bob by
+    val bob =
         t.animateFloat(
             initialValue = -1f,
             targetValue = 1f,
@@ -714,8 +715,8 @@ private fun SwimmingFish() {
     Box(Modifier.fillMaxSize().alpha(0.13f)) {
         Box(
             Modifier.fillMaxSize().graphicsLayer {
-                translationX = (x - 0.5f) * size.width
-                translationY = bob * 10.dp.toPx() + size.height * 0.34f
+                translationX = (x.value - 0.5f) * size.width
+                translationY = bob.value * 10.dp.toPx() + size.height * 0.34f
             },
             contentAlignment = Alignment.TopCenter,
         ) {
@@ -726,7 +727,7 @@ private fun SwimmingFish() {
                 modifier =
                     Modifier.size(52.dp).graphicsLayer {
                         // Tilts into the bob, so it reads as swimming rather than sliding.
-                        rotationZ = bob * 7f
+                        rotationZ = bob.value * 7f
                     },
             )
         }

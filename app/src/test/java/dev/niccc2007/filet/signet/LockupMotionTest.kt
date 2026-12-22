@@ -45,6 +45,24 @@ class LockupMotionTest {
     }
 
     @Test
+    fun `it settles after twenty seconds without a jump, and rests exactly where the idle begins`() {
+        val rest = LockupMotion.IDLE_MS + LockupMotion.CALM_MS
+        assertFalse(LockupMotion.resting(rest - 1f))
+        assertTrue(LockupMotion.resting(rest))
+        // Starting again from the beginning is then no jump either.
+        assertEquals(LockupMotion.float(0f), LockupMotion.float(rest), 0f)
+        assertEquals(LockupMotion.breathe(0f), LockupMotion.breathe(rest), 0f)
+        // The light has crossed and the letters have landed by themselves before they are held off.
+        assertEquals(0f, LockupMotion.sheen(LockupMotion.IDLE_MS - 1f), 0f)
+        for (i in IntroMotion.NAME.indices) assertEquals("letter $i", 0f, LockupMotion.wave(LockupMotion.IDLE_MS - 1f, i), 0f)
+        // No frame of a 60 Hz display moves it further while settling than it does while idling.
+        fun most(from: Float, to: Float, at: (Float) -> Float) = generateSequence(from) { it + 16f }.takeWhile { it < to }.maxOf { kotlin.math.abs(at(it + 16f) - at(it)) }
+        for (at in listOf<(Float) -> Float>(LockupMotion::float, LockupMotion::breathe)) {
+            assertTrue(most(LockupMotion.IDLE_MS, rest, at) < 3f * most(0f, 7_000f, at))
+        }
+    }
+
+    @Test
     fun `a tap opens the front, holds it open, and closes it again`() {
         assertEquals(1f, LockupMotion.open(0f), 0f)
         assertEquals(LockupMotion.FRONT_OPEN, LockupMotion.open(LockupMotion.OPEN_MS * 0.5f), 1e-4f)

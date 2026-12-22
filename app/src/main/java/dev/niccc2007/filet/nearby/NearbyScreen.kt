@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.nearby
 
+import dev.niccc2007.filet.ui.breathingDot
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,11 +57,6 @@ import dev.niccc2007.filet.browser.SectionLabel
 import dev.niccc2007.filet.browser.ago
 import dev.niccc2007.filet.browser.humanSize
 import dev.niccc2007.filet.settings.SmallButton
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import dev.niccc2007.filet.browser.FileKind
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.ui.tabs.DotState
@@ -816,24 +812,17 @@ private fun LiveDot(light: NearbyActivity.Light) {
         NearbyActivity.Light.SENDING -> colors.accent
         NearbyActivity.Light.RECEIVING -> colors.warn
     }
-    val busy = light == NearbyActivity.Light.SENDING || light == NearbyActivity.Light.RECEIVING
-    val pulse = rememberInfiniteTransition(label = "sharelight")
-    val alpha by pulse.animateFloat(
-        initialValue = if (light == NearbyActivity.Light.OFF) 1f else 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(if (busy) 900 else 2200),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "sharelightalpha",
-    )
-    Box(
-        Modifier
-            .size(17.dp)
-            .background(tint.copy(alpha = alpha * 0.22f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.size(9.dp).clip(CircleShape).background(tint.copy(alpha = alpha)))
+    // Bug identified here: the light pulsed for as long as sharing was on, drawing every frame with
+    // nobody connected. It moves while bytes do; waiting, it settles.
+    val going = when (light) {
+        NearbyActivity.Light.OFF -> dev.niccc2007.filet.ui.Breath.Going.STEADY
+        NearbyActivity.Light.WAITING, NearbyActivity.Light.WATCHED -> dev.niccc2007.filet.ui.Breath.Going.GREETING
+        NearbyActivity.Light.SENDING, NearbyActivity.Light.RECEIVING -> dev.niccc2007.filet.ui.Breath.Going.LASTING
+    }
+    val busy = going == dev.niccc2007.filet.ui.Breath.Going.LASTING
+    val breath = dev.niccc2007.filet.ui.rememberBreath(going, key = light, halfMs = if (busy) 900 else 2200)
+    Box(Modifier.size(17.dp).breathingDot(tint, breath, strength = 0.22f), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(9.dp).breathingDot(tint, breath))
     }
 }
 

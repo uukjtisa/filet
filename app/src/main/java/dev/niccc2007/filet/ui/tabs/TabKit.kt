@@ -1,10 +1,6 @@
 package dev.niccc2007.filet.ui.tabs
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import dev.niccc2007.filet.ui.breathingDot
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1165,31 +1161,20 @@ fun StorageTile(
                 TileGlyph(icon, art)
             }
             if (live != null || busy) {
-                // Breathing while it is reachable, still when it is not. A blink says "being
-                // checked"; a steady dot on an unreachable drive says nothing at all. Amber while
-                // something is being written to it, so the dot is where "don't unplug" starts.
-                val pulse = rememberInfiniteTransition(label = "live")
-                val alpha by pulse.animateFloat(
-                    initialValue = 1f,
-                    targetValue = 0.35f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(1100, easing = LinearEasing),
-                        repeatMode = RepeatMode.Reverse,
-                    ),
-                    label = "liveAlpha",
-                )
-                Box(
-                    Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (busy) colors.warn.copy(alpha = alpha)
-                            else if (live == true) colors.good.copy(alpha = alpha)
-                            // Neutral, not red. Nothing has failed - it is simply not answering,
-                            // and red would read as a fault somebody has to go and fix.
-                            else colors.fg3.copy(alpha = 0.55f),
-                        ),
-                )
+                // A few breaths when it is first reachable, then steady: see [Breath] for what an
+                // endless one cost. Still and grey when it is not reachable. Amber, and breathing
+                // for as long as something is being written to it, so the dot is where "don't
+                // unplug" starts.
+                val going = when {
+                    busy -> dev.niccc2007.filet.ui.Breath.Going.LASTING
+                    live == true -> dev.niccc2007.filet.ui.Breath.Going.GREETING
+                    else -> dev.niccc2007.filet.ui.Breath.Going.STEADY
+                }
+                val breath = dev.niccc2007.filet.ui.rememberBreath(going, key = live)
+                // Neutral when unreachable, not red. Nothing has failed - it is simply not
+                // answering, and red would read as a fault somebody has to go and fix.
+                val dot = if (busy) colors.warn else if (live == true) colors.good else colors.fg3.copy(alpha = 0.55f)
+                Box(Modifier.size(6.dp).breathingDot(dot, breath))
             }
             // The label takes the slack and the close sits after it, so the close is flush
             // right at every tile width. Weighting BOTH - which is what this did - splits the

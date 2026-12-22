@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.playback
 
+import dev.niccc2007.filet.ui.reduceMotion
 import dev.niccc2007.filet.ui.Labels
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.layout.onSizeChanged
@@ -2235,7 +2236,7 @@ private fun BarAction(label: String, tint: Color, onClick: () -> Unit) {
 /** Three bars, moving while the sound is. */
 @Composable
 private fun Equaliser(tint: Color, sounding: Boolean) {
-    if (sounding) LiveBars(tint) else Bars(tint, STILL)
+    if (sounding && !reduceMotion()) LiveBars(tint) else Bars(tint) { STILL[it] }
 }
 
 /** The heights the bars rest at when playback is paused. */
@@ -2243,43 +2244,38 @@ private val STILL = listOf(0.34f, 0.86f, 0.52f)
 
 @Composable
 private fun LiveBars(tint: Color) {
+    // ENDLESS: only while the sound plays, on the one row that is playing
     val clock = rememberInfiniteTransition(label = "eq")
 
     // Three periods rather than three delays: the bars drift out of phase and stay there,
     // where a shared period with offsets reads as one wave crossing the glyph.
-    val a by clock.animateFloat(
+    val a = clock.animateFloat(
         0.30f, 1f,
         infiniteRepeatable(tween(460, easing = LinearEasing), RepeatMode.Reverse),
         label = "a",
     )
-    val b by clock.animateFloat(
+    val b = clock.animateFloat(
         0.95f, 0.34f,
         infiniteRepeatable(tween(370, easing = LinearEasing), RepeatMode.Reverse),
         label = "b",
     )
-    val c by clock.animateFloat(
+    val c = clock.animateFloat(
         0.52f, 1f,
         infiniteRepeatable(tween(560, easing = LinearEasing), RepeatMode.Reverse),
         label = "c",
     )
-    Bars(tint, listOf(a, b, c))
+    Bars(tint) { i -> if (i == 0) a.value else if (i == 1) b.value else c.value }
 }
 
+/** [height] is asked for while drawing, so a moving bar redraws the glyph and rebuilds no row. */
 @Composable
-private fun Bars(tint: Color, heights: List<Float>) {
-    Row(
-        Modifier.height(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        for (h in heights) {
-            Box(
-                Modifier
-                    .width(3.dp)
-                    .height(14.dp * h)
-                    .clip(RoundedCornerShape(1.5.dp))
-                    .background(tint),
-            )
+private fun Bars(tint: Color, height: (Int) -> Float) {
+    Canvas(Modifier.size(width = 14.dp, height = 14.dp)) {
+        val wide = 3.dp.toPx()
+        val step = wide + 2.5.dp.toPx()
+        for (i in 0 until 3) {
+            val tall = size.height * height(i)
+            drawRoundRect(tint, Offset(step * i, size.height - tall), Size(wide, tall), CornerRadius(1.5.dp.toPx()))
         }
     }
 }

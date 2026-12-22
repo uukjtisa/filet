@@ -168,6 +168,12 @@ everywhere:
 1. The finished state is the default. A screen that cannot animate is drawn whole, never blank.
 2. The phone's own "remove animations" is obeyed: `reduceMotion()`. Anything that loops for ever
    asks it first. [M stillness]
+   - An animation with no end costs a frame at every refresh for as long as it is on screen, even
+     while it looks still. It runs only while something is happening, says what in
+     `// ENDLESS: <when>` on the line before, and is read while drawing, never with `by`.
+     [M endless]
+   - A status dot is not such a thing: `ui/Breath.kt` gives it three breaths when its state begins,
+     then a steady dot. It keeps breathing only while bytes are moving.
 3. Nothing strands anyone: every sequence that covers the app ends on a tap, on Back and on a
    failsafe (see `signet/LaunchIntro.kt`).
 4. Measured, not guessed: travel comes from measured positions, never from offsets tuned to one
@@ -687,7 +693,8 @@ No Material `Card`. [M material] Four kinds:
     tap on the icon opens its front to 55% over 950 ms and three files (off-white, a `fg3` hairline)
     hop out from between its back and its front; a drag tugs it up to 33 dp on a spring (stiffness
     170, damping ratio 0.46); a tap on a letter jumps it 11.8 dp and traces its outline again; a
-    600 ms hold on the name replays the arrival. It runs only while the band is open and the app is
+    600 ms hold on the name replays the arrival. After 20 s of idling it settles over 1.6 s and
+    rests, asking for no frames, until it is touched or the band opens again. It runs only while the band is open and the app is
     on screen, is still with the phone's animations off, and a screen reader skips it.
   - **Hide bars while scrolling** slides the rows above the music strip and the bottom bar away
     after 24 dp of travel down a list, and back after 24 dp up.
@@ -1053,12 +1060,11 @@ the count, and `--write-baseline` locks the lower count in.
   - `settings/SettingsPage.kt`
 - **loading (2)**: "Looking" (`home/FileHistoryScreen.kt`) and "Looking for devices…"
   (`nearby/NearbyScreen.kt`) as empty states
-- **stillness (5)**: loops that ignore `reduceMotion()`
+- **endless (1)**: the bottom bar's work ring is read while composing (`browser/BrowserScreen.kt`)
+- **stillness (3)**: loops that ignore `reduceMotion()`
   - the bottom bar's work ring (`browser/BrowserScreen.kt`)
   - Home's scanning dots (`home/HomeOverview.kt`)
-  - Nearby's share light (`nearby/NearbyScreen.kt`)
   - the player's marquee (`playback/PlayerChrome.kt`)
-  - the playlist equaliser (`playback/PlaylistsScreen.kt`)
 - **corners (18 in 11 files)**
   - 13 dp: `browser/ClipTraySheet.kt` ×2, `home/DriveTiles.kt`, `ui/tabs/TabKit.kt` (the storage
     tile)

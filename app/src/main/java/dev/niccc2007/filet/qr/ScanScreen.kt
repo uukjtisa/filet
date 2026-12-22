@@ -551,6 +551,7 @@ private class FrameReader(private val onText: (String) -> Unit) : ImageAnalysis.
 @Composable
 private fun Viewfinder(caught: Long) {
     val still = dev.niccc2007.filet.ui.reduceMotion()
+    // ENDLESS: only while the camera is open and reading
     val sweep = if (still) null else rememberInfiniteTransition(label = "scan").animateFloat(
         0f, 1f, infiniteRepeatable(tween(1900), RepeatMode.Reverse), label = "line",
     )

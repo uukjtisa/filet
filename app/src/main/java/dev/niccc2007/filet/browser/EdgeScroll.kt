@@ -54,6 +54,7 @@ fun EdgeAutoScroll(
         if (!active) return@LaunchedEffect
         val band = with(density) { edge.toPx() }
         val top = with(density) { fastest.toPx() }
+        // ENDLESS: only while an item is held
         while (true) {
             withFrameNanos { }
             val want = EdgeScroll.step(heldAt() - scroll.value, scroll.viewportSize.toFloat(), band, top)

@@ -43,6 +43,17 @@ internal object LockupMotion {
     const val WAVE_UP = 260f
     const val WAVE_DP = 3.5f
 
+    /**
+     * It idles this long, then settles over [CALM_MS] and rests until a touch or the band opening
+     * again. Bug identified here: it idled for as long as the band was open, and a mark that moves
+     * costs a frame at every refresh of the display, on a page that may sit open for an hour.
+     *
+     * The length is not free: by then the second light has crossed the name and the second wave
+     * has landed, so only the float and the breath are still moving and need settling.
+     */
+    const val IDLE_MS = 20_000f
+    const val CALM_MS = 1_600f
+
     // ── touches ──
 
     /** A tap on the icon: its front opens and three files hop out and back. */
@@ -98,22 +109,28 @@ internal object LockupMotion {
     fun settled(t: Float): Boolean = t >= SETTLED_AT
 
     /** How far up the icon has floated, 0..1 of [FLOAT_DP]. */
-    fun float(idle: Float): Float = wave01(idle, FLOAT_MS)
+    fun float(idle: Float): Float = wave01(idle, FLOAT_MS) * calm(idle)
 
     /** The front's height share while idle: 1 at rest, down to 1 - [BREATHE_DEPTH]. */
-    fun breathe(idle: Float): Float = 1f - BREATHE_DEPTH * wave01(idle, BREATHE_MS)
+    fun breathe(idle: Float): Float = 1f - BREATHE_DEPTH * wave01(idle, BREATHE_MS) * calm(idle)
+
+    /** How much of the float and the breath is left: all of it while idling, none at rest. */
+    private fun calm(idle: Float): Float = 1f - IntroMotion.phase(idle, IDLE_MS, CALM_MS, IntroMotion.Fade)
+
+    /** Whether everything has come to rest, so nothing needs drawing until a touch. */
+    fun resting(idle: Float): Boolean = idle >= IDLE_MS + CALM_MS
 
     /** Where the idle light across the name is, 0..1; 0 and 1 draw nothing. */
     fun sheen(idle: Float): Float {
         val k = idle - SHEEN_FIRST
-        if (k < 0f) return 0f
+        if (k < 0f || idle >= IDLE_MS) return 0f
         return IntroMotion.phase(k % SHEEN_EVERY, 0f, IntroMotion.SHEEN, IntroMotion.Fade).let { if (it >= 1f) 0f else it }
     }
 
     /** How far letter [i] has jumped in the idle wave, 0..1 of [WAVE_DP] (more than 1 at the overshoot). */
     fun wave(idle: Float, i: Int): Float {
         val k = idle - WAVE_FIRST - i * WAVE_STEP
-        if (k < 0f) return 0f
+        if (k < 0f || idle >= IDLE_MS) return 0f
         val local = k % WAVE_EVERY
         return when {
             local < WAVE_UP -> IntroMotion.Pop.transform(local / WAVE_UP)

@@ -176,6 +176,7 @@ fun rememberRowPulse(): RowPulse {
         snapshotFlow { pulse.gate.running }.collectLatest { running ->
             if (!running) return@collectLatest
             val start = withFrameNanos { it }
+            // ENDLESS: only while a row holds the gate, and cancelled when the last one lets go
             while (true) {
                 withFrameNanos { now -> phase.floatValue = RowPulse.phaseAt(now - start) }
             }

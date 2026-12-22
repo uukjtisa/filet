@@ -214,6 +214,7 @@ fun WatchScrollSpeed(state: ScrollTrack, scrub: ScrollBarHold) {
             var lastFirst = state.first
             var lastOffset = state.offset
             var lastT = androidx.compose.runtime.withFrameNanos { it }
+            // ENDLESS: only while the list is moving; cancelled when it stops
             while (true) {
                 val t = androidx.compose.runtime.withFrameNanos { it }
                 val first = state.first

@@ -228,6 +228,7 @@ internal fun HomeEditCards(
         if (dragging == null) return@LaunchedEffect
         val zone = with(density) { 56.dp.toPx() }
         val most = with(density) { 14.dp.toPx() }
+        // ENDLESS: only while a card is held
         while (true) {
             withFrameNanos { }
             val v = viewport() ?: continue
