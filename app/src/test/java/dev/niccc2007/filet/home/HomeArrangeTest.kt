@@ -142,9 +142,9 @@ class HomeArrangeTest {
 
     @Test
     fun `stored layout words that are not known read as the defaults`() {
-        assertEquals(Layout.FLOW, Layout.of(null))
-        assertEquals(Layout.GROUPED, Layout.of("grouped"))
-        assertEquals(Layout.FLOW, Layout.of("sideways"))
+        assertEquals(Layout.GROUPED, Layout.of(null))
+        assertEquals(Layout.FLOW, Layout.of("flow"))
+        assertEquals(Layout.GROUPED, Layout.of("sideways"))
         assertEquals(PerApp.EACH, PerApp.of(null))
         assertEquals(PerApp.APP, PerApp.of("app"))
     }

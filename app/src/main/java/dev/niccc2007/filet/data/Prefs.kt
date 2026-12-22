@@ -1669,18 +1669,24 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
      * a card per folder or one per app, and whether the capacity bars are drawn. Stored as the
      * words `HomeArrange` reads, so a value from a newer Filet reads as the default.
      */
-    private val _homeDriveLayout = stored { sp.getString(K_HOME_DRIVE_LAYOUT, null) ?: "flow" }
+    private val _homeDriveLayout = stored { sp.getString(K_HOME_DRIVE_LAYOUT, null) ?: "grouped" }
     val homeDriveLayout: StateFlow<String> = _homeDriveLayout.asStateFlow()
     private val _homeDrivePerApp = stored { sp.getString(K_HOME_DRIVE_PER_APP, null) ?: "each" }
     val homeDrivePerApp: StateFlow<String> = _homeDrivePerApp.asStateFlow()
     private val _homeDriveBars = stored { sp.getBoolean(K_HOME_DRIVE_BARS, true) }
     val homeDriveBars: StateFlow<Boolean> = _homeDriveBars.asStateFlow()
 
-    /** Home's cards under a section title of their own, as Storage has, instead of a name inside each. */
-    private val _homeTitles = stored { sp.getBoolean(K_HOME_TITLES, true) }
-    val homeTitles: StateFlow<Boolean> = _homeTitles.asStateFlow()
+    /** How Home frames its groups and cards, by `HomeLook` key, and what the folded ones become in each look, by `FoldedLook` key. */
+    private val _homeLook = stored { sp.getString(K_HOME_LOOK, null) ?: "cards" }
+    val homeLook: StateFlow<String> = _homeLook.asStateFlow()
+    private val _homeFoldedCards = stored { sp.getString(K_HOME_FOLDED_CARDS, null) ?: "small" }
+    val homeFoldedCards: StateFlow<String> = _homeFoldedCards.asStateFlow()
+    private val _homeFoldedLines = stored { sp.getString(K_HOME_FOLDED_LINES, null) ?: "split" }
+    val homeFoldedLines: StateFlow<String> = _homeFoldedLines.asStateFlow()
 
-    fun setHomeTitles(v: Boolean) { _homeTitles.value = v; sp.edit().putBoolean(K_HOME_TITLES, v).apply() }
+    fun setHomeLook(v: String) { _homeLook.value = v; sp.edit().putString(K_HOME_LOOK, v).apply() }
+    fun setHomeFoldedCards(v: String) { _homeFoldedCards.value = v; sp.edit().putString(K_HOME_FOLDED_CARDS, v).apply() }
+    fun setHomeFoldedLines(v: String) { _homeFoldedLines.value = v; sp.edit().putString(K_HOME_FOLDED_LINES, v).apply() }
 
     fun setHomeDriveLayout(v: String) { _homeDriveLayout.value = v; sp.edit().putString(K_HOME_DRIVE_LAYOUT, v).apply() }
     fun setHomeDrivePerApp(v: String) { _homeDrivePerApp.value = v; sp.edit().putString(K_HOME_DRIVE_PER_APP, v).apply() }
@@ -1747,10 +1753,12 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         val hideStorage: Boolean = false,
         val driveOrder: List<String> = emptyList(),
         val driveGroups: List<String> = emptyList(),
-        val driveLayout: String = "flow",
+        val driveLayout: String = "grouped",
         val drivePerApp: String = "each",
         val driveBars: Boolean = true,
-        val titles: Boolean = true,
+        val look: String = "cards",
+        val foldedCards: String = "small",
+        val foldedLines: String = "split",
         val arrivedCount: Int = 8,
         val arrivedDensity: Float = HOME_FEED_DENSITY,
         val openedCount: Int = 8,
@@ -1771,7 +1779,9 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         driveLayout = _homeDriveLayout.value,
         drivePerApp = _homeDrivePerApp.value,
         driveBars = _homeDriveBars.value,
-        titles = _homeTitles.value,
+        look = _homeLook.value,
+        foldedCards = _homeFoldedCards.value,
+        foldedLines = _homeFoldedLines.value,
         arrivedCount = _homeArrivedCount.value,
         arrivedDensity = _homeArrivedDensity.value,
         openedCount = _homeOpenedCount.value,
@@ -1791,7 +1801,9 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         setHomeDriveLayout(s.driveLayout)
         setHomeDrivePerApp(s.drivePerApp)
         setHomeDriveBars(s.driveBars)
-        setHomeTitles(s.titles)
+        setHomeLook(s.look)
+        setHomeFoldedCards(s.foldedCards)
+        setHomeFoldedLines(s.foldedLines)
         setHomeArrivedCount(s.arrivedCount)
         setHomeArrivedDensity(s.arrivedDensity)
         setHomeOpenedCount(s.openedCount)
@@ -2462,7 +2474,9 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_HOME_DRIVE_LAYOUT = "home.storage.layout"
         const val K_HOME_DRIVE_PER_APP = "home.storage.perApp"
         const val K_HOME_DRIVE_BARS = "home.storage.bars"
-        const val K_HOME_TITLES = "home.titles"
+        const val K_HOME_LOOK = "home.look"
+        const val K_HOME_FOLDED_CARDS = "home.look.foldedCards"
+        const val K_HOME_FOLDED_LINES = "home.look.foldedLines"
         const val K_HOME_DRIVE_ORDER = "home.drives.order"
         const val K_HOME_DRIVE_GROUPS = "home.drives.groups"
         const val K_HOME_CATEGORIES_HIDDEN = "home.categories.hidden"

@@ -17,7 +17,7 @@ internal object HomeArrange {
         ;
 
         companion object {
-            fun of(raw: String?): Layout = entries.firstOrNull { it.key == raw } ?: FLOW
+            fun of(raw: String?): Layout = entries.firstOrNull { it.key == raw } ?: GROUPED
         }
     }
 

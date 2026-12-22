@@ -32,6 +32,9 @@ object HomeSections {
     /** Files the user opened. The cause is the user, not the file. */
     const val OPENED = "Recently opened"
 
+    /** Over everything that is not Storage: the categories, the feeds and the bin. */
+    const val BROWSE = "Quick browse"
+
     /** Both, for anything that needs to render or check the pair. */
     val ALL = listOf(ARRIVED, OPENED)
 }
@@ -52,6 +55,9 @@ object HomeFolds {
 
     /** The whole-phone categories. Issue #4, and see `MediaCategory`. */
     const val CATEGORIES = "categories"
+
+    /** One group of Storage's drives, when they are grouped by kind. */
+    internal fun drives(kind: HomeArrange.DriveKind): String = "drives." + kind.name
 
     /**
      * Folded until somebody opens them. Empty: the one section that started shut was the
