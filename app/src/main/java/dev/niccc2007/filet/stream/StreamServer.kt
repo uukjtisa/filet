@@ -218,10 +218,7 @@ class StreamServer private constructor(private val vfs: Vfs) {
         // file and find again; the bytes before the request are skipped, not sent.
         val reader = kept ?: run {
             val aligned = at - at % PIECE_BYTES
-            ReadAhead(scope, { o -> vfs.openReadAt(path, o) }, aligned, size) { o, bytes ->
-                DriveBusy.note(path)
-                cache.put(token, o, bytes)
-            }
+            ReadAhead(scope, { o -> vfs.openReadAt(path, o) }, aligned, size, DriveBusy.opened(path)) { o, bytes -> cache.put(token, o, bytes) }
                 .also { if (at > aligned) it.skipLater(at - aligned) }
         }
         // A reader the drive failed under is not kept: the next request would only fail on it again.
@@ -370,6 +367,8 @@ internal class ReadAhead(
     open: suspend (Long) -> InputStream,
     start: Long,
     private val size: Long,
+    /** Told while the drive is read for a player: see [DriveBusy]. */
+    private val playing: DriveBusy.Stream? = null,
     private val onPiece: (at: Long, bytes: ByteArray) -> Unit = { _, _ -> },
 ) {
     class Piece(val bytes: ByteArray, val from: Int, val length: Int)
@@ -388,6 +387,10 @@ internal class ReadAhead(
      * between requests, so only the reader somebody is watching uses the network.
      */
     @Volatile var hold = false
+        set(value) {
+            field = value
+            playing?.held = value
+        }
 
     /** The next byte [next] hands out. */
     var position: Long = start
@@ -413,6 +416,7 @@ internal class ReadAhead(
                     if (ms > SLOW_PIECE_MS) FiletLog.w("stream", "the drive took $ms ms for ${got / 1024} KB at $at")
                     val piece = if (got == buf.size) buf else buf.copyOf(got)
                     onPiece(at, piece)
+                    playing?.moved()
                     pieces.send(piece)
                     at += got
                 }
@@ -420,6 +424,8 @@ internal class ReadAhead(
             pieces.close()
         } catch (e: Throwable) {
             pieces.close(e)
+        } finally {
+            playing?.let(DriveBusy::ended)
         }
     }
 
@@ -450,6 +456,7 @@ internal class ReadAhead(
             val piece = Piece(h, headAt, n)
             headAt += n
             position += n
+            playing?.moved()
             return piece
         }
     }
@@ -462,6 +469,7 @@ internal class ReadAhead(
     }
 
     fun close() {
+        playing?.let(DriveBusy::ended)
         job.cancel()
         pieces.cancel()
         // A read blocked on the network does not see the cancel; closing its stream does.

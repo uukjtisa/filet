@@ -49,27 +49,39 @@ internal object SoftFrames {
             private set
         internal val news = LinkedBlockingQueue<News>()
 
+        /**
+         * The file itself is what no reader here can read: no video in it, a format none has a
+         * decoder for, a container none can take apart. Not said of a decoder that would not start
+         * or a phone out of memory, which may go differently next time.
+         */
+        @Volatile var cannot = false
+            internal set
+
         fun stop() {
             stopped = true
             news.offer(News.GONE)
         }
     }
 
-    internal enum class News { FRAME, GONE }
+    internal enum class News { FRAME, END, GONE }
 
     /**
      * A frame at least [px] on its short edge where the video has that much. Blocking, for up to
      * [LIMIT_MS] a try. [open] gives each try a descriptor of its own.
      */
     fun read(context: Context, px: Int, stop: Stop, open: () -> ParcelFileDescriptor?): Bitmap? {
+        var cannot = true
         for (ffmpeg in if (FfmpegDecoders.available) listOf(true, false) else listOf(false)) {
             if (stop.stopped) return null
             stop.news.clear()
             // Stopped between the look above and the clearing: say so again.
             if (stop.stopped) return null
             val file = open() ?: return null
+            stop.cannot = false
             file.use { one(context, it, px, stop, ffmpeg) }?.let { return it }
+            cannot = cannot && stop.cannot
         }
+        stop.cannot = cannot
         return null
     }
 
@@ -100,6 +112,7 @@ internal object SoftFrames {
                         val video = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.isSelected }?.getTrackFormat(0)
                         // No video in it, or none this decoder has a name for.
                         if (video == null || video.width <= 0 || video.height <= 0) {
+                            stop.cannot = true
                             stop.news.offer(News.GONE)
                             return
                         }
@@ -111,7 +124,14 @@ internal object SoftFrames {
                         }
                     }
 
+                    override fun onPlaybackStateChanged(state: Int) {
+                        // Sought past the end of a short video: no frame comes from there.
+                        if (state == Player.STATE_ENDED) stop.news.offer(News.END)
+                    }
+
                     override fun onPlayerError(error: PlaybackException) {
+                        stop.cannot = error.errorCode in PARSING ||
+                            error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
                         stop.news.offer(News.GONE)
                     }
                 })
@@ -126,7 +146,10 @@ internal object SoftFrames {
                 FramePick.moments(0).forEachIndexed { i, ms ->
                     if (i > 0) here { player?.seekTo(ms) }
                     val left = (deadline - System.nanoTime()) / 1_000_000
-                    if (left <= 0 || stop.news.poll(left, TimeUnit.MILLISECONDS) != News.FRAME || stop.stopped) return@sequence
+                    if (left <= 0) return@sequence
+                    val news = stop.news.poll(left, TimeUnit.MILLISECONDS)
+                    if (news == News.END) return@forEachIndexed
+                    if (news != News.FRAME || stop.stopped) return@sequence
                     var frame: Bitmap? = null
                     here { frame = reader?.let { r -> r.acquireLatestImage()?.use { copied(it, px) } } }
                     frame?.let { yield(it) }
@@ -177,6 +200,9 @@ internal object SoftFrames {
 
     /** The longest one video may take. */
     const val LIMIT_MS = 6_000L
+
+    /** Media3's codes for a file it could not take apart. */
+    private val PARSING = 3_000..3_999
 
     /** The longest a step on the player's thread is waited for. */
     private const val CLOSE_MS = 2_000L

@@ -1,6 +1,5 @@
 package dev.niccc2007.filet.stream
 
-import dev.niccc2007.filet.vfs.VPath
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,11 +75,32 @@ class CarefulReadsTest {
     }
 
     @Test
-    fun `a drive being played from is waited for, another is not`() {
-        val a = VPath.of("webdav", "/busy-one/a.mp4")
-        DriveBusy.note(a, now = 1_000)
-        assertEquals(1_000L, DriveBusy.waitMs(VPath.of("webdav", "/busy-one/dir/b.mp4"), now = 1_500))
-        assertEquals(0L, DriveBusy.waitMs(a, now = 1_000 + DriveBusy.QUIET_MS))
-        assertEquals(0L, DriveBusy.waitMs(VPath.of("webdav", "/other-one/a.mp4"), now = 1_000))
+    fun `the wait for a decoder before the first read is not the drive's time`() {
+        var now = 0L
+        val careful = CarefulReads(1_000, clock = { now })
+        val r = careful.over(file.size.toLong(), source())
+        now = 60_000
+        assertEquals(10, r.bytes(0, 10).size)
+        now = 60_900
+        assertEquals(10, r.bytes(1_000_000, 10).size)
+        now = 61_100
+        assertThrows(IOException::class.java) { r.bytes(2_000_000, 10) }
+        assertTrue(careful.failed)
+        r.close()
+    }
+
+    @Test
+    fun `playback starting ends a read under way, and it is not the drive's failure alone`() {
+        var playing = false
+        val careful = CarefulReads(5_000, yields = { playing })
+        val r = careful.over(file.size.toLong(), source())
+        assertEquals(10, r.bytes(0, 10).size)
+        assertFalse(careful.gaveWay)
+        playing = true
+        assertThrows(IOException::class.java) { r.bytes(2_000_000, 10) }
+        assertTrue(careful.gaveWay)
+        r.close()
+        val slow = CarefulReads(5_000, allowed = { false }).also { c -> assertThrows(IOException::class.java) { c.over(10, source()).bytes(0, 1) } }
+        assertFalse(slow.gaveWay)
     }
 }

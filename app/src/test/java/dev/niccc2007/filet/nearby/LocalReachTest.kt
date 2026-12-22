@@ -41,6 +41,13 @@ class LocalReachTest {
     }
 
     @Test
+    fun `a video on a drive over the internet is not read for its picture, tapped or not`() {
+        assertFalse(LocalReach.picturesRead(remote = true, local = false))
+        assertTrue(LocalReach.picturesRead(remote = true, local = true))
+        assertTrue("on this phone", LocalReach.picturesRead(remote = false, local = false))
+    }
+
+    @Test
     fun `IPv6 is matched with IPv6 only`() {
         val six = listOf(own("fd00:1::2", 64, Kind.WIFI))
         assertTrue(LocalReach.isLocal(ip("fd00:1::9"), six))

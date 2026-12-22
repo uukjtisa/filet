@@ -20,6 +20,28 @@ object DrivePicture {
     const val MOST_PX = 720
     private const val LEAST_PX = 96
 
+    /** The most an answer may be. A picture this size is a few dozen KB. */
+    const val MOST_BYTES = 1024 * 1024
+
+    /**
+     * The picture in an answer, or null: the answer has to say it is one with [HEADER], since from
+     * a server that ignored the asking the same 200 carries the whole video.
+     */
+    fun of(code: Int, header: String?, body: () -> java.io.InputStream): ByteArray? {
+        if (code != 200 || header == null) return null
+        body().use { from ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val n = from.read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n)
+                if (out.size() > MOST_BYTES) return null
+            }
+            return out.toByteArray().takeIf { it.isNotEmpty() }
+        }
+    }
+
     /** The size a request's header asks for; null when it does not ask for a picture. */
     fun asked(value: String?): Int? = value?.trim()?.toIntOrNull()?.takeIf { it > 0 }?.coerceIn(LEAST_PX, MOST_PX)
 }

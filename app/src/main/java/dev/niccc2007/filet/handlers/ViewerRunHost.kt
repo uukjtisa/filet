@@ -236,7 +236,7 @@ internal fun RunKindsSwitch(vm: BrowserViewModel, node: VNode) {
  * from soft to sharp rather than through a spinner on black.
  *
  * [preview]: this is the video preview a video opens into, the one file being looked at. Its
- * picture is then read from a network drive or another app's drive too (TrackMedia.pictureUri),
+ * picture is then read from a drive in the local network or another app's drive too,
  * and while it is on its way the poster says so: "Waiting for preview" under a spinner, rather
  * than a black page that looks like a video with no picture. A page passing in a swipe and the
  * picture viewer's placeholder read only what is here, so a swipe through a network folder does
@@ -252,15 +252,22 @@ internal fun RunPoster(node: VNode, video: Boolean, preview: Boolean = false, co
     val context = LocalContext.current
     val known = remember(node.path) { Thumbnails.peek(node.path, node.size, node.mtime, POSTER_PX, Thumbnails.Shape.WHOLE)?.bitmap }
     var bitmap by remember(node.path) { mutableStateOf<Bitmap?>(known) }
-    var asking by remember(node.path) { mutableStateOf(known == null) }
+    var asking by remember(node.path) { mutableStateOf(false) }
     // Said only once a read has taken a moment: a picture decoded here would only flash it.
     var slow by remember(node.path) { mutableStateOf(false) }
     if (known == null) {
         LaunchedEffect(node.path) {
             val graph = runCatching { FiletApp.graphOf(context) }.getOrNull() ?: return@LaunchedEffect
-            val far = if (preview) runCatching { dev.niccc2007.filet.playback.TrackMedia.pictureUri(graph.vfs, node) }.getOrNull() else null
+            // A network drive's video is read by its own rule (Thumbnails.load): in the local
+            // network only, so over the internet there is nothing on its way and nothing said.
+            val remote = graph.vfs.isRemote(node.path)
+            asking = dev.niccc2007.filet.nearby.LocalReach.picturesRead(remote, remote && dev.niccc2007.filet.nearby.LocalReach.of(context, node.path))
+            val far = if (preview && !remote) runCatching { dev.niccc2007.filet.playback.TrackMedia.pictureUri(graph.vfs, node) }.getOrNull() else null
             suspend fun read() = runCatching {
-                Thumbnails.load(context, graph.vfs, node.path, node.size, node.mtime, POSTER_PX, shape = Thumbnails.Shape.WHOLE, far = far)
+                Thumbnails.load(
+                    context, graph.vfs, node.path, node.size, node.mtime, POSTER_PX,
+                    shape = Thumbnails.Shape.WHOLE, far = far, first = preview,
+                )
             }.getOrNull()
             // The words end with the wait. A picture that comes after them is still shown.
             if (preview) launch { kotlinx.coroutines.delay(WAIT_ENDS_MS); asking = false }

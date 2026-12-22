@@ -10,13 +10,13 @@ import kotlin.math.sqrt
  * A few moments from the opening are tried now, and a frame with nothing in it is passed over.
  */
 object FramePick {
-    /** Where to look, in milliseconds, in order. */
-    private val MOMENTS = longArrayOf(1_000L, 2_000L, 3_000L)
+    /** Where to look, in milliseconds, in order: past the opening first, then nearer to it. */
+    private val MOMENTS = longArrayOf(2_000L, 3_000L, 1_000L)
 
     /** The moments to try in a video [durationMs] long; 0 or less when the length is not known. */
     fun moments(durationMs: Long): List<Long> = when {
         durationMs <= 0L -> MOMENTS.toList()
-        durationMs <= MOMENTS[0] -> listOf(durationMs / 2)
+        durationMs <= MOMENTS.min() -> listOf(durationMs / 2)
         else -> MOMENTS.filter { it < durationMs }
     }
 

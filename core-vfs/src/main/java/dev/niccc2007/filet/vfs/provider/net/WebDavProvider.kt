@@ -13,6 +13,7 @@ import dev.niccc2007.filet.vfs.WriteResume
 import dev.niccc2007.filet.vfs.transfer.HttpStatusException
 import dev.niccc2007.filet.vfs.transfer.RestartTransfer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
@@ -275,32 +276,28 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
         runCatching {
             onAddress(id, path) { c ->
                 val http = open(c, remote, "GET", path)
-                try {
-                    http.readTimeout = PICTURE_MS
-                    http.setRequestProperty(DrivePicture.HEADER, px.toString())
-                    // The answer has to say it is the picture. Anything else may be the video.
-                    if (http.responseCode != 200 || http.getHeaderField(DrivePicture.HEADER) == null) null
-                    else http.inputStream.use { from ->
-                        val bytes = from.readNBytesUpTo(PICTURE_MOST + 1)
-                        bytes.takeIf { it.isNotEmpty() && it.size <= PICTURE_MOST }
-                    }
-                } finally {
-                    http.disconnect()
-                }
+                http.connectTimeout = PICTURE_MS
+                http.readTimeout = PICTURE_MS
+                http.setRequestProperty(DrivePicture.HEADER, px.toString())
+                cut(http) { DrivePicture.of(http.responseCode, http.getHeaderField(DrivePicture.HEADER)) { http.inputStream } }
             }
-        }.getOrNull()
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
     }
 
-    /** `readNBytes` is Android 13's. */
-    private fun InputStream.readNBytesUpTo(most: Int): ByteArray {
-        val out = java.io.ByteArrayOutputStream()
-        val buf = ByteArray(16 * 1024)
-        while (out.size() < most) {
-            val n = read(buf, 0, minOf(buf.size, most - out.size()))
-            if (n < 0) break
-            out.write(buf, 0, n)
+    /** [work] on [http], which a cancel closes: a read waiting on the network does not see one. */
+    private suspend fun <T> cut(http: HttpURLConnection, work: () -> T): T = kotlinx.coroutines.coroutineScope {
+        val watch = launch {
+            try {
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                http.disconnect()
+            }
         }
-        return out.toByteArray()
+        try {
+            work()
+        } finally {
+            watch.cancel()
+        }
     }
 
     override suspend fun openWrite(path: VPath, append: Boolean): OutputStream = withContext(Dispatchers.IO) {
@@ -839,8 +836,6 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
 
         /** A picture not here by now is quicker read out of the file. */
         private const val PICTURE_MS = 6_000
-
-        private const val PICTURE_MOST = 1024 * 1024
 
         /** How long a free-space reading is reused. It is a network round trip per card draw. */
         private const val QUOTA_TTL_MS = 30_000L

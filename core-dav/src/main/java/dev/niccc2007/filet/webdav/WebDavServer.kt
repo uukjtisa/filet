@@ -836,7 +836,9 @@ class WebDavServer(
         // path have all been through what the file itself goes through.
         val picture = pictures
         if (!headOnly && picture != null) DrivePicture.asked(headers[DrivePicture.HEADER.lowercase()])?.let { px ->
-            val jpeg = runCatching { picture(path, px) }.getOrNull()
+            // The phone kept awake for it, as for the file itself.
+            val moving = awake.begin(AwakeBetween.AFTER_READ_MS)
+            val jpeg = try { runCatching { picture(path, px) }.getOrNull() } finally { moving.close() }
                 ?: return status(out, 404, "Not Found", listOf("Content-Length: 0", "${DrivePicture.HEADER}: ${DrivePicture.VERSION}"))
             status(
                 out, 200, "OK",

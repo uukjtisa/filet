@@ -5,34 +5,67 @@ import kotlinx.coroutines.delay
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * When each network drive was last read for something playing. Pictures of a drive's videos wait
- * until it has been quiet for a moment, so they never take from the video or song being played.
+ * Which network drives something is being played from. Pictures of a drive's videos wait until it
+ * is not, and one already being read stops, so they never take from the video or song being played.
  *
- * Told by the reading and not by the player: a song is read whole in a second and then plays for
- * minutes with the drive idle, and a folder's pictures need not wait for it to end.
+ * Bug identified here: only recent bytes counted. The stream server reads far ahead and then rests
+ * until the player has used some, and at a low bitrate that rest is many seconds long, so a drive
+ * in the middle of a film read as free. A [Stream] counts for as long as it is open, has more of
+ * its file to read, and its player keeps taking.
+ *
+ * What it leaves free: a song read whole, which then plays for minutes with the drive idle, and a
+ * paused video, whose player takes nothing.
  */
 internal object DriveBusy {
-    private val last = ConcurrentHashMap<String, Long>()
+    /** One file being streamed to a player. */
+    class Stream internal constructor(internal val drive: String, @Volatile internal var last: Long) {
+        /** Kept for the request after a seek, with nobody taking from it. */
+        @Volatile var held = false
 
-    private fun keyOf(path: VPath) = path.scheme + "/" + path.segments.firstOrNull().orEmpty()
-
-    fun note(path: VPath, now: Long = now()) {
-        last[keyOf(path)] = now
+        fun moved(now: Long = now()) {
+            last = now
+        }
     }
 
-    /** How long until the drive holding [path] counts as quiet; 0 when it is. */
-    fun waitMs(path: VPath, now: Long = now()): Long =
-        last[keyOf(path)]?.let { (it + QUIET_MS - now).coerceIn(0L, QUIET_MS) } ?: 0L
+    private val open: MutableSet<Stream> = ConcurrentHashMap.newKeySet()
+    private val noted = ConcurrentHashMap<String, Long>()
+
+    fun keyOf(path: VPath): String = path.scheme + "/" + path.segments.firstOrNull().orEmpty()
+
+    fun opened(path: VPath, now: Long = now()): Stream = Stream(keyOf(path), now).also { open += it }
+
+    /** Read to its end, or closed. */
+    fun ended(stream: Stream) {
+        open -= stream
+    }
+
+    /** A read for something shown moving that has no stream of its own: a preview's clips. */
+    fun note(path: VPath, now: Long = now()) {
+        noted[keyOf(path)] = now
+    }
+
+    /** How long until the drive holding [path] counts as free, if nothing more happens; 0 when it is. */
+    fun waitMs(path: VPath, now: Long = now()): Long {
+        val drive = keyOf(path)
+        val clip = noted[drive]?.let { it + QUIET_MS - now } ?: 0L
+        val playing = open.filter { it.drive == drive && !it.held }.maxOfOrNull { it.last + TAKING_MS - now } ?: 0L
+        return maxOf(clip, playing, 0L)
+    }
 
     suspend fun awaitQuiet(path: VPath) {
         while (true) {
             val ms = waitMs(path)
             if (ms <= 0L) return
-            delay(ms)
+            // Looked at again within the wait: a stream may end long before it would run out.
+            delay(ms.coerceAtMost(LOOK_MS))
         }
     }
 
     private fun now() = System.nanoTime() / 1_000_000
 
     const val QUIET_MS = 1_500L
+
+    /** A player that has taken nothing for this long is paused. */
+    const val TAKING_MS = 10_000L
+    private const val LOOK_MS = 500L
 }

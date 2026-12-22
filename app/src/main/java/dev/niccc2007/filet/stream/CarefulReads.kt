@@ -21,20 +21,32 @@ import java.util.concurrent.TimeUnit
  * @param totalMs the longest the whole reading may take, 0 for no end.
  * @param readMs the longest one block may take.
  * @param allowed asked before each block; false ends the reading, as when the drive is no longer local.
+ * @param yields asked before each block too; true ends the reading for now, so that something
+ *   playing from the drive has it to itself. See [gaveWay].
  */
 class CarefulReads(
     private val totalMs: Long,
     private val readMs: Long = 8_000L,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val yields: () -> Boolean = { false },
     private val allowed: () -> Boolean = { true },
 ) {
     /** The drive failed, was too slow, or was stopped: the file itself has not been judged. */
     @Volatile var failed = false
         private set
 
+    /** Ended by [yields] and not by the drive. */
+    @Volatile var gaveWay = false
+        private set
+
     @Volatile private var stopped = false
     @Volatile private var waiting: Future<*>? = null
-    private val began = clock()
+
+    /**
+     * When the first block was asked for. Not when this was made: between the two is the wait for
+     * a decoder, and a busy phone would have spent the drive's time before asking it for anything.
+     */
+    private var began = NOT_YET
 
     fun cancel() {
         stopped = true
@@ -69,6 +81,12 @@ class CarefulReads(
 
         private fun fetch(base: Long): ByteArray {
             if (failed) throw IOException("stopped")
+            if (began == NOT_YET) began = clock()
+            if (yields()) {
+                gaveWay = true
+                failed = true
+                throw IOException("gave way")
+            }
             val left = if (totalMs > 0) totalMs - (clock() - began) else readMs
             if (left <= 0 || !allowed()) {
                 failed = true
@@ -102,6 +120,8 @@ class CarefulReads(
 
     companion object {
         const val BLOCK = 128L * 1024
+
+        private const val NOT_YET = Long.MIN_VALUE
 
         /** Blocks kept: 6 MB, room for a video's index and the pictures around one moment. */
         const val KEEP = 48

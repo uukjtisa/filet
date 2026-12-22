@@ -37,8 +37,28 @@ internal object ShellPicture {
 
     val available: Boolean get() = shell != null
 
-    /** A JPEG of the file at [path], about [px] on its long edge, or null when Windows has no picture of it. */
+    /**
+     * Two at a time, on threads of their own. Windows makes a picture with whatever codec the PC
+     * has installed, and one that hangs would otherwise keep the connection that asked for ever.
+     */
+    private val workers = java.util.concurrent.Executors.newFixedThreadPool(2) { r -> Thread(r, "shell-picture").apply { isDaemon = true } }
+
+    /**
+     * A JPEG of the file at [path], about [px] on its long edge, or null when Windows has no
+     * picture of it within [LIMIT_MS], which is before the phone stops waiting for one.
+     */
     fun jpeg(path: String, px: Int): ByteArray? {
+        val task = workers.submit(java.util.concurrent.Callable { make(path, px) })
+        return try {
+            task.get(LIMIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (e: Exception) {
+            // Taken out of the line if it never began. One that hangs in Windows cannot be stopped.
+            task.cancel(false)
+            null
+        }
+    }
+
+    private fun make(path: String, px: Int): ByteArray? {
         val api = shell ?: return null
         val started = Ole32.INSTANCE.CoInitializeEx(null, Ole32.COINIT_MULTITHREADED).toInt() >= 0
         try {
@@ -98,4 +118,5 @@ internal object ShellPicture {
     private const val RELEASE = 2
     private const val GET_IMAGE = 3
     private const val THUMBNAILONLY = 0x8
+    private const val LIMIT_MS = 5_000L
 }

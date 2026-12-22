@@ -1,0 +1,82 @@
+package dev.niccc2007.filet.media
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * How pictures of videos on network drives take turns: a few at once on each drive and a few in
+ * all, so one slow drive holds up neither another drive nor the phone's own videos.
+ */
+internal class DriveLane(private val perDrive: Int = 2, total: Int = 3) {
+    private val all = Semaphore(total)
+    private val drives = ConcurrentHashMap<String, Semaphore>()
+
+    /** [read] with a place on [drive], given back only once [read] is over. */
+    suspend fun <T> place(drive: String, read: suspend () -> T): T =
+        drives.computeIfAbsent(drive) { Semaphore(perDrive) }.withPermit { all.withPermit { read() } }
+
+    /** How one try at a picture ended. */
+    sealed interface Try<out T> {
+        data class Made<T>(val picture: T) : Try<T>
+
+        /** The drive answered and this way of reading gave no picture. */
+        data object None : Try<Nothing>
+
+        /** The drive failed, which says nothing about the file. */
+        data object DriveFailed : Try<Nothing>
+
+        /** Stopped so that something playing from the same drive has it. */
+        data object GaveWay : Try<Nothing>
+    }
+
+    companion object {
+        /**
+         * [one] try, after [quiet]. A drive that failed is asked once more a moment later, and no
+         * more than once: a drive that is gone must not be asked for as long as a row is looked at.
+         * Having given way to playback is not a failure, and is waited out.
+         */
+        suspend fun <T> ask(quiet: suspend () -> Unit, one: suspend () -> Try<T>): Try<T> {
+            var failed = false
+            while (true) {
+                quiet()
+                val end = one()
+                when (end) {
+                    Try.GaveWay -> delay(BREATH_MS)
+                    Try.DriveFailed -> {
+                        if (failed) return end
+                        failed = true
+                        delay(RETRY_MS)
+                    }
+                    else -> return end
+                }
+            }
+        }
+
+        /**
+         * [work] in [scope], and on a cancel [stop] called and [work] waited out before the cancel
+         * goes on. Reads of a video block, and a blocked read does not see a cancel; without the
+         * wait its place was given to another while it was still reading.
+         */
+        suspend fun <T> untilLetGo(scope: CoroutineScope, stop: () -> Unit, work: suspend () -> T): T {
+            val job = scope.async { work() }
+            return try {
+                job.await()
+            } catch (e: CancellationException) {
+                stop()
+                job.cancel()
+                withContext(NonCancellable) { job.join() }
+                throw e
+            }
+        }
+
+        const val RETRY_MS = 1_500L
+        private const val BREATH_MS = 200L
+    }
+}

@@ -45,6 +45,13 @@ object LocalReach {
     }
 
     /**
+     * Whether a video may be read for its picture. On this phone always, on a network drive only
+     * when it is [local] - the one being looked at too, not only those in a list. Where not, there
+     * is nothing on its way, so nothing says there is.
+     */
+    fun picturesRead(remote: Boolean, local: Boolean): Boolean = !remote || local
+
+    /**
      * The address a remote is on: the one that last answered. Before any has, the only one it has;
      * with several and no answer yet, null, since which one will be used is not known.
      */

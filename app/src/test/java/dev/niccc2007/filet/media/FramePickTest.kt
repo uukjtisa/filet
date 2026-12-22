@@ -35,8 +35,8 @@ class FramePickTest {
 
     @Test
     fun `the moments stay inside a short video`() {
-        assertEquals(listOf(1_000L, 2_000L, 3_000L), FramePick.moments(60_000))
-        assertEquals(listOf(1_000L, 2_000L), FramePick.moments(2_500))
+        assertEquals("past the opening first", listOf(2_000L, 3_000L, 1_000L), FramePick.moments(60_000))
+        assertEquals(listOf(2_000L, 1_000L), FramePick.moments(2_500))
         assertEquals(listOf(300L), FramePick.moments(600))
         assertEquals(3, FramePick.moments(0).size)
     }
