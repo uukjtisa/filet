@@ -1,7 +1,7 @@
 // A workbook or a text table that fills the screen: columns and rows take the room there is, and never less than
 // their words need. Dragged in any direction, pinched larger, with slim headings of its own.
 import { office } from './filet-fonts.js'
-import { failed, moved, page, prepare, say, sayContents, saySoon, stamp, whole as bytes } from './filet-page.js'
+import { failed, moved, page, prepare, say, sayContents, saySoon, stamp, warm, whole as bytes } from './filet-page.js'
 import { lines, pour, slide, start } from './filet-pour.js'
 import { amount, axis, between, carry, decode, figures, letters, table, whole } from './filet-grid.js'
 import { tiles } from './filet-tiles.js'
@@ -21,9 +21,10 @@ const about = (font, s) => { if (JOINED.test(s)) return width(font, s); let f = 
 // ---- a workbook, drawn by the engine
 
 const DATES = f => /[dmyhs]/i.test(f.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, ''))
+const engine = () => { prepare('xlsx_parser_bg.wasm'); return Promise.all([import('./silurus/xlsx.mjs'), import('./silurus/grid-geometry-yvWZvfnR.js')]) }
+warm(async () => { const [{ fontFiles, XlsxWorkbook }] = await engine(), { tinySheet } = await import('./filet-tiny.js'), w = await XlsxWorkbook.load(tinySheet(), { fonts: office(fontFiles) }); await w.renderViewport(document.createElement('canvas'), 0, { row: 1, col: 1, rows: 8, cols: 4 }, { width: 300, height: 200, dpr: 1, cellScale: 1 }); w.destroy() })
 const book = async options => {
-  prepare('xlsx_parser_bg.wasm')
-  const [{ fontFiles, XlsxWorkbook }, { t: Grid }] = await Promise.all([import('./silurus/xlsx.mjs'), import('./silurus/grid-geometry-yvWZvfnR.js')])
+  const [{ fontFiles, XlsxWorkbook }, { t: Grid }] = await engine()
   const w = await XlsxWorkbook.load(await bytes(), { password: options.password || undefined, fonts: office(fontFiles) }); stamp('parsed')
   const styles = w.parsedWorkbook?.styles, known = new Map()
   const face = ws => ({ size: ws.defaultFontSize ?? 11, name: ws.defaultFontFamily ?? 'Calibri' })

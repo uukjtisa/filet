@@ -229,6 +229,8 @@ fun ReaderView(state: ReaderState, draw: DocEngines.Draw, ground: Color, modifie
             onRelease = {
                 state.page?.close()
                 state.page = null
+                // Whoever closes a document often opens the next one. Not while this one is only starting over.
+                if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) DocEngines.expect(context.applicationContext, draw)
             },
         )
     }

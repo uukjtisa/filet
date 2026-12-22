@@ -114,6 +114,8 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
     var contents by remember { mutableStateOf(false) }
     var going by remember { mutableStateOf(false) }
 
+    // The engine starts while the file is still being looked into.
+    LaunchedEffect(Unit) { DocEngines.expect(context, DocEngines.Draw.WORD, soon = true) }
     LaunchedEffect(Unit) { delay(WordSwap.WAIT_MS); waited = true }
     LaunchedEffect(Unit) {
         val read = withContext(Dispatchers.IO) {

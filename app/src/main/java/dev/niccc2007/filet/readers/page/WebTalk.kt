@@ -1,6 +1,7 @@
 package dev.niccc2007.filet.readers.page
 
 import androidx.compose.ui.graphics.Color
+import dev.niccc2007.filet.readers.DocEngines
 import dev.niccc2007.filet.readers.engine.BookDress
 import dev.niccc2007.filet.readers.engine.DocOrder
 import dev.niccc2007.filet.readers.engine.DocStart
@@ -22,6 +23,15 @@ object WebTalk {
         is DocStart.Slides -> "filet-slides.html"
         is DocStart.Sheet -> "filet-sheet.html"
         is DocStart.Book -> "filet-book.html"
+    }
+
+    /** The page a document of this [kind] will open in, or null for one that needs none. */
+    fun page(kind: DocEngines.Draw): String? = when (kind) {
+        DocEngines.Draw.WORD -> "filet-word.html"
+        DocEngines.Draw.SLIDES -> "filet-slides.html"
+        DocEngines.Draw.SHEET -> "filet-sheet.html"
+        DocEngines.Draw.BOOK -> "filet-book.html"
+        DocEngines.Draw.PLAIN -> null
     }
 
     fun options(start: DocStart): JSONObject = when (start) {

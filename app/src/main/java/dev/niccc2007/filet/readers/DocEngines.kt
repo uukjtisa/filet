@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.readers
 
+import android.content.Context
 import dev.niccc2007.filet.readers.engine.DocEngine
 import dev.niccc2007.filet.readers.page.WebEngine
 
@@ -63,6 +64,18 @@ object DocEngines {
 
     /** The engine a document of this kind opens in. An add-on's would be passed to [choose] here. */
     fun engineFor(kind: Draw): DocEngine = choose(kind, addOn = null, builtIn = WebEngine)
+
+    /** Has the engine for this kind get ready, since such a document is likely to be opened soon. */
+    fun expect(context: Context, kind: Draw, soon: Boolean = false) { if (kind != Draw.PLAIN) engineFor(kind).expect(context, kind, soon) }
+
+    /**
+     * The kind of document a list of these [names] is most likely opened for: the one it has most of,
+     * or null when it has none. Only names are looked at. Pure.
+     */
+    fun likely(names: List<String>): Draw? =
+        names.asSequence().take(MOST_NAMES).map(::drawFor).filter { it != Draw.PLAIN }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+
+    private const val MOST_NAMES = 500
 
     /** An add-on's engine when there is one and it draws this kind, and otherwise the built-in. Pure. */
     fun choose(kind: Draw, addOn: DocEngine?, builtIn: DocEngine): DocEngine = addOn?.takeIf { it.draws(kind) } ?: builtIn
