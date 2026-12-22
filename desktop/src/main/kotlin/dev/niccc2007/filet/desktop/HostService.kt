@@ -102,6 +102,11 @@ class HostService(
         server.beacon = beacon
     }
 
+    /** Told of each block of a file the shares send (`true`) or take in, with the file's path on this PC. */
+    fun onBytes(tell: (path: String, bytes: Int, out: Boolean) -> Unit) {
+        server.onBytes = { path, n, out -> tell(path.path, n, out) }
+    }
+
     /** What the server announces through. Exposed so a test can keep the two wired. */
     internal val announcer: DavAnnouncer? get() = server.beacon
 

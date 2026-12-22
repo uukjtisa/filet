@@ -43,6 +43,9 @@ internal class Refused(val status: Int) : IOException("HTTP $status")
  */
 internal class DavClient(@Volatile var target: DavTarget) {
 
+    /** Told of each block of a file as it is sent (`true`) or arrives, with the file's path in the share. */
+    @Volatile var onBytes: (rel: String, bytes: Int, out: Boolean) -> Unit = { _, _, _ -> }
+
     private val http: HttpClient = HttpClient.newBuilder()
         // Plain HTTP/1.1: the default offers an upgrade to 2 on every request, which the share has no use for.
         .version(HttpClient.Version.HTTP_1_1)
@@ -164,12 +167,12 @@ internal class DavClient(@Volatile var target: DavTarget) {
             }
             // A whole-file answer to a range is right only from the first byte.
             if (head.status != 206 && !(head.status == 200 && from == 0L)) { w.close(); throw Refused(head.status) }
-            return Body(w, head)
+            return Body(w, head, rel)
         }
     }
 
     /** One answer's bytes. Read to the end, its connection is kept for the next request. */
-    private inner class Body(private val w: Wire, private val head: Wire.Head) : InputStream() {
+    private inner class Body(private val w: Wire, private val head: Wire.Head, private val rel: String) : InputStream() {
         private var left = head.length
         private var closed = false
 
@@ -180,6 +183,7 @@ internal class DavClient(@Volatile var target: DavTarget) {
             val n = w.input.read(b, off, minOf(len.toLong(), left).toInt())
             if (n < 0) throw IOException("The connection closed part-way")
             left -= n
+            onBytes(rel, n, false)
             return n
         }
 
@@ -313,7 +317,7 @@ internal class DavClient(@Volatile var target: DavTarget) {
                 append("\r\n")
             }.toByteArray())
             w.out.flush()
-            return Put(w, chunked = total == null)
+            return Put(w, chunked = total == null, rel)
         } catch (e: IOException) {
             w.close()
             throw e
@@ -321,7 +325,7 @@ internal class DavClient(@Volatile var target: DavTarget) {
     }
 
     /** An upload on its way. Not shared between threads. */
-    inner class Put internal constructor(private val w: Wire, private val chunked: Boolean) {
+    inner class Put internal constructor(private val w: Wire, private val chunked: Boolean, private val rel: String) {
 
         fun write(b: ByteArray, off: Int, len: Int) {
             if (len == 0) return
@@ -329,6 +333,7 @@ internal class DavClient(@Volatile var target: DavTarget) {
             w.out.write(b, off, len)
             if (chunked) w.out.write(CRLF)
             w.out.flush()
+            onBytes(rel, len, true)
         }
 
         /** The whole body is sent: what the share says to it. */
