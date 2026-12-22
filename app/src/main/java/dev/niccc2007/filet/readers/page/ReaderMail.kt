@@ -35,8 +35,8 @@ sealed interface ReaderMail {
     /** [at] is how far into the whole document it is, for the marks on a seek bar. */
     data class Entry(val title: String, val depth: Int, val mark: String, val at: Float)
 
-    /** What a book says of itself. [fixed]: its pages are pictures, zoomed and not resized. [backwards]: read from right to left. */
-    data class Book(val title: String, val by: String, val fixed: Boolean, val backwards: Boolean) : ReaderMail
+    /** What a book says of itself. [fixed]: its pages are pictures, zoomed and not resized. [backwards]: read from right to left. [single]: never two pages side by side. */
+    data class Book(val title: String, val by: String, val fixed: Boolean, val backwards: Boolean, val single: Boolean = false) : ReaderMail
 
     /** The turn asked for as [id] is on the screen. */
     data class Turned(val id: Int) : ReaderMail
@@ -94,7 +94,7 @@ sealed interface ReaderMail {
                     if (a.length() > MOST_ENTRIES) return null
                     Contents((0 until a.length()).map { i -> (a.opt(i) as? JSONObject ?: return null).let { Entry(it.words("title", LABEL), it.int("depth", 0, 12), it.exact("mark", MARK), it.share("at")) } }, o.flag("more"))
                 }
-                "book" -> Book(o.words("title", LABEL), o.words("by", LABEL), o.flag("fixed"), o.flag("backwards"))
+                "book" -> Book(o.words("title", LABEL), o.words("by", LABEL), o.flag("fixed"), o.flag("backwards"), o.flag("single"))
                 "turned" -> Turned(o.int("id", 0, Int.MAX_VALUE))
                 "jumped" -> Jumped(o.exact("mark", MARK))
                 "peek" -> Peek(o.words("text", 240))

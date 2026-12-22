@@ -16,7 +16,7 @@ class ReaderMailTest {
         val p = ReaderMail.read("""{"is":"place","item":4,"within":0.25,"whole":0.5,"label":"Compost","mark":"epubcfi(/6/4!/4/2)","end":true}""") as ReaderMail.Place
         assertEquals(4, p.item); assertEquals(0.25f, p.within, 0f); assertEquals("epubcfi(/6/4!/4/2)", p.mark); assertTrue(p.end); assertFalse(p.top)
         assertEquals(ReaderMail.Contents(listOf(ReaderMail.Entry("One", 0, "a", 0f), ReaderMail.Entry("Two", 1, "b", 0.5f)), false), ReaderMail.read("""{"is":"contents","entries":[{"title":"One","mark":"a"},{"title":"Two","depth":1,"mark":"b","at":0.5}],"more":false}"""))
-        assertEquals(ReaderMail.Book("Alice", "L. Carroll", false, true), ReaderMail.read("""{"is":"book","title":"Alice","by":"L. Carroll","fixed":false,"backwards":true}"""))
+        assertEquals(ReaderMail.Book("Alice", "L. Carroll", false, true, true), ReaderMail.read("""{"is":"book","title":"Alice","by":"L. Carroll","fixed":false,"backwards":true,"single":true}"""))
         assertEquals(ReaderMail.Ask, ReaderMail.read("""{"is":"ask"}"""))
         assertEquals(ReaderMail.Peek("down the hole"), ReaderMail.read("""{"is":"peek","text":" down\nthe hole"}"""))
         assertEquals(ReaderMail.Turned(7), ReaderMail.read("""{"is":"turned","id":7}"""))

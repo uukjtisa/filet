@@ -119,7 +119,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
     val backwards = state.book?.backwards == true
     val scrolls = look.turning == Turning.SCROLL && !fixed
     val turning = if (still) Turning.INSTANT else if (fixed && look.turning == Turning.SCROLL) Turning.SLIDE else look.turning
-    val two = screen.screenWidthDp > screen.screenHeightDp && !fixed && !scrolls
+    val two = screen.screenWidthDp > screen.screenHeightDp && !fixed && !scrolls && state.book?.single != true
 
     var bars by remember(state) { mutableStateOf(false) }
     var contents by remember(state) { mutableStateOf(false) }

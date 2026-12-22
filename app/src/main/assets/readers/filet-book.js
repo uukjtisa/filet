@@ -30,7 +30,8 @@ page(async options => {
   const file = await far(options.name); if (await locked(file).catch(e => { throw e.filet ? e : Object.assign(e, { filet: 'damaged' }) })) throw no('protected')
   const book = await makeBook(file).catch(e => { throw Object.assign(e, { filet: 'damaged' }) })
   if (!book.sections?.length) throw no('damaged')
-  let stay = null, L = {}, W = 0, H = 0, wide = false, shut = false, spot = { index: 0, fraction: 0, size: 1 }, quiet = 0, from = null
+  // [upright]: its lines run down the page, which then can't be two side by side
+  let upright = false, stay = null, L = {}, W = 0, H = 0, wide = false, shut = false, spot = { index: 0, fraction: 0, size: 1 }, quiet = 0, from = null
   // a comic is named by its file, and its pages by nothing
   const comic = /\.cbz$/i.test(options.name), title = comic ? '' : word(book.metadata?.title)
   leaf.append(view); await view.open(book)
@@ -53,17 +54,19 @@ page(async options => {
   // a book that sets its own straight edge is let go of it where it wasn't wanted
   const ease = doc => { if (!L.even) for (const e of doc.querySelectorAll('p,li,blockquote,dd,div')) if (doc.defaultView.getComputedStyle(e).textAlign === 'justify') e.style.setProperty('text-align', 'start', 'important') }
   const frameUp = () => {
-    W = root.clientWidth; H = root.clientHeight; const scroll = L.turning === 'scroll', edge = L.edges && !scroll; wide = W > H && !fixed && !scroll; root.classList.toggle('wide', wide)
+    W = root.clientWidth; H = root.clientHeight; const scroll = L.turning === 'scroll', edge = L.edges && !scroll; wide = W > H && !fixed && !scroll && !upright; root.classList.toggle('wide', wide); root.classList.toggle('back', rtl)
     const top = L.top ?? 0, side = L.margin + (edge ? 5 : 0)
     leaf.style.inset = fixed ? '0' : `${top}px 0 ${L.bottom ?? 0}px 0`
     for (const [k, v] of [['--paper', L.paper], ['--ink', L.ink]]) document.documentElement.style.setProperty(k, v)
     if (!fixed) { r.setAttribute('margin', '30px'); r.setAttribute('gap', `${(side / (wide ? W / 2 : W) * (wide ? .5 : 1) * 100).toFixed(3)}%`); r.setAttribute('max-inline-size', `${wide ? Math.floor(W / 2) : 720}px`); r.setAttribute('max-block-size', '4000px'); const flow = scroll ? 'scrolled' : 'paginated'; if (r.getAttribute('flow') !== flow) r.setAttribute('flow', flow) }
+    // the page read first is on the right in a book read backwards
+    const first = wide && rtl ? W / 2 : 0, then = wide && rtl ? 0 : W / 2
     const put = (q, x, y, w, on) => { const e = $(q); e.hidden = !on; Object.assign(e.style, { left: x + 'px', width: Math.max(0, w) + 'px', [y < 0 ? 'bottom' : 'top']: Math.abs(y) + 'px' }) }, half = W / 2, on = !fixed && !scroll
-    put('#headA', side, top + 9, (wide ? half : W) - 2 * side, on); put('#headB', half + side, top + 9, half - 2 * side, on && wide); put('#footA', side, -((L.bottom ?? 0) + 8), (wide ? half : W) - 2 * side, on); put('#footB', half + side, -((L.bottom ?? 0) + 8), half - 2 * side, on && wide)
+    put('#headA', first + side, top + 9, (wide ? half : W) - 2 * side, on); put('#headB', then + side, top + 9, half - 2 * side, on && wide); put('#footA', first + side, -((L.bottom ?? 0) + 8), (wide ? half : W) - 2 * side, on); put('#footB', then + side, -((L.bottom ?? 0) + 8), half - 2 * side, on && wide)
     $('#edgeA').hidden = $('#edgeB').hidden = !edge || fixed; $('#spine').hidden = scroll || fixed
   }
   const dress = () => { const q = share(spot.index, spot.fraction), now = view.lastLocation, chapter = chapterOf(now); $('#headA').textContent = wide ? title : chapter || title; $('#headB').textContent = chapter; $('#footA').textContent = pageOf(q); $('#footB').textContent = Math.round(q * 100) + '%'
-    $('#edgeA').style.width = 2 + 7 * q + 'px'; $('#edgeB').style.width = 9 - 7 * q + 'px'; onward.hidden = !(L.turning === 'scroll' && !fixed && !r.atEnd && r.viewSize - r.end < 4) }
+    $('#edgeA').style.width = 2 + 7 * (rtl ? 1 - q : q) + 'px'; $('#edgeB').style.width = 9 - 7 * (rtl ? 1 - q : q) + 'px'; onward.hidden = !(L.turning === 'scroll' && !fixed && !r.atEnd && r.viewSize - r.end < 4) }
   // turns left in the chapter: to the next heading in the list where one file holds several, else to its end
   let list = []; const ahead = now => {
     const end = r.pages - 2 - r.page, i = list.findIndex(t => t.item === now?.tocItem), next = i < 0 ? null : list[i + 1]
@@ -73,9 +76,12 @@ page(async options => {
   const tell = () => { const q = share(spot.index, spot.fraction), now = view.lastLocation; saySoon('place', { item: pageOf(q) - 1, within: clamp(spot.fraction || 0, 0, 1), whole: clamp(q, 0, 1), column: fixed || L.turning === 'scroll' ? 0 : clamp(ahead(now), 0, 20000), part: Math.min(spot.index, 10000), label: chapterOf(now).slice(0, 190), mark: (now?.cfi ?? '').slice(0, 1990), top: fixed ? spot.index === 0 : !!r.atStart, end: fixed ? spot.index >= book.sections.length - 1 : !!r.atEnd }, 60) }
   r.addEventListener('relocate', e => { spot = { index: e.detail.index, fraction: e.detail.fraction ?? 0, size: e.detail.size ?? 1 }; if (e.detail.reason === 'page' || e.detail.reason === 'scroll') stay = null; setTimeout(() => { if (shut || quiet) return; dress(); tell() }) })
 
+  let told = false; const tellBook = () => { told = true; say('book', { title: title.slice(0, 190), by: people(book.metadata?.author).slice(0, 190), fixed, backwards: rtl, single: upright }) }
+
   // ---- the book's own parts, as they are laid out
 
-  view.addEventListener('load', ({ detail: { doc } }) => { ease(doc); doc.addEventListener('contextmenu', e => e.preventDefault())
+  view.addEventListener('load', ({ detail: { doc } }) => { ease(doc)
+    const down = /^vertical/.test(doc.defaultView.getComputedStyle(doc.body ?? doc.documentElement).writingMode); if (down !== upright) { upright = down; frameUp(); if (told) tellBook() } doc.addEventListener('contextmenu', e => e.preventDefault())
     doc.addEventListener('click', e => { if (L.turning !== 'scroll' || e.target.closest?.('a[href]')) return; const f = doc.defaultView.frameElement.getBoundingClientRect(); say('tap', { x: clamp((e.clientX + f.left) / W, 0, 1), y: clamp((e.clientY + f.top) / H, 0, 1) }) })
     for (const m of doc.querySelectorAll('audio,video')) { m.autoplay = false; m.controls = true; m.preload = 'none' } })
   view.addEventListener('external-link', e => { e.preventDefault(); say('link', { address: e.detail.href_ }) })
@@ -100,7 +106,7 @@ page(async options => {
   // the cover, unless a place was kept and is still there to be found
   quiet++; try { if (options.mark) await view.goTo(options.mark); if (!view.lastLocation) await r.goTo({ index: Math.max(0, book.sections.findIndex(s => s.linear !== 'no')) }) } finally { quiet-- }
   await frame(); dress(); tell()
-  say('book', { title: title.slice(0, 190), by: people(book.metadata?.author).slice(0, 190), fixed, backwards: rtl }); say('count', { pages, all: true }); say('shown', { pages })
+  tellBook(); say('count', { pages, all: true }); say('shown', { pages })
 
   ;(async () => {
     const flat = [], add = (items, depth) => { for (const t of items ?? []) { if (flat.length >= 2000) return; flat.push({ item: t, depth }); add(t.subitems, depth + 1) } }
