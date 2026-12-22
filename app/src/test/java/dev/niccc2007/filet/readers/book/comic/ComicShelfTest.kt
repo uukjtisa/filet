@@ -70,6 +70,26 @@ class ComicShelfTest {
         assertEquals(2, begun)
     }
 
+    @Test fun `a page let go of and asked for just as the archive ends is not lost`() {
+        val pages = ComicPages.of(List(12) { Held("p$it.jpg", 1_000) })
+        var back: Thread? = null
+        var got = ByteArray(0)
+        val s = ComicShelf(folder, pages, room = 3_000, ahead = 3) { visit ->
+            for (i in 0 until 12) if (!visit("p$i.jpg", ByteArrayInputStream(bytes(i)), null)) return@ComicShelf
+            if (back == null) {
+                // The archive is done with and the shelf not yet told: the moment a reader turns back.
+                val t = Thread { got = shelf!!.read(2) }
+                back = t
+                t.start()
+                while (t.state != Thread.State.TIMED_WAITING) Thread.sleep(1)
+            }
+        }.also { shelf = it }
+        assertArrayEquals(bytes(11), s.read(11))
+        while (back == null) Thread.sleep(1)
+        back!!.join(5_000)
+        assertArrayEquals(bytes(2), got)
+    }
+
     @Test fun `the pages furthest from the reader go first, and never one being waited for`() {
         val spot = IntArray(6) { it }
         val kept = (0 until 6).associateWith { 10L }

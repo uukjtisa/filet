@@ -82,9 +82,11 @@ class ComicShelf(
             while (true) {
                 synchronized(lock) { while (!closed && missing().isEmpty()) lock.wait() }
                 if (closed) return
-                if (pass()) synchronized(lock) {
-                    // It has been through all of it: what is wanted and wasn't there is nowhere.
-                    lost += missing()
+                val seen = HashSet<Int>()
+                if (pass(seen)) synchronized(lock) {
+                    // It has been through all of it: what is wanted and wasn't there is nowhere. One that was there,
+                    // was let go of, and is asked for just as it ends is taken out again, or it stayed blank for good.
+                    lost += missing().filter { it !in seen }
                     lock.notifyAll()
                 }
             }
@@ -95,8 +97,8 @@ class ComicShelf(
         }
     }
 
-    /** Once through the archive. False when it was left early, to begin again or to stop. */
-    private fun pass(): Boolean {
+    /** Once through the archive, noting the pages [seen]. False when it was left early, to begin again or to stop. */
+    private fun pass(seen: MutableSet<Int>): Boolean {
         var whole = true
         var broke: Throwable? = null
         var any = false
@@ -111,6 +113,7 @@ class ComicShelf(
                 return@sweep false
             }
             any = true
+            seen += i
             if (synchronized(lock) { i in kept }) return@sweep true
             keep(i, bytes)
             true
