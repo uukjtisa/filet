@@ -2,7 +2,6 @@ package dev.niccc2007.filet.apk
 
 import android.content.Context
 import android.content.pm.PackageManager
-import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
 import dev.niccc2007.filet.jobs.JobLedger
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
@@ -189,7 +188,7 @@ class ApkTools(
         val manifest = runCatching {
             ZipFile(file).use { zip ->
                 val entry = zip.getEntry("AndroidManifest.xml") ?: return@use null
-                zip.getInputStream(entry).use { Arsc.alone { AndroidManifestBlock.load(it) } }
+                ManifestFacts.read(zip.getInputStream(entry).use { it.readBytes() })
             }
         }.getOrNull()
         if (manifest == null) warnings += "AndroidManifest.xml could not be decoded."
@@ -418,7 +417,7 @@ class ApkTools(
     /** Everything the inspector shows, from whichever parsers answered. */
     private fun assemble(
         pkgInfo: android.content.pm.PackageInfo?,
-        manifest: AndroidManifestBlock?,
+        manifest: ManifestFacts?,
         fallbackLabel: String,
         dexEntries: List<String>,
         classCount: Int,

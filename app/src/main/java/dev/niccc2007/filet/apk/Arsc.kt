@@ -1,5 +1,8 @@
 package dev.niccc2007.filet.apk
 
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+
 /**
  * ARSCLib, one use at a time.
  *
@@ -11,8 +14,22 @@ package dev.niccc2007.filet.apk
  *
  * So everything that has the library read or write strings (loading an APK, a manifest or a table,
  * encoding one) runs inside [alone]. Reading what was loaded needs nothing: the strings are kept.
- * A manifest's own facts, which lists read many of side by side, don't use the library ([ManifestHead]).
+ *
+ * Bug identified here, in the first form of this lock: the APK screen loaded its manifest inside it
+ * too, and a merge or a decompile holds it for minutes and can't be stopped half way, so the screen
+ * sat on its spinner until that ended. **Nothing a screen waits for may take [alone].** What an APK
+ * says of itself is read without the library ([ManifestFacts], [ManifestHead]), and what can be done
+ * without uses [ifFree].
  */
 internal object Arsc {
-    fun <T> alone(use: () -> T): T = synchronized(this, use)
+    private val lock = ReentrantLock()
+
+    /** For a job, which may wait its turn. */
+    fun <T> alone(use: () -> T): T = lock.withLock(use)
+
+    /** For a screen: null at once when the library is busy. */
+    fun <T> ifFree(use: () -> T): T? {
+        if (!lock.tryLock()) return null
+        return try { use() } finally { lock.unlock() }
+    }
 }
