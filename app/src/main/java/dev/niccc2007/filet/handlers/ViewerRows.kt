@@ -15,7 +15,7 @@ import dev.niccc2007.filet.browser.SelectionAction
  * arrive without deciding whether it edits and which rows it lifts.
  */
 enum class ViewerKind {
-    PICTURE, VIDEO, MUSIC, CODE, HEX, PDF, DOCUMENT, SHEET, WEB, APK, MANIFEST, METADATA;
+    PICTURE, VIDEO, MUSIC, CODE, HEX, PDF, DOCUMENT, SHEET, BOOK, WEB, APK, MANIFEST, METADATA;
 
     /**
      * The file can be changed here. An editor never offers Delete: the thing being edited cannot
@@ -24,7 +24,7 @@ enum class ViewerKind {
     val edits: Boolean
         get() = when (this) {
             CODE, HEX, MANIFEST, METADATA -> true
-            PICTURE, VIDEO, MUSIC, PDF, DOCUMENT, SHEET, WEB, APK -> false
+            PICTURE, VIDEO, MUSIC, PDF, DOCUMENT, SHEET, BOOK, WEB, APK -> false
         }
 
     /**
@@ -35,7 +35,7 @@ enum class ViewerKind {
     val kindRows: List<String>
         get() = when (this) {
             PICTURE, VIDEO, MUSIC -> listOf("metadata", "tostage")
-            CODE, HEX, PDF, DOCUMENT, SHEET, WEB, APK, MANIFEST, METADATA -> emptyList()
+            CODE, HEX, PDF, DOCUMENT, SHEET, BOOK, WEB, APK, MANIFEST, METADATA -> emptyList()
         }
 }
 

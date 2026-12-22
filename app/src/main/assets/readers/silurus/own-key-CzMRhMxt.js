@@ -1,0 +1,1 @@
+function e(e,t){return t!=null&&Object.hasOwn(e,t)?e[t]:void 0}function t(e,t){return t!=null&&Object.hasOwn(e,t)}function n(){return Object.create(null)}export{n,e as r,t};

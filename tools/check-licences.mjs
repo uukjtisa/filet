@@ -198,6 +198,45 @@ const VENDORED = {
     mustNotSay: /unrar|RARLAB/i,
     credit: "spake2-java",
   },
+  // The reader engines, copied as published and pinned by hash (check-readers).
+  "app/src/main/assets/readers/silurus": {
+    what: "silurus-ooxml (Word, PowerPoint, Excel and CSV as pages)",
+    licence: "MIT",
+    licenceFile: "LICENSE",
+    mustContain: ["docx.mjs", "pptx.mjs", "xlsx.mjs", "THIRD_PARTY_NOTICES.md"],
+    mustSay: /MIT License/,
+    mustNotSay: /unrar|RARLAB/i,
+    credit: "silurus-ooxml",
+  },
+  "app/src/main/assets/readers/foliate": {
+    what: "foliate-js (books)",
+    licence: "MIT",
+    licenceFile: "LICENSE",
+    mustContain: ["view.js", "epub.js", "mobi.js", "vendor/zip.js"],
+    mustSay: /Permission is hereby granted, free of charge/,
+    mustNotSay: /unrar|RARLAB/i,
+    credit: "foliate-js",
+  },
+  // Two fonts for those engines. OFL-1.1 is a font's own licence: it may be bundled with a GPL-3 app,
+  // which stays GPL-3 around it, as long as a changed copy takes another name. Neither is changed.
+  "app/src/main/assets/readers/carlito": {
+    what: "Carlito (Calibri's widths, for Office files)",
+    licence: "OFL-1.1",
+    licenceFile: "OFL.txt",
+    mustContain: ["Carlito-Regular.ttf", "Carlito-Bold.ttf", "Carlito-Italic.ttf", "Carlito-BoldItalic.ttf"],
+    mustSay: /SIL Open Font License, Version 1\.1/,
+    mustNotSay: /unrar|RARLAB/i,
+    credit: "Carlito",
+  },
+  "app/src/main/assets/readers/caladea": {
+    what: "Caladea (Cambria's widths, for Office files)",
+    licence: "Apache-2.0",
+    licenceFile: "LICENSE",
+    mustContain: ["Caladea-Regular.ttf", "Caladea-Bold.ttf", "Caladea-Italic.ttf", "Caladea-BoldItalic.ttf"],
+    mustSay: /Apache License/,
+    mustNotSay: /unrar|RARLAB/i,
+    credit: "Caladea",
+  },
 };
 
 function parseCatalogue(toml) {

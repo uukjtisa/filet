@@ -139,6 +139,8 @@ object FiletIcons {
         "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z",
         "m9 14 2 2 4-4.5",
     )
+    /** An open book: the book reader. */
+    val Book = stroke("book", "M12 6.5C10 5 7 4.6 4 5v13c3-.4 6 0 8 1.5 2-1.5 5-1.9 8-1.5V5c-3-.4-6 0-8 1.5z", "M12 6.5v13")
     val Audio = stroke("audio", "M9 18V6l10-2v12", "M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0", "M19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0")
     val Image = stroke("image", "M3 4h18v16H3z", "M10 9.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0", "m4 17 5-5 4 4 3-3 4 4")
     val Video = stroke("video", "M3 5h18v14H3z", "m10 9 5 3-5 3z")

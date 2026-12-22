@@ -87,6 +87,8 @@ export const KNOWN = {
     { n: 1, kind: "inner", why: "the select mark on a row's icon" },
     { n: 2, kind: "inner", why: "a link file's arrow, on the corner of a row's icon and a tile's" },
   ],
+  "readers/sheet/SheetPageScreen.kt": [{ n: 1, kind: "host", why: "a sheet's size panel, inside a viewer: HandlerHost stops it at the bar" }],
+  "readers/word/WordScreen.kt": [{ n: 1, kind: "host", why: "the page number over a Word document, inside a viewer: HandlerHost stops it at the bar" }],
   "stage/StageScreen.kt": [{ n: 1, kind: "inner", why: "a tile's controls, along the bottom of the tile on the board, never at the screen edge" }],
   "nearby/IncomingViews.kt": [{ n: 4, kind: "inner", why: "the floating window's corner grip, a player's track row and a tile's View label: inside a small window, a preview stage or a 64 dp tile, never at the screen's edge" }],
   "browser/ThumbIcon.kt": [{ n: 1, kind: "inner", why: "a badge on a thumbnail" }],

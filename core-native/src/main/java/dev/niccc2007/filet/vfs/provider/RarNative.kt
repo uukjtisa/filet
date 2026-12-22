@@ -6,7 +6,7 @@ import java.io.FileOutputStream
 /**
  * The Kotlin side of the RAR reader.
  *
- * Three calls, no state, no handles crossing the boundary. Everything that could be decided in
+ * Four calls, no state, no handles crossing the boundary. Everything that could be decided in
  * Kotlin is decided in Kotlin, because every line of C in a file manager with access to the
  * whole device is a line that can corrupt its heap.
  *
@@ -95,6 +95,18 @@ object RarNative {
         return runCatching { nativeExtract(osPath, entry, fdOf(into.fd), passphrase, base) }.getOrDefault(-1)
     }
 
+    /**
+     * Every file in [osPath], in order and in one pass, down [into], one end of a socket pair. What
+     * is sent is described in `rar_bridge.c` and read by `RarFrames`.
+     *
+     * Returns when all of it has been sent, or soon after the other end was closed. A socket and
+     * nothing else: the native side writes in a way only sockets have, so that nobody reading is an
+     * error and not a signal.
+     */
+    fun stream(osPath: String, into: FileDescriptor, base: Long = 0L) {
+        if (available) nativeStream(osPath, fdOf(into), base)
+    }
+
     /** For an [extract] result: the bytes that came out before the damage, or null when it did not break. */
     fun cutShortAt(result: Long): Long? = if (result <= -2L) -2L - result else null
 
@@ -137,5 +149,6 @@ object RarNative {
 
     @JvmStatic private external fun nativeList(path: String, passphrase: String?, base: Long): Array<String>?
     @JvmStatic private external fun nativeExtract(path: String, entry: String, fd: Int, passphrase: String?, base: Long): Long
+    @JvmStatic private external fun nativeStream(path: String, fd: Int, base: Long)
     @JvmStatic private external fun nativeCanRead(path: String): Boolean
 }

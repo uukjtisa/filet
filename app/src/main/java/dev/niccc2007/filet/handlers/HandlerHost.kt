@@ -89,9 +89,10 @@ fun HandlerHost(vm: BrowserViewModel, content: @Composable () -> Unit) {
             BackHandler(enabled = !parked) { vm.closeHandler() }
             ParkWhilePicking(parked)
             // Every viewer but the players, whose screens hold it themselves while playing.
-            if (r.handler != HandlerId.MEDIA) {
+            val where = dev.niccc2007.filet.ui.ScreenAwake.whereFor(r.handler)
+            if (where != dev.niccc2007.filet.ui.ScreenAwake.Where.MEDIA_PLAYER) {
                 dev.niccc2007.filet.ui.KeepScreenOn(
-                    !parked && dev.niccc2007.filet.ui.ScreenAwake.wanted(dev.niccc2007.filet.ui.ScreenAwake.Where.OTHER_VIEWER, playing = false),
+                    !parked && dev.niccc2007.filet.ui.ScreenAwake.wanted(where, playing = false),
                 )
             }
             // Parked, not removed, while a pick it started is running in the browser.
@@ -124,6 +125,9 @@ fun HandlerHost(vm: BrowserViewModel, content: @Composable () -> Unit) {
                 // A picture or video opened from a list with others beside it swipes through
                 // them. See ViewerRunHost; alone, each opens as it always did.
                 val fullBleed = r.handler == HandlerId.IMAGE || r.handler == HandlerId.MEDIA
+                // A book's pages must not be laid out again each time the bars come and go, so its
+                // screen clears the navigation bar itself, by where the bar would be.
+                val ownEdges = fullBleed || r.handler == HandlerId.BOOK
                 if (run != null && fullBleed) {
                     ViewerRunHost(vm, run)
                 } else Box(
@@ -133,7 +137,7 @@ fun HandlerHost(vm: BrowserViewModel, content: @Composable () -> Unit) {
                     // bottom row sat under Back, Home and Recents. Pictures and video run edge
                     // to edge on purpose and clear the bar with their own controls.
                     Modifier.fillMaxSize().then(
-                        if (fullBleed) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars),
+                        if (ownEdges) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars),
                     ),
                 ) {
                     when (r.handler) {
@@ -147,6 +151,7 @@ fun HandlerHost(vm: BrowserViewModel, content: @Composable () -> Unit) {
                         HandlerId.MANIFEST -> dev.niccc2007.filet.apk.ManifestEditorScreen(vm, r.node)
                         HandlerId.PDF -> dev.niccc2007.filet.docs.PdfScreen(vm, r.node)
                         HandlerId.DOC -> dev.niccc2007.filet.docs.DocumentScreen(vm, r.node)
+                        HandlerId.BOOK -> dev.niccc2007.filet.readers.book.BookScreen(vm, r.node)
                         // One screen for a page and its source, as Markdown already is. A page
                         // too large to hold as text keeps the page-only viewer, which streams it.
                         HandlerId.WEB -> if (r.node.size <= MAX_EDIT_BYTES) {

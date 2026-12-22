@@ -1966,6 +1966,15 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         sp.edit().putBoolean(K_READ_WEB_PICTURES, v).apply()
     }
 
+    /** How every book is shown: the Reading sheet of a book. See `BookLook`. */
+    private val _bookLook = stored { dev.niccc2007.filet.readers.book.BookLook.read(sp.getString(K_READ_BOOK, null)) }
+    val bookLook: StateFlow<dev.niccc2007.filet.readers.book.BookLook> = _bookLook.asStateFlow()
+
+    fun setBookLook(v: dev.niccc2007.filet.readers.book.BookLook) {
+        _bookLook.value = v
+        sp.edit().putString(K_READ_BOOK, v.write()).apply()
+    }
+
     // ── sound: each player's own. See `SoundMaths`, `Sound` and `SoundState`. ──
     //
     // Music and video were one sound for the process; they are two now, and the one an install
@@ -2565,6 +2574,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_READ_COLUMN = "read.column"
         const val K_READ_TABLES = "read.tables"
         const val K_READ_WEB_PICTURES = "read.webPictures"
+        const val K_READ_BOOK = "read.book"
         const val K_SOUND_MUSIC_EQ_ON = "sound.music.eqOn"
         const val K_SOUND_MUSIC_BANDS = "sound.music.bands"
         const val K_SOUND_MUSIC_BASS = "sound.music.bass"

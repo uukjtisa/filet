@@ -1,5 +1,7 @@
 package dev.niccc2007.filet.ui
 
+import dev.niccc2007.filet.handlers.HandlerId
+import dev.niccc2007.filet.readers.DocEngines
 import dev.niccc2007.filet.ui.ScreenAwake.Where
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,5 +17,10 @@ class ScreenAwakeTest {
 
     @Test fun `every other viewer keeps it on while it is open`() {
         assertTrue(ScreenAwake.wanted(Where.OTHER_VIEWER, playing = false))
+    }
+
+    @Test fun `a book keeps it on, always, with nothing to switch`() {
+        assertTrue(ScreenAwake.wanted(ScreenAwake.whereFor(HandlerId.BOOK), playing = false))
+        for (name in listOf("a.epub", "a.mobi", "a.azw3", "a.fb2", "a.cbz", "a.cbr")) assertTrue(name, DocEngines.isBook(name))
     }
 }

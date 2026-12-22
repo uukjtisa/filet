@@ -1,0 +1,62 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground, #1b1b1b); overscroll-behavior: none; -webkit-tap-highlight-color: transparent }
+#pages { position: absolute; inset: 0 }
+#pages > div { position: absolute; inset: 0 }
+#pages > .waiting { visibility: hidden }
+
+/* slides: the stage, the notes, the strip */
+#deck { user-select: none; -webkit-user-select: none; position: absolute; inset: 0; display: flex; flex-direction: column; color: var(--ink); font: 13px/1.45 system-ui, sans-serif }
+#stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none }
+.slide { position: absolute; left: 50%; top: 50%; background: #fff; transform-origin: 0 0; will-change: transform }
+.slide canvas { display: block; width: 100%; height: 100% }
+.slide i { position: absolute; background: rgba(255, 193, 7, .42) }
+.slide i.now { background: rgba(255, 120, 0, .6) }
+#notes { flex: none; margin: 0 8px; padding: 9px 4px; max-height: 34%; overflow: auto }
+#notes b { display: block; font-size: 10px; letter-spacing: .08em; font-weight: 600; color: var(--quiet) }
+#notes p { user-select: text; -webkit-user-select: text; margin: 6px 0 0; white-space: pre-wrap }
+#strip { flex: none; display: flex; gap: 8px; padding: 8px; overflow-x: auto; scrollbar-width: none }
+#strip::-webkit-scrollbar { display: none }
+#strip button { flex: none; width: 92px; padding: 0; border: 0; background: none; color: var(--quiet); font: 10px system-ui, sans-serif }
+#strip span { display: block; box-sizing: border-box; border: 2px solid transparent; border-radius: 5px; overflow: hidden; background: #fff }
+#strip canvas { display: block; width: 100% }
+#strip .on { color: var(--accent) }
+#strip .on span { border-color: var(--accent) }
+#strip .away span { opacity: .4 }
+#at { position: absolute; left: 50%; transform: translate(-50%, -34px); padding: 5px 11px; border: 0; border-radius: 13px; background: var(--well); color: var(--ink); font: 10.5px/14px system-ui, sans-serif; z-index: 1 }
+.full #notes, .full #strip, .full:not(.over) #at { display: none }
+.full.over #at { top: 68px !important; transform: translateX(-50%) }
+.full { background: #000 }
+.full.over #strip { display: flex; position: absolute; left: 0; right: 0; bottom: 0; background: var(--ground) }
+.full.over #notes:not([hidden]) { display: block; position: absolute; left: 0; right: 0; bottom: 84px; margin: 0; padding: 9px 12px; background: var(--ground) }
+[hidden] { display: none !important }
+
+/* sheets: the cells under slim headings of our own */
+#sheet { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; background: var(--paper); font: 10px/18px system-ui, sans-serif; color: var(--quiet) }
+#cells, #marks, #tops, #sides, #corner { position: absolute; overflow: hidden }
+#cells > div { position: absolute; pointer-events: none }
+#cells canvas { display: block; width: 100%; height: 100% }
+#tops, #sides, #corner { background: var(--head) }
+#tops i, #sides i, #marks i { position: absolute; left: 0; top: 0; box-sizing: border-box; font-style: normal; text-align: center; overflow: hidden; white-space: nowrap }
+#tops i { height: 18px; border-right: 1px solid var(--line) }
+#sides i { width: 100%; border-bottom: 1px solid var(--line) }
+#tops .on, #sides .on { background: var(--chosen); color: var(--accent) }
+#marks { pointer-events: none }
+#marks i { background: rgba(255, 193, 7, .38) }
+#marks .now { background: rgba(255, 120, 0, .5) }
+#marks .on { background: rgba(127, 168, 184, .16); border: 2px solid var(--accent) }
+
+/* books: the engine's page, with its running heads and the edges of the pages under it */
+#book { position: absolute; inset: 0; overflow: hidden; background: var(--paper); color: var(--ink); font: 10px/14px system-ui, sans-serif }
+#leaf, #leaf > * { position: absolute; inset: 0; display: block }
+#book > b { position: absolute; font-weight: 400; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .55; pointer-events: none }
+#book > i { position: absolute; pointer-events: none }
+#edgeA, #edgeB { top: 3px; bottom: 3px; background: repeating-linear-gradient(90deg, rgba(0, 0, 0, .26) 0 1px, transparent 1px 2px), var(--paper) }
+#edgeA { left: 0 }
+#edgeB { right: 0 }
+#spine { top: 0; bottom: 0; left: 0; width: 26px; background: linear-gradient(90deg, rgba(0, 0, 0, .16), transparent) }
+.back:not(.wide) #spine { left: auto; right: 0; transform: scaleX(-1) }
+.wide #spine { left: calc(50% - 35px); width: 70px; background: linear-gradient(90deg, transparent, rgba(0, 0, 0, .2) 49%, rgba(0, 0, 0, .3) 50%, rgba(0, 0, 0, .14) 52%, transparent) }
+#onward { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 10px 18px; border: 1px solid currentColor; border-radius: 20px; background: var(--paper); color: inherit; font: 13px system-ui, sans-serif }
+
+/* Word: one finger scrolls, two are ours */
+#pages { touch-action: pan-x pan-y }
+#pages *::-webkit-scrollbar { display: none }

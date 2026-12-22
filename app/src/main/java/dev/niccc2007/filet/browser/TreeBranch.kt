@@ -33,6 +33,8 @@ object TreeBranch {
     fun opensInPlace(node: VNode): Boolean =
         !node.isDir &&
             node.path.scheme == HOST &&
+            // A book is read. Its zip is walked into from Open with.
+            !dev.niccc2007.filet.readers.DocEngines.isBook(node.name) &&
             BundleRoute.tap(node.name, false) != BundleRoute.Tap.INSPECT &&
             (PartLooks.of(node)?.archive ?: Archives.opensByName(node.name) || sniffed[node.path.toString()] == stamp(node))
 

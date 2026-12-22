@@ -319,6 +319,54 @@ class ArchiveProvider(
     private fun setOf(host: File): MultiPartOpen.Resolution? =
         if (ranged.holds(host)) null else runCatching { MultiPartOpen.resolve(host) }.getOrNull()
 
+    // ── front to back ──
+
+    /** A file in an archive, by its path inside it and the size its header gives. */
+    data class Held(val name: String, val size: Long)
+
+    /** Every file in the archive [path] is in, in the order it holds them. */
+    suspend fun filesIn(path: VPath): List<Held> = withContext(Dispatchers.IO) {
+        treeOf(split(path).first, path).members.filter { !it.isDir }.map { Held(it.name, it.size) }
+    }
+
+    /**
+     * Every file in the archive [path] is in, front to back in one pass: see [ArchiveReader.sweep].
+     *
+     * For a reader that wants them in turn, where [openRead] would unpack a solid archive again for
+     * each. Its password is asked for by the same question, and proven before the first file is
+     * handed over.
+     *
+     * @param reason the end of the sentence the question asks: "to read Issue 1.cb7".
+     */
+    suspend fun sweep(path: VPath, reason: String, visit: (String, InputStream?, Throwable?) -> Boolean) = withContext(Dispatchers.IO) {
+        val archive = split(path).first
+        val set = setOf(File(archive))
+        val probe = treeOf(archive, path).members.firstOrNull { it.encrypted && !it.isDir }
+        if (probe == null) {
+            readerOf(archive, path, set).sweep(visit)
+            return@withContext
+        }
+        var wrong = false
+        while (true) {
+            val password = keys.passwordFor(archive, reason, wrong)
+                ?: throw VfsException.Unsupported("Nothing was opened: ${File(archive).name} needs its password.")
+            try {
+                prove(archive, path, set, password)
+                val reader = readerOf(archive, path, set, password)
+                // A 7z has no check of a password but its own bytes: see [proven].
+                reader.open(probe.name)?.close()
+                reader.sweep(visit)
+                return@withContext
+            } catch (e: Exception) {
+                if (!ZipLocks.isWrong(e)) throw e
+                rejected(archive)
+                wrong = true
+            } finally {
+                password.fill('\u0000')
+            }
+        }
+    }
+
     // ── writing ──
 
     override suspend fun openWrite(path: VPath, append: Boolean): OutputStream {

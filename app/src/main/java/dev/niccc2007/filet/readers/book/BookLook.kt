@@ -1,0 +1,59 @@
+package dev.niccc2007.filet.readers.book
+
+import org.json.JSONObject
+
+/**
+ * How every book is shown: the Reading sheet's choices. Pure.
+ *
+ * It opens as cream paper with a curl. The text size is the pinch, as in documents, and is kept
+ * apart from theirs: a book is read for hours and a README for minutes.
+ */
+data class BookLook(
+    val size: Int = 100,
+    val font: Font = Font.OWN,
+    val lines: Lines = Lines.NORMAL,
+    val margins: Margins = Margins.NORMAL,
+    val paper: Paper = Paper.CREAM,
+    val turning: Turning = Turning.CURL,
+    val edges: Boolean = true,
+    val even: Boolean = true,
+    val volumeKeys: Boolean = false,
+) {
+    enum class Font(val label: String, val tag: String) { OWN("Book's own", "own"), SERIF("Serif", "serif"), SANS("Sans", "sans") }
+
+    enum class Lines(val label: String, val height: Double) { CLOSE("Close", 1.32), NORMAL("Normal", 1.5), OPEN("Open", 1.72) }
+
+    enum class Margins(val label: String, val width: Int) { NARROW("Narrow", 14), NORMAL("Normal", 22), WIDE("Wide", 34) }
+
+    enum class Paper(val label: String) { FILET("As Filet"), WHITE("White"), CREAM("Cream"), SEPIA("Sepia"), BLACK("Black") }
+
+    /** The next size up or down, or null at the end. */
+    fun larger(): Int? = SIZES.firstOrNull { it > size }
+    fun smaller(): Int? = SIZES.lastOrNull { it < size }
+
+    fun write(): String = JSONObject()
+        .put("size", size).put("font", font.name).put("lines", lines.name).put("margins", margins.name).put("paper", paper.name)
+        .put("turning", turning.name).put("edges", edges).put("even", even).put("volume", volumeKeys).toString()
+
+    companion object {
+        val SIZES = (80..160 step 10).toList()
+
+        /** A size from a pinch, on the same steps the buttons move by. */
+        fun sizeOf(percent: Float): Int = (Math.round(percent / 10f) * 10).coerceIn(SIZES.first(), SIZES.last())
+
+        /** Whatever part can't be read is as it is at first: a settings file can say anything. */
+        fun read(raw: String?): BookLook {
+            val o = runCatching { JSONObject(raw.orEmpty()) }.getOrNull() ?: return BookLook()
+            val d = BookLook()
+            return BookLook(
+                size = sizeOf(o.optInt("size", d.size).toFloat()),
+                font = one(o, "font", d.font), lines = one(o, "lines", d.lines), margins = one(o, "margins", d.margins),
+                paper = one(o, "paper", d.paper), turning = one(o, "turning", d.turning),
+                edges = o.optBoolean("edges", d.edges), even = o.optBoolean("even", d.even), volumeKeys = o.optBoolean("volume", d.volumeKeys),
+            )
+        }
+
+        private inline fun <reified E : Enum<E>> one(o: JSONObject, name: String, or: E): E =
+            enumValues<E>().firstOrNull { it.name == o.optString(name) } ?: or
+    }
+}

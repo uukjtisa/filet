@@ -47,6 +47,7 @@ object HandlerCandidates {
         // DEFAULT for the formats they are for, which is what puts them first there; offered
         // for a blob they would be three more rows for a question nobody asked.
         HandlerId.DOC,
+        HandlerId.BOOK,
         HandlerId.WEB,
         HandlerId.PDF,
         HandlerId.HEX,

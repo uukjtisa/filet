@@ -184,7 +184,7 @@ class FiletGraph(context: Context) {
      * Archives as folders. A change inside a split set asks first (SplitEditGate); an encrypted
      * archive's password comes from ArchiveKeyring.
      */
-    private val archiveProvider = ArchiveProvider(
+    val archiveProvider = ArchiveProvider(
         stagedUnder = { stagedArchiveDirs() },
         ranged = rangedArchives,
         splitEdits = dev.niccc2007.filet.browser.SplitEditGate,
@@ -231,6 +231,7 @@ class FiletGraph(context: Context) {
         // it goes first. A forgotten password then takes the archive's listing and every copy read
         // out with it, and any of Filet's own jobs running keeps every password held.
         dev.niccc2007.filet.data.FiletStore.wipeArchiveOpen(app)
+        dev.niccc2007.filet.data.FiletStore.wipeComicPages(app)
         dev.niccc2007.filet.ops.ArchiveKeyring.onForget = { archive ->
             archiveProvider.forget(archive)
             dev.niccc2007.filet.stream.StreamServer.forgetIfRunning { p -> dev.niccc2007.filet.ops.ArchiveKeyring.archiveOf(p) == archive }

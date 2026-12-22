@@ -46,6 +46,9 @@ enum class HandlerId(val label: String) {
      * ordinary editor. See `HtmlView.kt` - the security decisions are the whole of that file.
      */
     WEB("Web preview"),
+
+    /** EPUB, Kindle, FictionBook and comics, turned page by page. See `BookScreen`. */
+    BOOK("Book reader"),
     MANIFEST("Manifest editor"),
 
     /**
@@ -90,10 +93,13 @@ class HandlerRegistry(private val prefs: Prefs) {
         // Routing them by kind would mean three new FileKinds for what is really one question
         // - "is there a reader for this exact format" - which `DocFormat` already answers.
         val ext = node.extension.lowercase(Locale.US)
+        // By the whole name, since `.fb2.zip` is one, and before the kind: an EPUB is a zip, and a tap
+        // is to read it. Walking into it is Open with, Archive viewer.
+        if (dev.niccc2007.filet.readers.DocEngines.isBook(node.name)) return HandlerId.BOOK
         when (ext) {
             "pdf" -> return HandlerId.PDF
             "md", "markdown", "mdown", "mkd", "docx", "pptx",
-            "xlsx", "xlsm", "ods" -> return HandlerId.DOC
+            "xlsx", "xlsm", "ods", "csv", "tsv" -> return HandlerId.DOC
 
             // The LEGACY binary office formats, which have no reader here.
             //

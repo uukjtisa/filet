@@ -1,0 +1,431 @@
+package dev.niccc2007.filet.readers.book
+
+import android.app.Activity
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.niccc2007.filet.FiletApp
+import dev.niccc2007.filet.browser.BrowserViewModel
+import dev.niccc2007.filet.docs.DocIcons
+import dev.niccc2007.filet.browser.FiletIcons
+import dev.niccc2007.filet.docs.LinkSheet
+import dev.niccc2007.filet.docs.ReadingSpot
+import dev.niccc2007.filet.docs.ReadingSpots
+import dev.niccc2007.filet.docs.SaveSpotOnLeave
+import dev.niccc2007.filet.docs.SpotCard
+import dev.niccc2007.filet.docs.SpotKind
+import dev.niccc2007.filet.docs.rememberSavedSpot
+import dev.niccc2007.filet.handlers.ImmersiveViewer
+import dev.niccc2007.filet.handlers.ViewerAction
+import dev.niccc2007.filet.handlers.ViewerBar
+import dev.niccc2007.filet.handlers.ViewerKind
+import dev.niccc2007.filet.handlers.ViewerMore
+import dev.niccc2007.filet.readers.ContentsDialog
+import dev.niccc2007.filet.readers.DocEngines
+import dev.niccc2007.filet.readers.ContentsRow
+import dev.niccc2007.filet.readers.GoToDialog
+import dev.niccc2007.filet.readers.ReaderNotes
+import dev.niccc2007.filet.readers.ReaderMessage
+import dev.niccc2007.filet.readers.book.comic.Comic
+import dev.niccc2007.filet.readers.engine.BookDress
+import dev.niccc2007.filet.readers.engine.DocOrder
+import dev.niccc2007.filet.readers.engine.DocStart
+import dev.niccc2007.filet.readers.find.FindBar
+import dev.niccc2007.filet.readers.find.rememberDocFind
+import dev.niccc2007.filet.readers.page.ReaderView
+import dev.niccc2007.filet.readers.page.rememberReader
+import dev.niccc2007.filet.ui.reduceMotion
+import dev.niccc2007.filet.ui.theme.Filet
+import dev.niccc2007.filet.ui.theme.Papers
+import dev.niccc2007.filet.vfs.VNode
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlinx.coroutines.delay
+
+/**
+ * A book, as a book: its pages fill the screen and turn under the finger, two side by side when the
+ * phone is, and everything else is a tap in the middle away.
+ *
+ * The engine lays the pages out and this turns them (see [PageTurner]), so a finger is always ours:
+ * a tap is handed to the page first, for a link under it, and comes back when there is none. Only in
+ * the scrolling view does the page take the finger itself.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun BookScreen(vm: BrowserViewModel, node: VNode) {
+    val colors = Filet.colors
+    val scheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val prefs = remember { FiletApp.graphOf(context).prefs }
+    val look by prefs.bookLook.collectAsState()
+    val still = reduceMotion()
+    val comic = remember(node.path) { if (DocEngines.isComic(node.name)) Comic(FiletApp.graphOf(context), node) else null }
+    DisposableEffect(comic) { onDispose { comic?.close() } }
+    val state = rememberReader(node, bytes = comic?.bytes)
+    val find = rememberDocFind(state)
+    val turner = remember(state) { PageTurner(state, context as? Activity, scope) }
+    val paper = when (look.paper) {
+        BookLook.Paper.FILET -> Papers.Paper(scheme.background, scheme.onSurface)
+        BookLook.Paper.WHITE -> Papers.White
+        BookLook.Paper.CREAM -> Papers.Cream
+        BookLook.Paper.SEPIA -> Papers.Sepia
+        BookLook.Paper.BLACK -> Papers.Black
+    }
+    val screen = LocalConfiguration.current
+    val fixed = state.book?.fixed == true
+    val backwards = state.book?.backwards == true
+    val scrolls = look.turning == Turning.SCROLL && !fixed
+    val turning = if (still) Turning.INSTANT else if (fixed && look.turning == Turning.SCROLL) Turning.SLIDE else look.turning
+    val two = screen.screenWidthDp > screen.screenHeightDp && !fixed && !scrolls && state.book?.single != true
+
+    var bars by remember(state) { mutableStateOf(false) }
+    var contents by remember(state) { mutableStateOf(false) }
+    var reading by remember(state) { mutableStateOf(false) }
+    var going by remember(state) { mutableStateOf(false) }
+    var back by remember(state) { mutableStateOf<BookPlace.Back?>(null) }
+    var pinched by remember(state) { mutableStateOf<Int?>(null) }
+    var zoom by remember(state) { mutableStateOf(Zoom()) }
+    var peeked by remember(state) { mutableStateOf("") }
+    ImmersiveViewer(active = state.shown && !bars && !find.open)
+
+    // Where the camera is, whether the bars are up or not: the pages are never laid out again for a bar.
+    val top = with(density) { WindowInsets.displayCutout.getTop(this).toDp() }
+    val asked = BookDress(
+        look.size, look.font.tag, look.lines.height, look.margins.width, paper.ground, paper.ink, colors.accent, look.even, look.edges,
+        turning = if (look.turning == Turning.INSTANT) "none" else look.turning.name.lowercase(), top = top.value.toInt(),
+    )
+    val sent = remember(state) { arrayOf(asked) }
+    LaunchedEffect(asked, state.shown) {
+        if (!state.shown || sent[0] == asked) return@LaunchedEffect
+        sent[0] = asked
+        turner.finish()
+        state.ask(DocOrder.Dress(asked))
+    }
+
+    val place = state.place
+    val page = place?.item ?: 0
+    fun jump(to: DocOrder) {
+        place?.let { back = BookPlace.Back(it.mark, it.item) }
+        turner.finish()
+        state.ask(to)
+    }
+    fun step(way: Int) {
+        turner.go(way, turning, two)
+        back = back?.turned()
+    }
+    SideEffect {
+        state.onTurned = turner::turned
+        state.onPeek = { peeked = it }
+        state.onJumped = { mark -> back = BookPlace.Back(mark, page) }
+        state.onTap = { x, _ ->
+            val way = if (scrolls) 0 else TurnRule.tap(x, backwards)
+            if (way == 0) bars = !bars else step(way)
+        }
+    }
+
+    val saved = rememberSavedSpot(node.path.toString(), SpotKind.BOOK)
+    val now by rememberUpdatedState(place to state.pages)
+    SaveSpotOnLeave(node.path) {
+        val (at, _) = now
+        if (at == null) return@SaveSpotOnLeave
+        val path = node.path.toString()
+        ReadingSpots.of(context).left(path, SpotKind.BOOK, top = at.top, end = at.end) {
+            val label = (if (at.label.isEmpty()) "" else at.label + " · ") + "page ${at.item + 1}"
+            ReadingSpot(path, SpotKind.BOOK, item = at.item, within = at.whole, label = label, anchor = at.mark, stamp = node.mtime)
+        }
+    }
+
+    // What the page looks like, and so whether a picture of it still stands.
+    val name = listOf(place?.mark, asked, screen.orientation, find.words, state.found?.at)
+    // The card that offers the last place goes by itself; until then it lies over the page too.
+    var carded by remember(state) { mutableStateOf(true) }
+    LaunchedEffect(saved, state.shown) { if (saved != null && state.shown) { delay(ReadingSpots.SHOWN_MS + 600); carded = false } }
+    val covered = bars || find.open || back != null || pinched != null || saved != null && carded
+    SideEffect { turner.name = name; turner.covered = covered }
+    LaunchedEffect(name, covered, state.shown, turner.turn == null) {
+        if (!state.shown || covered || scrolls || turning == Turning.INSTANT || turner.turn != null) return@LaunchedEffect
+        // Once the page has settled: quick turns never wait for it.
+        delay(200)
+        turner.keep(name)
+    }
+
+    val focus = remember { FocusRequester() }
+    val keys = look.volumeKeys && !scrolls && !find.open
+    LaunchedEffect(keys, state.shown, bars, reading, contents, going) {
+        if (!keys || !state.shown) return@LaunchedEffect
+        // The page would keep the keys to itself.
+        state.view?.isFocusable = false
+        runCatching { focus.requestFocus() }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(paper.ground)
+            .onPreviewKeyEvent { e ->
+                val way = when (e.key) { Key.VolumeDown -> 1; Key.VolumeUp -> -1; else -> 0 }
+                if (!keys || way == 0) return@onPreviewKeyEvent false
+                // Both halves of the press are taken, or the volume would change with the page.
+                if (e.type == KeyEventType.KeyDown) step(way)
+                true
+            }
+            .focusRequester(focus)
+            .focusable(keys),
+    ) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
+            val turn = turner.turn
+            // Sliding back, the page comes in over the picture of the one it covers.
+            val under = turn != null && turn.turning == Turning.SLIDE && turn.way < 0
+            if (turn != null && under) Canvas(Modifier.fillMaxSize()) { drawImage(turn.shot) }
+            ReaderView(
+                state, DocEngines.Draw.BOOK, paper.ground,
+                Modifier.fillMaxSize().graphicsLayer {
+                    val t = turner.turn
+                    translationX = if (t != null && t.way < 0 && t.turning == Turning.SLIDE && t.arrived) (turner.over - 1) * size.width * (if (backwards) -1 else 1) else 0f
+                },
+            ) {
+                DocStart.Book(DocEngines.bookKind(node.name).orEmpty(), asked, mark = state.place?.mark.orEmpty(), onward = "Next chapter")
+            }
+            if (turn != null && !under) Canvas(Modifier.fillMaxSize()) { drawTurn(turn, turner.over, backwards, paper.ground) }
+            if (state.shown && !scrolls) {
+                Box(
+                    Modifier.fillMaxSize().fingers(
+                        turner, turning, two, backwards, fixed,
+                        zoom = { zoom },
+                        onZoom = { zoom = it; state.ask(DocOrder.Zoom(it.scale, it.x, it.y)) },
+                        onTap = { x, y -> state.ask(DocOrder.Tap(x, y)) },
+                        onTurned = { back = back?.turned() },
+                        size = { look.size },
+                        onSize = { percent, done ->
+                            pinched = if (done) null else percent
+                            if (done && percent != look.size) prefs.setBookLook(look.copy(size = percent))
+                        },
+                    ),
+                )
+            }
+        }
+        // A comic that couldn't be taken out of its archive says so itself: the engine only knows that nothing came.
+        val trouble = comic?.trouble?.collectAsState()?.value
+        if (trouble != null && !state.shown) {
+            ReaderMessage("This comic can't be opened", trouble, onElsewhere = { vm.openExternally(node, force = true) }, onClose = vm::closeHandler)
+        } else ReaderNotes(vm, node, state, plain = DocEngines.Draw.BOOK.plainly)
+        if (state.shown && comic?.slow?.collectAsState()?.value == true) CircularProgressIndicator(Modifier.align(Alignment.Center), color = colors.accent, strokeWidth = 2.dp)
+
+        // Seen through for the two frames a picture of the page is taken in, never taken away and put back.
+        val aside = Modifier.graphicsLayer { alpha = if (turner.hiding) 0f else 1f }
+        if (bars || find.open || !state.shown) {
+            Column(aside.fillMaxWidth().then(if (state.shown) Modifier.background(scheme.background.copy(alpha = 0.96f)) else Modifier)) {
+                ViewerBar(title = node.name, subtitle = node.path.parent?.path.orEmpty(), onClose = { vm.closeHandler() }) {
+                    ViewerAction(DocIcons.Contents, "Contents", enabled = state.shown) { contents = true }
+                    if (!fixed) {
+                        ViewerAction(DocIcons.TextSize, "Reading", enabled = state.shown) { reading = true }
+                        ViewerAction(FiletIcons.Search, "Search", active = find.open, enabled = state.shown) { find.toggle() }
+                    }
+                    ViewerMore(vm, node, ViewerKind.BOOK)
+                }
+                FindBar(find, state)
+            }
+        }
+        if (bars && !find.open && place != null) {
+            SeekPanel(
+                state, place, peeked,
+                onPeek = { state.ask(DocOrder.Peek(it.toDouble())) },
+                onSeek = { jump(DocOrder.ToShare(it.toDouble())) },
+                onPage = { going = true },
+                scrolls = scrolls,
+                modifier = aside.align(Alignment.BottomCenter),
+            )
+        }
+        back?.let { b ->
+            BackPill(
+                b.page + 1,
+                onGo = { back = null; turner.finish(); state.ask(DocOrder.ToMark(b.mark)) },
+                onStay = { back = null },
+                modifier = aside.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, bottom = if (bars && !find.open) 104.dp else 34.dp),
+            )
+        }
+        pinched?.let {
+            Text(
+                "$it%", fontSize = 14.sp, color = colors.accent,
+                modifier = Modifier.align(Alignment.Center).clip(RoundedCornerShape(12.dp)).background(colors.raised).padding(horizontal = 16.dp, vertical = 9.dp),
+            )
+        }
+        SpotCard(saved.takeIf { state.shown }, aside.align(Alignment.TopEnd).statusBarsPadding().padding(top = if (bars || find.open) 56.dp else 0.dp)) { s ->
+            carded = false
+            turner.finish()
+            state.ask(if (s.anchor.isEmpty()) DocOrder.ToShare(s.within.toDouble()) else DocOrder.ToMark(s.anchor))
+        }
+    }
+
+    if (contents) {
+        val list = state.contents
+        ContentsDialog(
+            sub = if (list.size == 1) "1 chapter" else "${list.size} chapters",
+            rows = list.map { ContentsRow(it.title, it.depth, "page ${BookPlace.pageAt(it.at, state.pages) + 1}") },
+            here = BookPlace.entryAt(list, place?.whole ?: 0f),
+            onPick = { jump(DocOrder.ToMark(list[it].mark)) },
+            onDismiss = { contents = false },
+        )
+    }
+    if (reading) ReadingSheet(look, onDismiss = { reading = false }) { prefs.setBookLook(it) }
+    if (going) {
+        GoToDialog("page", state.pages, onGo = { going = false; jump(DocOrder.ToShare((it + 0.02) / state.pages.coerceAtLeast(1))) }, onDismiss = { going = false })
+    }
+    state.link?.let { url -> LinkSheet(url, onDismiss = { state.link = null }, say = { vm.toast(it) }) }
+}
+
+/** A page of pictures seen larger: [scale] times, moved by shares of the screen. */
+internal data class Zoom(val scale: Float = 1f, val x: Float = 0f, val y: Float = 0f) {
+    /** Never past the page's own edges, and exactly in place at its own size. */
+    fun held(): Zoom {
+        val s = scale.coerceIn(1f, 5f)
+        val most = (s - 1) / 2
+        return if (s < 1.02f) Zoom() else Zoom(s, x.coerceIn(-most, most), y.coerceIn(-most, most))
+    }
+}
+
+/** One finger turns or taps; two change the text size, or make a page of pictures larger. */
+@Composable
+private fun Modifier.fingers(
+    turner: PageTurner,
+    turning: Turning,
+    two: Boolean,
+    backwards: Boolean,
+    fixed: Boolean,
+    zoom: () -> Zoom,
+    onZoom: (Zoom) -> Unit,
+    onTap: (Float, Float) -> Unit,
+    onTurned: () -> Unit,
+    size: () -> Int,
+    onSize: (Int, Boolean) -> Unit,
+): Modifier {
+    // The gesture outlives many changes of the look. Held as they were when it began, a pinch would write
+    // back the paper and the font of the moment the page was opened.
+    val zoomNow by rememberUpdatedState(zoom)
+    val zoomed by rememberUpdatedState(onZoom)
+    val tapped by rememberUpdatedState(onTap)
+    val turned by rememberUpdatedState(onTurned)
+    val sizeNow by rememberUpdatedState(size)
+    val resized by rememberUpdatedState(onSize)
+    return pointerInput(turner, turning, two, backwards, fixed) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            val w = this.size.width.toFloat()
+            val h = this.size.height.toFloat()
+            val speed = VelocityTracker()
+            var way = 0
+            var moved = false
+            var pinch = 0f
+            var from = zoomNow()
+            var sized = 0
+            var t = 0f
+            while (true) {
+                val event = awaitPointerEvent()
+                val on = event.changes.filter { it.pressed }
+                if (on.size >= 2 && way == 0) {
+                    val gap = hypot(on[0].position.x - on[1].position.x, on[0].position.y - on[1].position.y)
+                    val mx = (on[0].position.x + on[1].position.x) / 2 / w - 0.5f
+                    val my = (on[0].position.y + on[1].position.y) / 2 / h - 0.5f
+                    if (pinch == 0f) { pinch = gap.coerceAtLeast(1f); from = zoomNow(); moved = true }
+                    val k = gap / pinch
+                    if (fixed) {
+                        val s = (from.scale * k).coerceIn(1f, 5f)
+                        val by = s / from.scale
+                        zoomed(Zoom(s, mx - (mx - from.x) * by, my - (my - from.y) * by).held())
+                    } else {
+                        sized = BookLook.sizeOf(sizeNow() * k)
+                        resized(sized, false)
+                    }
+                    event.changes.forEach { it.consume() }
+                    continue
+                }
+                val finger = event.changes.firstOrNull { it.id == down.id } ?: event.changes.first()
+                val dx = finger.position.x - down.position.x
+                val dy = finger.position.y - down.position.y
+                if (on.isEmpty()) {
+                    when {
+                        way != 0 -> {
+                            speed.addPosition(finger.uptimeMillis, finger.position)
+                            val v = TurnRule.along(speed.calculateVelocity().x, w, way, backwards) - TurnRule.along(-speed.calculateVelocity().x, w, way, backwards)
+                            val goes = TurnRule.goes(t, v)
+                            turner.release(goes)
+                            if (goes) turned()
+                        }
+                        sized != 0 -> resized(sized, true)
+                        !moved -> tapped((finger.position.x / w).coerceIn(0f, 1f), (finger.position.y / h).coerceIn(0f, 1f))
+                        turning == Turning.INSTANT && pinch == 0f && zoomNow().scale == 1f && abs(dx) > 30.dp.toPx() -> { turner.go(TurnRule.way(dx, backwards), turning, two); turned() }
+                    }
+                    finger.consume()
+                    break
+                }
+                if (pinch != 0f) { event.changes.forEach { it.consume() }; continue }
+                if (!moved && hypot(dx, dy) > 8.dp.toPx()) {
+                    moved = true
+                    from = zoomNow()
+                    if (from.scale == 1f && turning != Turning.INSTANT && abs(dx) > abs(dy)) {
+                        val to = TurnRule.way(dx, backwards)
+                        if (turner.begin(to, turning, two)) way = to
+                    }
+                }
+                if (way != 0) {
+                    speed.addPosition(finger.uptimeMillis, finger.position)
+                    t = TurnRule.along(dx, w, way, backwards)
+                    turner.over = t
+                } else if (moved && from.scale > 1f) {
+                    zoomed(from.copy(x = from.x + dx / w, y = from.y + dy / h).held())
+                }
+                finger.consume()
+            }
+        }
+    }
+}

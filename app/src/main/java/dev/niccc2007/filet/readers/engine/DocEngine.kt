@@ -1,0 +1,124 @@
+package dev.niccc2007.filet.readers.engine
+
+import android.content.Context
+import android.view.View
+import androidx.compose.ui.graphics.Color
+import dev.niccc2007.filet.readers.DocEngines
+import dev.niccc2007.filet.readers.page.DocBytes
+
+/**
+ * What draws a document or a book: the interface of the readers' addon-dock.
+ *
+ * The screens use this and nothing of what is behind it. `WebEngine` is what Filet has built in, and
+ * `DocEngines` picks. An engine shows the document and answers in [DocReport]s; the bars, the search,
+ * the page turning, the place that is kept and what happens when it fails are the screens', and so
+ * are the same whichever engine draws.
+ */
+interface DocEngine {
+
+    /** Whether it draws files of this [kind]. */
+    fun draws(kind: DocEngines.Draw): Boolean
+
+    /**
+     * Opens [document]. Called on the main thread, and throws when it can't begin.
+     *
+     * @param tell every report, on the main thread.
+     * @param gone the engine died. Nothing more comes from it.
+     */
+    fun open(context: Context, document: DocBytes, start: DocStart, tell: (DocReport) -> Unit, gone: () -> Unit): DocPage
+}
+
+/** One open document. */
+interface DocPage {
+    val view: View
+
+    /** Does it, or nothing: an order it can't carry out is never an error. */
+    fun ask(order: DocOrder)
+
+    /** Lets go of the document and all it holds. Called more than once, it does nothing more. */
+    fun close()
+}
+
+/** How a document begins. */
+sealed interface DocStart {
+
+    /**
+     * @param maths whether there is any, so that what draws it is only loaded when needed.
+     * @param first a cut copy with the first pages in it, to show while the whole is laid out.
+     */
+    class Word(val password: String?, val ground: Color, val maths: Boolean, val first: ByteArray?) : DocStart
+
+    /** @param bare the slide alone, without its notes or the strip under it. @param still nothing moves by itself. */
+    class Slides(val password: String?, val slide: Int, val bare: Boolean, val still: Boolean, val colours: Colours, val notes: String, val each: String) : DocStart {
+        class Colours(val ground: Color, val well: Color, val ink: Color, val quiet: Color, val accent: Color)
+    }
+
+    /** @param table a text table and not a workbook. @param at where it was, when it is opened again. */
+    class Sheet(val password: String?, val table: Boolean, val still: Boolean, val colours: Colours, val at: DocReport.Place?) : DocStart {
+        /** [ink] and [raised] are a text table's; a workbook brings its own. */
+        class Colours(val paper: Color, val head: Color, val line: Color, val quiet: Color, val chosen: Color, val accent: Color, val ink: Color? = null, val raised: Color? = null)
+    }
+
+    /** @param ending what kind of book it is, as the end of a name: ".epub". @param onward the words of the way into the next chapter. */
+    class Book(val ending: String, val dress: BookDress, val mark: String, val onward: String) : DocStart
+}
+
+/** How a book's pages are dressed. */
+data class BookDress(
+    val size: Int, val font: String, val line: Double, val margin: Int,
+    val paper: Color, val ink: Color, val link: Color,
+    val even: Boolean, val edges: Boolean,
+    /** `none`, `slide`, `curl` or `scroll`. */
+    val turning: String,
+    /** Kept clear at the top, for a camera. */
+    val top: Int,
+)
+
+/** What a screen asks of an open document. */
+sealed interface DocOrder {
+    /** To page or slide [item], [within] of the way into it. */
+    data class To(val item: Int, val within: Float = 0f) : DocOrder
+
+    /** To a share of the whole. */
+    data class ToShare(val share: Double) : DocOrder
+
+    /** To a place it named itself: [DocReport.Place.mark], [DocReport.Entry.mark]. */
+    data class ToMark(val mark: String) : DocOrder
+
+    /** Looks for [words], or for nothing any more when they are empty. */
+    data class Find(val words: String) : DocOrder
+    data object Next : DocOrder
+    data object Previous : DocOrder
+
+    /** Which pages these headings are on, answered as [DocReport.Contents]. */
+    data class Headings(val titles: List<String>) : DocOrder
+
+    data class Full(val on: Boolean) : DocOrder
+
+    /** The app's bars lie over the slide. */
+    data class Over(val on: Boolean) : DocOrder
+
+    data class Tab(val part: Int) : DocOrder
+    data class Size(val zoom: Float, val done: Boolean) : DocOrder
+    data class Columns(val share: Float) : DocOrder
+    data class Rows(val share: Float) : DocOrder
+    data class AsExcel(val on: Boolean) : DocOrder
+    data class Visit(val part: Int, val row: Int, val column: Int, val mark: String) : DocOrder
+
+    /** No cell is chosen any more. */
+    data object Clear : DocOrder
+
+    /** A panel covers this much of the bottom. */
+    data class Under(val dp: Int) : DocOrder
+
+    /** A page on or back, at once, answered with [DocReport.Turned] and the same [id] when it is on screen. */
+    data class Turn(val way: Int, val id: Int) : DocOrder
+    data class Dress(val dress: BookDress) : DocOrder
+
+    /** A tap at a share of the page: it follows a link there, or reports the tap back. */
+    data class Tap(val x: Float, val y: Float) : DocOrder
+
+    /** The words at a share of the book, answered with [DocReport.Peek]. */
+    data class Peek(val share: Double) : DocOrder
+    data class Zoom(val scale: Float, val x: Float, val y: Float) : DocOrder
+}

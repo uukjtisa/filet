@@ -42,6 +42,7 @@ const BAR = /\b(?:ViewerBar|PlayerTopBar|ClassicTopBar|VideoTopBar)\s*\(/;
 
 /** Screens reached from a route that draw no bar, and why that is right. */
 export const EXEMPT = {
+  DocumentScreen: "chooses the reader for a document and draws nothing of its own; each reader it opens is checked here for its bar",
   MediaScreen: "chooses the audio or the video screen and draws nothing of its own",
   ViewerRunHost: "hosts the run's pages, and each page draws its own bar; a page passing under a swipe is its poster for that moment",
 };

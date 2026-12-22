@@ -2052,6 +2052,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             // bare `photos.002` opens the set and a renamed `notes.zip.001` is not walked into.
             PartLooks.of(node) != null ->
                 if (PartLooks.of(node)?.archive == true) mountArchive(node, target) else openUnclaimed(node, from, back, target)
+            // A book is read. Its zip is walked into from Open with.
+            dev.niccc2007.filet.readers.DocEngines.isBook(node.name) -> openWithRegistered(node, from, back, target)
             // By whole name, not by extension: `backup.tar.gz` has the extension "gz". Any part
             // of a split set counts, and opens the whole set.
             Archives.opensByName(node.name) -> mountArchive(node, target)
@@ -11387,4 +11389,4 @@ private const val STOP_SETTLE_MS = 400L
 private const val TURN_MAX_BYTES = 96L * 1024 * 1024
 
 /** Zips under another name: an app, a book, a comic, a library. A cut one opens nowhere, so Split isn't offered. */
-private val NOT_CUT = setOf("apk", "apks", "xapk", "apkm", "epub", "cbz", "jar", "aar", "ipa", "war")
+private val NOT_CUT = setOf("apk", "apks", "xapk", "apkm", "epub", "kepub", "cbz", "cbr", "cb7", "cbt", "jar", "aar", "ipa", "war")

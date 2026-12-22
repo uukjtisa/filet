@@ -72,7 +72,7 @@ object Archives {
         ),
         ArchiveFormat(
             id = "tar", label = "Tar", kind = ArchiveKind.TAR,
-            extensions = listOf("tar"),
+            extensions = listOf("tar", "cbt"),
             canCreate = true,
         ),
         ArchiveFormat(
@@ -92,7 +92,7 @@ object Archives {
         ),
         ArchiveFormat(
             id = "7z", label = "7-Zip", kind = ArchiveKind.SEVEN_ZIP,
-            extensions = listOf("7z"),
+            extensions = listOf("7z", "cb7"),
             canCreate = true, needsRealPath = true,
         ),
         ArchiveFormat(

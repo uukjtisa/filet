@@ -33,14 +33,17 @@ enum class SpotKind(val tag: String, val finishes: Boolean) {
     /** A block of a Markdown, Word or slide document. */
     DOC("d", true),
 
-    /** A page of a PDF. */
+    /** A page of a PDF or a Word document, or a slide. */
     PAGE("p", true),
 
     /** A row of a sheet, with its sheet and first column. */
     ROW("r", false),
 
     /** A line in the text editor. */
-    LINE("l", false);
+    LINE("l", false),
+
+    /** A page of a book, found again by its [ReadingSpot.anchor]: the engine's own address for the words there. */
+    BOOK("b", true);
 
     companion object {
         fun of(tag: String?): SpotKind? = entries.firstOrNull { it.tag == tag }
@@ -57,7 +60,8 @@ enum class SpotKind(val tag: String, val finishes: Boolean) {
  * @param part the sheet, for a workbook. 0 everywhere else.
  * @param column the first column on screen, for a sheet. 0 everywhere else.
  * @param label what the card says the spot is: a heading, a page, a cell, a line.
- * @param anchor the slug of the heading [label] names, for finding it again in a changed file.
+ * @param anchor the slug of the heading [label] names, for finding it again in a changed file. For a
+ *   sheet, the sizes it was read at (`SheetFit`); for a book, the address of the words at the top.
  * @param stamp the file's modified time when this was saved, 0 when it was not known.
  * @param at when this was saved.
  */
