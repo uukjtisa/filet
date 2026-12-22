@@ -85,6 +85,17 @@ internal class TrayMenu(private val now: () -> TrayItems.Now, private val act: (
         onOpen(false)
     }
 
+    /** The menu as it is drawn, with [open] unfolded, without a window. */
+    internal fun picture(open: TrayItems.Section? = null): java.awt.image.BufferedImage {
+        section = open
+        body.load()
+        val s = body.preferredSize
+        body.size = s
+        return java.awt.image.BufferedImage(s.width, s.height, java.awt.image.BufferedImage.TYPE_INT_ARGB).also { i ->
+            i.createGraphics().let { g -> body.paint(g); g.dispose() }
+        }
+    }
+
     /** What it shows has changed. Nothing is done while it is closed. */
     fun changed() {
         if (dialog == null) return
@@ -129,7 +140,7 @@ internal class TrayMenu(private val now: () -> TrayItems.Now, private val act: (
             tops = IntArray(rows.size + 1)
             tops[0] = PAD
             for ((i, r) in rows.withIndex()) tops[i + 1] = tops[i] + height(r)
-            preferredSize = Dimension(WIDTH, tops.last() + PAD)
+            preferredSize = Dimension(ACROSS, tops.last() + PAD)
             if (hot >= rows.size) hot = -1
         }
 
@@ -285,7 +296,8 @@ internal class TrayMenu(private val now: () -> TrayItems.Now, private val act: (
     }
 
     companion object {
-        const val WIDTH = 312
+        /** Not called WIDTH: every AWT component inherits a WIDTH of 1, which won, and the menu was a line one pixel wide. */
+        const val ACROSS = 312
         private const val PAD = 6
         private const val SAME_CLICK_MS = 250L
 

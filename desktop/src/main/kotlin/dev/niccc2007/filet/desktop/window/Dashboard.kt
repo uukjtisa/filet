@@ -251,9 +251,10 @@ private fun TrafficPanel(traffic: State<TrafficView>, modifier: Modifier) {
             Canvas(Modifier.fillMaxSize()) {
                 for (i in 1..2) drawLine(Ink.line, Offset(0f, size.height * i / 3), Offset(size.width, size.height * i / 3))
                 val v = traffic.value
-                graph(v.sent, top, SENT, fill = true)
-                graph(v.received, top, RECEIVED, fill = false)
                 drawLine(Ink.edge, Offset(0f, size.height), Offset(size.width, size.height))
+                graph(v.received, top, RECEIVED, fill = false)
+                // Last, so the two lying flat together show as one line and always the same one.
+                graph(v.sent, top, SENT, fill = true)
             }
             Txt(Graph.speed(top), 10.5, Ink.muted, modifier = Modifier.align(Alignment.TopEnd))
         }
@@ -292,8 +293,9 @@ internal object Graph {
     }
 }
 
-private fun DrawScope.graph(line: List<Long>, top: Long, color: Color, fill: Boolean, width: Float = 1.6f) {
-    if (line.size < 2 || line.all { it == 0L }) return
+/** One line of the graph. With nothing moving it lies flat along the bottom: a graph with no line reads as one that isn't working. */
+private fun DrawScope.graph(samples: List<Long>, top: Long, color: Color, fill: Boolean, width: Float = 1.6f) {
+    val line = if (samples.size < 2) listOf(0L, 0L) else samples
     val step = size.width / (line.size - 1)
     fun y(v: Long) = size.height - 1.dp.toPx() - (v * 2f / top) * (size.height - 6.dp.toPx())
     val p = Path()

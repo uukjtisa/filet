@@ -64,6 +64,19 @@ class CoreTest {
         assertFalse(items(now).any { it.id == "quit" })
     }
 
+    @Test fun `the menu is drawn, at its full width, in every state`() {
+        for (open in listOf(null) + Section.entries) {
+            val p = TrayMenu({ now.copy(speed = 24_600_000, moving = "Holiday.mp4") }, {}).picture(open)
+            java.io.File("build/pictures").apply { mkdirs() }.let { javax.imageio.ImageIO.write(p, "png", it.resolve("menu-${open ?: "closed"}.png")) }
+            assertEquals(312, p.width)
+            assertTrue("$open: ${p.height} tall", p.height > 250)
+            // Its ground is there, and so are words on it.
+            assertEquals(255, p.getRGB(p.width / 2, 4) ushr 24)
+            val light = (0 until p.width).sumOf { x -> (0 until p.height).count { y -> java.awt.Color(p.getRGB(x, y)).green > 200 } }
+            assertTrue("$open: $light light points", light > 500)
+        }
+    }
+
     @Test fun `it opens above the icon and inside the screen, whichever side the taskbar is on`() {
         val size = Dimension(312, 400)
         val below = Rectangle(0, 0, 1920, 1040)

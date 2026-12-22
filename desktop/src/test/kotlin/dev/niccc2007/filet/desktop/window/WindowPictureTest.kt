@@ -107,6 +107,15 @@ class WindowPictureTest {
 
     @Test fun `the dashboard while something is copying`() = draw("dashboard", busy)
     @Test fun `a first start`() = draw("first-start", first, height = 620)
+
+    @Test fun `with nothing moving, the graph's line lies along the bottom`() {
+        draw("idle", first, height = 620)
+        val png = javax.imageio.ImageIO.read(File("build/pictures/idle.png"))
+        // The graph is between the panel's sides, right of the Sharing panel; its foot is near 219.
+        val row = (210..222).maxOf { y -> (330..1050).count { x -> java.awt.Color(png.getRGB(x, y)).let { it.blue > 140 && it.blue > it.red + 30 } } }
+        assertTrue("$row of 721 points of the line are drawn", row > 700)
+    }
+
     @Test fun `with problems`() = draw("problems", trouble)
     @Test fun `in a narrow window`() = draw("narrow", busy, width = 640, height = 1500)
     @Test fun `settings from the top`() = draw("settings", busy, page = "starting")
