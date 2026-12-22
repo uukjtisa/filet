@@ -78,7 +78,12 @@ internal fun rememberApkInstall(vm: BrowserViewModel, node: VNode, reads: Boolea
     // was read (Install pressed in a folder). Otherwise kept, so the notice doesn't change to
     // "Already installed" halfway.
     LaunchedEffect(from, node.mtime, run == null, reads) {
-        if (reads && (run == null || s.look == null)) s.look = vm.apkWorks.installLook(node)?.first ?: s.look
+        if (reads && (run == null || s.look == null)) {
+            vm.apkWorks.installLook(node)?.first?.let {
+                s.look = it
+                vm.apkWasRead(node)
+            }
+        }
     }
     LaunchedEffect(run?.key, run?.stage is AppWork.Stage.Done) { if (run?.stage is AppWork.Stage.Done) s.doneAt = System.currentTimeMillis() }
     return s

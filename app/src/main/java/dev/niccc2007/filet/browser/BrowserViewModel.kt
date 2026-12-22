@@ -8448,6 +8448,13 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     private val installsOn = HashSet<String>()
 
+    /** The APKs whose screen has read them for what is installed ([rememberApkInstall]). Main thread only. */
+    private val apksRead = HashSet<String>()
+
+    fun apkWasRead(node: VNode) {
+        apksRead += node.path.toString()
+    }
+
     private fun installApkNow(node: VNode) {
         // Every install happens on its APK's own screen, wherever it was asked for. One already
         // running there is shown, never started twice.
@@ -8516,7 +8523,9 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         appJobs.install(
             node, listOf(node.name), node.size,
             { _ -> kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { graph.vfs.openRead(node.path) to node.size }.getOrNull() } },
-            readable = !lockerPrivate(node) && graph.vfs.osPath(node.path) != null,
+            // The screen reads it anyway, so its question can be asked. A Locker's file is read only
+            // when its own screen was opened and read it already: that copy exists until the lock.
+            readable = !lockerPrivate(node) || node.path.toString() in apksRead,
             streamed = streamed,
         )
     }
