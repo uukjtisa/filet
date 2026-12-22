@@ -1,9 +1,11 @@
 package dev.niccc2007.filet.apk
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Build
 import com.reandroid.app.AndroidManifest
 import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
+import dev.niccc2007.filet.media.Thumbnails
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
 import java.io.File
@@ -11,8 +13,11 @@ import java.io.InputStream
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 /** Why a bundle couldn't be read, as a sentence for the screen. */
 class BundleUnreadable(message: String) : Exception(message)
@@ -58,12 +63,15 @@ object BundleReader {
 
         override suspend fun open(name: String): InputStream {
             if (paths.isEmpty()) entries()
-            return vfs.openRead(paths[name] ?: throw BundleUnreadable("$name isn't in this bundle."))
+            val at = paths[name] ?: throw BundleUnreadable("$name isn't in this bundle.")
+            return withContext(Dispatchers.IO) { vfs.openRead(at) }
         }
     }
 
     /** A bundle that is a file here. Close it when done. */
     class Zipped(file: File) : Source, AutoCloseable {
+        constructor(path: String) : this(File(path))
+
         private val zip = ZipFile(file)
         override suspend fun entries() = zip.entries().asSequence().filter { !it.isDirectory }.take(MAX_ENTRIES).map { Entry(it.name, it.size) }.toList()
         override suspend fun open(name: String): InputStream =
@@ -127,6 +135,31 @@ object BundleReader {
         )
     }
 
+    /**
+     * The icon of the bundle at [os], for a list: the picture it carries, else its main APK's. Android
+     * reads an icon from a file and nothing else, so without a picture the main APK is copied out for
+     * as long as that takes. Not a very large one: a picture in a list isn't worth a gigabyte of
+     * writing. A broken bundle throws, and its row keeps the plain icon.
+     *
+     * Blocking, like every decode of [Thumbnails], which calls it on its own lanes.
+     */
+    fun icon(context: Context, os: String, px: Int): Bitmap? = Zipped(os).use { zip ->
+        runBlocking {
+            zip.entries().firstOrNull { it.name.equals(ICON, true) }
+                ?.let { e -> attempt { zip.open(e.name).use { Thumbnails.bundlePicture(it, px) } } }
+                ?.let { return@runBlocking it }
+            val base = read(zip, os, phone(context)).base
+            if (base.size > BASE_MOST) return@runBlocking null
+            val copy = File.createTempFile("bundle", ".apk", context.cacheDir)
+            try {
+                zip.open(base.entry).use { i -> copy.outputStream().use { i.copyTo(it, 256 * 1024) } }
+                Thumbnails.apkIcon(context, copy.absolutePath, px)
+            } finally {
+                copy.delete()
+            }
+        }
+    }
+
     /** The manifest of the APK in [apk], read no further than it. Null when it has none that reads. */
     private fun manifest(apk: InputStream): SplitPackage.Manifest? {
         val zip = ZipInputStream(apk.buffered())
@@ -169,5 +202,6 @@ object BundleReader {
     const val HEAD = 26
     const val OLD_APKM = "This is an old, encrypted .apkm that only APKMirror's own app opens. Newer downloads from APKMirror aren't encrypted, so download it again."
     private const val ICON = "icon.png"
+    private const val BASE_MOST = 400L * 1024 * 1024
     private const val MAX_ENTRIES = 20_000
 }

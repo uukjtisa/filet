@@ -446,7 +446,7 @@ object MapHints {
         try {
             val os = vfs.osPath(VPath.parse(path)) ?: return@withContext null
             if (dev.niccc2007.filet.apk.BundleRoute.isBundle(os)) {
-                return@withContext dev.niccc2007.filet.apk.BundleReader.Zipped(java.io.File(os)).use { zip ->
+                return@withContext dev.niccc2007.filet.apk.BundleReader.Zipped(os).use { zip ->
                     val b = dev.niccc2007.filet.apk.BundleReader.read(zip, os, dev.niccc2007.filet.apk.BundleReader.phone(context))
                     ApkId(b.packageName, b.versionCode)
                 }

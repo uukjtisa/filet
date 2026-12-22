@@ -313,7 +313,7 @@ object Thumbnails {
                     else -> sealed(context, path) { fromAudio(it, px, square) }
                 }
                 Kind.APK -> os?.let { fromApk(context, it, px) }
-                Kind.BUNDLE -> os?.let { fromBundle(context, it, px) }
+                Kind.BUNDLE -> os?.let { dev.niccc2007.filet.apk.BundleReader.icon(context, it, px) }
                 null -> null
             }
         }.getOrNull()
@@ -509,30 +509,6 @@ object Thumbnails {
      */
     fun apkIcon(context: Context, os: String, px: Int): Bitmap? = fromApk(context, os, px)
 
-    /**
-     * An `.xapk`, `.apkm` or `.apks`: the picture it carries, else its main APK's icon. Android reads
-     * an icon from a file and nothing else, so without a picture the main APK is copied out for as
-     * long as that takes. Not a very large one: a picture in a list isn't worth a gigabyte of
-     * writing. A broken bundle gives none, and its row keeps the plain icon.
-     */
-    private fun fromBundle(context: Context, os: String, px: Int): Bitmap? =
-        dev.niccc2007.filet.apk.BundleReader.Zipped(java.io.File(os)).use { zip ->
-            kotlinx.coroutines.runBlocking {
-                zip.entries().firstOrNull { it.name.equals("icon.png", true) }
-                    ?.let { e -> runCatching { zip.open(e.name).use { bundlePicture(it, px) } }.getOrNull() }
-                    ?.let { return@runBlocking it }
-                val base = dev.niccc2007.filet.apk.BundleReader.read(zip, os, dev.niccc2007.filet.apk.BundleReader.phone(context)).base
-                if (base.size > BASE_MOST) return@runBlocking null
-                val copy = java.io.File.createTempFile("bundle", ".apk", context.cacheDir)
-                try {
-                    zip.open(base.entry).use { i -> copy.outputStream().use { i.copyTo(it, 256 * 1024) } }
-                    fromApk(context, copy.absolutePath, px)
-                } finally {
-                    copy.delete()
-                }
-            }
-        }
-
     /** The picture a bundle carries, at [px]. Null when it isn't one, or is too large to be an icon. */
     fun bundlePicture(from: java.io.InputStream, px: Int): Bitmap? {
         val out = ByteArrayOutputStream()
@@ -552,7 +528,6 @@ object Thumbnails {
     }
 
     private const val PICTURE_MOST = 8 * 1024 * 1024
-    private const val BASE_MOST = 400L * 1024 * 1024
 
     private fun fromApk(context: Context, os: String, px: Int): Bitmap? {
         val pm = context.packageManager
