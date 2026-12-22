@@ -110,7 +110,9 @@ page(async options => {
     try { sel.c.overlayer?.remove('pick'); sel.c.overlayer?.add('pick', q, Overlayer.highlight, { color: '#7fa8b8' }) } catch { /* it is still selected */ }
     const all = [...q.getClientRects()].filter(e => e.width > 0 && e.height > 0).map(e => [o.left + e.left * k, o.top + e.top * k, o.left + e.right * k, o.top + e.bottom * k]), on = all.filter(e => e[2] > 2 && e[0] < W - 2 && e[3] > 2 && e[1] < H - 2)
     if (!on.length) return picked('text', null, null, [0, 0, W, H], W, H, { swapped: !!swapped })
-    const first = on[0], last = on.at(-1), seenA = first === all[0], seenB = last === all.at(-1), back = !upright && /rtl/.test(sel.c.doc.defaultView.getComputedStyle(q.startContainer.parentElement ?? sel.c.doc.body).direction)
+    // the ends are asked of the first and the last letter: a line that mixes directions comes in pieces, in no order to go by
+    const place = e => [o.left + e.left * k, o.top + e.top * k, o.left + e.right * k, o.top + e.bottom * k], one = (n, f, t) => { const c = sel.c.doc.createRange(); c.setStart(n, Math.max(0, f)); c.setEnd(n, Math.min(n.length, t)); const e = [...c.getClientRects()].find(e => e.width > 0 && e.height > 0); return e ? place(e) : null }
+    const first = one(q.startContainer, q.startOffset, q.startOffset + 1) ?? on[0], last = one(q.endContainer, q.endOffset - 1, q.endOffset) ?? on.at(-1), here = e => e[2] > 2 && e[0] < W - 2 && e[3] > 2 && e[1] < H - 2, seenA = here(first), seenB = here(last), back = !upright && /rtl/.test(sel.c.doc.defaultView.getComputedStyle(q.startContainer.parentElement ?? sel.c.doc.body).direction)
     const a = upright ? [first[2], first[1], 0] : [back ? first[2] : first[0], first[3], first[3] - first[1]], b = upright ? [last[0], last[3], 0] : [back ? last[0] : last[2], last[3], last[3] - last[1]]
     picked('text', seenA ? a : null, seenB ? b : null, [Math.min(...on.map(e => e[0])), Math.min(...on.map(e => e[1])), Math.max(...on.map(e => e[2])), Math.max(...on.map(e => e[3]))], W, H, { swapped: !!swapped, back })
   }
