@@ -42,6 +42,8 @@ export function problems(files, pins) {
       // Android's WebView skips to a Range itself in what the app answers with, so a piece is skipped twice and
       // the read fails, on a phone only. A piece is named in the address: `cut` in filet-page.js.
       if (/["'`]?\bRange["'`]?\s*:|["'`]range["'`]/i.test(s.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ""))) out.push(`${name}: a Range header, which the WebView applies a second time`);
+      // Found only by running that page: the inner name hides the shared one, and is not there yet where that is called.
+      for (const m of s.matchAll(/^import \{([^}]*)\} from/gm)) for (const n of m[1].split(",").map((x) => x.split(" as ").pop().trim()).filter(Boolean)) if (new RegExp(`\\b(?:const|let|var|function|class)\\s+${n}\\b|\\b(?:const|let)\\s[^;=]*,\\s*${n}\\s*=|, ${n} = (?:async )?(?:\\(|\\w+ =>)`).test(s)) out.push(`${name}: ${n} is imported and made again`);
       for (const m of NAMES.reduce((t, n) => t.replaceAll(`'${n}'`, "''"), s).matchAll(/["'(](?:https?:)?\/\/(?!www\.w3\.org\/)[\w.-]+/g)) out.push(`${name}: an address on the network, ${m[0].slice(1)}`);
     } else if (!pins[name]) out.push(`${name}: not pinned. Engine files come from tools/vendor-readers.mjs`);
     else if (pins[name] !== sha(bytes)) out.push(`${name}: changed since it was vendored`);
@@ -70,6 +72,8 @@ if (process.argv.includes("--selftest")) {
     ["eval", withFile("filet-x.js", "eval(x)"), pins, 1],
     ["a Range header", withFile("filet-x.js", "fetch(u, { headers: { Range: `bytes=0-9` } })"), pins, 1],
     ["a Range header, set by name", withFile("filet-x.js", "h.set('range', 'bytes=0-9')"), pins, 1],
+    ["a shared name made again", withFile("filet-x.js", "import { say, cut } from './filet-page.js'\nconst a = 1, cut = x => x"), pins, 1],
+    ["a shared name used", withFile("filet-x.js", "import { say, cut } from './filet-page.js'\nconst a = cut(1), b = say"), pins, 0],
     ["a range of text", withFile("filet-x.js", "const range = document.createRange() // no Range: header"), pins, 0],
   ];
   let bad = 0;

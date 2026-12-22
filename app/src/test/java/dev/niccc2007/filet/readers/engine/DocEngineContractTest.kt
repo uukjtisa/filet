@@ -139,7 +139,7 @@ class DocEngineContractTest {
 
     private class AddOn(private vararg val kinds: Draw) : DocEngine {
         override fun draws(kind: Draw) = kind in kinds
-        override fun open(context: Context, document: DocBytes, start: DocStart, tell: (DocReport) -> Unit, gone: () -> Unit): DocPage = error("not opened here")
+        override fun open(context: Context, document: DocBytes, start: DocStart, watch: Boolean, tell: (DocReport) -> Unit, gone: () -> Unit): DocPage = error("not opened here")
     }
 
     @Test fun `an add-on draws what it says it does and the built-in the rest`() {

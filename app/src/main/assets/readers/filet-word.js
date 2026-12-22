@@ -2,7 +2,7 @@
 // decides whether that is safe for this file), and the whole document takes their place when it is laid out.
 import { DocxDocument, DocxScrollViewer, fontFiles } from './silurus/docx.mjs'
 import { office } from './filet-fonts.js'
-import { failed, page, say, sayContents, saySoon, whole } from './filet-page.js'
+import { failed, page, say, sayContents, saySoon, stamp, whole } from './filet-page.js'
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), MOST = 5, GAP = 6, TOP = 6, FOOT = 60
 
@@ -15,7 +15,7 @@ page(async options => {
     const at = document.createElement('div'); at.className = waiting ? 'waiting' : ''; box.append(at)
     let doc, v; const one = { at }
     try {
-      doc = await DocxDocument.load(bytes, { math: options.maths ? (await import('./silurus/math.mjs')).math : undefined, password: options.password || undefined, fonts: office(fontFiles), mode: options.worker && !options.maths ? 'worker' : 'main', progressiveLayout: true, sliceLayout: true })
+      doc = await DocxDocument.load(bytes, { math: options.maths ? (await import('./silurus/math.mjs')).math : undefined, password: options.password || undefined, fonts: office(fontFiles), mode: options.worker && !options.maths ? 'worker' : 'main', progressiveLayout: true, sliceLayout: true }); stamp('parsed')
       // the engine draws a page that says so instead of failing: Filet has a better answer than that page
       const lost = doc.partFailures.find(f => JSON.stringify(f).includes('word/document.xml')); if (lost) throw Object.assign(Error(lost.message ?? 'the text is damaged'), { filet: 'damaged' })
       v = DocxScrollViewer.fromDocument(at, doc, {

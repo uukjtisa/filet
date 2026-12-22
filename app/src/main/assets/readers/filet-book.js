@@ -2,7 +2,7 @@
 // the pages, and does all the pointing, so a book's own parts get no touch but the one on a link.
 import { makeBook } from './foliate/view.js'
 import { Overlayer } from './foliate/overlayer.js'
-import { failed, page, say, sayContents, saySoon } from './filet-page.js'
+import { failed, page, say, sayContents, saySoon, stamp } from './filet-page.js'
 import { far } from './filet-far.js'
 
 const $ = q => document.querySelector(q), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), frame = () => new Promise(requestAnimationFrame), wait = ms => new Promise(r => setTimeout(r, ms))
@@ -28,7 +28,7 @@ const locked = async file => {
 page(async options => {
   const root = $('#book'), leaf = $('#leaf'), onward = $('#onward'), view = document.createElement('foliate-view')
   const file = await far(options.name); if (await locked(file).catch(e => { throw e.filet ? e : Object.assign(e, { filet: 'damaged' }) })) throw no('protected')
-  const book = await makeBook(file).catch(e => { throw Object.assign(e, { filet: 'damaged' }) })
+  const book = await makeBook(file).catch(e => { throw Object.assign(e, { filet: 'damaged' }) }); stamp('parsed')
   if (!book.sections?.length) throw no('damaged')
   // [upright]: its lines run down the page, which then can't be two side by side
   let upright = false, stay = null, L = {}, W = 0, H = 0, wide = false, shut = false, spot = { index: 0, fraction: 0, size: 1 }, quiet = 0, from = null

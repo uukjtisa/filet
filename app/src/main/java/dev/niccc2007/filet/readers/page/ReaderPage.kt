@@ -41,10 +41,11 @@ class ReaderPage(
     context: Context,
     private val bytes: DocBytes,
     start: DocStart,
+    watch: Boolean,
     private val onMail: (DocReport) -> Unit,
     private val onGone: () -> Unit,
 ) : DocPage {
-    private val options = WebTalk.options(start)
+    private val options = WebTalk.options(start).put("watch", watch)
     private val origin = ReaderOrigin()
     private val assets = context.applicationContext.assets
     private val files = EngineFiles.of(context)

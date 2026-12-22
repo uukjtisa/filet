@@ -1,7 +1,7 @@
 // A presentation, one slide at a time: the slide centred at its largest, dragged to the next one, pinched larger.
 import { fontFiles, PptxPresentation } from './silurus/pptx.mjs'
 import { office } from './filet-fonts.js'
-import { failed, page, say, sayContents, saySoon, whole } from './filet-page.js'
+import { failed, page, say, sayContents, saySoon, stamp, whole } from './filet-page.js'
 
 const $ = q => document.querySelector(q), clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const MOST = 5, SIDE = 8, WIDEST = 4096
@@ -9,7 +9,7 @@ const MOST = 5, SIDE = 8, WIDEST = 4096
 page(async options => {
   const deck = $('#deck'), stage = $('#stage'), strip = $('#strip'), notes = $('#notes')
   for (const [k, v] of Object.entries(options.colours)) document.documentElement.style.setProperty('--' + k, v)
-  const p = await PptxPresentation.load(await whole(), { password: options.password || undefined, fonts: office(fontFiles), progressiveLayout: true })
+  const p = await PptxPresentation.load(await whole(), { password: options.password || undefined, fonts: office(fontFiles), progressiveLayout: true }); stamp('parsed')
   const shape = p.slideHeight / p.slideWidth, dpr = Math.min(3, devicePixelRatio)
   let i = clamp(options.slide ?? 0, 0, Math.max(0, p.slideCount - 1)), z = 1, x = 0, y = 0, now = null, open = false, turn = 0
   let words = '', hits = [], at = -1

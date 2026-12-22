@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.niccc2007.filet.FiletApp
 import dev.niccc2007.filet.log.FiletLog
 import dev.niccc2007.filet.readers.DocEngines
+import dev.niccc2007.filet.readers.ReaderClock
 import dev.niccc2007.filet.readers.engine.DocOrder
 import dev.niccc2007.filet.readers.engine.DocPage
 import dev.niccc2007.filet.readers.engine.DocReport
@@ -36,7 +37,7 @@ import kotlinx.coroutines.runBlocking
  * The same for every kind. A screen reads what its engine reports and leaves the rest alone.
  */
 @Stable
-class ReaderState internal constructor(private val bytes: DocBytes) {
+class ReaderState internal constructor(private val bytes: DocBytes, internal val clock: ReaderClock? = null) {
     /** Something can be seen. */
     var shown by mutableStateOf(false)
         private set
@@ -113,6 +114,8 @@ class ReaderState internal constructor(private val bytes: DocBytes) {
             is DocReport.Peek -> onPeek(mail.text)
             is DocReport.Turned -> onTurned(mail.id)
             is DocReport.Jumped -> onJumped(mail.mark)
+            is DocReport.Took -> clock?.took(mail, pages)
+            is DocReport.Pan -> clock?.pan(mail)
             is DocReport.Failed -> {
                 val over = ends(mail, shown)
                 // Always, whether it ends the document or not: the page is the only one that knows why.
@@ -153,11 +156,12 @@ fun rememberReader(node: VNode, changed: Boolean = false, bytes: DocBytes? = nul
     val context = LocalContext.current
     return remember(node.path) {
         val vfs = FiletApp.graphOf(context).vfs
-        if (bytes != null) return@remember ReaderState(bytes)
+        val clock = ReaderClock(ReaderClock.kind(node.name, node.size))
+        if (bytes != null) return@remember ReaderState(bytes, clock)
         // On the WebView's own thread, never the screen's: see [ReaderPage]'s client.
         ReaderState(DocBytes(if (node.size > 0 && !changed) node.size else -1L) { from ->
             runBlocking(Dispatchers.IO) { if (from > 0) vfs.openReadAt(node.path, from) else vfs.openRead(node.path) }
-        })
+        }, clock)
     }
 }
 
@@ -198,8 +202,9 @@ fun ReaderView(state: ReaderState, draw: DocEngines.Draw, ground: Color, modifie
             factory = { ctx ->
                 val frame = FrameLayout(ctx)
                 frame.setBackgroundColor(ground.toArgb())
+                state.clock?.asking()
                 runCatching {
-                    DocEngines.engineFor(draw).open(ctx, state.source(), start(), state::take) {
+                    DocEngines.engineFor(draw).open(ctx, state.source(), start(), watch = FiletLog.verbose, state::take) {
                         // Killed while nobody was looking is not a failure to show anyone.
                         if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) state.lost() else state.asleep = true
                     }

@@ -1,7 +1,7 @@
 // A workbook or a text table that fills the screen: columns and rows take the room there is, and never less than
 // their words need. Dragged in any direction, pinched larger, with slim headings of its own.
 import { office } from './filet-fonts.js'
-import { failed, page, say, sayContents, saySoon, whole as bytes } from './filet-page.js'
+import { failed, moved, page, say, sayContents, saySoon, stamp, whole as bytes } from './filet-page.js'
 import { lines, pour, slide, start } from './filet-pour.js'
 import { amount, axis, between, carry, decode, letters, table, whole } from './filet-grid.js'
 
@@ -17,7 +17,7 @@ const width = (font, s) => { if (pen.font !== font && pen.was !== font) { pen.fo
 const DATES = f => /[dmyhs]/i.test(f.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, ''))
 const book = async options => {
   const { fontFiles, XlsxSheetViewer, XlsxWorkbook } = await import('./silurus/xlsx.mjs')
-  const w = await XlsxWorkbook.load(await bytes(), { password: options.password || undefined, fonts: office(fontFiles) })
+  const w = await XlsxWorkbook.load(await bytes(), { password: options.password || undefined, fonts: office(fontFiles) }); stamp('parsed')
   const styles = w.parsedWorkbook?.styles, base = $('#cells'), known = new Map()
   const face = ws => ({ size: ws.defaultFontSize ?? 11, name: ws.defaultFontFamily ?? 'Calibri' })
   const look = (ws, cell) => { const x = styles?.cellXfs?.[cell.styleIndex ?? 0], f = styles?.fonts?.[x?.fontId] ?? face(ws), px = (f.size ?? 11) * 4 / 3; return { px, font: `${f.italic ? 'italic ' : ''}${f.bold ? 700 : 400} ${px}px "${(f.name ?? 'Calibri').replace(/["\\]/g, '')}", Calibri, Carlito, sans-serif`, wrap: !!x?.wrapText, turned: !!x?.textRotation, format: x?.numFmtId ?? 0 } }
@@ -102,7 +102,7 @@ const book = async options => {
 // ---- a text table, drawn here: exactly the letters in the file, nothing read into them
 
 const plain = async options => {
-  const text = decode(await bytes(), options.encoding), T = table(text, options.between || between(text)), cols = Math.max(1, T.reduce((a, r) => Math.max(a, r.length), 0)), rows = Math.max(1, T.length), PX = 13
+  const text = decode(await bytes(), options.encoding), T = table(text, options.between || between(text)), cols = Math.max(1, T.reduce((a, r) => Math.max(a, r.length), 0)), rows = Math.max(1, T.length), PX = 13; stamp('parsed')
   const font = b => `${b ? 500 : 400} ${PX}px system-ui, sans-serif`, one = s => s.replace(/\s*[\r\n]+\s*/g, ' ⏎ ')
   const loC = Array(cols).fill(30), natC = Array(cols).fill(48), long = Array(cols).fill(0), longN = Array(cols).fill(0)
   T.forEach((r, i) => r.forEach((s, c) => { const num = i > 0 && amount(s), had = num ? longN : long; if (!s || s.length < had[c] * .7) return; had[c] = Math.max(had[c], s.length); const x = width(font(!i), one(s.slice(0, 400))) + 14; natC[c] = Math.max(natC[c], Math.min(x, WIDE)); loC[c] = Math.max(loC[c], num ? x : Math.min(x, 118)); natC[c] = Math.max(natC[c], loC[c]) }))
@@ -167,7 +167,7 @@ page(async options => {
     const list = o.map(q => [boxOf(q[0], q[1]), q[2]]).filter(q => q[0]), e = pool(marks, list.length); list.forEach(([q, name], i) => { e[i].className = name; e[i].style.cssText = `transform:translate(${q[0]}px,${q[1]}px);width:${q[2]}px;height:${q[3]}px;clip-path:inset(${q[5]}px 0 0 ${q[4]}px)` })
   }
   const tell = () => { const r = B.find(s.y + B.pos(m.pinR)), c = A.find(s.x + A.pos(m.pinC)), most = Math.max(0, B.all - H); saySoon('place', { item: r, within: clamp((s.y + B.pos(m.pinR) - B.pos(r)) / Math.max(1, B.size(r)), 0, 1), part: s.tab, column: c, whole: most ? clamp(s.y / most, 0, 1) : 0, mark: [s.z, +s.cw.toFixed(2), +s.rh.toFixed(2), s.excel ? 1 : 0].join('|'), top: s.y <= 0 && s.x <= 0, end: s.y >= most && most > 0 }) }
-  let due = false; const move = () => { hold(); if (due) return; due = true; requestAnimationFrame(() => { due = false; if (shut) return; doc.place(s.z, s.x, s.y); paint(); tell() }) }
+  let due = false; const move = () => { hold(); moved(); if (due) return; due = true; requestAnimationFrame(() => { due = false; if (shut) return; doc.place(s.z, s.x, s.y); paint(); tell() }) }
 
   // One change of sizes at a time; whatever was asked for meanwhile is in the state by the time the next one starts.
   let wanted = 0; const refit = (keep, before) => { const mine = ++wanted; return job = job.then(async () => {

@@ -22,10 +22,11 @@ interface DocEngine {
     /**
      * Opens [document]. Called on the main thread, and throws when it can't begin.
      *
+     * @param watch whether to count frames while the document moves, for the log. Off, it costs nothing.
      * @param tell every report, on the main thread.
      * @param gone the engine died. Nothing more comes from it.
      */
-    fun open(context: Context, document: DocBytes, start: DocStart, tell: (DocReport) -> Unit, gone: () -> Unit): DocPage
+    fun open(context: Context, document: DocBytes, start: DocStart, watch: Boolean, tell: (DocReport) -> Unit, gone: () -> Unit): DocPage
 }
 
 /** One open document. */

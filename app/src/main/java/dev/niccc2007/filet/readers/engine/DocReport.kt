@@ -61,6 +61,15 @@ sealed interface DocReport {
     data class Cell(val part: Int, val row: Int, val column: Int, val text: String, val kind: String, val formula: String, val stored: String) : DocReport
 
     /**
+     * How long opening took, step by step, in milliseconds from when the engine was asked for; -1 for a
+     * step not reached or not known. Only for the log.
+     */
+    data class Took(val ready: Int, val read: Int, val parsed: Int, val shown: Int, val drawn: Int, val all: Int) : DocReport
+
+    /** One stretch of moving over the document: [frames] shown in [ms], [missed] that were due and never came, the longest [worst] ms. */
+    data class Pan(val ms: Int, val frames: Int, val missed: Int, val worst: Int) : DocReport
+
+    /**
      * Something can't be drawn, and in which of the ways the app has words for. [whole]: it is the
      * document, even if some of it is on screen already, and not one page or picture in it.
      */

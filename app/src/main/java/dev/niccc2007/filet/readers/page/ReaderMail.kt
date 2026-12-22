@@ -16,6 +16,7 @@ import org.json.JSONTokener
 object ReaderMail {
     const val MOST_PAGES = 1_000_000
     const val MOST_ENTRIES = 2_000
+    private const val HOUR_MS = 3_600_000
     private const val LABEL = 200
     private const val MARK = 2_000
     private const val TEXT = 4_000
@@ -44,6 +45,8 @@ object ReaderMail {
             "found" -> DocReport.Found(o.int("count", 0, MOST_PAGES), o.int("at", 0, MOST_PAGES), o.flag("more")).takeIf { it.at <= it.count }
             "link" -> DocReport.Link(o.exact("address", MARK)).takeIf { opens(it.address) }
             "ask" -> DocReport.Ask
+            "took" -> DocReport.Took(o.step("ready"), o.step("read"), o.step("parsed"), o.step("shown"), o.step("drawn"), o.step("all"))
+            "pan" -> DocReport.Pan(o.int("ms", 0, HOUR_MS), o.int("frames", 0, MOST_PAGES), o.int("missed", 0, MOST_PAGES), o.int("worst", 0, HOUR_MS))
             "tap" -> DocReport.Tap(o.share("x"), o.share("y"))
             "cell" -> DocReport.Cell(
                 o.int("part", 0, 10_000), o.int("row", 0, MOST_PAGES * 2), o.int("column", 0, 20_000),
@@ -67,6 +70,9 @@ object ReaderMail {
         if (d.isNaN() || d != Math.rint(d) || d < least || d > most) throw Bad()
         return d.toInt()
     }
+
+    /** A time in the opening, or -1 for one not reached. */
+    private fun JSONObject.step(name: String): Int = if (has(name)) int(name, 0, HOUR_MS) else -1
 
     private fun JSONObject.share(name: String): Float {
         if (!has(name)) return 0f

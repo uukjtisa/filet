@@ -11,6 +11,6 @@ import dev.niccc2007.filet.readers.engine.DocStart
 object WebEngine : DocEngine {
     override fun draws(kind: DocEngines.Draw): Boolean = kind != DocEngines.Draw.PLAIN
 
-    override fun open(context: Context, document: DocBytes, start: DocStart, tell: (DocReport) -> Unit, gone: () -> Unit): DocPage =
-        ReaderPage(context, document, start, tell, gone)
+    override fun open(context: Context, document: DocBytes, start: DocStart, watch: Boolean, tell: (DocReport) -> Unit, gone: () -> Unit): DocPage =
+        ReaderPage(context, document, start, watch, tell, gone)
 }

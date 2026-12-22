@@ -34,6 +34,13 @@ class ReaderMailTest {
         assertTrue(ReaderState.ends(DocReport.Failed(DocReport.Why.DAMAGED, ""), shown = true))
     }
 
+    @Test fun `times, and a step not reached`() {
+        assertEquals(DocReport.Took(5, 6, 7, 8, 9, -1), ReaderMail.read("""{"is":"took","ready":5,"read":6,"parsed":7,"shown":8,"drawn":9}"""))
+        assertEquals(DocReport.Pan(900, 50, 3, 40), ReaderMail.read("""{"is":"pan","ms":900,"frames":50,"missed":3,"worst":40}"""))
+        assertNull(ReaderMail.read("""{"is":"took","ready":"a word"}"""))
+        assertNull(ReaderMail.read("""{"is":"pan","ms":-1}"""))
+    }
+
     @Test fun `anything else is dropped whole`() {
         for (j in listOf(
             "", "null", "[]", "3", "\"place\"", "{", "{}", """{"is":"open"}""", """{"is":3}""", """{"is":"shown"} {"is":"shown"}""",

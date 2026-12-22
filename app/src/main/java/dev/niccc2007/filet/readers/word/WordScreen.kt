@@ -129,7 +129,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
     }
     LaunchedEffect(Unit) {
         runCatching { withContext(Dispatchers.IO) { OfficeReader.read({ vm.openRead(node) }, presentation = false) } }
-            .onSuccess { doc = it }
+            .onSuccess { doc = it; state.clock?.at("text read") }
             .onFailure { noText = true }
     }
 

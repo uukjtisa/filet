@@ -58,6 +58,7 @@ import dev.niccc2007.filet.handlers.ViewerMore
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.ui.dialogs.PanelRow
 import dev.niccc2007.filet.ops.LocalCopy
+import dev.niccc2007.filet.readers.ReaderClock
 import dev.niccc2007.filet.ui.detectSteadyTaps
 import dev.niccc2007.filet.ui.dialogs.BtnKind
 import dev.niccc2007.filet.ui.dialogs.Dlg
@@ -123,6 +124,8 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
     var failed by remember(node.path) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
+    val clock = remember(node.path) { ReaderClock(ReaderClock.kind(node.name, node.size)) }
+
     // PdfRenderer needs a seekable descriptor, so an entry in an archive or a file on a share
     // has to be a real local file first. See `LocalCopy`.
     LaunchedEffect(node.path, password, rewritten) {
@@ -141,6 +144,7 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
             }
             if (opened is PdfDoc.Opened.Ready) {
                 doc = opened.doc
+                clock.at("opened", opened.doc.pages)
                 problem = null
             } else {
                 problem = opened
@@ -205,7 +209,7 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
                     CircularProgressIndicator(strokeWidth = 2.dp)
                 }
 
-                current != null -> PdfPages(current, node)
+                current != null -> PdfPages(current, node, clock)
 
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -353,7 +357,7 @@ private val PAGE_SIDE = 8.dp
 private const val SETTLE_MS = 140L
 
 @Composable
-private fun PdfPages(doc: PdfDoc, node: VNode) {
+private fun PdfPages(doc: PdfDoc, node: VNode, clock: ReaderClock) {
     val colors = Filet.colors
     val context = LocalContext.current
     val state = rememberLazyListState()
@@ -361,6 +365,7 @@ private fun PdfPages(doc: PdfDoc, node: VNode) {
     val sidePx = with(density) { PAGE_SIDE.toPx() }
     var viewport by remember(doc) { mutableStateOf(IntSize.Zero) }
     val view = remember(doc) { mutableStateOf(PdfPaging.View()) }
+    val drawn = remember(doc) { booleanArrayOf(false) }
     // The page box's own width in pixels - the screen less the margins - which is the width a
     // base is rendered at. Rendering at the dp width would be a quarter of the resolution on a
     // modern phone and read as a blurry scan.
@@ -396,6 +401,7 @@ private fun PdfPages(doc: PdfDoc, node: VNode) {
             for (i in plan) {
                 if (bases.value.containsKey(i)) continue
                 val bitmap = withContext(Dispatchers.Default) { doc.render(i, baseW) } ?: continue
+                if (!drawn[0]) { drawn[0] = true; clock.at("first page", doc.pages) }
                 bases.value = bases.value + (i to bitmap)
             }
         }

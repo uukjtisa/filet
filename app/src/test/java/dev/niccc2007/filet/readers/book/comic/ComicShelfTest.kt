@@ -102,14 +102,15 @@ class ComicShelfTest {
         val s = shelf(10, held = hold)
         var threw = false
         val waiting = thread { try { s.read(5) } catch (_: IOException) { threw = true } }
-        Thread.sleep(700)
+        val end = System.nanoTime() + 10_000_000_000
+        while (!s.slow.value && System.nanoTime() < end) Thread.sleep(20)
         assertTrue("a long wait is said", s.slow.value)
         s.close()
         waiting.join(2_000)
         assertTrue(threw)
         hold.countDown()
         assertTrue(left.await(3, TimeUnit.SECONDS))
-        Thread.sleep(100)
+        while (folder.exists() && System.nanoTime() < end) Thread.sleep(20)
         assertFalse("nothing is left behind", folder.exists())
         assertThrows(IOException::class.java) { s.read(1) }
     }

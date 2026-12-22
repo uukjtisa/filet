@@ -6,8 +6,20 @@ let key, header, last = new Map()
 Map.groupBy ??= (items, by) => { const m = new Map(); let i = 0; for (const x of items) { const k = by(x, i++); m.has(k) ? m.get(k).push(x) : m.set(k, [x]) } return m }
 Object.groupBy ??= (items, by) => { const o = Object.create(null); let i = 0; for (const x of items) (o[by(x, i++)] ??= []).push(x); return o }
 
+// How long each step of opening took, from the moment this page began to load, told once with the first page and once
+// with the last. Times and nothing else: nothing here comes out of the document.
+const took = {}
+export const stamp = step => { took[step] ??= Math.round(performance.now()) }
+const steps = () => post('took', took)
+const after = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+
 /** Tells the app one thing. The answer carries nothing. */
-export const say = (is, fields = {}) => fetch('../say?v=' + encodeURIComponent(JSON.stringify({ is, ...fields })), { headers: { [header]: key } }).catch(() => {})
+export const say = (is, fields = {}) => {
+  if (is === 'shown' && took.shown === undefined) { stamp('shown'); after().then(() => { stamp('drawn'); steps() }) }
+  if (is === 'count' && fields.all && took.all === undefined) { stamp('all'); if (took.drawn !== undefined) steps() }
+  return post(is, fields)
+}
+const post = (is, fields) => fetch('../say?v=' + encodeURIComponent(JSON.stringify({ is, ...fields })), { headers: { [header]: key } }).catch(() => {})
 
 /** [say] for something that changes with every frame: the latest is sent, a few times a second. */
 export const saySoon = (is, fields, every = 150) => {
@@ -26,8 +38,25 @@ export const sayContents = entries => {
   if (run.length || !more) send()
 }
 
+let watching = false, seen = null
+/** Something on the page has moved. While it goes on moving its frames are counted, and told when it rests. Nothing runs in between. */
+export const moved = () => {
+  if (!watching) return
+  if (seen) { seen.at = performance.now(); return }
+  const s = seen = { at: performance.now(), last: 0, gaps: [] }
+  const go = t => {
+    if (s.last) s.gaps.push(t - s.last)
+    s.last = t
+    if (performance.now() - s.at < 160 && s.gaps.length < 3000) return requestAnimationFrame(go)
+    seen = null
+    const g = s.gaps.slice(0, -8).sort((a, b) => a - b), one = Math.max(6, Math.min(17, g[Math.floor(g.length / 10)] ?? 17)), ms = g.reduce((a, b) => a + b, 0)
+    if (ms > 400) post('pan', { ms: Math.round(ms), frames: g.length, missed: g.reduce((a, x) => a + Math.max(0, Math.round(x / one) - 1), 0), worst: Math.round(g.at(-1)) })
+  }
+  requestAnimationFrame(go)
+}
+
 /** The open document, whole. */
-export const whole = async () => { const r = await fetch('../document'); if (!r.ok) throw Error('unreadable'); return r.arrayBuffer() }
+export const whole = async () => { const r = await fetch('../document'); if (!r.ok) throw Error('unreadable'); const b = await r.arrayBuffer(); stamp('read'); return b }
 
 /**
  * Bytes [from, to) of it, and [size] of the whole, or null where nobody knows it and all of it came.
@@ -49,7 +78,8 @@ export const failed = (e, whole = false) => say('failed', { why: WHY[e?.code] ??
 /** [run] is the page's own start, given the app's options; what it answers is what the app may call. */
 export const page = run => {
   window.filetStart = async (k, h, options) => {
-    delete window.filetStart; key = k; header = h
+    delete window.filetStart; key = k; header = h; stamp('ready')
+    if (options.watch) { watching = true; addEventListener('scroll', moved, { capture: true, passive: true }) }
     if (!able()) return say('failed', { why: 'too_old' })
     try { window.filet = await run(options) } catch (e) { failed(e, true) }
   }
