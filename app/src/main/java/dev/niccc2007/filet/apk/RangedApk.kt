@@ -1,7 +1,6 @@
 package dev.niccc2007.filet.apk
 
 import com.reandroid.arsc.chunk.TableBlock
-import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
 import com.reandroid.arsc.value.ValueType
 import dev.niccc2007.filet.vfs.RangedBlocks
 import dev.niccc2007.filet.vfs.RangedChannel
@@ -46,7 +45,7 @@ class RangedApk(private val blocks: RangedBlocks) {
 
     /** What [read] found, beside the head it wrote. */
     class Facts(
-        val manifest: AndroidManifestBlock,
+        val manifest: ManifestFacts,
         val dexEntries: List<String>,
         /** Null when a dex header would not read, so a wrong count is never shown as right. */
         val classCount: Int?,
@@ -71,7 +70,7 @@ class RangedApk(private val blocks: RangedBlocks) {
         zip.use {
             val names = zip.entries.asSequence().map { it.name }.toList()
             val manifestBytes = member(zip, MANIFEST) ?: throw IOException("there is no AndroidManifest.xml")
-            val manifest = AndroidManifestBlock.load(manifestBytes.inputStream())
+            val manifest = ManifestFacts.read(manifestBytes) ?: throw IOException("AndroidManifest.xml could not be decoded")
             val tableBytes = member(zip, TABLE)
 
             val files = LinkedHashMap<String, ByteArray>()
@@ -99,11 +98,11 @@ class RangedApk(private val blocks: RangedBlocks) {
 
     private fun iconClosure(
         zip: ZipFile,
-        manifest: AndroidManifestBlock,
+        manifest: ManifestFacts,
         tableBytes: ByteArray,
         files: MutableMap<String, ByteArray>,
     ): List<String> {
-        val table = runCatching { TableBlock.load(tableBytes.inputStream()) }.getOrNull() ?: return emptyList()
+        val table = runCatching { Arsc.ifFree { TableBlock.load(tableBytes.inputStream()) } }.getOrNull() ?: return emptyList()
         val roots = listOf(manifest.iconResourceId, manifest.roundIconResourceId)
         var total = 0L
         val wanted = ApkBytes.closure(

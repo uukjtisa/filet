@@ -1,13 +1,11 @@
 package dev.niccc2007.filet.apk
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -17,7 +15,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FiletIcons
@@ -45,15 +42,7 @@ internal fun MergeTool(vm: BrowserViewModel, node: VNode, w: ApkWork, busy: Stri
     val works = vm.apkWorks
     val run = w.running?.takeIf { it.step == ApkStep.MERGE }
     val date = workDate(vm)
-    val shape = RoundedCornerShape(11.dp)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(shape)
-            .background(colors.sunken)
-            .border(1.dp, colors.lineSoft, shape),
-    ) {
+    Column(Modifier.fillMaxWidth()) {
         ApkToolRow(FiletIcons.Merge, "Merge into one APK", ApkWorkInfo.MERGE, ApkWorkWords.merged(w, date), works.mergeBlocked(node), null, null, works::cancel) {
             val merged = w.merged
             when {

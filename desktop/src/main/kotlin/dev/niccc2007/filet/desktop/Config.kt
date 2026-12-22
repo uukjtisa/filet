@@ -11,6 +11,9 @@ import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** What the window's close button does. */
+enum class CloseTo(val label: String) { TRAY("Send to tray"), ASK("Ask"), OFF("Shut down") }
+
 /**
  * Everything the tool remembers between runs.
  *
@@ -43,6 +46,17 @@ data class Config(
      * phone is ticked on its own card; none is at first.
      */
     val elevatedAuto: Set<String> = emptySet(),
+    /** What this PC is called on other devices; blank is Windows' own name for it. */
+    val pcName: String = "",
+    val closeTo: CloseTo = CloseTo.TRAY,
+    /** Whether the card says so when the window goes to the tray. */
+    val trayCard: Boolean = true,
+    /** A folder added starts read+write. */
+    val newWritable: Boolean = false,
+    /** Drives are mounted again by themselves when their phone is back. */
+    val remount: Boolean = true,
+    /** A drive just mounted is opened in Explorer. */
+    val openOnMount: Boolean = false,
 ) {
     companion object {
         /**
@@ -68,6 +82,12 @@ object ConfigCodec {
         put("autostart", c.autostart)
         put("sharing", c.sharing)
         put("trayAtStart", c.trayAtStart)
+        if (c.pcName.isNotBlank()) put("pcName", c.pcName)
+        put("closeTo", c.closeTo.name)
+        put("trayCard", c.trayCard)
+        put("newWritable", c.newWritable)
+        put("remount", c.remount)
+        put("openOnMount", c.openOnMount)
         if (c.elevatedAuto.isNotEmpty()) put("elevatedAuto", JSONArray(c.elevatedAuto.sorted()))
         put("deviceId", c.deviceId)
         put("password", c.account.password)
@@ -174,6 +194,12 @@ object ConfigCodec {
                 sharing = o.optBoolean("sharing", false),
                 trayAtStart = o.optBoolean("trayAtStart", false),
                 elevatedAuto = o.optJSONArray("elevatedAuto")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.toSet() }.orEmpty(),
+                pcName = o.optString("pcName").trim(),
+                closeTo = CloseTo.entries.firstOrNull { it.name == o.optString("closeTo") } ?: CloseTo.TRAY,
+                trayCard = o.optBoolean("trayCard", true),
+                newWritable = o.optBoolean("newWritable", false),
+                remount = o.optBoolean("remount", true),
+                openOnMount = o.optBoolean("openOnMount", false),
             ),
             repaired,
         )

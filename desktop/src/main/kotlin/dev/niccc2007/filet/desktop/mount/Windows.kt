@@ -52,6 +52,9 @@ class WindowsMounter internal constructor(private val drives: FiletDrives = File
     /** Told of an edit that couldn't be sent, and where it was kept. */
     fun onUnsent(tell: (name: String, kept: File) -> Unit) { drives.onUnsent = tell }
 
+    /** Told of each block this tool's own drives read or write. Windows' own drives go past it. */
+    fun onBytes(tell: (name: String, bytes: Int, out: Boolean) -> Unit) { drives.onBytes = tell }
+
     override fun unavailable(): String? = if (hasDriver) null else when (WebClientLimit.read()) {
         WebClientLimit.Verdict.NoWebClient ->
             "This Windows has no WebClient service, which is what mounts WebDAV. On Windows Server, add the WebDAV Redirector feature."

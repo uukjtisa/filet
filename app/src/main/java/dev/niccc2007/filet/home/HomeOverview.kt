@@ -268,6 +268,8 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
             slots = slots,
             layout = driveLayout,
             groups = driveGroups,
+            folded = { kind -> HomeFolds.drives(kind) in folds },
+            onFold = { kind -> vm.prefs.toggleHomeFold(HomeFolds.drives(kind)) },
             onGroupMove = { kind, by ->
                 touch()
                 val shown = slots.map { it.kind }.distinct()

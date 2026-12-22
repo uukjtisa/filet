@@ -1,91 +1,159 @@
 package dev.niccc2007.filet.desktop.usb
 
-import java.util.concurrent.TimeUnit
-import org.json.JSONArray
-import org.json.JSONObject
+import com.sun.jna.Callback
+import com.sun.jna.Memory
+import com.sun.jna.Native
+import com.sun.jna.Pointer
+import com.sun.jna.WString
+import com.sun.jna.ptr.IntByReference
+import com.sun.jna.ptr.PointerByReference
+import com.sun.jna.win32.StdCallLibrary
+import java.util.concurrent.LinkedBlockingQueue
 
 /**
  * Phones Windows sees on USB without adb's help: plugged in for files only (a portable device, so
  * USB debugging is off), or with USB debugging on and no driver for it (the adb interface with a
  * device error). Read through Windows' own device list; nothing on other systems.
+ *
+ * Asked of Windows in this process. Bug identified here: the list was read by a PowerShell kept open
+ * for as long as the tool ran, 73 MB and 30 threads of it, to hear of a change a callback brings for nothing.
  */
 object UsbDevices {
     data class Seen(val name: String, val maker: String, val kind: Kind)
 
     enum class Kind { FILES_ONLY, NO_DRIVER, ADB }
 
-    private val windows = System.getProperty("os.name").orEmpty().startsWith("Windows")
+    /** One device as Windows lists it. */
+    internal data class Entry(val name: String, val maker: String, val type: String, val compatible: List<String>, val problem: Int)
 
-    private const val QUERY_ITEMS =
-        "Get-CimInstance Win32_PnPEntity | Where-Object { \$_.PNPDeviceID -like 'USB*' -and " +
-            "(\$_.PNPClass -eq 'WPD' -or (\$_.CompatibleID -match 'Class_FF&SubClass_42&Prot_01')) } | " +
-            "Select-Object Name,PNPClass,ConfigManagerErrorCode,Manufacturer,@{n='Adb';e={[bool](\$_.CompatibleID -match 'SubClass_42')}}"
+    private const val ADB = "Class_FF&SubClass_42&Prot_01"
 
-    private const val QUERY = "$QUERY_ITEMS | ConvertTo-Json -Compress"
+    /** The phones among [entries]. Pure. */
+    internal fun phones(entries: List<Entry>): List<Seen> = entries.mapNotNull { e ->
+        val adb = e.compatible.any { it.contains(ADB, ignoreCase = true) }
+        val kind = when {
+            adb && e.problem != 0 -> Kind.NO_DRIVER
+            adb -> Kind.ADB
+            e.type.equals("WPD", ignoreCase = true) -> Kind.FILES_ONLY
+            else -> return@mapNotNull null
+        }
+        Seen(e.name, e.maker, kind)
+    }
 
     /**
-     * Windows telling of every USB change as it happens: one PowerShell kept open, waiting on
-     * Win32_DeviceChangeEvent and printing the list again (as one JSON line) after each, so a
-     * phone switched to Transfer files shows at once. Returns when that PowerShell ends.
-     *
-     * Windows doesn't end a child with its parent, so the PowerShell checks every five seconds
-     * that Filet Desktop still runs and ends itself when it doesn't; the shutdown hook is the
-     * quick way out on an ordinary quit. [opened] is given the way to end it from another thread.
+     * Calls [onChange] with the list now, and again after every USB change, so a phone switched to
+     * Transfer files shows at once. Returns when it is ended through what [opened] was given.
      */
     fun watch(opened: (AutoCloseable) -> Unit = {}, onChange: (List<Seen>) -> Unit) {
-        if (!windows) return
-        val parent = ProcessHandle.current().pid()
-        val script = "\$ProgressPreference='SilentlyContinue'; " +
-            "function Emit { \$r = @($QUERY_ITEMS); Write-Output ('L' + (ConvertTo-Json -Compress -InputObject \$r)) }; " +
-            "Emit; Register-CimIndicationEvent -ClassName Win32_DeviceChangeEvent -SourceIdentifier filetusb | Out-Null; " +
-            "while (\$true) { \$e = Wait-Event -SourceIdentifier filetusb -Timeout 5; " +
-            "if (-not (Get-Process -Id $parent -ErrorAction SilentlyContinue)) { exit }; if (-not \$e) { continue }; " +
-            "Start-Sleep -Milliseconds 400; Get-Event -SourceIdentifier filetusb -ErrorAction SilentlyContinue | Remove-Event; Emit }"
-        val p = ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command", script).redirectErrorStream(true).start()
-        opened(AutoCloseable { p.destroy() })
-        val hook = Thread { p.destroy() }
-        runCatching { Runtime.getRuntime().addShutdownHook(hook) }
+        val cfg = Cfg.lib ?: return
+        val events = LinkedBlockingQueue<Boolean>()
+        opened(AutoCloseable { events.offer(false) })
+        // Held here for as long as Windows may call it: JNA frees a callback nothing refers to.
+        val heard = Cfg.Heard { _, _, _, _, _ -> events.offer(true); 0 }
+        val filter = Memory(FILTER_BYTES.toLong()).apply {
+            clear()
+            setInt(0, FILTER_BYTES)
+            setInt(4, ALL_DEVICES)
+            setInt(8, DEVICE_INSTANCE)
+        }
+        val handle = PointerByReference()
+        if (cfg.CM_Register_Notification(filter, null, heard, handle) != 0) return
         try {
-            p.inputStream.bufferedReader().useLines { lines ->
-                for (line in lines) if (line.startsWith("L")) onChange(parse(line.substring(1)))
+            while (true) {
+                onChange(read())
+                if (!events.take()) return
+                // One plug is a dozen changes over a moment: one look after they settle.
+                Thread.sleep(SETTLE_MS)
+                while (true) if (!(events.poll() ?: break)) return
             }
         } finally {
-            p.destroy()
-            runCatching { Runtime.getRuntime().removeShutdownHook(hook) }
+            // Waits for a call that is under way, so none can arrive after.
+            cfg.CM_Unregister_Notification(handle.value)
         }
     }
 
-    fun read(): List<Seen> {
-        if (!windows) return emptyList()
-        return runCatching {
-            val p = ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command", QUERY).redirectErrorStream(true).start()
-            val out = p.inputStream.readBytes().toString(Charsets.UTF_8)
-            p.waitFor(10, TimeUnit.SECONDS)
-            parse(out)
-        }.getOrDefault(emptyList())
+    fun read(): List<Seen> = phones(entries())
+
+    private fun entries(): List<Entry> {
+        val setup = Setup.lib ?: return emptyList()
+        val cfg = Cfg.lib ?: return emptyList()
+        val set = setup.SetupDiGetClassDevsW(null, WString("USB"), null, PRESENT or ALL_CLASSES) ?: return emptyList()
+        if (Pointer.nativeValue(set) == -1L) return emptyList()
+        try {
+            val out = ArrayList<Entry>()
+            // SP_DEVINFO_DATA: its size, the class, the device's own handle, and a reserved pointer.
+            val size = if (Native.POINTER_SIZE == 8) 32 else 28
+            val info = Memory(size.toLong())
+            var i = 0
+            while (true) {
+                info.clear()
+                info.setInt(0, size)
+                if (!setup.SetupDiEnumDeviceInfo(set, i++, info)) break
+                fun text(what: Int): List<String> {
+                    val need = IntByReference()
+                    val buf = Memory(4096)
+                    if (!setup.SetupDiGetDeviceRegistryPropertyW(set, info, what, null, buf, buf.size().toInt(), need)) return emptyList()
+                    // One string, or several with an empty one at the end.
+                    return String(buf.getCharArray(0, need.value / 2)).split('\u0000').filter { it.isNotEmpty() }
+                }
+                val status = IntByReference()
+                val problem = IntByReference()
+                val known = cfg.CM_Get_DevNode_Status(status, problem, info.getInt(20), 0) == 0
+                out += Entry(
+                    name = (text(FRIENDLY_NAME).ifEmpty { text(DESCRIPTION) }).firstOrNull().orEmpty(),
+                    maker = text(MAKER).firstOrNull().orEmpty(),
+                    type = text(CLASS).firstOrNull().orEmpty(),
+                    compatible = text(COMPATIBLE_IDS),
+                    problem = if (known && status.value and HAS_PROBLEM != 0) problem.value else 0,
+                )
+            }
+            return out
+        } finally {
+            setup.SetupDiDestroyDeviceInfoList(set)
+        }
     }
 
-    /** PowerShell's JSON: one object, an array of them, or nothing. */
-    fun parse(json: String): List<Seen> {
-        val t = json.trim()
-        if (t.isEmpty()) return emptyList()
-        val items: List<JSONObject> = when {
-            t.startsWith("[") -> JSONArray(t).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
-            t.startsWith("{") -> listOf(JSONObject(t))
-            else -> emptyList()
+    private const val SETTLE_MS = 400L
+    private const val PRESENT = 0x2
+    private const val ALL_CLASSES = 0x4
+    private const val DESCRIPTION = 0x0
+    private const val COMPATIBLE_IDS = 0x2
+    private const val CLASS = 0x7
+    private const val MAKER = 0xB
+    private const val FRIENDLY_NAME = 0xC
+    private const val HAS_PROBLEM = 0x400
+
+    /** CM_NOTIFY_FILTER: four numbers, then room for the longest device id. */
+    private const val FILTER_BYTES = 16 + 200 * 2
+    private const val ALL_DEVICES = 0x2
+    private const val DEVICE_INSTANCE = 2
+
+    private val windows = System.getProperty("os.name").orEmpty().startsWith("Windows")
+
+    @Suppress("FunctionName")
+    private interface Setup : StdCallLibrary {
+        fun SetupDiGetClassDevsW(type: Pointer?, enumerator: WString?, parent: Pointer?, flags: Int): Pointer?
+        fun SetupDiEnumDeviceInfo(set: Pointer, index: Int, info: Pointer): Boolean
+        fun SetupDiGetDeviceRegistryPropertyW(set: Pointer, info: Pointer, what: Int, type: IntByReference?, buf: Pointer, size: Int, need: IntByReference): Boolean
+        fun SetupDiDestroyDeviceInfoList(set: Pointer): Boolean
+
+        companion object {
+            val lib: Setup? by lazy { if (windows) runCatching { Native.load("setupapi", Setup::class.java) }.getOrNull() else null }
         }
-        return items.map { o ->
-            val adb = o.optBoolean("Adb", false)
-            val error = o.optInt("ConfigManagerErrorCode", 0)
-            Seen(
-                name = o.optString("Name"),
-                maker = o.optString("Manufacturer"),
-                kind = when {
-                    adb && error != 0 -> Kind.NO_DRIVER
-                    adb -> Kind.ADB
-                    else -> Kind.FILES_ONLY
-                },
-            )
+    }
+
+    @Suppress("FunctionName")
+    private interface Cfg : StdCallLibrary {
+        fun interface Heard : StdCallLibrary.StdCallCallback, Callback {
+            fun changed(handle: Pointer?, context: Pointer?, action: Int, data: Pointer?, size: Int): Int
+        }
+
+        fun CM_Get_DevNode_Status(status: IntByReference, problem: IntByReference, device: Int, flags: Int): Int
+        fun CM_Register_Notification(filter: Pointer, context: Pointer?, heard: Heard, handle: PointerByReference): Int
+        fun CM_Unregister_Notification(handle: Pointer): Int
+
+        companion object {
+            val lib: Cfg? by lazy { if (windows) runCatching { Native.load("cfgmgr32", Cfg::class.java) }.getOrNull() else null }
         }
     }
 }

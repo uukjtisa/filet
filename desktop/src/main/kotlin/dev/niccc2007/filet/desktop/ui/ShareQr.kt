@@ -25,7 +25,7 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import dev.niccc2007.filet.desktop.Endpoint
-import dev.niccc2007.filet.link.DriveLink
+import dev.niccc2007.filet.desktop.ShareLink
 import kotlin.math.floor
 
 /**
@@ -41,15 +41,8 @@ import kotlin.math.floor
  */
 object ShareQr {
 
-    /** The https form: a camera app opens it too, and the fragment keeps the code off any server. */
-    fun link(pcName: String, deviceId: String, e: Endpoint): String = DriveLink(
-        name = "$pcName · ${e.name}",
-        deviceId = deviceId,
-        hosts = e.hosts,
-        port = e.port,
-        share = "a/${e.code}",
-        tls = false,
-    ).link().web()
+    /** See [ShareLink]. */
+    fun link(pcName: String, deviceId: String, e: Endpoint): String = ShareLink.of(pcName, deviceId, e)
 
     /**
      * Rows of modules, or an empty array when [text] cannot be encoded.

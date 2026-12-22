@@ -112,6 +112,35 @@ class BundleMergeTest {
         }
     }
 
+    /** A main app that says it comes in pieces in every way, through references that lead nowhere. */
+    private fun tangled(): ByteArray {
+        val m = AndroidManifestBlock()
+        m.packageName = "com.example.app"
+        m.setVersionCode(7)
+        val app = m.getOrCreateApplicationElement()
+        fun put(tag: String, name: String, value: (com.reandroid.arsc.chunk.xml.ResXmlAttribute) -> Unit = {}) = app.createChildElement(tag).run {
+            getOrCreateAndroidAttribute("name", 0x01010003).setValueAsString(name)
+            if (tag == "meta-data") value(getOrCreateAndroidAttribute("value", 0x01010024))
+        }
+        put("meta-data", "com.android.vending.splits") { it.setTypeAndData(com.reandroid.arsc.value.ValueType.REFERENCE, 0x7f0f0001) }
+        put("meta-data", "com.android.vending.splits.required") { it.setValueAsBoolean(true) }
+        put("meta-data", "com.example.kept") { it.setTypeAndData(com.reandroid.arsc.value.ValueType.REFERENCE, 0x7f0f0002) }
+        put("activity", "com.google.android.play.core.missingsplits.PlayCoreMissingSplitsActivity")
+        put("activity", "com.example.app.Main")
+        m.refresh()
+        return m.bytes
+    }
+
+    @Test fun `a note about pieces that points at nothing is dropped, and the app's own stay`() {
+        val out = File(tmp.root, "out.apk")
+        val b = listOf(piece("base.apk", tangled(), table("app_name", "Maps"), "res/xml/splits0.xml" to "list".toByteArray()), piece("split_en.apk", manifest("config.en"), null))
+        BundleMerge.merge(b, out, watch)
+        ApkModule.loadApkFile(out).use { m ->
+            val names = m.androidManifest.applicationElement.recursiveElements().asSequence().mapNotNull { it.searchAttributeByResourceId(0x01010003)?.valueAsString }.toList()
+            assertEquals(listOf("com.example.kept", "com.example.app.Main"), names)
+        }
+    }
+
     @Test fun `pieces that don't belong together are refused before anything is written`() {
         val out = File(tmp.root, "out.apk")
         val b = bundle()

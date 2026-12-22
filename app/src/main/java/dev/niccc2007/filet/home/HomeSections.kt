@@ -53,6 +53,9 @@ object HomeFolds {
     /** The whole-phone categories. Issue #4, and see `MediaCategory`. */
     const val CATEGORIES = "categories"
 
+    /** One group of the Storage card's drives, when they are grouped by kind. */
+    internal fun drives(kind: HomeArrange.DriveKind): String = "drives." + kind.name
+
     /**
      * Folded until somebody opens them. Empty: the one section that started shut was the
      * tracked-folder list, which no longer exists. A stored fold id for it is simply never

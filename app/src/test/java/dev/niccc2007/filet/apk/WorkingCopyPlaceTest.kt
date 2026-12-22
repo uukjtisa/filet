@@ -37,6 +37,26 @@ class WorkingCopyPlaceTest {
     }
 
     @Test
+    fun `a bundle's folders say what they are, and each is a workspace's top itself`() {
+        fun line(rest: String) = BundleLayout.meaning(rest.split('/'), isDir = true)
+        assertEquals("Main app", line("base"))
+        assertEquals("Module: offline maps", line("split_offline_maps"))
+        assertEquals("Processor, screen and language pieces", line("pieces"))
+        assertEquals("native libraries for arm64-v8a", line("pieces/arm64_v8a"))
+        assertEquals("native libraries for arm64-v8a", line("pieces/maps_arm64_v8a"))
+        assertEquals("pictures for xxhdpi screens", line("pieces/xxhdpi"))
+        assertEquals("English text", line("pieces/en"))
+        assertEquals(null, line("res"))
+        val area = "/x/" + dev.niccc2007.filet.data.FiletStore.Area.APKWORK.folder + "/app-1/"
+        fun code(p: String) = WorkingCopyPlace.isCodeFolder(VPath.of("local", area + p))
+        fun manifest(p: String) = WorkingCopyPlace.isManifest(VPath.of("local", area + p))
+        for (p in listOf("smali", "base/smali", "split_x/smali_classes2", "pieces/en/smali")) assertTrue(p, code(p))
+        for (p in listOf("assets/smali", "base/assets/smali", "pieces/smali")) assertFalse(p, code(p))
+        for (p in listOf("AndroidManifest.xml", "base/AndroidManifest.xml", "pieces/en/AndroidManifest.xml")) assertTrue(p, manifest(p))
+        assertFalse(manifest("unknown/AndroidManifest.xml"))
+    }
+
+    @Test
     fun `only a smali folder at a workspace's top is drawn as a dex`() {
         fun at(p: String) = WorkingCopyPlace.isCodeFolder(VPath.of("local", p))
         assertTrue(at("$copy/smali"))

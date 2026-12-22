@@ -89,6 +89,12 @@ class ApkWorks(
 
     private fun copyOf(node: VNode) = WorkingCopy(graph.files.apkWorkDir(node.path))
 
+    private fun bundleCopyOf(node: VNode) = BundleCopy(graph.files.apkWorkDir(node.path))
+
+    private fun isBundle(node: VNode) = BundleRoute.isBundle(node.name)
+
+    private val sign: (File, File, Int) -> Unit = { from, to, minSdk -> ApkSign.sign(graph.signingKeys.filets(), from, to, minSdk) }
+
     /** The folder the workspace is in. */
     fun folder(node: VNode): VPath = graph.files.vpath(graph.files.apkWorkDir(node.path))
 
@@ -97,7 +103,6 @@ class ApkWorks(
 
     /** Why none of this can be done to [node], or null when it can. */
     fun blocked(node: VNode): String? = when {
-        BundleRoute.isBundle(node.name) -> "A bundle holds several APKs. Extract it, then open the base APK."
         graph.vfs.osPath(node.path) == null -> "Only APKs on this phone's storage, not inside an archive or on a remote"
         else -> null
     }
@@ -108,7 +113,10 @@ class ApkWorks(
     private fun made(node: VNode, tail: String): VPath? = node.path.parent?.child(ApkWorkWords.stem(node.name) + tail)
 
     /** Where a build goes unless another place is chosen: beside the APK, named after it. */
-    fun defaultSave(node: VNode): ApkSave.New? = node.path.parent?.let { ApkSave.New(it, ApkWorkWords.stem(node.name) + ApkWorkWords.BUILT) }
+    fun defaultSave(node: VNode): ApkSave.New? = node.path.parent?.let { ApkSave.New(it, ApkWorkWords.stem(node.name) + ApkWorkWords.tail(node.name, ApkWorkWords.BUILT)) }
+
+    /** Whether a save may take [node]'s own place: an .apkm is APKMirror's, which Filet reads and never writes. */
+    fun canReplace(node: VNode): Boolean = !node.name.endsWith(".apkm", ignoreCase = true)
 
     /** The folders workspaces are kept in, as plain paths: one for each place the setting allows. */
     fun roots(): List<String> = graph.files.apkWorkRoots().map { it.absolutePath.replace(File.separatorChar, '/') }
@@ -119,9 +127,12 @@ class ApkWorks(
      */
     suspend fun copyAt(root: String, inspect: Boolean = true): Found? = withContext(Dispatchers.IO) {
         val dir = File(root)
-        val state = WorkingCopy(dir).state()?.takeIf { it.decompiled } ?: return@withContext null.also { found.remove(root) }
+        val bundle = BundleCopy(dir).state()
+        val state = bundle?.let { overview(BundleCopy(dir), it) } ?: WorkingCopy(dir).state()?.takeIf { it.decompiled }
+            ?: return@withContext null.also { found.remove(root) }
         val apk = runCatching { graph.vfs.stat(graph.files.vpath(File(state.source))) }.getOrNull()
-        val dexes = dir.listFiles { f -> f.isDirectory && WorkingCopy.isSmaliDir(f.name) }.orEmpty().map { it.name }
+        val holders = bundle?.modules?.map { File(dir, it.place) } ?: listOf(dir)
+        val dexes = holders.flatMap { h -> h.listFiles { f -> f.isDirectory && WorkingCopy.isSmaliDir(f.name) }.orEmpty().map { it.name } }
         // The name and version from the last look while it is the same APK, so the quick read
         // doesn't blank them; the look inside the APK is what takes the time.
         val was = found[root]?.takeIf { it.apk?.path == apk?.path && it.apk?.mtime == apk?.mtime }
@@ -149,31 +160,43 @@ class ApkWorks(
         graph.apkTools.installRead(node.path)?.let { InstallCase.of(it.apk, it.installed, it.phone) to it.packageName }
     }.getOrNull()
 
-    /** The manifest of the workspace at [root], as the text file it is there. */
-    suspend fun manifestIn(root: String): VNode? =
-        runCatching { graph.vfs.stat(graph.files.vpath(File(root, WorkingCopy.MANIFEST))) }.getOrNull()
+    /** The manifest of the workspace at [root], as the text file it is there: the main app's, in a bundle's. */
+    suspend fun manifestIn(root: String): VNode? = listOf("", "base/").firstNotNullOfOrNull { at ->
+        runCatching { graph.vfs.stat(graph.files.vpath(File(root, at + WorkingCopy.MANIFEST))) }.getOrNull()
+    }
+
+    /**
+     * A bundle's workspace told the way one APK's is, for the screen and the dashboard, which ask
+     * the same things of either.
+     */
+    private fun overview(copy: BundleCopy, s: BundleCopy.State): WorkingCopy.State {
+        val each = s.modules.mapNotNull { copy.copyOf(it).state() }
+        return WorkingCopy.State(
+            s.source, s.size, s.mtime, s.decompiledAt, each.sumOf { it.smaliFiles }, each.sumOf { it.bytes },
+            decoded = each.firstOrNull()?.decoded != false, builtAt = s.builtAt, builtTo = s.builtTo,
+        )
+    }
 
     /** A workspace's folder, as [copyAt] found it: its APK's name, the APK, its code folders in order. */
     class Found(val name: String, val apk: VNode?, val smali: List<String>, val label: String? = null, val version: String? = null)
 
     /** Reads what is there for [node] off the disk. */
     suspend fun look(node: VNode) {
-        if (BundleRoute.isBundle(node.name)) {
-            val merged = made(node, ApkWorkWords.MERGED)?.let { p -> withContext(Dispatchers.IO) { runCatching { graph.vfs.stat(p) }.getOrNull() } }
-            set(node) { it.copy(merged = merged) }
-            return
-        }
         if (blocked(node) != null) return
         val found = withContext(Dispatchers.IO) {
             val wc = copyOf(node)
+            val bundle = if (isBundle(node)) bundleCopyOf(node) else null
             // A copy holding only an edited manifest was the old way to edit one; it is no workspace.
-            val copy = wc.state()?.takeIf { it.decompiled }
+            val copy = if (bundle != null) bundle.state()?.let { overview(bundle, it) } else wc.state()?.takeIf { it.decompiled }
             val stale = copy?.staleFor(fileOf(node)) == true
             suspend fun stat(p: VPath?) = p?.let { runCatching { graph.vfs.stat(it) }.getOrNull() }
             val built = copy?.builtTo?.takeIf { it.isNotEmpty() }?.let { stat(graph.files.vpath(File(it))) }
-                ?: stat(made(node, ApkWorkWords.BUILT))
-            val changes = if (copy != null && copy.layout >= WorkingCopy.LAYOUT && !stale) runCatching { wc.changes().count }.getOrNull() else null
-            ApkWork(copy, stale, changes, built, stat(made(node, ApkWorkWords.SIGNED)))
+                ?: stat(made(node, ApkWorkWords.tail(node.name, ApkWorkWords.BUILT)))
+            val changes = if (copy != null && copy.layout >= WorkingCopy.LAYOUT && !stale) runCatching { bundle?.changes()?.values?.sum() ?: wc.changes().count }.getOrNull() else null
+            ApkWork(
+                copy, stale, changes, built, stat(made(node, ApkWorkWords.tail(node.name, ApkWorkWords.SIGNED))),
+                merged = if (bundle != null) stat(made(node, ApkWorkWords.MERGED)) else null,
+            )
         }
         set(node) { found.copy(running = it.running, failed = it.failed, mergeSteps = it.mergeSteps) }
     }
@@ -188,6 +211,12 @@ class ApkWorks(
         val was = copyOf(node)
         val home = WorkingCopy(graph.files.apkWorkHome(node.path))
         val apk = fileOf(node)
+        if (isBundle(node)) {
+            BundleCopy(home.dir).decompile(apk, readBundle(node).pieces, onProgress = report)
+            if (was.dir != home.dir) scope.launch(Dispatchers.IO) { runCatching { was.delete() } }
+            graph.ledger.landed(id, folder(node).toString(), listOf(folder(node).toString() to true))
+            return@run "Decompiled ${node.name}"
+        }
         // A manifest edited in the old way, kept in a copy of its own, is carried into the workspace.
         val edited = was.oldManifest(apk)
         home.decompile(apk, manifest = edited, onProgress = report)
@@ -200,8 +229,10 @@ class ApkWorks(
     fun reset(node: VNode): Unit = run(node, ApkStep.RESET, "Resetting", { reset(node) }) { _, report ->
         val copy = copyOf(node)
         val apk = fileOf(node)
-        copy.upgrade(apk, report)
-        val n = copy.reset(apk, report)
+        val n = if (isBundle(node)) bundleCopyOf(node).reset(apk, report) else {
+            copy.upgrade(apk, report)
+            copy.reset(apk, report)
+        }
         if (n == 0) "Nothing was changed in the workspace" else "Reset ${ApkWorkWords.files(n)} in the workspace"
     }
 
@@ -211,6 +242,7 @@ class ApkWorks(
      */
     fun build(node: VNode, save: ApkSave, done: (VNode) -> Unit = {}): Unit =
         run(node, ApkStep.REBUILD, "Building", { build(node, save, done) }) { id, report ->
+            if (isBundle(node)) return@run buildBundle(node, save, done, id, report)
             val copy = copyOf(node)
             val apk = fileOf(node)
             copy.upgrade(apk, report)
@@ -232,6 +264,46 @@ class ApkWorks(
             }
         }
 
+    private suspend fun buildBundle(node: VNode, save: ApkSave, done: (VNode) -> Unit, id: Long, report: (String, Float?) -> Unit): String {
+        val copy = bundleCopyOf(node)
+        val sealed = File(copy.dir, WorkingCopy.META + "/built")
+        try {
+            copy.build(fileOf(node), sealed, sign, report).use { built ->
+                val saved = place(node, save, id, report) { to -> sealed.copyTo(to, overwrite = true) }
+                if (save == ApkSave.Replace) {
+                    copy.adopt(built, fileOf(saved))
+                    withContext(Dispatchers.Main) { done(saved) }
+                }
+                copy.built(fileOf(saved))
+                return "Saved ${saved.name}"
+            }
+        } finally {
+            sealed.delete()
+        }
+    }
+
+    /** The bundle [node] signed again, with the main APK's manifest replaced by [manifest] when there is one. */
+    private suspend fun resignBundle(node: VNode, manifest: ByteArray?, save: ApkSave, id: Long, report: (String, Float?) -> Unit): VNode {
+        val dir = File(graph.app.cacheDir, "bundle-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val file = fileOf(node)
+            // Its pieces on their way, and the bundle made from them, both there at once.
+            check(dir.usableSpace > file.length() * 2) { "Not enough space on the phone: ${dev.niccc2007.filet.browser.humanSize(file.length() * 2)} needed." }
+            val out = File(dir, "out")
+            val copy = bundleCopyOf(node)
+            val wasCurrent = copy.state()?.staleFor(file) == false
+            BundleCopy.resign(file, readBundle(node).pieces, manifest, out, File(dir, "work"), sign, report).use { sealed ->
+                val saved = place(node, save, id, report) { to -> out.copyTo(to, overwrite = true) }
+                if (save == ApkSave.Replace && wasCurrent) {
+                    runCatching { copy.takeManifests(sealed, fileOf(saved)) }.onFailure { FiletLog.w("apk", "workspace kept its manifest", it) }
+                }
+                return saved
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     /**
      * [node] with [manifest] in place of its own manifest, signed and saved where [save] says: a
      * quick change that needs no workspace. A workspace there already keeps its own edits; when its
@@ -239,6 +311,14 @@ class ApkWorks(
      */
     fun saveManifest(node: VNode, manifest: String, save: ApkSave, done: (VNode) -> Unit = {}, then: (() -> Unit)? = null): Unit =
         run(node, ApkStep.MANIFEST, "Saving", { saveManifest(node, manifest, save, done, then) }) { id, report ->
+            if (isBundle(node)) {
+                val saved = resignBundle(node, encodeManifest(manifestFile(node), manifest), save, id, report)
+                withContext(Dispatchers.Main) {
+                    then?.invoke()
+                    if (save == ApkSave.Replace) done(saved)
+                }
+                return@run "Saved ${saved.name}"
+            }
             val apk = fileOf(node)
             val bytes = encodeManifest(apk, manifest)
             val unsigned = File(graph.app.cacheDir, "manifest-${System.nanoTime()}.apk")
@@ -262,7 +342,8 @@ class ApkWorks(
 
     fun sign(node: VNode): Unit = run(node, ApkStep.SIGN, "Signing", { sign(node) }) { id, report ->
         val apk = fileOf(node)
-        val out = made(node, ApkWorkWords.SIGNED) ?: throw IllegalStateException("There is no folder to put the result in.")
+        val out = made(node, ApkWorkWords.tail(node.name, ApkWorkWords.SIGNED)) ?: throw IllegalStateException("There is no folder to put the result in.")
+        if (isBundle(node)) return@run "Saved " + resignBundle(node, null, ApkSave.New(out.parent!!, out.name), id, report).name
         "Saved " + save(node, apk, WorkingCopy.manifestOf(apk), ApkSave.New(out.parent!!, out.name), id, report).name
     }
 
@@ -377,13 +458,18 @@ class ApkWorks(
         report: (String, Float?) -> Unit,
     ): VNode {
         // The minimum version as the APK now says it, which an edit may have just changed.
-        val minSdk = runCatching { AndroidManifestBlock.load(manifest.inputStream()).minSdkVersion }.getOrNull() ?: ApkSign.MIN_SDK
-        return when (to) {
+        val minSdk = runCatching { Arsc.alone { AndroidManifestBlock.load(manifest.inputStream()).minSdkVersion } }.getOrNull() ?: ApkSign.MIN_SDK
+        return place(node, to, id, report) { sign(input, it, minSdk) }
+    }
+
+    /** What [write] makes, saved where [to] says; see [save]. */
+    private suspend fun place(node: VNode, to: ApkSave, id: Long, report: (String, Float?) -> Unit, write: (File) -> Unit): VNode =
+        when (to) {
             is ApkSave.New -> {
                 val out = to.folder.child(to.name)
                 val file = File(graph.vfs.osPath(out) ?: throw IllegalStateException("Filet can only save an APK on this phone's storage."))
                 if (file.parentFile?.canWrite() != true) throw IllegalStateException("Filet can't save in this folder. Choose another one.")
-                ApkSign.sign(graph.signingKeys.filets(), input, file, minSdk)
+                write(file)
                 graph.ledger.landed(id, to.folder.toString(), listOf(out.toString() to false))
                 graph.vfs.stat(out) ?: throw IllegalStateException("The APK wasn't saved.")
             }
@@ -391,7 +477,7 @@ class ApkWorks(
                 val apk = fileOf(node)
                 val part = File(apk.parentFile, ".${apk.name}.filet-part")
                 try {
-                    ApkSign.sign(graph.signingKeys.filets(), input, part, minSdk)
+                    write(part)
                     report("putting the original in the bin", null)
                     graph.bins.takeAside(node) ?: throw IllegalStateException("The original couldn't go to the bin, so nothing was replaced.")
                     val now = graph.vfs.rename(graph.files.vpath(part), node.name)
@@ -402,7 +488,6 @@ class ApkWorks(
                 }
             }
         }
-    }
 
     private fun run(
         node: VNode,
@@ -536,8 +621,31 @@ class ApkWorks(
         return dev.niccc2007.filet.apk.manifest.ManifestCodec(apk).use { it.encode(text) }
     }
 
+    /**
+     * The APK whose manifest is [node]'s: itself, or a bundle's main APK, copied out for as long as
+     * its manifest is being edited ([closeManifest]).
+     */
+    private suspend fun manifestFile(node: VNode): File {
+        if (!isBundle(node)) return fileOf(node)
+        val bundle = fileOf(node)
+        val name = "${bundle.path.hashCode().toUInt()}-${bundle.length()}-${bundle.lastModified()}.apk"
+        val to = File(mainApks, name)
+        if (to.isFile) return to
+        val base = readBundle(node).base
+        val part = File(mainApks, "$name.${System.nanoTime()}.part").apply { parentFile?.mkdirs() }
+        try {
+            BundleReader.Zipped(bundle).use { z -> z.open(base.entry).use { from -> part.outputStream().use { from.copyTo(it) } } }
+            check(part.renameTo(to) || to.isFile) { "The main APK in this bundle couldn't be read." }
+        } finally {
+            part.delete()
+        }
+        return to
+    }
+
+    private val mainApks get() = File(graph.app.cacheDir, "main-apks")
+
     suspend fun openManifest(node: VNode): ManifestOpened = withContext(Dispatchers.IO) {
-        manifestCodec(fileOf(node)) { c ->
+        manifestCodec(manifestFile(node)) { c ->
             val text = c.decode(graph.app.cacheDir)
             val label = runCatching { dev.niccc2007.filet.apk.manifest.Manifest.of(text).label }.getOrNull()
             ManifestOpened(text, listOfNotNull(label?.let { l -> c.string(l)?.let { l to it } }).toMap())
@@ -546,7 +654,7 @@ class ApkWorks(
 
     /** Why [text] can't be saved into [node], or null when it can: the encoder's own words. */
     suspend fun checkManifest(node: VNode, text: String): String? = withContext(Dispatchers.IO) {
-        runCatching { manifestCodec(fileOf(node)) { it.encode(text) } }.exceptionOrNull()?.let { e ->
+        runCatching { manifestCodec(manifestFile(node)) { it.encode(text) } }.exceptionOrNull()?.let { e ->
             (e as? dev.niccc2007.filet.apk.manifest.XmlError)?.message ?: generateSequence(e) { it.cause }.last().message ?: e.toString()
         }
     }
@@ -555,6 +663,8 @@ class ApkWorks(
     fun closeManifest() = synchronized(this) {
         codec?.second?.let { runCatching { it.close() } }
         codec = null
+        // Not under a save still reading it: that one leaves it for the next close.
+        if (job?.isActive != true) mainApks.deleteRecursively()
     }
 
     companion object {

@@ -1,19 +1,20 @@
-# Writes packaging/fdnt.classlist: the classes the installed app loads up to its first frame.
+# Writes packaging/fdnt.classlist: the classes the window loads up to its first frame.
 #
-# It starts the installed app once through a second launcher whose settings add
-# -XX:DumpLoadedClassList, against an empty settings folder so no share or drive of this PC is
-# touched, waits for the first frame (its line in starts.txt), and closes it. The launcher and the
-# empty folder are removed afterwards.
+# It starts the app once, against an empty settings folder so no share or drive of this PC is
+# touched, with -XX:DumpLoadedClassList added to the settings of the window's own launcher
+# ("Filet Desktop.cfg"), waits for the first frame (its line in starts.txt), and closes it. The
+# launcher's settings are put back and the empty folder is removed afterwards. -App takes a folder
+# built by createDistributable as well as an install; an installed copy may stay open meanwhile.
 param([string]$App = (Join-Path $env:LOCALAPPDATA 'Filet Desktop Network Tool'))
 $ErrorActionPreference = 'Stop'
 $name = 'Filet Desktop Network Tool'
 $out = Join-Path $PSScriptRoot 'fdnt.classlist'
 $list = Join-Path $env:TEMP 'fdnt-train.classlist'
 $data = Join-Path $env:TEMP 'fdnt-train'
-$exe = Join-Path $App 'fdnt-train.exe'
-$cfg = Join-Path $App 'app\fdnt-train.cfg'
-Copy-Item (Join-Path $App "$name.exe") $exe -Force
-(Get-Content (Join-Path $App "app\$name.cfg")) | Where-Object { $_ -notmatch 'SharedArchiveFile' } |
+$exe = Join-Path $App "$name.exe"
+$cfg = Join-Path $App 'app\Filet Desktop.cfg'
+$was = Get-Content $cfg
+$was | Where-Object { $_ -notmatch 'SharedArchiveFile' } |
     ForEach-Object { $_; if ($_ -like 'java-options=-Dskiko.library.path*') { "java-options=-XX:DumpLoadedClassList=$list" } } |
     Set-Content $cfg
 Remove-Item $list, $data -Recurse -Force -ErrorAction SilentlyContinue
@@ -30,7 +31,7 @@ try {
 } finally {
     & taskkill.exe /T /F /PID $p.Id 2>&1 | Out-Null
     Start-Sleep -Milliseconds 800
-    Remove-Item $exe, $cfg -Force -ErrorAction SilentlyContinue
+    Set-Content $cfg $was
     Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
 }
 $head = @(

@@ -53,7 +53,7 @@ fun ApkSavePrompt(vm: BrowserViewModel) {
         DlgBody {
             if (first != null) {
                 DlgOption(
-                    !replace, "Save as a new APK", sub = name,
+                    !replace, if (BundleRoute.isBundle(node.name)) "Save as a new bundle" else "Save as a new APK", sub = name,
                     content = {
                         val f = folder ?: return@DlgOption
                         DlgPlace("", f.name.ifEmpty { f.toString() }, sub = vm.placeWords(f), lit = true) {
@@ -66,7 +66,7 @@ fun ApkSavePrompt(vm: BrowserViewModel) {
                     },
                 ) { replace = false }
             }
-            DlgOption(
+            if (works.canReplace(node)) DlgOption(
                 replace, "Replace ${node.name}",
                 sub = if (workspace) "The original goes to the bin. The workspace follows the new one." else "The original goes to the bin.",
             ) { replace = true }

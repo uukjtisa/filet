@@ -56,6 +56,8 @@ class MountController(
     private val scope: CoroutineScope,
     loadPhones: () -> List<KnownPhone> = { emptyList() },
     private val savePhones: (List<KnownPhone>) -> Unit = {},
+    /** Whether a drive whose phone is back is mounted again by itself. */
+    private val remounts: () -> Boolean = { true },
     /** This PC's device id, so the sweep does not list this PC's own shares. */
     private val selfId: String = "",
     /** The sweep itself, replaceable so the controller can be driven without a network. */
@@ -106,6 +108,8 @@ class MountController(
     val notices: StateFlow<List<String>> = _notices.asStateFlow()
 
     fun dismiss(notice: String) = _notices.update { it - notice }
+
+    fun tell(notice: String) = _notices.update { it + notice }
 
     /** Moves already tried, by [MountModel.attemptKey], so a failed one is not retried in a loop. */
     private val tried = HashSet<String>()
@@ -174,6 +178,7 @@ class MountController(
         if ("back" in _busy.value) return
         val rows = MountModel.rows(_known.value, MountModel.seen(peers.value, _swept.value), _mounts.value.map { it.attached })
             .filter { it.id !in _busy.value && it.phone != null }
+        if (!remounts()) return
         val due = rows.filter { if (it.drive == null) it.phone!!.keep else !it.drive.own }
         if (due.isEmpty()) return
         _busy.update { it + "back" }

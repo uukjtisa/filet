@@ -57,10 +57,8 @@ fun WindowScope.TitleBar(
     state: WindowState,
     title: String,
     onClose: () -> Unit,
-    /** The gear: opens Settings. */
-    onSettings: (() -> Unit)? = null,
-    /** Hides the window to the tray; null where the system has no tray. */
-    onTray: (() -> Unit)? = null,
+    /** The power button beside the title: shuts the tool down, after asking. */
+    onOff: () -> Unit,
 ) {
     val w = window
     val maximised = state.placement == WindowPlacement.Maximized
@@ -100,9 +98,10 @@ fun WindowScope.TitleBar(
             FolderMark(Modifier.size(16.dp))
             Spacer(Modifier.width(10.dp))
             Txt(title, 12.5, Ink.soft, bold = true, oneLine = true)
+            Spacer(Modifier.width(8.dp))
+            // Far from the close button on purpose: one sends the window away, this ends everything.
+            GlyphButton(Glyph.POWER, "Shut down", ink = Ink.warn, hotFill = Color(0xFF3A2A14), onClick = onOff)
         }
-        onSettings?.let { Tip("Settings") { ChromeButton(Chrome.SETTINGS, it) } }
-        onTray?.let { Tip("Put in tray") { ChromeButton(Chrome.TRAY, it) } }
         ChromeButton(Chrome.MINIMISE) { state.isMinimized = true }
         ChromeButton(if (maximised) Chrome.RESTORE else Chrome.MAXIMISE) { toggleMaximised(state, w) }
         ChromeButton(Chrome.CLOSE, onClose)
@@ -115,7 +114,7 @@ private const val DOUBLE_MS = 400L
 /** A glyph's name, shown under the pointer after a moment. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Tip(text: String, content: @Composable () -> Unit) {
+internal fun Tip(text: String, content: @Composable () -> Unit) {
     androidx.compose.foundation.TooltipArea(
         tooltip = {
             Box(Modifier.background(Color(0xFF11181B), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -139,7 +138,7 @@ private fun toggleMaximised(state: WindowState, w: java.awt.Window) {
     state.placement = WindowPlacement.Maximized
 }
 
-private enum class Chrome { SETTINGS, TRAY, MINIMISE, MAXIMISE, RESTORE, CLOSE }
+private enum class Chrome { MINIMISE, MAXIMISE, RESTORE, CLOSE }
 
 /** A boxless glyph button; the close one turns red under the pointer. */
 @Composable
@@ -162,30 +161,10 @@ private fun ChromeButton(kind: Chrome, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         val ink = if (hot) (if (close) Color.White else GLYPH_HOT) else GLYPH
-        Canvas(Modifier.size(if (kind == Chrome.SETTINGS || kind == Chrome.TRAY) 12.dp else 10.dp)) {
+        Canvas(Modifier.size(10.dp)) {
             val s = size.width
             val stroke = Stroke(width = 1.2.dp.toPx())
             when (kind) {
-                Chrome.SETTINGS -> {
-                    // A gear: a ring and eight short teeth.
-                    val c = Offset(s / 2, s / 2)
-                    drawCircle(ink, s * 0.26f, c, style = stroke)
-                    for (i in 0 until 8) {
-                        val a = Math.toRadians(i * 45.0)
-                        val dx = kotlin.math.cos(a).toFloat()
-                        val dy = kotlin.math.sin(a).toFloat()
-                        drawLine(ink, Offset(c.x + dx * s * 0.36f, c.y + dy * s * 0.36f), Offset(c.x + dx * s * 0.5f, c.y + dy * s * 0.5f), stroke.width)
-                    }
-                }
-                Chrome.TRAY -> {
-                    // An arrow down into a tray.
-                    drawLine(ink, Offset(s / 2, 0f), Offset(s / 2, s * 0.62f), stroke.width)
-                    drawLine(ink, Offset(s * 0.25f, s * 0.38f), Offset(s / 2, s * 0.64f), stroke.width)
-                    drawLine(ink, Offset(s * 0.75f, s * 0.38f), Offset(s / 2, s * 0.64f), stroke.width)
-                    drawLine(ink, Offset(0f, s * 0.7f), Offset(0f, s), stroke.width)
-                    drawLine(ink, Offset(0f, s), Offset(s, s), stroke.width)
-                    drawLine(ink, Offset(s, s), Offset(s, s * 0.7f), stroke.width)
-                }
                 Chrome.MINIMISE -> drawLine(ink, Offset(0f, s / 2), Offset(s, s / 2), stroke.width)
                 Chrome.MAXIMISE -> drawRect(ink, style = stroke)
                 Chrome.RESTORE -> {

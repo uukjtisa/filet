@@ -12,6 +12,7 @@ import com.android.tools.smali.util.ClassFileNameHandler
 import com.reandroid.apk.ApkModule
 import com.reandroid.apk.ApkModuleXmlDecoder
 import com.reandroid.apk.ApkModuleXmlEncoder
+import com.reandroid.arsc.chunk.TableBlock
 import dev.niccc2007.filet.apk.WorkspaceLayout.Changes
 import dev.niccc2007.filet.apk.WorkspaceLayout.Rec
 import dev.niccc2007.filet.log.FiletLog
@@ -195,11 +196,13 @@ class WorkingCopy(val dir: File) {
         into.mkdirs()
         val stage = File(into, "$META/decode")
         val decoded = try {
-            ApkModule.loadApkFile(apk).use { m ->
-                val d = ApkModuleXmlDecoder(m)
-                // The code is disassembled by Filet, one dex at a time, with the names kept apart.
-                d.setDexDecoder { _, _ -> }
-                d.decode(stage)
+            Arsc.alone {
+                ApkModule.loadApkFile(apk).use { m ->
+                    val d = ApkModuleXmlDecoder(m)
+                    // The code is disassembled by Filet, one dex at a time, with the names kept apart.
+                    d.setDexDecoder { _, _ -> }
+                    d.decode(stage)
+                }
             }
             arrange(stage, into)
             true
@@ -429,7 +432,7 @@ class WorkingCopy(val dir: File) {
             if (s.decoded) {
                 val stage = File(meta, "manifest").apply { deleteRecursively(); mkdirs() }
                 try {
-                    ApkModule.loadApkFile(apk).use { ApkModuleXmlDecoder(it).decodeAndroidManifest(stage) }
+                    decodeText(apk, stage, resources = false)
                     move(File(stage, MANIFEST), f)
                 } finally {
                     stage.deleteRecursively()
@@ -499,15 +502,26 @@ class WorkingCopy(val dir: File) {
         ch.count
     }
 
+    /**
+     * [apk]'s manifest, and its [resources], as text in [stage]. A piece of a bundle can have no
+     * resources at all (one processor's libraries), and the library asks for a table even to write
+     * the manifest out, so such an APK is given an empty one that is never kept.
+     */
+    private fun decodeText(apk: File, stage: File, resources: Boolean) = Arsc.alone {
+        ApkModule.loadApkFile(apk).use { m ->
+            val had = m.hasTableBlock()
+            if (!had) m.setTableBlock(TableBlock().apply { newPackage(0x7f, m.packageName ?: "app") })
+            val d = ApkModuleXmlDecoder(m)
+            d.decodeAndroidManifest(stage)
+            if (resources && had) d.decodeResourceTable(stage)
+        }
+    }
+
     /** The manifest and resources decoded again from [apk], in place of the ones here. */
     private fun redoResources(apk: File) {
         val stage = File(dir, "$META/redo").apply { deleteRecursively(); mkdirs() }
         try {
-            ApkModule.loadApkFile(apk).use { m ->
-                val d = ApkModuleXmlDecoder(m)
-                d.decodeAndroidManifest(stage)
-                d.decodeResourceTable(stage)
-            }
+            decodeText(apk, stage, resources = true)
             File(dir, MANIFEST).delete()
             File(dir, RES).deleteRecursively()
             File(dir, WorkspaceLayout.PACKAGES).deleteRecursively()
@@ -718,10 +732,12 @@ class WorkingCopy(val dir: File) {
             File(dir, WorkspaceLayout.PACKAGES).takeIf { it.isDirectory }?.let { more ->
                 more.walk().filter { it.isFile }.forEach { place(it, File(stage, "resources/" + it.relativeTo(more).path)) }
             }
-            val encoder = ApkModuleXmlEncoder()
-            encoder.setDexEncoder { _, _ -> emptyList() }
-            encoder.scanDirectory(stage)
-            encoder.apkModule.use { it.writeApk(to) }
+            Arsc.alone {
+                val encoder = ApkModuleXmlEncoder()
+                encoder.setDexEncoder { _, _ -> emptyList() }
+                encoder.scanDirectory(stage)
+                encoder.apkModule.use { it.writeApk(to) }
+            }
             return to
         } finally {
             stage.deleteRecursively()

@@ -62,6 +62,15 @@ data class Endpoint(
 data class AddressUrl(val adapter: String, val ip: String, val url: String) : java.io.Serializable
 
 /**
+ * Whether this launch starts sharing: when the last run was sharing and nobody pressed Stop, or
+ * when the updater reopens the app with `--share` after installing. Pure.
+ *
+ * Decision: resume rather than wait for Start. "Start with this computer" exists so a phone can
+ * reach the PC after a reboot, and a tool that opens at login with sharing off does not do that.
+ */
+internal fun sharesAtLaunch(args: Array<String>, wasSharing: Boolean): Boolean = wasSharing || "--share" in args
+
+/**
  * Configured folders, served by `:core-dav`'s `WebDavServer`, announced over mDNS.
  *
  * Every [Share] becomes its own server-side share with its own code ([Account.codeFor]) and its
@@ -88,10 +97,10 @@ class HostService(
         onEvent = { publish(it) },
         pictures = if (ShellPicture.available) { path, px -> ShellPicture.jpeg(path.path, px) } else null,
         // What `/.well-known/filet` says this PC is, so a phone's sweep can find it by id.
-        identity = { FiletHello.Identity(config.deviceId, selfName, "pc") },
+        identity = { FiletHello.Identity(config.deviceId, name, "pc") },
     )
 
-    val beacon: MdnsBeacon? = mdns?.let { MdnsBeacon(it, selfName, config.deviceId) }
+    val beacon: MdnsBeacon? = mdns?.let { MdnsBeacon(it, { name }, config.deviceId) }
 
     init {
         // Bug identified here: the beacon was built and never handed to the server, so
@@ -101,6 +110,15 @@ class HostService(
         // beacon the same way in FiletApp; the desktop simply never did.
         server.beacon = beacon
     }
+
+    /** Told of each block of a file the shares send (`true`) or take in, with the file's path on this PC. */
+    fun onBytes(tell: (path: String, bytes: Int, out: Boolean) -> Unit) {
+        server.onBytes = { path, n, out -> tell(path.path, n, out) }
+    }
+
+    /** How many devices have asked for anything in the last [withinMs]. */
+    fun connected(now: Long = System.currentTimeMillis(), withinMs: Long = 120_000): Int =
+        last?.clients?.count { now - it.lastSeen < withinMs } ?: 0
 
     /** What the server announces through. Exposed so a test can keep the two wired. */
     internal val announcer: DavAnnouncer? get() = server.beacon
@@ -152,7 +170,16 @@ class HostService(
     val password: String get() = config.account.password
     val deviceId: String get() = config.deviceId
     /** This PC as other devices list it: the name its announcements and its QR codes carry. */
-    val name: String get() = selfName
+    val name: String get() = config.pcName.ifBlank { selfName }
+
+    /** Call this PC [to] on other devices; blank goes back to Windows' name. Shares are announced again under it. */
+    fun setName(to: String) {
+        val clean = to.trim().take(NAME_MOST)
+        if (clean == config.pcName) return
+        update(config.copy(pcName = clean.takeIf { it != selfName }.orEmpty()))
+        restartIfRunning()
+    }
+
     val configFile get() = store.file
 
     var autostart: Boolean
@@ -163,6 +190,26 @@ class HostService(
     var trayAtStart: Boolean
         get() = config.trayAtStart
         set(value) = update(config.copy(trayAtStart = value))
+
+    var closeTo: CloseTo
+        get() = config.closeTo
+        set(value) = update(config.copy(closeTo = value))
+
+    var trayCard: Boolean
+        get() = config.trayCard
+        set(value) = update(config.copy(trayCard = value))
+
+    var newWritable: Boolean
+        get() = config.newWritable
+        set(value) = update(config.copy(newWritable = value))
+
+    var remount: Boolean
+        get() = config.remount
+        set(value) = update(config.copy(remount = value))
+
+    var openOnMount: Boolean
+        get() = config.openOnMount
+        set(value) = update(config.copy(openOnMount = value))
 
     /** Whether sharing was on when the tool last ran; see [Config.sharing]. */
     val wasSharing: Boolean get() = config.sharing
@@ -380,9 +427,17 @@ class HostService(
     /** Phones that start Elevated access by themselves when plugged in (the Plugged in card's ⋯). */
     val elevatedAuto: Set<String> get() = config.elevatedAuto
 
+    fun startsElevated(serial: String): Boolean = ALL_PHONES in config.elevatedAuto || serial in config.elevatedAuto
+
+    /** Whether every phone plugged in is started, ticked or not. */
+    var elevatedAll: Boolean
+        get() = ALL_PHONES in config.elevatedAuto
+        set(on) = update(config.copy(elevatedAuto = if (on) config.elevatedAuto + ALL_PHONES else config.elevatedAuto - ALL_PHONES))
+
     @Synchronized
     fun setElevatedAuto(serial: String, on: Boolean) {
-        val next = if (on) config.elevatedAuto + serial else config.elevatedAuto - serial
+        // Turned off for one while it is on for all: from then on it is only for the ones ticked.
+        val next = if (on) config.elevatedAuto + serial else config.elevatedAuto - serial - ALL_PHONES
         if (next != config.elevatedAuto) update(config.copy(elevatedAuto = next))
     }
 
@@ -453,6 +508,12 @@ class HostService(
     }
 
     companion object {
+        /** What fits a service name beside the folder's own. */
+        const val NAME_MOST = 40
+
+        /** Among the serials that start by themselves, the one that means all of them. No serial is a star. */
+        const val ALL_PHONES = "*"
+
         /**
          * A folder as the VPath `LocalProvider` itself produces for it: separators folded and a
          * leading slash, so `D:\Pictures` is `local:///D:/Pictures`. The JDK resolves `/D:/x` to

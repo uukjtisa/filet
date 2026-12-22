@@ -90,6 +90,14 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 }
 
+/** The window's settings for Java; the tool's own are in `jvmArgs` below, and `windowLauncher` keeps the two apart. */
+val windowJvm: List<String> = "\$APPDIR/fdnt-$toolVersion-$buildTag.jsa".let { cds ->
+    listOf(
+        "-XX:SharedArchiveFile=$cds", "-Dfdnt.cds=$cds",
+        "-XX:+UseSerialGC", "-Xms24m", "-Xmx256m", "-XX:MinHeapFreeRatio=15", "-XX:MaxHeapFreeRatio=30", "-Xss512k",
+    )
+}
+
 compose.desktop {
     application {
         mainClass = "dev.niccc2007.filet.desktop.MainKt"
@@ -107,8 +115,16 @@ compose.desktop {
          * at shutdown would record at every start. Until the archive exists the JVM prints one
          * warning and starts as before.
          */
-        val cds = "\$APPDIR/fdnt-$toolVersion-$buildTag.jsa"
-        jvmArgs += listOf("-XX:SharedArchiveFile=$cds", "-Dfdnt.cds=$cds")
+        /**
+         * The process that is always there: sharing, drives and the tray. Measured idle at 48 MB with
+         * these against 353 MB with Java's own choices, which reserve for a server: a collector thread
+         * a core, a heap a quarter of the PC, and two compilers. A share still sends as fast; the disk
+         * and the network are what it waits for.
+         */
+        jvmArgs += listOf(
+            "-XX:+UseSerialGC", "-Xms8m", "-Xmx128m", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=25",
+            "-Xss256k", "-XX:ReservedCodeCacheSize=32m", "-XX:TieredStopAtLevel=1", "-Dsun.java2d.d3d=false",
+        )
 
         /**
          * The JDK `jlink` and `jpackage` come from, as a toolchain and not a path.
@@ -210,6 +226,42 @@ compose.desktop {
                 bundleID = "dev.niccc2007.filet.desktop"
             }
         }
+    }
+}
+
+/**
+ * The window's own launcher, "Filet Desktop.exe" beside the tool's: the same program started with
+ * `--window` and the window's memory settings, which a launcher takes only from its own .cfg. The tool
+ * starts it; nothing else does, so it has no shortcut.
+ *
+ * The installers are then made from this folder, so what is installed is what was built here.
+ */
+val windowLauncher = "Filet Desktop"
+val toolImage = layout.buildDirectory.dir("compose/binaries/main/app/Filet Desktop Network Tool")
+tasks.matching { it.name == "createDistributable" }.configureEach {
+    val windowJvm = windowJvm
+    val image = toolImage
+    val name = windowLauncher
+    inputs.property("windowJvm", windowJvm)
+    doLast {
+        val dir = image.get().asFile
+        val exe = File(dir, "${dir.name}.exe")
+        if (!exe.isFile) return@doLast
+        exe.copyTo(File(dir, "$name.exe"), overwrite = true)
+        val cfg = File(dir, "app/${dir.name}.cfg").readLines().filterNot { l ->
+            l.startsWith("java-options=-X") || l.startsWith("java-options=-Dsun.java2d")
+        }
+        val at = cfg.indexOf("[JavaOptions]") + 1
+        check(at > 0) { "The launcher's .cfg has no [JavaOptions]" }
+        File(dir, "app/$name.cfg").writeText(
+            (cfg.take(at) + windowJvm.map { "java-options=$it" } + cfg.drop(at) + listOf("", "[ArgOptions]", "arguments=--window")).joinToString("\n", postfix = "\n"),
+        )
+    }
+}
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().matching { it.name == "packageMsi" || it.name == "packageExe" }.configureEach {
+    if (System.getProperty("os.name").startsWith("Windows")) {
+        dependsOn("createDistributable")
+        appImage.set(toolImage)
     }
 }
 

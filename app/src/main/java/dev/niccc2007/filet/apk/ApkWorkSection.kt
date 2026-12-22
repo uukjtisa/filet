@@ -82,9 +82,8 @@ internal fun ApkWorkSection(vm: BrowserViewModel, node: VNode) {
     val busy = busyWith?.let { b -> if (b.path == node.path) "One step at a time" else "Filet is working on ${b.name}" }
 
     Column(Modifier.fillMaxWidth()) {
-        if (BundleRoute.isBundle(node.name)) MergeTool(vm, node, w, busy)
-        Fold("Full edit", ApkWorkWords.fullEdit(w), startOpen = true) {
-            val run = w.running?.takeIf { it.step == ApkStep.DECOMPILE || it.step == ApkStep.RESET || it.step == ApkStep.REBUILD }
+        val run = w.running?.takeIf { it.step == ApkStep.DECOMPILE || it.step == ApkStep.RESET || it.step == ApkStep.REBUILD }
+        Fold("Full edit", ApkWorkWords.fullEdit(w), openNow = run != null) {
             val failed = w.failed[ApkStep.DECOMPILE] ?: w.failed[ApkStep.RESET] ?: w.failed[ApkStep.REBUILD]
             ApkToolRow(FiletIcons.Dex, "Workspace", ApkWorkInfo.WORKSPACE, ApkWorkWords.workspace(w, date), off, run, failed, works::cancel) {
                 when {
@@ -98,7 +97,13 @@ internal fun ApkWorkSection(vm: BrowserViewModel, node: VNode) {
                 }
             }
         }
-        Fold("Quick changes", ApkWorkWords.quick(w, date), startOpen = true) {
+        val asked by works.mergeAsk.collectAsState()
+        val quick = w.running?.step == ApkStep.MANIFEST || w.running?.step == ApkStep.SIGN || w.running?.step == ApkStep.MERGE
+        Fold("Quick changes", ApkWorkWords.quick(w, date), openNow = quick || asked?.path == node.path) {
+            if (BundleRoute.isBundle(node.name)) {
+                MergeTool(vm, node, w, busy)
+                Divider()
+            }
             ApkToolRow(
                 FiletIcons.Rename, "Edit manifest", ApkWorkInfo.MANIFEST, ApkWorkWords.manifest(node.name, w), off,
                 w.running?.takeIf { it.step == ApkStep.MANIFEST }, w.failed[ApkStep.MANIFEST], works::cancel,

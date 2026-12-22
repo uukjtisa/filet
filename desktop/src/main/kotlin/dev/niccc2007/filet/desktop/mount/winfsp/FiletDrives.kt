@@ -27,6 +27,9 @@ internal class FiletDrives(private val dir: File = ConfigStore.defaultFile().toF
     /** An edit that couldn't be sent: the file's name and where it was kept. */
     @Volatile var onUnsent: (name: String, kept: File) -> Unit = { _, _ -> }
 
+    /** Each block a drive reads or writes: the file's name, how much, and whether it went out. */
+    @Volatile var onBytes: (name: String, bytes: Int, out: Boolean) -> Unit = { _, _, _ -> }
+
     private val clock = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "filet-drive-rest").apply { isDaemon = true } }
 
     init {
@@ -43,6 +46,7 @@ internal class FiletDrives(private val dir: File = ConfigStore.defaultFile().toF
     fun mount(target: DavTarget, label: String, letter: Char): MountResult {
         val lib = WinFsp.load() ?: return MountResult.Failed("WinFsp isn't installed.")
         val client = DavClient(target)
+        client.onBytes = { rel, n, out -> onBytes(rel.trimEnd('/').substringAfterLast('/'), n, out) }
         val drive = PhoneDrive(client, dir, onUnsent = { n, f -> onUnsent(n, f) })
         val prefix = DriveNames.prefix(label, drives.values.map { it.volume.prefix }.toSet())
         val volume = WinFspVolume(lib, drive, prefix, label)

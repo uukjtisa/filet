@@ -275,6 +275,24 @@ class WebDavServer(
     var onRemoteWrite: ((List<VPath>) -> Unit)? = null
 
     /**
+     * Told of each block of a file as it goes out (`true`) or comes in, with the file it is of, for a
+     * host that shows its traffic. On the connection's own thread, so it has to be quick.
+     */
+    @Volatile
+    var onBytes: ((path: VPath, bytes: Int, out: Boolean) -> Unit)? = null
+
+    /** [sink], reporting what is written to it as part of [path] to [onBytes]. */
+    private fun counted(sink: OutputStream, path: VPath): OutputStream {
+        val tell = onBytes ?: return sink
+        return object : java.io.FilterOutputStream(sink) {
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                out.write(b, off, len)
+                tell(path, len, false)
+            }
+        }
+    }
+
+    /**
      * Announces each running share on the local network, or null in a test.
      *
      * Set from the graph. Without it hosting still works and is simply silent, which is what it
@@ -986,6 +1004,7 @@ class WebDavServer(
                     val n = input.read(buf, 0, want)
                     if (n < 0) break
                     out.write(buf, 0, n)
+                    onBytes?.invoke(path, n, true)
                     remaining -= n
                 }
             }
@@ -1062,7 +1081,7 @@ class WebDavServer(
         val moving = awake.begin(AwakeBetween.AFTER_WRITE_MS)
         val written = try {
             runCatching {
-                sink.use { if (declared == null) readChunked(input, it) else copyExactly(input, it, declared) }
+                counted(sink, path).use { if (declared == null) readChunked(input, it) else copyExactly(input, it, declared) }
             }.getOrNull()
         } finally {
             moving.close()

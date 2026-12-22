@@ -176,7 +176,13 @@ object FiletIcons {
     val Script = stroke("script", "M6 4h9l4 4v12H6z", "m10 12 2 2-2 2M13.5 16h2.5")
     /** A Stage: the board, a video, a picture and a song bar. The tab icon mock's line glyph. */
     val Stage = stroke("stage", "M3 5h18v14H3z", "M6 8h7v5H6z", "M15.5 8.5h3v3h-3z", "M6 16h12")
-    val Cog = stroke("cog", "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0", "M12 3v2.5M12 18.5V21M4.2 7.5l2.2 1.3M17.6 15.2l2.2 1.3M4.2 16.5l2.2-1.3M17.6 8.8l2.2-1.3")
+    /** Eight teeth and a hole. A ring with short rays round it read as a sun. */
+    val Cog = stroke(
+        "cog",
+        "M10.16 5.35L10.41 2.74L13.59 2.74L13.84 5.35A6.9 6.9 0 0 1 15.40 6.00L17.43 4.32L19.68 6.57L18.00 8.60A6.9 6.9 0 0 1 18.65 10.16L21.26 10.41" +
+            "L21.26 13.59L18.65 13.84A6.9 6.9 0 0 1 18.00 15.40L19.68 17.43L17.43 19.68L15.40 18.00A6.9 6.9 0 0 1 13.84 18.65L13.59 21.26L10.41 21.26L10.16 18.65A6.9 6.9 0 0 1 8.60 18.00L6.57 19.68L4.32 17.43L6.00 15.40A6.9 6.9 0 0 1 5.35 13.84L2.74 13.59L2.74 10.41L5.35 10.16A6.9 6.9 0 0 1 6.00 8.60L4.32 6.57L6.57 4.32L8.60 6.00A6.9 6.9 0 0 1 10.16 5.35Z",
+        "M12 9.1a2.9 2.9 0 1 0 0 5.8a2.9 2.9 0 1 0 0-5.8Z",
+    )
     val Pin = stroke("pin", "M9 4h6l-1 6 3 3H7l3-3z", "M12 13v7")
     /** A pin pressed in: a tool kept in the side bar (ToolsScreen). [Pin]'s shape, its head filled. */
     val PinFilled = mixed("pinfilled", listOf("M12 13v7"), listOf("M9 4h6l-1 6 3 3H7l3-3z"))

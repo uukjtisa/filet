@@ -199,7 +199,8 @@ class Mdns {
  */
 class MdnsBeacon(
     private val mdns: Mdns,
-    private val selfName: String,
+    /** Read at each announcement, so a PC renamed here is announced by its new name. */
+    private val selfName: () -> String,
     private val deviceId: String,
 ) : DavAnnouncer {
 
@@ -212,7 +213,7 @@ class MdnsBeacon(
     override fun advertise(id: Long, label: String, port: Int, basePath: String, scope: String, writable: Boolean, signIn: Boolean) {
         val info = ServiceInfo.create(
             PeerTxt.JMDNS_TYPE,
-            DavDiscovery.serviceName(selfName, label),
+            DavDiscovery.serviceName(selfName(), label),
             port, 0, 0,
             PeerTxt.encode(basePath, scope, writable, deviceId, LanAddress.candidates().map { it.ip }, signIn),
         )
@@ -245,12 +246,12 @@ class MdnsBeacon(
  * ([DavDiscovery.PC_TYPE]), so a phone setting up Elevated access can see the tool is here.
  * Registered on its own thread: mDNS probing blocks for a second or more.
  */
-class PresenceBeacon(private val mdns: Mdns, private val name: String, private val deviceId: String) {
+class PresenceBeacon(private val mdns: Mdns, private val name: () -> String, private val deviceId: String) {
     @Volatile
     private var info: ServiceInfo? = null
 
     fun start() {
-        val made = ServiceInfo.create(DavDiscovery.PC_TYPE + "local.", name, PORT, 0, 0, mapOf("id" to deviceId))
+        val made = ServiceInfo.create(DavDiscovery.PC_TYPE + "local.", name(), PORT, 0, 0, mapOf("id" to deviceId))
         info = made
         Thread({ runCatching { mdns.get().registerService(made) } }, "filet-mdns-pc").apply { isDaemon = true }.start()
     }
