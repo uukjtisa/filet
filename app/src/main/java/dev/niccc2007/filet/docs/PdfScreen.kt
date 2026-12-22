@@ -1,6 +1,7 @@
 package dev.niccc2007.filet.docs
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,10 +38,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -59,6 +67,14 @@ import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.ui.dialogs.PanelRow
 import dev.niccc2007.filet.ops.LocalCopy
 import dev.niccc2007.filet.readers.ReaderClock
+import dev.niccc2007.filet.readers.engine.DocOrder
+import dev.niccc2007.filet.readers.engine.DocReport
+import dev.niccc2007.filet.readers.find.FindBar
+import dev.niccc2007.filet.readers.find.rememberDocFind
+import dev.niccc2007.filet.readers.pdf.PdfPlace
+import dev.niccc2007.filet.readers.pdf.PdfText
+import dev.niccc2007.filet.readers.pdf.rememberPdfText
+import dev.niccc2007.filet.readers.pick.PickLayer
 import dev.niccc2007.filet.ui.detectSteadyTaps
 import dev.niccc2007.filet.ui.dialogs.BtnKind
 import dev.niccc2007.filet.ui.dialogs.Dlg
@@ -165,6 +181,8 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
     }
 
     val current = doc
+    val words = rememberPdfText(node, rewritten, password)
+    val find = rememberDocFind(words.state)
     // Bug identified here: this reader drew no bar. Every other viewer wears `ViewerBar`, so the
     // PDF was the one screen with no name on it and no Close button - only the system Back - and
     // its first page sat under the clock, because the bar is also what keeps a viewer clear of
@@ -184,6 +202,7 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
                     null
                 } else {
                     { close ->
+                        PanelRow("Search", tint, on = null, icon = FiletIcons.Search) { close(); if (!find.open) find.toggle() }
                         if (password == null) {
                             PanelRow("Lock with a password", tint, on = null, icon = FiletIcons.Lock) {
                                 close()
@@ -203,13 +222,14 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
                 },
             )
         }
+        if (current != null) FindBar(find, words.state)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(strokeWidth = 2.dp)
                 }
 
-                current != null -> PdfPages(current, node, clock)
+                current != null -> PdfPages(vm, current, node, clock, words)
 
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -356,8 +376,16 @@ private val PAGE_SIDE = 8.dp
  */
 private const val SETTLE_MS = 140L
 
+/** How long a finger holds still before the word under it is selected, and how near the edge an end is held to go on. */
+private const val HOLD_MS = 480L
+private const val EDGE = 0.05f
+
+// On paper, whatever the theme: the marks every reader makes.
+private val PICKED = Color(0x6B7FA8B8) // STANDARD OK: a mark on the document's own paper, the same in every reader
+private val FOUND = Color(0x85FF7800) // STANDARD OK: a mark on the document's own paper, the same in every reader
+
 @Composable
-private fun PdfPages(doc: PdfDoc, node: VNode, clock: ReaderClock) {
+private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: ReaderClock, words: PdfText) {
     val colors = Filet.colors
     val context = LocalContext.current
     val state = rememberLazyListState()
@@ -463,6 +491,37 @@ private fun PdfPages(doc: PdfDoc, node: VNode, clock: ReaderClock) {
         }
     }
 
+    // The words, once somebody holds one or searches. They are marked on the pages below, and the handles
+    // and the bar over them are the ones every reader has.
+    val spots = words.state.spots
+    val hit = words.state.hit
+    fun place() = PdfPlace(
+        view.value, viewport.width.toFloat(), viewport.height.toFloat(), sidePx,
+        state.layoutInfo.visibleItemsInfo.map { PdfPlace.Page(it.index, it.offset.toFloat(), it.size.toFloat()) },
+    )
+    SideEffect {
+        words.here = { page }
+        words.state.onWordless = { vm.toast(if (it.read) "This page is a picture" else "The words on this page can't be read") }
+    }
+    // What was found is brought on screen, unless it is there.
+    LaunchedEffect(hit) {
+        val box = hit?.boxes?.firstOrNull() ?: return@LaunchedEffect
+        if (place().sees(box)) return@LaunchedEffect
+        state.scrollToItem(box.page)
+        val high = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == box.page }?.size ?: return@LaunchedEffect
+        state.scrollBy(box.top * high - viewport.height / view.value.scale / 3)
+    }
+    // An end held at the top or the foot of the screen brings more of the document, for as long as it is there.
+    var creep by remember(doc) { mutableStateOf<DocOrder.Reach?>(null) }
+    LaunchedEffect(creep != null) {
+        while (true) {
+            val r = creep ?: break
+            withFrameNanos { }
+            state.scrollBy((if (r.y < .5f) -1 else 1) * 9.dp.value * density.density / view.value.scale)
+            place().page(r.x * viewport.width, r.y * viewport.height)?.let { words.state.ask(r.copy(x = it.x, y = it.y, page = it.page)) }
+        }
+    }
+
     // The reading spot is the page the indicator names. See [ReadingSpots].
     val saved = rememberSavedSpot(node.path.toString(), SpotKind.PAGE)
     SaveSpotOnLeave(node.path) {
@@ -519,10 +578,29 @@ private fun PdfPages(doc: PdfDoc, node: VNode, clock: ReaderClock) {
                     } while (event.changes.any { it.pressed })
                 }
             }
+            // A finger held still selects the word under it. Read before the list, and then kept from it.
+            .pointerInput(doc) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val left = withTimeoutOrNull(HOLD_MS) {
+                        while (true) {
+                            val e = awaitPointerEvent(PointerEventPass.Initial)
+                            val c = e.changes.firstOrNull { it.id == down.id }
+                            if (c == null || !c.pressed || e.changes.size > 1 || (c.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                        }
+                    }
+                    if (left != null) return@awaitEachGesture
+                    place().page(down.position.x, down.position.y)?.let { words.state.ask(DocOrder.Hold(it.x, it.y, it.page)) }
+                    do {
+                        val e = awaitPointerEvent(PointerEventPass.Initial)
+                        e.changes.forEach { it.consume() }
+                    } while (e.changes.any { it.pressed })
+                }
+            }
             .pointerInput(doc) {
                 // A slide is never a tap here: see TapRule for the zoom-out that a pan followed by a quick
                 // touch used to set off.
-                detectSteadyTaps(onDoubleTap = { p ->
+                detectSteadyTaps(onTap = { if (words.state.spots != null) words.state.ask(DocOrder.Unpick) }, onDoubleTap = { p ->
                     val step = PdfPaging.doubleTap(view.value, size.width.toFloat(), p.x, p.y)
                     view.value = step.view
                     if (step.scroll != 0f) state.dispatchRawDelta(step.scroll)
@@ -598,6 +676,15 @@ private fun PdfPages(doc: PdfDoc, node: VNode, clock: ReaderClock) {
                             },
                         )
                     }
+                    if (spots?.boxes?.any { it.page == index } == true || hit?.boxes?.any { it.page == index } == true) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            fun mark(s: DocReport.Spots?, c: Color) = s?.boxes?.forEach {
+                                if (it.page == index) drawRect(c, Offset(it.left * size.width, it.top * size.height), Size((it.right - it.left) * size.width, (it.bottom - it.top) * size.height))
+                            }
+                            mark(hit, FOUND)
+                            mark(spots, PICKED)
+                        }
+                    }
                 }
             }
         }
@@ -616,6 +703,20 @@ private fun PdfPages(doc: PdfDoc, node: VNode, clock: ReaderClock) {
                     .background(colors.sunken.copy(alpha = 0.92f))
                     .clickable { jumping = true }
                     .padding(horizontal = 11.dp, vertical = 5.dp),
+            )
+        }
+        if (words.starting) CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(12.dp).size(18.dp), color = colors.accent, strokeWidth = 2.dp)
+        if (spots != null && viewport.width > 0) {
+            val picked by remember(spots) { derivedStateOf { place().picked(spots, moving = state.isScrollInProgress && creep == null) } }
+            PickLayer(
+                vm, picked, text = words.state::text,
+                ask = { o ->
+                    if (o !is DocOrder.Reach) words.state.ask(o)
+                    else {
+                        creep = o.takeIf { !it.done && (it.y < EDGE || it.y > 1 - EDGE) }
+                        place().page(o.x * viewport.width, o.y * viewport.height)?.let { words.state.ask(o.copy(x = it.x, y = it.y, page = it.page)) }
+                    }
+                },
             )
         }
         SpotCard(saved, Modifier.align(Alignment.TopEnd)) { s ->

@@ -72,32 +72,37 @@ internal val PICK_BAR = PickBar.BESIDE
  */
 @Composable
 fun PickLayer(vm: BrowserViewModel, state: ReaderState, modifier: Modifier = Modifier, onward: Boolean = false) {
-    val p = state.picked ?: return
+    PickLayer(vm, state.picked ?: return, state::ask, state::text, modifier, onward)
+}
+
+/** The same over pages the app draws itself: where [p] is, who takes the orders, and who has the text. */
+@Composable
+fun PickLayer(vm: BrowserViewModel, p: DocReport.Picked, ask: (DocOrder) -> Unit, text: ((String) -> Unit) -> Unit, modifier: Modifier = Modifier, onward: Boolean = false) {
     val context = LocalContext.current
     val touch = LocalHapticFeedback.current
     LaunchedEffect(Unit) { touch.performHapticFeedback(HapticFeedbackType.LongPress) }
-    BackHandler { state.ask(DocOrder.Unpick) }
+    BackHandler { ask(DocOrder.Unpick) }
 
     var held by remember { mutableStateOf<Boolean?>(null) }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val room = IntSize(constraints.maxWidth, constraints.maxHeight)
         val cells = p.kind != DocReport.Picked.Kind.TEXT
         for (end in listOf(false, true)) {
-            Handle(end, p, room, cells, onward, state, busy = held == !end, onHeld = { held = if (it) end else null })
+            Handle(end, p, room, cells, onward, ask, busy = held == !end, onHeld = { held = if (it) end else null })
         }
         if (held == null && !p.moving) {
             Bar(p, room, PickText.label(p)) { act ->
                 when (act) {
-                    Act.ALL -> state.ask(DocOrder.PickAll)
-                    Act.COPY -> state.text { t ->
+                    Act.ALL -> ask(DocOrder.PickAll)
+                    Act.COPY -> text { t ->
                         if (t.isEmpty()) vm.toast("Nothing to copy") else vm.copyText(t, PickText.copied(t.length, ReaderMail.MOST_PICKED))
-                        state.ask(DocOrder.Unpick)
+                        ask(DocOrder.Unpick)
                     }
-                    Act.SHARE -> state.text { t ->
+                    Act.SHARE -> text { t ->
                         if (t.isEmpty()) vm.toast("Nothing to share")
                         else runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), null)) }
                             .onFailure { vm.toast("No app took it") }
-                        state.ask(DocOrder.Unpick)
+                        ask(DocOrder.Unpick)
                     }
                 }
             }
@@ -111,10 +116,11 @@ private enum class Act(val label: String, val icon: ImageVector) {
 
 /** One end. It stays for as long as a finger is on it, wherever its end has gone. */
 @Composable
-private fun Handle(end: Boolean, p: DocReport.Picked, room: IntSize, cells: Boolean, onward: Boolean, state: ReaderState, busy: Boolean, onHeld: (Boolean) -> Unit) {
+private fun Handle(end: Boolean, p: DocReport.Picked, room: IntSize, cells: Boolean, onward: Boolean, ask: (DocOrder) -> Unit, busy: Boolean, onHeld: (Boolean) -> Unit) {
     val colors = Filet.colors
     val density = LocalDensity.current
     val now by rememberUpdatedState(p)
+    val order by rememberUpdatedState(ask)
     val tell by rememberUpdatedState(onHeld)
     var mine by remember { mutableStateOf(false) }
     var finger by remember { mutableStateOf(Offset.Zero) }
@@ -126,9 +132,9 @@ private fun Handle(end: Boolean, p: DocReport.Picked, room: IntSize, cells: Bool
     LaunchedEffect(side) {
         while (side != 0) {
             delay(EDGE_MS)
-            state.ask(DocOrder.Onward(side))
+            order(DocOrder.Onward(side))
             delay(EDGE_MS / 2)
-            state.ask(DocOrder.Reach(end, finger.x, finger.y, done = false))
+            order(DocOrder.Reach(end, finger.x, finger.y, done = false))
         }
     }
     if (at == null && !mine) return
@@ -157,7 +163,7 @@ private fun Handle(end: Boolean, p: DocReport.Picked, room: IntSize, cells: Bool
                     var moved = false
                     fun reach(done: Boolean) {
                         finger = Offset((px / room.width).coerceIn(0f, 1f), (py / room.height).coerceIn(0f, 1f))
-                        state.ask(DocOrder.Reach(end, finger.x, finger.y, done))
+                        order(DocOrder.Reach(end, finger.x, finger.y, done))
                     }
                     while (true) {
                         val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break

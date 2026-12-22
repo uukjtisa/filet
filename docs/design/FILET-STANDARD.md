@@ -733,7 +733,8 @@ No Material `Card`. [M material] Four kinds:
     far in and the line once it is counted. Never a second scroll bar.
 
 - **Selecting in a reader** (`readers/pick/PickLayer.kt`) is one layer over every page an engine
-  draws: books, slides and sheets. The page marks what is selected; the layer adds the rest.
+  draws: books, slides and sheets, and over a PDF, whose pages Android draws and the app marks
+  (`readers/pdf/`). The page marks what is selected; the layer adds the rest.
   - **A finger held still** for 480 ms selects the word or the cell under it, with a long-press
     buzz. Moving first is always a turn or a pan. A tap elsewhere, or Back, lets go.
   - **The handles**: for text a 19 dp drop in `accent`, its square corner at the letter; for cells
@@ -744,6 +745,9 @@ No Material `Card`. [M material] Four kinds:
   - **Its place** is 12 dp over the selection, else under the handles, else in the middle of it.
     It is gone while a handle is dragged or the page moves. `PICK_BAR` is the one switch that puts
     it at the foot of the screen instead.
+  - **A page with no words** says so in a toast: "This page is a picture", or "The words on this
+    page can't be read". A PDF's words are only fetched at the first hold or search, with an 18 dp
+    ring at the top right meanwhile.
 
 ## 7. Rows, chips, empty states
 

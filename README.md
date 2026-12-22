@@ -374,8 +374,9 @@ load through Coil (Apache-2.0), with AndroidSVG (Apache-2.0) for SVG; code is co
 Highlights (Apache-2.0); the alert icons are Material icons (Apache-2.0).
 
 Word, PowerPoint, Excel and CSV files are drawn as pages by silurus-ooxml (MIT, with MathJax and STIX
-Two Math under Apache-2.0 for equations), and books by foliate-js (MIT, with zip.js and fflate). Both
-are bundled as published under `app/src/main/assets/readers`, pinned by hash, and run in a page with
+Two Math under Apache-2.0 for equations), and books by foliate-js (MIT, with zip.js and fflate). The
+words in a PDF, to select and to search, are read by Mozilla's PDF.js (Apache-2.0, with Adobe's CMap
+tables under BSD-3-Clause); Android draws its pages. All three are bundled as published under `app/src/main/assets/readers`, pinned by hash, and run in a page with
 no network. Beside them are two fonts, Carlito (SIL Open Font License 1.1) and Caladea (Apache-2.0), which are
 as wide as Calibri and Cambria, so an Office file that names those breaks its lines and pages where it
 should on a phone that has neither.

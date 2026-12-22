@@ -217,6 +217,15 @@ const VENDORED = {
     mustNotSay: /unrar|RARLAB/i,
     credit: "foliate-js",
   },
+  "app/src/main/assets/readers/pdfjs": {
+    what: "PDF.js (the words in a PDF)",
+    licence: "Apache-2.0",
+    licenceFile: "LICENSE",
+    mustContain: ["legacy/build/pdf.min.mjs", "legacy/build/pdf.worker.min.mjs", "cmaps/LICENSE", "cmaps/UniJIS-UTF16-H.bcmap"],
+    mustSay: /Apache License/,
+    mustNotSay: /unrar|RARLAB/i,
+    credit: "PDF.js",
+  },
   // Two fonts for those engines. OFL-1.1 is a font's own licence: it may be bundled with a GPL-3 app,
   // which stays GPL-3 around it, as long as a changed copy takes another name. Neither is changed.
   "app/src/main/assets/readers/carlito": {

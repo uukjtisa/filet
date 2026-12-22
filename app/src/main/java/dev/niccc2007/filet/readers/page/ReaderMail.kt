@@ -48,6 +48,7 @@ object ReaderMail {
             "took" -> DocReport.Took(o.step("ready"), o.step("read"), o.step("parsed"), o.step("shown"), o.step("drawn"), o.step("all"))
             "pan" -> DocReport.Pan(o.int("ms", 0, HOUR_MS), o.int("frames", 0, MOST_PAGES), o.int("missed", 0, MOST_PAGES), o.int("worst", 0, HOUR_MS))
             "picked" -> if (o.opt("kind") == "none") DocReport.Unpicked else picked(o)
+            "spots" -> spots(o)
             "tap" -> DocReport.Tap(o.share("x"), o.share("y"))
             "cell" -> DocReport.Cell(
                 o.int("part", 0, 10_000), o.int("row", 0, MOST_PAGES * 2), o.int("column", 0, 20_000),
@@ -67,6 +68,31 @@ object ReaderMail {
             DocReport.Picked.Cells(cell("r0", MOST_PAGES * 2), cell("c0", 20_000), cell("r1", MOST_PAGES * 2), cell("c1", 20_000)),
         )
     }
+
+    private fun spots(o: JSONObject): DocReport? {
+        val what = o.opt("what")
+        if (what == "none") return DocReport.Wordless(o.int("page", 0, MOST_PAGES), read = !o.flag("unread"))
+        if (what != "pick" && what != "find") return null
+        fun numbers(a: Any?, size: Int): FloatArray? {
+            if (a == null) return null
+            if (a !is JSONArray || a.length() != size) throw Bad()
+            return FloatArray(size) { i ->
+                val d = (a.opt(i) as? Number)?.toDouble() ?: throw Bad()
+                if (d.isNaN() || d < 0.0 || d > if (i == 0) MOST_PAGES.toDouble() else 1.0) throw Bad()
+                d.toFloat()
+            }
+        }
+        val a = o.opt("rects") as? JSONArray
+        if (a != null && a.length() > MOST_BOXES) return null
+        fun spot(name: String) = numbers(o.opt(name), 4)?.let { DocReport.Spots.Spot(it[0].toInt(), it[1], it[2], it[3]) }
+        return DocReport.Spots(
+            what == "find",
+            (0 until (a?.length() ?: 0)).map { i -> numbers(a!!.opt(i) ?: throw Bad(), 5)!!.let { DocReport.Spots.Box(it[0].toInt(), it[1], it[2], it[3], it[4]) } },
+            spot("a"), spot("b"), o.flag("swapped"), o.flag("back"),
+        )
+    }
+
+    private const val MOST_BOXES = 1_000
 
     /** What is selected, as it came out of the page: any text, but text only, and no more than [MOST_PICKED] of it. */
     fun text(answer: String?): String = runCatching { JSONTokener(answer ?: "").nextValue() as? String }.getOrNull().orEmpty().replace("\u0000", "").take(MOST_PICKED)

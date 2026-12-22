@@ -89,6 +89,8 @@ private val CREDITS = listOf(
     Credit("Carlito", "a font as wide as Calibri, for Office files", "OFL-1.1"),
     Credit("Caladea", "a font as wide as Cambria, for Office files", "Apache-2.0"),
     Credit("foliate-js", "books, with zip.js and fflate", "MIT"),
+    Credit("PDF.js", "Mozilla: the words in a PDF, to select and to search", "Apache-2.0"),
+    Credit("Adobe CMap resources", "letters of Chinese, Japanese and Korean PDFs, in PDF.js", "BSD-3-Clause"),
     Credit("Coil", "pictures in documents", "Apache-2.0"),
     Credit("AndroidSVG", "SVG badges and logos, through Coil", "Apache-2.0"),
     Credit("Highlights", "colours in code blocks", "Apache-2.0"),

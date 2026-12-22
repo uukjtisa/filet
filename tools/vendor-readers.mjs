@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * Brings the two reader engines and two fonts into the app's assets, pinned, with only the files used.
+ * Brings the three reader engines and two fonts into the app's assets, pinned, with only the files used.
  *
  *   silurus-ooxml  Word, PowerPoint, Excel and CSV drawn as pages (MIT)
  *   foliate-js     books: EPUB, MOBI, AZW3, FB2, CBZ (MIT)
+ *   pdf.js         the words in a PDF and where they stand; Android draws the pages (Apache-2.0)
  *   Carlito, Caladea   as wide, letter for letter, as Calibri and Cambria (OFL-1.1, Apache-2.0)
  *
  * They are copied as published, never edited: a patched copy is a fork nobody can update. What
@@ -12,7 +13,7 @@
  * file nothing asks for never costs an install a byte.
  *
  *   node tools/vendor-readers.mjs <folder>   copy from unpacked releases in <folder>
- *                                            (silurus-ooxml-<version>/, foliate-js-<commit>/,
+ *                                            (silurus-ooxml-<version>/, foliate-js-<commit>/, pdfjs-dist-<version>/,
  *                                            google-fonts/carlito/, crosextrafonts-20130214/)
  *
  * tools/check-readers.mjs then holds every file to the SHA-256 written here.
@@ -48,6 +49,32 @@ export const ENGINES = {
     // Asked for by name only when used, and Filet has its own: PDFs, speech, catalogues, dictionaries.
     leaveOut: ["pdf.js", "tts.js", "opds.js", "dict.js"],
     notices: ["LICENSE"],
+  },
+  /*
+   * STAYS ON 5.4. Every later release asks for a newer WebView than phones may have: 5.5 to 5.7 for
+   * Chromium 118, 6.0 and later for 125, and one still sold runs on 114. Raise it only when that has changed.
+   *
+   * An older line gets no fixes, so look before each release of the app:
+   *   - https://github.com/mozilla/pdf.js/security/advisories : on 2026-12-23 none names 5.4.624.
+   *     CVE-2026-16633 begins at 5.6.83, and needs scripting on and no policy against scripts; here
+   *     it is off, and ReaderOrigin.POLICY refuses them.
+   *   - CVE-2026-16377, a "mitigation bypass" in Firefox's PDF viewer, is published without a description:
+   *     whether it is in this library at all is NOT RULED OUT.
+   *   - Later releases also end some endless loops on damaged files. A file that takes too long is
+   *     given up on and counted as having no words (filet-pdf.js, readers/pdf/PdfText.kt).
+   */
+  pdfjs: {
+    release: "pdfjs-dist-5.4.624",
+    from: "https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-5.4.624.tgz",
+    // Building it from source instead: tag v5.4.624, `npm ci`, `npx gulp dist-legacy`.
+    source: "https://github.com/mozilla/pdf.js",
+    commit: "tag v5.4.624",
+    root: ".",
+    entries: ["legacy/build/pdf.min.mjs", "legacy/build/pdf.worker.min.mjs"],
+    // The tables that turn the codes of Chinese, Japanese and Korean fonts into letters.
+    also: /^cmaps\/[\w-]+\.bcmap$/,
+    // Its picture decoders and stand-in fonts are for drawing, which it never does here.
+    notices: ["LICENSE", "cmaps/LICENSE"],
   },
 };
 
@@ -105,7 +132,7 @@ if (process.argv[1] === import.meta.filename) {
     const root = join(top, e.root);
     if (!existsSync(root)) { console.error(`${e.release} is not in ${lib}. It comes from ${e.from}`); process.exit(2); }
     const has = (f) => existsSync(join(root, f)) && statSync(join(root, f)).isFile();
-    const keep = reach(e.entries, (f) => readFileSync(join(root, f), "utf8"), has, e.leaveOut);
+    const keep = [...reach(e.entries, (f) => readFileSync(join(root, f), "utf8"), has, e.leaveOut), ...(e.also ? files(root).map((f) => f.replaceAll("\\", "/")).filter((f) => e.also.test(f)).sort() : [])];
     const to = join(OUT, name);
     // Only this engine's own folder, and only files this script put there.
     for (const f of files(to)) rmSync(join(to, f));

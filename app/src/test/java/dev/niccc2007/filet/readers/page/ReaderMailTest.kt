@@ -51,6 +51,17 @@ class ReaderMailTest {
         for (bad in listOf("\"kind\":\"words\"", "\"kind\":\"text\",\"a\":true,\"ax\":1.5", "\"kind\":\"cells\",\"r0\":-1", "\"kind\":\"text\",\"swapped\":1")) assertNull(bad, ReaderMail.read("{\"is\":\"picked\",$bad}"))
     }
 
+    @Test fun `where words are on a page the app draws`() {
+        val s = ReaderMail.read("""{"is":"spots","what":"pick","rects":[[2,0.1,0.2,0.5,0.25],[3,0,0,1,1]],"a":[2,0.1,0.25,0.02],"b":[3,1,1,0.02],"back":true}""") as DocReport.Spots
+        assertEquals(listOf(DocReport.Spots.Box(2, .1f, .2f, .5f, .25f), DocReport.Spots.Box(3, 0f, 0f, 1f, 1f)), s.boxes)
+        assertEquals(DocReport.Spots.Spot(2, .1f, .25f, .02f), s.start)
+        assertTrue(s.back && !s.found)
+        assertTrue("let go of", (ReaderMail.read("""{"is":"spots","what":"find"}""") as DocReport.Spots).run { found && boxes.isEmpty() && start == null })
+        assertEquals(DocReport.Wordless(7, read = false), ReaderMail.read("""{"is":"spots","what":"none","page":7,"unread":true}"""))
+        assertEquals(DocReport.Wordless(7), ReaderMail.read("""{"is":"spots","what":"none","page":7}"""))
+        for (bad in listOf("\"what\":\"all\"", "\"what\":\"pick\",\"rects\":[[0,0,0,2,1]]", "\"what\":\"pick\",\"rects\":[[0,0,0,1]]", "\"what\":\"pick\",\"rects\":[\"a\"]", "\"what\":\"pick\",\"a\":[-1,0,0,0]", "\"what\":\"find\",\"rects\":[${List(1001) { "[0,0,0,1,1]" }.joinToString(",")}]")) assertNull(bad.take(60), ReaderMail.read("{\"is\":\"spots\",$bad}"))
+    }
+
     @Test fun `what is copied is text and never too much of it`() {
         assertEquals("a\tb\n\"c\"", ReaderMail.text("\"a\\tb\\n\\\"c\\\"\""))
         for (no in listOf(null, "null", "", "12", "{}", "[\"a\"]", "\"half")) assertEquals("$no", "", ReaderMail.text(no))

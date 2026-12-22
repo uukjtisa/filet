@@ -71,6 +71,9 @@ sealed interface DocStart {
         class Colours(val paper: Color, val head: Color, val line: Color, val quiet: Color, val chosen: Color, val accent: Color, val ink: Color? = null, val raised: Color? = null)
     }
 
+    /** The words of a PDF, for the pages Android draws. Nothing of it is ever seen. */
+    class Pdf(val password: String?) : DocStart
+
     /** @param ending what kind of book it is, as the end of a name: ".epub". @param onward the words of the way into the next chapter. */
     class Book(val ending: String, val dress: BookDress, val mark: String, val onward: String) : DocStart
 }
@@ -97,8 +100,8 @@ sealed interface DocOrder {
     /** To a place it named itself: [DocReport.Place.mark], [DocReport.Entry.mark]. */
     data class ToMark(val mark: String) : DocOrder
 
-    /** Looks for [words], or for nothing any more when they are empty. */
-    data class Find(val words: String) : DocOrder
+    /** Looks for [words], or for nothing any more when they are empty. [from] is the page being read, where that counts. */
+    data class Find(val words: String, val from: Int = 0) : DocOrder
     data object Next : DocOrder
     data object Previous : DocOrder
 
@@ -134,11 +137,11 @@ sealed interface DocOrder {
     data class Peek(val share: Double) : DocOrder
     data class Zoom(val scale: Float, val x: Float, val y: Float) : DocOrder
 
-    /** Selects the word or the cell at a share of the page, answered with [DocReport.Picked] or [DocReport.Unpicked]. */
-    data class Hold(val x: Float, val y: Float) : DocOrder
+    /** Selects the word or the cell at a share of the page, of [page] where the app lays the pages out itself, answered with [DocReport.Picked] or [DocReport.Unpicked]. */
+    data class Hold(val x: Float, val y: Float, val page: Int = 0) : DocOrder
 
     /** Takes one [end] of the selection, or its start, to a share of the page. [done]: it is let go of there. */
-    data class Reach(val end: Boolean, val x: Float, val y: Float, val done: Boolean) : DocOrder
+    data class Reach(val end: Boolean, val x: Float, val y: Float, val done: Boolean, val page: Int = 0) : DocOrder
 
     /** The page after or before, with the selection kept. */
     data class Onward(val way: Int) : DocOrder

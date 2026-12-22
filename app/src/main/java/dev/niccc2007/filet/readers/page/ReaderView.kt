@@ -59,6 +59,12 @@ class ReaderState internal constructor(private val bytes: DocBytes, internal val
         private set
     var found by mutableStateOf<DocReport.Found?>(null)
         internal set
+    /** What is selected, and what was found, on pages the app draws itself. */
+    var spots by mutableStateOf<DocReport.Spots?>(null)
+        internal set
+    var hit by mutableStateOf<DocReport.Spots?>(null)
+        internal set
+
     /** What is selected on the page, or null. */
     var picked by mutableStateOf<DocReport.Picked?>(null)
         internal set
@@ -81,6 +87,7 @@ class ReaderState internal constructor(private val bytes: DocBytes, internal val
     var onTurned: (Int) -> Unit = {}
     var onPeek: (String) -> Unit = {}
     var onJumped: (String) -> Unit = {}
+    var onWordless: (DocReport.Wordless) -> Unit = {}
 
     internal var attempt by mutableIntStateOf(0)
         private set
@@ -89,8 +96,11 @@ class ReaderState internal constructor(private val bytes: DocBytes, internal val
     internal var asleep by mutableStateOf(false)
     internal var page: DocPage? = null
 
+    /** Takes the orders in place of the page, for one that is only there once it is needed. */
+    internal var gate: ((DocOrder) -> Unit)? = null
+
     fun ask(order: DocOrder) {
-        page?.ask(order)
+        gate?.invoke(order) ?: page?.ask(order)
     }
 
     /** Hands over what is selected, as text. */
@@ -119,6 +129,8 @@ class ReaderState internal constructor(private val bytes: DocBytes, internal val
             is DocReport.Cell -> cell = mail
             is DocReport.Picked -> { picked = if (mail.moving) picked?.copy(moving = true) else mail; if (mail.kind != DocReport.Picked.Kind.TEXT) cell = null }
             is DocReport.Unpicked -> picked = null
+            is DocReport.Spots -> { val s = mail.takeIf { it.boxes.isNotEmpty() }; if (mail.found) hit = s else spots = s }
+            is DocReport.Wordless -> onWordless(mail)
             is DocReport.Book -> book = mail
             is DocReport.Link -> link = mail.address
             is DocReport.Tap -> onTap(mail.x, mail.y)

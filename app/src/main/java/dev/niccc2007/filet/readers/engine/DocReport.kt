@@ -75,6 +75,22 @@ sealed interface DocReport {
         data class Cells(val top: Int, val left: Int, val bottom: Int, val right: Int)
     }
 
+    /**
+     * Places on pages the app draws itself: what is selected or found, for a PDF.
+     *
+     * [boxes] cover it, a line each. [start] and [end] are its ends, null for something found. No boxes at
+     * all, and it is gone. All in shares of a page as it is shown.
+     */
+    data class Spots(val found: Boolean, val boxes: List<Box>, val start: Spot?, val end: Spot?, val swapped: Boolean, val back: Boolean) : DocReport {
+        data class Box(val page: Int, val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+        /** The foot of a line [height] high. */
+        data class Spot(val page: Int, val x: Float, val y: Float, val height: Float)
+    }
+
+    /** Page [page] gives no words: it is a picture of some, or, when not [read], they can't be had. */
+    data class Wordless(val page: Int, val read: Boolean = true) : DocReport
+
     /** Nothing is selected any more, or there was nothing to select at that spot. */
     data object Unpicked : DocReport
 

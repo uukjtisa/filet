@@ -23,6 +23,7 @@ object WebTalk {
         is DocStart.Slides -> "filet-slides.html"
         is DocStart.Sheet -> "filet-sheet.html"
         is DocStart.Book -> "filet-book.html"
+        is DocStart.Pdf -> "filet-pdf.html"
     }
 
     /** The page a document of this [kind] will open in, or null for one that needs none. */
@@ -43,6 +44,7 @@ object WebTalk {
         is DocStart.Sheet -> JSONObject().put("password", start.password).put("plain", start.table).put("still", start.still)
             .put("colours", start.colours.run { colours("paper" to paper, "head" to head, "line" to line, "quiet" to quiet, "chosen" to chosen, "accent" to accent, "ink" to ink, "raised" to raised) })
             .also { o -> start.at?.let { o.put("part", it.part).put("item", it.item).put("column", it.column).put("within", it.within.toDouble()).put("mark", it.mark) } }
+        is DocStart.Pdf -> JSONObject().put("password", start.password)
         is DocStart.Book -> JSONObject()
             // It tells a comic from a book of the same bytes by its name, and needs no more of it.
             .put("name", "book" + start.ending).put("look", dress(start.dress)).put("mark", start.mark)
@@ -53,7 +55,7 @@ object WebTalk {
         is DocOrder.To -> Call("go", order.item, order.within.toDouble())
         is DocOrder.ToShare -> Call("share", order.share)
         is DocOrder.ToMark -> Call("go", order.mark)
-        is DocOrder.Find -> Call("find", order.words)
+        is DocOrder.Find -> Call("find", order.words, order.from)
         DocOrder.Next -> Call("next")
         DocOrder.Previous -> Call("previous")
         is DocOrder.Headings -> Call("headings", JSONArray(order.titles))
@@ -72,8 +74,8 @@ object WebTalk {
         is DocOrder.Tap -> Call("tap", order.x.toDouble(), order.y.toDouble())
         is DocOrder.Peek -> Call("peek", order.share)
         is DocOrder.Zoom -> Call("zoom", order.scale.toDouble(), order.x.toDouble(), order.y.toDouble())
-        is DocOrder.Hold -> Call("hold", order.x.toDouble(), order.y.toDouble())
-        is DocOrder.Reach -> Call("reach", order.end, order.x.toDouble(), order.y.toDouble(), order.done)
+        is DocOrder.Hold -> Call("hold", order.x.toDouble(), order.y.toDouble(), order.page)
+        is DocOrder.Reach -> Call("reach", order.end, order.x.toDouble(), order.y.toDouble(), order.done, order.page)
         is DocOrder.Onward -> Call("onward", order.way)
         DocOrder.PickAll -> Call("all")
         DocOrder.Unpick -> Call("unpick")

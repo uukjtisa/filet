@@ -71,6 +71,7 @@ class DocEngineContractTest {
     private val word = DocStart.Word(null, c, maths = true, first = byteArrayOf(1, 2))
     private val slides = DocStart.Slides(null, 0, bare = false, still = false, DocStart.Slides.Colours(c, c, c, c, c), "NOTES", "Slide")
     private val sheet = DocStart.Sheet("p", table = false, still = false, DocStart.Sheet.Colours(c, c, c, c, c, c), at = place)
+    private val pdf = DocStart.Pdf("p")
     private val book = DocStart.Book(".cbz", dress, mark = "", onward = "Next chapter")
     private val pick = listOf(DocOrder.Hold(.1f, .2f), DocOrder.Reach(end = true, .3f, .4f, done = false), DocOrder.PickAll, DocOrder.Unpick)
     private val search = listOf(DocOrder.Find("a"), DocOrder.Next, DocOrder.Previous)
@@ -82,6 +83,7 @@ class DocEngineContractTest {
             word to search + listOf(DocOrder.To(3), DocOrder.ToShare(.5), DocOrder.Headings(listOf("One"))),
             slides to search + pick + listOf(DocOrder.To(3), DocOrder.Full(true), DocOrder.Over(false)),
             sheet to search + pick + listOf(DocOrder.Tab(1), DocOrder.Size(1.2f, true), DocOrder.Columns(.1f), DocOrder.Rows(-.1f), DocOrder.AsExcel(true), DocOrder.Visit(0, 1, 2, ""), DocOrder.Clear, DocOrder.Under(132)),
+            pdf to search + pick,
             book to search + pick + listOf(DocOrder.Onward(1), DocOrder.ToShare(.5), DocOrder.ToMark("m"), DocOrder.Turn(1, 1), DocOrder.Dress(dress), DocOrder.Tap(.5f, .5f), DocOrder.Peek(.5), DocOrder.Zoom(2f, 0f, 0f)),
         )
         for ((start, asked) in orders) {
