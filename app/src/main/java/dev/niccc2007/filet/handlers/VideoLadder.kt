@@ -32,14 +32,6 @@ internal object VideoLadder {
         EngineKind.MEDIA3 -> VideoRung.MEDIA3
     }
 
-    /**
-     * The same for one file: Filet's player cannot take a `.m2ts` or `.mts` apart, and the phone's
-     * can, so those start on the phone's. Otherwise their preview moves and Play fails. The choice
-     * in the player menu is left as it is, and Filet's player is still offered if this one fails.
-     */
-    fun first(kind: EngineKind, extension: String): VideoRung =
-        if (dev.niccc2007.filet.vfs.types.FileTypes.phonePlayer(extension)) VideoRung.PLATFORM else first(kind)
-
     /** The engine a rung runs on: the one the player menu shows ticked. */
     fun engineOf(rung: VideoRung): EngineKind = when (rung) {
         VideoRung.PLATFORM -> EngineKind.PLATFORM

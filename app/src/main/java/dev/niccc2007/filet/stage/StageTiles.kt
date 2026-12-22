@@ -107,7 +107,7 @@ internal fun VideoTile(
             found != null && node == null -> MissingFace()
             failed -> NoteFace("This video could not be played here.")
             live && u != null -> {
-                var rung by remember(tile.id) { mutableStateOf(VideoEngines.firstRung(context, node?.extension.orEmpty())) }
+                var rung by remember(tile.id) { mutableStateOf(VideoEngines.firstRung(context)) }
                 val tried = remember(tile.id) { HashSet<dev.niccc2007.filet.handlers.VideoRung>() }
                 var prepared by remember(tile.id, rung) { mutableStateOf(false) }
                 key(rung) {
