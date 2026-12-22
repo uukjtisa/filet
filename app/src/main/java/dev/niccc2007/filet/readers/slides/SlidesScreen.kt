@@ -53,6 +53,7 @@ import dev.niccc2007.filet.readers.find.FindBar
 import dev.niccc2007.filet.readers.find.rememberDocFind
 import dev.niccc2007.filet.readers.page.ReaderState
 import dev.niccc2007.filet.readers.page.ReaderView
+import dev.niccc2007.filet.readers.pick.PickLayer
 import dev.niccc2007.filet.readers.page.rememberReader
 import dev.niccc2007.filet.ui.dialogs.PanelRow
 import dev.niccc2007.filet.ui.reduceMotion
@@ -152,6 +153,7 @@ private fun Deck(vm: BrowserViewModel, node: VNode, state: ReaderState, first: I
                 ReaderView(state, DocEngines.Draw.SLIDES, ground, Modifier.fillMaxSize()) {
                     DocStart.Slides(state.password, state.place?.item ?: first, bare = false, still = still, slideColours(colors, ground), notes = "SPEAKER NOTES", each = "Slide")
                 }
+                PickLayer(vm, state)
                 ReaderNotes(vm, node, state, plain = DocEngines.Draw.SLIDES.plainly)
             }
         }

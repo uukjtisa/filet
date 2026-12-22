@@ -72,6 +72,7 @@ import dev.niccc2007.filet.readers.engine.DocReport
 import dev.niccc2007.filet.readers.engine.DocStart
 import dev.niccc2007.filet.readers.page.ReaderState
 import dev.niccc2007.filet.readers.page.ReaderView
+import dev.niccc2007.filet.readers.pick.PickLayer
 import dev.niccc2007.filet.readers.page.rememberReader
 import dev.niccc2007.filet.ui.dialogs.DlgSegments
 import dev.niccc2007.filet.ui.dialogs.FiletSlider
@@ -160,6 +161,7 @@ private fun Pages(vm: BrowserViewModel, node: VNode, state: ReaderState, table: 
                     // Started again after the phone took its memory back: where it was.
                     DocStart.Sheet(state.password, table, still, look, at = state.place)
                 }
+                PickLayer(vm, state)
                 ReaderNotes(vm, node, state, plain = DocEngines.Draw.SHEET.plainly)
                 if (state.shown && state.working) CircularProgressIndicator(Modifier.align(Alignment.TopEnd).padding(12.dp).size(18.dp), color = if (table) colors.accent else Papers.Sheet.accent, strokeWidth = 2.dp)
                 if (sizes && state.shown && fit != null) {

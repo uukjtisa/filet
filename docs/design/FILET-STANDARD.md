@@ -732,6 +732,19 @@ No Material `Card`. [M material] Four kinds:
   - Its rail is the app's `FastScroller` with `pinned`: shown at rest too, the bubble saying how
     far in and the line once it is counted. Never a second scroll bar.
 
+- **Selecting in a reader** (`readers/pick/PickLayer.kt`) is one layer over every page an engine
+  draws: books, slides and sheets. The page marks what is selected; the layer adds the rest.
+  - **A finger held still** for 480 ms selects the word or the cell under it, with a long-press
+    buzz. Moving first is always a turn or a pan. A tap elsewhere, or Back, lets go.
+  - **The handles**: for text a 19 dp drop in `accent`, its square corner at the letter; for cells
+    a 14 dp `accent` dot in a 2 dp white ring on the corner. Each takes touches 40 dp wide.
+  - **The bar**: `high`, 14 dp, a 1 dp `lineSoft` border, no shadow. Copy, Select all and Share, each
+    40 dp high with a 16 dp `accent` icon and a 12.5 sp label, a seam between them. On a sheet
+    the cells' name comes first, 11.5 sp in `accent`.
+  - **Its place** is 12 dp over the selection, else under the handles, else in the middle of it.
+    It is gone while a handle is dragged or the page moves. `PICK_BAR` is the one switch that puts
+    it at the foot of the screen instead.
+
 ## 7. Rows, chips, empty states
 
 **Rows**

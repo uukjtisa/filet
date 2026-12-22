@@ -10,6 +10,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground
 .slide canvas { display: block; width: 100%; height: 100% }
 .slide i { position: absolute; background: rgba(255, 193, 7, .42) }
 .slide i.now { background: rgba(255, 120, 0, .6) }
+.slide u { position: absolute; background: rgba(127, 168, 184, .42) }
 #notes { flex: none; margin: 0 8px; padding: 9px 4px; max-height: 34%; overflow: auto }
 #notes b { display: block; font-size: 10px; letter-spacing: .08em; font-weight: 600; color: var(--quiet) }
 #notes p { user-select: text; -webkit-user-select: text; margin: 6px 0 0; white-space: pre-wrap }
@@ -50,6 +51,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground
 #marks i { background: rgba(255, 193, 7, .38) }
 #marks .now { background: rgba(255, 120, 0, .5) }
 #marks .on { background: rgba(127, 168, 184, .16); border: 2px solid var(--accent) }
+#marks .pick { background: rgba(77, 130, 150, .16); border: 2px solid var(--accent) }
+#tops .all, #sides .all { background: var(--accent); color: var(--paper) }
 
 /* books: the engine's page, with its running heads and the edges of the pages under it */
 #book { position: absolute; inset: 0; overflow: hidden; background: var(--paper); color: var(--ink); font: 10px/14px system-ui, sans-serif }

@@ -44,6 +44,9 @@ interface DocPage {
     /** Does it, or nothing: an order it can't carry out is never an error. */
     fun ask(order: DocOrder)
 
+    /** Hands over what is selected, as text, on the main thread. Empty when nothing is. */
+    fun picked(then: (String) -> Unit)
+
     /** Lets go of the document and all it holds. Called more than once, it does nothing more. */
     fun close()
 }
@@ -130,4 +133,17 @@ sealed interface DocOrder {
     /** The words at a share of the book, answered with [DocReport.Peek]. */
     data class Peek(val share: Double) : DocOrder
     data class Zoom(val scale: Float, val x: Float, val y: Float) : DocOrder
+
+    /** Selects the word or the cell at a share of the page, answered with [DocReport.Picked] or [DocReport.Unpicked]. */
+    data class Hold(val x: Float, val y: Float) : DocOrder
+
+    /** Takes one [end] of the selection, or its start, to a share of the page. [done]: it is let go of there. */
+    data class Reach(val end: Boolean, val x: Float, val y: Float, val done: Boolean) : DocOrder
+
+    /** The page after or before, with the selection kept. */
+    data class Onward(val way: Int) : DocOrder
+
+    /** Selects the chapter, the slide, or every cell in use. */
+    data object PickAll : DocOrder
+    data object Unpick : DocOrder
 }

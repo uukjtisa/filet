@@ -72,6 +72,11 @@ object WebTalk {
         is DocOrder.Tap -> Call("tap", order.x.toDouble(), order.y.toDouble())
         is DocOrder.Peek -> Call("peek", order.share)
         is DocOrder.Zoom -> Call("zoom", order.scale.toDouble(), order.x.toDouble(), order.y.toDouble())
+        is DocOrder.Hold -> Call("hold", order.x.toDouble(), order.y.toDouble())
+        is DocOrder.Reach -> Call("reach", order.end, order.x.toDouble(), order.y.toDouble(), order.done)
+        is DocOrder.Onward -> Call("onward", order.way)
+        DocOrder.PickAll -> Call("all")
+        DocOrder.Unpick -> Call("unpick")
     }
 
     private fun dress(d: BookDress): JSONObject = JSONObject()

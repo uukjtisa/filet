@@ -72,6 +72,7 @@ class DocEngineContractTest {
     private val slides = DocStart.Slides(null, 0, bare = false, still = false, DocStart.Slides.Colours(c, c, c, c, c), "NOTES", "Slide")
     private val sheet = DocStart.Sheet("p", table = false, still = false, DocStart.Sheet.Colours(c, c, c, c, c, c), at = place)
     private val book = DocStart.Book(".cbz", dress, mark = "", onward = "Next chapter")
+    private val pick = listOf(DocOrder.Hold(.1f, .2f), DocOrder.Reach(end = true, .3f, .4f, done = false), DocOrder.PickAll, DocOrder.Unpick)
     private val search = listOf(DocOrder.Find("a"), DocOrder.Next, DocOrder.Previous)
 
     private fun state() = ReaderState(DocBytes(0) { ByteArrayInputStream(ByteArray(0)) })
@@ -79,9 +80,9 @@ class DocEngineContractTest {
     @Test fun `every order a screen gives is known to the engine it is given to`() = each { rig ->
         val orders = mapOf(
             word to search + listOf(DocOrder.To(3), DocOrder.ToShare(.5), DocOrder.Headings(listOf("One"))),
-            slides to search + listOf(DocOrder.To(3), DocOrder.Full(true), DocOrder.Over(false)),
-            sheet to search + listOf(DocOrder.Tab(1), DocOrder.Size(1.2f, true), DocOrder.Columns(.1f), DocOrder.Rows(-.1f), DocOrder.AsExcel(true), DocOrder.Visit(0, 1, 2, ""), DocOrder.Clear, DocOrder.Under(132)),
-            book to search + listOf(DocOrder.ToShare(.5), DocOrder.ToMark("m"), DocOrder.Turn(1, 1), DocOrder.Dress(dress), DocOrder.Tap(.5f, .5f), DocOrder.Peek(.5), DocOrder.Zoom(2f, 0f, 0f)),
+            slides to search + pick + listOf(DocOrder.To(3), DocOrder.Full(true), DocOrder.Over(false)),
+            sheet to search + pick + listOf(DocOrder.Tab(1), DocOrder.Size(1.2f, true), DocOrder.Columns(.1f), DocOrder.Rows(-.1f), DocOrder.AsExcel(true), DocOrder.Visit(0, 1, 2, ""), DocOrder.Clear, DocOrder.Under(132)),
+            book to search + pick + listOf(DocOrder.Onward(1), DocOrder.ToShare(.5), DocOrder.ToMark("m"), DocOrder.Turn(1, 1), DocOrder.Dress(dress), DocOrder.Tap(.5f, .5f), DocOrder.Peek(.5), DocOrder.Zoom(2f, 0f, 0f)),
         )
         for ((start, asked) in orders) {
             rig.open(start) { }
@@ -100,6 +101,18 @@ class DocEngineContractTest {
         assertTrue(s.counted)
         assertEquals(place, s.place)
         assertNull(s.failed)
+    }
+
+    @Test fun `a selection is there until it is let go of`() = each { rig ->
+        val s = state()
+        rig.open(sheet, s::take)
+        val p = DocReport.Picked(DocReport.Picked.Kind.CELLS, null, null, .1f, .1f, .5f, .5f, swapped = false, back = false, moving = false, DocReport.Picked.Cells(1, 1, 2, 2))
+        rig.report(p)
+        assertEquals(p, s.picked)
+        rig.report(p.copy(left = 0f, moving = true))
+        assertEquals("where it was, while the page moves", p.copy(moving = true), s.picked)
+        rig.report(DocReport.Unpicked)
+        assertNull(s.picked)
     }
 
     @Test fun `a document it fails on opens in the plain view, and a book says so`() = each { rig ->
@@ -174,6 +187,8 @@ class DocEngineContractTest {
                 is DocReport.Shown -> put("is", "shown").put("pages", r.pages)
                 is DocReport.Count -> put("is", "count").put("pages", r.pages).put("all", r.all)
                 is DocReport.Place -> put("is", "place").put("item", r.item).put("within", r.within.toDouble()).put("whole", r.whole.toDouble()).put("label", r.label).put("mark", r.mark)
+                is DocReport.Picked -> put("is", "picked").put("kind", r.kind.name.lowercase()).put("left", r.left.toDouble()).put("top", r.top.toDouble()).put("right", r.right.toDouble()).put("bottom", r.bottom.toDouble()).put("moving", r.moving).put("r0", r.cells.top).put("c0", r.cells.left).put("r1", r.cells.bottom).put("c1", r.cells.right)
+                is DocReport.Unpicked -> put("is", "picked").put("kind", "none")
                 is DocReport.Failed -> put("is", "failed").put("why", r.why.name.lowercase()).put("detail", r.detail).put("whole", r.whole)
                 else -> error("$r")
             }

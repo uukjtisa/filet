@@ -41,6 +41,22 @@ class ReaderMailTest {
         assertNull(ReaderMail.read("""{"is":"pan","ms":-1}"""))
     }
 
+    @Test fun `where a selection is`() {
+        val p = ReaderMail.read("""{"is":"picked","kind":"cells","a":true,"ax":0.1,"ay":0.2,"ah":0,"b":false,"left":0.1,"top":0.2,"right":1,"bottom":0.5,"r0":4,"c0":1,"r1":9,"c1":4,"swapped":true}""") as DocReport.Picked
+        assertEquals(DocReport.Picked.Kind.CELLS, p.kind)
+        assertEquals(DocReport.Picked.End(.1f, .2f, 0f), p.start)
+        assertNull("out of sight", p.end)
+        assertEquals(DocReport.Picked.Cells(4, 1, 9, 4), p.cells)
+        assertEquals(DocReport.Unpicked, ReaderMail.read("""{"is":"picked","kind":"none"}"""))
+        for (bad in listOf("\"kind\":\"words\"", "\"kind\":\"text\",\"a\":true,\"ax\":1.5", "\"kind\":\"cells\",\"r0\":-1", "\"kind\":\"text\",\"swapped\":1")) assertNull(bad, ReaderMail.read("{\"is\":\"picked\",$bad}"))
+    }
+
+    @Test fun `what is copied is text and never too much of it`() {
+        assertEquals("a\tb\n\"c\"", ReaderMail.text("\"a\\tb\\n\\\"c\\\"\""))
+        for (no in listOf(null, "null", "", "12", "{}", "[\"a\"]", "\"half")) assertEquals("$no", "", ReaderMail.text(no))
+        assertEquals(ReaderMail.MOST_PICKED, ReaderMail.text("\"" + "a".repeat(ReaderMail.MOST_PICKED + 9) + "\"").length)
+    }
+
     @Test fun `anything else is dropped whole`() {
         for (j in listOf(
             "", "null", "[]", "3", "\"place\"", "{", "{}", """{"is":"open"}""", """{"is":3}""", """{"is":"shown"} {"is":"shown"}""",

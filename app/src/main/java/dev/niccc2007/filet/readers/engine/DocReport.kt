@@ -54,6 +54,30 @@ sealed interface DocReport {
     /** A tap on the page itself, as shares of its width and height. */
     data class Tap(val x: Float, val y: Float) : DocReport
 
+    /**
+     * Something is selected, and where. All in shares of the page's width and height.
+     *
+     * [start] and [end] are its two ends, null while out of sight; the box from [left] to [bottom] is what
+     * is in sight of it. [swapped]: the end being dragged has passed the other. [back]: its lines run from
+     * right to left. [moving]: the page under it moves, and it is told again once that rests. [cells] is
+     * set for a sheet.
+     */
+    data class Picked(
+        val kind: Kind, val start: End?, val end: End?, val left: Float, val top: Float, val right: Float, val bottom: Float,
+        val swapped: Boolean, val back: Boolean, val moving: Boolean, val cells: Cells,
+    ) : DocReport {
+        enum class Kind { TEXT, CELLS, COLUMNS, ROWS, SHEET }
+
+        /** The foot of the line it is on, which is [height] high; 0 for a cell's corner. */
+        data class End(val x: Float, val y: Float, val height: Float)
+
+        /** First and last row and column, counted from 0 and both counted in. */
+        data class Cells(val top: Int, val left: Int, val bottom: Int, val right: Int)
+    }
+
+    /** Nothing is selected any more, or there was nothing to select at that spot. */
+    data object Unpicked : DocReport
+
     /** The page asks for the app's part: which slide to go to, or a sheet's size controls as it is pinched. */
     data object Ask : DocReport
 

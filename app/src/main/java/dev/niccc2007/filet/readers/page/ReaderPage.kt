@@ -124,6 +124,11 @@ class ReaderPage(
 
     override fun ask(order: DocOrder) = WebTalk.call(order).let { call(it.name, *it.args) }
 
+    override fun picked(then: (String) -> Unit) {
+        if (closed) return then("")
+        view.evaluateJavascript("window.filet&&window.filet.taken?window.filet.taken():''") { then(ReaderMail.text(it)) }
+    }
+
     /** Calls [name] of the page's own `filet` object. Arguments travel as JSON, never as script. */
     private fun call(name: String, vararg args: Any?) {
         require(NAME.matches(name)) { name }

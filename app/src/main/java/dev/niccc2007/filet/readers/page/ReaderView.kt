@@ -59,6 +59,10 @@ class ReaderState internal constructor(private val bytes: DocBytes, internal val
         private set
     var found by mutableStateOf<DocReport.Found?>(null)
         internal set
+    /** What is selected on the page, or null. */
+    var picked by mutableStateOf<DocReport.Picked?>(null)
+        internal set
+
     var cell by mutableStateOf<DocReport.Cell?>(null)
     var book by mutableStateOf<DocReport.Book?>(null)
         private set
@@ -89,6 +93,9 @@ class ReaderState internal constructor(private val bytes: DocBytes, internal val
         page?.ask(order)
     }
 
+    /** Hands over what is selected, as text. */
+    fun text(then: (String) -> Unit) { page?.picked(then) ?: then("") }
+
     /** What is on screen, for a picture of it. */
     val view: android.view.View? get() = page?.view
 
@@ -97,6 +104,7 @@ class ReaderState internal constructor(private val bytes: DocBytes, internal val
         this.password = password
         shown = false
         counted = false
+        picked = null
         failed = null
         attempt++
     }
@@ -109,6 +117,8 @@ class ReaderState internal constructor(private val bytes: DocBytes, internal val
             is DocReport.Contents -> contents = if (mail.more) (contents + mail.entries).take(ReaderMail.MOST_ENTRIES) else mail.entries
             is DocReport.Found -> found = mail
             is DocReport.Cell -> cell = mail
+            is DocReport.Picked -> { picked = if (mail.moving) picked?.copy(moving = true) else mail; if (mail.kind != DocReport.Picked.Kind.TEXT) cell = null }
+            is DocReport.Unpicked -> picked = null
             is DocReport.Book -> book = mail
             is DocReport.Link -> link = mail.address
             is DocReport.Tap -> onTap(mail.x, mail.y)

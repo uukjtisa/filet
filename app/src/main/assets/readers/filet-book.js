@@ -4,6 +4,7 @@ import { makeBook } from './foliate/view.js'
 import { Overlayer } from './foliate/overlayer.js'
 import { failed, page, say, sayContents, saySoon, stamp } from './filet-page.js'
 import { far } from './filet-far.js'
+import { MOST, moving, picked, unpicked, wordAt } from './filet-pick.js'
 
 const $ = q => document.querySelector(q), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), frame = () => new Promise(requestAnimationFrame), wait = ms => new Promise(r => setTimeout(r, ms))
 const FACES = { serif: 'Georgia, "Noto Serif", serif', sans: 'Roboto, "Segoe UI", sans-serif' }, HITS = 999
@@ -74,14 +75,16 @@ page(async options => {
     try { const e = next.anchor(r.getContents()[0].doc), b = e?.getBoundingClientRect?.(); if (!b) return end; const p = Math.floor((rtl ? r.viewSize - 2 * r.size - b.right : b.left) / r.size + .01); return clamp(p - r.page, 0, end) } catch { return end }
   }
   const tell = () => { const q = share(spot.index, spot.fraction), now = view.lastLocation; saySoon('place', { item: pageOf(q) - 1, within: clamp(spot.fraction || 0, 0, 1), whole: clamp(q, 0, 1), column: fixed || L.turning === 'scroll' ? 0 : clamp(ahead(now), 0, 20000), part: Math.min(spot.index, 10000), label: chapterOf(now).slice(0, 190), mark: (now?.cfi ?? '').slice(0, 1990), top: fixed ? spot.index === 0 : !!r.atStart, end: fixed ? spot.index >= book.sections.length - 1 : !!r.atEnd }, 60) }
-  r.addEventListener('relocate', e => { spot = { index: e.detail.index, fraction: e.detail.fraction ?? 0, size: e.detail.size ?? 1 }; if (e.detail.reason === 'page' || e.detail.reason === 'scroll') stay = null; setTimeout(() => { if (shut || quiet) return; dress(); tell() }) })
+  r.addEventListener('relocate', e => { spot = { index: e.detail.index, fraction: e.detail.fraction ?? 0, size: e.detail.size ?? 1 }; if (sel) setTimeout(() => shut || showPick(), 30); if (e.detail.reason === 'page' || e.detail.reason === 'scroll') stay = null; setTimeout(() => { if (shut || quiet) return; dress(); tell() }) })
 
   let told = false; const tellBook = () => { told = true; say('book', { title: title.slice(0, 190), by: people(book.metadata?.author).slice(0, 190), fixed, backwards: rtl, single: upright }) }
 
   // ---- the book's own parts, as they are laid out
 
   view.addEventListener('load', ({ detail: { doc } }) => { ease(doc)
-    const down = /^vertical/.test(doc.defaultView.getComputedStyle(doc.body ?? doc.documentElement).writingMode); if (down !== upright) { upright = down; frameUp(); if (told) tellBook() } doc.addEventListener('contextmenu', e => e.preventDefault())
+    const down = /^vertical/.test(doc.defaultView.getComputedStyle(doc.body ?? doc.documentElement).writingMode); if (down !== upright) { upright = down; frameUp(); if (told) tellBook() } 
+    // where the page scrolls by itself the app does no pointing, and a long press is told by this alone
+    doc.addEventListener('contextmenu', e => { e.preventDefault(); if (L.turning !== 'scroll') return; const f = doc.defaultView.frameElement.getBoundingClientRect(); api.hold((e.clientX + f.left) / W, (e.clientY + f.top) / H) })
     doc.addEventListener('click', e => { if (L.turning !== 'scroll' || e.target.closest?.('a[href]')) return; const f = doc.defaultView.frameElement.getBoundingClientRect(); say('tap', { x: clamp((e.clientX + f.left) / W, 0, 1), y: clamp((e.clientY + f.top) / H, 0, 1) }) })
     for (const m of doc.querySelectorAll('audio,video')) { m.autoplay = false; m.controls = true; m.preload = 'none' } })
   view.addEventListener('external-link', e => { e.preventDefault(); say('link', { address: e.detail.href_ }) })
@@ -92,6 +95,36 @@ page(async options => {
   let line = Promise.resolve(); const inLine = f => line = line.then(() => shut ? null : f()).catch(e => say('failed', { why: 'engine', detail: String(e?.message ?? e).slice(0, 180) }))
   // the place stays the one last read to, or ten changes in a row would creep back a page
   const look = async o => { const was = stay ??= view.lastLocation?.cfi; L = { ...L, ...o }; quiet++; try { frameUp(); r.setStyles?.(styles()); for (const { doc } of r.getContents?.() ?? []) if (doc) ease(doc); await frame(); await frame(); if (was && !fixed) { await view.goTo(was); await wait(60); await view.goTo(was) } } finally { quiet-- } dress(); tell() }
+
+  // ---- selecting. A chapter is one document however many pages it takes, so a selection may run on over them.
+
+  let sel = null
+  const parts_ = () => r.getContents?.() ?? []
+  const under = (x, y) => { for (const c of parts_()) { const f = c.doc?.defaultView?.frameElement; if (!f) continue; const b = f.getBoundingClientRect(), k = f.offsetWidth ? b.width / f.offsetWidth : 1, px = (x * W - b.left) / k, py = (y * H - b.top) / k, at = c.doc.caretRangeFromPoint(px, py); if (at) return { c, px, py, node: at.startContainer, at: at.startOffset } } }
+  const order = (doc, a, b) => { const q = doc.createRange(); q.setStart(...a); q.setEnd(...a); return q.comparePoint(...b) < 0 ? [b, a] : [a, b] }
+  const spanOf = () => { const [a, b] = order(sel.c.doc, sel.a, sel.b), q = sel.c.doc.createRange(); q.setStart(...a); q.setEnd(...b); return q }
+  const drop = tellIt => { if (!sel) return; try { sel.c.overlayer?.remove('pick') } catch { } sel = null; if (tellIt !== false) unpicked() }
+  const showPick = swapped => {
+    if (!sel) return; if (!parts_().some(c => c.doc === sel.c.doc)) return drop()
+    const q = spanOf(), f = sel.c.doc.defaultView.frameElement, o = f.getBoundingClientRect(), k = f.offsetWidth ? o.width / f.offsetWidth : 1
+    try { sel.c.overlayer?.remove('pick'); sel.c.overlayer?.add('pick', q, Overlayer.highlight, { color: '#7fa8b8' }) } catch { /* it is still selected */ }
+    const all = [...q.getClientRects()].filter(e => e.width > 0 && e.height > 0).map(e => [o.left + e.left * k, o.top + e.top * k, o.left + e.right * k, o.top + e.bottom * k]), on = all.filter(e => e[2] > 2 && e[0] < W - 2 && e[3] > 2 && e[1] < H - 2)
+    if (!on.length) return picked('text', null, null, [0, 0, W, H], W, H, { swapped: !!swapped })
+    const first = on[0], last = on.at(-1), seenA = first === all[0], seenB = last === all.at(-1), back = !upright && /rtl/.test(sel.c.doc.defaultView.getComputedStyle(q.startContainer.parentElement ?? sel.c.doc.body).direction)
+    const a = upright ? [first[2], first[1], 0] : [back ? first[2] : first[0], first[3], first[3] - first[1]], b = upright ? [last[0], last[3], 0] : [back ? last[0] : last[2], last[3], last[3] - last[1]]
+    picked('text', seenA ? a : null, seenB ? b : null, [Math.min(...on.map(e => e[0])), Math.min(...on.map(e => e[1])), Math.max(...on.map(e => e[2])), Math.max(...on.map(e => e[3]))], W, H, { swapped: !!swapped, back })
+  }
+  r.addEventListener('scroll', () => { if (sel && L.turning === 'scroll') moving('text') })
+  /** What is selected, as it reads: a line for each paragraph, no soft hyphens, no readings over the letters. */
+  const plainOf = q => {
+    const doc = sel.c.doc, w = doc.createTreeWalker(q.commonAncestorContainer.nodeType === 3 ? q.commonAncestorContainer.parentNode : q.commonAncestorContainer, 5), blocks = new Map(); let s = '', was = null
+    const block = e => { let b = e; while (b && b !== doc.body) { let d = blocks.get(b); if (d === undefined) blocks.set(b, d = !/^(inline|ruby|contents)/.test(doc.defaultView.getComputedStyle(b).display)); if (d) break; b = b.parentElement } return b }
+    for (let n = w.currentNode; n && s.length < MOST; n = w.nextNode()) { if (!q.intersectsNode(n)) continue
+      if (n.nodeType === 1) { if (n.localName === 'br') s += '\n'; continue } if (n.parentElement?.closest('rt,rp,script,style')) continue
+      const t = n.data.slice(n === q.startContainer ? q.startOffset : 0, n === q.endContainer ? q.endOffset : undefined).replace(/\u00ad/g, '').replace(/[ \t\r\n]+/g, ' '); if (!t) continue
+      const b = block(n.parentElement); if (was && b !== was && t.trim()) s = s.replace(/ +$/, '') + '\n'; if (t.trim()) was = b; s += /(^|\n)$/.test(s) ? t.trimStart() : t }
+    return s.trim().slice(0, MOST)
+  }
 
   // ---- finding
 
@@ -128,7 +161,7 @@ page(async options => {
 
   let first = true, resized; new ResizeObserver(() => { if (first) { first = false; return } clearTimeout(resized); resized = setTimeout(() => inLine(() => look({})), 80) }).observe(root)
 
-  return {
+  const api = {
     /** Turns by one and answers with [id] once the new page is on the screen. */
     turn: (d, id) => inLine(async () => { const was = `${spot.index} ${r.start} ${r.index}`; const p = d > 0 ? view.next() : view.prev(); let done = false; p.finally(() => done = true); while (!done && `${spot.index} ${r.start} ${r.index}` === was) await frame(); await frame(); dress(); await frame(); say('turned', { id }); await p }),
     go: to => inLine(() => go(to)), share: to => inLine(() => go(+to)), look: o => inLine(() => look(o)),
@@ -147,6 +180,19 @@ page(async options => {
     next: () => { if (hits.length) { hit = (hit + 1) % hits.length; return inLine(see) } }, previous: () => { if (hits.length) { hit = (hit - 1 + hits.length) % hits.length; return inLine(see) } },
     /** Only for a book of fixed pages: seen [z] times as large, moved by a share of the screen. */
     zoom: (z, x, y) => { if (fixed) { leaf.style.transformOrigin = '50% 50%'; leaf.style.transform = z > 1 ? `translate(${x * W}px,${y * H}px) scale(${z})` : '' } },
+    /** A finger held still at a spot: the word there. */
+    hold: (x, y) => { const u = under(x, y); drop(!u); if (!u || u.node.nodeType !== 3) return unpicked(); const w = wordAt(u.node.data, u.at); if (!w) return unpicked()
+      const q = u.c.doc.createRange(); q.setStart(u.node, w[0]); q.setEnd(u.node, w[1]); if (![...q.getClientRects()].some(e => u.px > e.left - 14 && u.px < e.right + 14 && u.py > e.top - 10 && u.py < e.bottom + 10)) return unpicked()
+      sel = { c: u.c, a: [u.node, w[0]], b: [u.node, w[1]] }; showPick() },
+    /** One end, the last or the first, taken to a spot. [done]: let go of there. */
+    reach: (end, x, y, done) => { if (!sel) return; if (!sel.still) { const [a, b] = order(sel.c.doc, sel.a, sel.b); sel.still = end ? a : b; sel.end = end }
+      const u = under(x, y); if (u && u.c.doc === sel.c.doc && u.node.nodeType === 3 && !(u.node === sel.still[0] && u.at === sel.still[1])) { sel.a = sel.still; sel.b = [u.node, u.at] }
+      const swapped = (order(sel.c.doc, sel.a, sel.b)[0] === sel.a) !== sel.end && sel.a === sel.still; if (done) sel.still = null; showPick(!done && swapped) },
+    all: () => { const c = sel?.c ?? parts_()[0]; if (!c?.doc?.body) return; const w = c.doc.createTreeWalker(c.doc.body, 4, n => n.data.trim() ? 1 : 3), a = w.nextNode(); if (!a) return; let b = a; for (let n; (n = w.nextNode());) b = n; drop(false); sel = { c, a: [a, 0], b: [b, b.length] }; showPick() },
+    /** The page after or before, for an end held at the edge, and never out of the chapter. */
+    onward: way => inLine(async () => { if (!sel || fixed || (way > 0 ? r.pages - 2 - r.page : r.page - 1) < 1) return; await (way > 0 ? view.next() : view.prev()); dress(); showPick() }),
+    unpick: () => drop(), taken: () => sel ? plainOf(spanOf()) : '',
     close: () => { shut = true; view.close(); book.destroy?.() },
   }
+  return api
 })

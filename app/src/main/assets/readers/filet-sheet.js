@@ -2,6 +2,7 @@
 // their words need. Dragged in any direction, pinched larger, with slim headings of its own.
 import { office } from './filet-fonts.js'
 import { failed, moved, page, prepare, say, sayContents, saySoon, stamp, warm, whole as bytes } from './filet-page.js'
+import { HOLD, MOST as LETTERS, moving, picked, STRAY, tabbed, unpicked } from './filet-pick.js'
 import { lines, pour, slide, start } from './filet-pour.js'
 import { amount, axis, between, carry, decode, figures, letters, table, whole } from './filet-grid.js'
 import { tiles } from './filet-tiles.js'
@@ -173,7 +174,7 @@ page(async options => {
   /** The letters or numbers along an edge: written for more than the screen, then only slid, until a pan leaves what is written. */
   const heads = (e, across, word) => {
     const make = (c, to) => { const d = document.createElement('div'); d.className = c; to.append(d); return d }, fixed = make('clip', e), clip = make('clip', e), run = make('run', clip), side = across ? 'left' : 'top', size = across ? 'width' : 'height', move = p => `translate${across ? 'X' : 'Y'}(${p}px)`; let was = '', from = 0, to = -1, base = 0
-    const fill = (into, list, on) => { const p = pool(into, list.length); list.forEach(([i, at, n], q) => { const t = p[q], y = t.style; y.display = ''; y.transform = move(at); y[size] = n + 'px'; if (!across) { y.lineHeight = n + 'px'; y.fontSize = Math.min(10, n * .8) + 'px' } t.className = on === i ? 'on' : ''; t.textContent = !across && n < 8 && i % 2 ? '' : word(i) }) }
+    const fill = (into, list, on) => { const p = pool(into, list.length); list.forEach(([i, at, n], q) => { const t = p[q], y = t.style; y.display = ''; y.transform = move(at); y[size] = n + 'px'; if (!across) { y.lineHeight = n + 'px'; y.fontSize = Math.min(10, n * .8) + 'px' } t.className = on && i >= on[0] && i <= on[1] ? on[2] ? 'all' : 'on' : ''; t.textContent = !across && n < 8 && i % 2 ? '' : word(i) }) }
     const cells = (a, i, end, less) => { const o = []; for (; a.pos(i) < end; i++) if (a.size(i)) o.push([i, a.pos(i) - less, a.size(i)]); return o }
     return (a, off, pin, room, on) => {
       const edge = a.pos(pin), key = laid + '|' + on + '|' + room, first = off + edge, last = off + room
@@ -186,44 +187,70 @@ page(async options => {
   const joined = (r, c) => { const g = m.joined.get((r + 1) * 20000 + c + 1); return g ? [g.top - 1, g.left - 1, Math.min(g.bottom, 1048576), g.right] : [r, c, r + 1, c + 1] }
   const boxOf = (r, c) => { const [t, l, b, e] = joined(r, c), dx = l < m.pinC ? 0 : s.x, dy = t < m.pinR ? 0 : s.y; const x = A.pos(l) - dx, y = B.pos(t) - dy, w = A.pos(e) - A.pos(l), h = B.pos(b) - B.pos(t), cx = dx || l >= m.pinC ? Math.max(0, A.pos(m.pinC) - x) : 0, cy = dy || t >= m.pinR ? Math.max(0, B.pos(m.pinR) - y) : 0; return cx >= w || cy >= h || x > W || y > H ? null : [x, y, w, h, cx, cy] }
   const paint = () => {
-    across(A, s.x, m.pinC, W, s.cell?.[1]); along(B, s.y, m.pinR, H, s.cell?.[0])
+    const g_ = sel && area(); across(A, s.x, m.pinC, W, g_ ? [g_[1], g_[3], sel.kind === 'columns' || sel.kind === 'sheet'] : s.cell && [s.cell[1], s.cell[1]]); along(B, s.y, m.pinR, H, g_ ? [g_[0], g_[2], sel.kind === 'rows' || sel.kind === 'sheet'] : s.cell && [s.cell[0], s.cell[0]])
     const o = []; hits.forEach((h, i) => { if (h[0] === s.tab) o.push([h[1], h[2], i === hit ? 'now' : '']) }); if (s.cell) o.push([...s.cell, 'on'])
-    if (!o.length && !marks.children.length) return
-    const list = o.map(q => [boxOf(q[0], q[1]), q[2]]).filter(q => q[0]), e = pool(marks, list.length); list.forEach(([q, name], i) => { e[i].className = name; e[i].style.cssText = `transform:translate(${q[0]}px,${q[1]}px);width:${q[2]}px;height:${q[3]}px;clip-path:inset(${q[5]}px 0 0 ${q[4]}px)` })
+    if (!o.length && !sel && !marks.children.length) return
+    const list = o.map(q => [boxOf(q[0], q[1]), q[2]]).filter(q => q[0]); if (sel) { const q = areaBox(); if (q) list.push([[q[0], q[1], q[2] - q[0], q[3] - q[1], 0, 0], 'pick']) } const e = pool(marks, list.length); list.forEach(([q, name], i) => { e[i].className = name; e[i].style.cssText = `transform:translate(${q[0]}px,${q[1]}px);width:${q[2]}px;height:${q[3]}px;clip-path:inset(${q[5]}px 0 0 ${q[4]}px)` })
   }
+  // ---- selecting: cells from one to another, whole columns, whole rows, or everything the sheet has
+
+  let sel = null, last = null, creep = 0
+  const area = () => { const k = sel.kind, r = [sel.a[0], sel.b[0]].sort((a, b) => a - b), c = [sel.a[1], sel.b[1]].sort((a, b) => a - b), all = k === 'sheet'; let g = [all || k === 'columns' ? 0 : r[0], all || k === 'rows' ? 0 : c[0], all || k === 'columns' ? m.rows - 1 : r[1], all || k === 'rows' ? m.cols - 1 : c[1]]
+    // joined cells are taken whole, and may bring others with them
+    if (k === 'cells' && m.joined.size && (g[2] - g[0]) * (g[3] - g[1]) < 20000) for (let more = true; more;) { more = false; for (let i = g[0]; i <= g[2]; i++) for (let j = g[1]; j <= g[3]; j++) { const [t, l, b, e] = joined(i, j); if (t < g[0] || l < g[1] || b - 1 > g[2] || e - 1 > g[3]) { g = [Math.min(t, g[0]), Math.min(l, g[1]), Math.max(b - 1, g[2]), Math.max(e - 1, g[3])]; more = true } } }
+    return g }
+  // what of a stretch of cells is in sight: frozen ones stand, the rest slides under them
+  const stretch = (a, from, to, off, pin, room, open) => { const edge = a.pos(pin), lo = from < pin ? a.pos(from) : Math.max(edge, a.pos(from) - off), hi = open ? room : to < pin ? a.pos(to + 1) : Math.max(edge, a.pos(to + 1) - off); return hi <= lo || lo >= room ? null : [lo, hi] }
+  const areaBox = () => { const g = area(), a = stretch(A, g[1], g[3], s.x, m.pinC, W, sel.kind === 'rows' || sel.kind === 'sheet'), b = stretch(B, g[0], g[2], s.y, m.pinR, H, sel.kind === 'columns' || sel.kind === 'sheet'); return a && b ? [a[0], b[0], a[1], b[1]] : null }
+  const showPick = swapped => { paint(); const g = area(), q = areaBox(), w = sheet.clientWidth, h = sheet.clientHeight, more = { r0: g[0], c0: g[1], r1: g[2], c1: g[3], swapped: !!swapped }; if (!q) return picked(sel.kind, null, null, [0, 0, w, h], w, h, more)
+    const t = q[0] + G, u = q[1] + GH, e = Math.min(q[2], W) + G, d = Math.min(q[3], H) + GH, top = g[0] < m.pinR || B.pos(g[0]) - s.y >= B.pos(m.pinR), left = g[1] < m.pinC || A.pos(g[1]) - s.x >= A.pos(m.pinC); picked(sel.kind, top && left ? [t, u, 0] : null, q[2] <= W + 1 && q[3] <= H + 1 ? [e, d, 0] : null, [t, u, e, d], w, h, more) }
+  const drop = () => { if (!sel) return; sel = null; paint(); unpicked() }
+  const cellAt = (x, y) => { const [a, b] = spot(clamp(x, 0, W - 1), clamp(y, 0, H - 1)); return [Math.min(b[0], Math.max(m.rows - 1, 0)), Math.min(a[0], Math.max(m.cols - 1, 0))] }
+  const take = (kind, r, c) => { s.cell = null; sel = { kind, a: [r, c], b: [r, c] }; showPick() }
+  const holdAt = (x, y) => { if (x < 0 || y < 0) return head_(x, y); const [r, c] = cellAt(x, y), [t, l, b, e] = joined(r, c); take('cells', t, l); if (b - t > 1 || e - l > 1) { sel.b = [b - 1, e - 1]; showPick() } }
+  // a tap on a letter, a number, or the corner where they meet
+  const head_ = (x, y) => x < 0 && y < 0 ? take('sheet', 0, 0) : y < 0 ? take('columns', 0, cellAt(x, 0)[1]) : take('rows', cellAt(0, y)[0], 0)
+  const step = () => { const [end, x, y] = last; if (!sel.still) { const g = area(); sel.still = end ? [g[0], g[1]] : [g[2], g[3]]; sel.end = end } sel.a = sel.still; sel.b = cellAt(x, y); const over = (sel.kind === 'columns' ? 0 : sel.b[0] - sel.a[0]) || (sel.kind === 'rows' ? 0 : sel.b[1] - sel.a[1]); showPick(over && (over > 0) !== sel.end) }
+  // a corner held at the edge brings more of the sheet, for as long as it is held there
+  const crawl = () => { creep = 0; if (!sel || !last || shut) return; const [, x, y] = last, by = (p, room, pin) => p > room - 26 ? 9 : p < pin + 14 ? -9 : 0, dx = by(x, W, A.pos(m.pinC)), dy = by(y, H, B.pos(m.pinR)), ox = s.x, oy = s.y; if (dx || dy) { s.x += dx; s.y += dy; hold(); if (s.x !== ox || s.y !== oy) { map.place(s.z, s.x, s.y); step() } creep = requestAnimationFrame(crawl) } }
+  const reach = (end, x, y, done) => { if (!sel) return; last = [end, x - G, y - GH]; step(); if (done) { sel.still = null; last = null; cancelAnimationFrame(creep); creep = 0; showPick() } else if (!creep) creep = requestAnimationFrame(crawl) }
+  /** The cells as they are shown, hidden ones left out, for a sheet to take back as cells. */
+  const taken = () => { if (!sel) return ''; const g = area(), rows = []; let n = 0
+    for (let i = g[0]; i <= Math.min(g[2], m.rows - 1) && n < LETTERS; i++) { if (!B.size(i)) continue; const line = []; for (let j = g[1]; j <= Math.min(g[3], m.cols - 1); j++) { if (!A.size(j)) continue; const [t, l] = joined(i, j), v = t === i && l === j ? doc.at(s.tab, i, j).text : ''; line.push(v); n += v.length + 1 } rows.push(line) }
+    return tabbed(rows).slice(0, LETTERS) }
+
   const tell = () => { const r = B.find(s.y + B.pos(m.pinR)), c = A.find(s.x + A.pos(m.pinC)), most = Math.max(0, B.all - H); saySoon('place', { item: r, within: clamp((s.y + B.pos(m.pinR) - B.pos(r)) / Math.max(1, B.size(r)), 0, 1), part: s.tab, column: c, whole: most ? clamp(s.y / most, 0, 1) : 0, mark: [s.z, +s.cw.toFixed(2), +s.rh.toFixed(2), s.excel ? 1 : 0].join('|'), top: s.y <= 0 && s.x <= 0, end: s.y >= most && most > 0 }) }
   // where it is gets told once it rests: the app does work of its own for every report, and a pan needs that time
-  let due = false, rest; const move = () => { hold(); moved(); if (due) return; due = true; requestAnimationFrame(() => { due = false; if (shut) return; map.place(s.z, s.x, s.y); paint(); clearTimeout(rest); rest = setTimeout(() => shut || tell(), 120) }) }
+  let due = false, rest; const move = () => { hold(); moved(); if (sel) moving(sel.kind); if (due) return; due = true; requestAnimationFrame(() => { due = false; if (shut) return; map.place(s.z, s.x, s.y); paint(); clearTimeout(rest); rest = setTimeout(() => { if (shut) return; tell(); if (sel) showPick() }, 120) }) }
 
   // One change of sizes at a time; whatever was asked for meanwhile is in the state by the time the next one starts.
   let wanted = 0; const refit = (keep, before) => { const mine = ++wanted; return job = job.then(async () => {
     if (shut || mine !== wanted && !before) return; const from = keep && A ? spot(...keep) : null; await before?.()
-    const slow = setTimeout(() => say('count', { all: false }), 350); try { [C, R] = fit(s.z); lay(); if (from) back(from); hold(); const other = s.tab !== drawn; await doc.size(s.tab, C, R); if (shut) return; drawn = s.tab; await map.renew(s.z, s.x, s.y, other); if (shut) return; map.place(s.z, s.x, s.y); paint(); tell() } finally { clearTimeout(slow); say('count', { all: true }) }
+    const slow = setTimeout(() => say('count', { all: false }), 350); try { [C, R] = fit(s.z); lay(); if (from) back(from); hold(); const other = s.tab !== drawn; await doc.size(s.tab, C, R); if (shut) return; drawn = s.tab; await map.renew(s.z, s.x, s.y, other); if (shut) return; map.place(s.z, s.x, s.y); paint(); tell(); if (sel) showPick() } finally { clearTimeout(slow); say('count', { all: true }) }
   }).catch(failed) }
-  const open = async (tab, where) => { stop(); s.cell = null; await refit(null, async () => { s.tab = tab; m = await doc.read(tab); measure(); if (!(s.touched && s.z)) s.z = opening(); s.x = s.y = 0; [C, R] = fit(s.z); lay(); if (where) { s.x = A.pos(where[1]) - A.pos(m.pinC); s.y = B.pos(where[0]) - B.pos(m.pinR) + B.size(where[0]) * (where[2] ?? 0) } }) }
+  const open = async (tab, where) => { stop(); s.cell = null; if (sel) { sel = null; unpicked() } await refit(null, async () => { s.tab = tab; m = await doc.read(tab); measure(); if (!(s.touched && s.z)) s.z = opening(); s.x = s.y = 0; [C, R] = fit(s.z); lay(); if (where) { s.x = A.pos(where[1]) - A.pos(m.pinC); s.y = B.pos(where[0]) - B.pos(m.pinR) + B.size(where[0]) * (where[2] ?? 0) } }) }
 
   // ---- fingers
   const zoom = (z, px, py) => { z = percent(z); if (z === s.z) return; const from = spot(px, py); s.z = z; s.touched = true; lay(); back(from); move() }
-  const down = new Map(); let g = null, tapped = null, fling = 0
+  const down = new Map(); let g = null, tapped = null, fling = 0, holding = 0
   const stop = () => { cancelAnimationFrame(fling); fling = 0 }
   // asked for once a touch: asking lays the page out again
   let frameAt; const point = e => { const r = frameAt ??= sheet.getBoundingClientRect(); return [e.clientX - r.left - G, e.clientY - r.top - GH] }
   const mid = () => { const [a, b] = [...down.values()]; return b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1])] : [a[0], a[1], 0] }
   const begin = () => { const [x, y, d] = mid(); g = { x, y, d, z: s.z, sx: s.x, sy: s.y, moved: g?.moved ?? false, pinched: g?.pinched ?? false, path: [] } }
-  sheet.onpointerdown = e => { if (!m || !A) return; const moving = !!fling; stop(); if (!down.size) frameAt = undefined; sheet.setPointerCapture(e.pointerId); if (!down.size) g = null; down.set(e.pointerId, point(e)); if (down.size < 3) begin(); if (moving) g.moved = true }
-  sheet.onpointermove = e => { if (!g || !down.has(e.pointerId)) return; down.set(e.pointerId, point(e)); const [x, y, d] = mid(); if (!g.moved && !g.d && Math.hypot(x - g.x, y - g.y) < 7) return; g.moved = true
+  sheet.onpointerdown = e => { if (!m || !A) return; const going = !!fling; stop(); if (!down.size) frameAt = undefined; sheet.setPointerCapture(e.pointerId); if (!down.size) g = null; down.set(e.pointerId, point(e)); if (down.size < 3) begin(); if (going) g.moved = true; clearTimeout(holding); if (down.size === 1 && !going) { const [x, y] = point(e); holding = setTimeout(() => { if (g && !g.moved && down.size === 1) { g = null; down.clear(); clearTimeout(tapped); tapped = null; holdAt(x, y) } }, HOLD) } }
+  sheet.onpointermove = e => { if (!g || !down.has(e.pointerId)) return; down.set(e.pointerId, point(e)); const [x, y, d] = mid(); if (!g.moved && !g.d && Math.hypot(x - g.x, y - g.y) < STRAY) return; g.moved = true; clearTimeout(holding)
     if (g.d && d) { if (!g.pinched) say('ask'); g.pinched = true; zoom(g.z * d / g.d, x, y); s.x -= x - g.px || 0; s.y -= y - g.py || 0; g.px = x; g.py = y; move(); return }
     s.x = g.sx - (x - g.x); s.y = g.sy - (y - g.y); g.path.push([e.timeStamp, x, y]); if (g.path.length > 6) g.path.shift(); move() }
-  sheet.onpointerup = sheet.onpointercancel = e => { if (!down.delete(e.pointerId) || !g) return; if (down.size) return begin(); const last = g, [x, y] = point(e); g = null
+  sheet.onpointerup = sheet.onpointercancel = e => { clearTimeout(holding); if (!down.delete(e.pointerId) || !g) return; if (down.size) return begin(); const last = g, [x, y] = point(e); g = null
     if (last.pinched) { if (!s.excel) refit([last.px ?? x, last.py ?? y]); return }
     if (last.moved) { const p = last.path[0], q = last.path.at(-1), t = p && q[0] - p[0]; if (e.type === 'pointerup' && t > 8 && e.timeStamp - q[0] < 60) glide((p[1] - q[1]) / t, (p[2] - q[2]) / t); return }
-    if (e.type !== 'pointerup') return
+    if (e.type !== 'pointerup') return; if (sel) return drop(); if (x < 0 || y < 0) return head_(x, y)
     if (tapped) { clearTimeout(tapped); tapped = null; say('ask'); const o = opening(); zoom(s.z < o * 1.12 ? o * 1.8 : o, x, y); if (!s.excel) refit([x, y]); return }
     tapped = setTimeout(() => { tapped = null; pick(x, y) }, 230) }
   const glide = (vx, vy) => { let was = performance.now(); if (options.still || Math.hypot(vx, vy) < .15) return; const go = t => { const d = Math.min(40, t - was); was = t; const x = s.x, y = s.y; s.x += vx * d; s.y += vy * d; move(); const f = Math.exp(-d / 325); vx *= f; vy *= f; if (Math.hypot(vx, vy) > .03 && (s.x !== x || s.y !== y || d === 0)) fling = requestAnimationFrame(go); else fling = 0 }; fling = requestAnimationFrame(go) }
   let calm; sheet.addEventListener('wheel', e => { e.preventDefault(); frameAt = undefined; if (!A) return; if (e.ctrlKey) { const [x, y] = point(e); zoom(s.z * (e.deltaY < 0 ? 1.1 : 1 / 1.1), x, y); clearTimeout(calm); calm = setTimeout(() => { if (!s.excel) refit([x, y]) }, 200) } else { s.x += e.shiftKey ? e.deltaY : e.deltaX; s.y += e.shiftKey ? 0 : e.deltaY; move() } }, { passive: false })
   const pick = (x, y) => {
-    if (x < 0 || y < 0) { s.cell = null; paint(); return say('tap', { x: 0, y: 0 }) }
     const [a, b] = spot(x, y), [r, c] = joined(b[0], a[0]), o = doc.at(s.tab, r, c); s.cell = [r, c]; paint(); say('cell', { part: s.tab, row: r, column: c, text: o.text.slice(0, 3900), kind: o.kind, formula: o.formula.slice(0, 1900), stored: o.stored.slice(0, 300) })
   }
 
@@ -257,6 +284,7 @@ page(async options => {
       if (hits.length) await land(); else { paint(); found() }
     },
     next: () => { if (hits.length) { hit = (hit + 1) % hits.length; return see() } }, previous: () => { if (hits.length) { hit = (hit - 1 + hits.length) % hits.length; return see() } },
+    hold: (x, y) => holdAt(x * sheet.clientWidth - G, y * sheet.clientHeight - GH), reach: (end, x, y, done) => reach(end, x * sheet.clientWidth, y * sheet.clientHeight, done), all: () => take('sheet', 0, 0), unpick: () => drop(), taken,
     close: () => { shut = true; stop(); map.close(); doc.close() },
     ...(options.check ? { check: () => ({ z: s.z, x: s.x, y: s.y, wide: [A.all, W], high: [B.all, H], pieces: map.count() }) } : {}),
   }

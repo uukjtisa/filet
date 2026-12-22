@@ -188,6 +188,7 @@ object FiletIcons {
     val Pin = stroke("pin", "M9 4h6l-1 6 3 3H7l3-3z", "M12 13v7")
     /** A pin pressed in: a tool kept in the side bar (ToolsScreen). [Pin]'s shape, its head filled. */
     val PinFilled = mixed("pinfilled", listOf("M12 13v7"), listOf("M9 4h6l-1 6 3 3H7l3-3z"))
+    val SelectAll = stroke("selectall", "M4 8V6a2 2 0 0 1 2-2h2", "M16 4h2a2 2 0 0 1 2 2v2", "M20 16v2a2 2 0 0 1-2 2h-2", "M8 20H6a2 2 0 0 1-2-2v-2", "M9 9h6v6H9z")
     val Copy = stroke("copy", "M9 9h11v11H9z", "M5 15V6a2 2 0 0 1 2-2h8")
     /** "Hand this to something else" — an arrow leaving a box. */
     val Open = stroke("openwith", "M14 4h6v6", "M20 4 11 13", "M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4")

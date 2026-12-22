@@ -1,6 +1,7 @@
 package dev.niccc2007.filet.readers.book
 
 import android.app.Activity
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -81,6 +82,7 @@ import dev.niccc2007.filet.readers.engine.DocStart
 import dev.niccc2007.filet.readers.find.FindBar
 import dev.niccc2007.filet.readers.find.rememberDocFind
 import dev.niccc2007.filet.readers.page.ReaderView
+import dev.niccc2007.filet.readers.pick.PickLayer
 import dev.niccc2007.filet.readers.page.rememberReader
 import dev.niccc2007.filet.ui.reduceMotion
 import dev.niccc2007.filet.ui.theme.Filet
@@ -160,6 +162,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
         state.ask(to)
     }
     fun step(way: Int) {
+        if (state.picked != null) state.ask(DocOrder.Unpick)
         turner.go(way, turning, two)
         back = back?.turned()
     }
@@ -169,7 +172,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
         state.onJumped = { mark -> back = BookPlace.Back(mark, page) }
         state.onTap = { x, _ ->
             val way = if (scrolls) 0 else TurnRule.tap(x, backwards)
-            if (way == 0) bars = !bars else step(way)
+            if (state.picked != null) state.ask(DocOrder.Unpick) else if (way == 0) bars = !bars else step(way)
         }
     }
 
@@ -243,7 +246,10 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
                         turner, turning, two, backwards, fixed,
                         zoom = { zoom },
                         onZoom = { zoom = it; state.ask(DocOrder.Zoom(it.scale, it.x, it.y)) },
-                        onTap = { x, y -> state.ask(DocOrder.Tap(x, y)) },
+                        onTap = { x, y -> state.ask(if (state.picked != null) DocOrder.Unpick else DocOrder.Tap(x, y)) },
+                        // Pages that are pictures have no words to hold.
+                        onHold = { x, y -> if (!fixed) state.ask(DocOrder.Hold(x, y)) },
+                        onBegin = { if (state.picked != null) state.ask(DocOrder.Unpick) },
                         onTurned = { back = back?.turned() },
                         size = { look.size },
                         onSize = { percent, done ->
@@ -253,6 +259,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
                     ),
                 )
             }
+            if (turn == null) PickLayer(vm, state, onward = !scrolls)
         }
         // A comic that couldn't be taken out of its archive says so itself: the engine only knows that nothing came.
         val trouble = comic?.trouble?.collectAsState()?.value
@@ -334,6 +341,9 @@ internal data class Zoom(val scale: Float = 1f, val x: Float = 0f, val y: Float 
     }
 }
 
+/** How long a finger holds still before the word under it is selected. */
+private const val HOLD_MS = 480L
+
 /** One finger turns or taps; two change the text size, or make a page of pictures larger. */
 @Composable
 private fun Modifier.fingers(
@@ -345,6 +355,8 @@ private fun Modifier.fingers(
     zoom: () -> Zoom,
     onZoom: (Zoom) -> Unit,
     onTap: (Float, Float) -> Unit,
+    onHold: (Float, Float) -> Unit,
+    onBegin: () -> Unit,
     onTurned: () -> Unit,
     size: () -> Int,
     onSize: (Int, Boolean) -> Unit,
@@ -355,6 +367,8 @@ private fun Modifier.fingers(
     val zoomed by rememberUpdatedState(onZoom)
     val tapped by rememberUpdatedState(onTap)
     val turned by rememberUpdatedState(onTurned)
+    val holding by rememberUpdatedState(onHold)
+    val begun by rememberUpdatedState(onBegin)
     val sizeNow by rememberUpdatedState(size)
     val resized by rememberUpdatedState(onSize)
     return pointerInput(turner, turning, two, backwards, fixed) {
@@ -369,8 +383,26 @@ private fun Modifier.fingers(
             var from = zoomNow()
             var sized = 0
             var t = 0f
+            var held = false
             while (true) {
-                val event = awaitPointerEvent()
+                val still = !held && !moved && pinch == 0f
+                val left = HOLD_MS - (SystemClock.uptimeMillis() - down.uptimeMillis)
+                val event = when {
+                    !still -> awaitPointerEvent()
+                    left > 0 -> withTimeoutOrNull(left) { awaitPointerEvent() }
+                    else -> null
+                }
+                if (event == null) {
+                    held = true
+                    holding((down.position.x / w).coerceIn(0f, 1f), (down.position.y / h).coerceIn(0f, 1f))
+                    continue
+                }
+                // What is held is selected, and the rest of this touch is no turn, no tap and no pinch.
+                if (held) {
+                    event.changes.forEach { it.consume() }
+                    if (event.changes.none { it.pressed }) break
+                    continue
+                }
                 val on = event.changes.filter { it.pressed }
                 if (on.size >= 2 && way == 0) {
                     val gap = hypot(on[0].position.x - on[1].position.x, on[0].position.y - on[1].position.y)
@@ -414,6 +446,7 @@ private fun Modifier.fingers(
                     from = zoomNow()
                     if (from.scale == 1f && turning != Turning.INSTANT && abs(dx) > abs(dy)) {
                         val to = TurnRule.way(dx, backwards)
+                        begun()
                         if (turner.begin(to, turning, two)) way = to
                     }
                 }

@@ -47,6 +47,7 @@ object ReaderMail {
             "ask" -> DocReport.Ask
             "took" -> DocReport.Took(o.step("ready"), o.step("read"), o.step("parsed"), o.step("shown"), o.step("drawn"), o.step("all"))
             "pan" -> DocReport.Pan(o.int("ms", 0, HOUR_MS), o.int("frames", 0, MOST_PAGES), o.int("missed", 0, MOST_PAGES), o.int("worst", 0, HOUR_MS))
+            "picked" -> if (o.opt("kind") == "none") DocReport.Unpicked else picked(o)
             "tap" -> DocReport.Tap(o.share("x"), o.share("y"))
             "cell" -> DocReport.Cell(
                 o.int("part", 0, 10_000), o.int("row", 0, MOST_PAGES * 2), o.int("column", 0, 20_000),
@@ -56,6 +57,22 @@ object ReaderMail {
             else -> null
         }
     }.getOrNull()
+
+    private fun picked(o: JSONObject): DocReport.Picked? {
+        val kind = DocReport.Picked.Kind.entries.firstOrNull { it.name.lowercase() == o.opt("kind") } ?: return null
+        fun end(n: String) = if (o.flag(n)) DocReport.Picked.End(o.share(n + "x"), o.share(n + "y"), o.share(n + "h")) else null
+        fun cell(n: String, most: Int) = o.int(n, 0, most)
+        return DocReport.Picked(
+            kind, end("a"), end("b"), o.share("left"), o.share("top"), o.share("right"), o.share("bottom"), o.flag("swapped"), o.flag("back"), o.flag("moving"),
+            DocReport.Picked.Cells(cell("r0", MOST_PAGES * 2), cell("c0", 20_000), cell("r1", MOST_PAGES * 2), cell("c1", 20_000)),
+        )
+    }
+
+    /** What is selected, as it came out of the page: any text, but text only, and no more than [MOST_PICKED] of it. */
+    fun text(answer: String?): String = runCatching { JSONTokener(answer ?: "").nextValue() as? String }.getOrNull().orEmpty().replace("\u0000", "").take(MOST_PICKED)
+
+    /** The clipboard goes through a channel that takes a megabyte for all of Android: the page hands over no more than this either. */
+    const val MOST_PICKED = 300_000
 
     /** The only kinds of address a document may offer to open. */
     fun opens(address: String): Boolean =
