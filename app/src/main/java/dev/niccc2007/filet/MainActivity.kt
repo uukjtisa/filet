@@ -267,7 +267,7 @@ class MainActivity : ComponentActivity() {
                         HandlerHost(browser) { BrowserScreen(browser) }
                     }
                     FiletDialogs(browser)
-                    dev.niccc2007.filet.browser.BrowserToast(browser)
+                    dev.niccc2007.filet.browser.MessageCardsHost(browser)
                     dev.niccc2007.filet.apk.AppWorkDialog(browser.appJobs.work, browser.ledger) { browser.appJobs.open(it) }
                     dev.niccc2007.filet.apk.ApkSavePrompt(browser)
                     dev.niccc2007.filet.clash.ClashPrompt(browser.vfs) { browser.ledger.cancel(it) }

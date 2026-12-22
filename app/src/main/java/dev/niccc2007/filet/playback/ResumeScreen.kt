@@ -224,7 +224,6 @@ fun ResumeScreen(vm: BrowserViewModel) {
                 vm.bumpResume()
             },
             onGone = { undo = null },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
             key = undo,
         )
     }

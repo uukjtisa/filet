@@ -97,6 +97,9 @@ class FiletGraph(context: Context) {
     // Every Activity job that keeps the phone awake holds the keep-alive from its start to its end,
     // and shows in the running-operations notification. Wi-Fi is held only by work over the
     // network, which takes a hold of its own for it (FileOperations' transferHold, Portal, Nearby).
+    /** Every short message on its way to the cards. */
+    val messages = dev.niccc2007.filet.jobs.MessageCards()
+
     val ledger = JobLedger(
         dev.niccc2007.filet.jobs.PrefsJobStore(app),
         keepDays = { prefs.jobsKeepDays.value },

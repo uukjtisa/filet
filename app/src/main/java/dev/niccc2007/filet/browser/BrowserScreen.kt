@@ -502,46 +502,16 @@ private fun BrowserBody(vm: BrowserViewModel) {
         // Tools › Disk map's drive picker.
         DiskPickerHost(vm)
 
-        // Work that has just started: one card per job, the moment it is in Activity, in the
-        // corner Settings > Activity chose. A full-size box that takes no touches itself, so only
-        // the cards can be tapped. At the bottom it sits above the finished message's lane, so a
-        // card and the message that ends its job never cover each other.
-        val notices by vm.prefs.notices.collectAsState()
-        val low = notices.place == dev.niccc2007.filet.jobs.CardPlace.BOTTOM_END ||
-            notices.place == dev.niccc2007.filet.jobs.CardPlace.BOTTOM_START
-        Box(
-            Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(bottom = if (low) 76.dp else 0.dp),
-            contentAlignment = when (notices.place) {
-                dev.niccc2007.filet.jobs.CardPlace.TOP_END -> Alignment.TopEnd
-                dev.niccc2007.filet.jobs.CardPlace.TOP_START -> Alignment.TopStart
-                dev.niccc2007.filet.jobs.CardPlace.BOTTOM_END -> Alignment.BottomEnd
-                dev.niccc2007.filet.jobs.CardPlace.BOTTOM_START -> Alignment.BottomStart
-            },
-        ) {
-            dev.niccc2007.filet.jobs.StartedCardStack(
-                vm.ledger, notices, onScreen = vm.appJobs.work::isShowing, onOpen = vm::openActivityAt,
-            )
-        }
-
-        // The short message is drawn by the activity, above the viewers: see BrowserToast.
-
-        // The bin's Undo, after a delete: the app's one note with Undo, where the toast stands.
-        Box(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).padding(start = 12.dp, end = 12.dp, bottom = 70.dp),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            dev.niccc2007.filet.ui.UndoNote(
-                message = app.binUndo?.message,
-                detail = app.binUndo?.detail,
-                onUndo = vm::undoBin,
-                onGone = vm::dropBinUndo,
-                key = app.binUndo,
-            )
-        }
+        // The bin's Undo, after a delete, on the delete's own card.
+        dev.niccc2007.filet.ui.UndoNote(
+            message = app.binUndo?.message,
+            detail = app.binUndo?.detail,
+            onUndo = vm::undoBin,
+            onGone = vm::dropBinUndo,
+            key = app.binUndo,
+            kind = dev.niccc2007.filet.jobs.JobKind.DELETE,
+            undone = null,
+        )
     }
 }
 
@@ -1752,15 +1722,18 @@ internal fun NavItem(
 ) {
     val colors = Filet.colors
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    // Turns only while there is work that cannot say how far it has got.
-    val spin = if (ring != null && ring < 0f) {
+    // Turns only while there is work that cannot say how far it has got. Read in the draw below.
+    val spin = if (ring != null && ring < 0f && !dev.niccc2007.filet.ui.reduceMotion()) {
+        // ENDLESS: only while such a job runs
         androidx.compose.animation.core.rememberInfiniteTransition(label = "ring").animateFloat(
             0f, 360f,
-            androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1_100, easing = androidx.compose.animation.core.LinearEasing)),
+            androidx.compose.animation.core.infiniteRepeatable(
+                androidx.compose.animation.core.tween(1_100, easing = androidx.compose.animation.core.LinearEasing),
+            ),
             label = "ring",
-        ).value
+        )
     } else {
-        0f
+        null
     }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1808,7 +1781,7 @@ internal fun NavItem(
                         val arc = androidx.compose.ui.geometry.Size(radius * 2, radius * 2)
                         val style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                         drawArc(colors.lineSoft, 0f, 360f, false, topLeft, arc, style = style)
-                        if (r < 0f) drawArc(colors.accent, spin - 90f, 90f, false, topLeft, arc, style = style)
+                        if (r < 0f) drawArc(colors.accent, (spin?.value ?: 0f) - 90f, 90f, false, topLeft, arc, style = style)
                         else drawArc(colors.accent, -90f, 360f * r, false, topLeft, arc, style = style)
                     },
             )
@@ -2236,40 +2209,30 @@ private fun DragGhost(vm: BrowserViewModel, pos: Offset) {
 }
 
 /**
- * Filet's short message, drawn by the activity over everything, the viewers included.
- *
- * Bug identified here: it was drawn inside the browser, and an open viewer is drawn over the
- * browser, so a message raised while one was open (Sign, Rebuild and Install on the APK screen, a
- * PDF's password, the Locker) was hidden and the press looked as if it had done nothing.
+ * The cards ([dev.niccc2007.filet.jobs.CardStack]) in their corner, drawn by each activity over
+ * everything it shows. A full-size box that takes no touches itself, so only the cards can be
+ * tapped. At the bottom they stand clear of the browser's bars.
  */
 @Composable
-fun BrowserToast(vm: BrowserViewModel) {
-    val app by vm.state.collectAsState()
-    app.toast?.let { msg -> Toast(msg) { vm.consumeToast() } }
-}
-
-@Composable
-private fun Toast(message: String, onDone: () -> Unit) {
-    LaunchedEffect(message) {
-        kotlinx.coroutines.delay(1900)
-        onDone()
-    }
-    val colors = Filet.colors
-    // Measured from above the navigation bar: from the screen's edge, 70dp put a message over the
-    // bottom bar whenever three-key navigation made that bar taller.
+fun MessageCardsHost(vm: BrowserViewModel) {
+    val notices by vm.prefs.notices.collectAsState()
+    val low = notices.place == dev.niccc2007.filet.jobs.CardPlace.BOTTOM_END ||
+        notices.place == dev.niccc2007.filet.jobs.CardPlace.BOTTOM_START
     Box(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 70.dp),
-        contentAlignment = Alignment.BottomCenter,
+        Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(bottom = if (low) 76.dp else 0.dp),
+        contentAlignment = when (notices.place) {
+            dev.niccc2007.filet.jobs.CardPlace.TOP_END -> Alignment.TopEnd
+            dev.niccc2007.filet.jobs.CardPlace.TOP_START -> Alignment.TopStart
+            dev.niccc2007.filet.jobs.CardPlace.BOTTOM_END -> Alignment.BottomEnd
+            dev.niccc2007.filet.jobs.CardPlace.BOTTOM_START -> Alignment.BottomStart
+        },
     ) {
-        Text(
-            message,
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.inverseOnSurface,
-            modifier = Modifier
-                .swipeAway(SwipeEdge.EITHER, onDone)
-                .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.inverseSurface)
-                .padding(horizontal = 14.dp, vertical = 7.dp),
+        dev.niccc2007.filet.jobs.CardStack(
+            vm.ledger, vm.messages, notices, onScreen = vm.appJobs.work::isShowing, onOpen = vm::openActivityAt,
         )
     }
 }

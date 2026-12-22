@@ -101,7 +101,7 @@ object ScriptApi {
         ApiEntry("paths", "recordings", null, "path", "The Recordings folder.", "fs.list(paths.recordings)"),
 
         // ── filet ──
-        ApiEntry("filet", "toast", "text", "nothing", "A short message at the bottom of the screen.", "filet.toast(\"Done: \" .. n .. \" files\")"),
+        ApiEntry("filet", "toast", "text", "nothing", "A short message, on a card.", "filet.toast(\"Done: \" .. n .. \" files\")"),
         ApiEntry("filet", "open", "path", "nothing", "Opens a file in Filet's viewer for it, or a folder in the list.", "filet.open(fs.join(paths.download, \"report.pdf\"))", "@read"),
         ApiEntry("filet", "go", "folder", "nothing", "The list goes to the folder.", "filet.go(paths.download)", "@read"),
         ApiEntry("filet", "share", "path or array of paths", "nothing", "Opens the share sheet for them.", "filet.share({ a, b })", "@read"),

@@ -126,7 +126,7 @@ fun FolderIconHost(hidden: Boolean) {
     val asked by FolderIconAsk.asked.collectAsState()
     asked?.takeUnless { hidden }?.let { FolderIconSheet(it) }
     val done by FolderIconAsk.done.collectAsState()
-    done?.let { UndoToast(it) }
+    dev.niccc2007.filet.ui.UndoNote(message = done?.message, onUndo = { done?.undo?.invoke() }, onGone = { done?.let(FolderIconAsk::clearDone) }, key = done)
 }
 
 /**
@@ -475,22 +475,6 @@ internal fun Colours(chosen: String, tone: BrandTone? = null, onPick: (String) -
                     .background(Brush.verticalGradient(listOf(light, deep))),
             )
         }
-    }
-}
-
-/** What was done, with Undo, where the app's own messages sit: above the navigation bar and clear of the bottom bar. */
-@Composable
-private fun UndoToast(done: FolderIconAsk.Done) {
-    Box(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 70.dp),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        dev.niccc2007.filet.ui.UndoNote(
-            message = done.message,
-            onUndo = { done.undo() },
-            onGone = { FolderIconAsk.clearDone(done) },
-            key = done,
-        )
     }
 }
 

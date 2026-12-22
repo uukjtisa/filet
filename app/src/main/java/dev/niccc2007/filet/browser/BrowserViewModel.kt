@@ -288,7 +288,6 @@ data class AppState(
     val stopAsk: List<RunningWork.Item>? = null,
     val volumes: List<VolumeInfo> = emptyList(),
     val switcherOpen: Boolean = false,
-    val toast: String? = null,
     /** What the last delete moved to the bin, with Undo. See [BrowserViewModel.undoBin]. */
     val binUndo: BinUndo? = null,
     /** Bumped whenever a job finishes, so the current panes re-list without a manual pull. */
@@ -2553,7 +2552,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     .onFailure { failed++; if (why == null) why = (it as? dev.niccc2007.filet.vfs.VfsException.AccessDenied)?.cause?.message ?: it.message }
             }
             val ok = u.items.size - failed
-            if (failed > 0) toast(if (ok == 0) "Couldn't restore: ${why ?: "it could not be put back"}" else "Restored $ok, $failed couldn't be put back")
+            if (failed == 0) toast("Put back " + if (ok == 1) "1 item" else "$ok items")
+            else toast(if (ok == 0) "Couldn't restore: ${why ?: "it could not be put back"}" else "Restored $ok, $failed couldn't be put back")
             refreshPanes()
         }
     }
@@ -4258,7 +4258,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * does not control. A failure always shows - see `Notices.showsEnd`.
      */
     fun ended(kind: dev.niccc2007.filet.jobs.JobKind, failed: Boolean, message: String) {
-        if (dev.niccc2007.filet.jobs.Notices.showsEnd(kind, failed, graph.prefs.notices.value)) toast(message)
+        if (dev.niccc2007.filet.jobs.Notices.showsEnd(kind, failed, graph.prefs.notices.value)) messages.say(message, kind)
     }
 
     fun showDenial(d: dev.niccc2007.filet.vfs.Denial) = _state.update { it.copy(denied = d) }
@@ -4576,8 +4576,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             revealInFolder(node)
         }
     }
-    fun toast(msg: String?) = _state.update { it.copy(toast = msg) }
-    fun consumeToast() = _state.update { it.copy(toast = null) }
+    /** Every short message, as a card. See [dev.niccc2007.filet.jobs.MessageCards]. */
+    val messages get() = graph.messages
+
+    fun toast(msg: String?) {
+        if (!msg.isNullOrBlank()) messages.say(msg)
+    }
 
     /** Always a folder: this is the toolbar star, and it bookmarks where you are standing. */
     fun toggleBookmark(path: VPath) {

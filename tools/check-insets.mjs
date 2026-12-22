@@ -59,7 +59,7 @@ export const EDGES = [
   { file: "browser/BrowserScreen.kt", fn: "BottomNav", mustNot: INSET, why: "in the stack: the strip after the last bar clears it, an inset of its own pads twice" },
   { file: "browser/BrowserScreen.kt", fn: "SelectionBar", mustNot: INSET, why: "a pill floating over the body, which ends above the strip: an inset of its own lifts it twice" },
   { file: "playback/NowPlayingStrip.kt", fn: "NowPlayingStrip", mustNot: INSET, why: "in the browser's stack: the strip after the last bar clears it" },
-  { file: "browser/BrowserScreen.kt", fn: "Toast", must: INSET, why: "measured from above the bar, not from the screen's edge" },
+  { file: "browser/BrowserScreen.kt", fn: "MessageCardsHost", must: INSET, why: "the cards clear both system bars, whichever corner they stand in" },
   { file: "handlers/HandlerHost.kt", fn: "HandlerHost", must: /WindowInsets\.navigationBars/, why: "every viewer but the picture and the player stops at the bar" },
   { file: "handlers/PlayerParts.kt", fn: "FaceFrame", must: /WindowInsets\.safeDrawing/, why: "every player face: the queue handle, the transport, the top bar under a cutout" },
   { file: "handlers/PlayerParts.kt", fn: "QueueSheet", must: /WindowInsets\.navigationBars/, why: "Up next, drawn over the face rather than inside its frame" },
@@ -106,7 +106,7 @@ export const KNOWN = {
   "home/CategoryGallery.kt": [{ n: 1, kind: "inner", why: "the video badge on a gallery tile" }],
   "locker/LockerHome.kt": [{ n: 1, kind: "inner", why: "a video's length on the corner of its picture" }],
   "apk/AppsScreen.kt": [{ n: 1, kind: "host", why: "the selection bar on the Apps tab, inside its pane: the browser's strip is under it" }],
-  "music/CleanUpPage.kt": [{ n: 2, kind: "host", why: "the Apply bar and the Undo note, inside the Music pane: the browser's strip is under them" }],
+  "music/CleanUpPage.kt": [{ n: 1, kind: "host", why: "the Apply bar, inside the Music pane: the browser's strip is under it" }],
   "music/MusicSongPages.kt": [{ n: 1, kind: "host", why: "the selection bar on an album's or an artist's page, inside the Music pane: the browser's strip is under it" }],
   "music/MusicShelves.kt": [{ n: 1, kind: "inner", why: "the play button on an album's cover" }],
   "playback/MusicScreen.kt": [
@@ -115,7 +115,6 @@ export const KNOWN = {
   ],
   "playback/ResumeScreen.kt": [
     { n: 2, kind: "inner", why: "the time-left badge and the progress bar on the top card's picture" },
-    { n: 1, kind: "host", why: "the Undo bar, inside the Carry on pane: the browser's strip is under it" },
   ],
   "qr/ScanScreen.kt": [{ n: 1, kind: "host", why: "the camera buttons, inside the scan pane: the browser's strip is under them" }],
   "remotes/RemoteRows.kt": [{ n: 1, kind: "inner", why: "the select mark on a saved share's tile" }],

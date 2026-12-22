@@ -141,6 +141,7 @@ class PickActivity : ComponentActivity() {
                         BrowserScreen(browser)
                     }
                     FiletDialogs(browser)
+                    dev.niccc2007.filet.browser.MessageCardsHost(browser)
                 }
             }
         }

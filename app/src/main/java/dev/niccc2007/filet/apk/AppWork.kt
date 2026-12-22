@@ -106,7 +106,7 @@ class AppWork(
     /** What Show it again does, for the job that has Android's screen open. */
     private val agains = ConcurrentHashMap<Long, () -> Unit>()
 
-    /** Where an answer goes when the dialogue was hidden: Filet's short message. First: whether it failed. */
+    /** Where an answer goes when the dialogue was hidden: a card. First: whether it failed. */
     @Volatile
     var say: (Boolean, String) -> Unit = { _, _ -> }
 

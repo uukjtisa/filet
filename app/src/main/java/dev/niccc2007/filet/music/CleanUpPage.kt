@@ -523,7 +523,7 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
             message = done?.takeIf { !it.undoing && it.written > 0 }?.let { "Changed " + plural(it.written, "file", "files") },
             onUndo = { CleanUpRun.undo(vm) },
             onGone = { CleanUpRun.seen() },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = barPad + 8.dp),
+            undone = null,
         )
     }
 

@@ -21,7 +21,8 @@ import org.json.JSONObject
  * - **Kinds that end silently have no finished-message switch.** Indexing, folder sizes, beat maps,
  *   fetches from a share, downloads from other apps: they have never had a message, so a switch
  *   for one would be a control that does nothing. They keep their started card and its switch.
- * - **How long a card stays times the cards only.** The finished message keeps its own time.
+ * - **How long a card stays times messages too**, since they are cards; one with Undo stays at least
+ *   [MessageCards.UNDO_MS].
  * - **Only what is switched OFF is stored**, by the kind's name, so a kind added later arrives
  *   switched on, and one removed later is dropped on reading rather than failing it.
  */

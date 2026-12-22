@@ -509,6 +509,7 @@ No Material `Card`. [M material] Four kinds:
 | **Card of rows** | a Tools page group (`tools/ToolsScreen.kt`) | as a card in a list, 12 dp in from the sides; rows split by the seam from the text's start | 12 dp | none |
 | **Floating card** | the pick dock (`PickDock`) | `high` | 14 dp | 8 dp |
 | **Floating card over text** | the text editor's kept draft (`DraftCard`): laid over the editor's foot, so nothing under it moves | `high`, 1 dp `primaryContainer` edge | 14 dp | 8 dp |
+| **Message card** | every short message, a job as it starts and as it ends, and Undo (`CardStack`, `UndoNote`, `jobs/MessageCards.kt`) | `high`, 1 dp `lineSoft` edge, 2 dp accent line counting down | 10 dp | 10 dp |
 | **Note** | `WarnNote`, `DlgWarn` | the tone at 12%, its border at about 35% | 11 dp | none |
 | **Strip note** | `SplitNote` (above a split archive's listing) | `sunken`, no edge | 11 dp | none |
 | **Head note** | an APK workspace's inner folders (`WorkingCopyHead`, one line with its way back) | `sunken`, no edge | 11 dp | none |
@@ -973,7 +974,7 @@ No Material `Card`. [M material] Four kinds:
 - A copy that leaves its control on screen **answers with a check on it**: an 18 dp `good` disc,
   a `raised` tick and a 2 dp `raised` ring, half outside the control's top-end corner (a row's
   on its glyph tile), for 1.5 s after each tap. A second tap restarts it. It springs in and
-  fades out over `Motion.MID`. The toast still says what was copied; the check says which
+  fades out over `Motion.MID`. The card still says what was copied; the check says which
   control did it.
 - Footer buttons are `DlgCopyBtn`, rows `DlgCopyPick`, a link `DlgCopyBox`; `SmallBtn` and
   `SmallButton` take `copied =` from `rememberCopied()`.

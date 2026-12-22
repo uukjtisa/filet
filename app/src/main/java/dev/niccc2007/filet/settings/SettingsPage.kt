@@ -2423,7 +2423,7 @@ fun SettingsPage(vm: BrowserViewModel) {
         item {
             SettingsSection(
                 "Cards and messages",
-                "When a job starts, a small card says so. When it ends, a short message says how it went.",
+                "When a job starts, a small card says so. When it ends, the same card says how it went.",
             )
         }
         anchor(Prefs.K_NOTICES)
@@ -2455,14 +2455,14 @@ fun SettingsPage(vm: BrowserViewModel) {
             val places = dev.niccc2007.filet.jobs.CardPlace.entries
             val stacks = dev.niccc2007.filet.jobs.Notices.STACK_CHOICES
             HoldHint(
-                "The card that says a job has started. Stays: how long it shows before sliding away, " +
-                    "with a line along its bottom counting down. Corner: where it appears. At the " +
-                    "bottom, cards stack upward from just above the finished message. At once: how " +
+                "The cards Filet's messages come on. Stays: how long it shows before sliding away, " +
+                    "with a line along its bottom counting down; one with Undo stays 5 seconds or more. " +
+                    "Corner: where it appears. At the bottom, cards stack upward. At once: how " +
                     "many show together; one more pushes the oldest out early.",
                 key = ActivityKeys.LIFE,
             ) {
                 ChoiceGroups(
-                    "Started cards",
+                    "Cards",
                     listOf(
                         ChoiceGroup("Stays", life.map { "${it / 1000} s" }, life.indexOf(notices.lifeMs).coerceAtLeast(0)) {
                             prefs.setNotices(notices.copy(lifeMs = life[it]))

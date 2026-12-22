@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -110,45 +111,67 @@ object StartedCards {
 private val EaseOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
 private val EaseIn = CubicBezierEasing(0.42f, 0f, 1f, 1f)
 
-private class Shown(val job: Job) {
+/** One card: a job that has started, a message, or the first turned into the second. */
+private class Shown(val id: Long, val job: Job?, said: MessageCards.Message?) {
+    var said by mutableStateOf(said)
     var leaving by mutableStateOf(false)
 }
 
 /**
- * The stack of started cards, at most [NoticePrefs.stack] of them, in the corner Settings >
- * System > Cards and messages chose (top right by default, where they have always been).
+ * The cards: each job as it starts, and every short message. At most [NoticePrefs.stack] of them, in
+ * the corner Settings > System > Cards and messages chose (top right by default). Drawn by the
+ * activity over everything, the viewers included: a message raised while one was open used to be
+ * hidden behind it, and the press looked as if it had done nothing.
  *
  * Counting starts at the newest job when this comes up, so history read back from disk and jobs
  * that ran while the screen was away never raise a burst of cards on arrival. A kind switched off
  * still moves the count on - it is seen, just not shown - so turning it back on later does not
  * replay every job it skipped.
  *
- * At the top the newest card is on top; at the bottom the stack grows upward, so the newest card
- * is the one nearest the edge either way and the eye finds it in the same place.
+ * A message that ends a job takes that job's card over ([MessageCards.takes]), so one action is one
+ * card. At the top the newest card is on top; at the bottom the stack grows upward, so the newest
+ * card is the one nearest the edge either way and the eye finds it in the same place.
  *
  * @param onScreen whether a job already has a dialogue of its own up, which says it started: no card.
  * @param onOpen a card was tapped: open Activity at that job.
  */
 @Composable
-fun StartedCardStack(
+fun CardStack(
     ledger: JobLedger,
+    messages: MessageCards,
     prefs: NoticePrefs,
     modifier: Modifier = Modifier,
     onScreen: (Long) -> Boolean = { false },
     onOpen: (Long) -> Unit,
 ) {
     val jobs by ledger.jobs.collectAsState()
+    val said by messages.now.collectAsState()
     var seen by remember { mutableLongStateOf(StartedCards.newest(ledger.jobs.value)) }
+    var heard by remember { mutableLongStateOf(0L) }
     val cards = remember { mutableStateListOf<Shown>() }
     val open by rememberUpdatedState(onOpen)
     val now by rememberUpdatedState(prefs)
 
-    LaunchedEffect(jobs) {
+    fun trim() = MessageCards.pushedOut(cards.filterNot { it.leaving }, now.stack) { it.said?.undo != null }.forEach { it.leaving = true }
+
+    LaunchedEffect(jobs, said) {
         val fresh = StartedCards.newSince(seen, jobs)
-        if (fresh.isEmpty()) return@LaunchedEffect
-        seen = fresh.maxOf { it.id }
-        for (j in fresh) if (Notices.showsCard(j.kind, now) && !onScreen(j.id)) cards.add(0, Shown(j))
-        cards.filterNot { it.leaving }.drop(now.stack).forEach { it.leaving = true }
+        if (fresh.isNotEmpty()) {
+            seen = fresh.maxOf { it.id }
+            for (j in fresh) if (Notices.showsCard(j.kind, now) && !onScreen(j.id)) cards.add(0, Shown(j.id, j, null))
+        }
+        // One taken back by what raised it: its Undo was pressed, or its screen was left.
+        for (c in cards) if (c.said?.let { m -> said.none { it.id == m.id } } == true) c.leaving = true
+        for (m in said.filter { it.id > heard }) {
+            heard = m.id
+            val up = cards.filterNot { it.leaving }
+            val running = jobs.filter { it.state == JobState.RUNNING }.mapTo(HashSet()) { it.id }
+            // Said twice in a row is one card, begun again.
+            val again = up.firstOrNull { it.said != null && it.said?.undo == null && m.undo == null && it.said?.text == m.text }
+            val card = again ?: MessageCards.takes(m.kind, up.filter { it.said == null }, { it.job?.kind }, { it.job?.id in running })
+            if (card == null) cards.add(0, Shown(-m.id, null, m)) else { card.said?.let(messages::drop); card.said = m }
+        }
+        trim()
     }
 
     val bottom = prefs.place == CardPlace.BOTTOM_END || prefs.place == CardPlace.BOTTOM_START
@@ -164,13 +187,13 @@ fun StartedCardStack(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         for (c in if (bottom) cards.asReversed() else cards) {
-            key(c.job.id) {
-                StartedCard(
+            key(c.id) {
+                MessageCard(
                     c,
-                    lifeMs = prefs.lifeMs,
+                    lifeMs = c.said?.let { MessageCards.lifeOf(it, prefs.lifeMs) } ?: prefs.lifeMs,
                     fromStart = start,
-                    onGone = { cards.remove(c) },
-                    onOpen = { c.leaving = true; open(c.job.id) },
+                    onGone = { cards.remove(c); c.said?.let { messages.drop(it); it.gone() } },
+                    onOpen = { c.leaving = true; c.job?.let { open(it.id) } },
                 )
             }
         }
@@ -180,21 +203,25 @@ fun StartedCardStack(
 /**
  * One card. Slides in from its side in 180 ms, leaves the same way in 160 ms, after its
  * life (Settings > System > Cards and messages > Stays for), on its ×, on a tap, swiped back toward its side, or
- * when one too many pushes it out.
+ * when one too many pushes it out. A job's card that becomes its message starts its time again.
  *
  * The life is a timer, not the hairline's animation: with animations turned off in the system the
- * line jumps, and the card must still leave at three seconds.
+ * line jumps, and the card must still leave when its time is up.
  */
 @Composable
-private fun StartedCard(c: Shown, lifeMs: Long, fromStart: Boolean, onGone: () -> Unit, onOpen: () -> Unit) {
+private fun MessageCard(c: Shown, lifeMs: Long, fromStart: Boolean, onGone: () -> Unit, onOpen: () -> Unit) {
     val colors = Filet.colors
     val accentDim = MaterialTheme.colorScheme.primaryContainer
     val shown = remember { Animatable(0f) }
     val life = remember { Animatable(1f) }
     val gone by rememberUpdatedState(onGone)
+    val said = c.said
     LaunchedEffect(Unit) { shown.animateTo(1f, tween(180, easing = EaseOut)) }
-    LaunchedEffect(Unit) { life.animateTo(0f, tween(lifeMs.toInt(), easing = LinearEasing)) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(said?.id) {
+        life.snapTo(1f)
+        life.animateTo(0f, tween(lifeMs.toInt(), easing = LinearEasing))
+    }
+    LaunchedEffect(said?.id) {
         delay(lifeMs)
         c.leaving = true
     }
@@ -203,7 +230,10 @@ private fun StartedCard(c: Shown, lifeMs: Long, fromStart: Boolean, onGone: () -
         shown.animateTo(0f, tween(160, easing = EaseIn))
         gone()
     }
-    val (what, where) = remember(c.job.id) { StartedCards.words(c.job) }
+    val (what, where) = remember(said?.id) {
+        val job = c.job?.let(StartedCards::words)
+        if (said != null) said.text to said.detail else job ?: ("" to null)
+    }
     val shape = RoundedCornerShape(10.dp)
     val line = colors.accent.copy(alpha = 0.55f)
 
@@ -214,7 +244,7 @@ private fun StartedCard(c: Shown, lifeMs: Long, fromStart: Boolean, onGone: () -
                 translationX = (1f - shown.value) * size.width * 1.1f * if (fromStart) -1f else 1f
                 alpha = shown.value
             }
-            .widthIn(max = 280.dp)
+            .widthIn(max = 300.dp)
             .shadow(10.dp, shape)
             .clip(shape)
             .background(colors.high)
@@ -233,13 +263,24 @@ private fun StartedCard(c: Shown, lifeMs: Long, fromStart: Boolean, onGone: () -
             Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(accentDim),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(jobIcon(c.job), null, tint = colors.accent, modifier = Modifier.size(14.dp))
+            Icon(c.job?.let(::jobIcon) ?: FiletIcons.Info, null, tint = colors.accent, modifier = Modifier.size(14.dp))
         }
-        Column(Modifier.widthIn(max = 190.dp)) {
-            Text(what, fontSize = 12.sp, color = colors.fg2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f, fill = false)) {
+            // A message is read whole, so it wraps; a job's title is cut, since Activity has it.
+            Text(what, fontSize = 12.sp, color = colors.fg2, maxLines = if (said != null) MESSAGE_LINES else 1, overflow = TextOverflow.Ellipsis)
             if (where != null) {
-                Text(where, fontSize = 11.5.sp, color = colors.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    where, fontSize = 11.5.sp, color = if (said != null) colors.fg3 else colors.accent,
+                    maxLines = if (said != null) 2 else 1, overflow = TextOverflow.Ellipsis,
+                )
             }
+        }
+        said?.undo?.let { undo ->
+            Text(
+                "Undo", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.accent,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !c.leaving) { c.leaving = true; undo() }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            )
         }
         Box(
             Modifier.size(30.dp).clip(CircleShape).clickable { c.leaving = true },
@@ -249,3 +290,6 @@ private fun StartedCard(c: Shown, lifeMs: Long, fromStart: Boolean, onGone: () -
         }
     }
 }
+
+/** Enough for the longest message there is; past it the words are cut. */
+private const val MESSAGE_LINES = 5

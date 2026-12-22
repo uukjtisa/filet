@@ -462,15 +462,11 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
                     vm.applyQueueToPlaylist(takeOut, add)
                 }
             }
-            // After Apply or Save: what was done, with Undo, above the navigation bar.
+            // After Apply or Save: what was done, with Undo.
             dev.niccc2007.filet.ui.UndoNote(
                 message = queueNote?.message,
                 onUndo = { queueNote?.undo?.invoke() },
                 onGone = { queueNote?.let(vm::clearQueueNote) },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 key = queueNote,
             )
         }

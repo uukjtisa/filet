@@ -912,15 +912,15 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
     ),
     SettingsEntry(
         key = ActivityKeys.LIFE,
-        title = "Started cards",
+        title = "Cards",
         tab = SettingsGroup.MAINTENANCE,
         section = "Cards and messages",
-        text = "The card that says a job has started. Stays: how long it shows before " +
-            "sliding away, with a line along its bottom counting down. Corner: where it " +
-            "appears. At the bottom, cards stack upward from just above the finished " +
-            "message. At once: how many show together; one more pushes the oldest out " +
-            "early. Started cards Stays Corner Top right Top left Bottom right Bottom " +
-            "left At once",
+        text = "The cards Filet's messages come on. Stays: how long it shows before sliding " +
+            "away, with a line along its bottom counting down; one with Undo stays 5 " +
+            "seconds or more. Corner: where it appears. At the bottom, cards stack " +
+            "upward. At once: how many show together; one more pushes the oldest out " +
+            "early. Cards Stays Corner Top right Top left Bottom right Bottom left At " +
+            "once",
     ),
     SettingsEntry(
         key = Prefs.K_UPD_OFF,
