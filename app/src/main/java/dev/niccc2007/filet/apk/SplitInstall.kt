@@ -84,7 +84,7 @@ object SplitInstall {
     }
 
     /**
-     * The device's own answers, for [SplitPackage.pick].
+     * The device's own answers, for [BundleReader.phone].
      *
      * Read from the running device rather than guessed, because every one of these being wrong
      * produces an app that installs and then misbehaves.

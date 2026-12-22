@@ -3230,7 +3230,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         if (!Archives.opensByName(one.name)) return null
         // Bug identified here: an app file is a zip, so it was offered Split, which leaves parts that
         // neither install nor open as an app.
-        return ArchiveTools(set = false, canSplit = !dev.niccc2007.filet.apk.BundleRoute.installable(one.name))
+        return ArchiveTools(set = false, canSplit = one.extension.lowercase() !in NOT_CUT)
     }
 
     /**
@@ -7413,66 +7413,20 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             "/storage/emulated/0/" + dev.niccc2007.filet.apk.InstalledApps.FOLDER,
         )
 
-    /**
-     * Copy an installed app's APK out to [extractedApksFolder].
-     *
-     * A split install becomes a FOLDER of parts rather than one file. Writing only the base
-     * would produce something that looks like a complete APK and fails at install time, because
-     * the base deliberately lacks the density and ABI resources that live in the splits - which
-     * is a worse outcome than refusing, since the failure arrives much later and elsewhere.
-     */
-    fun extractInstalled(app: dev.niccc2007.filet.apk.InstalledApp) {
-        viewModelScope.launch {
-            val root = extractedApksFolder
-            val id = graph.ledger.start(
-                "Extracting ${app.label}",
-                cancel = coroutineContext[kotlinx.coroutines.Job],
-                kind = dev.niccc2007.filet.jobs.JobKind.APK,
-                to = root.toString(),
-                runAgain = { extractInstalled(app) },
-            )
-            runCatching {
-                kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    ensureFolder(root)
-                    val sources = listOf(app.apkPath) + app.splitPaths
-                    val into = if (app.split) {
-                        val dir = root.child(
-                            dev.niccc2007.filet.apk.InstalledApps.folderNameFor(app),
-                        )
-                        ensureFolder(dir)
-                        dir
-                    } else {
-                        root
-                    }
-                    for ((n, source) in sources.withIndex()) {
-                        ensureActive()
-                        val name = if (app.split) source.substringAfterLast('/')
-                        else dev.niccc2007.filet.apk.InstalledApps.fileNameFor(app)
-                        graph.ledger.progress(id, (n + 1f) / sources.size, name)
-                        // Through the VFS, not java.io: an installed APK is at a real path that
-                        // the local provider addresses like any other file, and reaching past
-                        // L0 here would skip the dispatch and the permission gate as well as
-                        // breaking R3.
-                        val from = dev.niccc2007.filet.vfs.VPath.of("local", source)
-                        graph.vfs.openWrite(into.child(name)).use { out ->
-                            graph.vfs.openRead(from).use { input -> input.copyTo(out, 64 * 1024) }
-                        }
-                    }
-                    into
-                }
-            }.onSuccess { into ->
-                graph.ledger.finish(id)
-                graph.wrote(listOf(into))
-                toast(
-                    if (app.split) "Extracted ${app.parts} parts into ${into.name}"
-                    else "Extracted ${app.label}",
-                )
-            }.onFailure {
-                graph.ledger.fail(id, dev.niccc2007.filet.ops.FileOperations.readable(it))
-                toast("Could not extract ${app.label}: " + dev.niccc2007.filet.ops.FileOperations.readable(it))
-            }
+    /** Saving installed apps to [extractedApksFolder]: one owner, one at a time ([dev.niccc2007.filet.apk.AppExtracts]). */
+    val appExtracts by lazy {
+        dev.niccc2007.filet.apk.AppExtracts(graph, viewModelScope, extractedApksFolder, ::ensureFolder) { failed, said ->
+            ended(dev.niccc2007.filet.jobs.JobKind.APK, failed, said)
         }
     }
+
+    fun extractInstalled(app: dev.niccc2007.filet.apk.InstalledApp) = appExtracts.extract(listOf(app))
+
+    fun extractInstalled(apps: List<dev.niccc2007.filet.apk.InstalledApp>) = appExtracts.extract(apps)
+
+    /** The steps of a job that has them, for its row in Activity: an app being saved, or a bundle being merged. */
+    fun jobSteps(job: dev.niccc2007.filet.jobs.Job, extracts: Map<Long, List<dev.niccc2007.filet.apk.AppSteps.Step>>, works: Map<String, dev.niccc2007.filet.apk.ApkWork>): List<dev.niccc2007.filet.apk.AppSteps.Step> =
+        extracts[job.id] ?: works[job.from]?.takeIf { it.running?.row == job.id }?.mergeSteps.orEmpty()
 
     private suspend fun ensureFolder(path: dev.niccc2007.filet.vfs.VPath) {
         if (runCatching { graph.vfs.stat(path) }.getOrNull() == null) {
@@ -8371,6 +8325,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** The top of the APK workspace at [root], where its dashboard is. */
     fun openWorkspaceRoot(root: String) {
         focusedPane()?.jumpTo(apkWorks.rootPath(root))
+    }
+
+    /** Merge from a bundle's menu: its own screen, with the question up. */
+    fun mergeBundle(node: VNode) {
+        apkWorks.askMerge(node)
+        openApkOver(node)
     }
 
     /** Another APK on top of the one on screen, which Back returns to. */
@@ -11413,3 +11373,6 @@ private const val STOP_SETTLE_MS = 400L
  * what would be out of memory before it was out of this.
  */
 private const val TURN_MAX_BYTES = 96L * 1024 * 1024
+
+/** Zips under another name: an app, a book, a comic, a library. A cut one opens nowhere, so Split isn't offered. */
+private val NOT_CUT = setOf("apk", "apks", "xapk", "apkm", "epub", "cbz", "jar", "aar", "ipa", "war")

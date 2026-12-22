@@ -223,6 +223,12 @@ fun selectionActions(
         if (single && installable) {
             add(SelectionAction("install", "Install", icons.apk, run = on.install))
         }
+        // One place merges, the bundle's own screen: this opens it with the question up.
+        if (single) {
+            on.mergeBundle?.let { run ->
+                add(SelectionAction("mergebundle", "Merge into one APK…", icons.merge ?: icons.apk, run = run))
+            }
+        }
         // Metadata: one file in a format the writer can read.
         if (single && hasMetadata) {
             add(SelectionAction("metadata", "Metadata", icons.cog, run = on.metadata))
@@ -718,6 +724,8 @@ data class SelectionCallbacks(
     val extractHere: () -> Unit = {},
     val extractToOtherPane: () -> Unit = {},
     val install: () -> Unit = {},
+    /** Merge a bundle into one APK; null for anything that isn't a bundle. */
+    val mergeBundle: (() -> Unit)? = null,
     val metadata: () -> Unit = {},
     val announce: () -> Unit = {},
     val addToPlaylist: () -> Unit = {},

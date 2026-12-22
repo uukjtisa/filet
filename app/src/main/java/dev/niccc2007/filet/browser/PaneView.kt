@@ -2554,7 +2554,10 @@ private fun SpecialBodyContent(pane: PaneController, vm: BrowserViewModel, s: Pa
         PaneKind.TOOLS -> dev.niccc2007.filet.tools.ToolsScreen(vm)
         // Tapping a finished job goes where its work landed - the folder an archive was
         // extracted into, the archive that was written. See `JobLedger.Job.opened`.
-        PaneKind.ACTIVITY -> dev.niccc2007.filet.jobs.ActivityBody(
+        PaneKind.ACTIVITY -> {
+            val extracts by vm.appExtracts.steps.collectAsState()
+            val works by vm.apkWorks.works.collectAsState()
+            dev.niccc2007.filet.jobs.ActivityBody(
             vm.ledger,
             remember(vm) {
                 dev.niccc2007.filet.jobs.ActivityActions(
@@ -2570,7 +2573,9 @@ private fun SpecialBodyContent(pane: PaneController, vm: BrowserViewModel, s: Pa
             },
             focus = vm.activityFocus.collectAsState().value,
             onFocused = vm::activityFocused,
+            stepsOf = { vm.jobSteps(it, extracts, works) },
         )
+        }
         else -> EmptyNote("Nothing here yet", Modifier.fillMaxSize())
     }
 }

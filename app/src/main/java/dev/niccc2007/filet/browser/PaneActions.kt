@@ -92,6 +92,7 @@ internal fun paneSelectionActions(
             editLink = { vm.editLinkSelection() },
             newInside = { vm.newInside(it) },
             install = { vm.installSelection() },
+            mergeBundle = selected.singleOrNull()?.takeIf { !it.isDir && dev.niccc2007.filet.apk.BundleRoute.isBundle(it.name) }?.let { b -> { vm.mergeBundle(b) } },
             metadata = { vm.metadataForSelection() },
             announce = { vm.announceSelectionToMedia() },
             hideFromGallery = { vm.hideSelectionFromGallery() },

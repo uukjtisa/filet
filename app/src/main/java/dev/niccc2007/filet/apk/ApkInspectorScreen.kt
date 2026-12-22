@@ -52,6 +52,7 @@ import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.ui.downCue
 import dev.niccc2007.filet.ui.theme.seam
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -96,6 +97,15 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
             place.offset = listState.firstVisibleItemScrollOffset
             place.workIndex = workState.firstVisibleItemIndex
             place.workOffset = workState.firstVisibleItemScrollOffset
+        }
+    }
+    if (BundleRoute.isBundle(node.name)) {
+        MergeQuestion(vm, node) {
+            // The Tools are the last row: of the list beside the facts on a wide screen, else of the
+            // one list, which is laid out only once the facts are read.
+            androidx.compose.runtime.snapshotFlow { maxOf(workState.layoutInfo.totalItemsCount, listState.layoutInfo.totalItemsCount - 1) }.first { it > 1 }
+            val tools = if (workState.layoutInfo.totalItemsCount > 0) workState else listState
+            tools.animateScrollToItem(tools.layoutInfo.totalItemsCount - 1)
         }
     }
 

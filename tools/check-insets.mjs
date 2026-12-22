@@ -105,6 +105,7 @@ export const KNOWN = {
   ],
   "home/CategoryGallery.kt": [{ n: 1, kind: "inner", why: "the video badge on a gallery tile" }],
   "locker/LockerHome.kt": [{ n: 1, kind: "inner", why: "a video's length on the corner of its picture" }],
+  "apk/AppsScreen.kt": [{ n: 1, kind: "host", why: "the selection bar on the Apps tab, inside its pane: the browser's strip is under it" }],
   "music/CleanUpPage.kt": [{ n: 2, kind: "host", why: "the Apply bar and the Undo note, inside the Music pane: the browser's strip is under them" }],
   "music/MusicSongPages.kt": [{ n: 1, kind: "host", why: "the selection bar on an album's or an artist's page, inside the Music pane: the browser's strip is under it" }],
   "music/MusicShelves.kt": [{ n: 1, kind: "inner", why: "the play button on an album's cover" }],

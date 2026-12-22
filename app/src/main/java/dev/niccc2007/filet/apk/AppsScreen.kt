@@ -18,6 +18,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,11 +66,10 @@ import dev.niccc2007.filet.ui.downCue
  *
  * ## What it refuses to pretend
  *
- * A split install is extracted as a FOLDER of parts, not as one file. The base APK of a split
- * app deliberately lacks the density and ABI resources that live in its splits, so writing only
- * the base produces something that looks like a complete package and fails at install time -
- * later, elsewhere, and with nothing pointing back here. The row says how many parts before it
- * is tapped, rather than after.
+ * An app made of several APKs is saved as one bundle, never as its base alone: the base lacks the
+ * density and processor pieces that live in the splits, so on its own it looks like a complete
+ * package and fails at install time, later, elsewhere, and with nothing pointing back here. The row
+ * says how many parts before it is tapped, rather than after.
  */
 @Composable
 fun AppsScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneController) {
@@ -99,12 +103,19 @@ fun AppsScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneContr
         }
         .orEmpty()
 
+    // Picked by a tap on the icon, as a folder's rows are, and acted on from the same bar.
+    var picked by remember { mutableStateOf<Set<String>>(emptySet()) }
+    androidx.activity.compose.BackHandler(picked.isNotEmpty()) { picked = emptySet() }
+    val chosen = apps.orEmpty().filter { it.packageName in picked }
+    fun toggle(app: InstalledApp) { picked = if (app.packageName in picked) picked - app.packageName else picked + app.packageName }
+
     // A held app's menu (mock P6). Clear data asks, clears and answers in the app work dialogue.
     var held by remember { mutableStateOf<Pair<InstalledApp, androidx.compose.ui.geometry.Offset>?>(null) }
     held?.let { (app, at) ->
         AppHoldMenu(vm, app, at, onClearData = { vm.appJobs.clearData(app.packageName, app.label) }) { held = null }
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -156,12 +167,68 @@ fun AppsScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneContr
                 LazyColumn(
                 Modifier.fillMaxSize().downCue(cued),
                 state = cued,
-                contentPadding = PaddingValues(bottom = PaneInsets.bottom(false).dp),
+                contentPadding = PaddingValues(bottom = PaneInsets.bottom(false).dp + if (chosen.isEmpty()) 0.dp else BAR_ROOM),
             ) {
                 items(shown, key = { it.packageName }) { app ->
-                    AppRow(app, context, onHold = { at -> held = app to at }) { vm.extractInstalled(app) }
+                    AppRow(
+                        app, context, picked = app.packageName in picked,
+                        onPick = { toggle(app) },
+                        onHold = { at -> held = app to at },
+                    ) { if (picked.isEmpty()) vm.extractInstalled(app) else toggle(app) }
                 }
             }
+            }
+        }
+    }
+    if (chosen.isNotEmpty()) {
+        AppsBar(
+            chosen, all = shown.all { it.packageName in picked },
+            onAll = { picked = picked + shown.map { it.packageName } },
+            onInvert = { picked = shown.map { it.packageName }.toSet() - picked },
+            onClear = { picked = emptySet() },
+            modifier = Modifier.align(Alignment.BottomCenter).padding(dev.niccc2007.filet.browser.PILL_GAP),
+        ) {
+            vm.extractInstalled(chosen)
+            picked = emptySet()
+        }
+    }
+    }
+}
+
+/** Room under the last row while [AppsBar] is up: its height and the gaps round it. */
+private val BAR_ROOM = 104.dp
+
+/** The folder's selection pill, for apps: the count and what they weigh, All, Invert, and Extract. */
+@Composable
+private fun AppsBar(
+    chosen: List<InstalledApp>,
+    all: Boolean,
+    onAll: () -> Unit,
+    onInvert: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier,
+    onExtract: () -> Unit,
+) {
+    val colors = Filet.colors
+    val shape = dev.niccc2007.filet.browser.PillShape
+    Column(
+        modifier
+            .widthIn(max = dev.niccc2007.filet.browser.PILL_MAX_WIDTH)
+            .shadow(6.dp, shape)
+            .clip(shape)
+            .background(colors.raised)
+            .border(1.dp, colors.lineSoft, shape),
+    ) {
+        dev.niccc2007.filet.browser.SelectionStrip(humanSize(chosen.sumOf { it.sizeBytes }), canAll = !all, onAll = onAll, onInvert = onInvert)
+        Row(Modifier.padding(start = 4.dp, end = 2.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                chosen.size.toString(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.accent, maxLines = 1, softWrap = false,
+                modifier = Modifier.padding(start = 10.dp).semantics { contentDescription = "${chosen.size} selected" },
+            )
+            dev.niccc2007.filet.browser.BarGlyph(FiletIcons.Close, "Clear selection", onClear)
+            dev.niccc2007.filet.browser.FootDivider()
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                dev.niccc2007.filet.browser.FootButton(FiletIcons.Apk, "Extract", onClick = onExtract)
             }
         }
     }
@@ -193,6 +260,8 @@ private fun Pill(
 private fun AppRow(
     app: InstalledApp,
     context: android.content.Context,
+    picked: Boolean,
+    onPick: () -> Unit,
     onHold: (androidx.compose.ui.geometry.Offset) -> Unit,
     onExtract: () -> Unit,
 ) {
@@ -214,7 +283,8 @@ private fun AppRow(
         Modifier
             .fillMaxWidth()
             .onGloballyPositioned { origin = it.positionInWindow() }
-            // A tap extracts, as it always has; a hold opens the app's menu.
+            .background(if (picked) colors.accent.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent)
+            // A tap extracts, as it always has; a hold opens the app's menu; the icon picks it.
             .combinedClickable(
                 onClick = onExtract,
                 onLongClick = { onHold(origin + with(density) { androidx.compose.ui.geometry.Offset(48.dp.toPx(), 24.dp.toPx()) }) },
@@ -222,9 +292,15 @@ private fun AppRow(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(if (picked) colors.accent else androidx.compose.ui.graphics.Color.Transparent)
+                .clickable(onClick = onPick),
+            contentAlignment = Alignment.Center,
+        ) {
             val bmp = icon
-            if (bmp != null) {
+            if (picked) {
+                Icon(FiletIcons.Check, "Selected", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(19.dp))
+            } else if (bmp != null) {
                 Image(bmp.asImageBitmap(), null, modifier = Modifier.size(32.dp))
             } else {
                 Icon(FiletIcons.Apk, null, tint = colors.fg3, modifier = Modifier.size(20.dp))

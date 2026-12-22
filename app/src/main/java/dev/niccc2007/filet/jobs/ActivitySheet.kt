@@ -130,6 +130,8 @@ fun ActivityBody(
     /** A job to open at - a started card was tapped - or null. */
     focus: Long? = null,
     onFocused: () -> Unit = {},
+    /** A job's steps, for the ones that have them: shown in its row while it is open. */
+    stepsOf: (Job) -> List<dev.niccc2007.filet.apk.AppSteps.Step> = { emptyList() },
 ) {
     val jobs by ledger.jobs.collectAsState()
     val query = LocalPaneQuery.current
@@ -190,6 +192,7 @@ fun ActivityBody(
                 JobRow(
                     job, now, query,
                     expanded = job.id in expanded,
+                    steps = if (job.id in expanded) stepsOf(job) else emptyList(),
                     onTap = { toggle(job) },
                     onHold = { menuFor = job },
                     onStop = { ledger.requestCancel(job.id) },
@@ -208,6 +211,7 @@ fun ActivityBody(
                     JobRow(
                         job, now, query,
                         expanded = job.id in expanded,
+                    steps = if (job.id in expanded) stepsOf(job) else emptyList(),
                         onTap = { toggle(job) },
                         onHold = { menuFor = job },
                         onStop = {},
@@ -252,6 +256,7 @@ private fun JobRow(
     now: Long,
     query: String,
     expanded: Boolean,
+    steps: List<dev.niccc2007.filet.apk.AppSteps.Step>,
     onTap: () -> Unit,
     onHold: () -> Unit,
     onStop: () -> Unit,
@@ -360,6 +365,9 @@ private fun JobRow(
                 Spacer(Modifier.height(3.dp))
                 Text(line, fontSize = 10.5.sp, color = colors.fg2, maxLines = 1)
             }
+        }
+        if (expanded && steps.isNotEmpty()) {
+            Column(Modifier.padding(start = 28.dp, top = 12.dp)) { dev.niccc2007.filet.apk.StepList(steps, job) }
         }
         if (expanded) JobFigures(job, now, onAction)
     }

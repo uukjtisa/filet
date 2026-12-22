@@ -52,6 +52,7 @@ const DROPPED = {
  */
 const SINCE_THE_MOCK = {
   "Add to playlist": "playlists are later work; the mock predates them",
+  "Merge into one APK…": "bundles came after the mock; drawn in the bundles mock",
   "Add to queue": "the queue could not be added to when the mock was drawn",
   "Change icon": "folder icons came after the mock; drawn in the legacy icons and folder colour mocks",
   "Copy as path": "came after the mock; drawn in the selection bar picker",

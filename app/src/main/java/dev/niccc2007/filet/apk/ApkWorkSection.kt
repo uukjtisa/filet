@@ -82,6 +82,7 @@ internal fun ApkWorkSection(vm: BrowserViewModel, node: VNode) {
     val busy = busyWith?.let { b -> if (b.path == node.path) "One step at a time" else "Filet is working on ${b.name}" }
 
     Column(Modifier.fillMaxWidth()) {
+        if (BundleRoute.isBundle(node.name)) MergeTool(vm, node, w, busy)
         Fold("Full edit", ApkWorkWords.fullEdit(w), startOpen = true) {
             val run = w.running?.takeIf { it.step == ApkStep.DECOMPILE || it.step == ApkStep.RESET || it.step == ApkStep.REBUILD }
             val failed = w.failed[ApkStep.DECOMPILE] ?: w.failed[ApkStep.RESET] ?: w.failed[ApkStep.REBUILD]

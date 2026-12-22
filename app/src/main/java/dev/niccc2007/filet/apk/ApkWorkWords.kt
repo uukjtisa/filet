@@ -9,13 +9,14 @@ object ApkWorkWords {
     /** What a build and the signed copy are called after the APK's own name. */
     const val BUILT = "-filet.apk"
     const val SIGNED = "-signed.apk"
+    const val MERGED = "-merged.apk"
 
     /** How one line reads: what it holds, nothing yet, or why it can't run. */
     enum class Tone { HOLDS, NONE, WHY }
 
     class Line(val text: String, val tone: Tone)
 
-    fun stem(name: String): String = if (name.endsWith(".apk", ignoreCase = true)) name.dropLast(4) else name
+    fun stem(name: String): String = if (BundleRoute.isApk(name) || BundleRoute.isBundle(name)) name.substringBeforeLast('.') else name
 
     const val STALE = "The APK has changed since its workspace was made"
 
@@ -55,6 +56,14 @@ object ApkWorkWords {
     fun signed(w: ApkWork, date: (Long) -> String): Line {
         w.running?.takeIf { it.step == ApkStep.SIGN }?.let { return Line(running(it), Tone.HOLDS) }
         return if (w.signed != null) Line(file(w.signed, date), Tone.HOLDS) else Line("Not yet", Tone.NONE)
+    }
+
+    /** Merge's line: where it is, what it made, or that it stopped. The steps under it say the rest. */
+    fun merged(w: ApkWork, date: (Long) -> String): Line = when {
+        w.running?.step == ApkStep.MERGE -> Line(if (w.running.stopping) "Stopping" else "The bundle isn't changed", Tone.HOLDS)
+        w.failed[ApkStep.MERGE] != null -> Line("Couldn't merge it. The bundle wasn't changed.", Tone.WHY)
+        w.merged != null -> Line(file(w.merged, date), Tone.HOLDS)
+        else -> Line("Not yet", Tone.NONE)
     }
 
     /** Why a build can't start, or null when it can. */
@@ -102,6 +111,7 @@ object ApkWorkWords {
         ApkStep.MANIFEST -> "Couldn't save the manifest"
         ApkStep.REBUILD -> "Couldn't build it"
         ApkStep.SIGN -> "Couldn't sign it"
+        ApkStep.MERGE -> "Couldn't merge it"
     }
 
     private val WORKSPACE_STEPS = setOf(ApkStep.DECOMPILE, ApkStep.RESET, ApkStep.REBUILD)
@@ -112,6 +122,7 @@ object ApkWorkWords {
         ApkStep.MANIFEST -> "Saving"
         ApkStep.REBUILD -> "Building"
         ApkStep.SIGN -> "Signing"
+        ApkStep.MERGE -> "Merging"
     }
 
     private fun running(r: ApkWork.Run): String = when {
@@ -134,6 +145,7 @@ internal object ApkWorkInfo {
     const val RESET = "Puts every file you changed back as it is in the APK, and removes the ones you added. Only what changed is made again, so it is quicker than decompiling."
     const val MANIFEST = "Edits this APK file's own manifest: its name, version, permissions and more. No decompile and no rebuild: saving changes the manifest inside the APK and signs it, as a new APK or in this one's place. A workspace has a manifest of its own, which this doesn't touch."
     const val SIGN = "Signs this APK exactly as it is, with Filet's key, as a new file beside it. No rebuild: nothing inside changes. For an APK with no signature, or whose signature Android rejects."
+    const val MERGE = "Joins the APKs inside this bundle into one APK beside it, signed with Filet's key. The bundle isn't changed."
     const val INSTALL = "Installs this APK. What it does to the app already on this phone is said before it starts."
 
     const val HEAD = "This folder is the APK taken apart. AndroidManifest.xml and res are text you can edit; each smali folder is one dex, as code; lib, assets and the rest are as they are in the APK. .filet holds Filet's records, so leave it.\n\nTips: edit in place and Build & sign: only what you changed is built again. A file opened and saved with no change doesn't count. Reset puts everything back."

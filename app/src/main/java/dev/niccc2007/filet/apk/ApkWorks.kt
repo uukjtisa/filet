@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,7 +21,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** What can be done with an APK's insides. */
-enum class ApkStep { DECOMPILE, RESET, MANIFEST, REBUILD, SIGN }
+enum class ApkStep { DECOMPILE, RESET, MANIFEST, REBUILD, SIGN, MERGE }
 
 /** Where a build, or an APK with its manifest edited, is saved. */
 sealed interface ApkSave {
@@ -42,6 +43,10 @@ data class ApkWork(
     val built: VNode? = null,
     /** The signed copy of this APK, while it is there. */
     val signed: VNode? = null,
+    /** The one APK a bundle was merged into, while it is there. */
+    val merged: VNode? = null,
+    /** The last merge's steps, kept after it ends so what was done, or where it stopped, stays read. */
+    val mergeSteps: List<AppSteps.Step> = emptyList(),
     val running: Run? = null,
     val failed: Map<ApkStep, String> = emptyMap(),
 ) {
@@ -49,7 +54,7 @@ data class ApkWork(
     val workspace: Boolean get() = copy?.decompiled == true
 
     /** @param fraction how far through, or null before the first report. */
-    data class Run(val step: ApkStep, val words: String = "", val fraction: Float? = null, val stopping: Boolean = false)
+    data class Run(val step: ApkStep, val words: String = "", val fraction: Float? = null, val stopping: Boolean = false, val row: Long? = null)
 }
 
 /**
@@ -153,6 +158,11 @@ class ApkWorks(
 
     /** Reads what is there for [node] off the disk. */
     suspend fun look(node: VNode) {
+        if (BundleRoute.isBundle(node.name)) {
+            val merged = made(node, ApkWorkWords.MERGED)?.let { p -> withContext(Dispatchers.IO) { runCatching { graph.vfs.stat(p) }.getOrNull() } }
+            set(node) { it.copy(merged = merged) }
+            return
+        }
         if (blocked(node) != null) return
         val found = withContext(Dispatchers.IO) {
             val wc = copyOf(node)
@@ -165,7 +175,7 @@ class ApkWorks(
             val changes = if (copy != null && copy.layout >= WorkingCopy.LAYOUT && !stale) runCatching { wc.changes().count }.getOrNull() else null
             ApkWork(copy, stale, changes, built, stat(made(node, ApkWorkWords.SIGNED)))
         }
-        set(node) { found.copy(running = it.running, failed = it.failed) }
+        set(node) { found.copy(running = it.running, failed = it.failed, mergeSteps = it.mergeSteps) }
     }
 
     // ── the steps ───────────────────────────────────────────────────────────────────────────
@@ -256,6 +266,103 @@ class ApkWorks(
         "Saved " + save(node, apk, WorkingCopy.manifestOf(apk), ApkSave.New(out.parent!!, out.name), id, report).name
     }
 
+    // ── a bundle into one APK ───────────────────────────────────────────────────────────────
+
+    private val _mergeAsk = MutableStateFlow<VNode?>(null)
+
+    /** The bundle whose Merge question is up on its own screen ([MergeTool]). */
+    val mergeAsk: StateFlow<VNode?> = _mergeAsk.asStateFlow()
+
+    fun askMerge(node: VNode?) {
+        _mergeAsk.value = node
+    }
+
+    /** What the bundle [node] holds, for this phone. Throws [BundleUnreadable] with why it can't be read. */
+    suspend fun readBundle(node: VNode): AppBundle = withContext(Dispatchers.IO) {
+        BundleReader.Zipped(fileOf(node)).use { BundleReader.read(it, node.name, BundleReader.phone(graph.app)) }
+    }
+
+    /** Why [node] can't be merged from where it is, or null when it can. */
+    fun mergeBlocked(node: VNode): String? =
+        if (graph.vfs.osPath(node.path) == null) "Copy this bundle to the phone first. Filet can't merge one inside an archive or on a remote." else null
+
+    /**
+     * [node]'s pieces joined into one signed APK beside it: what this phone needs, or [all] of them.
+     * The bundle is only read. Each step is one that really runs, in the order it runs in.
+     */
+    fun merge(node: VNode, all: Boolean): Unit = run(node, ApkStep.MERGE, "Merging", { merge(node, all) }) { id, _ ->
+        fun now() = android.os.SystemClock.elapsedRealtime()
+        val mine = kotlinx.coroutines.currentCoroutineContext()[Job]
+        set(node) { it.copy(mergeSteps = AppSteps.plan(MERGE_STEPS)) }
+        fun step(name: String) {
+            mine?.ensureActive()
+            set(node) { it.copy(mergeSteps = AppSteps.on(it.mergeSteps, name, now())) }
+            graph.ledger.progress(id, null, name)
+        }
+        var said = 0L
+        fun moved(name: String, done: Long, total: Long) {
+            mine?.ensureActive()
+            // Ten times a second is as fast as a bar is read; every buffer would redraw it thousands of times.
+            if (now() - said < 100 && done < total) return
+            said = now()
+            graph.ledger.progress(id, AppWorkWords.fraction(done, total), name, doneBytes = done, totalBytes = total)
+        }
+        val out = made(node, ApkWorkWords.MERGED) ?: throw IllegalStateException("There is no folder to put the result in.")
+        val dir = File(graph.app.cacheDir, "merge-${System.nanoTime()}")
+        try {
+            step(BundleMerge.READ)
+            dir.mkdirs()
+            val pieces = BundleReader.Zipped(fileOf(node)).use { source ->
+                val bundle = BundleReader.read(source, node.name, BundleReader.phone(graph.app))
+                val chosen = if (all) bundle.pieces else bundle.used
+                val total = chosen.sumOf { it.size }
+                // Unpacked, then written out, then signed beside the bundle: twice the size here at once.
+                check(dir.usableSpace > total * 2) { "Not enough space on the phone: ${dev.niccc2007.filet.browser.humanSize(total * 2)} needed." }
+                var done = 0L
+                val buffer = ByteArray(256 * 1024)
+                chosen.mapIndexed { i, p ->
+                    File(dir, "$i.apk").also { to ->
+                        source.open(p.entry).use { input ->
+                            to.outputStream().use { o ->
+                                while (true) {
+                                    val n = input.read(buffer)
+                                    if (n < 0) break
+                                    o.write(buffer, 0, n)
+                                    done += n
+                                    moved(BundleMerge.READ, done, total)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            val unsigned = File(dir, "merged.apk")
+            BundleMerge.merge(pieces, unsigned, object : BundleMerge.Watch {
+                override fun step(name: String) = step(name)
+                override fun wrote(done: Long, total: Long) = moved(BundleMerge.WRITE, done, total)
+            })
+            pieces.forEach { it.delete() }
+            step(MERGE_SIGN)
+            val saved = save(node, unsigned, WorkingCopy.manifestOf(unsigned), ApkSave.New(out.parent!!, out.name), id) { _, _ -> }
+            step(MERGE_CHECK)
+            if (graph.apkTools.installRead(saved.path) == null) {
+                runCatching { graph.vfs.delete(saved.path) }
+                throw IllegalStateException("Android couldn't read the merged APK, so it wasn't kept.")
+            }
+            set(node) { it.copy(mergeSteps = AppSteps.ended(it.mergeSteps, now())) }
+            "Saved ${saved.name}"
+        } catch (e: CancellationException) {
+            set(node) { it.copy(mergeSteps = emptyList()) }
+            throw e
+        } catch (e: Throwable) {
+            val why = if (e is OutOfMemoryError) "This app needs more memory to merge than this phone gives an app." else e.message ?: e.javaClass.simpleName
+            set(node) { it.copy(mergeSteps = AppSteps.failed(it.mergeSteps, now(), why)) }
+            throw if (e is OutOfMemoryError) IllegalStateException(why) else e
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     /**
      * [input] signed and saved where [to] says; the APK as it is there. A replace signs into a
      * hidden file beside the original, puts the original in the bin, then gives the new one its
@@ -315,6 +422,7 @@ class ApkWorks(
                 from = key(node),
                 runAgain = again,
             )
+            set(node) { it.copy(running = it.running?.copy(row = id)) }
             try {
                 val said = withContext(Dispatchers.IO) {
                     work(id) { words, fraction ->
@@ -389,8 +497,13 @@ class ApkWorks(
     }
 
     /** A file a step made is being deleted: off the screen now, and back if it turns out to be there. */
-    fun dropped(node: VNode, step: ApkStep) =
-        set(node) { if (step == ApkStep.SIGN) it.copy(signed = null) else it.copy(built = null) }
+    fun dropped(node: VNode, step: ApkStep) = set(node) {
+        when (step) {
+            ApkStep.SIGN -> it.copy(signed = null)
+            ApkStep.MERGE -> it.copy(merged = null, mergeSteps = emptyList())
+            else -> it.copy(built = null)
+        }
+    }
 
     // ── the manifest editor ─────────────────────────────────────────────────────────────────
 
@@ -442,5 +555,13 @@ class ApkWorks(
     fun closeManifest() = synchronized(this) {
         codec?.second?.let { runCatching { it.close() } }
         codec = null
+    }
+
+    companion object {
+        const val MERGE_SIGN = "Sign with Filet's key"
+        const val MERGE_CHECK = "Check the new APK"
+
+        /** What a merge does, in order: the join's own steps, then the signature and a read of the result. */
+        val MERGE_STEPS = BundleMerge.STEPS + listOf(MERGE_SIGN, MERGE_CHECK)
     }
 }
