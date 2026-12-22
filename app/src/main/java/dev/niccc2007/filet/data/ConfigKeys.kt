@@ -107,6 +107,7 @@ object ConfigKeys {
         look("home.storage.layout", ConfigType.STRING, listOf("flow", "grouped")),
         look("home.storage.perApp", ConfigType.STRING, listOf("each", "app")),
         look("home.storage.bars", ConfigType.BOOL),
+        look("home.titles", ConfigType.BOOL),
         look("home.drives.order", ConfigType.STRING),
         look("home.drives.groups", ConfigType.STRING),
         look("home.categories.hidden", ConfigType.STRING_SET),

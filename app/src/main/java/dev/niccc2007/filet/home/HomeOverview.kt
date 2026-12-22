@@ -123,6 +123,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
     val driveLayout = HomeArrange.Layout.of(vm.prefs.homeDriveLayout.collectAsState().value)
     val perApp = HomeArrange.PerApp.of(vm.prefs.homeDrivePerApp.collectAsState().value)
     val bars by vm.prefs.homeDriveBars.collectAsState()
+    val titled by vm.prefs.homeTitles.collectAsState()
     val driveOrder by vm.prefs.homeDriveOrder.collectAsState()
     val driveGroups = HomeArrange.groupOrder(vm.prefs.homeDriveGroups.collectAsState().value)
     val categoriesHidden by vm.prefs.homeCategoriesHidden.collectAsState()
@@ -268,8 +269,9 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
             slots = slots,
             layout = driveLayout,
             groups = driveGroups,
-            folded = { kind -> HomeFolds.drives(kind) in folds },
-            onFold = { kind -> vm.prefs.toggleHomeFold(HomeFolds.drives(kind)) },
+            onHideGroup = { kind ->
+                slots.filter { it.kind == kind }.flatMap { byTile.getValue(it.id).ids }.forEach(vm.prefs::hideCard)
+            },
             onGroupMove = { kind, by ->
                 touch()
                 val shown = slots.map { it.kind }.distinct()
@@ -386,7 +388,9 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
         if (downloads.isEmpty()) {
             if (edit) EditPlaceholder("Files that turn up on the phone show here.")
         } else {
-            SwitcherGroup(
+            HomeCard(
+                titled = titled,
+                editing = edit,
                 title = HomeSections.ARRIVED,
                 detail = "",
                 open = edit || HomeFolds.ARRIVED !in folds,
@@ -418,7 +422,9 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
     // scroller would hide half of them behind a gesture nothing points at - in rows that divide
     // evenly; see CategoryTiles. The ones taken off in the edit state are not drawn.
     val categoriesCard: @Composable (Boolean) -> Unit = { edit ->
-        SwitcherGroup(
+        HomeCard(
+            titled = titled,
+            editing = edit,
             title = "Categories",
             detail = "",
             open = edit || HomeFolds.CATEGORIES !in folds,
@@ -433,7 +439,9 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
         if (recents.isEmpty()) {
             if (edit) EditPlaceholder("Files you open in Filet show here.")
         } else {
-            SwitcherGroup(
+            HomeCard(
+                titled = titled,
+                editing = edit,
                 title = HomeSections.OPENED,
                 detail = "",
                 open = edit || HomeFolds.OPENED !in folds,
@@ -464,7 +472,9 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
         if (binItems.isEmpty()) {
             if (edit) EditPlaceholder("Deleted files show here while they're in the bin.")
         } else {
-            SwitcherGroup(
+            HomeCard(
+                titled = titled,
+                editing = edit,
                 title = BIN_TITLE,
                 detail = binDetail(binItems),
                 open = edit || HomeFolds.BIN !in folds,
@@ -578,6 +588,9 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                     onTouched = touch,
                     onLayout = vm.prefs::setHomeLayout,
                     options = options,
+                    page = {
+                        OptRow("Section titles") { Seg(listOf(true to "Show", false to "Hide"), { it == titled }) { touch(); vm.prefs.setHomeTitles(it) } }
+                    },
                 ) { id ->
                     when (id) {
                         HomeCards.STORAGE -> androidx.compose.foundation.layout.Column {
@@ -672,6 +685,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                 HomeCards.ARRIVED -> if (downloads.isNotEmpty()) {
                     val card = downloads.take(FeedCard.snap(arrivedCount))
                     feedCardItems(
+                        titled = titled,
                         key = "card:" + HomeFolds.ARRIVED,
                         title = HomeSections.ARRIVED,
                         open = HomeFolds.ARRIVED !in folds,
@@ -697,6 +711,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                 HomeCards.OPENED -> if (recents.isNotEmpty()) {
                     val card = recents.take(FeedCard.snap(openedCount))
                     feedCardItems(
+                        titled = titled,
                         key = "card:" + HomeFolds.OPENED,
                         title = HomeSections.OPENED,
                         open = HomeFolds.OPENED !in folds,
@@ -728,6 +743,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                     val card = binItems.take(FeedCard.snap(binCount))
                     val now = System.currentTimeMillis()
                     feedCardItems(
+                        titled = titled,
                         key = "card:" + HomeFolds.BIN,
                         title = BIN_TITLE,
                         detail = binDetail(binItems),
@@ -1195,6 +1211,67 @@ fun HomeRowSheet(
 }
 
 /**
+ * A section's title above its card, in Storage's own type: the name, what it counts, and the card's
+ * chevron. A tap folds the card away, a hold opens its menu.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun HomeTitle(
+    title: String,
+    detail: String,
+    open: Boolean,
+    onToggle: () -> Unit,
+    trailing: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)?,
+    onLongClick: (() -> Unit)?,
+) {
+    val colors = Filet.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClickLabel = if (open) "Collapse" else "Expand", onClick = onToggle, onLongClick = onLongClick)
+            .padding(top = 8.dp, end = 17.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SectionLabel(title)
+        Text(detail, fontSize = 10.sp, maxLines = 1, color = colors.fg3, modifier = Modifier.weight(1f))
+        trailing?.invoke(this)
+        Icon(if (open) FiletIcons.Down else FiletIcons.Chevron, null, tint = colors.fg3, modifier = Modifier.size(13.dp))
+    }
+}
+
+/**
+ * A Home card drawn whole, its name above it ([titled]) or inside it. In the edit state a titled
+ * card is only its contents: the strip above it already says the name.
+ */
+@Composable
+private fun HomeCard(
+    titled: Boolean,
+    editing: Boolean,
+    title: String,
+    detail: String,
+    open: Boolean,
+    onToggle: () -> Unit,
+    trailing: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
+    onLongClick: (() -> Unit)?,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    if (!titled) {
+        SwitcherGroup(title = title, detail = detail, open = open, onToggle = onToggle, trailing = trailing, onLongClick = onLongClick, content = content)
+        return
+    }
+    Column {
+        if (!editing) HomeTitle(title, detail, open, onToggle, trailing, onLongClick)
+        androidx.compose.animation.AnimatedVisibility(open) {
+            dev.niccc2007.filet.browser.CardSlice(dev.niccc2007.filet.browser.CardEdge.WHOLE) {
+                Spacer(Modifier.height(6.dp))
+                content()
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+    }
+}
+
+/**
  * A Home feed card (Arrived, Opened) as a lazy item per part: its heading, each row, and its
  * way into the full list, drawn as one card by [CardSlice]. Folded, the heading is the whole card.
  * Rows come and go with the fold through `animateItem`, where the one-item card had
@@ -1207,6 +1284,8 @@ fun HomeRowSheet(
  */
 private fun androidx.compose.foundation.lazy.LazyListScope.feedCardItems(
     key: String,
+    /** The name in a line above the card, as Storage has it, rather than as the card's own heading. */
+    titled: Boolean,
     title: String,
     open: Boolean,
     onToggle: () -> Unit,
@@ -1222,7 +1301,15 @@ private fun androidx.compose.foundation.lazy.LazyListScope.feedCardItems(
     fullLabel: String = FULL_LIST_LABEL,
     row: @Composable (Int) -> Unit,
 ) {
-    item(key = "$key:head") {
+    if (titled) {
+        item(key = "$key:title") { HomeTitle(title, detail, open, onToggle, trailing, onLongClick) }
+        if (open) item(key = "$key:head") {
+            dev.niccc2007.filet.browser.CardSlice(dev.niccc2007.filet.browser.CardEdge.TOP, Modifier.animateItem()) {
+                Spacer(Modifier.height(6.dp))
+                under?.invoke()
+            }
+        }
+    } else item(key = "$key:head") {
         dev.niccc2007.filet.browser.CardSlice(
             if (open) dev.niccc2007.filet.browser.CardEdge.TOP else dev.niccc2007.filet.browser.CardEdge.WHOLE,
         ) {

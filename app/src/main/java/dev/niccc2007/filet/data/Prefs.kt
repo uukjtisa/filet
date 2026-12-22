@@ -1676,6 +1676,12 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     private val _homeDriveBars = stored { sp.getBoolean(K_HOME_DRIVE_BARS, true) }
     val homeDriveBars: StateFlow<Boolean> = _homeDriveBars.asStateFlow()
 
+    /** Home's cards under a section title of their own, as Storage has, instead of a name inside each. */
+    private val _homeTitles = stored { sp.getBoolean(K_HOME_TITLES, true) }
+    val homeTitles: StateFlow<Boolean> = _homeTitles.asStateFlow()
+
+    fun setHomeTitles(v: Boolean) { _homeTitles.value = v; sp.edit().putBoolean(K_HOME_TITLES, v).apply() }
+
     fun setHomeDriveLayout(v: String) { _homeDriveLayout.value = v; sp.edit().putString(K_HOME_DRIVE_LAYOUT, v).apply() }
     fun setHomeDrivePerApp(v: String) { _homeDrivePerApp.value = v; sp.edit().putString(K_HOME_DRIVE_PER_APP, v).apply() }
     fun setHomeDriveBars(v: Boolean) { _homeDriveBars.value = v; sp.edit().putBoolean(K_HOME_DRIVE_BARS, v).apply() }
@@ -1744,6 +1750,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         val driveLayout: String = "flow",
         val drivePerApp: String = "each",
         val driveBars: Boolean = true,
+        val titles: Boolean = true,
         val arrivedCount: Int = 8,
         val arrivedDensity: Float = HOME_FEED_DENSITY,
         val openedCount: Int = 8,
@@ -1764,6 +1771,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         driveLayout = _homeDriveLayout.value,
         drivePerApp = _homeDrivePerApp.value,
         driveBars = _homeDriveBars.value,
+        titles = _homeTitles.value,
         arrivedCount = _homeArrivedCount.value,
         arrivedDensity = _homeArrivedDensity.value,
         openedCount = _homeOpenedCount.value,
@@ -1783,6 +1791,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         setHomeDriveLayout(s.driveLayout)
         setHomeDrivePerApp(s.drivePerApp)
         setHomeDriveBars(s.driveBars)
+        setHomeTitles(s.titles)
         setHomeArrivedCount(s.arrivedCount)
         setHomeArrivedDensity(s.arrivedDensity)
         setHomeOpenedCount(s.openedCount)
@@ -2453,6 +2462,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_HOME_DRIVE_LAYOUT = "home.storage.layout"
         const val K_HOME_DRIVE_PER_APP = "home.storage.perApp"
         const val K_HOME_DRIVE_BARS = "home.storage.bars"
+        const val K_HOME_TITLES = "home.titles"
         const val K_HOME_DRIVE_ORDER = "home.drives.order"
         const val K_HOME_DRIVE_GROUPS = "home.drives.groups"
         const val K_HOME_CATEGORIES_HIDDEN = "home.categories.hidden"
