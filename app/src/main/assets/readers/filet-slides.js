@@ -1,0 +1,92 @@
+// A presentation, one slide at a time: the slide centred at its largest, dragged to the next one, pinched larger.
+import { PptxPresentation } from './silurus/pptx.mjs'
+import { failed, page, say, saySoon, whole } from './filet-page.js'
+
+const $ = q => document.querySelector(q), clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+const MOST = 5, SIDE = 8, WIDEST = 4096
+
+page(async options => {
+  const deck = $('#deck'), stage = $('#stage'), strip = $('#strip'), notes = $('#notes')
+  for (const [k, v] of Object.entries(options.colours)) document.documentElement.style.setProperty('--' + k, v)
+  const p = await PptxPresentation.load(await whole(), { password: options.password || undefined, progressiveLayout: true })
+  const shape = p.slideHeight / p.slideWidth, dpr = Math.min(3, devicePixelRatio)
+  let i = clamp(options.slide ?? 0, 0, Math.max(0, p.slideCount - 1)), z = 1, x = 0, y = 0, now = null, open = false, turn = 0
+  let words = '', hits = [], at = -1
+
+  // the biggest the slide can be on the stage, whole
+  const base = () => { const w = Math.min(stage.clientWidth - (deck.classList.contains('full') ? 0 : 2 * SIDE), stage.clientHeight / shape); return [w, w * shape] }
+  const set = (el, dx = 0) => { const [w, h] = base(); el.style.width = w + 'px'; el.style.height = h + 'px'; el.style.transform = `translate(${x + dx - w * z / 2}px,${y - h * z / 2}px) scale(${z})` }
+  // a zoomed slide moves only as far as its own edges
+  const hold = () => { const [w, h] = base(), a = Math.max(0, (w * z - stage.clientWidth) / 2), b = Math.max(0, (h * z - stage.clientHeight) / 2); x = clamp(x, -a, a); y = clamp(y, -b, b) }
+  const paint = async (el, k, scale) => { const c = document.createElement('canvas'), w = Math.min(WIDEST, base()[0] * scale); await p.renderSlide(c, k, { width: Math.round(w), dpr: Math.min(dpr, WIDEST / w), skipMediaControls: true }); c.style.width = c.style.height = ''; el.querySelector('canvas')?.remove(); el.prepend(c); el.sharp = scale }
+  const slide = async k => { const el = document.createElement('div'); el.className = 'slide'; el.k = k; await paint(el, k, 1); return el }
+
+  // the slides on either side are drawn ahead, so a drag has something to show
+  const near = new Map()
+  const ready = k => { if (k < 0 || k >= p.slideCount) return null; if (!near.has(k)) near.set(k, slide(k)); return near.get(k) }
+  const ahead = () => { for (const k of near.keys()) if (Math.abs(k - i) > 1) near.delete(k); ready(i + 1); ready(i - 1) }
+
+  const mark = el => { el.querySelectorAll('i').forEach(e => e.remove()); hits.forEach((h, n) => { if (h.slide !== el.k) return; for (const r of h.at) { const m = document.createElement('i'); m.style.cssText = `left:${r[0]}%;top:${r[1]}%;width:${r[2]}%;height:${r[3]}%`; m.className = n === at ? 'now' : ''; el.append(m) } }) }
+  const tell = () => { const n = p.getNotes(i)?.trim() ?? ''; notes.hidden = !n; notes.querySelector('b').textContent = `${options.words.notes}  ${open ? '▾' : '▸'}`; notes.querySelector('p').textContent = n; notes.querySelector('p').hidden = !open
+    saySoon('place', { item: i, whole: p.slideCount > 1 ? i / (p.slideCount - 1) : 0, top: i === 0, end: p.slideCount > 1 && i === p.slideCount - 1 }) }
+  const thumbs = () => { [...strip.children].forEach((b, k) => b.classList.toggle('on', k === i)); const b = strip.children[i]; if (b) strip.scrollTo({ left: b.offsetLeft - strip.clientWidth / 2 + b.offsetWidth / 2, behavior: options.still ? 'auto' : 'smooth' }) }
+
+  const show = async (k, from = 0) => {
+    const mine = ++turn, el = await ready(k); if (mine !== turn || !el) return
+    const old = now; now = el; i = k; z = 1; x = y = 0; set(el, from); mark(el); if (old !== el) { stage.append(el); if (!from) old?.remove() }
+    if (from && !options.still) { const way = Math.sign(from); el.animate([{ transform: `translate(${way * stage.clientWidth - base()[0] / 2}px,${-base()[1] / 2}px)` }, { transform: `translate(${-base()[0] / 2}px,${-base()[1] / 2}px)` }], { duration: 180, easing: 'ease-out' }); set(el); old?.remove() } else { set(el); if (old !== el) old?.remove() }
+    tell(); thumbs(); ahead()
+  }
+
+  // sharp again once the zoom has stopped
+  let later; const settle = () => { clearTimeout(later); later = setTimeout(async () => { const el = now, want = Math.min(z, WIDEST / (base()[0] * dpr)); if (el && Math.abs(want - el.sharp) > .1) { await paint(el, el.k, want).catch(failed); if (el === now) set(el) } }, 220) }
+  const zoomAt = (to, px, py) => { to = clamp(to, 1, MOST); const k = to / z, a = px - stage.clientWidth / 2, b = py - stage.clientHeight / 2; x = a - (a - x) * k; y = b - (b - y) * k; z = to; hold(); set(now); settle() }
+
+  const down = new Map(); let g = null, tapped = null
+  const middle = () => { const [a, b] = [...down.values()]; return b ? [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.hypot(a.x - b.x, a.y - b.y)] : [a.x, a.y, 0] }
+  const begin = () => { const [mx, my, d] = middle(); g = { mx, my, d, z, x, y, moved: g?.moved ?? false, many: down.size > 1 || (g?.many ?? false) } }
+  stage.onpointerdown = e => { stage.setPointerCapture(e.pointerId); down.set(e.pointerId, { x: e.offsetX, y: e.offsetY }); if (down.size === 1) g = null; if (down.size < 3 && now) begin() }
+  stage.onpointermove = e => { if (!down.has(e.pointerId) || !g) return; const r = stage.getBoundingClientRect(); down.set(e.pointerId, { x: e.clientX - r.left, y: e.clientY - r.top }); const [mx, my, d] = middle(), dx = mx - g.mx, dy = my - g.my
+    if (Math.hypot(dx, dy) > 8 || g.many) g.moved = true; if (!g.moved) return
+    if (g.d && d) { const to = clamp(g.z * d / g.d, 1, MOST), k = to / g.z, a = g.mx - stage.clientWidth / 2, b = g.my - stage.clientHeight / 2; z = to; x = a - (a - g.x) * k + dx; y = b - (b - g.y) * k + dy; hold(); set(now); settle() }
+    else if (z > 1.01) { x = g.x + dx; y = g.y + dy; hold(); set(now) }
+    else set(now, i + (dx < 0 ? 1 : -1) < 0 || i + (dx < 0 ? 1 : -1) >= p.slideCount ? dx / 3 : dx) }
+  stage.onpointerup = stage.onpointercancel = e => { if (!down.delete(e.pointerId) || !g) return; const last = g, r = stage.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top; if (down.size) return begin(); g = null
+    if (last.moved) { if (z <= 1.01) { const dx = px - last.mx, k = dx < 0 ? 1 : -1; if (e.type === 'pointerup' && !last.many && Math.abs(dx) > 45 && i + k >= 0 && i + k < p.slideCount) show(i + k, k); else { z = 1; x = y = 0; set(now) } } return }
+    if (e.type !== 'pointerup') return
+    if (tapped) { clearTimeout(tapped); tapped = null; return zoomAt(z < 1.25 ? 2.5 : 1, px, py) }
+    tapped = setTimeout(() => { tapped = null; const q = px / stage.clientWidth; if (deck.classList.contains('full') && z <= 1.01 && q < .25) step(-1); else if (deck.classList.contains('full') && z <= 1.01 && q > .75) step(1); else say('tap', { x: clamp(q, 0, 1), y: clamp(py / stage.clientHeight, 0, 1) }) }, 240) }
+  const step = k => { if (i + k >= 0 && i + k < p.slideCount) show(i + k, k) }
+
+  notes.querySelector('b').onclick = () => { open = !open; tell(); again() }
+  const again = () => { if (!now) return; hold(); set(now) }
+  new ResizeObserver(() => { if (!now) return; near.clear(); near.set(i, Promise.resolve(now)); z = 1; x = y = 0; set(now); paint(now, i, 1).then(again, failed); ahead() }).observe(stage)
+
+  // the strip fills in as slides come into it
+  const seen = new IntersectionObserver(all => all.forEach(async e => { const b = e.target; if (!e.isIntersecting || b.done) return; b.done = true; const c = document.createElement('canvas'); await p.renderSlide(c, b.k, { width: 88, dpr: Math.min(2, dpr), skipMediaControls: true }).catch(() => {}); c.style.width = c.style.height = ''; b.firstChild.replaceChildren(c) }), { root: strip, rootMargin: '0px 200px' })
+  const fill = () => { for (let k = strip.children.length; k < p.slideCount; k++) { const b = document.createElement('button'), s = document.createElement('span'); b.k = k; s.style.aspectRatio = `${1 / shape}`; b.append(s, String(k + 1)); b.setAttribute('aria-label', `${options.words.slide} ${k + 1}`); if (p.isHidden(k)) b.className = 'away'; b.onclick = () => show(k); strip.append(b); seen.observe(b) } }
+
+  const text = k => p.collectSlideRuns(k, 1000)
+  // a slide is called by the first shape that has words, not by those words and everything under them
+  const title = runs => { const one = runs.find(r => r.text.trim()), same = r => r.elementIndex === one.elementIndex && r.shapeId === one.shapeId; return one ? runs.filter(same).map(r => r.text).join('').trim().slice(0, 120) : '' }
+  const pen = document.createElement('canvas').getContext('2d')
+  // where letters q to q+n of a run are, in shares of the slide; a turned shape is marked whole
+  const spot = (r, q, n) => { pen.font = r.font; const k = r.w / Math.max(1e-3, pen.measureText(r.text).width), from = pen.measureText(r.text.slice(0, q)).width * k, wide = pen.measureText(r.text.slice(0, q + n)).width * k - from, turned = r.rotation || r.textBodyRotation, a = turned ? [r.shapeX, r.shapeY, r.shapeW, r.shapeH] : [r.shapeX + r.inShapeX + from, r.shapeY + r.inShapeY, wide, r.h]; return [a[0] / 10, a[1] / 10 / shape, a[2] / 10, a[3] / 10 / shape] }
+  fill(); await show(i); say('shown', { pages: p.slideCount })
+  ;(async () => { await p.waitUntilLayoutComplete(); fill(); say('count', { pages: p.slideCount, all: true }); const entries = []; for (let k = 0; k < Math.min(p.slideCount, 2000); k++) entries.push({ title: p.isHidden(k) ? '' : title(await text(k)), mark: String(k) }); say('contents', { entries }) })().catch(failed)
+
+  const found = more => say('found', { count: hits.length, at: at + 1, more: !!more })
+  const goHit = async () => { const h = hits[at]; if (h && h.slide !== i) await show(h.slide); else if (now) mark(now); found() }
+  return {
+    go: k => show(clamp(k, 0, p.slideCount - 1)), step,
+    full: on => { deck.classList.toggle('full', !!on); deck.classList.remove('over') }, over: on => deck.classList.toggle('over', !!on),
+    find: async w => {
+      words = w.toLowerCase(); hits = []; at = -1; const mine = words
+      for (let k = 0; mine && k < p.slideCount; k++) { const runs = await text(k); if (mine !== words) return
+        for (const r of runs) { const s = r.text.toLowerCase(); for (let q = s.indexOf(mine); q >= 0 && hits.length < 999; q = s.indexOf(mine, q + mine.length)) hits.push({ slide: k, at: [spot(r, q, mine.length)] }) } }
+      if (hits.length) { at = Math.max(0, hits.findIndex(h => h.slide >= i)); await goHit() } else { if (now) mark(now); found() }
+    },
+    next: () => { if (hits.length) { at = (at + 1) % hits.length; goHit() } }, previous: () => { if (hits.length) { at = (at - 1 + hits.length) % hits.length; goHit() } },
+    close: () => { near.clear(); now = null; p.destroy?.() },
+  }
+})

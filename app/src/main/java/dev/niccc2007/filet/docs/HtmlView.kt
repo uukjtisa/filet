@@ -690,8 +690,8 @@ private class PageClient(
     private fun empty(): InputStream = ByteArrayInputStream(ByteArray(0))
 }
 
-/** Every permission a page can ask for, refused. */
-private class PageChrome : WebChromeClient() {
+/** Every permission a page can ask for, refused. The readers' page uses it too. */
+internal class PageChrome : WebChromeClient() {
     override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: GeolocationPermissions.Callback?) {
         callback?.invoke(origin, false, false)
     }

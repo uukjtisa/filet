@@ -1,0 +1,26 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground, #1b1b1b); overscroll-behavior: none; -webkit-tap-highlight-color: transparent }
+#pages { position: absolute; inset: 0 }
+#pages > div { position: absolute; inset: 0 }
+#pages > .waiting { visibility: hidden }
+
+/* slides: the stage, the notes, the strip */
+#deck { user-select: none; -webkit-user-select: none; position: absolute; inset: 0; display: flex; flex-direction: column; color: var(--ink); font: 13px/1.45 system-ui, sans-serif }
+#stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none }
+.slide { position: absolute; left: 50%; top: 50%; background: #fff; transform-origin: 0 0; will-change: transform }
+.slide canvas { display: block; width: 100%; height: 100% }
+.slide i { position: absolute; background: rgba(255, 193, 7, .42) }
+.slide i.now { background: rgba(255, 120, 0, .6) }
+#notes { flex: none; margin: 0 8px; padding: 9px 4px; max-height: 34%; overflow: auto }
+#notes b { display: block; font-size: 10px; letter-spacing: .08em; font-weight: 600; color: var(--quiet) }
+#notes p { user-select: text; -webkit-user-select: text; margin: 6px 0 0; white-space: pre-wrap }
+#strip { flex: none; display: flex; gap: 8px; padding: 8px; overflow-x: auto; scrollbar-width: none }
+#strip::-webkit-scrollbar { display: none }
+#strip button { flex: none; width: 92px; padding: 0; border: 0; background: none; color: var(--quiet); font: 10px system-ui, sans-serif }
+#strip span { display: block; box-sizing: border-box; border: 2px solid transparent; border-radius: 5px; overflow: hidden; background: #fff }
+#strip canvas { display: block; width: 100% }
+#strip .on { color: var(--accent) }
+#strip .on span { border-color: var(--accent) }
+#strip .away span { opacity: .4 }
+.full #notes, .full #strip { display: none }
+.full.over #strip { display: flex; position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, .6) }
+[hidden] { display: none !important }

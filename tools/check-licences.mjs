@@ -198,6 +198,25 @@ const VENDORED = {
     mustNotSay: /unrar|RARLAB/i,
     credit: "spake2-java",
   },
+  // The reader engines, copied as published and pinned by hash (check-readers).
+  "app/src/main/assets/readers/silurus": {
+    what: "silurus-ooxml (Word, PowerPoint, Excel and CSV as pages)",
+    licence: "MIT",
+    licenceFile: "LICENSE",
+    mustContain: ["docx.mjs", "pptx.mjs", "xlsx.mjs", "THIRD_PARTY_NOTICES.md"],
+    mustSay: /MIT License/,
+    mustNotSay: /unrar|RARLAB/i,
+    credit: "silurus-ooxml",
+  },
+  "app/src/main/assets/readers/foliate": {
+    what: "foliate-js (books)",
+    licence: "MIT",
+    licenceFile: "LICENSE",
+    mustContain: ["view.js", "epub.js", "mobi.js", "vendor/zip.js"],
+    mustSay: /Permission is hereby granted, free of charge/,
+    mustNotSay: /unrar|RARLAB/i,
+    credit: "foliate-js",
+  },
 };
 
 function parseCatalogue(toml) {

@@ -373,6 +373,11 @@ extended-spans (Apache-2.0). Each ported file keeps its copyright and licence he
 load through Coil (Apache-2.0), with AndroidSVG (Apache-2.0) for SVG; code is coloured by
 Highlights (Apache-2.0); the alert icons are Material icons (Apache-2.0).
 
+Word, PowerPoint, Excel and CSV files are drawn as pages by silurus-ooxml (MIT, with MathJax and STIX
+Two Math under Apache-2.0 for equations), and books by foliate-js (MIT, with zip.js and fflate). Both
+are bundled as published under `app/src/main/assets/readers`, pinned by hash, and run in a page with
+no network.
+
 RAR archives are read with libarchive's independent RAR readers (BSD-2-Clause), vendored in
 [`core-native/`](core-native/README.md) at about 130 KB per ABI - the only native code in the app.
 
