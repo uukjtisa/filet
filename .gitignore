@@ -27,6 +27,8 @@ local.properties
 .kotlin/
 build/
 */build/
+# Not every folder of that name is ours: the reader engines are kept as they were published.
+!/app/src/main/assets/readers/**/build/
 
 # Wrangler's local state for the Portal relay (site/relay): a cache and a dev database.
 .wrangler/

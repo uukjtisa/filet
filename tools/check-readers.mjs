@@ -9,6 +9,8 @@
  *    policy would refuse them on the phone, where the only sign is a blank screen
  *  - none of them asks for a part of the document by a Range header, which a phone's WebView breaks
  *  - the licence of each engine and font is beside it: LICENSE, or OFL.txt as fonts come with
+ *  - git keeps every one of them: a folder an engine calls `build` was once ignored like our own, and
+ *    everything passed on the one machine that had it
  *  - a sheet that fills the screen never makes a column narrower than its longest number, and
  *    wrapped words get the lines they need (filet-pour.js, run here because it is a page's script)
  *  - a sheet's headings stand where its cells do at every zoom, and a text table is read as written:
@@ -17,6 +19,7 @@
  *   node tools/check-readers.mjs             check
  *   node tools/check-readers.mjs --selftest  prove it can fail
  */
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -30,8 +33,8 @@ const sha = (b) => createHash("sha256").update(b).digest("hex");
 const NAMES = ["http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC"];
 
 /** [files] is name to bytes. Answers what is wrong, one line each. */
-export function problems(files, pins) {
-  const out = [];
+export function problems(files, pins, ignored = []) {
+  const out = ignored.map((n) => `${n}: ignored by git, so no other copy of the repository has it`);
   for (const [name, bytes] of files) {
     if (name === "PINS.json") continue;
     if (/^filet-[\w-]+\.(html|js|css)$/.test(name)) {
@@ -53,6 +56,12 @@ export function problems(files, pins) {
   for (const name of Object.keys(pins)) if (!files.has(name)) out.push(`${name}: pinned and missing`);
   for (const e of new Set(Object.keys(pins).map((n) => n.split("/")[0]))) if (!files.has(`${e}/LICENSE`) && !files.has(`${e}/OFL.txt`)) out.push(`${e}: no licence beside it`);
   return out;
+}
+
+/** Which of [names] under [dir] git leaves out. One that is already kept isn't, whatever the rules say. */
+export function leftOut(names, dir) {
+  const r = spawnSync("git", ["check-ignore", "--stdin"], { cwd: dir, input: names.join("\n"), encoding: "utf8" });
+  return r.status === 0 ? r.stdout.split("\n").filter(Boolean) : [];
 }
 
 if (process.argv.includes("--selftest")) {
@@ -82,6 +91,8 @@ if (process.argv.includes("--selftest")) {
   ];
   let bad = 0;
   for (const [what, f, p, want] of cases) { const got = problems(f, p); if ((got.length > 0) !== (want > 0)) { console.error(`  FAIL ${what}: ${got.join("; ") || "nothing found"}`); bad++; } }
+  if (!problems(good, pins, ["e/build/a.js"]).length) { console.error("  FAIL a file git ignores passed"); bad++; }
+  if (leftOut(["build/x.js"], join(import.meta.dirname, "..")).length !== 1) { console.error("  FAIL git was not asked what it ignores"); bad++; }
   const real = await import(pathToFileURL(join(DIR, "filet-pour.js")));
   if (!pouring({ ...real, pour: (nat, lo, room) => nat.map((n) => (n * room) / nat.reduce((a, b) => a + b, 0)) }).length) { console.error("  FAIL a pour that cuts numbers passed"); bad++; }
   if (!pouring({ ...real, lines: () => 1 }).length) { console.error("  FAIL wrapped words on one line passed"); bad++; }
@@ -89,7 +100,7 @@ if (process.argv.includes("--selftest")) {
   if (!gridding({ ...grid, axis: (s, rest, z) => grid.axis(s.map((x) => x * 1.01), rest, z) }).length) { console.error("  FAIL headings beside their cells passed"); bad++; }
   if (!gridding({ ...grid, table: (t, d) => t.split("\n").map((l) => l.split(d)) }).length) { console.error("  FAIL a table cut inside its quotes passed"); bad++; }
   if (!gridding({ ...grid, block: (a, pin, k, room) => { const [f, t] = grid.block(a, pin, k, room); return [f, t - 1]; } }).length) { console.error("  FAIL pieces that leave a cell out passed"); bad++; }
-  console.log(bad ? `READERS SELFTEST FAILED (${bad})` : `READERS SELFTEST OK  (${cases.length + 5} cases)`);
+  console.log(bad ? `READERS SELFTEST FAILED (${bad})` : `READERS SELFTEST OK  (${cases.length + 7} cases)`);
   process.exit(bad ? 1 : 0);
 }
 
@@ -151,6 +162,6 @@ if (!existsSync(join(DIR, "PINS.json"))) { console.error("READERS FAILED: no PIN
 const files = new Map(readdirSync(DIR, { recursive: true }).filter((f) => statSync(join(DIR, f)).isFile()).map((f) => [f.replace(/\\/g, "/"), readFileSync(join(DIR, f))]));
 const out = files.has("filet-pour.js") ? pouring(await import(pathToFileURL(join(DIR, "filet-pour.js")))) : ["filet-pour.js: missing"];
 out.push(...(files.has("filet-grid.js") ? gridding(await import(pathToFileURL(join(DIR, "filet-grid.js")))) : ["filet-grid.js: missing"]));
-out.push(...problems(files, JSON.parse(files.get("PINS.json").toString("utf8"))));
+out.push(...problems(files, JSON.parse(files.get("PINS.json").toString("utf8")), leftOut([...files.keys()], DIR)));
 if (out.length) { console.error("READERS FAILED:\n  - " + out.join("\n  - ")); process.exit(1); }
 console.log(`READERS OK  (${files.size - 1} files, all as published)`);
