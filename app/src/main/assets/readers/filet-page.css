@@ -39,3 +39,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground
 #marks i { background: rgba(255, 193, 7, .38) }
 #marks .now { background: rgba(255, 120, 0, .5) }
 #marks .on { background: rgba(127, 168, 184, .16); border: 2px solid var(--accent) }
+
+/* books: the engine's page, with its running heads and the edges of the pages under it */
+#book { position: absolute; inset: 0; overflow: hidden; background: var(--paper); color: var(--ink); font: 10px/14px system-ui, sans-serif }
+#leaf, #leaf > * { position: absolute; inset: 0; display: block }
+#book > b { position: absolute; font-weight: 400; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .55; pointer-events: none }
+#book > i { position: absolute; pointer-events: none }
+#edgeA, #edgeB { top: 3px; bottom: 3px; background: repeating-linear-gradient(90deg, rgba(0, 0, 0, .26) 0 1px, transparent 1px 2px), var(--paper) }
+#edgeA { left: 0 }
+#edgeB { right: 0 }
+#spine { top: 0; bottom: 0; left: 0; width: 26px; background: linear-gradient(90deg, rgba(0, 0, 0, .16), transparent) }
+.wide #spine { left: calc(50% - 35px); width: 70px; background: linear-gradient(90deg, transparent, rgba(0, 0, 0, .2) 49%, rgba(0, 0, 0, .3) 50%, rgba(0, 0, 0, .14) 52%, transparent) }
+#onward { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 10px 18px; border: 1px solid currentColor; border-radius: 20px; background: var(--paper); color: inherit; font: 13px system-ui, sans-serif }
