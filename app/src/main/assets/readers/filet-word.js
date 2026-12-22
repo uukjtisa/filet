@@ -1,7 +1,8 @@
 // A Word document as its pages. The first of them come from a copy with only the first blocks in it (the app
 // decides whether that is safe for this file), and the whole document takes their place when it is laid out.
-import { DocxDocument, DocxScrollViewer } from './silurus/docx.mjs'
-import { failed, page, say, saySoon, whole } from './filet-page.js'
+import { DocxDocument, DocxScrollViewer, fontFiles } from './silurus/docx.mjs'
+import { office } from './filet-fonts.js'
+import { failed, page, say, sayContents, saySoon, whole } from './filet-page.js'
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), MOST = 5, GAP = 6, TOP = 6, FOOT = 60
 
@@ -14,7 +15,7 @@ page(async options => {
     const at = document.createElement('div'); at.className = waiting ? 'waiting' : ''; box.append(at)
     let doc, v; const one = { at }
     try {
-      doc = await DocxDocument.load(bytes, { math: options.maths ? (await import('./silurus/math.mjs')).math : undefined, password: options.password || undefined, mode: options.worker && !options.maths ? 'worker' : 'main', progressiveLayout: true, sliceLayout: true })
+      doc = await DocxDocument.load(bytes, { math: options.maths ? (await import('./silurus/math.mjs')).math : undefined, password: options.password || undefined, fonts: office(fontFiles), mode: options.worker && !options.maths ? 'worker' : 'main', progressiveLayout: true, sliceLayout: true })
       // the engine draws a page that says so instead of failing: Filet has a better answer than that page
       const lost = doc.partFailures.find(f => JSON.stringify(f).includes('word/document.xml')); if (lost) throw Object.assign(Error(lost.message ?? 'the text is damaged'), { filet: 'damaged' })
       v = DocxScrollViewer.fromDocument(at, doc, {
@@ -96,8 +97,7 @@ page(async options => {
       for (const title of list) { const want = plain(title).toLowerCase(); let p = -1, q = 0
         for (let i = at; want && i < full.v.pageCount; i++) { if (gone) return; q = (await read(i)).indexOf(want, i === at ? from : 0); if (q >= 0) { p = i; break } }
         if (p >= 0) { at = p; from = q + want.length } out.push({ title: title.slice(0, 160), mark: p < 0 ? '' : String(p), at: p < 0 ? 0 : +(p / Math.max(1, full.v.pageCount)).toFixed(5) }) }
-      say('contents', { entries: out.slice(0, 200) })
-      for (let i = 200; i < Math.min(out.length, 2000); i += 200) say('contents', { entries: out.slice(i, i + 200), more: true })
+      sayContents(out)
     },
     find: async w => { count = 0; if (w) count = (await now.v.findText(w)).length; else now.v.clearFind(); found(count ? await now.v.findNext() : null) },
     next: async () => found(await now.v.findNext()),

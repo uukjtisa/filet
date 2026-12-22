@@ -86,6 +86,8 @@ private val CREDITS = listOf(
     Credit("extended-spans", "Saket Narayan: rounded inline code, ported", "Apache-2.0"),
     Credit("silurus-ooxml", "Word, PowerPoint, Excel and CSV as pages", "MIT"),
     Credit("MathJax, STIX Two Math", "equations in Word files", "Apache-2.0"),
+    Credit("Carlito", "a font as wide as Calibri, for Office files", "OFL-1.1"),
+    Credit("Caladea", "a font as wide as Cambria, for Office files", "Apache-2.0"),
     Credit("foliate-js", "books, with zip.js and fflate", "MIT"),
     Credit("Coil", "pictures in documents", "Apache-2.0"),
     Credit("AndroidSVG", "SVG badges and logos, through Coil", "Apache-2.0"),

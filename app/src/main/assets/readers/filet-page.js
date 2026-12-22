@@ -18,6 +18,14 @@ export const saySoon = (is, fields, every = 150) => {
   setTimeout(() => { last.delete(is); if (now.fields) saySoon(is, now.fields, every) }, every)
 }
 
+/** The contents, in as many reports as they need: the app takes none longer than 48 KB, written as an address is. */
+export const sayContents = entries => {
+  let more = false, run = [], size = 0
+  const send = () => { say('contents', { entries: run, ...(more ? { more } : {}) }); more = true; run = []; size = 0 }
+  for (const e of entries.slice(0, 2000)) { const n = encodeURIComponent(JSON.stringify(e)).length + 3; if (run.length && size + n > 12000) send(); run.push(e); size += n }
+  if (run.length || !more) send()
+}
+
 /** The open document, whole. */
 export const whole = async () => { const r = await fetch('../document'); if (!r.ok) throw Error('unreadable'); return r.arrayBuffer() }
 

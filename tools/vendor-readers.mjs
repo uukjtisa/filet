@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * Brings the two reader engines into the app's assets, pinned, with only the files they use.
+ * Brings the two reader engines and two fonts into the app's assets, pinned, with only the files used.
  *
  *   silurus-ooxml  Word, PowerPoint, Excel and CSV drawn as pages (MIT)
  *   foliate-js     books: EPUB, MOBI, AZW3, FB2, CBZ (MIT)
+ *   Carlito, Caladea   as wide, letter for letter, as Calibri and Cambria (OFL-1.1, Apache-2.0)
  *
  * They are copied as published, never edited: a patched copy is a fork nobody can update. What
  * Filet needs on top lives in its own files beside them (assets/readers/filet-*). The files kept
@@ -11,7 +12,8 @@
  * file nothing asks for never costs an install a byte.
  *
  *   node tools/vendor-readers.mjs <folder>   copy from unpacked releases in <folder>
- *                                            (silurus-ooxml-<version>/ and foliate-js-<commit>/)
+ *                                            (silurus-ooxml-<version>/, foliate-js-<commit>/,
+ *                                            google-fonts/carlito/, crosextrafonts-20130214/)
  *
  * tools/check-readers.mjs then holds every file to the SHA-256 written here.
  */
@@ -46,6 +48,28 @@ export const ENGINES = {
     // Asked for by name only when used, and Filet has its own: PDFs, speech, catalogues, dictionaries.
     leaveOut: ["pdf.js", "tts.js", "opds.js", "dict.js"],
     notices: ["LICENSE"],
+  },
+};
+
+/**
+ * Office files name Calibri and Cambria, which a phone doesn't have. These two were drawn to the same
+ * widths, so lines and pages break where they did. Whole and unchanged: Carlito's name is reserved, so
+ * a copy cut down to fewer letters could not be called that.
+ *
+ * Caladea is the 2013 release and not the one on Google Fonts, whose letters were redrawn: most of
+ * them are no longer as wide as Cambria's, its lines are lower, and a nine page file came out as eight.
+ */
+export const FONTS = {
+  carlito: {
+    root: "google-fonts/carlito",
+    from: "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/carlito",
+    files: ["Regular", "Bold", "Italic", "BoldItalic"].map((s) => `Carlito-${s}.ttf`), licence: "OFL.txt",
+  },
+  caladea: {
+    // The licence is named in the fonts themselves; its text is https://www.apache.org/licenses/LICENSE-2.0.txt
+    root: "crosextrafonts-20130214",
+    from: "https://commondatastorage.googleapis.com/chromeos-localmirror/distfiles/crosextrafonts-20130214.tar.gz",
+    files: ["Regular", "Bold", "Italic", "BoldItalic"].map((s) => `Caladea-${s}.ttf`), licence: "LICENSE",
   },
 };
 
@@ -93,6 +117,18 @@ if (process.argv[1] === import.meta.filename) {
     for (const f of keep) put(f, readFileSync(join(root, f)));
     for (const f of e.notices) put(f, readFileSync(join(top, f)));
     console.log(`${name}: ${keep.length} files, ${(keep.reduce((a, f) => a + statSync(join(root, f)).size, 0) / 1048576).toFixed(1)} MB`);
+  }
+  for (const [name, f] of Object.entries(FONTS)) {
+    const root = join(lib, f.root);
+    if (!existsSync(root)) { console.error(`${f.root} is not in ${lib}. It comes from ${f.from}`); process.exit(2); }
+    const to = join(OUT, name);
+    mkdirSync(to, { recursive: true });
+    for (const file of [...f.files, f.licence]) {
+      const bytes = readFileSync(join(root, file));
+      writeFileSync(join(to, file), bytes);
+      pins[`${name}/${file}`] = createHash("sha256").update(bytes).digest("hex");
+    }
+    console.log(`${name}: ${f.files.length} fonts`);
   }
   writeFileSync(join(OUT, "PINS.json"), JSON.stringify(pins, null, 1) + "\n");
 }

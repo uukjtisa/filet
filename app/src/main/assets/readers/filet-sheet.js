@@ -1,6 +1,7 @@
 // A workbook or a text table that fills the screen: columns and rows take the room there is, and never less than
 // their words need. Dragged in any direction, pinched larger, with slim headings of its own.
-import { failed, page, say, saySoon, whole as bytes } from './filet-page.js'
+import { office } from './filet-fonts.js'
+import { failed, page, say, sayContents, saySoon, whole as bytes } from './filet-page.js'
 import { lines, pour, slide, start } from './filet-pour.js'
 import { amount, axis, between, carry, decode, letters, table, whole } from './filet-grid.js'
 
@@ -15,8 +16,8 @@ const width = (font, s) => { if (pen.font !== font && pen.was !== font) { pen.fo
 
 const DATES = f => /[dmyhs]/i.test(f.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, ''))
 const book = async options => {
-  const { XlsxSheetViewer, XlsxWorkbook } = await import('./silurus/xlsx.mjs')
-  const w = await XlsxWorkbook.load(await bytes(), { password: options.password || undefined })
+  const { fontFiles, XlsxSheetViewer, XlsxWorkbook } = await import('./silurus/xlsx.mjs')
+  const w = await XlsxWorkbook.load(await bytes(), { password: options.password || undefined, fonts: office(fontFiles) })
   const styles = w.parsedWorkbook?.styles, base = $('#cells'), known = new Map()
   const face = ws => ({ size: ws.defaultFontSize ?? 11, name: ws.defaultFontFamily ?? 'Calibri' })
   const look = (ws, cell) => { const x = styles?.cellXfs?.[cell.styleIndex ?? 0], f = styles?.fonts?.[x?.fontId] ?? face(ws), px = (f.size ?? 11) * 4 / 3; return { px, font: `${f.italic ? 'italic ' : ''}${f.bold ? 700 : 400} ${px}px "${(f.name ?? 'Calibri').replace(/["\\]/g, '')}", Calibri, Carlito, sans-serif`, wrap: !!x?.wrapText, turned: !!x?.textRotation, format: x?.numFmtId ?? 0 } }
@@ -206,7 +207,7 @@ page(async options => {
 
   await open(tabs.includes(options.part) ? options.part : tabs[0] ?? 0, options.item || options.column ? [options.item ?? 0, options.column ?? 0, options.within] : null)
   let first = true, was = [0, 0]; new ResizeObserver(() => { const now = [sheet.clientWidth, sheet.clientHeight]; if (first) { first = false; was = now; return } if (now[0] === was[0] && now[1] === was[1]) return; was = now; const o = s.touched ? 0 : 1; refit(corner(), async () => { measure(); if (o) s.z = opening() }) }).observe(sheet)
-  say('contents', { entries: tabs.slice(0, 2000).map(i => ({ title: doc.names[i].slice(0, 120), mark: String(i) })) }); say('shown', { pages: tabs.length })
+  sayContents(tabs.map(i => ({ title: doc.names[i].slice(0, 120), mark: String(i) }))); say('shown', { pages: tabs.length })
 
   return {
     tab: i => { if (tabs.includes(i) && i !== s.tab) { Object.assign(s, { touched: false, cw: 0, rh: 0, excel: false }); return open(i) } },

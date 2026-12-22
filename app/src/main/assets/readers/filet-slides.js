@@ -1,6 +1,7 @@
 // A presentation, one slide at a time: the slide centred at its largest, dragged to the next one, pinched larger.
-import { PptxPresentation } from './silurus/pptx.mjs'
-import { failed, page, say, saySoon, whole } from './filet-page.js'
+import { fontFiles, PptxPresentation } from './silurus/pptx.mjs'
+import { office } from './filet-fonts.js'
+import { failed, page, say, sayContents, saySoon, whole } from './filet-page.js'
 
 const $ = q => document.querySelector(q), clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const MOST = 5, SIDE = 8, WIDEST = 4096
@@ -8,7 +9,7 @@ const MOST = 5, SIDE = 8, WIDEST = 4096
 page(async options => {
   const deck = $('#deck'), stage = $('#stage'), strip = $('#strip'), notes = $('#notes')
   for (const [k, v] of Object.entries(options.colours)) document.documentElement.style.setProperty('--' + k, v)
-  const p = await PptxPresentation.load(await whole(), { password: options.password || undefined, progressiveLayout: true })
+  const p = await PptxPresentation.load(await whole(), { password: options.password || undefined, fonts: office(fontFiles), progressiveLayout: true })
   const shape = p.slideHeight / p.slideWidth, dpr = Math.min(3, devicePixelRatio)
   let i = clamp(options.slide ?? 0, 0, Math.max(0, p.slideCount - 1)), z = 1, x = 0, y = 0, now = null, open = false, turn = 0
   let words = '', hits = [], at = -1
@@ -74,7 +75,7 @@ page(async options => {
   // where letters q to q+n of a run are, in shares of the slide; a turned shape is marked whole
   const spot = (r, q, n) => { pen.font = r.font; const k = r.w / Math.max(1e-3, pen.measureText(r.text).width), from = pen.measureText(r.text.slice(0, q)).width * k, wide = pen.measureText(r.text.slice(0, q + n)).width * k - from, turned = r.rotation || r.textBodyRotation, a = turned ? [r.shapeX, r.shapeY, r.shapeW, r.shapeH] : [r.shapeX + r.inShapeX + from, r.shapeY + r.inShapeY, wide, r.h]; return [a[0] / 10, a[1] / 10 / shape, a[2] / 10, a[3] / 10 / shape] }
   fill(); await show(i); say('shown', { pages: p.slideCount })
-  ;(async () => { await p.waitUntilLayoutComplete(); fill(); say('count', { pages: p.slideCount, all: true }); const entries = []; for (let k = 0; k < Math.min(p.slideCount, 2000); k++) entries.push({ title: title(await text(k)), mark: String(k) }); say('contents', { entries }) })().catch(failed)
+  ;(async () => { await p.waitUntilLayoutComplete(); fill(); say('count', { pages: p.slideCount, all: true }); const entries = []; for (let k = 0; k < Math.min(p.slideCount, 2000); k++) entries.push({ title: title(await text(k)), mark: String(k) }); sayContents(entries) })().catch(failed)
 
   const found = more => say('found', { count: hits.length, at: at + 1, more: !!more })
   const goHit = async () => { const h = hits[at]; if (h && h.slide !== i) await show(h.slide); else if (now) mark(now); found() }

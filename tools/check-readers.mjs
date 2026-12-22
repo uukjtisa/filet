@@ -7,7 +7,7 @@
  *    (`filet-*`): a changed or added engine file fails, so an engine is never quietly patched
  *  - Filet's own pages have no inline script, no address on the network, and no eval: the page's
  *    policy would refuse them on the phone, where the only sign is a blank screen
- *  - the licence of each engine is beside it
+ *  - the licence of each engine and font is beside it: LICENSE, or OFL.txt as fonts come with
  *  - a sheet that fills the screen never makes a column narrower than its longest number, and
  *    wrapped words get the lines they need (filet-pour.js, run here because it is a page's script)
  *  - a sheet's headings stand where its cells do at every zoom, and a text table is read as written:
@@ -43,7 +43,7 @@ export function problems(files, pins) {
     else if (pins[name] !== sha(bytes)) out.push(`${name}: changed since it was vendored`);
   }
   for (const name of Object.keys(pins)) if (!files.has(name)) out.push(`${name}: pinned and missing`);
-  for (const e of new Set(Object.keys(pins).map((n) => n.split("/")[0]))) if (!files.has(`${e}/LICENSE`)) out.push(`${e}: no LICENSE beside it`);
+  for (const e of new Set(Object.keys(pins).map((n) => n.split("/")[0]))) if (!files.has(`${e}/LICENSE`) && !files.has(`${e}/OFL.txt`)) out.push(`${e}: no licence beside it`);
   return out;
 }
 

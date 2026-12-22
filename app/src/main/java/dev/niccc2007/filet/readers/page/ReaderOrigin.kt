@@ -116,6 +116,7 @@ class ReaderOrigin(random: SecureRandom = SecureRandom()) {
             "js", "mjs" -> "text/javascript"
             "css" -> "text/css"
             "wasm" -> "application/wasm"
+            "ttf" -> "font/ttf"
             else -> "application/octet-stream"
         }
 

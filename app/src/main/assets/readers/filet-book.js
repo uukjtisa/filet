@@ -2,7 +2,7 @@
 // the pages, and does all the pointing, so a book's own parts get no touch but the one on a link.
 import { makeBook } from './foliate/view.js'
 import { Overlayer } from './foliate/overlayer.js'
-import { failed, page, say, saySoon } from './filet-page.js'
+import { failed, page, say, sayContents, saySoon } from './filet-page.js'
 import { far } from './filet-far.js'
 
 const $ = q => document.querySelector(q), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), frame = () => new Promise(requestAnimationFrame), wait = ms => new Promise(r => setTimeout(r, ms))
@@ -122,7 +122,7 @@ page(async options => {
       await wait(0); if (shut) return
     } catch { /* its headings are then all at its start */ }
     const out = flat.map(t => ({ title: word(t.item.label).replace(/\s+/g, ' ').slice(0, 160), depth: Math.min(t.depth, 12), mark: String(t.item.href ?? '').slice(0, 900), at: t.index >= 0 ? +clamp(share(t.index, t.part ?? 0), 0, 1).toFixed(5) : 0 })).filter(t => t.title)
-    let k = out.length; while (k > 1 && encodeURIComponent(JSON.stringify(out.slice(0, k))).length > 44000) k = Math.floor(k * .8); for (let i = 0; i < out.length || !i; i += k || 1) say('contents', { entries: out.slice(i, i + (k || 1)), more: i > 0 })
+    sayContents(out)
     tell()
   })().catch(() => {})
 
@@ -131,7 +131,7 @@ page(async options => {
   return {
     /** Turns by one and answers with [id] once the new page is on the screen. */
     turn: (d, id) => inLine(async () => { const was = `${spot.index} ${r.start} ${r.index}`; const p = d > 0 ? view.next() : view.prev(); let done = false; p.finally(() => done = true); while (!done && `${spot.index} ${r.start} ${r.index}` === was) await frame(); await frame(); dress(); await frame(); say('turned', { id }); await p }),
-    go: to => inLine(() => go(to)), look: o => inLine(() => look(o)),
+    go: to => inLine(() => go(to)), share: to => inLine(() => go(+to)), look: o => inLine(() => look(o)),
     /** A tap the app took and has no use for of its own: on a link it follows that, else it is handed back. */
     tap: (x, y) => { for (const { doc } of r.getContents()) { const f = doc?.defaultView?.frameElement; if (!f) continue; const b = f.getBoundingClientRect(), k = f.offsetWidth ? b.width / f.offsetWidth : 1, a = doc.elementFromPoint((x * W - b.left) / k, (y * H - b.top) / k)?.closest('a[href]'); if (a) { a.click(); return } } say('tap', { x, y }) },
     /** The words at a share of the way in, for the small page over the seek bar. */
