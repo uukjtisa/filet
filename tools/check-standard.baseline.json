@@ -37,9 +37,6 @@
     "stage/StagesScreen.kt": 1,
     "ui/tabs/TabKit.kt": 1
   },
-  "endless": {
-    "browser/BrowserScreen.kt": 1
-  },
   "loading": {
     "home/FileHistoryScreen.kt": 1,
     "nearby/NearbyScreen.kt": 1
@@ -53,7 +50,6 @@
     "browser/Dialogs.kt": 1
   },
   "stillness": {
-    "browser/BrowserScreen.kt": 1,
     "home/HomeOverview.kt": 1,
     "playback/PlayerChrome.kt": 1
   },
