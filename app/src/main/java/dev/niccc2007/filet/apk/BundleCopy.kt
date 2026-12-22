@@ -108,8 +108,7 @@ class BundleCopy(val dir: File) {
         val part = File(dir.parentFile, dir.name + ".part")
         part.deleteRecursively()
         try {
-            val places = places(pieces)
-            val modules = pieces.map { Module(places.getValue(it), it.entry, it.split, it.kind) }
+            val modules = modules(pieces)
             val bar = ApkProgress(pieces.map { it.size.toDouble() })
             ZipFile(bundle).use { zip ->
                 for ((i, m) in modules.withIndex()) {
@@ -153,72 +152,41 @@ class BundleCopy(val dir: File) {
         return s
     }
 
-    /** What a build made: the APKs as they went in, for [adopt]. */
-    class Built(val modules: Int, internal val apks: Map<Module, File>, private val work: File) : AutoCloseable {
+    /** The APKs as they went into a bundle, for [adopt] and [takeManifests]. Close it when done with them. */
+    class Sealed internal constructor(val modules: Int, internal val apks: Map<Module, File>, private val work: File) : AutoCloseable {
         override fun close() { work.deleteRecursively() }
     }
 
-    /**
-     * [bundle] with every module's changes in it, at [out], each APK signed by [sign] (input, output,
-     * minimum version). All of them are signed even when one was changed: Android installs a bundle
-     * only when one key signed every piece. Close what comes back when done with it.
-     */
+    /** [bundle] with every module's changes in it, at [out], each APK signed by [sign] (input, output, minimum version). */
     suspend fun build(
         bundle: File,
         out: File,
         sign: (File, File, Int) -> Unit,
         onProgress: (String, Float?) -> Unit = { _, _ -> },
-    ): Built = withContext(Dispatchers.IO) {
+    ): Sealed = withContext(Dispatchers.IO) {
         val s = current(bundle)
+        val changed = changes().keys
         val work = File(meta, "build")
-        work.deleteRecursively()
-        work.mkdirs()
-        try {
-            val changed = changes().keys
-            val base = s.modules.first { it.kind == AppBundle.Kind.BASE }
-            // The main app first: what it says of itself is what the others have to say.
-            val order = listOf(base) + (s.modules - base)
-            val bar = ApkProgress(order.map { apkOf(it).length().toDouble() * if (it in changed) 4 else 1 } + (bundle.length().toDouble() / 2))
-            var says: Says? = null
-            val apks = LinkedHashMap<Module, File>()
-            for ((i, m) in order.withIndex()) {
-                currentCoroutineContext().ensureActive()
-                onProgress(m.place, bar.at(i, 0.0))
-                var apk = apkOf(m)
-                if (m in changed) {
-                    val made = File(work, "made.apk")
-                    copyOf(m).build(apk, made) { words, f -> onProgress("${m.place} · $words", bar.at(i, (f ?: 0f) * 0.8)) }
-                    apk = made
-                }
-                val manifest = WorkingCopy.manifestOf(apk)
-                val mine = Says.of(manifest)
-                val main = says ?: mine.also { says = it }
-                if (mine.app != main.app) {
-                    val agreed = File(work, "agreed.apk")
-                    WorkingCopy.withManifest(apk, main.into(manifest), agreed)
-                    apk = agreed
-                }
-                val signed = File(work, "${order.indexOf(m)}.apk")
-                sign(apk, signed, mine.minSdk ?: main.minSdk ?: ApkSign.MIN_SDK)
-                apks[m] = signed
-            }
-            onProgress("packing", bar.at(order.size, 0.0))
-            pack(bundle, out, s.modules.associate { it.entry to apks.getValue(it) })
-            Built(changed.size, apks, work)
-        } catch (e: Throwable) {
-            work.deleteRecursively()
-            out.delete()
-            throw e
+        val apks = seal(bundle, s.modules, out, work, { apkOf(it).length().toDouble() * if (it in changed) 4 else 1 }, sign, onProgress) { m, report ->
+            if (m !in changed) return@seal apkOf(m)
+            File(work, "made.apk").also { made -> copyOf(m).build(apkOf(m), made) { words, f -> report(words, (f ?: 0f) * 0.8) } }
         }
+        Sealed(changed.size, apks, work)
     }
 
     /** The build took the bundle's place: the workspace is of [bundle] now, with nothing changed in it. */
-    fun adopt(built: Built, bundle: File) {
+    fun adopt(built: Sealed, bundle: File) = keep(built, bundle) { copy, apk -> copy.settle(); copy.follow(apk) }
+
+    /** A new manifest took the bundle's place: the workspace takes it too, and keeps its own edits. */
+    fun takeManifests(sealed: Sealed, bundle: File) = keep(sealed, bundle) { copy, apk -> copy.takeManifest(apk) }
+
+    private fun keep(sealed: Sealed, bundle: File, then: (WorkingCopy, File) -> Unit) {
         val s = state() ?: return
-        for ((m, apk) in built.apks) {
+        for (m in s.modules) {
+            val apk = sealed.apks.entries.firstOrNull { it.key.entry == m.entry }?.value ?: continue
             val kept = apkOf(m)
             Files.copy(apk.toPath(), kept.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            copyOf(m).run { settle(); follow(kept) }
+            then(copyOf(m), kept)
         }
         write(s.copy(source = bundle.path, size = bundle.length(), mtime = bundle.lastModified()))
     }
@@ -229,16 +197,16 @@ class BundleCopy(val dir: File) {
      * written into the rest.
      */
     private class Says(val app: Pair<String?, Int?>, val minSdk: Int?) {
-        fun into(manifest: ByteArray): ByteArray {
+        fun into(manifest: ByteArray): ByteArray = Arsc.alone {
             val m = AndroidManifestBlock.load(manifest.inputStream())
             app.first?.let { m.packageName = it }
             app.second?.let { m.setVersionCode(it) }
             m.refresh()
-            return ByteArrayOutputStream().also { m.writeBytes(it) }.toByteArray()
+            ByteArrayOutputStream().also { m.writeBytes(it) }.toByteArray()
         }
 
         companion object {
-            fun of(manifest: ByteArray): Says = AndroidManifestBlock.load(manifest.inputStream()).let { Says(it.packageName to it.versionCode, it.minSdkVersion) }
+            fun of(manifest: ByteArray): Says = Arsc.alone { AndroidManifestBlock.load(manifest.inputStream()).let { Says(it.packageName to it.versionCode, it.minSdkVersion) } }
         }
     }
 
@@ -296,6 +264,85 @@ class BundleCopy(val dir: File) {
                     }
                     check(apks.keys.all { it in done }) { "This bundle has changed since its workspace was made." }
                 }
+            }
+        }
+
+        private fun modules(pieces: List<AppBundle.Piece>): List<Module> =
+            places(pieces).map { (p, place) -> Module(place, p.entry, p.split, p.kind) }
+
+        /**
+         * [bundle] at [out] with every APK in it signed by [sign], and the main one's manifest
+         * replaced by [manifest] when there is one: a quick change, with no workspace. [work] is a
+         * folder of its own for the pieces on their way.
+         */
+        suspend fun resign(
+            bundle: File,
+            pieces: List<AppBundle.Piece>,
+            manifest: ByteArray?,
+            out: File,
+            work: File,
+            sign: (File, File, Int) -> Unit,
+            onProgress: (String, Float?) -> Unit = { _, _ -> },
+        ): Sealed = withContext(Dispatchers.IO) {
+            val sizes = pieces.associate { it.entry to it.size.toDouble() }
+            ZipFile(bundle).use { zip ->
+                val apks = seal(bundle, modules(pieces), out, work, { sizes.getValue(it.entry) }, sign, onProgress) { m, _ ->
+                    val apk = File(work, "in.apk")
+                    zip.getInputStream(zip.getEntry(m.entry)).use { from -> apk.outputStream().use { from.copyTo(it) } }
+                    if (manifest == null || m.kind != AppBundle.Kind.BASE) return@seal apk
+                    File(work, "made.apk").also { WorkingCopy.withManifest(apk, manifest, it) }
+                }
+                Sealed(0, apks, work)
+            }
+        }
+
+        /**
+         * Each module's APK from [apkFor], made to agree with the main one, signed, and packed into
+         * [bundle]'s place at [out]. All of them are signed even when one was changed: Android
+         * installs a bundle only when one key signed every piece.
+         */
+        private suspend fun seal(
+            bundle: File,
+            modules: List<Module>,
+            out: File,
+            work: File,
+            weight: (Module) -> Double,
+            sign: (File, File, Int) -> Unit,
+            onProgress: (String, Float?) -> Unit,
+            apkFor: suspend (Module, report: (String, Double) -> Unit) -> File,
+        ): Map<Module, File> {
+            work.deleteRecursively()
+            work.mkdirs()
+            try {
+                // The main app first: what it says of itself is what the others have to say.
+                val base = modules.first { it.kind == AppBundle.Kind.BASE }
+                val order = listOf(base) + (modules - base)
+                val bar = ApkProgress(order.map(weight) + (bundle.length().toDouble() / 2))
+                var says: Says? = null
+                val apks = LinkedHashMap<Module, File>()
+                for ((i, m) in order.withIndex()) {
+                    currentCoroutineContext().ensureActive()
+                    onProgress(m.place, bar.at(i, 0.0))
+                    var apk = apkFor(m) { words, f -> onProgress("${m.place} · $words", bar.at(i, f)) }
+                    val manifest = WorkingCopy.manifestOf(apk)
+                    val mine = Says.of(manifest)
+                    val main = says ?: mine.also { says = it }
+                    if (mine.app != main.app) {
+                        val agreed = File(work, "agreed.apk")
+                        WorkingCopy.withManifest(apk, main.into(manifest), agreed)
+                        apk = agreed
+                    }
+                    val signed = File(work, "$i.apk")
+                    sign(apk, signed, mine.minSdk ?: main.minSdk ?: ApkSign.MIN_SDK)
+                    apks[m] = signed
+                }
+                onProgress("packing", bar.at(order.size, 0.0))
+                pack(bundle, out, apks.entries.associate { it.key.entry to it.value })
+                return apks
+            } catch (e: Throwable) {
+                work.deleteRecursively()
+                out.delete()
+                throw e
             }
         }
 

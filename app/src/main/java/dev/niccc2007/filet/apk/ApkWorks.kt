@@ -377,7 +377,7 @@ class ApkWorks(
         report: (String, Float?) -> Unit,
     ): VNode {
         // The minimum version as the APK now says it, which an edit may have just changed.
-        val minSdk = runCatching { AndroidManifestBlock.load(manifest.inputStream()).minSdkVersion }.getOrNull() ?: ApkSign.MIN_SDK
+        val minSdk = runCatching { Arsc.alone { AndroidManifestBlock.load(manifest.inputStream()).minSdkVersion } }.getOrNull() ?: ApkSign.MIN_SDK
         return when (to) {
             is ApkSave.New -> {
                 val out = to.folder.child(to.name)

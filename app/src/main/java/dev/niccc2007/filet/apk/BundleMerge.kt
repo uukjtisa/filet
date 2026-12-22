@@ -54,76 +54,83 @@ object BundleMerge {
         val zips = ArrayList<ZipFile>()
         val modules = ArrayList<ApkModule>()
         try {
-            for (f in apks) {
-                val m = ApkModule.loadApkFile(f, f.name)
-                modules += m
-                m.setLoadDefaultFramework(false)
-                checkNotNull(m.androidManifest) { "${f.name} has no manifest." }
-            }
-            val bases = modules.indices.filter { modules[it].split.isNullOrEmpty() }
-            check(bases.isNotEmpty()) { "The main APK is missing, so the pieces have nothing to join." }
-            check(bases.size == 1) { "There are ${bases.size} main APKs here. Only pieces of one app can be merged." }
-            // The base first, then the rest in one fixed order, so the same bundle always merges the same.
-            val order = bases + modules.indices.filter { it !in bases }.sortedBy { modules[it].split }
-            val base = modules[order[0]]
-            val manifest = base.androidManifest
-            for (i in order.drop(1)) {
-                val m = modules[i].androidManifest
-                check(m.packageName == manifest.packageName) { "${apks[i].name} belongs to another app." }
-                check(m.versionCode == manifest.versionCode) { "${apks[i].name} is from another version of the app." }
-            }
-            for (i in order) zips += ZipFile(apks[i])
-
-            watch.step(CODE)
-            val files = LinkedHashMap<String, Source>()
-            val clashes = ArrayList<String>()
-            var dexes = 0
-            for (zip in zips) {
-                val held = HashSet<String>()
-                for (e in zip.entries().asSequence().filter { !it.isDirectory && held.add(it.name) }.sortedBy { dexNumber(it.name) }) {
-                    when {
-                        e.name == TABLE || e.name == WorkingCopy.MANIFEST || WorkingCopy.isSignature(e.name) -> Unit
-                        dexNumber(e.name) > 0 -> {
-                            dexes++
-                            files[if (dexes == 1) "classes.dex" else "classes$dexes.dex"] = Source(zip, e)
-                        }
-                        else -> {
-                            val had = files.putIfAbsent(e.name, Source(zip, e))
-                            if (had != null && had.entry.crc != e.crc) clashes += e.name
-                        }
-                    }
-                }
-            }
-
-            watch.step(RESOURCES)
-            for (i in order.drop(1)) {
-                val m = modules[i]
-                if (!m.hasTableBlock()) continue
-                if (base.hasTableBlock()) base.tableBlock.merge(m.tableBlock) else base.setTableBlock(m.tableBlock)
-            }
-
-            watch.step(MANIFEST)
-            val before = zips[0].entries().asSequence().map { it.name }.toList()
-            ApkSplitInfoCleaner.cleanSplitInfo(base)
-            // What the cleaner dropped from the base (the list of its language splits) isn't written.
-            before.filter { it.startsWith("res/") && base.zipEntryMap.getInputSource(it) == null }.forEach { files.remove(it) }
-            listOfNotNull<ResXmlElement>(manifest.manifestElement, manifest.applicationElement).forEach { e ->
-                SPLIT_IDS.forEach { e.removeAttributesWithId(it) }
-                SPLIT_NAMES.forEach { e.removeAttributesWithName(it) }
-            }
-            val minSdk = manifest.minSdkVersion ?: ApkSign.MIN_SDK
-            val table = if (base.hasTableBlock()) base.tableBlock.let { it.refresh(); it.bytes } else null
-            manifest.refresh()
-            val manifestBytes = manifest.bytes
-
+            val ready = Arsc.alone { join(apks, zips, modules, watch) }
             watch.step(WRITE)
-            val total = files.values.sumOf { it.entry.size.coerceAtLeast(0) } + (table?.size ?: 0)
-            write(out, manifestBytes, table, files, total, watch)
-            return Merged(apks.size, dexes, minSdk, clashes)
+            val total = ready.files.values.sumOf { it.entry.size.coerceAtLeast(0) } + (ready.table?.size ?: 0)
+            write(out, ready.manifest, ready.table, ready.files, total, watch)
+            return Merged(apks.size, ready.dexes, ready.minSdk, ready.clashes)
         } finally {
             zips.forEach { runCatching { it.close() } }
             modules.forEach { runCatching { it.close() } }
         }
+    }
+
+    private class Ready(val manifest: ByteArray, val table: ByteArray?, val files: Map<String, Source>, val dexes: Int, val minSdk: Int, val clashes: List<String>)
+
+    private fun join(apks: List<File>, zips: MutableList<ZipFile>, modules: MutableList<ApkModule>, watch: Watch): Ready {
+        for (f in apks) {
+            val m = ApkModule.loadApkFile(f, f.name)
+            modules += m
+            m.setLoadDefaultFramework(false)
+            checkNotNull(m.androidManifest) { "${f.name} has no manifest." }
+        }
+        val bases = modules.indices.filter { modules[it].split.isNullOrEmpty() }
+        check(bases.isNotEmpty()) { "The main APK is missing, so the pieces have nothing to join." }
+        check(bases.size == 1) { "There are ${bases.size} main APKs here. Only pieces of one app can be merged." }
+        // The base first, then the rest in one fixed order, so the same bundle always merges the same.
+        val order = bases + modules.indices.filter { it !in bases }.sortedBy { modules[it].split }
+        val base = modules[order[0]]
+        val manifest = base.androidManifest
+        for (i in order.drop(1)) {
+            val m = modules[i].androidManifest
+            check(m.packageName == manifest.packageName) { "${apks[i].name} belongs to another app." }
+            check(m.versionCode == manifest.versionCode) { "${apks[i].name} is from another version of the app." }
+        }
+        for (i in order) zips += ZipFile(apks[i])
+
+        watch.step(CODE)
+        val files = LinkedHashMap<String, Source>()
+        val clashes = ArrayList<String>()
+        var dexes = 0
+        for (zip in zips) {
+            val held = HashSet<String>()
+            for (e in zip.entries().asSequence().filter { !it.isDirectory && held.add(it.name) }.sortedBy { dexNumber(it.name) }) {
+                when {
+                    e.name == TABLE || e.name == WorkingCopy.MANIFEST || WorkingCopy.isSignature(e.name) -> Unit
+                    dexNumber(e.name) > 0 -> {
+                        dexes++
+                        files[if (dexes == 1) "classes.dex" else "classes$dexes.dex"] = Source(zip, e)
+                    }
+                    else -> {
+                        val had = files.putIfAbsent(e.name, Source(zip, e))
+                        if (had != null && had.entry.crc != e.crc) clashes += e.name
+                    }
+                }
+            }
+        }
+
+        watch.step(RESOURCES)
+        for (i in order.drop(1)) {
+            val m = modules[i]
+            if (!m.hasTableBlock()) continue
+            if (base.hasTableBlock()) base.tableBlock.merge(m.tableBlock) else base.setTableBlock(m.tableBlock)
+        }
+
+        watch.step(MANIFEST)
+        val before = zips[0].entries().asSequence().map { it.name }.toList()
+        ApkSplitInfoCleaner.cleanSplitInfo(base)
+        // What the cleaner dropped from the base (the list of its language splits) isn't written.
+        before.filter { it.startsWith("res/") && base.zipEntryMap.getInputSource(it) == null }.forEach { files.remove(it) }
+        listOfNotNull<ResXmlElement>(manifest.manifestElement, manifest.applicationElement).forEach { e ->
+            SPLIT_IDS.forEach { e.removeAttributesWithId(it) }
+            SPLIT_NAMES.forEach { e.removeAttributesWithName(it) }
+        }
+        val minSdk = manifest.minSdkVersion ?: ApkSign.MIN_SDK
+        val table = if (base.hasTableBlock()) base.tableBlock.let { it.refresh(); it.bytes } else null
+        manifest.refresh()
+        val manifestBytes = manifest.bytes
+
+        return Ready(manifestBytes, table, files, dexes, minSdk, clashes)
     }
 
     private fun write(out: File, manifest: ByteArray, table: ByteArray?, files: Map<String, Source>, total: Long, watch: Watch) {

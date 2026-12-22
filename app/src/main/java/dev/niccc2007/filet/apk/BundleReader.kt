@@ -3,8 +3,6 @@ package dev.niccc2007.filet.apk
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
-import com.reandroid.app.AndroidManifest
-import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
 import dev.niccc2007.filet.media.Thumbnails
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
@@ -166,15 +164,8 @@ object BundleReader {
         while (true) {
             val e = zip.nextEntry ?: return null
             if (e.name != "AndroidManifest.xml") continue
-            val block = AndroidManifestBlock.load(zip)
-            val root = block.manifestElement ?: return null
-            return SplitPackage.Manifest(
-                packageName = block.packageName,
-                versionCode = block.versionCode?.toLong() ?: 0L,
-                split = block.split?.takeIf { it.isNotEmpty() },
-                feature = root.searchAttributeByResourceId(AndroidManifest.ID_isFeatureSplit)?.valueAsBoolean == true,
-                configForSplit = root.searchAttributeByName("configForSplit")?.valueAsString,
-            )
+            val m = ManifestHead.read(zip.readBytes()) ?: return null
+            return SplitPackage.Manifest(m.packageName, m.versionCode, m.split, m.feature, m.configForSplit)
         }
     }
 

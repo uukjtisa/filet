@@ -189,7 +189,7 @@ class ApkTools(
         val manifest = runCatching {
             ZipFile(file).use { zip ->
                 val entry = zip.getEntry("AndroidManifest.xml") ?: return@use null
-                zip.getInputStream(entry).use { AndroidManifestBlock.load(it) }
+                zip.getInputStream(entry).use { Arsc.alone { AndroidManifestBlock.load(it) } }
             }
         }.getOrNull()
         if (manifest == null) warnings += "AndroidManifest.xml could not be decoded."

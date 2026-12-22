@@ -71,7 +71,7 @@ class RangedApk(private val blocks: RangedBlocks) {
         zip.use {
             val names = zip.entries.asSequence().map { it.name }.toList()
             val manifestBytes = member(zip, MANIFEST) ?: throw IOException("there is no AndroidManifest.xml")
-            val manifest = AndroidManifestBlock.load(manifestBytes.inputStream())
+            val manifest = Arsc.alone { AndroidManifestBlock.load(manifestBytes.inputStream()) }
             val tableBytes = member(zip, TABLE)
 
             val files = LinkedHashMap<String, ByteArray>()
@@ -103,7 +103,7 @@ class RangedApk(private val blocks: RangedBlocks) {
         tableBytes: ByteArray,
         files: MutableMap<String, ByteArray>,
     ): List<String> {
-        val table = runCatching { TableBlock.load(tableBytes.inputStream()) }.getOrNull() ?: return emptyList()
+        val table = runCatching { Arsc.alone { TableBlock.load(tableBytes.inputStream()) } }.getOrNull() ?: return emptyList()
         val roots = listOf(manifest.iconResourceId, manifest.roundIconResourceId)
         var total = 0L
         val wanted = ApkBytes.closure(

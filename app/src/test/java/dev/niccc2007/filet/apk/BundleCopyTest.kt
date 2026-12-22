@@ -84,7 +84,7 @@ class BundleCopyTest {
         runBlocking { copy.decompile(bundle, BundleReader.Zipped(bundle).use { BundleReader.read(it, bundle.name, phone) }.pieces) }
     }
 
-    private fun build(from: File = bundle): Pair<File, BundleCopy.Built> = File(tmp.root, "out.apks").let { out ->
+    private fun build(from: File = bundle): Pair<File, BundleCopy.Sealed> = File(tmp.root, "out.apks").let { out ->
         // Signed here is copied: the signature itself is ApkSign's, tested with it.
         out to runBlocking { copy.build(from, out, sign = { a, b, min -> a.copyTo(b, overwrite = true); signed += min }) }
     }
@@ -123,7 +123,11 @@ class BundleCopyTest {
 
     @Test fun `reset puts every module back`() {
         for (f in listOf("base/smali/com/a/Main.smali", "split_offline/smali/com/a/Offline.smali")) File(copy.dir, f).appendText("\n# mine\n")
-        assertEquals(2, runBlocking { copy.reset(bundle) })
+        val piece = File(copy.dir, "pieces/arm64_v8a/AndroidManifest.xml")
+        val was = piece.readText()
+        piece.writeText(was.replace("versionCode=\"7\"", "versionCode=\"8\""))
+        assertEquals(3, runBlocking { copy.reset(bundle) })
+        assertEquals(was, piece.readText())
         assertTrue(copy.changes().isEmpty())
     }
 
@@ -142,6 +146,24 @@ class BundleCopyTest {
         assertTrue("first" in says(read(entry(again, "com.example.app.apk")).getValue("classes.dex")))
         assertTrue("second" in says(read(entry(again, "offline.apk")).getValue("classes.dex")))
         b.close()
+    }
+
+    @Test fun `a manifest changed with no workspace, and signing as it is, keep everything else`() {
+        val pieces = runBlocking { BundleReader.Zipped(bundle).use { BundleReader.read(it, bundle.name, phone) } }.pieces
+        val edited = AndroidManifestBlock.load(ByteArrayInputStream(manifest(null))).run { setVersionCode(20); refresh(); bytes }
+        val out = File(tmp.root, "quick.xapk")
+        runBlocking { BundleCopy.resign(bundle, pieces, edited, out, File(tmp.root, "quick"), { a, b, _ -> a.copyTo(b, overwrite = true) }) }.use { sealed ->
+            for (n in listOf("com.example.app.apk", "offline.apk", "config.arm64_v8a.apk")) assertEquals(n, "com.example.app" to 20, app(entry(out, n)))
+            assertArrayEquals(read(entry(bundle, "offline.apk")).getValue("classes.dex"), read(entry(out, "offline.apk")).getValue("classes.dex"))
+            // It took the bundle's place: a workspace there keeps its own edits and takes the manifest.
+            File(copy.dir, "split_offline/smali/com/a/Offline.smali").appendText("\n# mine\n")
+            out.copyTo(bundle, overwrite = true)
+            copy.takeManifests(sealed, bundle)
+        }
+        assertFalse(copy.state()!!.staleFor(bundle))
+        assertEquals(listOf("split_offline" to 1), copy.changes().map { it.key.place to it.value })
+        assertTrue("20" in File(copy.dir, "base/AndroidManifest.xml").readText())
+        assertFalse("its pieces on the way are gone", File(tmp.root, "quick").exists())
     }
 
     @Test fun `a bundle that was replaced is refused`() {
