@@ -16,13 +16,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 class FrameReads {
     private val now = MutableStateFlow(0)
 
-    fun <T> reading(read: () -> T): T {
+    fun <T> reading(read: () -> T): T = begin().use { read() }
+
+    /** The same for something that ends on another thread: over when what this gives is closed. */
+    fun begin(): AutoCloseable {
         now.update { it + 1 }
-        return try {
-            read()
-        } finally {
-            now.update { it - 1 }
-        }
+        val over = java.util.concurrent.atomic.AtomicBoolean(false)
+        return AutoCloseable { if (over.compareAndSet(false, true)) now.update { it - 1 } }
     }
 
     /**

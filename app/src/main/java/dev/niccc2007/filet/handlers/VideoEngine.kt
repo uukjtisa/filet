@@ -389,7 +389,7 @@ internal object VideoEngines {
     }
 
     /** The rung a video starts on: the chosen engine's. See [VideoLadder]. */
-    fun firstRung(context: Context): VideoRung = VideoLadder.first(chosen(context))
+    fun firstRung(context: Context, extension: String): VideoRung = VideoLadder.first(chosen(context), extension)
 
     /**
      * The engine for one video on [rung]. On the main thread, where both players want to be made.

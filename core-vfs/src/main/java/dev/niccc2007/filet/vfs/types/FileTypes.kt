@@ -33,6 +33,8 @@ const val ANY_API = 0
  * @param galleryLists a gallery or music app would be expected to list it.
  * @param alsoCode a video's ending that TypeScript uses too, so the name does not settle it: the
  *   first bytes do, when the file is opened (`Sniff.codeNotVideo`).
+ * @param phonePlayer a video whose container only Android's own reader takes apart, so it starts
+ *   on the phone's player whichever is chosen.
  * @param icon which file-type icon draws it where it has no picture of its own. Most follow
  *   their kind; the ones that do not (a PDF, a sheet, a web page, a shell script) are named
  *   where they are declared, so the icon cannot drift from the type the way a second list would.
@@ -50,6 +52,7 @@ data class FileType(
     val coverArt: Boolean = false,
     val compressed: Boolean = false,
     val alsoCode: Boolean = false,
+    val phonePlayer: Boolean = false,
     val galleryLists: Boolean =
         (kind == TypeKind.IMAGE || kind == TypeKind.VIDEO || kind == TypeKind.AUDIO) && platformFrom != null,
     val icon: String = when (kind) {
@@ -139,9 +142,9 @@ object FileTypes {
         video("mpg", "video/mpeg"); video("mpeg", "video/mpeg")
         // Cameras' and discs' own endings for the formats above. Android's media list does not keep
         // them, so a gallery is not expected to.
-        fun camera(ext: String, mime: String, alsoCode: Boolean = false) =
-            add(FileType(ext, TypeKind.VIDEO, mime, compressed = true, alsoCode = alsoCode, galleryLists = false))
-        camera("m2ts", "video/mp2t"); camera("mts", "video/mp2t", alsoCode = true)
+        fun camera(ext: String, mime: String, alsoCode: Boolean = false, phonePlayer: Boolean = false) =
+            add(FileType(ext, TypeKind.VIDEO, mime, compressed = true, alsoCode = alsoCode, phonePlayer = phonePlayer, galleryLists = false))
+        camera("m2ts", "video/mp2t", phonePlayer = true); camera("mts", "video/mp2t", alsoCode = true, phonePlayer = true)
         camera("vob", "video/mpeg"); camera("f4v", "video/mp4"); camera("3g2", "video/3gpp2")
         // Not in Android itself, though some vendors add them - see [claimsHere].
         video("divx", "video/x-msvideo", platformFrom = null)
@@ -324,6 +327,9 @@ object FileTypes {
 
     /** Whether [extension] is TypeScript's as well as a video's. */
     fun alsoCode(extension: String): Boolean = of(extension)?.alsoCode == true
+
+    /** Whether only the phone's own player opens [extension]. */
+    fun phonePlayer(extension: String): Boolean = of(extension)?.phonePlayer == true
 
     fun galleryLists(extension: String): Boolean = of(extension)?.galleryLists == true
 

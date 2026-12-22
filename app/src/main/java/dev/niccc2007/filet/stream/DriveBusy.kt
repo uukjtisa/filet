@@ -65,7 +65,11 @@ internal object DriveBusy {
 
     const val QUIET_MS = 1_500L
 
-    /** A player that has taken nothing for this long is paused. */
-    const val TAKING_MS = 10_000L
+    /**
+     * A player that has taken nothing for this long is paused. Longer than one that plays may rest:
+     * Media3 looks again only after each 1 MB it reads, which at 500 kbit/s is sixteen seconds and
+     * at the 150 kbit/s of the leanest video about a minute. Ten seconds called those paused.
+     */
+    const val TAKING_MS = 60_000L
     private const val LOOK_MS = 500L
 }

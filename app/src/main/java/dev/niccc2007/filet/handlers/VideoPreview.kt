@@ -255,8 +255,11 @@ private fun StoppedStill(vm: BrowserViewModel, node: VNode, at: Long, still: Bit
         LaunchedEffect(node.path, at) {
             val source = VideoSource.of(vm, node) ?: return@LaunchedEffect
             // Counted, so Play pressed while it is being read waits for its decoder.
-            frame = withContext(Dispatchers.IO) {
-                dev.niccc2007.filet.media.Thumbnails.frameReads.reading { frameAt(context, source, at) }
+            val reads = source.reads(context)
+            frame = dev.niccc2007.filet.media.DriveLane.untilLetGo(
+                kotlinx.coroutines.CoroutineScope(Dispatchers.IO), stop = { reads?.cancel() },
+            ) {
+                dev.niccc2007.filet.media.Thumbnails.frameReads.reading { frameAt(context, source, at, reads) }
             }
         }
     }
@@ -271,14 +274,16 @@ private fun StoppedStill(vm: BrowserViewModel, node: VNode, at: Long, still: Bit
 }
 
 /** The frame at [atMs], exactly there rather than at the keyframe before it; null if it will not decode. */
-private fun frameAt(context: android.content.Context, source: VideoSource, atMs: Long): Bitmap? {
+private fun frameAt(
+    context: android.content.Context, source: VideoSource, atMs: Long, reads: dev.niccc2007.filet.stream.CarefulReads?,
+): Bitmap? {
     val r = MediaMetadataRetriever()
     // Timed in the log: on a big file this is a decoding session of its own, and the player's
     // decoder starting while it still runs is one way the picture falls to a software decoder.
     val began = android.os.SystemClock.uptimeMillis()
     dev.niccc2007.filet.log.FiletLog.i("video") { "preview still at $atMs ms: reading" }
     return try {
-        if (!r.setSource(context, source)) return null
+        if (!r.setSource(context, source, reads)) return null
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
             r.getScaledFrameAtTime(atMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST, STILL_PX, STILL_PX)
         } else {

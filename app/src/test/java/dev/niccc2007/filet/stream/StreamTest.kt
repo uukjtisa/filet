@@ -164,4 +164,42 @@ class StreamTest {
         assertTrue(failed is ReadAhead.DriveFailed)
         scope.cancel()
     }
+
+    /**
+     * What the server does as a player hangs up: the reader is held for a seek that may follow, or
+     * closed. Back out of a video to its folder is when its thumbnails are wanted most.
+     */
+    @Test
+    fun `a video that is closed leaves its drive free at once, one that is paused does not yet`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        // Longer than is read ahead, so there is always more of it to read.
+        val long = StreamServer.AHEAD_BYTES * 3L
+        val endless = object : java.io.InputStream() {
+            override fun read() = 1
+            override fun read(b: ByteArray, off: Int, len: Int) = len
+        }
+        for (close in listOf<(ReadAhead) -> Unit>({ it.hold = true }, { it.close() })) {
+            val path = dev.niccc2007.filet.vfs.VPath.of("webdav", "/closing-${System.nanoTime()}/a.mp4")
+            val r = ReadAhead(scope, { endless }, 0, long, DriveBusy.opened(path))
+            drain(r, 500_000)
+            assertTrue("playing, or paused a moment ago", DriveBusy.waitMs(path) > 30_000)
+            close(r)
+            assertEquals(0L, DriveBusy.waitMs(path))
+            r.close()
+        }
+        scope.cancel()
+    }
+
+    @Test
+    fun `a song read to its end leaves the drive free while it plays on`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val path = dev.niccc2007.filet.vfs.VPath.of("webdav", "/song-${System.nanoTime()}/a.mp3")
+        val r = ReadAhead(scope, opener(), 0, file.size.toLong(), DriveBusy.opened(path))
+        drain(r, 1_000)
+        val until = System.nanoTime() + 5_000_000_000
+        while (DriveBusy.waitMs(path) > 0 && System.nanoTime() < until) Thread.sleep(20)
+        assertEquals(0L, DriveBusy.waitMs(path))
+        r.close()
+        scope.cancel()
+    }
 }

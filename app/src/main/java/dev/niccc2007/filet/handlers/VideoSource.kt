@@ -70,34 +70,37 @@ internal sealed interface VideoSource {
 }
 
 /**
- * A descriptor over a drive's file. The limit is on each piece and not on the whole, since a
- * preview goes round for as long as it is looked at; it stops when the drive is no longer local.
+ * The reads of one reader of a file on a drive, for that reader to cancel as it goes; null for a
+ * file read here. The limit is on each piece and not on the whole, since a preview goes round for
+ * as long as it is looked at; they end when the drive is no longer local.
  */
-private fun VideoSource.Network.open(context: Context): android.os.ParcelFileDescriptor? {
-    val careful = CarefulReads(totalMs = 0L) {
+internal fun VideoSource.reads(context: Context): CarefulReads? = (this as? VideoSource.Network)?.let {
+    CarefulReads(totalMs = 0L) {
         DriveBusy.note(path)
         kotlinx.coroutines.runBlocking { dev.niccc2007.filet.nearby.LocalReach.of(context, path) }
     }
-    return VfsFd.open(context, dev.niccc2007.filet.FiletApp.graphOf(context).vfs, path, careful, size)
 }
 
+private fun VideoSource.Network.open(context: Context, reads: CarefulReads?): android.os.ParcelFileDescriptor? =
+    VfsFd.open(context, dev.niccc2007.filet.FiletApp.graphOf(context).vfs, path, reads ?: reads(context), size)
+
 /** Point [this] player at [source]. False when a Locker file cannot be opened: locked, or gone. */
-internal fun MediaPlayer.setSource(context: Context, source: VideoSource): Boolean = when (source) {
+internal fun MediaPlayer.setSource(context: Context, source: VideoSource, reads: CarefulReads? = null): Boolean = when (source) {
     is VideoSource.At -> {
         setDataSource(context, source.uri)
         true
     }
     // The player keeps its own copy of the descriptor, so ours closes as soon as it is handed over.
     is VideoSource.Sealed -> LockerFd.open(context, source.path)?.use { setDataSource(it.fileDescriptor); true } ?: false
-    is VideoSource.Network -> source.open(context)?.use { setDataSource(it.fileDescriptor); true } ?: false
+    is VideoSource.Network -> source.open(context, reads)?.use { setDataSource(it.fileDescriptor); true } ?: false
 }
 
 /** Point [this] reader at [source]. False when a Locker file cannot be opened: locked, or gone. */
-internal fun MediaMetadataRetriever.setSource(context: Context, source: VideoSource): Boolean = when (source) {
+internal fun MediaMetadataRetriever.setSource(context: Context, source: VideoSource, reads: CarefulReads? = null): Boolean = when (source) {
     is VideoSource.At -> {
         setDataSource(context, source.uri)
         true
     }
     is VideoSource.Sealed -> LockerFd.open(context, source.path)?.use { setDataSource(it.fileDescriptor); true } ?: false
-    is VideoSource.Network -> source.open(context)?.use { setDataSource(it.fileDescriptor); true } ?: false
+    is VideoSource.Network -> source.open(context, reads)?.use { setDataSource(it.fileDescriptor); true } ?: false
 }

@@ -132,7 +132,7 @@ internal class GlimpseProgress {
 }
 
 /** One player and the surface it draws on. */
-private class Deck(val mp: MediaPlayer, val surface: Surface) : GlimpseDeck {
+private class Deck(val mp: MediaPlayer, val surface: Surface, val reads: dev.niccc2007.filet.stream.CarefulReads?) : GlimpseDeck {
     override var frames = 0
     var ready = false
 
@@ -146,7 +146,12 @@ private class Deck(val mp: MediaPlayer, val surface: Surface) : GlimpseDeck {
 
     override suspend fun seek(ms: Long, within: Long): Boolean = seekLanded(mp, ms, within)
 
+    /** A file here at once, as before. One on a drive apart from the main thread: see [LetGo]. */
     fun release() {
+        if (reads == null) free() else LetGo(dev.niccc2007.filet.media.Thumbnails.frameReads).later(reads::cancel, ::free)
+    }
+
+    private fun free() {
         runCatching { mp.release() }
         runCatching { surface.release() }
     }
@@ -192,6 +197,9 @@ internal fun GlimpsePlayer(
         if (index == 0) {
             ready0 = false
             progress.showing = false
+        } else {
+            // The first player's last picture, rather than the place where the second one was.
+            front = 0
         }
     }
 
@@ -201,7 +209,8 @@ internal fun GlimpsePlayer(
     fun open(index: Int, texture: SurfaceTexture, onReady: (MediaPlayer) -> Unit) {
         val mp = MediaPlayer()
         val out = Surface(texture)
-        if (!decks.put(index, Deck(mp, out))) return
+        val reads = source.reads(context)
+        if (!decks.put(index, Deck(mp, out, reads))) return
         runCatching {
             mp.setSurface(out)
             mp.setVolume(0f, 0f)
@@ -224,7 +233,7 @@ internal fun GlimpsePlayer(
                 // Android reads the start of the file as it is handed over, and on a drive that is
                 // a wait: off the main thread, or the whole screen would wait with it.
                 scope.launch {
-                    val opened = withContext(Dispatchers.IO) { runCatching { mp.setSource(context, source) }.getOrDefault(false) }
+                    val opened = withContext(Dispatchers.IO) { runCatching { mp.setSource(context, source, reads) }.getOrDefault(false) }
                     // Gone meanwhile, and released: nothing to start.
                     if (decks[index]?.mp !== mp) return@launch
                     if (!opened || runCatching { mp.prepareAsync() }.isFailure) lose(index)

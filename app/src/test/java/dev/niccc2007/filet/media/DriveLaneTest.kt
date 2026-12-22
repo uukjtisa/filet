@@ -6,8 +6,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.currentTime
@@ -77,6 +80,46 @@ class DriveLaneTest {
         times = 0
         val made = DriveLane.ask(quiet = {}) { if (times++ == 0) Try.DriveFailed else Try.Made("p") }
         assertEquals(Try.Made("p"), made)
+    }
+
+    @Test
+    fun `a drive that is off is asked by one row, not by every row`() = runTest {
+        val lane = DriveLane(perDrive = 1, total = 3, now = { currentTime })
+        var asked = 0
+        val rows = List(20) { async { lane.take<String>("off", first = false, quiet = {}) { asked++; delay(8_000); Try.DriveFailed } } }
+        testScheduler.advanceTimeBy(17_600)
+        assertEquals("the first row's two tries", 2, asked)
+        rows.awaitAll().forEach { assertEquals(Try.DriveFailed, it) }
+        assertTrue("twenty rows asked $asked times", asked <= 6)
+    }
+
+    @Test
+    fun `rows on screen ask again once the rest is over, and Refresh ends it at once`() = runTest {
+        val lane = DriveLane(now = { currentTime })
+        var off = true
+        suspend fun row() = lane.take("d", first = false, quiet = {}) { if (off) Try.DriveFailed else Try.Made("p") }
+        assertEquals(Try.DriveFailed, row())
+        off = false
+        val from = currentTime
+        assertEquals(Try.Made("p"), row())
+        assertEquals(DriveLane.REST_MS, currentTime - from)
+        off = true
+        row()
+        off = false
+        lane.wake()
+        val again = currentTime
+        assertEquals(Try.Made("p"), row())
+        assertEquals(again, currentTime)
+    }
+
+    @Test
+    fun `the file being looked at asks a resting drive, and one drive's rest is its own`() = runTest {
+        val lane = DriveLane(now = { currentTime })
+        lane.take<String>("d", first = false, quiet = {}) { Try.DriveFailed }
+        val from = currentTime
+        assertEquals(Try.Made("p"), lane.take("other", first = false, quiet = {}) { Try.Made("p") })
+        assertEquals(Try.Made("p"), lane.take("d", first = true, quiet = {}) { Try.Made("p") })
+        assertEquals(from, currentTime)
     }
 
     @Test

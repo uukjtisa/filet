@@ -49,6 +49,8 @@ internal class GlimpseRun(
             val deck = deckAt(d) ?: break
             val index = GlimpseSchedule.clipFor(step, plan.size)
             val c = plan[index]
+            // Gone with its surface: there is nothing of it on screen to hold on to.
+            if (onScreen?.let { deckAt(it) } == null) onScreen = null
             // Its clip is over and the next is not there yet: hold the last picture.
             if (cued != d) onScreen?.let { deckAt(it)?.pause() }
             cue?.join()
@@ -65,9 +67,11 @@ internal class GlimpseRun(
                 continue
             }
             show(d, index)
+            // The other player stops only once this one is seen, so the switch has no gap. The one
+            // that was on screen, not simply the other: Android's player answers a pause before it
+            // was ever started with an error, and the second is often made ready just now.
+            onScreen?.takeIf { it != d }?.let { deckAt(it)?.pause() }
             onScreen = d
-            // The other player stops only once this one is seen, so the switch has no gap.
-            for (other in 0 until GlimpseSchedule.DECKS) if (other != d) deckAt(other)?.pause()
             cue = null
             // The clip's clock starts at its first picture, so a slow seek does not eat it.
             val began = now()

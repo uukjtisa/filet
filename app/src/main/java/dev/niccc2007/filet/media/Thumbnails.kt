@@ -312,7 +312,7 @@ object Thumbnails {
                     ?.let { fit(it, px, square) }
                 sent ?: if (gone.get()) null else runCatching {
                     dev.niccc2007.filet.stream.VfsFd.open(app, vfs, path, reads, size)?.use { fd ->
-                        fromVideo({ it.setDataSource(fd.fileDescriptor) }, px, square, cover = true, gone = gone::get, gate = farVideoGate)
+                        fromDriveVideo({ it.setDataSource(fd.fileDescriptor) }, px, square, gone::get)
                     }
                 }.getOrNull()
             }
@@ -323,16 +323,14 @@ object Thumbnails {
                 else -> DriveLane.Try.None
             }
         }
-        val end = DriveLane.ask(quiet) {
-            if (first) one() else lane.place(dev.niccc2007.filet.stream.DriveBusy.keyOf(path)) { one() }
-        }
+        val end = lane.take(dev.niccc2007.filet.stream.DriveBusy.keyOf(path), first, quiet) { one() }
         return when (end) {
             is DriveLane.Try.Made -> keep(app, path, size, mtime, px, shape, end.picture)
             // The drive answered and Android could not make a picture of it: Filet's own way.
             DriveLane.Try.None -> cache.get(key)?.bitmap ?: soft(app, path, size, mtime, px, shape, quiet, ::reads) {
                 dev.niccc2007.filet.stream.VfsFd.open(app, vfs, path, it, size)
             }
-            DriveLane.Try.DriveFailed, DriveLane.Try.GaveWay -> null
+            DriveLane.Try.DriveFailed, DriveLane.Try.GaveWay, DriveLane.Try.Resting -> null
         }
     }
 
@@ -428,6 +426,7 @@ object Thumbnails {
         cache.snapshot().filterValues { it.bitmap == null }.keys.forEach { cache.remove(it) }
         unreadable.clear()
         gaveNothing.clear()
+        lane.wake()
         _again.value = _again.value + 1
     }
 
@@ -610,24 +609,37 @@ object Thumbnails {
 
     // ── video ──
 
+    /** A video whose bytes are here: its place first, and all of it counted, so a player waits for it. */
+    private fun fromVideo(source: (MediaMetadataRetriever) -> Unit, px: Int, square: Boolean): Bitmap? {
+        videoGate.acquireUninterruptibly()
+        return try {
+            frameReads.reading { withRetriever(source) { r -> VideoFrames.read(r, px, square)?.let { fit(it, px, square) } } }
+        } finally {
+            videoGate.release()
+        }
+    }
+
     /**
-     * Opened before its place in [gate] is taken: opening reads the file's index, which off a
-     * drive is most of the wait, and holds no decoder. [gone] ends the wait for the place.
+     * A video on a drive. Opened before its place in [farVideoGate] is taken: opening reads the
+     * file's index, which off a drive is most of the wait, and holds no decoder. [gone] ends the
+     * wait for the place.
      */
-    private fun fromVideo(
-        source: (MediaMetadataRetriever) -> Unit, px: Int, square: Boolean, cover: Boolean = false, gone: () -> Boolean = { false },
-        gate: java.util.concurrent.Semaphore = videoGate,
-    ): Bitmap? {
+    private fun fromDriveVideo(source: (MediaMetadataRetriever) -> Unit, px: Int, square: Boolean, gone: () -> Boolean): Bitmap? =
+        withRetriever(source) { r ->
+            VideoFrames.cover(r, px)?.let { return@withRetriever fit(it, px, square) }
+            while (!farVideoGate.tryAcquire(GATE_LOOK_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) if (gone()) return@withRetriever null
+            try {
+                if (gone()) null else frameReads.reading { VideoFrames.read(r, px, square) }?.let { fit(it, px, square) }
+            } finally {
+                farVideoGate.release()
+            }
+        }
+
+    private fun withRetriever(source: (MediaMetadataRetriever) -> Unit, read: (MediaMetadataRetriever) -> Bitmap?): Bitmap? {
         val retriever = MediaMetadataRetriever()
         return try {
             source(retriever)
-            (if (cover) VideoFrames.cover(retriever, px) else null)?.let { return fit(it, px, square) }
-            while (!gate.tryAcquire(GATE_LOOK_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) if (gone()) return null
-            try {
-                if (gone()) null else frameReads.reading { VideoFrames.read(retriever, px, square) }?.let { fit(it, px, square) }
-            } finally {
-                gate.release()
-            }
+            read(retriever)
         } catch (e: Throwable) {
             null
         } finally {

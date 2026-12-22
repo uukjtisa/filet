@@ -12,6 +12,13 @@ class VideoLadderTest {
         assertEquals(listOf(VideoRung.FFMPEG, VideoRung.PLATFORM), VideoLadder.offers(VideoRung.MEDIA3, ffmpeg = true))
     }
 
+    @Test fun `a camera's file starts on the phone's player whichever is chosen, and offers Filet's`() {
+        for (kind in EngineKind.entries) for (e in listOf("m2ts", "MTS")) assertEquals(VideoRung.PLATFORM, VideoLadder.first(kind, e))
+        assertEquals(listOf(VideoRung.MEDIA3), VideoLadder.offers(VideoLadder.first(EngineKind.MEDIA3, "mts"), ffmpeg = true))
+        for (e in listOf("ts", "mp4", "vob", "divx", "")) assertEquals(e, VideoRung.MEDIA3, VideoLadder.first(EngineKind.MEDIA3, e))
+        assertEquals(VideoRung.PLATFORM, VideoLadder.first(EngineKind.PLATFORM, "mp4"))
+    }
+
     @Test fun `without FFmpeg in the build, only the phone's player is offered`() {
         assertEquals(listOf(VideoRung.PLATFORM), VideoLadder.offers(VideoRung.MEDIA3, ffmpeg = false))
     }

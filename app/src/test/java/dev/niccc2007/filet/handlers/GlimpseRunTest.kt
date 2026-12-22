@@ -26,12 +26,20 @@ class GlimpseRunTest {
         val sought = ArrayList<Long>()
 
         override fun start() {
+            started = true
             if (playing) return
             playing = true
             scope.backgroundScope.launch { delay(slow + 1); while (playing) { if (!stuck) frames++; delay(40) } }
         }
 
-        override fun pause() { playing = false }
+        private var started = false
+
+        /** As Android's player: a pause before the first start is an error that ends it. */
+        override fun pause() {
+            check(started) { "paused before it was started" }
+            playing = false
+        }
+
         override suspend fun seek(ms: Long, within: Long): Boolean {
             sought += ms
             return withTimeoutOrNull(within) { delay(seekMs); true } ?: false

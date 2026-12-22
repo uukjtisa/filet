@@ -1293,7 +1293,7 @@ private fun VideoPlayer(
 
     // Which player this video is on now, and the line saying it changed. It changes only when the
     // player menu or an offer's tap says so. See VideoLadder.
-    var rung by remember(node.path) { mutableStateOf(VideoEngines.firstRung(context)) }
+    var rung by remember(node.path) { mutableStateOf(VideoEngines.firstRung(context, node.extension)) }
     var notice by remember(node.path) { mutableStateOf<String?>(null) }
     LaunchedEffect(notice) {
         if (notice != null) {
