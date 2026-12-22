@@ -116,6 +116,7 @@ class AppJobs(private val graph: FiletGraph, private val scope: CoroutineScope) 
         val run = work.begin(
             AppWork.Kind.INSTALL, AppWork.App(file, size = size),
             strip = if (elevated) AppWork.Strip.ELEVATED else AppWork.Strip.INSTALLER,
+            from = node.path.toString(),
         )
         run.start("Installing $file", listOf(READ, if (elevated) COPY else COPY_INSTALLER, INSTALL), currentCoroutineContext()[Job], from = node.path.toString())
         try {
@@ -153,8 +154,26 @@ class AppJobs(private val graph: FiletGraph, private val scope: CoroutineScope) 
         val about = AppWork.App(label, icon, was = had?.versionName, now = info?.versionName?.takeIf { it.isNotBlank() }, size = size)
         run.about(about, label, "Installing $label")
 
+        val read = if (!readable) null else runCatching { graph.apkTools.installRead(node.path) }.getOrNull()
+        read?.let { r -> InstallCase.cant(r.apk, r.phone) }?.let { why ->
+            run.cant(label, "Can't install $label", InstallCase.cantLine(why), InstallCase.cantBody(label, why))
+            return
+        }
         var way: Downgrade.Way? = null
-        if (info != null && pkg != null && had != null && Downgrade.isOlder(info.versionCode, had.versionCode)) {
+        // Bug identified here: only an older version was asked about on this route, so an app signed
+        // with another key went straight to `pm`, which refused it. It is asked about and uninstalled
+        // like the other route's; a copy of it is kept meanwhile and put back if this one won't go on.
+        val otherKey = pkg != null && had != null && read != null && InstallCase.kind(read.apk, read.installed, read.phone) == InstallCase.Kind.OTHER_KEY
+        if (otherKey) {
+            if (pkg == app.packageName) {
+                run.failed("Couldn't install", "Couldn't install $label", "Filet can't uninstall itself to put another version over it.")
+                return
+            }
+            run.strip(AppWork.Strip.SIGNATURE)
+            val mine = filetsKey()?.let { it in read!!.apk.signers } == true
+            if (!run.ask(label, InstallWords.otherKey(label, mine))) return
+            way = Downgrade.Way.LOSE_DATA
+        } else if (info != null && pkg != null && had != null && Downgrade.isOlder(info.versionCode, had.versionCode)) {
             if (pkg == app.packageName) {
                 run.failed("Couldn't install", "Couldn't install $label", "Filet can't take itself back a version.")
                 return
@@ -163,7 +182,7 @@ class AppJobs(private val graph: FiletGraph, private val scope: CoroutineScope) 
             if (!run.ask("Go back to ${info.versionName}?", DowngradeWords.ask(label, had.versionName, w))) return
             way = w
         }
-        val back = way != null
+        val back = way != null && !otherKey
         val put = if (back) "$INSTALL ${info?.versionName}" else INSTALL
         val uninstalls = way == Downgrade.Way.KEEP_DATA_ROOT || way == Downgrade.Way.LOSE_DATA
         val aside = if (way == Downgrade.Way.KEEP_DATA_ROOT) "Set its data aside" else "Uninstall ${had?.versionName.orEmpty()}".trim()
@@ -185,7 +204,7 @@ class AppJobs(private val graph: FiletGraph, private val scope: CoroutineScope) 
                 null
             }
         val options = ElevatedInstall.Options(
-            rollback = !back && info != null && Downgrade.keepsRollback(info.versionCode, had?.versionCode),
+            rollback = way == null && info != null && Downgrade.keepsRollback(info.versionCode, had?.versionCode),
             downgrade = way == Downgrade.Way.KEEP_DATA_DEBUGGABLE,
             total = total,
             beforeInstall = before,

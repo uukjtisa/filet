@@ -66,16 +66,18 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
     val colors = Filet.colors
     var info by remember(node.path) { mutableStateOf<ApkInfo?>(null) }
     var error by remember(node.path) { mutableStateOf<String?>(null) }
-    // What installing it would do, and how many of its permissions are runtime grants. Both are
-    // read from PackageManager, which is the source the installer itself consults - so the
-    // answer predicts what will happen rather than describing what the file contains.
-    var outlook by remember(node.path) { mutableStateOf<InstallOutlook?>(null) }
+    // How many of its permissions are runtime grants, asked of PackageManager. What installing it
+    // would do is ApkInstallPanel's, from the same source the installer itself consults.
     var dangerous by remember(node.path) { mutableStateOf<Int?>(null) }
 
     // The names as well as the count: one puts a number on the summary line, the other puts the
     // dangerous permissions at the top of the list and marks them. Same single query.
     var dangerousNames by remember(node.path) { mutableStateOf<Set<String>?>(null) }
     var icon by remember(node.path) { mutableStateOf<android.graphics.Bitmap?>(null) }
+
+    // Decided once, as the screen opens: a Locker's file being installed isn't read (see apkScreenReads).
+    val reads = remember(node.path) { vm.apkScreenReads(node) }
+    val install = rememberApkInstall(vm, node, reads)
 
     // Back to this APK comes back to the same place in it: the scroll and the open sections.
     // Bug identified here: leaving for the manifest editor or a dex and coming back put the
@@ -98,26 +100,13 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
     }
 
     LaunchedEffect(node.path) {
+        if (!reads) return@LaunchedEffect
         // The name, version and contents show as soon as they are read; who signed it follows.
         runCatching { vm.inspectApk(node) { first -> withContext(Dispatchers.Main) { info = first } } }
-            .onSuccess { i ->
-                info = i
-                val installed = vm.installedFacts(i.packageName)
-                val installedCode = installed.first
-                val installedSha = installed.second
-                outlook = InstallOutlooks.of(
-                    InstallFacts(
-                        signed = i.signerSha256 != null,
-                        apkVersionCode = i.versionCode,
-                        apkSha256 = i.signerSha256,
-                        installedVersionCode = installedCode,
-                        installedSha256 = installedSha,
-                    ),
-                )
-            }
+            .onSuccess { info = it }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else error = it.message ?: "Could not read this APK." }
     }
-    LaunchedEffect(node.path) { icon = runCatching { vm.apkIcon(node) }.getOrNull() }
+    LaunchedEffect(node.path) { if (reads) icon = runCatching { vm.apkIcon(node) }.getOrNull() }
     LaunchedEffect(info?.permissions) {
         val asked = info?.permissions ?: return@LaunchedEffect
         val risky = vm.dangerousPermissions(asked)
@@ -134,13 +123,19 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
             ViewerAction(FiletIcons.Zip, "Browse inside") { vm.browseApk(node) }
             ViewerAction(FiletIcons.Share, "Share") { vm.share(node) }
             // It had none, so Open location, Details and Rename could not be reached from it.
-            // Install stays the button in its body.
+            // Install stays the button in its panel.
             dev.niccc2007.filet.handlers.ViewerMore(vm, node, dev.niccc2007.filet.handlers.ViewerKind.APK, skip = setOf("share"))
         }
 
         when {
             error != null -> Box(Modifier.fillMaxSize().padding(24.dp), Alignment.Center) {
                 Text(error!!, fontSize = 13.sp, color = colors.fg2)
+            }
+            // A Locker's file being installed: the install alone, with what its job has read.
+            !reads -> LazyColumn(Modifier.fillMaxSize().downCue(listState), state = listState) {
+                item(key = "install") {
+                    ApkInstallPanel(vm, node, install, unsigned = false) { NameBlock(vm, node) }
+                }
             }
             info == null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.dp)
@@ -153,19 +148,16 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
                 // there was a phone's page with the width wasted and the buttons a screen away.
                 val sideBySide = maxWidth >= 600.dp
                 val workWidth = if (maxWidth >= 800.dp) 400.dp else maxWidth / 2
-                val foot = remember { dev.niccc2007.filet.ui.PinnedFoot() }
-                val room = with(androidx.compose.ui.platform.LocalDensity.current) { foot.height.toDp() }
                 Row(Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.weight(1f).fillMaxHeight().downCue(listState), state = listState) {
                     // `.insp .ih` - the identity block. The screen used to open with six
                     // sections of key-values and no summary, so the question everybody actually
                     // has (what happens if I install this) was somewhere below the fold, spelled
                     // as a subject DN and a hex digest for the reader to compare themselves.
-                    item { IdentityBlock(i, icon) }
-
-                    // The answer, stated. Severe outcomes get the banner; the ordinary ones are
-                    // a quiet line, because "this is an update" is not an obstacle.
-                    outlook?.takeIf { it.worthShowing }?.let { o -> item { OutlookRow(o) } }
+                    // An install of it asks, runs and answers here.
+                    item(key = "install") {
+                        ApkInstallPanel(vm, node, install, unsigned = i.signerRead && i.signerSha256 == null) { IdentityBlock(i, icon) }
+                    }
 
                     if (i.warnings.isNotEmpty()) {
                         item {
@@ -292,8 +284,6 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
                     if (!sideBySide) {
                         item { SectionLabel("Tools") }
                         item { ApkWorkSection(vm, node) }
-                        // Room to scroll the last tool above the pinned Install card.
-                        item { Spacer(Modifier.height(room)) }
                     }
                 }
                 if (sideBySide) {
@@ -301,15 +291,9 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
                     LazyColumn(Modifier.width(workWidth).fillMaxHeight().downCue(workState), state = workState) {
                         item { SectionLabel("Tools") }
                         item { ApkWorkSection(vm, node) }
-                        item { Spacer(Modifier.height(room)) }
                     }
                 }
                 }
-                // Install, pinned at the foot of the tools' column, in reach wherever it is scrolled.
-                ApkInstallCard(
-                    vm, node, foot,
-                    Modifier.align(Alignment.BottomEnd).then(if (sideBySide) Modifier.width(workWidth) else Modifier.fillMaxWidth()),
-                )
                 }
                 }
             }
@@ -328,28 +312,10 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
 private fun IdentityBlock(i: ApkInfo, icon: android.graphics.Bitmap?) {
     val colors = Filet.colors
     Column(
-        Modifier.fillMaxWidth().padding(14.dp),
+        Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    // The tinted tile is the ground the glyph needs and the wrong ground for a
-                    // real icon, which brings its own. It is drawn only when there is no icon.
-                    .background(if (icon == null) colors.accent.copy(alpha = 0.18f) else Color.Transparent),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (icon != null) {
-                    androidx.compose.foundation.Image(
-                        bitmap = icon.asImageBitmap(),
-                        contentDescription = null,
-                        modifier = Modifier.size(40.dp),
-                    )
-                } else {
-                    Icon(FiletIcons.Apk, null, tint = colors.accent, modifier = Modifier.size(23.dp))
-                }
-            }
+            AppTile(icon)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -382,6 +348,48 @@ private fun IdentityBlock(i: ApkInfo, icon: android.graphics.Bitmap?) {
     }
 }
 
+/** The app's icon at 44 dp, or a glyph on the tinted tile. */
+@Composable
+private fun AppTile(icon: android.graphics.Bitmap?) {
+    val colors = Filet.colors
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(11.dp))
+            // The tinted tile is the ground the glyph needs and the wrong ground for a
+            // real icon, which brings its own. It is drawn only when there is no icon.
+            .background(if (icon == null) colors.accent.copy(alpha = 0.18f) else Color.Transparent),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (icon != null) {
+            androidx.compose.foundation.Image(
+                bitmap = icon.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.size(40.dp),
+            )
+        } else {
+            Icon(FiletIcons.Apk, null, tint = colors.accent, modifier = Modifier.size(23.dp))
+        }
+    }
+}
+
+/** Who it is when the file isn't read: its own name and size, or the app's once the install has read it. */
+@Composable
+private fun NameBlock(vm: BrowserViewModel, node: VNode) {
+    val colors = Filet.colors
+    val all by vm.appJobs.work.state.collectAsState()
+    val app = all.runs.values.lastOrNull { it.from == node.path.toString() }?.app
+    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        AppTile(app?.icon)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            dev.niccc2007.filet.browser.ListNameText(node.name, MaterialTheme.colorScheme.onSurface, startSp = 14f, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(3.dp))
+            Text(humanSize(node.size), fontSize = 10.5.sp, color = colors.fg3, fontFamily = FontFamily.Monospace)
+        }
+    }
+}
+
 private enum class ChipTone { PLAIN, OK, WARN }
 
 /** `.chips span` */
@@ -407,31 +415,6 @@ private fun Chip(text: String, tone: ChipTone = ChipTone.PLAIN) {
             )
             .padding(horizontal = 7.dp, vertical = 3.dp),
     )
-}
-
-/**
- * What installing it would do.
- *
- * A severe outcome is a banner because it is the thing standing between the reader and a
- * working result - a signature clash means the install cannot happen without destroying the
- * installed app's data. An ordinary update is a quiet line: it is news, not an obstacle.
- */
-@Composable
-private fun OutlookRow(o: InstallOutlook) {
-    val colors = Filet.colors
-    val ink = if (o.severe) colors.warn else colors.fg2
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (o.severe) colors.warn.copy(alpha = 0.12f) else colors.sunken)
-            .padding(11.dp),
-    ) {
-        Text(o.headline, fontSize = 12.5.sp, color = ink, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(3.dp))
-        Text(o.detail, fontSize = 11.sp, lineHeight = 15.sp, color = colors.fg3)
-    }
 }
 
 /** How a fold's header reads: plain, or carrying something worth noticing. */

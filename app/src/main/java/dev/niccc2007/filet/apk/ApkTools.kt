@@ -184,7 +184,7 @@ class ApkTools(
      * What an install needs to know, read by Android's own parser so it agrees with what installs:
      * the APK, whatever is installed under its package, and this phone. Null when the file can't be
      * read (not an APK, or one only a copy could be read from and that failed). The install
-     * dialogue and the APK screen's Install card both decide from this ([InstallCase.of]).
+     * dialogue and the APK screen's Install both decide from this ([InstallCase.of]).
      *
      * Signers are every certificate in the signing lineage when there is one, else the current
      * signers, as SHA-256 hex: an APK whose key was rotated still carries the old certificate, and
@@ -397,33 +397,6 @@ class ApkTools(
             warnings = warnings,
         )
     }
-
-    /**
-     * What is already installed under this package name, read from `PackageManager`.
-     *
-     * Both halves of the answer come from the same source the installer itself consults, so the
-     * comparison predicts what the installer will do rather than describing what the file
-     * contains. A package that is not installed is an ordinary answer, not a failure.
-     */
-    suspend fun installedFacts(packageName: String): Pair<Long?, String?> =
-        withContext(Dispatchers.IO) {
-            val pm = context.packageManager
-            val info = runCatching {
-                pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-            }.getOrNull() ?: return@withContext null to null
-
-            val signer = info.signingInfo?.apkContentsSigners?.firstOrNull()
-            val digest = signer?.let { sig ->
-                runCatching {
-                    val cert = java.security.cert.CertificateFactory.getInstance("X.509")
-                        .generateCertificate(sig.toByteArray().inputStream())
-                            as java.security.cert.X509Certificate
-                    java.security.MessageDigest.getInstance("SHA-256").digest(cert.encoded)
-                        .joinToString(":") { b -> "%02X".format(b) }
-                }.getOrNull()
-            }
-            info.longVersionCode to digest
-        }
 
     /**
      * How many of [permissions] Android classes as dangerous.

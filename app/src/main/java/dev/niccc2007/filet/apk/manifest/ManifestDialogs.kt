@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.niccc2007.filet.apk.AndroidNames
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.SectionLabel
 import dev.niccc2007.filet.ui.dialogs.BtnKind
@@ -186,7 +187,7 @@ internal fun PermissionDialog(state: ManifestFormState, p: Manifest.Permission, 
     val current = p.maxSdk
     val options = buildList {
         add("Any version")
-        if (current != null) add(AndroidVersions.name(current))
+        if (current != null) add(AndroidNames.name(current))
         add("Custom")
     }
     var custom by remember { mutableStateOf(false) }
@@ -219,7 +220,7 @@ internal fun PermissionDialog(state: ManifestFormState, p: Manifest.Permission, 
                         typed = s
                         s.toIntOrNull()?.let { n -> state.edit("max-" + p.name) { t -> ManifestEdits.setPermissionMax(t, p.name, n) } }
                     }
-                }, numeric = true, suffix = typed.toIntOrNull()?.let { AndroidVersions.name(it) })
+                }, numeric = true, suffix = typed.toIntOrNull()?.let { AndroidNames.name(it) })
             }
         }
         DlgFooter {

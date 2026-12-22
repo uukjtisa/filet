@@ -1,0 +1,278 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Filet: install inside the APK screen</title><style>
+:root{--bg:#161614;--surface:#1C1C1A;--raised:#232320;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;--lineSoft:#232320;--outline:#3A3A35;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--onAccent:#0E1417;--good:#8FB894;--warn:#C9A36A;--bad:#C97F7F;--seam:rgba(107,104,96,.28)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0B0B0A;color:var(--fg);font:13px/1.4 "Segoe UI",Roboto,system-ui,sans-serif;padding:22px 26px 60px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+h1{font-size:17px;font-weight:600;margin-bottom:4px}
+.lede{color:var(--fg2);font-size:12px;max-width:820px;margin-bottom:14px}
+.ctl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}
+.ctl b{font-size:11px;color:var(--fg3);font-weight:600;width:64px}
+.ctl button{font-size:11.5px;border-radius:7px;padding:5px 10px;background:var(--high);color:var(--fg2);border:1px solid var(--outline)}
+.ctl button.on{background:var(--accent);color:var(--onAccent);border-color:var(--accent);font-weight:600}
+.frames{display:flex;gap:32px;flex-wrap:wrap;margin-top:18px}
+.fr>h2{font-size:12.5px;font-weight:600;color:var(--fg2);margin-bottom:8px}
+.phone{position:relative;width:360px;height:760px;border-radius:26px;background:var(--bg);overflow:hidden;border:1px solid #2a2a27;display:flex;flex-direction:column}
+.sb{height:26px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 16px;font-size:11px;color:var(--fg2)}
+.vb{flex:none;display:flex;align-items:center;padding:4px 4px 12px}
+.vb .t{flex:1;min-width:0}.vb .t b{display:block;font-size:13px;font-weight:500;line-height:17px}.vb .t small{display:block;font-size:9.5px;color:var(--fg2)}
+.vb .a{width:34px;height:34px;padding:7px;flex:none}.vb svg{width:20px;height:20px;display:block}
+.page{flex:1;overflow-y:auto;scrollbar-width:none}.page::-webkit-scrollbar{display:none}
+.sl{font-size:9.5px;letter-spacing:.09em;color:var(--fg3);font-weight:500;padding:7px 12px}
+.facts{margin:2px 12px;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;padding:5px 0}
+.facts div{display:flex;padding:4px 14px;font-size:11.5px}.facts span{width:92px;color:var(--fg3);flex:none}.facts i{font-style:normal;font-family:Consolas,monospace}
+.fold{margin:4px 12px;background:var(--sunken);border:1px solid var(--lineSoft);border-radius:11px;overflow:hidden}
+.fold.w{border-color:rgba(201,163,106,.45)}.fold.w summary small{color:var(--warn)}
+.fold summary{list-style:none;display:flex;align-items:center;gap:9px;padding:11px 12px;font-size:12px;font-weight:500;cursor:pointer}.fold summary::-webkit-details-marker{display:none}
+.fold summary small{font-size:10.5px;color:var(--fg3);font-weight:400;flex:1}.fold summary:after{content:"⌄";color:var(--fg3)}.fold[open] summary:after{content:"⌃"}
+.fold p{padding:4px 14px;font-size:11px;font-family:Consolas,monospace;color:var(--fg2)}
+.tool{display:flex;gap:12px;padding:10px 12px}.tool+.tool{border-top:1px solid var(--lineSoft)}
+.tool>svg{width:17px;height:17px;color:var(--accent);flex:none;margin-top:1px}.tool>div{flex:1;min-width:0}
+.nm{font-size:12.5px;display:flex;align-items:center;gap:6px}.ln{font-size:10px;line-height:13.5px;color:var(--fg2);margin-top:2px}.ln.n{color:var(--fg3)}
+.dot{display:inline-grid;place-items:center;width:14px;height:14px;border:1px solid var(--fg3);border-radius:50%;color:var(--fg3);font-size:9px;font-weight:600;flex:none}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.chip{font-size:11.5px;border-radius:7px;border:1px solid var(--outline);background:var(--high);padding:5px 11px;white-space:nowrap}
+.chip.p{background:var(--accent);border-color:var(--accent);color:var(--onAccent)}.chip.r{color:var(--bad)}
+/* today's identity block, outlook and pinned card */
+.idb{padding:14px}.idr .ic44 svg{width:21px;height:21px}.idr{display:flex;align-items:center;gap:12px}
+.ic44{width:40px;height:40px;border-radius:10px;font-size:14px}
+.appart{background:linear-gradient(150deg,#3F7A6A,#24453C);display:grid;place-items:center;font-weight:700;color:#DDF2EA;flex:none}
+.idr b{display:block;font-size:14px;font-weight:500}.mono{font-size:10.5px;color:var(--fg3);font-family:Consolas,monospace;margin-top:3px}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}.tags span{font-size:9.5px;color:var(--fg3);background:var(--sunken);border:1px solid var(--lineSoft);border-radius:6px;padding:3px 7px}
+.outk{margin:4px 12px;border-radius:10px;background:var(--sunken);padding:11px}.outk b{display:block;font-size:12.5px;font-weight:500;color:var(--fg2)}.outk small{display:block;font-size:11px;line-height:15px;color:var(--fg3);margin-top:3px}
+.outk.w{background:rgba(201,163,106,.12)}.outk.w b{color:var(--warn)}
+.pinw{position:absolute;left:0;right:0;bottom:0;padding:16px 12px 10px;background:linear-gradient(transparent,rgba(0,0,0,.6) 30%)}
+.pin{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:11px;background:#2E3331;border:1px solid rgba(127,168,184,.35);box-shadow:0 6px 14px rgba(0,0,0,.5)}
+.pin>svg{width:17px;height:17px;color:var(--accent);flex:none}.pin>div{flex:1;min-width:0}.pin .ln{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pin .ln.w{color:var(--warn)}
+/* the job: the approved dialogue's own parts (filet-app-work-mock.html, round 5) */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.52)}
+.card{position:absolute;left:22px;right:22px;top:50%;transform:translateY(-50%);border-radius:18px;background:var(--raised);border:1.5px solid rgba(232,230,225,.24);box-shadow:0 18px 50px rgba(0,0,0,.6);padding:14px 0 2px}
+.card.el{border-color:rgba(127,168,184,.62)}
+.pnl{background:var(--sunken);border:1px solid rgba(232,230,225,.17);border-radius:11px;margin:0 14px 8px}
+.job .pnl{margin:0 12px 8px}
+.hero{overflow:hidden}.hero.el{border-color:rgba(127,168,184,.42)}
+.top{display:flex;flex-direction:column;align-items:center;text-align:center;padding:18px 16px 13px}
+.appic{width:56px;height:56px;border-radius:15px;font-size:17px;box-shadow:0 0 0 1.5px rgba(127,168,184,.5),0 0 0 5px rgba(127,168,184,.1)}
+.top b{font-size:16px;font-weight:600;margin-top:11px;line-height:20px}.top small{font-size:12px;color:var(--fg2);margin-top:1px}
+.top .tags{justify-content:center;margin-top:11px}
+.ver{display:flex;align-items:center;gap:7px;margin-top:7px;font-size:12px;color:var(--fg3);font-variant-numeric:tabular-nums}
+.ver i{font-style:normal;color:var(--fg);background:var(--high);border:1px solid rgba(232,230,225,.17);border-radius:6px;padding:1px 7px}.ver svg{width:12px;height:12px}
+.strip{display:flex;align-items:center;gap:6px;border-top:1px solid rgba(232,230,225,.17);background:rgba(154,150,141,.07);padding:7px 12px;font-size:11px;color:var(--fg2);font-weight:600}
+.strip.el{border-top-color:rgba(127,168,184,.42);background:rgba(127,168,184,.14);color:var(--accent)}.strip.sg{color:var(--warn)}
+.strip svg{width:12px;height:12px}.strip span:last-child{margin-left:auto;color:var(--fg2);font-weight:400}
+.steps{padding:12px 13px 0}
+.stp{display:flex;gap:11px;position:relative;padding-bottom:12px;font-size:12.5px;line-height:17px;color:var(--fg3)}
+.stp .m{width:16px;height:16px;border-radius:8px;flex:none;border:1.5px solid var(--outline);display:grid;place-items:center;margin-top:.5px;background:var(--sunken);z-index:1}
+.stp:not(:last-child):before{content:"";position:absolute;left:7.25px;top:17px;bottom:0;width:1.5px;background:var(--outline)}
+.stp.ok{color:var(--fg2)}.stp.ok .m{background:var(--good);border-color:var(--good);color:#10160f}.stp.ok:not(:last-child):before{background:rgba(143,184,148,.5)}
+.stp .m svg{width:10px;height:10px}
+.stp.on{color:var(--fg)}.stp.on .m{border-color:var(--accent)}.stp.on .m:after{content:"";width:6px;height:6px;border-radius:3px;background:var(--accent)}
+.stp.no{color:var(--fg)}.stp.no .m{background:var(--bad);border-color:var(--bad);color:#1a0d0d}
+.stp .c{flex:1;min-width:0}.stp .r{display:flex;justify-content:space-between;gap:10px}
+.pc{color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums}.tm{color:var(--fg3);font-size:11.5px;font-variant-numeric:tabular-nums}
+.bar{height:5px;border-radius:3px;background:var(--high);overflow:hidden;position:relative;margin-top:7px}.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:3px}
+.bar.busy i{width:30%;animation:mv 1.3s ease-in-out infinite}@keyframes mv{0%{left:-30%}100%{left:100%}}
+.sub{display:flex;justify-content:space-between;font-size:11px;line-height:15px;color:var(--fg3);margin-top:5px;font-variant-numeric:tabular-nums}
+.note{font-size:11px;line-height:15px;color:var(--accent);margin-top:2px}.why{font-size:11.5px;line-height:16px;color:var(--bad);margin-top:2px}
+.q{padding:4px 20px 8px;font-size:13px;line-height:19px;color:var(--fg2);text-align:center}
+.qw{margin:2px 14px 10px;background:rgba(201,127,127,.1);border:1px solid rgba(201,127,127,.35);color:var(--bad);border-radius:10px;padding:8px 10px;font-size:12px}
+.job .qw{margin:2px 12px 10px}
+.bf{display:flex;gap:8px;padding:2px 14px 12px}.job .bf{padding:0 12px 6px}
+.btn{flex:1;text-align:center;padding:11px 10px;border:1px solid rgba(232,230,225,.2);border-radius:11px;font-size:13px;background:var(--high)}
+.btn.p{background:var(--accent);color:var(--onAccent);font-weight:600;border-color:transparent}.btn.r{background:var(--bad);color:#1a0d0d;font-weight:600;border-color:transparent}
+.btn.rl{background:rgba(201,127,127,.08);color:var(--bad);border-color:rgba(201,127,127,.5)}
+.say{display:flex;align-items:center;justify-content:center;gap:6px;font-size:11.5px;color:var(--fg2);padding:2px 14px 6px}.say.w{color:var(--warn)}
+.new{outline:1.5px dashed rgba(127,168,184,.75);outline-offset:3px;border-radius:12px}.hide .new{outline:none}
+.job{padding-top:4px}
+.grow{animation:gr .22s ease-out}@keyframes gr{from{opacity:0;transform:translateY(-6px)}}
+/* round 2: today's Install card, under the app's name, growing the steps inside itself */
+.ic2{margin:4px 12px 8px;border-radius:11px;background:#2E3331;border:1px solid rgba(127,168,184,.35);overflow:hidden}
+.ic2.an{background:#262623;border-color:rgba(232,230,225,.2)}
+.ic2 .hd{display:flex;align-items:center;gap:12px;padding:9px 12px}
+.ic2 .hd>svg{width:17px;height:17px;color:var(--accent);flex:none}.ic2 .hd>div{flex:1;min-width:0}
+.ic2 .ln.w{color:var(--warn)}.ic2 .ln.g{color:var(--good)}.ic2 .ln.b{color:var(--bad)}
+.ic2 .chip{padding:7px 14px;font-size:12px;border-radius:8px}.ic2 .chip.r{border-color:rgba(201,127,127,.5)}
+.ic2 .steps{background:var(--sunken);border-top:1px solid rgba(232,230,225,.1);padding:13px 13px 1px 12px}
+.ic2 .ask{background:var(--sunken);border-top:1px solid rgba(232,230,225,.1);padding:11px 12px 12px;font-size:12.5px;line-height:18px;color:var(--fg2)}
+.ic2 .ask .qw{margin:9px 0 10px}.ic2 .ask .bf{padding:0}.ic2 .ask .btn{padding:9px}
+.ic2 .strip{padding:6px 12px}
+/* round 3: looks of its own */
+.lkA{margin:8px 12px;border-radius:16px;overflow:hidden;border:1px solid rgba(127,168,184,.4);background:linear-gradient(180deg,rgba(127,168,184,.13),rgba(127,168,184,.03) 70%),var(--sunken)}
+.lkA.an{border-color:rgba(232,230,225,.2);background:linear-gradient(180deg,rgba(232,230,225,.07),rgba(232,230,225,.02) 70%),var(--sunken)}
+.lkA .idb{padding:14px 14px 12px}.lkA .foot{display:flex;align-items:center;gap:10px;padding:0 14px 14px}
+.st1{flex:1;min-width:0;font-size:11.5px;line-height:15px;color:var(--fg2)}.st1.w{color:var(--warn)}.st1.g{color:var(--good)}.st1.b{color:var(--bad)}.st1 .dot{vertical-align:-3px;margin-left:3px}
+.pill{border-radius:20px;height:40px;padding:0 24px;font-size:14px;font-weight:600;background:var(--high);border:1px solid var(--outline);flex:none}
+.pill.p{background:var(--accent);color:var(--onAccent);border-color:transparent}.pill.r{background:rgba(201,127,127,.12);color:var(--bad);border-color:rgba(201,127,127,.5)}
+.lkA .steps,.lkA .ask,.lkB .steps,.lkB .ask,.lkC .steps,.lkC .ask{border-top:1px solid rgba(232,230,225,.1);padding:13px 14px 2px}
+.lkA .ask,.lkB .ask,.lkC .ask{padding-bottom:13px;font-size:12.5px;line-height:18px;color:var(--fg2)}
+.ask .qw{margin:9px 0 10px!important}.ask .bf{padding:0!important}.ask .btn{padding:10px}
+.lkB{margin:2px 12px 8px;border-radius:16px;overflow:hidden;background:var(--sunken);border:1px solid rgba(232,230,225,.14)}.lkB.bare{border-color:transparent;background:none}
+.bigb{position:relative;width:100%;min-height:58px;display:flex;align-items:center;gap:12px;padding:9px 10px 9px 18px;text-align:left;background:var(--high);overflow:hidden;border-radius:15px}
+.bigb>*{position:relative}.bigb .f{position:absolute;left:0;top:0;bottom:0;background:rgba(127,168,184,.32)}
+.bigb .tt{flex:1;min-width:0}.bigb .tt b{display:block;font-size:16px;font-weight:600;line-height:20px}.bigb .tt small{font-size:11.5px;opacity:.78}
+.bigb .rd{width:38px;height:38px;border-radius:19px;background:rgba(0,0,0,.16);display:grid;place-items:center;flex:none}.bigb .rd svg{width:19px;height:19px}
+.bigb.p{background:var(--accent);color:var(--onAccent)}.bigb.r{background:rgba(201,127,127,.16);color:var(--bad)}.bigb.g{background:var(--good);color:#10160f}
+.lkB .inf{display:flex;justify-content:flex-end;padding:0}
+.lkC{margin:4px 12px 8px;border-radius:16px;overflow:hidden;background:var(--sunken);border:1.5px solid rgba(127,168,184,.55)}.lkC.an{border-color:rgba(232,230,225,.26)}
+.vv{display:flex;align-items:flex-end;justify-content:center;gap:22px;padding:14px 14px 4px}.vv div{text-align:center}.vv small{display:block;font-size:10px;color:var(--fg3)}.vv b{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}.vv .o b{color:var(--fg3);font-weight:400}.vv svg{width:19px;height:19px;color:var(--accent);margin-bottom:6px}
+.lkC .st1{text-align:center;padding:2px 14px 10px}.lkC .wide{padding:0 12px 12px}.lkC .pill{width:100%;border-radius:12px;height:44px}
+/* round 4: a full button with only its word; the notice stands with the app's name */
+.ntc{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;line-height:15px;color:var(--fg2)}
+.ntc:before{content:"";width:6px;height:6px;border-radius:3px;background:var(--accent);flex:none}
+.ntc.w{color:var(--warn)}.ntc.w:before{background:var(--warn)}.ntc.g{color:var(--good)}.ntc.g:before{background:var(--good)}.ntc.b{color:var(--bad)}.ntc.b:before{background:var(--bad)}
+.lkD{margin:2px 12px 10px}.rowb{display:flex;justify-content:center;padding:2px 0 4px}
+.full{position:relative;overflow:hidden;flex:1;height:42px;border-radius:13px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14.5px;font-weight:600;letter-spacing:.01em;background:var(--high);box-shadow:inset 0 0 0 1px rgba(232,230,225,.14)}
+.full>*{position:relative}.full svg{width:17px;height:17px}
+.full.p{background:linear-gradient(180deg,#93BBCA,#7AA4B5);color:var(--onAccent);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 6px 18px rgba(127,168,184,.2)}
+.full.r{background:linear-gradient(180deg,#D49090,#C27676);color:#1a0d0d;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 6px 18px rgba(201,127,127,.16)}
+.full.g{background:linear-gradient(180deg,#A2C9A7,#86B08B);color:#10160f;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 6px 18px rgba(143,184,148,.18)}
+.full .f{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,rgba(127,168,184,.28),rgba(127,168,184,.62));transition:width .12s linear}
+.full.busy .f{width:35%!important;background:linear-gradient(90deg,transparent,rgba(127,168,184,.5),transparent);animation:mv 1.4s ease-in-out infinite}
+.sq{width:52px;height:52px;border-radius:16px;flex:none;display:grid;place-items:center;background:var(--high);box-shadow:inset 0 0 0 1px rgba(232,230,225,.14);color:var(--fg2)}.sq svg{width:19px;height:19px}
+.pipe{margin-top:10px;border-radius:16px;overflow:hidden;background:var(--sunken);box-shadow:inset 0 0 0 1px rgba(232,230,225,.12)}
+.pipe.el{box-shadow:inset 0 0 0 1px rgba(127,168,184,.4)}
+.pipe .strip{border-top:0;padding:9px 14px}.pipe .steps{padding:14px 14px 3px}
+.pipe .ask{padding:14px;font-size:12.5px;line-height:18px;color:var(--fg2)}
+/* round 7: look A, the notice off the button's row */
+.lkA .in{padding:0 14px 14px}.lkA .in .full{width:100%;flex:none;border-radius:21px}
+.lkA .ad{display:flex;min-height:54px;align-items:center;gap:10px;padding:0 14px 14px}.pill.off{opacity:.4;cursor:default}.tip{position:absolute;left:14px;right:14px;z-index:5;background:var(--raised);border:1px solid var(--outline);border-radius:11px;padding:10px 12px;font-size:11.5px;line-height:16px;color:var(--fg2);box-shadow:0 10px 26px rgba(0,0,0,.6)}.lkA .ad .dot{cursor:pointer}
+.lkA .ad .st1{flex:1;min-width:0;display:flex;align-items:center;gap:7px}.lkA .ad .st1 .dot{margin:0}.lkA .ad .pill{flex:none;padding:0 22px}
+.lkA .ntc{align-items:flex-start}.lkA .ntc:before{margin-top:4.5px}.lkA .ntc .dot{margin-top:.5px}
+/* Android's own confirm: not Filet's to draw */
+.andr{position:absolute;left:26px;right:26px;top:50%;transform:translateY(-50%);background:#2B2D30;border-radius:26px;padding:20px}
+.andr b{font-size:15px;font-weight:500}.andr p{font-size:12.5px;color:#B9BCC1;margin:10px 0 16px}.andr div{display:flex;justify-content:flex-end;gap:18px;font-size:13px;color:#A8C7FA}
+.cap{margin-top:26px;max-width:820px;border-top:1px solid var(--line);padding-top:12px}.cap h3{font-size:12px;color:var(--fg2);margin:0 0 6px}.cap ul{margin-bottom:12px}.cap li{font-size:11.5px;color:var(--fg2);margin:0 0 4px 16px}
+@media(prefers-reduced-motion:reduce){.grow,.bar.busy i{animation:none}}
+</style></head><body>
+<h1>Install, inside the APK screen</h1>
+<p class="lede">Press Update in the right phone: the card grows the steps and installs in place. Left is the build today, drawn from its code. Dashed parts are the change; the rest of the screen stays as built.</p>
+<div class="ctl" data-part="P1 Case control"><b>This APK</b><span id="cases" class="ctl" style="margin:0"></span></div>
+<div class="ctl" data-part="P2 Route control"><b>Goes by</b><button data-way="el">Elevated access</button><button data-way="an">Android's installer</button></div>
+<div class="ctl" data-part="P9 Look control"><b>Look</b><button data-k="1">A1 · Notice has its own line</button><button data-k="2">A2 · Shares the row when it fits</button><button data-k="D">D · Full button, no panel</button></div>
+<div class="ctl" data-part="P3 Moment control"><b>Jump to</b><span id="moms" class="ctl" style="margin:0"></span><button id="dash">Hide dashes</button></div>
+<div class="frames">
+ <div class="fr" data-part="P4 Now"><h2>Now</h2><div class="phone" id="now"></div></div>
+ <div class="fr" data-part="P5 Proposed"><h2>Proposed</h2><div class="phone" id="neu"></div></div>
+</div>
+<div class="cap">
+ <h3>What goes</h3><ul>
+ <li>The install dialogue, for every install started from an APK file. Install in a folder or in ⋮ opens this screen and starts here.</li>
+ <li>The card's place at the foot of the screen: it sits under the app's name and scrolls with the page.</li>
+ <li>The grey "An update to what is installed." box. The card's line says it. The amber one goes too: its warning is behind the info circle, and the question before anything is deleted says it in full.</li>
+ <li>Hide and Done. Leaving the screen hides it: the install goes on, and Show in Activity opens this screen.</li></ul>
+ <h3>What stays</h3><ul>
+ <li>Android's own confirm still appears over Filet when Elevated access is off.</li>
+ <li>Undo update and Clear data, in the Apps tab, keep the dialogue: they have no APK file, so no APK screen.</li></ul>
+ <h3>Rounds</h3><ul><li>Round 11, to decide: a bundle or a Locker file shows the panel alone, with no facts and no tools.</li><li>Round 10: no box under the panel in any case. An unsigned APK has its own notice.</li><li>Round 9: one arrangement for every case, the notice on the left and the button on the right, one line. Notices are short enough to always fit; the rest is behind the info circle, which opens here. An app this phone can't run shows Install dimmed. Another key says Replace, and its question says Uninstall and install.</li><li>Round 8: A2 picked. When the notice is too long to share the row, the button takes the whole width below it instead of floating at the right. The info circle is tied to the notice and never drops to a line of its own. The update notice is shorter, so it shares the row.</li><li>Round 7: back to look A, the app and its Install in one panel. A1 gives the notice its own line under the name; A2 shares the row and drops the button below when the notice is long.</li><li>Round 6: look D at full width, 42 tall, with no Cancel beside it.</li><li>Round 5: the button is smaller, 212 by 40, centred, a pill. No Cancel beside it: Activity's row still stops an install while it copies.</li><li>Round 4: a full, solid button with only its word on it. The notice moves up under the app's name. The steps get a panel of their own.</li><li>Round 3: Install stops looking like a tool row. Three looks on the Look switch, same layout and steps.</li><li>Round 2: the screen's own icon, name and tags stay as they are. Today's Install card moves under them and grows the steps inside itself.</li><li>Round 1: the dialogue's centred app box and a full-width button.</li></ul>
+</div>
+<script>
+const v=(p,w)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w||2}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const I={back:v('<path d="M19 12H5M11 6l-6 6 6 6"/>'),zip:v('<path d="M4 7h16v13H4zM4 7l2-3h12l2 3M10 11h4"/>'),share:v('<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>'),more:v('<path d="M12 5v.01M12 12v.01M12 19v.01"/>',3),dex:v('<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>'),pen:v('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),key:v('<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l3 3"/>'),dev:v('<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M11 18h2"/>'),shield:v('<path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/>',2.4),ok:v('<path d="m5 12 5 5 9-10"/>',3.6),no:v('<path d="M6 6l12 12M18 6 6 18"/>',3.6),ar:v('<path d="M5 12h14M13 6l6 6-6 6"/>',2.4)};
+// Words from apk/InstallCase.kt, apk/InstallOutlook.kt and elevated/AppJobs.kt
+const C={
+ update:{n:'Update',was:'0.0.1',sh:'Updates 0.0.1',tip:'Same signing key, higher version. It replaces the installed copy and keeps its data.',line:'Updates 0.0.1',keep:' · keeps its data',btn:'Update',k:'p',out:['An update to what is installed.','Same signing key, higher version. It replaces the installed copy and keeps its data.']},
+ cant:{n:"Can't run here",sh:'Made for another processor',tip:'Built for arm64-v8a, armeabi-v7a. This phone runs x86_64, so it could not start here.',line:'Built for arm64-v8a, armeabi-v7a · this phone runs x86_64',w:1,btn:'',k:'',cant:1},
+ nosig:{n:'Not signed',sh:'Not signed',tip:'Android installs nothing unsigned. Sign it first with Sign as-is, in Tools below.',line:'Not signed',w:1,btn:'',k:'',cant:1},
+ fresh:{sh:'Not installed',tip:'Nothing by this package name is on the phone, so there is nothing it replaces.',n:'Not installed',line:'Not installed',btn:'Install',k:'p'},
+ bundle:{n:'Bundle or Locker file',sh:'Not read yet',tip:'Installs this APK. What it does to the app already on this phone is said before it starts.',line:'Not read yet',btn:'Install',k:'p',bare:1},
+ same:{sh:'Already installed',tip:'The same version is on the phone. Installing it again replaces the files and keeps the data.',n:'Same version',was:'0.0.2',line:'The same version is installed',btn:'Reinstall',k:'',out:['The same version is installed.','It replaces the installed copy and keeps its data.']},
+ older:{sh:'Older than 0.0.3',tip:'0.0.3 is on the phone. Android puts an older one on only after uninstalling it, which deletes its data.',n:'Older',was:'0.0.3',line:'Older than the installed 0.0.3',w:1,btn:'Install older',k:'',out:['Older than what is installed.','Android refuses to go back a version over the installed copy.'],
+  ask:{t:'Go back to 0.0.2?',b:'Argus 0.0.3 is installed. Android puts an older one on only after uninstalling it.',w:'Its data on this phone is deleted: sign-in, settings and downloads.',c:'Uninstall and install'}},
+ key:{sh:'Signed with another key',tip:'The installed 0.0.1 has a different signing key. Android puts this one on only after uninstalling it, which deletes its data.',n:'Another key',was:'0.0.1',line:'Installed 0.0.1 is signed with another key',w:1,btn:'Uninstall and install',k:'rl',sig:1,sev:1,out:['A different key signed the installed copy.','Android will refuse this. Installing it means uninstalling the current one first, and that takes its data with it.'],
+  ask:{t:'Argus',b:"The installed Argus is signed with another key, so Android won't put this one over it.",w:'Uninstalling deletes its data on this phone: sign-in, settings and downloads.',c:'Uninstall and install'}}
+};
+const M={idle:'Before',ask:'Question',copy:'Copying',work:'Installing',done:'Installed',fail:'Failed',cancel:'Cancelled there'};
+let S={k:'2',c:'update',w:'el',m:'idle',p:0,t:0,x:0};
+try{Object.assign(S,JSON.parse(localStorage.getItem('apkin8')||'{}'),{x:0})}catch(e){}
+location.hash.slice(1).split('&').filter(Boolean).forEach(q=>{const[a,b]=q.split('=');S[a]=b});
+if(S.m=='copy')S.p=26;
+let timer;
+const un=()=>S.c=='older'||S.c=='key';
+const plan=()=>S.w=='el'?['Read the app',...(un()?['Uninstall '+C[S.c].was]:[]),'Copy to the phone','Install']:[...(un()?['Uninstall '+C[S.c].was]:[]),'Copy to the installer','Install'];
+const step=(c,t,r,x)=>`<div class="stp ${c}"><span class="m">${c=='ok'?I.ok:c=='no'?I.no:''}</span><div class="c"><div class="r"><span>${t}</span>${r||''}</div>${x||''}</div></div>`;
+const tm=t=>`<span class="tm">${t}</span>`;
+function steps(){
+ if(S.m=='done')return step('ok','Installed in 6 s')+(un()?step('ok','Its data was deleted'):S.w=='el'&&S.c=='update'?step('ok','Its update can be undone from Apps'):'');
+ const P=plan(),at=P.findIndex(s=>s.startsWith('Copy')),cur=S.m=='copy'||S.m=='fail'?at:P.length-1;
+ return P.map((s,i)=>{
+  if(i<cur)return step('ok',s,tm(s.startsWith('Copy')?'4 s':'1 s'));
+  if(i>cur)return step('',s);
+  if(S.m=='fail')return step('no',s,'','<div class="why">Not enough space: 12.6 MB needed, 9 MB free</div>');
+  if(S.m=='cancel')return step('no',s,'',"<div class=\"why\">You cancelled on Android's screen</div>");
+  if(S.m=='copy')return step('on',s,`<span class="pc">${S.p}%</span>`,`<div class="bar"><i style="width:${S.p}%"></i></div><div class="sub"><span>${(S.p*.126).toFixed(1)} MB of 12.6 MB</span><span>3.1 MB/s · ${Math.max(1,Math.ceil((100-S.p)/25))} s left</span></div>`);
+  return step('on',s,tm('2 s'),(S.w=='an'?"<div class=\"note\">Confirm on Android's screen</div>":'')+'<div class="bar busy"><i></i></div>');
+ }).join('')}
+const B=(t,k,a)=>`<button class="btn ${k||''}" data-a="${a}">${t}</button>`;
+function hero(tags){const c=C[S.c],el=S.w=='el'&&!c.sig,busy=S.m!='idle';
+ const t=S.m=='done'?'Installed':S.m=='fail'?"Couldn't install":S.m=='ask'?c.ask.t:'Argus';
+ return `<div class="pnl hero ${el?'el':''}"><div class="top"><div class="appic appart">Ar</div><b>${t}</b>${t!='Argus'?'<small>Argus</small>':''}${tags?'<div class="mono">dev.niccc2007.argus</div>':''}<div class="ver">${c.was&&(c.was!='0.0.2'||c.sig)?c.was+I.ar:''}<i>0.0.2${tags?' (2)':''}</i></div>${tags||''}</div><div class="strip ${el?'el':c.sig?'sg':''}">${el?I.shield:c.sig?I.key:I.dev}<span>${c.sig?'Another signature':el?'Elevated access':"Android's installer"}</span><span>12.6 MB</span></div></div>`}
+const tags='<div class="tags"><span>minSdk 26</span><span>targetSdk 36</span><span>compileSdk 36</span><span>arm64-v8a</span></div>';
+function middle(){const c=C[S.c];return S.m=='ask'?`<div class="q">${c.ask.b}</div><div class="qw">${c.ask.w}</div>`:`<div class="pnl steps">${steps()}</div>`}
+function btns(inline){const c=C[S.c];
+ if(S.m=='idle')return B(c.btn,c.k,'go');
+ if(S.m=='ask')return B('Cancel','','reset')+B(c.ask.c,'r','run');
+ if(S.m=='copy')return B('Cancel','','reset')+(inline?'':B('Hide','','x'));
+ if(S.m=='work')return S.w=='an'?B('Cancel','','reset')+B('Show it again','p','andr'):inline?'':B('Hide','','x');
+ if(S.m=='done')return B('Done','','reset')+B('Open','p','x');
+ if(S.m=='cancel')return B('Close','','reset')+B('Try again','p','run');
+ return B('Close','','reset')+(inline?B('Try again','p','run'):'')}
+const bar=`<div class="sb"><span>17:05</span><span>82%</span></div><div class="vb"><span class="a">${I.back}</span><div class="t"><b>Argus</b><small>dev.niccc2007.argus</small></div><span class="a">${I.zip}</span><span class="a">${I.share}</span><span class="a">${I.more}</span></div>`;
+const d='<span class="dot">i</span>';
+const rest=`<div class="sl">SUMMARY</div><div class="facts"><div><span>Permissions</span><i>9 · 2 of them dangerous</i></div><div><span>Size</span><i>12.6 MB · 14 dex · 17869 classes</i></div><div><span>Signed by</span><i>Filet</i></div></div>
+<details class="fold w"><summary>Permissions<small>9 · 2 dangerous</small></summary><p>CAMERA</p><p>POST_NOTIFICATIONS</p><p>INTERNET</p></details><details class="fold"><summary>Contents<small>14 dex · arm64-v8a</small></summary><p>classes.dex</p><p>classes2.dex</p></details><details class="fold"><summary>Signature<small>certificate</small></summary><p>CN=Filet</p></details>
+<div class="sl">TOOLS</div><details class="fold" open><summary>Full edit<small>Decompiled</small></summary><div class="tool">${I.dex}<div><div class="nm">Workspace ${d}</div><div class="ln">Decompiled and ready for changes</div><div class="chips"><span class="chip p">Open</span><span class="chip">Reset ${d}</span><span class="chip r">Delete</span></div></div></div></details>
+<details class="fold" open><summary>Quick changes<small>Not yet</small></summary><div class="tool">${I.pen}<div><div class="nm">Edit manifest ${d}</div><div class="ln n">Of Argus-0.0.2.apk</div><div class="chips"><span class="chip">Edit</span></div></div></div><div class="tool">${I.key}<div><div class="nm">Sign as-is ${d}</div><div class="ln n">Not yet</div><div class="chips"><span class="chip">Sign as-is</span></div></div></div></details><div style="height:24px"></div>`;
+function draw(){
+ const c=C[S.c],keep={};['now','neu'].forEach(i=>{const p=document.querySelector('#'+i+' .page');keep[i]=p?p.scrollTop:0});
+ const o=c.out?`<div class="outk ${c.sev?'w':''}"><b>${c.out[0]}</b><small>${c.out[1]}</small></div>`:'';
+ const andr=S.x&&S.m=='work'&&S.w=='an'?`<div class="scrim"></div><div class="andr"><b>Argus</b><p>${c.was?'Do you want to update this app?':'Do you want to install this app?'}</p><div><button data-a="ano">Cancel</button><button data-a="ayes">${c.was?'Update':'Install'}</button></div></div>`:'';
+ now.innerHTML=bar+`<div class="page"><div class="idb"><div class="idr"><div class="ic44 appart">Ar</div><div><b>Argus</b><div class="mono">dev.niccc2007.argus · 0.0.2 (2)</div></div></div>${tags}</div>${o}${rest}<div style="height:70px"></div></div><div class="pinw"><div class="pin">${I.dev}<div><div class="nm">Install ${d}</div><div class="ln ${c.w?'w':''}">${S.m=='done'?'Installed today 17:05':S.m=='copy'||S.m=='work'?'Installing':c.line}</div></div><button class="chip ${S.m=='idle'?(c.k=='rl'?'r':c.k):S.m=='done'?'p':''}" data-a="${S.m=='idle'?'go':'x'}">${S.m=='done'?'Open':S.m=='copy'||S.m=='work'?'Show':c.btn}</button></div></div>`+(S.m!='idle'?`<div class="scrim"></div><div class="card ${S.w=='el'&&!c.sig?'el':''}">${hero()}${middle()}<div class="bf">${btns(false)}</div></div>`:'')+andr;
+ const el=S.w=='el'&&!c.sig,A2=(t,k,x)=>`<button class="chip ${k}" data-a="${x}">${t}</button>`;
+ const L={idle:[c.line+(c.keep||''),c.w?'w':''],ask:[c.line,'w'],copy:['Copying',''],work:[S.w=='an'?"Confirm on Android's screen":'Installing',''],done:['Installed today 17:05','g'],fail:["Couldn't install",'b'],cancel:["Cancelled on Android's screen",'w']}[S.m];
+ const act={idle:c.cant?'':A2(c.k=='rl'?'Replace':c.btn,c.k=='rl'?'r':c.k,'go'),ask:'',copy:A2('Cancel','','reset'),work:S.w=='an'?A2('Cancel','','reset'):'',done:A2('Open','p','x'),fail:A2('Try again','p','run'),cancel:A2('Try again','p','run')}[S.m];
+ const under=S.m=='idle'?'':S.m=='ask'?`<div class="ask ${S.g?'grow':''}">${c.ask.b}<div class="qw">${c.ask.w}</div><div class="bf">${B('Cancel','','reset')+B(c.ask.c,'r','run')}</div></div>`:`<div class="steps ${S.g?'grow':''}" data-part="P7 Steps">${steps()}${S.m=='work'&&S.w=='an'?'<div style="padding:0 0 12px 27px"><button class="chip p" data-a="andr">Show it again</button></div>':''}</div>`;
+ const strip=S.m=='idle'?'':`<div class="strip ${el?'el':c.sig?'sg':''}">${el?I.shield:c.sig?I.key:I.dev}<span>${c.sig?'Another signature':el?'Elevated access':"Android's installer"}</span><span>12.6 MB</span></div>`;
+ const idb=`<div class="idb"><div class="idr"><div class="ic44 appart">Ar</div><div><b>Argus</b><div class="mono">dev.niccc2007.argus · 0.0.2 (2)</div></div></div>${tags}</div>`;
+ const pill=act.replace(/class="chip/g,'class="pill'),st1=`<div class="st1 ${L[1]}">${L[0]} ${d}</div>`,tail=under+strip;
+ let body;
+ if(S.k=='D'||S.k=='1'){
+  const dl=v('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),X=v('<path d="M6 6l12 12M18 6 6 18"/>'),run=S.m=='copy'||S.m=='work';
+  const N={copy:c.line,work:S.w=='an'?"Waiting for Android's screen":c.line}[S.m]||L[0],nk=run?(S.w=='an'&&S.m=='work'?'w':c.w?'w':''):L[1];
+  const idb2=idb.replace('class="idb"','class="idb" style="padding-bottom:12px"').replace(' (2)</div>',` (2)</div><div class="ntc ${nk}">${N} ${d}</div>`);
+  const F=(t,k,a,i,f)=>`<button class="full ${k}" data-a="${a}">${f||''}${i||''}<span>${t}</span></button>`;
+  const btn=run?F(S.m=='copy'?'Copying '+S.p+'%':'Installing',S.m=='work'?'busy':'','x','',`<i class="f" style="width:${S.p}%"></i>`)
+   :S.m=='ask'?'':S.m=='done'?F('Open','g','x',I.ar):S.m=='idle'?c.cant?'':F(c.btn,c.k=='rl'?'r':c.k,'go',dl):F('Try again','p','run',v('<path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5"/>'));
+  if(S.k=='1')body=`<div class="new" style="outline-offset:-4px" data-part="P6 Install"><div class="lkA ${el?'':'an'}">${idb2}${btn?`<div class="in">${btn}</div>`:''}${under}${strip}</div></div>`;
+  else body=idb2+`<div class="new" data-part="P6 Install"><div class="lkD">${btn?`<div class="rowb">${btn}</div>`:''}${tail?`<div class="pipe ${el?'el':''}" ${btn?'':'style="margin-top:0"'}>${strip}${under}</div>`:''}</div></div>`}
+ else
+ if(S.k=='A')body=`<div class="new" style="outline-offset:-4px" data-part="P6 Install"><div class="lkA ${el?'':'an'}">${idb}<div class="foot">${st1}${pill}</div>${tail}</div></div>`;
+ else if(S.k=='2')body=`<div class="new" style="outline-offset:-4px" data-part="P6 Install"><div class="lkA ${el?'':'an'}">${idb}<div class="ad"><div class="st1 ${L[1]}"><span>${({copy:c.sh,work:S.w=='an'?'Waiting for Android':c.sh,ask:c.sh,idle:c.sh+(c.keep||''),cancel:'Cancelled'})[S.m]||L[0]}</span><button data-tip="1" class="dot" aria-label="More about this">i</button></div>${c.cant?'<button class="pill off" disabled>Install</button>':pill}</div>${tail}</div></div>`;
+ else if(S.k=='B'){
+  const dl=v('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),X=v('<path d="M6 6l12 12M18 6 6 18"/>'),run=S.m=='copy'||S.m=='work',can=S.m=='copy'||S.w=='an';
+  const T={idle:c.k=='rl'?'Replace':c.btn,ask:c.k=='rl'?'Replace':c.btn,copy:'Copying '+S.p+'%',work:'Installing',done:'Open',fail:'Try again',cancel:'Try again'}[S.m];
+  const k=S.m=='idle'?(c.k=='rl'?'r':c.k||''):S.m=='done'?'p':S.m=='fail'||S.m=='cancel'?'p':'';
+  const ac=S.m=='idle'?'go':S.m=='done'?'x':run||S.m=='ask'?(can||S.m=='ask'?'reset':'x'):'run';
+  const ic=run?(can?X:''):S.m=='ask'?X:S.m=='done'?I.ar:dl;
+  body=idb.replace('class="idb"','class="idb" style="padding-bottom:12px"')+`<div class="new" data-part="P6 Install"><div class="lkB ${S.m=='idle'?'bare':''}"><button class="bigb ${k}" data-a="${ac}">${run?`<i class="f" style="width:${S.m=='copy'?S.p:100}%"></i>`:''}<span class="tt"><b>${T}</b><small>${S.m=='copy'?(S.p*.126).toFixed(1)+' MB of 12.6 MB':S.m=='work'&&S.w=='el'?'Version 0.0.2':L[0]}</small></span>${ic?`<span class="rd">${ic}</span>`:''}</button>${tail}</div></div>`}
+ else if(S.k=='C'){
+  const same=!c.was||(c.was=='0.0.2'&&!c.sig);
+  body=idb.replace('class="idb"','class="idb" style="padding-bottom:10px"')+`<div class="new" data-part="P6 Install"><div class="lkC ${el?'':'an'}"><div class="vv">${same?`<div><small>${c.was?'Installed already':'This APK'}</small><b>0.0.2</b></div>`:`<div class="o"><small>Installed</small><b>${c.was}</b></div>${I.ar}<div><small>This APK</small><b>0.0.2</b></div>`}</div>${st1}${pill?`<div class="wide">${pill}</div>`:''}${tail}</div></div>`}
+ else body=idb.replace('class="idb"','class="idb" style="padding-bottom:10px"')+`<div class="new" data-part="P6 Install card"><div class="ic2 ${el?'':'an'}"><div class="hd">${I.dev}<div><div class="nm">Install ${d}</div><div class="ln ${L[1]}">${L[0]}</div></div>${act}</div>${tail}</div></div>`;
+ if(c.bare)body=body.replace(idb,`<div class="idb"><div class="idr"><div class="ic44 appart" style="background:rgba(127,168,184,.18);color:var(--accent)">${I.dev}</div><div><b>GTA V 4.4.5.xapk</b><div class="mono">660 MB</div></div></div></div>`).replace(/12\.6 MB(<\/span><\/div>)/g,'660 MB$1');
+ neu.innerHTML=(c.bare?bar.replace('<b>Argus</b><small>dev.niccc2007.argus</small>','<b>GTA V 4.4.5.xapk</b><small>660 MB</small>'):bar)+`<div class="page">${body}${c.bare?'':rest}</div>`+andr;
+ ['now','neu'].forEach(i=>document.querySelector('#'+i+' .page').scrollTop=keep[i]);
+ cases.innerHTML=Object.entries(C).map(([k,q])=>`<button data-c="${k}" class="${S.c==k?'on':''}">${q.n}</button>`).join('');
+ moms.innerHTML=Object.entries(M).filter(([k])=>(k!='ask'||c.ask)&&(k=='idle'||!c.cant)&&(k!='cancel'||S.w=='an')).map(([k,n])=>`<button data-m="${k}" class="${S.m==k?'on':''}">${n}</button>`).join('');
+ document.querySelectorAll('[data-k]').forEach(b=>b.classList.toggle('on',b.dataset.k==S.k));
+ document.querySelectorAll('[data-way]').forEach(b=>b.classList.toggle('on',b.dataset.way==S.w));
+ localStorage.setItem('apkin8',JSON.stringify({k:S.k,c:S.c,w:S.w,m:S.m,p:S.p}));S.g=0}
+function go(m){S.m=m;S.g=1;draw()}
+function run(){clearInterval(timer);S.p=0;S.x=0;go('copy');timer=setInterval(()=>{S.p+=2;if(S.p<100)return draw();clearInterval(timer);go('work');if(S.w=='an'){timer=setTimeout(()=>{S.x=1;draw()},600)}else timer=setTimeout(()=>go('done'),2200)},70)}
+const A={go:()=>C[S.c].ask?go('ask'):run(),run,reset:()=>go('idle'),andr:()=>{S.x=1;draw()},ayes:()=>{S.x=0;go('done')},ano:()=>{S.x=0;go('cancel')},x:()=>{}};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const q=b.dataset;
+ if(q.tip){const o=document.querySelector('#neu .tip');if(o)return o.remove();const t=document.createElement('div');t.className='tip';t.textContent=C[S.c].tip;const r=b.getBoundingClientRect(),h=document.querySelector('#neu').getBoundingClientRect();t.style.top=r.bottom-h.top+8+'px';document.querySelector('#neu').append(t);return}
+ if(q.a=='x')return;clearInterval(timer);clearTimeout(timer);
+ if(q.a)A[q.a]();else if(q.c){S.c=q.c;S.x=0;go('idle')}else if(q.k){S.k=q.k;draw()}else if(q.way){S.w=q.way;S.x=0;go('idle')}else if(q.m){S.p=26;S.x=0;go(q.m)}else if(b.id=='dash'){document.body.classList.toggle('hide');b.textContent=document.body.classList.contains('hide')?'Show dashes':'Hide dashes'}});
+draw();
+</script>
+
+</body></html>

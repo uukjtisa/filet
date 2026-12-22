@@ -135,7 +135,7 @@ fun AppWorkDialog(work: AppWork, ledger: JobLedger, open: (String) -> Unit) {
 
 /** A question's or a verdict's sentence, centred. **Bold** marks the name of a setting. */
 @Composable
-private fun BodyText(text: String) {
+internal fun BodyText(text: String, align: TextAlign = TextAlign.Center, modifier: Modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
     val bold = SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
     val styled = remember(text) {
         buildAnnotatedString {
@@ -149,13 +149,13 @@ private fun BodyText(text: String) {
         fontSize = 13.sp,
         lineHeight = 19.sp,
         color = Filet.colors.fg2,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+        textAlign = align,
+        modifier = Modifier.fillMaxWidth().then(modifier),
     )
 }
 
 @Composable
-private fun rowOf(ledger: JobLedger, id: Long?): Job? {
+internal fun rowOf(ledger: JobLedger, id: Long?): Job? {
     val jobs by ledger.jobs.collectAsState()
     return id?.let { key -> jobs.firstOrNull { it.id == key } }
 }
@@ -212,26 +212,33 @@ private fun AppBox(v: AppWork.View) {
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(edge))
-        val ink = when (strip) {
-            AppWork.Strip.ELEVATED -> colors.accent
-            AppWork.Strip.SIGNATURE -> colors.warn
-            else -> colors.fg2
+        WayStrip(strip, v.app.size)
+    }
+}
+
+/** How a job is done, and its size: the foot of the dialogue's app box and of an APK screen's install. */
+@Composable
+internal fun WayStrip(strip: AppWork.Strip, size: String?) {
+    val colors = Filet.colors
+    val ink = when (strip) {
+        AppWork.Strip.ELEVATED -> colors.accent
+        AppWork.Strip.SIGNATURE -> colors.warn
+        else -> colors.fg2
+    }
+    val tint = if (strip == AppWork.Strip.ELEVATED) colors.accent.copy(alpha = 0.14f) else colors.fg2.copy(alpha = 0.07f)
+    Row(
+        Modifier.fillMaxWidth().background(tint).padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val mark = when (strip) {
+            AppWork.Strip.ELEVATED -> FiletIcons.Shield
+            AppWork.Strip.SIGNATURE -> FiletIcons.Key
+            else -> FiletIcons.Device
         }
-        val tint = if (strip == AppWork.Strip.ELEVATED) colors.accent.copy(alpha = 0.14f) else colors.fg2.copy(alpha = 0.07f)
-        Row(
-            Modifier.fillMaxWidth().background(tint).padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val mark = when (strip) {
-                AppWork.Strip.ELEVATED -> FiletIcons.Shield
-                AppWork.Strip.SIGNATURE -> FiletIcons.Key
-                else -> FiletIcons.Device
-            }
-            Icon(mark, null, tint = ink, modifier = Modifier.size(12.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(strip.words, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ink, modifier = Modifier.weight(1f))
-            v.app.size?.let { Text(it, fontSize = 11.sp, color = colors.fg2, style = Figures) }
-        }
+        Icon(mark, null, tint = ink, modifier = Modifier.size(12.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(strip.words, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ink, modifier = Modifier.weight(1f))
+        size?.let { Text(it, fontSize = 11.sp, color = colors.fg2, style = Figures) }
     }
 }
 
@@ -267,6 +274,21 @@ private fun StepBox(steps: List<AppSteps.Step>, job: Job?) {
     if (steps.isEmpty()) return
     val colors = Filet.colors
     val shape = RoundedCornerShape(11.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.sunken)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .padding(start = 13.dp, end = 13.dp, top = 12.dp),
+    ) {
+        StepList(steps, job)
+    }
+}
+
+/** The steps alone, for whoever draws the box round them. */
+@Composable
+internal fun StepList(steps: List<AppSteps.Step>, job: Job?) {
     // Ticks the running step's time and the time left; stops with the last step.
     var tick by remember { mutableLongStateOf(0L) }
     val live = steps.any { it.at == AppSteps.At.NOW }
@@ -276,14 +298,7 @@ private fun StepBox(steps: List<AppSteps.Step>, job: Job?) {
             delay(1_000)
         }
     }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.sunken)
-            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
-            .padding(start = 13.dp, end = 13.dp, top = 12.dp),
-    ) {
+    Column(Modifier.fillMaxWidth()) {
         steps.forEachIndexed { i, s -> StepRow(s, last = i == steps.lastIndex, job, tick) }
     }
 }

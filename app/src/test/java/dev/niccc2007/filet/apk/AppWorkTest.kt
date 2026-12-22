@@ -305,4 +305,44 @@ class AppWorkTest {
         assertEquals(listOf("**open" to false), AppWorkWords.spans("**open"))
         assertEquals(listOf("plain" to false), AppWorkWords.spans("plain"))
     }
+
+    private val apk = "local:///storage/emulated/0/Download/a.apk"
+
+    @Test
+    fun `an install from a file shows on its screen and never in the dialogue`() {
+        val run = work.begin(AppWork.Kind.INSTALL, app, from = apk)
+        assertNull(work.state.value.view)
+        assertEquals(app, work.inlineOf(apk)?.app)
+        work.looksAt(apk)
+        run.done("Installed", "Installed", listOf("Installed in 1 s"), opens = "x", seen = false)
+        assertTrue(work.inlineOf(apk)?.stage is AppWork.Stage.Done)
+        work.left(apk)
+        assertNull("its answer was read", work.inlineOf(apk))
+    }
+
+    @Test
+    fun `leaving the screen lets the work go on and its end is said`() {
+        val said = ArrayList<String>()
+        work.say = { _, s -> said += s }
+        work.looksAt(apk)
+        val run = work.begin(AppWork.Kind.INSTALL, app, from = apk)
+        work.left(apk)
+        assertTrue(work.inlineOf(apk)?.stage is AppWork.Stage.Working)
+        run.done("Installed", "Installed it", emptyList())
+        assertNull(work.inlineOf(apk))
+        assertEquals(listOf("Installed it"), said)
+    }
+
+    @Test
+    fun `leaving a question is a no and one asked away from its screen brings it up`() = runBlocking {
+        val brought = ArrayList<String>()
+        work.bring = { brought += it }
+        val run = work.begin(AppWork.Kind.INSTALL, app, from = apk)
+        val answer = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { run.ask("?", AppWork.Stage.Ask("body", "warn", "Uninstall and install", danger = true)) }
+        assertEquals(listOf(apk), brought)
+        work.looksAt(apk)
+        work.left(apk)
+        assertFalse(answer.await())
+        assertNull(work.inlineOf(apk))
+    }
 }

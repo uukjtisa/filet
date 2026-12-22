@@ -30,6 +30,10 @@ import java.util.concurrent.atomic.AtomicLong
  * from there. Bug identified here: Hide left nothing on screen and nothing in Activity, so a
  * hidden install could not be looked at again, and a second one started meanwhile wrote its steps
  * over the first's.
+ *
+ * An install from an APK file shows on that APK's own screen, not in the dialogue ([View.inline]):
+ * the screen already has the app, its version and what the install would do, so a dialogue over it
+ * said the same things twice.
  */
 class AppWork(
     private val ledger: JobLedger,
@@ -81,7 +85,12 @@ class AppWork(
         val steps: List<AppSteps.Step> = emptyList(),
         val row: Long? = null,
         val strip: Strip = Strip.ELEVATED,
-    )
+        /** The APK it installs, as a VFS path string; empty for a job on an app already installed. */
+        val from: String = "",
+    ) {
+        /** Shown on its APK's own screen ([ApkInstallPanel]) and never in the dialogue. */
+        val inline: Boolean get() = from.isNotEmpty()
+    }
 
     /** Every job not yet done with, and the one whose dialogue is up. */
     data class State(val runs: Map<Long, View> = emptyMap(), val shown: Long? = null) {
@@ -101,8 +110,49 @@ class AppWork(
     @Volatile
     var say: (Boolean, String) -> Unit = { _, _ -> }
 
-    /** A job begins, its dialogue up. One that was only asking, or already done, makes way for it. */
-    fun begin(kind: Kind, app: App, title: String = app.label, strip: Strip = Strip.ELEVATED): Run {
+    /** The APK whose screen is up, or null. An install is on screen while its APK's screen is. */
+    @Volatile
+    private var looking: String? = null
+
+    /** Opens the APK screen of the path given: a question came up while it was not on screen. */
+    @Volatile
+    var bring: (String) -> Unit = {}
+
+    fun looksAt(from: String) {
+        looking = from
+    }
+
+    /**
+     * The APK screen of [from] was left. A question not answered there is a no, as dismissing its
+     * dialogue was; an answer already read goes; work still running goes on, with its row in Activity.
+     */
+    fun left(from: String) {
+        if (looking == from) looking = null
+        val v = inlineOf(from) ?: return
+        when (v.stage) {
+            is Stage.Ask, Stage.Retry -> answer(v.key, false)
+            is Stage.Done, Stage.Failed, is Stage.Cant -> drop(v.key)
+            is Stage.Working -> Unit
+        }
+    }
+
+    /** The install of the APK at [from], if there is one. */
+    fun inlineOf(from: String): View? = _state.value.runs.values.lastOrNull { it.inline && it.from == from }
+
+    /**
+     * A job begins, its dialogue up. One that was only asking, or already done, makes way for it.
+     * One [from] an APK is shown on that APK's screen instead, and leaves any dialogue alone.
+     */
+    fun begin(kind: Kind, app: App, title: String = app.label, strip: Strip = Strip.ELEVATED, from: String = ""): Run {
+        if (from.isNotEmpty()) {
+            inlineOf(from)?.let { v ->
+                if (v.stage is Stage.Ask || v.stage is Stage.Retry) answer(v.key, false)
+                if (v.stage !is Stage.Working) drop(v.key)
+            }
+            val key = keys.getAndIncrement()
+            _state.update { it.copy(runs = it.runs + (key to View(key, kind, app, title, Stage.Working(stoppable = true), strip = strip, from = from))) }
+            return Run(key)
+        }
         _state.value.view?.let { v ->
             when (v.stage) {
                 is Stage.Ask, Stage.Retry -> answer(v.key, false)
@@ -115,11 +165,13 @@ class AppWork(
         return Run(key)
     }
 
-    /** Whether the job on Activity's [row] has its dialogue up. */
-    fun isShowing(row: Long): Boolean = _state.value.view?.row == row
+    /** Whether the job on Activity's [row] is on screen: its dialogue, or its APK's screen. */
+    fun isShowing(row: Long): Boolean = _state.value.runs.values.any { it.row == row && onScreen(it) }
+
+    private fun onScreen(v: View): Boolean = if (v.inline) v.from == looking else _state.value.shown == v.key
 
     /** Activity's row for a hidden job was pressed. */
-    fun showRow(row: Long) = _state.update { s -> s.runs.values.firstOrNull { it.row == row }?.let { s.copy(shown = it.key) } ?: s }
+    fun showRow(row: Long) = _state.update { s -> s.runs.values.firstOrNull { it.row == row && !it.inline }?.let { s.copy(shown = it.key) } ?: s }
 
     /** Out of the way; the work goes on, and Activity has it. */
     fun hide() = _state.update { it.copy(shown = null) }
@@ -138,14 +190,23 @@ class AppWork(
         _state.value.shown?.let { agains[it]?.invoke() }
     }
 
+    /** Show it again, for the job [key]. */
+    fun again(key: Long) {
+        agains[key]?.invoke()
+    }
+
     /** Stop the job that is up. Its coroutine ends where it stands, and so does its row. */
     fun cancelNow() {
-        val v = _state.value.view ?: return
+        _state.value.shown?.let { cancel(it) }
+    }
+
+    fun cancel(key: Long) {
+        val v = _state.value.runs[key] ?: return
         v.row?.let { ledger.requestCancel(it) }
         drop(v.key)
     }
 
-    private fun answer(key: Long, yes: Boolean) {
+    fun answer(key: Long, yes: Boolean) {
         answers.remove(key)?.complete(yes)
     }
 
@@ -221,7 +282,12 @@ class AppWork(
             answers[key] = d
             val before = view?.title ?: title
             put { it.copy(title = title, stage = ask) }
-            _state.update { if (key in it.runs) it.copy(shown = key) else it }
+            val v = view
+            if (v != null && v.inline) {
+                if (!onScreen(v)) bring(v.from)
+            } else {
+                _state.update { if (key in it.runs) it.copy(shown = key) else it }
+            }
             view?.row?.let { ledger.waiting(it, rowSays) }
             val yes = d.await()
             if (yes) {
@@ -266,7 +332,8 @@ class AppWork(
                 opens?.let { ledger.opensApp(row, it) }
                 ledger.finish(row, lines.joinToString(" · "))
             }
-            if (!seen) {
+            // An APK's screen has nothing to dismiss: it stays on Installed with its Open.
+            if (!seen && view?.let { it.inline && onScreen(it) } != true) {
                 drop(key)
                 say(false, said)
                 return
@@ -299,7 +366,7 @@ class AppWork(
         }
 
         private fun end(failed: Boolean, said: String, f: (View) -> View) {
-            if (_state.value.shown == key) {
+            if (view?.let { onScreen(it) } == true) {
                 put(f)
             } else {
                 drop(key)

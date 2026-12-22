@@ -31,8 +31,14 @@ object InstallCase {
 
     data class Phone(val sdk: Int, val abis: List<String>)
 
-    /** [line] is the card's status line, [button] its button, [danger]/[primary] its style, [enabled] false only for CANT. */
-    data class Look(val kind: Kind, val line: String, val button: String, val tone: Tone, val primary: Boolean, val danger: Boolean, val enabled: Boolean)
+    /**
+     * [lines] is the notice beside the button, the longest wording first: the screen shows the first
+     * that fits on one line, since a version's name can be any length. [more] is what its info circle
+     * says, [button] the button, [danger]/[primary] its style, [enabled] false only for CANT.
+     */
+    data class Look(val kind: Kind, val lines: List<String>, val more: String, val button: String, val tone: Tone, val primary: Boolean, val danger: Boolean, val enabled: Boolean) {
+        val line: String get() = lines.first()
+    }
 
     /** Why this phone can't run the APK. */
     sealed interface Cant {
@@ -59,17 +65,54 @@ object InstallCase {
 
     fun of(apk: Apk, installed: Installed?, phone: Phone): Look {
         val was = installed?.let { version(it.versionName, it.versionCode) }.orEmpty()
+        val cut = brief(was)
+        // A key that couldn't be read is compared as nothing, so what might still happen is said.
+        val unread = if (installed != null && (apk.signers.isEmpty() || installed.signers.isEmpty())) {
+            " Filet couldn't compare the signing keys. If they differ, Android refuses it."
+        } else {
+            ""
+        }
         return when (val kind = kind(apk, installed, phone)) {
-            Kind.NEW -> Look(kind, "Not installed", "Install", Tone.PLAIN, primary = true, danger = false, enabled = true)
-            Kind.UPDATE -> Look(kind, "Updates the installed $was", "Update", Tone.PLAIN, primary = true, danger = false, enabled = true)
-            Kind.SAME -> Look(kind, "The same version is installed", "Reinstall", Tone.PLAIN, primary = false, danger = false, enabled = true)
-            Kind.OLDER -> Look(kind, "Older than the installed $was", "Install older", Tone.WARN, primary = false, danger = false, enabled = true)
-            Kind.OTHER_KEY -> Look(kind, "Installed $was is signed with another key", "Uninstall and install", Tone.WARN, primary = false, danger = true, enabled = true)
-            Kind.CANT -> Look(kind, cantLine(cant(apk, phone)!!), "Install", Tone.BAD, primary = false, danger = false, enabled = false)
+            Kind.NEW -> Look(kind, listOf("Not installed"), "No app with this package name is on this phone, so it replaces nothing.", "Install", Tone.PLAIN, primary = true, danger = false, enabled = true)
+            Kind.UPDATE -> Look(
+                kind, listOf("Updates $was · keeps its data", "Updates $was", "Updates $cut"),
+                "$was is installed. This one is newer: it replaces the app and keeps its data.$unread",
+                "Update", Tone.PLAIN, primary = true, danger = false, enabled = true,
+            )
+            Kind.SAME -> Look(kind, listOf("Already installed"), "This version, $was, is installed. Installing it again replaces the app and keeps its data.$unread", "Reinstall", Tone.PLAIN, primary = false, danger = false, enabled = true)
+            Kind.OLDER -> Look(
+                kind, listOf("Older than $was", "Older than $cut"),
+                "$was is installed. Android may only take an older one after uninstalling it, which deletes its data. Filet asks before anything is deleted.$unread",
+                "Install older", Tone.WARN, primary = false, danger = false, enabled = true,
+            )
+            Kind.OTHER_KEY -> Look(
+                kind, listOf("Signed with another key"),
+                "The installed $was has another signing key. Android takes this one only after uninstalling it, which deletes its data. Filet asks before anything is deleted.",
+                "Replace", Tone.WARN, primary = false, danger = true, enabled = true,
+            )
+            Kind.CANT -> {
+                val why = cant(apk, phone)!!
+                Look(kind, listOf(cantBrief(why)), cantBody("This app", why), "Install", Tone.WARN, primary = false, danger = false, enabled = false)
+            }
         }
     }
 
-    /** The card's line: short, with the two numbers or the two processor lists side by side. */
+    /** A version's name cut to fit a notice; the whole of it is behind the info circle. */
+    fun brief(version: String): String = if (version.length <= 12) version else version.take(11) + "…"
+
+    /** Why it can't run here, in the few words the notice has room for; [cantBody] has the numbers. */
+    fun cantBrief(why: Cant): String = when (why) {
+        is Cant.Sdk -> "Needs ${AndroidNames.name(why.needs)}"
+        is Cant.Abi -> "Made for another processor"
+    }
+
+    /** An APK nothing signed: Android installs none, so it is said before a press. */
+    val NOT_SIGNED = Look(
+        Kind.CANT, listOf("Not signed"), "Android installs nothing unsigned. Sign it first with Sign as-is, in Tools below.",
+        "Install", Tone.WARN, primary = false, danger = false, enabled = false,
+    )
+
+    /** Activity's line: short, with the two numbers or the two processor lists side by side. */
     fun cantLine(why: Cant): String = when (why) {
         is Cant.Sdk -> "Needs ${AndroidNames.name(why.needs)} · this phone has ${AndroidNames.number(why.has)}"
         is Cant.Abi -> "Built for ${why.built.joinToString(", ")} · this phone runs ${why.phone.first()}"
@@ -92,6 +135,8 @@ object InstallCase {
  */
 object AndroidNames {
     private val names = mapOf(
+        1 to "1.0", 2 to "1.1", 3 to "1.5", 4 to "1.6", 5 to "2.0", 6 to "2.0.1", 7 to "2.1", 8 to "2.2", 9 to "2.3", 10 to "2.3.3",
+        11 to "3.0", 12 to "3.1", 13 to "3.2", 14 to "4.0", 15 to "4.0.3", 16 to "4.1", 17 to "4.2", 18 to "4.3", 19 to "4.4", 20 to "4.4W",
         21 to "5.0", 22 to "5.1", 23 to "6", 24 to "7", 25 to "7.1", 26 to "8", 27 to "8.1", 28 to "9",
         29 to "10", 30 to "11", 31 to "12", 32 to "12L", 33 to "13", 34 to "14", 35 to "15", 36 to "16",
     )

@@ -35,19 +35,19 @@ class InstallCaseTest {
     fun `a higher version under the same key updates, the same version reinstalls, a lower one is older`() {
         val up = InstallCase.of(apk(code = 2), had(code = 1), phone)
         assertEquals(Kind.UPDATE, up.kind)
-        assertEquals("Updates the installed 0.0.1", up.line)
+        assertEquals(listOf("Updates 0.0.1 · keeps its data", "Updates 0.0.1", "Updates 0.0.1"), up.lines)
         assertEquals("Update", up.button)
         assertTrue(up.primary)
 
         val same = InstallCase.of(apk(code = 1), had(code = 1), phone)
         assertEquals(Kind.SAME, same.kind)
-        assertEquals("The same version is installed", same.line)
+        assertEquals("Already installed", same.line)
         assertEquals("Reinstall", same.button)
         assertFalse(same.primary)
 
         val older = InstallCase.of(apk(code = 1, name = "0.0.1"), had(code = 2, name = "0.0.2"), phone)
         assertEquals(Kind.OLDER, older.kind)
-        assertEquals("Older than the installed 0.0.2", older.line)
+        assertEquals("Older than 0.0.2", older.line)
         assertEquals("Install older", older.button)
         assertEquals(Tone.WARN, older.tone)
         assertFalse(older.danger)
@@ -58,9 +58,10 @@ class InstallCaseTest {
         for (code in listOf(1L, 2L, 9L)) {
             val look = InstallCase.of(apk(code = code, signers = b), had(code = 2), phone)
             assertEquals(Kind.OTHER_KEY, look.kind)
-            assertEquals("Installed 0.0.1 is signed with another key", look.line)
-            assertEquals("Uninstall and install", look.button)
-            assertEquals(Tone.WARN, look.tone)
+            assertEquals("Signed with another key", look.line)
+            assertEquals("Replace", look.button)
+            assertTrue(look.more, "deletes its data" in look.more)
+                        assertEquals(Tone.WARN, look.tone)
             assertTrue(look.danger)
             assertFalse(look.primary)
         }
@@ -80,16 +81,16 @@ class InstallCaseTest {
     @Test
     fun `a version with no name reads as its code`() {
         val look = InstallCase.of(apk(code = 3, name = null), had(code = 2, name = " "), phone)
-        assertEquals("Updates the installed 2", look.line)
+        assertEquals("Updates 2", look.lines[1])
     }
 
     @Test
     fun `an APK for a newer Android can't be installed, whatever else is true`() {
         val look = InstallCase.of(apk(min = 34, signers = b), had(), phone)
         assertEquals(Kind.CANT, look.kind)
-        assertEquals("Needs Android 14 · this phone has 12", look.line)
+        assertEquals("Needs Android 14", look.line)
         assertEquals("Install", look.button)
-        assertEquals(Tone.BAD, look.tone)
+        assertEquals(Tone.WARN, look.tone)
         assertFalse(look.enabled)
         assertFalse(look.primary)
         assertFalse(look.danger)
@@ -101,7 +102,7 @@ class InstallCaseTest {
         val x86 = apk(abis = listOf("x86", "x86_64"))
         val look = InstallCase.of(x86, null, phone)
         assertEquals(Kind.CANT, look.kind)
-        assertEquals("Built for x86, x86_64 · this phone runs arm64-v8a", look.line)
+        assertEquals("Made for another processor", look.line)
         assertFalse(look.enabled)
         assertEquals("Argus is built for x86, x86_64, and this phone runs arm64-v8a, armeabi-v7a.", InstallCase.cantBody("Argus", InstallCase.cant(x86, phone)!!))
     }
@@ -129,5 +130,13 @@ class InstallCaseTest {
         assertEquals(ComingBack.Look.KEEP, ComingBack.decide(waitingOnAndroid = true, androidBusy = true))
         assertEquals(ComingBack.Look.KEEP, ComingBack.decide(waitingOnAndroid = true, androidBusy = null))
         assertEquals(ComingBack.Look.STILL_OPEN, ComingBack.decide(waitingOnAndroid = true, androidBusy = false))
+    }
+
+    @Test fun a_long_version_has_a_wording_that_fits() {
+        val long = "2024.11.03.123456-beta"
+        val look = InstallCase.of(apk(code = 2), had(code = 1, name = long), phone)
+        assertEquals("Updates 2024.11.03.…", look.lines.last())
+        assertTrue("the whole of it is behind the circle", long in look.more)
+        assertEquals("0.0.1", InstallCase.brief("0.0.1"))
     }
 }

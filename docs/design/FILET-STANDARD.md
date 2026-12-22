@@ -303,7 +303,8 @@ the tag by hand.
      `high`), for a live answer at the top of a form, Filter's "N files match · X of the Y here".
      `DlgStatus(…, busy = true)` with no share: the same bar, moving, for work whose length
      isn't known.
-   - **A dialogue that runs the work it asked about** (the app work dialogue,
+   - **A dialogue that runs the work it asked about** (the app work dialogue, for jobs with
+     no APK file: Undo update and Clear data; an install runs in the Install panel instead,
      `apk/AppWorkDialog.kt`, pipe `app-jobs`; mock `filet-app-work-mock.html`: an install through
      Elevated access, going back a version, Undo update, Clear data) is a `DlgForm.CARD` and stays up
      from the question to the answer. Two boxes, 11 dp corners, on `sunken`:
@@ -512,7 +513,7 @@ No Material `Card`. [M material] Four kinds:
 | **Strip note** | `SplitNote` (above a split archive's listing) | `sunken`, no edge | 11 dp | none |
 | **Head note** | an APK workspace's inner folders (`WorkingCopyHead`, one line with its way back) | `sunken`, no edge | 11 dp | none |
 | **Head dashboard** | an APK workspace's top (`WorkspaceDashboard`) | `sunken`, 1 dp `lineSoft` edge | 12 dp | none |
-| **Pinned card** | the APK screen's Install (`ApkInstallCard`): one line tall (`ApkToolRow(oneLine = true)`: its line and its button side by side), at the foot of the tools' column on a dark tint that fades in above it, so rows passing behind don't read through. The list leaves its measured height (`ui/PinnedFoot.kt`) as room to scroll clear of it | `raised` washed with `accent` at 12 %, 1 dp `accent` edge at 35 %: its own colour, apart from the tools' folds | 11 dp | 6 dp |
+| **Install panel** | the APK screen's app and its Install (`ApkInstallPanel`, mock `filet-apk-install-inline-mock.html`, look A2): icon, name and tags, then ONE row in every case, the notice on the left on one line (the longest wording that fits, 11.5 sp, its circle beside it) and a 40 dp round-ended button on the right; the question, the steps and the way strip open under it | `sunken` with a wash from the top, `accent` 13 % and an `accent` 40 % edge only through Elevated access, else neutral with `outline` | 14 dp | none |
 | **Shelf card** | Music's album and artist cards (`music/MusicShelves.kt`) | its cover (an artist's round, the four-up clipped to a circle) | 14 dp (round: full) | none |
 
 **Rules**

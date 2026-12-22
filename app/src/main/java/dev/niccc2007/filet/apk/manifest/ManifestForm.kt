@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.apk.ActionChip
+import dev.niccc2007.filet.apk.AndroidNames
 import dev.niccc2007.filet.apk.ChipKind
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.ui.dialogs.DlgChip
@@ -236,7 +237,7 @@ internal fun ManifestForm(state: ManifestFormState, stringOf: (String) -> String
                         },
                         hint = if (which == Manifest.Sdk.MAX) "none" else null,
                         numeric = true,
-                        suffix = v?.let { AndroidVersions.name(it) },
+                        suffix = v?.let { AndroidNames.name(it) },
                     )
                 }
             }
@@ -395,7 +396,7 @@ private fun PermissionRow(
             )
             val tail = when {
                 gone -> " · removed"
-                max != null -> " · up to " + AndroidVersions.name(max)
+                max != null -> " · up to " + AndroidNames.name(max)
                 else -> ""
             }
             Text(name + tail, fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = colors.fg3, maxLines = 2, overflow = TextOverflow.Ellipsis)

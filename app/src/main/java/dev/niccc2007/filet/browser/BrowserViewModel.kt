@@ -1062,6 +1062,10 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     private val _openRequest = MutableStateFlow<OpenRequest?>(null)
     val openRequest: StateFlow<OpenRequest?> = _openRequest.asStateFlow()
 
+    /** Elevated access is running: an install shown before it starts wears its colour. */
+    val elevatedOn: StateFlow<Boolean> = graph.elevated.state.map { it is dev.niccc2007.filet.elevated.Elevated.State.On }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, graph.elevated.running)
+
     init {
         // Elevated access starting or stopping opens or closes Android/data and obb, so a pane
         // showing one lists again (its refusal note turns into the folder, or back).
@@ -8385,8 +8389,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         _openRequest.value = swap(_openRequest.value)
     }
 
+    private fun onApkScreen(path: String): Boolean =
+        _openRequest.value?.let { it.handler == HandlerId.APK && it.node.path.toString() == path } == true
+
     /** The APK screen of the APK at [path], over whatever is open. */
     fun openApkAt(path: String) {
+        if (onApkScreen(path)) return
         viewModelScope.launch {
             val node = runCatching { graph.vfs.stat(VPath.parse(path)) }.getOrNull()
                 ?: run { toast("That APK isn't there any more."); return@launch }
@@ -8396,12 +8404,13 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     /**
      * Show on a running Activity row: where that job lives. A copy waiting on a taken name, its
-     * question; an APK step, the APK's screen; an app job, its dialogue.
+     * question; an APK step or an install, the APK's screen; another app job, its dialogue.
      */
     fun showJob(job: dev.niccc2007.filet.jobs.Job) {
         when {
             dev.niccc2007.filet.clash.ClashGate.show(job.id) -> Unit
             job.kind == dev.niccc2007.filet.jobs.JobKind.APK -> openApkAt(job.from)
+            job.kind == dev.niccc2007.filet.jobs.JobKind.APP && job.from.isNotEmpty() -> openApkAt(job.from)
             else -> appJobs.work.showRow(job.id)
         }
     }
@@ -8420,7 +8429,30 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
+    /**
+     * Whether the APK screen may read [node] for what it holds. Reading a Locker's file for an
+     * install would stage an unsealed copy, so that one shows the install alone. A bundle is read
+     * through its base APK, like any other.
+     */
+    fun apkScreenReads(node: VNode): Boolean =
+        !(lockerPrivate(node) && appJobs.work.inlineOf(node.path.toString()) != null)
+
     private fun installApkNow(node: VNode) {
+        // Every install happens on its APK's own screen, wherever it was asked for. One already
+        // running there is shown, never started twice.
+        val from = node.path.toString()
+        val running = appJobs.work.inlineOf(from)?.stage.let {
+            it is dev.niccc2007.filet.apk.AppWork.Stage.Working || it is dev.niccc2007.filet.apk.AppWork.Stage.Ask
+        }
+        appJobs.work.bring = ::openApkAt
+        fun toItsScreen() {
+            appJobs.work.looksAt(from)
+            if (!onApkScreen(from)) openApkOver(node)
+        }
+        if (running) {
+            toItsScreen()
+            return
+        }
         viewModelScope.launch {
             // Out of the Locker, the Locker stays open until the last byte is in the install
             // session: a lock asked for meanwhile waits for it, as it does for any send.
@@ -8439,7 +8471,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 }
             }
             try {
-                // Every install is one dialogue ([appJobs]), with or without Elevated access.
+                toItsScreen()
+                // Every install goes through [appJobs], with or without Elevated access.
                 // A split bundle is a base plus its per-architecture, per-density and per-language
                 // pieces, committed together in one session. An APK is streamed into a session by
                 // Filet itself, so one with no plain path (inside a zip, in a closed folder, on a
@@ -8630,9 +8663,6 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     /** The icon inside an APK file, for the inspector's identity block. On a share too. */
     suspend fun apkIcon(node: VNode): android.graphics.Bitmap? = graph.apkTools.icon(node.path, 128)
-
-    /** What is already installed under [packageName]: its version code and signing digest. */
-    suspend fun installedFacts(packageName: String) = graph.apkTools.installedFacts(packageName)
 
     /** How many of [permissions] Android classes as dangerous. */
     suspend fun dangerousPermissionCount(permissions: List<String>) =
