@@ -23,7 +23,7 @@ object WebClientLimit {
     /** `0xFFFFFFFF`, the most a DWORD holds - just under 4.3 GB, and as high as Windows goes. */
     const val MAX = 0xFFFF_FFFFL
 
-    sealed interface Verdict {
+    sealed interface Verdict : java.io.Serializable {
         data class Fine(val limit: Long) : Verdict
         data class Capped(val limit: Long) : Verdict
         /** No WebClient service at all - Windows Server without the WebDAV redirector feature. */

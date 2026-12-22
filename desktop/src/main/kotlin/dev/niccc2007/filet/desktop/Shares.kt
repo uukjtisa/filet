@@ -29,7 +29,7 @@ data class Share(
      */
     val user: String = "",
     val ha1: String = "",
-) {
+) : java.io.Serializable {
     /** Whether a request must also sign in after naming this share's code. */
     val signIn: Boolean get() = user.isNotBlank() && ha1.isNotBlank()
 }

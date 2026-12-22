@@ -76,9 +76,9 @@ data class Attached(
      * turned off, and the tool puts it back.
      */
     val own: Boolean = false,
-)
+) : java.io.Serializable
 
-sealed interface MountResult {
+sealed interface MountResult : java.io.Serializable {
     data class Ok(val where: String) : MountResult
 
     /**

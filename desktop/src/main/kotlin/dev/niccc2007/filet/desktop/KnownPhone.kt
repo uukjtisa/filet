@@ -39,6 +39,6 @@ data class KnownPhone(
      * tool runs, so it is put back when the tool starts and its phone answers. Unmount clears it.
      */
     val keep: Boolean = false,
-) {
+) : java.io.Serializable {
     val target: DavTarget get() = DavTarget(host, port, secure, base, code)
 }

@@ -16,7 +16,7 @@ import java.security.MessageDigest
 import java.time.Duration
 import java.util.Base64
 
-sealed interface UpdateState {
+sealed interface UpdateState : java.io.Serializable {
     data object Idle : UpdateState
     data object Checking : UpdateState
     /** Checked, and nothing newer. Shown only after a check that was asked for. */

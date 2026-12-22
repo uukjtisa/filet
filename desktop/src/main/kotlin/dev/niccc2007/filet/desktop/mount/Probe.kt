@@ -16,7 +16,7 @@ import java.time.Duration
  * the end. Nothing on the server side can change what Explorer draws, so the tool reads the real
  * figure itself and shows it on the mount row - at least one place on the PC tells the truth.
  */
-data class Space(val usedBytes: Long, val availableBytes: Long) {
+data class Space(val usedBytes: Long, val availableBytes: Long) : java.io.Serializable {
     val totalBytes: Long get() = usedBytes + availableBytes
 }
 

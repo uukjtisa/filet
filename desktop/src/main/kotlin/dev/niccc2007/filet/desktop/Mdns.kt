@@ -37,7 +37,7 @@ data class Peer(
     val addresses: List<String> = emptyList(),
     /** TXT `auth`: the share asks for a user and password on top of its code. */
     val signIn: Boolean = false,
-) {
+) : java.io.Serializable {
     /** Same identity rule as [DavHost.key]: one device can offer several shares on one port. */
     val key: String get() = "$host:$port/$name"
 

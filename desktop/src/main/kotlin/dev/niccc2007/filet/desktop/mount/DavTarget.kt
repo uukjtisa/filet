@@ -23,7 +23,7 @@ data class DavTarget(
      */
     val user: String = "",
     val password: String = "",
-) {
+) : java.io.Serializable {
     /** The same endpoint without its sign-in: what the OS reports a mounted drive as. */
     fun bare(): DavTarget = if (user.isEmpty() && password.isEmpty()) this else copy(user = "", password = "")
 

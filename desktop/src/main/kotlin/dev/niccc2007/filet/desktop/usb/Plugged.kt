@@ -44,7 +44,7 @@ class PluggedController(
         val since: String? = null,
         val note: String? = null,
         val auto: Boolean = false,
-    ) {
+    ) : java.io.Serializable {
         /** "NCO-LX1 · Android 12 · USB", leaving out what isn't known. */
         val line: String get() = listOfNotNull(model.ifBlank { null }, android.ifBlank { null }?.let { "Android $it" }, "USB").joinToString(" · ")
     }

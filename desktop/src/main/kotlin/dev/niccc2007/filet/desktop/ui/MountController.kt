@@ -37,7 +37,7 @@ data class MountView(
     val answering: Boolean? = null,
     /** Why it is not answering, when the share said something more specific than silence. */
     val note: String? = null,
-)
+) : java.io.Serializable
 
 /**
  * The mounting half's state: the saved phones, and the drives as the OS reports them.

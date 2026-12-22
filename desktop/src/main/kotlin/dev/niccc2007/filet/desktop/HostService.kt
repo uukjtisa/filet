@@ -56,10 +56,10 @@ data class Endpoint(
     val port: Int = 0,
     /** Every address it can be reached on, the chosen one first. What a share's QR carries. */
     val hosts: List<String> = emptyList(),
-)
+) : java.io.Serializable
 
 /** One way to reach a share: the adapter, its address and the full one-string URL. */
-data class AddressUrl(val adapter: String, val ip: String, val url: String)
+data class AddressUrl(val adapter: String, val ip: String, val url: String) : java.io.Serializable
 
 /**
  * Configured folders, served by `:core-dav`'s `WebDavServer`, announced over mDNS.

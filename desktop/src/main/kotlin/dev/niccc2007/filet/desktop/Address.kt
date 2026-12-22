@@ -57,7 +57,7 @@ object Address {
 }
 
 /** One IPv4 address this PC holds on a LAN, with the adapter it belongs to. */
-data class HostAddress(val ip: String, val prefix: Int, val adapter: String)
+data class HostAddress(val ip: String, val prefix: Int, val adapter: String) : java.io.Serializable
 
 /**
  * Where the address in use came from, so the window offers only the action that changes it

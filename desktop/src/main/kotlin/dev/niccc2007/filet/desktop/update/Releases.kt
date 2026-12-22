@@ -11,10 +11,10 @@ data class Offer(
     val page: String,
     val notes: String,
     val installer: Asset,
-)
+) : java.io.Serializable
 
 /** [sha256] is GitHub's own digest of the uploaded file, lower-case hex. */
-data class Asset(val name: String, val url: String, val size: Long, val sha256: String)
+data class Asset(val name: String, val url: String, val size: Long, val sha256: String) : java.io.Serializable
 
 /**
  * Which GitHub release, if any, this copy should update to. Pure, so every rule is tested.
