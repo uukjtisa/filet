@@ -1,7 +1,6 @@
 package dev.niccc2007.filet.apk
 
 import com.reandroid.apk.ApkModule
-import com.reandroid.apk.ApkSplitInfoCleaner
 import com.reandroid.arsc.chunk.xml.ResXmlElement
 import java.io.File
 import java.util.zip.CRC32
@@ -45,7 +44,12 @@ object BundleMerge {
      * for splits that will never come and refuses the install. By id and by name, since ARSCLib's
      * cleaner misses requiredSplitTypes and splitTypes when they carry an id.
      */
-    private val SPLIT_IDS = intArrayOf(0x01010591, 0x0101064e, 0x0101064f)
+    private const val NAME = 0x01010003
+    private val SPLIT_META = listOf("com.android.vending.", "com.android.stamp.", "com.android.dynamic.apk.")
+    private val SPLIT_CODE = listOf("com.google.android.play.core.missingsplits.", "com.google.android.play.core.assetpacks.")
+
+    /** isSplitRequired, requiredSplitTypes, splitTypes, isFeatureSplit; and extractNativeLibs, so libraries install packed or not. */
+    private val SPLIT_IDS = intArrayOf(0x01010591, 0x0101064e, 0x0101064f, 0x0101055b, 0x010104ea)
     private val SPLIT_NAMES = listOf("isSplitRequired", "requiredSplitTypes", "splitTypes")
 
     fun merge(apks: List<File>, out: File, watch: Watch): Merged {
@@ -117,20 +121,36 @@ object BundleMerge {
         }
 
         watch.step(MANIFEST)
-        val before = zips[0].entries().asSequence().map { it.name }.toList()
-        ApkSplitInfoCleaner.cleanSplitInfo(base)
-        // What the cleaner dropped from the base (the list of its language splits) isn't written.
-        before.filter { it.startsWith("res/") && base.zipEntryMap.getInputSource(it) == null }.forEach { files.remove(it) }
-        listOfNotNull<ResXmlElement>(manifest.manifestElement, manifest.applicationElement).forEach { e ->
-            SPLIT_IDS.forEach { e.removeAttributesWithId(it) }
-            SPLIT_NAMES.forEach { e.removeAttributesWithName(it) }
-        }
+        forgetPieces(manifest.manifestElement)
         val minSdk = manifest.minSdkVersion ?: ApkSign.MIN_SDK
         val table = if (base.hasTableBlock()) base.tableBlock.let { it.refresh(); it.bytes } else null
         manifest.refresh()
         val manifestBytes = manifest.bytes
 
         return Ready(manifestBytes, table, files, dexes, minSdk, clashes)
+    }
+
+    /**
+     * Takes out of [root] everything that says the app comes in pieces, or Android and the app's own
+     * checks wait for pieces that never come.
+     *
+     * Not the library's cleaner: it also deletes the resources these elements point at, and on one
+     * browser's bundle of 19 APKs it met an empty entry doing that and ended the merge. What made the
+     * entry empty isn't known: a reference to nothing, or to several languages, doesn't. The list of
+     * language splits they point at is small and nothing reads it once they are gone, so it stays.
+     */
+    private fun forgetPieces(root: ResXmlElement) {
+        val all = root.recursiveElements().asSequence().toList()
+        for (e in all) {
+            val name = e.searchAttributeByResourceId(NAME)?.valueAsString.orEmpty()
+            val told = e.name == "meta-data" && SPLIT_META.any(name::startsWith)
+            val waits = (e.name == "activity" || e.name == "service") && SPLIT_CODE.any(name::startsWith)
+            if (told || waits) e.removeSelf()
+        }
+        for (e in listOf(root) + all) {
+            SPLIT_IDS.forEach { e.removeAttributesWithId(it) }
+            SPLIT_NAMES.forEach { e.removeAttributesWithName(it) }
+        }
     }
 
     private fun write(out: File, manifest: ByteArray, table: ByteArray?, files: Map<String, Source>, total: Long, watch: Watch) {
