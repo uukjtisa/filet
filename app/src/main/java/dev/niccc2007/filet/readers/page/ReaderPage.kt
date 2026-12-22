@@ -8,6 +8,8 @@ import dev.niccc2007.filet.readers.engine.DocStart
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.MutableContextWrapper
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -58,6 +60,10 @@ class ReaderPage(
     private val limit = MailLimit()
     private var closed = false
     private var dead = false
+
+    // Not the view's own post: that keeps everything back until the view is on a screen, and the page that
+    // reads a PDF's words never is. All it said was lost, and the first long press waited for good.
+    private val main = Handler(Looper.getMainLooper())
 
     // A page made early belongs to no screen yet: the one it is shown on is put in here.
     private val holder = MutableContextWrapper(context)
@@ -173,7 +179,7 @@ class ReaderPage(
                 }
                 is ReaderOrigin.Ask.Say -> {
                     if (limit.take(ask.json.length, SystemClock.elapsedRealtime())) {
-                        ReaderMail.read(ask.json)?.let { mail -> v.post { if (!closed) job?.onMail?.invoke(mail) } }
+                        ReaderMail.read(ask.json)?.let { mail -> main.post { if (!closed) job?.onMail?.invoke(mail) } }
                     }
                     answer(200, "OK", "text/plain", ByteArrayInputStream(ByteArray(0)))
                 }
