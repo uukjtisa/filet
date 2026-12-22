@@ -1672,6 +1672,19 @@ private fun FolderBody(
             }
     }
 
+    // A folder with documents or books in it: the engine most of them need gets ready while the list
+    // is at rest. Only names are looked at; what is started, and when it is let go, is DocEngines' own.
+    val screen = LocalContext.current
+    LaunchedEffect(pane.id, s.cwd, s.loading) {
+        if (s.loading) return@LaunchedEffect
+        val kind = dev.niccc2007.filet.readers.DocEngines.likely(s.visible.map { it.name }) ?: return@LaunchedEffect
+        snapshotFlow { listState.isScrollInProgress || gridState.isScrollInProgress }.collectLatest { moving ->
+            if (moving) return@collectLatest
+            kotlinx.coroutines.delay(600)
+            dev.niccc2007.filet.readers.DocEngines.expect(screen, kind)
+        }
+    }
+
     // The row a long press in the search results opened a menu for. The same sheet every other
     // list uses, so the actions do not differ by which screen you found the file on.
     var searchMenuFor by remember { mutableStateOf<VNode?>(null) }
