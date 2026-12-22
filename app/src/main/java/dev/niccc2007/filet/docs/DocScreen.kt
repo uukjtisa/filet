@@ -403,6 +403,9 @@ class DocPageState internal constructor() {
     /** The block at the top of the screen, for the Contents sheet's "you are here". */
     internal val topBlock: Int
         get() = visible.getOrNull((list.firstVisibleItemIndex - lead).coerceAtLeast(0)) ?: 0
+
+    /** Whether it has been scrolled away from its top. */
+    internal val moved: Boolean get() = list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0
 }
 
 @Composable
@@ -967,7 +970,7 @@ internal fun tableHint(mode: TableMode): String = when (mode) {
 }
 
 @Composable
-private fun StepButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun StepButton(label: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = Filet.colors
     Text(
         label,
@@ -989,7 +992,7 @@ private fun StepButton(label: String, enabled: Boolean, onClick: () -> Unit) {
  * to leave the app for an address nobody has read yet. The address is shown in full.
  */
 @Composable
-private fun LinkSheet(url: String, onDismiss: () -> Unit, say: (String) -> Unit) {
+internal fun LinkSheet(url: String, onDismiss: () -> Unit, say: (String) -> Unit) {
     val context = LocalContext.current
     val mail = url.startsWith("mailto:")
     Dlg(onDismiss = onDismiss) {

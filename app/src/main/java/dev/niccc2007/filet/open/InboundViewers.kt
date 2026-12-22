@@ -35,6 +35,7 @@ enum class InboundViewer(val alias: String, val label: String, val handler: Hand
     IMAGE(".open.ImageViewer", "Filet Image Viewer", HandlerId.IMAGE),
     PDF(".open.PdfReader", "Filet PDF Reader", HandlerId.PDF),
     DOCUMENT(".open.DocumentReader", "Filet Document Reader", HandlerId.DOC),
+    BOOK(".open.BookReader", "Filet Book Reader", HandlerId.BOOK),
     WEB(".open.WebPageViewer", "Filet Web Page Viewer", HandlerId.WEB),
     ARCHIVE(".open.ArchiveViewer", "Filet Archive Viewer", HandlerId.ARCHIVE),
     APK(".open.ApkInspector", "Filet APK Inspector", HandlerId.APK),

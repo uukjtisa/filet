@@ -79,7 +79,7 @@ import kotlinx.coroutines.withContext
 import dev.niccc2007.filet.ui.downCue
 
 /**
- * A spreadsheet, as a grid.
+ * A spreadsheet, as a grid: an `.ods`, and any other the engine couldn't draw (see `DocEngines`).
  *
  * ## Why this is not `DocScreen`
  *
@@ -112,9 +112,11 @@ import dev.niccc2007.filet.ui.downCue
  * The file's own frozen panes when it has them; otherwise the first row and the first column,
  * which is where a header almost always is. At most [MAX_PIN_ROWS] and [MAX_PIN_COLS], because a
  * desktop that freezes six rows has a screen to spare and a phone does not.
+ *
+ * @param note one line on why this view is here, over the grid.
  */
 @Composable
-fun SheetScreen(vm: BrowserViewModel, node: VNode) {
+fun SheetScreen(vm: BrowserViewModel, node: VNode, note: String? = null, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
     var opened by remember(node.path) { mutableStateOf<SheetOpen?>(null) }
 
     LaunchedEffect(node.path) {
@@ -128,8 +130,10 @@ fun SheetScreen(vm: BrowserViewModel, node: VNode) {
     // under the clock - the bar is also what keeps a viewer clear of the status bar.
     Column(Modifier.fillMaxSize()) {
         ViewerBar(title = node.name, subtitle = node.path.parent?.path.orEmpty(), onClose = { vm.closeHandler() }) {
+            actions()
             dev.niccc2007.filet.handlers.ViewerMore(vm, node, dev.niccc2007.filet.handlers.ViewerKind.SHEET)
         }
+        note?.let { dev.niccc2007.filet.readers.FellBack(it) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val o = opened) {
                 null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -231,7 +235,7 @@ private fun WorkbookView(book: Workbook, node: VNode, onElsewhere: () -> Unit) {
 }
 
 @Composable
-private fun SheetTabs(sheets: List<SheetInfo>, selected: Int, onPick: (Int) -> Unit) {
+internal fun SheetTabs(sheets: List<SheetInfo>, selected: Int, onPick: (Int) -> Unit) {
     val colors = Filet.colors
     HScroll(
         contentPadding = 10.dp,
@@ -881,7 +885,7 @@ private fun GapRow(gap: Line.Gap, gutter: Dp, height: Dp, scale: Float) {
  * formula is a tap away, as a desktop's formula bar is, rather than discarded.
  */
 @Composable
-private fun CellDetail(ref: String, cell: Cell?, onClose: () -> Unit) {
+internal fun CellDetail(ref: String, cell: Cell?, onClose: () -> Unit) {
     val colors = Filet.colors
     Column(
         Modifier

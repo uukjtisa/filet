@@ -94,6 +94,7 @@ object FileTypes {
         "jar" to "application/java-archive",
         "apk" to "application/vnd.android.package-archive",
         "epub" to "application/epub+zip",
+        "cbz" to "application/vnd.comicbook+zip",
         "7z" to "application/x-7z-compressed",
         "rar" to "application/vnd.rar",
         "tar" to "application/x-tar",
@@ -204,7 +205,11 @@ object FileTypes {
         doc("ods", "application/vnd.oasis.opendocument.spreadsheet", compressed = true, icon = "sheet")
         doc("odp", "application/vnd.oasis.opendocument.presentation", compressed = true, icon = "slides")
         doc("rtf", "application/rtf", icon = "word")
-        doc("csv", "text/csv", icon = "sheet")
+        doc("csv", "text/csv", icon = "sheet"); doc("tsv", "text/tab-separated-values", icon = "sheet")
+        // Books that aren't zips in the archive table (.epub and .cbz are there, and are read as books all the same).
+        doc("mobi", "application/x-mobipocket-ebook", compressed = true); doc("azw", "application/vnd.amazon.ebook", compressed = true)
+        doc("azw3", "application/vnd.amazon.ebook", compressed = true)
+        doc("fb2", "application/x-fictionbook+xml"); doc("fbz", "application/x-fictionbook+xml", compressed = true)
         doc("xhtml", "application/xhtml+xml", icon = "markup")
         doc("srt", "application/x-subrip", icon = "subs")
         doc("vtt", "text/vtt", icon = "subs")

@@ -302,11 +302,11 @@ private fun problemText(problem: PdfDoc.Opened?, node: VNode): String = when (pr
 }
 
 @Composable
-private fun PasswordDialog(name: String, wrong: Boolean, onOpen: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun PasswordDialog(name: String, wrong: Boolean, title: String = "Locked PDF", onOpen: (String) -> Unit, onDismiss: () -> Unit) {
     var entry by remember { mutableStateOf("") }
     // Typed input lives in this dialogue, so a stray tap on the scrim must not throw it away.
     Dlg(onDismiss = onDismiss, dismissOnScrim = false) {
-        DlgHeader(FiletIcons.Lock, "Locked PDF", sub = name, onClose = onDismiss)
+        DlgHeader(FiletIcons.Lock, title, sub = name, onClose = onDismiss)
         DlgBody {
             if (wrong) DlgWarn("That password did not open it.", bad = true)
             DlgField("Password", entry, { entry = it }, password = true)

@@ -44,6 +44,29 @@ object WordCut {
         !NOTES.containsMatchIn(xml) && !CONTENTS.containsMatchIn(xml) && fields(xml).all(::safe)
     }
 
+    /**
+     * What a look into the file tells before the engine opens it.
+     *
+     * @param pages about how many there are, by their letters.
+     * @param maths it has equations, which need an engine of their own.
+     * @param first a copy to show the first pages from, or null when it has to wait for the whole.
+     */
+    class Look(val pages: Int, val maths: Boolean, val first: ByteArray?)
+
+    /** Null for a file that isn't a readable Word archive, a locked one among them. */
+    fun look(docx: ByteArray): Look? = runCatching {
+        val body = ZipInputStream(ByteArrayInputStream(docx)).use { z ->
+            generateSequence { z.nextEntry }.firstOrNull { it.name == BODY } ?: return null
+            z.readUpTo(MOST)?.toString(Charsets.UTF_8) ?: return Look(MANY, maths = false, first = null)
+        }
+        val letters = blocks(body)?.blocks?.sumOf { weight(body, it) } ?: (body.length / 6)
+        Look((letters / A_PAGE).coerceAtLeast(1), "<m:oMath" in body, of(docx))
+    }.getOrNull()
+
+    /** Letters on a page, as [weight] counts them, and the count for a text too long to be read here. */
+    private const val A_PAGE = 2_250
+    private const val MANY = 2_000
+
     /** The copy, or null when the file may not be cut, is too short to be worth it, or can't be read. */
     fun of(docx: ByteArray, enough: Int = ENOUGH): ByteArray? = runCatching {
         val entries = LinkedHashMap<String, ByteArray>()

@@ -79,8 +79,9 @@ page(async options => {
   } else take(full)
   now.all = full.v.layoutComplete
   say('shown', { pages: now.v.pageCount }); place()
+  const counting = setInterval(() => { if (gone || full.v.layoutComplete) clearInterval(counting); else say('count', { pages: full.v.pageCount, all: false }) }, 700)
   const done = async () => { await full.doc.waitUntilLayoutComplete(); if (gone) return; full.all = true; say('count', { pages: full.v.pageCount, all: true }); place() }
-  done().catch(failed)
+  done().catch(e => failed(e, true))
 
   let was = innerWidth; new ResizeObserver(() => { if (!now || innerWidth === was) return; was = innerWidth; const q = share(now), zoomed = now.v.getScale() / now.fit; now.v.fitWidth(); now.fit = now.v.getScale(); if (zoomed > 1.01) now.v.setScale(now.fit * zoomed); const s = scroller(now); s.scrollTop = q * (s.scrollHeight - s.clientHeight) }).observe(box)
 

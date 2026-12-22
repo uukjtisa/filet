@@ -15,8 +15,22 @@ class ReaderMailTest {
         assertEquals(ReaderMail.Count(98, true), ReaderMail.read("""{"is":"count","pages":98,"all":true}"""))
         val p = ReaderMail.read("""{"is":"place","item":4,"within":0.25,"whole":0.5,"label":"Compost","mark":"epubcfi(/6/4!/4/2)","end":true}""") as ReaderMail.Place
         assertEquals(4, p.item); assertEquals(0.25f, p.within, 0f); assertEquals("epubcfi(/6/4!/4/2)", p.mark); assertTrue(p.end); assertFalse(p.top)
-        assertEquals(ReaderMail.Contents(listOf(ReaderMail.Entry("One", 0, "a"), ReaderMail.Entry("Two", 1, "b"))), ReaderMail.read("""{"is":"contents","entries":[{"title":"One","mark":"a"},{"title":"Two","depth":1,"mark":"b"}]}"""))
+        assertEquals(ReaderMail.Contents(listOf(ReaderMail.Entry("One", 0, "a", 0f), ReaderMail.Entry("Two", 1, "b", 0.5f)), false), ReaderMail.read("""{"is":"contents","entries":[{"title":"One","mark":"a"},{"title":"Two","depth":1,"mark":"b","at":0.5}],"more":false}"""))
+        assertEquals(ReaderMail.Book("Alice", "L. Carroll", false, true), ReaderMail.read("""{"is":"book","title":"Alice","by":"L. Carroll","fixed":false,"backwards":true}"""))
+        assertEquals(ReaderMail.Ask, ReaderMail.read("""{"is":"ask"}"""))
+        assertEquals(ReaderMail.Peek("down the hole"), ReaderMail.read("""{"is":"peek","text":" down\nthe hole"}"""))
+        assertEquals(ReaderMail.Turned(7), ReaderMail.read("""{"is":"turned","id":7}"""))
+        assertEquals(ReaderMail.Jumped("epubcfi(/6/4)"), ReaderMail.read("""{"is":"jumped","mark":"epubcfi(/6/4)"}"""))
         assertEquals(ReaderMail.Failed(ReaderMail.Why.WRONG_PASSWORD, "x"), ReaderMail.read("""{"is":"failed","why":"wrong_password","detail":"x"}"""))
+    }
+
+    @Test fun `a document that fails halfway is not left half open`() {
+        val whole = ReaderMail.read("""{"is":"failed","why":"engine","whole":true}""") as ReaderMail.Failed
+        val part = ReaderMail.read("""{"is":"failed","why":"engine"}""") as ReaderMail.Failed
+        assertTrue(ReaderState.ends(whole, shown = true))
+        assertFalse("one page of many", ReaderState.ends(part, shown = true))
+        assertTrue("nothing on screen yet", ReaderState.ends(part, shown = false))
+        assertTrue(ReaderState.ends(ReaderMail.Failed(ReaderMail.Why.DAMAGED, ""), shown = true))
     }
 
     @Test fun `anything else is dropped whole`() {
@@ -24,7 +38,7 @@ class ReaderMailTest {
             "", "null", "[]", "3", "\"place\"", "{", "{}", """{"is":"open"}""", """{"is":3}""", """{"is":"shown"} {"is":"shown"}""",
             """{"is":"shown","pages":-1}""", """{"is":"shown","pages":1.5}""", """{"is":"shown","pages":"3"}""", """{"is":"shown","pages":1e12}""",
             """{"is":"place","within":2}""", """{"is":"place","within":-0.1}""", """{"is":"place","top":"yes"}""", """{"is":"place","label":7}""",
-            """{"is":"contents"}""", """{"is":"contents","entries":[3]}""", """{"is":"found","count":2,"at":3}""", """{"is":"failed","why":"because"}""",
+            """{"is":"contents"}""", """{"is":"contents","entries":[{"at":1.5}]}""", """{"is":"book","fixed":"no"}""", """{"is":"turned","id":-1}""", """{"is":"jumped","mark":"a\u0000b"}""", """{"is":"contents","entries":[3]}""", """{"is":"found","count":2,"at":3}""", """{"is":"failed","why":"because"}""",
         )) assertNull(j, ReaderMail.read(j))
     }
 

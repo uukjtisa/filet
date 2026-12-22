@@ -21,8 +21,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground
 #strip .on { color: var(--accent) }
 #strip .on span { border-color: var(--accent) }
 #strip .away span { opacity: .4 }
-.full #notes, .full #strip { display: none }
-.full.over #strip { display: flex; position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, .6) }
+#at { position: absolute; left: 50%; transform: translate(-50%, -34px); padding: 5px 11px; border: 0; border-radius: 13px; background: var(--well); color: var(--ink); font: 10.5px/14px system-ui, sans-serif; z-index: 1 }
+.full #notes, .full #strip, .full:not(.over) #at { display: none }
+.full.over #at { top: 68px !important; transform: translateX(-50%) }
+.full { background: #000 }
+.full.over #strip { display: flex; position: absolute; left: 0; right: 0; bottom: 0; background: var(--ground) }
+.full.over #notes:not([hidden]) { display: block; position: absolute; left: 0; right: 0; bottom: 84px; margin: 0; padding: 9px 12px; background: var(--ground) }
 [hidden] { display: none !important }
 
 /* sheets: the cells under slim headings of our own */

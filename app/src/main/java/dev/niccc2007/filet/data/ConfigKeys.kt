@@ -140,6 +140,8 @@ object ConfigKeys {
         look("read.size", ConfigType.INT),
         look("read.column", ConfigType.BOOL),
         look("read.tables", ConfigType.STRING, names(dev.niccc2007.filet.docs.TableMode.entries)),
+        // How books look: the Reading sheet of a book (readers/book/BookLook.kt).
+        look("read.book", ConfigType.JSON),
         look("drawer.hidden", ConfigType.STRING_SET),
         look("drawer.quick", ConfigType.BOOL),
         look("drawer.recent", ConfigType.BOOL),

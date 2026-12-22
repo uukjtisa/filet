@@ -246,6 +246,7 @@ internal fun iconOf(h: HandlerId) = when (h) {
     HandlerId.PDF -> FiletIcons.Doc
     HandlerId.DOC -> FiletIcons.Doc
     HandlerId.WEB -> FiletIcons.Eye
+    HandlerId.BOOK -> FiletIcons.Book
     HandlerId.METADATA -> FiletIcons.Info
     HandlerId.EXTERNAL -> FiletIcons.Share
 }

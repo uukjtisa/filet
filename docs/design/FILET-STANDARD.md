@@ -900,6 +900,25 @@ No Material `Card`. [M material] Four kinds:
   workspace), leaving a side with edits asks first (`SwitchAsk`: Cancel, Don't save in `bad`,
   Save and open … primary), and the side left stays composed beneath, so the code editor's cursor,
   scroll and undo are there on the way back.
+  - Word's **Pages** and **Reading** (`readers/word/WordScreen.kt`) wear the same switch. While the pages
+    are still being laid out under the text, Pages carries the running mark (`SegMark`).
+- **The readers** (`readers/`): Word pages, slides, sheets and books, each drawn in one locked page.
+  - **Find** is `FindBar` under the viewer's bar, on `high`: the words, the count ("3 of 18", an ellipsis
+    while it looks, "No matches"), Previous, Next, Close. One for all four.
+  - **The place** is `PagePill`, "3 / 48", 14 dp over the page's foot; a tap asks for a page (`GoToDialog`).
+  - **Contents** is `ContentsDialog`: the title, "page 12" in 10 sp `fg3` at the end, "here" in `accent`.
+  - **A sheet's sizes** are a panel at its foot: `raised`, 14 dp corners, a `lineSoft` edge, an 8 dp shadow,
+    330 dp wide sideways. `DlgSegments` picks Size, Columns or Rows, one `FiletSlider` changes it with its
+    state in words beside it, and two buttons under it fill the screen or go back to Excel's own sizes.
+    Size follows the finger; columns and rows change when it lifts.
+  - **A book's bars** come with a tap in the middle: the viewer's bar, and at the foot, on the ground at 97%,
+    the chapter, a 10 dp track with a mark at each chapter and a 4 × 24 dp thumb, the page and what is left of
+    the chapter. Sliding shows a 172 dp card of where the finger is, and nothing moves until it lifts.
+  - **After a jump** a pill at the foot offers "Back to page 12" and a cross. It goes by itself after 5 turns.
+  - **Papers** (`ui/theme/Papers.kt`) are the grounds documents lie on, apart from the palette: a workbook's
+    white, a book's White, Cream, Sepia and Black. Filet's own controls never wear them.
+  - **What can't be shown** says so in two lines with Open in another app and Close (`ReaderMessage`). Where an
+    older view takes over, one `warn` line over it says why (`FellBack`).
 - **An edit form over a file's text** (`ManifestForm`): sections with a 13 sp title and a `fg3`
   count; a field, switch or row that differs from the file as opened has a 5 dp `accent` dot in a
   14 dp gutter before it. A removed list row stays, struck through in `fg3`, with Undo, until Save.

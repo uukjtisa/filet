@@ -29,7 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * The reader for everything that turns into a [Doc]: Markdown, DOCX, PPTX.
+ * The reader for documents: Markdown, Word, slides and sheets.
  *
  * One screen, one reader per format, and the format is chosen from the extension rather than
  * sniffed - these three are told apart by their names in every file manager, and a DOCX that
@@ -37,6 +37,24 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun DocumentScreen(vm: BrowserViewModel, node: VNode) {
+    // Pages, slides and sheets are drawn by the reader engine, which falls back to the views below
+    // on a phone or a file it can't manage. See `DocEngines`.
+    when (dev.niccc2007.filet.readers.DocEngines.drawFor(node.name)) {
+        dev.niccc2007.filet.readers.DocEngines.Draw.WORD -> dev.niccc2007.filet.readers.word.WordScreen(vm, node)
+        dev.niccc2007.filet.readers.DocEngines.Draw.SLIDES -> dev.niccc2007.filet.readers.slides.SlidesScreen(vm, node)
+        dev.niccc2007.filet.readers.DocEngines.Draw.SHEET -> dev.niccc2007.filet.readers.sheet.SheetPageScreen(vm, node)
+        dev.niccc2007.filet.readers.DocEngines.Draw.BOOK -> dev.niccc2007.filet.readers.book.BookScreen(vm, node)
+        dev.niccc2007.filet.readers.DocEngines.Draw.PLAIN -> PlainDocumentScreen(vm, node)
+    }
+}
+
+/**
+ * A document read by Filet's own readers: Markdown, and what the engines leave to them.
+ *
+ * @param note one line on why this view is here, where the pages were expected.
+ */
+@Composable
+internal fun PlainDocumentScreen(vm: BrowserViewModel, node: VNode, note: String? = null) {
     // A sheet is not a document. It scrolls in two directions, it keeps its headers pinned, and
     // a cell has a value, a display form and possibly a formula - none of which a `Doc` block
     // can carry. So it gets its own reader and its own screen, routed here because this is the
@@ -116,7 +134,10 @@ fun DocumentScreen(vm: BrowserViewModel, node: VNode) {
             dev.niccc2007.filet.handlers.ViewerMore(vm, node, dev.niccc2007.filet.handlers.ViewerKind.DOCUMENT)
         }
         val current = doc
+        if (note != null && error == null) dev.niccc2007.filet.readers.FellBack(note)
         when {
+            // Neither the engine nor this could read it.
+            error != null && note != null -> dev.niccc2007.filet.readers.Unreadable(vm, node)
             error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(error.orEmpty(), fontSize = 12.sp, color = colors.warn, modifier = Modifier.padding(28.dp))
             }
@@ -139,9 +160,10 @@ fun DocumentScreen(vm: BrowserViewModel, node: VNode) {
  * | Extension              | View                                            | Edit                                      |
  * |------------------------|-------------------------------------------------|-------------------------------------------|
  * | md markdown mdown mkd  | rendered (`MarkdownReader`), in the code editor | one switch to the source and back         |
- * | docx                   | headings, emphasis, lists, tables, pictures     | text of paragraphs, in place (`OfficeEditScreen`) |
- * | pptx                   | slides in deck order, pictures, tables, notes   | text of slide paragraphs, in place        |
- * | xlsx xlsm ods          | grid (`SheetScreen`)                            | no                                        |
+ * | docx                   | pages, or the text (`WordScreen`)               | text of paragraphs, in place (`OfficeEditScreen`) |
+ * | pptx                   | one slide at a time (`SlidesScreen`)            | text of slide paragraphs, in place        |
+ * | xlsx xlsm csv tsv      | the sheet, filling the screen (`SheetPageScreen`) | csv and tsv in the code editor          |
+ * | ods                    | grid (`SheetScreen`)                            | no                                        |
  * | pdf                    | pages (`PdfScreen`)                             | no                                        |
  * | html htm xhtml         | rendered (`HtmlScreen`)                         | source, in the one code editor            |
  * | anything else here     | as one block of text                            | in the code editor                        |
@@ -152,7 +174,8 @@ fun DocumentScreen(vm: BrowserViewModel, node: VNode) {
  * that ceiling means a document model that round-trips, which no GPL-compatible library on
  * Android offers at a size this app would accept; see `OfficeReader` on POI.
  *
- * Not read at all, and routed to another app: doc, ppt, xls (binary Office), odt, odp, rtf, epub.
+ * Not read at all, and routed to another app: doc, ppt, xls (binary Office), odt, odp, rtf. Books are
+ * `BookScreen`'s, and which of all this an engine draws is `DocEngines`.
  */
 enum class DocFormat {
     MARKDOWN, WORD, SLIDES,
@@ -173,7 +196,7 @@ enum class DocFormat {
             "md", "markdown", "mdown", "mkd" -> MARKDOWN
             "docx" -> WORD
             "pptx" -> SLIDES
-            "xlsx", "xlsm", "ods" -> SHEET
+            "xlsx", "xlsm", "ods", "csv", "tsv" -> SHEET
             else -> NONE
         }
 
@@ -181,7 +204,7 @@ enum class DocFormat {
         val EXTENSIONS: Set<String> =
             setOf(
                 "md", "markdown", "mdown", "mkd", "docx", "pptx",
-                "xlsx", "xlsm", "ods", "pdf", "html", "htm", "xhtml",
+                "xlsx", "xlsm", "ods", "csv", "tsv", "pdf", "html", "htm", "xhtml",
             )
     }
 }

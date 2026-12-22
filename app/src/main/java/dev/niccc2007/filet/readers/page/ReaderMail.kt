@@ -29,9 +29,23 @@ sealed interface ReaderMail {
         val label: String, val mark: String, val top: Boolean, val end: Boolean,
     ) : ReaderMail
 
-    data class Contents(val entries: List<Entry>) : ReaderMail
+    /** Headings, sheets or slides, in order. [more] when they follow on from the ones before. */
+    data class Contents(val entries: List<Entry>, val more: Boolean) : ReaderMail
 
-    data class Entry(val title: String, val depth: Int, val mark: String)
+    /** [at] is how far into the whole document it is, for the marks on a seek bar. */
+    data class Entry(val title: String, val depth: Int, val mark: String, val at: Float)
+
+    /** What a book says of itself. [fixed]: its pages are pictures, zoomed and not resized. [backwards]: read from right to left. */
+    data class Book(val title: String, val by: String, val fixed: Boolean, val backwards: Boolean) : ReaderMail
+
+    /** The turn asked for as [id] is on the screen. */
+    data class Turned(val id: Int) : ReaderMail
+
+    /** The words at a place on a book's seek bar. */
+    data class Peek(val text: String) : ReaderMail
+
+    /** A link inside the document was followed; [mark] is the place it was followed from. */
+    data class Jumped(val mark: String) : ReaderMail
 
     /** [at] is the match being shown, from 1, or 0 with none. [more] while still looking. */
     data class Found(val count: Int, val at: Int, val more: Boolean) : ReaderMail
@@ -42,11 +56,17 @@ sealed interface ReaderMail {
     /** A tap on the page itself, as shares of its width and height. */
     data class Tap(val x: Float, val y: Float) : ReaderMail
 
+    /** The page asks for the app's part: which slide to go to, or a sheet's size controls as it is pinched. */
+    data object Ask : ReaderMail
+
     /** A cell that was tapped. */
     data class Cell(val part: Int, val row: Int, val column: Int, val text: String, val kind: String, val formula: String, val stored: String) : ReaderMail
 
-    /** The document can't be drawn, and in which of the ways the app has words for. */
-    data class Failed(val why: Why, val detail: String) : ReaderMail
+    /**
+     * Something can't be drawn, and in which of the ways the app has words for. [whole]: it is the
+     * document, even if some of it is on screen already, and not one page or picture in it.
+     */
+    data class Failed(val why: Why, val detail: String, val whole: Boolean = false) : ReaderMail
 
     enum class Why { PASSWORD, WRONG_PASSWORD, PROTECTED, DAMAGED, TOO_OLD, ENGINE }
 
@@ -72,16 +92,21 @@ sealed interface ReaderMail {
                 "contents" -> {
                     val a = o.opt("entries") as? JSONArray ?: return null
                     if (a.length() > MOST_ENTRIES) return null
-                    Contents((0 until a.length()).map { i -> (a.opt(i) as? JSONObject ?: return null).let { Entry(it.words("title", LABEL), it.int("depth", 0, 12), it.exact("mark", MARK)) } })
+                    Contents((0 until a.length()).map { i -> (a.opt(i) as? JSONObject ?: return null).let { Entry(it.words("title", LABEL), it.int("depth", 0, 12), it.exact("mark", MARK), it.share("at")) } }, o.flag("more"))
                 }
+                "book" -> Book(o.words("title", LABEL), o.words("by", LABEL), o.flag("fixed"), o.flag("backwards"))
+                "turned" -> Turned(o.int("id", 0, Int.MAX_VALUE))
+                "jumped" -> Jumped(o.exact("mark", MARK))
+                "peek" -> Peek(o.words("text", 240))
                 "found" -> Found(o.int("count", 0, MOST_PAGES), o.int("at", 0, MOST_PAGES), o.flag("more")).takeIf { it.at <= it.count }
                 "link" -> Link(o.exact("address", MARK)).takeIf { opens(it.address) }
+                "ask" -> Ask
                 "tap" -> Tap(o.share("x"), o.share("y"))
                 "cell" -> Cell(
                     o.int("part", 0, 10_000), o.int("row", 0, MOST_PAGES * 2), o.int("column", 0, 20_000),
                     o.words("text", TEXT), o.words("kind", 20), o.words("formula", TEXT), o.words("stored", TEXT),
                 )
-                "failed" -> Failed(Why.entries.firstOrNull { it.name.lowercase() == o.opt("why") } ?: return null, o.words("detail", LABEL))
+                "failed" -> Failed(Why.entries.firstOrNull { it.name.lowercase() == o.opt("why") } ?: return null, o.words("detail", LABEL), o.flag("whole"))
                 else -> null
             }
         }.getOrNull()

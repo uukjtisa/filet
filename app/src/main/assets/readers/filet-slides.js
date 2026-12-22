@@ -27,7 +27,8 @@ page(async options => {
   const ahead = () => { for (const k of near.keys()) if (Math.abs(k - i) > 1) near.delete(k); ready(i + 1); ready(i - 1) }
 
   const mark = el => { el.querySelectorAll('i').forEach(e => e.remove()); hits.forEach((h, n) => { if (h.slide !== el.k) return; for (const r of h.at) { const m = document.createElement('i'); m.style.cssText = `left:${r[0]}%;top:${r[1]}%;width:${r[2]}%;height:${r[3]}%`; m.className = n === at ? 'now' : ''; el.append(m) } }) }
-  const tell = () => { const n = p.getNotes(i)?.trim() ?? ''; notes.hidden = !n; notes.querySelector('b').textContent = `${options.words.notes}  ${open ? '▾' : '▸'}`; notes.querySelector('p').textContent = n; notes.querySelector('p').hidden = !open
+  const pill = $('#at'); pill.onclick = () => say('ask'); const pin = () => { pill.style.top = stage.offsetHeight + 'px' }; new ResizeObserver(pin).observe(stage)
+  const tell = () => { pill.hidden = !!options.bare; pill.textContent = `${i + 1} / ${p.slideCount}`; pin();  const n = options.bare ? '' : p.getNotes(i)?.trim() ?? ''; notes.hidden = !n; notes.querySelector('b').textContent = `${options.words.notes}  ${open ? '▾' : '▸'}`; notes.querySelector('p').textContent = n; notes.querySelector('p').hidden = !open
     saySoon('place', { item: i, whole: p.slideCount > 1 ? i / (p.slideCount - 1) : 0, top: i === 0, end: p.slideCount > 1 && i === p.slideCount - 1 }) }
   const thumbs = () => { [...strip.children].forEach((b, k) => b.classList.toggle('on', k === i)); const b = strip.children[i]; if (b) strip.scrollTo({ left: b.offsetLeft - strip.clientWidth / 2 + b.offsetWidth / 2, behavior: options.still ? 'auto' : 'smooth' }) }
 
@@ -73,7 +74,7 @@ page(async options => {
   // where letters q to q+n of a run are, in shares of the slide; a turned shape is marked whole
   const spot = (r, q, n) => { pen.font = r.font; const k = r.w / Math.max(1e-3, pen.measureText(r.text).width), from = pen.measureText(r.text.slice(0, q)).width * k, wide = pen.measureText(r.text.slice(0, q + n)).width * k - from, turned = r.rotation || r.textBodyRotation, a = turned ? [r.shapeX, r.shapeY, r.shapeW, r.shapeH] : [r.shapeX + r.inShapeX + from, r.shapeY + r.inShapeY, wide, r.h]; return [a[0] / 10, a[1] / 10 / shape, a[2] / 10, a[3] / 10 / shape] }
   fill(); await show(i); say('shown', { pages: p.slideCount })
-  ;(async () => { await p.waitUntilLayoutComplete(); fill(); say('count', { pages: p.slideCount, all: true }); const entries = []; for (let k = 0; k < Math.min(p.slideCount, 2000); k++) entries.push({ title: p.isHidden(k) ? '' : title(await text(k)), mark: String(k) }); say('contents', { entries }) })().catch(failed)
+  ;(async () => { await p.waitUntilLayoutComplete(); fill(); say('count', { pages: p.slideCount, all: true }); const entries = []; for (let k = 0; k < Math.min(p.slideCount, 2000); k++) entries.push({ title: title(await text(k)), mark: String(k) }); say('contents', { entries }) })().catch(failed)
 
   const found = more => say('found', { count: hits.length, at: at + 1, more: !!more })
   const goHit = async () => { const h = hits[at]; if (h && h.slide !== i) await show(h.slide); else if (now) mark(now); found() }

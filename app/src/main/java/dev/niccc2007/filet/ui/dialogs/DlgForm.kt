@@ -250,6 +250,8 @@ fun FiletSlider(
     range: ClosedFloatingPointRange<Float> = 0f..1f,
     steps: Int = 0,
     state: String? = null,
+    /** The finger lifted: for a change too heavy to follow it. */
+    onDone: (() -> Unit)? = null,
 ) {
     val colors = Filet.colors
     val sliderColors = SliderDefaults.colors(
@@ -264,6 +266,7 @@ fun FiletSlider(
         Slider(
             value = value,
             onValueChange = onChange,
+            onValueChangeFinished = onDone,
             valueRange = range,
             steps = steps,
             modifier = Modifier

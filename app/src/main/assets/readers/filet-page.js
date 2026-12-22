@@ -28,13 +28,14 @@ export const part = async (from, to) => { const r = await fetch('../document', {
 export const able = () => typeof WebAssembly === 'object' && typeof OffscreenCanvas === 'function' && typeof ResizeObserver === 'function' && typeof structuredClone === 'function' && typeof Array.prototype.findLastIndex === 'function' && CSS.supports('aspect-ratio', '1')
 
 const WHY = { encrypted: 'password', 'invalid-password': 'wrong_password', 'not-ooxml': 'damaged' }
-export const failed = e => say('failed', { why: WHY[e?.code] ?? e?.filet ?? 'engine', detail: String(e?.message ?? e).slice(0, 180) })
+/** [whole]: the document itself won't come, and not only one page or picture in it. */
+export const failed = (e, whole = false) => say('failed', { why: WHY[e?.code] ?? e?.filet ?? 'engine', detail: String(e?.message ?? e).slice(0, 180), whole: whole === true })
 
 /** [run] is the page's own start, given the app's options; what it answers is what the app may call. */
 export const page = run => {
   window.filetStart = async (k, h, options) => {
     delete window.filetStart; key = k; header = h
     if (!able()) return say('failed', { why: 'too_old' })
-    try { window.filet = await run(options) } catch (e) { failed(e) }
+    try { window.filet = await run(options) } catch (e) { failed(e, true) }
   }
 }

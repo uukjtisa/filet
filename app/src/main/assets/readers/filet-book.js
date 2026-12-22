@@ -89,6 +89,7 @@ page(async options => {
 
   // ---- finding
 
+  const texts = new Map(); let peeked = 0
   let hits = [], hit = -1, looked = 0
   view.addEventListener('draw-annotation', e => e.detail.draw(Overlayer.highlight, { color: '#ff7800' }))
   const found = more => say('found', { count: hits.length, at: hit + 1, more: !!more })
@@ -127,6 +128,12 @@ page(async options => {
     go: to => inLine(() => go(to)), look: o => inLine(() => look(o)),
     /** A tap the app took and has no use for of its own: on a link it follows that, else it is handed back. */
     tap: (x, y) => { for (const { doc } of r.getContents()) { const f = doc?.defaultView?.frameElement; if (!f) continue; const b = f.getBoundingClientRect(), k = f.offsetWidth ? b.width / f.offsetWidth : 1, a = doc.elementFromPoint((x * W - b.left) / k, (y * H - b.top) / k)?.closest('a[href]'); if (a) { a.click(); return } } say('tap', { x, y }) },
+    /** The words at a share of the way in, for the small page over the seek bar. */
+    peek: async q => {
+      const mine = ++peeked; if (fixed) return; const [i, f] = [Math.max(0, sum.findIndex(x => x > q * all) - 1), 0], part = parts[i] ? (q * all - sum[i]) / parts[i] : f
+      let t = texts.get(i); if (t === undefined) { t = ((await book.sections[i].createDocument())?.body?.textContent ?? '').replace(/\s+/g, ' '); texts.set(i, t); if (texts.size > 6) texts.delete(texts.keys().next().value) }
+      if (mine === peeked && !shut) saySoon('peek', { text: t.slice(Math.floor(clamp(part, 0, 1) * t.length)).slice(0, 230) }, 80)
+    },
     find: q => { const mine = ++looked; hits = []; hit = -1; marked = null; view.clearSearch(); return (async () => { if (!q.trim()) return found()
       const here = spot.index; let mineAt = -1; for await (const x of view.search({ query: q.trim(), draw: Overlayer.highlight, drawOptions: { color: '#ffc107' }, matchCase: false, matchDiacritics: false, matchWholeWords: false })) { if (mine !== looked) return
         if (x.subitems) { for (const s of x.subitems) hits.push(s.cfi); if (mineAt < 0 && view.resolveNavigation(x.subitems[0].cfi).index >= here) { mineAt = hits.length - x.subitems.length; hit = mineAt; await inLine(see) } if (hits.length >= HITS) break } else if (x.progress) saySoon('found', { count: hits.length, at: hit + 1, more: true }) }

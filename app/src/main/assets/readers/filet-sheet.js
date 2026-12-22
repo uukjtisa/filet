@@ -6,6 +6,8 @@ import { amount, axis, between, carry, decode, letters, table, whole } from './f
 
 const $ = q => document.querySelector(q), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), frame = () => new Promise(requestAnimationFrame)
 const EMU = 9525, LEAST = .45, MOST = 2.5, WIDE = 240, HITS = 999
+// the sizes a sheet is shown at, as kept with a place in it: zoom, columns, rows, as in Excel
+const MARK = /^(\d*\.?\d+)\|(-?\d*\.?\d+)\|(-?\d*\.?\d+)\|([01])$/
 const pen = document.createElement('canvas').getContext('2d')
 const width = (font, s) => { if (pen.font !== font && pen.was !== font) { pen.font = font; pen.was = font } return pen.measureText(s).width }
 
@@ -126,8 +128,9 @@ const plain = async options => {
 page(async options => {
   for (const [k, v] of Object.entries(options.colours)) document.documentElement.style.setProperty('--' + k, v)
   const doc = await (options.plain ? plain : book)(options), sheet = $('#sheet'), tops = $('#tops'), sides = $('#sides'), marks = $('#marks')
-  const kept = /^(\d*\.?\d+)\|(-?\d*\.?\d+)\|(-?\d*\.?\d+)\|([01])$/.exec(options.mark ?? '')
-  const s = { tab: 0, z: kept ? clamp(+kept[1], LEAST, MOST) : 0, x: 0, y: 0, cw: kept ? +kept[2] : 0, rh: kept ? +kept[3] : 0, excel: kept?.[4] === '1', cell: null, touched: !!kept, under: 0 }
+  const s = { tab: 0, z: 0, x: 0, y: 0, cw: 0, rh: 0, excel: false, cell: null, touched: false, under: 0 }
+  const sized = m => { const k = MARK.exec(m ?? ''); if (k) Object.assign(s, { z: clamp(+k[1], LEAST, MOST), cw: clamp(+k[2], -1, 1), rh: clamp(+k[3], -1, 1), excel: k[4] === '1', touched: true }) }
+  sized(options.mark)
   let m, C, R, A, B, W, H, G = 22, GH = 18, job = Promise.resolve(), hits = [], hit = -1, looked = 0, shut = false
   const percent = z => Math.round(clamp(z, LEAST, MOST) * 100) / 100
   const measure = () => { GH = m.bare ? 0 : 18; G = m.bare ? 0 : m.rows > 9999 ? 36 : m.rows > 999 ? 30 : m.rows > 99 ? 26 : 22; W = Math.max(40, sheet.clientWidth - G); H = Math.max(40, sheet.clientHeight - GH)
@@ -181,13 +184,13 @@ page(async options => {
   const begin = () => { const [x, y, d] = mid(); g = { x, y, d, z: s.z, sx: s.x, sy: s.y, moved: g?.moved ?? false, pinched: g?.pinched ?? false, path: [] } }
   sheet.onpointerdown = e => { if (!m || !A) return; const moving = !!fling; stop(); sheet.setPointerCapture(e.pointerId); if (!down.size) g = null; down.set(e.pointerId, point(e)); if (down.size < 3) begin(); if (moving) g.moved = true }
   sheet.onpointermove = e => { if (!g || !down.has(e.pointerId)) return; down.set(e.pointerId, point(e)); const [x, y, d] = mid(); if (!g.moved && !g.d && Math.hypot(x - g.x, y - g.y) < 7) return; g.moved = true
-    if (g.d && d) { g.pinched = true; zoom(g.z * d / g.d, x, y); s.x -= x - g.px || 0; s.y -= y - g.py || 0; g.px = x; g.py = y; move(); return }
+    if (g.d && d) { if (!g.pinched) say('ask'); g.pinched = true; zoom(g.z * d / g.d, x, y); s.x -= x - g.px || 0; s.y -= y - g.py || 0; g.px = x; g.py = y; move(); return }
     s.x = g.sx - (x - g.x); s.y = g.sy - (y - g.y); g.path.push([e.timeStamp, x, y]); if (g.path.length > 6) g.path.shift(); move() }
   sheet.onpointerup = sheet.onpointercancel = e => { if (!down.delete(e.pointerId) || !g) return; if (down.size) return begin(); const last = g, [x, y] = point(e); g = null
     if (last.pinched) { if (!s.excel) refit([last.px ?? x, last.py ?? y]); return }
     if (last.moved) { const p = last.path[0], q = last.path.at(-1), t = p && q[0] - p[0]; if (e.type === 'pointerup' && t > 8 && e.timeStamp - q[0] < 60) glide((p[1] - q[1]) / t, (p[2] - q[2]) / t); return }
     if (e.type !== 'pointerup') return
-    if (tapped) { clearTimeout(tapped); tapped = null; const o = opening(); zoom(s.z < o * 1.12 ? o * 1.8 : o, x, y); if (!s.excel) refit([x, y]); return }
+    if (tapped) { clearTimeout(tapped); tapped = null; say('ask'); const o = opening(); zoom(s.z < o * 1.12 ? o * 1.8 : o, x, y); if (!s.excel) refit([x, y]); return }
     tapped = setTimeout(() => { tapped = null; pick(x, y) }, 230) }
   const glide = (vx, vy) => { let was = performance.now(); if (options.still || Math.hypot(vx, vy) < .15) return; const go = t => { const d = Math.min(40, t - was); was = t; const x = s.x, y = s.y; s.x += vx * d; s.y += vy * d; move(); const f = Math.exp(-d / 325); vx *= f; vy *= f; if (Math.hypot(vx, vy) > .03 && (s.x !== x || s.y !== y || d === 0)) fling = requestAnimationFrame(go); else fling = 0 }; fling = requestAnimationFrame(go) }
   let calm; sheet.addEventListener('wheel', e => { e.preventDefault(); if (!A) return; if (e.ctrlKey) { const [x, y] = point(e); zoom(s.z * (e.deltaY < 0 ? 1.1 : 1 / 1.1), x, y); clearTimeout(calm); calm = setTimeout(() => { if (!s.excel) refit([x, y]) }, 200) } else { s.x += e.shiftKey ? e.deltaY : e.deltaX; s.y += e.shiftKey ? 0 : e.deltaY; move() } }, { passive: false })
@@ -206,10 +209,12 @@ page(async options => {
   say('contents', { entries: tabs.slice(0, 2000).map(i => ({ title: doc.names[i].slice(0, 120), mark: String(i) })) }); say('shown', { pages: tabs.length })
 
   return {
-    tab: i => { if (tabs.includes(i) && i !== s.tab) { s.touched = false; return open(i) } },
+    tab: i => { if (tabs.includes(i) && i !== s.tab) { Object.assign(s, { touched: false, cw: 0, rh: 0, excel: false }); return open(i) } },
     size: (z, done) => { zoom(z, W / 2, H / 3); if (done && !s.excel) return refit([W / 2, H / 3]) },
     columns: v => { s.cw = clamp(v, -1, 1); if (!s.excel) return refit([W / 2, H / 3]) }, rows: v => { s.rh = clamp(v, -1, 1); if (!s.excel) return refit([W / 2, H / 3]) },
-    excel: on => { s.excel = !!on; s.touched = false; return refit(corner(), async () => { s.z = opening() }) },
+    excel: on => { Object.assign(s, { excel: !!on, cw: 0, rh: 0, touched: false }); return refit(corner(), async () => { s.z = opening() }) },
+    /** To a kept place: its sheet, row and column, at the sizes it had. */
+    visit: (part, r, c, mark) => { sized(mark); return open(tabs.includes(part) ? part : s.tab, [r, c]) },
     go: (r, c) => { s.x = A.pos(c) - A.pos(m.pinC); s.y = B.pos(r) - B.pos(m.pinR); move() }, clear: () => { s.cell = null; paint() }, under: n => { s.under = n; move() },
     find: async w => {
       const mine = ++looked, q = w.toLowerCase(); hits = []; hit = -1
