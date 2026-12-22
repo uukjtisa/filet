@@ -1,9 +1,12 @@
 package dev.niccc2007.filet.readers.page
 
+import android.app.Activity
 import android.app.ActivityManager
+import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import dev.niccc2007.filet.log.FiletLog
@@ -68,7 +71,7 @@ internal object ReadyPage {
 
     private fun make(app: Context, file: String) {
         drop()
-        if (open > 0) return
+        if (open > 0 || !inSight()) return
         val am = app.getSystemService(ActivityManager::class.java) ?: return
         val memory = ActivityManager.MemoryInfo().also(am::getMemoryInfo)
         if (!room(am.isLowRamDevice, memory.lowMemory, memory.availMem shr 20)) return
@@ -97,8 +100,26 @@ internal object ReadyPage {
             @Deprecated("Deprecated in Java")
             override fun onLowMemory() = drop()
             override fun onConfigurationChanged(newConfig: Configuration) = Unit
-            // Filet is out of sight, or memory runs short while it is on screen.
             override fun onTrimMemory(level: Int) { if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) drop() }
         })
+        // Android says nothing of being out of sight to an app with a service in the foreground, and sharing is one.
+        (app as? Application)?.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityStopped(activity: Activity) { main.postDelayed({ if (!inSight()) drop() }, SETTLE_MS) }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
     }
+
+    private fun inSight(): Boolean {
+        val me = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
+        return seen(me.importance)
+    }
+
+    /** Whether a process of this [importance] has something on the screen. A service alone doesn't count. Pure. */
+    fun seen(importance: Int): Boolean =
+        importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND || importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
 }
