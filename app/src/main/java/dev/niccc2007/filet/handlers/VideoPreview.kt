@@ -255,7 +255,10 @@ private fun StoppedStill(vm: BrowserViewModel, node: VNode, at: Long, still: Bit
     if (frame == null) {
         LaunchedEffect(node.path, at) {
             val source = VideoSource.of(vm, node) ?: return@LaunchedEffect
-            frame = withContext(Dispatchers.IO) { frameAt(context, source, at) }
+            // Counted, so Play pressed while it is being read waits for its decoder.
+            frame = withContext(Dispatchers.IO) {
+                dev.niccc2007.filet.media.Thumbnails.frameReads.reading { frameAt(context, source, at) }
+            }
         }
     }
     val shown = frame

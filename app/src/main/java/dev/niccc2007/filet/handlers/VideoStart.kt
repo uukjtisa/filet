@@ -56,6 +56,20 @@ object VideoStart {
         if (takingOver || (arrived && nextPlays)) Face.PLAYING else Face.PREVIEW
 
     /**
+     * Whether pictures of videos wait while [face] is up, so the phone's hardware decoder is the
+     * player's alone.
+     *
+     * Bug identified here: they waited for as long as the video screen was open, its preview
+     * included. The preview's own picture is one of them, so it waited for the screen it was on to
+     * close, and a video on a network drive said "Waiting for preview" for as long as anyone looked.
+     * A video on this phone hid it: its glimpse plays over the picture that never came.
+     */
+    fun holdsFrames(face: Face): Boolean = when (face) {
+        Face.PREVIEW -> false
+        Face.PLAYING -> true
+    }
+
+    /**
      * What Back does on [face].
      *
      * @param handingOver the sound is on its way to the music player.

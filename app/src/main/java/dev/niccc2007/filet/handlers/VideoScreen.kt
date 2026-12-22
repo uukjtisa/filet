@@ -235,12 +235,6 @@ private class PreviewSource {
 @Composable
 fun VideoScreen(vm: BrowserViewModel, node: VNode) {
     val runPage = LocalViewerRun.current
-    // The hardware decoder kept for the player while this screen is up: no preview frames read
-    // for the gallery or list behind it. See Thumbnails.holdVideoFrames.
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        val hold = dev.niccc2007.filet.media.Thumbnails.holdVideoFrames()
-        onDispose { hold.close() }
-    }
     val nextPlays = vm.prefs.videoNextPlays.collectAsStateWithLifecycle().value
     // Decided once, as the video arrives: the setting changing while it is up does not start it.
     var face by remember(node.path) {
@@ -251,6 +245,14 @@ fun VideoScreen(vm: BrowserViewModel, node: VNode) {
                 nextPlays = nextPlays,
             ),
         )
+    }
+    // The hardware decoder kept for the player while it is up: no preview frames read for the
+    // gallery or list behind it. Not while the preview is, whose own picture is one of those
+    // frames. Above the player, so it is held before the player is made. See VideoStart.holdsFrames.
+    val holds = VideoStart.holdsFrames(face)
+    androidx.compose.runtime.DisposableEffect(holds) {
+        val hold = if (holds) dev.niccc2007.filet.media.Thumbnails.holdVideoFrames() else null
+        onDispose { hold?.close() }
     }
     // The picture Back stopped on and the time it was taken at, so it is shown with that time
     // only; 0 and none until Back has stopped it on this visit.
@@ -1068,6 +1070,8 @@ private fun VideoPlayer(
             error = "This file has to be copied to local storage before it can play. " +
                 "Copy it somewhere local first."
         } else {
+            // A frame being read as Play was pressed still has the decoder: let it go first.
+            dev.niccc2007.filet.media.Thumbnails.frameReads.done()
             uri = u
         }
     }

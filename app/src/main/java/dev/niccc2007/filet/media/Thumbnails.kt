@@ -190,6 +190,9 @@ object Thumbnails {
         return AutoCloseable { if (closed.compareAndSet(false, true)) videoHolds.update { (it - 1).coerceAtLeast(0) } }
     }
 
+    /** Every frame read for a picture. The player waits for the last of them: see [FrameReads.done]. */
+    val frameReads = FrameReads()
+
     /**
      * Decode for a row on screen, or join a decode already running for the same file.
      *
@@ -429,6 +432,11 @@ object Thumbnails {
 
     private fun fromVideo(source: (MediaMetadataRetriever) -> Unit, px: Int, square: Boolean): Bitmap? {
         videoGate.acquireUninterruptibly()
+        return frameReads.reading { frameOf(source, px, square) }
+    }
+
+    /** With a place in [videoGate], which it gives back. */
+    private fun frameOf(source: (MediaMetadataRetriever) -> Unit, px: Int, square: Boolean): Bitmap? {
         val retriever = MediaMetadataRetriever()
         return try {
             source(retriever)

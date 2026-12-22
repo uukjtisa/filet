@@ -45,6 +45,12 @@ class VideoStartTest {
     }
 
     @Test
+    fun `pictures of videos wait for the player, never for the preview, whose own is one of them`() {
+        assertFalse(VideoStart.holdsFrames(Face.PREVIEW))
+        assertTrue(VideoStart.holdsFrames(Face.PLAYING))
+    }
+
+    @Test
     fun `back while the sound is being handed to the music player leaves with it`() {
         assertEquals(BackStep.LEAVE, VideoStart.back(Face.PLAYING, handingOver = true))
         assertEquals(BackStep.LEAVE, VideoStart.back(Face.PREVIEW, handingOver = true))
