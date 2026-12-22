@@ -135,8 +135,8 @@ class ReaderPage(
             }
         }
 
-        /** The page never goes anywhere. A link is reported and offered, never followed. */
-        override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean = true
+        override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean =
+            !origin.mayOpen(request.url.toString(), request.isForMainFrame)
 
         override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
             // Unanswered, Android ends the whole app with it.

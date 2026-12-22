@@ -4,6 +4,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -29,6 +30,7 @@ import dev.niccc2007.filet.readers.engine.DocReport
 import dev.niccc2007.filet.readers.engine.DocStart
 import dev.niccc2007.filet.vfs.VNode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -197,6 +199,11 @@ fun ReaderView(state: ReaderState, draw: DocEngines.Draw, ground: Color, modifie
     }
     if (state.asleep) return
     key(state, state.attempt) {
+        // Nothing said and nothing shown is the one way of failing that would leave no trace.
+        LaunchedEffect(Unit) {
+            delay(QUIET_MS)
+            if (!state.shown && state.failed == null) FiletLog.w("reader", "${QUIET_MS / 1000} s on, nothing is on the screen yet")
+        }
         AndroidView(
             modifier = modifier,
             factory = { ctx ->
@@ -226,6 +233,9 @@ fun ReaderView(state: ReaderState, draw: DocEngines.Draw, ground: Color, modifie
         )
     }
 }
+
+/** How long a document may take before the log says that it does. */
+private const val QUIET_MS = 20_000L
 
 /** A colour as the pages' styles read it. */
 internal fun Color.css(): String = "#%06X".format(toArgb() and 0xFFFFFF)

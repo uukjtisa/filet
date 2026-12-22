@@ -67,6 +67,13 @@ class ReaderOriginTest {
         }
     }
 
+    @Test fun `only a frame opens anything, and only what our own script made`() {
+        assertTrue(o.mayOpen("blob:" + base + "0b1c-22", mainFrame = false))
+        assertFalse("the page itself", o.mayOpen("blob:" + base + "0b1c-22", mainFrame = true))
+        val out = listOf(base + "engine/filet-book.html", "blob:https://example.com/0b1c", "blob:null/0b1c", "blob:" + base.dropLast(1) + ".example.com/x", "https://example.com/", "http://example.com/", "file:///sdcard/a", "content://a/b", "intent://x#Intent;end", "javascript:x()", "data:text/html,x", "about:blank", "filesystem:" + base + "x", "BLOB:" + base + "x", " blob:" + base + "x", "blob:" + base.replace("https", "http") + "x", "blob:https://" + "a@" + base.removePrefix("https://") + "x", "")
+        for (u in out) for (main in listOf(true, false)) assertFalse(u, o.mayOpen(u, main))
+    }
+
     @Test fun `reports that are broken or too long are not taken`() {
         for (q in listOf("v=%", "v=%2", "v=%zz", "w=1", "", "v=\u00e9")) assertEquals(q, Ask.No, ask(base + "say?" + q, keyed))
         assertEquals(Ask.No, ask(base + "say?v=" + "a".repeat(ReaderOrigin.MOST_REPORT), keyed))
