@@ -745,7 +745,7 @@ No Material `Card`. [M material] Four kinds:
   - **Its place** is 12 dp over the selection, else under the handles, else in the middle of it.
     It is gone while a handle is dragged or the page moves. `PICK_BAR` is the one switch that puts
     it at the foot of the screen instead.
-  - **A page with no words** says so in a toast: "This page is a picture", or "The words on this
+  - **A page with no words** says so in a toast: "No words to select on this page", or "The words on this
     page can't be read". A PDF's words are only fetched at the first hold or search, with an 18 dp
     ring at the top right meanwhile.
 

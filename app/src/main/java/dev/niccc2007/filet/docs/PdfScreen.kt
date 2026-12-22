@@ -501,7 +501,7 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
     )
     SideEffect {
         words.here = { page }
-        words.state.onWordless = { vm.toast(if (it.read) "This page is a picture" else "The words on this page can't be read") }
+        words.state.onWordless = { vm.toast(if (it.read) "No words to select on this page" else "The words on this page can't be read") }
     }
     // What was found is brought on screen, unless it is there.
     LaunchedEffect(hit) {
