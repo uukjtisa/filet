@@ -62,6 +62,51 @@ object Releases {
             .maxWithOrNull { a, b -> compare(a.version, b.version) ?: 0 }
     }
 
+    /**
+     * The desktop tags in [feed], the repository's `releases.atom`. Null when it is not a feed.
+     *
+     * The feed is a page of the website and not of the API, so reading it spends none of the 60
+     * questions an hour GitHub allows an address without a login, which every phone and computer
+     * behind one router shares. It says nothing about a release's files: [DETAILS] does.
+     */
+    fun tagsIn(feed: String): List<String>? {
+        if ("<feed" !in feed) return null
+        return LINK.findAll(feed)
+            .mapNotNull { m -> runCatching { java.net.URLDecoder.decode(m.groupValues[1], Charsets.UTF_8) }.getOrNull() }
+            .filter { versionOf(it) != null }
+            .distinct().toList()
+    }
+
+    /** The newest of [tags] that is newer than [current], or null. */
+    fun newestTag(tags: List<String>, current: String): String? = tags
+        .filter { t -> (versionOf(t)?.let { compare(it, current) } ?: 0) > 0 }
+        .maxWithOrNull { a, b -> compare(versionOf(a)!!, versionOf(b)!!) ?: 0 }
+
+    /** Where the files of the release [tag] are. */
+    fun fileUrl(repo: String, tag: String, name: String): String = "https://github.com/$repo/releases/download/$tag/$name"
+
+    /**
+     * The offer in [json], the [DETAILS] file attached to the release [tag]: `{"version", "installer",
+     * "size", "sha256", "notes"}`. Null unless all of it holds: it must name the version its tag does,
+     * and the installer by a plain file name, whose address is then made here and never read from it.
+     */
+    fun detailsOf(json: String, repo: String, tag: String): Offer? {
+        val o = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        val version = versionOf(tag)?.takeIf { it == o.optString("version") } ?: return null
+        val name = o.optString("installer").takeIf { FILE.matches(it) } ?: return null
+        val sha = o.optString("sha256").lowercase().takeIf(::isSha256) ?: return null
+        val size = o.optLong("size", -1).takeIf { it > 0 } ?: return null
+        return Offer(version, tag, "https://github.com/$repo/releases/tag/$tag", o.optString("notes"), Asset(name, fileUrl(repo, tag, name), size, sha))
+    }
+
+    /** The file each desktop release carries beside its installer, made by `tools/make-desktop-update.mjs`. */
+    const val DETAILS = "update.json"
+
+    private val LINK = Regex("""<link\b[^>]*href="https://github\.com/[^"]*/releases/tag/([^"]+)"""")
+    private val FILE = Regex("""[A-Za-z0-9][A-Za-z0-9._ -]{0,120}\.msi""")
+
+    private fun isSha256(d: String) = d.length == 64 && d.all { it in "0123456789abcdef" }
+
     private fun offerOf(r: JSONObject): Offer? {
         if (r.optBoolean("draft") || r.optBoolean("prerelease")) return null
         val tag = r.optString("tag_name")
@@ -71,7 +116,7 @@ object Releases {
             .firstOrNull { it.optString("name").endsWith(".msi", ignoreCase = true) && it.optString("browser_download_url").startsWith("https://") }
             ?: return null
         val digest = msi.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase()
-            ?.takeIf { d -> d.length == 64 && d.all { it in "0123456789abcdef" } } ?: return null
+            ?.takeIf(::isSha256) ?: return null
         return Offer(
             version = version,
             tag = tag,

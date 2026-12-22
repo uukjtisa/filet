@@ -36,14 +36,20 @@ sealed interface UpdateState : java.io.Serializable {
  * PowerShell command waits for it, runs the MSI quietly, and opens the app again - sharing again
  * if it was sharing. The MSI is a per-user install, so none of it asks for an administrator.
  *
- * Nothing is installed that does not match the SHA-256 GitHub gives for the release's file; a
- * release without one is never offered ([Releases]). Checks on their own are silent when they
+ * A check reads the website's release feed and the small file each release carries ([Releases.DETAILS]).
+ * Bug identified here: it asked only GitHub's API, which answers 60 questions an hour for a whole
+ * network, so with other devices or scripts asking too, no copy behind that router could find an
+ * update. The API is asked only when the feed can't settle it.
+ *
+ * Nothing is installed that does not match the SHA-256 given for the release's file; a release
+ * without one is never offered ([Releases]). Checks on their own are silent when they
  * fail; one that was asked for says why.
  */
 class Updater(
     private val scope: CoroutineScope,
     private val current: String = Version.current,
     private val api: String = "https://api.github.com/repos/$REPO/releases?per_page=40",
+    private val feed: String = "https://github.com/$REPO/releases.atom",
 ) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -85,13 +91,10 @@ class Updater(
         scope.launch {
             val r = withContext(Dispatchers.IO) {
                 runCatching {
-                    val req = HttpRequest.newBuilder(URI(api)).timeout(Duration.ofSeconds(20))
-                        .header("Accept", "application/vnd.github+json")
-                        .header("User-Agent", "Filet-Desktop-Network-Tool/$current")
-                        .GET().build()
-                    val res = http.send(req, HttpResponse.BodyHandlers.ofString())
-                    if (res.statusCode() != 200) error("GitHub answered ${res.statusCode()}.")
-                    Releases.newest(res.body(), current)
+                    when (val said = fromFeed()) {
+                        is Said.Newest -> said.offer
+                        Said.Unclear -> fromApi()
+                    }
                 }
             }
             _state.value = r.fold(
@@ -99,6 +102,35 @@ class Updater(
                 onFailure = { e -> if (manual) UpdateState.Failed("Could not check for updates: ${e.message ?: "no connection"}", null) else UpdateState.Idle },
             )
         }
+    }
+
+    private sealed interface Said {
+        /** The feed settled it: [offer], or null for nothing newer. */
+        class Newest(val offer: Offer?) : Said
+        data object Unclear : Said
+    }
+
+    /** Unclear when the feed didn't come, holds no desktop release, or its newest one has no details. */
+    private fun fromFeed(): Said {
+        val tags = runCatching { read(feed, "application/atom+xml") }.getOrNull()?.let(Releases::tagsIn)
+        if (tags.isNullOrEmpty()) return Said.Unclear
+        val tag = Releases.newestTag(tags, current) ?: return Said.Newest(null)
+        val offer = runCatching { read(Releases.fileUrl(REPO, tag, Releases.DETAILS), "application/json") }.getOrNull()
+            ?.let { Releases.detailsOf(it, REPO, tag) }
+        return if (offer == null) Said.Unclear else Said.Newest(offer)
+    }
+
+    private fun fromApi(): Offer? = Releases.newest(read(api, "application/vnd.github+json"), current)
+
+    private fun read(url: String, accept: String): String {
+        val req = HttpRequest.newBuilder(URI(url)).timeout(Duration.ofSeconds(20))
+            .header("Accept", accept)
+            .header("User-Agent", "Filet-Desktop-Network-Tool/$current")
+            .GET().build()
+        val res = http.send(req, HttpResponse.BodyHandlers.ofString())
+        if (res.statusCode() == 403 || res.statusCode() == 429) error("GitHub is limiting checks from this network. Try again in an hour.")
+        if (res.statusCode() != 200) error("GitHub answered ${res.statusCode()}.")
+        return res.body()
     }
 
     /**

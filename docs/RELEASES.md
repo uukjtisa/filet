@@ -185,6 +185,11 @@ whichever is newest overall - which is why the tag shape is not cosmetic.
 **A tag of neither shape is a release nobody can find.** `nightly`, `filet-v1.0`, `desktop-v2`
 all fail the check. Use one of the two shapes or add a third deliberately, in both places.
 
+**Every desktop release carries an `update.json` beside its installer.** Make it from the finished
+MSI and the notes, and upload both: `node tools/make-desktop-update.mjs <msi> <version> <notes.md>`.
+The tool reads GitHub's release feed and this file, so a network that has used up the API's 60
+questions an hour still finds the update. Without the file it falls back to the API.
+
 The desktop tool gets its own sideload updater, the same shape as the app's, reading its own
 line. Its version numbering is its own: the tool at 0.3.0 says nothing about the app at 0.1.11,
 and trying to keep them in step would mean releasing one to describe the other.

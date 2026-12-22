@@ -92,4 +92,33 @@ class ReleasesTest {
         assertNull(Releases.newest("not json", "0.1.1"))
         assertNull(Releases.newest(list(release("filet-desktop-network-tool-v0.2.0")), "dev"))
     }
+
+    private val repo = "uukjtisa/filet"
+    private fun entry(tag: String) = "<entry><id>x</id><link rel=\"alternate\" type=\"text/html\" href=\"https://github.com/$repo/releases/tag/$tag\"/></entry>"
+    private fun details(version: String = "0.3.0", installer: String = "Filet-Desktop-0.3.0.msi", sha: String = "ab".repeat(32), size: Long = 90) =
+        """{"version":"$version","installer":"$installer","size":$size,"sha256":"$sha","notes":"New"}"""
+
+    @Test
+    fun `the feed gives the desktop's own tags, and the newest above this copy`() {
+        val p = Releases.PREFIX
+        val feed = "<?xml version=\"1.0\"?><feed>" + listOf("v0.9.0", "${p}v0.3.0", "${p}v0.10.0", "${p}v0.11.0-rc1", "nightly").joinToString("") { entry(it) } + "</feed>"
+        val tags = Releases.tagsIn(feed)!!
+        assertEquals(listOf("${p}v0.3.0", "${p}v0.10.0"), tags)
+        assertEquals("${p}v0.10.0", Releases.newestTag(tags, "0.2.0"))
+        assertNull(Releases.newestTag(tags, "0.10.0"))
+        assertNull("an error page is not a feed", Releases.tagsIn("<html>Too many requests</html>"))
+        assertEquals(emptyList<String>(), Releases.tagsIn("<feed></feed>"))
+    }
+
+    @Test
+    fun `a release's details are taken whole or not at all`() {
+        val tag = Releases.PREFIX + "v0.3.0"
+        val o = Releases.detailsOf(details(), repo, tag)!!
+        assertEquals("https://github.com/$repo/releases/download/$tag/Filet-Desktop-0.3.0.msi", o.installer.url)
+        assertEquals("0.3.0" to 90L, o.version to o.installer.size)
+        for (bad in listOf(
+            details(version = "0.4.0"), details(sha = "ab"), details(size = 0), details(installer = "x.exe"),
+            details(installer = "../../evil.msi"), details(installer = "https://other.example/x.msi"), "{}", "not json",
+        )) assertNull(bad, Releases.detailsOf(bad, repo, tag))
+    }
 }
