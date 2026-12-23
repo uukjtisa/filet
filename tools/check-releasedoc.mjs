@@ -232,7 +232,7 @@ if (process.argv.includes("--selftest")) {
     "",
     "### Installing",
     "",
-    "One APK, Android 8.0 or newer. You will need to allow installing from unknown sources.",
+    "Android 8.0 or newer. `filet-0.2.0.apk` runs on every phone. You will need to allow installing from unknown sources.",
     "",
     "Free and open source always. https://ko-fi.com/thethirdy2007 if it is useful to you.",
   ].join("\n");

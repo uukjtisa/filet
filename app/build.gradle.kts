@@ -45,8 +45,35 @@ val reportEndpoint: String = rootProject.file("local.properties").takeIf { it.ex
     Properties().apply { FileInputStream(f).use { load(it) } }.getProperty("filet.reportEndpoint")
 }?.trim().orEmpty()
 
+/**
+ * Whether this build makes the GitHub release, which is five APKs: one that runs on every phone and
+ * one for each processor. Every other build (debug, F-Droid) stays the one universal APK. Splits are
+ * a setting of the whole project, so they follow what was asked for, and `onVariants` below leaves
+ * the small ones out of any other variant built in the same run.
+ */
+val releaseApks: Boolean = gradle.startParameter.taskNames.any { it.contains("GithubRelease", ignoreCase = true) }
+
+// Bug identified here: the Android plugin packed the five at once out of one pool of threads, and
+// each one's signing waited for a thread that was waiting for another one's file. The build stood
+// still for good, using no processor and printing nothing. Refused at the start instead.
+if (releaseApks && gradle.startParameter.maxWorkerCount > 1) {
+    throw GradleException("The five release APKs are packed one at a time: add --max-workers=1")
+}
+
 android {
     namespace = "dev.niccc2007.filet"
+
+    if (releaseApks) {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                // ApkPick.ABIS: what the updater looks for. A name here that isn't there is never downloaded.
+                include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+                isUniversalApk = true
+            }
+        }
+    }
 
     if (keystorePropertiesFile.exists()) {
         val keystoreProperties = Properties()
@@ -173,6 +200,27 @@ android {
             for (abi in listOf("x86", "x86_64")) {
                 for (lib in listOf("libavcodec", "libavutil", "libswscale", "libswresample", "libass", "libmedia3ext", "libzxingcpp_android")) {
                     excludes += "lib/$abi/$lib.so"
+                }
+            }
+        }
+    }
+}
+
+// The names a release is published under, and the updater asks for: ApkPick says why the processor
+// follows a dot. One version code in all five, so any of them installs over any other.
+if (releaseApks) {
+    androidComponents {
+        onVariants { variant ->
+            val release = variant.name == "githubRelease"
+            variant.outputs.forEach { output ->
+                val abi = output.filters
+                    .find { it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI }
+                    ?.identifier
+                if (release) {
+                    val version = android.defaultConfig.versionName
+                    output.outputFileName.set(if (abi == null) "filet-$version.apk" else "filet-$version.$abi.apk")
+                } else if (abi != null) {
+                    output.enabled.set(false)
                 }
             }
         }

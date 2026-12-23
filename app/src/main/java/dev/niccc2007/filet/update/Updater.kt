@@ -2,8 +2,12 @@ package dev.niccc2007.filet.update
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.content.FileProvider
 import dev.niccc2007.filet.BuildConfig
+import dev.niccc2007.filet.FiletApp
+import dev.niccc2007.filet.vfs.VPath
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -26,6 +30,8 @@ data class Release(
     val apkUrl: String?,
     val apkBytes: Long,
     val preRelease: Boolean,
+    /** Set when [apkUrl] is the APK for this phone's processor: the one for every phone, taken when that one fails. */
+    val universal: ApkFile? = null,
 ) {
     val version: Version get() = Version.parse(tag)
 }
@@ -149,7 +155,7 @@ object Updater {
                 val releases = fromApi(includePreRelease)
                     ?: get(FEED, "application/atom+xml")?.let { ReleaseFeed.parse(it, OWNER, REPO, includePreRelease).takeIf { r -> r.isNotEmpty() } }
                     ?: error("GitHub did not answer")
-                ReleaseTags.newestApp(releases)
+                ReleaseTags.newestApp(releases)?.let { fitted(it) }
             }
         }
 
@@ -167,7 +173,10 @@ object Updater {
                 }
                 val code = conn.responseCode
                 val body = if (code in 200..299) conn.inputStream.bufferedReader().use { it.readText() } else null
-                ReleaseFeed.poll(code, conn.getHeaderField("ETag"), body, OWNER, REPO, includePreRelease)
+                when (val read = ReleaseFeed.poll(code, conn.getHeaderField("ETag"), body, OWNER, REPO, includePreRelease)) {
+                    is FeedPoll.Read -> read.copy(newest = read.newest?.let { fitted(it) })
+                    else -> read
+                }
             }.getOrDefault(FeedPoll.Failed)
         }
 
@@ -181,6 +190,27 @@ object Updater {
             .filter { includePreRelease || !it.optBoolean("prerelease", false) }
             .map { it.toRelease() }
     }.getOrNull()
+
+    /**
+     * A release read from the feed, which lists no files, with this phone's APK in front if the
+     * release has one. Asked with a HEAD at the release's own download address, never the REST API,
+     * whose allowance is shared. Only for a release that will be offered; any doubt leaves the APK
+     * for every phone.
+     */
+    private fun fitted(release: Release): Release {
+        val universal = release.apkUrl
+        // The API's answer has its sizes, and its pick made already.
+        if (universal == null || release.apkBytes > 0 || release.universal != null || release.version <= installed) return release
+        val small = ApkPick.abiFor(Build.SUPPORTED_ABIS.toList())?.let { ApkPick.smallUrl(universal, it) } ?: return release
+        return runCatching {
+            val conn = open(small).apply { requestMethod = "HEAD" }
+            try {
+                ApkPick.fromHead(release, small, conn.responseCode, conn.contentLengthLong)
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrDefault(release)
+    }
 
     /** The newest release if it is newer than this build, otherwise null. */
     suspend fun check(includePreRelease: Boolean = false): Release? {
@@ -196,6 +226,9 @@ object Updater {
      * FileProvider, which `file_paths.xml` already covers for the whole external root - so
      * being somewhere reachable costs nothing and means a download that then fails to install
      * leaves a file somebody can find, check and delete instead of one they cannot.
+     *
+     * This phone's own APK first; if it can't be fetched, or turns out wrong ([ApkPick.refused]), the
+     * one for every phone once, and only that one's failure is told.
      */
     fun download(context: Context, release: Release): Flow<Download> = flow {
         val url = release.apkUrl
@@ -207,11 +240,27 @@ object Updater {
             dev.niccc2007.filet.data.FiletStore.dir(context, dev.niccc2007.filet.data.FiletStore.Area.UPDATES),
             "filet-${release.tag}.apk",
         )
+        target.parentFile?.mkdirs()
+
+        val files = listOfNotNull(ApkFile(url, release.apkBytes), release.universal)
+        for ((i, file) in files.withIndex()) {
+            val why = fetch(file.url, target) { emit(it) } ?: refused(context, target, release)
+            if (why == null) {
+                downloaded = target
+                emit(Download.Finished(target.length()))
+                return@flow
+            }
+            target.delete()
+            dev.niccc2007.filet.log.FiletLog.w("update", "${file.url.substringAfterLast('/')}: $why")
+            if (i == files.lastIndex) emit(Download.Failed(why))
+        }
+    }.flowOn(Dispatchers.IO)
+
+    /** The bytes at [url] into [target], whole. Null when they are, else why not, with nothing left behind. */
+    private suspend fun fetch(url: String, target: File, progress: suspend (Download) -> Unit): String? {
         // A part-file from a previous attempt is worse than no file: the installer would
         // reject it with a parse error that reads like a corrupt release.
         target.delete()
-        target.parentFile?.mkdirs()
-
         var ok = false
         try {
             val conn = open(url)
@@ -232,21 +281,37 @@ object Updater {
                         // Emitting every 64 KB is thousands of recompositions on a 30 MB APK.
                         if (percent != lastPercent) {
                             lastPercent = percent
-                            emit(Download.Progress(percent, done, total))
+                            progress(Download.Progress(percent, done, total))
                         }
                     }
                     if (total > 0 && done != total) throw IllegalStateException("truncated download")
                 }
             }
             ok = true
-            downloaded = target
-            emit(Download.Finished(target.length()))
+            return null
+        } catch (e: CancellationException) {
+            // Stopped, not failed: the other APK must not start in its place.
+            throw e
         } catch (e: Throwable) {
-            emit(Download.Failed(e.message ?: "download failed"))
+            return e.message ?: "download failed"
         } finally {
             if (!ok) target.delete()
         }
-    }.flowOn(Dispatchers.IO)
+    }
+
+    /** Why the downloaded APK is wrong, by the facts the APK screen reads. Null when it is right, or when it can't be read. */
+    private suspend fun refused(context: Context, target: File, release: Release): String? {
+        val facts = try {
+            FiletApp.graphOf(context.applicationContext).apkTools.installRead(VPath.of("local", target.absolutePath))
+                ?.let { ApkPick.Facts(it.packageName, it.apk, it.installed, it.phone) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            null
+        }
+        // A debug build is another package, and fetches the release beside itself.
+        return ApkPick.refused(facts, BuildConfig.APPLICATION_ID.removeSuffix(".debug"), release.version)
+    }
 
     /** Hand the downloaded APK to the system installer. It asks the user; Filet does not. */
     fun install(context: Context): Intent? = runCatching {
@@ -271,29 +336,21 @@ object Updater {
 
     private fun JSONObject.toRelease(): Release {
         val assets = optJSONArray("assets")
-        var apkUrl: String? = null
-        var apkBytes = 0L
-        if (assets != null) {
-            for (i in 0 until assets.length()) {
-                val a = assets.getJSONObject(i)
-                val name = a.optString("name")
-                // The github flavour's APK, not the fdroid one, and not a mapping file.
-                if (name.endsWith(".apk", true) && !name.contains("fdroid", true)) {
-                    apkUrl = a.optString("browser_download_url").ifEmpty { null }
-                    apkBytes = a.optLong("size", 0L)
-                    break
-                }
-            }
+        val files = (0 until (assets?.length() ?: 0)).mapNotNull { i ->
+            val a = assets!!.getJSONObject(i)
+            a.optString("browser_download_url").ifEmpty { null }?.let { a.optString("name") to ApkFile(it, a.optLong("size", 0L)) }
         }
         val tag = optString("tag_name").ifEmpty { optString("name") }
+        val pick = ApkPick.fromAssets(tag.removePrefix("v"), files, Build.SUPPORTED_ABIS.orEmpty().toList())
         return Release(
             tag = tag,
             name = optString("name").ifEmpty { tag },
             notes = optString("body"),
             url = optString("html_url"),
-            apkUrl = apkUrl,
-            apkBytes = apkBytes,
+            apkUrl = pick?.apk?.url,
+            apkBytes = pick?.apk?.bytes ?: 0L,
             preRelease = optBoolean("prerelease", false),
+            universal = pick?.universal,
         )
     }
 

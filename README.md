@@ -276,8 +276,10 @@ The big pieces still to come.
 ## Installing it
 
 Get the APK from **[Releases](https://github.com/uukjtisa/filet/releases/latest)**. Android 8.0
-or newer, one file for every phone. Android asks you to allow installs from this source, and Play
-Protect may warn about it - [here is why](#why-play-protect-warns-about-filet). After that,
+or newer. `filet-<version>.apk` runs on every phone; the ones with a processor in their name are
+smaller, and Filet picks the right one itself when it updates. Android asks you to allow installs
+from this source, and Play Protect may warn about it -
+[here is why](#why-play-protect-warns-about-filet). After that,
 **About > Check for updates** asks GitHub for new versions.
 
 ---

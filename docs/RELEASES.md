@@ -167,7 +167,7 @@ publishes a version of the tool in which nothing changed.
 
 | Line | Tag | Carries |
 |---|---|---|
-| The Android app | `v0.1.11` | `filet-<version>.apk` |
+| The Android app | `v0.1.11` | `filet-<version>.apk`, and one APK per processor: `filet-<version>.<abi>.apk` |
 | The desktop tool | `filet-desktop-network-tool-v0.1.0` | the Kotlin/JVM build, which runs wherever a JVM does |
 
 A GitHub release list sorts by date, so the two appear interleaved and each is obviously
@@ -210,13 +210,43 @@ seconds from being fine.
 
 1. `git push` the commit. CI starts. At the check it sees a version ahead with **no tag**,
    which is reported as *in flight* and passes.
-2. `POST /releases` with `tag_name: vX.Y.Z`. GitHub creates the tag itself.
-3. Upload the APK asset.
-4. `node tools/check-release.mjs` and `node tools/check-releasedoc.mjs` locally.
+2. `POST /releases` with `tag_name: vX.Y.Z` and `draft: true`. A draft makes no tag, and no phone
+   sees it.
+3. Upload the five APKs, **the universal one first** (below).
+4. Read the draft back from `GET /releases?per_page=20`, signed in, which is the list phones read,
+   and give its file names to the checker in the order they came:
+   `node tools/check-release.mjs --assets X.Y.Z <name> <name> …`
+   - **ASSETS OK**: go on.
+   - **DON'T PUBLISH**, because the first `.apk` isn't `filet-X.Y.Z.apk`: delete the four small ones
+     from the draft and run it again. The universal one goes out alone.
+5. Publish it: `PATCH /releases/<id>` with `draft: false`. GitHub creates the tag itself.
+6. `node tools/check-release.mjs` and `node tools/check-releasedoc.mjs` locally.
 
 The workflow triggers on `push: branches: [main]` and not on tags, so step 2 starts no second
 run. If a run is already red from an earlier ordering mistake, re-run it once the release
 exists — the check is a fact about the repository, not about that moment, so it passes.
+
+### The five APKs
+
+`./gw.sh :app:assembleGithubRelease --max-workers=1` writes them to
+`app/build/outputs/apk/github/release/`. One worker, or it can hang for good: the Android plugin packs
+the five at once out of one pool of threads, and each one's signing then waits for a thread that is
+waiting for another one's file. The build refuses to start with more.
+
+| File | Runs on |
+|---|---|
+| `filet-X.Y.Z.apk` | every phone; the one to give somebody who doesn't know which |
+| `filet-X.Y.Z.arm64-v8a.apk` | nearly every phone since about 2017 |
+| `filet-X.Y.Z.armeabi-v7a.apk` | 32-bit ones |
+| `filet-X.Y.Z.x86_64.apk`, `filet-X.Y.Z.x86.apk` | emulators, some Chromebooks |
+
+All five have the same version code, so any of them installs over any other. The app asks for its
+own by name (`ApkPick`) and falls back to the universal one.
+
+**The names and the order are load-bearing.** Every Filet up to 0.8.2 takes the first `.apk` the API
+lists. GitHub lists files by name, not by upload, and says so nowhere, which is why step 4 reads it
+back. The processor follows a **dot**: with a dash, `filet-0.9.0-arm64-v8a.apk` sorts ahead of
+`filet-0.9.0.apk`, and a 32-bit phone would download an APK it can't install.
 
 **Never `git push origin vX.Y.Z`.** It is the one command that opens the window.
 
@@ -304,7 +334,7 @@ to stand on its own.
 - **The symptom somebody hit.** What happens now instead.
 
 ### Installing
-One APK, Android 8.0 or newer. …
+Android 8.0 or newer. `filet-<version>.apk` runs on every phone; the others are smaller, each for one processor. …
 
 ### Known limits
 …
