@@ -78,15 +78,48 @@ export function lineOf(tag) {
 }
 
 /**
- * The asset the updater would pick, using the same rule `Updater.toRelease` uses.
- *
- * Kept as its own function rather than inlined because the point of the check is that these
- * two agree. If the app's rule changes, this is the line that has to change with it.
+ * The processors a release has an APK of its own for: `ApkPick.ABIS`, and the split in
+ * app/build.gradle.kts. The selftest reads both files and fails when the three differ.
+ */
+export const ABIS = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"];
+
+/**
+ * The asset the updaters up to 0.8.2 pick: the first APK GitHub lists. From 0.9.0 the app picks by
+ * name (`ApkPick`) and the order no longer matters to it, but every older install still asks this
+ * way, so the first one has to run on every phone.
  */
 export function updaterWouldPick(assets) {
   return (
     assets.find((a) => /\.apk$/i.test(a.name || "") && !/fdroid/i.test(a.name || "")) || null
   );
+}
+
+/**
+ * What is wrong with the APKs of the release of [version], as names in the order GitHub lists them.
+ *
+ * GitHub sorts a release's files by name, whatever order they were uploaded in, but it doesn't
+ * document that. So the order is read back, before publishing (`--assets`) and after.
+ */
+export function apkProblems(version, names) {
+  const apks = names.filter((n) => /\.apk$/i.test(n) && !/fdroid/i.test(n));
+  const abiOf = (n) => [...ABIS].sort((a, b) => b.length - a.length).find((abi) => n.toLowerCase().includes(abi)) ?? null;
+  const small = apks.filter(abiOf);
+  const problems = [];
+  if (apks.length && abiOf(apks[0])) {
+    problems.push(
+      `the first APK listed is ${apks[0]}, for one processor: every Filet up to 0.8.2 takes the first, ` +
+        `so it has to be the one for every phone. Delete the small ones and publish that alone`,
+    );
+  }
+  if (small.length) {
+    const want = `filet-${version}.apk`;
+    if (!apks.some((n) => n.toLowerCase() === want.toLowerCase())) problems.push(`there are APKs for single processors and no ${want}`);
+    for (const abi of ABIS) {
+      const name = `filet-${version}.${abi}.apk`;
+      if (!small.some((n) => n.toLowerCase() === name.toLowerCase())) problems.push(`${name} is missing, or named so that the updater won't find it`);
+    }
+  }
+  return problems;
 }
 
 /** The version the build declares. Parsed from the script, not from a built APK. */
@@ -156,6 +189,16 @@ function check({ releases, gradle, readme, tags = [] }, inFlight = []) {
     // An APK this project's size is tens of megabytes. Anything tiny is a failed upload
     // that still shows up on the page as an attached file.
     problems.push(`${asset.name} is only ${asset.size} bytes; that is not a built APK`);
+  }
+
+  const names = (newest.assets || []).map((a) => a.name || "");
+  for (const p of apkProblems(String(newest.tag_name).replace(/^v/i, ""), names)) {
+    problems.push(`release ${newest.tag_name}: ${p}`);
+  }
+  for (const a of newest.assets || []) {
+    if (a !== asset && /\.apk$/i.test(a.name || "") && !(a.size > 1000000)) {
+      problems.push(`${a.name} is only ${a.size} bytes; that is not a built APK`);
+    }
   }
 
   const declared = declaredVersion(gradle);
@@ -250,6 +293,21 @@ function fetchReleases() {
 const GRADLE = "app/build.gradle.kts";
 const README = "README.md";
 
+// Before publishing: the draft's files, in the order GitHub lists them, first the version.
+const assetsAt = process.argv.indexOf("--assets");
+if (assetsAt > 0) {
+  const [version, ...names] = process.argv.slice(assetsAt + 1);
+  const found = names.length ? apkProblems(String(version).replace(/^v/i, ""), names) : ["give the version, then the file names as listed"];
+  if (!found.length && !updaterWouldPick(names.map((name) => ({ name })))) found.push("there is no APK among them");
+  if (found.length) {
+    console.error("ASSETS: DON'T PUBLISH");
+    for (const p of found) console.error("  " + p);
+    process.exit(1);
+  }
+  console.log(`ASSETS OK  (first APK: ${updaterWouldPick(names.map((name) => ({ name }))).name})`);
+  process.exit(0);
+}
+
 if (process.argv.includes("--selftest")) {
   const good = {
     releases: [
@@ -323,7 +381,40 @@ if (process.argv.includes("--selftest")) {
     process.exit(1);
   }
 
+  // Five APKs, the universal one first, as GitHub sorts them by name.
+  const five = ["filet-0.1.0.apk", ...ABIS.map((abi) => `filet-0.1.0.${abi}.apk`)].map((name) => ({ name, size: 27401734 }));
+  const withAssets = (assets) => ({ ...good, releases: [{ ...good.releases[0], assets }] });
+  const byName = [...five].sort((a, b) => (a.name < b.name ? -1 : 1));
+  const fiveProblems = check(withAssets(byName));
+  if (fiveProblems.length || byName[0] !== five[0]) {
+    console.error("SELFTEST FAIL: a release with all five APKs did not pass: " + fiveProblems.join("; "));
+    process.exit(1);
+  }
+
+  // The names live in three places that can't read each other: here, the app, and the build.
+  const quoted = (text) => [...text.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort().join();
+  const appList = readFileSync("app/src/main/java/dev/niccc2007/filet/update/ApkPick.kt", "utf8").match(/val ABIS = listOf\(([^)]*)\)/);
+  const buildList = readFileSync(GRADLE, "utf8").match(/^\s*include\(([^)]*)\)/m);
+  const mine = [...ABIS].sort().join();
+  if (!appList || !buildList || quoted(appList[1]) !== mine || quoted(buildList[1]) !== mine) {
+    console.error("SELFTEST FAIL: the processors differ between ApkPick.ABIS, app/build.gradle.kts and this checker");
+    process.exit(1);
+  }
+
   const cases = [
+    [
+      "an APK for one processor listed first, which every older Filet would take",
+      withAssets([five[1], five[0], ...five.slice(2)]),
+      /first APK listed is filet-0\.1\.0\.arm64-v8a\.apk/,
+    ],
+    [
+      "the small ones named with a dash, which sorts them first and hides them from the updater",
+      withAssets(five.map((a, i) => (i ? { ...a, name: a.name.replace("0.1.0.", "0.1.0-") } : a)).sort((a, b) => (a.name < b.name ? -1 : 1))),
+      /first APK listed is filet-0\.1\.0-arm64/,
+    ],
+    ["one of the four missing", withAssets(byName.filter((a) => !a.name.includes("armeabi"))), /armeabi-v7a\.apk is missing/],
+    ["a small one that failed to upload", withAssets(byName.map((a) => (a.name.includes("x86_64") ? { ...a, size: 9 } : a))), /x86_64\.apk is only 9 bytes/],
+    ["the small ones without the one for every phone", withAssets(byName.slice(1)), /no filet-0\.1\.0\.apk/],
     ["nothing published", { ...good, releases: [] }, /no published release/],
     [
       "a tag of neither shape, which no updater can ever offer",

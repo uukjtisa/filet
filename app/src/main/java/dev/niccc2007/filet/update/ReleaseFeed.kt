@@ -11,7 +11,8 @@ import java.net.URLDecoder
  * while GitHub was up. The feed at `github.com/<owner>/<repo>/releases.atom` is served by the
  * website, not the API, and carries no such allowance; it holds each release's tag, title and
  * notes (as HTML). It lacks the asset list, so the APK is the release's own download address
- * under the name every release attaches: `filet-<version>.apk`.
+ * under the name every release attaches: `filet-<version>.apk`, which runs on every phone. Whether
+ * the release also has one for this phone's processor is asked afterwards ([ApkPick]).
  *
  * Drafts never appear in the feed. Pre-releases are not marked in it, so a tag with a semver
  * pre-release part (`v0.7.0-beta.1`) stands for one.
@@ -58,7 +59,7 @@ object ReleaseFeed {
                 name = title.ifEmpty { tag },
                 notes = markdownOf(html),
                 url = url,
-                apkUrl = "https://github.com/$owner/$repo/releases/download/$raw/filet-${tag.removePrefix("v")}.apk",
+                apkUrl = "https://github.com/$owner/$repo/releases/download/$raw/${ApkPick.universalName(tag.removePrefix("v"))}",
                 apkBytes = 0L,
                 preRelease = pre,
             )
