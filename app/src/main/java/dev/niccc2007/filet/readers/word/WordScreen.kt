@@ -264,7 +264,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
                     }
                 }
                 else -> {
-                    PickLayer(vm, state)
+                    PickLayer(vm, state, all = "Select page")
                     val at = state.place?.item ?: 0
                     PagePill(
                         if (state.counted) "${at + 1} / ${state.pages}" else "${at + 1} / ${state.pages}…",

@@ -739,7 +739,7 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
     if (spots != null && viewport.width > 0) {
         val picked by remember(spots) { derivedStateOf { place().picked(spots, moving = state.isScrollInProgress && creep == null) } }
         PickLayer(
-            vm, picked, text = words.state::text,
+            vm, picked, text = words.state::text, all = "Select page",
             ask = { o ->
                 if (o !is DocOrder.Reach) words.state.ask(o)
                 else {

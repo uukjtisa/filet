@@ -744,6 +744,8 @@ No Material `Card`. [M material] Four kinds:
   - **The bar**: `high`, 14 dp, a 1 dp `lineSoft` border, no shadow. Copy, Select all and Share, each
     40 dp high with a 16 dp `accent` icon and a 12.5 sp label, a seam between them. On a sheet
     the cells' name comes first, 11.5 sp in `accent`.
+    "Select all" takes everything there is, or the chapter of a book; where it takes the page it says
+    "Select page" (Word, PDF).
   - **Its place** is 12 dp over the selection, else under the handles, else in the middle of it.
     It is gone while a handle is dragged or the page moves. `PICK_BAR` is the one switch that puts
     it at the foot of the screen instead.
