@@ -44,6 +44,7 @@ const NET = join(ROOT, "core-vfs/src/main/java/dev/niccc2007/filet/vfs/provider/
 const DAV = join(NET, "WebDavProvider.kt");
 const DIAL = join(NET, "NetDial.kt");
 const BEACON = join(ROOT, "app/src/main/java/dev/niccc2007/filet/webdav/DavBeacon.kt");
+const LOOKUP = join(ROOT, "app/src/main/java/dev/niccc2007/filet/webdav/NsdLookup.kt");
 const APP = join(ROOT, "app/src/main/java/dev/niccc2007/filet");
 /** Every file that starts a discovery listener or registers an announcement. */
 const NSD_USERS = [
@@ -232,11 +233,15 @@ if (!process.argv.includes("--selftest")) {
         "and only the listener was kept",
     );
   }
-  if (!/RESOLVE_TRIES/.test(beacon)) {
-    fails.push(
-      "DavBeacon — a failed resolve is dropped; the platform resolves one service at a time, so " +
-        "a device announcing several loses all but the first and never reaches the list",
-    );
+  // The platform resolves one service at a time, so a device announcing several loses all but the
+  // first unless they wait in line, a refused one goes again, and one that never answers is let go of.
+  const lookup = strip(readFileSync(LOOKUP, "utf8"));
+  if (!/NsdLookup\.of\(/.test(beacon)) {
+    fails.push("DavBeacon — a host is looked up outside the line every list shares (NsdLookup)");
+  }
+  if (!/turn\.tries \+ 1 < TRIES/.test(lookup)) fails.push("NsdLookup — a failed lookup is dropped instead of going again");
+  if (!/postDelayed\(limit, LIMIT_MS\)/.test(lookup)) {
+    fails.push("NsdLookup — a lookup has no time limit: one without an answer stops every later one until Filet restarts");
   }
 }
 
