@@ -58,15 +58,18 @@ const SHOWS = {
   "11-image-editor.png": ["app/src/main/java/dev/niccc2007/filet/handlers/ImageScreen.kt"],
   "12-hex.png": ["app/src/main/java/dev/niccc2007/filet/handlers/Viewers.kt"],
   "14-markdown.png": ["app/src/main/java/dev/niccc2007/filet/handlers/TextEditorScreen.kt"],
-  "15-sheet.png": ["app/src/main/java/dev/niccc2007/filet/docs/SheetScreen.kt"],
+  "15-sheet.png": ["app/src/main/java/dev/niccc2007/filet/readers/sheet/SheetPageScreen.kt"],
   "16-apk.png": ["app/src/main/java/dev/niccc2007/filet/apk/ApkInspectorScreen.kt"],
-  "17-slides.png": ["app/src/main/java/dev/niccc2007/filet/docs/DocViewers.kt"],
+  "17-slides.png": ["app/src/main/java/dev/niccc2007/filet/readers/slides/SlidesScreen.kt"],
   "18-pdf.png": ["app/src/main/java/dev/niccc2007/filet/docs/PdfScreen.kt"],
   "19-search.png": ["app/src/main/java/dev/niccc2007/filet/browser/SearchReach.kt"],
   "20-tools.png": ["app/src/main/java/dev/niccc2007/filet/tools/ToolsScreen.kt"],
   "21-diskmap.png": ["app/src/main/java/dev/niccc2007/filet/storage/DiskMapViews.kt"],
   "22-share.png": ["app/src/main/java/dev/niccc2007/filet/nearby/NearbyScreen.kt"],
   "23-qr.png": ["app/src/main/java/dev/niccc2007/filet/qr/QrMakerScreen.kt"],
+  "24-word.png": ["app/src/main/java/dev/niccc2007/filet/readers/word/WordScreen.kt"],
+  "25-book.png": ["app/src/main/java/dev/niccc2007/filet/readers/book/BookScreen.kt"],
+  "26-older-version.png": ["app/src/main/java/dev/niccc2007/filet/apk/ApkInstallPanel.kt"],
 };
 
 /** The section, as markdown. */

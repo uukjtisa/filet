@@ -53,7 +53,7 @@ W, H = 2560, 1200
 #: room for them. Two more phones mostly hidden behind the others bought nothing and cost the
 #: text the space it needed to be legible.
 SHOTS = [
-    "20-tools.png",
+    "25-book.png",
     "01-home.png",
     "21-diskmap.png",
 ]
@@ -89,7 +89,7 @@ PILLARS = [
 CALLOUTS = {
     "01-home.png": [
         {
-            "box": (0.020, 0.362, 0.980, 0.494),
+            "box": (0.030, 0.436, 0.970, 0.562),
             "label": "a PC's drives, mounted over Wi-Fi",
             "side": "left",
         },

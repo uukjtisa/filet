@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/glimpse.png" width="100%" alt="Filet, an Android file manager: convenience, power, versatility and sharing, each with the thing that makes it true. Beside them three phone screens fanned out - a folder listing, the home overview with internal storage and another phone mounted as a drive, and a Markdown page with a photo and a table">
+<img src="docs/glimpse.png" width="100%" alt="Filet, an Android file manager: convenience, power, versatility and sharing, each with the thing that makes it true. Beside them three phone screens fanned out - a book with its page halfway through a turn, the home overview with internal storage, a PC's two drives and another phone mounted as a drive, and Disk map drawn as boxes">
 
 [![Licence](https://img.shields.io/badge/Licence-GPL--3.0-4E7382?style=for-the-badge)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-4E7382?style=for-the-badge&logo=android&logoColor=white)](#building-it-yourself)
@@ -83,7 +83,7 @@ other:
 - **Power** - edit a file inside an archive, take an app apart and rebuild it, change raw bytes,
   and script the lot in Lua.
 - **Aesthetics** - a real palette and real motion, holding up on phone, tablet and landscape.
-- **Convenience** - read Markdown, Word, slides, PDFs and spreadsheets where they lie, and share
+- **Convenience** - read books, comics, Word, slides, PDFs and spreadsheets where they lie, and share
   to any browser on your network with nothing installed at the other end.
 
 Free and open source. No ads, no accounts, no telemetry, no paid tier.
@@ -93,38 +93,49 @@ Free and open source. No ads, no accounts, no telemetry, no paid tier.
 ## A glimpse of it
 
 <p align="center">
-  <img src="docs/screenshots/16-apk.png" width="23%" alt="The APK inspector on Filet's own debug package: SDK levels and ABIs, 21 permissions with 2 flagged dangerous, 29 dex files and 56,578 classes, the signer, and actions to decompile, sign and edit the manifest">
-  <img src="docs/screenshots/12-hex.png" width="23%" alt="The hex viewer on a firmware file, offsets, bytes and the text they spell side by side, with a run of bytes selected">
+  <img src="docs/screenshots/25-book.png" width="23%" alt="A book in Filet, a page caught halfway through its turn, curled over with the words of its other side showing through">
+  <img src="docs/screenshots/17-slides.png" width="23%" alt="A slide deck as it was made: a title over a sunrise photo, with the other slides as pictures along the bottom">
+  <img src="docs/screenshots/15-sheet.png" width="23%" alt="A spreadsheet with its colours, a total row and a bar chart under the table">
+  <img src="docs/screenshots/24-word.png" width="23%" alt="A Word document as pages, with a photo, a table and headings, and a switch between Pages and Reading">
+</p>
+
+<p align="center"><sub>
+<b>Books and comics</b> with pages that turn under the finger &middot; <b>PowerPoint</b>,
+<b>Excel</b> and <b>Word</b> drawn the way they were made, pictures, tables and charts included.
+Text in all of them, and in PDFs, can be selected, copied and searched, without internet
+</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/26-older-version.png" width="23%" alt="The question before going back a version: Keep data and Delete data side by side, Keep data picked, and a line saying the newer version is saved first">
+  <img src="docs/screenshots/16-apk.png" width="23%" alt="The APK screen on Filet's own debug package: SDK levels and ABIs, 24 permissions with 2 flagged dangerous, 32 dex files and 61,214 classes, the signer, and tools to edit it">
   <img src="docs/screenshots/06-extract.png" width="23%" alt="An extraction preview: the folder it will create drawn into the listing as a ghost row marked new, and the sheet with its seven files and how their folders will be laid out">
+  <img src="docs/screenshots/12-hex.png" width="23%" alt="The hex viewer on a firmware file, offsets, bytes and the text they spell side by side">
+</p>
+
+<p align="center"><sub>
+<b>An older version of an app with its data kept</b>, without root, on Android 10 to 13 with
+Elevated access &middot; the <b>APK screen</b> reads a package before anything is installed, then
+installs it, takes it apart or edits its manifest &middot; an <b>extraction</b> previewed
+<i>before</i> it happens, the folder it will make already standing in the list &middot; and
+<b>hex</b>, where a changed byte is staged until you save
+</sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/18-pdf.png" width="23%" alt="A PDF rendered page by page, with a page counter">
+  <img src="docs/screenshots/14-markdown.png" width="23%" alt="A Markdown file read as a page: headings, a photo, a table with right-aligned numbers, a checklist and a quote">
   <img src="docs/screenshots/11-image-editor.png" width="23%" alt="The image editor on a landscape photo, with crop, draw, text, resize, turn, mirror, flip and invert along the bottom">
 </p>
 
 <p align="center"><sub>
-The <b>APK inspector</b> reads a package before anything is installed - permissions, dex, signer -
-and decompiles, signs or edits its manifest &middot; <b>hex</b>, where a changed byte is staged
-until you save &middot; an <b>extraction</b> previewed <i>before</i> it happens, the folder it
-will make already standing in the list and a doubled parent lifted one level at a time &middot;
+<b>PDF</b> page by page &middot; <b>Markdown</b> as a page, pictures and tables included &middot;
 and an <b>image editor</b> that crops, draws, writes, resizes, turns and flips
 </sub></p>
 
 <p align="center">
-  <img src="docs/screenshots/14-markdown.png" width="23%" alt="A Markdown file read as a page: headings, a photo, a table with right-aligned numbers, a checklist and a quote">
-  <img src="docs/screenshots/15-sheet.png" width="23%" alt="A spreadsheet in the built-in reader, with sheet tabs, column letters and row numbers, and the header row and first column frozen">
-  <img src="docs/screenshots/17-slides.png" width="23%" alt="A slide deck read as a column of cards, one per slide, with its title and bullets">
-  <img src="docs/screenshots/18-pdf.png" width="23%" alt="A PDF rendered page by page, with a page counter">
-</p>
-
-<p align="center"><sub>
-Readers built in rather than handed off: <b>Markdown</b> as a page, pictures and tables
-included &middot; <b>spreadsheets</b> with their tabs and frozen headers &middot; <b>slides</b>
-&middot; and <b>PDF</b>. Word documents open in the same reader
-</sub></p>
-
-<p align="center">
-  <img src="docs/screenshots/callouts/01-home.png" width="23%" alt="The home screen: internal storage and the Locker side by side, a PC's two drives mounted over Wi-Fi as tiles, ringed and labelled, an app's folder, then categories">
+  <img src="docs/screenshots/callouts/01-home.png" width="23%" alt="The home screen: internal storage and the Locker side by side, a PC's two drives mounted over Wi-Fi as tiles, ringed and labelled, another phone under them, then an app's folder">
   <img src="docs/screenshots/19-search.png" width="23%" alt="A search inside one folder with a type: document filter as a pill, scope chips from this folder out to everywhere, and the field filters under them">
   <img src="docs/screenshots/04-view.png" width="23%" alt="The view menu over the demo folder: a slider from compact list to grid, sort by name, date, size or type, folders sorted separately, hidden files, Tree view and Disk map">
-  <img src="docs/screenshots/09-remotes.png" width="23%" alt="Remotes: a PC found on the network, four saved WebDAV shares, and this phone hosted as a drive with the Windows command that mounts it, the access codes blacked out">
+  <img src="docs/screenshots/09-remotes.png" width="23%" alt="Remotes: a phone and a PC's two drives found on the network, four saved shares with their access codes covered, and this phone hosted as a drive">
 </p>
 
 <p align="center"><sub>
@@ -144,7 +155,7 @@ Explorer. The link always opens its newest release
 
 <p align="center">
   <img src="docs/screenshots/20-tools.png" width="23%" alt="The Tools page: every tool grouped under Sharing and On this phone, each with its own picture, a line on what it does, and a pin">
-  <img src="docs/screenshots/21-diskmap.png" width="23%" alt="Disk map on the demo folder: its size and share of internal storage, then its folders and files largest first, each with a bar for its share">
+  <img src="docs/screenshots/21-diskmap.png" width="23%" alt="Disk map on the demo folder: its size, then its folders and files as boxes as large as their share, coloured by kind, with the list under them">
   <img src="docs/screenshots/22-share.png" width="23%" alt="Share over this network: a QR code and an address any browser on the same Wi-Fi can open, with Require a PIN, Allow uploads and Stop after idle">
   <img src="docs/screenshots/23-qr.png" width="23%" alt="The QR maker: a text code with Filet's badge in the middle, Save as picture, Share and Copy text, and a passphrase lock for messages only Filet opens">
 </p>
