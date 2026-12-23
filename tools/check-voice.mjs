@@ -143,7 +143,7 @@ if (problems.length) {
   console.error("The repository speaks in one voice and these lines break it:\n");
   for (const p of problems.slice(0, 40)) console.error("  " + p);
   if (problems.length > 40) console.error(`  … and ${problems.length - 40} more`);
-  console.error("\nDescribe the defect and the reasoning, not who found it. See CLAUDE.md.");
+  console.error("\nDescribe the defect and the reasoning, not who found it.");
   process.exit(1);
 }
 console.log(`VOICE OK  (${list.length} files, no attributions and no quoted phrasing)`);

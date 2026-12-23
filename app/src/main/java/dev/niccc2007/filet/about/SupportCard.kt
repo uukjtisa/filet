@@ -36,7 +36,7 @@ import dev.niccc2007.filet.ui.theme.Filet
  *
  * That is not caution for its own sake: a support link that goes nowhere is worse than no
  * support link, because the one person generous enough to tap it is the one who gets the
- * error. R1 in `CLAUDE.md` - no dead switches - and this is the shape it takes here.
+ * error. No dead switches, and this is the shape it takes here.
  *
  * ## Ko-fi, not PayPal
  *

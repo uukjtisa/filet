@@ -9,7 +9,7 @@
  * `navigateTo` re-roots the pane there. Use the wrong one on an arrival and the tree has no
  * trunk: the folder appears at the top with no parents above it and no way to walk out.
  *
- * Why this is a check and not a convention. The rule was written down in CLAUDE.md, and an
+ * Why this is a check and not a convention. The rule was written down, and an
  * audit then found SEVENTEEN arrival sites still calling `navigateTo` - bookmarks, both rail
  * rows, tracked folders, recents, the logs/extracted/received folders, the decompile output,
  * go-to-containing-folder, saved connections and two tab-open paths. All seventeen compiled,
