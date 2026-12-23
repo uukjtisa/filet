@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Filet - viewer settings: the Ebooks tab, and the three-dot menus (mock)</title>
+<style>
+/* Palette: SLATE, as filet-viewers-tab-mock.html. Rows: SettingsPage.kt SegmentRow and ToggleRow; menus: PanelPopover.kt
+   PanelHeading and PanelRow (label, value in the accent, chevron). Only what is dashed is new. */
+:root{--bg:#161614;--raised:#232320;--sunken:#1B1B18;--high:#2A2A26;--line:#2E2E2A;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--on:#0E1417;--sel:#243036}
+*{box-sizing:border-box}body{margin:0;font:13px/1.35 "Segoe UI",Roboto,system-ui,sans-serif;background:#0b0b0a;color:#ddd;padding:16px}
+h1{font-size:16px;color:#fff;margin:0 0 4px}p{color:#999;font-size:12px;margin:0 0 14px;max-width:760px}
+.row{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.phone{width:384px;background:var(--bg);border-radius:20px;overflow:hidden;padding:4px 0 14px;border:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:14px;padding:12px 16px;font-size:15px;color:var(--fg)}
+.label{padding:15px 16px 5px;font-size:10px;letter-spacing:.9px;font-weight:600;color:var(--fg3);text-transform:uppercase}
+.r{display:flex;align-items:center;gap:10px;padding:7px 16px;color:var(--fg);width:100%;text-align:left}.r .t{flex:1;min-width:0}
+small{display:block;color:var(--fg3);font-size:10.5px;line-height:14px}
+.new{outline:1px dashed #56707b;outline-offset:-3px;border-radius:10px}
+button{font:inherit;border:0;background:none;color:inherit;cursor:pointer}
+.sw{width:30px;height:17px;border-radius:9px;background:var(--high);position:relative;flex:none;padding:0}.sw::after{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:var(--fg3)}
+.sw.on{background:var(--accent)}.sw.on::after{left:15px;background:var(--on)}
+.seg{display:flex;flex-wrap:wrap;gap:3px;margin-top:5px}.seg button{font-size:10.5px;padding:4px 9px;border-radius:7px;background:var(--high);color:var(--fg2)}.seg button.on{background:var(--sel);color:var(--accent)}
+.sq{display:inline-block;width:10px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-2px;border:1px solid #6B686088}
+.pick{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.pick button{padding:6px 12px;border-radius:8px;background:var(--high);color:var(--fg2)}.pick button.on{background:var(--accent);color:var(--on)}
+.tabs{display:flex;gap:4px;padding:2px 12px 4px;overflow-x:auto}.tabs button{padding:6px 9px;border-radius:9px;font-size:12px;color:var(--fg2)}.tabs button.on{background:var(--sel);color:var(--accent)}
+.view{position:relative;height:600px}.bar{display:flex;align-items:center;gap:16px;padding:12px 16px;border-bottom:1px solid var(--line);color:var(--fg2)}.bar b{flex:1;font-weight:400;font-size:13px;color:var(--fg)}
+.doc{padding:22px;color:#5b584f;font-size:12px;line-height:1.8}
+.panel{position:absolute;right:8px;top:50px;width:246px;background:var(--raised);border:1px solid var(--line);border-radius:22px;padding:14px 0;box-shadow:0 14px 40px #000a}
+.ph{padding:0 17px 9px;font-size:9px;font-weight:700;letter-spacing:1.3px;color:var(--fg3);text-transform:uppercase}
+.pr{display:flex;align-items:center;gap:8px;width:100%;padding:7px 17px;font-size:12.5px;color:var(--fg2);text-align:left}.pr .t{flex:1}.pr .v{color:var(--accent);font-size:11.5px}.pr .c{color:var(--fg3)}
+.rule{height:1px;background:var(--line);margin:10px 17px}.ch{padding:1px 17px 7px 27px}.ch button{display:block;width:100%;text-align:left;padding:6px 10px;border-radius:9px;font-size:12px;color:var(--fg2)}.ch button.on{background:var(--sel);color:var(--accent)}
+</style></head><body>
+<h1>Viewer settings</h1>
+<p>Everything works: tap the choices. The two sides are one setting, so a change on one shows on the other. Dashed is new; every other row is as it is now. The page and menu behind the new rows are a sketch, and keep the look they have in the app.</p>
+<div class="row"><div class="phone" id="set"></div><div><div class="pick" id="pick"></div><div class="phone view" id="view"></div></div></div>
+<script>
+const O={size:['Text size',['80%','100%','120%','140%','160%'],'Pinching a page moves this too.'],font:['Font',["Book's own",'Serif','Sans']],lines:['Lines',['Close','Normal','Open']],margins:['Margins',['Narrow','Normal','Wide']],
+paper:['Paper',['As Filet','White','Cream','Sepia','Black']],turn:['Turning pages',['Curl','Slide','Instant','Scroll']],edges:['Page edges',null,'The stack each side, showing how far in you are.'],even:['Straight right edge',null,'Lines stretch to fill the page.'],vol:['Volume keys turn pages',null,'In comics too.'],
+cturn:['Turning pages',['Curl','Slide','Instant'],'Only for comics. Books keep their own.'],word:['Word opens in',['Pages','Reading'],'Reading is the text alone, and opens fastest.'],sheet:['Sheets open at',['Fit the screen','100%'],"100% is the file's own size, as in Excel."],
+dsize:['Text size',['80%','100%','120%','140%','160%'],'How large Markdown, Word and slide text is drawn. Pinching a page moves this too.'],col:['Readable column',null,'Holds text to about seventy characters a line on a wide screen. Tables and code still take the width.'],tab:['Tables',['Fit','Comfortable'],'Fit wraps tables to the screen. Comfortable keeps cells on one line and scrolls.'],web:['Load web pictures automatically',null,'Off, each shows its name and loads when tapped.']}
+const S={size:1,font:0,lines:1,margins:1,paper:2,turn:0,edges:1,even:1,vol:0,cturn:0,word:0,sheet:0,dsize:1,col:1,tab:0,web:1},P=['#161614','#fff','#F4ECD8','#E4CFA9','#000']
+const B=['size','font','lines','margins','paper','turn','edges','even','vol'],NEW=new Set([...B,'cturn','word','sheet']),TABS=['General','Music','Video','Documents','Ebooks'],SET={Documents:[['Documents',['word','sheet','dsize','col','tab','web']]],Ebooks:[['Books',B],['Comics',['cturn']]]}
+// [name, heading, rows of its own now, rows new in it, their heading]. More reading options opens the Reading sheet there is.
+const V=[['Book','Book',[],['size','paper','turn'],'For every book'],['Comic','Comic',[],['cturn','vol'],'For every comic'],['Word','Document',['Search'],['word','dsize'],'For every Word file'],['Excel, CSV','Sheet',['Search'],['sheet'],'For every sheet'],['Markdown, text','Document',['Search'],['dsize','col','tab','web'],'For every document']]
+let cur=0,open='',tab='Ebooks';const $=q=>document.querySelector(q),sq=(k,i)=>k==='paper'?`<i class="sq" style="background:${P[i]}"></i>`:''
+const seg=k=>`<div class="seg">${O[k][1].map((x,i)=>`<button data-k="${k}" data-i="${i}" class="${S[k]===i?'on':''}">${sq(k,i)}${x}</button>`).join('')}</div>`
+const row=k=>`<div class="r ${NEW.has(k)?'new':''}"><div class="t">${O[k][0]}${O[k][2]?`<small>${O[k][2]}</small>`:''}${O[k][1]?seg(k):''}</div>${O[k][1]?'':`<button class="sw ${S[k]?'on':''}" data-k="${k}" aria-label="${O[k][0]}"></button>`}</div>`
+const item=k=>`<div class="new"><button class="pr" ${O[k][1]?`data-o="${k}"`:`data-k="${k}"`}><span class="t">${O[k][0]}</span>${O[k][1]?`<span class="v">${O[k][1][S[k]]}</span><span class="c">${open===k?'⌄':'›'}</span>`:`<span class="sw ${S[k]?'on':''}"></span>`}</button>${open===k?`<div class="ch">${O[k][1].map((x,i)=>`<button data-k="${k}" data-i="${i}" class="${S[k]===i?'on':''}">${sq(k,i)}${x}</button>`).join('')}</div>`:''}</div>`
+function draw(){$('#set').innerHTML='<div class="top">‹ <span>Settings · Viewers</span></div><div class="tabs">'+TABS.map(t=>`<button data-t="${t}" class="${t===tab?'on':''} ${t==='Ebooks'?'new':''}">${t}</button>`).join('')+'</div>'+(SET[tab]??[['As it is now',[]]]).map(([n,ks])=>`<div class="label">${n}</div>`+ks.map(row).join('')).join('')
+$('#pick').innerHTML=V.map((v,i)=>`<button data-v="${i}" class="${i===cur?'on':''}">${v[0]}</button>`).join('');const v=V[cur]
+$('#view').innerHTML=`<div class="bar"><span>←</span><b>${v[0]}</b><span>⋮</span></div><div class="doc">${'The page behind the menu. '.repeat(26)}</div><div class="panel">${v[2].length?`<div class="ph">${v[1]}</div>`:''}${v[2].map(x=>`<div class="pr"><span class="t">${x}</span></div>`).join('')}${v[2].length?'<div class="rule"></div>':''}<div class="ph new" style="padding-top:6px">${v[4]}</div>${v[3].map(item).join('')}${cur?'':'<div class="pr new"><span class="t">More reading options</span><span class="c">›</span></div>'}<div class="rule"></div><div class="pr"><span class="t">File actions, as they are now</span></div></div>`}
+addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const{k,i,o,v,t}=b.dataset;if(t)tab=t;else if(v!==undefined){cur=+v;open=''}else if(o)open=open===o?'':o;else if(k)S[k]=i===undefined?+!S[k]:+i;draw()});draw()
+</script></body></html>
