@@ -51,6 +51,13 @@ class ReaderMailTest {
         for (bad in listOf("\"kind\":\"words\"", "\"kind\":\"text\",\"a\":true,\"ax\":1.5", "\"kind\":\"cells\",\"r0\":-1", "\"kind\":\"text\",\"swapped\":1")) assertNull(bad, ReaderMail.read("{\"is\":\"picked\",$bad}"))
     }
 
+    @Test fun `why a page stood still, and what a page without words is`() {
+        assertEquals(DocReport.Stopped(3400, 9000, DocReport.Stopped.Work.FONTS), ReaderMail.read("""{"is":"stopped","ms":3400,"at":9000,"doing":"fonts"}"""))
+        assertNull("only work it knows", ReaderMail.read("""{"is":"stopped","ms":3400,"at":9000,"doing":"Letter to Ann.docx"}"""))
+        assertEquals(DocReport.Wordless(2, scan = true), ReaderMail.read("""{"is":"spots","what":"none","page":2,"scan":true}"""))
+        assertEquals("ar", (ReaderMail.read("""{"is":"book","title":"","by":"","fixed":false,"backwards":true,"language":"ar"}""") as DocReport.Book).language)
+    }
+
     @Test fun `where words are on a page the app draws`() {
         val s = ReaderMail.read("""{"is":"spots","what":"pick","rects":[[2,0.1,0.2,0.5,0.25],[3,0,0,1,1]],"a":[2,0.1,0.25,0.02],"b":[3,1,1,0.02],"back":true}""") as DocReport.Spots
         assertEquals(listOf(DocReport.Spots.Box(2, .1f, .2f, .5f, .25f), DocReport.Spots.Box(3, 0f, 0f, 1f, 1f)), s.boxes)

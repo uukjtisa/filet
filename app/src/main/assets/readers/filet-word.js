@@ -2,7 +2,7 @@
 // decides whether that is safe for this file), and the whole document takes their place when it is laid out.
 import { DocxDocument, DocxScrollViewer, fontFiles } from './silurus/docx.mjs'
 import { office } from './filet-fonts.js'
-import { failed, page, prepare, say, sayContents, saySoon, stamp, warm, whole } from './filet-page.js'
+import { at as doing, failed, page, prepare, say, sayContents, saySoon, stamp, warm, whole } from './filet-page.js'
 
 prepare('docx_parser_bg.wasm')
 warm(async () => { const { tinyWord } = await import('./filet-tiny.js'), doc = await DocxDocument.load(tinyWord(), { fonts: office(fontFiles), mode: 'main', progressiveLayout: true, sliceLayout: true }); await doc.waitUntilLayoutComplete(); doc.destroy() })
@@ -19,7 +19,7 @@ page(async options => {
   /** The letters to select over each page are dear to lay out, and nobody selects on a page that is moving: they come once it rests, a page at a time, and none for a document still behind another. */
   const unhurried = v => {
     const now_ = v._commitRenderedRuns, wait = new Map(); let busy = false
-    const go = async () => { busy = true; while (wait.size && !gone && !v._destroyed) { await rest(140); if (now && now.v !== v) { await new Promise(r => setTimeout(r, 80)); continue } const [slot, a] = wait.entries().next().value; wait.delete(slot); if (slot.renderedPage === a[0]) now_.apply(v, a); await new Promise(r => setTimeout(r)) } busy = false }
+    const go = async () => { busy = true; while (wait.size && !gone && !v._destroyed) { await rest(140); if (now && now.v !== v) { await new Promise(r => setTimeout(r, 80)); continue } const [slot, a] = wait.entries().next().value; wait.delete(slot); if (slot.renderedPage === a[0]) { doing('letters'); now_.apply(v, a) } await new Promise(r => setTimeout(r)) } busy = false }
     v._commitRenderedRuns = (...a) => { a[1].textLayer?.classList.add('words'); if (v._findActive) return now_.apply(v, a); wait.delete(a[1]); wait.set(a[1], a); if (!busy) go() }
   }
 
@@ -93,6 +93,7 @@ page(async options => {
   if (gone) { drop(full); return {} }
   if (now) {
     await full.doc.waitUntilLayoutComplete(); if (gone) { drop(full); return {} }
+    doing('takeover')
     // It takes over once nobody is touching, zooming or selecting, already drawn at the same spot and size.
     full.v.fitWidth(); full.fit = full.v.getScale()
     // Fingers that hardly pause would put it off for ever: after a few tries a short pause is enough, drawn or not.
@@ -103,7 +104,7 @@ page(async options => {
       still = calm(pause) && !fingers && getSelection().isCollapsed && a.scrollTop === y && a.scrollLeft === x && Math.abs(now.v.getScale() / now.fit - zoom) < .01; if (!still) await new Promise(r => setTimeout(r, 60))
     }
     if (gone) { drop(full); return {} }
-    const old = now; now = full; full.at.className = ''; scroller(full).addEventListener('scroll', () => { stir(); place() }, { passive: true }); drop(old)
+    const old = now; now = full; full.at.className = ''; scroller(full).addEventListener('scroll', () => { stir(); place() }, { passive: true }); drop(old); setTimeout(() => doing(null), 400)
   } else take(full)
   now.all = full.v.layoutComplete
   say('shown', { pages: now.v.pageCount }); place()

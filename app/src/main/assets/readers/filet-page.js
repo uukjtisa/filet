@@ -38,6 +38,14 @@ export const sayContents = entries => {
   if (run.length || !more) send()
 }
 
+/** What the page is at, for the line about a stop. Set by whoever begins something long, and cleared after it. */
+let doing = null; export const at = what => { doing = what }
+/** Every stop of the page while a document is being opened, for as long as anybody reads the log. */
+const stops = () => { try {
+  let tried = 0; const fonts = document.fonts, add = fonts.add; fonts.add = function (f) { tried = performance.now(); return add.call(this, f) }
+  new PerformanceObserver(list => { for (const e of list.getEntries()) if (e.duration > 300 && performance.now() - asked < 3e5) post('stopped', { ms: Math.round(e.duration), at: Math.max(0, Math.round(e.startTime - asked)), doing: tried >= e.startTime - 400 && tried <= e.startTime + e.duration ? 'fonts' : doing ?? (took.shown === undefined ? 'starting' : 'layout') }) }).observe({ entryTypes: ['longtask'] })
+} catch { } }
+
 let watching = false, seen = null
 /** Something on the page has moved. While it goes on moving its frames are counted, and told when it rests. Nothing runs in between. */
 export const moved = () => {
@@ -92,7 +100,7 @@ export const failed = (e, whole = false) => say('failed', { why: WHY[e?.code] ??
 export const page = run => {
   window.filetStart = async (k, h, options) => {
     delete window.filetStart; delete window.filetWarm; key = k; header = h; asked = options.early ?? 0; stamp('ready')
-    if (options.watch) { watching = true; addEventListener('scroll', moved, { capture: true, passive: true }) }
+    if (options.watch) { stops(); watching = true; addEventListener('scroll', moved, { capture: true, passive: true }) }
     if (!able()) return say('failed', { why: 'too_old' })
     try { window.filet = await run(options) } catch (e) { failed(e, true) }
   }

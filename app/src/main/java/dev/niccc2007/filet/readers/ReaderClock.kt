@@ -28,6 +28,8 @@ class ReaderClock(private val what: String, private val now: () -> Long = System
 
     fun pan(p: DocReport.Pan) = say("$what: moved for ${p.ms} ms, ${if (p.ms > 0) p.frames * 1000L / p.ms else 0} frames a second, ${p.missed} missed, longest ${p.worst} ms")
 
+    fun stopped(s: DocReport.Stopped) = say("$what: stood still for ${s.ms} ms at ${s.at}, ${s.doing.name.lowercase()}")
+
     /** A viewer without an engine: [step] is reached now. */
     fun at(step: String, pages: Int = 0) = line(null, listOf(step to since()), pages)
 

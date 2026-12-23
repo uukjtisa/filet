@@ -71,7 +71,7 @@ object WebTalk {
         DocOrder.Clear -> Call("clear")
         is DocOrder.Under -> Call("under", order.dp)
         is DocOrder.Turn -> Call("turn", order.way, order.id)
-        is DocOrder.Dress -> Call("look", dress(order.dress))
+        is DocOrder.Dress -> Call("look", dress(order.dress).put("live", order.live))
         is DocOrder.Tap -> Call("tap", order.x.toDouble(), order.y.toDouble())
         is DocOrder.Peek -> Call("peek", order.share)
         is DocOrder.Zoom -> Call("zoom", order.scale.toDouble(), order.x.toDouble(), order.y.toDouble())
