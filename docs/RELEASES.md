@@ -100,7 +100,12 @@ the network work in it — one remote holding several addresses, and archives an
 a share — was worth more to somebody on a second device than waiting for the redesign to finish
 was worth to anybody. The staging line moves on rather than being deleted; 0.2.0 is unchanged.
 
-**NEXT: 0.8.2** - PATCH, numbered as one on purpose: the text editor turned away any file over 12 MB
+**NEXT: 0.9.0** - MINOR: new functionality that leaves existing setups working. Word, PowerPoint,
+Excel, books and comics get screens of their own with text that can be selected, Elevated access opens
+Android/data and takes an app back a version with its data kept, app bundles open and merge, and a
+release carries an APK per processor.
+
+0.8.2 was PATCH, numbered as one on purpose: the text editor turned away any file over 12 MB
 or with a line too long to hold, and big-file mode removes that limit without adding a screen of its
 own, a setting or a format; and Add a place, which in 0.8.0 asked for a user and password a Filet
 share did not need, gets its Account switch back. 0.8.1 is skipped, since tags only have to rise.
