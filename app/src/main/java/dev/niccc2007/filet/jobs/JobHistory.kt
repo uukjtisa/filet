@@ -314,6 +314,7 @@ object JobCodec {
             if (j.made.isNotEmpty()) o.put("made", JSONArray(j.made))
             if (j.openedDir) o.put("openedDir", true)
             if (j.app.isNotEmpty()) o.put("app", j.app)
+            j.page?.let { o.put("page", it.name) }
             arr.put(o)
         }
         return arr.toString()
@@ -348,6 +349,7 @@ object JobCodec {
                     made = o.optJSONArray("made")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
                     openedDir = o.optBoolean("openedDir", false),
                     app = o.optString("app"),
+                    page = JobPage.entries.firstOrNull { it.name == o.optString("page") },
                 )
             }.getOrNull()
         }

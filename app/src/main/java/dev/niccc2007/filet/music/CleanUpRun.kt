@@ -83,7 +83,7 @@ object CleanUpRun {
             val ctx = vm.appContext
             val id = vm.ledger.start(
                 "Saving tags", plural(paths.size, "file", "files"),
-                kind = JobKind.SAVE, cancel = coroutineContext[kotlinx.coroutines.Job], totalItems = paths.size,
+                kind = JobKind.SAVE, page = dev.niccc2007.filet.jobs.JobPage.CLEAN_UP, cancel = coroutineContext[kotlinx.coroutines.Job], totalItems = paths.size,
             )
             val online = if (covers.isEmpty()) null else OnlineTags()
             val renamed = LinkedHashMap<VPath, VPath>()
@@ -194,7 +194,7 @@ object CleanUpRun {
             _state.value = State.Running(true, 0, total)
             val id = vm.ledger.start(
                 "Saving tags", "Undoing the clean-up",
-                kind = JobKind.SAVE, cancel = coroutineContext[kotlinx.coroutines.Job], totalItems = total,
+                kind = JobKind.SAVE, page = dev.niccc2007.filet.jobs.JobPage.CLEAN_UP, cancel = coroutineContext[kotlinx.coroutines.Job], totalItems = total,
             )
             val back = ArrayList<VPath>()
             val failed = ArrayList<Pair<VPath, String>>()

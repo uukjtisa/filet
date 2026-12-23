@@ -151,6 +151,8 @@ data class Job(
     val openedDir: Boolean = false,
     /** The package of the app the work left installed, when it has a screen to open; else empty. */
     val app: String = "",
+    /** The page of Filet's this belongs to, so its row can lead back there. */
+    val page: JobPage? = null,
 ) {
     /** Not finished: running, paused, or waiting its turn. */
     val running: Boolean get() = state == JobState.RUNNING || state == JobState.WAITING
@@ -246,6 +248,7 @@ class JobLedger(
         pausable: Boolean = false,
         runAgain: (() -> Unit)? = null,
         waiting: Boolean = false,
+        page: JobPage? = null,
     ): Long {
         val id = ids.getAndIncrement()
         if (cancel != null) handles[id] = cancel
@@ -264,6 +267,7 @@ class JobLedger(
             doneItems = totalItems?.let { 0 },
             pausable = pausable,
             canRunAgain = runAgain != null,
+            page = page,
         )
         update(save = true) { listOf(job) + it }
         // After the row is listed: the notification is drawn from the rows.

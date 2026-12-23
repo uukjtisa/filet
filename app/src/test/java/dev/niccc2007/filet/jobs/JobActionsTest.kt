@@ -132,4 +132,16 @@ class JobActionsTest {
         assertEquals(-1000f, SwipeAway.settle(50f, 1000f, -3_000f))
         assertEquals(1000f, SwipeAway.settle(-50f, 1000f, 3_000f))
     }
+
+    @Test
+    fun `a row of the clean-up leads to its page, running and after, with one Open only`() {
+        val row = Job(1, "Saving tags", kind = JobKind.SAVE, page = JobPage.CLEAN_UP)
+        assertEquals(listOf(JobAction.OPEN_PAGE), JobActions.of(row))
+        val done = row.copy(state = JobState.DONE, opened = "local:///Music/a.mp3", made = listOf("local:///Music/a.mp3"))
+        assertEquals(1, JobActions.of(done).count { it.label == "Open" })
+        assertEquals(JobAction.OPEN_PAGE, JobActions.of(done).first())
+        assertEquals(listOf(JobAction.OPEN_PAGE), JobActions.of(row.copy(state = JobState.FAILED)))
+        val kept = JobCodec.decode(JobCodec.encode(listOf(done)))
+        assertEquals("kept over a restart", JobPage.CLEAN_UP, kept.single().page)
+    }
 }

@@ -79,6 +79,22 @@ object PlaylistHealth {
     fun removable(id: String): Boolean = id.substringBefore(":///", "") in ON_DEVICE
 
     /**
+     * The list [now] with the [dropped] entries back where they stood in [before], for Undo: whatever
+     * was added or moved since stays as it is.
+     */
+    fun <T> putBack(before: List<T>, dropped: List<T>, now: List<T>): List<T> {
+        val out = now.toMutableList()
+        val back = dropped.toHashSet()
+        for ((i, one) in before.withIndex()) {
+            if (one !in back || one in out) continue
+            // After the nearest entry above it that is still there.
+            val above = before.subList(0, i).asReversed().firstOrNull { it in out }
+            out.add(if (above == null) 0 else out.indexOf(above) + 1, one)
+        }
+        return out
+    }
+
+    /**
      * The schemes whose files live on this phone.
      *
      * An archive member (`zip`, `apk`) is deliberately absent: the entry vanishing means the

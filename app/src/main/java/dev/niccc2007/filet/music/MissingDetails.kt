@@ -79,7 +79,7 @@ object MissingDetails {
                 val cache = LookupCache.open(vm.vfs, withContext(Dispatchers.IO) { dev.niccc2007.filet.data.AppFiles(vm.appContext).cleanUpDir })
                 val jobId = vm.ledger.start(
                     "Looking up songs", plural(asks.size, "song", "songs"),
-                    kind = JobKind.FETCH, cancel = coroutineContext[Job], totalItems = asks.size,
+                    kind = JobKind.FETCH, page = dev.niccc2007.filet.jobs.JobPage.CLEAN_UP, cancel = coroutineContext[Job], totalItems = asks.size,
                 )
                 ledger = jobId
                 val online = OnlineTags()

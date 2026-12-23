@@ -2582,6 +2582,7 @@ private fun SpecialBodyContent(pane: PaneController, vm: BrowserViewModel, s: Pa
                     report = vm::showCheckReport,
                     show = vm::showJob,
                     openApp = vm.appJobs::open,
+                    openPage = { vm.openJobPage(it, pane) },
                 )
             },
             focus = vm.activityFocus.collectAsState().value,
