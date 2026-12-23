@@ -11,13 +11,24 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), MOST = 5, GAP = 6, TOP =
 page(async options => {
   const box = document.querySelector('#pages')
   document.documentElement.style.setProperty('--ground', options.ground)
-  let now = null, count = 0, gone = false, tapped = null
+  let now = null, count = 0, gone = false, tapped = null, two = null
 
+  // ---- keeping out of a finger's way. Whatever can wait does, until nothing has moved for a moment.
+  let stirred = 0; const stir = () => { stirred = performance.now() }, calm = ms => !two && performance.now() - stirred > ms
+  const rest = ms => new Promise(done => { const look = () => gone || calm(ms) ? done() : setTimeout(look, 60); look() })
+  /** The letters to select over each page are dear to lay out, and nobody selects on a page that is moving: they come once it rests, a page at a time. */
+  const unhurried = v => {
+    const now_ = v._commitRenderedRuns, wait = new Map(); let busy = false
+    const go = async () => { busy = true; while (wait.size && !gone) { await rest(140); const [slot, a] = wait.entries().next().value; wait.delete(slot); if (slot.renderedPage === a[0]) now_.apply(v, a); await new Promise(r => setTimeout(r)) } busy = false }
+    v._commitRenderedRuns = (...a) => { a[1].textLayer?.classList.add('words'); if (v._findActive) return now_.apply(v, a); wait.delete(a[1]); wait.set(a[1], a); if (!busy) go() }
+  }
+
+  // One laid out behind another says nothing until it is done: every report of it costs the page in front a stop.
   const viewer = async (bytes, waiting) => {
     const at = document.createElement('div'); at.className = waiting ? 'waiting' : ''; box.append(at)
     let doc, v; const one = { at }
     try {
-      doc = await DocxDocument.load(bytes, { math: options.maths ? (await import('./silurus/math.mjs')).math : undefined, password: options.password || undefined, fonts: office(fontFiles), mode: options.worker && !options.maths ? 'worker' : 'main', progressiveLayout: true, sliceLayout: true }); stamp('parsed')
+      doc = await DocxDocument.load(bytes, { math: options.maths ? (await import('./silurus/math.mjs')).math : undefined, password: options.password || undefined, fonts: office(fontFiles), mode: options.worker && !options.maths ? 'worker' : 'main', progressiveLayout: !waiting, sliceLayout: true }); stamp('parsed')
       // the engine draws a page that says so instead of failing: Filet has a better answer than that page
       const lost = doc.partFailures.find(f => JSON.stringify(f).includes('word/document.xml')); if (lost) throw Object.assign(Error(lost.message ?? 'the text is damaged'), { filet: 'damaged' })
       v = DocxScrollViewer.fromDocument(at, doc, {
@@ -27,7 +38,7 @@ page(async options => {
         onVisiblePageChange: () => { if (now === one) place() },
       })
     } catch (e) { v?.destroy(); doc?.destroy(); at.remove(); throw e }
-    return Object.assign(one, { v, doc })
+    unhurried(v); return Object.assign(one, { v, doc })
   }
   const found = m => say('found', { count, at: m && count ? m.matchIndex + 1 : 0 })
   // A link inside the document: its bookmark's page, once the layout knows it.
@@ -61,24 +72,36 @@ page(async options => {
 
   // ---- two fingers, and two taps. The page is stretched while they move, and drawn again sharp when they lift.
   const zoomTo = (to, x, y) => { const s = scroller(now), was = now.v.getScale(); to = clamp(to, now.fit, now.fit * MOST); const k = to / was, l = (s.scrollLeft + x) * k - x, t = (s.scrollTop + y) * k - y; now.v.setScale(to); s.scrollTop = t; s.scrollLeft = l; place() }
-  let two = null
   box.addEventListener('touchstart', e => { if (!now || e.touches.length !== 2) return; const [a, b] = e.touches, s = scroller(now), r = s.getBoundingClientRect(); two = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top, scale: now.v.getScale(), k: 1 }; now.at.style.transformOrigin = `${two.x}px ${two.y}px` }, { passive: true })
   box.addEventListener('touchmove', e => { if (!two || e.touches.length < 2) return; e.preventDefault(); const [a, b] = e.touches; two.k = clamp(two.scale * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / two.d, now.fit * .9, now.fit * MOST) / two.scale; now.at.style.transform = `scale(${two.k})` }, { passive: false })
+  for (const t of ['touchstart', 'touchmove', 'touchend']) box.addEventListener(t, stir, { passive: true })
   const lift = e => { if (!two || e.touches.length > 1) return; const t = two; two = null; now.at.style.transform = ''; zoomTo(t.scale * t.k, t.x, t.y) }
   box.addEventListener('touchend', lift); box.addEventListener('touchcancel', lift)
   box.addEventListener('click', e => { if (!now) return; const x = e.clientX, y = e.clientY; if (tapped) { clearTimeout(tapped); tapped = null; getSelection().removeAllRanges(); return zoomTo(now.v.getScale() < now.fit * 1.25 ? now.fit * 2.5 : now.fit, x, y) } if (!getSelection().isCollapsed) return; tapped = setTimeout(() => { tapped = null; say('tap', { x: clamp(x / innerWidth, 0, 1), y: clamp(y / innerHeight, 0, 1) }) }, 240) })
 
-  const take = one => { now = one; one.v.fitWidth(); one.fit = one.v.getScale(); scroller(one).addEventListener('scroll', place, { passive: true }) }
+  /** Until every page in sight has its picture, or long enough. */
+  const drawn = async one => { for (let i = 0; i < 60 && !gone && ![...one.v._slots ?? []].every(([, t]) => t.renderedScale > 0); i++) await new Promise(r => setTimeout(r, 50)) }
+  const take = one => { now = one; one.v.fitWidth(); one.fit = one.v.getScale(); scroller(one).addEventListener('scroll', () => { stir(); place() }, { passive: true }) }
   const bytes = options.first ? Uint8Array.from(atob(options.first), c => c.charCodeAt(0)).buffer : null
   if (bytes) {
     try { const one = await viewer(bytes, false); one.all = false; take(one); say('shown', { pages: Math.max(1, one.v.pageCount - 1) }) } catch { /* the whole one says what is wrong with it */ }
   }
+  // starting it stops the page for a moment too, while the engine tries the phone's fonts
+  if (now) await rest(250)
   const full = await viewer(await whole(), !!now)
   if (gone) { drop(full); return {} }
   if (now) {
     await full.doc.waitUntilLayoutComplete(); if (gone) { drop(full); return {} }
-    const old = now, zoom = old.v.getScale() / old.fit, put = await same(old, full).catch(() => () => {})
-    full.at.className = ''; take(full); if (zoom > 1.01) full.v.setScale(full.fit * zoom); put(); drop(old)
+    // It takes over once nobody is touching, zooming or selecting, already drawn at the same spot and size.
+    full.v.fitWidth(); full.fit = full.v.getScale()
+    for (let still = false; !still && !gone;) {
+      await rest(250); const zoom = now.v.getScale() / now.fit, a = scroller(now), b = scroller(full), y = a.scrollTop, x = a.scrollLeft, put = await same(now, full).catch(() => () => {})
+      if (Math.abs(full.v.getScale() / full.fit - zoom) > .01) full.v.setScale(full.fit * zoom)
+      put(); if (Math.abs(b.scrollTop - y) < 4) b.scrollTop = y; b.scrollLeft = x; await drawn(full)
+      still = calm(250) && getSelection().isCollapsed && a.scrollTop === y && a.scrollLeft === x && Math.abs(now.v.getScale() / now.fit - zoom) < .01; if (!still) await new Promise(r => setTimeout(r, 60))
+    }
+    if (gone) { drop(full); return {} }
+    const old = now; now = full; full.at.className = ''; scroller(full).addEventListener('scroll', () => { stir(); place() }, { passive: true }); drop(old)
   } else take(full)
   now.all = full.v.layoutComplete
   say('shown', { pages: now.v.pageCount }); place()
