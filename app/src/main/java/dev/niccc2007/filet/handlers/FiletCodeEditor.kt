@@ -2,6 +2,9 @@ package dev.niccc2007.filet.handlers
 
 import dev.niccc2007.filet.text.Clusters
 import android.content.Context
+import android.view.HapticFeedbackConstants
+import io.github.rosemoe.sora.event.ClickEvent
+import io.github.rosemoe.sora.event.LongPressEvent
 import io.github.rosemoe.sora.graphics.CharPosDesc
 import io.github.rosemoe.sora.graphics.Paint
 import io.github.rosemoe.sora.lang.styling.Span
@@ -9,6 +12,7 @@ import io.github.rosemoe.sora.lang.styling.SpanFactory
 import io.github.rosemoe.sora.lang.styling.TextStyle
 import io.github.rosemoe.sora.widget.CodeEditor
 import io.github.rosemoe.sora.widget.EditorRenderer
+import io.github.rosemoe.sora.widget.component.EditorTextActionWindow
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 import kotlin.math.abs
 
@@ -38,6 +42,35 @@ import kotlin.math.abs
 class FiletCodeEditor(context: Context) : CodeEditor(context) {
     // Called from CodeEditor's constructor, so the renderer must not read this class's fields.
     override fun onCreateRenderer(): EditorRenderer = WindowedWrapRenderer(this)
+
+    // Bug identified here: sora offers Paste beside the caret only on a second tap at the very spot of
+    // the first. A long press selects a word and offers its menu there; with no word under the finger,
+    // on an empty line or below the text, it did nothing, and an empty file has nowhere else to press.
+    init {
+        subscribeAlways(LongPressEvent::class.java) { e ->
+            if (!isEditable) return@subscribeAlways
+            val below = e.y + offsetY > layout.layoutHeight
+            if (below) {
+                // The end of the text, and not its last word, is what is meant down there.
+                e.intercept()
+                val last = text.lineCount - 1
+                setSelection(last, text.getColumnCount(last))
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            }
+            offerPaste()
+        }
+        subscribeAlways(ClickEvent::class.java) {
+            // Showing, it is put away by the tap itself.
+            if (text.isEmpty() && isEditable && hasClip() && !getComponent(EditorTextActionWindow::class.java).isShowing) offerPaste()
+        }
+    }
+
+    /** Paste beside the caret, once it stands and unless a word was selected after all. */
+    private fun offerPaste() {
+        postDelayedInLifecycle({
+            if (!cursor.isSelected && isEditable) getComponent(EditorTextActionWindow::class.java).displayWindow()
+        }, CARET_MS)
+    }
 
     /**
      * Big-file mode's gutter: the text for a line of what the editor holds (the file's own line
@@ -112,6 +145,9 @@ class FiletCodeEditor(context: Context) : CodeEditor(context) {
         val PLAIN: List<Span> = listOf(SpanFactory.obtain(0, TextStyle.makeStyle(EditorColorScheme.TEXT_NORMAL)))
     }
 }
+
+/** The caret and its handle are drawn first: the menu takes its place from them. */
+private const val CARET_MS = 60L
 
 private class WindowedWrapRenderer(private val ed: CodeEditor) : EditorRenderer(ed) {
     /** Big-file mode's numbers ([FiletCodeEditor.lineLabel]) in place of sora's count from 1. */
