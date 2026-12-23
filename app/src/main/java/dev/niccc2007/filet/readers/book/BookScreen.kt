@@ -84,6 +84,7 @@ import dev.niccc2007.filet.readers.find.rememberDocFind
 import dev.niccc2007.filet.readers.page.ReaderView
 import dev.niccc2007.filet.readers.pick.PickLayer
 import dev.niccc2007.filet.readers.page.rememberReader
+import dev.niccc2007.filet.ui.Fingers
 import dev.niccc2007.filet.ui.reduceMotion
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.Papers
@@ -349,6 +350,18 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
 
 /** A page of pictures seen larger: [scale] times, moved by shares of the screen. */
 internal data class Zoom(val scale: Float = 1f, val x: Float = 0f, val y: Float = 0f) {
+    /** Two fingers went [by] times further apart about a spot, given from the middle, and moved by [dx], [dy]. Shares of the screen. */
+    fun pinched(by: Float, mx: Float, my: Float, dx: Float, dy: Float): Zoom {
+        val s = (scale * by).coerceIn(1f, 5f)
+        val k = s / scale
+        return Zoom(s, mx - (mx - dx - x) * k, my - (my - dy - y) * k).kept()
+    }
+
+    fun moved(dx: Float, dy: Float): Zoom = copy(x = x + dx, y = y + dy).kept()
+
+    /** Inside its own edges, but not yet settled: what a gesture goes on from. */
+    private fun kept(): Zoom = ((scale - 1) / 2).let { most -> copy(x = x.coerceIn(-most, most), y = y.coerceIn(-most, most)) }
+
     /** Never past the page's own edges, and exactly in place at its own size. */
     fun held(): Zoom {
         val s = scale.coerceIn(1f, 5f)
@@ -397,13 +410,16 @@ private fun Modifier.fingers(
             val speed = VelocityTracker()
             var way = 0
             var moved = false
-            var pinch = 0f
+            var pinched = false
+            val fingers = Fingers()
             var from = zoomNow()
             var sized = 0
+            var size = 0f
             var t = 0f
             var held = false
             while (true) {
-                val still = !held && !moved && pinch == 0f
+                // Pages that are pictures have nothing to hold, and a finger resting on one may yet be joined by another.
+                val still = !held && !moved && !pinched && !fixed
                 val left = HOLD_MS - (SystemClock.uptimeMillis() - down.uptimeMillis)
                 val event = when {
                     !still -> awaitPointerEvent()
@@ -422,18 +438,19 @@ private fun Modifier.fingers(
                     continue
                 }
                 val on = event.changes.filter { it.pressed }
-                if (on.size >= 2 && way == 0) {
-                    val gap = hypot(on[0].position.x - on[1].position.x, on[0].position.y - on[1].position.y)
-                    val mx = (on[0].position.x + on[1].position.x) / 2 / w - 0.5f
-                    val my = (on[0].position.y + on[1].position.y) / 2 / h - 0.5f
-                    if (pinch == 0f) { pinch = gap.coerceAtLeast(1f); from = zoomNow(); moved = true }
-                    val k = gap / pinch
+                val step = fingers.move(on.map { Fingers.Finger(it.id.value, it.position.x, it.position.y) })
+                if (on.size >= 2) {
+                    // A turn that had only begun is taken back: it was the first finger of a pinch.
+                    if (way != 0) { turner.release(goes = false); way = 0; t = 0f }
+                    if (!pinched) { from = zoomNow(); size = sizeNow().toFloat() }
+                    pinched = true
+                    moved = true
                     if (fixed) {
-                        val s = (from.scale * k).coerceIn(1f, 5f)
-                        val by = s / from.scale
-                        zoomed(Zoom(s, mx - (mx - from.x) * by, my - (my - from.y) * by).held())
+                        from = from.pinched(step.ratio, step.cx / w - 0.5f, step.cy / h - 0.5f, step.dx / w, step.dy / h)
+                        zoomed(from.held())
                     } else {
-                        sized = BookLook.sizeOf(sizeNow() * k)
+                        size = (size * step.ratio).coerceIn(BookLook.SIZES.first().toFloat(), BookLook.SIZES.last().toFloat())
+                        sized = BookLook.sizeOf(size)
                         resized(sized, false)
                     }
                     event.changes.forEach { it.consume() }
@@ -452,13 +469,19 @@ private fun Modifier.fingers(
                             if (goes) { turned(); if (way > 0) trying(way) }
                         }
                         sized != 0 -> resized(sized, true)
+                        !moved && fixed && SystemClock.uptimeMillis() - down.uptimeMillis > HOLD_MS -> Unit
                         !moved -> tapped((finger.position.x / w).coerceIn(0f, 1f), (finger.position.y / h).coerceIn(0f, 1f))
-                        turning == Turning.INSTANT && pinch == 0f && zoomNow().scale == 1f && abs(dx) > 30.dp.toPx() -> { val to = TurnRule.way(dx, backwards); trying(to); turner.go(to, turning, two); turned() }
+                        turning == Turning.INSTANT && !pinched && zoomNow().scale == 1f && abs(dx) > 30.dp.toPx() -> { val to = TurnRule.way(dx, backwards); trying(to); turner.go(to, turning, two); turned() }
                     }
                     finger.consume()
                     break
                 }
-                if (pinch != 0f) { event.changes.forEach { it.consume() }; continue }
+                // The finger left over after a pinch moves the page about, and does nothing else.
+                if (pinched) {
+                    if (fixed) { from = from.moved(step.dx / w, step.dy / h); zoomed(from.held()) }
+                    event.changes.forEach { it.consume() }
+                    continue
+                }
                 if (!moved && hypot(dx, dy) > 8.dp.toPx()) {
                     moved = true
                     from = zoomNow()
@@ -474,7 +497,8 @@ private fun Modifier.fingers(
                     t = TurnRule.along(dx, w, way, backwards)
                     turner.over = t
                 } else if (moved && from.scale > 1f) {
-                    zoomed(from.copy(x = from.x + dx / w, y = from.y + dy / h).held())
+                    from = from.moved(step.dx / w, step.dy / h)
+                    zoomed(from.held())
                 }
                 finger.consume()
             }

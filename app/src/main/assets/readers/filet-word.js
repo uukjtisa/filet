@@ -117,10 +117,16 @@ page(async options => {
   // the rest of a touch that selected is no scroll, and its end no tap
   for (const t of ['touchmove', 'touchend']) box.addEventListener(t, e => { if (held && e.cancelable) e.preventDefault() }, { passive: false })
   box.addEventListener('contextmenu', e => e.preventDefault())
-  box.addEventListener('touchstart', e => { if (!now || e.touches.length !== 2) return; const [a, b] = e.touches, s = scroller(now), r = s.getBoundingClientRect(); two = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top, scale: now.v.getScale(), k: 1 }; now.at.style.transformOrigin = `${two.x}px ${two.y}px` }, { passive: true })
-  box.addEventListener('touchmove', e => { if (!two || e.touches.length < 2) return; e.preventDefault(); const [a, b] = e.touches; two.k = clamp(two.scale * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / two.d, now.fit * .9, now.fit * MOST) / two.scale; now.at.style.transform = `scale(${two.k})` }, { passive: false })
+  // The two fingers that begin it stay the two, whatever joins them; when one of them goes, the next two begin anew.
+  const begin = e => { const [a, b] = e.touches, s = scroller(now), r = s.getBoundingClientRect(); two = { ids: [a.identifier, b.identifier], d: Math.max(12, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)), x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top, scale: now.v.getScale(), k: 1 }; now.at.style.transformOrigin = `${two.x}px ${two.y}px` }
+  // the finger left over after a pinch moves the page: the browser, told that touch was no scroll, may not take it up again
+  let alone = null; for (const t of ['touchend', 'touchcancel']) box.addEventListener(t, e => { if (!e.touches.length) alone = null }, { passive: true })
+  const both = e => two.ids.map(id => [...e.touches].find(t => t.identifier === id))
+  box.addEventListener('touchstart', e => { if (now && !two && e.touches.length > 1) { alone = null; begin(e) } }, { passive: true })
+  box.addEventListener('touchmove', e => { if (alone) { const t = [...e.touches].find(t => t.identifier === alone.id); if (!t) return; e.preventDefault(); const s = scroller(now); s.scrollLeft += alone.x - t.clientX; s.scrollTop += alone.y - t.clientY; alone = { id: alone.id, x: t.clientX, y: t.clientY }; return }
+    if (!two) return; e.preventDefault(); const [a, b] = both(e); if (!a || !b) return; two.k = clamp(two.scale * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / two.d, now.fit * .9, now.fit * MOST) / two.scale; now.at.style.transform = `scale(${two.k})` }, { passive: false })
   for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) box.addEventListener(t, stir, { passive: true })
-  const lift = e => { if (!two || e.touches.length > 1) return; const t = two; two = null; now.at.style.transform = ''; zoomTo(t.scale * t.k, t.x, t.y) }
+  const lift = e => { if (!two || both(e).every(Boolean)) return; const t = two; two = null; now.at.style.transform = ''; zoomTo(t.scale * t.k, t.x, t.y); if (e.touches.length > 1) begin(e); else if (e.touches.length) { const [q] = e.touches; alone = { id: q.identifier, x: q.clientX, y: q.clientY } } }
   box.addEventListener('touchend', lift); box.addEventListener('touchcancel', lift)
   box.addEventListener('click', e => { if (!now) return; const x = e.clientX, y = e.clientY; if (pick.on) return pick.drop(); if (tapped) { clearTimeout(tapped); tapped = null; return zoomTo(now.v.getScale() < now.fit * 1.25 ? now.fit * 2.5 : now.fit, x, y) } const link = linkAt(x, y); if (link) { if (link.kind === 'external') say('link', { address: link.url }); else jump(link.ref); return } tapped = setTimeout(() => { tapped = null; say('tap', { x: clamp(x / innerWidth, 0, 1), y: clamp(y / innerHeight, 0, 1) }) }, 240) })
 
