@@ -112,4 +112,46 @@ class DowngradeTest {
         assertTrue(other.danger)
         assertTrue(InstallWords.otherKey("Argus", rebuilt = true).body.endsWith("This one was rebuilt by Filet and carries Filet's key."))
     }
+
+    @Test
+    fun `where the data can be kept the question is a choice, and opens on keeping it`() {
+        for (w in Downgrade.Way.entries - Downgrade.Way.LOSE_DATA) {
+            val ask = DowngradeWords.ask("Game", "2.0", w)
+            assertEquals(listOf("Keep data", "Delete data"), ask.choices.map { it.label })
+            assertEquals(0, ask.picked)
+            val keep = ask.choices[0]
+            assertEquals("the words shown are the picked one's", listOf(ask.body, ask.warn, ask.confirm, ask.danger), listOf(keep.body, keep.warn, keep.confirm, keep.danger))
+            assertEquals("kept, the way it has", w, DowngradeWords.picked(w, 0))
+            assertEquals("deleted, the one way that deletes", Downgrade.Way.LOSE_DATA, DowngradeWords.picked(w, 1))
+        }
+    }
+
+    @Test
+    fun `deleting is red, says what goes and that the newer version is saved`() {
+        val delete = DowngradeWords.ask("Game", "2.0", Downgrade.Way.KEEP_DATA_SHELL).choices[1]
+        assertTrue(delete.danger)
+        assertEquals("Uninstall and install", delete.confirm)
+        assertEquals("Its data on this phone is deleted: sign-in, settings and downloads.", delete.warn)
+        assertTrue("2.0 is saved" in delete.body)
+    }
+
+    @Test
+    fun `where the data goes in any case there is nothing to choose, and no offer by itself`() {
+        val ask = DowngradeWords.ask("Game", "2.0", Downgrade.Way.LOSE_DATA)
+        assertTrue(ask.choices.isEmpty())
+        assertEquals(null, ask.offer)
+    }
+
+    @Test
+    fun `Elevated access is offered only where it would keep the data`() {
+        fun offered(sdk: Int, rooted: Boolean = false, on: Boolean = false, debuggable: Boolean = false) = Downgrade.worthSetup(on, debuggable, rooted, sdk)
+        // Android 9, 10, 13, 14 and 15.
+        assertEquals(listOf(false, true, true, false, false), listOf(28, 29, 33, 34, 35).map { offered(it) })
+        for (sdk in listOf(28, 29, 33, 34, 35)) {
+            assertTrue("rooted, $sdk", offered(sdk, rooted = true))
+            assertTrue("a debuggable app, $sdk", offered(sdk, debuggable = true))
+            assertFalse("on already, $sdk", offered(sdk, rooted = true, on = true))
+        }
+        assertEquals("root alone helps, so Set up opens on it", listOf(true, false, false, true, true), listOf(28, 29, 33, 34, 35).map { Downgrade.onlyRoot(false, it) })
+    }
 }

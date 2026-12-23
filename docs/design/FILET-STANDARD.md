@@ -328,6 +328,10 @@ the tag by hand.
      takes seconds: a press that shows nothing reads as a press that did nothing. Its question's
      button says what is about to happen (**Install**, **Uninstall and continue**), never "Go back",
      which reads as leaving.
+     A question with two ways of doing it carries them as `DlgSegments` over its words
+     (`AppWork.Choice`), which change with the pick; it opens on the one that loses nothing, every time.
+     A better way the phone would have once set up is a plain `DlgGroupCard` under the words, with its
+     own button (`AppWork.Offer`), never with the accent edge.
    - `DlgStatus` with a bar, as above, stays for work inside a form.
    - `DlgSection` for headings. It may carry one thing at its end: an action that applies to
      the group under it (accent text, "Check again"), or a quiet fact about it (`fg3`,

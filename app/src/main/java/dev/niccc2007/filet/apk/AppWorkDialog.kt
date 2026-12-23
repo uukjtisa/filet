@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.browser.ListNameText
+import dev.niccc2007.filet.elevated.Elevated
+import dev.niccc2007.filet.elevated.ElevatedSetup
 import dev.niccc2007.filet.jobs.Job
 import dev.niccc2007.filet.jobs.JobLedger
 import dev.niccc2007.filet.jobs.JobRate
@@ -52,6 +54,8 @@ import dev.niccc2007.filet.ui.dialogs.DlgBody
 import dev.niccc2007.filet.ui.dialogs.DlgBtn
 import dev.niccc2007.filet.ui.dialogs.DlgFooter
 import dev.niccc2007.filet.ui.dialogs.DlgForm
+import dev.niccc2007.filet.ui.dialogs.DlgGroupCard
+import dev.niccc2007.filet.ui.dialogs.DlgSegments
 import dev.niccc2007.filet.ui.dialogs.DlgWarn
 import dev.niccc2007.filet.ui.theme.Filet
 import kotlinx.coroutines.delay
@@ -93,11 +97,13 @@ fun AppWorkDialog(work: AppWork, ledger: JobLedger, open: (String) -> Unit) {
             Spacer(Modifier.height(8.dp))
             when (stage) {
                 is AppWork.Stage.Ask -> {
+                    AskChoice(stage) { work.pick(v.key, it) }
                     BodyText(stage.body)
                     if (stage.warn != null) {
                         Spacer(Modifier.height(6.dp))
                         DlgWarn(stage.warn, bad = stage.danger)
                     }
+                    AskOffer(stage)
                 }
                 is AppWork.Stage.Cant -> BodyText(stage.body)
                 is AppWork.Stage.Done -> StepBox(stage.lines.map { AppSteps.Step(it, AppSteps.At.OK) }, null)
@@ -129,6 +135,33 @@ fun AppWorkDialog(work: AppWork, ledger: JobLedger, open: (String) -> Unit) {
                 }
                 AppWork.Stage.Failed, is AppWork.Stage.Cant -> DlgBtn("Close") { work.close() }
             }
+        }
+    }
+}
+
+/** The switch between the ways a question can be answered, over its words. Nothing for one with a single way. */
+@Composable
+internal fun AskChoice(ask: AppWork.Stage.Ask, onPick: (Int) -> Unit) {
+    if (ask.choices.isEmpty()) return
+    DlgSegments(ask.choices.map { it.label }, ask.picked, onPick = onPick)
+    Spacer(Modifier.height(10.dp))
+}
+
+/** The better way a question offers, under its words. The kit's plain card, with no accent edge: this question doesn't go through Elevated access. */
+@Composable
+internal fun AskOffer(ask: AppWork.Stage.Ask) {
+    val offer = ask.offer ?: return
+    val colors = Filet.colors
+    DlgGroupCard {
+        Row(Modifier.fillMaxWidth().padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(FiletIcons.Shield, null, tint = colors.fg2, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(offer.title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                Text(offer.how, fontSize = 11.sp, color = colors.fg2)
+            }
+            Spacer(Modifier.width(8.dp))
+            ActionChip(offer.button, null, {}) { ElevatedSetup.show(if (offer.rootOnly) Elevated.Route.ROOT else null) }
         }
     }
 }

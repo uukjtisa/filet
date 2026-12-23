@@ -60,7 +60,17 @@ class AppWork(
 
     sealed interface Stage {
         /** A question first: going back a version, Undo update, Clear data. */
-        data class Ask(val body: String, val warn: String?, val confirm: String, val danger: Boolean) : Stage
+        data class Ask(
+            val body: String,
+            val warn: String?,
+            val confirm: String,
+            val danger: Boolean,
+            /** The ways it can be done, where there is more than one; the rest of this is the words of the [picked] one. */
+            val choices: List<Choice> = emptyList(),
+            val picked: Int = 0,
+            /** A better way this phone would have, once it is set up. */
+            val offer: Offer? = null,
+        ) : Stage
         /**
          * Running; the steps say what. Once Android has it, it can't be stopped, only hidden.
          * [again]: Android's own screen was left open and may be shown again.
@@ -74,6 +84,12 @@ class AppWork(
         data class Done(val lines: List<String>, val opens: String? = null) : Stage
         data object Failed : Stage
     }
+
+    /** One way of doing what an [Stage.Ask] asks: [label] on its half of the switch, and what the question then says. */
+    data class Choice(val label: String, val body: String, val warn: String?, val confirm: String, val danger: Boolean)
+
+    /** Set Elevated access up and be asked again. [rootOnly]: only root would help here, so Set up opens on it. */
+    data class Offer(val title: String, val how: String, val button: String, val rootOnly: Boolean)
 
     /** [title] is the large line: the app while it works, the question or the answer else. [row] is its line in Activity. */
     data class View(
@@ -210,6 +226,16 @@ class AppWork(
         answers.remove(key)?.complete(yes)
     }
 
+    /** The other way of doing it was picked: the question of [key] says what that one does. Nothing is answered yet. */
+    fun pick(key: Long, at: Int) = _state.update { s ->
+        val v = s.runs[key] ?: return@update s
+        val ask = v.stage as? Stage.Ask ?: return@update s
+        s.copy(runs = s.runs + (key to v.copy(stage = ask.on(at))))
+    }
+
+    private fun Stage.Ask.on(at: Int): Stage.Ask =
+        choices.getOrNull(at)?.let { copy(body = it.body, warn = it.warn, confirm = it.confirm, danger = it.danger, picked = at) } ?: this
+
     private fun drop(key: Long) {
         // forget it ever failed
         agains.remove(key)
@@ -263,7 +289,26 @@ class AppWork(
          * dismissed, or another job taking the screen) ends the job and takes its row with it: nothing
          * was done.
          */
-        suspend fun ask(title: String, ask: Stage.Ask): Boolean = answering(title, ask, "Waiting for your answer")
+        suspend fun ask(title: String, ask: Stage.Ask): Boolean = choose(title, ask) != null
+
+        /** The same for a question with [Stage.Ask.choices]: the one it was answered with, or null for no. */
+        suspend fun choose(title: String, ask: Stage.Ask): Int? = answering(title, ask, "Waiting for your answer")
+
+        /**
+         * What this asks is no longer so, and is to be asked afresh: it ends as a no does, leaving nothing.
+         * False when no question is up, or somebody answered it first: whoever takes it out is the one
+         * who answers it, so a Cancel in the same moment stays a Cancel.
+         */
+        fun withdraw(): Boolean {
+            val d = answers.remove(key) ?: return false
+            withdrawn = true
+            return d.complete(false)
+        }
+
+        /** The question ended because it was [withdraw]n, and not by an answer. */
+        @Volatile
+        var withdrawn = false
+            private set
 
         /**
          * Android's own screen was backed out of at the running step: it is crossed with [why], and
@@ -274,12 +319,12 @@ class AppWork(
             // and forget this one too
             agains.remove(key)
             put { it.copy(steps = AppSteps.failed(it.steps, now(), why)) }
-            val yes = answering(view?.title ?: "", Stage.Retry, "Cancelled on Android's screen")
+            val yes = answering(view?.title ?: "", Stage.Retry, "Cancelled on Android's screen") != null
             if (yes) put { it.copy(steps = AppSteps.retry(it.steps, again)) }
             return yes
         }
 
-        private suspend fun answering(title: String, ask: Stage, rowSays: String): Boolean {
+        private suspend fun answering(title: String, ask: Stage, rowSays: String): Int? {
             val d = CompletableDeferred<Boolean>()
             answers[key] = d
             val before = view?.title ?: title
@@ -292,6 +337,7 @@ class AppWork(
             }
             view?.row?.let { ledger.waiting(it, rowSays) }
             val yes = d.await()
+            val picked = (view?.stage as? Stage.Ask)?.picked ?: 0
             if (yes) {
                 put { it.copy(title = before, stage = Stage.Working(stoppable = true)) }
             } else {
@@ -301,7 +347,7 @@ class AppWork(
                 }
                 drop(key)
             }
-            return yes
+            return picked.takeIf { yes }
         }
 
         /** On to the step called [name]. */

@@ -345,4 +345,74 @@ class AppWorkTest {
         assertFalse(answer.await())
         assertNull(work.inlineOf(apk))
     }
+
+    private val either = ask.copy(
+        choices = listOf(AppWork.Choice("Keep data", "body", null, "Install", false), AppWork.Choice("Delete data", "gone", "It goes", "Uninstall and install", true)),
+    )
+
+    private fun question(from: String) = work.inlineOf(from)?.stage as? AppWork.Stage.Ask
+
+    @Test
+    fun `picking changes what is asked and answers nothing, and yes answers with the one picked`() = runBlocking {
+        work.looksAt(apk)
+        val run = work.begin(AppWork.Kind.INSTALL, app, from = apk)
+        val answer = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { run.choose("?", either) }
+        val key = work.inlineOf(apk)!!.key
+        assertEquals("opens on the first", 0, question(apk)!!.picked)
+        work.pick(key, 1)
+        assertEquals(listOf("gone", "It goes", "Uninstall and install", true), question(apk)!!.run { listOf(body, warn, confirm, danger) })
+        work.pick(key, 9)
+        assertEquals("no such way", 1, question(apk)!!.picked)
+        assertFalse(answer.isCompleted)
+        work.answer(key, true)
+        assertEquals(1, answer.await())
+        work.pick(key, 0)
+        assertTrue("answered, there is nothing to pick", work.inlineOf(apk)!!.stage is AppWork.Stage.Working)
+    }
+
+    @Test
+    fun `asked again it opens on the first once more, whatever was picked before`() = runBlocking {
+        work.looksAt(apk)
+        repeat(2) {
+            val run = work.begin(AppWork.Kind.INSTALL, app, from = apk)
+            val answer = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { run.choose("?", either) }
+            assertEquals(0, question(apk)!!.picked)
+            work.pick(work.inlineOf(apk)!!.key, 1)
+            work.answer(work.inlineOf(apk)!!.key, false)
+            assertNull(answer.await())
+        }
+    }
+
+    @Test
+    fun `a question withdrawn ends alone, leaving no row and the other one waiting`() = runBlocking {
+        val other = "local:///b.apk"
+        val a = work.begin(AppWork.Kind.INSTALL, app, from = apk).also { it.start("Installing A", listOf("Install"), null) }
+        val b = work.begin(AppWork.Kind.INSTALL, app, from = other).also { it.start("Installing B", listOf("Install"), null) }
+        assertFalse("nothing asked yet", a.withdraw())
+        val first = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { a.ask("?", ask) }
+        val second = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { b.ask("?", ask) }
+        assertTrue(a.withdraw())
+        assertFalse(first.await())
+        assertTrue(a.withdrawn)
+        assertFalse("once only", a.withdraw())
+        assertNull(work.inlineOf(apk))
+        assertTrue(question(other) != null && !second.isCompleted)
+        assertEquals(1, ledger.jobs.value.size)
+        work.answer(work.inlineOf(other)!!.key, true)
+        assertTrue(second.await())
+    }
+
+    @Test
+    fun `cancelled or left first, it stays cancelled and is not begun again`() = runBlocking {
+        for (leave in listOf(false, true)) {
+            work.looksAt(apk)
+            val run = work.begin(AppWork.Kind.INSTALL, app, from = apk)
+            val answer = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { run.ask("?", ask) }
+            if (leave) work.left(apk) else work.answer(work.inlineOf(apk)!!.key, false)
+            assertFalse("too late", run.withdraw())
+            assertFalse(answer.await())
+            assertFalse(run.withdrawn)
+            assertNull(work.inlineOf(apk))
+        }
+    }
 }

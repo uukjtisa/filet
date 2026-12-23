@@ -35,6 +35,16 @@ object Downgrade {
         else -> Way.LOSE_DATA
     }
 
+    /**
+     * Whether going back would keep the app's data if Elevated access were on, for a question that is
+     * about to say it goes. [rooted]: the phone can run Elevated access as root.
+     */
+    fun worthSetup(elevated: Boolean, installedDebuggable: Boolean, rooted: Boolean, sdk: Int): Boolean =
+        !elevated && way(installedDebuggable, rooted, sdk) != Way.LOSE_DATA
+
+    /** Whether only root would keep it: Elevated access from Wi-Fi or a PC would change nothing. */
+    fun onlyRoot(installedDebuggable: Boolean, sdk: Int): Boolean = way(installedDebuggable, root = false, sdk) == Way.LOSE_DATA
+
     /** Whether installing [apkVersion] over [installedVersion] is going back. Equal is a reinstall. */
     fun isOlder(apkVersion: Long, installedVersion: Long?): Boolean = installedVersion != null && apkVersion < installedVersion
 

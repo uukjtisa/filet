@@ -127,6 +127,22 @@ class AppJobs(
         after: suspend () -> List<String> = { emptyList() },
         streamed: () -> Unit = {},
     ) {
+        // Begun again where Elevated access was set up at the question: everything is read and worked out
+        // afresh, and asked with what is true now.
+        while (!installOnce(node, entries, total, open, readable, afterStep, after, streamed)) Unit
+    }
+
+    /** False when it is to be begun again, by the other route. */
+    private suspend fun installOnce(
+        node: VNode,
+        entries: List<String>,
+        total: Long,
+        open: suspend (String) -> Pair<InputStream, Long>?,
+        readable: Boolean,
+        afterStep: String?,
+        after: suspend () -> List<String>,
+        streamed: () -> Unit,
+    ): Boolean {
         val size = AppWorkWords.size(total)
         val file = node.name.substringBeforeLast('.')
         val elevated = graph.elevated.running
@@ -138,10 +154,11 @@ class AppJobs(
             from = node.path.toString(),
         )
         run.start("Installing $file", listOf(READ, if (elevated) COPY else COPY_INSTALLER, INSTALL), currentCoroutineContext()[Job], from = node.path.toString())
-        try {
+        return try {
             if (elevated) {
                 run.step(READ, stoppable = true)
                 viaElevated(run, node, entries, total, open, readable, afterStep, after, size, file, streamed)
+                true
             } else {
                 viaInstaller(run, node, entries, total, open, readable, after, size, file, streamed)
             }
@@ -180,6 +197,8 @@ class AppJobs(
             return
         }
         var way: Downgrade.Way? = null
+        // Deleting was picked where it needn't be: the version there is now is saved then too.
+        var saveFirst = false
         // Bug identified here: only an older version was asked about on this route, so an app signed
         // with another key went straight to `pm`, which refused it. It is asked about and uninstalled
         // like the other route's; a copy of it is kept meanwhile and put back if this one won't go on.
@@ -199,45 +218,51 @@ class AppJobs(
                 return
             }
             val w = Downgrade.way(had.debuggable, root, android.os.Build.VERSION.SDK_INT)
-            if (!run.ask("Go back to ${info.versionName}?", DowngradeWords.ask(label, had.versionName, w))) return
-            way = w
+            val picked = run.choose("Go back to ${info.versionName}?", DowngradeWords.ask(label, had.versionName, w)) ?: return
+            way = DowngradeWords.picked(w, picked)
+            saveFirst = way != w
         }
+        // Kept across a refusal: saved once, it isn't saved again.
+        var saved: String? = null
         while (true) {
             val back = way != null && !otherKey
             val put = if (back) "$INSTALL ${info?.versionName}" else INSTALL
             val by = way
-            var saved: String? = null
+            val save = (by == Downgrade.Way.KEEP_DATA_SHELL || saveFirst) && saved == null
+            val saving = "Save ${had?.versionName.orEmpty()}".trim()
             val uninstalls = way == Downgrade.Way.KEEP_DATA_ROOT || way == Downgrade.Way.LOSE_DATA
             val aside = when (by) {
                 Downgrade.Way.KEEP_DATA_ROOT -> "Set its data aside"
-                Downgrade.Way.KEEP_DATA_SHELL -> "Save ${had?.versionName.orEmpty()}".trim()
                 else -> "Uninstall ${had?.versionName.orEmpty()}".trim()
             }
             if (back) run.about(about, label, "Going back to $label ${info?.versionName}")
             run.plan(
-                listOfNotNull(COPY, aside.takeIf { uninstalls || by == Downgrade.Way.KEEP_DATA_SHELL }, put, DATA_BACK.takeIf { way == Downgrade.Way.KEEP_DATA_ROOT }, afterStep),
+                listOfNotNull(COPY, saving.takeIf { save }, aside.takeIf { uninstalls }, put, DATA_BACK.takeIf { way == Downgrade.Way.KEEP_DATA_ROOT }, afterStep),
             )
             run.step(COPY, stoppable = true)
             run.moved(0, total)
             val started = android.os.SystemClock.elapsedRealtime()
 
             val before: (suspend () -> String?)? =
-                if (pkg != null && uninstalls) {
+                if (pkg != null && (save || uninstalls)) {
                     suspend {
-                        run.step(aside)
-                        setAside(pkg, data = way == Downgrade.Way.KEEP_DATA_ROOT)
-                    }
-                } else if (pkg != null && by == Downgrade.Way.KEEP_DATA_SHELL) {
-                    // The way back, should the older one not read this data: the newer goes on over it again.
-                    suspend {
-                        run.step(aside, stoppable = true)
-                        try {
-                            saved = saveApp(asInstalled(pkg, label)) { done, of -> run.moved(done, of) }
-                            null
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            "${had?.versionName.orEmpty()} couldn't be saved first, so nothing was changed: ${dev.niccc2007.filet.ops.FileOperations.readable(e)}"
+                        // The way back, should the older one not do: the newer goes on over it again.
+                        val why = if (!save) null else {
+                            run.step(saving, stoppable = true)
+                            try {
+                                saved = saveApp(asInstalled(pkg, label)) { done, of -> run.moved(done, of) }
+                                null
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                "${had?.versionName.orEmpty()} couldn't be saved first, so nothing was changed: ${dev.niccc2007.filet.ops.FileOperations.readable(e)}"
+                            }
+                        }
+                        if (why == null && uninstalls) {
+                            run.step(aside)
+                            setAside(pkg, data = way == Downgrade.Way.KEEP_DATA_ROOT)
+                        } else {
+                            why
                         }
                     }
                 } else {
@@ -277,10 +302,7 @@ class AppJobs(
                     lines += "Installed in " + AppWorkWords.took(android.os.SystemClock.elapsedRealtime() - started)
                     when (way) {
                         Downgrade.Way.KEEP_DATA_DEBUGGABLE -> lines += "Its data was kept"
-                        Downgrade.Way.KEEP_DATA_SHELL -> {
-                            lines += "Its data was kept"
-                            saved?.let { lines += "${had?.versionName.orEmpty()} is saved in ${dev.niccc2007.filet.apk.InstalledApps.FOLDER}: $it" }
-                        }
+                        Downgrade.Way.KEEP_DATA_SHELL -> lines += "Its data was kept"
                         Downgrade.Way.KEEP_DATA_ROOT -> {
                             run.step(DATA_BACK)
                             val ran = withContext(Dispatchers.IO) { runCatching { client.shell(Downgrade.putBackScript(pkg!!)) }.getOrNull() }
@@ -296,6 +318,7 @@ class AppJobs(
                             if (kept) lines += "Its update can be undone from Apps"
                         }
                     }
+                    saved?.let { lines += "${had?.versionName.orEmpty()} is saved in ${dev.niccc2007.filet.apk.InstalledApps.FOLDER}: $it" }
                     afterStep?.let { run.step(it) }
                     lines += after()
                     run.done(
@@ -366,16 +389,39 @@ class AppJobs(
         size: String?,
         file: String,
         streamed: () -> Unit,
-    ) {
+    ): Boolean {
+        var over = true
         try {
-            installerFlow(run, node, entries, total, open, readable, after, size, file, streamed)
+            over = installerFlow(run, node, entries, total, open, readable, after, size, file, streamed)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             run.failed("Couldn't install", "Couldn't install $file", e.message ?: "something went wrong")
         } finally {
-            // Whatever ended it, the Locker has nothing more to give.
-            streamed()
+            // Whatever ended it, the Locker has nothing more to give; begun again, it has.
+            if (over) streamed()
+        }
+        return over
+    }
+
+    /** How a question with an offer ended. */
+    private enum class Answered { YES, NO, ELEVATED }
+
+    /**
+     * Ask, and take Elevated access coming on meanwhile for what it is: the question is withdrawn, to
+     * be asked again with what is true then. A set-up that was given up leaves it as it is.
+     */
+    private suspend fun askOrElevated(run: AppWork.Run, title: String, ask: AppWork.Stage.Ask): Answered {
+        if (ask.offer == null) return if (run.ask(title, ask)) Answered.YES else Answered.NO
+        return coroutineScope {
+            val watch = launch {
+                graph.elevated.state.first { it is Elevated.State.On }
+                // It may have come on before the question was up.
+                while (!run.withdraw()) delay(50)
+            }
+            val yes = run.ask(title, ask)
+            watch.cancel()
+            if (yes) Answered.YES else if (run.withdrawn) Answered.ELEVATED else Answered.NO
         }
     }
 
@@ -390,8 +436,8 @@ class AppJobs(
         size: String?,
         file: String,
         streamed: () -> Unit,
-    ) {
-        if (!canInstall() && !grantPermission(run, file)) return
+    ): Boolean {
+        if (!canInstall() && !grantPermission(run, file)) return true
         run.step(READ, stoppable = true)
         val read = if (!readable) null else graph.apkTools.installRead(node.path)
         val label = read?.label?.takeIf { it.isNotBlank() } ?: file
@@ -408,19 +454,29 @@ class AppJobs(
         if (kind == InstallCase.Kind.CANT) {
             val why = InstallCase.cant(read!!.apk, read.phone)!!
             run.cant(label, "Can't install $label", InstallCase.cantLine(why), InstallCase.cantBody(label, why))
-            return
+            return true
         }
         val uninstalls = kind == InstallCase.Kind.OTHER_KEY || kind == InstallCase.Kind.OLDER
         if (uninstalls && pkg == app.packageName) {
             run.failed("Couldn't install", "Couldn't install $label", "Filet can't uninstall itself to put another version over it.")
-            return
+            return true
         }
         if (kind == InstallCase.Kind.OTHER_KEY) {
             run.strip(AppWork.Strip.SIGNATURE)
             val mine = filetsKey()?.let { it in read!!.apk.signers } == true
-            if (!run.ask(label, InstallWords.otherKey(label, mine))) return
+            if (!run.ask(label, InstallWords.otherKey(label, mine))) return true
         } else if (kind == InstallCase.Kind.OLDER) {
-            if (!run.ask("Go back to $now?", DowngradeWords.ask(label, was.orEmpty(), Downgrade.Way.LOSE_DATA))) return
+            val debuggable = pkg?.let { installed(it) }?.debuggable == true
+            val rooted = withContext(Dispatchers.IO) { dev.niccc2007.filet.vfs.provider.RootProvider.looksRooted() }
+            val sdk = android.os.Build.VERSION.SDK_INT
+            val offer = Downgrade.worthSetup(graph.elevated.running, debuggable, rooted, sdk)
+            val ask = DowngradeWords.ask(label, was.orEmpty(), Downgrade.Way.LOSE_DATA)
+                .copy(offer = if (offer) DowngradeWords.keepInstead(Downgrade.onlyRoot(debuggable, sdk)) else null)
+            when (askOrElevated(run, "Go back to $now?", ask)) {
+                Answered.YES -> Unit
+                Answered.NO -> return true
+                Answered.ELEVATED -> return false
+            }
         }
 
         val put = if (kind == null || kind == InstallCase.Kind.NEW) INSTALL else "$INSTALL $now"
@@ -433,7 +489,7 @@ class AppJobs(
             val probe = open(entries.first())
             if (probe == null) {
                 run.failed("Couldn't install", "Couldn't install $label", "Filet couldn't read ${entries.first()}, so nothing was uninstalled.")
-                return
+                return true
             }
             runCatching { probe.first.close() }
             while (true) {
@@ -446,10 +502,10 @@ class AppJobs(
                 )
                 when (verdict) {
                     Verdict.Done -> break
-                    Verdict.Cancelled -> if (!run.retry(CANCELLED_THERE, steps(true))) return
+                    Verdict.Cancelled -> if (!run.retry(CANCELLED_THERE, steps(true))) return true
                     is Verdict.Failed -> {
                         run.failed("Couldn't install", "Couldn't install $label", "Couldn't uninstall the installed version: ${verdict.why}")
-                        return
+                        return true
                     }
                 }
             }
@@ -485,12 +541,12 @@ class AppJobs(
                         opens = pkg?.let { launchable(it) },
                         seen = DoneNote.onScreen,
                     )
-                    return
+                    return true
                 }
-                Verdict.Cancelled -> if (!run.retry(CANCELLED_THERE, steps(false))) return
+                Verdict.Cancelled -> if (!run.retry(CANCELLED_THERE, steps(false))) return true
                 is Verdict.Failed -> {
                     run.failed("Couldn't install", "Couldn't install $label", verdict.why)
-                    return
+                    return true
                 }
             }
         }
@@ -704,7 +760,29 @@ class AppJobs(
 
 /** The going-back question's words for each way, pure for the tests. */
 object DowngradeWords {
-    fun ask(label: String, installed: String, way: Downgrade.Way): AppWork.Stage.Ask = when (way) {
+    const val KEEP = "Keep data"
+    const val DELETE = "Delete data"
+
+    /** Where the data can be kept, the question is a choice, and always opens on keeping it. */
+    fun ask(label: String, installed: String, way: Downgrade.Way): AppWork.Stage.Ask {
+        val ask = words(label, installed, way)
+        if (way == Downgrade.Way.LOSE_DATA) return ask
+        val lose = words(label, installed, Downgrade.Way.LOSE_DATA)
+        return ask.copy(
+            choices = listOf(
+                AppWork.Choice(KEEP, ask.body, ask.warn, ask.confirm, ask.danger),
+                // Not Android's doing here, so not said to be: it goes because it was picked.
+                AppWork.Choice(DELETE, "$label $installed is installed. It's uninstalled first, and $installed is saved.", lose.warn, lose.confirm, danger = true),
+            ),
+        )
+    }
+
+    /** The way to go, asked with [way] and answered with choice [at]. */
+    fun picked(way: Downgrade.Way, at: Int): Downgrade.Way = if (at == 1) Downgrade.Way.LOSE_DATA else way
+
+    fun keepInstead(rootOnly: Boolean) = AppWork.Offer("Keep its data instead", "With Elevated access", "Set up", rootOnly)
+
+    private fun words(label: String, installed: String, way: Downgrade.Way): AppWork.Stage.Ask = when (way) {
         Downgrade.Way.KEEP_DATA_DEBUGGABLE -> AppWork.Stage.Ask(
             body = "$label $installed is installed. This is an older version. Its data is kept.",
             warn = null,

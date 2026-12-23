@@ -175,7 +175,7 @@ internal fun ApkInstallPanel(vm: BrowserViewModel, node: VNode, held: ApkInstall
             Box(Modifier.fillMaxWidth().height(1.dp).background(edge))
             Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 13.dp, bottom = 2.dp)) {
                 when (stage) {
-                    is AppWork.Stage.Ask -> Question(stage) { jobs.answer(run.key, it) }
+                    is AppWork.Stage.Ask -> Question(stage, onPick = { jobs.pick(run.key, it) }) { jobs.answer(run.key, it) }
                     is AppWork.Stage.Cant -> BodyText(stage.body, TextAlign.Start, Modifier.padding(bottom = 11.dp))
                     is AppWork.Stage.Done -> StepList(stage.lines.map { AppSteps.Step(it, AppSteps.At.OK) }, null)
                     else -> {
@@ -195,12 +195,14 @@ internal fun ApkInstallPanel(vm: BrowserViewModel, node: VNode, held: ApkInstall
 
 /** The question an install stops at, before anything is uninstalled or deleted. */
 @Composable
-private fun Question(ask: AppWork.Stage.Ask, answer: (Boolean) -> Unit) {
+private fun Question(ask: AppWork.Stage.Ask, onPick: (Int) -> Unit, answer: (Boolean) -> Unit) {
+    AskChoice(ask, onPick)
     BodyText(ask.body, TextAlign.Start, Modifier)
     if (ask.warn != null) {
         Spacer(Modifier.height(9.dp))
         DlgWarn(ask.warn, bad = ask.danger)
     }
+    AskOffer(ask)
     Spacer(Modifier.height(10.dp))
     Row(Modifier.fillMaxWidth().padding(bottom = 11.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DlgBtn("Cancel") { answer(false) }
