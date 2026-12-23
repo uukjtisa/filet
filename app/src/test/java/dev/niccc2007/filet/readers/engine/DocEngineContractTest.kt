@@ -80,7 +80,7 @@ class DocEngineContractTest {
 
     @Test fun `every order a screen gives is known to the engine it is given to`() = each { rig ->
         val orders = mapOf(
-            word to search + listOf(DocOrder.To(3), DocOrder.ToShare(.5), DocOrder.Headings(listOf("One"))),
+            word to search + pick - DocOrder.Hold(.1f, .2f) + listOf(DocOrder.To(3), DocOrder.ToShare(.5), DocOrder.Headings(listOf("One"))),
             slides to search + pick + listOf(DocOrder.To(3), DocOrder.Full(true), DocOrder.Over(false)),
             sheet to search + pick + listOf(DocOrder.Tab(1), DocOrder.Size(1.2f, true), DocOrder.Columns(.1f), DocOrder.Rows(-.1f), DocOrder.AsExcel(true), DocOrder.Visit(0, 1, 2, ""), DocOrder.Clear, DocOrder.Under(132)),
             pdf to search + pick,

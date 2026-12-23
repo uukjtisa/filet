@@ -2,7 +2,7 @@
 // never seen, and is only started once somebody holds a word or searches. Places are shares of a page as it is
 // shown, turned and cropped, so they fit the picture of it at any size.
 import { getDocument, GlobalWorkerOptions, OPS, PDFDataRangeTransport, Util } from './pdfjs/legacy/build/pdf.min.mjs'
-import { chooser } from './filet-runs.js'
+import { chooser, inOrder } from './filet-runs.js'
 import { cut, page, part, say, saySoon, stamp } from './filet-page.js'
 
 GlobalWorkerOptions.workerSrc = './pdfjs/legacy/build/pdf.worker.min.mjs'
@@ -33,7 +33,7 @@ page(async options => {
   // Some makers write Arabic as the shapes its letters take, and Chinese as the parts characters are listed under.
   // They look the same, and nothing else can search or spell them.
   const plain = s => /[\0-\x08\u2e80-\u2fdf\ufb50-\ufdff\ufe10-\ufe4f\ufe70-\ufefc]/.test(s) ? s.replace(/[\0-\x08]/g, '').replace(/[\u2e80-\u2fdf\ufb50-\ufdff\ufe10-\ufe4f\ufe70-\ufefc]/g, c => c.normalize('NFKC')) : s
-  const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/, LTR = /[A-Za-z0-9\u00c0-\u024f\u0370-\u052f\u0660-\u0669\u06f0-\u06f9]/, TALL = /^[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]{1,2}$/
+  const TALL = /^[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]{1,2}$/
   /** The runs in the order they are read, each knowing its [line], from the order they were painted in. */
   const lined = runs => {
     const all = []; let l = null
@@ -42,11 +42,7 @@ page(async options => {
       const under = p && TALL.test(p.text) && TALL.test(r.text) && Math.abs(r.x - p.x) < p.h * .3 && r.y - p.y > p.h * .5 && r.y - p.y < p.h * 1.8
       if (under) p.end = false; else if (!p || p.end || off > p.h * .5 || Math.abs(p.dx - r.dx) > .01 || Math.abs(along) > 1e5) { l = []; all.push(l) }
       l.push(r) })
-    for (const l of all) { const words = l.map(r => r.text).join(''), n = (words.match(new RegExp(RTL, 'g')) ?? []).length; if (l.length < 2 || !n || n < (words.match(/[A-Za-z\u00c0-\u024f\u0370-\u052f]/g) ?? []).length) continue
-      // read from the right, but numbers and foreign words inside it from the left
-      const end = l.some(r => r.end), at = r => r.x * r.dx + r.y * r.dy; l.sort((a, b) => at(b) - at(a)); for (const r of l) r.end = false
-      for (let a = 0; a < l.length; a++) { if (!LTR.test(l[a].text) || RTL.test(l[a].text)) continue; let b = a; for (let k = a + 1; k < l.length && !RTL.test(l[k].text); k++) if (LTR.test(l[k].text)) b = k; l.splice(a, b - a + 1, ...l.slice(a, b + 1).reverse()); a = b }
-      l.at(-1).end = end }
+    for (const l of all) { const end = l.some(r => r.end); if (inOrder(l)) { for (const r of l) r.end = false; l.at(-1).end = end } }
     return all.flatMap(l => { l.text = l.map(r => r.text).join(''); let from = 0; for (const r of l) { r.line = l; r.from = from; from += r.text.length } return l })
   }
 
