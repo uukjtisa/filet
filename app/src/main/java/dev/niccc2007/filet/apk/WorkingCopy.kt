@@ -1030,7 +1030,7 @@ class WorkingCopy(val dir: File) {
                 }
             }
             if (!ok) {
-                val words = SmaliErrors.words(heard.toString(), dir.canonicalPath)
+                val words = SmaliErrors.words(heard.toString(), dir.canonicalPath, File(".").canonicalPath)
                 throw IllegalStateException(words ?: "The code in ${dir.name} could not be assembled.")
             }
         }
@@ -1056,12 +1056,33 @@ class WorkingCopy(val dir: File) {
 object SmaliErrors {
     private val LINE = Regex("""^(.*\.smali)\[(\d+),(-?\d+)] (.*)$""")
 
-    /** "com/app/Main.smali, line 12: what", and how many more; null when [printed] names no file. */
-    fun words(printed: String, root: String): String? {
+    /**
+     * "com/app/Main.smali, line 12: what", and how many more; null when [printed] names no file.
+     *
+     * Bug identified here: the assembler names a file from the folder the app runs in ([from]), and only
+     * across two drives of a PC in full. On a phone the whole way to the workspace was shown, and in no
+     * test on a PC whose project and temporary folder lie on different drives.
+     */
+    fun words(printed: String, root: String, from: String): String? {
         val all = printed.lineSequence().mapNotNull { LINE.find(it.trim()) }.toList()
         val first = all.firstOrNull() ?: return null
         val (file, line, _, what) = first.destructured
-        val rel = file.replace('\\', '/').removePrefix(root.replace('\\', '/')).trimStart('/')
+        val rel = whole(file, from).removePrefix(whole(root, from)).trimStart('/')
         return "$rel, line $line: $what" + if (all.size > 1) " (and ${all.size - 1} more)" else ""
     }
+
+    /** [path] in full, with every "." and ".." in it followed. */
+    private fun whole(path: String, from: String): String {
+        val p = path.replace('\\', '/')
+        val full = if (p.startsWith("/") || DRIVE.containsMatchIn(p)) p else from.replace('\\', '/') + "/" + p
+        val parts = ArrayList<String>()
+        for (part in full.split('/')) when (part) {
+            "", "." -> Unit
+            ".." -> parts.removeLastOrNull()
+            else -> parts += part
+        }
+        return (if (full.startsWith("/")) "/" else "") + parts.joinToString("/")
+    }
+
+    private val DRIVE = Regex("^[A-Za-z]:")
 }
