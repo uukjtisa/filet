@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.ui.SwipeEdge
+import dev.niccc2007.filet.ui.clearOfHoles
 import dev.niccc2007.filet.ui.swipeAway
 import dev.niccc2007.filet.ui.theme.Filet
 import kotlinx.coroutines.delay
@@ -239,6 +240,8 @@ private fun MessageCard(c: Shown, lifeMs: Long, fromStart: Boolean, onGone: () -
 
     Row(
         Modifier
+            // Turned sideways, the camera's hole is at a side: only a card beside it steps in.
+            .clearOfHoles()
             .swipeAway(if (fromStart) SwipeEdge.START else SwipeEdge.END) { gone() }
             .graphicsLayer {
                 translationX = (1f - shown.value) * size.width * 1.1f * if (fromStart) -1f else 1f

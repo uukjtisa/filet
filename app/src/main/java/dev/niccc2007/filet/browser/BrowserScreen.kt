@@ -34,7 +34,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.systemBars
 import dev.niccc2007.filet.ui.SwipeEdge
 import dev.niccc2007.filet.ui.clearOfHoles
@@ -2212,6 +2214,9 @@ private fun DragGhost(vm: BrowserViewModel, pos: Offset) {
  * The cards ([dev.niccc2007.filet.jobs.CardStack]) in their corner, drawn by each activity over
  * everything it shows. A full-size box that takes no touches itself, so only the cards can be
  * tapped. At the bottom they stand clear of the browser's bars.
+ *
+ * Bug identified here: only the status bar was made room for. A viewer hides it, so there the cards
+ * stood at the very edge, under the camera's hole. The hole is there whether the bar is or not.
  */
 @Composable
 fun MessageCardsHost(vm: BrowserViewModel) {
@@ -2221,7 +2226,7 @@ fun MessageCardsHost(vm: BrowserViewModel) {
     Box(
         Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout.only(WindowInsetsSides.Vertical)))
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(bottom = if (low) 76.dp else 0.dp),
         contentAlignment = when (notices.place) {

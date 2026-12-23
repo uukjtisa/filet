@@ -2,8 +2,10 @@ package dev.niccc2007.filet.readers
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,10 +47,10 @@ internal fun Modifier.behindStatusBar(): Modifier {
     }
 }
 
-/** Keeps clear of the status bar on a page that lies behind it. */
+/** Keeps clear of the status bar on a page that lies behind it, and of the camera's hole while the bar is away. */
 @Composable
 internal fun Modifier.belowStatusBar(): Modifier {
-    val bars = WindowInsets.statusBars
+    val bars = WindowInsets.statusBars.union(WindowInsets.displayCutout)
     return layout { what, room ->
         val down = bars.getTop(this)
         val p = what.measure(room.offset(vertical = -down))
