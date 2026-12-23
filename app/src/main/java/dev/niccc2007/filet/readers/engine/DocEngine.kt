@@ -131,7 +131,8 @@ sealed interface DocOrder {
 
     /** A page on or back, at once, answered with [DocReport.Turned] and the same [id] when it is on screen. */
     data class Turn(val way: Int, val id: Int) : DocOrder
-    data class Dress(val dress: BookDress) : DocOrder
+    /** [live]: one of many while two fingers still move. */
+    data class Dress(val dress: BookDress, val live: Boolean = false) : DocOrder
 
     /** A tap at a share of the page: it follows a link there, or reports the tap back. */
     data class Tap(val x: Float, val y: Float) : DocOrder

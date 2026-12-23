@@ -38,8 +38,8 @@ data class BookLook(
     companion object {
         val SIZES = (80..160 step 10).toList()
 
-        /** A size from a pinch, on the same steps the buttons move by. */
-        fun sizeOf(percent: Float): Int = (Math.round(percent / 10f) * 10).coerceIn(SIZES.first(), SIZES.last())
+        /** A size from a pinch, in steps too small to see: the page follows the fingers. */
+        fun sizeOf(percent: Float): Int = (Math.round(percent / 2f) * 2).coerceIn(SIZES.first(), SIZES.last())
 
         /** Whatever part can't be read is as it is at first: a settings file can say anything. */
         fun read(raw: String?): BookLook {

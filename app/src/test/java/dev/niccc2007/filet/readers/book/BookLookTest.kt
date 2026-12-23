@@ -23,11 +23,13 @@ class BookLookTest {
         assertEquals(BookLook(size = 160, paper = BookLook.Paper.SEPIA), BookLook.read("""{"size":9000,"font":"COMIC","paper":"SEPIA","turning":3}"""))
     }
 
-    @Test fun `sizes go by tens from 80 to 160, by button and by pinch`() {
+    @Test fun `sizes go by tens with a button and finely with a pinch, from 80 to 160`() {
         assertEquals(110, BookLook(size = 100).larger())
         assertNull(BookLook(size = 160).larger())
         assertNull(BookLook(size = 80).smaller())
-        assertEquals(listOf(80, 80, 100, 110, 160), listOf(10f, 84f, 104f, 106f, 400f).map(BookLook::sizeOf))
+        assertEquals(110, BookLook(size = 104).larger())
+        assertEquals(100, BookLook(size = 104).smaller())
+        assertEquals(listOf(80, 84, 104, 106, 160), listOf(10f, 84.4f, 103.2f, 106f, 400f).map(BookLook::sizeOf))
     }
 
     private fun entry(at: Float, depth: Int = 0) = DocReport.Entry("t$at", depth, "m", at)

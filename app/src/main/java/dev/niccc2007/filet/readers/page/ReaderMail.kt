@@ -38,7 +38,7 @@ object ReaderMail {
                 if (a.length() > MOST_ENTRIES) return null
                 DocReport.Contents((0 until a.length()).map { i -> (a.opt(i) as? JSONObject ?: return null).let { DocReport.Entry(it.words("title", LABEL), it.int("depth", 0, 12), it.exact("mark", MARK), it.share("at")) } }, o.flag("more"))
             }
-            "book" -> DocReport.Book(o.words("title", LABEL), o.words("by", LABEL), o.flag("fixed"), o.flag("backwards"), o.flag("single"))
+            "book" -> DocReport.Book(o.words("title", LABEL), o.words("by", LABEL), o.flag("fixed"), o.flag("backwards"), o.flag("single"), if (o.has("language")) o.words("language", 35) else "")
             "turned" -> DocReport.Turned(o.int("id", 0, Int.MAX_VALUE))
             "jumped" -> DocReport.Jumped(o.exact("mark", MARK))
             "peek" -> DocReport.Peek(o.words("text", 240))
@@ -47,6 +47,7 @@ object ReaderMail {
             "ask" -> DocReport.Ask
             "took" -> DocReport.Took(o.step("ready"), o.step("read"), o.step("parsed"), o.step("shown"), o.step("drawn"), o.step("all"))
             "pan" -> DocReport.Pan(o.int("ms", 0, HOUR_MS), o.int("frames", 0, MOST_PAGES), o.int("missed", 0, MOST_PAGES), o.int("worst", 0, HOUR_MS))
+            "stopped" -> DocReport.Stopped(o.int("ms", 0, HOUR_MS), o.int("at", 0, HOUR_MS), DocReport.Stopped.Work.entries.firstOrNull { it.name.lowercase() == o.opt("doing") } ?: return null)
             "picked" -> if (o.opt("kind") == "none") DocReport.Unpicked else picked(o)
             "spots" -> spots(o)
             "tap" -> DocReport.Tap(o.share("x"), o.share("y"))
@@ -71,7 +72,7 @@ object ReaderMail {
 
     private fun spots(o: JSONObject): DocReport? {
         val what = o.opt("what")
-        if (what == "none") return DocReport.Wordless(o.int("page", 0, MOST_PAGES), read = !o.flag("unread"))
+        if (what == "none") return DocReport.Wordless(o.int("page", 0, MOST_PAGES), read = !o.flag("unread"), scan = o.flag("scan"))
         if (what != "pick" && what != "find") return null
         fun numbers(a: Any?, size: Int): FloatArray? {
             if (a == null) return null

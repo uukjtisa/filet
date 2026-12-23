@@ -140,6 +140,7 @@ class ReaderState internal constructor(private val bytes: DocBytes, internal val
             is DocReport.Jumped -> onJumped(mail.mark)
             is DocReport.Took -> clock?.took(mail, pages)
             is DocReport.Pan -> clock?.pan(mail)
+            is DocReport.Stopped -> clock?.stopped(mail)
             is DocReport.Failed -> {
                 val over = ends(mail, shown)
                 // Always, whether it ends the document or not: the page is the only one that knows why.

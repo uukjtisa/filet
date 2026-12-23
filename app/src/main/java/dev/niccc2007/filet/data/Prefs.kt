@@ -1975,6 +1975,11 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         sp.edit().putString(K_READ_BOOK, v.write()).apply()
     }
 
+    /** Which lines about turning a right-to-left book the wrong way have been shown. See `WrongWay`. */
+    var wrongWaySeen: Set<Int>
+        get() = sp.getString(K_READ_WRONG_WAY, null).orEmpty().split(',').mapNotNull(String::toIntOrNull).toSet()
+        set(v) { sp.edit().putString(K_READ_WRONG_WAY, v.sorted().joinToString(",")).apply() }
+
     // ── sound: each player's own. See `SoundMaths`, `Sound` and `SoundState`. ──
     //
     // Music and video were one sound for the process; they are two now, and the one an install
@@ -2575,6 +2580,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_READ_TABLES = "read.tables"
         const val K_READ_WEB_PICTURES = "read.webPictures"
         const val K_READ_BOOK = "read.book"
+        const val K_READ_WRONG_WAY = "read.wrongWay"
         const val K_SOUND_MUSIC_EQ_ON = "sound.music.eqOn"
         const val K_SOUND_MUSIC_BANDS = "sound.music.bands"
         const val K_SOUND_MUSIC_BASS = "sound.music.bass"

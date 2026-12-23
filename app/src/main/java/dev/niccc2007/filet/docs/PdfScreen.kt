@@ -34,6 +34,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -376,6 +377,10 @@ private val PAGE_SIDE = 8.dp
  */
 private const val SETTLE_MS = 140L
 
+/** How long a page may take before a ring stands on it, and before it is said that this file is a slow one. */
+private const val RING_MS = 250L
+private const val HEAVY_MS = 3_000L
+
 /** How long a finger holds still before the word under it is selected, and how near the edge an end is held to go on. */
 private const val HOLD_MS = 480L
 private const val EDGE = 0.09f
@@ -494,6 +499,15 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
     // The words, once somebody holds one or searches. They are marked on the pages below, and the handles
     // and the bar over them are the ones every reader has.
     val spots = words.state.spots
+    // Said once: which page it was that kept somebody waiting makes no difference to them.
+    var warned by remember(doc) { mutableStateOf(false) }
+    val missing by remember(doc) { derivedStateOf { state.layoutInfo.visibleItemsInfo.firstOrNull { it.index !in bases.value }?.index } }
+    LaunchedEffect(missing, warned) {
+        if (missing == null || warned) return@LaunchedEffect
+        delay(HEAVY_MS)
+        warned = true
+        vm.toast("This PDF is a heavy one, its pages take longer to load")
+    }
     val hit = words.state.hit
     fun place() = PdfPlace(
         view.value, viewport.width.toFloat(), viewport.height.toFloat(), sidePx,
@@ -501,7 +515,7 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
     )
     SideEffect {
         words.here = { page }
-        words.state.onWordless = { vm.toast(if (it.read) "No words to select on this page" else "The words on this page can't be read") }
+        words.state.onWordless = { vm.toast(if (it.scan) "This page is a scan, so its text can't be selected" else if (it.read) "No words to select on this page" else "The words on this page can't be read") }
     }
     // What was found is brought on screen, unless it is there.
     LaunchedEffect(hit) {
@@ -654,7 +668,9 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
-                        Text("${index + 1}", fontSize = 11.sp, color = colors.fg3)
+                        // Not for one that is there in a blink: a ring that only flashes looks like a fault.
+                        val slow by produceState(false) { delay(RING_MS); value = true }
+                        if (slow) CircularProgressIndicator(Modifier.size(28.dp), color = colors.accent, strokeWidth = 2.dp) else Text("${index + 1}", fontSize = 11.sp, color = colors.fg3)
                     }
                     if (slice != null) {
                         Image(

@@ -33,8 +33,8 @@ sealed interface DocReport {
      */
     data class Entry(val title: String, val depth: Int, val mark: String, val at: Float)
 
-    /** What a book says of itself. [fixed]: its pages are pictures, zoomed and not resized. [backwards]: read from right to left. [single]: never two pages side by side. */
-    data class Book(val title: String, val by: String, val fixed: Boolean, val backwards: Boolean, val single: Boolean = false) : DocReport
+    /** What a book says of itself. [fixed]: its pages are pictures, zoomed and not resized. [backwards]: read from right to left. [single]: never two pages side by side. [language]: its code, or empty. */
+    data class Book(val title: String, val by: String, val fixed: Boolean, val backwards: Boolean, val single: Boolean = false, val language: String = "") : DocReport
 
     /** The turn asked for as [id] is on the screen. */
     data class Turned(val id: Int) : DocReport
@@ -88,8 +88,8 @@ sealed interface DocReport {
         data class Spot(val page: Int, val x: Float, val y: Float, val height: Float)
     }
 
-    /** Page [page] gives no words: it is a picture of some, or, when not [read], they can't be had. */
-    data class Wordless(val page: Int, val read: Boolean = true) : DocReport
+    /** Page [page] gives no words: it is a picture of some, or, when not [read], they can't be had. [scan]: there is a picture on it. */
+    data class Wordless(val page: Int, val read: Boolean = true, val scan: Boolean = false) : DocReport
 
     /** Nothing is selected any more, or there was nothing to select at that spot. */
     data object Unpicked : DocReport
@@ -108,6 +108,11 @@ sealed interface DocReport {
 
     /** One stretch of moving over the document: [frames] shown in [ms], [missed] that were due and never came, the longest [worst] ms. */
     data class Pan(val ms: Int, val frames: Int, val missed: Int, val worst: Int) : DocReport
+
+    /** The page stood still for [ms], [at] ms after it was asked for, at this work. Only for the log. */
+    data class Stopped(val ms: Int, val at: Int, val doing: Work) : DocReport {
+        enum class Work { STARTING, FONTS, LAYOUT, TAKEOVER, LETTERS }
+    }
 
     /**
      * Something can't be drawn, and in which of the ways the app has words for. [whole]: it is the

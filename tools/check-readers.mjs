@@ -32,6 +32,9 @@ const sha = (b) => createHash("sha256").update(b).digest("hex");
 /** Names of two ways a book's fonts are scrambled. They are written as addresses and only ever compared with. */
 const NAMES = ["http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC"];
 
+/** What Filet's own pages use of an engine beyond what it offers. One released without it would fail on the phone and nowhere before. */
+const LEANS = { "filet-word.js": ["_commitRenderedRuns(", "renderedPage", "renderedScale", "_slots="], "filet-sheet.js": ["forWorksheetMeasured("] };
+
 /** [files] is name to bytes. Answers what is wrong, one line each. */
 export function problems(files, pins, ignored = []) {
   const out = ignored.map((n) => `${n}: ignored by git, so no other copy of the repository has it`);
@@ -50,6 +53,7 @@ export function problems(files, pins, ignored = []) {
       for (const m of NAMES.reduce((t, n) => t.replaceAll(`'${n}'`, "''"), s).matchAll(/["'(](?:https?:)?\/\/(?!www\.w3\.org\/)[\w.-]+/g)) out.push(`${name}: an address on the network, ${m[0].slice(1)}`);
       // a page that asks for a file by a name an engine no longer has opens nothing at all
       for (const m of s.matchAll(/(?:from |import\()'\.\/([^']+)'/g)) if (!files.has(m[1])) out.push(`${name}: asks for ${m[1]}, which is not here`);
+      for (const n of LEANS[name] ?? []) if (![...files].some(([f, b]) => f.startsWith("silurus/") && b.includes(n))) out.push(`${name}: leans on ${n} of the engine, which no longer has it`);
     } else if (!pins[name]) out.push(`${name}: not pinned. Engine files come from tools/vendor-readers.mjs`);
     else if (pins[name] !== sha(bytes)) out.push(`${name}: changed since it was vendored`);
   }
@@ -87,6 +91,7 @@ if (process.argv.includes("--selftest")) {
     ["a shared name used", withFile("filet-x.js", "import { say, cut } from './filet-page.js'\nconst a = cut(1), b = say"), pins, 0],
     ["a file that is gone", withFile("filet-x.js", "const g = await import('./e/gone.js')"), pins, 1],
     ["a file that is here", withFile("filet-x.js", "const g = await import('./e/a.js')"), pins, 0],
+    ["an engine without what a page leans on", withFile("filet-word.js", "v._slots"), pins, 1],
     ["a range of text", withFile("filet-x.js", "const range = document.createRange() // no Range: header"), pins, 0],
   ];
   let bad = 0;

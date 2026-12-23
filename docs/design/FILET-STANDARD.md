@@ -745,9 +745,14 @@ No Material `Card`. [M material] Four kinds:
   - **Its place** is 12 dp over the selection, else under the handles, else in the middle of it.
     It is gone while a handle is dragged or the page moves. `PICK_BAR` is the one switch that puts
     it at the foot of the screen instead.
-  - **A page with no words** says so in a toast: "No words to select on this page", or "The words on this
-    page can't be read". A PDF's words are only fetched at the first hold or search, with an 18 dp
-    ring at the top right meanwhile.
+  - **A page with no words** says so in a toast: "This page is a scan, so its text can't be selected"
+    where there is a picture on it, else "No words to select on this page", or "The words on this page
+    can't be read". A PDF's words are only fetched at the first hold or search, with an 18 dp ring at
+    the top right meanwhile.
+- **A page still being drawn** has a 28 dp `accent` ring in its middle after 250 ms, never sooner. One
+  that takes over 3 s is said once for each opening, in a toast.
+- **A pinch is live**: what it sizes follows the fingers, words that flow included. A number may stand
+  over it; it never stands in for it.
 
 ## 7. Rows, chips, empty states
 

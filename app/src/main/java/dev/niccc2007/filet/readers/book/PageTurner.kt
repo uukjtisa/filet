@@ -124,7 +124,7 @@ internal class PageTurner(private val state: ReaderState, private val activity: 
             repeat(2) { withFrameNanos { } }
         }
         val came = ask(way)
-        scope.launch { withTimeoutOrNull(PATIENCE_MS) { came.await() }; t?.arrived = true }
+        scope.launch { withTimeoutOrNull(ARRIVAL_MS) { came.await() }; t?.arrived = true }
         return t
     }
 
@@ -142,7 +142,7 @@ internal class PageTurner(private val state: ReaderState, private val activity: 
             if (t.way < 0 && t.turning == Turning.SLIDE) withTimeoutOrNull(PATIENCE_MS) { while (!t.arrived) withFrameNanos { } }
             run(t, if (goes) 1f else 0f)
             if (!goes) withTimeoutOrNull(PATIENCE_MS) { settle()?.await() }
-            else withTimeoutOrNull(PATIENCE_MS) { while (!t.arrived) withFrameNanos { } }
+            else withTimeoutOrNull(ARRIVAL_MS) { while (!t.arrived) withFrameNanos { } }
             if (turn === t) turn = null
         }
     }
@@ -216,6 +216,9 @@ internal class PageTurner(private val state: ReaderState, private val activity: 
 
     private companion object {
         const val PATIENCE_MS = 4_000L
+
+        /** A page still being taken out of a slow archive: an empty page with a ring stands there until it comes. */
+        const val ARRIVAL_MS = 30_000L
         const val PICTURE_MS = 250L
     }
 }

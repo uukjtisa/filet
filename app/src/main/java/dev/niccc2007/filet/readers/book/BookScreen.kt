@@ -161,6 +161,15 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
         turner.finish()
         state.ask(to)
     }
+    // Taps and swipes alike: three the wrong way in a book bound on the right, with no proper turn between.
+    val wrong = remember(state) { WrongWay() }
+    fun tried(way: Int) {
+        if (!backwards || !wrong.tried(way)) return
+        val lines = WrongWay.lines(WrongWay.language(state.book?.language.orEmpty()))
+        val (i, seen) = WrongWay.next(prefs.wrongWaySeen, lines.size) { it.random() }
+        prefs.wrongWaySeen = seen
+        vm.toast(lines[i])
+    }
     fun step(way: Int) {
         if (state.picked != null) state.ask(DocOrder.Unpick)
         turner.go(way, turning, two)
@@ -172,7 +181,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
         state.onJumped = { mark -> back = BookPlace.Back(mark, page) }
         state.onTap = { x, _ ->
             val way = if (scrolls) 0 else TurnRule.tap(x, backwards)
-            if (state.picked != null) state.ask(DocOrder.Unpick) else if (way == 0) bars = !bars else step(way)
+            if (state.picked != null) state.ask(DocOrder.Unpick) else if (way == 0) bars = !bars else { tried(way); step(way) }
         }
     }
 
@@ -239,7 +248,11 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
             ) {
                 DocStart.Book(DocEngines.bookKind(node.name).orEmpty(), asked, mark = state.place?.mark.orEmpty(), onward = "Next chapter")
             }
-            if (turn != null && !under) Canvas(Modifier.fillMaxSize()) { drawTurn(turn, turner.over, backwards, paper.ground) }
+            if (turn != null && !under) Canvas(Modifier.fillMaxSize()) {
+                // Until the next page has come, an empty one lies under the turn, never the one being left.
+                if (!turn.arrived && turner.over > 0f) drawRect(paper.ground)
+                drawTurn(turn, turner.over, backwards, paper.ground)
+            }
             if (state.shown && !scrolls) {
                 Box(
                     Modifier.fillMaxSize().fingers(
@@ -251,10 +264,13 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
                         onHold = { x, y -> if (!fixed) state.ask(DocOrder.Hold(x, y)) },
                         onBegin = { if (state.picked != null) state.ask(DocOrder.Unpick) },
                         onTurned = { back = back?.turned() },
+                        onTry = ::tried,
                         size = { look.size },
                         onSize = { percent, done ->
+                            // The book itself follows the fingers. Let go where it began, it is only dressed as it was.
+                            if (!done && percent != pinched) state.ask(DocOrder.Dress(asked.copy(size = percent), live = true))
                             pinched = if (done) null else percent
-                            if (done && percent != look.size) prefs.setBookLook(look.copy(size = percent))
+                            if (done) { if (percent != look.size) prefs.setBookLook(look.copy(size = percent)) else state.ask(DocOrder.Dress(asked)) }
                         },
                     ),
                 )
@@ -358,6 +374,7 @@ private fun Modifier.fingers(
     onHold: (Float, Float) -> Unit,
     onBegin: () -> Unit,
     onTurned: () -> Unit,
+    onTry: (Int) -> Unit,
     size: () -> Int,
     onSize: (Int, Boolean) -> Unit,
 ): Modifier {
@@ -367,6 +384,7 @@ private fun Modifier.fingers(
     val zoomed by rememberUpdatedState(onZoom)
     val tapped by rememberUpdatedState(onTap)
     val turned by rememberUpdatedState(onTurned)
+    val trying by rememberUpdatedState(onTry)
     val holding by rememberUpdatedState(onHold)
     val begun by rememberUpdatedState(onBegin)
     val sizeNow by rememberUpdatedState(size)
@@ -431,11 +449,11 @@ private fun Modifier.fingers(
                             val v = TurnRule.along(speed.calculateVelocity().x, w, way, backwards) - TurnRule.along(-speed.calculateVelocity().x, w, way, backwards)
                             val goes = TurnRule.goes(t, v)
                             turner.release(goes)
-                            if (goes) turned()
+                            if (goes) { turned(); if (way > 0) trying(way) }
                         }
                         sized != 0 -> resized(sized, true)
                         !moved -> tapped((finger.position.x / w).coerceIn(0f, 1f), (finger.position.y / h).coerceIn(0f, 1f))
-                        turning == Turning.INSTANT && pinch == 0f && zoomNow().scale == 1f && abs(dx) > 30.dp.toPx() -> { turner.go(TurnRule.way(dx, backwards), turning, two); turned() }
+                        turning == Turning.INSTANT && pinch == 0f && zoomNow().scale == 1f && abs(dx) > 30.dp.toPx() -> { val to = TurnRule.way(dx, backwards); trying(to); turner.go(to, turning, two); turned() }
                     }
                     finger.consume()
                     break
@@ -447,6 +465,7 @@ private fun Modifier.fingers(
                     if (from.scale == 1f && turning != Turning.INSTANT && abs(dx) > abs(dy)) {
                         val to = TurnRule.way(dx, backwards)
                         begun()
+                        if (to < 0) trying(to)
                         if (turner.begin(to, turning, two)) way = to
                     }
                 }

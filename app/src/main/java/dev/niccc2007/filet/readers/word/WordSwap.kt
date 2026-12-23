@@ -7,8 +7,11 @@ package dev.niccc2007.filet.readers.word
 object WordSwap {
     enum class View { WAIT, TEXT, PAGES }
 
-    /** How long an empty screen is allowed before the text is shown instead. */
-    const val WAIT_MS = 1_000L
+    /**
+     * How long an empty screen is allowed before the text is shown instead. The text is read in about as long,
+     * and no page has ever come within a second on a phone, so a longer wait only shows a ring.
+     */
+    const val WAIT_MS = 300L
 
     /** How long the engine may go without another page before it is given up on. Its first look at a long file is its longest silence. */
     const val QUIET_MS = 90_000L
