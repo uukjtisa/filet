@@ -14,16 +14,21 @@ class DowngradeTest {
             assertEquals(Downgrade.Way.KEEP_DATA_DEBUGGABLE, Downgrade.way(installedDebuggable = true, root = false, sdk = sdk))
             assertEquals(Downgrade.Way.KEEP_DATA_DEBUGGABLE, Downgrade.way(installedDebuggable = true, root = true, sdk = sdk))
             assertEquals(Downgrade.Way.KEEP_DATA_ROOT, Downgrade.way(installedDebuggable = false, root = true, sdk = sdk))
-            // Android 10 to 13 take it from the shell user; 9 and 14 on refuse it.
-            val shell = if (sdk in 29..33) Downgrade.Way.KEEP_DATA_SHELL else Downgrade.Way.LOSE_DATA
+            // Android 10 to 13 take it from the shell user.
+            val shell = when (sdk) {
+                in 29..33 -> Downgrade.Way.KEEP_DATA_SHELL
+                26, 27 -> Downgrade.Way.LOSE_DATA
+                // 9, and 14 on: tried, never promised.
+                else -> Downgrade.Way.KEEP_DATA_TRY
+            }
             assertEquals(shell, Downgrade.way(installedDebuggable = false, root = false, sdk = sdk))
         }
     }
 
     @Test
     fun `only losing data is a red question, and the way that keeps it says what is saved first`() {
-        for (w in Downgrade.Way.entries) assertEquals(w == Downgrade.Way.LOSE_DATA, DowngradeWords.ask("Game", "2.0", w).danger)
-        assertTrue("2.0 is saved first" in DowngradeWords.ask("Game", "2.0", Downgrade.Way.KEEP_DATA_SHELL).body)
+        for (w in Downgrade.Way.entries) assertEquals(w == Downgrade.Way.LOSE_DATA, DowngradeWords.ask("Game", "2.0", w, "15").danger)
+        assertTrue("2.0 is saved first" in DowngradeWords.ask("Game", "2.0", Downgrade.Way.KEEP_DATA_SHELL, "15").body)
     }
 
     @Test
@@ -88,12 +93,12 @@ class DowngradeTest {
 
     @Test
     fun `the question warns before data goes, and only that way is red`() {
-        val lose = DowngradeWords.ask("GTA V", "4.4.5", Downgrade.Way.LOSE_DATA)
+        val lose = DowngradeWords.ask("GTA V", "4.4.5", Downgrade.Way.LOSE_DATA, "15")
         assertTrue(lose.danger)
         assertEquals("Uninstall and install", lose.confirm)
         assertTrue(lose.warn!!.contains("deleted"))
-        assertFalse(DowngradeWords.ask("GTA V", "4.4.5", Downgrade.Way.KEEP_DATA_DEBUGGABLE).danger)
-        val root = DowngradeWords.ask("GTA V", "4.4.5", Downgrade.Way.KEEP_DATA_ROOT)
+        assertFalse(DowngradeWords.ask("GTA V", "4.4.5", Downgrade.Way.KEEP_DATA_DEBUGGABLE, "15").danger)
+        val root = DowngradeWords.ask("GTA V", "4.4.5", Downgrade.Way.KEEP_DATA_ROOT, "15")
         assertFalse(root.danger)
         assertTrue(root.warn!!.contains("older version may not read"))
     }
@@ -116,7 +121,7 @@ class DowngradeTest {
     @Test
     fun `where the data can be kept the question is a choice, and opens on keeping it`() {
         for (w in Downgrade.Way.entries - Downgrade.Way.LOSE_DATA) {
-            val ask = DowngradeWords.ask("Game", "2.0", w)
+            val ask = DowngradeWords.ask("Game", "2.0", w, "15")
             assertEquals(listOf("Keep data", "Delete data"), ask.choices.map { it.label })
             assertEquals(0, ask.picked)
             val keep = ask.choices[0]
@@ -128,7 +133,7 @@ class DowngradeTest {
 
     @Test
     fun `deleting is red, says what goes and that the newer version is saved`() {
-        val delete = DowngradeWords.ask("Game", "2.0", Downgrade.Way.KEEP_DATA_SHELL).choices[1]
+        val delete = DowngradeWords.ask("Game", "2.0", Downgrade.Way.KEEP_DATA_SHELL, "15").choices[1]
         assertTrue(delete.danger)
         assertEquals("Uninstall and install", delete.confirm)
         assertEquals("Its data on this phone is deleted: sign-in, settings and downloads.", delete.warn)
@@ -137,7 +142,7 @@ class DowngradeTest {
 
     @Test
     fun `where the data goes in any case there is nothing to choose, and no offer by itself`() {
-        val ask = DowngradeWords.ask("Game", "2.0", Downgrade.Way.LOSE_DATA)
+        val ask = DowngradeWords.ask("Game", "2.0", Downgrade.Way.LOSE_DATA, "15")
         assertTrue(ask.choices.isEmpty())
         assertEquals(null, ask.offer)
     }
@@ -153,5 +158,60 @@ class DowngradeTest {
             assertFalse("on already, $sdk", offered(sdk, rooted = true, on = true))
         }
         assertEquals("root alone helps, so Set up opens on it", listOf(true, false, false, true, true), listOf(28, 29, 33, 34, 35).map { Downgrade.onlyRoot(false, it) })
+    }
+
+    @Test
+    fun `a try promises nothing, says the version, and opens on Keep`() {
+        val ask = DowngradeWords.ask("Game", "2.0", Downgrade.Way.KEEP_DATA_TRY, "15")
+        assertEquals("Game 2.0 is installed. Android 15 may refuse to keep its data. Filet tries, and if it's refused nothing changes and you're asked again.", ask.body)
+        assertEquals("Try it", ask.confirm)
+        assertTrue("older version may not read" in ask.warn!!)
+        assertEquals(0, ask.picked)
+        assertFalse(ask.danger)
+        assertEquals("deleting reads as everywhere else", DowngradeWords.ask("Game", "2.0", Downgrade.Way.KEEP_DATA_SHELL, "12").choices[1], ask.choices[1])
+        assertFalse(Downgrade.Way.KEEP_DATA_TRY.keepsForSure)
+    }
+
+    /** What `pm install-commit` prints: "Failure [" and the session's message, whose first word is the code. */
+    private fun why(said: String) = "Couldn't install Game: " + PmWords.failure(said)
+
+    @Test
+    fun `Android's refusal is known in each version's wording, and leads to the red question`() {
+        val said = listOf(
+            // 9 gives the code alone; 14, 15 and 16 the same sentence after it.
+            "Failure [INSTALL_FAILED_VERSION_DOWNGRADE]",
+            "Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected: Update version code 1 is older than current 2]",
+            "Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected: Update base revision code 1 is older than current 2]",
+        )
+        for (s in said) {
+            assertTrue(s, Downgrade.refused(Downgrade.Way.KEEP_DATA_TRY, why(s)))
+            assertTrue(s, Downgrade.refused(Downgrade.Way.KEEP_DATA_SHELL, why(s)))
+            assertFalse("nothing was tried", Downgrade.refused(null, why(s)))
+            assertFalse("already deleting", Downgrade.refused(Downgrade.Way.LOSE_DATA, why(s)))
+        }
+        val ask = DowngradeWords.refused("Game", "2.0", "15")
+        assertTrue(ask.body.startsWith("Android 15 refused to keep its data. Nothing was changed.\n"))
+        assertTrue(ask.danger && ask.choices.isEmpty())
+        assertEquals("Uninstall and install", ask.confirm)
+    }
+
+    @Test
+    fun `any other failure of a try stays a failure`() {
+        for (s in listOf(
+            "Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]",
+            "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package signatures do not match newer version; ignoring!]",
+            "Failure [INSTALL_FAILED_PERMISSION_MODEL_DOWNGRADE: older target]",
+            "Failure [INSTALL_FAILED_VERIFICATION_FAILURE]",
+        )) assertFalse(s, Downgrade.refused(Downgrade.Way.KEEP_DATA_TRY, why(s)))
+        assertFalse(Downgrade.refused(Downgrade.Way.KEEP_DATA_TRY, "Couldn't install Game: Elevated access didn't answer"))
+    }
+
+    @Test
+    fun `a try leaves one line saying which phone and what it said, never which app`() {
+        val refusal = why("Failure [INSTALL_FAILED_VERSION_DOWNGRADE]")
+        assertEquals("older version over newer as shell: Android 15 (API 35), HONOR: allowed, data kept", Downgrade.tried("15", 35, "HONOR", null))
+        assertTrue(Downgrade.tried("15", 35, "HONOR", refusal).endsWith(": refused"))
+        val other = Downgrade.tried("15", 35, "HONOR", "Couldn't install Game: not enough space")
+        assertTrue(other.endsWith("failed for another reason") && "Game" !in other)
     }
 }

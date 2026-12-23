@@ -218,7 +218,7 @@ class AppJobs(
                 return
             }
             val w = Downgrade.way(had.debuggable, root, android.os.Build.VERSION.SDK_INT)
-            val picked = run.choose("Go back to ${info.versionName}?", DowngradeWords.ask(label, had.versionName, w)) ?: return
+            val picked = run.choose("Go back to ${info.versionName}?", DowngradeWords.ask(label, had.versionName, w, android.os.Build.VERSION.RELEASE)) ?: return
             way = DowngradeWords.picked(w, picked)
             saveFirst = way != w
         }
@@ -228,7 +228,7 @@ class AppJobs(
             val back = way != null && !otherKey
             val put = if (back) "$INSTALL ${info?.versionName}" else INSTALL
             val by = way
-            val save = (by == Downgrade.Way.KEEP_DATA_SHELL || saveFirst) && saved == null
+            val save = (by?.asShell == true || saveFirst) && saved == null
             val saving = "Save ${had?.versionName.orEmpty()}".trim()
             val uninstalls = way == Downgrade.Way.KEEP_DATA_ROOT || way == Downgrade.Way.LOSE_DATA
             val aside = when (by) {
@@ -270,7 +270,7 @@ class AppJobs(
                 }
             val options = ElevatedInstall.Options(
                 rollback = way == null && info != null && Downgrade.keepsRollback(info.versionCode, had?.versionCode),
-                downgrade = by == Downgrade.Way.KEEP_DATA_DEBUGGABLE || by == Downgrade.Way.KEEP_DATA_SHELL,
+                downgrade = by == Downgrade.Way.KEEP_DATA_DEBUGGABLE || by?.asShell == true,
                 total = total,
                 beforeInstall = before,
                 // This job's row in Activity says it; a line beside it would say it twice.
@@ -285,10 +285,14 @@ class AppJobs(
             val result = withContext(Dispatchers.IO) {
                 SplitInstall.install(app, label, entries, elevated = options, open = open)
             }
+            if (by == Downgrade.Way.KEEP_DATA_TRY) {
+                val why = (result as? SplitInstall.Result.Failed)?.why
+                dev.niccc2007.filet.log.FiletLog.i("elevated", Downgrade.tried(android.os.Build.VERSION.RELEASE, android.os.Build.VERSION.SDK_INT, android.os.Build.MANUFACTURER, why))
+            }
             // This phone doesn't take it that way. Nothing has changed, so it can still be asked about.
-            if (by == Downgrade.Way.KEEP_DATA_SHELL && result is SplitInstall.Result.Failed && result.why.endsWith(PmWords.NEWER)) {
+            if (result is SplitInstall.Result.Failed && Downgrade.refused(by, result.why)) {
                 run.stumbled()
-                if (!run.ask("Go back to ${info?.versionName}?", DowngradeWords.ask(label, had?.versionName.orEmpty(), Downgrade.Way.LOSE_DATA))) {
+                if (!run.ask("Go back to ${info?.versionName}?", DowngradeWords.refused(label, had?.versionName.orEmpty(), android.os.Build.VERSION.RELEASE))) {
                     streamed()
                     return
                 }
@@ -302,7 +306,7 @@ class AppJobs(
                     lines += "Installed in " + AppWorkWords.took(android.os.SystemClock.elapsedRealtime() - started)
                     when (way) {
                         Downgrade.Way.KEEP_DATA_DEBUGGABLE -> lines += "Its data was kept"
-                        Downgrade.Way.KEEP_DATA_SHELL -> lines += "Its data was kept"
+                        Downgrade.Way.KEEP_DATA_SHELL, Downgrade.Way.KEEP_DATA_TRY -> lines += "Its data was kept"
                         Downgrade.Way.KEEP_DATA_ROOT -> {
                             run.step(DATA_BACK)
                             val ran = withContext(Dispatchers.IO) { runCatching { client.shell(Downgrade.putBackScript(pkg!!)) }.getOrNull() }
@@ -470,7 +474,7 @@ class AppJobs(
             val rooted = withContext(Dispatchers.IO) { dev.niccc2007.filet.vfs.provider.RootProvider.looksRooted() }
             val sdk = android.os.Build.VERSION.SDK_INT
             val offer = Downgrade.worthSetup(graph.elevated.running, debuggable, rooted, sdk)
-            val ask = DowngradeWords.ask(label, was.orEmpty(), Downgrade.Way.LOSE_DATA)
+            val ask = DowngradeWords.ask(label, was.orEmpty(), Downgrade.Way.LOSE_DATA, android.os.Build.VERSION.RELEASE)
                 .copy(offer = if (offer) DowngradeWords.keepInstead(Downgrade.onlyRoot(debuggable, sdk)) else null)
             when (askOrElevated(run, "Go back to $now?", ask)) {
                 Answered.YES -> Unit
@@ -763,11 +767,11 @@ object DowngradeWords {
     const val KEEP = "Keep data"
     const val DELETE = "Delete data"
 
-    /** Where the data can be kept, the question is a choice, and always opens on keeping it. */
-    fun ask(label: String, installed: String, way: Downgrade.Way): AppWork.Stage.Ask {
-        val ask = words(label, installed, way)
+    /** Where the data can be kept, or may be, the question is a choice, and always opens on keeping it. [android]: this phone's version, as people know it. */
+    fun ask(label: String, installed: String, way: Downgrade.Way, android: String): AppWork.Stage.Ask {
+        val ask = words(label, installed, way, android)
         if (way == Downgrade.Way.LOSE_DATA) return ask
-        val lose = words(label, installed, Downgrade.Way.LOSE_DATA)
+        val lose = words(label, installed, Downgrade.Way.LOSE_DATA, android)
         return ask.copy(
             choices = listOf(
                 AppWork.Choice(KEEP, ask.body, ask.warn, ask.confirm, ask.danger),
@@ -777,12 +781,16 @@ object DowngradeWords {
         )
     }
 
+    /** Asked again after Android refused to keep the data: what happened first, then the question where it goes. */
+    fun refused(label: String, installed: String, android: String): AppWork.Stage.Ask =
+        ask(label, installed, Downgrade.Way.LOSE_DATA, android).let { it.copy(body = "Android $android refused to keep its data. Nothing was changed.\n${it.body}") }
+
     /** The way to go, asked with [way] and answered with choice [at]. */
     fun picked(way: Downgrade.Way, at: Int): Downgrade.Way = if (at == 1) Downgrade.Way.LOSE_DATA else way
 
     fun keepInstead(rootOnly: Boolean) = AppWork.Offer("Keep its data instead", "With Elevated access", "Set up", rootOnly)
 
-    private fun words(label: String, installed: String, way: Downgrade.Way): AppWork.Stage.Ask = when (way) {
+    private fun words(label: String, installed: String, way: Downgrade.Way, android: String): AppWork.Stage.Ask = when (way) {
         Downgrade.Way.KEEP_DATA_DEBUGGABLE -> AppWork.Stage.Ask(
             body = "$label $installed is installed. This is an older version. Its data is kept.",
             warn = null,
@@ -793,6 +801,13 @@ object DowngradeWords {
             body = "$label $installed is installed. Its data is kept, and $installed is saved first.",
             warn = "An older version may not read data a newer one wrote, and can crash or reset itself.",
             confirm = "Install",
+            danger = false,
+        )
+        Downgrade.Way.KEEP_DATA_TRY -> AppWork.Stage.Ask(
+            // PROSE OK: a question before an install that may be refused; what happens then is what is being agreed to.
+            body = "$label $installed is installed. Android $android may refuse to keep its data. Filet tries, and if it's refused nothing changes and you're asked again.",
+            warn = "An older version may not read data a newer one wrote, and can crash or reset itself.",
+            confirm = "Try it",
             danger = false,
         )
         Downgrade.Way.KEEP_DATA_ROOT -> AppWork.Stage.Ask(

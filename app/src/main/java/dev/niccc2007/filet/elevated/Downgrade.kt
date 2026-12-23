@@ -14,6 +14,10 @@ import dev.niccc2007.filet.vfs.provider.elevated.ElevatedClient
  *   packages only", and this went by it until then. Read from Android's source for 10, 11 and 13; a
  *   maker can differ, so a refusal is an answer and not a fault: nothing has changed, and the
  *   question about deleting the data is asked then. The newer version is saved as a file first;
+ * - Android 9, and 14 and later, for any app: the same again, tried without promising anything. Their
+ *   source refuses it to the shell user (9 wants a debuggable app, 14 narrowed "system or shell" to
+ *   "system or root"), but no phone had been asked, and 12's own help was wrong about itself. A
+ *   refusal is the same answer as above, and each try leaves a line in the log ([tried]);
  * - root: its data is copied aside, the app is uninstalled, the older one installed and the data put
  *   back with the new app's owner and SELinux labels (as Neo Backup restores). An older version may
  *   not read data a newer one wrote; the question says so;
@@ -25,25 +29,55 @@ import dev.niccc2007.filet.vfs.provider.elevated.ElevatedClient
  */
 object Downgrade {
 
-    enum class Way { KEEP_DATA_DEBUGGABLE, KEEP_DATA_SHELL, KEEP_DATA_ROOT, LOSE_DATA }
+    enum class Way {
+        KEEP_DATA_DEBUGGABLE, KEEP_DATA_SHELL,
+
+        /** As [KEEP_DATA_SHELL], on an Android that is expected to refuse it. */
+        KEEP_DATA_TRY,
+        KEEP_DATA_ROOT, LOSE_DATA;
+
+        /** The older version goes on over the newer as the shell user, which is saved first; Android may refuse. */
+        val asShell: Boolean get() = this == KEEP_DATA_SHELL || this == KEEP_DATA_TRY
+
+        /** Whether the data is known to stay, so that it may be said and offered. */
+        val keepsForSure: Boolean get() = this != KEEP_DATA_TRY && this != LOSE_DATA
+    }
 
     // the docs said no. the phone said yes
     fun way(installedDebuggable: Boolean, root: Boolean, sdk: Int): Way = when {
         installedDebuggable -> Way.KEEP_DATA_DEBUGGABLE
         root -> Way.KEEP_DATA_ROOT
         sdk in 29..33 -> Way.KEEP_DATA_SHELL
+        sdk == 28 || sdk >= 34 -> Way.KEEP_DATA_TRY
         else -> Way.LOSE_DATA
     }
 
     /**
      * Whether going back would keep the app's data if Elevated access were on, for a question that is
-     * about to say it goes. [rooted]: the phone can run Elevated access as root.
+     * about to say it goes. [rooted]: the phone can run Elevated access as root. A way that is only
+     * tried doesn't count: nobody is sent through a set-up for something that will probably be refused.
      */
     fun worthSetup(elevated: Boolean, installedDebuggable: Boolean, rooted: Boolean, sdk: Int): Boolean =
-        !elevated && way(installedDebuggable, rooted, sdk) != Way.LOSE_DATA
+        !elevated && way(installedDebuggable, rooted, sdk).keepsForSure
 
-    /** Whether only root would keep it: Elevated access from Wi-Fi or a PC would change nothing. */
-    fun onlyRoot(installedDebuggable: Boolean, sdk: Int): Boolean = way(installedDebuggable, root = false, sdk) == Way.LOSE_DATA
+    /** Whether only root is sure to keep it: with Elevated access from Wi-Fi or a PC it could only be tried. */
+    fun onlyRoot(installedDebuggable: Boolean, sdk: Int): Boolean = !way(installedDebuggable, root = false, sdk).keepsForSure
+
+    /**
+     * Whether [why], an install's failure, is Android refusing an older version over a newer one, the
+     * one failure that leads to the question about deleting the data. Any other stays a failure.
+     */
+    fun refused(way: Way?, why: String): Boolean = way?.asShell == true && why.endsWith(PmWords.NEWER)
+
+    /** The log's line for a [Way.KEEP_DATA_TRY]: which phone, and what it said. Never which app. */
+    fun tried(android: String, sdk: Int, maker: String, failure: String?): String {
+        val result = when {
+            failure == null -> "allowed, data kept"
+            refused(Way.KEEP_DATA_TRY, failure) -> "refused"
+            else -> "failed for another reason"
+        }
+        return "older version over newer as shell: Android $android (API $sdk), $maker: $result"
+    }
 
     /** Whether installing [apkVersion] over [installedVersion] is going back. Equal is a reinstall. */
     fun isOlder(apkVersion: Long, installedVersion: Long?): Boolean = installedVersion != null && apkVersion < installedVersion
